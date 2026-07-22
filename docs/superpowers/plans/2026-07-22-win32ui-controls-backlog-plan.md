@@ -77,8 +77,9 @@ Copy these into every task; they bind all phases.
 ## Decision gates
 
 Recommendations below are the **working defaults** — tasks proceed on them unless the user overrides. Two gates
-(D7, D9) are exceptions: they change a public record shape / the whole app's look, so their tasks **wait for an
-explicit yes**. Record each resolution in the Decision column before the dependent task starts.
+(D7, D9) were exceptions requiring an explicit yes; **both were answered by the user on 2026-07-22** — D7
+**approved**, D9 **deferred to the end of the plan** for a later review. No gate now blocks the start of work.
+Record each further resolution in the Decision column before the dependent task starts.
 
 | # | Question | Recommendation | Blocks | Decision |
 |---|---|---|---|---|
@@ -88,9 +89,9 @@ explicit yes**. Record each resolution in the Decision column before the depende
 | D4 | Calendar-1 Today-selects: reverts review decision DR-35 and `date-time.md:282` ("navigates without selecting"); Calendar is embedded in DatePicker + the DataGrid date editor which **commits on select** | **Opt-in `TodaySelectsDate` (default false).** Flipping the default would auto-commit grid cell edits on a navigation click | T-4.18 | _pending_ |
 | D5 | CascadeSelect-2 on-path fill: the no-fill is deliberate per the `selection.md` quote at `CascadeLevelRows.cs:230-232` | **Add the fill + a non-colour check glyph on on-path branches**; amend the selection.md wording it cites | T-4.14 | _pending_ |
 | D6 | Resizable-1 accent hover: overturns `containers.md:247` ("accent means ACTIVELY dragging — never mere hover") and a named ResizableTests assertion | **Accept the request:** hover = `Color.Lerp(Border, Primary.Base, 0.6f)`; pressed stays full accent. `DockPaneResizeGrip` and Drawer's handle follow for consistency. Amend containers.md (both sites) + tests | T-5.16 | _pending_ |
-| D7 | CodeDisplay-4 ninth hue: VS's signature blue/purple keyword split needs a `ControlKeyword` hue; code.md caps at 8 hues and `SyntaxTokens` is a **public record** | **Add the ninth hue** (amend code.md's cap note; public record change ripples into ThemeStateJsonContext + 3 test files). **WAIT for explicit user yes** — fallback: keep 8 hues, ControlKeyword collapses into Keyword | T-5.24 | **REQUIRED** |
+| D7 | CodeDisplay-4 ninth hue: VS's signature blue/purple keyword split needs a `ControlKeyword` hue; code.md caps at 8 hues and `SyntaxTokens` is a **public record** | **Add the ninth hue** (amend code.md's cap note; public record change ripples into ThemeStateJsonContext + 3 test files) | T-5.23 | ✅ **APPROVED 2026-07-22** — add the ninth hue. The 8-hue fallback is dropped; T-5.23 is no longer gated |
 | D8 | Read-only dim scope (CheckBox-1 / ComboBox-2 / DataGrid-2): whole-control renderer dim vs indicator-only | **Whole-control**: `ThemeTokens.ReadOnlyOpacity = 0.72f` applied through the same renderer opacity layer as disabled (preserves the DisabledDimTests single-mechanism invariant); label dims with the control | T-2.2 | _pending_ |
-| D9 | Button-1 stretch-default flip: every vertical stack in every consumer app changes visually | **Stage it**: land the `StretchesCrossAxis` seam + opt-in `FullWidth` first (T-2.3); flip the default in a separate reviewed step (T-2.4) with a full demo-app visual pass. **WAIT for explicit user yes on the flip** | T-2.4 | **REQUIRED** |
+| D9 | Button-1 stretch-default flip: every vertical stack in every consumer app changes visually | **Stage it**: land the `StretchesCrossAxis` seam + opt-in `FullWidth` first (T-2.3); flip the default in a separate reviewed step with a full demo-app visual pass | T-7.3 | ⏸ **DEFERRED 2026-07-22** — user review deferred to the end. The flip task moved from Phase 2 to **T-7.3**, the last task in the plan, and runs only on a later explicit yes. T-2.3 (opt-in `FullWidth`) is **ungated** and proceeds now |
 | D10 | Toast-3 bottom-right default: does `NotificationBanner.DefaultPosition` follow? | **Yes — both move to BottomRight** for consistency (both tests updated) | T-6.2 | _pending_ |
 | D11 | Image-2 "and more" formats: GDI+ has no WebP/AVIF/HEIF | **GDI+ set only** (PNG/JPEG/BMP/GIF/TIFF/ICO). WebP/AVIF = a separate WIC COM workstream, out of this plan | scope | _pending_ |
 | D12 | Animated GIF playback: needs new frame P/Invokes AND collides with the ambient-motion ban (design-system §1.4) | **Defer — first frame only.** Revisit as its own spec if wanted | scope | _pending_ |
@@ -136,7 +137,7 @@ Phase 2 (control-seam foundations) ─┤──►  Phases 3–6 (per-scope cons
   foundation dependencies land. Within a phase, tasks touching the **same file cluster serialize**:
   - `Controls/Control.cs` — T-2.2, T-2.3, T-2.5 (serialize in that order).
   - `Theming/ThemeTokens.cs` — T-2.2, T-2.6 (serialize).
-  - `Layout/StackLayout.cs` — T-2.3 then T-2.4.
+  - `Layout/StackLayout.cs` — T-2.3 only (T-2.4 became the deferred T-7.3 at the end of the plan).
   - All `DataGrid*.cs` tasks (T-2.7, T-2.8, T-2.9, T-4.1–T-4.7) — serialize; T-2.7 → T-2.8 → T-2.9 first.
   - `Controls/Carousel.cs` — T-3.7 → T-3.8 → T-3.9.
   - `Controls/Drawer.cs` (also contains `Sheet`) — T-6.12 → T-6.13 → T-6.14 → T-6.15.
@@ -288,7 +289,8 @@ The `Image` control, Avatar images, ImageView size modes and the file-dialog pre
     `StackLayout.Arrange` (`:165-171`) — a child returning false gets `desiredCross` even under
     `StackAlign.Stretch`. `public bool FullWidth { get; set; }` on Button wired as
     `StretchesCrossAxis => FullWidth` **but in this task Button's base value stays true** (no visual change yet —
-    the flip is T-2.4). Verify FullWidth composes with the explicit-size early return (`Button.cs:502-503`) and
+    the flip is the deferred T-7.3). Verify FullWidth composes with the explicit-size early return
+    (`Button.cs:502-503`) and
     that ButtonGroup's own `PerformLayout` ignores it on segments. Do NOT touch the 64px min-text-width clamp
     (`Button.cs:515-519`) — it is a pinned actions.md rule.
   - **Demo:** ButtonsDemos — a `FullWidth = true` showcase in a fixed-width column.
@@ -297,19 +299,8 @@ The `Image` control, Avatar images, ImageView size modes and the file-dialog pre
     requires judgment.
   - **Accept:** zero visual change anywhere; FullWidth demo stretches; seam covered by tests.
 
-- [ ] **T-2.4 — Flip the button-family stretch default** · `Button-1` · **opus** · **GATED ON D9 (explicit user yes)**
-  - **Files:** `src/Darkraise.Win32UI/Controls/Button.cs`, `Toggle.cs`, `Swap.cs`, `ButtonGroup.cs`;
-    `tests/Darkraise.Tests/Win32UI/StackLayoutTests.cs`, `BasicControlsTests.cs`, `GapLadderTests.cs`;
-    `samples/Darkraise.Win32UIDemo/Demos/ButtonsDemos.cs`.
-  - **Approach:** `StretchesCrossAxis => FullWidth` becomes the real default on Button (and Toggle, Swap,
-    ButtonGroup — confirm each against its demo pages); every vertical stack in the demo app changes — do a full
-    both-themes demo pass and review deliberately, page by page. Update the ButtonsDemos annotation at `:81-83`
-    that documents the old behaviour.
-  - **Demo:** ButtonsDemos "Default width fits content" section: unstretched button vs `FullWidth` vs explicit
-    `Width`, in a visible-width column.
-  - **Tests:** StackLayout/BasicControls/GapLadder pins move in the same commit.
-  - **Depends:** T-2.3, D9. **Model why:** app-wide visual change; needs judgment on which controls opt out.
-  - **Accept:** buttons shrink-wrap by default; FullWidth restores the old look; demo pass reviewed.
+> **T-2.4 was moved to [T-7.3](#t-73) (end of plan) by user decision D9 on 2026-07-22.** Phase 2 ships only the
+> opt-in half (T-2.3); the default flip is deferred for a later review. Nothing in Phases 2–6 depends on it.
 
 - [ ] **T-2.5 — `Control.AllowsChromeOverrides` seam** · foundation for `CodeDisplay-3` · **sonnet**
   - **Files:** `src/Darkraise.Win32UI/Controls/Control.cs`, `tests/Darkraise.Tests/Win32UI/BoxStyleTests.cs`.
@@ -1281,9 +1272,9 @@ DataGrid tasks serialize after T-2.7 → T-2.8 → T-2.9 (same file cluster).
   - **Depends:** T-2.5. **Model why:** one override + enumerated demo deletions.
   - **Accept:** border is uniformly rounded, theme-radius-driven, and not customisable; demos honest.
 
-- [ ] **T-5.23 — Visual Studio default syntax palette** · `CodeDisplay-4` · **opus** · **gated D7 (explicit user yes on the ninth hue)**
-  - **Files:** `src/Darkraise.Win32UI/Theming/SyntaxColors.cs`, `src/Darkraise.Win32UI/Theming/SyntaxTokens.cs`
-    (only if D7 = yes), `src/Darkraise.Win32UI/Controls/CodeHighlighting/SyntaxTheme.cs`,
+- [ ] **T-5.23 — Visual Studio default syntax palette + ninth `ControlKeyword` hue** · `CodeDisplay-4` · **opus** · ✅ **D7 APPROVED 2026-07-22 — ungated**
+  - **Files:** `src/Darkraise.Win32UI/Theming/SyntaxColors.cs`, `src/Darkraise.Win32UI/Theming/SyntaxTokens.cs`,
+    `src/Darkraise.Win32UI/Controls/CodeHighlighting/SyntaxTheme.cs`,
     `src/Darkraise.Win32UI/Theming/ThemeManager.cs`, `docs/win32ui/design/code.md`,
     `tests/Darkraise.Tests/Win32UI/ContrastFloorTests.cs`, `ThemeTokenTests.cs`, `TokenGalleryCoverageTests.cs`,
     `samples/Darkraise.Win32UIDemo/Demos/CodeDisplayDemos.cs`.
@@ -1293,14 +1284,20 @@ DataGrid tasks serialize after T-2.7 → T-2.8 → T-2.9 (same file cluster).
     `#008000`, type `#2B91AF`, method `#795E26`, number `#000000`. CONTRAST FLOOR: ContrastFloorTests
     (`:128-156`) enforces 4.5:1 against BOTH SurfaceSunken and base surface in both modes — VS Light comment
     `#008000` will very likely fail; darken minimally and document the deviation inline (the established remedy
-    already in SyntaxColors). If D7 = yes: add the ninth `ControlKeyword` hue (public `SyntaxTokens` record
-    change — ThemeStateJsonContext + the three token test files move with it) and amend code.md's "Eight hues,
-    hard cap"; if D7 = no: ControlKeyword keeps collapsing into Keyword (`SyntaxTheme.cs:59`) and the palette
-    is the best 8-hue approximation. Amend code.md's "Syntax token palette" either way.
+    already in SyntaxColors). **D7 is approved, so the ninth hue is in scope unconditionally:** add
+    `ControlKeyword` to the public `SyntaxTokens` record — ThemeStateJsonContext and the three token test files
+    move with it in the same commit — stop collapsing it into `Keyword` (`SyntaxTheme.cs:59`), and amend
+    code.md's "Eight hues, hard cap" note to nine with the VS rationale. Amend code.md's "Syntax token palette"
+    to the shipped hexes. The tokenizer must actually emit `ControlKeyword` for control-flow keywords
+    (if/else/for/while/return/switch/case/break/continue/goto/yield/await/throw/try/catch/finally) — verify the
+    existing classifier distinguishes them; if it does not, that classification split is part of this task.
   - **Demo:** CodeDisplayDemos — before/after is inherent; the token-gallery page re-captures.
-  - **Tests:** contrast floor green with documented nudges; tokenizer tests unaffected (they assert kinds).
-  - **Depends:** D7. **Model why:** public-token palette rewrite under an enforced contrast gate.
-  - **Accept:** default highlighting reads as VS; floors pass; code.md matches shipped hexes.
+  - **Tests:** contrast floor green with documented nudges; tokenizer tests gain control-flow-keyword cases;
+    existing tokenizer tests unaffected where they assert other kinds.
+  - **Depends:** none (D7 resolved). **Model why:** public-token palette rewrite under an enforced contrast
+    gate, plus a tokenizer classification split.
+  - **Accept:** default highlighting reads as VS, control-flow keywords render purple/magenta distinctly from
+    ordinary keywords; contrast floors pass; code.md matches shipped hexes and the nine-hue cap.
 
 - [ ] **T-5.24 — Named syntax scheme registry + custom-theme demo** · `CodeDisplay-5` · **sonnet**
   - **Files:** new `src/Darkraise.Win32UI/Controls/CodeHighlighting/SyntaxThemes.cs`,
@@ -1806,8 +1803,33 @@ serialize as listed in §Sequencing.
     the HWND-only behaviours no test can see: Ctrl+C copy, menu hover transfer, dialog flash, owner blur,
     sheet drag, cascade settle, taskbar clearance; coverage matrix in Appendix A re-verified — every backlog ID
     maps to a completed task; `dotnet build-server shutdown` + no orphaned hosts at the end.
-  - **Depends:** everything. **Model why:** judgment calls on residual failures and visual regressions.
+  - **Depends:** everything except T-7.3 (deferred). **Model why:** judgment calls on residual failures and
+    visual regressions.
   - **Accept:** the Done definition at the top of this plan holds in full.
+
+<a id="t-73"></a>
+
+- [ ] **T-7.3 — Flip the button-family stretch default** · `Button-1` · **opus** · ⏸ **DEFERRED (D9) — runs only
+  on a later explicit user yes** *(was T-2.4; moved here 2026-07-22)*
+  - **Why last:** this is the only task in the plan that changes the look of code the user has already written.
+    Every vertical stack in every consuming app re-flows. Running it after T-7.2 means the whole plan is
+    verified green first, so any visual fallout is unambiguously attributable to this one commit — and the plan
+    can close without it if the review says no.
+  - **Files:** `src/Darkraise.Win32UI/Controls/Button.cs`, `Toggle.cs`, `Swap.cs`, `ButtonGroup.cs`;
+    `tests/Darkraise.Tests/Win32UI/StackLayoutTests.cs`, `BasicControlsTests.cs`, `GapLadderTests.cs`;
+    `samples/Darkraise.Win32UIDemo/Demos/ButtonsDemos.cs`.
+  - **Approach:** `StretchesCrossAxis => FullWidth` becomes the real default on Button (and Toggle, Swap,
+    ButtonGroup — confirm each against its demo pages); every vertical stack in the demo app changes — do a full
+    both-themes demo pass and review deliberately, page by page. Update the ButtonsDemos annotation at `:81-83`
+    that documents the old behaviour. The escape hatch already shipped in T-2.3: anything that needs the old
+    look sets `FullWidth = true`.
+  - **Demo:** ButtonsDemos "Default width fits content" section: unstretched button vs `FullWidth` vs explicit
+    `Width`, in a visible-width column.
+  - **Tests:** StackLayout/BasicControls/GapLadder pins move in the same commit.
+  - **Depends:** T-2.3 (the seam), T-7.2 (clean baseline), and an explicit user yes on D9.
+    **Model why:** app-wide visual change; needs judgment on which controls opt out.
+  - **Accept:** buttons shrink-wrap by default; `FullWidth` restores the old look; full both-themes demo pass
+    reviewed and accepted; suite green. **If this task lands, re-run T-7.2's visual pass afterwards.**
 
 ---
 
@@ -1847,7 +1869,7 @@ amendment — never a silent flip.
 |---|---|---|---|
 | haiku | 14 | 13% | demo showcases, named one-liners, default flips with named tests |
 | sonnet | 57 | 54% | single-control variants/states/paint fixes with enumerated call sites |
-| opus | 29 (1 optional) | 28% | renderer/layout seams, new controls, native interop, repro-first bugs |
+| opus | 29 (1 optional T-4.17, 1 deferred T-7.3) | 28% | renderer/layout seams, new controls, native interop, repro-first bugs |
 | fable | 5 | 5% | ImageSource, inline-editor host, composite grid editors, ThemeSettings API, toast stack |
 | **Total** | **105** | | one focused commit per task |
 
@@ -1858,8 +1880,8 @@ amendment — never a silent flip.
 3. `T-6.12 → T-6.13/T-6.14/T-6.15` — the Drawer/Sheet single-file chain.
 4. `T-6.1 → T-6.3 (fable)` — notification geometry before the toast stack.
 
-Everything outside these chains parallelises by scope. The five fable tasks and the two REQUIRED decision gates
-(D7, D9) are the schedule risks to front-load.
+Everything outside these chains parallelises by scope. Both REQUIRED gates are now resolved (D7 approved,
+D9 deferred to T-7.3), so the five fable tasks are the remaining schedule risks to front-load.
 
 ---
 
@@ -1886,7 +1908,8 @@ Everything outside these chains parallelises by scope. The five fable tasks and 
   T-6.15 must stop the frame tick fighting the drag; T-3.11 must not trigger layout from inside paint.
 - **Public API growth** is large but additive except two sanctioned breaks: `VirtualizedDropdownMenu` deletion
   (T-4.16) and CodeDisplay ignoring the universal chrome knobs (T-5.22). Both are called out in commit bodies.
-  `ThemeTokens` changes (T-2.2, T-5.23-if-D7) ripple into ThemeStateJsonContext + three token test suites.
+  `ThemeTokens` changes (T-2.2) and the approved D7 `SyntaxTokens` ninth-hue change (T-5.23) ripple into
+  ThemeStateJsonContext + three token test suites.
 - **StackLayout's `int.MaxValue` horizontal offer** is the root cause of WindowDialog-2 and is latent wherever a
   wrapping Label sits in a horizontal stack. This plan fixes the SITE (T-6.7), not the layout manager — the
   global fix trips a deliberate `Debug.Assert` tripwire and is its own future reviewed task. Recorded here so
@@ -1897,8 +1920,10 @@ Everything outside these chains parallelises by scope. The five fable tasks and 
 
 ## Open questions for the user (beyond the decision table)
 
-1. **D7 and D9 need an explicit yes/no before their tasks start** (public `SyntaxTokens` shape; app-wide button
-   width change). Everything else proceeds on the stated recommendation.
+1. ~~**D7 and D9 need an explicit yes/no before their tasks start.**~~ **RESOLVED 2026-07-22:** D7 approved —
+   the ninth `ControlKeyword` hue is in scope and T-5.23 is ungated. D9 deferred — the button stretch-default
+   flip moved to T-7.3 at the end of the plan and needs one more explicit yes before it runs; the opt-in
+   `FullWidth` half (T-2.3) proceeds now. Everything else proceeds on the stated recommendation.
 2. Should the read-only dim also apply visually to the existing behavioural `IsReadOnly` on TextBox/CodeDisplay
    (today: no visual change)? Plan default: no — flagged for a later sweep.
 3. ButtonGroup: should Primary/Destructive/Ghost groups gain a divider? Current borderless fusion is documented
@@ -1932,7 +1957,7 @@ Everything outside these chains parallelises by scope. The five fable tasks and 
 | Badge-1 | Affix icon support | T-3.14 (demo only — shipped) |
 | Badge-2 | Overlay badge overlaps neighbouring control | T-3.15 |
 | Banner-1 | Default border rounded + respects Radius | T-3.16 (D3) |
-| Button-1 | Default width fits content | T-2.3 + T-2.4 (D9) |
+| Button-1 | Default width fits content | T-2.3 + T-7.3 (D9 deferred to end of plan) |
 | Button-2 | FullWidth flag | T-2.3 |
 | ButtonGroup-1 | More variants on the demo page | T-5.11 |
 | Calendar-1 | Today button selects today | T-4.18 (D4) |
@@ -1947,7 +1972,7 @@ Everything outside these chains parallelises by scope. The five fable tasks and 
 | CodeDisplay-1 | Ctrl+C does not copy | T-5.20 |
 | CodeDisplay-2 | Default context menu with actions | T-5.21 |
 | CodeDisplay-3 | Rounded theme-radius border, not customisable | T-2.5 + T-5.22 |
-| CodeDisplay-4 | Default highlighting = Visual Studio scheme | T-5.23 (D7 REQUIRED) |
+| CodeDisplay-4 | Default highlighting = Visual Studio scheme | T-5.23 (D7 approved — ninth hue in scope) |
 | CodeDisplay-5 | More schemes + custom syntax themes | T-5.24 |
 | ColorPicker-1 | Bottom-corner colour leak at rounded radius | T-5.16 |
 | ColorPicker-2 | Optional alpha channel | T-5.17 |
