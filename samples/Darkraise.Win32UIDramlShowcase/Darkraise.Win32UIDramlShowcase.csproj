@@ -15,7 +15,10 @@
   <ItemGroup>
     <!-- Screen bodies ship as data next to the exe and are parsed at RUNTIME (DramlView.LoadFile),
          not compiled — so they are Content, never AdditionalFiles. -->
-    <Content Include="**\*.draml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- An explicit Include does NOT inherit the SDK's default bin/obj excludes, so without this the
+         glob re-matches the .draml files it copied to the output on the previous build and nests them
+         one level deeper every time (bin\Debug\...\bin\Release\...\Settings\SettingsView.draml). -->
+    <Content Include="**\*.draml" Exclude="bin\**;obj\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- The runtime loader reflects over this assembly's shims and the .Core ViewModels for
