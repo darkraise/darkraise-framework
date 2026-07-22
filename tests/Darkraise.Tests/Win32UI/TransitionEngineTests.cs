@@ -214,4 +214,17 @@ public class TransitionEngineTests
         Assert.Equal(to.Background, engine.Current.Background);
         Assert.False(engine.IsAnimating);
     }
+
+    [Fact]
+    public void Tick_CarriesClipContent_SoAnAnimatingControlKeepsItsContentClip()
+    {
+        // CurrentBoxStyle reads Transition.Current while animating, so a flag the interpolation
+        // forgets to copy silently drops the clip for the whole hover/press transition.
+        var engine = new TransitionEngine();
+        engine.Start(new BoxStyle { ClipContent = true }, new BoxStyle { ClipContent = true }, 100f);
+
+        engine.Tick(50f);
+
+        Assert.True(engine.Current.ClipContent);
+    }
 }

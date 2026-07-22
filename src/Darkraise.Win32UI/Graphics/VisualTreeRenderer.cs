@@ -71,7 +71,7 @@ internal static class VisualTreeRenderer
 
         // Step 4: Content
         var contentArea = ComputeContentArea(style, node.Padding, (int)w, (int)h);
-        node.OnPaintContent(ctx, contentArea);
+        PaintNodeContent(node, ctx, style, contentArea);
 
         // Step 5: Children (clipped to inner box)
         bool clipped = false;
@@ -197,6 +197,29 @@ internal static class VisualTreeRenderer
         // Step 7: Pop opacity
         if (hasOpacity)
             ctx.PopOpacity();
+    }
+
+    /// <summary>
+    /// Paint step 4: the node's OWN content, bracketed by a content-box clip when the style sets
+    /// <see cref="BoxStyle.ClipContent"/>. <see cref="BoxStyle.ClipChildren"/> below bounds child controls
+    /// only, so this is the single mechanism keeping a host that draws past its content box (a scrolling
+    /// ticker, a zoomed image) inside its own bounds. The clip is established BEFORE the control paints
+    /// and covers the whole call, so every early-return path inside it is bounded too. Nesting is safe:
+    /// the backend clip stack intersects rather than replaces, and <see cref="IDrawingContext.SaveState"/>
+    /// records the clip depth so the paired restore unwinds exactly this clip.
+    /// </summary>
+    internal static void PaintNodeContent(Control node, IDrawingContext ctx, BoxStyle style, Rectangle contentArea)
+    {
+        if (!style.ClipContent)
+        {
+            node.OnPaintContent(ctx, contentArea);
+            return;
+        }
+
+        var state = ctx.SaveState();
+        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+        node.OnPaintContent(ctx, contentArea);
+        ctx.RestoreState(state);
     }
 
     /// <summary>

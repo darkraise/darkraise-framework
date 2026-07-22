@@ -57,6 +57,7 @@ internal sealed class TransitionEngine
             Shadows = to.Shadows,
             FocusRing = to.FocusRing,
             ClipChildren = to.ClipChildren,
+            ClipContent = to.ClipContent,
             Opacity = from.Opacity + (to.Opacity - from.Opacity) * t,
         };
     }

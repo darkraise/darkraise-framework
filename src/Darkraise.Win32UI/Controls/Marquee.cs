@@ -56,7 +56,9 @@ public class Marquee : Control, IFrameTickable
         }
     }
 
-    protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = true };
+    // The scrolling copies run past both edges, so the ticker declares a content clip: ClipChildren
+    // bounds child controls only, never a host's own OnPaintContent drawing.
+    protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = true, ClipContent = true };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -67,12 +69,6 @@ public class Marquee : Control, IFrameTickable
 
         if (string.IsNullOrEmpty(Text))
             return;
-
-        // The scrolling copies run past both edges, so clip to the content box here:
-        // the renderer's ClipChildren only bounds child controls, not a host's own
-        // OnPaintContent drawing, which would otherwise spill outside the ticker.
-        var state = ctx.SaveState();
-        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
 
         // Measure once per paint — cheap with the cache, and lets us know
         // how often to repeat the text to fill the visible width.
@@ -98,11 +94,12 @@ public class Marquee : Control, IFrameTickable
                 vAlign: 1
             );
         }
-
-        ctx.RestoreState(state);
     }
 
-    internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+    /// <summary>Test seam for paint step 4 — routed through the renderer's own content painter so the
+    /// declared <see cref="BoxStyle.ClipContent"/> bracket applies exactly as it does in a real frame.</summary>
+    internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) =>
+        VisualTreeRenderer.PaintNodeContent(this, ctx, CurrentBoxStyle, contentArea);
 
     internal float OffsetForTest => _offset;
 

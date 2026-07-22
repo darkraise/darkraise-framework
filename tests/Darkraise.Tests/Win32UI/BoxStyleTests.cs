@@ -174,4 +174,24 @@ public class BoxStyleTests
         Assert.Equal(1f, ctorInit.Opacity);
         Assert.True(ctorInit.ClipChildren);
     }
+
+    [Fact]
+    public void BoxStyle_ClipContent_DefaultsOff()
+    {
+        // The whole safety story for T-1.4: every control that doesn't opt in paints exactly as before.
+        Assert.False(BoxStyle.Default.ClipContent);
+        Assert.False(new BoxStyle().ClipContent);
+        Assert.False(default(BoxStyle).ClipContent);
+    }
+
+    [Fact]
+    public void BoxStyle_ClipContent_ParticipatesInEqualityAndHashing()
+    {
+        var unclipped = new BoxStyle();
+        var clipped = new BoxStyle { ClipContent = true };
+
+        Assert.NotEqual(unclipped, clipped);
+        Assert.NotEqual(unclipped.GetHashCode(), clipped.GetHashCode());
+        Assert.Equal(clipped, new BoxStyle { ClipContent = true });
+    }
 }

@@ -966,6 +966,9 @@ internal static class MediaDemos
 
         var zoomable = new ImageView { Width = 320, Height = 220 };
         zoomable.SetImage(disks, 200, 150);
+        // Opens past contain-fit so the content clip is visibly load-bearing: at this zoom the scaled
+        // image is wider and taller than its box, and must stay inside it rather than reaching the card.
+        zoomable.Zoom = 2.5f;
         var zoomState = new Label { TextColor = ThemeColor.Muted };
         void SyncZoom() =>
             zoomState.Text = zoomable.Zoom <= 1f ? "Fit (drag pans only past fit)" : $"Zoom {zoomable.Zoom:0.##}x — drag to pan";
@@ -996,16 +999,34 @@ internal static class MediaDemos
         var zoomCol = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         zoomCol.Add(zoomable);
         zoomCol.Add(zoomControls);
+
+        var neighbour = new Card { Width = 220 };
+        neighbour.Add(new Label { Text = "Adjacent sibling", FontWeight = 600 });
+        neighbour.Add(
+            new Label
+            {
+                Text =
+                    "Zoom in or drag to pan: the enlarged image stays inside the ImageView's box "
+                    + "and never paints over this card.",
+                TextColor = ThemeColor.Muted,
+                Wrap = true,
+            }
+        );
+        var zoomRow = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        zoomRow.Add(zoomCol);
+        zoomRow.Add(neighbour);
         stack.Add(
             Section(
-                "Zoom & pan",
+                "Zoom & pan (content stays inside the box)",
                 """
                 view.ZoomBy(1.25f);  // multiply the contain-fit scale (Zoom clamps to [0.1, 16])
                 view.ZoomBy(0.8f);
                 view.ResetView();    // back to fit, pan cleared
                 // Past fit (Zoom > 1) a left-drag on the image pans it.
+                // ImageView sets BoxStyle.ClipContent, so the renderer clips its painting to the
+                // content box — a zoomed or panned image can never spill over a sibling.
                 """,
-                zoomCol
+                zoomRow
             )
         );
 

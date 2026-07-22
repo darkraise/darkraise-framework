@@ -70,6 +70,15 @@ public struct BoxStyle : IEquatable<BoxStyle>
     public ReadOnlyMemory<BoxShadow> Shadows { get; init; }
     public FocusRing? FocusRing { get; init; }
     public bool ClipChildren { get; init; } = true;
+
+    /// <summary>
+    /// Clip the control's OWN content painting (<c>OnPaintContent</c>) to its content box.
+    /// <see cref="ClipChildren"/> bounds child controls only, so a host that draws past its content box —
+    /// a scrolling ticker, a zoomed image, a transformed swap face — spills over its siblings unless this
+    /// is set. Defaults to <c>false</c>: content painting stays unclipped unless a control opts in.
+    /// </summary>
+    public bool ClipContent { get; init; }
+
     public float Opacity { get; init; } = 1f;
 
     public BoxStyle() { }
@@ -84,6 +93,7 @@ public struct BoxStyle : IEquatable<BoxStyle>
         && Radius == other.Radius
         && FocusRing == other.FocusRing
         && ClipChildren == other.ClipChildren
+        && ClipContent == other.ClipContent
         && Opacity == other.Opacity
         && Shadows.Span.SequenceEqual(other.Shadows.Span)
         && GradientEquals(BackgroundGradient, other.BackgroundGradient);
@@ -114,6 +124,7 @@ public struct BoxStyle : IEquatable<BoxStyle>
         h.Add(Opacity);
         h.Add(FocusRing);
         h.Add(ClipChildren);
+        h.Add(ClipContent);
         h.Add(Shadows.Length);
         if (BackgroundGradient is { } gradient)
         {

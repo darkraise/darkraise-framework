@@ -88,4 +88,52 @@ public class BoxModelRendererTests
         Assert.Equal(8f, style.Radius.Uniform);
         Assert.Equal(1f, style.BorderWidth);
     }
+
+    // ── Step 4 content clipping (T-1.4): ClipChildren bounds CHILD controls only, so a host that
+    // paints past its own content box needs ClipContent to stay inside its bounds. ──
+
+    private sealed class OverflowingContentControl : Control
+    {
+        public bool Clip { get; init; }
+
+        public OverflowingContentControl()
+        {
+            UsesBoxModel = true;
+        }
+
+        protected override BoxStyle ComputeBoxStyle() => new() { ClipContent = Clip };
+
+        protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) =>
+            ctx.FillRectangle(-50, -50, 300, 300, new Color(10, 20, 30));
+
+        public override Size MeasureOverride(Size available) => new(100, 40);
+
+        public override void ArrangeOverride(Rectangle bounds) { }
+
+        protected override string GetWindowClassName() => "OverflowingContentTestControl";
+    }
+
+    [Fact]
+    public void ClipContent_BracketsOnPaintContent_WithTheContentBoxClip()
+    {
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(new OverflowingContentControl { Clip = true }, ctx, 100, 40);
+
+        var clip = Assert.Single(ctx.Clips);
+        Assert.Equal(0f, clip.X, 1f);
+        Assert.Equal(0f, clip.Y, 1f);
+        Assert.Equal(100f, clip.W, 1f);
+        Assert.Equal(40f, clip.H, 1f);
+    }
+
+    [Fact]
+    public void ClipContent_DefaultsOff_LeavingContentPaintingUnclipped()
+    {
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(new OverflowingContentControl(), ctx, 100, 40);
+
+        Assert.Empty(ctx.Clips);
+    }
 }

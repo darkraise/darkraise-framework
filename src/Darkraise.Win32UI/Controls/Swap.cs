@@ -246,6 +246,9 @@ public class Swap : Control, IFrameTickable
 
         return new BoxStyle
         {
+            // A scaled/rotated face can sweep outside the box mid-transition, so contain the two
+            // faces to the content box — ClipChildren can't, since the faces aren't children.
+            ClipContent = true,
             Background = background,
             BorderColor = border,
             BorderWidth = border is null ? 0f : 1f,
@@ -324,8 +327,7 @@ public class Swap : Control, IFrameTickable
         bool layer = v.Opacity < 0.999f;
         if (layer)
             ctx.PushOpacity(System.Math.Clamp(v.Opacity, 0f, 1f));
-        var st = ctx.SaveState();
-        ctx.SetClip(area.X, area.Y, area.Width, area.Height); // contain a transformed/oversized content
+        var st = ctx.SaveState(); // unwinds this face's transform before the next face renders
         // Position the content so its centre lands at the control centre, then scale/rotate ABOUT that
         // centre — pivoting on the WORLD point (TransformPoint), since a local-coordinate pivot drifts
         // once the control sits at a non-zero position (the post-multiply transform gotcha).
@@ -381,5 +383,8 @@ public class Swap : Control, IFrameTickable
 
     internal void SetProgressForTest(float t) => _t = t;
 
-    internal void PaintContentForTest(IDrawingContext ctx, Rectangle area) => OnPaintContent(ctx, area);
+    /// <summary>Test seam for paint step 4 — routed through the renderer's own content painter so the
+    /// declared <see cref="BoxStyle.ClipContent"/> bracket applies exactly as it does in a real frame.</summary>
+    internal void PaintContentForTest(IDrawingContext ctx, Rectangle area) =>
+        VisualTreeRenderer.PaintNodeContent(this, ctx, CurrentBoxStyle, area);
 }

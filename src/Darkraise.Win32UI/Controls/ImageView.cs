@@ -149,7 +149,9 @@ public class ImageView : Control
         base.OnDisposing();
     }
 
-    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+    // Past contain-fit the scaled image is larger than the view, so the blit (and the checkerboard
+    // well behind it) must be bounded or a zoomed image paints over its siblings.
+    protected override BoxStyle ComputeBoxStyle() => new() { ClipContent = true };
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
