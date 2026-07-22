@@ -3,29 +3,6 @@ namespace Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Controls;
 
 /// <summary>
-/// Axis-aligned rectangle with floating-point coordinates — the sub-pixel-precision counterpart to
-/// <see cref="Layout.Rectangle"/>, used wherever geometry needs fractional scale factors (image fit maths,
-/// Direct2D draw calls) rather than whole layout pixels.
-/// </summary>
-public readonly record struct RectangleF(float X, float Y, float Width, float Height)
-{
-    /// <summary>Left edge — same as <see cref="X"/>.</summary>
-    public float Left => X;
-
-    /// <summary>Top edge — same as <see cref="Y"/>.</summary>
-    public float Top => Y;
-
-    /// <summary>Right edge: <see cref="X"/> + <see cref="Width"/>.</summary>
-    public float Right => X + Width;
-
-    /// <summary>Bottom edge: <see cref="Y"/> + <see cref="Height"/>.</summary>
-    public float Bottom => Y + Height;
-
-    /// <summary>A zero-sized rectangle at the origin, returned by <see cref="ImageFit.Compute"/> for degenerate inputs.</summary>
-    public static RectangleF Empty => new(0, 0, 0, 0);
-}
-
-/// <summary>
 /// Pure geometry: turns an <see cref="ImageSizeMode"/>, an image size, and a box size into a destination
 /// rectangle (where to draw) and a source rectangle (what part of the image to sample). Every imaging
 /// consumer — <c>Image</c>, <c>Avatar</c>, <c>ImageView</c>, the file-dialog preview pane — calls this one
@@ -37,7 +14,9 @@ public readonly record struct RectangleF(float X, float Y, float Width, float He
 /// <see cref="ImageSizeMode.FitWidth"/>, <see cref="ImageSizeMode.FitHeight"/>, and <see cref="ImageSizeMode.None"/>
 /// — pair those modes with <see cref="BoxStyle.ClipContent"/> so the overflow does not paint over sibling
 /// controls. <see cref="ImageSizeMode.Fill"/> instead crops <c>Src</c> so <c>Dest</c> always matches the box
-/// exactly.</para>
+/// exactly — drawing it therefore needs a source-sub-rectangle-capable draw call
+/// (<see cref="IDrawingContext.DrawRetainedBitmap"/>, not <see cref="IDrawingContext.DrawImageData"/>); see
+/// <see cref="ImageSizeMode.Fill"/> for the derivable full-source equivalent.</para>
 ///
 /// <para>This is pure geometry — sampling quality is the independent <see cref="BitmapInterpolation"/> axis,
 /// applied by the caller's own draw call (e.g. <see cref="IDrawingContext.DrawRetainedBitmap"/>).</para>
@@ -50,8 +29,9 @@ public static class ImageFit
     /// box under <paramref name="mode"/>. <c>Src</c> is the full image (<c>0, 0, imageWidth, imageHeight</c>)
     /// for every mode except <see cref="ImageSizeMode.Fill"/>, which crops it to the box's aspect ratio.
     ///
-    /// <para>Degenerate contract: if any of the four dimensions is zero or negative, both rectangles are
-    /// <see cref="RectangleF.Empty"/> regardless of <paramref name="mode"/> — there is nothing to draw.</para>
+    /// <para>Degenerate contract: if any of the four dimensions is zero, negative, or <c>NaN</c>, both
+    /// rectangles are <see cref="RectangleF.Empty"/> regardless of <paramref name="mode"/> — there is
+    /// nothing to draw.</para>
     /// </summary>
     public static (RectangleF Dest, RectangleF Src) Compute(
         ImageSizeMode mode,
@@ -61,7 +41,10 @@ public static class ImageFit
         float boxHeight
     )
     {
-        if (imageWidth <= 0 || imageHeight <= 0 || boxWidth <= 0 || boxHeight <= 0)
+        // NaN-safe: "<= 0" is false for NaN (every comparison with NaN is false), which would let a NaN
+        // dimension slip past this guard and poison every downstream rect with NaN. ">" inverted via "!"
+        // catches NaN correctly, since NaN > 0 is also false.
+        if (!(imageWidth > 0) || !(imageHeight > 0) || !(boxWidth > 0) || !(boxHeight > 0))
             return (RectangleF.Empty, RectangleF.Empty);
 
         var fullSource = new RectangleF(0, 0, imageWidth, imageHeight);

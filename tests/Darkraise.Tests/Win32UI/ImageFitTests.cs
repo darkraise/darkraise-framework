@@ -6,7 +6,13 @@ using Darkraise.Win32UI.Graphics;
 /// <summary>Pinned rect maths for <see cref="ImageFit.Compute"/> across all seven <see cref="ImageSizeMode"/> values.</summary>
 public class ImageFitTests
 {
-    private const float Tolerance = 3; // decimal digits passed to Assert.Equal(double,double,int)
+    // Absolute tolerance passed to xUnit's Assert.Equal(float, float, float tolerance) overload — NOT a
+    // decimal-digit precision count. A bare literal like "3" resolves to that overload too (float has no
+    // implicit conversion from int, so Equal(float,float,int) is never a candidate), which silently accepts
+    // any pair of values within 3 whole units of each other. Kept far tighter than float32's own rounding
+    // noise (a handful of ULPs) on these chained divide/multiply/subtract expressions, so it exists only to
+    // avoid asserting on bit-exact equality.
+    private const float Tolerance = 1e-4f;
 
     private static void AssertRect(float x, float y, float width, float height, RectangleF actual)
     {
@@ -128,6 +134,33 @@ public class ImageFitTests
         AssertRect(0f, 0f, 50f, 50f, src);
     }
 
+    // Group F: an odd (non-power-of-two) aspect ratio — 3x7 image in a 10x10 box — pins sub-pixel
+    // behaviour now that the tolerance is tight enough to actually catch a rounding error.
+    [Theory]
+    [InlineData(ImageSizeMode.Fit, 2.857143f, 0f, 4.285714f, 10f, 0f, 0f, 3f, 7f)]
+    [InlineData(ImageSizeMode.Fill, 0f, 0f, 10f, 10f, 0f, 2f, 3f, 3f)]
+    [InlineData(ImageSizeMode.Stretch, 0f, 0f, 10f, 10f, 0f, 0f, 3f, 7f)]
+    [InlineData(ImageSizeMode.FitWidth, 0f, -6.666667f, 10f, 23.333333f, 0f, 0f, 3f, 7f)]
+    [InlineData(ImageSizeMode.FitHeight, 2.857143f, 0f, 4.285714f, 10f, 0f, 0f, 3f, 7f)]
+    [InlineData(ImageSizeMode.None, 3.5f, 1.5f, 3f, 7f, 0f, 0f, 3f, 7f)]
+    [InlineData(ImageSizeMode.ScaleDown, 3.5f, 1.5f, 3f, 7f, 0f, 0f, 3f, 7f)] // scale clamps to 1 (fit scale 10/7 > 1)
+    public void Compute_OddAspectRatio_3x7ImageIn10x10Box(
+        ImageSizeMode mode,
+        float destX,
+        float destY,
+        float destW,
+        float destH,
+        float srcX,
+        float srcY,
+        float srcW,
+        float srcH
+    )
+    {
+        var (dest, src) = ImageFit.Compute(mode, 3f, 7f, 10f, 10f);
+        AssertRect(destX, destY, destW, destH, dest);
+        AssertRect(srcX, srcY, srcW, srcH, src);
+    }
+
     [Theory]
     [InlineData(ImageSizeMode.Fit)]
     [InlineData(ImageSizeMode.Fill)]
@@ -151,6 +184,7 @@ public class ImageFitTests
     [InlineData(50f, 50f, -100f, 100f)] // negative box width
     [InlineData(50f, 50f, 100f, 0f)] // zero box height
     [InlineData(50f, 50f, 100f, -100f)] // negative box height
+    [InlineData(float.NaN, 50f, 100f, 100f)] // NaN image width — "<= 0" is false for NaN, so this must use ">" instead
     public void Compute_DegenerateDimensions_ReturnEmptyRects(float imgW, float imgH, float boxW, float boxH)
     {
         var (dest, src) = ImageFit.Compute(ImageSizeMode.Fit, imgW, imgH, boxW, boxH);

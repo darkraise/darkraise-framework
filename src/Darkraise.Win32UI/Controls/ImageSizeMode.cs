@@ -21,6 +21,16 @@ public enum ImageSizeMode
     /// Scale to cover the box, preserving aspect ratio, cropping whatever does not match the box's aspect
     /// ratio (CSS <c>object-fit: cover</c>). <see cref="ImageFit.Compute"/> crops the SOURCE rectangle to a
     /// centred sub-region of the image so the destination always matches the box exactly.
+    ///
+    /// <para>Because the crop lives in <c>Src</c>, drawing this mode needs a draw call that accepts a source
+    /// sub-rectangle — <see cref="IDrawingContext.DrawRetainedBitmap"/> — not
+    /// <see cref="IDrawingContext.DrawImageData"/>, which has no source rectangle and always draws the whole
+    /// buffer. A caller stuck on a full-source-only draw path can still render this mode by scaling the FULL
+    /// image and letting it overflow the box (then clipping via <see cref="BoxStyle.ClipContent"/>): given
+    /// this mode's own <c>(dest, src)</c> result, <c>scale = boxWidth / src.Width</c>, then
+    /// <c>dest' = (-src.X * scale, -src.Y * scale, imageWidth * scale, imageHeight * scale)</c> drawn with the
+    /// full image as source reproduces the identical crop geometrically.
+    /// </para>
     /// </summary>
     Fill,
 
