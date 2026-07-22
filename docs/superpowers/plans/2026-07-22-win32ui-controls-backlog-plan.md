@@ -494,10 +494,25 @@ The `Image` control, Avatar images, ImageView size modes and the file-dialog pre
     BELOW the view per media-motion.md, and the existing zoom/pan/AlphaOnly/checkerboard controls wired to one
     view. Do NOT showcase `PixelPerfect` as functional — it is documented inert (`ImageView.cs:35-36`) until a
     RetainedBitmap migration (out of scope here).
+  - **⚠ BLOCKER FOUND IN T-1.5 (2026-07-22) — read before starting.** `ImageSizeMode.Fill` is a **source-crop**
+    mode: `ImageFit.Compute` returns `Dest == (0,0,boxW,boxH)` and narrows the *source* rectangle. But ImageView
+    draws through `IDrawingContext.DrawImageData` (`IDrawingContext.cs:206-215`, called at `ImageView.cs:223`),
+    whose signature is `(byte[] bgraPremultiplied, int w, int h, float dx, float dy, float dw, float dh, float
+    opacity)` — **there is no source rectangle**. So `Fill` is literally unrenderable on ImageView's current
+    raw-pixel path. Pick one, do not silently re-implement fit locally (the acceptance criterion forbids it):
+    (a) add a source-rect overload to `DrawImageData` and implement it in `Direct2DDrawingContext` +
+    `RecordingDrawingContext`; (b) migrate ImageView to `ImageSource`/`DrawRetainedBitmap` — which also
+    un-blocks the `PixelPerfect` flag noted above as inert, but is a larger change than this task's model tier
+    assumes; or (c) convert to the overflow-dest form at the call site, derivable from the returned pair as
+    `scale = boxW / src.Width`, `dest' = (-src.X * scale, -src.Y * scale, imgW * scale, imgH * scale)` with the
+    full source, paired with `ClipContent` (T-1.4). Option (c) is the smallest and keeps this task at `sonnet`;
+    (b) is the architecturally right end state and should be raised with the user if chosen, since it changes
+    the task's size.
   - **Tests:** ImageViewTests — SizeMode geometry via T-1.1; default-mode pins unchanged.
   - **Depends:** T-1.5, T-1.4; the demo half binds to Phase 6's file-dialog entry point late.
   - **Model why:** the mode-times-zoom interaction is subtle but fully specified.
-  - **Accept:** default pixel-identical; ScaleDown never upscales; the viewer showcase opens user images.
+  - **Accept:** default pixel-identical; ScaleDown never upscales; `Fill` renders correctly by one of the three
+    routes above; the viewer showcase opens user images.
 
 - [ ] **T-3.5 — Avatar image content** · `Avatar-2` · **sonnet**
   - **Files:** `src/Darkraise.Win32UI/Controls/Avatar.cs`, `samples/Darkraise.Win32UIDemo/Demos/StatusDemos.cs`,
