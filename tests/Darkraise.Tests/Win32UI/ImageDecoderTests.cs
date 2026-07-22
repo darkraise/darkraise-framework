@@ -174,6 +174,42 @@ public class ImageDecoderTests
         Assert.Equal(1, decoded.Value.Height);
     }
 
+    // A solid 4x4 RGB(200, 100, 50) bitmap, encoded to baseline JPEG via GDI+'s own encoder (the exact
+    // library ImageDecoder P/Invokes into) at quality 90 — a real DCT/Huffman-coded JPEG bitstream, not
+    // a hand-rolled header, same technique as the GIF constant above. Regenerated with:
+    //   Add-Type -AssemblyName System.Drawing
+    //   $bmp = New-Object System.Drawing.Bitmap(4,4)
+    //   <fill every pixel with Color.FromArgb(255,200,100,50)>
+    //   <bmp.Save(stream, jpegEncoder, quality=90 EncoderParameters)>
+    private const string MinimalJpegBase64 =
+        "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAQCAwMDAgQDAwMEBAQEBQkGBQUFBQsICAYJDQsNDQ0LDAwOEBQRDg8TDwwMEhgSExUWFxcXDhEZGxkWGhQWFxb/2wBDAQQEBAUFBQoGBgoWDwwPFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhb/wAARCAAEAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCvRRRX5Wfth//Z";
+
+    [Fact]
+    public void DecodeBytes_Jpeg_DecodesWithinLossTolerance()
+    {
+        var jpeg = System.Convert.FromBase64String(MinimalJpegBase64);
+
+        var decoded = ImageDecoder.Decode(jpeg, 512);
+
+        Assert.NotNull(decoded);
+        Assert.Equal(4, decoded!.Value.Width);
+        Assert.Equal(4, decoded.Value.Height);
+        Assert.Equal(4 * 4 * 4, decoded.Value.Bgra.Length);
+
+        // Source was a solid RGB(200, 100, 50) fill -> BGRA (50, 100, 200, 255). JPEG's DCT
+        // quantization perturbs a solid fill by a handful of levels at quality 90 (measured: exact
+        // match on this build), so a tolerance is asserted rather than exact equality since lossy
+        // output is not byte-stable across GDI+ versions/machines.
+        const int tolerance = 16;
+        for (int i = 0; i < decoded.Value.Bgra.Length; i += 4)
+        {
+            Assert.InRange(decoded.Value.Bgra[i], 50 - tolerance, 50 + tolerance);
+            Assert.InRange(decoded.Value.Bgra[i + 1], 100 - tolerance, 100 + tolerance);
+            Assert.InRange(decoded.Value.Bgra[i + 2], 200 - tolerance, 200 + tolerance);
+            Assert.Equal(255, decoded.Value.Bgra[i + 3]);
+        }
+    }
+
     [Fact]
     public void DecodeBytes_Empty_ReturnsNull() => Assert.Null(ImageDecoder.Decode(ReadOnlySpan<byte>.Empty, 512));
 
@@ -412,6 +448,56 @@ public class ImageDecoderTests
 
         Assert.NotNull(converted);
         Assert.Equal(PremultipliedBgra, converted!.Value.Bgra);
+    }
+
+    /// <summary>
+    /// Synthesises a packed CF_DIB with a full BITMAPV4HEADER (biSize = 108, the masks living INSIDE
+    /// the header at the same offset 40 a trailing mask block would use) rather than a 40-byte
+    /// BITMAPINFOHEADER plus a separate 12-byte mask block. Pixel data starts immediately at offset
+    /// 108 — there is no extra mask block to skip for this header size.
+    /// </summary>
+    private static byte[] BuildDibV4(int width, int height, bool topDown, byte[] topDownBgra)
+    {
+        const int headerSize = 108; // BITMAPV4HEADER
+        int stride = ((width * 32 + 31) / 32) * 4;
+        var dib = new byte[headerSize + stride * height];
+
+        BinaryPrimitives.WriteUInt32LittleEndian(dib.AsSpan(0), headerSize);
+        BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(4), width);
+        BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(8), topDown ? -height : height);
+        BinaryPrimitives.WriteUInt16LittleEndian(dib.AsSpan(12), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(dib.AsSpan(14), 32);
+        BinaryPrimitives.WriteUInt32LittleEndian(dib.AsSpan(16), BiBitfields);
+        // bV4RedMask/bV4GreenMask/bV4BlueMask — offsets 40/44/48 inside the V4 header itself.
+        BinaryPrimitives.WriteUInt32LittleEndian(dib.AsSpan(40), 0x00FF0000);
+        BinaryPrimitives.WriteUInt32LittleEndian(dib.AsSpan(44), 0x0000FF00);
+        BinaryPrimitives.WriteUInt32LittleEndian(dib.AsSpan(48), 0x000000FF);
+
+        for (int y = 0; y < height; y++)
+        {
+            int dibRow = topDown ? y : height - 1 - y;
+            int rowStart = headerSize + dibRow * stride;
+            for (int x = 0; x < width; x++)
+            {
+                int s = (y * width + x) * 4;
+                dib[rowStart + x * 4] = topDownBgra[s];
+                dib[rowStart + x * 4 + 1] = topDownBgra[s + 1];
+                dib[rowStart + x * 4 + 2] = topDownBgra[s + 2];
+                dib[rowStart + x * 4 + 3] = topDownBgra[s + 3];
+            }
+        }
+        return dib;
+    }
+
+    [Fact]
+    public void ConvertDib_V4Header_PixelDataStartsImmediatelyAfterFullHeader()
+    {
+        var converted = DibConverter.Convert(BuildDibV4(3, 2, topDown: true, StraightBgra));
+
+        Assert.NotNull(converted);
+        Assert.Equal(3, converted!.Value.Width);
+        Assert.Equal(2, converted.Value.Height);
+        Assert.Equal(PremultipliedBgra, converted.Value.Bgra);
     }
 
     [Fact]
