@@ -65,6 +65,26 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         bool Trim = false
     );
 
+    /// <summary>
+    /// Backing factory for <see cref="CreateRetainedBitmap"/> — unset, the call throws like the
+    /// interface default, so tests that never touch retained bitmaps are unaffected. Residency tests
+    /// point it at a real manager/software-target pair (RetainedBitmap's upload path is native D2D, so
+    /// a purely fake bitmap cannot exist) while this fake still observes that creation goes through the
+    /// CONTEXT abstraction and counts how often.
+    /// </summary>
+    public Func<int, int, RetainedBitmap>? RetainedBitmapFactory { get; set; }
+
+    public int RetainedBitmapCreations { get; private set; }
+
+    public RetainedBitmap CreateRetainedBitmap(int width, int height)
+    {
+        if (RetainedBitmapFactory is null)
+            throw new NotSupportedException("Set RetainedBitmapFactory to use CreateRetainedBitmap on this fake.");
+        RetainedBitmap bitmap = RetainedBitmapFactory(width, height);
+        RetainedBitmapCreations++;
+        return bitmap;
+    }
+
     public List<RecordedRect> Rects { get; } = [];
     public List<RecordedRect> Clips { get; } = [];
     public List<RecordedRect> RoundedClips { get; } = [];

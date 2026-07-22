@@ -99,6 +99,44 @@ internal static class ImageDecoder
     }
 
     /// <summary>
+    /// Downscales an already-decoded premultiplied-BGRA buffer (top-down, tightly packed) to fit
+    /// <paramref name="maxDim"/> through the identical GDI+ resample path the decode overloads use —
+    /// for pixels that arrive pre-converted rather than in a container format (clipboard CF_DIB).
+    /// Never upscales. Returns null on any failure.
+    /// </summary>
+    public static unsafe (byte[] Bgra, int Width, int Height)? Resample(byte[] bgra, int width, int height, int maxDim)
+    {
+        if (maxDim <= 0 || width <= 0 || height <= 0 || (long)bgra.Length < (long)width * height * 4 || !EnsureGdip())
+            return null;
+
+        fixed (byte* p = bgra)
+        {
+            IntPtr src = IntPtr.Zero;
+            try
+            {
+                // Scan0-backed bitmaps reference the caller's memory rather than copying it, so the
+                // buffer stays pinned until the GpBitmap is disposed.
+                if (
+                    NativeMethods.GdipCreateBitmapFromScan0(width, height, width * 4, PixelFormat32bppPARGB, (IntPtr)p, out src)
+                        != 0
+                    || src == IntPtr.Zero
+                )
+                    return null;
+                return Resample(src, maxDim);
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                if (src != IntPtr.Zero)
+                    NativeMethods.GdipDisposeImage(src);
+            }
+        }
+    }
+
+    /// <summary>
     /// Shared tail of both overloads: measure, downscale to fit <paramref name="maxDim"/>, render into a
     /// premultiplied-BGRA bitmap and read it back tightly packed.
     /// </summary>

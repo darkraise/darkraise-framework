@@ -1,0 +1,226 @@
+namespace Darkraise.Win32UI.Graphics;
+
+using System.Reflection;
+using AutomationClipboard = Darkraise.Automation.Input.Clipboard;
+
+/// <summary>
+/// The single decode + GPU-residency owner for raster images: one <see cref="ImageSource"/> holds the
+/// decoded pixels of one image and the one retained GPU bitmap they are uploaded to, shared by every
+/// control that displays it (<c>Image</c>, <c>Avatar</c>, and later <c>ImageView</c>).
+///
+/// <para><b>Pixel format contract — PREMULTIPLIED BGRA8.</b> Every buffer this type holds and every
+/// upload it performs is top-down, tightly packed (stride = width * 4) BGRA with premultiplied alpha —
+/// the framework-wide image contract shared with <see cref="RetainedBitmap.CopyFromMemory"/> and the
+/// Direct2D render targets. Straight (non-premultiplied) alpha anywhere in this pipeline produces
+/// visible fringing; the factories guarantee the conversion so callers never premultiply
+/// themselves.</para>
+///
+/// <para><b>Ownership.</b> The source owns its CPU pixel shadow and the <see cref="RetainedBitmap"/> it
+/// lazily creates; disposing the source disposes the bitmap. Callers must never dispose the bitmap
+/// returned by <see cref="GetBitmap"/> directly. Whoever creates an <see cref="ImageSource"/> owns it —
+/// a control that is handed a source must not dispose it.</para>
+///
+/// <para><b>Device loss.</b> The framework keeps no CPU copy of a retained bitmap, so this type keeps
+/// its own decoded shadow, subscribes to <see cref="RetainedBitmap.ContentLost"/> and re-uploads the
+/// whole surface whenever the device is recreated. Consumers just draw; recovery is automatic.</para>
+///
+/// <para><b>Threading.</b> The static factories are safe on any thread (decode is CPU-only), which is
+/// why <see cref="FromUrlAsync"/> can fetch and decode entirely off the UI thread. GPU residency is
+/// UI-thread-affine: <see cref="GetBitmap"/> must be called from paint code on the UI thread, and once
+/// a bitmap exists <see cref="Dispose"/> is UI-thread-affine too (it releases a Direct2D
+/// resource).</para>
+///
+/// <para><b>Drawing.</b> Always draw through
+/// <see cref="IDrawingContext.DrawRetainedBitmap"/> with the bitmap from <see cref="GetBitmap"/> —
+/// never through <see cref="IDrawingContext.DrawImageData"/>, whose one-entry reference-keyed cache
+/// re-uploads every image every frame as soon as two images are alive.</para>
+/// </summary>
+public sealed class ImageSource : IDisposable
+{
+    private static readonly Lazy<HttpClient> _httpClient = new(() => new HttpClient());
+
+    private byte[]? _shadow;
+    private RetainedBitmap? _bitmap;
+    private bool _disposed;
+
+    private ImageSource(byte[] shadow, int width, int height)
+    {
+        _shadow = shadow;
+        Width = width;
+        Height = height;
+    }
+
+    /// <summary>Decoded pixel width — after any <c>maxDim</c> downscale, so also the retained bitmap's width.</summary>
+    public int Width { get; }
+
+    /// <summary>Decoded pixel height — after any <c>maxDim</c> downscale, so also the retained bitmap's height.</summary>
+    public int Height { get; }
+
+    internal byte[]? ShadowForTest => _shadow;
+
+    /// <summary>
+    /// Decodes an image file (PNG/JPEG/BMP/GIF — whatever GDI+ has a codec for), downscaling to fit
+    /// <paramref name="maxDim"/> on the longest side (never upscaling). Returns null if the file is
+    /// missing, unreadable or not a decodable image, or if <paramref name="maxDim"/> is not positive.
+    /// </summary>
+    public static ImageSource? FromFile(string path, int maxDim = 4096)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return Wrap(ImageDecoder.Decode(path, maxDim));
+    }
+
+    /// <summary>
+    /// Decodes an in-memory image buffer (a container format such as PNG/JPEG/BMP/GIF, not raw
+    /// pixels), downscaling to fit <paramref name="maxDim"/> on the longest side (never upscaling).
+    /// Returns null if the bytes are not a decodable image or <paramref name="maxDim"/> is not positive.
+    /// </summary>
+    public static ImageSource? FromBytes(ReadOnlySpan<byte> data, int maxDim = 4096) => Wrap(ImageDecoder.Decode(data, maxDim));
+
+    /// <summary>
+    /// Reads <paramref name="stream"/> to its end from the current position and decodes the bytes as an
+    /// image. The stream needs neither a length nor seeking, is not disposed, and is left positioned at
+    /// its end. Returns null if the stream cannot be read or does not contain a decodable image.
+    /// </summary>
+    public static ImageSource? FromStream(Stream stream, int maxDim = 4096)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        try
+        {
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return FromBytes(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), maxDim);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Decodes an embedded manifest resource from the CALLER-SUPPLIED assembly via
+    /// <see cref="Assembly.GetManifestResourceStream(string)"/> — no scanning or reflective discovery,
+    /// so the lookup is NativeAOT/trimming-safe. <paramref name="name"/> is the fully qualified
+    /// manifest resource name. Returns null if the resource does not exist or is not a decodable image.
+    /// </summary>
+    public static ImageSource? FromResource(Assembly assembly, string name, int maxDim = 4096)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(name);
+        using Stream? stream = assembly.GetManifestResourceStream(name);
+        return stream is null ? null : FromStream(stream, maxDim);
+    }
+
+    /// <summary>
+    /// Decodes the image currently on the Windows clipboard (CF_DIB; Windows synthesises it from
+    /// CF_BITMAP automatically). Straight-alpha clipboard pixels are premultiplied during conversion.
+    /// Returns null when the clipboard holds no image or the data cannot be converted.
+    /// </summary>
+    public static ImageSource? FromClipboard(int maxDim = 4096)
+    {
+        if (maxDim <= 0 || !AutomationClipboard.ContainsImage())
+            return null;
+        byte[]? dib = AutomationClipboard.GetImageBytes();
+        return dib is null ? null : FromDib(dib, maxDim);
+    }
+
+    /// <summary>Conversion core of <see cref="FromClipboard"/>, split out so it is testable without touching the real clipboard.</summary>
+    internal static ImageSource? FromDib(ReadOnlySpan<byte> dib, int maxDim)
+    {
+        if (maxDim <= 0)
+            return null;
+        var converted = DibConverter.Convert(dib);
+        if (converted is null)
+            return null;
+        var (bgra, width, height) = converted.Value;
+        if (width <= maxDim && height <= maxDim)
+            return new ImageSource(bgra, width, height);
+        return Wrap(ImageDecoder.Resample(bgra, width, height, maxDim));
+    }
+
+    /// <summary>
+    /// Downloads an image over HTTP(S) and decodes it — fetch and decode both run off the calling
+    /// thread, so this is safe to await from the UI thread; nothing GPU-side is touched until the
+    /// returned source is first painted. Returns null on any network or decode failure (a non-success
+    /// status code, a timeout, undecodable bytes). Cancellation via
+    /// <paramref name="cancellationToken"/> propagates as <see cref="OperationCanceledException"/>.
+    /// </summary>
+    public static async Task<ImageSource?> FromUrlAsync(Uri url, int maxDim = 4096, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        try
+        {
+            byte[] data = await _httpClient.Value.GetByteArrayAsync(url, cancellationToken).ConfigureAwait(false);
+            return FromBytes(data, maxDim);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Returns the retained GPU bitmap for this image, creating it from <paramref name="context"/> via
+    /// <see cref="IDrawingContext.CreateRetainedBitmap"/> and uploading the pixels on first call;
+    /// subsequent calls return the same resident bitmap with zero uploads. If device loss invalidated
+    /// the bitmap's content and the re-upload has not run yet, this restores it before returning, so
+    /// paint code never draws a blank surface. Call from paint code on the UI thread; the bitmap
+    /// remains owned by this source — draw it via <see cref="IDrawingContext.DrawRetainedBitmap"/>,
+    /// never dispose it. The source stays bound to the render device it first painted on; draw it
+    /// through the window it was created for.
+    /// </summary>
+    public RetainedBitmap GetBitmap(IDrawingContext context)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(context);
+
+        if (_bitmap is null)
+        {
+            _bitmap = context.CreateRetainedBitmap(Width, Height);
+            _bitmap.ContentLost += OnContentLost;
+            Upload();
+        }
+        else if (_bitmap.IsContentLost)
+        {
+            Upload();
+        }
+
+        return _bitmap;
+    }
+
+    private void OnContentLost()
+    {
+        // The handler can still run after Dispose (it may already be queued on the message loop when
+        // the source is disposed), so it must re-check state rather than assume liveness.
+        if (_disposed || _bitmap is null || !_bitmap.IsContentLost)
+            return;
+        Upload();
+    }
+
+    private void Upload() => _bitmap!.CopyFromMemory(_shadow, Width * 4, 0, 0, Width, Height);
+
+    /// <summary>
+    /// Releases the CPU shadow and the owned retained bitmap (unsubscribing its
+    /// <see cref="RetainedBitmap.ContentLost"/> first). Idempotent. UI-thread-affine once a bitmap
+    /// exists, i.e. once the source has been painted.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        if (_bitmap is not null)
+        {
+            _bitmap.ContentLost -= OnContentLost;
+            _bitmap.Dispose();
+            _bitmap = null;
+        }
+        _shadow = null;
+    }
+
+    private static ImageSource? Wrap((byte[] Bgra, int Width, int Height)? decoded) =>
+        decoded is null ? null : new ImageSource(decoded.Value.Bgra, decoded.Value.Width, decoded.Value.Height);
+}

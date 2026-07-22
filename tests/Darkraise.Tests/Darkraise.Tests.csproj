@@ -33,4 +33,8 @@
   <ItemGroup>
     <AdditionalFiles Include="Generators\Views\*.draml" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Win32UI\Assets\solid.png" LogicalName="Darkraise.Tests.Win32UI.Assets.solid.png" />
+  </ItemGroup>
 </Project>

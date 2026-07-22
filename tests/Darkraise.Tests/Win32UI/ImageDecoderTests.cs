@@ -231,7 +231,7 @@ public class ImageDecoderTests
     /// Synthesises a packed CF_DIB (BITMAPINFOHEADER + optional mask block + rows, no BITMAPFILEHEADER)
     /// from a top-down straight-alpha BGRA buffer.
     /// </summary>
-    private static byte[] BuildDib(
+    internal static byte[] BuildDib(
         int width,
         int height,
         int bitCount,
