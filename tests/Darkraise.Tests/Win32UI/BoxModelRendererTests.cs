@@ -136,4 +136,17 @@ public class BoxModelRendererTests
 
         Assert.Empty(ctx.Clips);
     }
+
+    [Fact]
+    public void ClipContent_ReleasesTheClip_SoLaterPaintingIsNotSuppressed()
+    {
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(new OverflowingContentControl { Clip = true }, ctx, 100, 40);
+        // Ink painted after step 4 sits outside the content box but is NOT clipped away — the bracket's
+        // RestoreState must have popped the clip. A recorder that leaked it would drop this shadow.
+        ctx.DrawBoxShadow(500f, 500f, 50f, 50f, 0f, BoxShadow.Sm);
+
+        Assert.Single(ctx.Shadows);
+    }
 }

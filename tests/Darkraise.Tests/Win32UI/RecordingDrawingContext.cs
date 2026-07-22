@@ -95,7 +95,12 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public List<RecordedImage> Images { get; } = [];
 
     private (float M11, float M12, float M21, float M22, float M31, float M32) _m = (1, 0, 0, 1, 0, 0);
-    private readonly List<(float, float, float, float, float, float)> _saved = [];
+
+    // Each snapshot carries the clip DEPTH as well as the transform, mirroring
+    // Direct2DDrawingContext.SaveState — otherwise a clip pushed inside a Save/Restore bracket (as
+    // VisualTreeRenderer's ClipContent bracket does) would never be popped here, and the stale innermost
+    // clip would go on suppressing DrawBoxShadow records for the rest of the recording.
+    private readonly List<((float, float, float, float, float, float) Transform, int ClipDepth)> _saved = [];
 
     // Monotonic paint-order counter shared across every recorded op (rects, clips, shadows, ...) so tests
     // can pin ordering between two ops recorded into DIFFERENT lists — e.g. a container's own shadow
@@ -171,13 +176,21 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     /// equivalent when tokens are used as opaque paired values, which is the only supported usage.</summary>
     public uint SaveState()
     {
-        _saved.Add(_m);
+        _saved.Add((_m, _clipStack.Count));
         return (uint)(_saved.Count - 1);
     }
 
     public void RestoreState(uint state)
     {
-        _m = _saved[(int)state];
+        // Unwind snapshot-by-snapshot rather than jumping straight to `state`, matching
+        // Direct2DDrawingContext.RestoreState: each popped snapshot releases the clips pushed after it.
+        for (int i = _saved.Count - 1; i >= (int)state; i--)
+        {
+            var (transform, clipDepth) = _saved[i];
+            while (_clipStack.Count > clipDepth)
+                PopClip();
+            _m = transform;
+        }
         _saved.RemoveRange((int)state, _saved.Count - (int)state);
     }
 
