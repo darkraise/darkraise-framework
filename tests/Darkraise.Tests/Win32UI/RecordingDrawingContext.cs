@@ -33,6 +33,23 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         int Sequence = 0
     );
 
+    internal readonly record struct RecordedImage(
+        string Op,
+        float DestX,
+        float DestY,
+        float DestW,
+        float DestH,
+        int PixelWidth,
+        int PixelHeight,
+        float SrcX = 0f,
+        float SrcY = 0f,
+        float SrcW = 0f,
+        float SrcH = 0f,
+        BitmapInterpolation Interpolation = BitmapInterpolation.NearestNeighbor,
+        float Opacity = 1f,
+        int Sequence = 0
+    );
+
     internal readonly record struct RecordedText(
         string Text,
         string FontFamily,
@@ -55,6 +72,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public List<int> PathPointCounts { get; } = [];
     public List<RecordedText> Texts { get; } = [];
     public List<RecordedShadow> Shadows { get; } = [];
+    public List<RecordedImage> Images { get; } = [];
 
     private (float M11, float M12, float M21, float M22, float M31, float M32) _m = (1, 0, 0, 1, 0, 0);
     private readonly List<(float, float, float, float, float, float)> _saved = [];
@@ -337,6 +355,70 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         if (IsFullyClippedAway(rx, ry, rw, rh))
             return;
         Shadows.Add(new RecordedShadow(rx, ry, rw, rh, radius, shadow, NextSequence()));
+    }
+
+    public void DrawImageData(
+        byte[] bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        float opacity = 1f
+    )
+    {
+        var (x0, y0) = TransformPoint(dx, dy);
+        var (x1, y1) = TransformPoint(dx + dw, dy + dh);
+        Images.Add(
+            new RecordedImage(
+                "DrawImageData",
+                MathF.Min(x0, x1),
+                MathF.Min(y0, y1),
+                MathF.Abs(x1 - x0),
+                MathF.Abs(y1 - y0),
+                width,
+                height,
+                Opacity: opacity,
+                Sequence: NextSequence()
+            )
+        );
+    }
+
+    public void DrawRetainedBitmap(
+        RetainedBitmap bitmap,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        float sx,
+        float sy,
+        float sw,
+        float sh,
+        BitmapInterpolation interpolation,
+        float opacity = 1f
+    )
+    {
+        var (x0, y0) = TransformPoint(dx, dy);
+        var (x1, y1) = TransformPoint(dx + dw, dy + dh);
+        Images.Add(
+            new RecordedImage(
+                "DrawRetainedBitmap",
+                MathF.Min(x0, x1),
+                MathF.Min(y0, y1),
+                MathF.Abs(x1 - x0),
+                MathF.Abs(y1 - y0),
+                bitmap.Width,
+                bitmap.Height,
+                sx,
+                sy,
+                sw,
+                sh,
+                interpolation,
+                opacity,
+                NextSequence()
+            )
+        );
     }
 
     public void Dispose() { }

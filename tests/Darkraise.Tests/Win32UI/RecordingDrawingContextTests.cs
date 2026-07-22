@@ -47,6 +47,75 @@ public class RecordingDrawingContextTests
     }
 
     [Fact]
+    public void DrawImageData_RecordsDestRectPixelDimsAndOpacity()
+    {
+        var ctx = new RecordingDrawingContext();
+        ctx.Translate(10, 20);
+        var pixels = new byte[8 * 6 * 4];
+        ctx.DrawImageData(pixels, 8, 6, dx: 1, dy: 2, dw: 30, dh: 40, opacity: 0.5f);
+
+        var img = Assert.Single(ctx.Images);
+        Assert.Equal("DrawImageData", img.Op);
+        Assert.Equal(11f, img.DestX, 3);
+        Assert.Equal(22f, img.DestY, 3);
+        Assert.Equal(30f, img.DestW, 3);
+        Assert.Equal(40f, img.DestH, 3);
+        Assert.Equal(8, img.PixelWidth);
+        Assert.Equal(6, img.PixelHeight);
+        Assert.Equal(0.5f, img.Opacity);
+    }
+
+    [Fact]
+    public void DrawRetainedBitmap_RecordsDestRectSourceRectPixelDimsInterpolationAndOpacity()
+    {
+        var ctx = new RecordingDrawingContext();
+        using var bitmap = new RetainedBitmap(IntPtr.Zero, 64, 32, 0);
+        ctx.Translate(5, 5);
+        ctx.DrawRetainedBitmap(
+            bitmap,
+            dx: 0,
+            dy: 0,
+            dw: 16,
+            dh: 16,
+            sx: 4,
+            sy: 8,
+            sw: 20,
+            sh: 10,
+            BitmapInterpolation.Linear,
+            opacity: 0.75f
+        );
+
+        var img = Assert.Single(ctx.Images);
+        Assert.Equal("DrawRetainedBitmap", img.Op);
+        Assert.Equal(5f, img.DestX, 3);
+        Assert.Equal(5f, img.DestY, 3);
+        Assert.Equal(16f, img.DestW, 3);
+        Assert.Equal(16f, img.DestH, 3);
+        Assert.Equal(4f, img.SrcX, 3);
+        Assert.Equal(8f, img.SrcY, 3);
+        Assert.Equal(20f, img.SrcW, 3);
+        Assert.Equal(10f, img.SrcH, 3);
+        Assert.Equal(64, img.PixelWidth);
+        Assert.Equal(32, img.PixelHeight);
+        Assert.Equal(BitmapInterpolation.Linear, img.Interpolation);
+        Assert.Equal(0.75f, img.Opacity);
+    }
+
+    [Fact]
+    public void ImageDraws_ShareSequenceCounterWithOtherRecordedOps()
+    {
+        var ctx = new RecordingDrawingContext();
+        using var bitmap = new RetainedBitmap(IntPtr.Zero, 4, 4, 0);
+        ctx.FillRectangle(0, 0, 10, 10, new Color(1, 1, 1, 255));
+        ctx.DrawImageData(new byte[4 * 4], 4, 4, 0, 0, 4, 4);
+        ctx.DrawRetainedBitmap(bitmap, 0, 0, 4, 4, 0, 0, 4, 4, BitmapInterpolation.NearestNeighbor);
+
+        Assert.Equal(2, ctx.Images.Count);
+        Assert.True(ctx.Rects[0].Sequence < ctx.Images[0].Sequence);
+        Assert.True(ctx.Images[0].Sequence < ctx.Images[1].Sequence);
+    }
+
+    [Fact]
     public void Paths_RecordBoundsAndPointCounts()
     {
         var ctx = new RecordingDrawingContext();
