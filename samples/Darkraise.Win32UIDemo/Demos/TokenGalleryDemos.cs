@@ -166,6 +166,18 @@ internal static class TokenGalleryDemos
                 Specimen.Border,
                 "lerp(Border, base, 0.5)"
             ),
+            new TokenRow(
+                "SelectionFillFor(Primary)",
+                t => t.SelectionFillFor(t.Primary),
+                Specimen.Overlay,
+                "generalizes SelectionFill to any variant"
+            ),
+            new TokenRow(
+                "SelectionFillFor(Destructive)",
+                t => t.SelectionFillFor(t.Destructive),
+                Specimen.Overlay,
+                "generalizes SelectionFill to any variant"
+            ),
             Note(
                 "Alpha tokens are painted source-over their real host surface — the composite you see is the composite a control paints."
             )

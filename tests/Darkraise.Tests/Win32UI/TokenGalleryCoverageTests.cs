@@ -41,9 +41,6 @@ public class TokenGalleryCoverageTests
         // Legacy numeric-scale member absent from design-system.md §3.1's token table; SurfaceBase
         // is the canon page-background token the gallery shows.
         ["Background"] = "legacy alias outside the §3.1 canon (SurfaceBase is the documented token)",
-        // T-2.6 lands only the SelectionFill recipe generalized to any variant; its first consumer,
-        // T-4.9 (TreeView selection colour variants), adds the in-page specimen.
-        ["SelectionFillFor"] = "no consumer yet — T-4.9 (TreeView selection variants) adds the gallery specimen",
     };
 
     private static string LocateRepoRoot([CallerFilePath] string testFilePath = "")
