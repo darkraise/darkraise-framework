@@ -31,22 +31,63 @@ public class CheckBox : Control, IFrameTickable
 
     private double CheckTarget => _isChecked || _isIndeterminate ? 1.0 : 0.0;
 
+    private ControlSize _size = ControlSize.Md;
+
+    /// <summary>
+    /// The size ramp step (design-system.md's shared Sm/Md/Lg pattern). Default
+    /// <see cref="ControlSize.Md"/> reproduces the pre-ramp CheckBox exactly. Drives the
+    /// indicator footprint, the indicator-to-label gap, and the label font size — resolved once
+    /// in <see cref="SizeMetrics"/> and read by both <see cref="MeasureOverride"/> and
+    /// <see cref="OnPaintContent"/> so the two never disagree (the DWrite measure-vs-paint
+    /// rule). An explicit <see cref="IndicatorSize"/> or <see cref="IndicatorGap"/> still wins
+    /// over the ramp.
+    /// </summary>
+    public ControlSize Size
+    {
+        get => _size;
+        set
+        {
+            if (_size == value)
+                return;
+            _size = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
     private int _indicatorSize;
     private int _indicatorGap;
 
-    /// <summary>Size of the check indicator square. 0 = use theme default (SpacingLg + 2).</summary>
+    /// <summary>Size of the check indicator square. 0 = use the <see cref="Size"/> ramp default (18 at Md).</summary>
     public int IndicatorSize
     {
-        get => _indicatorSize > 0 ? _indicatorSize : Tokens.SpacingLg + 2; // 18 by default
+        get => _indicatorSize > 0 ? _indicatorSize : SizeMetrics().Indicator;
         set => _indicatorSize = value;
     }
 
-    /// <summary>Gap between indicator and text. 0 = use theme default (SpacingSm).</summary>
+    /// <summary>Gap between indicator and text. 0 = use the <see cref="Size"/> ramp default (8 at Md).</summary>
     public int IndicatorGap
     {
-        get => _indicatorGap > 0 ? _indicatorGap : Tokens.SpacingSm; // 8 by default
+        get => _indicatorGap > 0 ? _indicatorGap : SizeMetrics().Gap;
         set => _indicatorGap = value;
     }
+
+    /// <summary>
+    /// Per-size (indicator, gap, label font size) — the ONE lookup <see cref="MeasureOverride"/>
+    /// and <see cref="OnPaintContent"/> both read (via <see cref="IndicatorSize"/> and
+    /// <see cref="IndicatorGap"/> when unset), modelled on <c>Button.SizeMetrics</c>, so measure
+    /// and paint can never resolve different values for the same <see cref="Size"/>. Md
+    /// reproduces the framework's pre-ramp constants (<c>SpacingLg + 2</c> = 18,
+    /// <c>SpacingSm</c> = 8, <c>FontSizeMd</c>) byte-for-byte; Sm/Lg step the indicator by
+    /// <c>SpacingXs</c> in each direction from that same anchor.
+    /// </summary>
+    private (int Indicator, int Gap, float FontSize) SizeMetrics() =>
+        Size switch
+        {
+            ControlSize.Sm => (Tokens.SpacingLg + 2 - Tokens.SpacingXs, Tokens.SpacingXs, Tokens.FontSizeSm),
+            ControlSize.Lg => (Tokens.SpacingLg + 2 + Tokens.SpacingXs, Tokens.SpacingMd, Tokens.FontSizeLg),
+            _ => (Tokens.SpacingLg + 2, Tokens.SpacingSm, Tokens.FontSizeMd),
+        };
 
     private string _text = "";
     private bool _isChecked;
@@ -202,7 +243,7 @@ public class CheckBox : Control, IFrameTickable
                 contentArea.Y,
                 w - IndicatorSize - IndicatorGap,
                 h,
-                Tokens.FontSizeMd,
+                SizeMetrics().FontSize,
                 Tokens.FontWeightNormal,
                 hAlign: 0,
                 vAlign: 1
@@ -374,7 +415,7 @@ public class CheckBox : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        float fontSize = Tokens.FontSizeMd;
+        float fontSize = SizeMetrics().FontSize;
         int textWidth = string.IsNullOrEmpty(_text) ? 0 : (int)Renderer.MeasureText(_text, fontSize).Width;
         int contentWidth = IndicatorSize + (textWidth > 0 ? IndicatorGap + textWidth : 0);
         int w = Width > 0 ? Width : contentWidth + Margin.Left + Margin.Right;

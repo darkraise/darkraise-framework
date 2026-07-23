@@ -136,6 +136,50 @@ internal static class SelectionDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Size ramp",
+                """
+                new CheckBox { Text = "Small", IsChecked = true, Size = ControlSize.Sm }
+                new CheckBox { Text = "Medium", IsChecked = true, Size = ControlSize.Md }
+                new CheckBox { Text = "Large", IsChecked = true, Size = ControlSize.Lg }
+                // A manual IndicatorSize always beats the ramp, regardless of Size.
+                new CheckBox
+                {
+                    Text = "Large + manual 30px override",
+                    IsChecked = true,
+                    Size = ControlSize.Lg,
+                    IndicatorSize = 30,
+                }
+                """,
+                new CheckBox
+                {
+                    Text = "Small",
+                    IsChecked = true,
+                    Size = ControlSize.Sm,
+                },
+                new CheckBox
+                {
+                    Text = "Medium",
+                    IsChecked = true,
+                    Size = ControlSize.Md,
+                },
+                new CheckBox
+                {
+                    Text = "Large",
+                    IsChecked = true,
+                    Size = ControlSize.Lg,
+                },
+                new CheckBox
+                {
+                    Text = "Large + manual 30px override",
+                    IsChecked = true,
+                    Size = ControlSize.Lg,
+                    IndicatorSize = 30,
+                }
+            )
+        );
+
         var group = new LPC.Stack { Gap = LPC.StackGap.Sm };
         group.Add(new CheckBox { Text = "Email", IsChecked = true });
         group.Add(new CheckBox { Text = "SMS" });

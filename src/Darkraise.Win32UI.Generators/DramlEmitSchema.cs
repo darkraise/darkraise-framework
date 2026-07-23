@@ -106,6 +106,7 @@ internal static class DramlEmitSchema
             {
                 ["Text"] = new("Text", AttrKind.String),
                 ["IsChecked"] = new("IsChecked", AttrKind.Bool, TwoWayEvent: "CheckedChanged", Bindable: true),
+                ["Size"] = new("Size", AttrKind.Enum, $"{C}.ControlSize"),
             }
         ),
         ["RadioButton"] = new(

@@ -74,6 +74,15 @@
     </xs:restriction>
   </xs:simpleType>
 
+  <!-- ControlSize (shared Sm/Md/Lg size ramp — CheckBox, RadioButton, ToggleSwitch) -->
+  <xs:simpleType name="ControlSizeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Sm" />
+      <xs:enumeration value="Md" />
+      <xs:enumeration value="Lg" />
+    </xs:restriction>
+  </xs:simpleType>
+
   <!-- Stack -->
   <xs:complexType name="StackType">
     <xs:sequence>
@@ -121,6 +130,7 @@
   <xs:complexType name="CheckBoxType">
     <xs:attribute name="Text" type="xs:string" />
     <xs:attribute name="Bind" type="xs:string" />
+    <xs:attribute name="Size" type="ControlSizeType" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 

@@ -11,10 +11,17 @@ public class CheckBoxBuilder : ViewBuilder<CheckBox, CheckBoxBuilder>
     public CheckBoxBuilder(string text = "")
         : base(new CheckBox { Text = text }) { }
 
-    /// <summary>Sets the check indicator size in pixels.</summary>
+    /// <summary>Sets the check indicator size in pixels. Wins over the <see cref="Size(ControlSize)"/> ramp.</summary>
     public CheckBoxBuilder Size(int indicatorSize)
     {
         Control.IndicatorSize = indicatorSize;
+        return this;
+    }
+
+    /// <summary>Sets the size ramp step (Sm, Md, Lg). Defaults to <see cref="ControlSize.Md"/>.</summary>
+    public CheckBoxBuilder Size(ControlSize size)
+    {
+        Control.Size = size;
         return this;
     }
 

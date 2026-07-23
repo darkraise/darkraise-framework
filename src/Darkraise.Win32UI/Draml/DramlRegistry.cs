@@ -228,6 +228,7 @@ public static partial class DramlRegistry
                     (c, v) => ((CheckBox)c).IsChecked = v,
                     (c, push) => ((CheckBox)c).CheckedChanged += b => push(b)
                 ),
+                ["Size"] = DramlSetter.Enum<ControlSize>((c, v) => ((CheckBox)c).Size = v),
             }
         );
         RegisterElement(
