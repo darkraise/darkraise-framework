@@ -672,8 +672,9 @@ internal static class DateTimeDemos
         );
 
         stack.Add(
-            BorderOptionsShowcase(() =>
-                new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectedDate = new DateTime(2026, 3, 28) }
+            BorderOptionsShowcase(
+                () => new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectedDate = new DateTime(2026, 3, 28) },
+                null
             )
         );
 

@@ -161,7 +161,7 @@ internal static class ComponentDemos
     /// <c>BorderThickness</c>, and a pill <c>CornerRadius</c>). <paramref name="make"/> must return a fresh,
     /// content-populated instance on each call (it is invoked once per variant).
     /// </summary>
-    internal static Control BorderOptionsShowcase(Func<Control> make)
+    internal static Control BorderOptionsShowcase(Func<Control> make, int? pillRadius = 999)
     {
         var accent = ThemeManager.Current.Primary.Base;
         Control Variant(Action<Control> configure)
@@ -170,18 +170,20 @@ internal static class ComponentDemos
             configure(c);
             return c;
         }
-        return Section(
-            "Border options (universal knobs)",
+        var variants = new List<Control>
+        {
+            Variant(c => c.BorderColor = accent),
+            Variant(c => c.BorderThickness = new Darkraise.Win32UI.Graphics.BorderThickness(0, 0, 0, 3)),
+        };
+        if (pillRadius.HasValue)
+            variants.Add(Variant(c => c.CornerRadius = pillRadius.Value));
+        var snippetLines =
             "// BorderColor / BorderThickness / CornerRadius are on the Control base — they work on any control:\n"
-                + "ctrl.BorderColor = accent;\n"
-                + "ctrl.BorderThickness = new BorderThickness(0, 0, 0, 3); // per-edge\n"
-                + "ctrl.CornerRadius = 999; // pill (0 = square, null = theme default)",
-            WrapRow(
-                Variant(c => c.BorderColor = accent),
-                Variant(c => c.BorderThickness = new Darkraise.Win32UI.Graphics.BorderThickness(0, 0, 0, 3)),
-                Variant(c => c.CornerRadius = 999)
-            )
-        );
+            + "ctrl.BorderColor = accent;\n"
+            + "ctrl.BorderThickness = new BorderThickness(0, 0, 0, 3); // per-edge";
+        if (pillRadius.HasValue)
+            snippetLines += $"\nctrl.CornerRadius = {pillRadius}; // pill (0 = square, null = theme default)";
+        return Section("Border options (universal knobs)", snippetLines, WrapRow(variants.ToArray()));
     }
 
     // A compact "</>" button that opens a popover showing the supplied code snippet in a CodeDisplay.

@@ -821,13 +821,16 @@ internal static class SelectionDemos
         );
 
         stack.Add(
-            BorderOptionsShowcase(() =>
-            {
-                var list = new ListBox { Width = 240, Height = 160 };
-                list.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates", "Elderberries"]);
-                list.SelectedIndex = 1;
-                return list;
-            })
+            BorderOptionsShowcase(
+                () =>
+                {
+                    var list = new ListBox { Width = 240, Height = 160 };
+                    list.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates", "Elderberries"]);
+                    list.SelectedIndex = 1;
+                    return list;
+                },
+                null
+            )
         );
 
         return stack;
