@@ -26,11 +26,24 @@ public class Image : Control
     private string? _sourcePath;
     private ImageSizeMode _sizeMode = ImageSizeMode.Fit;
 
+    // Monotonic "which load is the current intent" token, bumped by every source-setting operation
+    // (Source/SourcePath/TryLoadClipboard and each LoadUrlAsync start). A LoadUrlAsync captures it before
+    // fetching and re-checks it after; if it moved on, a newer load superseded this one. UI-thread-affine:
+    // read and written only on the UI thread, so it needs no interlocking.
+    private int _loadGeneration;
+
+    // Test seam: overrides the clipboard fetch so the CF_DIB conversion path is exercisable headlessly
+    // (synthesised DIB bytes) without touching the real Windows clipboard. Null in production.
+    internal Func<int, ImageSource?>? ClipboardSourceOverride { get; set; }
+
+    // Test seam: overrides the URL fetch+decode so the marshal/supersede logic is testable with an
+    // injected source provider — no test ever hits the real network. Null in production.
+    internal Func<Uri, int, CancellationToken, Task<ImageSource?>>? UrlSourceOverride { get; set; }
+
     /// <summary>Creates an empty image display; assign <see cref="Source"/> or <see cref="SourcePath"/> to show pixels.</summary>
     public Image()
     {
-        // Opt into the box model so ComputeBoxStyle's per-mode ClipContent (and any border/radius the
-        // consumer sets) is honoured by the renderer.
+        // Opt into the box model so ComputeBoxStyle's per-mode ClipContent is honoured by the renderer.
         UsesBoxModel = true;
     }
 
@@ -97,8 +110,108 @@ public class Image : Control
     /// </summary>
     public int MaxDecodeDimension { get; set; } = ImageSource.DefaultMaxDimension;
 
+    /// <summary>
+    /// Loads the image currently on the Windows clipboard (a screenshot or copied bitmap) into a
+    /// <b>control-owned</b> <see cref="Graphics.ImageSource"/> and displays it. Synchronous — the clipboard
+    /// read and CF_DIB conversion are cheap and in-process. The created source is capped at
+    /// <see cref="MaxDecodeDimension"/> and, being control-owned, is disposed when it is replaced and on
+    /// teardown, exactly like <see cref="SourcePath"/>. Returns <see langword="true"/> when an image was
+    /// loaded; returns <see langword="false"/> and <b>leaves the current image unchanged</b> when the
+    /// clipboard holds no image (or its data cannot be converted).
+    /// </summary>
+    public bool TryLoadClipboard()
+    {
+        ImageSource? source = ClipboardSourceOverride is not null
+            ? ClipboardSourceOverride(MaxDecodeDimension)
+            : ImageSource.FromClipboard(MaxDecodeDimension);
+        if (source is null)
+            return false;
+        SetSource(source, owned: true, path: null);
+        return true;
+    }
+
+    /// <summary>
+    /// <b>Opt-in network I/O</b> (gate D13): downloads an image over HTTP(S) and, on success, displays it
+    /// as a <b>control-owned</b> <see cref="Graphics.ImageSource"/> capped at <see cref="MaxDecodeDimension"/>.
+    /// The fetch and decode run entirely off the UI thread; only the swap into this control (and its
+    /// invalidate) is marshalled back onto the UI thread, because GPU residency is UI-thread-affine. Like
+    /// <see cref="SourcePath"/>, the created source is disposed when it is replaced and on teardown.
+    ///
+    /// <para><b>Never throws for runtime failures.</b> A bad URL, network error, non-success status,
+    /// oversized body, decode failure or non-image resource returns <see langword="false"/>; nothing is
+    /// thrown into the message loop. (A null <paramref name="url"/> is a caller bug and still throws.)</para>
+    ///
+    /// <para><b>Cancellation and supersession drop the result silently.</b> If
+    /// <paramref name="cancellationToken"/> is cancelled, or a newer load — another <c>LoadUrlAsync</c>,
+    /// <see cref="TryLoadClipboard"/>, or an assignment to <see cref="Source"/>/<see cref="SourcePath"/> —
+    /// started after this call, the decoded source is dropped and disposed rather than clobbering the newer
+    /// image, and this returns <see langword="false"/>. A slow fetch can therefore never overwrite a more
+    /// recent image, even without a wired-up token.</para>
+    /// </summary>
+    /// <returns><see langword="true"/> if this load's image was assigned; otherwise <see langword="false"/>.</returns>
+    public async Task<bool> LoadUrlAsync(Uri url, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        int generation = ++_loadGeneration; // this load's identity, re-checked before the swap
+
+        ImageSource? decoded;
+        try
+        {
+            decoded = UrlSourceOverride is not null
+                ? await UrlSourceOverride(url, MaxDecodeDimension, cancellationToken).ConfigureAwait(false)
+                : await ImageSource.FromUrlAsync(url, MaxDecodeDimension, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // FromUrlAsync returns null for expected failures but rethrows on cancellation, and a seam could
+            // throw anything. Either way this load simply fails: nothing escapes into the message loop.
+            return false;
+        }
+
+        if (decoded is null)
+            return false;
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        MarshalToUi(() =>
+        {
+            try
+            {
+                // Re-check on the UI thread: a newer load (which bumped _loadGeneration) or a cancellation
+                // between fetch-start and now makes this result stale — drop and dispose it, never assign.
+                if (generation != _loadGeneration || cancellationToken.IsCancellationRequested)
+                {
+                    decoded.Dispose();
+                    tcs.SetResult(false);
+                    return;
+                }
+                SetSource(decoded, owned: true, path: null);
+                tcs.SetResult(true);
+            }
+            catch
+            {
+                decoded.Dispose();
+                tcs.SetResult(false);
+            }
+        });
+        return await tcs.Task.ConfigureAwait(false);
+    }
+
+    // Runs the swap on the UI thread: inline when already there or when no message loop is pumping
+    // (headless tests/harnesses), otherwise posted via BeginInvoke — the codebase's cross-thread idiom
+    // (RetainedBitmap.RecreateNative et al.).
+    private static void MarshalToUi(Action action)
+    {
+        if (!Core.MessageLoop.IsRunning || Core.MessageLoop.CheckAccess())
+            action();
+        else
+            Core.MessageLoop.BeginInvoke(action);
+    }
+
     private void SetSource(ImageSource? source, bool owned, string? path)
     {
+        // Any explicit source-setting operation is newer intent than an in-flight URL fetch — advance the
+        // generation so a slower LoadUrlAsync that captured an earlier value drops its result on completion.
+        _loadGeneration++;
         if (ReferenceEquals(_source, source))
         {
             _sourcePath = path;
