@@ -158,6 +158,7 @@ internal static class DramlEmitSchema
             {
                 ["Items"] = new("Items", AttrKind.Items),
                 ["Placeholder"] = new("Placeholder", AttrKind.String),
+                ["MaxVisibleItems"] = new("MaxVisibleItems", AttrKind.Int),
                 ["SelectedIndex"] = new("SelectedIndex", AttrKind.Int, TwoWayEvent: "SelectionChanged", Bindable: true),
             }
         ),

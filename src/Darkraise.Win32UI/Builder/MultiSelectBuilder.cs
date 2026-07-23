@@ -23,6 +23,13 @@ public class MultiSelectBuilder : ViewBuilder<MultiSelect, MultiSelectBuilder>
         return this;
     }
 
+    /// <summary>Sets the rows shown before the dropdown caps its height and scrolls.</summary>
+    public MultiSelectBuilder MaxVisibleItems(int count)
+    {
+        Control.MaxVisibleItems = count;
+        return this;
+    }
+
     /// <summary>Pre-selects the items at the given indices.</summary>
     public MultiSelectBuilder Selected(params int[] indices)
     {

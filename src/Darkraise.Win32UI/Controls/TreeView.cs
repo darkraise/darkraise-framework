@@ -296,8 +296,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
         bool overflowing = _contentHeight > h;
         int reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
-        int firstVisible = _scroller.Offset / itemHeight;
-        int lastVisible = (_scroller.Offset + h) / itemHeight;
+        (int firstVisible, int lastVisible) = RowWindow.Compute(_scroller.Offset, h, itemHeight, _flatNodes.Count);
 
         // Hover-action hit zones are rebuilt every paint (only hovered rows contribute).
         _actionRects.Clear();

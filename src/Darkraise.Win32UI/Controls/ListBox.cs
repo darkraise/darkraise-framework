@@ -316,8 +316,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
         bool overflowing = ContentHeight > h;
         int reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
-        int firstVisible = (int)(_scroller.Offset / itemStride);
-        int lastVisible = (int)((_scroller.Offset + h) / itemStride);
+        (int firstVisible, int lastVisible) = RowWindow.Compute(_scroller.Offset, h, itemStride, _items.Count);
 
         for (int i = firstVisible; i <= lastVisible && i < _items.Count; i++)
         {

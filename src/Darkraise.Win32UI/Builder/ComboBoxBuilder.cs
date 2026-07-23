@@ -23,6 +23,13 @@ public class ComboBoxBuilder : ViewBuilder<ComboBox, ComboBoxBuilder>
         return this;
     }
 
+    /// <summary>Sets the rows shown before the dropdown caps its height and scrolls.</summary>
+    public ComboBoxBuilder MaxVisibleItems(int count)
+    {
+        Control.MaxVisibleItems = count;
+        return this;
+    }
+
     /// <summary>Sets the initially selected item index.</summary>
     public ComboBoxBuilder SelectedIndex(int index)
     {

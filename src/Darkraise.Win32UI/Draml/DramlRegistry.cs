@@ -480,6 +480,7 @@ public static partial class DramlRegistry
                     }
                 ),
                 ["Placeholder"] = DramlSetter.String((c, v) => ((ComboBox)c).Placeholder = v),
+                ["MaxVisibleItems"] = DramlSetter.Int((c, v) => ((ComboBox)c).MaxVisibleItems = v),
                 ["SelectedIndex"] = DramlSetter.BindableInt(
                     (c, v) => ((ComboBox)c).SelectedIndex = v,
                     (c, push) => ((ComboBox)c).SelectionChanged += i => push(i)

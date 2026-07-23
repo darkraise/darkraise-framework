@@ -71,6 +71,7 @@ public static partial class DramlRegistry
             new Dictionary<string, DramlSetter>
             {
                 ["Placeholder"] = DramlSetter.String((c, v) => ((MultiSelect)c).Placeholder = v),
+                ["MaxVisibleItems"] = DramlSetter.Int((c, v) => ((MultiSelect)c).MaxVisibleItems = v),
                 ["HasError"] = DramlSetter.BindableBool((c, v) => ((MultiSelect)c).HasError = v),
                 ["IsBusy"] = DramlSetter.BindableBool((c, v) => ((MultiSelect)c).IsBusy = v),
                 ["ItemsSource"] = DramlSetter.BindableItems(

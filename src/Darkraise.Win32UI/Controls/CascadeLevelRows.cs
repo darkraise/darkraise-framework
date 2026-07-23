@@ -207,8 +207,10 @@ internal sealed class CascadeLevelRows : Control, IScrollable, IFrameTickable
             return;
         }
 
-        int first = Math.Max(0, _scroller.Offset / itemHeight);
-        int last = Math.Min(_items.Count, first + _maxVisibleRows + 1);
+        // RowWindow returns an INCLUSIVE last; +1 converts to this loop's exclusive bound (Math.Min
+        // re-clamps to count, since RowWindow itself never clamps against it — see its doc comment).
+        (int first, int lastVisible) = RowWindow.Compute(_scroller.Offset, VisibleHeight, itemHeight, _items.Count);
+        int last = Math.Min(_items.Count, lastVisible + 1);
         for (int i = first; i < last; i++)
         {
             var node = _items[i];

@@ -616,8 +616,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         ctx.SetClip(originX, dataAreaTop + 1, totalWidth + reserve, dataAreaHeight - 1);
 
         bool overflowing = reserve > 0;
-        int firstVisible = _scroller.Offset / RowHeight;
-        int lastVisible = (_scroller.Offset + dataAreaHeight) / RowHeight;
+        (int firstVisible, int lastVisible) = RowWindow.Compute(_scroller.Offset, dataAreaHeight, RowHeight, _itemsSource.Count);
 
         for (int i = firstVisible; i <= lastVisible && i < _itemsSource.Count; i++)
         {

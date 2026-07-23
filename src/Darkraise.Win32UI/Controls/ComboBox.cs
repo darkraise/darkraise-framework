@@ -44,6 +44,25 @@ public class ComboBox : Control, IFrameTickable
     public string Placeholder { get; set; } = "";
     public bool IsOpen => _popover?.IsOpen ?? false;
 
+    private int _maxVisibleItems = 8;
+
+    /// <summary>
+    /// Rows shown before the dropdown caps its height and scrolls (mouse wheel, scrollbar drag).
+    /// Defaults to 8; naming mirrors <see cref="DropdownMenu.MaxVisibleItems"/>. Changing it while the
+    /// dropdown is open re-measures the live popup so the new cap takes effect immediately.
+    /// </summary>
+    public int MaxVisibleItems
+    {
+        get => _maxVisibleItems;
+        set
+        {
+            if (_maxVisibleItems == value)
+                return;
+            _maxVisibleItems = value;
+            _popover?.SyncContentSize();
+        }
+    }
+
     public event Action<int>? SelectionChanged;
 
     private bool _hasError;
@@ -400,7 +419,6 @@ public class ComboBox : Control, IFrameTickable
 
     internal class ComboBoxList : Control, IScrollable, IFrameTickable
     {
-        private const int MaxVisibleRows = 8;
         private const int SkeletonRowCount = 3;
 
         // 16px per design-system.md §8 (icon size inside controls); inset SpacingSm from the
@@ -422,7 +440,7 @@ public class ComboBox : Control, IFrameTickable
         }
 
         private int ItemHeight => Math.Max(1, _owner.Tokens.ControlHeight);
-        private int VisibleHeight => Math.Min(_owner._items.Count, MaxVisibleRows) * ItemHeight;
+        private int VisibleHeight => Math.Min(_owner._items.Count, _owner.MaxVisibleItems) * ItemHeight;
         private int MaxScroll => Math.Max(0, _owner._items.Count * ItemHeight - VisibleHeight);
 
         internal int ScrollOffsetForTest => _scroller.Offset;
@@ -466,7 +484,7 @@ public class ComboBox : Control, IFrameTickable
             _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
         }
 
-        // Mouse-wheel scrolling for lists taller than MaxVisibleRows (routed by the Popover).
+        // Mouse-wheel scrolling for lists taller than MaxVisibleItems (routed by the Popover).
         bool IScrollable.HandleScroll(int delta, bool horizontal)
         {
             if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
@@ -526,9 +544,11 @@ public class ComboBox : Control, IFrameTickable
 
             int reserve = MaxScroll > 0 ? ScrollbarPainter.StripWidth : 0;
 
-            // Render only the visible window (the list scrolls when it exceeds MaxVisibleRows).
-            int first = Math.Max(0, _scroller.Offset / itemHeight);
-            int last = Math.Min(items.Count, first + MaxVisibleRows + 1);
+            // Render only the visible window (the list scrolls when it exceeds MaxVisibleItems). RowWindow
+            // returns an INCLUSIVE last; +1 converts to this loop's exclusive bound (Math.Min re-clamps to
+            // count, since RowWindow itself never clamps against it — see RowWindow.Compute's doc comment).
+            (int first, int lastVisible) = RowWindow.Compute(_scroller.Offset, VisibleHeight, itemHeight, items.Count);
+            int last = Math.Min(items.Count, lastVisible + 1);
             for (int i = first; i < last; i++)
             {
                 var itemY = contentArea.Y + i * itemHeight - _scroller.Offset;
@@ -675,7 +695,7 @@ public class ComboBox : Control, IFrameTickable
         {
             // _owner.Width is 0 until the ComboBox is arranged; the dropdown is measured
             // during Popover.Open (before arrange), so fall back to the offered width.
-            // The window is capped at MaxVisibleRows; longer lists scroll. A busy dropdown must
+            // The window is capped at MaxVisibleItems; longer lists scroll. A busy dropdown must
             // fit its skeleton rows even when the items have not arrived yet.
             int height = _owner._isBusy ? Math.Max(VisibleHeight, SkeletonRowCount * ItemHeight) : VisibleHeight;
             return new Size(_owner.Width > 0 ? _owner.Width : available.Width, height);

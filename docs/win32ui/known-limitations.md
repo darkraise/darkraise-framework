@@ -116,7 +116,7 @@ scroll host with hundreds of real child controls measures/arranges/keeps them al
 what's visible. The framework's virtualization precedents are `MenuItemsView` (backing
 `DropdownMenu`/`VirtualizedDropdownMenu`/`ContextMenu`) and, in the same shape, `ComboBoxList` (an internal
 nested class of `ComboBox`, `ComboBox.cs:273`, a scrollable procedurally-painted option list capped at
-`MaxVisibleRows = 8`): both keep items as lightweight data records (not child `Control` instances) and
+`MaxVisibleItems = 8`): both keep items as lightweight data records (not child `Control` instances) and
 paint only the visible range procedurally — a pattern specific to their own list/menu rendering, not
 a general mechanism for virtualizing arbitrary composed `Control` subtrees (e.g. a cover-grid cell or a
 data row with several children), and neither is public — apps cannot reuse either as a general-purpose
