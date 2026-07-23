@@ -6,16 +6,15 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Round user-avatar — mirrors the web template's <c>&lt;Avatar&gt;</c>.
-/// Renders a circular surface containing either an image (TODO) or the
-/// caller's initials, neutral by default (never a solid accent fill — that
-/// reads as clickable, §1.3) with an opt-in per-identity color
-/// (<see cref="UseIdentityColor"/>). Three sizes (Sm/Md/Lg).
+/// Renders a circular surface containing, in precedence order, an <see cref="Source"/> image, the
+/// caller's <see cref="Initials"/>, or a Lucide <see cref="IconKind.User"/> glyph fallback. The
+/// initials/icon disc is neutral by default (never a solid accent fill — that reads as clickable,
+/// §1.3) with an opt-in per-identity color (<see cref="UseIdentityColor"/>). Three sizes (Sm/Md/Lg).
 /// </summary>
 /// <remarks>
-/// Image-source rendering is deferred — Win32UI doesn't yet have a
-/// shared bitmap-loading pipeline. <see cref="Initials"/> rendering covers
-/// the common "two letters in a colored circle" pattern that dashboards
-/// rely on; an image variant lands when bitmap loading does.
+/// <see cref="Source"/> covers the "real photo" case; <see cref="Initials"/> covers the common "two
+/// letters in a colored circle" pattern that dashboards rely on when no photo is available; the icon
+/// fallback covers the case where neither is set (an unknown or anonymous identity).
 /// </remarks>
 public class Avatar : Control
 {
@@ -36,6 +35,33 @@ public class Avatar : Control
     private Color? _customBackground;
     private string? _identityKey;
     private bool _useIdentityColor;
+    private ImageSource? _source;
+
+    /// <summary>
+    /// The photo to display, or <see langword="null"/> to fall back to <see cref="Initials"/> (and then
+    /// the icon glyph) — the highest-precedence content: when set, it wins outright over both, cover-fit
+    /// (<see cref="ImageSizeMode.Fill"/>) and clipped to the disc so it always fills the circle rather
+    /// than letterboxing.
+    ///
+    /// <para><b>Pixel format.</b> Drawn through <see cref="Graphics.ImageSource.GetBitmap"/> — premultiplied
+    /// BGRA8, the framework-wide contract; see <see cref="Graphics.ImageSource"/> for the full pixel-format
+    /// and device-loss contract. This control never touches raw pixels.</para>
+    ///
+    /// <para><b>Ownership.</b> CALLER-owned, exactly like <see cref="Image.Source"/>: the avatar draws it
+    /// but never disposes it, so one <see cref="Graphics.ImageSource"/> can be shared across several
+    /// avatars (e.g. the same user photo reused in a header and a member-list row).</para>
+    /// </summary>
+    public ImageSource? Source
+    {
+        get => _source;
+        set
+        {
+            if (ReferenceEquals(_source, value))
+                return;
+            _source = value;
+            Invalidate();
+        }
+    }
 
     public string Initials
     {
@@ -130,10 +156,26 @@ public class Avatar : Control
         };
     }
 
+    // Precedence: an image wins outright over Initials, which wins over the icon fallback — matching
+    // status.md's Avatar anatomy ("Initials... Icon fallback: Lucide User glyph... same color as
+    // initials would be"). A failed image paint (PaintImage returns false) falls through to Initials/icon
+    // rather than leaving the disc blank.
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (string.IsNullOrEmpty(Initials))
+        if (Source is { } source && PaintImage(ctx, contentArea, source))
             return;
+
+        if (!string.IsNullOrEmpty(Initials))
+        {
+            PaintInitials(ctx, contentArea);
+            return;
+        }
+
+        PaintIconFallback(ctx, contentArea);
+    }
+
+    private void PaintInitials(IDrawingContext ctx, Rectangle contentArea)
+    {
         float fontSize = FontSizeFor(Size);
         ctx.DrawText(
             Initials.ToUpperInvariant(),
@@ -149,6 +191,82 @@ public class Avatar : Control
             vAlign: 1
         );
     }
+
+    // Cover-fit (Fill, never Fit/letterbox — a circular crop must fill the disc) clipped to the circle.
+    // Returns false when there is nothing to draw (a degenerate content box) or GetBitmap throws (a
+    // non-bitmap backend, an oversized surface, or a native upload failure) so the caller can fall
+    // through to Initials/the icon rather than leaving the disc blank; the throw never escapes into the
+    // message loop's paint handler, mirroring Image.OnPaintContent's own guard.
+    private bool PaintImage(IDrawingContext ctx, Rectangle contentArea, ImageSource source)
+    {
+        var (dest, src) = ImageFit.Compute(
+            ImageSizeMode.Fill,
+            source.Width,
+            source.Height,
+            contentArea.Width,
+            contentArea.Height
+        );
+        if (dest.Width <= 0 || dest.Height <= 0)
+            return false;
+
+        uint state = ctx.SaveState();
+        ctx.SetClipRoundedRect(
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            new CornerRadius(Tokens.RadiusPill)
+        );
+        try
+        {
+            var bitmap = source.GetBitmap(ctx);
+            ctx.DrawRetainedBitmap(
+                bitmap,
+                dest.X + contentArea.X,
+                dest.Y + contentArea.Y,
+                dest.Width,
+                dest.Height,
+                src.X,
+                src.Y,
+                src.Width,
+                src.Height,
+                BitmapInterpolation.Linear
+            );
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            // Balances the clip on every path, including the throw above.
+            ctx.RestoreState(state);
+        }
+        return true;
+    }
+
+    private void PaintIconFallback(IDrawingContext ctx, Rectangle contentArea)
+    {
+        float size = IconFallbackSizeFor(Size);
+        float x = contentArea.X + (contentArea.Width - size) / 2f;
+        float y = contentArea.Y + (contentArea.Height - size) / 2f;
+        IconPainter.Stroke(ctx, IconKind.User, x, y, size, ResolveForeground());
+    }
+
+    [ThemeExempt(
+        "status.md Avatar anatomy: 'Icon fallback: Lucide User glyph at 12/16/20px for Sm/Md/Lg, same color "
+            + "as initials would be'; no icon-size token exists (mirrors Badge.IconSizeFor's same exemption)"
+    )]
+    private static float IconFallbackSizeFor(AvatarSize s) =>
+        s switch
+        {
+            AvatarSize.Sm => 12f,
+            AvatarSize.Lg => 20f,
+            _ => 16f,
+        };
+
+    /// <summary>Test seam: exercises the content paint pass without a full measure/arrange/render cycle.</summary>
+    internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
     // §1.3/status.md Avatar recipe: Neutral default (Surface3 fill + Foreground initials + 1px Border,
     // for unknown users and overflow discs — never a solid Primary fill, which reads as clickable) vs.

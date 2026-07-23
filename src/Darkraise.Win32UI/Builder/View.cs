@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Builder;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
@@ -335,6 +336,13 @@ public static class View
     /// <summary>Creates a circular avatar displaying the given initials.</summary>
     public static Controls.Avatar Avatar(string initials, Controls.Avatar.AvatarSize size = Controls.Avatar.AvatarSize.Md) =>
         new() { Initials = initials, Size = size };
+
+    /// <summary>
+    /// Creates a circular avatar displaying a caller-owned <see cref="ImageSource"/>, cover-fit and clipped
+    /// to the disc (see <see cref="Controls.Avatar.Source"/>).
+    /// </summary>
+    public static Controls.Avatar Avatar(ImageSource source, Controls.Avatar.AvatarSize size = Controls.Avatar.AvatarSize.Md) =>
+        new() { Source = source, Size = size };
 
     /// <summary>Creates a zero-gap row of buttons that reads as a single connected group.</summary>
     public static Controls.ButtonGroup ButtonGroup(params Control[] children)

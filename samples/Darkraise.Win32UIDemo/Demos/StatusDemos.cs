@@ -37,7 +37,11 @@ internal static class StatusDemos
             IconKind.BarChart3,
             () => Page("Stat", "Numeric KPI display with optional trend delta.", BuildStat())
         );
-        yield return new Entry("Avatar", IconKind.User, () => Page("Avatar", "Circular initials avatar.", BuildAvatar()));
+        yield return new Entry(
+            "Avatar",
+            IconKind.User,
+            () => Page("Avatar", "Circular avatar: image content, initials, or an icon fallback.", BuildAvatar())
+        );
         yield return new Entry(
             "CircularProgressBar",
             IconKind.LoaderCircle,
@@ -935,6 +939,30 @@ internal static class StatusDemos
         return stack;
     }
 
+    // Decoded once and shared across the page's lifetime, mirroring MediaDemos' _demoImage pattern —
+    // caller-owned, so Avatar draws it but never disposes it; the same source backs every avatar below.
+    private static readonly ImageSource? _avatarPhoto = ImageSource.FromBytes(
+        PngEncoder.EncodeRgb(AvatarPhotoRgb(96, 64), 96, 64)
+    );
+
+    // Wide (96x64) diagonal gradient so the avatar's circular Fill crop visibly centers and crops the
+    // photo rather than letterboxing it — a square source wouldn't prove the crop is actually happening.
+    private static byte[] AvatarPhotoRgb(int w, int h)
+    {
+        var rgb = new byte[w * h * 3];
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int i = (y * w + x) * 3;
+                rgb[i] = (byte)(250 - 140 * x / w);
+                rgb[i + 1] = (byte)(120 + 100 * y / h);
+                rgb[i + 2] = (byte)(80 + 150 * x / w);
+            }
+        }
+        return rgb;
+    }
+
     private static Control BuildAvatar()
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
@@ -951,6 +979,43 @@ internal static class StatusDemos
                     new Avatar { Initials = "AB", Size = Avatar.AvatarSize.Sm },
                     new Avatar { Initials = "CD", Size = Avatar.AvatarSize.Md },
                     new Avatar { Initials = "EF", Size = Avatar.AvatarSize.Lg }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Image content",
+                """
+                new Avatar { Source = photo, Size = Avatar.AvatarSize.Sm }
+                new Avatar { Source = photo, Size = Avatar.AvatarSize.Md }
+                new Avatar { Source = photo, Size = Avatar.AvatarSize.Lg }
+                """,
+                WrapRow(
+                    new Avatar { Source = _avatarPhoto, Size = Avatar.AvatarSize.Sm },
+                    new Avatar { Source = _avatarPhoto, Size = Avatar.AvatarSize.Md },
+                    new Avatar { Source = _avatarPhoto, Size = Avatar.AvatarSize.Lg }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Content precedence: image > initials > icon fallback",
+                """
+                new Avatar { Source = photo, Initials = "AB", Size = Avatar.AvatarSize.Lg } // Source wins
+                new Avatar { Initials = "CD", Size = Avatar.AvatarSize.Lg }                 // no Source -> Initials
+                new Avatar { Size = Avatar.AvatarSize.Lg }                                  // neither -> User icon
+                """,
+                WrapRow(
+                    new Avatar
+                    {
+                        Source = _avatarPhoto,
+                        Initials = "AB",
+                        Size = Avatar.AvatarSize.Lg,
+                    },
+                    new Avatar { Initials = "CD", Size = Avatar.AvatarSize.Lg },
+                    new Avatar { Size = Avatar.AvatarSize.Lg }
                 )
             )
         );
