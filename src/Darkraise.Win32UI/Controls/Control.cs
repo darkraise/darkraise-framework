@@ -253,6 +253,16 @@ public abstract class Control : IDisposable
     /// <summary>True if Height was explicitly set by the user (not by layout arrangement).</summary>
     public bool HasExplicitHeight => _explicitHeight;
 
+    /// <summary>
+    /// Whether a stretching parent (currently <see cref="Layout.StackLayout"/> under
+    /// <see cref="Layout.StackAlign.Stretch"/>) may size this control to the full cross-axis extent.
+    /// Default true, so every control fills the cross axis exactly as before. A control returning false
+    /// keeps its own measured cross-size and start-aligns instead — the opt-out seam behind
+    /// <see cref="Button.FullWidth"/>. An explicit cross-axis size (Width in a column, Height in a row)
+    /// already wins over stretch regardless of this flag.
+    /// </summary>
+    protected internal virtual bool StretchesCrossAxis => true;
+
     private int _minWidth,
         _maxWidth,
         _minHeight,

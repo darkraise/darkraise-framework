@@ -74,6 +74,19 @@ public class Button : Control, IFrameTickable
     }
 
     /// <summary>
+    /// Whether the button fills the cross axis of a stretching parent (a vertical
+    /// <see cref="Layout.StackLayout"/> under <see cref="Layout.StackAlign.Stretch"/>). Default
+    /// <c>true</c>, so a button placed in a stretching column spans its full width exactly as before.
+    /// Set <c>false</c> to make the button shrink-wrap to its own measured content beside stretching
+    /// siblings. Wired to the <see cref="Control.StretchesCrossAxis"/> layout seam; an explicit
+    /// <see cref="Control.Width"/> wins regardless.
+    /// </summary>
+    public bool FullWidth { get; set; } = true;
+
+    /// <inheritdoc />
+    protected internal override bool StretchesCrossAxis => FullWidth;
+
+    /// <summary>
     /// Per-size (height, horizontal padding, label font size) — the ONE lookup <see cref="MeasureOverride"/>
     /// and <see cref="OnPaintContent"/> both read, so measure and paint can never resolve different font
     /// sizes for the same <see cref="Size"/>.

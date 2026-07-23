@@ -236,8 +236,10 @@ internal static class ButtonsDemos
                 "Full width",
                 """
                 var col = new Stack { Gap = StackGap.Sm, Width = 360 };
+                // Default FullWidth = true — spans the whole 360-wide column.
                 col.Add(new Button { Text = "Continue", Variant = ButtonVariant.Primary });
-                col.Add(new Button { Text = "Cancel",   Variant = ButtonVariant.Outline });
+                // FullWidth = false — shrink-wraps to its content, start-aligned beside its sibling.
+                col.Add(new Button { Text = "Cancel", Variant = ButtonVariant.Outline, FullWidth = false });
                 """,
                 FullWidthButton()
             )
@@ -433,8 +435,17 @@ internal static class ButtonsDemos
     private static Control FullWidthButton()
     {
         var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 360 };
+        // Default FullWidth = true: stretches to the full 360-wide column.
         col.Add(new Button { Text = "Continue", Variant = ButtonVariant.Primary });
-        col.Add(new Button { Text = "Cancel", Variant = ButtonVariant.Outline });
+        // FullWidth = false: shrink-wraps to its own content, start-aligned in the same column.
+        col.Add(
+            new Button
+            {
+                Text = "Cancel",
+                Variant = ButtonVariant.Outline,
+                FullWidth = false,
+            }
+        );
         return col;
     }
 

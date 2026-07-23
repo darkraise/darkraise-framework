@@ -168,7 +168,11 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
             bool hasExplicitCross = Orientation == Orientation.Vertical ? child.HasExplicitWidth : child.HasExplicitHeight;
             int crossMax = Orientation == Orientation.Vertical ? child.MaxWidth : child.MaxHeight;
             int stretchSize = crossMax > 0 ? System.Math.Min(crossExtent, crossMax) : crossExtent;
-            int childCrossSize = Align == StackAlign.Stretch && !hasExplicitCross ? stretchSize : desiredCross;
+            // A child that opts out of cross-axis stretch (Control.StretchesCrossAxis == false, e.g.
+            // Button.FullWidth = false) keeps its own desiredCross even under Stretch — the same
+            // start-aligned outcome as an explicit cross-size child.
+            int childCrossSize =
+                Align == StackAlign.Stretch && !hasExplicitCross && child.StretchesCrossAxis ? stretchSize : desiredCross;
             int crossStartOffset = crossStart + (Orientation == Orientation.Vertical ? m.Left : m.Top);
             // CL-8 safe alignment (§13.6): a child larger than its cross slot must not push Center/End
             // negative — fall back to Start so only the trailing edge is lost, not the leading one.

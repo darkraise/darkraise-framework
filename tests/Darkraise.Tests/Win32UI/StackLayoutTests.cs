@@ -180,6 +180,64 @@ public class StackLayoutTests
         Assert.Equal(400, a.ArrangedBounds.Width);
     }
 
+    /// <summary>
+    /// Opts out of cross-axis stretch (<see cref="Control.StretchesCrossAxis"/> false) — the seam
+    /// behind Button.FullWidth. Otherwise identical to <see cref="TestControl"/>.
+    /// </summary>
+    private sealed class NonStretchingControl(int desiredWidth, int desiredHeight) : Control
+    {
+        protected internal override bool StretchesCrossAxis => false;
+
+        public override Size MeasureOverride(Size available) => new(desiredWidth, desiredHeight);
+
+        public override void ArrangeOverride(Rectangle bounds) => ArrangedBounds = bounds;
+
+        public Rectangle ArrangedBounds { get; private set; }
+
+        protected override string GetWindowClassName() => "NonStretchingControl";
+    }
+
+    [Fact]
+    public void Vertical_Stretch_NonStretchingChild_KeepsDesiredCrossSize()
+    {
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Stretch };
+        var a = new NonStretchingControl(60, 30);
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 400, 500), Padding.Zero);
+
+        // StretchesCrossAxis == false: keep the desired 60, don't stretch to the 400-wide container.
+        Assert.Equal(60, a.ArrangedBounds.Width);
+        // ...and start-align in the cross-axis slot, like an explicit-width child.
+        Assert.Equal(0, a.ArrangedBounds.X);
+    }
+
+    [Fact]
+    public void Horizontal_Stretch_NonStretchingChild_KeepsDesiredCrossSize()
+    {
+        var layout = new StackLayout(Orientation.Horizontal) { Align = StackAlign.Stretch };
+        var a = new NonStretchingControl(60, 40);
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 500, 300), Padding.Zero);
+
+        Assert.Equal(40, a.ArrangedBounds.Height);
+        Assert.Equal(0, a.ArrangedBounds.Y);
+    }
+
+    [Fact]
+    public void Vertical_Stretch_StretchingChild_StillFillsCrossAxis()
+    {
+        // The default (StretchesCrossAxis == true) must be untouched by the seam — still stretches.
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Stretch };
+        var a = new TestControl(60, 30);
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 400, 500), Padding.Zero);
+
+        Assert.Equal(400, a.ArrangedBounds.Width);
+    }
+
     [Fact]
     public void Padding_OffsetsBoundsFromEdge()
     {
