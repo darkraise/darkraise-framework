@@ -406,19 +406,12 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (_dragging && _dropTarget is not null)
             DrawDropIndicator(ctx, contentArea);
 
-        if (!IsFocused || _selectedNode is null)
+        // The rename editor's themed chrome paints above the row content; the visible native EDIT
+        // (when a window exists) then draws itself on top of the chrome as an HWND.
+        bool renameChrome = _renaming && _renameHost is { IsOpen: true };
+        bool focusOutline = IsFocused && _selectedNode is not null;
+        if (!renameChrome && !focusOutline)
             return;
-
-        int index = IndexOfFlat(_selectedNode);
-        if (index < 0)
-            return;
-
-        var itemHeight = ItemHeight;
-        int nodeY = contentArea.Y + index * itemHeight - _scroller.Offset;
-        if (nodeY + itemHeight <= contentArea.Y || nodeY >= contentArea.Y + contentArea.Height)
-            return; // scrolled out of view
-
-        int reserve = _contentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
 
         var state = ctx.SaveState();
         ctx.SetClipRoundedRect(
@@ -428,15 +421,31 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             contentArea.Height,
             new CornerRadius(InnerClipRadius)
         );
-        ctx.DrawRoundedRect(
-            contentArea.X,
-            nodeY,
-            contentArea.Width - reserve,
-            itemHeight,
-            SelectionRadius,
-            Tokens.BorderFocus,
-            1f
-        );
+
+        if (focusOutline)
+        {
+            int index = IndexOfFlat(_selectedNode);
+            var itemHeight = ItemHeight;
+            int nodeY = contentArea.Y + index * itemHeight - _scroller.Offset;
+            bool visible = nodeY + itemHeight > contentArea.Y && nodeY < contentArea.Y + contentArea.Height;
+            if (index >= 0 && visible)
+            {
+                int reserve = _contentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
+                ctx.DrawRoundedRect(
+                    contentArea.X,
+                    nodeY,
+                    contentArea.Width - reserve,
+                    itemHeight,
+                    SelectionRadius,
+                    Tokens.BorderFocus,
+                    1f
+                );
+            }
+        }
+
+        if (renameChrome)
+            _renameHost!.Paint(ctx);
+
         ctx.RestoreState(state);
     }
 

@@ -1269,7 +1269,7 @@ internal static class DataDemos
             new Label
             {
                 Text =
-                    "Double-click, F2, or Enter to edit. Text/number cells open a real text field — double-click selects a word, right-click for cut/copy/paste. Space toggles a checkbox. Click a dropdown option to commit; Esc cancels.",
+                    "Double-click, F2, or Enter to edit. Text/number cells open a themed inline editor (raised field, focus outline) hosting a real text field — double-click selects a word, right-click for cut/copy/paste. Space toggles a checkbox. Click a dropdown option to commit; Esc cancels.",
                 TextColor = ThemeColor.Muted,
             }
         );
@@ -1679,11 +1679,11 @@ internal static class DataDemos
         solution.NodeRenamed += (node, name) => node.Text = name;
         stack.Add(
             Section(
-                "Solution Explorer (Extended multi-select with Ctrl/Shift, F2 to rename)",
+                "Solution Explorer (Extended multi-select with Ctrl/Shift, F2 renames in a themed inline editor)",
                 """
                 var tree = new TreeView { SelectionMode = TreeSelectionMode.Extended };
                 // ... project/folder/file nodes ...
-                tree.NodeRenamed += (node, name) => node.Text = name; // F2 opens an inline editor
+                tree.NodeRenamed += (node, name) => node.Text = name; // F2 opens a themed inline editor
                 """,
                 solution
             )

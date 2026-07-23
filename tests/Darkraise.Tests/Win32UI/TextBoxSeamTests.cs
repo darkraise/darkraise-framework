@@ -101,6 +101,25 @@ public class TextBoxSeamTests
         }
     }
 
+    [Fact]
+    public void WM_CTLCOLOREDIT_InlineHost_PaintsSurfaceRaised()
+    {
+        // An inline-hosted EDIT is VISIBLE and rests on the InlineEditorHost's chrome plate — its
+        // interior must be the data.md recipe's SurfaceRaised fill, not the offscreen SurfaceSunken.
+        var box = new TextBox { InlineHost = true };
+        var hdc = NativeMethods.CreateCompatibleDC(IntPtr.Zero);
+        try
+        {
+            box.HandleMessage(NativeConstants.WM_CTLCOLOREDIT, hdc, IntPtr.Zero);
+            uint appliedBkColor = NativeMethods.SetBkColor(hdc, 0);
+            Assert.Equal((uint)ThemeManager.Current.SurfaceRaised.ToColorRef(), appliedBkColor);
+        }
+        finally
+        {
+            NativeMethods.DeleteDC(hdc);
+        }
+    }
+
     // ── TI-5: selection paints SelectionFill behind a single text-run (no substring redraw) ──
 
     private static TextBox MakeFocusedSelection(string text, int start, int end)

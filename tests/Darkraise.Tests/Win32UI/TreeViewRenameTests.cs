@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -133,5 +134,59 @@ public class TreeViewRenameTests
         tree.HandleKeyForTest(0x71, ctrl: false, shift: false);
 
         Assert.True(tree.IsRenaming);
+    }
+
+    [Fact]
+    public void Rename_PaintsThemedChrome()
+    {
+        var tree = Tree(out var node);
+        tree.BeginRename(node);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(tree, ctx, 200, 200);
+
+        // data.md inline-editor recipe applied to the label rect: CellSm height (clamped to the
+        // 24px row) centered, SpacingXs inset, SurfaceRaised fill beneath a 1px BorderFocus outline.
+        var t = ThemeManager.Current;
+        var cell = tree.RenameRectForTest(0)!.Value;
+        int chromeH = Math.Min(t.CellSm, cell.Height);
+        int chromeX = cell.X + t.SpacingXs;
+        int chromeY = cell.Y + (cell.Height - chromeH) / 2;
+        int chromeW = cell.Width - t.SpacingXs * 2;
+
+        Assert.Contains(
+            ctx.Rects,
+            r =>
+                r.Op == "FillRectangle"
+                && r.Color == t.SurfaceRaised
+                && ((int)r.X, (int)r.Y, (int)r.W, (int)r.H) == (chromeX, chromeY, chromeW, chromeH)
+        );
+        Assert.Contains(
+            ctx.Rects,
+            r =>
+                r.Op == "DrawRectangle"
+                && r.Color == t.BorderFocus
+                && r.Thickness == 1f
+                && ((int)r.X, (int)r.Y, (int)r.W, (int)r.H) == (chromeX, chromeY, chromeW, chromeH)
+        );
+    }
+
+    [Fact]
+    public void RenameCancelled_PaintsNoChrome()
+    {
+        var tree = Tree(out var node);
+        tree.BeginRename(node);
+        tree.CancelRename();
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(tree, ctx, 200, 200);
+
+        Assert.DoesNotContain(
+            ctx.Rects,
+            r =>
+                r.Op == "FillRectangle"
+                && r.Color == ThemeManager.Current.SurfaceRaised
+                && (int)r.H == ThemeManager.Current.CellSm
+        );
     }
 }

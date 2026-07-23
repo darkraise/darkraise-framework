@@ -380,4 +380,43 @@ public class DataGridCellEditingTests
         grid.OnMouseDown(MouseButton.Right, 150, 1 + grid.HeaderHeight + 5); // a data row
         Assert.True(grid.IsEditingForTest == (grid.EditingCellForTest is not null));
     }
+
+    [Fact]
+    public void InlineEdit_PaintsThemedChrome_InForeground()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.BeginEditForTest(0, 0);
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        // data.md inline-editor recipe: CellSm height centered in the cell, SpacingXs inset,
+        // SurfaceRaised fill beneath a 1px BorderFocus outline. First column starts at x = 1 (border).
+        var t = ThemeManager.Current;
+        int chromeH = Math.Min(t.CellSm, grid.RowHeight);
+        int chromeY = 1 + grid.HeaderHeight + (grid.RowHeight - chromeH) / 2;
+
+        var fill = ctx.Rects.Single(r => r.Op == "FillRectangle" && r.Color == t.SurfaceRaised);
+        Assert.Equal(1 + t.SpacingXs, (int)fill.X);
+        Assert.Equal(chromeY, (int)fill.Y);
+        Assert.Equal(chromeH, (int)fill.H);
+
+        var outline = ctx.Rects.Single(r => r.Op == "DrawRectangle" && r.Color == t.BorderFocus && (int)r.H == chromeH);
+        Assert.Equal(1f, outline.Thickness);
+        Assert.Equal(((int)fill.X, (int)fill.Y, (int)fill.W), ((int)outline.X, (int)outline.Y, (int)outline.W));
+        Assert.True(fill.Sequence < outline.Sequence, "the fill paints beneath the outline");
+    }
+
+    [Fact]
+    public void InlineEdit_Closed_PaintsNoChrome()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.BeginEditForTest(0, 0);
+        grid.CancelEditForTest();
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.SurfaceRaised);
+    }
 }

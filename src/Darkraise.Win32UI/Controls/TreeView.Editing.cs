@@ -7,8 +7,12 @@ public partial class TreeView
     private bool _renaming;
     private TreeNode? _renameNode;
     private TextBox? _renameBox;
-    private bool _renameOpening; // suppresses the focus-loss auto-commit while opening
     private bool _renameCommitting;
+
+    // Shared themed host: owns the chrome geometry/painting, the native arrange, and the open-focus
+    // handoff; the tree keeps the rename semantics (veto/coerce pipeline, events, editor lifetime).
+    private InlineEditorHost? _renameHost;
+    private InlineEditorHost RenameHost => _renameHost ??= new InlineEditorHost(this);
 
     /// <summary>True while an inline rename editor is open.</summary>
     public bool IsRenaming => _renaming;
@@ -38,13 +42,9 @@ public partial class TreeView
         _renameNode = node;
         _renaming = true;
         // HostSurfaceOverride: detached-host stamp (host-surface seam) — same rule as hosted rows
-        // (TreeView.Hosting): the tree's own plate when bordered, its resolved host when not.
-        _renameBox = new TextBox
-        {
-            Text = node.Text,
-            InlineHost = true,
-            HostSurfaceOverride = ShowBorder ? SurfaceLevel.Base : HostSurface,
-        };
+        // (TreeView.Hosting): the tree's own plate when bordered, its resolved host when not. The
+        // InlineEditorHost stamps InlineHost (native-EDIT mode) when the box opens.
+        _renameBox = new TextBox { Text = node.Text, HostSurfaceOverride = ShowBorder ? SurfaceLevel.Base : HostSurface };
         _renameBox.Submitted += OnRenameSubmitted;
         _renameBox.Cancelled += OnRenameCancelled;
         _renameBox.FocusLost += OnRenameBlur;
@@ -53,29 +53,13 @@ public partial class TreeView
 
     private void ShowRenameEditor(int index)
     {
-        var window = OwnerWindow ?? FindOwnerWindow();
-        var rect = RenameRect(index);
-        if (window is null || _renameBox is null || rect is not { } r)
-        {
-            Invalidate(); // headless: the editor exists for the commit pipeline, no native edit
-            return;
-        }
-
-        var (ox, oy) = OriginInWindow();
-        _renameBox.OwnerWindow = window;
-        _renameBox.IsVisualNode = true;
-        _renameBox.ArrangeOverride(new Layout.Rectangle(ox + r.X, oy + r.Y, r.Width, r.Height));
-
-        _renameOpening = true;
-        try
-        {
-            _renameBox.Focus();
-        }
-        finally
-        {
-            _renameOpening = false;
-        }
-        Invalidate();
+        // The host paints the themed chrome (headless-visible) and, under a real window, arranges +
+        // focuses the visible native EDIT inside it. Without a rect the TextBox still exists for the
+        // commit pipeline.
+        if (_renameBox is not null && RenameRect(index) is { } rect)
+            RenameHost.Open(_renameBox, rect);
+        else
+            Invalidate();
     }
 
     /// <summary>The label rectangle of a flat row in control-content coordinates (where the editor sits).</summary>
@@ -149,6 +133,7 @@ public partial class TreeView
     private void CloseRenameEditor()
     {
         _renaming = false;
+        _renameHost?.Close();
         if (_renameBox is not null)
         {
             _renameBox.Submitted -= OnRenameSubmitted;
@@ -167,21 +152,8 @@ public partial class TreeView
 
     private void OnRenameBlur()
     {
-        if (_renaming && !_renameOpening && !_renameCommitting)
+        if (_renaming && !RenameHost.IsOpening && !_renameCommitting)
             CommitRename();
-    }
-
-    /// <summary>This tree's top-left offset within its owner window's client coordinates.</summary>
-    private (int X, int Y) OriginInWindow()
-    {
-        int ax = 0,
-            ay = 0;
-        for (Control? c = this; c is not null && c is not Window; c = c.Parent)
-        {
-            ax += c.X;
-            ay += c.Y;
-        }
-        return (ax, ay);
     }
 
     // ── Test seams ──

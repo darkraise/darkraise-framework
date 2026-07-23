@@ -492,8 +492,8 @@ public class TextBox : Control, IFrameTickable
             style |= NativeConstants.ES_PASSWORD;
         if (IsReadOnly)
             style |= NativeConstants.ES_READONLY;
-        if (InlineHost)
-            style |= NativeConstants.WS_BORDER; // visible field needs its own border
+        // InlineHost adds no WS_BORDER: the InlineEditorHost owner paints the themed chrome
+        // (1px BorderFocus outline + SurfaceRaised fill) and the EDIT sits inside it.
         return style;
     }
 
@@ -589,10 +589,11 @@ public class TextBox : Control, IFrameTickable
         {
             case NativeConstants.WM_CTLCOLOREDIT:
             {
-                // EDIT is offscreen — set matching colors to avoid visual artifacts
-                // if it briefly becomes visible during focus transitions.
+                // Offscreen EDIT: matching colors avoid artifacts if it briefly becomes visible
+                // during focus transitions. Inline-hosted EDIT: VISIBLE, resting on the owner-painted
+                // chrome plate — SurfaceRaised per the data.md inline-editor recipe.
                 var hdc = wParam;
-                var bg = Tokens.SurfaceSunken;
+                var bg = InlineHost ? Tokens.SurfaceRaised : Tokens.SurfaceSunken;
                 NativeMethods.SetTextColor(hdc, (uint)Tokens.Foreground.ToColorRef());
                 NativeMethods.SetBkColor(hdc, (uint)bg.ToColorRef());
 

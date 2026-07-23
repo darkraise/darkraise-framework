@@ -30,8 +30,12 @@ public partial class DataGrid
     private TextBox? _editTextBox; // hosted in InlineHost mode: a real native EDIT positioned on the cell
     private object? _editSeed;
     private bool _committing;
-    private bool _openingEditor; // true while moving focus into a freshly-opened editor (suppresses auto-commit)
     private object? _lastEditedNewValue;
+
+    // Shared themed host: owns the chrome geometry/painting, the native arrange, and the open-focus
+    // handoff; the grid keeps the session semantics (seed, commit/veto, events, editor lifetime).
+    private InlineEditorHost? _editorHost;
+    private InlineEditorHost EditorHost => _editorHost ??= new InlineEditorHost(this);
 
     // ── Combo (dropdown) editor state (separate from the text-editor _editing flag) ──
     private bool _comboOpen;
@@ -188,7 +192,11 @@ public partial class DataGrid
         // ShowSelectionHighlight = false suppresses the whole selection/focus outline layer (the
         // grid's own focus ring still shows); selection state is unaffected. The checkbox selection
         // column no longer suppresses this (G9) — the current row's outline paints regardless of it.
-        if (!ShowSelectionHighlight || _focusRow < 0)
+        bool selectionOutline = ShowSelectionHighlight && _focusRow >= 0;
+        // The inline editor's themed chrome paints above the cell content; the visible native EDIT
+        // (when a window exists) then draws itself on top of the chrome as an HWND.
+        bool editorChrome = _editing && _editorHost is { IsOpen: true };
+        if (!selectionOutline && !editorChrome)
             return;
 
         // Round only the bottom corners: this clip starts below the header, so its top edge sits
@@ -203,7 +211,10 @@ public partial class DataGrid
             // Qualified: the Control.CornerRadius property shadows the type name here.
             Graphics.CornerRadius.Bottom(innerRadius)
         );
-        DrawSelectionOutlines(ctx, contentArea);
+        if (selectionOutline)
+            DrawSelectionOutlines(ctx, contentArea);
+        if (editorChrome)
+            _editorHost!.Paint(ctx);
         ctx.RestoreState(state);
     }
 
@@ -351,13 +362,9 @@ public partial class DataGrid
                 : (_editSeed as string ?? _editSeed?.ToString() ?? "");
 
         // HostSurfaceOverride: detached-host stamp (host-surface seam) — the editor floats over a
-        // cell on the grid's SurfaceBase plate, attached by OwnerWindow only.
-        _editTextBox = new TextBox
-        {
-            Text = seed,
-            InlineHost = true,
-            HostSurfaceOverride = SurfaceLevel.Base,
-        };
+        // cell on the grid's SurfaceBase plate, attached by OwnerWindow only. The InlineEditorHost
+        // stamps InlineHost (native-EDIT mode) when the box opens.
+        _editTextBox = new TextBox { Text = seed, HostSurfaceOverride = SurfaceLevel.Base };
         _editTextBox.Submitted += OnInlineEditorSubmitted; // Enter
         _editTextBox.Cancelled += OnInlineEditorCancelled; // Esc
         _editTextBox.FocusLost += OnInlineEditorBlur; // click-away / focus change commits
@@ -368,43 +375,13 @@ public partial class DataGrid
 
     private void ShowInlineEditor(int displayRow, int col)
     {
-        var window = OwnerWindow ?? FindOwnerWindow();
-        var cellRect = CellRect(displayRow, col, EditorContentArea);
-        if (window is null || _editTextBox is null || cellRect is not { } rect)
-        {
-            Invalidate(); // headless / no host: the TextBox exists for the commit pipeline, no native edit
-            return;
-        }
-
-        // The native EDIT is a child of the owner window, so position it in window-client coordinates.
-        var (ox, oy) = OriginInWindow();
-        _editTextBox.OwnerWindow = window;
-        _editTextBox.IsVisualNode = true;
-        _editTextBox.ArrangeOverride(new Rectangle(ox + rect.X, oy + rect.Y, rect.Width, rect.Height));
-
-        _openingEditor = true;
-        try
-        {
-            _editTextBox.Focus(); // OS keyboard focus to the visible native edit
-        }
-        finally
-        {
-            _openingEditor = false;
-        }
-        Invalidate();
-    }
-
-    /// <summary>This grid's top-left offset within its owner window's client coordinates.</summary>
-    private (int X, int Y) OriginInWindow()
-    {
-        int ax = 0,
-            ay = 0;
-        for (Control? c = this; c is not null && c is not Window; c = c.Parent)
-        {
-            ax += c.X;
-            ay += c.Y;
-        }
-        return (ax, ay);
+        // The host paints the themed chrome (headless-visible) and, under a real window, arranges +
+        // focuses the visible native EDIT inside it. Without a rect the TextBox still exists for the
+        // commit pipeline.
+        if (_editTextBox is not null && CellRect(displayRow, col, EditorContentArea) is { } rect)
+            EditorHost.Open(_editTextBox, rect);
+        else
+            Invalidate();
     }
 
     private void OnInlineEditorSubmitted() => CommitEdit();
@@ -414,7 +391,7 @@ public partial class DataGrid
     /// <summary>Editor lost focus (clicked away / focus moved elsewhere): commit Excel-style.</summary>
     private void OnInlineEditorBlur()
     {
-        if (_editing && !_openingEditor && !_committing)
+        if (_editing && !EditorHost.IsOpening && !_committing)
             CommitEdit();
     }
 
@@ -918,6 +895,7 @@ public partial class DataGrid
     private void CloseEditor()
     {
         _editing = false;
+        _editorHost?.Close();
         if (_editTextBox is not null)
         {
             _editTextBox.FocusLost -= OnInlineEditorBlur;
