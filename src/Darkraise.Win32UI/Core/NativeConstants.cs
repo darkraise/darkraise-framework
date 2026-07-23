@@ -332,6 +332,7 @@ internal static class NativeConstants
     internal const int WINDING = 2;
 
     // Monitor flags
+    internal const uint MONITOR_DEFAULTTOPRIMARY = 0x00000001;
     internal const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
 
     // Icon size selectors (for WM_SETICON wParam)

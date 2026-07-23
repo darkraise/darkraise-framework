@@ -103,10 +103,11 @@ internal static class DialogModalHost
         }
         else
         {
-            int screenW = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
-            int screenH = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
-            cx = (screenW - w) / 2;
-            cy = (screenH - h) / 2;
+            // rcWork is already physical screen pixels, same as w/h above — fed straight in,
+            // never through DpiUtil.ToPhysical.
+            var work = ScreenArea.GetWorkArea();
+            cx = work.Left + (work.Width - w) / 2;
+            cy = work.Top + (work.Height - h) / 2;
         }
 
         NativeMethods.SetWindowPos(

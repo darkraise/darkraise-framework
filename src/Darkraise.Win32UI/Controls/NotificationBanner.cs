@@ -61,8 +61,8 @@ public class NotificationBanner : ContainerControl
     private int _targetX;
     private int _targetY;
 
-    // The banner has no owner window; it lands on the primary monitor (the GetSystemMetrics
-    // screen), so its own HWND's DPI — known once the handle exists — scales the logically
+    // The banner has no owner window; it lands on the primary monitor's work area (see
+    // ScreenArea), so its own HWND's DPI — known once the handle exists — scales the logically
     // measured card size and screen placement to physical pixels.
     private float _dpiScale = 1f;
 
@@ -598,9 +598,11 @@ public class NotificationBanner : ContainerControl
 
     private static void PositionBanners()
     {
-        int screenW = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
-        int screenH = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
-        // Stack each corner independently from its own screen edge.
+        // rcWork is already physical screen pixels (see ScreenArea) — fed straight into Place as
+        // the container bounds, never through DpiUtil.ToPhysical (that only applies to the banner's
+        // own logical sizes below), and offset back to absolute screen coordinates afterwards.
+        var work = ScreenArea.GetWorkArea();
+        // Stack each corner independently from its own work-area edge.
         var offsets = new Dictionary<NotificationPosition, int>();
 
         foreach (var banner in _active)
@@ -609,15 +611,17 @@ public class NotificationBanner : ContainerControl
             float s = banner._dpiScale;
             int pad = DpiUtil.ToPhysical(ScreenPadding, s);
             int off = offsets.TryGetValue(pos, out var o) ? o : pad;
-            var (x, y) = NotificationLayout.Place(
+            var (relX, relY) = NotificationLayout.Place(
                 pos,
-                screenW,
-                screenH,
+                work.Width,
+                work.Height,
                 DpiUtil.ToPhysical(banner.Width, s),
                 DpiUtil.ToPhysical(banner.Height, s),
                 pad,
                 off
             );
+            int x = work.Left + relX;
+            int y = work.Top + relY;
             banner._targetX = x;
             banner._targetY = y;
             offsets[pos] = off + DpiUtil.ToPhysical(banner.Height + Gap, s);

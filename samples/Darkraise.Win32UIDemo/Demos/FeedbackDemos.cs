@@ -660,6 +660,32 @@ internal static class FeedbackDemos
             )
         );
 
+        var workArea = new Button { Text = "Bottom-right, persistent", Variant = ButtonVariant.Primary };
+        // Bottom-anchored banners place against the monitor's work area (excludes the taskbar), not
+        // the raw screen height — manually confirm this one's bottom edge clears the taskbar.
+        workArea.Click += () =>
+            NotificationBanner.Show(
+                "Sits above the taskbar — check its bottom edge clears it.",
+                SemanticVariant.Accent,
+                TimeSpan.Zero,
+                position: NotificationPosition.BottomRight
+            );
+        stack.Add(
+            Section(
+                "Work area (clears the taskbar)",
+                """
+                // Bottom-anchored banners place against the monitor work area, not the raw screen
+                // height, so they clear the taskbar (manual visual check — no taskbar in headless tests).
+                NotificationBanner.Show(
+                    "Sits above the taskbar.",
+                    SemanticVariant.Accent,
+                    TimeSpan.Zero,
+                    position: NotificationPosition.BottomRight);
+                """,
+                WrapRow(workArea)
+            )
+        );
+
         return stack;
     }
 

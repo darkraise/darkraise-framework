@@ -41,7 +41,8 @@ internal sealed class MessageDialog
         int messageHeight = Math.Max((int)Math.Ceiling(textHeight) + 2, icon != MessageIcon.None ? IconSize : 0);
 
         int fixedHeight = nonClientHeight + ContentPadding * 2 + MessageButtonGap + ThemeManager.Current.ControlHeight;
-        int maxDialogHeight = Math.Max(MinDialogHeight, NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN) * 7 / 10);
+        // The work area's height excludes the taskbar, same physical-pixel space SM_CYSCREEN was in.
+        int maxDialogHeight = Math.Max(MinDialogHeight, ScreenArea.GetWorkArea().Height * 7 / 10);
         int dialogHeight = Math.Clamp(fixedHeight + messageHeight, MinDialogHeight, maxDialogHeight);
         int? scrollHeight = fixedHeight + messageHeight > maxDialogHeight ? dialogHeight - fixedHeight : null;
 
