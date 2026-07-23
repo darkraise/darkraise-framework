@@ -739,12 +739,30 @@ public abstract class Control : IDisposable
 
     /// <summary>
     /// Build the final box style: the control's own <see cref="ComputeBoxStyle"/>, then the universal border
-    /// overrides, then the universal overflow/clip override. The focus ring's effective width and radius are
-    /// derived centrally on <see cref="BoxStyle"/> (<see cref="BoxStyle.EffectiveFocusRingWidth"/> /
-    /// <see cref="BoxStyle.EffectiveRadius"/>) and read by the single ring painter, so there is nothing
-    /// per-control to reconcile here. Every paint path reads the result via <see cref="CurrentBoxStyle"/>.
+    /// overrides (unless <see cref="AllowsChromeOverrides"/> is false), then the universal overflow/clip
+    /// override. The focus ring's effective width and radius are derived centrally on <see cref="BoxStyle"/>
+    /// (<see cref="BoxStyle.EffectiveFocusRingWidth"/> / <see cref="BoxStyle.EffectiveRadius"/>) and read by
+    /// the single ring painter, so there is nothing per-control to reconcile here. Every paint path reads the
+    /// result via <see cref="CurrentBoxStyle"/>.
     /// </summary>
-    private BoxStyle BuildBoxStyle() => ApplyOverflowOverride(ApplyBorderOverrides(ComputeBoxStyle()));
+    private BoxStyle BuildBoxStyle()
+    {
+        var s = ComputeBoxStyle();
+        if (AllowsChromeOverrides)
+            s = ApplyBorderOverrides(s);
+        return ApplyOverflowOverride(s);
+    }
+
+    /// <summary>
+    /// Whether this control accepts the universal <see cref="BorderColor"/> / <see cref="BorderThickness"/> /
+    /// <see cref="CornerRadius"/> overrides (see <see cref="ApplyBorderOverrides"/>). Defaults to
+    /// <see langword="true"/> so every existing control keeps applying them exactly as before. A control
+    /// overrides this to <see langword="false"/> to lock its chrome to a fixed shape regardless of what a
+    /// consumer sets on those properties — the properties themselves stay settable, but
+    /// <see cref="BuildBoxStyle"/> quietly skips layering them onto the computed style. This does not affect
+    /// <see cref="ApplyOverflowOverride"/>, which always runs.
+    /// </summary>
+    protected virtual bool AllowsChromeOverrides => true;
 
     /// <summary>
     /// Applies an explicit consumer <c>Overflow</c> override (see <see cref="ContainerControl.Overflow"/>) on

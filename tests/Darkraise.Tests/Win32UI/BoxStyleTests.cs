@@ -1,3 +1,4 @@
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
@@ -193,5 +194,56 @@ public class BoxStyleTests
         Assert.NotEqual(unclipped, clipped);
         Assert.NotEqual(unclipped.GetHashCode(), clipped.GetHashCode());
         Assert.Equal(clipped, new BoxStyle { ClipContent = true });
+    }
+
+    // ── AllowsChromeOverrides seam (T-2.5) ──
+    // A control can opt out of the universal border/corner-radius overrides (ApplyBorderOverrides)
+    // while ApplyOverflowOverride still runs — the opt-out is scoped to chrome only. Default is true
+    // everywhere; no control opts out yet, so every existing control keeps today's behaviour.
+
+    private sealed class ChromeLockedControl : Control
+    {
+        public ChromeLockedControl() => UsesBoxModel = true;
+
+        protected override bool AllowsChromeOverrides => false;
+    }
+
+    private sealed class ChromeLockedContainer : ContainerControl
+    {
+        public ChromeLockedContainer() => UsesBoxModel = true;
+
+        protected override bool AllowsChromeOverrides => false;
+    }
+
+    [Fact]
+    public void AllowsChromeOverrides_DefaultsToTrue_BorderColorOverrideIsHonoured()
+    {
+        var red = ThemeManager.Current.Destructive.Base;
+        var c = new Panel { BorderColor = red };
+        Assert.Equal(red, c.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void AllowsChromeOverrides_False_BorderColorOverrideIsSkipped()
+    {
+        var red = ThemeManager.Current.Destructive.Base;
+        var c = new ChromeLockedControl { BorderColor = red };
+        Assert.Null(c.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void AllowsChromeOverrides_False_CornerRadiusOverrideIsSkipped()
+    {
+        var c = new ChromeLockedControl { CornerRadius = 12 };
+        Assert.Equal(CornerRadius.Zero, c.CurrentBoxStyle.Radius);
+    }
+
+    [Fact]
+    public void AllowsChromeOverrides_False_OverflowOverrideStillApplies()
+    {
+        // Border chrome is skipped, but the unrelated overflow/clip override must still run.
+        var c = new ChromeLockedContainer { Overflow = Overflow.Visible, BorderColor = ThemeManager.Current.Destructive.Base };
+        Assert.False(c.CurrentBoxStyle.ClipChildren);
+        Assert.Null(c.CurrentBoxStyle.BorderColor);
     }
 }
