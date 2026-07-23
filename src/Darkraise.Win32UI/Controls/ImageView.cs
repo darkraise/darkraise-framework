@@ -4,10 +4,10 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
-/// Displays a decoded raster image (premultiplied BGRA8 pixels) scaled to fit,
-/// centered, over a checkerboard so transparency is visible. The image is held as
-/// raw pixels and blitted via <see cref="IDrawingContext.DrawImageData"/>; callers
-/// decode their own formats (PNG, DDS/BC, Klei KTEX, SR GI, …) into BGRA first.
+/// Displays a decoded raster image (premultiplied BGRA8 pixels) scaled per <see cref="SizeMode"/> and
+/// centered, over a checkerboard so transparency is visible. The image is held as raw pixels and blitted
+/// via <see cref="IDrawingContext.DrawImageData"/>; callers decode their own formats (PNG, DDS/BC, Klei
+/// KTEX, SR GI, …) into BGRA first.
 /// </summary>
 public class ImageView : Control
 {
@@ -15,7 +15,7 @@ public class ImageView : Control
     private byte[]? _alphaPixels; // alpha channel as opaque grayscale, lazily built
     private int _imgW;
     private int _imgH;
-    private float _zoom = 1f; // multiplier on the contain-fit scale (1 = fit)
+    private float _zoom = 1f; // multiplier on SizeMode's base scale (1 = that mode's base fit)
     private float _panX;
     private float _panY;
     private bool _alphaOnly;
@@ -38,7 +38,34 @@ public class ImageView : Control
     /// <summary>When false, the transparency checkerboard is not drawn (e.g. a title-bar brand logo).</summary>
     public bool ShowCheckerboard { get; set; } = true;
 
-    /// <summary>Zoom factor relative to contain-fit (1 = fit the view). Clamped to [0.1, 16].</summary>
+    private ImageSizeMode _sizeMode = ImageSizeMode.Fit;
+
+    /// <summary>
+    /// How the BASE fit (before <see cref="Zoom"/> and pan) is computed — the CSS <c>object-fit</c> axis
+    /// shared with <see cref="Image"/>, via <see cref="ImageFit.Compute"/>. Defaults to
+    /// <see cref="ImageSizeMode.Fit"/>, which reproduces ImageView's original (pre-<c>SizeMode</c>)
+    /// contain-fit behaviour exactly. <see cref="ImageSizeMode.Fill"/> crops the image to cover the box;
+    /// since <see cref="IDrawingContext.DrawImageData"/> has no source rectangle, ImageView renders that
+    /// crop as an overflowing destination over the full image instead (bounded by <c>ClipContent</c>) —
+    /// see <see cref="OnPaintContent"/>.
+    /// </summary>
+    public ImageSizeMode SizeMode
+    {
+        get => _sizeMode;
+        set
+        {
+            if (_sizeMode == value)
+                return;
+            _sizeMode = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Zoom factor relative to the current <see cref="SizeMode"/>'s base scale (1 = that mode's base fit,
+    /// unzoomed) — changing <see cref="SizeMode"/> does not change what "1" means relative to the box, only
+    /// which base geometry it is relative to. Clamped to [0.1, 16].
+    /// </summary>
     public float Zoom
     {
         get => _zoom;
@@ -149,8 +176,9 @@ public class ImageView : Control
         base.OnDisposing();
     }
 
-    // Past contain-fit the scaled image is larger than the view, so the blit (and the checkerboard
-    // well behind it) must be bounded or a zoomed image paints over its siblings.
+    // Past contain-fit (or with an overflow-prone SizeMode — Fill's overflow-dest form, FitWidth,
+    // FitHeight, None) the blit is larger than the view, so it (and the checkerboard well behind it) must
+    // be bounded or the image paints over its siblings.
     protected override BoxStyle ComputeBoxStyle() => new() { ClipContent = true };
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -197,17 +225,34 @@ public class ImageView : Control
         if (_pixels is null || _imgW <= 0 || _imgH <= 0)
             return;
 
-        float aw = area.Width;
-        float ah = area.Height;
-        float fit = MathF.Min(aw / _imgW, ah / _imgH);
-        float scale = fit * _zoom;
-        if (scale <= 0f)
+        var (dest, src) = ImageFit.Compute(_sizeMode, _imgW, _imgH, area.Width, area.Height);
+        if (dest.Width <= 0f || dest.Height <= 0f)
             return;
 
-        float dw = _imgW * scale;
-        float dh = _imgH * scale;
-        float dx = area.X + (aw - dw) / 2f + _panX;
-        float dy = area.Y + (ah - dh) / 2f + _panY;
+        // Option (c) (T-1.5 finding, applied in T-3.4): DrawImageData has no source rectangle, so a
+        // source-cropped mode (Fill) cannot be expressed by narrowing Src like Image/DrawRetainedBitmap
+        // does. Instead, convert to an overflowing DESTINATION over the FULL image — bounded by
+        // ClipContent (always on for this control) — using the per-axis scale that maps Src back onto
+        // Dest. For every other mode Src is already the full image (X=Y=0, W=imgW, H=imgH), so
+        // scaleX/scaleY collapse to dest.Width/imgW and dest.Height/imgH exactly, and (baseX, baseY,
+        // baseW, baseH) reduces to (dest.X, dest.Y, dest.Width, dest.Height) with no scale applied twice
+        // — a no-op, including for Stretch's independent X/Y scale factors.
+        float scaleX = dest.Width / src.Width;
+        float scaleY = dest.Height / src.Height;
+        float baseW = _imgW * scaleX;
+        float baseH = _imgH * scaleY;
+        float baseX = dest.X - src.X * scaleX;
+        float baseY = dest.Y - src.Y * scaleY;
+
+        // Zoom/pan compose AFTER the conversion above, around the base rect's own centre. ImageFit always
+        // centers its result on the box, and the conversion preserves that centre, so this matches the
+        // original "recompute centered-in-box at the new zoomed size" behaviour bit-for-bit at Zoom=1.
+        float dw = baseW * _zoom;
+        float dh = baseH * _zoom;
+        float centerX = baseX + baseW / 2f;
+        float centerY = baseY + baseH / 2f;
+        float dx = area.X + centerX - dw / 2f + _panX;
+        float dy = area.Y + centerY - dh / 2f + _panY;
 
         byte[] buffer;
         if (_alphaOnly)

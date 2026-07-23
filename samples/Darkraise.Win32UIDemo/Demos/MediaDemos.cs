@@ -1,6 +1,9 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using System.Threading.Tasks;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -1100,7 +1103,200 @@ internal static class MediaDemos
             )
         );
 
+        stack.Add(ImageViewSizeModesSection());
+        stack.Add(FullViewerSection());
+
         return stack;
+    }
+
+    // ── Size modes (T-3.4) ──────────────────────────────────────────────────────────────────────
+
+    private static Control ImageViewSizeModesSection()
+    {
+        var disks = MakeDisksImage(200, 150);
+        var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        row.Add(ImageViewSizeModeCell("Fit", ImageSizeMode.Fit, disks));
+        row.Add(ImageViewSizeModeCell("Fill", ImageSizeMode.Fill, disks));
+        row.Add(ImageViewSizeModeCell("Stretch", ImageSizeMode.Stretch, disks));
+        row.Add(ImageViewSizeModeCell("FitWidth", ImageSizeMode.FitWidth, disks));
+        row.Add(ImageViewSizeModeCell("FitHeight", ImageSizeMode.FitHeight, disks));
+        row.Add(ImageViewSizeModeCell("None", ImageSizeMode.None, disks));
+        row.Add(ImageViewSizeModeCell("ScaleDown", ImageSizeMode.ScaleDown, disks));
+
+        return Section(
+            "Size modes — SizeMode picks the BASE fit; Zoom then multiplies on top of it",
+            """
+            // Same 200x150 image, same 130x130 box, only SizeMode differs. Fill crops (via the overflow-dest
+            // form — ImageView draws raw pixels, so it can't narrow a source rectangle like Image can);
+            // FitWidth/FitHeight/None overflow the box and rely on ImageView's own ClipContent to stay put.
+            new ImageView { Width = 130, Height = 130, SizeMode = ImageSizeMode.Fill }
+            """,
+            row
+        );
+    }
+
+    private static Control ImageViewSizeModeCell(string label, ImageSizeMode mode, byte[] disks)
+    {
+        var view = new ImageView
+        {
+            Width = 130,
+            Height = 130,
+            SizeMode = mode,
+        };
+        view.SetImage(disks, 200, 150);
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        col.Add(view);
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        return col;
+    }
+
+    // ── Full viewer (T-3.4) ─────────────────────────────────────────────────────────────────────
+
+    private static Window? HostOf(Control c)
+    {
+        for (Control? cursor = c; cursor is not null; cursor = cursor.Parent)
+            if (cursor is Window w)
+                return w;
+        return null;
+    }
+
+    // Opens with no image loaded — Open reads a user file through FileDialogs (Phase 6's current async
+    // entry point) and feeds the path straight to LoadFile; a false return (unsupported/corrupt file)
+    // surfaces as an error Label rather than leaving the view in a confusing half-loaded state.
+    private static Control FullViewerSection()
+    {
+        var view = new ImageView { Width = 420, Height = 300 };
+        var caption = new Label
+        {
+            Text = "No image loaded",
+            TextColor = ThemeColor.Muted,
+            FontSizeKind = FontSize.Sm,
+        };
+        var loadError = new Label
+        {
+            TextColor = ThemeColor.Destructive,
+            FontSizeKind = FontSize.Sm,
+            Visible = false,
+        };
+
+        void SyncCaption() => caption.Text = view.HasImage ? $"{view.ImageWidth} x {view.ImageHeight}" : "No image loaded";
+
+        var open = new Button
+        {
+            Text = "Open…",
+            Icon = IconKind.FolderOpen,
+            Variant = ButtonVariant.Primary,
+        };
+        open.Click += () =>
+        {
+            var host = HostOf(open);
+            if (host is null)
+                return;
+            _ = RunAsync(host);
+
+            async Task RunAsync(Window h)
+            {
+                var path = await FileDialogs.OpenFileAsync(
+                    h,
+                    "Images (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tiff;*.ico)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tiff;*.ico|All files|*.*"
+                );
+                if (path is null)
+                    return;
+
+                // FileDialogs.OpenFileAsync's continuation may resume off the UI thread — marshal back
+                // before touching the view (same idiom as FileDialogDemos).
+                MessageLoop.BeginInvoke(() =>
+                {
+                    if (view.LoadFile(path))
+                    {
+                        loadError.Visible = false;
+                    }
+                    else
+                    {
+                        loadError.Text = $"Couldn't open '{System.IO.Path.GetFileName(path)}' — unsupported or corrupt image.";
+                        loadError.Visible = true;
+                    }
+                    SyncCaption();
+                });
+            }
+        };
+
+        var sizeModeLabel = new Label { Text = "SizeMode:", TextColor = ThemeColor.Muted };
+        void AddSizeModeButton(LPC.Inline row, string text, ImageSizeMode mode)
+        {
+            var b = new Button { Text = text, Variant = ButtonVariant.Outline };
+            b.Click += () => view.SizeMode = mode;
+            row.Add(b);
+        }
+        var sizeModeRow = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        sizeModeRow.Add(sizeModeLabel);
+        AddSizeModeButton(sizeModeRow, "Fit", ImageSizeMode.Fit);
+        AddSizeModeButton(sizeModeRow, "Fill", ImageSizeMode.Fill);
+        AddSizeModeButton(sizeModeRow, "Stretch", ImageSizeMode.Stretch);
+        AddSizeModeButton(sizeModeRow, "ScaleDown", ImageSizeMode.ScaleDown);
+
+        var zoomState = new Label { TextColor = ThemeColor.Muted, FontSizeKind = FontSize.Sm };
+        void SyncZoom() =>
+            zoomState.Text = view.Zoom <= 1f ? "Fit (drag pans only past fit)" : $"Zoom {view.Zoom:0.##}x — drag to pan";
+        SyncZoom();
+
+        var zoomIn = new Button { Icon = IconKind.ZoomIn, Variant = ButtonVariant.Outline };
+        zoomIn.Click += () =>
+        {
+            view.ZoomBy(1.25f);
+            SyncZoom();
+        };
+        var zoomOut = new Button { Icon = IconKind.ZoomOut, Variant = ButtonVariant.Outline };
+        zoomOut.Click += () =>
+        {
+            view.ZoomBy(0.8f);
+            SyncZoom();
+        };
+        var resetView = new Button { Text = "Fit", Variant = ButtonVariant.Ghost };
+        resetView.Click += () =>
+        {
+            view.ResetView();
+            SyncZoom();
+        };
+
+        var alphaToggle = new ToggleSwitch { IsOn = false };
+        alphaToggle.IsOnChanged += on => view.AlphaOnly = on;
+        var checkerToggle = new ToggleSwitch { IsOn = true };
+        checkerToggle.IsOnChanged += on => view.ShowCheckerboard = on;
+
+        var controlsRow = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        controlsRow.Add(open);
+        controlsRow.Add(zoomIn);
+        controlsRow.Add(zoomOut);
+        controlsRow.Add(resetView);
+        controlsRow.Add(zoomState);
+
+        var togglesRow = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center };
+        togglesRow.Add(Row(new Label { Text = "Alpha only" }, alphaToggle));
+        togglesRow.Add(Row(new Label { Text = "Checkerboard" }, checkerToggle));
+
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        col.Add(view);
+        col.Add(caption);
+        col.Add(loadError);
+        col.Add(controlsRow);
+        col.Add(sizeModeRow);
+        col.Add(togglesRow);
+
+        return Section(
+            "Full viewer — Open a file, pick a SizeMode, zoom/pan/inspect it",
+            """
+            var view = new ImageView { Width = 420, Height = 300 }; // opens empty — no image required
+            var path = await FileDialogs.OpenFileAsync(ownerWindow, "Images (*.png;*.jpg;...)|*.png;*.jpg;...");
+            if (path is not null && !view.LoadFile(path))
+                loadError.Text = "Couldn't open that file — unsupported or corrupt image.";
+            view.SizeMode = ImageSizeMode.Fill;  // base fit — Zoom then multiplies on top of it
+            view.ZoomBy(1.25f);
+            // caption below the view, per media-motion.md:
+            caption.Text = $"{view.ImageWidth} x {view.ImageHeight}";
+            """,
+            col
+        );
     }
 
     private static Control ImageLabelled(string label, Control view)

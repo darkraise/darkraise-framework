@@ -92,4 +92,141 @@ public class ImageViewTests
     {
         Assert.True(new ImageView().CurrentBoxStyle.ClipContent);
     }
+
+    // ── SizeMode (T-3.4) ──
+
+    [Fact]
+    public void SizeMode_DefaultsToFit()
+    {
+        Assert.Equal(ImageSizeMode.Fit, new ImageView().SizeMode);
+    }
+
+    [Fact]
+    public void Render_DefaultSizeMode_PinsPreT34FitGeometry()
+    {
+        // The exact formula OnPaintContent used before SizeMode existed: fit = min(boxW/imgW, boxH/imgH),
+        // centered. If this test ever needs to change, ImageView's shipped default behaviour has regressed.
+        var view = new ImageView { Width = 100, Height = 60 };
+        view.SetImage(new byte[64 * 40 * 4], 64, 40);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(view, ctx, 100, 60);
+
+        float fit = MathF.Min(100f / 64, 60f / 40);
+        float expectedW = 64 * fit;
+        float expectedH = 40 * fit;
+        float expectedX = (100 - expectedW) / 2f;
+        float expectedY = (60 - expectedH) / 2f;
+
+        var image = Assert.Single(ctx.Images);
+        Assert.Equal("DrawImageData", image.Op);
+        Assert.Equal(expectedX, image.DestX, 0.01f);
+        Assert.Equal(expectedY, image.DestY, 0.01f);
+        Assert.Equal(expectedW, image.DestW, 0.01f);
+        Assert.Equal(expectedH, image.DestH, 0.01f);
+    }
+
+    // A 16x8 image into an 8x8 box — the same pairing ImageFitTests/ImageControlTests use — converted to
+    // the overflow-dest form option (c) requires: DrawImageData has no source rectangle, so Fill's crop
+    // becomes an oversized dest over the FULL image instead of a narrowed source. Every other mode's Src
+    // is already the full image, so the conversion is a no-op and these equal ImageFit.Compute's own Dest.
+    [Theory]
+    [InlineData(ImageSizeMode.Fit, 0f, 2f, 8f, 4f)]
+    [InlineData(ImageSizeMode.Fill, -4f, 0f, 16f, 8f)]
+    [InlineData(ImageSizeMode.Stretch, 0f, 0f, 8f, 8f)]
+    [InlineData(ImageSizeMode.FitWidth, 0f, 2f, 8f, 4f)]
+    [InlineData(ImageSizeMode.FitHeight, -4f, 0f, 16f, 8f)]
+    [InlineData(ImageSizeMode.None, -4f, 0f, 16f, 8f)]
+    [InlineData(ImageSizeMode.ScaleDown, 0f, 2f, 8f, 4f)]
+    public void Render_PerSizeMode_BlitsExpectedGeometry(ImageSizeMode mode, float dx, float dy, float dw, float dh)
+    {
+        var view = new ImageView
+        {
+            Width = 8,
+            Height = 8,
+            SizeMode = mode,
+        };
+        view.SetImage(new byte[16 * 8 * 4], 16, 8);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(view, ctx, 8, 8);
+
+        var image = Assert.Single(ctx.Images);
+        Assert.Equal(dx, image.DestX, 0.01f);
+        Assert.Equal(dy, image.DestY, 0.01f);
+        Assert.Equal(dw, image.DestW, 0.01f);
+        Assert.Equal(dh, image.DestH, 0.01f);
+
+        // ImageView always clips (ClipContent = true unconditionally), so Fill's overflowing dest never
+        // paints past the box even though DrawImageData itself has no source rectangle to crop it.
+        var clip = Assert.Single(ctx.Clips);
+        Assert.Equal(0f, clip.X, 0.01f);
+        Assert.Equal(0f, clip.Y, 0.01f);
+        Assert.Equal(8f, clip.W, 0.01f);
+        Assert.Equal(8f, clip.H, 0.01f);
+    }
+
+    [Fact]
+    public void Render_FillModeWithZoom_ScalesAndRecentersOnTheOverflowDestForm()
+    {
+        // Zoom is relative to the MODE's base scale, applied AFTER the option-(c) conversion: the base
+        // dest' is (-4,0,16,8) for this 16x8-into-8x8 Fill pairing (see the per-mode theory above). At
+        // Zoom=2 it doubles in place around the box centre (4,4) — not around (0,0) — because ImageFit
+        // always centers its result on the box, and the conversion preserves that centering.
+        var view = new ImageView
+        {
+            Width = 8,
+            Height = 8,
+            SizeMode = ImageSizeMode.Fill,
+        };
+        view.SetImage(new byte[16 * 8 * 4], 16, 8);
+        view.Zoom = 2f;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(view, ctx, 8, 8);
+
+        var image = Assert.Single(ctx.Images);
+        Assert.Equal(-12f, image.DestX, 0.01f);
+        Assert.Equal(-4f, image.DestY, 0.01f);
+        Assert.Equal(32f, image.DestW, 0.01f);
+        Assert.Equal(16f, image.DestH, 0.01f);
+    }
+
+    [Fact]
+    public void ScaleDown_SmallImage_NeverUpscales()
+    {
+        // A 4x4 image in a 100x100 box: Fit would blow it up to 100x100 (see the next test); ScaleDown
+        // must clamp to the image's native 4x4 size, centered — the never-upscale semantic FileDialogs-3
+        // needs for its preview pane.
+        var view = new ImageView
+        {
+            Width = 100,
+            Height = 100,
+            SizeMode = ImageSizeMode.ScaleDown,
+        };
+        view.SetImage(new byte[4 * 4 * 4], 4, 4);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(view, ctx, 100, 100);
+
+        var image = Assert.Single(ctx.Images);
+        Assert.Equal(4f, image.DestW, 0.01f);
+        Assert.Equal(4f, image.DestH, 0.01f);
+        Assert.Equal(48f, image.DestX, 0.01f);
+        Assert.Equal(48f, image.DestY, 0.01f);
+    }
+
+    [Fact]
+    public void Fit_SmallImage_Upscales_UnlikeScaleDown()
+    {
+        var view = new ImageView { Width = 100, Height = 100 };
+        view.SetImage(new byte[4 * 4 * 4], 4, 4);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(view, ctx, 100, 100);
+
+        var image = Assert.Single(ctx.Images);
+        Assert.Equal(100f, image.DestW, 0.01f);
+        Assert.Equal(100f, image.DestH, 0.01f);
+    }
 }
