@@ -323,13 +323,18 @@ public class Avatar : Control
         base.ArrangeOverride(new Layout.Rectangle(bounds.X, bounds.Y, Math.Min(bounds.Width, w), Math.Min(bounds.Height, h)));
     }
 
-    private int PixelSize(AvatarSize s) =>
+    /// <summary>
+    /// The disc's pixel diameter for a given size, from the shared cell ramp (Sm/Md/Lg = CellSm/Cell/CellLg).
+    /// Internal and static so <see cref="AvatarGroup"/> stacks its discs on the exact same ramp rather than
+    /// duplicating the numbers.
+    /// </summary>
+    internal static int PixelSize(AvatarSize s) =>
         s switch
         {
-            AvatarSize.Sm => Tokens.CellSm,
-            AvatarSize.Md => Tokens.Cell,
-            AvatarSize.Lg => Tokens.CellLg,
-            _ => Tokens.Cell,
+            AvatarSize.Sm => ThemeManager.Current.CellSm,
+            AvatarSize.Md => ThemeManager.Current.Cell,
+            AvatarSize.Lg => ThemeManager.Current.CellLg,
+            _ => ThemeManager.Current.Cell,
         };
 
     private float FontSizeFor(AvatarSize s) =>

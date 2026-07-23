@@ -344,6 +344,22 @@ public static class View
     public static Controls.Avatar Avatar(ImageSource source, Controls.Avatar.AvatarSize size = Controls.Avatar.AvatarSize.Md) =>
         new() { Source = source, Size = size };
 
+    /// <summary>
+    /// Creates a stacked, overlapping group of the given avatars. Discs overlap by a third, the leftmost
+    /// paints on top, and each carries a host-surface ring; set <see cref="Controls.AvatarGroup.Max"/> to
+    /// collapse the excess into a "+N" overflow disc.
+    /// </summary>
+    public static Controls.AvatarGroup AvatarGroup(
+        Controls.Avatar.AvatarSize size = Controls.Avatar.AvatarSize.Md,
+        params Controls.Avatar[] avatars
+    )
+    {
+        var group = new Controls.AvatarGroup { Size = size };
+        foreach (var avatar in avatars)
+            group.AddAvatar(avatar);
+        return group;
+    }
+
     /// <summary>Creates a zero-gap row of buttons that reads as a single connected group.</summary>
     public static Controls.ButtonGroup ButtonGroup(params Control[] children)
     {

@@ -224,6 +224,15 @@ internal static class DramlEmitSchema
                 ["Size"] = new("Size", AttrKind.Enum, $"{C}.Avatar.AvatarSize"),
             }
         ),
+        ["AvatarGroup"] = new(
+            $"{C}.AvatarGroup",
+            true,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Max"] = new("Max", AttrKind.Int),
+                ["Size"] = new("Size", AttrKind.Enum, $"{C}.Avatar.AvatarSize"),
+            }
+        ),
         ["Spinner"] = new($"{C}.Spinner", false, new Dictionary<string, AttrSpec>()),
         ["Skeleton"] = new($"{C}.Skeleton", false, new Dictionary<string, AttrSpec>()),
         ["Image"] = new(

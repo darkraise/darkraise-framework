@@ -1070,29 +1070,45 @@ internal static class StatusDemos
             Section(
                 "Stacked group",
                 """
-                var row = new LPC.Inline { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
-                row.Add(new Avatar
-                {
-                    Initials = "AB",
-                    CustomBackground = new Color(70, 110, 220),
-                });
-                row.Add(new Avatar
-                {
-                    Initials = "CD",
-                    CustomBackground = new Color(50, 150, 90),
-                });
-                row.Add(new Avatar
-                {
-                    Initials = "EF",
-                    CustomBackground = new Color(220, 60, 70),
-                });
-                row.Add(new Avatar
-                {
-                    Initials = "+5",
-                    CustomBackground = new Color(120, 120, 130),
-                });
+                var group = View.AvatarGroup(
+                    Avatar.AvatarSize.Md,
+                    new Avatar { Initials = "AB", CustomBackground = new Color(70, 110, 220) },
+                    new Avatar { Initials = "CD", CustomBackground = new Color(50, 150, 90) },
+                    new Avatar { Initials = "EF", CustomBackground = new Color(220, 60, 70) }
+                );
+                // Discs overlap by a third; the leftmost paints on top with a host-surface ring.
                 """,
-                BuildAvatarGroup()
+                Row(
+                    BuildStackedAvatarGroup(Avatar.AvatarSize.Sm),
+                    BuildStackedAvatarGroup(Avatar.AvatarSize.Md),
+                    BuildStackedAvatarGroup(Avatar.AvatarSize.Lg)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Overflow",
+                """
+                var group = new AvatarGroup { Size = Avatar.AvatarSize.Md, Max = 3 };
+                for (var i = 0; i < 7; i++)
+                    group.AddAvatar(new Avatar { Initials = ..., CustomBackground = ... });
+                // Shows the first 3, then a neutral "+4" disc for the remainder.
+                """,
+                BuildOverflowAvatarGroup()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Ring over two surfaces",
+                """
+                // The ring resolves to the host surface, so it reads on the page AND inside a Card.
+                var onPage = BuildStackedAvatarGroup(Avatar.AvatarSize.Md);
+                var card = new Card();
+                card.Add(BuildStackedAvatarGroup(Avatar.AvatarSize.Md));
+                """,
+                BuildAvatarGroupOnSurfaces()
             )
         );
 
@@ -1113,14 +1129,45 @@ internal static class StatusDemos
         return stack;
     }
 
-    private static Control BuildAvatarGroup()
+    private static readonly (string Initials, Color Color)[] _avatarGroupMembers =
+    [
+        ("AB", new Color(70, 110, 220)),
+        ("CD", new Color(50, 150, 90)),
+        ("EF", new Color(220, 60, 70)),
+        ("GH", new Color(150, 90, 200)),
+        ("IJ", new Color(210, 140, 40)),
+        ("KL", new Color(40, 170, 180)),
+    ];
+
+    private static AvatarGroup BuildStackedAvatarGroup(Avatar.AvatarSize size)
     {
-        var row = new LPC.Inline { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
-        row.Add(new Avatar { Initials = "AB", CustomBackground = new Color(70, 110, 220) });
-        row.Add(new Avatar { Initials = "CD", CustomBackground = new Color(50, 150, 90) });
-        row.Add(new Avatar { Initials = "EF", CustomBackground = new Color(220, 60, 70) });
-        row.Add(new Avatar { Initials = "+5", CustomBackground = new Color(120, 120, 130) });
-        return row;
+        var group = new AvatarGroup { Size = size, Max = 10 };
+        for (var i = 0; i < 4; i++)
+        {
+            var (initials, color) = _avatarGroupMembers[i];
+            group.AddAvatar(new Avatar { Initials = initials, CustomBackground = color });
+        }
+        return group;
+    }
+
+    private static Control BuildOverflowAvatarGroup()
+    {
+        var group = new AvatarGroup { Size = Avatar.AvatarSize.Md, Max = 3 };
+        for (var i = 0; i < 7; i++)
+        {
+            var (initials, color) = _avatarGroupMembers[i % _avatarGroupMembers.Length];
+            group.AddAvatar(new Avatar { Initials = initials, CustomBackground = color });
+        }
+        return group;
+    }
+
+    // The ring colour resolves from the host surface (GetInheritedBackground), so the same group reads
+    // correctly on the page background and inside a raised Card — a side-by-side proof of the ring.
+    private static Control BuildAvatarGroupOnSurfaces()
+    {
+        var card = new Card();
+        card.Add(BuildStackedAvatarGroup(Avatar.AvatarSize.Md));
+        return Row(BuildStackedAvatarGroup(Avatar.AvatarSize.Md), card);
     }
 
     private static Control BuildAvatarMeta()

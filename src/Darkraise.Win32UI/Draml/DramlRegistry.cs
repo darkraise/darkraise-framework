@@ -348,6 +348,33 @@ public static partial class DramlRegistry
                 ["Size"] = DramlSetter.Enum<Avatar.AvatarSize>((c, v) => ((Avatar)c).Size = v),
             }
         );
+        // AvatarGroup owns its discs in a private slot list (self-painted, overflow-aware), so a raw
+        // allowsChildren container would never render them — a named <Avatar> child slot maps to AddAvatar
+        // instead (the Resizable/<Panel> precedent). Per-avatar Size is accepted for parity with <Avatar>
+        // but the group forces its own Size onto every disc.
+        RegisterElement(
+            "AvatarGroup",
+            () => new AvatarGroup(),
+            new Dictionary<string, DramlSetter>
+            {
+                ["Max"] = DramlSetter.Int((c, v) => ((AvatarGroup)c).Max = v),
+                ["Size"] = DramlSetter.Enum<Avatar.AvatarSize>((c, v) => ((AvatarGroup)c).Size = v),
+            },
+            children: new Dictionary<string, DramlChildHandler>
+            {
+                ["Avatar"] = new(
+                    ["Initials", "Size"],
+                    allowsContent: false,
+                    (c, ctx) =>
+                    {
+                        var avatar = new Avatar { Initials = ctx.Attribute("Initials") ?? "" };
+                        if (ctx.EnumAttribute<Avatar.AvatarSize>("Size") is { } size)
+                            avatar.Size = size;
+                        ((AvatarGroup)c).AddAvatar(avatar);
+                    }
+                ),
+            }
+        );
         RegisterElement(
             "DataGrid",
             () => new DataGrid(),
