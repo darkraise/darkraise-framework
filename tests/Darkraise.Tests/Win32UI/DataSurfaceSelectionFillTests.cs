@@ -325,4 +325,17 @@ public class DataSurfaceSelectionFillTests
         g.RouteLeftClickForTest(16, 1 + g.HeaderHeight / 2);
         Assert.Empty(g.CheckedItems);
     }
+
+    // ── T-2.6: SelectionFillFor(ColorSet) — foundation for TreeView selection colour variants (T-4.9) ──
+
+    [Fact]
+    public void SelectionFillFor_Destructive_Is14PercentDestructiveBase_AndDiffersFromPrimary()
+    {
+        var tokens = ThemeManager.Current;
+        var expected = tokens.Destructive.Base.WithAlpha(36);
+        var actual = tokens.SelectionFillFor(tokens.Destructive);
+
+        Assert.Equal(expected, actual);
+        Assert.NotEqual(tokens.SelectionFillFor(tokens.Primary), actual);
+    }
 }

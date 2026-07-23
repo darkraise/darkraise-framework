@@ -108,6 +108,14 @@ public record ThemeTokens
     public Color AccentBorderFor(ColorSet variant) => Color.Lerp(Border, variant.Base, 0.5f);
 
     /// <summary>
+    /// The <see cref="SelectionFill"/> recipe generalized to any semantic variant: <c>set.Base</c> @ 14%
+    /// (α = 36), source-over the host surface. A method rather than a stored color because the variant
+    /// (Primary, Destructive, ...) is chosen per call site, mirroring <see cref="AccentBorderFor"/>.
+    /// <c>SelectionFillFor(Primary)</c> equals <see cref="SelectionFill"/> exactly.
+    /// </summary>
+    public Color SelectionFillFor(ColorSet set) => set.Base.WithAlpha(36);
+
+    /// <summary>
     /// design-system.md §3.4 "subtle" on-fill color for the given semantic variant: the base color
     /// itself in dark mode, or the base darkened 20% (HSL lightness) in light mode — the icon/text
     /// color that reads on that variant's subtle (14%-alpha) fill. A method rather than a stored

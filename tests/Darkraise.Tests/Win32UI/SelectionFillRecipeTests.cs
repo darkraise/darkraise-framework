@@ -233,4 +233,13 @@ public class SelectionFillRecipeTests
         var text = Assert.Single(ctx.Texts, t => t.Text == "05");
         Assert.Equal(tokens.Foreground, text.Color);
     }
+
+    // ── T-2.6: SelectionFillFor(ColorSet) generalizes the SelectionFill recipe to any variant ──
+
+    [Fact]
+    public void SelectionFillFor_Primary_EqualsSelectionFillToken()
+    {
+        var tokens = ThemeManager.Current;
+        Assert.Equal(tokens.SelectionFill, tokens.SelectionFillFor(tokens.Primary));
+    }
 }
