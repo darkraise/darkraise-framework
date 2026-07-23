@@ -33,6 +33,18 @@ internal static class MediaDemos
         );
         yield return new Entry("Icon", IconKind.Sparkles, () => Page("Icon", "Lucide-style icon glyphs.", BuildIcon()));
         yield return new Entry(
+            "Image",
+            IconKind.Images,
+            () =>
+                Page(
+                    "Image",
+                    "Passive image display (the <img>): decodes an ImageSource and scales it per SizeMode (the CSS "
+                        + "object-fit axis). Every source (file, embedded resource, clipboard, URL), all 7 size modes, "
+                        + "every GDI+-decodable format, alpha-channel compositing, and sampling quality.",
+                    BuildImage()
+                )
+        );
+        yield return new Entry(
             "ImageView",
             IconKind.Image,
             () =>
@@ -42,17 +54,6 @@ internal static class MediaDemos
                         + "and an alpha-channel inspection mode. Decode files via LoadFile (GDI+) or hand premultiplied "
                         + "BGRA pixels to SetImage.",
                     BuildImageView()
-                )
-        );
-        yield return new Entry(
-            "Image",
-            IconKind.Image,
-            () =>
-                Page(
-                    "Image",
-                    "Passive image display (the <img>): decodes an ImageSource and scales it per SizeMode "
-                        + "(the CSS object-fit axis). Placeholder — the full showcase lands in a later task.",
-                    BuildImage()
                 )
         );
         yield return new Entry(
@@ -1292,55 +1293,385 @@ internal static class MediaDemos
         }
     }
 
-    // Decoded once and shared: the demo Image controls reference it caller-owned, so none dispose it and
-    // it lives for the app lifetime — the intended "one ImageSource, many controls" usage.
+    // Decoded once and shared: the demo Image controls reference these caller-owned, so none dispose
+    // them and they live for the app lifetime — the intended "one ImageSource, many controls" usage,
+    // and it means repeatedly opening this page never re-decodes or re-uploads a fresh bitmap.
     private static readonly ImageSource? _demoImage = ImageSource.FromBytes(
         PngEncoder.EncodeRgb(GradientRgb(160, 100), 160, 100)
     );
 
+    private const string EmbeddedImageResourceName = "Darkraise.Win32UIDemo.Assets.solid.png";
+
+    private static readonly ImageSource? _embeddedImage = ImageSource.FromResource(
+        typeof(MediaDemos).Assembly,
+        EmbeddedImageResourceName
+    );
+
+    private static readonly ImageSource? _pngFormatImage = ImageSource.FromBytes(
+        PngEncoder.EncodeRgb(TwoToneRgb(48, 48, (234, 88, 12), (13, 148, 136)), 48, 48)
+    );
+    private static readonly ImageSource? _bmpFormatImage = ImageSource.FromBytes(
+        BuildBmp(TwoToneRgb(48, 48, (234, 88, 12), (13, 148, 136)), 48, 48)
+    );
+    private static readonly ImageSource? _jpegFormatImage = ImageSource.FromBytes(
+        System.Convert.FromBase64String(TwoToneJpegBase64)
+    );
+    private static readonly ImageSource? _gifFormatImage = ImageSource.FromBytes(
+        System.Convert.FromBase64String(TwoToneGifBase64)
+    );
+
+    private static readonly ImageSource? _checkerImage = ImageSource.FromBytes(
+        PngEncoder.EncodeRgb(CheckerboardRgb(16, 16, 2, (30, 41, 59), (226, 232, 240)), 16, 16)
+    );
+
+    // A real alpha-channel PNG (colour type 6): MakeDisksImage's premultiplied output converted back to
+    // the STRAIGHT alpha a PNG file actually stores, then re-encoded — so decoding it exercises the same
+    // straight-to-premultiplied conversion any real alpha PNG asset would.
+    private static readonly ImageSource? _alphaImage = ImageSource.FromBytes(
+        PngEncoder.EncodeRgba(UnpremultiplyToRgba(MakeDisksImage(200, 150), 200, 150), 200, 150)
+    );
+
+    // 8x8 two-tone (top orange RGB(234,88,12) / bottom teal RGB(13,148,136)) GIF89a, hand-encoded with a
+    // deliberately trivial LZW stream: a Clear code before every pixel's literal colour code, so the
+    // table never needs to grow past the 2-entry global colour table. Always valid, just uncompressed —
+    // same spirit as ImageDecoderTests' canonical 1x1 GIF constant, with real (small) image content.
+    private const string TwoToneGifBase64 =
+        "R0lGODlhCAAIAJEAAOpYDA2UiAAAAAAAACwAAAAACAAIAAACMQRBEARBEARBEARBEARBEARBEARBEARBEAzDMAzDMAzDMAzDMAzDMAzDMAzDMAzDMCwAOw==";
+
+    // Same two-tone pixels as the GIF above, encoded via GDI+'s own JPEG encoder (the exact library
+    // ImageDecoder P/Invokes into) at quality 90 — a real DCT/Huffman-coded bitstream, not a hand-rolled
+    // header (same technique as ImageDecoderTests' JPEG constant). Regenerated with:
+    //   Add-Type -AssemblyName System.Drawing
+    //   $bmp = New-Object System.Drawing.Bitmap(8, 8)
+    //   <fill top half Color.FromArgb(255,234,88,12), bottom half Color.FromArgb(255,13,148,136)>
+    //   <bmp.Save(stream, jpegEncoder, quality=90 EncoderParameters)>
+    private const string TwoToneJpegBase64 =
+        "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAQCAwMDAgQDAwMEBAQEBQkGBQUFBQsICAYJDQsNDQ0LDAwOEBQRDg8TDwwMEhgSExUWFxcXDhEZGxkWGhQWFxb/2wBDAQQEBAUFBQoGBgoWDwwPFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhb/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDE/tX/AKYf+P8A/wBaiiisf9TMh/58f+TT/wDkj4L/AIi9xt/0G/8AlOl/8gf/2Q==";
+
     private static Control BuildImage()
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
-
-        var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
-        row.Add(ImageModeLabelled("Fit", ImageSizeMode.Fit));
-        row.Add(ImageModeLabelled("Fill", ImageSizeMode.Fill));
-        row.Add(ImageModeLabelled("Stretch", ImageSizeMode.Stretch));
-
-        stack.Add(
-            Section(
-                "Size modes (placeholder)",
-                """
-                var source = ImageSource.FromFile(path); // or FromBytes / FromStream / FromResource
-                new Image
-                {
-                    Width = 180,
-                    Height = 120,
-                    Source = source, // caller-owned; or SourcePath = path for a control-owned source
-                    SizeMode = ImageSizeMode.Fill,
-                }
-                """,
-                row
-            )
-        );
+        stack.Add(FileSourceSection());
+        stack.Add(ResourceSourceSection());
+        stack.Add(ClipboardSourceSection());
+        stack.Add(UrlSourceSection());
+        stack.Add(SizeModesSection());
+        stack.Add(FormatProofSection());
+        stack.Add(AlphaSection());
+        stack.Add(InterpolationSection());
         return stack;
     }
 
-    private static Control ImageModeLabelled(string label, ImageSizeMode mode)
-    {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
-        col.Add(
-            new Image
+    // ── Sources ─────────────────────────────────────────────────────────────────────────────────
+
+    private static Control FileSourceSection() =>
+        Section(
+            "File (SourcePath — control-owned, decoded from disk)",
+            """
+            var path = Path.Combine(Path.GetTempPath(), "drui-demo-" + Guid.NewGuid().ToString("N") + ".png");
+            File.WriteAllBytes(path, PngEncoder.EncodeRgb(gradientRgb, w, h));
+            var image = new Image { SourcePath = path }; // decodes synchronously — control-owned, disposed with the control
+            File.Delete(path); // the pixels are already decoded into the control; the file is no longer needed
+            """,
+            new Border
             {
-                Width = 180,
-                Height = 120,
-                Source = _demoImage,
-                SizeMode = mode,
+                Width = 160,
+                Height = 100,
+                Child = FileSourceImage(),
             }
         );
+
+    // Writes a generated PNG to a fresh temp file, decodes it via SourcePath, then deletes the file
+    // before returning. Decode is synchronous — GDI+ reads and disposes its own image handle before
+    // ImageSource.FromFile returns — so the file can be removed immediately: nothing here can leak a
+    // temp file, no matter how many times the page is opened.
+    private static Image FileSourceImage()
+    {
+        var path = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(),
+            "drui-image-demo-" + System.Guid.NewGuid().ToString("N") + ".png"
+        );
+        try
+        {
+            System.IO.File.WriteAllBytes(path, PngEncoder.EncodeRgb(GradientRgb(160, 100), 160, 100));
+            return new Image { SizeMode = ImageSizeMode.Fit, SourcePath = path };
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
+    }
+
+    private static Control ResourceSourceSection() =>
+        Section(
+            "Embedded resource (FromResource — a real <EmbeddedResource> shipped with the demo)",
+            """
+            // csproj: <EmbeddedResource Include="Assets/solid.png" LogicalName="Darkraise.Win32UIDemo.Assets.solid.png" />
+            var source = ImageSource.FromResource(typeof(MediaDemos).Assembly, "Darkraise.Win32UIDemo.Assets.solid.png");
+            new Image { Source = source, SizeMode = ImageSizeMode.Fit } // caller-owned — shared across every open of this page
+            """,
+            new Border
+            {
+                Width = 96,
+                Height = 96,
+                Background = ThemeManager.Current.Surface2,
+                Child = new Image { Source = _embeddedImage, SizeMode = ImageSizeMode.Fit },
+            }
+        );
+
+    private static Control ClipboardSourceSection()
+    {
+        var image = new Image { SizeMode = ImageSizeMode.Fit };
+        var hint = new Label
+        {
+            Text = "Copy an image (e.g. a screenshot) to the clipboard, then click Paste.",
+            TextColor = ThemeColor.Muted,
+            Wrap = true,
+        };
+        var paste = new Button { Text = "Paste from clipboard", Variant = ButtonVariant.Outline };
+        paste.Click += () =>
+        {
+            hint.Text = image.TryLoadClipboard()
+                ? "Loaded from the clipboard."
+                : "No image on the clipboard — copy one (e.g. a screenshot) and try again.";
+        };
+
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        col.Add(
+            new Border
+            {
+                Width = 200,
+                Height = 140,
+                Child = image,
+            }
+        );
+        col.Add(paste);
+        col.Add(hint);
+
+        return Section(
+            "Clipboard (TryLoadClipboard — never loads until clicked)",
+            """
+            var image = new Image { SizeMode = ImageSizeMode.Fit };
+            var paste = new Button { Text = "Paste from clipboard", Variant = ButtonVariant.Outline };
+            paste.Click += () =>
+            {
+                if (!image.TryLoadClipboard())
+                    hint.Text = "No image on the clipboard — copy one and try again.";
+            };
+            """,
+            col
+        );
+    }
+
+    private static Control UrlSourceSection()
+    {
+        var image = new Image { SizeMode = ImageSizeMode.Fit };
+        var hint = new Label
+        {
+            Text = "Nothing loads over the network until you click — the page opens fully offline.",
+            TextColor = ThemeColor.Muted,
+            Wrap = true,
+        };
+        var load = new Button { Text = "Load from URL", Variant = ButtonVariant.Outline };
+        load.Click += async () =>
+        {
+            hint.Text = "Loading…";
+            bool ok = await image.LoadUrlAsync(new System.Uri("https://darkraise.dev/assets/logo.png"));
+            hint.Text = ok
+                ? "Loaded from the URL."
+                : "Couldn't load that URL (offline, blocked, or not an image) — LoadUrlAsync never throws for this.";
+        };
+
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        col.Add(
+            new Border
+            {
+                Width = 220,
+                Height = 140,
+                Child = image,
+            }
+        );
+        col.Add(load);
+        col.Add(hint);
+
+        return Section(
+            "URL (LoadUrlAsync — opt-in network I/O behind an explicit click)",
+            """
+            var image = new Image { SizeMode = ImageSizeMode.Fit };
+            var load = new Button { Text = "Load from URL", Variant = ButtonVariant.Outline };
+            load.Click += async () =>
+            {
+                bool ok = await image.LoadUrlAsync(new Uri("https://darkraise.dev/assets/logo.png"));
+                // A bad URL, network error, or non-image response returns false — it never throws.
+            };
+            """,
+            col
+        );
+    }
+
+    // ── Size modes ──────────────────────────────────────────────────────────────────────────────
+
+    private static Control SizeModesSection()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        row.Add(SizeModeCell("Fit", ImageSizeMode.Fit));
+        row.Add(SizeModeCell("Fill", ImageSizeMode.Fill));
+        row.Add(SizeModeCell("Stretch", ImageSizeMode.Stretch));
+        row.Add(SizeModeCell("FitWidth", ImageSizeMode.FitWidth));
+        row.Add(SizeModeCell("FitHeight", ImageSizeMode.FitHeight));
+        row.Add(SizeModeCell("None", ImageSizeMode.None));
+        row.Add(SizeModeCell("ScaleDown", ImageSizeMode.ScaleDown));
+
+        return Section(
+            "Size modes — all 7, same 160x100 source, same 130x130 box",
+            """
+            // Same ImageSource + same box size, only SizeMode differs; the bordered box makes the
+            // letterbox (Fit), crop (Fill), distortion (Stretch), and overflow (None) behaviour read.
+            new Border { Width = 130, Height = 130, Child = new Image { Source = source, SizeMode = ImageSizeMode.Fill } }
+            // FitWidth/FitHeight are the derivable full-source equivalents of Fit/Fill (see ImageFit) — with
+            // this box+source pairing each renders pixel-identical to whichever one shares its limiting axis.
+            // ScaleDown clamps to Fit here too, since the box already needs to downscale the source.
+            """,
+            row
+        );
+    }
+
+    private static Control SizeModeCell(string label, ImageSizeMode mode)
+    {
+        var bordered = new Border
+        {
+            Width = 130,
+            Height = 130,
+            Background = ThemeManager.Current.Surface2,
+            Child = new Image { Source = _demoImage, SizeMode = mode },
+        };
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        col.Add(bordered);
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         return col;
     }
+
+    // ── Format proof ────────────────────────────────────────────────────────────────────────────
+
+    private static Control FormatProofSection()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        row.Add(ImageLabelled("PNG", FormatSwatch(_pngFormatImage)));
+        row.Add(ImageLabelled("JPEG", FormatSwatch(_jpegFormatImage)));
+        row.Add(ImageLabelled("BMP", FormatSwatch(_bmpFormatImage)));
+        row.Add(ImageLabelled("GIF", FormatSwatch(_gifFormatImage)));
+
+        return Section(
+            "Format proof — PNG / JPEG / BMP / GIF, same pixels, four containers",
+            """
+            // Same two-tone pixels, four container formats — all decode through the identical
+            // GDI+-backed ImageSource.FromBytes path (whatever codec GDI+ has installed).
+            new Image { Source = ImageSource.FromBytes(pngBytes),  SizeMode = ImageSizeMode.Fill }
+            new Image { Source = ImageSource.FromBytes(jpegBytes), SizeMode = ImageSizeMode.Fill }
+            new Image { Source = ImageSource.FromBytes(bmpBytes),  SizeMode = ImageSizeMode.Fill }
+            new Image { Source = ImageSource.FromBytes(gifBytes),  SizeMode = ImageSizeMode.Fill }
+            """,
+            row
+        );
+    }
+
+    private static Control FormatSwatch(ImageSource? source) =>
+        new Image
+        {
+            Width = 96,
+            Height = 96,
+            Source = source,
+            SizeMode = ImageSizeMode.Fill,
+        };
+
+    // ── Alpha ───────────────────────────────────────────────────────────────────────────────────
+
+    private static Control AlphaSection()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        row.Add(
+            ImageLabelled(
+                "Over violet",
+                new Border
+                {
+                    Width = 220,
+                    Height = 165,
+                    Background = new Color(109, 40, 217),
+                    Child = new Image { Source = _alphaImage, SizeMode = ImageSizeMode.Fit },
+                }
+            )
+        );
+        row.Add(
+            ImageLabelled(
+                "Over amber",
+                new Border
+                {
+                    Width = 220,
+                    Height = 165,
+                    Background = new Color(217, 119, 6),
+                    Child = new Image { Source = _alphaImage, SizeMode = ImageSizeMode.Fit },
+                }
+            )
+        );
+
+        return Section(
+            "Alpha — a real alpha-channel PNG over two non-neutral backgrounds",
+            """
+            // A genuine straight-alpha PNG (colour type 6, PngEncoder.EncodeRgba). ImageSource decodes it
+            // through GDI+ and the resample step premultiplies it, so the disk edges blend cleanly against
+            // ANY background — a straight-alpha bug would show up as a dark or light halo at the edges.
+            var alpha = ImageSource.FromBytes(rgbaPng); // caller-owned — safe to share across both boxes
+            new Image { Source = alpha, SizeMode = ImageSizeMode.Fit } // drawn over a violet Border.Background
+            new Image { Source = alpha, SizeMode = ImageSizeMode.Fit } // and again over an amber one
+            """,
+            row
+        );
+    }
+
+    // ── Interpolation ───────────────────────────────────────────────────────────────────────────
+
+    private static Control InterpolationSection()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        row.Add(
+            ImageLabelled(
+                "NearestNeighbor — crisp",
+                new Image
+                {
+                    Width = 200,
+                    Height = 200,
+                    Source = _checkerImage,
+                    SizeMode = ImageSizeMode.Stretch,
+                    Interpolation = BitmapInterpolation.NearestNeighbor,
+                }
+            )
+        );
+        row.Add(
+            ImageLabelled(
+                "Linear — smooth (the default)",
+                new Image
+                {
+                    Width = 200,
+                    Height = 200,
+                    Source = _checkerImage,
+                    SizeMode = ImageSizeMode.Stretch,
+                    Interpolation = BitmapInterpolation.Linear,
+                }
+            )
+        );
+
+        return Section(
+            "Interpolation — sampling quality on the same upscaled source",
+            """
+            var checker = ImageSource.FromBytes(pngBytes); // small checkerboard, stretched ~12x
+            new Image { Width = 200, Height = 200, Source = checker, Interpolation = BitmapInterpolation.NearestNeighbor }
+            new Image { Width = 200, Height = 200, Source = checker, Interpolation = BitmapInterpolation.Linear } // default
+            """,
+            row
+        );
+    }
+
+    // ── Pixel generators ────────────────────────────────────────────────────────────────────────
 
     // Opaque diagonal RGB gradient (3 bytes/pixel) so the fit modes visibly differ from one another.
     private static byte[] GradientRgb(int w, int h)
@@ -1357,6 +1688,100 @@ internal static class MediaDemos
             }
         }
         return rgb;
+    }
+
+    // Two colour bands (top/bottom) so a decoded swatch proves both that decode happened and that row
+    // order survived — a vertical-flip bug would swap which band ends up on top.
+    private static byte[] TwoToneRgb(int w, int h, (byte R, byte G, byte B) top, (byte R, byte G, byte B) bottom)
+    {
+        var rgb = new byte[w * h * 3];
+        for (int y = 0; y < h; y++)
+        {
+            var c = y < h / 2 ? top : bottom;
+            for (int x = 0; x < w; x++)
+            {
+                int o = (y * w + x) * 3;
+                rgb[o] = c.R;
+                rgb[o + 1] = c.G;
+                rgb[o + 2] = c.B;
+            }
+        }
+        return rgb;
+    }
+
+    // Minimal uncompressed 24bpp BMP writer — no BMP encoder ships in the framework, so this hand-rolls
+    // the well-known fixed BITMAPFILEHEADER + BITMAPINFOHEADER + bottom-up, row-padded pixel layout GDI+
+    // reads natively (the same shape ImageDecoderTests builds for its own BMP decode coverage).
+    private static byte[] BuildBmp(byte[] rgb, int w, int h)
+    {
+        int stride = ((w * 3 + 3) / 4) * 4; // rows padded to a 4-byte boundary
+        var bmp = new byte[14 + 40 + stride * h];
+
+        bmp[0] = (byte)'B';
+        bmp[1] = (byte)'M';
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bmp.AsSpan(2), (uint)bmp.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bmp.AsSpan(10), 14 + 40); // pixel data offset
+
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bmp.AsSpan(14), 40); // BITMAPINFOHEADER size
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(18), w);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(22), h); // positive height = bottom-up
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bmp.AsSpan(26), 1); // colour planes
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bmp.AsSpan(28), 24); // bits per pixel
+
+        for (int y = 0; y < h; y++)
+        {
+            int srcRow = h - 1 - y; // BMP row 0 is the image's LAST row
+            int rowStart = 14 + 40 + y * stride;
+            for (int x = 0; x < w; x++)
+            {
+                int s = (srcRow * w + x) * 3;
+                int d = rowStart + x * 3;
+                bmp[d] = rgb[s + 2]; // B
+                bmp[d + 1] = rgb[s + 1]; // G
+                bmp[d + 2] = rgb[s]; // R
+            }
+        }
+        return bmp;
+    }
+
+    // Small checkerboard so the interpolation difference (crisp vs. smoothed edges) is visible once stretched.
+    private static byte[] CheckerboardRgb(int w, int h, int cell, (byte R, byte G, byte B) a, (byte R, byte G, byte B) b)
+    {
+        var rgb = new byte[w * h * 3];
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                var c = ((x / cell) + (y / cell)) % 2 == 0 ? a : b;
+                int o = (y * w + x) * 3;
+                rgb[o] = c.R;
+                rgb[o + 1] = c.G;
+                rgb[o + 2] = c.B;
+            }
+        }
+        return rgb;
+    }
+
+    // PNG stores STRAIGHT alpha; MakeDisksImage's output is premultiplied, so convert back before
+    // encoding — feeding premultiplied bytes into a straight-alpha PNG would double-premultiply on decode.
+    private static byte[] UnpremultiplyToRgba(byte[] bgraPremultiplied, int w, int h)
+    {
+        var rgba = new byte[w * h * 4];
+        for (int i = 0; i < w * h; i++)
+        {
+            int o = i * 4;
+            byte b = bgraPremultiplied[o];
+            byte g = bgraPremultiplied[o + 1];
+            byte r = bgraPremultiplied[o + 2];
+            byte a = bgraPremultiplied[o + 3];
+            if (a == 0)
+                continue; // already zero in the destination — fully transparent, RGB is irrelevant
+            rgba[o] = (byte)System.Math.Min(255, r * 255 / a);
+            rgba[o + 1] = (byte)System.Math.Min(255, g * 255 / a);
+            rgba[o + 2] = (byte)System.Math.Min(255, b * 255 / a);
+            rgba[o + 3] = a;
+        }
+        return rgba;
     }
 
     private static Control BuildAnimate()

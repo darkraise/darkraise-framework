@@ -25,4 +25,10 @@
          this assembly's types (and their constructors) intact for NativeAOT runs. -->
     <TrimmerRootAssembly Include="Darkraise.Win32UIDemo" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The one sanctioned exception to the repo's no-image-assets rule: ImageSource.FromResource
+         cannot be showcased without a real embedded resource. Tiny 2x2 solid PNG, same precedent as
+         the test project's Win32UI/Assets/solid.png. -->
+    <EmbeddedResource Include="Assets\solid.png" LogicalName="Darkraise.Win32UIDemo.Assets.solid.png" />
+  </ItemGroup>
 </Project>
