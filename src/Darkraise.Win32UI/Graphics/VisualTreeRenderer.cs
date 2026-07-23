@@ -62,6 +62,10 @@ internal static class VisualTreeRenderer
         float effectiveOpacity = node.Opacity * style.Opacity;
         if (!node.Enabled)
             effectiveOpacity *= ThemeManager.Current.DisabledOpacity;
+        else if (node.IsReadOnlyVisual)
+            // Read-only dims through the SAME single opacity layer, one step lighter than disabled.
+            // else-if, not a second multiply: disabled wins so the two dims can never stack.
+            effectiveOpacity *= ThemeManager.Current.ReadOnlyOpacity;
         bool hasOpacity = effectiveOpacity < 0.999f;
         if (hasOpacity)
             ctx.PushOpacity(effectiveOpacity);

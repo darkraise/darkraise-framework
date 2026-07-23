@@ -287,6 +287,7 @@ public class ThemeTokenTests
         ThemeManager.Initialize(theme);
         var t = ThemeManager.Current;
         Assert.Equal(0.45f, t.DisabledOpacity);
+        Assert.Equal(0.72f, t.ReadOnlyOpacity);
         Assert.Equal(0.25f, t.FocusHaloAlpha);
         Assert.Equal(3f, t.FocusHaloWidth);
         Assert.Equal("Cascadia Mono", t.FontFamilyMono);

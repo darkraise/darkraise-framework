@@ -125,6 +125,13 @@ public record ThemeTokens
     /// <summary>Disabled dim applied to content, fills, and borders — a dimmed <see cref="Border"/> reads as <see cref="BorderSubtle"/>.</summary>
     public float DisabledOpacity => 0.45f;
 
+    /// <summary>
+    /// Read-only dim — applied through the SAME single opacity layer as <see cref="DisabledOpacity"/>, but much
+    /// closer to full: a read-only control reads as dimmed yet still interactive (focus and hit-testing unaffected),
+    /// distinctly less faded than a disabled one.
+    /// </summary>
+    public float ReadOnlyOpacity => 0.72f;
+
     /// <summary>Alpha factor (0..1) of the §6 focus-visible halo.</summary>
     public float FocusHaloAlpha => 0.25f;
 

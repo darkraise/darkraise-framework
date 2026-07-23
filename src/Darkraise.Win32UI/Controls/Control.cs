@@ -356,6 +356,15 @@ public abstract class Control : IDisposable
     }
 
     /// <summary>
+    /// Opt-in flag: when true, the renderer dims this control's whole subtree through the shared opacity
+    /// layer at <see cref="ThemeTokens.ReadOnlyOpacity"/> — a "read-only" look that reads as dimmed-but-still-
+    /// interactive, distinctly lighter than the <see cref="Enabled"/>-false dim. <see cref="Enabled"/> stays
+    /// true, so focus and hit-testing are unaffected, and a disabled control's dim wins over this one (they
+    /// never stack). Defaults to false, so every existing control is unchanged; each control opts in for itself.
+    /// </summary>
+    protected internal virtual bool IsReadOnlyVisual => false;
+
+    /// <summary>
     /// Alpha multiplier applied when this control (and its descendants) are painted.
     /// Range: 0.0 (fully transparent) to 1.0 (fully opaque, default).
     /// Values are clamped. Setting this property calls <see cref="Invalidate"/>.

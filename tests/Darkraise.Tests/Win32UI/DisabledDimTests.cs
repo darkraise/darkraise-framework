@@ -10,7 +10,9 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// G3: disabled collapses to a single mechanism — the renderer's opacity layer at
 /// <see cref="ThemeTokens.DisabledOpacity"/>, wrapping border + fills + content. Per-control disabled
-/// recolor branches are gone; a disabled control paints its NORMAL state colors, dimmed.
+/// recolor branches are gone; a disabled control paints its NORMAL state colors, dimmed. The same single
+/// opacity layer serves the read-only visual state at <see cref="ThemeTokens.ReadOnlyOpacity"/> — one
+/// mechanism, two constants — gated on <see cref="Control.IsReadOnlyVisual"/> while <c>Enabled</c> stays true.
 /// </summary>
 [Collection("ThemeManager")]
 public class DisabledDimTests
@@ -37,6 +39,68 @@ public class DisabledDimTests
     [Fact]
     public void EnabledNode_PushesNoOpacity()
     {
+        var marker = new Marker
+        {
+            Width = 40,
+            Height = 20,
+            IsVisualNode = true,
+        };
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(marker, ctx, 40, 20);
+
+        Assert.DoesNotContain(ctx.OpacityPushes, o => o < 0.999f);
+    }
+
+    [Fact]
+    public void ReadOnlyVisualNode_PushesOpacityAtReadOnlyOpacityToken()
+    {
+        // T-2.2: a read-only-visual control dims through the SAME opacity layer as disabled, but at the
+        // lighter ReadOnlyOpacity constant. Enabled stays true — focus/hit-testing are unaffected.
+        var marker = new Marker
+        {
+            Width = 40,
+            Height = 20,
+            IsVisualNode = true,
+            ReadOnlyVisual = true,
+        };
+
+        Assert.True(marker.Enabled);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(marker, ctx, 40, 20);
+
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.ReadOnlyOpacity) < 0.001f);
+        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
+    }
+
+    [Fact]
+    public void DisabledWins_OverReadOnlyVisual_NoStacking()
+    {
+        // Precedence: if a control were somehow both disabled and read-only-visual, disabled wins (else if).
+        // The two dims must NOT multiply (0.45 * 0.72 = 0.324) — only the DisabledOpacity layer is pushed.
+        var marker = new Marker
+        {
+            Width = 40,
+            Height = 20,
+            IsVisualNode = true,
+            Enabled = false,
+            ReadOnlyVisual = true,
+        };
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(marker, ctx, 40, 20);
+
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
+        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.ReadOnlyOpacity) < 0.001f);
+        var stacked = ThemeManager.Current.DisabledOpacity * ThemeManager.Current.ReadOnlyOpacity;
+        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - stacked) < 0.001f);
+    }
+
+    [Fact]
+    public void PlainNode_WithoutReadOnlyVisual_PushesNoOpacity()
+    {
+        // Default IsReadOnlyVisual => false: nothing changes for an ordinary control.
         var marker = new Marker
         {
             Width = 40,

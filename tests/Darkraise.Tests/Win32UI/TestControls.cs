@@ -12,6 +12,9 @@ internal sealed class Marker : Control
 
     public Color Fill { get; init; } = DefaultFill;
     public Size? FixedMeasure { get; init; }
+    public bool ReadOnlyVisual { get; init; }
+
+    protected internal override bool IsReadOnlyVisual => ReadOnlyVisual;
 
     public override Size MeasureOverride(Size available) => FixedMeasure ?? base.MeasureOverride(available);
 
