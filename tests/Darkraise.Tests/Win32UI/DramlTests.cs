@@ -498,6 +498,40 @@ public class DramlTests
     }
 
     [Fact]
+    public void Image_ParsesSourceSizeModeAndInterpolation()
+    {
+        var path = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(),
+            "drui_draml_" + System.Guid.NewGuid().ToString("N") + ".png"
+        );
+        System.IO.File.WriteAllBytes(path, Darkraise.Win32UI.Graphics.PngEncoder.EncodeRgb(new byte[2 * 2 * 3], 2, 2));
+        try
+        {
+            var view = DramlView.Parse(
+                $"""<View><Image Source="{path}" SizeMode="Fill" Interpolation="NearestNeighbor" /></View>"""
+            );
+
+            var image = Assert.IsType<Image>(view.Root);
+            Assert.NotNull(image.Source);
+            Assert.Equal(ImageSizeMode.Fill, image.SizeMode);
+            Assert.Equal(Darkraise.Win32UI.Graphics.BitmapInterpolation.NearestNeighbor, image.Interpolation);
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Image_BadSource_ThrowsLoudly()
+    {
+        var ex = Assert.Throws<DramlParseException>(() =>
+            DramlView.Parse("""<View><Image Source="Z:/definitely/missing.png" /></View>""")
+        );
+        Assert.Contains("missing.png", ex.Message);
+    }
+
+    [Fact]
     public void DockPanel_DockAttached_AssignsPositions()
     {
         var view = DramlView.Parse(

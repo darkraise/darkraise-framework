@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -92,6 +93,31 @@ public class BuilderTests
         var icon = Assert.IsType<Icon>(ctrl);
         Assert.Equal(IconKind.Heart, icon.Kind);
         Assert.Equal(32f, icon.IconSize);
+    }
+
+    [Fact]
+    public void View_Image_Builder()
+    {
+        Control ctrl = View.Image()
+            .SizeMode(ImageSizeMode.Fill)
+            .Interpolation(BitmapInterpolation.NearestNeighbor)
+            .MaxDecodeDimension(512);
+        var image = Assert.IsType<Image>(ctrl);
+        Assert.Equal(ImageSizeMode.Fill, image.SizeMode);
+        Assert.Equal(BitmapInterpolation.NearestNeighbor, image.Interpolation);
+        Assert.Equal(512, image.MaxDecodeDimension);
+    }
+
+    [Fact]
+    public void View_Image_SourceBytes_DecodesAndAssigns()
+    {
+        var png = PngEncoder.EncodeRgb(new byte[4 * 4 * 3], 4, 4);
+        using var source = ImageSource.FromBytes(png);
+
+        Control ctrl = View.Image().Source(source);
+
+        var image = Assert.IsType<Image>(ctrl);
+        Assert.Same(source, image.Source);
     }
 
     [Fact]
