@@ -11,9 +11,9 @@ public partial class TreeView
     // Realized hosted controls, keyed by node reference. The tree owns disposal.
     private readonly Dictionary<TreeNode, Control> _hosted = new(ReferenceEqualityComparer.Instance);
 
-    // Each hosted control's requested size, captured once (the tree overwrites Width/Height every
-    // render, which would otherwise erase the explicit-size flag). Smaller-than-cell renders centered.
-    private readonly Dictionary<Control, (int? W, int? H)> _hostedIntent = [];
+    // Shared hosting mechanism (size intent, render, hit-test, local mapping). The tree keeps its own
+    // per-node ownership map above; the slot owns only the centering/coordinate machinery.
+    private readonly HostedControlSlot _hostSlot = new();
 
     private Control? _pressedHost;
     private Control? _pressedHostTarget; // deepest hit within the pressed host's subtree
@@ -28,10 +28,7 @@ public partial class TreeView
             // plate when bordered; a borderless tree is transparent, so they rest on whatever the
             // tree itself rests on.
             control.HostSurfaceOverride ??= ShowBorder ? SurfaceLevel.Base : HostSurface;
-            _hostedIntent[control] = (
-                control.HasExplicitWidth ? control.Width : null,
-                control.HasExplicitHeight ? control.Height : null
-            );
+            _hostSlot.CaptureIntent(control);
             _hosted[node] = control;
         }
 
@@ -48,37 +45,7 @@ public partial class TreeView
     private void RenderHostedNode(IDrawingContext ctx, TreeNode node, Rectangle bounds)
     {
         var control = GetOrCreateHostedControl(node);
-        var (iw, ih) = _hostedIntent.TryGetValue(control, out var intent) ? intent : (null, null);
-        RenderHostedControl(ctx, control, bounds.X, bounds.Y, bounds.Width, bounds.Height, iw, ih);
-    }
-
-    private static void RenderHostedControl(
-        IDrawingContext ctx,
-        Control control,
-        int x,
-        int y,
-        int w,
-        int h,
-        int? intendedW,
-        int? intendedH
-    )
-    {
-        var (useW, useH, offX, offY) = HostedFit(w, h, intendedW, intendedH);
-        control.Width = useW;
-        control.Height = useH;
-        control.ArrangeOverride(new Rectangle(0, 0, useW, useH));
-        var state = ctx.SaveState();
-        ctx.SetClip(x, y, w, h);
-        ctx.Translate(x + offX, y + offY);
-        VisualTreeRenderer.Render(control, ctx, useW, useH);
-        ctx.RestoreState(state);
-    }
-
-    private static (int UseW, int UseH, int OffX, int OffY) HostedFit(int w, int h, int? intendedW, int? intendedH)
-    {
-        int useW = intendedW is int iw && iw > 0 && iw < w ? iw : w;
-        int useH = intendedH is int ih && ih > 0 && ih < h ? ih : h;
-        return (useW, useH, (w - useW) / 2, (h - useH) / 2);
+        _hostSlot.Render(ctx, control, bounds.X, bounds.Y, bounds.Width, bounds.Height);
     }
 
     /// <summary>The content rectangle (after the indent + expander) of a flat row, in control coordinates.</summary>
@@ -95,32 +62,6 @@ public partial class TreeView
     }
 
     internal Rectangle ContentRectForIndexForTest(int index) => ContentRectForIndex(index);
-
-    private (Control Target, int LocalX, int LocalY) HostedHitAt(Control host, Rectangle content, int x, int y)
-    {
-        var (iw, ih) = _hostedIntent.TryGetValue(host, out var intent) ? intent : (null, null);
-        var (useW, useH, offX, offY) = HostedFit(content.Width, content.Height, iw, ih);
-        host.Width = useW;
-        host.Height = useH;
-        host.ArrangeOverride(new Rectangle(0, 0, useW, useH));
-        var target = HitTestEngine.HitTest(host, x - content.X - offX, y - content.Y - offY) ?? host;
-        var (lx, ly) = HostedLocal(target, host, content, x, y);
-        return (target, lx, ly);
-    }
-
-    private (int X, int Y) HostedLocal(Control target, Control host, Rectangle content, int x, int y)
-    {
-        var (iw, ih) = _hostedIntent.TryGetValue(host, out var intent) ? intent : (null, null);
-        var (_, _, offX, offY) = HostedFit(content.Width, content.Height, iw, ih);
-        int lx = x - content.X - offX;
-        int ly = y - content.Y - offY;
-        for (Control? c = target; c is not null && c != host; c = c.Parent)
-        {
-            lx -= c.X;
-            ly -= c.Y;
-        }
-        return (lx, ly);
-    }
 
     private int IndexAt(int y)
     {
@@ -143,7 +84,7 @@ public partial class TreeView
             return false;
 
         var host = GetOrCreateHostedControl(node);
-        var (target, lx, ly) = HostedHitAt(host, content, x, y);
+        var (target, lx, ly) = _hostSlot.HitTest(host, content, x, y);
         _pressedHost = host;
         _pressedHostTarget = target;
         _pressedHostNode = node;
@@ -161,7 +102,7 @@ public partial class TreeView
         if (index >= 0)
         {
             var content = ContentRectForIndex(index);
-            var (lx, ly) = HostedLocal(_pressedHostTarget, _pressedHost, content, x, y);
+            var (lx, ly) = _hostSlot.Local(_pressedHostTarget, _pressedHost, content, x, y);
             _pressedHostTarget.OnMouseMove(lx, ly);
             Invalidate();
         }
@@ -176,7 +117,7 @@ public partial class TreeView
         if (index >= 0)
         {
             var content = ContentRectForIndex(index);
-            var (lx, ly) = HostedLocal(_pressedHostTarget, _pressedHost, content, x, y);
+            var (lx, ly) = _hostSlot.Local(_pressedHostTarget, _pressedHost, content, x, y);
             _pressedHostTarget.OnMouseUp(MouseButton.Left, lx, ly);
         }
         _pressedHost = null;
@@ -222,7 +163,7 @@ public partial class TreeView
             _pressedHostTarget = null;
             _pressedHostNode = null;
         }
-        _hostedIntent.Remove(control);
+        _hostSlot.Forget(control);
         control.OwnerWindow = null;
         control.Dispose();
     }
@@ -231,7 +172,7 @@ public partial class TreeView
     {
         foreach (var control in _hosted.Values)
         {
-            _hostedIntent.Remove(control);
+            _hostSlot.Forget(control);
             control.OwnerWindow = null;
             control.Dispose();
         }
