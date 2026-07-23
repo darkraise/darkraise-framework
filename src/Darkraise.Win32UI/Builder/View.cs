@@ -43,6 +43,12 @@ public static class View
     /// <summary>Creates an icon rendering the given glyph.</summary>
     public static IconBuilder Icon(IconKind kind) => new(kind);
 
+    /// <summary>Creates a passive image display (the framework's <c>&lt;img&gt;</c>); set the source and size mode via the fluent builder.</summary>
+    public static ImageBuilder Image() => new();
+
+    /// <summary>Creates the interactive image inspector (contain-fit, zoom, drag-to-pan, alpha view); load pixels via LoadFile/SetImage.</summary>
+    public static Controls.ImageView ImageView() => new();
+
     /// <summary>Creates a single-selection dropdown list.</summary>
     public static ComboBoxBuilder ComboBox() => new();
 

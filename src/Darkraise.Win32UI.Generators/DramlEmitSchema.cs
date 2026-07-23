@@ -32,6 +32,7 @@ internal static class DramlEmitSchema
     private const string LP = "Darkraise.Win32UI.Controls.LayoutPrimitives";
     private const string TH = "Darkraise.Win32UI.Theming";
     private const string LY = "Darkraise.Win32UI.Layout";
+    private const string GR = "Darkraise.Win32UI.Graphics";
 
     private static Dictionary<string, AttrSpec> StackAttrs() =>
         new()
@@ -225,6 +226,16 @@ internal static class DramlEmitSchema
         ),
         ["Spinner"] = new($"{C}.Spinner", false, new Dictionary<string, AttrSpec>()),
         ["Skeleton"] = new($"{C}.Skeleton", false, new Dictionary<string, AttrSpec>()),
+        ["Image"] = new(
+            $"{C}.Image",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Source"] = new("SourcePath", AttrKind.String),
+                ["SizeMode"] = new("SizeMode", AttrKind.Enum, $"{C}.ImageSizeMode"),
+                ["Interpolation"] = new("Interpolation", AttrKind.Enum, $"{GR}.BitmapInterpolation"),
+            }
+        ),
         // SegmentedControl/TabControl item children are special-cased in the emitter (Task 4).
         ["SegmentedControl"] = new(
             $"{C}.SegmentedControl",

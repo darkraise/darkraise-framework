@@ -415,6 +415,24 @@ public static partial class DramlRegistry
             }
         );
         RegisterElement(
+            "Image",
+            () => new Image(),
+            new Dictionary<string, DramlSetter>
+            {
+                ["Source"] = DramlSetter.String(
+                    (c, v) =>
+                    {
+                        var image = (Image)c;
+                        image.SourcePath = v;
+                        if (image.Source is null)
+                            throw new FormatException($"could not load image '{v}'");
+                    }
+                ),
+                ["SizeMode"] = DramlSetter.Enum<ImageSizeMode>((c, v) => ((Image)c).SizeMode = v),
+                ["Interpolation"] = DramlSetter.Enum<Graphics.BitmapInterpolation>((c, v) => ((Image)c).Interpolation = v),
+            }
+        );
+        RegisterElement(
             "SegmentedControl",
             () => new SegmentedControl(),
             new Dictionary<string, DramlSetter>

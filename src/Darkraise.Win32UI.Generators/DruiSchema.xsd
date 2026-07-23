@@ -23,6 +23,7 @@
       <xs:element name="Button" type="ButtonType" />
       <xs:element name="CheckBox" type="CheckBoxType" />
       <xs:element name="Icon" type="IconType" />
+      <xs:element name="Image" type="ImageType" />
       <xs:element name="Divider" type="DividerType" />
       <xs:element name="Spacer" type="SpacerType" />
     </xs:choice>
@@ -138,6 +139,35 @@
   <xs:complexType name="IconType">
     <xs:attribute name="Kind" type="xs:string" use="required" />
     <xs:attribute name="Size" type="xs:int" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- ImageSizeMode (CSS object-fit) -->
+  <xs:simpleType name="ImageSizeModeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Fit" />
+      <xs:enumeration value="Fill" />
+      <xs:enumeration value="Stretch" />
+      <xs:enumeration value="FitWidth" />
+      <xs:enumeration value="FitHeight" />
+      <xs:enumeration value="None" />
+      <xs:enumeration value="ScaleDown" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- BitmapInterpolation (sampling quality) -->
+  <xs:simpleType name="BitmapInterpolationType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="NearestNeighbor" />
+      <xs:enumeration value="Linear" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- Image (passive display; Source is a file path) -->
+  <xs:complexType name="ImageType">
+    <xs:attribute name="Source" type="xs:string" />
+    <xs:attribute name="SizeMode" type="ImageSizeModeType" />
+    <xs:attribute name="Interpolation" type="BitmapInterpolationType" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 

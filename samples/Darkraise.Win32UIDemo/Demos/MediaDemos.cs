@@ -45,6 +45,17 @@ internal static class MediaDemos
                 )
         );
         yield return new Entry(
+            "Image",
+            IconKind.Image,
+            () =>
+                Page(
+                    "Image",
+                    "Passive image display (the <img>): decodes an ImageSource and scales it per SizeMode "
+                        + "(the CSS object-fit axis). Placeholder — the full showcase lands in a later task.",
+                    BuildImage()
+                )
+        );
+        yield return new Entry(
             "Animate",
             IconKind.Zap,
             () => Page("Animate", "Continuous animation wrapper — spin, pulse, bounce, and ping.", BuildAnimate())
@@ -1279,6 +1290,73 @@ internal static class MediaDemos
             );
             return cell;
         }
+    }
+
+    // Decoded once and shared: the demo Image controls reference it caller-owned, so none dispose it and
+    // it lives for the app lifetime — the intended "one ImageSource, many controls" usage.
+    private static readonly ImageSource? _demoImage = ImageSource.FromBytes(
+        PngEncoder.EncodeRgb(GradientRgb(160, 100), 160, 100)
+    );
+
+    private static Control BuildImage()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        row.Add(ImageModeLabelled("Fit", ImageSizeMode.Fit));
+        row.Add(ImageModeLabelled("Fill", ImageSizeMode.Fill));
+        row.Add(ImageModeLabelled("Stretch", ImageSizeMode.Stretch));
+
+        stack.Add(
+            Section(
+                "Size modes (placeholder)",
+                """
+                var source = ImageSource.FromFile(path); // or FromBytes / FromStream / FromResource
+                new Image
+                {
+                    Width = 180,
+                    Height = 120,
+                    Source = source, // caller-owned; or SourcePath = path for a control-owned source
+                    SizeMode = ImageSizeMode.Fill,
+                }
+                """,
+                row
+            )
+        );
+        return stack;
+    }
+
+    private static Control ImageModeLabelled(string label, ImageSizeMode mode)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        col.Add(
+            new Image
+            {
+                Width = 180,
+                Height = 120,
+                Source = _demoImage,
+                SizeMode = mode,
+            }
+        );
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        return col;
+    }
+
+    // Opaque diagonal RGB gradient (3 bytes/pixel) so the fit modes visibly differ from one another.
+    private static byte[] GradientRgb(int w, int h)
+    {
+        var rgb = new byte[w * h * 3];
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int i = (y * w + x) * 3;
+                rgb[i] = (byte)(40 + 200 * x / w);
+                rgb[i + 1] = (byte)(60 + 160 * y / h);
+                rgb[i + 2] = (byte)(200 - 120 * x / w);
+            }
+        }
+        return rgb;
     }
 
     private static Control BuildAnimate()
