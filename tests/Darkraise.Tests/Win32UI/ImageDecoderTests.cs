@@ -138,6 +138,43 @@ public class ImageDecoderTests
     }
 
     [Fact]
+    public void DecodeBytes_PngWithAlpha_PremultipliesStraightAlpha()
+    {
+        const int w = 4,
+            h = 4;
+        var rgba = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+        {
+            var (r, g, b, a) =
+                y < h / 2 ? ((byte)200, (byte)100, (byte)50, (byte)255) : ((byte)200, (byte)100, (byte)50, (byte)128);
+            for (int x = 0; x < w; x++)
+            {
+                int o = (y * w + x) * 4;
+                rgba[o] = r;
+                rgba[o + 1] = g;
+                rgba[o + 2] = b;
+                rgba[o + 3] = a;
+            }
+        }
+        var png = PngEncoder.EncodeRgba(rgba, w, h);
+
+        var decoded = ImageDecoder.Decode(png, 512);
+
+        Assert.NotNull(decoded);
+        Assert.Equal(w, decoded!.Value.Width);
+        Assert.Equal(h, decoded.Value.Height);
+        // Top row (alpha 255, i.e. opaque): straight and premultiplied coincide exactly.
+        Assert.Equal(((byte)50, (byte)100, (byte)200, (byte)255), PixelAt(decoded.Value, 0, 0));
+        // Bottom row (alpha 128): alpha survives unchanged, RGB scales down by ~128/255 — tolerance
+        // because GDI+'s own premultiplication rounding isn't guaranteed bit-identical to a hand formula.
+        var (bb, gg, rr, aa) = PixelAt(decoded.Value, 0, h - 1);
+        Assert.Equal(128, aa);
+        Assert.InRange(bb, 23, 27); // 50 * 128/255 ≈ 25.1
+        Assert.InRange(gg, 48, 52); // 100 * 128/255 ≈ 50.2
+        Assert.InRange(rr, 98, 102); // 200 * 128/255 ≈ 100.4
+    }
+
+    [Fact]
     public void DecodeBytes_Bmp_Decodes()
     {
         const int w = 8,

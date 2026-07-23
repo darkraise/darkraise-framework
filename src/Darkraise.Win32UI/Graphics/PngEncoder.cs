@@ -12,30 +12,42 @@ using System.IO;
 public static class PngEncoder
 {
     /// <summary>Encode a row-major RGB pixel buffer (3 bytes per pixel: R, G, B) to PNG bytes.</summary>
-    public static byte[] EncodeRgb(byte[] rgb, int width, int height)
+    public static byte[] EncodeRgb(byte[] rgb, int width, int height) =>
+        Encode(rgb, width, height, bytesPerPixel: 3, colorType: 2);
+
+    /// <summary>
+    /// Encode a row-major RGBA pixel buffer (4 bytes per pixel: R, G, B, A — STRAIGHT, non-premultiplied
+    /// alpha, the PNG spec's own convention) to PNG bytes. <see cref="ImageSource"/> premultiplies on
+    /// decode, so this is the encoder to hand-roll a real alpha-channel PNG (for tests or demos) rather
+    /// than shipping an image asset.
+    /// </summary>
+    public static byte[] EncodeRgba(byte[] rgba, int width, int height) =>
+        Encode(rgba, width, height, bytesPerPixel: 4, colorType: 6);
+
+    private static byte[] Encode(byte[] pixels, int width, int height, int bytesPerPixel, byte colorType)
     {
-        ArgumentNullException.ThrowIfNull(rgb);
+        ArgumentNullException.ThrowIfNull(pixels);
         if (width <= 0 || height <= 0)
             throw new ArgumentOutOfRangeException(nameof(width), "Width and height must be positive.");
 
         // Validate sizes in 64-bit so a large width/height can't silently overflow int and bypass
         // these checks (the per-row +1 filter byte makes the raw buffer the largest allocation).
-        long stride = (long)width * 3;
-        long pixels = stride * height;
+        long stride = (long)width * bytesPerPixel;
+        long pixelBytes = stride * height;
         long rawLen = (long)height * (stride + 1);
         if (rawLen > 0x7FEFFFFF) // .NET max single-dimension array length
             throw new ArgumentOutOfRangeException(nameof(width), "Image is too large to encode.");
-        if (rgb.Length < pixels)
-            throw new ArgumentException($"RGB buffer too small: expected {pixels}, got {rgb.Length}.", nameof(rgb));
+        if (pixels.Length < pixelBytes)
+            throw new ArgumentException($"Pixel buffer too small: expected {pixelBytes}, got {pixels.Length}.", nameof(pixels));
 
-        // Raw filtered scanlines: each row = filter byte (0 = none) + RGB triples.
+        // Raw filtered scanlines: each row = filter byte (0 = none) + pixel bytes.
         int strideI = (int)stride;
         byte[] raw = new byte[(int)rawLen];
         int ri = 0;
         for (int y = 0; y < height; y++)
         {
             raw[ri++] = 0;
-            Array.Copy(rgb, y * strideI, raw, ri, strideI);
+            Array.Copy(pixels, y * strideI, raw, ri, strideI);
             ri += strideI;
         }
 
@@ -46,7 +58,7 @@ public static class PngEncoder
         BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(0), width);
         BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), height);
         ihdr[8] = 8; // bit depth
-        ihdr[9] = 2; // colour type: truecolor RGB
+        ihdr[9] = colorType; // 2 = truecolor RGB, 6 = truecolor RGBA
         WriteChunk(ms, "IHDR", ihdr);
 
         // IDAT: zlib wrapper + stored (uncompressed) deflate blocks — no compression dependency.
