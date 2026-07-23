@@ -17,7 +17,11 @@ public readonly struct DataGridHeaderPaintContext
     /// <summary>The full header cell rectangle in grid-local coordinates.</summary>
     public Rectangle Bounds { get; init; }
 
-    /// <summary>The grid's standard horizontal cell inset, to line up with the body cells.</summary>
+    /// <summary>
+    /// The grid's effective horizontal header inset — <see cref="DataGrid.HeaderPadding"/> when set,
+    /// otherwise <see cref="DataGrid.CellPadding"/>, otherwise the theme density default. Lines up
+    /// with the body cells unless <see cref="DataGrid.HeaderPadding"/> overrides it.
+    /// </summary>
     public int Padding { get; init; }
 
     public int ColumnIndex { get; init; }

@@ -88,16 +88,23 @@ public partial class DataGrid
     /// <summary>
     /// Resolve the deepest hit control within a cell control's subtree (or the control itself for a
     /// leaf), plus the point local to that hit control, for a body pointer at grid coords (x, y). The
-    /// grid owns the cell rectangle; the slot owns the arrange + centering + hit mechanism.
+    /// grid owns the cell rectangle (inset via <see cref="CellContentRect"/>, the same rect the render
+    /// site uses); the slot owns the arrange + centering + hit mechanism.
     /// </summary>
-    private (Control Target, int LocalX, int LocalY) CellControlHit(Control hostControl, int displayRow, int col, int x, int y) =>
-        _cellSlot.HitTest(hostControl, CellRect(displayRow, col, EditorContentArea) ?? new Layout.Rectangle(0, 0, 0, 0), x, y);
+    private (Control Target, int LocalX, int LocalY) CellControlHit(Control hostControl, int displayRow, int col, int x, int y)
+    {
+        var cell = CellRect(displayRow, col, EditorContentArea) ?? new Layout.Rectangle(0, 0, 0, 0);
+        return _cellSlot.HitTest(hostControl, CellContentRect(cell.X, cell.Y, cell.Width, cell.Height), x, y);
+    }
 
     /// <summary>
     /// Point local to <paramref name="target"/> (a node within <paramref name="host"/>'s subtree) for a
     /// grid pointer at (x, y), honoring the cell's centering offset. Shared by the press hit-test and the
     /// press-drag / release forwarding so all three use the SAME origin (a slider drag must match its press).
     /// </summary>
-    private (int X, int Y) CellControlLocal(Control target, Control host, int displayRow, int col, int x, int y) =>
-        _cellSlot.Local(target, host, CellRect(displayRow, col, EditorContentArea) ?? new Layout.Rectangle(0, 0, 0, 0), x, y);
+    private (int X, int Y) CellControlLocal(Control target, Control host, int displayRow, int col, int x, int y)
+    {
+        var cell = CellRect(displayRow, col, EditorContentArea) ?? new Layout.Rectangle(0, 0, 0, 0);
+        return _cellSlot.Local(target, host, CellContentRect(cell.X, cell.Y, cell.Width, cell.Height), x, y);
+    }
 }

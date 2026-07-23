@@ -16,7 +16,10 @@ public readonly struct DataGridCellPaintContext
     /// <summary>The full cell rectangle in grid-local coordinates.</summary>
     public Rectangle Bounds { get; init; }
 
-    /// <summary>The grid's standard horizontal cell inset, to line up with text columns.</summary>
+    /// <summary>
+    /// The grid's effective horizontal cell inset — <see cref="DataGrid.CellPadding"/> when set,
+    /// otherwise the theme density default — to line up with text columns.
+    /// </summary>
     public int Padding { get; init; }
 
     /// <summary>The bound row item for this cell.</summary>

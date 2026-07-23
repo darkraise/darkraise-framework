@@ -41,10 +41,42 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private float _sortOpacityTarget;
     private bool _sortStateInitialized;
 
-    // data.md:25: "Cell padding SpacingMd horizontal". Static because the editing
-    // partial's cell-rect helpers are static.
-    private static int CellPaddingH => ThemeManager.Current.SpacingMd;
+    // data.md:25: "Cell padding SpacingMd horizontal" — the density-driven default; CellPadding
+    // overrides it when set. Instance (not static) because it now depends on CellPadding.
+    private int CellPaddingH => CellPadding ?? Tokens.SpacingMd;
+
+    // HeaderPadding falls back to the effective cell padding, so a header stays visually aligned
+    // with the body cells unless it's given its own override.
+    private int HeaderPaddingH => HeaderPadding ?? CellPaddingH;
     private const float SortIconSize = 14f;
+
+    /// <summary>
+    /// Horizontal inset applied to every body cell — the hosted-control render/hit-test rect
+    /// (<see cref="CellContentRect"/>) and the default cell text. <see langword="null"/> (the
+    /// default) tracks the theme density via <c>Tokens.SpacingMd</c>; setting it overrides the
+    /// density value for every cell.
+    /// </summary>
+    public int? CellPadding { get; set; }
+
+    /// <summary>
+    /// Horizontal inset applied to a header cell whose content fills it (the default, left-aligned
+    /// <see cref="DataGridColumn.HeaderContent"/>). <see langword="null"/> (the default) falls back
+    /// to <see cref="CellPadding"/>, then to the theme density — so an unset header lines up with
+    /// the body cells. Setting it overrides both for the header row only.
+    /// </summary>
+    public int? HeaderPadding { get; set; }
+
+    /// <summary>
+    /// The cell rectangle inset by <see cref="CellPaddingH"/> on both sides — the single source
+    /// consumed by the hosted-cell render call (in <see cref="DrawRows"/>), <see cref="CellControlHit"/>,
+    /// and <see cref="CellControlLocal"/>, so a click always resolves to exactly where the control
+    /// was drawn (render and hit-test cannot drift apart).
+    /// </summary>
+    private Layout.Rectangle CellContentRect(int x, int y, int w, int h)
+    {
+        int pad = CellPaddingH;
+        return new Layout.Rectangle(x + pad, y, Math.Max(0, w - pad * 2), h);
+    }
 
     public List<DataGridColumn> Columns { get; } = [];
 
@@ -544,7 +576,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         {
             Context = ctx,
             Bounds = new Layout.Rectangle(x, originY, cw, HeaderHeight),
-            Padding = CellPaddingH,
+            Padding = HeaderPaddingH,
             ColumnIndex = col,
             Header = column.Header,
             SortDirection = column.SortDirection,
@@ -632,8 +664,18 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 else if (item is not null && col.CellControl is not null)
                 {
                     // A live control hosted in the cell owns the whole rendering (default text/checkbox
-                    // skipped); rendered through the box-model pipeline, clipped to the cell.
-                    RenderCellControl(ctx, GetOrCreateCellControl(col, item), x, rowY, cw, RowHeight);
+                    // skipped); rendered through the box-model pipeline, clipped to the cell. Inset by
+                    // CellContentRect — the SAME rect CellControlHit/CellControlLocal use, so a click
+                    // always lands exactly where the control was drawn.
+                    var contentRect = CellContentRect(x, rowY, cw, RowHeight);
+                    RenderCellControl(
+                        ctx,
+                        GetOrCreateCellControl(col, item),
+                        contentRect.X,
+                        contentRect.Y,
+                        contentRect.Width,
+                        contentRect.Height
+                    );
                 }
                 else if (item is not null && col.CustomPaint is not null)
                 {

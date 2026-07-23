@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using System.Collections.Generic;
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -22,6 +23,24 @@ public class DataGridCellControlTests
         public bool Disposed { get; private set; }
 
         protected override void OnDisposing() => Disposed = true;
+    }
+
+    // Records the local (x, y) an OnMouseDown press resolves to. No explicit size, so it fills
+    // whatever rect it is arranged into — its reported local point IS the distance from that
+    // rect's origin, which is exactly what the hit-rect==render-rect parity test needs to observe.
+    private sealed class CoordProbe : Control
+    {
+        public CoordProbe() => Focusable = true;
+
+        public int? LastX;
+        public int? LastY;
+
+        protected internal override void OnMouseDown(MouseButton button, int x, int y)
+        {
+            base.OnMouseDown(button, x, y);
+            LastX = x;
+            LastY = y;
+        }
     }
 
     private static DataGrid Grid(DataGridColumn col, int rows = 3)
@@ -59,6 +78,65 @@ public class DataGridCellControlTests
         var col = new DataGridColumn { Header = "Sel" }.WithCellControl(_ => new CheckBox());
         var ctx = Paint(Grid(col));
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Y >= 36);
+    }
+
+    [Fact]
+    public void CellControl_Render_HasDefaultDensityGap_FromTheLeftEdge()
+    {
+        // DataGrid-4: a hosted control (e.g. a ToggleSwitch) must not touch the cell's left edge.
+        var col = new DataGridColumn { Header = "Sel" }.WithCellControl(_ => new CheckBox());
+        var ctx = Paint(Grid(col, rows: 1));
+        var glyph = ctx.Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y >= 36);
+        // Cell origin is contentArea.X = 1 (Paint's Rectangle(1, 1, 298, 198)); the glyph must sit
+        // the density default (SpacingMd) inset from it, not flush against it.
+        Assert.True(glyph.X >= 1 + ThemeManager.Current.SpacingMd - 1f);
+    }
+
+    [Fact]
+    public void CellControl_CellPadding_Null_TracksTheDensityDefault()
+    {
+        var col = new DataGridColumn { Header = "Sel" }.WithCellControl(_ => new CheckBox());
+        var grid = Grid(col, rows: 1);
+        Assert.Null(grid.CellPadding); // unset by default
+
+        var ctx = Paint(grid);
+        var glyph = ctx.Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y >= 36);
+        Assert.True(System.Math.Abs(glyph.X - (1 + ThemeManager.Current.SpacingMd)) < 1f);
+    }
+
+    [Fact]
+    public void CellControl_CellPaddingOverride_ChangesTheInset()
+    {
+        var col = new DataGridColumn { Header = "Sel" }.WithCellControl(_ => new CheckBox());
+        var grid = Grid(col, rows: 1);
+        grid.CellPadding = 20;
+
+        var ctx = Paint(grid);
+        var glyph = ctx.Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y >= 36);
+        Assert.True(System.Math.Abs(glyph.X - (1 + 20)) < 1f);
+    }
+
+    [Fact]
+    public void CellControl_HitLocalCoordinates_MatchRenderContentRectOrigin()
+    {
+        // The structural guarantee: CellContentRect feeds BOTH the hosted-control render call and
+        // CellControlHit/CellControlLocal, so a click's local coordinates must be measured from the
+        // SAME origin the control was actually drawn at.
+        CoordProbe? probe = null;
+        var col = new DataGridColumn { Header = "P" }.WithCellControl(_ => probe = new CoordProbe());
+        var grid = Grid(col, rows: 1);
+        var ctx = Paint(grid);
+
+        // The clip pushed for the hosted control IS the render content rect (CellContentRect) —
+        // narrower and shifted right of the raw cell by CellPaddingH on both sides.
+        var clip = ctx.Clips.First(c => c.Y >= 36 && System.Math.Abs(c.H - grid.RowHeight) < 2f);
+        int clickX = (int)clip.X + 5;
+        int clickY = (int)clip.Y + 7;
+
+        grid.RouteLeftClickForTest(clickX, clickY);
+
+        Assert.Equal(5, probe!.LastX);
+        Assert.Equal(7, probe.LastY);
     }
 
     [Fact]
@@ -204,8 +282,11 @@ public class DataGridCellControlTests
     {
         // RatingGroup is mouse-interactive (Cursor = Hand) but NOT Focusable. The press must still be
         // routed to it (committing a rating) and must suppress row selection.
+        // Width = 150: comfortably wider than the RatingGroup's own 92px intent plus the default cell
+        // padding on both sides (150 - 2*SpacingMd(12) = 126 > 92), so it still renders at its natural
+        // width, centered — not force-squashed to the padded content width.
         RatingGroup? rating = null;
-        var col = new DataGridColumn { Header = "Rate" }.WithCellControl(_ =>
+        var col = new DataGridColumn { Header = "Rate", Width = 150 }.WithCellControl(_ =>
             rating = new RatingGroup
             {
                 Max = 5,

@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using System.Collections.Generic;
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -156,5 +157,55 @@ public class DataGridAlignmentTests
 
         grid.OnMouseDown(MouseButton.Left, 60, rowY); // inside the right-aligned glyph (53..69)
         Assert.True(rows[0].Done); // toggled
+    }
+
+    // ── DataGrid-5/7: CellPadding/HeaderPadding must not double-inset the grid-managed
+    // selection column — PaintSelectAllHeader/PaintSelectionCell center on the raw cell width and
+    // never consult CellPaddingH/HeaderPaddingH. ──
+
+    private static DataGrid SelectionColumnGrid(out List<Todo> rows)
+    {
+        rows = [new Todo { Title = "A", Done = false }];
+        var grid = new DataGrid
+        {
+            Width = 300,
+            Height = 200,
+            ShowSelectionColumn = true,
+        };
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Title",
+                Flex = 1,
+                ValueGetter = o => ((Todo)o).Title,
+            }
+        );
+        grid.ItemsSource = rows;
+        return grid;
+    }
+
+    [Fact]
+    public void SelectAllHeaderCheckbox_IgnoresCellAndHeaderPaddingOverrides()
+    {
+        var grid = SelectionColumnGrid(out _);
+        var baseline = Paint(grid).Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y < 36);
+
+        grid.CellPadding = 40;
+        grid.HeaderPadding = 40;
+        var overridden = Paint(grid).Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y < 36);
+
+        Assert.True(System.Math.Abs(baseline.X - overridden.X) < 1f);
+    }
+
+    [Fact]
+    public void SelectionColumnCheckbox_IgnoresCellPaddingOverride()
+    {
+        var grid = SelectionColumnGrid(out _);
+        var baseline = Paint(grid).Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y >= 36);
+
+        grid.CellPadding = 40;
+        var overridden = Paint(grid).Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y >= 36);
+
+        Assert.True(System.Math.Abs(baseline.X - overridden.X) < 1f);
     }
 }

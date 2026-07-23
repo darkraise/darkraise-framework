@@ -72,6 +72,20 @@ public class DataGridBuilder : ViewBuilder<DataGrid, DataGridBuilder>
         return this;
     }
 
+    /// <summary>Overrides the horizontal cell inset. Pass <see langword="null"/> to track the theme density again.</summary>
+    public DataGridBuilder CellPadding(int? padding)
+    {
+        Control.CellPadding = padding;
+        return this;
+    }
+
+    /// <summary>Overrides the horizontal header inset. Pass <see langword="null"/> to fall back to <see cref="DataGrid.CellPadding"/>.</summary>
+    public DataGridBuilder HeaderPadding(int? padding)
+    {
+        Control.HeaderPadding = padding;
+        return this;
+    }
+
     /// <summary>Sets the initially selected row index.</summary>
     public DataGridBuilder SelectedIndex(int index)
     {

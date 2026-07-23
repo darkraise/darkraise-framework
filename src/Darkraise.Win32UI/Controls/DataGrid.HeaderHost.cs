@@ -112,15 +112,20 @@ public partial class DataGrid
 
     /// <summary>
     /// Size + position of a hosted header control within its header cell, per the column's header
-    /// alignment. Left (the default) FILLS the cell (whole cell stays clickable, content draws at its
-    /// own left); Center/Right MEASURE the control and align it (centered vertically) so e.g. a bare
-    /// select-all checkbox can sit in the middle of the header cell.
+    /// alignment. Left (the default) FILLS the cell inset by <see cref="HeaderPaddingH"/> on both
+    /// sides (content draws at its own left, past the density-driven gap); Center/Right MEASURE the
+    /// control and align it (centered vertically) so e.g. a bare select-all checkbox can sit in the
+    /// middle of the header cell. <see cref="HeaderControlHit"/> calls this SAME method, so the
+    /// inset can never drift between render and hit-test.
     /// </summary>
     private (int UseW, int UseH, int OffX, int OffY) HeaderControlFit(Control control, DataGridColumn col, int cw)
     {
         var align = col.EffectiveHeaderAlignment;
         if (align == DataGridColumnAlignment.Left)
-            return (cw, HeaderHeight, 0, 0);
+        {
+            int pad = HeaderPaddingH;
+            return (Math.Max(0, cw - pad * 2), HeaderHeight, pad, 0);
+        }
 
         var desired = control.Measure(new Layout.Size(cw, HeaderHeight));
         int useW = desired.Width > 0 && desired.Width < cw ? desired.Width : cw;

@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -10,6 +11,32 @@ using Xunit;
 public class DataGridHeaderControlTests
 {
     public DataGridHeaderControlTests() => ThemeManager.Initialize();
+
+    // Records the local (x, y) an OnMouseDown press resolves to, and drops a 1x1 render marker at
+    // its own content-area origin. Since VisualTreeRenderer.Render draws AFTER the caller's
+    // ctx.Translate(x+offX, originY+offY), the marker's recorded (transformed) position IS the
+    // render content-rect origin — the parity test reads it back from ctx.Rects and compares it
+    // against the hit-test's local coordinates.
+    private sealed class CoordProbe : Control
+    {
+        public CoordProbe() => Focusable = true;
+
+        public int? LastX;
+        public int? LastY;
+
+        protected internal override void OnMouseDown(MouseButton button, int x, int y)
+        {
+            base.OnMouseDown(button, x, y);
+            LastX = x;
+            LastY = y;
+        }
+
+        protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+        {
+            base.OnPaintContent(ctx, contentArea);
+            ctx.FillRectangle(contentArea.X, contentArea.Y, 1, 1, Color.FromArgb(255, 1, 2, 3));
+        }
+    }
 
     [Fact]
     public void WithHeaderControl_SetsContent_AndReturnsSelf()
@@ -152,10 +179,72 @@ public class DataGridHeaderControlTests
     [Fact]
     public void HeaderControl_FillsAndLeftAligns_ByDefault()
     {
-        // Default (Left) keeps the existing behavior: the control fills the cell, glyph at the left.
+        // Default (Left) fills the cell, inset by the default header padding (DataGrid-7): the
+        // glyph sits the density default (SpacingMd) from the left edge, not flush against it.
         var col = new DataGridColumn { Header = "Sel", Width = 44 }.WithHeaderControl(new CheckBox());
         var ctx = Paint(MakeGrid(col));
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Y < 36 && r.X < 6);
+        var glyph = ctx.Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y < 36);
+        Assert.True(System.Math.Abs(glyph.X - (1 + ThemeManager.Current.SpacingMd)) < 1f);
+    }
+
+    [Fact]
+    public void HeaderControl_HeaderPadding_Null_TracksTheDensityDefault()
+    {
+        var col = new DataGridColumn { Header = "Sel", Width = 60 }.WithHeaderControl(new CheckBox());
+        var grid = MakeGrid(col);
+        Assert.Null(grid.HeaderPadding); // unset by default
+
+        var ctx = Paint(grid);
+        var glyph = ctx.Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y < 36);
+        Assert.True(System.Math.Abs(glyph.X - (1 + ThemeManager.Current.SpacingMd)) < 1f);
+    }
+
+    [Fact]
+    public void HeaderControl_HeaderPaddingOverride_ChangesTheInset()
+    {
+        var col = new DataGridColumn { Header = "Sel", Width = 60 }.WithHeaderControl(new CheckBox());
+        var grid = MakeGrid(col);
+        grid.HeaderPadding = 20;
+
+        var ctx = Paint(grid);
+        var glyph = ctx.Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y < 36);
+        Assert.True(System.Math.Abs(glyph.X - (1 + 20)) < 1f);
+    }
+
+    [Fact]
+    public void HeaderControl_HeaderPadding_FallsBackTo_CellPadding()
+    {
+        // HeaderPadding unset → CellPadding, per the fallback chain (HeaderPadding → CellPadding → SpacingMd).
+        var col = new DataGridColumn { Header = "Sel", Width = 60 }.WithHeaderControl(new CheckBox());
+        var grid = MakeGrid(col);
+        grid.CellPadding = 18;
+        Assert.Null(grid.HeaderPadding);
+
+        var ctx = Paint(grid);
+        var glyph = ctx.Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y < 36);
+        Assert.True(System.Math.Abs(glyph.X - (1 + 18)) < 1f);
+    }
+
+    [Fact]
+    public void HeaderControl_HitLocalCoordinates_MatchRenderContentOrigin()
+    {
+        // The structural guarantee: HeaderControlFit computes the padded inset once, consumed by
+        // BOTH RenderHeaderControl and HeaderControlHit, so a click's local coordinates must be
+        // measured from the SAME origin the control was actually drawn at.
+        CoordProbe? probe = null;
+        var col = new DataGridColumn { Header = "P", Width = 120 };
+        col.HeaderContent = probe = new CoordProbe();
+        var grid = MakeGrid(col);
+        var ctx = Paint(grid);
+
+        var marker = ctx.Rects.First(r => r.Op == "FillRectangle" && r.Y < 36 && r.W <= 1.5f && r.H <= 1.5f);
+        int clickX = (int)marker.X + 6;
+        int clickY = (int)marker.Y + 4;
+
+        grid.RouteLeftClickForTest(clickX, clickY);
+
+        Assert.Equal(6, probe!.LastX);
+        Assert.Equal(4, probe.LastY);
     }
 
     [Fact]

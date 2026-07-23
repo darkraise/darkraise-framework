@@ -530,6 +530,68 @@ internal static class DataDemos
         return grid;
     }
 
+    // A live knob over CellPadding: null (density-driven) by default; the slider sets a fixed
+    // override, "Density default" resets it to null. The plain text column AND the hosted
+    // ToggleSwitch column both react, since CellPadding governs every cell alike.
+    private static Control BuildCellPaddingKnobGrid()
+    {
+        var rows = EditableRows();
+        var grid = new DataGrid { Width = 400, Height = 160 };
+        grid.Columns.Add(DataGridColumn.Text<EditableRow>("Name", r => r.Name, (r, v) => r.Name = v, flex: 1));
+        grid.Columns.Add(
+            DataGridColumn.Hosted<EditableRow>(
+                "Enabled",
+                build: r =>
+                {
+                    var sw = new ToggleSwitch { IsOn = r.Active };
+                    sw.IsOnChanged += on => r.Active = on;
+                    return sw;
+                },
+                text: r => r.Active ? "On" : "Off",
+                width: 110
+            )
+        );
+        grid.ItemsSource = rows;
+
+        int densityDefault = ThemeManager.Current.SpacingMd;
+        var label = new Label { Text = $"CellPadding: density default ({densityDefault}px)", TextColor = ThemeColor.Muted };
+
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 32,
+            Value = densityDefault,
+            Step = 2,
+            Width = 220,
+        };
+        slider.ValueChanged += v =>
+        {
+            int px = (int)v;
+            grid.CellPadding = px;
+            label.Text = $"CellPadding: {px}px (override)";
+            grid.Invalidate();
+        };
+
+        var reset = new Button { Text = "Density default", Variant = ButtonVariant.Outline };
+        reset.Command = new Darkraise.Mvvm.RelayCommand(() =>
+        {
+            grid.CellPadding = null;
+            slider.Value = densityDefault;
+            label.Text = $"CellPadding: density default ({densityDefault}px)";
+            grid.Invalidate();
+        });
+
+        var controls = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        controls.Add(slider);
+        controls.Add(reset);
+
+        var area = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        area.Add(label);
+        area.Add(controls);
+        area.Add(grid);
+        return area;
+    }
+
     // Interactive hosted controls that commit back into the row model: a star rating and a slider,
     // plus a right-aligned column reflecting the live committed value.
     private static DataGrid BuildInteractiveHostedGrid()
@@ -1399,6 +1461,20 @@ internal static class DataDemos
                     text: r => r.Active ? "On" : "Off", width: 110).Aligned(DataGridColumnAlignment.Center));
                 """,
                 BuildCenteredBooleanGrid()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Cell padding (density-driven by default, overridable)",
+                """
+                // CellPadding is null by default and tracks the theme density (SpacingMd) — the same
+                // gap the hosted ToggleSwitch above now gets for free. Setting it overrides the
+                // density value for every cell, both hosted controls and default text alike:
+                grid.CellPadding = 24; // fixed override, regardless of density
+                grid.CellPadding = null; // back to density-driven (Comfortable=12, Compact=10, ...)
+                """,
+                BuildCellPaddingKnobGrid()
             )
         );
 

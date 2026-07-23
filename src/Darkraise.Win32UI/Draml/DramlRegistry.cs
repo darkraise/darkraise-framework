@@ -366,6 +366,8 @@ public static partial class DramlRegistry
                             grid.Invalidate();
                     }
                 ),
+                ["CellPadding"] = DramlSetter.Int((c, v) => ((DataGrid)c).CellPadding = v),
+                ["HeaderPadding"] = DramlSetter.Int((c, v) => ((DataGrid)c).HeaderPadding = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {

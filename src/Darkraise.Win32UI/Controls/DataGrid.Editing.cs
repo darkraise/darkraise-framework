@@ -104,9 +104,10 @@ public partial class DataGrid
 
     /// <summary>
     /// Left edge of the checkbox glyph within a cell, honoring the column's alignment so the drawn
-    /// glyph and its hit-test stay in lock-step. Left = standard padding (unchanged default).
+    /// glyph and its hit-test stay in lock-step. Left = standard padding (unchanged default). Instance
+    /// (not static) because it reads the now-instance <see cref="CellPaddingH"/>.
     /// </summary>
-    private static int CheckboxGlyphX(int cellLeft, int cellWidth, DataGridColumnAlignment alignment) =>
+    private int CheckboxGlyphX(int cellLeft, int cellWidth, DataGridColumnAlignment alignment) =>
         alignment switch
         {
             DataGridColumnAlignment.Center => cellLeft + (cellWidth - CheckboxGlyphSize) / 2,
