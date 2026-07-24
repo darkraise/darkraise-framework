@@ -877,6 +877,68 @@ public class DruiGeneratorTests
     }
 
     [Fact]
+    public void AvatarGroupAvatarChildren_EmitAddAvatar_NotContainerAdd()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "AvatarGroupView.draml",
+            """<View ViewModel="TestVm"><AvatarGroup Size="Lg" Max="2"><Avatar Initials="AB" /><Avatar Initials="CD" /></AvatarGroup></View>""",
+            extraSource: TestVmSource
+        );
+        Assert.Empty(diagnostics);
+        Assert.Contains(".AddAvatar(new Darkraise.Win32UI.Controls.Avatar { Initials = \"AB\" });", generated);
+        Assert.Contains(".AddAvatar(new Darkraise.Win32UI.Controls.Avatar { Initials = \"CD\" });", generated);
+        // The group paints a private slot list, so a Children-shaped emit would render nothing at all.
+        Assert.DoesNotContain(".Add(__c", generated);
+        AssertGeneratedCodeCompiles(generated, TestVmSource);
+    }
+
+    [Fact]
+    public void AvatarGroupAvatarSize_ReportsDRUI005()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "AvatarGroupSizeView.draml",
+            """<View ViewModel="TestVm"><AvatarGroup><Avatar Initials="AB" Size="Lg" /></AvatarGroup></View>""",
+            extraSource: TestVmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI005", diagnostic.Id); // the group owns the size — a per-disc one could never survive
+        Assert.Contains("Size", diagnostic.GetMessage());
+        Assert.Contains("Avatar", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void AvatarGroupAvatarInitialsBind_ReportsDRUI010()
+    {
+        const string vmSource =
+            "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string Who { get; set; } = \"\"; }";
+        var (diagnostics, generated) = RunGenerator(
+            "AvatarGroupBindView.draml",
+            """<View ViewModel="TestVm"><AvatarGroup><Avatar Initials="{Bind Who}" /></AvatarGroup></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI010", diagnostic.Id);
+        Assert.Contains("Initials", diagnostic.GetMessage());
+        Assert.Contains("Avatar", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void AvatarGroupNonAvatarChild_ReportsDRUI002()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "AvatarGroupBadChildView.draml",
+            """<View ViewModel="TestVm"><AvatarGroup><Label Text="hi" /></AvatarGroup></View>""",
+            extraSource: TestVmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI002", diagnostic.Id);
+        Assert.Contains("Label", diagnostic.GetMessage());
+    }
+
+    [Fact]
     public void UnknownAttribute_ReportsDRUI005AtAttributeLocation()
     {
         const string markup = """<View ViewModel="TestVm"><Stack><Label Text="hi" Nonsense="x" /></Stack></View>""";

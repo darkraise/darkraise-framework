@@ -30,6 +30,25 @@ public class DramlEmitSchemaParityTests
         }
     }
 
+    // The emitter's child loop gates raw `parent.Add(child)` on ElementSpec.Container, while the runtime
+    // loader gates the same nesting on Element.AllowsChildren. When the two disagree, identical markup
+    // silently takes different shapes on the two paths — compiled markup adding discs to a container that
+    // never reads Children, for instance — with no diagnostic on either side.
+    [Fact]
+    public void SchemaContainerFlag_MatchesRuntimeAllowsChildren()
+    {
+        foreach (var (name, spec) in DramlEmitSchema.Elements)
+        {
+            var runtime = DramlRegistry.Find(name);
+            Assert.True(runtime is not null, $"schema element <{name}> missing from runtime DramlRegistry");
+            Assert.True(
+                spec.Container == runtime!.AllowsChildren,
+                $"container mismatch for <{name}>: schema ElementSpec.Container={spec.Container}, "
+                    + $"runtime Element.AllowsChildren={runtime.AllowsChildren}"
+            );
+        }
+    }
+
     [Fact]
     public void SchemaTypeNames_AndEnumTypes_ResolveInWin32UI()
     {

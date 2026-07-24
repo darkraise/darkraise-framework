@@ -415,6 +415,11 @@ public class DruiGenerator : IIncrementalGenerator
                 EmitTab(state, sb, local, child, vmVar, vmSymbol, ref counter, ref guardCounter);
                 continue;
             }
+            if (name == "AvatarGroup" && childName == "Avatar")
+            {
+                EmitGroupAvatar(state, sb, local, child);
+                continue;
+            }
             if (!spec.Container)
             {
                 state.Report(UnknownElement, child, childName);
@@ -1057,6 +1062,46 @@ public class DruiGenerator : IIncrementalGenerator
         sb.AppendLine(
             $"        {parentLocal}.AddTab(new Darkraise.Win32UI.Controls.Tabs.TabItem({headerLiteral}, {contentLocal}));"
         );
+    }
+
+    /// <summary>
+    /// Emits an <c>AddAvatar</c> call for an <c>&lt;Avatar&gt;</c> nested in an <c>&lt;AvatarGroup&gt;</c>.
+    /// The group renders a private slot list rather than <c>Children</c>, so the generic container path would
+    /// compile to a disc the group never paints; this mirrors the runtime registry's named child slot, down to
+    /// the attribute set (the group owns the size, so <c>Initials</c> is all a slot carries).
+    /// </summary>
+    private static void EmitGroupAvatar(EmitState state, StringBuilder sb, string parentLocal, XElement child)
+    {
+        var hasError = false;
+        foreach (var attribute in child.Attributes())
+        {
+            if (attribute.IsNamespaceDeclaration)
+                continue;
+            var attrName = attribute.Name.LocalName;
+            if (attrName != "Initials")
+            {
+                state.Report(UnknownAttribute, child, attribute, attrName, "Avatar");
+                continue;
+            }
+            if (!IsBindExpression(attribute.Value))
+                continue;
+            if (TryParseBindPath(attribute.Value, out _))
+            {
+                state.Report(BindNotSupported, child, attribute, attrName, "Avatar");
+                hasError = true;
+            }
+            else if (GetExtensionName(attribute.Value) is { } extensionName && extensionName != "Bind")
+            {
+                state.Report(RuntimeOnlyFeature, child, attribute, extensionName);
+                hasError = true;
+            }
+        }
+        if (hasError)
+            return;
+
+        var initialsAttr = child.Attribute("Initials");
+        var initials = SymbolDisplay.FormatLiteral(StripEscape(initialsAttr?.Value ?? ""), quote: true);
+        sb.AppendLine($"        {parentLocal}.AddAvatar(new Darkraise.Win32UI.Controls.Avatar {{ Initials = {initials} }});");
     }
 
     /// <summary>1/2/4-number shorthand: 1 = all sides, 2 = (horizontal, vertical), 4 = (left, top, right, bottom).</summary>

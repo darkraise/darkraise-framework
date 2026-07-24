@@ -224,9 +224,11 @@ internal static class DramlEmitSchema
                 ["Size"] = new("Size", AttrKind.Enum, $"{C}.Avatar.AvatarSize"),
             }
         ),
+        // AvatarGroup paints a private slot list, not Children — its <Avatar> children are special-cased in
+        // the emitter onto AddAvatar (Task 4), mirroring the runtime registry's named child slot.
         ["AvatarGroup"] = new(
             $"{C}.AvatarGroup",
-            true,
+            false,
             new Dictionary<string, AttrSpec>
             {
                 ["Max"] = new("Max", AttrKind.Int),
