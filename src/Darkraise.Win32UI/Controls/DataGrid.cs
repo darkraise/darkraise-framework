@@ -696,7 +696,16 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 }
                 else if (item is not null && col.Editor == EditorKind.Checkbox)
                 {
-                    DrawCheckboxGlyph(ctx, x, rowY, cw, col.Alignment, col.GetEditValue?.Invoke(item) is true, isHovered);
+                    DrawCheckboxGlyph(
+                        ctx,
+                        x,
+                        rowY,
+                        cw,
+                        col.Alignment,
+                        col.GetEditValue?.Invoke(item) is true,
+                        isHovered,
+                        CanEditColumn(col)
+                    );
                 }
                 else if (item is not null && col.ValueGetter is not null)
                 {

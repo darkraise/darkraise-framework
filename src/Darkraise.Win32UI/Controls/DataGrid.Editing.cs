@@ -131,13 +131,31 @@ public partial class DataGrid
         int cellWidth,
         DataGridColumnAlignment alignment,
         bool isChecked,
-        bool rowHovered
+        bool rowHovered,
+        bool editable
     )
     {
         const int s = CheckboxGlyphSize;
         float radius = Tokens.RadiusSm;
         float x = CheckboxGlyphX(cellLeft, cellWidth, alignment);
         float y = rowTop + (RowHeight - s) / 2f;
+
+        if (!editable)
+        {
+            // D8: a read-only glyph is a per-CELL treatment, so it cannot ride the renderer's
+            // per-CONTROL DisabledOpacity layer (that dims the whole control in one pass, not one
+            // cell) — it substitutes the muted ladder tokens directly (BorderSubtle border,
+            // ForegroundMuted ink) instead of an opacity multiply, staying calmer but still legible.
+            ctx.FillRoundedRectWithBorder(x, y, s, s, radius, Tokens.Surface1, Tokens.BorderSubtle);
+            if (isChecked)
+            {
+                var mutedMark = Tokens.ForegroundMuted;
+                float mutedScale = s / 18f;
+                ctx.DrawLine(x + 4 * mutedScale, y + 9 * mutedScale, x + 7 * mutedScale, y + 12 * mutedScale, mutedMark, 2f);
+                ctx.DrawLine(x + 7 * mutedScale, y + 12 * mutedScale, x + 13 * mutedScale, y + 6 * mutedScale, mutedMark, 2f);
+            }
+            return;
+        }
 
         if (!isChecked)
         {

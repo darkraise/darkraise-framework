@@ -418,13 +418,21 @@ public class DataGridColumn
         if (w <= 0)
             return;
 
-        c.Context.DrawRoundedRect(x, y, w, h, tokens.RadiusMd, tokens.Border);
+        // D8: a read-only combo is still a static painter with no per-control opacity layer to ride,
+        // so it steps one rung further down the SAME muted ladder the editable face already uses
+        // (Border → BorderSubtle, ForegroundMuted → ForegroundSubtle) instead of DisabledOpacity. The
+        // option label stays at full Foreground — only the interactive-looking chrome dims.
+        bool editable = !column.IsReadOnly;
+        var borderColor = editable ? tokens.Border : tokens.BorderSubtle;
+        var chevronColor = editable ? tokens.ForegroundMuted : tokens.ForegroundSubtle;
+
+        c.Context.DrawRoundedRect(x, y, w, h, tokens.RadiusMd, borderColor);
 
         const float iconSize = 16f;
         float padding = tokens.SpacingSm;
         float iconX = x + w - padding - 2 - iconSize;
         float iconY = y + (h - iconSize) / 2f;
-        IconPainter.Stroke(c.Context, IconKind.ChevronDown, iconX, iconY, iconSize, tokens.ForegroundMuted);
+        IconPainter.Stroke(c.Context, IconKind.ChevronDown, iconX, iconY, iconSize, chevronColor);
 
         var text = column.ValueGetter?.Invoke(c.RowItem) ?? "";
         float textX = x + padding + 2;
