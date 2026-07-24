@@ -88,6 +88,10 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public List<RecordedRect> Rects { get; } = [];
     public List<RecordedRect> Clips { get; } = [];
     public List<RecordedRect> RoundedClips { get; } = [];
+
+    /// <summary>Current clip-stack depth. Should be 0 once every SetClip/SetClipRoundedRect has been
+    /// matched by a ResetClip — tests use this to catch an unbalanced clip bracket.</summary>
+    public int ClipDepth => _clipStack.Count;
     public List<float> OpacityPushes { get; } = [];
     public List<int> PathPointCounts { get; } = [];
     public List<RecordedText> Texts { get; } = [];

@@ -233,4 +233,59 @@ public class ColorPickerTests
         var hue = new HueSlider();
         Assert.Equal(300, hue.MeasureOverride(new Size(300, 20)).Width);
     }
+
+    // ── Spectrum corner leak (T-5.16) ──
+    // Three separately-antialiased rounded fills (hue solid + two gradients) each leave their own AA
+    // fringe; the black value layer only partially covers its own edge pixels so the saturated hue rims
+    // through at the bottom corners. Fix: clip ONCE to the rounded rect, paint the three fills FLAT
+    // inside it, then reset — a single AA edge (the clip's) instead of three mismatched ones.
+
+    [Fact]
+    public void ColorSpectrum_Paint_ClipsOnceAndFillsFlat()
+    {
+        var spectrum = new ColorSpectrum();
+        var ctx = new RecordingDrawingContext();
+        var area = new Rectangle(0, 0, 240, 160);
+
+        spectrum.OnPaintContent(ctx, area);
+
+        // Exactly one rounded clip, matching the content area — the sole source of the rounded corner.
+        var clip = Assert.Single(ctx.RoundedClips);
+        Assert.Equal(0f, clip.X);
+        Assert.Equal(0f, clip.Y);
+        Assert.Equal(240f, clip.W);
+        Assert.Equal(160f, clip.H);
+        Assert.True(clip.Radius > 0f, "spectrum clip must carry the theme's rounding");
+
+        // Every rounded-rect fill left in the recording must be flat (radius 0) — any nonzero-radius
+        // fill would reintroduce a second, mismatched AA edge inside the clip.
+        Assert.All(ctx.Rects.Where(r => r.Op == "FillRoundedRect"), r => Assert.Equal(0f, r.Radius));
+
+        // The clip is pushed before any background fill and popped again before painting returns.
+        var backgroundFills = ctx.Rects.Where(r => r.Op is "FillRectangle" or "FillRoundedRect").ToList();
+        Assert.NotEmpty(backgroundFills);
+        Assert.All(backgroundFills, r => Assert.True(clip.Sequence < r.Sequence));
+        Assert.Equal(0, ctx.ClipDepth);
+    }
+
+    [Fact]
+    public void ColorSpectrum_Paint_ClipBalanced_EvenAtZeroRadius()
+    {
+        // Radius 0 still exercises the same clip/reset bracket (Sharp radius axis) — balance must not
+        // depend on the corner actually rounding.
+        try
+        {
+            ThemeManager.SetRadius(Radius.Sharp);
+            var spectrum = new ColorSpectrum();
+            var ctx = new RecordingDrawingContext();
+
+            spectrum.OnPaintContent(ctx, new Rectangle(0, 0, 240, 160));
+
+            Assert.Equal(0, ctx.ClipDepth);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
 }

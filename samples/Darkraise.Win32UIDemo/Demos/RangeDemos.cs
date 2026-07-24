@@ -920,7 +920,41 @@ internal static class RangeDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Spectrum & hue strip (corner stress test)",
+                """
+                // The raw controls a ColorPicker popover composes, shown standalone and large so the
+                // saturation/value square's bottom corners are easy to inspect for AA fringing.
+                // Switch the Radius axis to Pill (Theme settings) for the largest corner radius —
+                // that is the leak's worst-case repro; the fix keeps every corner clean at any radius.
+                new ColorSpectrum { Hue = 260, Saturation = 80, Value = 70, Width = 360, SquareHeight = 220 }
+                new HueSlider { Hue = 260, Width = 360 }
+                """,
+                BuildSpectrumStressCard()
+            )
+        );
+
         return stack;
+    }
+
+    private static Control BuildSpectrumStressCard()
+    {
+        var spectrum = new ColorSpectrum
+        {
+            Hue = 260,
+            Saturation = 80,
+            Value = 70,
+            Width = 360,
+            SquareHeight = 220,
+        };
+        var hue = new HueSlider { Hue = 260, Width = 360 };
+        hue.Changed += () => spectrum.Hue = hue.Hue;
+
+        var card = new Card { Width = 392 };
+        card.Add(spectrum);
+        card.Add(hue);
+        return card;
     }
 
     private static Control BuildColorPickerInCard()
