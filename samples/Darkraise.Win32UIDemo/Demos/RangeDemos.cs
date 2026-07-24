@@ -140,6 +140,37 @@ internal static class RangeDemos
 
         stack.Add(
             Section(
+                "Step dots (in-track)",
+                """
+                new Slider
+                {
+                    Min = 0,
+                    Max = 100,
+                    Value = 40,
+                    Step = 10,
+                    Width = 320,
+                    ShowStepDots = true,
+                }
+                // Dots mark every reachable step value directly on the 4px rail — Primary.Foreground
+                // over the filled segment, ForegroundMuted over the rest.
+                """,
+                LabeledSlider(
+                    "Stepped by 10, dots on",
+                    new Slider
+                    {
+                        Min = 0,
+                        Max = 100,
+                        Value = 40,
+                        Step = 10,
+                        Width = 320,
+                        ShowStepDots = true,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Thumb shapes",
                 """
                 new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.Circle }
