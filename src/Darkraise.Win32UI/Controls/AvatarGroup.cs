@@ -193,6 +193,12 @@ public class AvatarGroup : ContainerControl
     /// <summary>Test seam: exercises the disc paint pass (rings + avatars) without a full render cycle.</summary>
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
+    /// <summary>
+    /// The stacked footprint: <c>(slots - 1) * <see cref="Step"/> + <see cref="DiscSize"/></c> wide by
+    /// <see cref="DiscSize"/> tall. The 2px ring is deliberately NOT reserved here — it is painted at negative
+    /// offsets and bleeds outside the measured box (the Badge overlay precedent), so a group's box aligns with
+    /// a lone <see cref="Avatar"/> of the same size instead of sitting 2px off.
+    /// </summary>
     public override Size MeasureOverride(Size available)
     {
         if (_slots.Count == 0)

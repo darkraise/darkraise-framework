@@ -121,13 +121,19 @@ public class AvatarGroupTests
             return x >= b.X && x < b.X + b.Width && y >= b.Y && y < b.Y + b.Height;
         }
 
-        // Map each covering disc to the paint sequence of its ring (FillEllipse X == slot.X - Ring). The disc
-        // painted LAST (highest sequence) is the one visually on top — AvatarAt must return exactly that one.
+        // Map each covering disc to the paint sequence of its ring. The ring is concentric with its disc, so
+        // match on centre — this test pins hit-order against paint-order and must not also move if the ring
+        // width changes. The disc painted LAST (highest sequence) is visually on top; AvatarAt must return it.
+        int RingSequence(int slot)
+        {
+            var b = g.SlotBounds(slot);
+            float centre = b.X + b.Width / 2f;
+            return ctx.Rects.Single(r => r.Op == "FillEllipse" && r.X + r.W / 2f == centre).Sequence;
+        }
+
         var covering = Enumerable.Range(0, g.Slots.Count).Where(Covers).ToList();
         Assert.True(covering.Count >= 2, "the point must lie under at least two overlapping discs");
-        int topmostBySequence = covering
-            .OrderByDescending(i => ctx.Rects.Single(r => r.Op == "FillEllipse" && r.X == g.SlotBounds(i).X - 2f).Sequence)
-            .First();
+        int topmostBySequence = covering.OrderByDescending(RingSequence).First();
         Assert.Same(g.Slots[topmostBySequence], g.AvatarAt(x, y));
     }
 
@@ -184,6 +190,91 @@ public class AvatarGroupTests
         Assert.Equal(2, rings.Count);
         // Parentless group: GetInheritedBackground falls back to its own painted surface (SurfaceBase).
         Assert.All(rings, r => Assert.Equal(ThemeManager.Current.SurfaceBase, r.Color));
+    }
+
+    [Fact]
+    public void Ring_IsATwoPixelBandOnEverySideOfTheDisc()
+    {
+        var g = Group(10, Avatar.AvatarSize.Md, "AB", "CD");
+        var m = g.MeasureOverride(new Size(0, 0));
+        var ctx = new RecordingDrawingContext();
+
+        g.PaintContentForTest(ctx, new Rectangle(0, 0, m.Width, m.Height));
+
+        // Left-to-right, so rings[i] is slot i's. The ring is the disc grown by 2px on every side: it starts
+        // 2px above and left of the disc and is 4px larger on both axes.
+        var rings = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.X).ToList();
+        Assert.Equal(2, rings.Count);
+        for (int i = 0; i < rings.Count; i++)
+        {
+            var b = g.SlotBounds(i);
+            Assert.Equal(b.X - 2f, rings[i].X);
+            Assert.Equal(b.Y - 2f, rings[i].Y);
+            Assert.Equal(g.DiscSize + 4f, rings[i].W);
+            Assert.Equal(g.DiscSize + 4f, rings[i].H);
+        }
+    }
+
+    // ── Measured footprint: (slots - 1) * step + size wide, size tall; the ring bleeds outside it ───
+
+    [Theory]
+    [InlineData(Avatar.AvatarSize.Sm)]
+    [InlineData(Avatar.AvatarSize.Md)]
+    [InlineData(Avatar.AvatarSize.Lg)]
+    public void Measure_TwoAvatars_IsOneStepPlusOneDisc(Avatar.AvatarSize size)
+    {
+        int px = Avatar.PixelSize(size);
+        int step = px - px / 3;
+        var g = Group(10, size, "AB", "CD");
+
+        var m = g.MeasureOverride(new Size(0, 0));
+
+        Assert.Equal(step + px, m.Width);
+        Assert.Equal(px, m.Height);
+    }
+
+    [Theory]
+    [InlineData(Avatar.AvatarSize.Sm)]
+    [InlineData(Avatar.AvatarSize.Md)]
+    [InlineData(Avatar.AvatarSize.Lg)]
+    public void Measure_ThreeAvatars_IsTwoStepsPlusOneDisc(Avatar.AvatarSize size)
+    {
+        int px = Avatar.PixelSize(size);
+        int step = px - px / 3;
+        var g = Group(10, size, "AB", "CD", "EF");
+
+        var m = g.MeasureOverride(new Size(0, 0));
+
+        Assert.Equal(2 * step + px, m.Width);
+        Assert.Equal(px, m.Height);
+    }
+
+    [Theory]
+    [InlineData(Avatar.AvatarSize.Sm)]
+    [InlineData(Avatar.AvatarSize.Md)]
+    [InlineData(Avatar.AvatarSize.Lg)]
+    public void Measure_FiveAvatarsCappedAtThree_CountsFourSlots(Avatar.AvatarSize size)
+    {
+        int px = Avatar.PixelSize(size);
+        int step = px - px / 3;
+        var g = Group(3, size, "AB", "CD", "EF", "GH", "IJ"); // 3 shown + one "+2" disc
+
+        var m = g.MeasureOverride(new Size(0, 0));
+
+        Assert.Equal(4, g.Slots.Count); // the measured width follows the SLOT count, not the avatar count
+        Assert.Equal(3 * step + px, m.Width);
+        Assert.Equal(px, m.Height);
+    }
+
+    [Fact]
+    public void Measure_EmptyGroup_IsZero()
+    {
+        var g = new AvatarGroup();
+
+        var m = g.MeasureOverride(new Size(0, 0));
+
+        Assert.Equal(0, m.Width);
+        Assert.Equal(0, m.Height);
     }
 
     // ── Sizes: every disc shares the group's size from the Avatar ramp ──────────────────────────────
