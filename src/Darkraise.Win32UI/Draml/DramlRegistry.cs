@@ -181,6 +181,9 @@ public static partial class DramlRegistry
                 ["Hint"] = DramlSetter.String((c, v) => ((Field)c).Hint = v),
                 ["Error"] = DramlSetter.BindableString((c, v) => ((Field)c).Error = v),
                 ["Required"] = DramlSetter.Bool((c, v) => ((Field)c).Required = v),
+                ["Orientation"] = DramlSetter.Enum<Orientation>((c, v) => ((Field)c).Orientation = v),
+                ["LabelWidth"] = DramlSetter.Int((c, v) => ((Field)c).LabelWidth = v),
+                ["LabelAlign"] = DramlSetter.Enum<LabelAlign>((c, v) => ((Field)c).LabelAlign = v),
             },
             allowsChildren: true
         );

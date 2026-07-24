@@ -25,6 +25,7 @@
       <xs:element name="RadioButton" type="RadioButtonType" />
       <xs:element name="ToggleSwitch" type="ToggleSwitchType" />
       <xs:element name="Slider" type="SliderType" />
+      <xs:element name="Field" type="FieldType" />
       <xs:element name="Icon" type="IconType" />
       <xs:element name="Image" type="ImageType" />
       <xs:element name="Divider" type="DividerType" />
@@ -92,6 +93,14 @@
     <xs:restriction base="xs:string">
       <xs:enumeration value="Filled" />
       <xs:enumeration value="Outlined" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- LabelAlign (vertical placement of a horizontal Field's label) -->
+  <xs:simpleType name="LabelAlignType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Start" />
+      <xs:enumeration value="Center" />
     </xs:restriction>
   </xs:simpleType>
 
@@ -170,6 +179,21 @@
     <xs:attribute name="ShowStepDots" type="xs:boolean" />
     <xs:attribute name="ShowTicks" type="xs:boolean" />
     <xs:attribute name="ShowTickLabels" type="xs:boolean" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Field (container: hosts the bound input as its child) -->
+  <xs:complexType name="FieldType">
+    <xs:sequence>
+      <xs:group ref="ControlElements" minOccurs="0" maxOccurs="unbounded" />
+    </xs:sequence>
+    <xs:attribute name="Label" type="xs:string" />
+    <xs:attribute name="Hint" type="xs:string" />
+    <xs:attribute name="Error" type="xs:string" />
+    <xs:attribute name="Required" type="xs:boolean" />
+    <xs:attribute name="Orientation" type="OrientationType" default="Vertical" />
+    <xs:attribute name="LabelWidth" type="xs:int" />
+    <xs:attribute name="LabelAlign" type="LabelAlignType" default="Start" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 

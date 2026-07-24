@@ -1,0 +1,271 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class FieldTests
+{
+    private const int W = 400;
+    private const int H = 120;
+
+    public FieldTests() => ThemeManager.Initialize();
+
+    private static Field Hosted(Field field)
+    {
+        var host = new Panel();
+        host.Add(field);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, W, H));
+        return field;
+    }
+
+    private static System.Collections.Generic.List<RecordingDrawingContext.RecordedText> Paint(Field field)
+    {
+        var host = (Panel)field.Parent!;
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(host, ctx, W, H);
+        return ctx.Texts;
+    }
+
+    // ── Defaults ──
+
+    [Fact]
+    public void Default_Orientation_IsVertical() => Assert.Equal(Orientation.Vertical, new Field().Orientation);
+
+    [Fact]
+    public void Default_LabelWidth_IsZero() => Assert.Equal(0, new Field().LabelWidth);
+
+    [Fact]
+    public void Default_LabelAlign_IsStart() => Assert.Equal(LabelAlign.Start, new Field().LabelAlign);
+
+    // ── Vertical strip reservation (today's byte-for-byte numbers: 22px top label strip,
+    // 20px bottom footer strip). Pins the pre-orientation Field exactly. ──
+
+    [Fact]
+    public void Vertical_LabelAndFooter_ReservesTopAndBottomStrips()
+    {
+        var field = Hosted(new Field { Label = "Label", Hint = "Hint text" });
+        Assert.Equal(new Padding(0, 22, 0, 20), field.Padding);
+    }
+
+    [Fact]
+    public void Vertical_LabelOnly_ReservesTopStripOnly()
+    {
+        var field = Hosted(new Field { Label = "Label" });
+        Assert.Equal(new Padding(0, 22, 0, 0), field.Padding);
+    }
+
+    [Fact]
+    public void Vertical_HintOnly_ReservesBottomStripOnly()
+    {
+        var field = Hosted(new Field { Hint = "Hint text" });
+        Assert.Equal(new Padding(0, 0, 0, 20), field.Padding);
+    }
+
+    [Fact]
+    public void Vertical_NoLabelNoFooter_ReservesNothing()
+    {
+        var field = Hosted(new Field());
+        Assert.Equal(Padding.Zero, field.Padding);
+    }
+
+    // ── Vertical paint positions ──
+
+    [Fact]
+    public void Vertical_Label_PaintsInTopStrip()
+    {
+        var field = Hosted(new Field { Label = "Label", Hint = "Hint text" });
+        var t = ThemeManager.Current;
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        Assert.Equal(0f, label.X);
+        Assert.Equal(0f, label.Y);
+        Assert.Equal(400f, label.W);
+        Assert.Equal(18f, label.H);
+        Assert.Equal(0, label.HAlign);
+        Assert.Equal(1, label.VAlign);
+        Assert.Equal(1, label.FontStyle);
+        Assert.Equal(t.FontSizeSm, label.FontSize);
+        Assert.Equal(t.FontFamily, label.FontFamily);
+        Assert.Equal(t.Foreground, label.Color);
+    }
+
+    [Fact]
+    public void Vertical_Hint_PaintsUnderInput_Muted()
+    {
+        var field = Hosted(new Field { Label = "Label", Hint = "Hint text" });
+        var t = ThemeManager.Current;
+        var footer = Assert.Single(Paint(field), x => x.Text == "Hint text");
+
+        Assert.Equal(0f, footer.X);
+        Assert.Equal(102f, footer.Y);
+        Assert.Equal(400f, footer.W);
+        Assert.Equal(16f, footer.H);
+        Assert.Equal(1, footer.VAlign);
+        Assert.Equal(0, footer.FontStyle);
+        Assert.Equal(t.ForegroundMuted, footer.Color);
+    }
+
+    [Fact]
+    public void Vertical_Error_ReplacesHint_InDestructive()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Label = "Label",
+                Hint = "Hint text",
+                Error = "Error text",
+            }
+        );
+        var t = ThemeManager.Current;
+        var texts = Paint(field);
+
+        Assert.DoesNotContain(texts, x => x.Text == "Hint text");
+        var footer = Assert.Single(texts, x => x.Text == "Error text");
+        Assert.Equal(102f, footer.Y);
+        Assert.Equal(t.Destructive.Base, footer.Color);
+    }
+
+    [Fact]
+    public void Vertical_Required_AppendsAsterisk()
+    {
+        var field = Hosted(new Field { Label = "Label", Required = true });
+        Assert.Single(Paint(field), x => x.Text == "Label *");
+    }
+
+    // ── Horizontal strip reservation: a LEFT column of width LabelWidth, footer still under
+    // the input column. ──
+
+    [Fact]
+    public void Horizontal_LabelAndFooter_ReservesLeftAndBottomStrips()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 120,
+                Label = "Label",
+                Hint = "Hint text",
+            }
+        );
+        Assert.Equal(new Padding(120, 0, 0, 20), field.Padding);
+    }
+
+    [Fact]
+    public void Horizontal_LabelOnly_ReservesLeftStripOnly()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 100,
+                Label = "Label",
+            }
+        );
+        Assert.Equal(new Padding(100, 0, 0, 0), field.Padding);
+    }
+
+    // ── Horizontal paint positions ──
+
+    [Fact]
+    public void Horizontal_Label_PaintsInLeftStrip_StartAligned()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 120,
+                Label = "Label",
+                Hint = "Hint text",
+            }
+        );
+        var t = ThemeManager.Current;
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        Assert.Equal(0f, label.X);
+        Assert.Equal(0f, label.Y);
+        Assert.Equal(120f, label.W); // the left column
+        Assert.Equal(100f, label.H); // spans the input column height (H - footer)
+        Assert.Equal(0, label.HAlign);
+        Assert.Equal(0, label.VAlign); // Start = top-aligned
+        Assert.Equal(1, label.FontStyle);
+        Assert.Equal(t.Foreground, label.Color);
+    }
+
+    [Fact]
+    public void Horizontal_Label_CenterAligned_UsesVerticalCenter()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 120,
+                LabelAlign = LabelAlign.Center,
+                Label = "Label",
+                Hint = "Hint text",
+            }
+        );
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        Assert.Equal(0f, label.X);
+        Assert.Equal(0f, label.Y);
+        Assert.Equal(120f, label.W);
+        Assert.Equal(100f, label.H);
+        Assert.Equal(1, label.VAlign); // Center = middle of the input column
+    }
+
+    [Fact]
+    public void Horizontal_Footer_StaysUnderInputColumn()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 120,
+                Label = "Label",
+                Hint = "Hint text",
+            }
+        );
+        var t = ThemeManager.Current;
+        var footer = Assert.Single(Paint(field), x => x.Text == "Hint text");
+
+        Assert.Equal(120f, footer.X); // starts at the input column, not the label column
+        Assert.Equal(102f, footer.Y);
+        Assert.Equal(280f, footer.W); // W - LabelWidth
+        Assert.Equal(16f, footer.H);
+        Assert.Equal(t.ForegroundMuted, footer.Color);
+    }
+
+    [Fact]
+    public void Horizontal_Required_AppendsAsterisk()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 120,
+                Label = "Label",
+                Required = true,
+            }
+        );
+        Assert.Single(Paint(field), x => x.Text == "Label *");
+    }
+
+    [Fact]
+    public void Horizontal_AutoLabelWidth_MeasuresLabelPlusGap()
+    {
+        var field = Hosted(new Field { Orientation = Orientation.Horizontal, Label = "Name" });
+        var t = ThemeManager.Current;
+        int expected = (int)MathF.Ceiling(ThemeRenderer.Instance.MeasureText("Name", t.FontSizeSm).Width) + t.FormLabelGap;
+
+        Assert.Equal(new Padding(expected, 0, 0, 0), field.Padding);
+
+        var label = Assert.Single(Paint(field), x => x.Text == "Name");
+        Assert.Equal(0f, label.X);
+        Assert.Equal((float)expected, label.W);
+    }
+}
