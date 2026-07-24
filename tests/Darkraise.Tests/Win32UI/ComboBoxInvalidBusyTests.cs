@@ -143,5 +143,60 @@ public class ComboBoxInvalidBusyTests
         Assert.Equal(t.ControlHeight * 3, list.MeasureOverride(new Size(400, 400)).Height);
     }
 
+    [Fact]
+    public void IsReadOnly_ClickDoesNotOpen()
+    {
+        var cb = Make();
+        cb.IsReadOnly = true;
+
+        cb.OnClick();
+
+        Assert.False(cb.IsOpen);
+    }
+
+    [Fact]
+    public void IsReadOnly_KeyboardDoesNotOpenOrCycle()
+    {
+        var cb = Make();
+        cb.SelectedIndex = 0;
+        cb.IsReadOnly = true;
+
+        cb.OnKeyDown(VkReturn);
+        Assert.False(cb.IsOpen);
+
+        cb.OnKeyDown(VkDown);
+        Assert.Equal(0, cb.SelectedIndex); // input ignored — no closed-state value cycling
+    }
+
+    [Fact]
+    public void IsReadOnly_DimsThroughReadOnlyOpacity_NotDisabledOpacity()
+    {
+        var t = ThemeManager.Current;
+        var cb = Make();
+        cb.SelectedIndex = 0;
+        cb.IsReadOnly = true;
+        cb.IsVisualNode = true;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(cb, ctx, 200, 32);
+
+        // D8: the SAME opacity layer as disabled, but at the lighter ReadOnlyOpacity constant — calmer
+        // than the full-opacity enabled ink (border + chevron both paint through this one push), yet
+        // distinctly stronger than DisabledOpacity's fade.
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - t.ReadOnlyOpacity) < 0.001f);
+        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - t.DisabledOpacity) < 0.001f);
+    }
+
+    [Fact]
+    public void IsReadOnly_StaysFocusable()
+    {
+        var cb = Make();
+        cb.IsReadOnly = true;
+
+        Assert.True(cb.Focusable);
+        Assert.True(cb.Enabled); // unlike disabled — hit-testing and tab order are unaffected
+        Assert.True(cb.IsHitTestVisible);
+    }
+
     private static bool ColorEq(Color a, Color b) => a.R == b.R && a.G == b.G && a.B == b.B && a.A == b.A;
 }

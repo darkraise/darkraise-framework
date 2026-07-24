@@ -467,6 +467,48 @@ internal static class SelectionDemos
             )
         );
 
+        var readOnlyEnabled = new ComboBox { Width = 200, Placeholder = "Select a fruit" };
+        readOnlyEnabled.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
+        readOnlyEnabled.SelectedIndex = 1;
+
+        var readOnlyCombo = new ComboBox
+        {
+            Width = 200,
+            Placeholder = "Select a fruit",
+            IsReadOnly = true,
+        };
+        readOnlyCombo.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
+        readOnlyCombo.SelectedIndex = 1;
+
+        var readOnlyDisabled = new ComboBox
+        {
+            Width = 200,
+            Placeholder = "Select a fruit",
+            Enabled = false,
+        };
+        readOnlyDisabled.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
+        readOnlyDisabled.SelectedIndex = 1;
+
+        stack.Add(
+            Section(
+                "ReadOnly (vs Enabled / Disabled)",
+                """
+                // ReadOnly never opens — click, Enter, Space, and the arrow keys are all suppressed —
+                // but stays focusable and tab-reachable, unlike Disabled. It dims through the same D8
+                // opacity layer as Disabled, at a lighter constant: calmer than Enabled, stronger than
+                // Disabled.
+                var combo = new ComboBox { Width = 200, Placeholder = "Select a fruit", IsReadOnly = true };
+                combo.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
+                combo.SelectedIndex = 1;
+                """,
+                WrapRow(
+                    Labeled("Enabled", readOnlyEnabled),
+                    Labeled("Read-only", readOnlyCombo),
+                    Labeled("Disabled", readOnlyDisabled)
+                )
+            )
+        );
+
         var many = new ComboBox { Width = 220, Placeholder = "Select a month" };
         many.Items.AddRange([
             "January",
@@ -563,6 +605,15 @@ internal static class SelectionDemos
         var cb = new ComboBox { Width = 320, Placeholder = "Select a country" };
         cb.Items.AddRange(["United States", "Canada", "Mexico", "United Kingdom"]);
         return cb;
+    }
+
+    // A small muted caption above a control, used to label each swatch in a side-by-side comparison row.
+    private static Control Labeled(string label, Control content)
+    {
+        var s = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        s.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        s.Add(content);
+        return s;
     }
 
     private static Control BuildMultiSelect()

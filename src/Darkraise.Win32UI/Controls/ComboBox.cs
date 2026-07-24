@@ -117,12 +117,42 @@ public class ComboBox : Control, IFrameTickable
         }
     }
 
+    private bool _isReadOnly;
+
+    /// <summary>
+    /// selection.md ComboBox ReadOnly row: the trigger never opens (click, Enter, Space, and the arrow keys
+    /// all suppressed, mirroring <see cref="IsBusy"/>'s shape) but the value stays visible and the control
+    /// stays focusable and tab-reachable — following <see cref="TextBox.IsReadOnly"/>'s precedent, never
+    /// <see cref="RatingGroup"/>'s (which drops interactivity entirely). <see cref="Control.Enabled"/> is
+    /// untouched. Visually it dims through the shared <see cref="Control.IsReadOnlyVisual"/> opacity layer
+    /// (D8, <see cref="ThemeTokens.ReadOnlyOpacity"/>) — calmer than the full-opacity enabled ink but
+    /// distinctly lighter than a disabled combo's <see cref="ThemeTokens.DisabledOpacity"/>; no
+    /// per-token recolor branch is needed since the border and chevron already paint through that layer.
+    /// Orthogonal to <see cref="IsBusy"/>: either flag alone suppresses opening, and setting both keeps the
+    /// busy spinner's own transient look layered on top of the read-only dim.
+    /// </summary>
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        set
+        {
+            if (_isReadOnly == value)
+                return;
+            _isReadOnly = value;
+            Invalidate();
+        }
+    }
+
+    protected internal override bool IsReadOnlyVisual => _isReadOnly;
+
     protected override string GetWindowClassName() => "DarkraiseComboBox";
 
     protected internal override void OnClick()
     {
         if (_isBusy)
             return; // input ignored (§6 Busy row) — skipping base also keeps the Popover's trigger-click closed
+        if (_isReadOnly)
+            return; // read-only never opens — mirrors TextBox.IsReadOnly, control stays focusable
         EnsurePopover();
         if (!IsOpen)
             SyncListState();
@@ -249,6 +279,9 @@ public class ComboBox : Control, IFrameTickable
 
         if (_isBusy)
             return false; // §6 Busy row: input ignored (no open, no cycling, no commit) — focus stays
+
+        if (_isReadOnly)
+            return false; // read-only: no open, no cycling, no commit — value stays fixed, focus stays
 
         switch (keyCode)
         {
