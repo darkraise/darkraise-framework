@@ -20,6 +20,8 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     }
 
     private const int AnimTimerId = 0x4441; // 'DA'
+    private const float PulseMid = 0.65f;
+    private const float PulseAmplitude = 0.35f;
     private float _progress; // 0.0 → 1.0, cycles continuously
     private bool _timerRunning;
 
@@ -46,6 +48,7 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     private bool AnimationRuns => _isActive && (MotionSettings.AnimationsEnabled || Type == AnimationType.Spin);
 
     internal float ProgressForTest => _progress;
+    internal void SetProgressForTest(float value) => _progress = value;
 
     private bool _isActive = true;
     public bool IsActive
@@ -197,8 +200,8 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
             return Type == AnimationType.Pulse ? 0.7f : 1f;
         return Type switch
         {
-            // WPF reference: opacity 1→0.5→1 (ease-in-out sine wave)
-            AnimationType.Pulse => 0.75f + 0.25f * MathF.Cos(_progress * MathF.PI * 2),
+            // WPF reference: opacity 1→0.3→1 (ease-in-out cosine wave), range [0.30, 1.00]
+            AnimationType.Pulse => PulseMid + PulseAmplitude * MathF.Cos(_progress * MathF.PI * 2),
             // WPF reference: opacity 0.75→0 (ease-out)
             AnimationType.Ping => 0.75f * (1f - _progress),
             _ => 1f,

@@ -107,4 +107,19 @@ public class AnimateMotionTests
             Assert.True(window.FrameScheduler!.IsRegisteredContinuousForTest(a));
         }
     }
+
+    [Fact]
+    public void Pulse_OpacityRange_IsWidened_30To100Percent()
+    {
+        using var scope = new MotionSettingsScope(true);
+        var a = new Animate { Type = AnimationType.Pulse };
+
+        // At _progress == 0: cos(0) = 1, opacity = 0.65 + 0.35 * 1 = 1.00 (max)
+        a.SetProgressForTest(0f);
+        Assert.InRange(a.GetAnimationOpacity(), 0.999f, 1.001f);
+
+        // At _progress == 0.5: cos(π) = -1, opacity = 0.65 + 0.35 * (-1) = 0.30 (min)
+        a.SetProgressForTest(0.5f);
+        Assert.InRange(a.GetAnimationOpacity(), 0.299f, 0.301f);
+    }
 }
