@@ -282,4 +282,96 @@ public class TreeViewSelectionTests
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.Primary.Base);
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
     }
+
+    // ── SelectionVariant: recolours the fill + current-node cue via the shared 14% recipe (T-4.9) ──
+
+    [Fact]
+    public void SelectionVariant_DefaultsToDefault()
+    {
+        var tree = new TreeView();
+        Assert.Equal(SemanticVariant.Default, tree.SelectionVariant);
+    }
+
+    [Theory]
+    [InlineData(SemanticVariant.Accent)]
+    [InlineData(SemanticVariant.Destructive)]
+    [InlineData(SemanticVariant.Warning)]
+    [InlineData(SemanticVariant.Success)]
+    [InlineData(SemanticVariant.Info)]
+    public void Variant_RecoloursFill_ToSelectionFillForItsColorSet(SemanticVariant variant)
+    {
+        var tree = StyledTree(TreeSelectionStyle.Outlined, out _);
+        tree.SelectionVariant = variant;
+        var ctx = Render(tree);
+
+        var tokens = ThemeManager.Current;
+        var expected = tokens.SelectionFillFor(variant.Colors(tokens)!);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == expected);
+    }
+
+    [Fact]
+    public void Default_KeepsPlainSelectionFill_ByteIdentical()
+    {
+        var tree = StyledTree(TreeSelectionStyle.Outlined, out _);
+        Assert.Equal(SemanticVariant.Default, tree.SelectionVariant);
+        var ctx = Render(tree);
+
+        var tokens = ThemeManager.Current;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFill);
+    }
+
+    [Theory]
+    [InlineData(SemanticVariant.Accent)]
+    [InlineData(SemanticVariant.Destructive)]
+    [InlineData(SemanticVariant.Warning)]
+    [InlineData(SemanticVariant.Success)]
+    [InlineData(SemanticVariant.Info)]
+    public void Variant_Outlined_TintsStroke_ToColorSetBase(SemanticVariant variant)
+    {
+        var tree = StyledTree(TreeSelectionStyle.Outlined, out _);
+        tree.SelectionVariant = variant;
+        var ctx = Render(tree);
+
+        var tokens = ThemeManager.Current;
+        var expected = variant.Colors(tokens)!.Base;
+        // Accent's ColorSet IS Primary, so its Base legitimately equals BorderFocus (== Primary.Base) —
+        // only non-Accent variants prove the outline actually moved off the neutral token.
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == expected && r.Thickness == 1f);
+        if (variant != SemanticVariant.Accent)
+            Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
+    }
+
+    [Theory]
+    [InlineData(SemanticVariant.Accent)]
+    [InlineData(SemanticVariant.Destructive)]
+    [InlineData(SemanticVariant.Warning)]
+    [InlineData(SemanticVariant.Success)]
+    [InlineData(SemanticVariant.Info)]
+    public void Variant_LeftIndicator_TintsBar_ToColorSetBase(SemanticVariant variant)
+    {
+        var tree = StyledTree(TreeSelectionStyle.LeftIndicator, out _);
+        tree.SelectionVariant = variant;
+        var ctx = Render(tree);
+
+        var tokens = ThemeManager.Current;
+        var expected = variant.Colors(tokens)!.Base;
+        var fill = Assert.Single(
+            ctx.Rects,
+            r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFillFor(variant.Colors(tokens)!)
+        );
+        var bar = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == expected);
+        Assert.True(bar.W < fill.W, "the indicator bar must be much narrower than the full-width pill");
+    }
+
+    [Fact]
+    public void Custom_BehavesLikeDefault_NoRecolour()
+    {
+        var tree = StyledTree(TreeSelectionStyle.Outlined, out _);
+        tree.SelectionVariant = SemanticVariant.Custom;
+        var ctx = Render(tree);
+
+        var tokens = ThemeManager.Current;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFill);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
+    }
 }

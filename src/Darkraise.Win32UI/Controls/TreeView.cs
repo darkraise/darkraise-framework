@@ -143,6 +143,17 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// </summary>
     public TreeSelectionStyle SelectionStyle { get; set; } = TreeSelectionStyle.Outlined;
 
+    /// <summary>
+    /// Semantic colour for the selection fill and, where <see cref="SelectionStyle"/> paints a
+    /// current-node cue, that cue too — the <see cref="TreeSelectionStyle.Outlined"/> stroke and the
+    /// <see cref="TreeSelectionStyle.LeftIndicator"/> bar both switch from the neutral
+    /// <see cref="ThemeTokens.BorderFocus"/>/<see cref="ThemeTokens.Primary"/> to the variant's
+    /// <c>ColorSet.Base</c>. The two axes compose: <see cref="SelectionStyle"/> picks the cue's SHAPE,
+    /// this picks its COLOUR. Default (and <see cref="SemanticVariant.Custom"/>, which resolves no
+    /// <c>ColorSet</c>) keep the original neutral look byte-for-byte.
+    /// </summary>
+    public SemanticVariant SelectionVariant { get; set; } = SemanticVariant.Default;
+
     public Action<IDrawingContext, TreeViewItemContext>? ItemTemplate { get; set; }
 
     public event Action<TreeNode>? SelectionChanged;
@@ -336,7 +347,14 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             if (isHovered && Enabled)
                 ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, Tokens.Surface2);
             if (isSelected)
-                ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, Tokens.SelectionFill);
+            {
+                // SelectionVariant recolours the shared 14% recipe (T-2.6); Default/Custom resolve no
+                // ColorSet and fall back to the constant SelectionFill, keeping the neutral look intact.
+                var fill = SelectionVariant.Colors(Tokens) is { } variantSet
+                    ? Tokens.SelectionFillFor(variantSet)
+                    : Tokens.SelectionFill;
+                ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, fill);
+            }
 
             // Indent guides: a vertical line per ancestor depth; the selected branch is highlighted.
             if (ShowIndentGuides && node.Level > 0)
@@ -405,8 +423,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     // selected row, shown only while the tree has focus — other selected members (multi-select) show
     // the fill only, never their own cue (data.md: current ≠ selected in multi-select). SelectionStyle
     // swaps this cue: Filled paints none (the fill alone reads as current since only one outline-style
-    // node exists per tree); LeftIndicator swaps the outline for a Primary.Base bar. Painted in the
-    // foreground pass so it sits above the row fill and content. Mirrors DataGrid's focus outline.
+    // node exists per tree); LeftIndicator swaps the outline for a Primary.Base bar. SelectionVariant is
+    // the orthogonal colour axis — a resolved ColorSet tints whichever cue SelectionStyle chose (outline
+    // or bar) to match the recoloured fill; Default leaves both neutral. Painted in the foreground pass
+    // so it sits above the row fill and content. Mirrors DataGrid's focus outline.
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         base.OnPaintForeground(ctx, contentArea);
@@ -441,13 +461,16 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 int reserve = _contentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
                 if (SelectionStyle == TreeSelectionStyle.Outlined)
                 {
+                    // Follows SelectionVariant: a resolved ColorSet tints the outline to match the fill;
+                    // Default/Custom keep the neutral focus ring.
+                    var strokeColor = SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base : Tokens.BorderFocus;
                     ctx.DrawRoundedRect(
                         contentArea.X,
                         nodeY,
                         contentArea.Width - reserve,
                         itemHeight,
                         SelectionRadius,
-                        Tokens.BorderFocus,
+                        strokeColor,
                         1f
                     );
                 }
@@ -465,12 +488,14 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     }
 
     // The bar is inset vertically by SelectionRadius so its square top/bottom corners clear the
-    // fill's own rounding instead of poking a nub past it.
+    // fill's own rounding instead of poking a nub past it. Follows SelectionVariant like the Outlined
+    // stroke it replaces: a resolved ColorSet swaps the neutral Primary.Base for the variant's Base.
     private void DrawSelectionIndicatorBar(IDrawingContext ctx, int x, int nodeY, int itemHeight)
     {
         float barWidth = Tokens.SpacingXs;
         float inset = SelectionRadius;
-        ctx.FillRoundedRect(x, nodeY + inset, barWidth, itemHeight - inset * 2, barWidth / 2f, Tokens.Primary.Base);
+        var barColor = SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base : Tokens.Primary.Base;
+        ctx.FillRoundedRect(x, nodeY + inset, barWidth, itemHeight - inset * 2, barWidth / 2f, barColor);
     }
 
     private TreeViewItemContext BuildItemContext(TreeNode node, Layout.Rectangle bounds, bool isSelected, bool isHovered) =>

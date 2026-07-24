@@ -2210,6 +2210,55 @@ internal static class DataDemos
             )
         );
 
+        // ── SelectionVariant: recolours the fill (and, per SelectionStyle, the current-node cue) to a
+        // semantic tone via the shared 14% recipe. SelectionStyle picks the cue's shape; this picks the
+        // color — the two compose. ──
+        var variantRow = new LPC.Inline { Gap = LPC.StackGap.Md };
+        foreach (
+            var variant in new[]
+            {
+                SemanticVariant.Accent,
+                SemanticVariant.Success,
+                SemanticVariant.Warning,
+                SemanticVariant.Destructive,
+            }
+        )
+        {
+            var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+            col.Add(
+                new Label
+                {
+                    Text = variant.ToString(),
+                    FontSizeKind = FontSize.Sm,
+                    FontWeight = 600,
+                }
+            );
+            var tinted = new TreeView
+            {
+                Width = 160,
+                Height = 140,
+                SelectionVariant = variant,
+            };
+            tinted.Nodes.Add(new TreeNode { Text = "Alpha", Icon = IconKind.File });
+            tinted.Nodes.Add(new TreeNode { Text = "Beta", Icon = IconKind.File });
+            tinted.Nodes.Add(new TreeNode { Text = "Gamma", Icon = IconKind.File });
+            tinted.RefreshNodes();
+            tinted.SelectedNode = tinted.Nodes[1];
+            col.Add(tinted);
+            variantRow.Add(col);
+        }
+        stack.Add(
+            Section(
+                "Selection colour variants (SelectionVariant — click a column to focus it)",
+                """
+                var tree = new TreeView { SelectionVariant = SemanticVariant.Success };
+                // The fill and current-node cue recolour to the variant's token set via
+                // ThemeTokens.SelectionFillFor — the same 14% recipe every selection fill shares.
+                """,
+                variantRow
+            )
+        );
+
         // ── Extended multi-select with a live SelectedNodes count via SelectionChangedMulti. ──
         var multi = new TreeView
         {
