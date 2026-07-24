@@ -68,6 +68,7 @@ public partial class DataGrid
     public bool AlternativeMode { get; set; } = true;
 
     private bool _showSelectionHighlight = true;
+    private bool _showSelectionBorder = true;
 
     /// <summary>
     /// When true (default), selected rows/cells/columns paint their selection fill and outline. Set to
@@ -84,6 +85,24 @@ public partial class DataGrid
             if (_showSelectionHighlight == value)
                 return;
             _showSelectionHighlight = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// When true (default), the focused row/cell/column displays a 1px BorderFocus outline. Set to
+    /// <c>false</c> to hide the outline while keeping the selection fill and focused-cell cue
+    /// visible — useful when the outline is visually redundant or when a custom indicator is
+    /// preferred. Selection state and events are unaffected.
+    /// </summary>
+    public bool ShowSelectionBorder
+    {
+        get => _showSelectionBorder;
+        set
+        {
+            if (_showSelectionBorder == value)
+                return;
+            _showSelectionBorder = value;
             Invalidate();
         }
     }

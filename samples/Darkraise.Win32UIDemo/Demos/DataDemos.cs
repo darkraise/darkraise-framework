@@ -1648,6 +1648,24 @@ internal static class DataDemos
             )
         );
 
+        var borderOn = NamesRolesGrid(280, 180);
+        var borderOff = NamesRolesGrid(280, 180);
+        borderOff.ShowSelectionBorder = false;
+        borderOff.SelectedIndex = 1;
+        borderOn.SelectedIndex = 1;
+        stack.Add(
+            Section(
+                "Selection outline (ShowSelectionBorder)",
+                """
+                // Hide the 1px BorderFocus outline while keeping the selection fill and focused-cell
+                // cue visible — useful when the outline is redundant or a custom indicator is preferred.
+                new DataGrid { ShowSelectionBorder = true }  // outline + fill (default)
+                new DataGrid { ShowSelectionBorder = false } // fill only, no outline
+                """,
+                WrapRow(Labeled("Outline on", borderOn), Labeled("Outline off", borderOff))
+            )
+        );
+
         stack.Add(BorderOptionsShowcase(() => NamesRolesGrid(360, 180), null));
 
         return stack;

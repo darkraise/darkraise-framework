@@ -211,4 +211,32 @@ public class DataGridSelectionHighlightTests
         Assert.Contains(PaintContent(grid).Rects, r => r.Op == "FillRectangle" && r.Color == tokens.SelectionFill && r.Y >= 36);
         Assert.DoesNotContain(PaintForeground(grid).Rects, r => r.Op == "FillRectangle");
     }
+
+    [Fact]
+    public void ShowSelectionBorder_DefaultsTrue()
+    {
+        Assert.True(MakeGrid().ShowSelectionBorder);
+    }
+
+    [Fact]
+    public void SelectionOutline_IsSuppressed_WhenBorderOff()
+    {
+        var grid = MakeGrid();
+        grid.ShowSelectionBorder = false;
+        grid.SelectRows(0);
+        Assert.DoesNotContain(PaintForeground(grid).Rects, r => r.Op == "DrawRectangle");
+    }
+
+    [Fact]
+    public void SelectionFill_IsPainted_WhenBorderOff()
+    {
+        var grid = MakeGrid();
+        grid.ShowSelectionBorder = false;
+        grid.SelectRows(0);
+        var tokens = ThemeManager.Current;
+        Assert.Contains(
+            PaintContent(grid).Rects,
+            r => r.Op == "FillRectangle" && SameRgb(r.Color, tokens.SelectionFill) && r.Y >= 36
+        );
+    }
 }

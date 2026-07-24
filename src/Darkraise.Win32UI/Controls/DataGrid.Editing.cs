@@ -246,7 +246,8 @@ public partial class DataGrid
             // Row unit, which otherwise has no cell-level marker at all.
             if (IsInlineEditable)
                 PaintFocusedCellCue(ctx, contentArea);
-            DrawSelectionOutlines(ctx, contentArea);
+            if (ShowSelectionBorder)
+                DrawSelectionOutlines(ctx, contentArea);
         }
         if (editorChrome)
             _editorHost!.Paint(ctx);
