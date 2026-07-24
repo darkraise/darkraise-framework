@@ -581,6 +581,117 @@ internal static class ButtonsDemos
             )
         );
 
+        var primaryGroup = new ButtonGroup();
+        primaryGroup.Add(new Button { Text = "Undo", Variant = ButtonVariant.Primary });
+        primaryGroup.Add(new Button { Text = "Redo", Variant = ButtonVariant.Primary });
+        stack.Add(
+            Section(
+                "Variant: Primary",
+                """
+                // Primary buttons render without a hairline divider between segments (Button.cs:435).
+                // The unpinned, borderless fusion is intentional — the Primary fill subsumes visual
+                // separation. Secondary and Outline are the only variants with visible dividers.
+                var primaryGroup = new ButtonGroup();
+                primaryGroup.Add(new Button { Text = "Undo", Variant = ButtonVariant.Primary });
+                primaryGroup.Add(new Button { Text = "Redo", Variant = ButtonVariant.Primary });
+                """,
+                primaryGroup
+            )
+        );
+
+        var destructiveGroup = new ButtonGroup();
+        destructiveGroup.Add(new Button { Text = "Delete", Variant = ButtonVariant.Destructive });
+        destructiveGroup.Add(new Button { Text = "Archive", Variant = ButtonVariant.Destructive });
+        stack.Add(
+            Section(
+                "Variant: Destructive",
+                """
+                // Destructive buttons render without a hairline divider (Button.cs:435).
+                // Like Primary, the semantic fill provides the grouping cue.
+                var destructiveGroup = new ButtonGroup();
+                destructiveGroup.Add(new Button { Text = "Delete", Variant = ButtonVariant.Destructive });
+                destructiveGroup.Add(new Button { Text = "Archive", Variant = ButtonVariant.Destructive });
+                """,
+                destructiveGroup
+            )
+        );
+
+        var outlineGroup = new ButtonGroup();
+        outlineGroup.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
+        outlineGroup.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
+        stack.Add(
+            Section(
+                "Variant: Outline",
+                """
+                // Outline buttons render WITH a hairline divider (Button.cs:435).
+                // The 60% alpha primary-tinted border provides both variant identity and segment separation.
+                var outlineGroup = new ButtonGroup();
+                outlineGroup.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
+                outlineGroup.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
+                """,
+                outlineGroup
+            )
+        );
+
+        var warningGroup = new ButtonGroup();
+        warningGroup.Add(new Button { Text = "Confirm", Variant = ButtonVariant.Warning });
+        warningGroup.Add(new Button { Text = "Cancel", Variant = ButtonVariant.Warning });
+        stack.Add(
+            Section(
+                "Variant: Warning",
+                """
+                // Warning buttons (like Destructive) render without a hairline divider (Button.cs:435).
+                // Used for risky-but-recoverable AlertDialog verb buttons.
+                var warningGroup = new ButtonGroup();
+                warningGroup.Add(new Button { Text = "Confirm", Variant = ButtonVariant.Warning });
+                warningGroup.Add(new Button { Text = "Cancel", Variant = ButtonVariant.Warning });
+                """,
+                warningGroup
+            )
+        );
+
+        var iconGroup = new ButtonGroup();
+        iconGroup.Add(new Button { Icon = IconKind.Plus, Variant = ButtonVariant.Primary });
+        iconGroup.Add(new Button { Icon = IconKind.Minus, Variant = ButtonVariant.Secondary });
+        iconGroup.Add(new Button { Icon = IconKind.Settings, Variant = ButtonVariant.Outline });
+        stack.Add(
+            Section(
+                "Icon-only segments (mixed variants for variety)",
+                """
+                // Icon-only buttons in a group. Each segment still requires Text to be empty
+                // and Icon to be set. Variants mix here for visual variety in this demo only —
+                // a real group should keep one variant (Secondary with dividers is recommended).
+                var iconGroup = new ButtonGroup();
+                iconGroup.Add(new Button { Icon = IconKind.Plus,     Variant = ButtonVariant.Primary });
+                iconGroup.Add(new Button { Icon = IconKind.Minus,    Variant = ButtonVariant.Secondary });
+                iconGroup.Add(new Button { Icon = IconKind.Settings, Variant = ButtonVariant.Outline });
+                """,
+                iconGroup
+            )
+        );
+
+        var navGroup = new ButtonGroup();
+        navGroup.Add(new Button { Icon = IconKind.ChevronLeft, Variant = ButtonVariant.Secondary });
+        navGroup.Add(new Button { Text = "Prev", Variant = ButtonVariant.Secondary });
+        navGroup.Add(new Button { Text = "Next", Variant = ButtonVariant.Secondary });
+        navGroup.Add(new Button { Icon = IconKind.ChevronRight, Variant = ButtonVariant.Secondary });
+        stack.Add(
+            Section(
+                "Keyboard navigation: Left/Right arrow focus roving",
+                """
+                // Tab enters the group and focuses the first segment. Left/Right arrows then move
+                // focus between segments. The group acts as a single tab stop (roving tabindex pattern).
+                // Shift+Tab moves focus backward out of the group.
+                var navGroup = new ButtonGroup();
+                navGroup.Add(new Button { Icon = IconKind.ChevronLeft, Variant = ButtonVariant.Secondary });
+                navGroup.Add(new Button { Text = "Prev", Variant = ButtonVariant.Secondary });
+                navGroup.Add(new Button { Text = "Next", Variant = ButtonVariant.Secondary });
+                navGroup.Add(new Button { Icon = IconKind.ChevronRight, Variant = ButtonVariant.Secondary });
+                """,
+                navGroup
+            )
+        );
+
         return stack;
     }
 
