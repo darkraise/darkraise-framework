@@ -1668,6 +1668,39 @@ internal static class DataDemos
 
         stack.Add(BorderOptionsShowcase(() => NamesRolesGrid(360, 180), null));
 
+        var short3 = new DataGrid { Width = 420, Height = 300 };
+        short3.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Name",
+                Flex = 2,
+                ValueGetter = o => ((GridUser)o).Name,
+            }
+        );
+        short3.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Role",
+                Flex = 1,
+                ValueGetter = o => ((GridUser)o).Role,
+            }
+        );
+        short3.ItemsSource = SampleUsers().Take(3).ToList();
+        stack.Add(
+            Section(
+                "Fewer rows than the data area (column lines rule to the bottom)",
+                """
+                // 3 rows in a tall grid: the column separators no longer stop at the last row — they
+                // continue down to the data-area bottom, so the grid still reads as fully ruled.
+                var grid = new DataGrid { Width = 420, Height = 300 };
+                grid.Columns.Add(new DataGridColumn { Header = "Name", Flex = 2, ValueGetter = ... });
+                grid.Columns.Add(new DataGridColumn { Header = "Role", Flex = 1, ValueGetter = ... });
+                grid.ItemsSource = SampleUsers().Take(3).ToList();
+                """,
+                short3
+            )
+        );
+
         return stack;
     }
 
