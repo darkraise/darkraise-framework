@@ -183,9 +183,9 @@ public class CarouselTests
         return c;
     }
 
-    // Content area (1,1,98,48). Dot-row reserve = DotSize(6) + SpacingMd(12) = 18, so slides fill
-    // (0,0,100,32) and the strip occupies the bottom 18px of the content area (y 31..49), flush
-    // with the control's own bottom edge (y 43..49 for the 6px-tall glyphs themselves).
+    // Content area (1,1,98,48). Dot-row reserve = DotSize(6) + 2*SpacingMd(12) = 30, so slides fill
+    // (0,0,100,20) and the strip occupies the bottom 30px of the content area (y 19..49), with the
+    // 6px-tall glyphs themselves lifted SpacingMd(12) off the control's own bottom edge (y 31..37).
     // Total indicator width = 2*6 + 16 + 2*8 = 44 → dots start at x=28 (active pill 28..44, dots at
     // 52..58, 66..72).
 
@@ -195,7 +195,7 @@ public class CarouselTests
         var c = ArrangedCarousel();
         var t = ThemeManager.Current;
         const int dotSize = 6; // containers.md: inactive dot diameter / active pill height
-        int reserve = dotSize + t.SpacingMd;
+        int reserve = dotSize + 2 * t.SpacingMd;
 
         Assert.Equal(0, c.Children[0].Y);
         Assert.Equal(50 - reserve, c.Children[0].Height);
@@ -221,7 +221,8 @@ public class CarouselTests
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
         var t = ThemeManager.Current;
 
-        int viewportBottom = c.Children[0].Y + c.Children[0].Height; // 0 + 32 = 32
+        int viewportBottom = c.Children[0].Y + c.Children[0].Height; // 0 + 20 = 20
+        int contentBottom = 1 + 48; // content area (1,1,98,48) — its own bottom edge, not the control's raw Height
 
         var rounded = ctx.Rects.Where(r => r.Op == "FillRoundedRect").ToList();
         Assert.Equal(3, rounded.Count); // one glyph per dot — no separate scrim pill behind them
@@ -229,7 +230,34 @@ public class CarouselTests
             rounded,
             r => Assert.True(r.Y >= viewportBottom, $"dot at y={r.Y} overlaps the viewport (bottom {viewportBottom})")
         );
+        Assert.All(
+            rounded,
+            r =>
+                Assert.True(
+                    r.Y + r.H <= contentBottom - t.SpacingMd,
+                    $"dot at y={r.Y} h={r.H} sits flush against the bottom edge (expected SpacingMd({t.SpacingMd}) clearance)"
+                )
+        );
         Assert.All(rounded, r => Assert.True(r.Color == t.ForegroundSubtle || r.Color == t.Primary.Base));
+    }
+
+    [Fact]
+    public void DotHitStrip_FullyCoversPaintedDots_AfterBottomGapShift()
+    {
+        var c = ArrangedCarousel();
+
+        var strip = c.DotHitStripRectForTests;
+        var dots = c.DotRectsForTests;
+
+        Assert.NotEmpty(dots);
+        Assert.All(
+            dots,
+            d =>
+                Assert.True(
+                    d.Y >= strip.Y && d.Y + d.Height <= strip.Y + strip.Height,
+                    $"dot y-range [{d.Y},{d.Y + d.Height}] escapes the hit strip [{strip.Y},{strip.Y + strip.Height}]"
+                )
+        );
     }
 
     [Fact]
@@ -429,8 +457,9 @@ public class CarouselTests
     // ── Edge arrow buttons ──
 
     // Content area (1,1,98,48); the viewport (content area minus the dot-row reserve) is
-    // (1,1,98,30). Arrows are 28px circles inset 8px from the viewport's edges, vertically centred
-    // within it: left (9,2)-(37,30), right (63,2)-(91,30).
+    // (1,1,98,18). Arrows are 28px circles inset 8px horizontally from the viewport's edges,
+    // vertically centred within it: left (9,-4)-(37,24), right (63,-4)-(91,24) — taller than the
+    // now-shorter viewport, so the circles poke slightly past its top/bottom edges.
 
     [Fact]
     public void RightArrow_Click_NavigatesForward()

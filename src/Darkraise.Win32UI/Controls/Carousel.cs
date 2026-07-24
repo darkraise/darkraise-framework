@@ -421,6 +421,10 @@ public class Carousel : ContainerControl, IFrameTickable
 
     internal int PreviousIndexForTests => _previousIndex;
 
+    internal Rectangle DotHitStripRectForTests => GetDotHitStripRect(GetContentAreaLocal());
+
+    internal Rectangle[] DotRectsForTests => ComputeDotRects(GetContentAreaLocal());
+
     internal void BeginTransitionForTests(int target, int direction)
     {
         int count = Children.Count;
@@ -464,11 +468,11 @@ public class Carousel : ContainerControl, IFrameTickable
 
     /// <summary>
     /// Height reserved below the slide viewport for the dot row — its own height plus the
-    /// SpacingMd gap above it (containers.md: "centered SpacingMd below the viewport"). Zero with
-    /// a single slide, matching <see cref="ArrowsVisible"/>'s same Children.Count > 1 gate — there
-    /// is nothing to indicate.
+    /// SpacingMd gap above AND below it, so the strip sits centred in its own breathing room
+    /// rather than flush against the control's bottom edge. Zero with a single slide, matching
+    /// <see cref="ArrowsVisible"/>'s same Children.Count > 1 gate — there is nothing to indicate.
     /// </summary>
-    private int DotRowReserve => Children.Count > 1 ? DotSize + Tokens.SpacingMd : 0;
+    private int DotRowReserve => Children.Count > 1 ? DotSize + 2 * Tokens.SpacingMd : 0;
 
     /// <summary>
     /// The slide viewport: the content area minus the reserved dot row. Arrows overlay the
@@ -517,6 +521,13 @@ public class Carousel : ContainerControl, IFrameTickable
         }
     }
 
+    /// <summary>
+    /// Top of the painted dot row: the control's bottom edge, lifted by the dot's own height plus
+    /// a SpacingMd gap below it. Shared by <see cref="GetIndicatorStripRect"/> and
+    /// <see cref="ComputeDotRects"/> so their y-coordinate can never drift apart.
+    /// </summary>
+    private int DotRowTop(Rectangle contentArea) => contentArea.Y + contentArea.Height - DotSize - Tokens.SpacingMd;
+
     private Rectangle GetIndicatorStripRect(Rectangle contentArea)
     {
         int count = Children.Count;
@@ -524,8 +535,7 @@ public class Carousel : ContainerControl, IFrameTickable
             return default;
         int totalW = (count - 1) * DotSize + ActiveDotWidth + (count - 1) * Tokens.SpacingSm;
         int x = contentArea.X + (contentArea.Width - totalW) / 2;
-        int y = contentArea.Y + contentArea.Height - DotSize;
-        return new Rectangle(x, y, totalW, DotSize);
+        return new Rectangle(x, DotRowTop(contentArea), totalW, DotSize);
     }
 
     // CL-17: geometry is fixed by _activeIndex alone — the target slot is always the 16×6 pill and
@@ -540,7 +550,7 @@ public class Carousel : ContainerControl, IFrameTickable
 
         float totalW = (count - 1) * DotSize + ActiveDotWidth + (count - 1) * Tokens.SpacingSm;
         float x = contentArea.X + (contentArea.Width - totalW) / 2f;
-        int y = contentArea.Y + contentArea.Height - DotSize;
+        int y = DotRowTop(contentArea);
         for (int i = 0; i < count; i++)
         {
             float w = i == _activeIndex ? ActiveDotWidth : DotSize;

@@ -1043,6 +1043,8 @@ internal static class ContainerDemos
         stack.Add(controls);
         page.Add(
             Section(
+                // The carousel's own rounded border already frames the strip, so the SpacingMd gap
+                // above AND below the dot row reads directly against that edge — no extra wrapper needed.
                 "Single-slide show — page with the buttons or dot indicators",
                 """
                 // Edge chevron buttons are built in (ShowArrows, default true).
