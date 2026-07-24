@@ -288,4 +288,124 @@ public class ColorPickerTests
             ThemeManager.Initialize();
         }
     }
+
+    // ── ColorMath 8-digit #RRGGBBAA hex (T-5.17 alpha) ──
+
+    [Fact]
+    public void ToHexRgba_FormatsEightDigitLowercase() =>
+        Assert.Equal("#3b82f680", ColorMath.ToHexRgba(new Color(0x3B, 0x82, 0xF6, 0x80)));
+
+    [Fact]
+    public void HexToColorRgba_ParsesEightDigit_PreservingAlpha() =>
+        Assert.Equal(new Color(0x3B, 0x82, 0xF6, 0x80), ColorMath.HexToColorRgba("#3b82f680"));
+
+    [Fact]
+    public void HexToColorRgba_SixDigit_IsOpaque() =>
+        Assert.Equal(new Color(0x3B, 0x82, 0xF6, 0xFF), ColorMath.HexToColorRgba("#3b82f6"));
+
+    [Fact]
+    public void HexToColorRgba_ExpandsFourDigitShorthand() =>
+        Assert.Equal(new Color(0xFF, 0x00, 0x88, 0xCC), ColorMath.HexToColorRgba("#f08c"));
+
+    [Fact]
+    public void HexToColorRgba_And_ToHexRgba_RoundTrip()
+    {
+        foreach (var hex in new[] { "#3b82f680", "#00000000", "#ffffffff", "#10b981c0" })
+            Assert.Equal(hex, ColorMath.ToHexRgba(ColorMath.HexToColorRgba(hex)!.Value));
+    }
+
+    // ── ColorPicker ShowAlpha (opt-in) ──
+
+    [Fact]
+    public void ShowAlpha_HexIsEightDigit()
+    {
+        var cp = new ColorPicker { ShowAlpha = true };
+        cp.EnsureBuiltForTests();
+        cp.Value = new Color(0x3B, 0x82, 0xF6, 0x80);
+        Assert.Equal("#3b82f680", cp.Hex);
+    }
+
+    [Fact]
+    public void ShowAlpha_CommitEightDigitHex_SetsAlpha()
+    {
+        var cp = new ColorPicker { ShowAlpha = true };
+        cp.EnsureBuiltForTests();
+        cp.CommitHexForTests("#3b82f680");
+        Assert.Equal(new Color(0x3B, 0x82, 0xF6, 0x80), cp.Value);
+    }
+
+    [Fact]
+    public void ShowAlpha_AlphaOnlyChange_RaisesValueChangedAndKeepsRgb()
+    {
+        var cp = new ColorPicker { ShowAlpha = true, Value = new Color(0x3B, 0x82, 0xF6) };
+        cp.EnsureBuiltForTests();
+        Color? raised = null;
+        cp.ValueChanged += c => raised = c;
+
+        cp.DragAlphaForTests(128);
+
+        Assert.NotNull(raised);
+        Assert.Equal(128, raised!.Value.A);
+        Assert.Equal(new Color(0x3B, 0x82, 0xF6), new Color(raised.Value.R, raised.Value.G, raised.Value.B));
+    }
+
+    // ── AlphaSlider part (modelled on HueSlider) ──
+
+    [Fact]
+    public void AlphaSlider_ArrowKeys_ChangeAlpha()
+    {
+        var slider = new AlphaSlider { Alpha = 100 };
+        bool changed = false;
+        slider.Changed += () => changed = true;
+
+        Assert.True(slider.OnKeyDown(0x27)); // VK_RIGHT
+        Assert.Equal(101, slider.Alpha);
+        Assert.True(changed);
+
+        Assert.True(slider.OnKeyDown(0x25)); // VK_LEFT
+        Assert.Equal(100, slider.Alpha);
+    }
+
+    [Fact]
+    public void AlphaSlider_Unbounded_FallsBackTo240()
+    {
+        var a = new AlphaSlider();
+        var size = a.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(240, size.Width);
+    }
+
+    [Fact]
+    public void AlphaSlider_Bounded_ReportsAvailableWidth() =>
+        Assert.Equal(300, new AlphaSlider().MeasureOverride(new Size(300, 20)).Width);
+
+    [Fact]
+    public void AlphaSlider_Paint_DrawsCheckerboardClippedToCapsule()
+    {
+        var slider = new AlphaSlider { Hue = 200, Width = 240 };
+        var ctx = new RecordingDrawingContext();
+
+        slider.OnPaintContent(ctx, new Rectangle(0, 0, 240, 14));
+
+        // The capsule track is clipped once so the checkerboard/gradient never spill past the pill.
+        Assert.Single(ctx.RoundedClips);
+        // Reused ImageView checkerboard recipe: Surface1 base + Surface3 alternating cells.
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.Surface1);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.Surface3);
+        Assert.Equal(0, ctx.ClipDepth);
+    }
+
+    // ── Default-off byte compatibility (acceptance criterion) ──
+
+    [Fact]
+    public void DefaultOff_HexSixDigit_ValueOpaque_NoAlphaSlider()
+    {
+        var cp = new ColorPicker { Value = new Color(0x3B, 0x82, 0xF6) };
+        cp.EnsureBuiltForTests();
+
+        Assert.False(cp.ShowAlpha);
+        Assert.Equal("#3b82f6", cp.Hex);
+        Assert.Equal(255, cp.Value.A);
+        Assert.Null(cp.AlphaSliderForTests);
+    }
 }

@@ -30,10 +30,11 @@ public class ColorPicker : Panel
         new(0xFF, 0xFF, 0xFF), // white
     ];
 
-    // Authoritative state: HSV (H 0-360, S/V 0-100). Value is derived.
+    // Authoritative state: HSV (H 0-360, S/V 0-100) plus an alpha byte. Value is derived.
     private double _h;
     private double _s;
     private double _v;
+    private byte _a = 255; // opaque unless ShowAlpha is on; keeps the default path byte-identical
 
     [ThemeExempt(
         "initial Value seed: the selected color is user data, not themed chrome; black matches the web template's default"
@@ -50,6 +51,7 @@ public class ColorPicker : Panel
     private bool _showTrigger = true;
     private bool _showPresets = true;
     private bool _showArea = true;
+    private bool _showAlpha;
     private string? _label;
     private IReadOnlyList<Color> _presets = DefaultPresets;
 
@@ -59,6 +61,7 @@ public class ColorPicker : Panel
     private Button? _trigger;
     private ColorSpectrum? _spectrum;
     private HueSlider? _hueSlider;
+    private AlphaSlider? _alphaSlider;
     private Panel? _presetGroup;
     private Label? _labelControl;
     private Popover? _popover;
@@ -69,15 +72,21 @@ public class ColorPicker : Panel
         Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap) { Align = StackAlign.Stretch };
     }
 
-    /// <summary>The selected colour (opaque). Setting it re-syncs the picker surfaces.</summary>
+    /// <summary>
+    /// The selected colour. Opaque by default; when <see cref="ShowAlpha"/> is on it also carries the
+    /// picked opacity in its alpha channel. Setting it re-syncs the picker surfaces.
+    /// </summary>
     public Color Value
     {
         get => _value;
         set => SetValue(value, raise: true);
     }
 
-    /// <summary>The current colour as lowercase <c>#rrggbb</c>.</summary>
-    public string Hex => ColorMath.ToHex(_value);
+    /// <summary>
+    /// The current colour as lowercase hex. Six-digit <c>#rrggbb</c> by default; when
+    /// <see cref="ShowAlpha"/> is on this becomes the eight-digit CSS <c>#rrggbbaa</c> form (alpha last).
+    /// </summary>
+    public string Hex => _showAlpha ? ColorMath.ToHexRgba(_value) : ColorMath.ToHex(_value);
 
     /// <summary>Render the area + presets inline instead of inside a popover. Set before first layout.</summary>
     public bool Embedded
@@ -112,6 +121,21 @@ public class ColorPicker : Panel
     {
         get => _showArea;
         set => _showArea = value;
+    }
+
+    /// <summary>
+    /// Opt in to alpha (opacity) picking. Structural — set before first layout, like the other
+    /// <c>Show*</c> flags. When on, an <see cref="AlphaSlider"/> joins the hue strip, the trigger swatch
+    /// gains a transparency checkerboard, and — following the CSS convention — <see cref="Hex"/> and the
+    /// hex input switch to the EIGHT-digit <c>#RRGGBBAA</c> form (alpha last); <see cref="Value"/> then
+    /// carries the picked opacity in its alpha channel. Defaults to <c>false</c>, where the picker is
+    /// byte-for-byte its original opaque self: six-digit <c>#RRGGBB</c> hex, an opaque <see cref="Value"/>,
+    /// and no alpha surfaces.
+    /// </summary>
+    public bool ShowAlpha
+    {
+        get => _showAlpha;
+        set => _showAlpha = value;
     }
 
     /// <summary>Optional label rendered above the control row. Set before first layout.</summary>
@@ -161,6 +185,8 @@ public class ColorPicker : Panel
             _spectrum.Enabled = enabled;
         if (_hueSlider is not null)
             _hueSlider.Enabled = enabled;
+        if (_alphaSlider is not null)
+            _alphaSlider.Enabled = enabled;
         foreach (var item in _presetItems)
             item.Enabled = enabled;
     }
@@ -227,7 +253,12 @@ public class ColorPicker : Panel
 
     private Control BuildControlRow(bool hasBody)
     {
-        _swatch = new ColorSwatchButton { Diameter = 32, Radius = Tokens.RadiusMd };
+        _swatch = new ColorSwatchButton
+        {
+            Diameter = 32,
+            Radius = Tokens.RadiusMd,
+            ShowCheckerboard = _showAlpha,
+        };
 
         var dock = new DockLayout();
         var row = new Panel { Layout = dock, Height = Tokens.Cell };
@@ -251,7 +282,7 @@ public class ColorPicker : Panel
 
         if (_showHexInput)
         {
-            _hexInput = new TextBox { Placeholder = "#000000" };
+            _hexInput = new TextBox { Placeholder = _showAlpha ? "#000000ff" : "#000000" };
             _hexInput.Submitted += CommitHexInput;
             _hexInput.Cancelled += RevertHexInput;
             dock.SetDockPosition(_hexInput, DockPosition.Fill);
@@ -281,6 +312,12 @@ public class ColorPicker : Panel
             };
             area.Add(_spectrum);
             area.Add(_hueSlider);
+            if (_showAlpha)
+            {
+                _alphaSlider = new AlphaSlider();
+                _alphaSlider.Changed += OnAlphaChanged;
+                area.Add(_alphaSlider);
+            }
             body.Add(area);
         }
 
@@ -311,9 +348,14 @@ public class ColorPicker : Panel
 
     private void SetValue(Color value, bool raise)
     {
+        // Default-off contract: Value is opaque. Forcing the alpha to 255 here keeps _a, _value, and the
+        // hex byte-identical to the pre-alpha picker whenever ShowAlpha is off.
+        if (!_showAlpha)
+            value = value.WithAlpha(255);
         if (_value == value)
             return;
         _value = value;
+        _a = value.A;
         SyncHsvFromValue();
         PushToChildren();
         if (raise)
@@ -332,7 +374,9 @@ public class ColorPicker : Panel
 
     private void CommitHsv()
     {
-        var next = ColorMath.HsvToRgb(new Hsv(_h, _s, _v));
+        // HsvToRgb returns an OPAQUE colour; compose the alpha byte afterwards. With ShowAlpha off, _a is
+        // pinned at 255 so WithAlpha is a no-op and the result stays byte-identical to the opaque picker.
+        var next = ColorMath.HsvToRgb(new Hsv(_h, _s, _v)).WithAlpha(_a);
         if (_value == next)
             return;
         _value = next;
@@ -357,6 +401,14 @@ public class ColorPicker : Panel
         CommitHsv();
     }
 
+    private void OnAlphaChanged()
+    {
+        if (_alphaSlider is null)
+            return;
+        _a = _alphaSlider.Alpha;
+        CommitHsv(); // an alpha-only change is still a Value change and raises ValueChanged
+    }
+
     private void PushToChildren()
     {
         if (_pushing)
@@ -374,8 +426,13 @@ public class ColorPicker : Panel
             }
             if (_hueSlider is not null)
                 _hueSlider.Hue = _h;
+            if (_alphaSlider is not null)
+            {
+                _alphaSlider.Hue = _h;
+                _alphaSlider.Alpha = _a;
+            }
             if (_hexInput is not null)
-                _hexInput.Text = ColorMath.ToHex(_value).ToUpperInvariant();
+                _hexInput.Text = Hex.ToUpperInvariant();
             foreach (var item in _presetItems)
                 item.Active = item.SwatchColor == _value;
         }
@@ -389,7 +446,7 @@ public class ColorPicker : Panel
     {
         if (_hexInput is null)
             return;
-        var parsed = ColorMath.HexToColor(_hexInput.Text);
+        var parsed = _showAlpha ? ColorMath.HexToColorRgba(_hexInput.Text) : ColorMath.HexToColor(_hexInput.Text);
         if (parsed is { } color)
             SetValue(color, raise: true);
         else
@@ -399,7 +456,7 @@ public class ColorPicker : Panel
     private void RevertHexInput()
     {
         if (_hexInput is not null)
-            _hexInput.Text = ColorMath.ToHex(_value).ToUpperInvariant();
+            _hexInput.Text = Hex.ToUpperInvariant();
     }
 
     public override Size MeasureOverride(Size available)
@@ -439,7 +496,9 @@ public class ColorPicker : Panel
     internal double HueForTests => _h;
     internal double SaturationForTests => _s;
     internal double ValueChannelForTests => _v;
+    internal int AlphaForTests => _a;
     internal ColorSwatchButton? SwatchForTests => _swatch;
+    internal AlphaSlider? AlphaSliderForTests => _alphaSlider;
     internal IReadOnlyList<ColorSwatchButton> PresetItemsForTests => _presetItems;
 
     internal void EnsureBuiltForTests() => EnsureBuilt();
@@ -457,6 +516,13 @@ public class ColorPicker : Panel
         EnsureBuilt();
         _hueSlider!.Hue = hue;
         OnHueChanged();
+    }
+
+    internal void DragAlphaForTests(byte alpha)
+    {
+        EnsureBuilt();
+        _alphaSlider!.Alpha = alpha;
+        OnAlphaChanged();
     }
 
     internal void CommitHexForTests(string hex)

@@ -922,6 +922,25 @@ internal static class RangeDemos
 
         stack.Add(
             Section(
+                "Alpha channel (opacity)",
+                """
+                var picker = new ColorPicker
+                {
+                    Label = "Overlay tint",
+                    ShowAlpha = true, // opt in: adds an alpha strip + checkerboard swatch
+                    Value = new Color(0x8B, 0x5C, 0xF6, 0xCC),
+                    Width = 288,
+                };
+                // With ShowAlpha on, Hex is the 8-digit CSS form #RRGGBBAA (alpha last)
+                // and Value carries the picked opacity in its alpha channel.
+                picker.ValueChanged += c => hex.Text = picker.Hex.ToUpperInvariant();
+                """,
+                BuildAlphaColorPickerCard()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Spectrum & hue strip (corner stress test)",
                 """
                 // The raw controls a ColorPicker popover composes, shown standalone and large so the
@@ -977,6 +996,44 @@ internal static class RangeDemos
         var card = new Card { Width = 340 };
         card.Add(picker);
         card.Add(selected);
+        return card;
+    }
+
+    private static Control BuildAlphaColorPickerCard()
+    {
+        var hex = new Label
+        {
+            Text = "#8B5CF6CC",
+            FontWeight = 600,
+            TextColor = ThemeColor.Muted,
+        };
+
+        var picker = new ColorPicker
+        {
+            Label = "Overlay tint",
+            ShowAlpha = true,
+            Value = new Color(0x8B, 0x5C, 0xF6, 0xCC),
+            Width = 288,
+        };
+
+        // A large swatch over the checkerboard so the picked opacity is easy to read.
+        var swatch = new ColorSwatchButton
+        {
+            Diameter = 48,
+            ShowCheckerboard = true,
+            SwatchColor = picker.Value,
+        };
+
+        picker.ValueChanged += c =>
+        {
+            hex.Text = picker.Hex.ToUpperInvariant();
+            swatch.SwatchColor = c;
+        };
+
+        var card = new Card { Width = 340 };
+        card.Add(picker);
+        card.Add(swatch);
+        card.Add(hex);
         return card;
     }
 

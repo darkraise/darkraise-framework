@@ -66,6 +66,7 @@ public static partial class DramlRegistry
                 ["ShowTrigger"] = DramlSetter.Bool((c, v) => ((ColorPicker)c).ShowTrigger = v),
                 ["ShowPresets"] = DramlSetter.Bool((c, v) => ((ColorPicker)c).ShowPresets = v),
                 ["ShowArea"] = DramlSetter.Bool((c, v) => ((ColorPicker)c).ShowArea = v),
+                ["ShowAlpha"] = DramlSetter.Bool((c, v) => ((ColorPicker)c).ShowAlpha = v),
                 ["Disabled"] = DramlSetter.Bool((c, v) => ((ColorPicker)c).Disabled = v),
             }
         );
