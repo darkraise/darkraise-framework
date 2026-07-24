@@ -29,6 +29,20 @@ public class Slider : Control
     private const float DiamondCornerRadius = 2f;
     private const int ThumbStroke = 1;
     private const int ThumbInset = ThumbRadius + ThumbStroke / 2;
+
+    /// <summary>Step-dot diameter — pinned to <see cref="TrackHeight"/> itself so a dot fills the
+    /// full 4px rail band (rather than introducing an independent size literal).</summary>
+    private const float StepDotDiameter = TrackHeight;
+
+    /// <summary>Above this many reachable step values, <see cref="TickFractions"/> renders nothing —
+    /// a 0-100 slider with <see cref="Step"/> 0.1 would otherwise want 1001 dots crammed into one
+    /// 4px rail.</summary>
+    private const int MaxStepDots = 60;
+
+    /// <summary>Absorbs float round-off in <c>range / Step</c> (e.g. 100/0.1 landing a hair under
+    /// 1000) so <see cref="TickFractions"/> doesn't silently drop the last reachable step.</summary>
+    private const double TickEpsilon = 1e-9;
+
     private const int DefaultLength = 200;
     private const int MinLengthHorizontal = 120;
     private const int MinLengthVertical = 96;
@@ -217,6 +231,28 @@ public class Slider : Control
         }
     }
 
+    private bool _showStepDots;
+
+    /// <summary>
+    /// When true, small dots are painted directly on the 4px rail at every reachable
+    /// <see cref="Step"/> value between <see cref="Min"/> and <see cref="Max"/> (see
+    /// <see cref="TickFractions"/>), colour-split at the current value: <c>Primary.Foreground</c>
+    /// over the filled segment and <c>ForegroundMuted</c> over the rest. Purely decorative — dots
+    /// sit IN the existing 4px track and, unlike <see cref="ShowValueTooltip"/>, never change
+    /// <see cref="MeasureOverride"/>. Off by default.
+    /// </summary>
+    public bool ShowStepDots
+    {
+        get => _showStepDots;
+        set
+        {
+            if (_showStepDots == value)
+                return;
+            _showStepDots = value;
+            Invalidate();
+        }
+    }
+
     private string FormatValue() => FormatValue(_value);
 
     private string FormatValue(double value) =>
@@ -296,6 +332,9 @@ public class Slider : Control
                 );
         }
 
+        if (ShowStepDots)
+            PaintStepDotsHorizontal(ctx, trackLeft, trackY, trackWidth, fraction);
+
         var thumbCenterX = trackLeft + (trackWidth > 0 ? trackWidth * fraction : 0f);
         var thumbCenterY = oy + h / 2f;
 
@@ -333,6 +372,9 @@ public class Slider : Control
                     roundBottom: true
                 );
         }
+
+        if (ShowStepDots)
+            PaintStepDotsVertical(ctx, trackX, trackBottom, trackLength, fraction);
 
         var thumbCenterY = trackBottom - (trackLength > 0 ? trackLength * fraction : 0f);
         var thumbCenterX = ox + w / 2f;
@@ -549,6 +591,88 @@ public class Slider : Control
         }
 
         return base.OnKeyDown(keyCode);
+    }
+
+    /// <summary>
+    /// Fractions (0..1) of every reachable <see cref="Step"/>-aligned value between <see cref="Min"/>
+    /// (fraction 0) and the largest <c>Min + i * Step</c> that does not exceed <see cref="Max"/> —
+    /// <c>Max</c> itself lands exactly only when <c>Step</c> evenly divides the range. Each fraction is
+    /// <c>i * Step / (Max - Min)</c>, the same value <see cref="UpdateValueFromPoint"/> derives in
+    /// reverse when it rounds a dragged pixel to that step, so a dot painted at
+    /// <c>trackLeft + trackWidth * fraction</c> — the identical expression
+    /// <see cref="PaintTrackAndThumbHorizontal"/>/<see cref="PaintTrackAndThumbVertical"/> already use
+    /// to place the thumb — always lands exactly where a drag would snap <see cref="Value"/> to.
+    /// Empty when <see cref="Step"/> is non-positive, the range is degenerate (<c>Max &lt;= Min</c>),
+    /// or the tick count would exceed <see cref="MaxStepDots"/>.
+    /// </summary>
+    private IEnumerable<float> TickFractions()
+    {
+        var range = Max - Min;
+        if (Step <= 0 || range <= 0)
+            yield break;
+
+        var stepCount = (int)Math.Floor(range / Step + TickEpsilon);
+        if (stepCount + 1 > MaxStepDots)
+            yield break;
+
+        for (var i = 0; i <= stepCount; i++)
+            yield return (float)(i * Step / range);
+    }
+
+    internal IEnumerable<float> TickFractionsForTest() => TickFractions();
+
+    /// <summary>Colour for a step dot at <paramref name="tickFraction"/>: <c>Primary.Foreground</c>
+    /// (legible against the accent-filled rail) while still inside the filled segment,
+    /// <c>ForegroundMuted</c> (legible against <c>SurfaceSunken</c>) past it.</summary>
+    private Color StepDotColor(float tickFraction, float valueFraction) =>
+        tickFraction <= valueFraction ? Tokens.Primary.Foreground : Tokens.ForegroundMuted;
+
+    private void PaintStepDotsHorizontal(
+        IDrawingContext ctx,
+        float trackLeft,
+        float trackY,
+        float trackWidth,
+        float valueFraction
+    )
+    {
+        if (trackWidth <= 0)
+            return;
+
+        foreach (var tickFraction in TickFractions())
+        {
+            var cx = trackLeft + trackWidth * tickFraction;
+            ctx.FillEllipse(
+                cx - StepDotDiameter / 2f,
+                trackY,
+                StepDotDiameter,
+                StepDotDiameter,
+                StepDotColor(tickFraction, valueFraction)
+            );
+        }
+    }
+
+    private void PaintStepDotsVertical(
+        IDrawingContext ctx,
+        float trackX,
+        float trackBottom,
+        float trackLength,
+        float valueFraction
+    )
+    {
+        if (trackLength <= 0)
+            return;
+
+        foreach (var tickFraction in TickFractions())
+        {
+            var cy = trackBottom - trackLength * tickFraction;
+            ctx.FillEllipse(
+                trackX,
+                cy - StepDotDiameter / 2f,
+                StepDotDiameter,
+                StepDotDiameter,
+                StepDotColor(tickFraction, valueFraction)
+            );
+        }
     }
 
     /// <summary>Shared axis-parameterized hit mapper (replaces the old X-only UpdateValueFromX):

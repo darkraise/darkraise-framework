@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -396,5 +397,281 @@ public class SliderTests
     {
         var slider = new Slider { ShowValueTooltip = true, Height = 40 };
         Assert.True(slider.MeasureOverride(new Size(300, 40)).Height > 40);
+    }
+
+    // ── T-5.7: step dots (in-track) + TickFractions helper ──
+
+    [Fact]
+    public void ShowStepDots_DefaultsFalse()
+    {
+        var slider = new Slider();
+        Assert.False(slider.ShowStepDots);
+    }
+
+    [Fact]
+    public void ShowStepDots_On_NoMeasureChange()
+    {
+        // "No measure change" per the brief — unlike ShowValueTooltip, this must be byte-identical.
+        var off = new Slider();
+        var on = new Slider { ShowStepDots = true };
+        Assert.Equal(off.MeasureOverride(new Size(300, 40)), on.MeasureOverride(new Size(300, 40)));
+    }
+
+    // ── TickFractions maths ──
+
+    [Fact]
+    public void TickFractions_EvenlyDivisibleStep_YieldsFractionsFromMinToMax()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 25,
+        };
+        var fractions = slider.TickFractionsForTest().ToList();
+        Assert.Equal(5, fractions.Count);
+        Assert.Equal(0f, fractions[0], 3);
+        Assert.Equal(0.25f, fractions[1], 3);
+        Assert.Equal(0.5f, fractions[2], 3);
+        Assert.Equal(0.75f, fractions[3], 3);
+        Assert.Equal(1f, fractions[4], 3);
+    }
+
+    [Fact]
+    public void TickFractions_NonDivisibleStep_StopsAtLastFullStep_NeverExceedsOne()
+    {
+        // range 10, step 4 → reachable stepped values are 0, 4, 8 (a 4th step would land on 12,
+        // past Max) — the fraction for the last one must still land under 1.0, never over it.
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 10,
+            Step = 4,
+        };
+        var fractions = slider.TickFractionsForTest().ToList();
+        Assert.Equal(3, fractions.Count);
+        Assert.All(fractions, f => Assert.True(f <= 1f, $"fraction {f} must never exceed 1.0 (Max)"));
+        Assert.Equal(0.8f, fractions[2], 3); // 8/10
+    }
+
+    [Fact]
+    public void TickFractions_FloatRoundoffStep_StillReachesLastStep()
+    {
+        // 0.3 / 0.1 evaluates to 2.9999999999999996 in IEEE754 double, not exactly 3 — without
+        // TickEpsilon, Math.Floor would silently drop the last reachable step (Max itself, 0.3).
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 0.3,
+            Step = 0.1,
+        };
+        var fractions = slider.TickFractionsForTest().ToList();
+        Assert.Equal(4, fractions.Count); // 0, 0.1, 0.2, 0.3
+        Assert.Equal(1f, fractions[^1], 3);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void TickFractions_StepNonPositive_YieldsEmpty(double step)
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = step,
+        };
+        Assert.Empty(slider.TickFractionsForTest());
+    }
+
+    [Fact]
+    public void TickFractions_DegenerateRange_YieldsEmpty()
+    {
+        var slider = new Slider
+        {
+            Min = 10,
+            Max = 10,
+            Step = 1,
+        };
+        Assert.Empty(slider.TickFractionsForTest());
+    }
+
+    [Fact]
+    public void TickFractions_AtCap_60Ticks_Renders()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 59,
+            Step = 1,
+        }; // 60 reachable values: 0..59
+        Assert.Equal(60, slider.TickFractionsForTest().Count());
+    }
+
+    [Fact]
+    public void TickFractions_OverCap_61Ticks_YieldsEmpty()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 60,
+            Step = 1,
+        }; // 61 reachable values: 0..60
+        Assert.Empty(slider.TickFractionsForTest());
+    }
+
+    // ── dot painting ──
+
+    [Fact]
+    public void ShowStepDots_Off_PaintsNoExtraEllipses()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 40,
+            Step = 25,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+
+        // Only the thumb's own two ellipses (outer stroke + inner fill) — no dots.
+        Assert.Equal(2, ctx.Rects.Count(r => r.Op == "FillEllipse"));
+    }
+
+    [Fact]
+    public void ShowStepDots_On_PaintsOneDotPerTickFraction()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 40,
+            Step = 25,
+            ShowStepDots = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+
+        // 5 tick fractions (0, 0.25, 0.5, 0.75, 1) plus the thumb's own 2 ellipses.
+        Assert.Equal(7, ctx.Rects.Count(r => r.Op == "FillEllipse"));
+    }
+
+    [Fact]
+    public void ShowStepDots_ColourSplit_FilledSegmentUsesPrimaryForeground_RestUsesForegroundMuted()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 40, // fraction 0.4 — ticks at 0/0.25 are filled, 0.5/0.75/1.0 are not
+            Step = 25,
+            ShowStepDots = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+        var t = ThemeManager.Current;
+
+        var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
+        var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.X).ToList(); // dots paint before the thumb
+        Assert.Equal(5, dots.Count);
+
+        Assert.Equal(t.Primary.Foreground, dots[0].Color);
+        Assert.Equal(t.Primary.Foreground, dots[1].Color);
+        Assert.Equal(t.ForegroundMuted, dots[2].Color);
+        Assert.Equal(t.ForegroundMuted, dots[3].Color);
+        Assert.Equal(t.ForegroundMuted, dots[4].Color);
+    }
+
+    // ── the drift-trap pin: dot pixel positions must equal hit-map positions ──
+
+    [Fact]
+    public void ShowStepDots_Horizontal_DotPixelPositions_EqualHitMapPositions()
+    {
+        const double min = 0,
+            max = 100,
+            step = 25;
+        const int width = 240,
+            height = 32;
+
+        var painter = new Slider
+        {
+            Min = min,
+            Max = max,
+            Value = 40,
+            Step = step,
+            Width = width,
+            ShowStepDots = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        painter.PaintContentForTest(ctx, new Rectangle(0, 0, width, height));
+
+        var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
+        var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.X).ToList();
+        Assert.Equal(5, dots.Count);
+
+        double[] expectedValues = [0, 25, 50, 75, 100];
+        for (var i = 0; i < dots.Count; i++)
+        {
+            var dotCenterX = dots[i].X + dots[i].W / 2f;
+
+            // A fresh slider, standing in for "the user clicked/dragged to exactly this pixel" —
+            // its own hit-mapping (UpdateValueFromPoint) must snap to the same step the dot marks.
+            var hitTester = new Slider
+            {
+                Min = min,
+                Max = max,
+                Step = step,
+                Width = width,
+            };
+            hitTester.OnMouseDown(MouseButton.Left, (int)MathF.Round(dotCenterX), height / 2);
+
+            Assert.Equal(expectedValues[i], hitTester.Value, 3);
+        }
+    }
+
+    [Fact]
+    public void ShowStepDots_Vertical_DotPixelPositions_EqualHitMapPositions()
+    {
+        const double min = 0,
+            max = 100,
+            step = 25;
+        const int width = 32,
+            height = 200;
+
+        var painter = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = min,
+            Max = max,
+            Value = 40,
+            Step = step,
+            Height = height,
+            ShowStepDots = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        painter.PaintContentForTest(ctx, new Rectangle(0, 0, width, height));
+
+        var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
+        var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.Y).ToList(); // top (Max) → bottom (Min)
+        Assert.Equal(5, dots.Count);
+
+        double[] expectedValuesTopToBottom = [100, 75, 50, 25, 0];
+        for (var i = 0; i < dots.Count; i++)
+        {
+            var dotCenterY = dots[i].Y + dots[i].H / 2f;
+
+            var hitTester = new Slider
+            {
+                Orientation = Orientation.Vertical,
+                Min = min,
+                Max = max,
+                Step = step,
+                Height = height,
+            };
+            hitTester.OnMouseDown(MouseButton.Left, width / 2, (int)MathF.Round(dotCenterY));
+
+            Assert.Equal(expectedValuesTopToBottom[i], hitTester.Value, 3);
+        }
     }
 }
