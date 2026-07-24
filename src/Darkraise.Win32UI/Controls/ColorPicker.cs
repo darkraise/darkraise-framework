@@ -73,14 +73,20 @@ public class ColorPicker : Panel
     }
 
     /// <summary>
-    /// The selected colour. Opaque by default; when <see cref="ShowAlpha"/> is on it also carries the
-    /// picked opacity in its alpha channel. Setting it re-syncs the picker surfaces.
+    /// The selected colour. Opaque when <see cref="ShowAlpha"/> is off (any alpha on an assigned value is
+    /// masked away on read); when it is on, the value carries the picked opacity in its alpha channel.
+    /// Setting it re-syncs the picker surfaces. Assigning a translucent colour is order-independent with
+    /// <see cref="ShowAlpha"/>: the alpha is retained internally and surfaces the moment alpha is enabled.
     /// </summary>
     public Color Value
     {
-        get => _value;
+        get => ExposedValue;
         set => SetValue(value, raise: true);
     }
+
+    // The externally visible colour: masked to opaque while ShowAlpha is off (so _a survives internally
+    // without ever being exposed or painted), the stored colour verbatim while on.
+    private Color ExposedValue => _showAlpha ? _value : _value.WithAlpha(255);
 
     /// <summary>
     /// The current colour as lowercase hex. Six-digit <c>#rrggbb</c> by default; when
@@ -125,12 +131,14 @@ public class ColorPicker : Panel
 
     /// <summary>
     /// Opt in to alpha (opacity) picking. Structural — set before first layout, like the other
-    /// <c>Show*</c> flags. When on, an <see cref="AlphaSlider"/> joins the hue strip, the trigger swatch
-    /// gains a transparency checkerboard, and — following the CSS convention — <see cref="Hex"/> and the
-    /// hex input switch to the EIGHT-digit <c>#RRGGBBAA</c> form (alpha last); <see cref="Value"/> then
-    /// carries the picked opacity in its alpha channel. Defaults to <c>false</c>, where the picker is
-    /// byte-for-byte its original opaque self: six-digit <c>#RRGGBB</c> hex, an opaque <see cref="Value"/>,
-    /// and no alpha surfaces.
+    /// <c>Show*</c> flags. When on, an <see cref="AlphaSlider"/> joins the hue strip (only when
+    /// <see cref="ShowArea"/> is also on — the hex input and swatch still carry alpha without it), the
+    /// trigger swatch gains a transparency checkerboard, and — following the CSS convention —
+    /// <see cref="Hex"/> and the hex input switch to the EIGHT-digit <c>#RRGGBBAA</c> form (alpha last);
+    /// <see cref="Value"/> then carries the picked opacity in its alpha channel. Defaults to <c>false</c>,
+    /// where the picker is byte-for-byte its original opaque self: six-digit <c>#RRGGBB</c> hex, an opaque
+    /// <see cref="Value"/>, and no alpha surfaces. Enabling it is order-independent with <see cref="Value"/>
+    /// — a translucent colour assigned before <c>ShowAlpha</c> keeps its alpha.
     /// </summary>
     public bool ShowAlpha
     {
@@ -348,18 +356,19 @@ public class ColorPicker : Panel
 
     private void SetValue(Color value, bool raise)
     {
-        // Default-off contract: Value is opaque. Forcing the alpha to 255 here keeps _a, _value, and the
-        // hex byte-identical to the pre-alpha picker whenever ShowAlpha is off.
-        if (!_showAlpha)
-            value = value.WithAlpha(255);
+        // Retain the incoming alpha internally REGARDLESS of ShowAlpha, so a translucent colour assigned
+        // before ShowAlpha is enabled is not destroyed (initializer order is then irrelevant). The default-
+        // off contract stays byte-identical because _a is only ever surfaced through ExposedValue, which
+        // masks to opaque while off — and the event fires only when the EXPOSED colour actually changes.
+        var oldExposed = ExposedValue;
         if (_value == value)
             return;
         _value = value;
         _a = value.A;
         SyncHsvFromValue();
         PushToChildren();
-        if (raise)
-            ValueChanged?.Invoke(_value);
+        if (raise && ExposedValue != oldExposed)
+            ValueChanged?.Invoke(ExposedValue);
     }
 
     private void SyncHsvFromValue()
@@ -374,14 +383,16 @@ public class ColorPicker : Panel
 
     private void CommitHsv()
     {
-        // HsvToRgb returns an OPAQUE colour; compose the alpha byte afterwards. With ShowAlpha off, _a is
-        // pinned at 255 so WithAlpha is a no-op and the result stays byte-identical to the opaque picker.
+        // HsvToRgb returns an OPAQUE colour; compose the alpha byte afterwards. While ShowAlpha is off the
+        // composed alpha is masked away by ExposedValue, so the raised value stays opaque and byte-identical.
+        var oldExposed = ExposedValue;
         var next = ColorMath.HsvToRgb(new Hsv(_h, _s, _v)).WithAlpha(_a);
         if (_value == next)
             return;
         _value = next;
         PushToChildren();
-        ValueChanged?.Invoke(_value);
+        if (ExposedValue != oldExposed)
+            ValueChanged?.Invoke(ExposedValue);
     }
 
     private void OnSpectrumChanged()
@@ -416,8 +427,9 @@ public class ColorPicker : Panel
         _pushing = true;
         try
         {
+            var exposed = ExposedValue;
             if (_swatch is not null)
-                _swatch.SwatchColor = _value;
+                _swatch.SwatchColor = exposed;
             if (_spectrum is not null)
             {
                 _spectrum.Hue = _h;
@@ -434,7 +446,7 @@ public class ColorPicker : Panel
             if (_hexInput is not null)
                 _hexInput.Text = Hex.ToUpperInvariant();
             foreach (var item in _presetItems)
-                item.Active = item.SwatchColor == _value;
+                item.Active = item.SwatchColor == exposed;
         }
         finally
         {

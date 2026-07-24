@@ -407,5 +407,29 @@ public class ColorPickerTests
         Assert.Equal("#3b82f6", cp.Hex);
         Assert.Equal(255, cp.Value.A);
         Assert.Null(cp.AlphaSliderForTests);
+        Assert.False(cp.SwatchForTests!.ShowCheckerboard);
+    }
+
+    [Fact]
+    public void DefaultOff_TranslucentValueAssigned_IsMaskedOpaque()
+    {
+        // Assigning a translucent colour while alpha is off exposes an opaque Value and 6-digit hex —
+        // the alpha is retained internally but never surfaced.
+        var cp = new ColorPicker { Value = new Color(0x3B, 0x82, 0xF6, 0x80) };
+        cp.EnsureBuiltForTests();
+
+        Assert.Equal(255, cp.Value.A);
+        Assert.Equal("#3b82f6", cp.Hex);
+    }
+
+    [Fact]
+    public void ShowAlphaAfterValue_PreservesAlpha_OrderIndependent()
+    {
+        // Initializer order runs Value (translucent) BEFORE ShowAlpha=true. The alpha must survive.
+        var cp = new ColorPicker { Value = new Color(0x3B, 0x82, 0xF6, 0x80), ShowAlpha = true };
+        cp.EnsureBuiltForTests();
+
+        Assert.Equal(0x80, cp.Value.A);
+        Assert.Equal("#3b82f680", cp.Hex);
     }
 }
