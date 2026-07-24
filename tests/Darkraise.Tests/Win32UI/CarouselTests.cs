@@ -264,7 +264,7 @@ public class CarouselTests
     public void ClickingDot_NavigatesToThatSlide()
     {
         var c = ArrangedCarousel();
-        c.OnMouseDown(MouseButton.Left, 69, 46); // third dot centre
+        c.OnMouseDown(MouseButton.Left, 69, 34); // third dot centre (glyph y 31..37 after the bottom-gap lift)
         Assert.Equal(2, c.ActiveIndex);
         Assert.True(c.Children[2].Visible);
         Assert.False(c.Children[0].Visible);
