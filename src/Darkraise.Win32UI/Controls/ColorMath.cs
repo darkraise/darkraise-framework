@@ -60,8 +60,62 @@ public static class ColorMath
         return new Color((byte)r, (byte)g, (byte)b);
     }
 
+    /// <summary>
+    /// Parse and canonicalise a hex string to lowercase <c>#rrggbbaa</c>, PRESERVING the alpha channel.
+    /// Accepts an optional leading <c>#</c> and 3/4/6/8-digit forms; 3/6-digit inputs are treated as fully
+    /// opaque (<c>aa</c> = <c>ff</c>), 4/8-digit inputs carry their alpha. Returns <c>null</c> for anything
+    /// else. This is the alpha-aware sibling of <see cref="NormalizeHex"/>, used when the picker's
+    /// <c>ShowAlpha</c> is on and hex is the 8-digit CSS <c>#RRGGBBAA</c> form.
+    /// </summary>
+    public static string? NormalizeHexRgba(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return null;
+
+        var span = input.Trim().AsSpan();
+        if (span.Length > 0 && span[0] == '#')
+            span = span[1..];
+
+        if (span.Length is not (3 or 4 or 6 or 8))
+            return null;
+        foreach (var c in span)
+            if (!Uri.IsHexDigit(c))
+                return null;
+
+        // Default alpha to opaque; 3/6-digit inputs leave the trailing 'ff' untouched.
+        Span<char> rgba = stackalloc char[8];
+        rgba.Fill('f');
+        if (span.Length is 3 or 4)
+            for (int i = 0; i < span.Length; i++)
+            {
+                rgba[i * 2] = char.ToLowerInvariant(span[i]);
+                rgba[i * 2 + 1] = char.ToLowerInvariant(span[i]);
+            }
+        else
+            for (int i = 0; i < span.Length; i++)
+                rgba[i] = char.ToLowerInvariant(span[i]);
+
+        return $"#{new string(rgba)}";
+    }
+
+    /// <summary>Parse a hex string to a <see cref="Color"/> PRESERVING alpha (3/6-digit → opaque), or <c>null</c>.</summary>
+    public static Color? HexToColorRgba(string? input)
+    {
+        var hex = NormalizeHexRgba(input);
+        if (hex is null)
+            return null;
+        int r = int.Parse(hex.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        int g = int.Parse(hex.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        int b = int.Parse(hex.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        int a = int.Parse(hex.AsSpan(7, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return new Color((byte)r, (byte)g, (byte)b, (byte)a);
+    }
+
     /// <summary>Format a colour as lowercase <c>#rrggbb</c> (alpha dropped).</summary>
     public static string ToHex(Color color) => $"#{color.R:x2}{color.G:x2}{color.B:x2}";
+
+    /// <summary>Format a colour as lowercase 8-digit CSS <c>#rrggbbaa</c> (alpha last).</summary>
+    public static string ToHexRgba(Color color) => $"#{color.R:x2}{color.G:x2}{color.B:x2}{color.A:x2}";
 
     /// <summary>Convert RGB to HSV (H 0-360, S/V 0-100).</summary>
     public static Hsv RgbToHsv(Color color)

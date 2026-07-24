@@ -146,6 +146,21 @@ internal static class DramlEmitSchema
                 ["ShowTickLabels"] = new("ShowTickLabels", AttrKind.Bool),
             }
         ),
+        ["ColorPicker"] = new(
+            $"{C}.ColorPicker",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Label"] = new("Label", AttrKind.String),
+                ["Embedded"] = new("Embedded", AttrKind.Bool),
+                ["ShowHexInput"] = new("ShowHexInput", AttrKind.Bool),
+                ["ShowTrigger"] = new("ShowTrigger", AttrKind.Bool),
+                ["ShowPresets"] = new("ShowPresets", AttrKind.Bool),
+                ["ShowArea"] = new("ShowArea", AttrKind.Bool),
+                ["ShowAlpha"] = new("ShowAlpha", AttrKind.Bool),
+                ["Disabled"] = new("Disabled", AttrKind.Bool),
+            }
+        ),
         ["ProgressBar"] = new(
             $"{C}.ProgressBar",
             false,

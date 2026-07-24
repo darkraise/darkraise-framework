@@ -261,6 +261,13 @@ public sealed class ColorSwatchButton : Control
     /// <summary>When true (preset items), the inactive border stays a thin subtle outline instead of the trigger border.</summary>
     public bool BorderlessWhenInactive { get; set; }
 
+    /// <summary>
+    /// Paint a transparency checkerboard behind the swatch colour so a translucent colour (the alpha
+    /// picker) reads correctly. Off by default: the opaque swatch and preset items keep their exact
+    /// solid-fill box rendering.
+    /// </summary>
+    public bool ShowCheckerboard { get; set; }
+
     public Color SwatchColor
     {
         get => _color;
@@ -292,12 +299,32 @@ public sealed class ColorSwatchButton : Control
         var outline = IsNear(Tokens.Border, Tokens.SurfaceOverlay) ? Tokens.BorderHover : Tokens.Border;
         return new()
         {
-            Background = _color,
+            // With the checkerboard on, the (translucent) colour is painted in OnPaintContent OVER the
+            // board, so the box carries only the border here — a box background would occlude the board.
+            Background = ShowCheckerboard ? null : _color,
             Radius = new CornerRadius(Radius ?? Tokens.RadiusMd),
             BorderColor = _active ? Tokens.Primary.Base : outline,
             BorderWidth = _active ? 2f : 1f,
             FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
+    }
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    {
+        if (!ShowCheckerboard)
+            return;
+        // Clip to the swatch's rounded shape, lay the checkerboard, then the translucent colour on top.
+        float r = Radius ?? Tokens.RadiusMd;
+        ctx.SetClipRoundedRect(area.X, area.Y, area.Width, area.Height, new CornerRadius(r));
+        try
+        {
+            ColorCheckerboard.Draw(ctx, area, Tokens);
+            ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, _color);
+        }
+        finally
+        {
+            ctx.ResetClip();
+        }
     }
 
     private static bool IsNear(Color a, Color b) =>
@@ -476,6 +503,212 @@ public sealed class HueSlider : Control
         if (hue == _hue)
             return;
         _hue = hue;
+        Invalidate();
+        Changed?.Invoke();
+    }
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle(); // focus ring lives in the cached BoxStyle
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
+}
+
+/// <summary>
+/// The transparency checkerboard shared by <see cref="ColorPicker"/>'s alpha surfaces — the same recipe
+/// <see cref="ImageView"/> uses (12px cells alternating <c>Surface1</c>/<c>Surface3</c>) so a translucent
+/// colour reads over a familiar backdrop. Callers clip to their own shape first; this fills flat cells
+/// inside that clip.
+/// </summary>
+internal static class ColorCheckerboard
+{
+    public static void Draw(IDrawingContext ctx, Rectangle area, ThemeTokens tokens)
+    {
+        const int cell = 12;
+        var baseCell = tokens.Surface1;
+        var altCell = tokens.Surface3;
+        ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, baseCell);
+        int cols = (area.Width + cell - 1) / cell;
+        int rows = (area.Height + cell - 1) / cell;
+        for (int row = 0; row < rows; row++)
+        {
+            for (int col = 0; col < cols; col++)
+            {
+                if (((row + col) & 1) == 0)
+                    continue;
+                float cx = area.X + col * cell;
+                float cy = area.Y + row * cell;
+                float cw = System.MathF.Min(cell, area.X + area.Width - cx);
+                float ch = System.MathF.Min(cell, area.Y + area.Height - cy);
+                ctx.FillRectangle(cx, cy, cw, ch, altCell);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Horizontal alpha (opacity) strip for <see cref="ColorPicker"/> — a transparency checkerboard under a
+/// transparent→opaque gradient of the current hue, with a draggable ring. X maps to alpha 0–255. Modelled
+/// on <see cref="HueSlider"/> (same capsule track, drag, and arrow-key shape).
+/// </summary>
+public sealed class AlphaSlider : Control
+{
+    private double _hue;
+    private byte _alpha = 255;
+
+    public AlphaSlider()
+    {
+        UsesBoxModel = true;
+        Focusable = true;
+        Cursor = CursorType.Hand;
+    }
+
+    /// <summary>Control height; the strip is drawn 12px tall and centred so the 14px ring isn't clipped.</summary>
+    public int Thickness { get; set; } = 14;
+
+    /// <summary>The hue whose transparent→opaque ramp the track shows (0–360). Set by the owning picker.</summary>
+    public double Hue
+    {
+        get => _hue;
+        set
+        {
+            if (_hue == value)
+                return;
+            _hue = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>The selected alpha byte: 0 fully transparent → 255 fully opaque.</summary>
+    public byte Alpha
+    {
+        get => _alpha;
+        set
+        {
+            if (_alpha == value)
+                return;
+            _alpha = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Raised when a drag or key changes the alpha (not on programmatic set).</summary>
+    public event System.Action? Changed;
+
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { Background = Color.Transparent, FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        float x = contentArea.X;
+        float w = contentArea.Width;
+        const float stripH = 12f;
+        float cy = contentArea.Y + contentArea.Height / 2f;
+        float stripY = cy - stripH / 2f;
+
+        // Clip ONCE to the capsule so both the checkerboard cells and the gradient stay inside the pill
+        // (mirrors ColorSpectrum's single-AA-edge clip). Balance with ResetClip on every path.
+        var hue = ColorMath.HueColor(_hue);
+        ctx.SetClipRoundedRect(x, stripY, w, stripH, new CornerRadius(stripH / 2f));
+        try
+        {
+            ColorCheckerboard.Draw(ctx, new Rectangle((int)x, (int)stripY, (int)w, (int)stripH), Tokens);
+            // Qualified: the Control.CornerRadius property shadows the type name here.
+            ctx.FillRoundedRectGradient(
+                x,
+                stripY,
+                w,
+                stripH,
+                Graphics.CornerRadius.Zero,
+                new LinearGradient(
+                    (0f, 0.5f),
+                    (1f, 0.5f),
+                    new[] { new GradientStop(0f, hue.WithAlpha(0)), new GradientStop(1f, hue) }
+                )
+            );
+        }
+        finally
+        {
+            ctx.ResetClip();
+        }
+
+        float px = x + (float)(_alpha / 255.0) * w;
+        const float d = 14f;
+        ctx.FillEllipse(px - d / 2f, cy - d / 2f, d, d, hue);
+        ctx.DrawEllipse(px - d / 2f, cy - d / 2f, d, d, Color.White, 2f);
+        ctx.DrawEllipse(px - d / 2f - 1f, cy - d / 2f - 1f, d + 2f, d + 2f, Color.Black.WithAlpha(100), 1f);
+    }
+
+    public override Size MeasureOverride(Size available)
+    {
+        int w = HasExplicitWidth ? Width : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
+        int h = HasExplicitHeight ? Height : Thickness;
+        return new Size(w, h);
+    }
+
+    private void UpdateFromX(int localX)
+    {
+        float w = System.Math.Max(1, Width);
+        SetAlpha(localX / w * 255.0);
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        if (button == MouseButton.Left && Enabled)
+        {
+            if (IsVisualNode)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+            UpdateFromX(x);
+        }
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        if (IsPressed && Enabled)
+            UpdateFromX(x);
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        if (button == MouseButton.Left && IsVisualNode)
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+    }
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        base.OnKeyDown(keyCode);
+        if (!Enabled)
+            return false;
+        double step = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0 ? 10 : 1; // VK_SHIFT
+        switch (keyCode)
+        {
+            case 0x25: // VK_LEFT
+            case 0x28: // VK_DOWN
+                SetAlpha(_alpha - step);
+                return true;
+            case 0x27: // VK_RIGHT
+            case 0x26: // VK_UP
+                SetAlpha(_alpha + step);
+                return true;
+        }
+        return false;
+    }
+
+    private void SetAlpha(double alpha)
+    {
+        byte a = (byte)System.Math.Clamp(System.Math.Round(alpha), 0, 255);
+        if (a == _alpha)
+            return;
+        _alpha = a;
         Invalidate();
         Changed?.Invoke();
     }
