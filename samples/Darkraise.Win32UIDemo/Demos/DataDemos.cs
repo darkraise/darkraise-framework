@@ -1414,7 +1414,8 @@ internal static class DataDemos
         lockedArea.Add(
             new Label
             {
-                Text = "The grid-level IsReadOnly locks every cell. Rows still select and headers still sort.",
+                Text =
+                    "The grid-level IsReadOnly locks every cell. Rows still select and headers still sort. The Active checkbox and Role combo now paint a calmer, muted face — dimmed border and ink, not the greyed-out DisabledOpacity look — so a locked cell reads as read-only rather than looking like a live editor with nothing wired up.",
                 TextColor = ThemeColor.Muted,
             }
         );
@@ -1437,7 +1438,8 @@ internal static class DataDemos
         perColumnArea.Add(
             new Label
             {
-                Text = "Name, Active and Due stay editable; Age and Role are locked per-column.",
+                Text =
+                    "Name, Active and Due stay editable; Age and Role are locked per-column. Compare the Role combo here against the fully-editable grid above — same options, but a muted border and chevron mark it as read-only.",
                 TextColor = ThemeColor.Muted,
             }
         );
