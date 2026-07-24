@@ -107,6 +107,41 @@ public static class ColorHelper
         return (lighter + 0.05) / (darker + 0.05);
     }
 
+    /// <summary>
+    /// Walks <paramref name="color"/>'s HSL lightness toward whichever pole (black or white) raises
+    /// contrast against <paramref name="background"/>, in fixed steps, until the pair clears
+    /// <paramref name="minRatio"/> — or the walk bottoms/tops out at the pole, which is returned as the
+    /// best achievable answer. Returns <paramref name="color"/> unchanged when it already clears the
+    /// floor. Keeps the caller's hue/saturation (unlike <see cref="GetContrastForeground"/>, which
+    /// picks flat black or white outright) — for a semantic accent that must stay legible against a
+    /// surface its own <c>ColorSet</c> (Base/Hover/Pressed/Foreground) was never tuned against, e.g. an
+    /// accent stroke/glyph painted on a neutral surface rather than on the accent's own solid fill.
+    /// </summary>
+    public static Color EnsureContrast(Color color, Color background, double minRatio)
+    {
+        double backgroundLuminance = GetLuminance(background);
+        if (GetContrastRatio(GetLuminance(color), backgroundLuminance) >= minRatio)
+            return color;
+
+        var (h, s, l) = ToHsl(color);
+        // Darkening always raises contrast against a background lighter than mid-grey and vice versa,
+        // so the walk direction is decided once rather than probing both.
+        float direction = backgroundLuminance > 0.5 ? -1f : 1f;
+        const float step = 0.01f;
+
+        float candidateL = l;
+        for (candidateL += direction * step; candidateL is >= 0f and <= 1f; candidateL += direction * step)
+        {
+            var candidate = FromHsl(h, s, candidateL, color.A);
+            if (GetContrastRatio(GetLuminance(candidate), backgroundLuminance) >= minRatio)
+                return candidate;
+        }
+
+        // The floor was never cleared before the walk ran off the [0,1] range — return the pole itself
+        // (black or white at this hue/saturation), the best any lightness of this color can achieve.
+        return FromHsl(h, s, direction < 0f ? 0f : 1f, color.A);
+    }
+
     private static float HueToRgb(float p, float q, float t)
     {
         if (t < 0f)

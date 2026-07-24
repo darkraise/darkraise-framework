@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// A toggle switch control — pill-shaped track with sliding circle thumb.
@@ -334,13 +335,22 @@ public class ToggleSwitch : Control, IFrameTickable
 
         ctx.FillRoundedRect(ox, trackY, TrackWidth, TrackHeight, TrackHeight / 2f, trackColor);
 
+        // Outlined's stroke/thumb are the switch's only ON-state colour-carrying marks painted on a
+        // neutral surface, so design-system.md §10's ≥3:1 UI-glyph floor governs — not the §3.4
+        // on-color 2:1 rule, which only covers a foreground painted on the accent's OWN solid fill
+        // (Filled's track), never SurfaceSunken. onColor's raw ramp step measured as low as 2.59:1
+        // (Base) against SurfaceSunken in some palettes — under the 3:1 floor — so EnsureContrast
+        // walks whichever ramp step (Base/Hover/Pressed) is active toward black/white until the pair
+        // actually clears it, rather than trusting the ramp to already do so.
+        var outlinedAccent = outlined ? ColorHelper.EnsureContrast(onColor, Tokens.SurfaceSunken, 3.0) : default;
+
         // OFF keeps a hairline edge in both variants (Filled's "the accent fill IS the edge" only
         // holds once ON, since Outlined's track never fills with the accent to begin with — so
         // Outlined strokes an accent edge there too). Pixel-snapped so the 1px stroke renders crisp
         // instead of straddling two rows.
         Color? borderColor =
             !_isOn ? (_overSwitch ? Tokens.BorderHover : Tokens.Border)
-            : outlined ? onColor
+            : outlined ? outlinedAccent
             : null;
         if (borderColor is { } strokeColor)
         {
@@ -359,13 +369,12 @@ public class ToggleSwitch : Control, IFrameTickable
         // Thumb color — OFF is ForegroundMuted (not full-strength Foreground): the muted glyph
         // reserves full contrast for content that means something, matching Toggle's rest glyph.
         // ON: Filled's track is a solid Primary fill, so Primary.Foreground (tuned for contrast
-        // against Primary.Base) reads correctly against it. Outlined's track stays SurfaceSunken, and
-        // Primary.Foreground measures as low as 1.01:1 there (Dark/Sepia/Amber) — invisible — so
-        // Outlined uses Primary.Base itself instead, which clears 2:1 against SurfaceSunken in every
-        // built-in palette/accent/mode combination (minimum 2.59:1, Light/Neutral/Yellow).
+        // against Primary.Base) reads correctly against it. Outlined's track stays SurfaceSunken, so
+        // it shares the same contrast-guaranteed outlinedAccent as the stroke above instead (measured
+        // as low as 1.01:1 with Primary.Foreground against SurfaceSunken in some palettes — invisible).
         var thumbColor =
             !_isOn ? Tokens.ForegroundMuted
-            : outlined ? Tokens.Primary.Base
+            : outlined ? outlinedAccent
             : Tokens.Primary.Foreground;
 
         ctx.FillEllipse(thumbX, thumbY, ThumbSize, ThumbSize, thumbColor);
