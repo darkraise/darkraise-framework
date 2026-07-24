@@ -567,10 +567,17 @@ public class ToggleSwitchTests
     // ── T-5.4: style variants (Filled/Outlined). Filled reproduces the pre-variant recipe exactly —
     // the track fill itself carries ON. Outlined never fills the track with the accent; ON instead
     // reads through an accent stroke around the track plus an accent-filled thumb. That stroke/thumb
-    // color is Primary.Base, not Primary.Foreground: measured against SurfaceSunken (the track both
-    // variants rest on), Primary.Foreground drops as low as 1.01:1 (Dark/Sepia/Amber) — invisible —
-    // while Primary.Base clears the ContrastFloorTests-style 2:1 hairline floor everywhere, with a
-    // measured minimum of 2.59:1 (Light/Neutral/Yellow) across all 12 palettes x 17 accents x 2 modes. ──
+    // is the switch's sole ON-state colour-carrying mark on a neutral surface, so it is governed by
+    // design-system.md §10's ≥3:1 UI-glyph floor (ContrastFloorTests' UiGlyphFloor convention, e.g.
+    // ChartSlots1To4_ClearUiGlyphFloor_AgainstSurfaceRaised) — not the §3.4 on-color 2:1 rule, which
+    // only covers a foreground painted on the accent's OWN solid fill (Filled's track), never
+    // SurfaceSunken. A flat Primary.Base measured as low as 2.59:1 against SurfaceSunken in some
+    // palettes (below 3:1), and Primary.Foreground as low as 1.01:1 (Dark/Sepia/Amber, invisible) — so
+    // the stroke/thumb instead go through ColorHelper.EnsureContrast, which walks whichever
+    // Base/Hover/Pressed ramp step is active toward black/white until the pair actually clears 3:1.
+    // Measured minimums across all 12 palettes x 17 accents x 2 modes after the walk: Base 3.0020:1
+    // (Light/Slate/Yellow), Hover 3.0018:1 (Light/Gray/Emerald), Pressed 3.0038:1 (Dark/Zinc/Indigo) —
+    // all three ramp steps clear the floor everywhere. ──
 
     [Fact]
     public void Default_Variant_IsFilled() => Assert.Equal(ToggleSwitchVariant.Filled, new ToggleSwitch().Variant);
@@ -626,8 +633,9 @@ public class ToggleSwitchTests
 
         // The track never fills with the accent in Outlined — it stays the same Sunken well as OFF.
         Assert.Equal(t.SurfaceSunken, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
-        Assert.Equal(t.Primary.Base, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
-        Assert.Equal(t.Primary.Base, Assert.Single(rects, r => r.Op == "FillEllipse").Color);
+        var expectedAccent = ColorHelper.EnsureContrast(t.Primary.Base, t.SurfaceSunken, 3.0);
+        Assert.Equal(expectedAccent, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
+        Assert.Equal(expectedAccent, Assert.Single(rects, r => r.Op == "FillEllipse").Color);
     }
 
     [Fact]
@@ -641,7 +649,8 @@ public class ToggleSwitchTests
         var rects = RenderRects(host);
 
         Assert.Equal(t.Surface2, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
-        Assert.Equal(t.Primary.Hover, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
+        var expectedAccent = ColorHelper.EnsureContrast(t.Primary.Hover, t.SurfaceSunken, 3.0);
+        Assert.Equal(expectedAccent, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
     }
 
     [Fact]
@@ -654,8 +663,10 @@ public class ToggleSwitchTests
         toggle.IsPressed = true;
         toggle.OnMouseDown(MouseButton.Left, 5, 8);
         var rects = RenderRects(host);
+        var t = ThemeManager.Current;
 
-        Assert.Equal(ThemeManager.Current.Primary.Pressed, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
+        var expectedAccent = ColorHelper.EnsureContrast(t.Primary.Pressed, t.SurfaceSunken, 3.0);
+        Assert.Equal(expectedAccent, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
     }
 
     [Fact]
@@ -691,64 +702,34 @@ public class ToggleSwitchTests
         var t = ThemeManager.Current;
 
         Assert.Equal(t.SurfaceSunken, Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect").Color);
-        Assert.Equal(t.Primary.Base, Assert.Single(ctx.Rects, r => r.Op == "DrawRoundedRect").Color);
-        Assert.Equal(t.Primary.Base, Assert.Single(ctx.Rects, r => r.Op == "FillEllipse").Color);
+        var expectedAccent = ColorHelper.EnsureContrast(t.Primary.Base, t.SurfaceSunken, 3.0);
+        Assert.Equal(expectedAccent, Assert.Single(ctx.Rects, r => r.Op == "DrawRoundedRect").Color);
+        Assert.Equal(expectedAccent, Assert.Single(ctx.Rects, r => r.Op == "FillEllipse").Color);
         Assert.Contains(ctx.OpacityPushes, o => Math.Abs(o - t.DisabledOpacity) < 0.001f);
     }
 
-    // ── T-5.4 contrast gate: Primary.Base (the Outlined ON stroke/thumb color) vs SurfaceSunken (the
-    // track both variants rest on), across every built-in palette x accent x mode combination. Locks
-    // in the measured floor (README-style ContrastFloorTests convention) so a future palette/accent
-    // edit cannot silently regress it below the §10 2:1 hairline floor. ──
+    // ── T-5.4 contrast gate: the Outlined ON stroke/thumb color (whichever of Base/Hover/Pressed is
+    // active, walked through ColorHelper.EnsureContrast) vs SurfaceSunken (the track both variants
+    // rest on), across every built-in palette x accent x mode combination. Locks in design-system.md
+    // §10's ≥3:1 UI-glyph floor (ContrastFloorTests' convention for a meaningful mark on a neutral
+    // surface — see e.g. ChartSlots1To4_ClearUiGlyphFloor_AgainstSurfaceRaised) so a future
+    // palette/accent edit cannot silently regress it. Builds its palette/accent cross-product from
+    // ContrastFloorTests.AllPalettes/AllAccents rather than re-listing them, so a 13th palette or an
+    // 18th accent only needs updating in one place. ──
 
     public static TheoryData<AppTheme, SurfacePalette, AccentPreset> AllThemeCombinations()
     {
         var data = new TheoryData<AppTheme, SurfacePalette, AccentPreset>();
-        SurfacePalette[] palettes =
-        [
-            SurfacePalette.Neutral,
-            SurfacePalette.Slate,
-            SurfacePalette.Stone,
-            SurfacePalette.Sand,
-            SurfacePalette.Olive,
-            SurfacePalette.Mauve,
-            SurfacePalette.Ocean,
-            SurfacePalette.Zinc,
-            SurfacePalette.Gray,
-            SurfacePalette.Iron,
-            SurfacePalette.Graphite,
-            SurfacePalette.Sepia,
-        ];
-        AccentPreset[] accents =
-        [
-            AccentPreset.Red,
-            AccentPreset.Orange,
-            AccentPreset.Amber,
-            AccentPreset.Yellow,
-            AccentPreset.Lime,
-            AccentPreset.Green,
-            AccentPreset.Emerald,
-            AccentPreset.Teal,
-            AccentPreset.Cyan,
-            AccentPreset.Sky,
-            AccentPreset.Blue,
-            AccentPreset.Indigo,
-            AccentPreset.Violet,
-            AccentPreset.Purple,
-            AccentPreset.Fuchsia,
-            AccentPreset.Pink,
-            AccentPreset.Rose,
-        ];
         foreach (var mode in new[] { AppTheme.Dark, AppTheme.Light })
-        foreach (var palette in palettes)
-        foreach (var accent in accents)
+        foreach (var palette in ContrastFloorTests.AllPalettes)
+        foreach (var accent in ContrastFloorTests.AllAccents)
             data.Add(mode, palette, accent);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(AllThemeCombinations))]
-    public void OutlinedAccentStroke_ClearsHairlineFloor_AgainstSurfaceSunken(
+    public void OutlinedAccentStroke_ClearsUiGlyphFloor_AgainstSurfaceSunken(
         AppTheme mode,
         SurfacePalette palette,
         AccentPreset accent
@@ -756,10 +737,15 @@ public class ToggleSwitchTests
     {
         ThemeManager.Initialize(mode, accent, palette);
         var t = ThemeManager.Current;
-        double ratio = ColorHelper.GetContrastRatio(
-            ColorHelper.GetLuminance(t.Primary.Base),
-            ColorHelper.GetLuminance(t.SurfaceSunken)
-        );
-        Assert.True(ratio >= 2.0, $"{mode}/{palette}/{accent}: Primary.Base vs SurfaceSunken = {ratio:F4}:1 < 2.0:1 floor");
+        AssertClearsUiGlyphFloor(t.Primary.Base, t.SurfaceSunken, $"{mode}/{palette}/{accent}: Base");
+        AssertClearsUiGlyphFloor(t.Primary.Hover, t.SurfaceSunken, $"{mode}/{palette}/{accent}: Hover");
+        AssertClearsUiGlyphFloor(t.Primary.Pressed, t.SurfaceSunken, $"{mode}/{palette}/{accent}: Pressed");
+    }
+
+    private static void AssertClearsUiGlyphFloor(Color rampStep, Color background, string what)
+    {
+        var guaranteed = ColorHelper.EnsureContrast(rampStep, background, 3.0);
+        double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(guaranteed), ColorHelper.GetLuminance(background));
+        Assert.True(ratio >= 3.0, $"{what}: EnsureContrast result vs SurfaceSunken = {ratio:F4}:1 < 3.0:1 floor");
     }
 }
