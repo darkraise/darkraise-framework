@@ -84,34 +84,49 @@ public sealed class ColorSpectrum : Control
         float h = contentArea.Height;
         float r = Tokens.RadiusMd;
 
+        // The three background layers (hue solid, white gradient, black gradient) used to each paint
+        // as their own rounded fill, so each left its own antialiased edge; the black layer only
+        // partially covers its own edge pixels and the saturated hue rimmed through at the bottom
+        // corners, worse at larger radius. Clip ONCE to the rounded rect and paint the layers FLAT
+        // inside it — a single AA edge (the clip's) instead of three mismatched ones, so nothing can
+        // leak through. Balance the clip with ResetClip on every path, including an exception path.
         var hueColor = ColorMath.HueColor(_hue);
-        ctx.FillRoundedRect(x, y, w, h, r, hueColor);
-        // White on the left fading to transparent on the right (saturation axis).
-        ctx.FillRoundedRectGradient(
-            x,
-            y,
-            w,
-            h,
-            new CornerRadius(r),
-            new LinearGradient(
-                (0f, 0.5f),
-                (1f, 0.5f),
-                new[] { new GradientStop(0f, Color.White), new GradientStop(1f, Color.White.WithAlpha(0)) }
-            )
-        );
-        // Transparent at the top fading to black at the bottom (value axis).
-        ctx.FillRoundedRectGradient(
-            x,
-            y,
-            w,
-            h,
-            new CornerRadius(r),
-            new LinearGradient(
-                (0.5f, 0f),
-                (0.5f, 1f),
-                new[] { new GradientStop(0f, Color.Black.WithAlpha(0)), new GradientStop(1f, Color.Black) }
-            )
-        );
+        ctx.SetClipRoundedRect(x, y, w, h, new CornerRadius(r));
+        try
+        {
+            ctx.FillRectangle(x, y, w, h, hueColor);
+            // White on the left fading to transparent on the right (saturation axis).
+            // Qualified: the Control.CornerRadius property shadows the type name here.
+            ctx.FillRoundedRectGradient(
+                x,
+                y,
+                w,
+                h,
+                Graphics.CornerRadius.Zero,
+                new LinearGradient(
+                    (0f, 0.5f),
+                    (1f, 0.5f),
+                    new[] { new GradientStop(0f, Color.White), new GradientStop(1f, Color.White.WithAlpha(0)) }
+                )
+            );
+            // Transparent at the top fading to black at the bottom (value axis).
+            ctx.FillRoundedRectGradient(
+                x,
+                y,
+                w,
+                h,
+                Graphics.CornerRadius.Zero,
+                new LinearGradient(
+                    (0.5f, 0f),
+                    (0.5f, 1f),
+                    new[] { new GradientStop(0f, Color.Black.WithAlpha(0)), new GradientStop(1f, Color.Black) }
+                )
+            );
+        }
+        finally
+        {
+            ctx.ResetClip();
+        }
 
         // Pointer.
         float px = x + (float)(_s / 100.0) * w;
