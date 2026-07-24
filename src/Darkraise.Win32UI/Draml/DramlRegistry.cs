@@ -266,6 +266,8 @@ public static partial class DramlRegistry
                 ),
                 ["ShowValueTooltip"] = DramlSetter.Bool((c, v) => ((Slider)c).ShowValueTooltip = v),
                 ["ShowStepDots"] = DramlSetter.Bool((c, v) => ((Slider)c).ShowStepDots = v),
+                ["ShowTicks"] = DramlSetter.Bool((c, v) => ((Slider)c).ShowTicks = v),
+                ["ShowTickLabels"] = DramlSetter.Bool((c, v) => ((Slider)c).ShowTickLabels = v),
             }
         );
         RegisterElement(

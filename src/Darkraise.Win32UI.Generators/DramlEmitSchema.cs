@@ -139,6 +139,8 @@ internal static class DramlEmitSchema
                 ["Value"] = new("Value", AttrKind.Double, TwoWayEvent: "ValueChanged", Bindable: true),
                 ["ShowValueTooltip"] = new("ShowValueTooltip", AttrKind.Bool),
                 ["ShowStepDots"] = new("ShowStepDots", AttrKind.Bool),
+                ["ShowTicks"] = new("ShowTicks", AttrKind.Bool),
+                ["ShowTickLabels"] = new("ShowTickLabels", AttrKind.Bool),
             }
         ),
         ["ProgressBar"] = new(

@@ -171,6 +171,67 @@ internal static class RangeDemos
 
         stack.Add(
             Section(
+                "Ruler (ticks below/beside the rail)",
+                """
+                new Slider
+                {
+                    Min = 0,
+                    Max = 100,
+                    Value = 40,
+                    Step = 10,
+                    Width = 320,
+                    ShowTicks = true,
+                    ShowTickLabels = true,
+                }
+                new Slider
+                {
+                    Orientation = Orientation.Vertical,
+                    Min = 0,
+                    Max = 100,
+                    Value = 60,
+                    Step = 10,
+                    Height = 200,
+                    ShowTicks = true,
+                    ShowTickLabels = true,
+                }
+                // Marks paint OUTSIDE the rail — below it for Horizontal, to its right for Vertical —
+                // at every reachable Step value. Min/Max always label the track's two ends; interior
+                // step labels thin themselves out once they'd otherwise overlap.
+                """,
+                Row(
+                    LabeledSlider(
+                        "Horizontal",
+                        new Slider
+                        {
+                            Min = 0,
+                            Max = 100,
+                            Value = 40,
+                            Step = 10,
+                            Width = 320,
+                            ShowTicks = true,
+                            ShowTickLabels = true,
+                        }
+                    ),
+                    LabeledSlider(
+                        "Vertical",
+                        new Slider
+                        {
+                            Orientation = Orientation.Vertical,
+                            Min = 0,
+                            Max = 100,
+                            Value = 60,
+                            Step = 10,
+                            Height = 200,
+                            ShowTicks = true,
+                            ShowTickLabels = true,
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Thumb shapes",
                 """
                 new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.Circle }
