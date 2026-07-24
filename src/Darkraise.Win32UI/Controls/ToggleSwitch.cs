@@ -52,6 +52,26 @@ public class ToggleSwitch : Control, IFrameTickable
         }
     }
 
+    private ToggleSwitchVariant _variant = ToggleSwitchVariant.Filled;
+
+    /// <summary>
+    /// Track/stroke chrome (<see cref="ToggleSwitchVariant"/>). Default <see cref="ToggleSwitchVariant.Filled"/>
+    /// reproduces the pre-variant paint exactly: <see cref="OnPaintContent"/>'s colour resolution only takes
+    /// the <see cref="ToggleSwitchVariant.Outlined"/> branch when this is set. <see cref="ComputeBoxStyle"/>
+    /// is unaffected either way — the track is painted content, not the box.
+    /// </summary>
+    public ToggleSwitchVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            if (_variant == value)
+                return;
+            _variant = value;
+            Invalidate();
+        }
+    }
+
     private int _trackWidth;
     private int _trackHeight;
 
@@ -306,19 +326,28 @@ public class ToggleSwitch : Control, IFrameTickable
             IsSwitchPressed ? Tokens.Primary.Pressed
             : _overSwitch ? Tokens.Primary.Hover
             : Tokens.Primary.Base;
-        var trackColor = Color.Lerp(offColor, onColor, (float)_thumbPosition);
+
+        // Outlined never fills the track with the accent — it stays the same Sunken well at every
+        // state, so ON has to read through the stroke and thumb below instead of the fill.
+        bool outlined = Variant == ToggleSwitchVariant.Outlined;
+        var trackColor = outlined ? offColor : Color.Lerp(offColor, onColor, (float)_thumbPosition);
 
         ctx.FillRoundedRect(ox, trackY, TrackWidth, TrackHeight, TrackHeight / 2f, trackColor);
 
-        // OFF keeps a hairline edge (the accent fill IS the edge once ON, so no border there).
-        // Pixel-snapped so the 1px stroke renders crisp instead of straddling two rows.
-        if (!_isOn)
+        // OFF keeps a hairline edge in both variants (Filled's "the accent fill IS the edge" only
+        // holds once ON, since Outlined's track never fills with the accent to begin with — so
+        // Outlined strokes an accent edge there too). Pixel-snapped so the 1px stroke renders crisp
+        // instead of straddling two rows.
+        Color? borderColor =
+            !_isOn ? (_overSwitch ? Tokens.BorderHover : Tokens.Border)
+            : outlined ? onColor
+            : null;
+        if (borderColor is { } strokeColor)
         {
-            var borderColor = _overSwitch ? Tokens.BorderHover : Tokens.Border;
             float bx = MathF.Floor(ox) + 0.5f;
             float by = MathF.Floor(trackY) + 0.5f;
             float bh = TrackHeight - 1f;
-            ctx.DrawRoundedRect(bx, by, TrackWidth - 1f, bh, bh / 2f, borderColor, 1f);
+            ctx.DrawRoundedRect(bx, by, TrackWidth - 1f, bh, bh / 2f, strokeColor, 1f);
         }
 
         // Thumb position (animated)
@@ -329,7 +358,15 @@ public class ToggleSwitch : Control, IFrameTickable
 
         // Thumb color — OFF is ForegroundMuted (not full-strength Foreground): the muted glyph
         // reserves full contrast for content that means something, matching Toggle's rest glyph.
-        var thumbColor = _isOn ? Tokens.Primary.Foreground : Tokens.ForegroundMuted;
+        // ON: Filled's track is a solid Primary fill, so Primary.Foreground (tuned for contrast
+        // against Primary.Base) reads correctly against it. Outlined's track stays SurfaceSunken, and
+        // Primary.Foreground measures as low as 1.01:1 there (Dark/Sepia/Amber) — invisible — so
+        // Outlined uses Primary.Base itself instead, which clears 2:1 against SurfaceSunken in every
+        // built-in palette/accent/mode combination (minimum 2.59:1, Light/Neutral/Yellow).
+        var thumbColor =
+            !_isOn ? Tokens.ForegroundMuted
+            : outlined ? Tokens.Primary.Base
+            : Tokens.Primary.Foreground;
 
         ctx.FillEllipse(thumbX, thumbY, ThumbSize, ThumbSize, thumbColor);
 

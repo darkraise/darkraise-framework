@@ -556,4 +556,210 @@ public class ToggleSwitchTests
         var toggle = Darkraise.Win32UI.Builder.View.ToggleSwitch().Size(ControlSize.Sm).Build();
         Assert.Equal(ControlSize.Sm, toggle.Size);
     }
+
+    [Fact]
+    public void Builder_Variant_SetsToggleSwitchVariant()
+    {
+        var toggle = Darkraise.Win32UI.Builder.View.ToggleSwitch().Variant(ToggleSwitchVariant.Outlined).Build();
+        Assert.Equal(ToggleSwitchVariant.Outlined, toggle.Variant);
+    }
+
+    // ── T-5.4: style variants (Filled/Outlined). Filled reproduces the pre-variant recipe exactly —
+    // the track fill itself carries ON. Outlined never fills the track with the accent; ON instead
+    // reads through an accent stroke around the track plus an accent-filled thumb. That stroke/thumb
+    // color is Primary.Base, not Primary.Foreground: measured against SurfaceSunken (the track both
+    // variants rest on), Primary.Foreground drops as low as 1.01:1 (Dark/Sepia/Amber) — invisible —
+    // while Primary.Base clears the ContrastFloorTests-style 2:1 hairline floor everywhere, with a
+    // measured minimum of 2.59:1 (Light/Neutral/Yellow) across all 12 palettes x 17 accents x 2 modes. ──
+
+    [Fact]
+    public void Default_Variant_IsFilled() => Assert.Equal(ToggleSwitchVariant.Filled, new ToggleSwitch().Variant);
+
+    [Fact]
+    public void Filled_Variant_Off_Rest_MatchesPreVariantRecipe()
+    {
+        var host = HostedSwitch(out var toggle);
+        toggle.Variant = ToggleSwitchVariant.Filled;
+        var t = ThemeManager.Current;
+        var rects = RenderRects(host);
+
+        Assert.Equal(t.SurfaceSunken, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
+        Assert.Equal(t.Border, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
+        Assert.Equal(t.ForegroundMuted, Assert.Single(rects, r => r.Op == "FillEllipse").Color);
+    }
+
+    [Fact]
+    public void Filled_Variant_On_Rest_MatchesPreVariantRecipe()
+    {
+        var host = HostedSwitch(out var toggle);
+        toggle.Variant = ToggleSwitchVariant.Filled;
+        toggle.IsOn = true;
+        var t = ThemeManager.Current;
+        var rects = RenderRects(host);
+
+        Assert.Equal(t.Primary.Base, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
+        Assert.DoesNotContain(rects, r => r.Op == "DrawRoundedRect"); // the accent fill IS the edge
+        Assert.Equal(t.Primary.Foreground, Assert.Single(rects, r => r.Op == "FillEllipse").Color);
+    }
+
+    [Fact]
+    public void Outlined_Off_Rest_TrackSurfaceSunken_NeutralBorder_MutedThumb()
+    {
+        var host = HostedSwitch(out var toggle);
+        toggle.Variant = ToggleSwitchVariant.Outlined;
+        var t = ThemeManager.Current;
+        var rects = RenderRects(host);
+
+        Assert.Equal(t.SurfaceSunken, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
+        Assert.Equal(t.Border, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
+        Assert.Equal(t.ForegroundMuted, Assert.Single(rects, r => r.Op == "FillEllipse").Color);
+    }
+
+    [Fact]
+    public void Outlined_On_Rest_TrackStaysSurfaceSunken_AccentStroke_AccentThumb()
+    {
+        var host = HostedSwitch(out var toggle);
+        toggle.Variant = ToggleSwitchVariant.Outlined;
+        toggle.IsOn = true;
+        var t = ThemeManager.Current;
+        var rects = RenderRects(host);
+
+        // The track never fills with the accent in Outlined — it stays the same Sunken well as OFF.
+        Assert.Equal(t.SurfaceSunken, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
+        Assert.Equal(t.Primary.Base, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
+        Assert.Equal(t.Primary.Base, Assert.Single(rects, r => r.Op == "FillEllipse").Color);
+    }
+
+    [Fact]
+    public void Outlined_On_Hover_TrackLightensFromSunken_StrokeUsesPrimaryHover()
+    {
+        var host = HostedSwitch(out var toggle);
+        toggle.Variant = ToggleSwitchVariant.Outlined;
+        toggle.IsOn = true;
+        toggle.OnMouseMove(5, 8);
+        var t = ThemeManager.Current;
+        var rects = RenderRects(host);
+
+        Assert.Equal(t.Surface2, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
+        Assert.Equal(t.Primary.Hover, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
+    }
+
+    [Fact]
+    public void Outlined_On_Pressed_StrokeUsesPrimaryPressed()
+    {
+        var host = HostedSwitch(out var toggle);
+        toggle.Variant = ToggleSwitchVariant.Outlined;
+        toggle.IsOn = true;
+        toggle.OnMouseMove(5, 8); // press always follows hover with a mouse
+        toggle.IsPressed = true;
+        toggle.OnMouseDown(MouseButton.Left, 5, 8);
+        var rects = RenderRects(host);
+
+        Assert.Equal(ThemeManager.Current.Primary.Pressed, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
+    }
+
+    [Fact]
+    public void Outlined_OffStateBorder_IsPixelSnapped()
+    {
+        var host = HostedSwitch(out var toggle);
+        toggle.Variant = ToggleSwitchVariant.Outlined;
+        var border = Assert.Single(RenderRects(host), r => r.Op == "DrawRoundedRect");
+        Assert.Equal(0.5f, border.X % 1f, 3);
+        Assert.Equal(0.5f, border.Y % 1f, 3);
+    }
+
+    // Disabled dimming is a single opacity layer VisualTreeRenderer applies around the whole control
+    // (ThemeTokens.DisabledOpacity) — OnPaintContent must not special-case Enabled, so the resolved
+    // colors stay identical whether or not the switch is enabled; only the opacity push differs.
+    [Fact]
+    public void Outlined_Disabled_ColoursUnchanged_DimmingIsAnOpacityLayer()
+    {
+        var toggle = new ToggleSwitch
+        {
+            Variant = ToggleSwitchVariant.Outlined,
+            IsOn = true,
+            Enabled = false,
+        };
+        var host = new Panel();
+        host.Add(toggle);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 200, 60));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(host, ctx, 200, 60);
+        var t = ThemeManager.Current;
+
+        Assert.Equal(t.SurfaceSunken, Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect").Color);
+        Assert.Equal(t.Primary.Base, Assert.Single(ctx.Rects, r => r.Op == "DrawRoundedRect").Color);
+        Assert.Equal(t.Primary.Base, Assert.Single(ctx.Rects, r => r.Op == "FillEllipse").Color);
+        Assert.Contains(ctx.OpacityPushes, o => Math.Abs(o - t.DisabledOpacity) < 0.001f);
+    }
+
+    // ── T-5.4 contrast gate: Primary.Base (the Outlined ON stroke/thumb color) vs SurfaceSunken (the
+    // track both variants rest on), across every built-in palette x accent x mode combination. Locks
+    // in the measured floor (README-style ContrastFloorTests convention) so a future palette/accent
+    // edit cannot silently regress it below the §10 2:1 hairline floor. ──
+
+    public static TheoryData<AppTheme, SurfacePalette, AccentPreset> AllThemeCombinations()
+    {
+        var data = new TheoryData<AppTheme, SurfacePalette, AccentPreset>();
+        SurfacePalette[] palettes =
+        [
+            SurfacePalette.Neutral,
+            SurfacePalette.Slate,
+            SurfacePalette.Stone,
+            SurfacePalette.Sand,
+            SurfacePalette.Olive,
+            SurfacePalette.Mauve,
+            SurfacePalette.Ocean,
+            SurfacePalette.Zinc,
+            SurfacePalette.Gray,
+            SurfacePalette.Iron,
+            SurfacePalette.Graphite,
+            SurfacePalette.Sepia,
+        ];
+        AccentPreset[] accents =
+        [
+            AccentPreset.Red,
+            AccentPreset.Orange,
+            AccentPreset.Amber,
+            AccentPreset.Yellow,
+            AccentPreset.Lime,
+            AccentPreset.Green,
+            AccentPreset.Emerald,
+            AccentPreset.Teal,
+            AccentPreset.Cyan,
+            AccentPreset.Sky,
+            AccentPreset.Blue,
+            AccentPreset.Indigo,
+            AccentPreset.Violet,
+            AccentPreset.Purple,
+            AccentPreset.Fuchsia,
+            AccentPreset.Pink,
+            AccentPreset.Rose,
+        ];
+        foreach (var mode in new[] { AppTheme.Dark, AppTheme.Light })
+        foreach (var palette in palettes)
+        foreach (var accent in accents)
+            data.Add(mode, palette, accent);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(AllThemeCombinations))]
+    public void OutlinedAccentStroke_ClearsHairlineFloor_AgainstSurfaceSunken(
+        AppTheme mode,
+        SurfacePalette palette,
+        AccentPreset accent
+    )
+    {
+        ThemeManager.Initialize(mode, accent, palette);
+        var t = ThemeManager.Current;
+        double ratio = ColorHelper.GetContrastRatio(
+            ColorHelper.GetLuminance(t.Primary.Base),
+            ColorHelper.GetLuminance(t.SurfaceSunken)
+        );
+        Assert.True(ratio >= 2.0, $"{mode}/{palette}/{accent}: Primary.Base vs SurfaceSunken = {ratio:F4}:1 < 2.0:1 floor");
+    }
 }

@@ -747,6 +747,40 @@ internal static class ButtonsDemos
 
         stack.Add(
             Section(
+                "Variants",
+                """
+                new ToggleSwitch { Variant = ToggleSwitchVariant.Filled }
+                new ToggleSwitch { Variant = ToggleSwitchVariant.Filled, IsOn = true }
+                new ToggleSwitch { Variant = ToggleSwitchVariant.Outlined }
+                new ToggleSwitch { Variant = ToggleSwitchVariant.Outlined, IsOn = true }
+                """,
+                WrapRow(
+                    new ToggleSwitch { Variant = ToggleSwitchVariant.Filled },
+                    new ToggleSwitch { Variant = ToggleSwitchVariant.Filled, IsOn = true },
+                    new ToggleSwitch { Variant = ToggleSwitchVariant.Outlined },
+                    new ToggleSwitch { Variant = ToggleSwitchVariant.Outlined, IsOn = true }
+                ),
+                WrapRow(
+                    new ToggleSwitch { Variant = ToggleSwitchVariant.Filled, Enabled = false },
+                    new ToggleSwitch
+                    {
+                        Variant = ToggleSwitchVariant.Filled,
+                        IsOn = true,
+                        Enabled = false,
+                    },
+                    new ToggleSwitch { Variant = ToggleSwitchVariant.Outlined, Enabled = false },
+                    new ToggleSwitch
+                    {
+                        Variant = ToggleSwitchVariant.Outlined,
+                        IsOn = true,
+                        Enabled = false,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Size ramp",
                 """
                 new ToggleSwitch { Size = ControlSize.Sm }
