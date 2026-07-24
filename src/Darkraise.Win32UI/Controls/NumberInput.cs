@@ -124,6 +124,18 @@ public class NumberInput : Panel, IScrollable
         }
     }
 
+    /// <summary>
+    /// Per-character allowlist applied to the inner field (see <see cref="TextBox.CharacterFilter"/>):
+    /// a rejected printable character is swallowed before the native EDIT inserts it, while control
+    /// characters (Backspace, clipboard chords) always pass. A DataGrid Number cell sets this to a
+    /// numeric allowlist so typing letters no-ops at the keystroke.
+    /// </summary>
+    public Func<char, bool>? CharacterFilter
+    {
+        get => _input.CharacterFilter;
+        set => _input.CharacterFilter = value;
+    }
+
     /// <summary>Raised when the user presses Enter in the field (forwarded from the inner text box).</summary>
     public event Action? Submitted
     {
@@ -143,6 +155,15 @@ public class NumberInput : Panel, IScrollable
 
     /// <summary>The inner text field — lets a host wire the caret/selection or a context menu.</summary>
     internal TextBox InputBox => _input;
+
+    /// <summary>
+    /// Commits any transient typed text into <see cref="Value"/> through the same parse → clamp →
+    /// reformat path a blur or Enter runs (unparseable text keeps the last committed value and flags
+    /// <see cref="HasError"/>). An inline host (DataGrid) calls this before reading
+    /// <see cref="Value"/>, so a commit triggered outside the field's own blur/Enter — e.g. a
+    /// headless test or a lifecycle-driven close — still reflects mid-typed text.
+    /// </summary>
+    internal void CommitInput() => Commit();
 
     internal void StepForTest(int direction) => Step(Step1 * direction);
 

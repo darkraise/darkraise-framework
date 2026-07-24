@@ -1206,6 +1206,21 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (_comboOpen || _dateOpen)
             CancelOverlayEditors(); // any click on the grid dismisses an open dropdown
 
+        // A composite (NumberInput) editor has no HWND of its own, so its clicks arrive here rather
+        // than at a native EDIT: a press inside the editor chrome routes to the hosted editor (caret
+        // placement in the field) instead of falling through to the cell-click path, which would
+        // commit-and-close the very session the click belongs to.
+        if (_editing && _editNumber is not null && _editorHost is { IsOpen: true } editorHost)
+        {
+            var chrome = editorHost.ChromeRect;
+            if (x >= chrome.X && x < chrome.Right && y >= chrome.Y && y < chrome.Bottom)
+            {
+                if (editorHost.HitTest(x, y) is { } hit)
+                    hit.Target.OnMouseDown(MouseButton.Left, hit.X, hit.Y);
+                return;
+            }
+        }
+
         if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, DataAreaHeight) is int offset)
         {
             _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
@@ -1375,6 +1390,23 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (button != MouseButton.Left)
             return;
 
+        // Balance the press forwarded to a composite editor (see OnMouseDown) so the field's
+        // drag-selection state releases. Pending header/cell-control presses and a scrollbar drag
+        // keep their own release paths below — those presses never started inside the editor.
+        if (
+            _editing
+            && _editNumber is not null
+            && _editorHost is { IsOpen: true } editorHost
+            && _pressedHeaderControl is null
+            && _pressedCellControl is null
+            && !_scrollbar.IsDragging
+        )
+        {
+            if (editorHost.HitTest(x, y) is { } hit)
+                hit.Target.OnMouseUp(MouseButton.Left, hit.X, hit.Y);
+            return;
+        }
+
         if (_headerPressCol != -1)
         {
             _headerPressCol = -1;
@@ -1458,7 +1490,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             return false; // §6 Busy row: input ignored — focus stays for when the rows return
 
         if (_editing)
-            return false; // the hosted editor (native EDIT) has OS focus and handles its own keys
+            // The hosted editor's native EDIT — the Text editor's own, or the Number editor's inner
+            // field — has OS focus and handles its own keys (Up/Down stepping included).
+            return false;
 
         if (_comboOpen)
         {

@@ -25,9 +25,10 @@ public partial class DataGrid
     private int _editRow = -1;
     private int _editCol = -1;
 
-    // ── Inline edit session (Text / Number host a real visible native EDIT over the cell) ──
+    // ── Inline edit session (Text hosts a real visible native EDIT; Number hosts a NumberInput) ──
     private DataGridColumn? _editColumn;
     private TextBox? _editTextBox; // hosted in InlineHost mode: a real native EDIT positioned on the cell
+    private NumberInput? _editNumber; // hosted compositely through the editor host; commit reads its clamped Value
     private object? _editSeed;
     private bool _committing;
     private object? _lastEditedNewValue;
@@ -334,8 +335,10 @@ public partial class DataGrid
         switch (column.Editor)
         {
             case EditorKind.Text:
-            case EditorKind.Number:
                 BeginInlineEdit(column);
+                break;
+            case EditorKind.Number:
+                BeginNumberEdit(column);
                 break;
             case EditorKind.Combo:
                 OpenComboEditor(column, _editRow, _editCol);
@@ -371,7 +374,7 @@ public partial class DataGrid
     }
 
     /// <summary>
-    /// Opens the Text or Number editor: hosts a real <see cref="TextBox"/> as a VISIBLE native EDIT
+    /// Opens the Text editor: hosts a real <see cref="TextBox"/> as a VISIBLE native EDIT
     /// positioned directly over the cell, so it behaves like a normal text field — native double-click
     /// word-select, triple-click, drag-select, clipboard, and right-click context menu.
     /// </summary>
@@ -385,10 +388,7 @@ public partial class DataGrid
         _lastEditedNewValue = null;
         _editSeed = column.GetEditValue?.Invoke(item);
 
-        string seed =
-            column.Editor == EditorKind.Number
-                ? (_editSeed is double d ? d.ToString(CultureInfo.InvariantCulture) : "")
-                : (_editSeed as string ?? _editSeed?.ToString() ?? "");
+        string seed = _editSeed as string ?? _editSeed?.ToString() ?? "";
 
         // HostSurfaceOverride: detached-host stamp (host-surface seam) — the editor floats over a
         // cell on the grid's SurfaceBase plate, attached by OwnerWindow only. The InlineEditorHost
@@ -402,15 +402,90 @@ public partial class DataGrid
         ShowInlineEditor(_editRow, _editCol);
     }
 
+    /// <summary>
+    /// Opens the Number editor: hosts a <see cref="NumberInput"/> over the cell through the editor
+    /// host's composite path (a NumberInput is a composite Panel — it needs the grid's paint pass and
+    /// mouse routing, not the native-EDIT arrange). Wires <see cref="DataGridColumn.NumberStep"/> /
+    /// <see cref="DataGridColumn.NumberMin"/> / <see cref="DataGridColumn.NumberMax"/> into the
+    /// control, per data.md's Number recipe: stepper hidden — Up/Down arrow keys step (the control's
+    /// own key handling, reached through the inner field's EDIT subclass while it holds OS focus).
+    /// The commit reads the clamped <see cref="NumberInput.Value"/>, never text parsing.
+    /// </summary>
+    private void BeginNumberEdit(DataGridColumn column)
+    {
+        object? item = EditItem(_editRow);
+        if (item is null)
+            return;
+
+        _editColumn = column;
+        _lastEditedNewValue = null;
+        _editSeed = column.GetEditValue?.Invoke(item);
+
+        _editNumber = new NumberInput
+        {
+            ShowStepper = false, // data.md: stepper hidden in the dense cell — arrow keys step
+            Step1 = column.NumberStep,
+            Min = column.NumberMin,
+            Max = column.NumberMax,
+            Value = _editSeed is double d ? d : 0d, // ApplyValue clamps an out-of-bounds seed on open
+            CharacterFilter = column.EditorCharacterFilter ?? NumericEditFilter(column.Decimals > 0),
+        };
+        _editNumber.Submitted += OnInlineEditorSubmitted; // Enter (the control's own commit runs first)
+        _editNumber.Cancelled += OnInlineEditorCancelled; // Esc (after the control restores its snapshot)
+        _editNumber.InputBox.FocusLost += OnInlineEditorBlur; // click-away / focus change commits
+
+        _editing = true;
+        ShowInlineEditor(_editRow, _editCol);
+    }
+
+    /// <summary>
+    /// Default per-character allowlist for the Number editor's field: ASCII digits and a sign
+    /// always; the decimal separator only for a float column. Both the culture separator and '.'
+    /// are accepted — the commit parses invariant, so a culture whose separator is not '.' must
+    /// still be able to type a parseable value. Control characters never reach the filter (see
+    /// <see cref="TextBox.CharacterFilter"/>), so Backspace and clipboard chords keep working.
+    /// </summary>
+    internal static Func<char, bool> NumericEditFilter(bool allowDecimalSeparator) =>
+        c =>
+            char.IsAsciiDigit(c)
+            || c is '-' or '+'
+            || (
+                allowDecimalSeparator && (c == '.' || CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator.Contains(c))
+            );
+
     private void ShowInlineEditor(int displayRow, int col)
     {
         // The host paints the themed chrome (headless-visible) and, under a real window, arranges +
-        // focuses the visible native EDIT inside it. Without a rect the TextBox still exists for the
-        // commit pipeline.
-        if (_editTextBox is not null && CellRect(displayRow, col, EditorContentArea) is { } rect)
-            EditorHost.Open(_editTextBox, rect);
+        // focuses the visible native EDIT (Text) or renders the composite NumberInput (Number).
+        // Without a rect the editor still exists for the commit pipeline.
+        Control? editor = _editTextBox ?? (Control?)_editNumber;
+        if (editor is not null && CellRect(displayRow, col, EditorContentArea) is { } rect)
+        {
+            EditorHost.Open(editor, rect);
+            FocusCompositeEditor();
+        }
         else
+        {
             Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// The host focuses only native editors — which inner control of a composite takes focus is
+    /// consumer knowledge (see <see cref="InlineEditorHost"/>). Arrange the NumberInput subtree
+    /// first so the inner field's offscreen native EDIT exists (it is only created inside an
+    /// arrange pass under a live owner window), then move keyboard focus into it so typing and
+    /// arrow-key stepping work immediately. Headless both steps are inert.
+    /// </summary>
+    private void FocusCompositeEditor()
+    {
+        if (_editNumber is null)
+            return;
+        var rect = EditorHost.EditorRect;
+        _editNumber.Width = rect.Width;
+        _editNumber.Height = rect.Height;
+        _editNumber.ArrangeOverride(new Rectangle(0, 0, rect.Width, rect.Height));
+        _editNumber.Focus();
     }
 
     private void OnInlineEditorSubmitted() => CommitEdit();
@@ -495,7 +570,7 @@ public partial class DataGrid
             return true; // nothing open
         if (_committing)
             return false; // re-entrant commit mid-flight → treat as blocked
-        if (_editColumn is null || _editTextBox is null)
+        if (_editColumn is null || (_editTextBox is null && _editNumber is null))
         {
             CloseEditor();
             return true;
@@ -510,24 +585,17 @@ public partial class DataGrid
         }
 
         object? newValue;
-        if (column.Editor == EditorKind.Number)
+        if (_editNumber is not null)
         {
-            string text = _editTextBox.Text;
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                CloseEditor(); // empty number → close without writing
-                return true;
-            }
-            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
-            {
-                CloseEditor(); // unparseable → discard, don't write garbage
-                return true;
-            }
-            newValue = parsed;
+            // Flush mid-typed text through the control's own parse → clamp path (unparseable or
+            // cleared text keeps the last committed value), then read the clamped Value — the
+            // commit never parses field text itself.
+            _editNumber.CommitInput();
+            newValue = _editNumber.Value;
         }
         else
         {
-            newValue = _editTextBox.Text;
+            newValue = _editTextBox!.Text;
         }
 
         object? oldValue = _editSeed;
@@ -932,7 +1000,18 @@ public partial class DataGrid
             _editTextBox.Cancelled -= OnInlineEditorCancelled;
             _editTextBox.Dispose(); // destroys the native EDIT child window
         }
+        if (_editNumber is not null)
+        {
+            _editNumber.InputBox.FocusLost -= OnInlineEditorBlur;
+            _editNumber.Submitted -= OnInlineEditorSubmitted;
+            _editNumber.Cancelled -= OnInlineEditorCancelled;
+            // Control.Dispose does not cascade to children — DisposeChildren destroys the inner
+            // field's native EDIT (the same teardown ContainerControl.Remove would run).
+            _editNumber.DisposeChildren();
+            _editNumber.Dispose();
+        }
         _editTextBox = null;
+        _editNumber = null;
         _editColumn = null;
         _editSeed = null;
         _editRow = _editCol = -1;
@@ -965,20 +1044,26 @@ public partial class DataGrid
 
     internal void BeginEditForTest(int row, int col) => BeginEdit(row, col);
 
-    internal string EditorTextForTest => _editTextBox?.Text ?? "";
+    internal string EditorTextForTest => _editTextBox?.Text ?? _editNumber?.InputBox.Text ?? "";
 
     internal TextBox? InlineEditorForTest => _editTextBox;
+
+    internal NumberInput? NumberEditorForTest => _editNumber;
+
+    internal InlineEditorHost? EditorHostForTest => _editorHost;
 
     internal void SetEditorTextForTest(string text)
     {
         if (_editTextBox is not null)
             _editTextBox.Text = text;
+        else if (_editNumber is not null)
+            _editNumber.InputBox.Text = text;
     }
 
     internal void SetEditorNumberForTest(double value)
     {
-        if (_editTextBox is not null)
-            _editTextBox.Text = value.ToString(CultureInfo.InvariantCulture);
+        if (_editNumber is not null)
+            _editNumber.Value = value;
     }
 
     internal void CommitEditForTest() => CommitEdit();

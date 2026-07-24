@@ -89,6 +89,25 @@ public class TextBox : Control, IFrameTickable
         interceptor is not null && CodeClipboard.GetText() is { } text && interceptor(text);
 
     /// <summary>
+    /// Optional per-character allowlist consulted by the <c>WM_CHAR</c> branch of
+    /// <see cref="EditSubclassProc"/> — the keystroke-level analogue of <see cref="PasteInterceptor"/>.
+    /// Returning false swallows the typed character before the EDIT's default insertion; returning
+    /// true leaves it with the EDIT. Control characters (Backspace, Enter/Esc/Tab, the Ctrl+letter
+    /// clipboard chords) never reach the filter, so editing keys keep working, and a paste is NOT
+    /// filtered — gate that via <see cref="PasteInterceptor"/> if needed. Null for every plain
+    /// <see cref="TextBox"/> — zero behavior change. <see cref="NumberInput"/> forwards this to its
+    /// inner field so a numeric editor (e.g. a DataGrid Number cell) can enforce
+    /// digits/sign/decimal-separator per keystroke.
+    /// </summary>
+    public Func<char, bool>? CharacterFilter { get; set; }
+
+    /// <summary>The <see cref="CharacterFilter"/> gate, extracted like <see cref="EnterSubmits"/> so it
+    /// is exercisable without a live EDIT: true = swallow (a printable character the filter rejects),
+    /// false = fall through to the EDIT's default insertion.</summary>
+    internal static bool RejectsCharacter(Func<char, bool>? filter, char ch) =>
+        filter is not null && !char.IsControl(ch) && !filter(ch);
+
+    /// <summary>
     /// When true, Tab is yielded to focus navigation: a key-down forwards it to
     /// <see cref="InputRouter.HandleTabKey"/> (moving focus off the field) and the resulting 0x09
     /// <c>WM_CHAR</c> is swallowed so a multi-line <see cref="Textarea"/> never inserts a literal
@@ -179,6 +198,10 @@ public class TextBox : Control, IFrameTickable
                 // Focus already moved on the key-down; drop the tab char so a multi-line field
                 // never inserts a literal \t. (A single-line EDIT ignores it anyway — swallowing
                 // keeps both paths symmetric with the Enter/Esc char handling above.)
+                return IntPtr.Zero;
+            }
+            else if (RejectsCharacter(charOwner.CharacterFilter, (char)ch))
+            {
                 return IntPtr.Zero;
             }
         }

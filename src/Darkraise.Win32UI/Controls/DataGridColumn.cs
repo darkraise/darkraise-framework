@@ -82,6 +82,14 @@ public class DataGridColumn
     /// <summary>Optional inclusive upper bound enforced by the Number editor's steppers.</summary>
     public double? NumberMax { get; set; }
 
+    /// <summary>
+    /// Optional per-character allowlist for the Number editor's text field (see
+    /// <see cref="TextBox.CharacterFilter"/>). When <c>null</c> the editor applies the default
+    /// numeric allowlist: ASCII digits and a sign always, plus the decimal separator only when
+    /// <see cref="Decimals"/> is positive — an integer column rejects the separator per keystroke.
+    /// </summary>
+    public Func<char, bool>? EditorCharacterFilter { get; set; }
+
     /// <summary>Lower bound for a <see cref="EditorKind.Date"/> column (used by the Date editor plan).</summary>
     public DateTime? MinDate { get; set; }
 
