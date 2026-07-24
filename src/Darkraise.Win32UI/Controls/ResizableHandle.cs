@@ -161,12 +161,14 @@ internal sealed class ResizableHandle : Control
     {
         bool horizontal = _owner.Orientation == Orientation.Horizontal;
 
-        // CL-33 (containers.md states): NO band fill ("a filled 8px bar reads as a scrollbar");
-        // hover shows BorderHover, accent means ACTIVELY dragging — never mere hover; while
-        // focused the hairline holds BorderHover so the target of arrow keys is evident.
+        // CL-33 (containers.md states, D6 recipe): NO band fill ("a filled 8px bar reads as a
+        // scrollbar"); hover dims the hairline toward the accent (a hint, not the full color) so
+        // pressed/dragging stays the visibly STRONGER, full-accent step; while focused (no hover)
+        // the hairline holds BorderHover so the target of arrow keys is evident.
         var lineColor =
             IsPressed ? Tokens.Primary.Base
-            : _hover || IsFocusVisible ? Tokens.BorderHover
+            : _hover ? Color.Lerp(Tokens.Border, Tokens.Primary.Base, 0.6f)
+            : IsFocusVisible ? Tokens.BorderHover
             : Tokens.Border;
         if (horizontal)
             ctx.FillRectangle(area.X + area.Width / 2f - 0.5f, area.Y, 1f, area.Height, lineColor);
@@ -178,12 +180,13 @@ internal sealed class ResizableHandle : Control
 
         // Three dots along the band's long axis: a vertical split shows a horizontal row, a
         // horizontal split shows a vertical column. ForegroundMuted so the affordance stays visible
-        // against either adjacent surface (a Border/Surface tint would vanish).
+        // against either adjacent surface (a Border/Surface tint would vanish). Hover dims toward
+        // the same accent as the hairline (D6 recipe); pressed/dragging is the full, stronger color.
         float cx = area.X + area.Width / 2f;
         float cy = area.Y + area.Height / 2f;
         var dotColor =
             IsPressed ? Tokens.Primary.Base
-            : _hover ? Tokens.Foreground
+            : _hover ? Color.Lerp(Tokens.ForegroundMuted, Tokens.Primary.Base, 0.6f)
             : Tokens.ForegroundMuted;
         const float radius = GripDotRadius;
         const float spacing = GripDotPitch;

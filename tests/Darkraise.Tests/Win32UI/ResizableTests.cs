@@ -312,9 +312,12 @@ public class ResizableTests
     [Fact]
     public void Handle_NoBandFill_AccentOnlyWhileDragging()
     {
-        // CL-33 (containers.md states): hover = BorderHover hairline + Foreground grip, NO band
-        // fill ("a filled 8px bar reads as a scrollbar"); accent means actively dragging.
+        // CL-33 (containers.md states, D6 recipe): hover dims the hairline/grip toward the accent
+        // (Lerp(rest, Primary.Base, 0.6f)) — a hint, not the full color — NO band fill ("a filled
+        // 8px bar reads as a scrollbar"); pressed/dragging stays the visibly stronger, full accent.
         var t = ThemeManager.Current;
+        var hoverLine = Color.Lerp(t.Border, t.Primary.Base, 0.6f);
+        var hoverDot = Color.Lerp(t.ForegroundMuted, t.Primary.Base, 0.6f);
         var r = TwoPane();
         var h = r.HandleForTest(0);
         h.OnMouseEnter();
@@ -323,14 +326,32 @@ public class ResizableTests
         h.PaintContentForTest(ctx, new Rectangle(0, 0, 8, 100));
 
         Assert.DoesNotContain(ctx.Rects, x => x.Op == "FillRectangle" && x.W > 2f && x.H > 2f); // no band fill
-        Assert.Contains(ctx.Rects, x => x.Op == "FillRectangle" && x.Color.Equals(t.BorderHover)); // hairline
-        Assert.DoesNotContain(ctx.Rects, x => x.Color.Equals(t.Primary.Base)); // accent = drag only
-        Assert.Contains(ctx.Rects, x => x.Op == "FillEllipse" && x.Color.Equals(t.Foreground)); // grip lifts
+        Assert.Contains(ctx.Rects, x => x.Op == "FillRectangle" && x.Color.Equals(hoverLine)); // dimmed hairline
+        Assert.DoesNotContain(ctx.Rects, x => x.Color.Equals(t.Primary.Base)); // full accent = drag only
+        Assert.Contains(ctx.Rects, x => x.Op == "FillEllipse" && x.Color.Equals(hoverDot)); // dimmed grip
 
         h.IsPressed = true;
         var drag = new RecordingDrawingContext();
         h.PaintContentForTest(drag, new Rectangle(0, 0, 8, 100));
-        Assert.Contains(drag.Rects, x => x.Color.Equals(t.Primary.Base));
+        Assert.Contains(drag.Rects, x => x.Op == "FillRectangle" && x.Color.Equals(t.Primary.Base)); // full-accent hairline
+        Assert.Contains(drag.Rects, x => x.Op == "FillEllipse" && x.Color.Equals(t.Primary.Base)); // full-accent grip
+    }
+
+    [Fact]
+    public void Handle_FocusVisibleWithoutHover_KeepsBorderHoverHairline()
+    {
+        // containers.md Focus-visible row is untouched by the D6 hover recipe: keyboard focus alone
+        // (no pointer hover) must still read BorderHover, not the new dimmed-accent hover tint.
+        var t = ThemeManager.Current;
+        var r = TwoPane();
+        var h = r.HandleForTest(0);
+        h.IsFocusVisible = true;
+
+        var ctx = new RecordingDrawingContext();
+        h.PaintContentForTest(ctx, new Rectangle(0, 0, 8, 100));
+
+        Assert.Contains(ctx.Rects, x => x.Op == "FillRectangle" && x.Color.Equals(t.BorderHover));
+        Assert.DoesNotContain(ctx.Rects, x => x.Color.Equals(t.Primary.Base));
     }
 
     [Fact]
