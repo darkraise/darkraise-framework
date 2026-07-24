@@ -32,6 +32,13 @@ public class ToggleSwitchBuilder : ViewBuilder<ToggleSwitch, ToggleSwitchBuilder
         return this;
     }
 
+    /// <summary>Sets the track/stroke chrome variant. Defaults to <see cref="ToggleSwitchVariant.Filled"/>.</summary>
+    public ToggleSwitchBuilder Variant(ToggleSwitchVariant variant)
+    {
+        Control.Variant = variant;
+        return this;
+    }
+
     /// <summary>Invokes the handler with the new state when the switch is toggled.</summary>
     public ToggleSwitchBuilder OnIsOnChanged(Action<bool> handler)
     {

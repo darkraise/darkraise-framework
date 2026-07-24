@@ -128,6 +128,7 @@ internal static class DramlEmitSchema
             {
                 ["IsOn"] = new("IsOn", AttrKind.Bool, TwoWayEvent: "IsOnChanged", Bindable: true),
                 ["Size"] = new("Size", AttrKind.Enum, $"{C}.ControlSize"),
+                ["Variant"] = new("Variant", AttrKind.Enum, $"{C}.ToggleSwitchVariant"),
             }
         ),
         ["Slider"] = new(
