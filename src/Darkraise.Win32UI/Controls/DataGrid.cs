@@ -736,6 +736,25 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             }
         }
 
+        // Fewer rows than the data area holds: the loop above only rules separators down to the
+        // last row, leaving the empty space below un-ruled. Continue each boundary to the data-area
+        // bottom, reusing the SAME accumulated colWidths offsets so it lines up with the in-loop
+        // separators pixel-for-pixel. Still inside the clip pushed above, so the frame's rounded
+        // bottom corners stay round — no new clip is pushed here.
+        if (ContentHeight < dataAreaHeight)
+        {
+            int extTop = dataAreaTop + ContentHeight;
+            int extBottom = dataAreaTop + dataAreaHeight;
+            int ex = originX;
+            for (int c = 0; c < Columns.Count && c < colWidths.Length; c++)
+            {
+                int cw = colWidths[c];
+                if (c < Columns.Count - 1)
+                    ctx.DrawLine(ex + cw, extTop, ex + cw, extBottom, Tokens.Border);
+                ex += cw;
+            }
+        }
+
         // Scrollbar thumb
         if (overflowing)
         {
