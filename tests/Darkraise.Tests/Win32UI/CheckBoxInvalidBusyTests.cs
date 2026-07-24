@@ -10,7 +10,9 @@ using Xunit;
 /// S-18 (Task 8.3 Wave 1c): selection.md CheckBox Invalid + Busy rows. Invalid = indicator stroke
 /// <c>Destructive</c> + destructive keyboard halo (the message belongs to the wrapping Field);
 /// Busy = the indicator swaps to a 16px spinner in the same footprint, label unchanged, input
-/// ignored, focus kept.
+/// ignored, focus kept. T-5.1 adds the ReadOnly row: the value stays visible and un-toggleable
+/// (click and Space both do nothing), focus is kept, and the indicator's hover/press ladder freezes
+/// at rest — mirroring <see cref="ComboBox.IsReadOnly"/>'s shape (T-4.12).
 /// </summary>
 [Collection("ThemeManager")]
 public class CheckBoxInvalidBusyTests
@@ -105,5 +107,77 @@ public class CheckBoxInvalidBusyTests
         var ctx = Paint(cb);
         Assert.Empty(ctx.PathPointCounts);
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
+    }
+
+    private const int VkSpace = 0x20;
+
+    [Fact]
+    public void IsReadOnly_Click_LeavesValueUntouched_KeepsFocusAndEnabled()
+    {
+        var cb = new CheckBox { IsChecked = true, IsReadOnly = true };
+
+        cb.OnClick(); // pointer path and the Space synthesis both land here
+
+        Assert.True(cb.IsChecked); // value stays fixed
+        Assert.True(cb.Enabled); // read-only is distinct from disabled — no 45% dim
+        Assert.True(cb.Focusable); // stays focusable, unlike RatingGroup.IsReadOnly
+    }
+
+    [Fact]
+    public void IsReadOnly_Space_NeverArms_NeverToggles()
+    {
+        var cb = new CheckBox { IsReadOnly = true };
+
+        bool handled = cb.OnKeyDown(VkSpace);
+        Assert.False(handled); // ActivatesOnSpace withdrew — the base "unhandled" path
+        Assert.False(cb.IsPressed); // never armed, so no PressIn fill either
+
+        cb.OnKeyUp(VkSpace);
+        Assert.False(cb.IsChecked); // no OnClick ever fired
+    }
+
+    [Fact]
+    public void IsReadOnly_CursorDropsToArrow_RestoresOnClear()
+    {
+        var cb = new CheckBox();
+        Assert.Equal(CursorType.Hand, cb.Cursor); // sanity: enabled default is Hand
+
+        cb.IsReadOnly = true;
+        Assert.Equal(CursorType.Arrow, cb.Cursor);
+
+        cb.IsReadOnly = false;
+        Assert.Equal(CursorType.Hand, cb.Cursor);
+    }
+
+    [Fact]
+    public void IsReadOnly_FreezesIndicatorLadder_AtRestColors_UnderHoverAndPress()
+    {
+        var t = ThemeManager.Current;
+        var cb = new CheckBox
+        {
+            IsReadOnly = true,
+            IsHovered = true,
+            IsPressed = true,
+        };
+
+        var rect = Paint(cb).Rects.Find(r => r.Op == "FillRoundedRectWithBorder");
+        Assert.True(ColorEq(rect.Color, t.Surface1)); // rest fill, not the hover/press wash
+        Assert.True(ColorEq(rect.BorderColor, t.Border)); // rest border, not BorderHover
+    }
+
+    [Fact]
+    public void IsReadOnly_Checked_FreezesToPrimaryBase_UnderHoverAndPress()
+    {
+        var t = ThemeManager.Current;
+        var cb = new CheckBox
+        {
+            IsChecked = true,
+            IsReadOnly = true,
+            IsHovered = true,
+            IsPressed = true,
+        };
+
+        var rect = Paint(cb).Rects.Find(r => r.Op == "FillRoundedRect");
+        Assert.True(ColorEq(rect.Color, t.Primary.Base)); // rest fill, not Primary.Hover/Pressed
     }
 }

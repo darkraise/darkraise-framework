@@ -229,6 +229,7 @@ public static partial class DramlRegistry
                     (c, push) => ((CheckBox)c).CheckedChanged += b => push(b)
                 ),
                 ["Size"] = DramlSetter.Enum<ControlSize>((c, v) => ((CheckBox)c).Size = v),
+                ["IsReadOnly"] = DramlSetter.Bool((c, v) => ((CheckBox)c).IsReadOnly = v),
             }
         );
         RegisterElement(

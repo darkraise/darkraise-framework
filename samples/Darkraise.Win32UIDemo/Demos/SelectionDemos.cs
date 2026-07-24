@@ -102,6 +102,42 @@ internal static class SelectionDemos
 
         stack.Add(
             Section(
+                "ReadOnly (vs Enabled / Disabled)",
+                """
+                // ReadOnly never toggles — click and Space are both suppressed — but stays focusable
+                // and tab-reachable, unlike Disabled. It dims through the same D8 opacity layer as
+                // Disabled, at a lighter constant: calmer than Enabled, stronger than Disabled. The
+                // indicator's hover/press ladder freezes at rest colors even under the pointer.
+                new CheckBox { Text = "Subscribed", IsChecked = true }
+                new CheckBox { Text = "Subscribed", IsChecked = true, IsReadOnly = true }
+                new CheckBox { Text = "Subscribed", IsChecked = true, Enabled = false }
+                """,
+                WrapRow(
+                    Labeled("Enabled", new CheckBox { Text = "Subscribed", IsChecked = true }),
+                    Labeled(
+                        "Read-only",
+                        new CheckBox
+                        {
+                            Text = "Subscribed",
+                            IsChecked = true,
+                            IsReadOnly = true,
+                        }
+                    ),
+                    Labeled(
+                        "Disabled",
+                        new CheckBox
+                        {
+                            Text = "Subscribed",
+                            IsChecked = true,
+                            Enabled = false,
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Three-state (click to cycle)",
                 """
                 // IsThreeState makes a click cycle unchecked → checked → indeterminate → unchecked.

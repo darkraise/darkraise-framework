@@ -132,6 +132,7 @@
     <xs:attribute name="Text" type="xs:string" />
     <xs:attribute name="Bind" type="xs:string" />
     <xs:attribute name="Size" type="ControlSizeType" />
+    <xs:attribute name="IsReadOnly" type="xs:boolean" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 

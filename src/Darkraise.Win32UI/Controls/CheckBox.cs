@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public class CheckBox : Control, IFrameTickable
 {
@@ -14,8 +15,10 @@ public class CheckBox : Control, IFrameTickable
     }
 
     // selection.md: "Space toggles ... Enter does not toggle (it submits the form)" — Space-only,
-    // unlike every other binary control in this task.
-    protected override bool ActivatesOnSpace => true;
+    // unlike every other binary control in this task. Read-only withdraws the opt-in entirely (never
+    // arms, so OnKeyUp's IsKeyActivationArmed check never fires OnClick) — the same shape as
+    // Button.ActivatesOnEnter's busy gate.
+    protected override bool ActivatesOnSpace => !_isReadOnly;
 
     // State-change transition: 0 = empty box, 1 = mark fully drawn. The mark
     // draws in (and the box cross-fades to Primary) on check, and reverses on
@@ -195,6 +198,39 @@ public class CheckBox : Control, IFrameTickable
         }
     }
 
+    private bool _isReadOnly;
+
+    /// <summary>
+    /// selection.md CheckBox ReadOnly row: the check value stays visible but a click, Space, and the
+    /// Enter-does-nothing baseline all leave it untouched — mirroring <see cref="ComboBox.IsReadOnly"/>'s
+    /// shape (<see cref="OnClick"/> early-returns; <see cref="ActivatesOnSpace"/> withdraws so Space never
+    /// arms). The control stays focusable and tab-reachable — following <see cref="TextBox.IsReadOnly"/>'s
+    /// precedent, never <see cref="RatingGroup"/>'s (which drops interactivity and the tab stop entirely).
+    /// <see cref="Control.Enabled"/> is untouched. Visually it dims through the shared
+    /// <see cref="Control.IsReadOnlyVisual"/> opacity layer (D8, <see cref="ThemeTokens.ReadOnlyOpacity"/>)
+    /// — calmer than the full-opacity enabled ink but distinctly lighter than a disabled checkbox's
+    /// <see cref="ThemeTokens.DisabledOpacity"/>. The pointer can still hover a read-only box, so
+    /// <see cref="DrawIndicator"/> explicitly freezes its hover/press ladder at rest colors — unlike
+    /// disabled (which drops <see cref="Control.IsHovered"/>/<see cref="Control.IsPressed"/> altogether via
+    /// <see cref="Core.InputRouter"/>), a read-only box keeps receiving them and must ignore them itself.
+    /// Cursor drops <see cref="CursorType.Hand"/> → <see cref="CursorType.Arrow"/>, matching
+    /// <see cref="RatingGroup.IsReadOnly"/>'s cursor swap.
+    /// </summary>
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        set
+        {
+            if (_isReadOnly == value)
+                return;
+            _isReadOnly = value;
+            Cursor = value ? CursorType.Arrow : CursorType.Hand;
+            Invalidate();
+        }
+    }
+
+    protected internal override bool IsReadOnlyVisual => _isReadOnly;
+
     protected override BoxStyle ComputeBoxStyle() =>
         new BoxStyle
         {
@@ -259,14 +295,19 @@ public class CheckBox : Control, IFrameTickable
         // Hover/pressed washes are host-relative (§3.1/§6), resolved via HostSurface; the box rests
         // at Surface1, so the step must clear its own rest fill as well as the host. The border
         // emphasizes to BorderHover on hover AND pressed — BorderFocus is reserved for focus-visible.
+        // Read-only freezes the whole ladder at rest: the pointer still hovers a read-only box (unlike
+        // disabled, InputRouter doesn't withhold IsHovered/IsPressed for it), so the freeze has to
+        // happen here rather than falling out of an already-false flag.
         var uncheckedFill =
-            IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
+            _isReadOnly ? Tokens.Surface1
+            : IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
             : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface1)
             : Tokens.Surface1;
         // Invalid outranks hover for the stroke (selection.md Invalid row) — hover feedback
         // stays visible in the fill.
         var border =
             _hasError ? Tokens.Destructive.Base
+            : _isReadOnly ? Tokens.Border
             : IsPressed || IsHovered ? Tokens.BorderHover
             : Tokens.Border;
         float t = (float)_checkT;
@@ -281,7 +322,8 @@ public class CheckBox : Control, IFrameTickable
         // Cross-fade the box from the surface fill to Primary and fade the
         // border out as the mark draws in; at t == 1 this is the solid checked box.
         var checkedFill =
-            IsPressed ? Tokens.Primary.Pressed
+            _isReadOnly ? Tokens.Primary.Base
+            : IsPressed ? Tokens.Primary.Pressed
             : IsHovered ? Tokens.Primary.Hover
             : Tokens.Primary.Base;
         ctx.FillRoundedRect(x, y, s, s, radius, Color.Lerp(uncheckedFill, checkedFill, t));
@@ -335,7 +377,7 @@ public class CheckBox : Control, IFrameTickable
 
     protected internal override void OnClick()
     {
-        if (!Enabled || _isBusy) // busy: input ignored, focus kept (§6 Busy row)
+        if (!Enabled || _isBusy || _isReadOnly) // busy/read-only: input ignored, focus kept (§6 Busy/ReadOnly rows)
             return;
 
         if (IsThreeState)

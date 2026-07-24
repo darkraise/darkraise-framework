@@ -171,6 +171,31 @@ public class DisabledDimTests
     }
 
     [Fact]
+    public void ReadOnlyCheckBox_PushesReadOnlyOpacity_NotDisabledOpacity()
+    {
+        // T-5.1: exercises the real control (not the synthetic Marker above) through the same
+        // single-mechanism pipe — CheckBox.IsReadOnlyVisual feeds the renderer's opacity layer at
+        // ReadOnlyOpacity, never DisabledOpacity, and Enabled stays true throughout.
+        var cb = new CheckBox
+        {
+            Text = "Enable sync",
+            IsChecked = true,
+            IsReadOnly = true,
+            Width = 160,
+            Height = 24,
+            IsVisualNode = true,
+        };
+
+        Assert.True(cb.Enabled);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(cb, ctx, 160, 24);
+
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.ReadOnlyOpacity) < 0.001f);
+        Assert.DoesNotContain(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
+    }
+
+    [Fact]
     public void DisabledButton_UnderRouterHover_StaysRestColors_AndNeverHovers()
     {
         // Task 2.8 deleted the per-control !Enabled recolor branches, which had silently
