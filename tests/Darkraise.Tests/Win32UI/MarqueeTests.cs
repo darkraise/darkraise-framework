@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -286,5 +287,217 @@ public class MarqueeTests
         fx.OnFrameTick(500f);
 
         Assert.Equal(0f, marquee.OffsetForTest);
+    }
+
+    // ── Custom control content (T-3.11): a Marquee scrolls an arbitrary control as a non-child visual
+    // node — measured/arranged ONCE per paint, drawn once per wrap copy at the scroll offsets, mirroring
+    // Swap's non-child render recipe. ──
+
+    // Counts Measure/Arrange/render invocations and draws a single marker rect so the wrap copies are
+    // findable in the recorded stream.
+    private sealed class SpyContent : Control
+    {
+        public int ArrangeCount;
+        public int RenderCount;
+
+        public SpyContent()
+        {
+            UsesBoxModel = true;
+            Width = 100;
+            Height = 16;
+        }
+
+        public override Size MeasureOverride(Size available) => new(100, 16);
+
+        public override void ArrangeOverride(Rectangle bounds)
+        {
+            ArrangeCount++;
+            base.ArrangeOverride(bounds);
+        }
+
+        protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+        {
+            RenderCount++;
+            ctx.FillRectangle(
+                contentArea.X,
+                contentArea.Y,
+                contentArea.Width,
+                contentArea.Height,
+                ThemeManager.Current.Foreground
+            );
+        }
+    }
+
+    private sealed class DisposeSpy : Control
+    {
+        public bool Disposed;
+
+        protected override void OnDisposing()
+        {
+            Disposed = true;
+            base.OnDisposing();
+        }
+    }
+
+    // Throws instead of silently overflowing the stack if a paint pass re-enters host layout.
+    private sealed class LayoutCountingWindow : Window
+    {
+        public int LayoutCount;
+
+        public override void PerformLayout()
+        {
+            if (++LayoutCount > 30)
+                throw new System.InvalidOperationException(
+                    "Marquee paint re-entered host layout — measure/arrange inside the paint pass must not RequestHostLayout."
+                );
+            base.PerformLayout();
+        }
+    }
+
+    [Fact]
+    public void OnPaintContent_MeasuresAndArrangesContentOncePerPaint_ThenRendersEachWrapCopy()
+    {
+        var content = new SpyContent();
+        var marquee = new Marquee
+        {
+            Width = 500,
+            Height = 24,
+            Content = content,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        marquee.PaintContentForTest(ctx, new Rectangle(0, 0, 500, 24));
+
+        // Arranged exactly once, but rendered once per wrap copy — the content is 100 wide, so several
+        // copies fit the 500-wide viewport.
+        Assert.Equal(1, content.ArrangeCount);
+        Assert.True(content.RenderCount >= 2, $"expected multiple wrap copies, saw {content.RenderCount}");
+        Assert.Equal(content.RenderCount, ctx.Rects.Count(r => r.Op == "FillRectangle"));
+
+        // The copies sit at the wrap offsets: 100-wide content + a 2 x SpacingXl gap.
+        float full = 100 + 2 * ThemeManager.Current.SpacingXl;
+        var xs = ctx.Rects.Where(r => r.Op == "FillRectangle").Select(r => r.X).OrderBy(x => x).ToList();
+        Assert.Equal(0f, xs[0], 1f);
+        Assert.Equal(full, xs[1], 1f);
+    }
+
+    [Fact]
+    public void OnPaintContent_MeasuringContentDoesNotReEnterHostLayout()
+    {
+        var window = new LayoutCountingWindow();
+        var content = new SpyContent();
+        var marquee = new Marquee
+        {
+            IsVisualNode = true,
+            Width = 500,
+            Height = 24,
+            Content = content,
+        };
+        marquee.OwnerWindow = window;
+        marquee.ArrangeOverride(new Rectangle(0, 0, 500, 24));
+
+        window.LayoutCount = 0; // baseline after setup — only the paint pass is under test
+        var ctx = new RecordingDrawingContext();
+        marquee.PaintContentForTest(ctx, new Rectangle(0, 0, 500, 24));
+
+        Assert.Equal(0, window.LayoutCount);
+        Assert.True(content.RenderCount >= 1, "the paint pass must still complete and draw the content");
+    }
+
+    [Fact]
+    public void OnPaintContent_ClipsScrollingContentToTheContentArea()
+    {
+        var marquee = new Marquee
+        {
+            Width = 500,
+            Height = 24,
+            Content = new Label { Text = "status", Width = 100 },
+        };
+        var ctx = new RecordingDrawingContext();
+        var content = new Rectangle(0, 0, 500, 24);
+
+        marquee.PaintContentForTest(ctx, content);
+
+        var clip = Assert.Single(ctx.Clips);
+        Assert.Equal(content.X, clip.X, 1f);
+        Assert.Equal(content.Y, clip.Y, 1f);
+        Assert.Equal(content.Width, clip.W, 1f);
+        Assert.Equal(content.Height, clip.H, 1f);
+    }
+
+    [Fact]
+    public void Content_ReplacingInstance_DisposesTheOldOne()
+    {
+        var first = new DisposeSpy();
+        var marquee = new Marquee { Content = first };
+
+        marquee.Content = new DisposeSpy();
+
+        Assert.True(first.Disposed, "assigning a new Content must dispose the replaced instance");
+    }
+
+    [Fact]
+    public void Content_SameInstance_IsNotDisposed()
+    {
+        var content = new DisposeSpy();
+        var marquee = new Marquee { Content = content };
+
+        marquee.Content = content; // guarded setter — no-op on the same instance
+
+        Assert.False(content.Disposed);
+    }
+
+    [Fact]
+    public void Dispose_DisposesTheContent()
+    {
+        var content = new DisposeSpy();
+        var marquee = new Marquee { Content = content };
+
+        marquee.Dispose();
+
+        Assert.True(content.Disposed);
+    }
+
+    [Fact]
+    public void Content_IsNotHitTestable_SoTheClickReachesTheMarquee()
+    {
+        var content = new Label { Text = "x" };
+        _ = new Marquee { Content = content };
+        Assert.False(content.IsHitTestVisible);
+    }
+
+    [Fact]
+    public void OnPaintContent_ContentNull_StillRendersText()
+    {
+        var marquee = new Marquee
+        {
+            Width = 500,
+            Height = 24,
+            Text = "status ticker",
+        };
+        var ctx = new RecordingDrawingContext();
+
+        marquee.PaintContentForTest(ctx, new Rectangle(0, 0, 500, 24));
+
+        Assert.Contains(ctx.Texts, t => t.Text == "status ticker");
+    }
+
+    [Fact]
+    public void OnPaintContent_ContentWinsOverText()
+    {
+        var content = new SpyContent();
+        var marquee = new Marquee
+        {
+            Width = 500,
+            Height = 24,
+            Text = "SHOULD-NOT-RENDER",
+            Content = content,
+        };
+        var ctx = new RecordingDrawingContext();
+
+        marquee.PaintContentForTest(ctx, new Rectangle(0, 0, 500, 24));
+
+        Assert.True(content.RenderCount >= 1, "Content must render");
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "SHOULD-NOT-RENDER");
     }
 }

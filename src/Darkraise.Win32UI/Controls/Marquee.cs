@@ -5,9 +5,10 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Horizontally scrolling text ticker — mirrors the web template's
+/// Horizontally scrolling ticker — mirrors the web template's
 /// <c>&lt;Marquee&gt;</c>. Continuously scrolls the <see cref="Text"/>
-/// content right-to-left. Useful for status tickers, attribution rolls.
+/// content (or an arbitrary <see cref="Content"/> control) right-to-left.
+/// Useful for status tickers, attribution rolls.
 /// </summary>
 public class Marquee : Control, IFrameTickable
 {
@@ -17,6 +18,37 @@ public class Marquee : Control, IFrameTickable
     }
 
     private string _text = "";
+    private Control? _content;
+
+    /// <summary>
+    /// An arbitrary control to scroll in place of <see cref="Text"/> — a Badge/Icon/Label composite,
+    /// say. When set it WINS: the ticker scrolls this control and <see cref="Text"/> is ignored.
+    /// Rendered as a non-child visual node drawn once per wrap copy (mirroring <see cref="Swap"/>'s
+    /// recipe), so clicks land on the Marquee, never the scrolling content — input routing INTO the
+    /// content is deliberately unsupported.
+    /// </summary>
+    public Control? Content
+    {
+        get => _content;
+        set
+        {
+            if (ReferenceEquals(_content, value))
+                return;
+            _content?.Dispose();
+            _content = value;
+            if (value is not null)
+            {
+                value.IsVisualNode = true;
+                value.IsHitTestVisible = false; // clicks must reach the Marquee, not the scrolling content
+                value.Visible = true;
+                value.OwnerWindow = OwnerWindow ?? FindOwnerWindow();
+                if (value is ContainerControl cc)
+                    ContainerControl.PropagateVisualMode(cc);
+            }
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
 
     public string Text
     {
@@ -73,6 +105,12 @@ public class Marquee : Control, IFrameTickable
         // paint pass reaches it (the WM_SETTINGCHANGE handler's window invalidate).
         EnsureRegisteredIfAnimating();
 
+        if (_content is not null)
+        {
+            RenderContent(ctx, contentArea, _content);
+            return;
+        }
+
         if (string.IsNullOrEmpty(Text))
             return;
 
@@ -99,6 +137,33 @@ public class Marquee : Control, IFrameTickable
                 hAlign: 0,
                 vAlign: 1
             );
+        }
+    }
+
+    // Scroll a non-child visual node: measure + arrange it ONCE per paint (NOT the outer arrange that
+    // requests host layout — that would re-enter layout from inside the paint pass), then draw it once
+    // per wrap copy at the scroll offsets. Mirrors Swap.RenderContent. Unlike Swap — which centres a
+    // small glyph in its box — the content's natural width is NOT clamped to the viewport, so the wrap
+    // period stays correct for content wider than the strip; the ClipContent bracket bounds the overrun.
+    private void RenderContent(IDrawingContext ctx, Rectangle contentArea, Control content)
+    {
+        content.IsVisualNode = true;
+        content.OwnerWindow ??= OwnerWindow ?? FindOwnerWindow();
+
+        var size = content.Measure(new Layout.Size(contentArea.Width, contentArea.Height));
+        int cw = System.Math.Max(1, size.Width);
+        int ch = System.Math.Min(contentArea.Height, System.Math.Max(1, size.Height));
+        content.ArrangeOverride(new Rectangle(0, 0, cw, ch));
+
+        float full = cw + 2 * Tokens.SpacingXl; // same seamless-wrap gap as the text path
+        float baseX = contentArea.X - (_offset % full);
+        float y = contentArea.Y + (contentArea.Height - ch) / 2f; // vertically centred, mirroring the text vAlign:1 baseline
+        for (int i = 0; baseX + i * full < contentArea.X + contentArea.Width; i++)
+        {
+            var st = ctx.SaveState();
+            ctx.Translate(baseX + i * full, y);
+            VisualTreeRenderer.Render(content, ctx, cw, ch);
+            ctx.RestoreState(st);
         }
     }
 
@@ -171,6 +236,7 @@ public class Marquee : Control, IFrameTickable
     {
         TickScheduler?.UnregisterContinuous(this);
         TickScheduler = null;
+        _content?.Dispose();
         base.OnDisposing();
     }
 }
