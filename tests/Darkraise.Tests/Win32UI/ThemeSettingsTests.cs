@@ -247,6 +247,17 @@ public class ThemeSettingsTests
     }
 
     [Fact]
+    public void SegmentedVariant_PropagatesToSegmentedControls_ElevatedOutline()
+    {
+        // Round-trips the fourth variant the same way Filled does above — ThemeSettings stores and
+        // forwards SegmentedVariant generically (no switch over its values), so a new enum member
+        // needs no code change there; this pins that it actually reaches the child control.
+        var settings = new ThemeSettings { SegmentedVariant = SegmentedVariant.ElevatedOutline };
+        var seg = Assert.IsType<SegmentedControl>(FindDescendant<SegmentedControl>(settings));
+        Assert.Equal(SegmentedVariant.ElevatedOutline, seg.Variant);
+    }
+
+    [Fact]
     public void Builder_SegmentedVariant_SetsVariant()
     {
         var settings = new Darkraise.Win32UI.Builder.ThemeSettingsBuilder().SegmentedVariant(SegmentedVariant.Filled).Build();

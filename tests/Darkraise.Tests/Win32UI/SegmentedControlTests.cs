@@ -86,6 +86,84 @@ public class SegmentedControlTests
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.Border);
     }
 
+    private static SegmentedControl ElevatedOutline()
+    {
+        var seg = new SegmentedControl { Width = 300, Variant = SegmentedVariant.ElevatedOutline };
+        seg.AddItem("Day");
+        seg.AddItem("Week");
+        seg.AddItem("Month");
+        seg.SelectedIndex = 1;
+        return seg;
+    }
+
+    [Fact]
+    public void ElevatedOutline_Track_UsesSurface1Background()
+    {
+        var ctx = Render(ElevatedOutline());
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.Surface1);
+    }
+
+    [Fact]
+    public void ElevatedOutline_SelectedChip_FillsSurface2WithPrimaryBaseStroke()
+    {
+        var ctx = Render(ElevatedOutline());
+        var chip = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
+        Assert.Equal(ThemeManager.Current.Surface2, chip.Color);
+        Assert.Equal(ThemeManager.Current.Primary.Base, chip.BorderColor);
+    }
+
+    [Fact]
+    public void ElevatedOutline_SelectedChip_FloatsInsetWithinItsCell()
+    {
+        // Same floating-chip geometry as Elevated: 3 items across 300px -> 100px cells, 2px inset.
+        var ctx = Render(ElevatedOutline(), 300, 36);
+        var chip = ctx.Rects.Single(r => r.Op == "FillRoundedRectWithBorder");
+        Assert.True(chip.Y >= 2, $"chip should have a top gap (Y={chip.Y})");
+        Assert.True(chip.Y + chip.H <= 36 - 2, $"chip should have a bottom gap (bottom={chip.Y + chip.H})");
+        Assert.True(chip.X >= 100 + 2, $"chip should be inset from the cell's left edge (X={chip.X})");
+        Assert.True(chip.X + chip.W <= 200 - 2, $"chip should be inset from the cell's right edge (right={chip.X + chip.W})");
+    }
+
+    [Fact]
+    public void ElevatedOutline_SelectedText_UsesContrastGuaranteedPrimaryBase()
+    {
+        var ctx = Render(ElevatedOutline());
+        var t = ThemeManager.Current;
+        var expected = ColorHelper.EnsureContrast(t.Primary.Base, t.Surface2, 4.5);
+        Assert.Equal(expected, ctx.Texts.Single(x => x.Text == "Week").Color);
+    }
+
+    [Fact]
+    public void ElevatedOutline_UnselectedText_UsesMutedForeground()
+    {
+        var ctx = Render(ElevatedOutline());
+        Assert.Equal(ThemeManager.Current.ForegroundMuted, ctx.Texts.First(t => t.Text == "Day").Color);
+    }
+
+    [Fact]
+    public void ElevatedOutline_DrawsNoSeparators()
+    {
+        var seg = new SegmentedControl { Width = 400, Variant = SegmentedVariant.ElevatedOutline };
+        seg.AddItem("A");
+        seg.AddItem("B");
+        seg.AddItem("C");
+        seg.AddItem("D");
+        seg.SelectedIndex = 0;
+        var ctx = Render(seg, 400, 36);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.Border);
+    }
+
+    [Fact]
+    public void Builder_ElevatedOutline_RoundTripsThroughVariantProperty()
+    {
+        // No dedicated builder shortcut exists for this variant (out of scope for this task) — the
+        // generic Variant property is the supported path, exercised here for parity with the other
+        // three variants' builder coverage.
+        var seg = new SegmentedControlBuilder().Items("A", "B").Build();
+        seg.Variant = SegmentedVariant.ElevatedOutline;
+        Assert.Equal(SegmentedVariant.ElevatedOutline, seg.Variant);
+    }
+
     [Fact]
     public void Filled_DrawsSeparators()
     {
