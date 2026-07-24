@@ -1249,7 +1249,7 @@ internal static class SelectionDemos
         vertical.SelectedIndex = 0;
         stack.Add(
             Section(
-                "Vertical orientation",
+                "Vertical Filled variant",
                 """
                 var segmented = new SegmentedControl
                 {
@@ -1265,6 +1265,141 @@ internal static class SelectionDemos
             )
         );
 
+        var verticalOutlined = new SegmentedControl
+        {
+            Width = 160,
+            Orientation = Orientation.Vertical,
+            Variant = SegmentedVariant.Outlined,
+        };
+        verticalOutlined.Items.Add("Overview");
+        verticalOutlined.Items.Add("Activity");
+        verticalOutlined.Items.Add("Settings");
+        verticalOutlined.SelectedIndex = 0;
+        stack.Add(
+            Section(
+                "Vertical Outlined variant",
+                """
+                var segmented = new SegmentedControl
+                {
+                    Width = 160,
+                    Orientation = Orientation.Vertical,
+                    Variant = SegmentedVariant.Outlined,
+                };
+                segmented.Items.Add("Overview");
+                segmented.Items.Add("Activity");
+                segmented.Items.Add("Settings");
+                segmented.SelectedIndex = 0;
+                """,
+                verticalOutlined
+            )
+        );
+
+        var verticalElevated = new SegmentedControl
+        {
+            Width = 160,
+            Orientation = Orientation.Vertical,
+            Variant = SegmentedVariant.Elevated,
+        };
+        verticalElevated.Items.Add("Compact");
+        verticalElevated.Items.Add("Comfortable");
+        verticalElevated.Items.Add("Spacious");
+        verticalElevated.SelectedIndex = 1;
+        stack.Add(
+            Section(
+                "Vertical Elevated variant",
+                """
+                var segmented = new SegmentedControl
+                {
+                    Width = 160,
+                    Orientation = Orientation.Vertical,
+                    Variant = SegmentedVariant.Elevated,
+                };
+                segmented.Items.Add("Compact");
+                segmented.Items.Add("Comfortable");
+                segmented.Items.Add("Spacious");
+                segmented.SelectedIndex = 1;
+                """,
+                verticalElevated
+            )
+        );
+
+        var verticalElevatedOutline = new SegmentedControl
+        {
+            Width = 160,
+            Orientation = Orientation.Vertical,
+            Variant = SegmentedVariant.ElevatedOutline,
+        };
+        verticalElevatedOutline.Items.Add("Compact");
+        verticalElevatedOutline.Items.Add("Comfortable");
+        verticalElevatedOutline.Items.Add("Spacious");
+        verticalElevatedOutline.SelectedIndex = 1;
+        stack.Add(
+            Section(
+                "Vertical ElevatedOutline variant",
+                """
+                var segmented = new SegmentedControl
+                {
+                    Width = 160,
+                    Orientation = Orientation.Vertical,
+                    Variant = SegmentedVariant.ElevatedOutline,
+                };
+                segmented.Items.Add("Compact");
+                segmented.Items.Add("Comfortable");
+                segmented.Items.Add("Spacious");
+                segmented.SelectedIndex = 1;
+                """,
+                verticalElevatedOutline
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Vertical Sizes",
+                """
+                SegmentedControl VerticalSized(FontSize size)
+                {
+                    var s = new SegmentedControl
+                    {
+                        Width = 160,
+                        Orientation = Orientation.Vertical,
+                        SizeVariant = size,
+                    };
+                    s.Items.Add("Small");
+                    s.Items.Add("Medium");
+                    s.Items.Add("Large");
+                    s.SelectedIndex = 0;
+                    return s;
+                }
+
+                VerticalSized(FontSize.Sm);
+                VerticalSized(FontSize.Md);
+                VerticalSized(FontSize.Lg);
+                """,
+                BuildVerticalSizedSegment(FontSize.Sm),
+                BuildVerticalSizedSegment(FontSize.Md),
+                BuildVerticalSizedSegment(FontSize.Lg)
+            )
+        );
+
+        var verticalIcons = new SegmentedControl { Width = 160, Orientation = Orientation.Vertical };
+        verticalIcons.AddItem("List", IconKind.List);
+        verticalIcons.AddItem("Grid", IconKind.Grid3x3);
+        verticalIcons.AddItem("Kanban", IconKind.LayoutGrid);
+        verticalIcons.SelectedIndex = 0;
+        stack.Add(
+            Section(
+                "Vertical With icons",
+                """
+                var segmented = new SegmentedControl { Width = 160, Orientation = Orientation.Vertical };
+                segmented.AddItem("List", IconKind.List);
+                segmented.AddItem("Grid", IconKind.Grid3x3);
+                segmented.AddItem("Kanban", IconKind.LayoutGrid);
+                segmented.SelectedIndex = 0;
+                """,
+                verticalIcons
+            )
+        );
+
         return stack;
     }
 
@@ -1274,6 +1409,21 @@ internal static class SelectionDemos
         s.Items.Add("Left");
         s.Items.Add("Center");
         s.Items.Add("Right");
+        s.SelectedIndex = 0;
+        return s;
+    }
+
+    private static SegmentedControl BuildVerticalSizedSegment(FontSize size)
+    {
+        var s = new SegmentedControl
+        {
+            Width = 160,
+            Orientation = Orientation.Vertical,
+            SizeVariant = size,
+        };
+        s.Items.Add("Small");
+        s.Items.Add("Medium");
+        s.Items.Add("Large");
         s.SelectedIndex = 0;
         return s;
     }
