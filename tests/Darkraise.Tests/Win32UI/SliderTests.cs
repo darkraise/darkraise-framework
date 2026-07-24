@@ -1011,6 +1011,129 @@ public class SliderTests
         Assert.True(ctx.Texts.Count < 21, $"expected fewer than one label per reachable step (21), got {ctx.Texts.Count}");
     }
 
+    // ── review fix: the two assertions above only bound the COUNT of rendered labels — they'd pass
+    // just as happily if an interior label like "95" overlapped the always-rendered "100" endpoint
+    // (the stride only guarantees spacing between INTERIOR labels, never checked against Min/Max).
+    // These two pin the actual pixel geometry: no two rendered label extents may intersect, for
+    // either orientation. ──
+
+    [Fact]
+    public void ShowTickLabels_DenseSteps_Horizontal_NoRenderedLabelsOverlap()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 5,
+            Width = 240,
+            ShowTickLabels = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+
+        var labels = ctx.Texts.OrderBy(t => t.X).ToList();
+        Assert.True(labels.Count > 2, "expected at least some interior labels to survive thinning");
+        for (var i = 0; i < labels.Count - 1; i++)
+        {
+            var rightEdge = labels[i].X + labels[i].W;
+            Assert.True(
+                rightEdge <= labels[i + 1].X + 0.01f,
+                $"label '{labels[i].Text}' [{labels[i].X}, {rightEdge}] overlaps '{labels[i + 1].Text}' starting at {labels[i + 1].X}"
+            );
+        }
+    }
+
+    [Fact]
+    public void ShowTickLabels_DenseSteps_Vertical_NoRenderedLabelsOverlap()
+    {
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Step = 5,
+            Height = 240,
+            ShowTickLabels = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 240));
+
+        var labels = ctx.Texts.OrderBy(t => t.Y).ToList();
+        Assert.True(labels.Count > 2, "expected at least some interior labels to survive thinning");
+        for (var i = 0; i < labels.Count - 1; i++)
+        {
+            var bottomEdge = labels[i].Y + labels[i].H;
+            Assert.True(
+                bottomEdge <= labels[i + 1].Y + 0.01f,
+                $"label '{labels[i].Text}' [{labels[i].Y}, {bottomEdge}] overlaps '{labels[i + 1].Text}' starting at {labels[i + 1].Y}"
+            );
+        }
+    }
+
+    [Fact]
+    public void ShowTickLabels_Vertical_ThinningUsesFontHeight_NotTextWidth()
+    {
+        // trackLength = 260 - 2*8 = 244, perStepBudget = 244 * (5/100) = 12.2px — bigger than
+        // FontSizeSm (12, the CORRECT vertical along-track extent) but smaller than the widest
+        // interior text's WIDTH (e.g. "95" at ~14.4px under the test's fake text-measure formula).
+        // Measuring vertical crowding by text width (the bug) would have thinned this track even
+        // though the labels — stacked by HEIGHT — all fit without touching each other.
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Step = 5,
+            Height = 260,
+            ShowTickLabels = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 260));
+
+        // Min, Max, and all 19 interior steps (5..95) — nothing dropped by stride thinning.
+        Assert.Equal(21, ctx.Texts.Count);
+    }
+
+    [Fact]
+    public void MeasureOverride_ShowTickLabelsOn_Vertical_ReservesForWidestRenderedLabel_NotJustMinMax()
+    {
+        // Step=50 over Min=0/Max=100 reaches exactly one interior step (fraction 0.5, value 50) —
+        // ValueFormat makes THAT ONE label deliberately much wider than either endpoint's own text,
+        // the same shape as the review's "87.5 wider than 100" example. The old VerticalRulerReserve
+        // only ever measured Min/Max, so it would under-reserve here and let this label paint past
+        // the box (clipped by an ancestor's ClipChildren).
+        var wide = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Step = 50,
+            Height = 300,
+            ShowTickLabels = true,
+            ValueFormat = v => v == 50 ? "WIDE-INTERIOR-LABEL" : v.ToString("0"),
+        };
+
+        // Step defaults to 1 here — 101 reachable steps exceeds TickFractions' 60-tick cap, so
+        // TickFractions() (and therefore every interior candidate) yields nothing: only Min/Max
+        // ("0"/"100") ever render, giving a clean "Min/Max only" baseline for comparison.
+        var narrow = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Height = 300,
+            ShowTickLabels = true,
+        };
+
+        var wideSize = wide.MeasureOverride(new Size(40, 300));
+        var narrowSize = narrow.MeasureOverride(new Size(40, 300));
+
+        Assert.True(
+            wideSize.Width > narrowSize.Width,
+            $"expected reservation to grow for a wide interior label, wide={wideSize.Width} narrow={narrowSize.Width}"
+        );
+    }
+
     [Fact]
     public void ShowTickLabels_Off_PaintsNoText()
     {
