@@ -48,6 +48,9 @@ public static class ThemeManager
 
     public static event Action? TokensChanged;
 
+    /// <summary>Live <see cref="TokensChanged"/> subscriber count — a leak-detection hook for tests.</summary>
+    internal static int TokensChangedHandlerCount => TokensChanged?.GetInvocationList().Length ?? 0;
+
     /// <summary>
     /// Monotonically increasing counter bumped every time <see cref="RebuildTokens"/> applies
     /// (i.e. on every axis setter, <see cref="Apply"/>, and <see cref="Initialize"/> — the same

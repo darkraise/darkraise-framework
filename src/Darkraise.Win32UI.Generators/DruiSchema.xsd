@@ -31,6 +31,7 @@
       <xs:element name="Image" type="ImageType" />
       <xs:element name="Divider" type="DividerType" />
       <xs:element name="Spacer" type="SpacerType" />
+      <xs:element name="ThemeSettings" type="ThemeSettingsType" />
     </xs:choice>
   </xs:group>
 
@@ -255,6 +256,44 @@
   <!-- Spacer -->
   <xs:complexType name="SpacerType">
     <xs:attribute name="Size" type="xs:int" default="0" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- ThemeSettingsSize -->
+  <xs:simpleType name="ThemeSettingsSizeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Sm" />
+      <xs:enumeration value="Md" />
+      <xs:enumeration value="Lg" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- AxisEditor -->
+  <xs:simpleType name="AxisEditorType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Slider" />
+      <xs:enumeration value="Segmented" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- SegmentedVariant -->
+  <xs:simpleType name="SegmentedVariantType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Filled" />
+      <xs:enumeration value="Outlined" />
+      <xs:enumeration value="Elevated" />
+      <xs:enumeration value="ElevatedOutline" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- ThemeSettings (VisibleAxes is runtime-only: flags lists don't emit) -->
+  <xs:complexType name="ThemeSettingsType">
+    <xs:attribute name="Size" type="ThemeSettingsSizeType" />
+    <xs:attribute name="DiscreteEditor" type="AxisEditorType" />
+    <xs:attribute name="SegmentedVariant" type="SegmentedVariantType" />
+    <xs:attribute name="OnOverlay" type="xs:boolean" />
+    <xs:attribute name="Chromeless" type="xs:boolean" />
+    <xs:attribute name="LabelWidth" type="xs:int" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 

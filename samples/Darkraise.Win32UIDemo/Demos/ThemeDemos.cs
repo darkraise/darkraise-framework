@@ -185,7 +185,67 @@ internal static class ThemeDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Embedded in a settings page",
+                """
+                // Chromeless: no card surface/border/radius/padding — the host styles it, and the
+                // width releases to auto/stretch so the form fills the host's content width.
+                var field = new Field { Label = "Appearance" };
+                field.Add(new ThemeSettings { Chromeless = true });
+
+                // Individual live editors in a fully custom form. The source panel owns the sync
+                // wiring, so it rides (hidden) in the same tree — widgets must not outlive it.
+                var source = new ThemeSettings { Chromeless = true, VisibleAxes = ThemeAxis.None, Visible = false };
+                form.Add(source);
+                var mode = new Field { Label = "Color mode" };
+                mode.Add(source.CreateAxisEditor(ThemeAxis.Mode));
+                """,
+                EmbeddedSettingsPage(),
+                Muted(
+                    "Chromeless strips the card chrome so the form inherits the host container's styling; "
+                        + "CreateAxisEditor hands out single live-synced widgets for fully custom layouts."
+                )
+            )
+        );
+
         return stack;
+    }
+
+    private static Control EmbeddedSettingsPage()
+    {
+        // A Chromeless panel inside a consumer-styled Field: the host card and field provide all
+        // the chrome, the bare form stretches to their content width.
+        var appearance = new Field { Label = "Appearance" };
+        appearance.Add(
+            new ThemeSettings { Chromeless = true, VisibleAxes = ThemeAxis.Mode | ThemeAxis.Accent | ThemeAxis.Radius }
+        );
+        var hosted = CardBox("Settings", "A Chromeless ThemeSettings inside this card's own Field layout.", appearance);
+
+        // Individual CreateAxisEditor widgets in a custom Field form. The hidden source panel owns
+        // the live-sync wiring and must outlive its handed-out widgets, so it rides in the card.
+        var source = new ThemeSettings
+        {
+            Chromeless = true,
+            VisibleAxes = ThemeAxis.None,
+            Visible = false,
+        };
+        var form = CardBox("Custom form", "Individual CreateAxisEditor widgets placed in consumer Fields.", source);
+        form.Add(FieldFor("Color mode", source.CreateAxisEditor(ThemeAxis.Mode)));
+        form.Add(FieldFor("Accent", source.CreateAxisEditor(ThemeAxis.Accent)));
+        form.Add(FieldFor("Accent title bar", source.CreateAxisEditor(ThemeAxis.AccentTitleBar)));
+
+        var wrap = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        wrap.Add(hosted);
+        wrap.Add(form);
+        return wrap;
+    }
+
+    private static Field FieldFor(string label, Control editor)
+    {
+        var field = new Field { Label = label };
+        field.Add(editor);
+        return field;
     }
 
     private static Control BuildThemeSwitcher()

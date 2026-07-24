@@ -1523,6 +1523,9 @@ public abstract class Control : IDisposable
 
     private bool _disposed;
 
+    /// <summary>True once <see cref="Dispose"/> has run, so holders of handed-out control references can prune dead entries.</summary>
+    internal bool IsDisposed => _disposed;
+
     public void Dispose()
     {
         if (_disposed)
