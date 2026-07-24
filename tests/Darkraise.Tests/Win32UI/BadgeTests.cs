@@ -371,8 +371,8 @@ public class BadgeTests
     [Fact]
     public void SingleCharLgPill_IsCircular_MultiCharGrowsWider()
     {
-        // Fake metrics (len * fontSize * 0.6, fontSize): Lg "5" → text 9x14,
-        // h = 14 + 2*4 = 22, w = 9 + 12 = 21 → clamped to 22 (circle).
+        // Real DWrite measures the text (paint reads the ctx-less OverlaySize), so this pins the
+        // shape invariant, not exact pixels: a single glyph clamps to min-width == height (a circle).
         var ctx = RenderOverlay(b =>
         {
             b.Text = "5";
@@ -381,7 +381,7 @@ public class BadgeTests
         var pill = OverlayShape(ctx, "FillRoundedRect");
         Assert.Equal(pill.H, pill.W);
 
-        // Md "42" → w = 15 + 10 = 25 > h = 16.
+        // Two glyphs exceed the min-width clamp, so the pill grows wider than tall.
         var ctx2 = RenderOverlay(b => b.Text = "42");
         var pill2 = OverlayShape(ctx2, "FillRoundedRect");
         Assert.True(pill2.W > pill2.H);
