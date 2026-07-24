@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using System.Linq;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Draml;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -297,5 +298,37 @@ public class AvatarGroupTests
         Assert.Equal("AB", g.Avatars[0].Initials);
         Assert.Equal("CD", g.Avatars[1].Initials);
         Assert.Equal(Avatar.AvatarSize.Md, g.Size);
+    }
+
+    [Fact]
+    public void Draml_AvatarChildren_LandInSlots_NotChildren()
+    {
+        var view = DramlView.Parse(
+            """
+            <View>
+              <AvatarGroup Size="Lg" Max="2">
+                <Avatar Initials="AB" />
+                <Avatar Initials="CD" />
+                <Avatar Initials="EF" />
+              </AvatarGroup>
+            </View>
+            """
+        );
+
+        var g = Assert.IsType<AvatarGroup>(view.Root);
+        Assert.Empty(g.Children);
+        Assert.Equal(["AB", "CD", "+1"], g.Slots.Select(s => s.Initials));
+        Assert.All(g.Slots, s => Assert.Equal(Avatar.AvatarSize.Lg, s.Size));
+    }
+
+    [Fact]
+    public void Draml_PerAvatarSize_IsRejected()
+    {
+        // The group re-stamps every slot with its own Size, so a per-disc Size could never survive any
+        // ordering — the slot rejects it outright instead of accepting markup that provably does nothing.
+        var error = Assert.Throws<DramlParseException>(() =>
+            DramlView.Parse("""<View><AvatarGroup><Avatar Initials="AB" Size="Lg" /></AvatarGroup></View>""")
+        );
+        Assert.Contains("Size", error.Message);
     }
 }

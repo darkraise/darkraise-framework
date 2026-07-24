@@ -350,8 +350,8 @@ public static partial class DramlRegistry
         );
         // AvatarGroup owns its discs in a private slot list (self-painted, overflow-aware), so a raw
         // allowsChildren container would never render them — a named <Avatar> child slot maps to AddAvatar
-        // instead (the Resizable/<Panel> precedent). Per-avatar Size is accepted for parity with <Avatar>
-        // but the group forces its own Size onto every disc.
+        // instead (the Resizable/<Panel> precedent). The group owns the disc size: every slot is re-stamped
+        // with the group's Size, so a per-avatar Size could never survive and the slot does not accept one.
         RegisterElement(
             "AvatarGroup",
             () => new AvatarGroup(),
@@ -363,15 +363,9 @@ public static partial class DramlRegistry
             children: new Dictionary<string, DramlChildHandler>
             {
                 ["Avatar"] = new(
-                    ["Initials", "Size"],
+                    ["Initials"],
                     allowsContent: false,
-                    (c, ctx) =>
-                    {
-                        var avatar = new Avatar { Initials = ctx.Attribute("Initials") ?? "" };
-                        if (ctx.EnumAttribute<Avatar.AvatarSize>("Size") is { } size)
-                            avatar.Size = size;
-                        ((AvatarGroup)c).AddAvatar(avatar);
-                    }
+                    (c, ctx) => ((AvatarGroup)c).AddAvatar(new Avatar { Initials = ctx.Attribute("Initials") ?? "" })
                 ),
             }
         );
