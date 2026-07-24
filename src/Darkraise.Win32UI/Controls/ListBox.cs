@@ -79,12 +79,24 @@ public class ListBox : Control, IScrollable, IFrameTickable
     private readonly ScrollbarPainter _scrollbar = new();
     private Layout.Rectangle _scrollbarTrack;
 
+    // Realized hosted item controls, keyed by row INDEX (not value — Items is a List<string> that
+    // allows duplicates, so value keying would collide). The list owns disposal; the slot owns only
+    // the centering/coordinate machinery. Bounded to the visible window, pruned on paint.
+    private readonly Dictionary<int, Control> _itemControls = [];
+    private readonly HostedControlSlot _itemSlot = new();
+    private Control? _pressedItemControl; // deepest hit target within the pressed row's control subtree
+    private Control? _pressedItemHost; // the row-level control (== _pressedItemControl for a leaf)
+    private int _pressedItemIndex = -1;
+
     public List<string> Items => _items;
     public HashSet<int> SelectedIndices => _selectedIndices;
 
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
     internal int HoveredIndexForTest => _hoveredIndex;
+    internal int RealizedItemControlCountForTest => _itemControls.Count;
+
+    internal void SnapScrollForTest(int offset) => _scroller.SnapTo(offset);
 
     internal void ItemActivatedForTest(int index) => ItemActivated?.Invoke(index);
 
@@ -110,6 +122,20 @@ public class ListBox : Control, IScrollable, IFrameTickable
     /// The ListBox still draws the selection/hover background.
     /// </summary>
     public Action<IDrawingContext, ListBoxItemContext>? ItemTemplate { get; set; }
+
+    /// <summary>
+    /// A factory that builds the live control hosted in each row — called with the row INDEX, one
+    /// instance per visible row, built lazily on first paint and owned by the list (it disposes them
+    /// when the row scrolls out of view, its index leaves the item set, or the list is disposed). The
+    /// list renders the control through the full box-model pipeline and routes mouse input to it, so
+    /// the consumer writes no paint code and may host any built-in control (a <c>Button</c>,
+    /// <c>Badge</c>, <c>ProgressBar</c>, <c>CheckBox</c>, or a composite). Takes precedence over
+    /// <see cref="ItemTemplate"/> and the default text for a row when set. Because it realizes one
+    /// control per visible row (bounded to the paint window, not the whole item set), it suits bounded
+    /// row counts; for very large datasets prefer <see cref="ItemTemplate"/> (paint-only, no per-row
+    /// instances). Keyed by index rather than value because <see cref="Items"/> allows duplicates.
+    /// </summary>
+    public Func<int, Control>? ItemControl { get; set; }
 
     /// <summary>Fires when a registered action region within an item is clicked.</summary>
     public event Action<int, string>? ItemAction;
@@ -318,6 +344,11 @@ public class ListBox : Control, IScrollable, IFrameTickable
         int reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
         (int firstVisible, int lastVisible) = RowWindow.Compute(_scroller.Offset, h, itemStride, _items.Count);
 
+        // Items has no change notification, so stale hosted controls are reaped here: any cached row
+        // outside the visible window (or past the item count) is disposed, keeping the cache bounded.
+        if (_itemControls.Count > 0)
+            PruneItemControls(firstVisible, lastVisible);
+
         for (int i = firstVisible; i <= lastVisible && i < _items.Count; i++)
         {
             var itemY = contentArea.Y + topPad + i * itemStride - _scroller.Offset;
@@ -346,7 +377,18 @@ public class ListBox : Control, IScrollable, IFrameTickable
                     Tokens.SelectionFill
                 );
 
-            if (ItemTemplate is not null)
+            if (ItemControl is not null)
+            {
+                _itemSlot.Render(
+                    ctx,
+                    GetOrCreateItemControl(i),
+                    (int)(contentArea.X + fillInset),
+                    (int)itemY,
+                    (int)(w - fillInset * 2 - reserve),
+                    itemHeight
+                );
+            }
+            else if (ItemTemplate is not null)
             {
                 var itemContext = new ListBoxItemContext
                 {
@@ -417,12 +459,24 @@ public class ListBox : Control, IScrollable, IFrameTickable
             if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
             Invalidate();
+            return;
         }
+
+        if (ItemControl is not null && TryItemControlMouseDown(x, y))
+            _suppressClick = true; // an interactive hosted control owns the click — no row selection
     }
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+
+        if (_pressedItemControl is { } dragTarget && _pressedItemHost is { } dragHost && _pressedItemIndex >= 0)
+        {
+            var (dlx, dly) = _itemSlot.Local(dragTarget, dragHost, RowContentRect(_pressedItemIndex), x, y);
+            dragTarget.OnMouseMove(dlx, dly);
+            Invalidate();
+            return;
+        }
 
         if (_scrollbar.IsDragging)
         {
@@ -470,6 +524,24 @@ public class ListBox : Control, IScrollable, IFrameTickable
         if (_scrollbar.IsDragging)
         {
             _scrollbar.EndDrag();
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            Invalidate();
+            return;
+        }
+
+        if (_pressedItemControl is { } pressed && _pressedItemHost is { } host && _pressedItemIndex >= 0)
+        {
+            var content = RowContentRect(_pressedItemIndex);
+            var (lx, ly) = _itemSlot.Local(pressed, host, content, x, y);
+            bool stillOver = ItemIndexAt(y) == _pressedItemIndex && x >= content.X && x < content.X + content.Width;
+            pressed.IsPressed = false;
+            pressed.OnMouseUp(MouseButton.Left, lx, ly);
+            if (stillOver)
+                pressed.OnClick(); // e.g. Button → Command, CheckBox → toggle + CheckedChanged
+            _pressedItemControl = null;
+            _pressedItemHost = null;
+            _pressedItemIndex = -1;
+            _suppressClick = true;
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
             Invalidate();
             return;
@@ -664,5 +736,132 @@ public class ListBox : Control, IScrollable, IFrameTickable
     {
         base.OnThemeChanged();
         InvalidateBoxStyle();
+    }
+
+    // ── Hosted item controls ──
+
+    /// <summary>The row's content rectangle in the list's own coordinates (the space of OnMouseDown's
+    /// x/y), matching the render inset so hit-testing lands exactly where the control was drawn.</summary>
+    private Layout.Rectangle RowContentRect(int index)
+    {
+        int border = ShowBorder ? 1 : 0;
+        int reserve = ContentHeight > ViewHeight ? ScrollbarPainter.StripWidth : 0;
+        const int fillInset = 2;
+        const int topPad = 2;
+        int x = border + fillInset;
+        int y = border + topPad + index * ItemStride - _scroller.Offset;
+        int width = Math.Max(0, Width - border * 2 - fillInset * 2 - reserve);
+        return new Layout.Rectangle(x, y, width, ItemHeight);
+    }
+
+    /// <summary>The row index under a control-local y, or -1 when outside the item set.</summary>
+    private int ItemIndexAt(int y)
+    {
+        int border = ShowBorder ? 1 : 0;
+        int index = (y - border - 2 + _scroller.Offset) / ItemStride;
+        return index >= 0 && index < _items.Count ? index : -1;
+    }
+
+    /// <summary>
+    /// Lazily builds (and attaches) the control hosting row <paramref name="index"/>, caching one
+    /// instance per index. Re-attempts owner-window wiring on every call (cheap, idempotent) so a
+    /// control built before the list is shown still attaches once the window exists.
+    /// </summary>
+    private Control GetOrCreateItemControl(int index)
+    {
+        if (!_itemControls.TryGetValue(index, out var control))
+        {
+            control = ItemControl!(index);
+            // The list paints no fill of its own, so hosted rows rest on whatever the list rests on.
+            control.HostSurfaceOverride ??= HostSurface;
+            _itemSlot.CaptureIntent(control);
+            _itemControls[index] = control;
+        }
+
+        control.IsVisualNode = true;
+        if (control.OwnerWindow is null)
+        {
+            control.OwnerWindow = OwnerWindow ?? FindOwnerWindow();
+            if (control is ContainerControl cc)
+                ContainerControl.PropagateVisualMode(cc);
+        }
+        return control;
+    }
+
+    private bool TryItemControlMouseDown(int x, int y)
+    {
+        int index = ItemIndexAt(y);
+        if (index < 0)
+            return false;
+        var content = RowContentRect(index);
+        if (x < content.X || x >= content.X + content.Width)
+            return false;
+
+        var host = GetOrCreateItemControl(index);
+        var (target, lx, ly) = _itemSlot.HitTest(host, content, x, y);
+        // An interactive control (focusable like a Button/Slider, or mouse-driven like a RatingGroup
+        // that shows a Hand cursor) owns the click; a display-only control falls through to selection.
+        if (!target.Focusable && target.Cursor != CursorType.Hand)
+            return false;
+
+        _pressedItemControl = target;
+        _pressedItemHost = host;
+        _pressedItemIndex = index;
+        target.IsPressed = true;
+        target.OnMouseDown(MouseButton.Left, lx, ly);
+        // Capture to the LIST (overriding any self-capture the control just took, e.g. Slider) so
+        // drag moves route back here and are re-forwarded with correct row-local coords.
+        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+        Invalidate();
+        return true;
+    }
+
+    /// <summary>Dispose the hosted controls outside the visible window (or past the item count).</summary>
+    private void PruneItemControls(int firstVisible, int lastVisible)
+    {
+        List<int>? dead = null;
+        foreach (var index in _itemControls.Keys)
+            if (index < firstVisible || index > lastVisible || index >= _items.Count)
+                (dead ??= []).Add(index);
+
+        if (dead is null)
+            return;
+        foreach (var index in dead)
+            DisposeItemControl(index);
+    }
+
+    private void DisposeItemControl(int index)
+    {
+        if (!_itemControls.Remove(index, out var control))
+            return;
+        if (ReferenceEquals(_pressedItemHost, control) || ReferenceEquals(_pressedItemControl, control))
+        {
+            _pressedItemControl = null;
+            _pressedItemHost = null;
+            _pressedItemIndex = -1;
+        }
+        _itemSlot.Forget(control);
+        control.OwnerWindow = null;
+        control.Dispose();
+    }
+
+    private void ClearItemControls()
+    {
+        foreach (var control in _itemControls.Values)
+        {
+            _itemSlot.Forget(control);
+            control.OwnerWindow = null;
+            control.Dispose();
+        }
+        _itemControls.Clear();
+        _pressedItemControl = null;
+        _pressedItemHost = null;
+        _pressedItemIndex = -1;
+    }
+
+    protected override void OnDisposing()
+    {
+        base.OnDisposing();
+        ClearItemControls();
     }
 }
