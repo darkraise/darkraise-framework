@@ -331,7 +331,233 @@ internal static class TextInputDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Text affixes",
+                """
+                View.TextBox().Prefix(View.Label("https://")).Placeholder("example.com").Width(280)
+                View.TextBox().Suffix(View.Label(".com")).Placeholder("domain").Width(280)
+                View.TextBox().Prefix(View.Label("kg")).Placeholder("Weight").Width(280)
+                View.TextBox().Suffix(View.Label("$")).Placeholder("0.00").Width(280)
+                """,
+                WrapRow(
+                    LabelOver("URL prefix", View.TextBox().Prefix(View.Label("https://")).Placeholder("example.com").Width(280)),
+                    LabelOver("Domain suffix", View.TextBox().Suffix(View.Label(".com")).Placeholder("domain").Width(280)),
+                    LabelOver("Unit prefix", View.TextBox().Prefix(View.Label("kg")).Placeholder("Weight").Width(280)),
+                    LabelOver("Currency suffix", View.TextBox().Suffix(View.Label("$")).Placeholder("0.00").Width(280))
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Icon affixes",
+                """
+                View.TextBox().LeadingIcon(IconKind.User).Placeholder("Username").Width(260)
+                View.TextBox().TrailingIcon(IconKind.AlertCircle).Placeholder("Check this").Width(260)
+                View.TextBox()
+                    .Prefix(View.Label("@"))
+                    .TrailingIcon(IconKind.Copy)
+                    .Placeholder("handle")
+                    .Width(260)
+                """,
+                WrapRow(
+                    LabelOver("LeadingIcon", View.TextBox().LeadingIcon(IconKind.User).Placeholder("Username").Width(260)),
+                    LabelOver(
+                        "TrailingIcon",
+                        View.TextBox().TrailingIcon(IconKind.AlertCircle).Placeholder("Check this").Width(260)
+                    ),
+                    LabelOver(
+                        "Prefix + TrailingIcon",
+                        View.TextBox().Prefix(View.Label("@")).TrailingIcon(IconKind.Copy).Placeholder("handle").Width(260)
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Button suffix (Copy)",
+                """
+                var field = View.TextBox().Placeholder("Code to copy").Width(280);
+                field.Suffix(new Button
+                {
+                    Text = "Copy",
+                    Variant = ButtonVariant.Ghost,
+                    Height = 32,
+                });
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Copy button",
+                        View.TextBox()
+                            .Placeholder("Code to copy")
+                            .Width(280)
+                            .Suffix(
+                                new Button
+                                {
+                                    Text = "Copy",
+                                    Variant = ButtonVariant.Ghost,
+                                    Height = 32,
+                                }
+                            )
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Affixes + states",
+                """
+                var input1 = new AdornedInput(new TextBox { Width = 240, Placeholder = "Amount" })
+                {
+                    Prefix = View.Label("$"),
+                };
+                var input2 = new AdornedInput(new TextBox { Width = 240, Text = "5" })
+                {
+                    Suffix = View.Label("kg"),
+                    HasError = true,
+                };
+                var input3 = View.TextBox()
+                    .Prefix(View.Label("https://"))
+                    .Placeholder("example.com")
+                    .ReadOnly()
+                    .Width(240);
+                var input4 = new AdornedInput(new TextBox { Width = 240, Text = "username", Enabled = false })
+                {
+                    Prefix = View.Label("@"),
+                    Suffix = View.Icon(IconKind.Check),
+                };
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Normal",
+                        new AdornedInput(new TextBox { Width = 240, Placeholder = "Amount" }) { Prefix = View.Label("$") }
+                    ),
+                    LabelOver(
+                        "Error",
+                        new AdornedInput(new TextBox { Width = 240, Text = "5" }) { Suffix = View.Label("kg"), HasError = true }
+                    ),
+                    LabelOver(
+                        "Read-only",
+                        View.TextBox().Prefix(View.Label("https://")).Placeholder("example.com").ReadOnly().Width(240)
+                    ),
+                    LabelOver(
+                        "Disabled",
+                        new AdornedInput(
+                            new TextBox
+                            {
+                                Width = 240,
+                                Text = "username",
+                                Enabled = false,
+                            }
+                        )
+                        {
+                            Prefix = View.Label("@"),
+                            Suffix = View.Icon(IconKind.Check),
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Affix + ShowClearButton",
+                """
+                var input = new AdornedInput(new TextBox
+                {
+                    Width = 280,
+                    Placeholder = "Search",
+                    ShowClearButton = true,
+                    Text = "results",
+                })
+                {
+                    Prefix = View.Label("🔍"),
+                };
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Search with clear",
+                        new AdornedInput(
+                            new TextBox
+                            {
+                                Width = 280,
+                                Placeholder = "Search",
+                                ShowClearButton = true,
+                                Text = "results",
+                            }
+                        )
+                        {
+                            Prefix = View.Label("🔍"),
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "MaxLength counter suffix",
+                """
+                var field = new AdornedInput(new TextBox
+                {
+                    Width = 280,
+                    Placeholder = "Description",
+                    MaxLength = 100,
+                });
+                var counter = new Label { Text = "0 / 100", TextColor = ThemeColor.Muted };
+                field.Suffix = counter;
+                field.TextChanged += t => counter.Text = $"{t.Length} / 100";
+                """,
+                BuildMaxLengthCounter()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Affix in Field wrapper",
+                """
+                new Field
+                {
+                    Label = "Website",
+                    Hint = "Include the protocol.",
+                    Input = View.TextBox()
+                        .Prefix(View.Label("https://"))
+                        .Placeholder("example.com")
+                        .Width(320),
+                }
+                """,
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Website",
+                        Hint = "Include the protocol.",
+                        Input = View.TextBox().Prefix(View.Label("https://")).Placeholder("example.com").Width(320),
+                    }
+                )
+            )
+        );
+
         return stack;
+    }
+
+    private static Control BuildMaxLengthCounter()
+    {
+        var field = new AdornedInput(
+            new TextBox
+            {
+                Width = 280,
+                Placeholder = "Description",
+                MaxLength = 100,
+            }
+        );
+        var counter = new Label { Text = "0 / 100", TextColor = ThemeColor.Muted };
+        field.Suffix = counter;
+        field.TextChanged += t => counter.Text = $"{t.Length} / 100";
+
+        return LabelOver("Max 100 chars", field);
     }
 
     private static Control BuildTextarea()
