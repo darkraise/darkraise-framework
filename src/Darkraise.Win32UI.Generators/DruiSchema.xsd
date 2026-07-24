@@ -24,6 +24,7 @@
       <xs:element name="CheckBox" type="CheckBoxType" />
       <xs:element name="RadioButton" type="RadioButtonType" />
       <xs:element name="ToggleSwitch" type="ToggleSwitchType" />
+      <xs:element name="Slider" type="SliderType" />
       <xs:element name="Icon" type="IconType" />
       <xs:element name="Image" type="ImageType" />
       <xs:element name="Divider" type="DividerType" />
@@ -159,6 +160,13 @@
     <xs:attribute name="IsOn" type="xs:boolean" />
     <xs:attribute name="Size" type="ControlSizeType" />
     <xs:attribute name="Variant" type="ToggleSwitchVariantType" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Slider -->
+  <xs:complexType name="SliderType">
+    <xs:attribute name="Value" type="xs:double" />
+    <xs:attribute name="ShowValueTooltip" type="xs:boolean" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 

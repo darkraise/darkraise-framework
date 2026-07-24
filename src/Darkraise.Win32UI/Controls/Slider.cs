@@ -182,18 +182,45 @@ public class Slider : Control
     private float TooltipGap => Tokens.SpacingXs;
 
     /// <summary>
-    /// Extra cross-axis size <see cref="MeasureOverride"/> adds when <see cref="ShowValueTooltip"/>
-    /// is on. <see cref="OnPaintContent"/> is untouched, so the thumb stays dead-centered in
-    /// whatever box height/width <see cref="MeasureOverride"/> returns — doubling the reservation
-    /// (rather than adding it once) is what guarantees a full <see cref="TooltipBubbleHeight"/> of
-    /// room actually lands on the side the bubble needs (above the thumb for
-    /// <see cref="Orientation.Horizontal"/>, beside it for <see cref="Orientation.Vertical"/>)
-    /// without having to also shift where the track paints.
+    /// Extra HEIGHT <see cref="MeasureOverride"/> adds for <see cref="Orientation.Horizontal"/> when
+    /// <see cref="ShowValueTooltip"/> is on. The bubble sits directly above the thumb there
+    /// (<see cref="PaintValueBubble"/>), so only its own height needs reserving — its width grows
+    /// sideways from the thumb's X, which this axis doesn't constrain. <see cref="OnPaintContent"/>
+    /// is untouched, so the thumb stays dead-centered in whatever height <see cref="MeasureOverride"/>
+    /// returns — doubling the reservation (rather than adding it once) is what guarantees a full
+    /// <see cref="TooltipBubbleHeight"/> of room actually lands above the thumb, not split evenly
+    /// above and below, without having to also shift where the track paints.
     /// </summary>
-    private int TooltipReserve => (int)MathF.Ceiling(2 * (TooltipBubbleHeight + TooltipGap));
+    private int HorizontalTooltipReserve => (int)MathF.Ceiling(2 * (TooltipBubbleHeight + TooltipGap));
 
-    private string FormatValue() =>
-        ValueFormat?.Invoke(_value) ?? _value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>
+    /// Extra WIDTH <see cref="MeasureOverride"/> adds for <see cref="Orientation.Vertical"/> when
+    /// <see cref="ShowValueTooltip"/> is on. Unlike the horizontal case, <see cref="PaintValueBubble"/>
+    /// offsets the bubble SIDEWAYS from the thumb (<c>thumbCx + ThumbRadius + TooltipGap</c>), so what
+    /// must fit on this axis is the bubble's own WIDTH — which depends on the formatted text, unlike
+    /// <see cref="TooltipBubbleHeight"/> — plus that <see cref="ThumbRadius"/>/<see cref="TooltipGap"/>
+    /// offset. Measured from the worst case of <see cref="Min"/>/<see cref="Max"/> (the widest text this
+    /// slider can ever show, not just whatever <see cref="Value"/> happens to be at measure time) via
+    /// the ctx-less <see cref="ThemeRenderer.MeasureText(string,float?,int,float,bool)"/> overload,
+    /// which exists precisely for measuring outside the paint pass — <see cref="MeasureOverride"/> has
+    /// no live <see cref="IDrawingContext"/> to measure through. Doubled for the same dead-centering
+    /// reason <see cref="HorizontalTooltipReserve"/> is.
+    /// </summary>
+    private int VerticalTooltipReserve
+    {
+        get
+        {
+            var minWidth = Renderer.MeasureText(FormatValue(Min), Tokens.FontSizeSm).Width;
+            var maxWidth = Renderer.MeasureText(FormatValue(Max), Tokens.FontSizeSm).Width;
+            var bubbleWidth = MathF.Max(minWidth, maxWidth) + 2 * Tokens.SpacingSm;
+            return (int)MathF.Ceiling(2 * (bubbleWidth + ThumbRadius + TooltipGap));
+        }
+    }
+
+    private string FormatValue() => FormatValue(_value);
+
+    private string FormatValue(double value) =>
+        ValueFormat?.Invoke(value) ?? value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Paints the floating value bubble anchored at the thumb centre: above the thumb for
@@ -563,7 +590,7 @@ public class Slider : Control
                 : DefaultLength;
             var w = Width > 0 ? Width : Tokens.ControlHeight;
             if (ShowValueTooltip)
-                w += TooltipReserve; // the bubble sits beside the thumb — cross axis is width here
+                w += VerticalTooltipReserve; // the bubble sits beside the thumb — cross axis is width here
             return new Size(w, h);
         }
         else
@@ -574,7 +601,7 @@ public class Slider : Control
                 : DefaultLength;
             var h = Height > 0 ? Height : Tokens.ControlHeight;
             if (ShowValueTooltip)
-                h += TooltipReserve; // the bubble sits above the thumb — cross axis is height here
+                h += HorizontalTooltipReserve; // the bubble sits above the thumb — cross axis is height here
             return new Size(w, h);
         }
     }

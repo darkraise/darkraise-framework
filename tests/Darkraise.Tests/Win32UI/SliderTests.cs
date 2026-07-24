@@ -261,6 +261,99 @@ public class SliderTests
         Assert.Contains(ctx.Texts, t => t.Text == "50");
     }
 
+    // ── Review fix: the bubble must stay INSIDE whatever box MeasureOverride reserves — not just
+    // "some bubble op exists somewhere". Arranges the host at the control's OWN MeasureOverride
+    // result (not an arbitrary hand-picked size) so these actually exercise the reservation, then
+    // pin every edge of the bubble rect within [0, measured.Width] x [0, measured.Height]. ──
+
+    [Fact]
+    public void ShowValueTooltip_On_Pressed_BubbleStaysWithinControlBounds_Horizontal()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 65,
+            Width = 240,
+            ShowValueTooltip = true,
+            IsPressed = true,
+            ValueFormat = v => $"{v:0}%", // matches the demo's percentage formatter
+        };
+        var measured = slider.MeasureOverride(new Size(240, 40));
+
+        var host = new Panel();
+        host.Add(slider);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, measured.Width, measured.Height));
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(host, ctx, measured.Width, measured.Height);
+
+        var bubble = Assert.Single(
+            ctx.Rects,
+            r => r.Op == "FillRoundedRect" && r.Color.Equals(ThemeManager.Current.SurfaceOverlay)
+        );
+        Assert.True(bubble.X >= 0f, $"bubble left edge {bubble.X} escapes the control's left bound");
+        Assert.True(
+            bubble.X + bubble.W <= measured.Width,
+            $"bubble right edge {bubble.X + bubble.W} escapes the control's right bound {measured.Width}"
+        );
+        Assert.True(bubble.Y >= 0f, $"bubble top edge {bubble.Y} escapes the control's top bound");
+        Assert.True(
+            bubble.Y + bubble.H <= measured.Height,
+            $"bubble bottom edge {bubble.Y + bubble.H} escapes the control's bottom bound {measured.Height}"
+        );
+    }
+
+    [Fact]
+    public void ShowValueTooltip_On_Pressed_BubbleStaysWithinControlBounds_Vertical()
+    {
+        // The exact case review flagged as overflowing: a "$"-formatted vertical slider whose
+        // bubble is offset SIDEWAYS from the thumb, so what must fit on the cross axis is the
+        // bubble's own WIDTH (text-dependent), not TooltipBubbleHeight. Value is mid-range (not
+        // Min/Max) deliberately — the reservation is precomputed from FormatValue(Min)/(Max)
+        // regardless of the live Value, and an extreme Value here would instead exercise the
+        // separate, already-disclosed, ACCEPTED along-track (height) edge case (the bubble is
+        // vertically centered on the thumb, so only the cross axis is reserved for Vertical — the
+        // same class of limitation as Horizontal's text-width-at-extremes trade-off), which is not
+        // what this test pins.
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 200,
+            Value = 100,
+            Height = 160,
+            ShowValueTooltip = true,
+            IsPressed = true,
+            ValueFormat = v => $"${v:0}",
+        };
+        var measured = slider.MeasureOverride(new Size(40, 160));
+
+        var host = new Panel();
+        host.Add(slider);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, measured.Width, measured.Height));
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(host, ctx, measured.Width, measured.Height);
+
+        var bubble = Assert.Single(
+            ctx.Rects,
+            r => r.Op == "FillRoundedRect" && r.Color.Equals(ThemeManager.Current.SurfaceOverlay)
+        );
+        Assert.True(bubble.X >= 0f, $"bubble left edge {bubble.X} escapes the control's left bound");
+        Assert.True(
+            bubble.X + bubble.W <= measured.Width,
+            $"bubble right edge {bubble.X + bubble.W} escapes the control's right bound {measured.Width}"
+        );
+        Assert.True(bubble.Y >= 0f, $"bubble top edge {bubble.Y} escapes the control's top bound");
+        Assert.True(
+            bubble.Y + bubble.H <= measured.Height,
+            $"bubble bottom edge {bubble.Y + bubble.H} escapes the control's bottom bound {measured.Height}"
+        );
+    }
+
     // ── MeasureOverride reservation: off must be byte-identical to the pre-T-5.6 baseline; on
     // must reserve extra CROSS-axis room only (height for Horizontal, width for Vertical) —
     // never the along-track axis, and never when the flag is off. ──
