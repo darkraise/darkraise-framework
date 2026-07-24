@@ -22,10 +22,17 @@ public class RadioButtonBuilder : ViewBuilder<RadioButton, RadioButtonBuilder>
         return this;
     }
 
-    /// <summary>Sets the outer indicator circle size in pixels.</summary>
+    /// <summary>Sets the outer indicator circle size in pixels. Wins over the <see cref="Size(ControlSize)"/> ramp.</summary>
     public RadioButtonBuilder Size(int indicatorSize)
     {
         Control.IndicatorSize = indicatorSize;
+        return this;
+    }
+
+    /// <summary>Sets the size ramp step (Sm, Md, Lg). Defaults to <see cref="ControlSize.Md"/>.</summary>
+    public RadioButtonBuilder Size(ControlSize size)
+    {
+        Control.Size = size;
         return this;
     }
 

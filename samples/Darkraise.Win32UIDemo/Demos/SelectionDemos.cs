@@ -339,6 +339,51 @@ internal static class SelectionDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Size ramp",
+                """
+                new RadioButton { Text = "Small", IsSelected = true, Size = ControlSize.Sm }
+                new RadioButton { Text = "Medium", IsSelected = true, Size = ControlSize.Md }
+                new RadioButton { Text = "Large", IsSelected = true, Size = ControlSize.Lg }
+                // A manual IndicatorSize always beats the ramp, regardless of Size — per-option,
+                // not group-propagated (a RadioGroup does not push Size to its options).
+                new RadioButton
+                {
+                    Text = "Large + manual 30px override",
+                    IsSelected = true,
+                    Size = ControlSize.Lg,
+                    IndicatorSize = 30,
+                }
+                """,
+                new RadioButton
+                {
+                    Text = "Small",
+                    IsSelected = true,
+                    Size = ControlSize.Sm,
+                },
+                new RadioButton
+                {
+                    Text = "Medium",
+                    IsSelected = true,
+                    Size = ControlSize.Md,
+                },
+                new RadioButton
+                {
+                    Text = "Large",
+                    IsSelected = true,
+                    Size = ControlSize.Lg,
+                },
+                new RadioButton
+                {
+                    Text = "Large + manual 30px override",
+                    IsSelected = true,
+                    Size = ControlSize.Lg,
+                    IndicatorSize = 30,
+                }
+            )
+        );
+
         return stack;
     }
 

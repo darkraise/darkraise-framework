@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public class RadioButton : Control, IFrameTickable
 {
@@ -28,23 +29,63 @@ public class RadioButton : Control, IFrameTickable
 
     private double SelectTarget => _isSelected ? 1.0 : 0.0;
 
+    private ControlSize _size = ControlSize.Md;
+
+    /// <summary>
+    /// The size ramp step (design-system.md's shared Sm/Md/Lg pattern, the identical recipe to
+    /// <see cref="CheckBox.Size"/>). Default <see cref="ControlSize.Md"/> reproduces the pre-ramp
+    /// RadioButton exactly. Drives the indicator footprint, the indicator-to-label gap, and the label
+    /// font size — resolved once in <see cref="SizeMetrics"/> and read by both <see cref="MeasureOverride"/>
+    /// and <see cref="OnPaintContent"/> so the two never disagree (the DWrite measure-vs-paint rule). An
+    /// explicit <see cref="IndicatorSize"/> or <see cref="IndicatorGap"/> still wins over the ramp, and
+    /// <see cref="InnerDotDiameter"/> keeps scaling for free off <see cref="IndicatorSize"/>. Size is
+    /// per-option — a <see cref="RadioGroup"/> does not propagate it across its options.
+    /// </summary>
+    public ControlSize Size
+    {
+        get => _size;
+        set
+        {
+            if (_size == value)
+                return;
+            _size = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
     private int _indicatorSize;
     private int _indicatorGap;
     private int _innerDotDiameter;
 
-    /// <summary>Size of the radio circle. 0 = use theme default (SpacingLg + 2).</summary>
+    /// <summary>Size of the radio circle. 0 = use the <see cref="Size"/> ramp default (18 at Md).</summary>
     public int IndicatorSize
     {
-        get => _indicatorSize > 0 ? _indicatorSize : Tokens.SpacingLg + 2;
+        get => _indicatorSize > 0 ? _indicatorSize : SizeMetrics().Indicator;
         set => _indicatorSize = value;
     }
 
-    /// <summary>Gap between indicator and text. 0 = use theme default (SpacingSm).</summary>
+    /// <summary>Gap between indicator and text. 0 = use the <see cref="Size"/> ramp default (8 at Md).</summary>
     public int IndicatorGap
     {
-        get => _indicatorGap > 0 ? _indicatorGap : Tokens.SpacingSm;
+        get => _indicatorGap > 0 ? _indicatorGap : SizeMetrics().Gap;
         set => _indicatorGap = value;
     }
+
+    /// <summary>
+    /// Per-size (indicator, gap, label font size) — the ONE lookup <see cref="MeasureOverride"/> and
+    /// <see cref="OnPaintContent"/> both read (via <see cref="IndicatorSize"/> and <see cref="IndicatorGap"/>
+    /// when unset), mirroring <c>CheckBox.SizeMetrics</c> so the two ramps cannot drift. Md reproduces the
+    /// framework's pre-ramp constants (<c>SpacingLg + 2</c> = 18, <c>SpacingSm</c> = 8, <c>FontSizeMd</c>)
+    /// byte-for-byte; Sm/Lg step the indicator by <c>SpacingXs</c> in each direction from that same anchor.
+    /// </summary>
+    private (int Indicator, int Gap, float FontSize) SizeMetrics() =>
+        Size switch
+        {
+            ControlSize.Sm => (Tokens.SpacingLg + 2 - Tokens.SpacingXs, Tokens.SpacingXs, Tokens.FontSizeSm),
+            ControlSize.Lg => (Tokens.SpacingLg + 2 + Tokens.SpacingXs, Tokens.SpacingMd, Tokens.FontSizeLg),
+            _ => (Tokens.SpacingLg + 2, Tokens.SpacingSm, Tokens.FontSizeMd),
+        };
 
     /// <summary>Diameter of the inner dot when selected. 0 = use theme default (IndicatorSize / 3).</summary>
     public int InnerDotDiameter
@@ -125,7 +166,7 @@ public class RadioButton : Control, IFrameTickable
                 contentArea.Y,
                 w - IndicatorSize - IndicatorGap,
                 h,
-                Tokens.FontSizeMd,
+                SizeMetrics().FontSize,
                 Tokens.FontWeightNormal,
                 hAlign: 0,
                 vAlign: 1
@@ -234,7 +275,7 @@ public class RadioButton : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        float fontSize = Tokens.FontSizeMd;
+        float fontSize = SizeMetrics().FontSize;
         int textWidth = string.IsNullOrEmpty(_text) ? 0 : (int)Renderer.MeasureText(_text, fontSize).Width;
         int contentWidth = IndicatorSize + (textWidth > 0 ? IndicatorGap + textWidth : 0);
         int w = Width > 0 ? Width : contentWidth + Margin.Left + Margin.Right;

@@ -22,6 +22,7 @@
       <xs:element name="TextBox" type="TextBoxType" />
       <xs:element name="Button" type="ButtonType" />
       <xs:element name="CheckBox" type="CheckBoxType" />
+      <xs:element name="RadioButton" type="RadioButtonType" />
       <xs:element name="Icon" type="IconType" />
       <xs:element name="Image" type="ImageType" />
       <xs:element name="Divider" type="DividerType" />
@@ -133,6 +134,14 @@
     <xs:attribute name="Bind" type="xs:string" />
     <xs:attribute name="Size" type="ControlSizeType" />
     <xs:attribute name="IsReadOnly" type="xs:boolean" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- RadioButton -->
+  <xs:complexType name="RadioButtonType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="IsSelected" type="xs:boolean" />
+    <xs:attribute name="Size" type="ControlSizeType" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 

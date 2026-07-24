@@ -118,6 +118,7 @@ internal static class DramlEmitSchema
             {
                 ["Text"] = new("Text", AttrKind.String),
                 ["IsSelected"] = new("IsSelected", AttrKind.Bool),
+                ["Size"] = new("Size", AttrKind.Enum, $"{C}.ControlSize"),
             }
         ),
         ["ToggleSwitch"] = new(

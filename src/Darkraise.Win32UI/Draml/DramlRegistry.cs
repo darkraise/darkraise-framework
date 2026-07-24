@@ -239,6 +239,7 @@ public static partial class DramlRegistry
             {
                 ["Text"] = DramlSetter.String((c, v) => ((RadioButton)c).Text = v),
                 ["IsSelected"] = DramlSetter.Bool((c, v) => ((RadioButton)c).IsSelected = v),
+                ["Size"] = DramlSetter.Enum<ControlSize>((c, v) => ((RadioButton)c).Size = v),
             }
         );
         RegisterElement(
