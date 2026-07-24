@@ -2169,6 +2169,47 @@ internal static class DataDemos
             )
         );
 
+        // ── SelectionStyle: three ways to mark the current node, on top of the fill every selected
+        // row always paints. Click into a column to focus it and see the cue. ──
+        var styleRow = new LPC.Inline { Gap = LPC.StackGap.Md };
+        foreach (var style in new[] { TreeSelectionStyle.Outlined, TreeSelectionStyle.Filled, TreeSelectionStyle.LeftIndicator })
+        {
+            var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+            col.Add(
+                new Label
+                {
+                    Text = style.ToString(),
+                    FontSizeKind = FontSize.Sm,
+                    FontWeight = 600,
+                }
+            );
+            var styled = new TreeView
+            {
+                Width = 160,
+                Height = 140,
+                SelectionStyle = style,
+            };
+            styled.Nodes.Add(new TreeNode { Text = "Alpha", Icon = IconKind.File });
+            styled.Nodes.Add(new TreeNode { Text = "Beta", Icon = IconKind.File });
+            styled.Nodes.Add(new TreeNode { Text = "Gamma", Icon = IconKind.File });
+            styled.RefreshNodes();
+            styled.SelectedNode = styled.Nodes[1];
+            col.Add(styled);
+            styleRow.Add(col);
+        }
+        stack.Add(
+            Section(
+                "Selection style variants (TreeSelectionStyle — click a column to focus it)",
+                """
+                var tree = new TreeView { SelectionStyle = TreeSelectionStyle.LeftIndicator };
+                // Outlined (default): fill + 1px BorderFocus outline on the current node.
+                // Filled: fill only, no outline.
+                // LeftIndicator: fill + a Primary.Base bar at the pill's left edge.
+                """,
+                styleRow
+            )
+        );
+
         // ── Extended multi-select with a live SelectedNodes count via SelectionChangedMulti. ──
         var multi = new TreeView
         {

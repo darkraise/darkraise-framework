@@ -146,6 +146,11 @@ two-level pick lists (use `CascadeSelect`).
 | Busy (lazy load) | Spinner in the chevron slot; row stays interactive except re-expand |
 | Drag | Dragged row ghost at 90% opacity with Raise 2 shadow following the pointer; source row dims to 45%; target shows the insertion line or folder highlight |
 
+`TreeView.SelectionStyle` opts a tree out of the Focus-visible row's `BorderFocus` outline: `Filled` drops it entirely
+(the pill alone reads as current); `LeftIndicator` replaces it with a `Primary.Base` bar at the pill's left edge.
+Both remain single-node cues — the constant selection fill still paints every selected row in multi-select.
+`Outlined` (default) keeps the outline above as-is.
+
 ### Motion
 Expand/collapse uses Unfold: children's height eases over 150ms with content clipped, chevron rotates 0→90° in sync.
 Hover 90/140ms. The insertion line snaps between candidate positions instantly (drag feedback must not lag); the drag

@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -154,5 +155,131 @@ public class TreeViewSelectionTests
         tree.OnMouseDown(MouseButton.Right, 40, 12); // right-click row 0 (inside the selection)
 
         Assert.Equal(2, tree.SelectedNodes.Count); // selection preserved
+    }
+
+    // ── SelectionStyle: current-node cue variants (T-4.8) ──
+
+    private const int StyleW = 200;
+    private const int StyleH = 200;
+    private const int StyleNodeH = 24;
+
+    private static TreeView StyledTree(TreeSelectionStyle style, out TreeNode selected)
+    {
+        var tree = new TreeView
+        {
+            Width = StyleW,
+            Height = StyleH,
+            NodeHeight = StyleNodeH,
+            SelectionStyle = style,
+        };
+        var a = new TreeNode { Text = "Alpha" };
+        var b = new TreeNode { Text = "Beta" };
+        tree.Nodes.Add(a);
+        tree.Nodes.Add(b);
+        tree.RefreshNodes();
+        tree.SelectedNode = b;
+        selected = b;
+        tree.IsVisualNode = true;
+        tree.IsFocused = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, StyleW, StyleH));
+        return tree;
+    }
+
+    private static RecordingDrawingContext Render(Control c)
+    {
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(c, ctx, StyleW, StyleH);
+        return ctx;
+    }
+
+    [Fact]
+    public void Outlined_IsDefault()
+    {
+        var tree = new TreeView();
+        Assert.Equal(TreeSelectionStyle.Outlined, tree.SelectionStyle);
+    }
+
+    [Fact]
+    public void Outlined_PaintsFill_AndBorderFocusOutline()
+    {
+        var tree = StyledTree(TreeSelectionStyle.Outlined, out _);
+        var ctx = Render(tree);
+
+        var tokens = ThemeManager.Current;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFill);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus && r.Thickness == 1f);
+        // BorderFocus and Primary.Base share the same RGB (differ only in alpha under this theme), so
+        // this must check the FILL op specifically — a bare color match would also catch the outline.
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.Primary.Base);
+    }
+
+    [Fact]
+    public void Filled_PaintsFill_ButNoOutlineStroke()
+    {
+        var tree = StyledTree(TreeSelectionStyle.Filled, out _);
+        var ctx = Render(tree);
+
+        var tokens = ThemeManager.Current;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFill);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.Primary.Base);
+    }
+
+    [Fact]
+    public void LeftIndicator_PaintsFill_PlusPrimaryBarAtLeftEdge_NoOutline()
+    {
+        var tree = StyledTree(TreeSelectionStyle.LeftIndicator, out _);
+        var ctx = Render(tree);
+
+        var tokens = ThemeManager.Current;
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFill);
+        var bar = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.Primary.Base);
+
+        Assert.Equal(fill.X, bar.X); // the bar sits at the pill's own left edge (contentArea.X)
+        Assert.True(bar.W < fill.W, "the indicator bar must be much narrower than the full-width pill");
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
+    }
+
+    [Fact]
+    public void LeftIndicator_Bar_OnlyOnPrimaryNode_NotOtherSelectedMembers()
+    {
+        // Multi-select: the fill paints on every selected row, but the current-node bar (like the
+        // outline it replaces) marks only the primary/current node — data.md's "current ≠ selected".
+        var tree = new TreeView
+        {
+            Width = StyleW,
+            Height = StyleH,
+            NodeHeight = StyleNodeH,
+            SelectionMode = TreeSelectionMode.Extended,
+            SelectionStyle = TreeSelectionStyle.LeftIndicator,
+        };
+        var a = new TreeNode { Text = "Alpha" };
+        var b = new TreeNode { Text = "Beta" };
+        tree.Nodes.Add(a);
+        tree.Nodes.Add(b);
+        tree.RefreshNodes();
+        tree.SelectFromClickForTest(a, ctrl: false, shift: false);
+        tree.SelectFromClickForTest(b, ctrl: true, shift: false); // a, b both selected; b is primary
+        tree.IsVisualNode = true;
+        tree.IsFocused = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, StyleW, StyleH));
+
+        var ctx = Render(tree);
+        var tokens = ThemeManager.Current;
+
+        Assert.Equal(2, ctx.Rects.Count(r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFill));
+        Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.Primary.Base);
+    }
+
+    [Fact]
+    public void Unfocused_NoCue_ForAnyStyle()
+    {
+        var tree = StyledTree(TreeSelectionStyle.LeftIndicator, out _);
+        tree.IsFocused = false;
+        var ctx = Render(tree);
+
+        var tokens = ThemeManager.Current;
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == tokens.Primary.Base);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.BorderFocus);
     }
 }

@@ -51,3 +51,19 @@ public enum TreeDecorationKind
     /// <summary>Muted secondary text (e.g. a child count).</summary>
     Text,
 }
+
+/// <summary>
+/// How the current (primary) selected node is called out, on top of the constant selection fill
+/// that every selected row (including multi-select members) always paints.
+/// </summary>
+public enum TreeSelectionStyle
+{
+    /// <summary>Fill plus a 1px <c>BorderFocus</c> outline around the current node while focused. The default.</summary>
+    Outlined,
+
+    /// <summary>Fill only — no outline. The pill itself is the cue, for a flatter look.</summary>
+    Filled,
+
+    /// <summary>Fill plus a <c>Primary.Base</c> vertical bar at the pill's left edge, in place of the outline.</summary>
+    LeftIndicator,
+}

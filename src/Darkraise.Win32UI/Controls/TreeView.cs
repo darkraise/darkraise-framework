@@ -136,6 +136,13 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// <summary>Draw vertical 1px guides at each ancestor depth, with the selected branch highlighted.</summary>
     public bool ShowIndentGuides { get; set; } = true;
 
+    /// <summary>
+    /// How the current (primary) selected node is called out, on top of the constant
+    /// <see cref="ThemeTokens.SelectionFill"/> every selected row paints. Default
+    /// <see cref="TreeSelectionStyle.Outlined"/> matches the framework's original look.
+    /// </summary>
+    public TreeSelectionStyle SelectionStyle { get; set; } = TreeSelectionStyle.Outlined;
+
     public Action<IDrawingContext, TreeViewItemContext>? ItemTemplate { get; set; }
 
     public event Action<TreeNode>? SelectionChanged;
@@ -394,9 +401,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     private float SelectionRadius => Tokens.RadiusSm;
 
-    // Keyboard-cursor outline: a 1px BorderFocus rounded border around the primary (current) selected
-    // row, shown only while the tree has focus — other selected members (multi-select) show the fill
-    // only, never their own outline (data.md: current ≠ selected in multi-select). Painted in the
+    // Current-node cue: by default a 1px BorderFocus rounded outline around the primary (current)
+    // selected row, shown only while the tree has focus — other selected members (multi-select) show
+    // the fill only, never their own cue (data.md: current ≠ selected in multi-select). SelectionStyle
+    // swaps this cue: Filled paints none (the fill alone reads as current since only one outline-style
+    // node exists per tree); LeftIndicator swaps the outline for a Primary.Base bar. Painted in the
     // foreground pass so it sits above the row fill and content. Mirrors DataGrid's focus outline.
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -408,8 +417,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         // The rename editor's themed chrome paints above the row content; the visible native EDIT
         // (when a window exists) then draws itself on top of the chrome as an HWND.
         bool renameChrome = _renaming && _renameHost is { IsOpen: true };
-        bool focusOutline = IsFocused && _selectedNode is not null;
-        if (!renameChrome && !focusOutline)
+        bool currentNodeCue = IsFocused && _selectedNode is not null && SelectionStyle != TreeSelectionStyle.Filled;
+        if (!renameChrome && !currentNodeCue)
             return;
 
         var state = ctx.SaveState();
@@ -421,7 +430,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             new CornerRadius(InnerClipRadius)
         );
 
-        if (focusOutline)
+        if (currentNodeCue)
         {
             int index = IndexOfFlat(_selectedNode);
             var itemHeight = ItemHeight;
@@ -430,15 +439,22 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             if (index >= 0 && visible)
             {
                 int reserve = _contentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
-                ctx.DrawRoundedRect(
-                    contentArea.X,
-                    nodeY,
-                    contentArea.Width - reserve,
-                    itemHeight,
-                    SelectionRadius,
-                    Tokens.BorderFocus,
-                    1f
-                );
+                if (SelectionStyle == TreeSelectionStyle.Outlined)
+                {
+                    ctx.DrawRoundedRect(
+                        contentArea.X,
+                        nodeY,
+                        contentArea.Width - reserve,
+                        itemHeight,
+                        SelectionRadius,
+                        Tokens.BorderFocus,
+                        1f
+                    );
+                }
+                else // LeftIndicator
+                {
+                    DrawSelectionIndicatorBar(ctx, contentArea.X, nodeY, itemHeight);
+                }
             }
         }
 
@@ -446,6 +462,15 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             _renameHost!.Paint(ctx);
 
         ctx.RestoreState(state);
+    }
+
+    // The bar is inset vertically by SelectionRadius so its square top/bottom corners clear the
+    // fill's own rounding instead of poking a nub past it.
+    private void DrawSelectionIndicatorBar(IDrawingContext ctx, int x, int nodeY, int itemHeight)
+    {
+        float barWidth = Tokens.SpacingXs;
+        float inset = SelectionRadius;
+        ctx.FillRoundedRect(x, nodeY + inset, barWidth, itemHeight - inset * 2, barWidth / 2f, Tokens.Primary.Base);
     }
 
     private TreeViewItemContext BuildItemContext(TreeNode node, Layout.Rectangle bounds, bool isSelected, bool isHovered) =>
