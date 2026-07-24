@@ -32,8 +32,14 @@ public class Marquee : Control, IFrameTickable
 
     public float PixelsPerSecond { get; set; } = 40f;
 
+    /// <summary>When true, hovering the strip freezes the offset in place; leaving resumes from
+    /// there. Deliberately not built on <see cref="IsScrolling"/> — that setter resets the offset
+    /// to 0, which would snap the strip back to the start on every mouse-over.</summary>
+    public bool PauseOnHover { get; set; }
+
     private float _offset;
     private bool _isScrolling = true;
+    private bool _hoverPaused;
 
     /// <summary>Stop/start the strip. False rests the offset at 0 and unregisters from the frame
     /// scheduler immediately; true re-arms on the control's next paint pass (mirrors the reduced-motion
@@ -116,7 +122,26 @@ public class Marquee : Control, IFrameTickable
             Invalidate();
             return;
         }
+        if (PauseOnHover && _hoverPaused)
+        {
+            // Stay registered so leaving the strip can resume ticking without a paint pass to re-arm.
+            return;
+        }
         _offset += PixelsPerSecond * deltaMs / 1000f;
+        Invalidate();
+    }
+
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        _hoverPaused = true;
+        Invalidate();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        _hoverPaused = false;
         Invalidate();
     }
 
