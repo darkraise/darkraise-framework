@@ -365,21 +365,61 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         {
             _popupWidth = pw;
             _popupHeight = ph;
-            NativeMethods.SetWindowPos(
-                Handle,
-                IntPtr.Zero,
-                0,
-                0,
-                DpiUtil.ToPhysical(pw, _dpiScale),
-                DpiUtil.ToPhysical(ph, _dpiScale),
-                NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOZORDER
-            );
+            int physW = DpiUtil.ToPhysical(pw, _dpiScale);
+            int physH = DpiUtil.ToPhysical(ph, _dpiScale);
+            if (IsAbovePlacement(_resolvedPlacement))
+            {
+                // A popover the positioner flipped ABOVE its trigger (no room below) is
+                // bottom-anchored: its bottom edge sits just above the trigger. Growing the
+                // height must extend UPWARD, so re-place the top-left with the bottom edge
+                // pinned. SWP_NOMOVE would instead hold the top-left and grow DOWNWARD over
+                // the trigger — the CascadeSelect Unfold settle jump. Below-trigger (Bottom*)
+                // and side placements stay top-left-anchored (the SWP_NOMOVE branch), unchanged.
+                NativeMethods.GetWindowRect(Handle, out var rc);
+                NativeMethods.SetWindowPos(
+                    Handle,
+                    IntPtr.Zero,
+                    rc.Left,
+                    ResizeAnchoredTop(_resolvedPlacement, rc.Top, rc.Bottom, physH),
+                    physW,
+                    physH,
+                    NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOZORDER
+                );
+            }
+            else
+            {
+                NativeMethods.SetWindowPos(
+                    Handle,
+                    IntPtr.Zero,
+                    0,
+                    0,
+                    physW,
+                    physH,
+                    NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOZORDER
+                );
+            }
         }
         var pad = GetContentInsets();
         Content.ArrangeOverride(new Layout.Rectangle(pad.Left, pad.Top, pw - pad.Left - pad.Right, ph - pad.Top - pad.Bottom));
 
         NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
     }
+
+    /// <summary>
+    /// True when <paramref name="placement"/> puts the popup ABOVE its trigger — the positioner's
+    /// auto-flip can resolve a Bottom* request to one of these when there is no room below.
+    /// </summary>
+    internal static bool IsAbovePlacement(PopoverPlacement placement) =>
+        placement is PopoverPlacement.Top or PopoverPlacement.TopStart or PopoverPlacement.TopEnd;
+
+    /// <summary>
+    /// The new window top (Y) after a live resize. An above-trigger popup keeps its BOTTOM edge
+    /// fixed and grows upward: <c>currentBottom - newPhysicalHeight</c>. Every other placement keeps
+    /// its TOP edge fixed (SWP_NOMOVE semantics): the unchanged <paramref name="currentTop"/>. Pure +
+    /// static so the placement-aware anchor math is unit-testable without a real popup HWND.
+    /// </summary>
+    internal static int ResizeAnchoredTop(PopoverPlacement placement, int currentTop, int currentBottom, int newPhysicalHeight) =>
+        IsAbovePlacement(placement) ? currentBottom - newPhysicalHeight : currentTop;
 
     // ── Lifecycle ──
 

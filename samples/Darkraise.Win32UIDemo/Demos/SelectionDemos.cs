@@ -1252,7 +1252,38 @@ internal static class SelectionDemos
             )
         );
 
+        var autoFlip = BuildDeepAutoFlip();
+        stack.Add(
+            Section(
+                "Auto-flip above the trigger (open near the window bottom, then drill)",
+                """
+                // Placed last so its trigger sits near the window bottom: with no room below, the
+                // positioner flips the dropdown ABOVE the trigger (ResolvedPlacement TopStart). The
+                // panel height eases (Unfold) between the 2-row root level and the 7-row aisle level;
+                // the settle now keeps the BOTTOM edge pinned and grows upward — no post-drill jump.
+                var cascade = new CascadeSelect { Width = 320, Placeholder = "Select an aisle" };
+                var warehouseA = new CascadeNode("Warehouse A");
+                warehouseA.Children.AddRange(Enumerable.Range(1, 7).Select(i => new CascadeNode($"Aisle {i}")));
+                var warehouseB = new CascadeNode("Warehouse B");
+                warehouseB.Children.AddRange([new CascadeNode("Aisle 1"), new CascadeNode("Aisle 2")]);
+                cascade.Roots.AddRange([warehouseA, warehouseB]);
+                """,
+                autoFlip
+            )
+        );
+
         return stack;
+    }
+
+    private static CascadeSelect BuildDeepAutoFlip()
+    {
+        var cascade = new CascadeSelect { Width = 320, Placeholder = "Select an aisle" };
+        var warehouseA = new CascadeNode("Warehouse A");
+        warehouseA.Children.AddRange(Enumerable.Range(1, 7).Select(i => new CascadeNode($"Aisle {i}")));
+        var warehouseB = new CascadeNode("Warehouse B");
+        warehouseB.Children.AddRange([new CascadeNode("Aisle 1"), new CascadeNode("Aisle 2")]);
+        cascade.Roots.AddRange([warehouseA, warehouseB]);
+        return cascade;
     }
 
     private static CascadeSelect BuildRegionCityDistrict()
