@@ -1039,6 +1039,10 @@ internal static class DataDemos
                     .Aligned(DataGridColumnAlignment.Center));
                 grid.Columns.Add(new DataGridColumn { Header = "Joined", Flex = 1, ValueGetter = ... }
                     .Aligned(DataGridColumnAlignment.Right));
+                // Hover "Role" — the ghost sort chevron reserves its slot on both sides of a centered
+                // header, so the label's centre never twitches (unlike Left/Right, which only cede
+                // room on their far edge). Trade-off: a narrow centered+sortable column truncates its
+                // label a little sooner, since it gives up that reserve on both sides at once.
                 """,
                 BuildAlignmentGrid()
             )

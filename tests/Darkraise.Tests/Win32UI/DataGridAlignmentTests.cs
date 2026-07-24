@@ -65,6 +65,75 @@ public class DataGridAlignmentTests
         Assert.Equal(1, header.HAlign);
     }
 
+    // At rest (unsorted, unhovered) the chevron reservation is zero on both sides, so a centred
+    // header's text-rect box is unchanged from the pre-fix, one-sided formula: the two formulas
+    // only diverge once sortReserve > 0.
+    [Fact]
+    public void HeaderText_CenterAligned_RestBox_MatchesUnsortedColumn()
+    {
+        var col = new DataGridColumn
+        {
+            Header = "Name",
+            Flex = 1,
+            ValueGetter = o => (string)o,
+            Alignment = DataGridColumnAlignment.Center,
+        };
+        var header = Assert.Single(Paint(TextGrid(col)).Texts, t => t.Text == "Name");
+        Assert.Equal(13f, header.X, 0.01f); // originX(1) + CellPaddingH(12)
+        Assert.Equal(274f, header.W, 0.01f); // cw(298) - CellPaddingH*2(24)
+    }
+
+    // Sorting a CENTERED column must reserve the chevron slot symmetrically — the box shrinks by
+    // sortReserve on BOTH sides so its midpoint (x + w/2) stays at cw/2, unlike the one-sided
+    // reservation Left/Right keep. Values: CellPaddingH=12, SortIconSize=14 → sortReserve=18.
+    [Fact]
+    public void HeaderText_CenterAligned_Sorted_ReservesSymmetrically_CentreUnmoved()
+    {
+        var col = new DataGridColumn
+        {
+            Header = "Name",
+            Flex = 1,
+            ValueGetter = o => (string)o,
+            Alignment = DataGridColumnAlignment.Center,
+        };
+        var grid = TextGrid(col);
+        float restCentre = Assert.Single(Paint(grid).Texts, t => t.Text == "Name") is var restText
+            ? restText.X + restText.W / 2f
+            : 0f;
+
+        grid.SortColumnForTest(0, SortDirection.Ascending);
+        grid.TickSortForTest(1000);
+        var sorted = Assert.Single(Paint(grid).Texts, t => t.Text == "Name");
+
+        Assert.Equal(31f, sorted.X, 0.01f); // originX(1) + CellPaddingH(12) + sortReserve(18)
+        Assert.Equal(238f, sorted.W, 0.01f); // cw(298) - CellPaddingH*2(24) - sortReserve*2(36)
+        Assert.Equal(restCentre, sorted.X + sorted.W / 2f, 0.01f); // centre pinned across sort
+    }
+
+    // Left/Right stay one-sided when sorted — only the far edge from the anchor moves, exactly as
+    // before this fix. Pins the box unchanged so a regression widening the reservation to both
+    // sides for non-centered columns would be caught here.
+    [Theory]
+    [InlineData(DataGridColumnAlignment.Left)]
+    [InlineData(DataGridColumnAlignment.Right)]
+    public void HeaderText_LeftOrRightAligned_Sorted_StaysOneSided(DataGridColumnAlignment alignment)
+    {
+        var col = new DataGridColumn
+        {
+            Header = "Name",
+            Flex = 1,
+            ValueGetter = o => (string)o,
+            HeaderAlignment = alignment,
+        };
+        var grid = TextGrid(col);
+        grid.SortColumnForTest(0, SortDirection.Ascending);
+        grid.TickSortForTest(1000);
+        var sorted = Assert.Single(Paint(grid).Texts, t => t.Text == "Name");
+
+        Assert.Equal(13f, sorted.X, 0.01f); // originX(1) + CellPaddingH(12), unreserved on the left
+        Assert.Equal(256f, sorted.W, 0.01f); // cw(298) - CellPaddingH*2(24) - sortReserve(18)
+    }
+
     [Fact]
     public void HeaderText_RightAligned()
     {

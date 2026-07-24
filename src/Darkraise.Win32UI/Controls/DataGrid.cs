@@ -467,6 +467,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 // Reserve on ownership (not opacity, so text keeps a stable width across the fade)
                 // or on the hover ghost, so the label never overlaps the chevron slot.
                 int sortReserve = c == _sortColumn || ghostChevron ? (int)SortIconSize + 4 : 0;
+                // Centred headers must reserve on BOTH sides — the chevron always renders on the
+                // right, so a one-sided reservation shifts a centred label's midpoint away from
+                // cw/2 whenever the reservation appears or disappears (rest → hover → sorted).
+                // Left/Right stay one-sided since their anchor edge never moves.
+                bool centered = col.EffectiveHeaderAlignment == DataGridColumnAlignment.Center;
+                int leftReserve = centered ? sortReserve : 0;
 
                 Renderer.DrawText(
                     ctx,
@@ -474,9 +480,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     // transform here forced a casing the spec bans (D-6's casing half).
                     col.Header,
                     hoveredHeader || sorted ? Tokens.Foreground : Tokens.ForegroundMuted,
-                    x + CellPaddingH,
+                    x + CellPaddingH + leftReserve,
                     originY,
-                    cw - CellPaddingH * 2 - sortReserve,
+                    cw - CellPaddingH * 2 - leftReserve - sortReserve,
                     HeaderHeight,
                     Tokens.FontSizeSm,
                     Tokens.FontWeightBold,

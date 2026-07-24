@@ -78,4 +78,37 @@ public class DataGridSortIconTests
         Assert.Equal(0f, grid.SortIconOpacityForTest, 0.02f);
         Assert.Equal(-1, grid.SortColumnIndexForTest); // released
     }
+
+    private static RecordingDrawingContext.RecordedText HeaderText(DataGrid grid)
+    {
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+        return ctx.Texts.Single(t => t.Text == "Name");
+    }
+
+    // The chevron reservation must never move a CENTERED header's midpoint — that's the whole
+    // point of the symmetric reservation. Rest, hover-ghost, and sorted all reserve a different
+    // amount (0, sortReserve, sortReserve) but the centre (x + width/2) must stay put across all
+    // three, unlike Left/Right where only the anchor-side width changes.
+    [Fact]
+    public void CenteredHeader_TextCentre_IsImmobileAcrossRestHoverSorted()
+    {
+        var grid = MakeGrid();
+        grid.Columns[0].HeaderAlignment = DataGridColumnAlignment.Center;
+
+        var rest = HeaderText(grid);
+        float restCentre = rest.X + rest.W / 2f;
+
+        grid.RouteMouseMoveForTest(50, 10); // hover column 0's header → ghost chevron reserves the slot
+        var hover = HeaderText(grid);
+        float hoverCentre = hover.X + hover.W / 2f;
+
+        grid.SortColumnForTest(0, SortDirection.Ascending);
+        grid.TickSortForTest(1000); // settle so the icon actually owns the slot (opacity > 0.01)
+        var sorted = HeaderText(grid);
+        float sortedCentre = sorted.X + sorted.W / 2f;
+
+        Assert.Equal(restCentre, hoverCentre, 0.01f);
+        Assert.Equal(restCentre, sortedCentre, 0.01f);
+    }
 }
