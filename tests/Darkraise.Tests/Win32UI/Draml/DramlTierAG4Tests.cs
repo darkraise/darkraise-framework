@@ -44,13 +44,16 @@ public class DramlTierAG4Tests
     [Fact]
     public void Banner_ScalarProperties_ParseAndApply()
     {
-        var view = DramlView.Parse("""<View><Banner Variant="Success" Text="Saved" Icon="Info" Dismissible="true" /></View>""");
+        var view = DramlView.Parse(
+            """<View><Banner Variant="Success" Text="Saved" Icon="Info" Dismissible="true" Rounded="None" /></View>"""
+        );
 
         var banner = Assert.IsType<Banner>(view.Root);
         Assert.Equal(SemanticVariant.Success, banner.Variant);
         Assert.Equal("Saved", banner.Text);
         Assert.Equal(IconKind.Info, banner.Icon);
         Assert.True(banner.Dismissible);
+        Assert.Equal(Banner.BannerRounded.None, banner.Rounded);
     }
 
     [Fact]

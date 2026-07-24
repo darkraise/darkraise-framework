@@ -114,10 +114,12 @@ section-local messages (use `Alert`), for transient confirmations (use `Toast`),
 
 ### Anatomy
 
-- Strip: spans the full content width edge-to-edge, docked above the page content. Corners are square (radius 0 —
-  docked edges are never rounded). Min height `CellLg` (40px); padding `SpacingLg` horizontal, `SpacingSm` vertical.
-- Bottom hairline: 1px in the variant's `Base` color (Default: `Border`). No top/side borders — the strip meets the
-  window chrome.
+- Strip: spans the full content width, min height `CellLg` (40px); padding `SpacingLg` horizontal, `SpacingSm`
+  vertical. Corner radius follows the theme radius axis (`Lg` by default), a uniform 1px border in the variant's
+  `Base` color (Default: `Border`) on all four edges — this is the common in-flow banner, sitting inside page content
+  like any other card. `Rounded="None"` opts into the docked variant: square corners and a single 1px **bottom**
+  hairline only, no top/side borders, for a banner that is truly pinned above the page content and meets the window
+  chrome on the other three edges.
 - Content group, horizontally centered as a unit: 16px variant icon, `SpacingSm` gap, single-line message text (Body
   13px / 400), `SpacingMd` gap, optional inline action.
 - Inline action: either a link-style button (underlined on hover) or a `CellSm` outline button; exactly one.
@@ -181,7 +183,8 @@ uses only `Foreground` on `Base`, which the palette guarantees at ≥ 4.5:1. Ico
 
 ### D2D notes
 
-Square corners: no radius clamp needed. The enter/leave height animation is layout-affecting — drive it through the
+Rounded default: clamp the radius to `min(w,h)/2` before D2D (§5), same as any other rounded box. `Rounded="None"`
+needs no radius clamp — square corners. The enter/leave height animation is layout-affecting — drive it through the
 host's layout pass per frame and stop the frame tick the moment the strip settles (§11 continuous-effect budget). No
 shadow, no blur. Single-line text uses ellipsis trimming from DirectWrite; measure and draw with the same API.
 

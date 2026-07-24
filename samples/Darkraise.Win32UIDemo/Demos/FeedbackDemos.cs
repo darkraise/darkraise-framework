@@ -366,6 +366,50 @@ internal static class FeedbackDemos
             )
         );
 
+        var rounded = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        rounded.Add(
+            new Banner
+            {
+                Text = "Rounded (default) — a uniform 1px ring, matching the web template.",
+                Variant = SemanticVariant.Info,
+                Icon = IconKind.Info,
+                Width = 540,
+            }
+        );
+        rounded.Add(
+            new Banner
+            {
+                Text = "Rounded=\"None\" — the docked strip: square corners, bottom hairline only.",
+                Variant = SemanticVariant.Info,
+                Icon = IconKind.Info,
+                Rounded = Banner.BannerRounded.None,
+                Width = 540,
+            }
+        );
+        stack.Add(
+            Section(
+                "Rounded",
+                """
+                new Banner
+                {
+                    Text = "A uniform 1px ring, matching the web template.",
+                    Variant = SemanticVariant.Info,
+                    Width = 540,
+                }
+                // Rounded="None" reproduces the original square-docked strip — a single 1px bottom
+                // hairline for banners truly pinned above the page content, flush with the window chrome.
+                new Banner
+                {
+                    Text = "The docked strip: square corners, bottom hairline only.",
+                    Variant = SemanticVariant.Info,
+                    Rounded = Banner.BannerRounded.None,
+                    Width = 540,
+                }
+                """,
+                rounded
+            )
+        );
+
         stack.Add(
             BorderOptionsShowcase(() =>
                 new Banner

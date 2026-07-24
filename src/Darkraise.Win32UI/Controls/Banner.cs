@@ -5,13 +5,25 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Full-width, square-docked status strip — mirrors the web template's <c>&lt;Banner&gt;</c>:
-/// a single 1px bottom hairline in the variant colour, a §3.4 subtle tinted background, and
-/// neutral text. Supports the shared <see cref="SemanticVariant"/> set and an optional
+/// Full-width status strip — mirrors the web template's <c>&lt;Banner&gt;</c>: a §3.4 subtle
+/// tinted background and neutral text, ringed by a uniform 1px border in the variant colour by
+/// default, or (via <see cref="BannerRounded.None"/>) a square docked strip with a single 1px
+/// bottom hairline. Supports the shared <see cref="SemanticVariant"/> set and an optional
 /// <see cref="Dismissible"/> close button.
 /// </summary>
 public class Banner : Panel
 {
+    /// <summary>Corner-radius scale, resolved from the theme radius axis.</summary>
+    public enum BannerRounded
+    {
+        /// <summary>Square docked strip: no radius, single 1px bottom hairline only.</summary>
+        None,
+        Sm,
+        Md,
+        Lg,
+        Full,
+    }
+
     private const int CloseHit = 26;
     private const int CloseGlyph = 11;
     private const int IconGlyph = 16;
@@ -24,6 +36,7 @@ public class Banner : Panel
     private const int DefaultWidth = 320;
 
     private SemanticVariant _variant = SemanticVariant.Default;
+    private BannerRounded _rounded = BannerRounded.Lg;
     private IconKind? _icon;
     private Control? _action;
     private int _actionWidth;
@@ -41,6 +54,23 @@ public class Banner : Panel
         set
         {
             _variant = value;
+            InvalidateBoxStyle();
+        }
+    }
+
+    /// <summary>
+    /// Corner-radius scale. Defaults to <see cref="BannerRounded.Lg"/> — a rounded ring — matching
+    /// the web template; <see cref="BannerRounded.None"/> reproduces the original square-docked
+    /// strip (bottom hairline only) for callers that dock the banner to the window chrome.
+    /// </summary>
+    public BannerRounded Rounded
+    {
+        get => _rounded;
+        set
+        {
+            if (_rounded == value)
+                return;
+            _rounded = value;
             InvalidateBoxStyle();
         }
     }
@@ -115,16 +145,40 @@ public class Banner : Panel
     protected override BoxStyle ComputeBoxStyle()
     {
         var (bg, border) = VariantColors();
+        if (_rounded == BannerRounded.None)
+            return new BoxStyle
+            {
+                Background = bg,
+                BorderColor = border,
+                // Square docked strip: no radius (default CornerRadius is already zero). A single 1px
+                // BOTTOM hairline only — the strip meets the window chrome on the other three edges, so
+                // BorderWidth (uniform) is unused once BorderThickness is set; it takes precedence.
+                BorderThickness = new BorderThickness(0, 0, 0, 1),
+            };
+
         return new BoxStyle
         {
             Background = bg,
             BorderColor = border,
-            // Square docked strip: no radius (default CornerRadius is already zero). A single 1px
-            // BOTTOM hairline only — the strip meets the window chrome on the other three edges, so
-            // BorderWidth (uniform) is unused once BorderThickness is set; it takes precedence.
-            BorderThickness = new BorderThickness(0, 0, 0, 1),
+            BorderWidth = 1f,
+            Radius = new CornerRadius(ResolveRadius()),
         };
     }
+
+    [ThemeExempt(
+        "BannerRounded.None is definitionally zero radius — 0 encodes the absence of rounding (same pattern "
+            + "as Box's BoxRounded.None and Carousel's CarouselRounded.None); every other arm resolves a Radius* token"
+    )]
+    private float ResolveRadius() =>
+        _rounded switch
+        {
+            BannerRounded.None => 0,
+            BannerRounded.Sm => Tokens.RadiusSm,
+            BannerRounded.Md => Tokens.RadiusMd,
+            BannerRounded.Lg => Tokens.RadiusLg,
+            BannerRounded.Full => Tokens.RadiusPill,
+            _ => Tokens.RadiusLg,
+        };
 
     /// <summary>
     /// The mandatory leading glyph for semantic variants (same set as Alert), or the caller's explicit
@@ -147,9 +201,17 @@ public class Banner : Panel
     private (Color Background, Color Border) VariantColors() =>
         _variant.Colors(Tokens) is { } set ? (set.Base.WithAlpha(36), set.Base) : (Tokens.Surface1, Tokens.Border);
 
+    // Rounded (default) draws a uniform 1px ring, so the CSS content-box the framework hands to
+    // OnPaintContent (see ComputeContentArea) is inset by the border on every edge, not just by
+    // Padding. RightBound/PerformLayout recompute their own left/right bounds independently of that
+    // contentArea, so they must add the same per-edge inset or centering drifts by the border width.
+    // None's border is bottom-only, so Left/Right ceiling to 0 and this is a no-op for the docked strip.
+    private BorderThickness BorderInset => CurrentBoxStyle.EffectiveBorderThickness;
+
     // The right edge the centered group (and the trailing action) must clear: the close button's left
     // edge (minus a gap) when Dismissible, else the padded content edge.
-    private int RightBound => Dismissible ? Width - CloseHit - 8 - ActionGap : Width - Padding.Right;
+    private int RightBound =>
+        Dismissible ? Width - CloseHit - 8 - ActionGap : Width - Padding.Right - (int)System.MathF.Ceiling(BorderInset.Right);
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -255,7 +317,7 @@ public class Banner : Panel
             return;
 
         int rightBound = RightBound;
-        int leftBound = Padding.Left;
+        int leftBound = Padding.Left + (int)System.MathF.Ceiling(BorderInset.Left);
         // Cap the width so the action never starves the text (half the row) nor overruns the safe zone
         // (left padding, or the close button, on a narrow/dismissible banner).
         int maxWidth = System.Math.Min(Width / 2, System.Math.Max(0, rightBound - leftBound));

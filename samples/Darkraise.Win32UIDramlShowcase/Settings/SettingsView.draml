@@ -5,7 +5,7 @@
 
         <!-- Unsaved-changes banner + Discard/Save (visible only while dirty) -->
         <Stack Name="bannerHost" Gap="Sm" Visible="{Bind IsDirty}">
-          <Banner Variant="Warning" Icon="Info" Text="{Bind BannerText}" />
+          <Banner Variant="Warning" Icon="Info" Rounded="None" Text="{Bind BannerText}" />
           <Inline Gap="Sm" Justify="End">
             <Button Text="Discard" Variant="Ghost" Command="DiscardCommand" />
             <Button Text="Save changes" Variant="Primary" Command="SaveCommand" />

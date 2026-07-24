@@ -201,6 +201,7 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
         {
             Variant = SemanticVariant.Warning,
             Icon = IconKind.Info,
+            Rounded = Banner.BannerRounded.None,
             Action = actions,
         };
         banner.Bind(vm, x => x.BannerText, text => banner.Text = text);

@@ -315,6 +315,7 @@ public static partial class DramlRegistry
                 ["Text"] = DramlSetter.BindableString((c, v) => ((Banner)c).Text = v),
                 ["Icon"] = DramlSetter.Enum<IconKind>((c, v) => ((Banner)c).Icon = v),
                 ["Dismissible"] = DramlSetter.Bool((c, v) => ((Banner)c).Dismissible = v),
+                ["Rounded"] = DramlSetter.Enum<Banner.BannerRounded>((c, v) => ((Banner)c).Rounded = v),
             }
         );
 

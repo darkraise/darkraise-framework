@@ -17,6 +17,11 @@ public class BannerTests
     private static int IconTextGap => ThemeManager.Current.SpacingSm; // Banner.IconTextGap
     private static int ActionGap => ThemeManager.Current.SpacingMd; // Banner.ActionGap
 
+    // Rounded (default) ComputeBoxStyle's uniform border; RightBound subtracts it from Padding.Right on
+    // the non-Dismissible path only — the Dismissible path anchors to the close button, not Padding, so
+    // it never picks up this inset.
+    private const float RoundedBorderWidth = 1f; // Banner.ComputeBoxStyle (rounded arm) — BorderWidth
+
     public BannerTests() => ThemeManager.Initialize();
 
     private static RecordingDrawingContext Render(Banner banner, int w = 400, int h = 40)
@@ -59,7 +64,7 @@ public class BannerTests
     [Fact]
     public void Strip_IsSquare_WithASingleBottomHairline_NoTopOrSideBorders()
     {
-        var banner = new Banner { Variant = SemanticVariant.Destructive };
+        var banner = new Banner { Variant = SemanticVariant.Destructive, Rounded = Banner.BannerRounded.None };
         var style = banner.CurrentBoxStyle;
         Assert.False(style.Radius.HasRounding, "the docked strip must be square — no radius");
         var bt = style.EffectiveBorderThickness;
@@ -67,6 +72,45 @@ public class BannerTests
         Assert.Equal(0f, bt.Top);
         Assert.Equal(0f, bt.Right);
         Assert.Equal(1f, bt.Bottom);
+    }
+
+    [Fact]
+    public void Default_IsRounded_WithAUniformOnePixelBorder_NoBottomOnlyHairline()
+    {
+        var tokens = ThemeManager.Current;
+        var banner = new Banner { Variant = SemanticVariant.Destructive };
+        var style = banner.CurrentBoxStyle;
+        Assert.Equal(Banner.BannerRounded.Lg, banner.Rounded);
+        Assert.Equal(tokens.RadiusLg, style.Radius.TopLeft);
+        Assert.True(style.Radius.HasRounding, "the default banner must be rounded");
+        var bt = style.EffectiveBorderThickness;
+        Assert.Equal(1f, bt.Left);
+        Assert.Equal(1f, bt.Top);
+        Assert.Equal(1f, bt.Right);
+        Assert.Equal(1f, bt.Bottom);
+    }
+
+    [Theory]
+    [InlineData(Banner.BannerRounded.None)]
+    [InlineData(Banner.BannerRounded.Sm)]
+    [InlineData(Banner.BannerRounded.Md)]
+    [InlineData(Banner.BannerRounded.Lg)]
+    [InlineData(Banner.BannerRounded.Full)]
+    public void Rounded_ResolvesEachArm_ToItsMatchingRadiusToken(Banner.BannerRounded rounded)
+    {
+        var tokens = ThemeManager.Current;
+        float expected = rounded switch
+        {
+            Banner.BannerRounded.None => 0f,
+            Banner.BannerRounded.Sm => tokens.RadiusSm,
+            Banner.BannerRounded.Md => tokens.RadiusMd,
+            Banner.BannerRounded.Lg => tokens.RadiusLg,
+            Banner.BannerRounded.Full => tokens.RadiusPill,
+            _ => throw new ArgumentOutOfRangeException(nameof(rounded)),
+        };
+
+        var banner = new Banner { Rounded = rounded };
+        Assert.Equal(expected, banner.CurrentBoxStyle.Radius.TopLeft);
     }
 
     [Fact]
@@ -210,9 +254,9 @@ public class BannerTests
     public void Dismissible_ShiftsTheGroupLeft_BySafeZoneReduction()
     {
         // Dismissible narrows the "safe" centering zone on the right by (CloseHit + 8 + ActionGap) minus
-        // the ordinary Padding.Right it replaces — an exact, text-width-independent shift (the same
-        // message text appears on both sides of the subtraction, so DirectWrite's actual measured width
-        // never enters the assertion).
+        // the ordinary Padding.Right + the rounded border it replaces — an exact, text-width-independent
+        // shift (the same message text appears on both sides of the subtraction, so DirectWrite's actual
+        // measured width never enters the assertion).
         var tokens = ThemeManager.Current;
         float iconOnlyX = MessageTextX(new Banner { Text = "Heads up", Variant = SemanticVariant.Info });
         float bothX = MessageTextX(
@@ -223,7 +267,8 @@ public class BannerTests
                 Dismissible = true,
             }
         );
-        float reduction = (CloseHit + 8 + ActionGap) - tokens.SpacingLg; // Padding.Right == SpacingLg
+        // Padding.Right == SpacingLg; the non-Dismissible RightBound also subtracts the rounded border.
+        float reduction = (CloseHit + 8 + ActionGap) - tokens.SpacingLg - RoundedBorderWidth;
         Assert.Equal(iconOnlyX - reduction / 2f, bothX, 2);
     }
 
@@ -322,8 +367,11 @@ public class BannerTests
                 Dismissible = true,
             }
         );
-        float reduction = (CloseHit + 8 + ActionGap) - tokens.SpacingLg;
-        Assert.Equal(withoutClose.X - reduction / 2f, withClose.X, 1);
+        // Padding.Right == SpacingLg; the non-Dismissible RightBound also subtracts the rounded border,
+        // making the true (unrounded) reduction/2 land exactly on a .5 pixel boundary — action.X is an
+        // int (PerformLayout rounds it), so compare at whole-pixel precision rather than one decimal.
+        float reduction = (CloseHit + 8 + ActionGap) - tokens.SpacingLg - RoundedBorderWidth;
+        Assert.Equal(withoutClose.X - reduction / 2f, withClose.X, 0);
     }
 
     [Fact]
