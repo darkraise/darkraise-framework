@@ -97,6 +97,32 @@ public class DockPaneTests
         Assert.Equal(300, size.Height);
     }
 
+    // ── Grip accent hover (CL-33 parity, T-5.15): same D6 recipe as ResizableHandle ──
+
+    [Fact]
+    public void ResizeGrip_DotsDimTowardAccentOnHover_FullAccentOnPress()
+    {
+        // containers.md states (Resize grip hover / drag): hover dims the grip dots toward the
+        // accent (Lerp(ForegroundMuted, Primary.Base, 0.6f)); pressed/dragging stays the visibly
+        // stronger, full accent — mirrors ResizableHandle so the two grips do not diverge.
+        var t = ThemeManager.Current;
+        var hoverDot = Color.Lerp(t.ForegroundMuted, t.Primary.Base, 0.6f);
+        var pane = new DockPane { Edge = DockEdge.Right, Extent = 200 };
+        var grip = new DockPaneResizeGrip(pane);
+        grip.IsHovered = true;
+
+        var hover = new RecordingDrawingContext();
+        grip.OnPaintContent(hover, new Rectangle(0, 0, 8, 100));
+        Assert.Contains(hover.Rects, x => x.Op == "FillEllipse" && x.Color.Equals(hoverDot));
+        Assert.DoesNotContain(hover.Rects, x => x.Color.Equals(t.Primary.Base));
+
+        grip.IsHovered = false;
+        grip.IsPressed = true;
+        var press = new RecordingDrawingContext();
+        grip.OnPaintContent(press, new Rectangle(0, 0, 8, 100));
+        Assert.Contains(press.Rects, x => x.Op == "FillEllipse" && x.Color.Equals(t.Primary.Base));
+    }
+
     [Fact]
     public void Trigger_Right_UnboundedHeight_FallsBackToCollapsedExtent()
     {

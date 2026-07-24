@@ -90,11 +90,12 @@ internal sealed class DockPaneResizeGrip : Control
     )]
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle area)
     {
-        // Resizable's grip rule (CL-33): rest ForegroundMuted, hover Foreground — accent means
-        // ACTIVELY dragging, never mere hover/focus (focus-visible is the §6 ring above).
+        // Resizable's grip rule (CL-33, D6 recipe): rest ForegroundMuted, hover dims toward the
+        // accent (a hint, not the full color) so pressed/dragging stays the visibly STRONGER,
+        // full-accent step — never mere hover/focus (focus-visible is the §6 ring above).
         var dot =
             IsPressed ? Tokens.Primary.Base
-            : IsHovered ? Tokens.Foreground
+            : IsHovered ? Color.Lerp(Tokens.ForegroundMuted, Tokens.Primary.Base, 0.6f)
             : Tokens.ForegroundMuted;
         float cx = area.X + area.Width / 2f;
         float cy = area.Y + area.Height / 2f;

@@ -894,6 +894,19 @@ internal static class ContainerDemos
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
         stack.Add(
+            new Label
+            {
+                Text =
+                    "Hover a divider to tint the hairline and grip dots toward the accent color — a hint, "
+                    + "not the full color. Press and drag and they snap to the full, solid accent instead, "
+                    + "so the drag state always reads visibly stronger than a mere hover.",
+                TextColor = ThemeColor.Muted,
+                Wrap = true,
+                Width = 520,
+            }
+        );
+
+        stack.Add(
             Section(
                 "Horizontal split (50 / 50)",
                 """

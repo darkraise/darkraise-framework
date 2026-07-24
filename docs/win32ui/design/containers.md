@@ -245,8 +245,8 @@ Applies to each handle; panels have no states of their own.
 | State | Recipe |
 |---|---|
 | Rest | Transparent band, 1px `Border` hairline, `ForegroundMuted` grip. |
-| Hover | Hairline → `BorderHover`; grip → `Foreground`; resize cursor. 90ms in / 140ms out. No band fill (a filled 8px bar reads as a scrollbar). |
-| Pressed / dragging | Hairline → `Primary.Base` (accent = actively interactive); grip → `Primary.Base`. Instant in / 90ms out. |
+| Hover | Hairline → `Lerp(Border, Primary.Base, 0.6)` (accent-tinted hint, not the full color); grip → the same dimmed `Lerp(ForegroundMuted, Primary.Base, 0.6)`; resize cursor. 90ms in / 140ms out. No band fill (a filled 8px bar reads as a scrollbar). |
+| Pressed / dragging | Hairline → full `Primary.Base` (the visibly STRONGER step — actively interactive); grip → full `Primary.Base`. Instant in / 90ms out. |
 | Focus-visible | §6 ring around the full band rect. While focused, the hairline shows `BorderHover` so the target of arrow keys is evident. |
 | Selected | Not applicable. |
 | Disabled | Grip hidden, hairline `BorderSubtle`, default cursor, band not focusable. |
@@ -510,8 +510,8 @@ regions (use **Resizable**). The defining contrast: `Drawer`/`Sheet` overlay the
 - **Content**: one hosted control, wrapped in an internal `ScrollViewer` (`ContentOverflow`, default vertical) so it
   clips and scrolls within the pane. In content-sized mode the content's measured extent drives the pane size.
 - **Resize grip (optional)**: a drag band straddling the inner edge, shown only with `ShowResizeGrip` on and a fixed
-  `Extent` set; it follows the Drawer resize-handle recipe (hover → `BorderHover`, drag → `Primary.Base`, resize
-  cursor) and clamps the new extent to `[MinExtent, MaxExtent]`.
+  `Extent` set; it follows the Resizable handle recipe (hover → `Lerp(rest, Primary.Base, 0.6)` dimmed accent, drag →
+  full `Primary.Base`, resize cursor) and clamps the new extent to `[MinExtent, MaxExtent]`.
 - **Collapsed tab (peek)**: when `CollapsedExtent` > 0, a closed pane shrinks to that strip instead of vanishing,
   showing a persistent rail with the pane's `Icon` and `Title`; clicking it reopens. `CollapsedExtent` 0 (default)
   hides the pane entirely when closed.
@@ -530,7 +530,7 @@ The pane is a container; interactivity lives in its grip and collapsed tab.
 |---|---|
 | Rest | `SurfaceSidebar` + inner-edge 1px `Border` divider; content live. |
 | Open ↔ closed | `IsOpen` toggles; the docked extent animates 0 ↔ target and the host reflows (see Motion). `OpenChanged` fires on the logical change, not when the slide settles. |
-| Resize grip hover / drag | Fixed-extent mode only: `BorderHover` then `Primary.Base` on the inner edge, resize cursor, live extent clamped to Min/Max (the Drawer/Resizable handle recipe). |
+| Resize grip hover / drag | Fixed-extent mode only: `Lerp(rest, Primary.Base, 0.6)` dimmed accent on hover, then full `Primary.Base` on drag (the visibly STRONGER step) on the inner edge, resize cursor, live extent clamped to Min/Max (the Resizable handle recipe). |
 | Collapsed tab | Persistent rail with `Icon` + `Title`; hover/press per §6 on the tab; click reopens. |
 | Disabled | Hosted content at 45% per §6; the pane keeps its fill, divider drops to `BorderSubtle`. |
 | Busy | Content swaps to `Skeleton`; the pane footprint holds. |
