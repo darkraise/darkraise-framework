@@ -716,6 +716,50 @@ internal static class ButtonsDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Manual size",
+                """
+                new Toggle { Text = "Bold", Width = 140, Height = 48 }
+                new Toggle { Icon = IconKind.Bold, Width = 56, Height = 56 }
+                new Toggle
+                {
+                    Content = new Swap
+                    {
+                        OnContent = new Icon { Kind = IconKind.Sun, IconSize = 20 },
+                        OffContent = new Icon { Kind = IconKind.Moon, IconSize = 20 },
+                    },
+                    Width = 64,
+                    Height = 64,
+                }
+                """,
+                WrapRow(
+                    new Toggle
+                    {
+                        Text = "Bold",
+                        Width = 140,
+                        Height = 48,
+                    },
+                    new Toggle
+                    {
+                        Icon = IconKind.Bold,
+                        Width = 56,
+                        Height = 56,
+                    },
+                    new Toggle
+                    {
+                        Content = new Swap
+                        {
+                            OnContent = new Icon { Kind = IconKind.Sun, IconSize = 20 },
+                            OffContent = new Icon { Kind = IconKind.Moon, IconSize = 20 },
+                        },
+                        Width = 64,
+                        Height = 64,
+                    }
+                )
+            )
+        );
+
         return stack;
     }
 
