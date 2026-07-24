@@ -650,6 +650,56 @@ internal static class ButtonsDemos
             )
         );
 
+        var ghostGroup = new ButtonGroup();
+        ghostGroup.Add(new Button { Icon = IconKind.Eye, Variant = ButtonVariant.Ghost });
+        ghostGroup.Add(new Button { Icon = IconKind.EyeOff, Variant = ButtonVariant.Ghost });
+        stack.Add(
+            Section(
+                "Variant: Ghost",
+                """
+                // Ghost buttons render without a hairline divider between segments (Button.cs:435).
+                // Ghost is unique: icon-only glyphs rest muted (ForegroundMuted), but text rests
+                // in Foreground. Both rise on hover. The borderless, unpinned fusion is intentional.
+                var ghostGroup = new ButtonGroup();
+                ghostGroup.Add(new Button { Icon = IconKind.Eye,    Variant = ButtonVariant.Ghost });
+                ghostGroup.Add(new Button { Icon = IconKind.EyeOff, Variant = ButtonVariant.Ghost });
+                """,
+                ghostGroup
+            )
+        );
+
+        var disabledInGroupGroup = new ButtonGroup();
+        disabledInGroupGroup.Add(new Button { Text = "Enabled", Variant = ButtonVariant.Primary });
+        disabledInGroupGroup.Add(
+            new Button
+            {
+                Text = "Disabled",
+                Variant = ButtonVariant.Primary,
+                Enabled = false,
+            }
+        );
+        disabledInGroupGroup.Add(new Button { Text = "Enabled", Variant = ButtonVariant.Primary });
+        stack.Add(
+            Section(
+                "Disabled segment (in Primary group)",
+                """
+                // A disabled segment within a Primary group dims to 45% opacity. Primary buttons
+                // have no rest border (Button.cs:435), so the disabled segment's dividers drop
+                // to BorderSubtle. The group stays interactive around the disabled button.
+                var disabledInGroupGroup = new ButtonGroup();
+                disabledInGroupGroup.Add(new Button { Text = "Enabled",  Variant = ButtonVariant.Primary });
+                disabledInGroupGroup.Add(new Button
+                {
+                    Text = "Disabled",
+                    Variant = ButtonVariant.Primary,
+                    Enabled = false,
+                });
+                disabledInGroupGroup.Add(new Button { Text = "Enabled",  Variant = ButtonVariant.Primary });
+                """,
+                disabledInGroupGroup
+            )
+        );
+
         var iconGroup = new ButtonGroup();
         iconGroup.Add(new Button { Icon = IconKind.Plus, Variant = ButtonVariant.Primary });
         iconGroup.Add(new Button { Icon = IconKind.Minus, Variant = ButtonVariant.Secondary });
