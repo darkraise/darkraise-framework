@@ -46,6 +46,7 @@ internal static class DataDemos
     {
         public string Name { get; set; } = "";
         public double Age { get; set; }
+        public double Rate { get; set; }
         public bool Active { get; set; }
         public string Role { get; set; } = "Viewer";
         public DateTime Due { get; set; }
@@ -878,6 +879,7 @@ internal static class DataDemos
             {
                 Name = "Ada Lovelace",
                 Age = 36,
+                Rate = 72.5,
                 Active = true,
                 Role = "Admin",
                 Due = new DateTime(2026, 7, 1),
@@ -886,6 +888,7 @@ internal static class DataDemos
             {
                 Name = "Alan Turing",
                 Age = 41,
+                Rate = 85.25,
                 Active = true,
                 Role = "Editor",
                 Due = new DateTime(2026, 8, 15),
@@ -894,6 +897,7 @@ internal static class DataDemos
             {
                 Name = "Grace Hopper",
                 Age = 45,
+                Rate = 90,
                 Active = false,
                 Role = "Viewer",
                 Due = new DateTime(2026, 6, 30),
@@ -1331,7 +1335,7 @@ internal static class DataDemos
             new Label
             {
                 Text =
-                    "Double-click, F2, or Enter to edit. Text/number cells open a themed inline editor (raised field, focus outline) hosting a real text field — double-click selects a word, right-click for cut/copy/paste. Space toggles a checkbox. The Role column already looks like a combo at rest (bordered trigger, down-chevron); click an option to commit, Esc cancels. Because this grid is editable, selection reads with a dimmer fill and the focused cell keeps a crisp highlight, so it's always clear which cell an edit will land on.",
+                    "Double-click, F2, or Enter to edit. Text cells open a themed inline editor (raised field, focus outline) hosting a real text field — double-click selects a word, right-click for cut/copy/paste. Number cells host a NumberInput: Up/Down arrow keys step, typing is filtered to numeric characters. Space toggles a checkbox. The Role column already looks like a combo at rest (bordered trigger, down-chevron); click an option to commit, Esc cancels. Because this grid is editable, selection reads with a dimmer fill and the focused cell keeps a crisp highlight, so it's always clear which cell an edit will land on.",
                 TextColor = ThemeColor.Muted,
             }
         );
@@ -1354,6 +1358,53 @@ internal static class DataDemos
                 grid.CellEdited += (_, e) => Console.WriteLine($"row {e.RowIndex} col {e.ColumnIndex} = {e.NewValue}");
                 """,
                 editArea
+            )
+        );
+
+        var numberGrid = new DataGrid { Width = 580, Height = 200 };
+        numberGrid.Columns.Add(DataGridColumn.Text<EditableRow>("Name", r => r.Name, (r, v) => r.Name = v, flex: 2));
+        numberGrid.Columns.Add(
+            DataGridColumn.Number<EditableRow>("Age (int)", r => r.Age, (r, v) => r.Age = v, decimals: 0, min: 0, max: 120)
+        );
+        numberGrid.Columns.Add(
+            DataGridColumn.Number<EditableRow>(
+                "Rate (float, step 0.5)",
+                r => r.Rate,
+                (r, v) => r.Rate = v,
+                decimals: 2,
+                step: 0.5,
+                min: 0,
+                max: 500
+            )
+        );
+        numberGrid.ItemsSource = EditableRows();
+
+        var numberArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        numberArea.Add(
+            new Label
+            {
+                Text =
+                    "A Number cell hosts a NumberInput with the stepper hidden: Up/Down step by the column's step (PageUp/PageDown by 10×), clamped to min/max, and the commit writes the control's clamped value. Typing is filtered per keystroke — the float Rate column accepts digits, a sign, and the decimal separator, so typing letters visibly no-ops; the integer Age column also rejects the separator. Backspace and clipboard chords always pass.",
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        numberArea.Add(numberGrid);
+        stack.Add(
+            Section(
+                "Number editing (NumberInput: arrow keys step, keystroke filter)",
+                """
+                // Integer column: digits + sign only (decimals: 0 rejects the separator per keystroke).
+                grid.Columns.Add(DataGridColumn.Number<EditableRow>("Age (int)",
+                    r => r.Age, (r, v) => r.Age = v, decimals: 0, min: 0, max: 120));
+
+                // Float column: digits + sign + decimal separator; Up/Down step by 0.5, clamped 0..500.
+                grid.Columns.Add(DataGridColumn.Number<EditableRow>("Rate (float, step 0.5)",
+                    r => r.Rate, (r, v) => r.Rate = v, decimals: 2, step: 0.5, min: 0, max: 500));
+
+                // Override the keystroke allowlist per column if needed:
+                grid.Columns[2].EditorCharacterFilter = c => char.IsAsciiDigit(c) || c == '.';
+                """,
+                numberArea
             )
         );
 
