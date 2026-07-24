@@ -464,6 +464,58 @@ internal static class StatusDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Reserved overlay space (tight row)",
+                """
+                // Overlay pills bleed outside the Badge's own bounds by design — harmless in a
+                // spacious row, but a GAP-0 row lets the next sibling clip straight through the
+                // overhang. ReserveOverlaySpace grows the Badge's footprint on the anchored side
+                // instead, so the row spaces around the pill rather than overlapping it.
+                var tight = new LPC.Inline { Gap = LPC.StackGap.None };
+                tight.Add(new Badge
+                {
+                    Child = new Avatar { Initials = "AB" },
+                    Text = "5",
+                    Variant = Badge.BadgeVariant.Destructive,
+                    Position = Badge.BadgePosition.Right,
+                });
+                tight.Add(new Avatar { Initials = "CD" });
+                tight.Add(new Avatar { Initials = "EF" });
+                // ... same row again with ReserveOverlaySpace = true on the badge
+                """,
+                BuildTightOverlayDemo()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildTightOverlayRow(bool reserve)
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.None };
+        row.Add(
+            new Badge
+            {
+                Child = new Avatar { Initials = "AB" },
+                Text = "5",
+                Variant = Badge.BadgeVariant.Destructive,
+                Position = Badge.BadgePosition.Right,
+                ReserveOverlaySpace = reserve,
+            }
+        );
+        row.Add(new Avatar { Initials = "CD" });
+        row.Add(new Avatar { Initials = "EF" });
+        return row;
+    }
+
+    private static Control BuildTightOverlayDemo()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        stack.Add(new Label { Text = "Unreserved — overhang clips the next avatar", TextColor = ThemeColor.Muted });
+        stack.Add(BuildTightOverlayRow(reserve: false));
+        stack.Add(new Label { Text = "ReserveOverlaySpace — row spaces around the pill", TextColor = ThemeColor.Muted });
+        stack.Add(BuildTightOverlayRow(reserve: true));
         return stack;
     }
 
