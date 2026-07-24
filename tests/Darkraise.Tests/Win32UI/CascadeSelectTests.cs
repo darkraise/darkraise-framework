@@ -501,6 +501,90 @@ public class CascadeSelectTests
     }
 
     [Fact]
+    public void OnPathBranch_RendersSelectionFill()
+    {
+        var c = RegionCityDistrict();
+        var usa = c.Roots[0];
+        var ny = usa.Children[0];
+        var downtown = ny.Children[0];
+        c.SelectedNode = downtown;
+
+        c.MarkOpenForTest();
+        var overlay = c.OverlayForTest!;
+        overlay.GoBack();
+        overlay.GoBack(); // level 1 (Roots) — "United States" is on-path
+
+        var view = overlay.PrimaryForTest;
+        view.IsVisualNode = true;
+        view.ArrangeOverride(new Rectangle(0, 0, 220, 2 * ThemeManager.Current.Cell));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(view, ctx, 220, 2 * ThemeManager.Current.Cell);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.SelectionFill);
+    }
+
+    [Fact]
+    public void OnPathBranch_RendersCheckGlyphLeftOfChevron_BothPresentNonOverlapping()
+    {
+        var c = RegionCityDistrict();
+        var usa = c.Roots[0];
+        var ny = usa.Children[0];
+        var downtown = ny.Children[0];
+        c.SelectedNode = downtown;
+
+        c.MarkOpenForTest();
+        var overlay = c.OverlayForTest!;
+        overlay.GoBack();
+        overlay.GoBack(); // level 1 (Roots): row 0 "United States" (on-path), row 1 "Canada" (plain branch)
+
+        var view = overlay.PrimaryForTest;
+        view.IsVisualNode = true;
+        int cell = ThemeManager.Current.Cell;
+        view.ArrangeOverride(new Rectangle(0, 0, 220, 2 * cell));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(view, ctx, 220, 2 * cell);
+
+        var t = ThemeManager.Current;
+        // Scope to row 0 ("United States") — row 1 ("Canada") also draws a muted chevron of its own.
+        var chevron = Assert.Single(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.ForegroundMuted && r.Y < cell);
+        var check = Assert.Single(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.Primary.Base && r.Y < cell);
+
+        // The check glyph (the non-color cue) sits entirely to the LEFT of the chevron — the two
+        // never share horizontal space, so neither glyph nor the label ever collides.
+        Assert.True(check.X + check.W <= chevron.X);
+    }
+
+    [Fact]
+    public void NonOnPathBranch_RendersNeitherSelectionFillNorCheck()
+    {
+        var c = RegionCityDistrict();
+        var downtown = c.Roots[0].Children[0].Children[0];
+        c.SelectedNode = downtown;
+
+        c.MarkOpenForTest();
+        var overlay = c.OverlayForTest!;
+        overlay.GoBack();
+        overlay.GoBack(); // level 1 (Roots): row 1 "Canada" is a plain, non-selected branch
+
+        var view = overlay.PrimaryForTest;
+        view.IsVisualNode = true;
+        int cell = ThemeManager.Current.Cell;
+        view.ArrangeOverride(new Rectangle(0, 0, 220, 2 * cell));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(view, ctx, 220, 2 * cell);
+
+        var t = ThemeManager.Current;
+        // Scope to row 1's band — row 0 ("United States") IS on-path and legitimately carries both.
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == t.SelectionFill && r.Y >= cell);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.Primary.Base && r.Y >= cell);
+        // "Canada" still gets its own drill chevron — the row isn't blanked, just unselected.
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.ForegroundMuted && r.Y >= cell);
+    }
+
+    [Fact]
     public void HoveredRow_RendersSurface3Fill()
     {
         var c = RegionCityDistrict();

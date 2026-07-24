@@ -11,7 +11,7 @@ using Darkraise.Win32UI.Theming;
 /// and highlighted independently of any sibling level. <see cref="CascadeOverlay"/> owns one resting
 /// instance plus, for the ~150ms of a drill/back transition, a second transient instance it slides
 /// past this one (mirrors <see cref="ComboBox.ComboBoxList"/>'s row recipe — hover/selection fill,
-/// check glyph — extended with the branch chevron and on-path text colour).
+/// check glyph — extended with the branch chevron and an on-path branch's fill + check + text colour).
 /// </summary>
 internal sealed class CascadeLevelRows : Control, IScrollable, IFrameTickable
 {
@@ -224,14 +224,15 @@ internal sealed class CascadeLevelRows : Control, IScrollable, IFrameTickable
                 // Surface3, not Surface2 — the overlay sits on SurfaceOverlay (== Surface2 in dark
                 // mode), so a Surface2 hover fill would be invisible against it.
                 ctx.FillRectangle(contentArea.X, itemY, w, itemHeight, tokens.Surface3);
-            if (isSelectedLeaf)
+            if (isSelectedLeaf || isOnPath)
                 ctx.FillRectangle(contentArea.X, itemY, w, itemHeight, tokens.SelectionFill);
 
+            // On-path branches show the check glyph alongside their own chevron (selection.md: the
+            // trail reads with a fill + check, not colored text alone) — reserve BOTH slots so the
+            // label never runs under either glyph. The check sits left of the chevron's reserve.
+            bool showCheck = isSelectedLeaf || isOnPath;
             float chevronReserve = isBranch ? ChevronSize + tokens.SpacingSm : 0f;
-            float checkReserve = isSelectedLeaf ? CheckGlyphSize + tokens.SpacingSm : 0f;
-            // On-path ancestors read Primary TEXT with no fill (selection.md: "the trail reads at
-            // each level"); the branch chevron itself stays ForegroundMuted regardless — the
-            // non-color drill cue never doubles as a selection cue.
+            float checkReserve = showCheck ? CheckGlyphSize + tokens.SpacingSm : 0f;
             var labelColor = isOnPath ? tokens.Primary.Base : tokens.Foreground;
 
             Renderer.DrawText(
@@ -250,9 +251,18 @@ internal sealed class CascadeLevelRows : Control, IScrollable, IFrameTickable
 
             if (isBranch)
             {
-                float cx = contentArea.X + w - tokens.SpacingSm - ChevronSize;
-                float cy = itemY + (itemHeight - ChevronSize) / 2f;
-                IconPainter.Stroke(ctx, IconKind.ChevronRight, cx, cy, ChevronSize, tokens.ForegroundMuted);
+                float chevronX = contentArea.X + w - tokens.SpacingSm - ChevronSize;
+                float chevronY = itemY + (itemHeight - ChevronSize) / 2f;
+                IconPainter.Stroke(ctx, IconKind.ChevronRight, chevronX, chevronY, ChevronSize, tokens.ForegroundMuted);
+
+                if (isOnPath)
+                {
+                    // Own SpacingSm gap from the chevron's reserved zone, mirroring the gap the
+                    // chevron itself keeps from the row's right edge — the two glyphs never touch.
+                    float checkX = chevronX - tokens.SpacingSm - CheckGlyphSize;
+                    float checkY = itemY + (itemHeight - CheckGlyphSize) / 2f;
+                    IconPainter.Stroke(ctx, IconKind.Check, checkX, checkY, CheckGlyphSize, tokens.Primary.Base);
+                }
             }
             else if (isSelectedLeaf)
             {

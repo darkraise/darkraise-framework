@@ -496,7 +496,7 @@ only leaves commit) and **any-node** (branch rows gain a separate "Select" affor
 | Row hover | `Surface3` (overlay surface). Branch and leaf alike. 90ms/140ms. |
 | Row pressed | `Surface3` held; instant in. |
 | Selected (leaf) | `SelectionFill` (`Primary` 14%) + `Foreground` + 16px `Primary` check. On reopen, the overlay deep-opens to the committed leaf's level with it scrolled into view. |
-| On-path branch | When reopened, ancestors of the current value show `Primary` colored text (no fill) so the trail reads at each level. |
+| On-path branch | When reopened, ancestors of the current value get `SelectionFill` + a 16px `Primary` check (placed left of the row's chevron, both glyphs reserved so neither collides) plus `Primary` colored text, so the trail reads without relying on color alone. |
 | Busy (async children) | Drilling into a loading branch shows 3 skeleton rows; header stays interactive so the user can back out. |
 
 ### Motion

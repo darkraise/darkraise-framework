@@ -1200,6 +1200,9 @@ internal static class SelectionDemos
 
                 cascade.Roots.AddRange([unitedStates, canada]);
                 cascade.SelectedNode = downtown; // deep-opens to New York's level on reopen
+                // Back out a level (or two): "New York" and "United States" are on-path
+                // ancestors of Downtown — each reads with the selection fill, a check glyph
+                // left of its chevron, and Primary text, never color alone.
                 """,
                 region
             )
