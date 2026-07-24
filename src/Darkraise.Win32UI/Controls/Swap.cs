@@ -78,6 +78,27 @@ public class Swap : Control, IFrameTickable
                 return;
             _variant = value;
             InvalidateBoxStyle();
+            ApplyFaceTint(); // the Filled on-color glyph rule (below) depends on the variant too
+        }
+    }
+
+    private ThemeColor _color = ThemeColor.Default;
+
+    /// <summary>
+    /// Semantic tint applied to BOTH the glyph faces and the Filled/Outlined chrome. Default (the
+    /// default) leaves every existing recipe untouched — the muted/foreground hover ladder on the
+    /// glyphs and the neutral Surface3/Border chrome.
+    /// </summary>
+    public ThemeColor Color
+    {
+        get => _color;
+        set
+        {
+            if (_color == value)
+                return;
+            _color = value;
+            InvalidateBoxStyle();
+            ApplyFaceTint();
         }
     }
 
@@ -151,11 +172,28 @@ public class Swap : Control, IFrameTickable
 
     private void ApplyFaceTint()
     {
-        var tint = IsHovered ? ThemeColor.Default : ThemeColor.Muted;
+        // A Filled chrome tinted to Color is a SOLID fill in that color (see ComputeBoxStyle) — a
+        // glyph tinted to the same Color would vanish into it, so it takes the ColorSet's Foreground
+        // (the on-color) instead, via ColorOverride since "on-color" has no ThemeColor of its own.
+        // Default/Outlined never solid-fill, so there the glyph wears Color directly. Muted/Subtle
+        // have no ColorSet (single foreground tokens, no chrome ladder — see ResolveColorSet) and
+        // fall to the same direct rule as Default/Outlined regardless of variant.
+        Color? onColorForeground = _variant == SwapVariant.Filled && ResolveColorSet(_color) is { } set ? set.Foreground : null;
+        var tint =
+            _color != ThemeColor.Default ? _color
+            : IsHovered ? ThemeColor.Default
+            : ThemeColor.Muted;
+
         if (_onTintManaged && _on is Icon on)
+        {
             on.Color = tint;
+            on.ColorOverride = onColorForeground;
+        }
         if (_offTintManaged && _off is Icon off)
+        {
             off.Color = tint;
+            off.ColorOverride = onColorForeground;
+        }
     }
 
     private void SyncAnimation()
@@ -233,16 +271,26 @@ public class Swap : Control, IFrameTickable
         // press one further (§3.1/§6), resolved via HostSurface — which for the Surface3 rest fill
         // caps at BorderHover-as-fill. The title-bar-caption case the old blanket Surface3 wash
         // protected now resolves through WindowTitleBar.ProvidedSurface.
+        // Color != Default swaps the Filled ladder and the Outlined rest-border onto the ColorSet
+        // (Base/Hover/Pressed) — only for the semantic colors that resolve to one (ResolveColorSet);
+        // Muted/Subtle have no ColorSet, so the chrome falls back to its neutral rendering below.
+        var colorSet = ResolveColorSet(_color);
         Color? background = _variant switch
         {
-            SwapVariant.Filled => IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface3)
+            SwapVariant.Filled => colorSet is { } set
+                ? (
+                    IsPressed ? set.Pressed
+                    : IsHovered ? set.Hover
+                    : set.Base
+                )
+            : IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface3)
             : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface3)
             : Tokens.Surface3,
             _ => IsPressed ? Tokens.PressStepFor(HostSurface)
             : IsHovered ? Tokens.HoverStepFor(HostSurface)
             : (Color?)null,
         };
-        Color? border = _variant == SwapVariant.Outlined ? Tokens.Border : null;
+        Color? border = _variant == SwapVariant.Outlined ? colorSet?.Base ?? Tokens.Border : null;
 
         return new BoxStyle
         {

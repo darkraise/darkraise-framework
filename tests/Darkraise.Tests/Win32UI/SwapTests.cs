@@ -369,6 +369,160 @@ public class SwapTests
         Assert.Equal(def.Height + 2, outlined.Height);
     }
 
+    // ── ThemeColor axis (T-3.13): tints both glyph faces and the Filled/Outlined chrome ──
+
+    [Fact]
+    public void Color_DefaultsToDefault()
+    {
+        Assert.Equal(ThemeColor.Default, new Swap().Color);
+    }
+
+    [Theory]
+    [InlineData(ThemeColor.Primary)]
+    [InlineData(ThemeColor.Destructive)]
+    [InlineData(ThemeColor.Success)]
+    [InlineData(ThemeColor.Warning)]
+    public void Color_OutlinedVariant_TintsBorder_AndGlyphDirectly(ThemeColor color)
+    {
+        var on = new Icon { Kind = IconKind.Sun };
+        var off = new Icon { Kind = IconKind.Moon };
+        var s = new Swap
+        {
+            Variant = SwapVariant.Outlined,
+            Color = color,
+            OnContent = on,
+            OffContent = off,
+        };
+
+        var set = color switch
+        {
+            ThemeColor.Primary => ThemeManager.Current.Primary,
+            ThemeColor.Destructive => ThemeManager.Current.Destructive,
+            ThemeColor.Success => ThemeManager.Current.Success,
+            _ => ThemeManager.Current.Warning,
+        };
+
+        Assert.Equal(set.Base, s.CurrentBoxStyle.BorderColor);
+        // Outlined never solid-fills, so the glyph wears Color directly (not the on-color foreground).
+        Assert.Equal(color, on.Color);
+        Assert.Null(on.ColorOverride);
+        Assert.Equal(color, off.Color);
+    }
+
+    [Theory]
+    [InlineData(ThemeColor.Primary)]
+    [InlineData(ThemeColor.Destructive)]
+    [InlineData(ThemeColor.Success)]
+    [InlineData(ThemeColor.Warning)]
+    public void Color_FilledVariant_FillsWithColorSet_AndGlyphUsesOnColorForeground(ThemeColor color)
+    {
+        var on = new Icon { Kind = IconKind.Sun };
+        var s = new Swap
+        {
+            Variant = SwapVariant.Filled,
+            Color = color,
+            OnContent = on,
+        };
+
+        var set = color switch
+        {
+            ThemeColor.Primary => ThemeManager.Current.Primary,
+            ThemeColor.Destructive => ThemeManager.Current.Destructive,
+            ThemeColor.Success => ThemeManager.Current.Success,
+            _ => ThemeManager.Current.Warning,
+        };
+
+        // A Filled chrome tinted to Color is a SOLID fill in that color — a glyph tinted to the same
+        // Color would vanish into it, so the managed face wears the ColorSet's on-color Foreground
+        // instead (via ColorOverride, since "on-color" isn't expressible as a ThemeColor).
+        Assert.Equal(set.Base, s.CurrentBoxStyle.Background);
+        Assert.Equal(set.Foreground, on.ColorOverride);
+    }
+
+    [Fact]
+    public void Color_FilledVariant_HoverLadder_StepsRestHoverPressed()
+    {
+        // Acceptance criterion: a coloured Filled swap must still ladder rest -> hover -> pressed,
+        // just off the ColorSet instead of the neutral Surface3 ladder.
+        var s = new Swap { Variant = SwapVariant.Filled, Color = ThemeColor.Primary };
+        var set = ThemeManager.Current.Primary;
+
+        var rest = s.CurrentBoxStyle.Background;
+        Assert.Equal(set.Base, rest);
+
+        s.IsHovered = true;
+        var hover = s.CurrentBoxStyle.Background;
+        Assert.Equal(set.Hover, hover);
+        Assert.NotEqual(rest, hover);
+
+        s.IsPressed = true;
+        var pressed = s.CurrentBoxStyle.Background;
+        Assert.Equal(set.Pressed, pressed);
+        Assert.NotEqual(hover, pressed);
+    }
+
+    [Theory]
+    [InlineData(ThemeColor.Muted)]
+    [InlineData(ThemeColor.Subtle)]
+    public void Color_MutedOrSubtle_TintsGlyphOnly_ChromeStaysNeutral(ThemeColor color)
+    {
+        // Muted/Subtle are single foreground tokens with no ColorSet, so there's no chrome ladder to
+        // tint — they tint the glyph and leave the Filled fill / Outlined border neutral.
+        var on = new Icon { Kind = IconKind.Sun };
+        var filled = new Swap
+        {
+            Variant = SwapVariant.Filled,
+            Color = color,
+            OnContent = on,
+        };
+        Assert.Equal(ThemeManager.Current.Surface3, filled.CurrentBoxStyle.Background);
+        Assert.Equal(color, on.Color);
+        Assert.Null(on.ColorOverride);
+
+        var outlined = new Swap { Variant = SwapVariant.Outlined, Color = color };
+        Assert.Equal(ThemeManager.Current.Border, outlined.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void Color_CallerTintedFace_IsNeverOverwritten()
+    {
+        // Guard-respect: an explicitly coloured face is the caller's statement and Swap.Color must
+        // never overwrite it, on either the glyph tint or the on-color-foreground path.
+        var tinted = new Icon { Kind = IconKind.Sun, Color = ThemeColor.Destructive };
+        var s = new Swap
+        {
+            Variant = SwapVariant.Filled,
+            Color = ThemeColor.Primary,
+            OnContent = tinted,
+        };
+
+        Assert.Equal(ThemeColor.Destructive, tinted.Color);
+        Assert.Null(tinted.ColorOverride);
+    }
+
+    [Fact]
+    public void Color_Default_LeavesChromeAndGlyphByteIdentical()
+    {
+        // Regression guard: Color at its default must reproduce every pre-T-3.13 behaviour exactly.
+        var on = new Icon { Kind = IconKind.Sun };
+        var off = new Icon { Kind = IconKind.Moon };
+        var s = new Swap
+        {
+            Variant = SwapVariant.Filled,
+            OnContent = on,
+            OffContent = off,
+        };
+
+        Assert.Equal(ThemeManager.Current.Surface3, s.CurrentBoxStyle.Background);
+        Assert.Equal(ThemeColor.Muted, on.Color);
+        Assert.Null(on.ColorOverride);
+
+        s.IsHovered = true;
+        s.OnMouseEnter();
+        Assert.Equal(ThemeColor.Default, on.Color);
+        Assert.Null(on.ColorOverride);
+    }
+
     // ── Reduced motion (Task 5.3, M-27): Duration's read point clamps via MotionSettings ──
 
     [Fact]

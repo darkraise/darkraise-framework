@@ -1432,6 +1432,19 @@ public abstract class Control : IDisposable
             _ => Tokens.Foreground,
         };
 
+    /// <summary>The full rest/hover/pressed/on-color ladder for the semantic ThemeColors that have one
+    /// (Primary/Destructive/Success/Warning). Null for Default/Muted/Subtle — those are single foreground
+    /// tokens with no chrome ladder, so a colour-tinted chrome falls back to its neutral rendering.</summary>
+    protected ColorSet? ResolveColorSet(ThemeColor tc) =>
+        tc switch
+        {
+            ThemeColor.Primary => Tokens.Primary,
+            ThemeColor.Destructive => Tokens.Destructive,
+            ThemeColor.Success => Tokens.Success,
+            ThemeColor.Warning => Tokens.Warning,
+            _ => null,
+        };
+
     protected float ResolveFontSize(FontSize fs) =>
         fs switch
         {

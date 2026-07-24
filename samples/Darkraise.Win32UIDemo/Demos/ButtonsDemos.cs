@@ -849,6 +849,74 @@ internal static class ButtonsDemos
             )
         );
 
+        static Swap ColorSwap(SwapVariant v, ThemeColor c) =>
+            new()
+            {
+                Variant = v,
+                Color = c,
+                OnContent = new Icon { Kind = IconKind.Sun, IconSize = 20 },
+                OffContent = new Icon { Kind = IconKind.Moon, IconSize = 20 },
+                Width = 40,
+                Height = 40,
+            };
+
+        stack.Add(
+            Section(
+                "Color (ThemeColor axis)",
+                """
+                new Swap
+                {
+                    Variant = SwapVariant.Filled, // Default / Outlined / Filled
+                    Color = ThemeColor.Primary, // tints both glyph faces and the chrome
+                    OnContent = new Icon { Kind = IconKind.Sun, IconSize = 20 },
+                    OffContent = new Icon { Kind = IconKind.Moon, IconSize = 20 },
+                    Width = 40,
+                    Height = 40,
+                }
+                """,
+                WrapRow(
+                    ColorSwap(SwapVariant.Default, ThemeColor.Primary),
+                    ColorSwap(SwapVariant.Outlined, ThemeColor.Primary),
+                    ColorSwap(SwapVariant.Filled, ThemeColor.Primary),
+                    ColorSwap(SwapVariant.Default, ThemeColor.Destructive),
+                    ColorSwap(SwapVariant.Outlined, ThemeColor.Destructive),
+                    ColorSwap(SwapVariant.Filled, ThemeColor.Destructive)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Color + caller-tinted face (guard-respect)",
+                """
+                new Swap
+                {
+                    Variant = SwapVariant.Filled,
+                    Color = ThemeColor.Primary,
+                    // The on-content's own Color is a caller statement — Swap.Color never overwrites it.
+                    OnContent = new Icon { Kind = IconKind.Sun, IconSize = 20, Color = ThemeColor.Destructive },
+                    OffContent = new Icon { Kind = IconKind.Moon, IconSize = 20 },
+                    Width = 40,
+                    Height = 40,
+                }
+                """,
+                new Swap
+                {
+                    Variant = SwapVariant.Filled,
+                    Color = ThemeColor.Primary,
+                    OnContent = new Icon
+                    {
+                        Kind = IconKind.Sun,
+                        IconSize = 20,
+                        Color = ThemeColor.Destructive,
+                    },
+                    OffContent = new Icon { Kind = IconKind.Moon, IconSize = 20 },
+                    Width = 40,
+                    Height = 40,
+                }
+            )
+        );
+
         stack.Add(
             Section(
                 "Text labels",
