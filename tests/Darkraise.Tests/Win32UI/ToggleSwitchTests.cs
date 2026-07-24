@@ -638,6 +638,31 @@ public class ToggleSwitchTests
         Assert.Equal(expectedAccent, Assert.Single(rects, r => r.Op == "FillEllipse").Color);
     }
 
+    // The four Outlined tests above all run at the DEFAULT theme, where EnsureContrast is an
+    // identity (Primary.Base already clears 3:1 against SurfaceSunken there) — so they'd keep
+    // passing even if OnPaintContent's EnsureContrast call were deleted entirely. Light/Yellow/Slate
+    // is one of the combinations that actually needs the walk (confirmed against
+    // OutlinedAccentStroke_ClearsUiGlyphFloor_AgainstSurfaceSunken below), so asserting the painted
+    // colour differs from the raw ramp step here pins that OnPaintContent truly ROUTES through
+    // EnsureContrast rather than painting Primary.Base directly.
+    [Fact]
+    public void Outlined_On_Rest_UnderAdjustingCombination_RoutesThroughEnsureContrast()
+    {
+        ThemeManager.Initialize(AppTheme.Light, AccentPreset.Yellow, SurfacePalette.Slate);
+        var host = HostedSwitch(out var toggle);
+        toggle.Variant = ToggleSwitchVariant.Outlined;
+        toggle.IsOn = true;
+        var t = ThemeManager.Current;
+        var rects = RenderRects(host);
+
+        var painted = Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color;
+        Assert.NotEqual(t.Primary.Base, painted);
+        Assert.Equal(ColorHelper.EnsureContrast(t.Primary.Base, t.SurfaceSunken, 3.0), painted);
+
+        double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(painted), ColorHelper.GetLuminance(t.SurfaceSunken));
+        Assert.True(ratio >= 3.0, $"painted Outlined stroke vs SurfaceSunken = {ratio:F4}:1 < 3.0:1 floor");
+    }
+
     [Fact]
     public void Outlined_On_Hover_TrackLightensFromSunken_StrokeUsesPrimaryHover()
     {
