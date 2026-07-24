@@ -168,6 +168,92 @@ public class BadgeTests
         Assert.Equal(30, child.Height);
     }
 
+    // ── Overlay space reservation (opt-in, off by default) ──
+
+    [Fact]
+    public void ReserveOverlaySpace_Off_LeavesFootprintUnchanged()
+    {
+        // Off is the default — must match the plain OverlayMeasure_TracksChildDesiredSize pin exactly.
+        var badge = new Badge
+        {
+            Child = new Panel { Width = 40, Height = 30 },
+            Dot = true,
+            Position = Badge.BadgePosition.TopRight,
+        };
+        Assert.Equal(new Size(40, 30), badge.MeasureOverride(new Size(500, 500)));
+    }
+
+    [Theory]
+    [InlineData(Badge.BadgePosition.TopRight, 0, 7, 7, 0)]
+    [InlineData(Badge.BadgePosition.BottomLeft, 7, 0, 0, 7)]
+    [InlineData(Badge.BadgePosition.Top, 0, 7, 0, 0)]
+    public void ReserveOverlaySpace_GrowsMeasureAndShiftsChild(
+        Badge.BadgePosition position,
+        int expectedLeft,
+        int expectedTop,
+        int expectedRight,
+        int expectedBottom
+    )
+    {
+        // Md dot (10) + 2px ring, no offset → 7px overhang on each touched side.
+        var child = new Panel { Width = 40, Height = 30 };
+        var badge = new Badge
+        {
+            Child = child,
+            Dot = true,
+            Position = position,
+            ReserveOverlaySpace = true,
+        };
+
+        var measured = badge.MeasureOverride(new Size(500, 500));
+        Assert.Equal(new Size(40 + expectedLeft + expectedRight, 30 + expectedTop + expectedBottom), measured);
+
+        var host = new Panel();
+        host.Add(badge);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 200, 150)); // default fill layout offers the full slot
+
+        Assert.Equal(expectedLeft, child.X); // PerformLayout shifts the child by the reserved left/top overhang
+        Assert.Equal(expectedTop, child.Y);
+    }
+
+    [Fact]
+    public void ReserveOverlaySpace_ReservedOverhang_MatchesPaintedOverlayExtent()
+    {
+        // Reservation and paint both derive from the same OverlaySize/ring/offset formula — if they
+        // ever diverged, the dot's outer ring would either overshoot the reserved bounds (clobbering
+        // a sibling) or fall short of them (wasted, unreserved space).
+        var child = new Panel { Width = 40, Height = 40 };
+        var badge = new Badge
+        {
+            Child = child,
+            Dot = true,
+            Position = Badge.BadgePosition.TopRight,
+            ReserveOverlaySpace = true,
+        };
+
+        var size = badge.MeasureOverride(new Size(500, 500));
+        badge.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(badge);
+        badge.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(badge, ctx, size.Width, size.Height);
+
+        var dot = OverlayShape(ctx, "FillEllipse");
+        const float ring = 2f;
+        Assert.Equal(0f, dot.Y - ring); // top ring edge flush with the reserved top
+        Assert.Equal((float)size.Width, dot.X + dot.W + ring); // right ring edge flush with the reserved right
+    }
+
+    [Fact]
+    public void Constructor_SetsPaintOnTop()
+    {
+        // An unreserved overlay still bleeds outside the wrapper's own bounds, so it must win
+        // z-order against later siblings painted after it in the same parent.
+        Assert.True(new Badge().PaintOnTop);
+    }
+
     // ── Overlay painting ──
 
     private static RecordingDrawingContext RenderOverlay(Action<Badge> configure)

@@ -15,10 +15,11 @@ using Darkraise.Win32UI.Theming;
 /// pill (or a status dot, see <see cref="Dot"/>) straddling the child's edge at
 /// <see cref="Position"/>, like MUI's <c>badgeContent</c>. The overlay is
 /// paint-only (never hit-testable; the child stays fully interactive) and adds
-/// no layout footprint — an ancestor that clips its children will trim the
-/// straddling half, and clicks on that half pass through to whatever is
-/// underneath. Replacing or clearing <see cref="Child"/> disposes the removed
-/// control.
+/// no layout footprint by default — an ancestor that clips its children will
+/// trim the straddling half, and clicks on that half pass through to whatever
+/// is underneath. Set <see cref="ReserveOverlaySpace"/> to grow the wrapper
+/// instead, so a tight-packed sibling row doesn't clobber the overhang.
+/// Replacing or clearing <see cref="Child"/> disposes the removed control.
 /// </para>
 /// </summary>
 public class Badge : ContainerControl
@@ -78,6 +79,7 @@ public class Badge : ContainerControl
     private int _offsetY;
     private bool _dot;
     private bool _badgeVisible = true;
+    private bool _reserveOverlaySpace;
     private IconKind? _icon;
     private Button.IconPlacement _iconPosition = Button.IconPlacement.Leading;
     private float? _iconSize;
@@ -91,6 +93,10 @@ public class Badge : ContainerControl
     public Badge()
     {
         UsesBoxModel = true;
+        // An unreserved overlay still bleeds outside the wrapper's own bounds, so it must
+        // win z-order against later siblings in a tight row — footprint is opt-in, paint
+        // priority is not.
+        PaintOnTop = true;
     }
 
     public string Text
@@ -219,6 +225,26 @@ public class Badge : ContainerControl
         }
     }
 
+    /// <summary>
+    /// Overlay mode: grow the wrapper's measured footprint to reserve room for the overhanging
+    /// pill/dot instead of letting it bleed past the wrapped child. Off by default — the classic
+    /// zero-footprint overlay contract. Turn on when the Badge sits in a tight row and the overhang
+    /// would otherwise be clobbered by the next sibling. Ignored inline.
+    /// </summary>
+    public bool ReserveOverlaySpace
+    {
+        get => _reserveOverlaySpace;
+        set
+        {
+            if (_reserveOverlaySpace == value)
+                return;
+            _reserveOverlaySpace = value;
+            Invalidate();
+            if (Child is not null)
+                RequestHostLayout();
+        }
+    }
+
     /// <summary>Optional glyph painted alongside the text (inline pills only). Null keeps the text-only pill.</summary>
     public IconKind? Icon
     {
@@ -344,7 +370,7 @@ public class Badge : ContainerControl
         if (!Dot && string.IsNullOrEmpty(Text))
             return;
 
-        var (w, h) = OverlaySize(ctx);
+        var (w, h) = OverlaySize();
         // Anchors derive from the child's arranged rect — never this control's
         // bounds (a parent may arrange the Badge larger than the child) and never
         // contentArea (inset by Padding/border).
@@ -389,7 +415,10 @@ public class Badge : ContainerControl
             _ => 10f,
         };
 
-    private (float W, float H) OverlaySize(IDrawingContext ctx)
+    // Ctx-less on purpose: MeasureOverride (overhang reservation) has no IDrawingContext, and
+    // OnPaintForeground (the actual paint) shares this same call — one size source so
+    // reservation and paint can never disagree on the overlay's footprint.
+    private (float W, float H) OverlaySize()
     {
         if (Dot)
         {
@@ -399,9 +428,8 @@ public class Badge : ContainerControl
 
         var fontSize = FontSizeFor(Size);
         var (padX, padY) = PaddingFor(Size);
-        // Context-based measure: deterministic under the test fake, and the bold
-        // convention split applies (measure weight>=600, draw fontStyle bit).
-        var (tw, th) = Renderer.MeasureText(ctx, Text, fontSize, fontWeight: Tokens.FontWeightBold);
+        // The bold convention split applies (measure weight>=600, draw fontStyle bit).
+        var (tw, th) = Renderer.MeasureText(Text, fontSize, fontWeight: Tokens.FontWeightBold);
         float h = MathF.Ceiling(th) + padY * 2;
         // Half the inline horizontal padding (padX total = padX/2 per side): the
         // inline values suit standalone pills and would defeat the circle rule.
@@ -409,6 +437,39 @@ public class Badge : ContainerControl
         // MUI count-badge shape).
         float w = MathF.Ceiling(tw) + padX;
         return (Math.Max(w, h), h);
+    }
+
+    /// <summary>
+    /// Per-side overhang reserved for the overlay when <see cref="ReserveOverlaySpace"/> is on —
+    /// zero on every side otherwise (the default, zero-footprint behavior). Reserved only on the
+    /// sides <see cref="Position"/>'s anchor actually touches, sized from the SAME <see cref="OverlaySize"/>
+    /// paint uses, plus the 2px separating ring and the absolute offset (a conservative reservation
+    /// that never clips regardless of offset direction).
+    /// </summary>
+    private (int Left, int Top, int Right, int Bottom) OverlayOverhang()
+    {
+        if (!ReserveOverlaySpace || Child is null)
+            return (0, 0, 0, 0);
+        if (!Dot && string.IsNullOrEmpty(Text))
+            return (0, 0, 0, 0);
+
+        var (w, h) = OverlaySize();
+        const float ring = 2f;
+        int horizontal = (int)MathF.Ceiling(w / 2f + ring + MathF.Abs(OffsetX));
+        int vertical = (int)MathF.Ceiling(h / 2f + ring + MathF.Abs(OffsetY));
+
+        return Position switch
+        {
+            BadgePosition.TopLeft => (horizontal, vertical, 0, 0),
+            BadgePosition.Top => (0, vertical, 0, 0),
+            BadgePosition.TopRight => (0, vertical, horizontal, 0),
+            BadgePosition.Right => (0, 0, horizontal, 0),
+            BadgePosition.BottomRight => (0, 0, horizontal, vertical),
+            BadgePosition.Bottom => (0, 0, 0, vertical),
+            BadgePosition.BottomLeft => (horizontal, 0, 0, vertical),
+            BadgePosition.Left => (horizontal, 0, 0, 0),
+            _ => (0, vertical, horizontal, 0),
+        };
     }
 
     private (float X, float Y) AnchorPoint(Control child)
@@ -440,7 +501,11 @@ public class Badge : ContainerControl
             // Per-axis resolution (the Animate pattern) — a partial explicit size
             // keeps the other axis tracking the child.
             var desired = child.Measure(available);
-            return new Layout.Size(HasExplicitWidth ? Width : desired.Width, HasExplicitHeight ? Height : desired.Height);
+            var (left, top, right, bottom) = OverlayOverhang();
+            return new Layout.Size(
+                HasExplicitWidth ? Width : desired.Width + left + right,
+                HasExplicitHeight ? Height : desired.Height + top + bottom
+            );
         }
 
         if (HasExplicitWidth && HasExplicitHeight)
@@ -471,10 +536,12 @@ public class Badge : ContainerControl
         );
     }
 
-    // Arrange the wrapped child at its own desired size at the local origin.
-    // ContainerControl's default layout fills children to the wrapper bounds,
-    // which detaches the anchor from the visible child when a stretching parent
-    // inflates the Badge (the Animate.PerformLayout precedent).
+    // Arrange the wrapped child at its own desired size, offset by the reserved
+    // left/top overhang (zero unless ReserveOverlaySpace is on). ContainerControl's
+    // default layout fills children to the wrapper bounds, which detaches the anchor
+    // from the visible child when a stretching parent inflates the Badge (the
+    // Animate.PerformLayout precedent). AnchorPoint reads the child's arranged rect,
+    // so shifting the child here moves the overlay's anchor with it automatically.
     public override void PerformLayout()
     {
         if (Child is not { } child)
@@ -489,8 +556,9 @@ public class Badge : ContainerControl
             return;
         }
 
+        var (left, top, _, _) = OverlayOverhang();
         var desired = child.Measure(new Layout.Size(Width, Height));
-        child.ArrangeOverride(new Layout.Rectangle(0, 0, desired.Width, desired.Height));
+        child.ArrangeOverride(new Layout.Rectangle(left, top, desired.Width, desired.Height));
     }
 
     // Cap to the measured (or explicit) size so a stretching parent can't spread
