@@ -230,30 +230,40 @@ public class Collapsible : Panel, IFrameTickable
             IsHeaderPressed ? Tokens.Surface2
             : _overHeader ? Tokens.Surface1
             : (Color?)null;
+        // The band stays full-bleed edge-to-edge — only the label/chevron below inset off it (see
+        // titleX/chevronX). RadiusSm (a row-scale radius) matches every other row/chip hover recipe
+        // in the system (TreeView row chips, Banner/NotificationCard close buttons) — RadiusLg is
+        // reserved for Accordion's own outer container border, not its per-pane header bands.
         if (fill is { } f)
-            ctx.FillRectangle(contentArea.X, headerY, contentArea.Width, headerHeight, f);
+            ctx.FillRoundedRect(contentArea.X, headerY, contentArea.Width, headerHeight, Tokens.RadiusSm, f);
 
         // Hover/press move the chevron to full Foreground alongside the label (§6: "Chevron → Foreground").
         var chevronColor = (_overHeader || IsHeaderPressed) ? Tokens.Foreground : Tokens.ForegroundMuted;
 
+        // Chevron rotates with the reveal: ChevronRight points right when collapsed (0°) and spins to
+        // point down (90°) as the pane opens, in lock-step with the height slide. Declared ahead of
+        // DrawText below so the title's width bound can stop exactly where the chevron begins.
+        const float chevronSize = 16f;
+        float chevronReserve = Tokens.SpacingSm + chevronSize;
+
+        // Label and chevron each inset SpacingSm from the header row's true edges (containers.md:
+        // "leading padding SpacingSm", "trailing-aligned with SpacingSm right padding") — only the
+        // hover/press fill above stays full-bleed.
+        int titleX = contentArea.X + Tokens.SpacingSm;
         ctx.DrawText(
             Title,
             Tokens.FontFamily,
             Tokens.FontSizeMd,
             fontStyle: 1,
             Tokens.Foreground,
-            contentArea.X,
+            titleX,
             headerY,
-            contentArea.Width - 20,
+            contentArea.Width - Tokens.SpacingSm - chevronReserve,
             headerHeight,
             hAlign: 0,
             vAlign: 1
         );
-        // Chevron rotates with the reveal: ChevronRight points right when
-        // collapsed (0°) and spins to point down (90°) as the pane opens, in
-        // lock-step with the height slide.
-        const float chevronSize = 16f;
-        float chevronX = contentArea.X + contentArea.Width - 4 - chevronSize;
+        float chevronX = contentArea.X + contentArea.Width - Tokens.SpacingSm - chevronSize;
         float chevronY = headerY + (headerHeight - chevronSize) / 2f;
         IconPainter.Stroke(
             ctx,
@@ -267,13 +277,15 @@ public class Collapsible : Panel, IFrameTickable
 
         // Focus-visible ring around the header row ONLY — never around the open content below it
         // (containers.md). The shared BoxStyle.FocusRing mechanism rings the whole control's box, so
-        // this is painted manually, scoped to the header rect, reusing the same §6 ring recipe.
+        // this is painted manually, scoped to the header rect, reusing the same §6 ring recipe. Radius
+        // matches the hover/press band above via BoxStyle.EffectiveRadius, so the ring never squares
+        // off a rounded fill.
         if (IsFocusVisible)
             VisualTreeRenderer.PaintFocusRing(
                 ctx,
                 contentArea.Width,
                 headerHeight,
-                new BoxStyle { FocusRing = FocusRing.Default(Tokens) }
+                new BoxStyle { FocusRing = FocusRing.Default(Tokens), Radius = new CornerRadius(Tokens.RadiusSm) }
             );
     }
 

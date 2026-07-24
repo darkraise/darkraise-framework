@@ -19,7 +19,13 @@ internal static class ContainerDemos
         yield return new Entry(
             "Collapsible",
             IconKind.ChevronDown,
-            () => Page("Collapsible", "Header click to expand a single pane.", BuildCollapsible())
+            () =>
+                Page(
+                    "Collapsible",
+                    "Header click to expand a single pane. Hover a header: the highlight band stays full-bleed "
+                        + "edge-to-edge and rounds at RadiusSm, while the label and chevron inset SpacingSm off the row's edges.",
+                    BuildCollapsible()
+                )
         );
         yield return new Entry(
             "Accordion",
@@ -27,7 +33,8 @@ internal static class ContainerDemos
             () =>
                 Page(
                     "Accordion",
-                    "Multiple Collapsibles — single vs multi expansion, standalone and nested in a Card.",
+                    "Multiple Collapsibles — single vs multi expansion, standalone and nested in a Card. Same "
+                        + "hover-band recipe as Collapsible: full-bleed rounded fill, inset label/chevron.",
                     BuildAccordionDemo()
                 )
         );

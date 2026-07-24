@@ -295,4 +295,110 @@ public class CollapsibleTests
         fx.OnFrameTick(1f); // AnimDurationMs now reads 0 live — one more tick settles fully
         Assert.Equal(HeaderHeight + 100, pane.MeasureOverride(new Size(300, int.MaxValue)).Height);
     }
+
+    // ── T-5.14: header hover/press band inset + radius (RecordingDrawingContext op-name/geometry
+    // pins). containers.md: "Label ... leading padding SpacingSm (8)" / "Chevron ... trailing-aligned
+    // with SpacingSm right padding" — the label/chevron breathe off the header row's true edges,
+    // while the hover/press fill itself stays full-bleed (only the CONTENT insets, not the band). ──
+
+    [Fact]
+    public void HoverFill_UsesFillRoundedRect_AtRadiusSm_AndStaysFullBleed()
+    {
+        var pane = new Collapsible { IsVisualNode = true, Title = "Advanced options" };
+        pane.OnMouseMove(10, 10); // y < HeaderHeight marks the header row as hovered
+        var ctx = new RecordingDrawingContext();
+        var contentArea = new Rectangle(5, HeaderHeight, 300, 0);
+
+        pane.OnPaintContent(ctx, contentArea);
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle");
+        var band = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
+        Assert.Equal((float)ThemeManager.Current.RadiusSm, band.Radius);
+        // The band stays full-bleed edge-to-edge — only the label/chevron painted over it inset.
+        Assert.Equal((float)contentArea.X, band.X);
+        Assert.Equal((float)contentArea.Width, band.W);
+    }
+
+    [Fact]
+    public void PressedFill_UsesFillRoundedRect_AtRadiusSm()
+    {
+        var pane = new Collapsible { IsVisualNode = true, Title = "Advanced options" };
+        pane.OnMouseDown(MouseButton.Left, 10, 10); // arms _pressInHeader (y < HeaderHeight)
+        pane.IsPressed = true;
+        var ctx = new RecordingDrawingContext();
+
+        pane.OnPaintContent(ctx, new Rectangle(0, HeaderHeight, 300, 0));
+
+        var band = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
+        Assert.Equal((float)ThemeManager.Current.RadiusSm, band.Radius);
+        Assert.Equal(ThemeManager.Current.Surface2, band.Color);
+    }
+
+    [Fact]
+    public void Title_InsetBySpacingSm_FromHeaderLeftEdge()
+    {
+        var pane = new Collapsible { IsVisualNode = true, Title = "Advanced options" };
+        var ctx = new RecordingDrawingContext();
+        var contentArea = new Rectangle(5, HeaderHeight, 300, 0);
+
+        pane.OnPaintContent(ctx, contentArea);
+
+        var text = Assert.Single(ctx.Texts);
+        Assert.Equal((float)(contentArea.X + ThemeManager.Current.SpacingSm), text.X);
+    }
+
+    [Fact]
+    public void ChevronRightMargin_AndTitleInset_TrackSpacingSm_SymmetricallyAcrossDensity()
+    {
+        // Regression: the chevron's right margin used to be a hardcoded 4px, independent of density
+        // — unlike the title, which now insets by the live Tokens.SpacingSm. Both edges must move by
+        // the identical amount (in opposite directions) when the density scale changes, proving the
+        // chevron margin resolves from the SAME token as the title inset, not a leftover magic number.
+        try
+        {
+            var contentArea = new Rectangle(0, HeaderHeight, 300, 0);
+
+            ThemeManager.SetDensity(Density.Compact);
+            var compactPane = new Collapsible { IsVisualNode = true, Title = "Advanced options" };
+            var compactCtx = new RecordingDrawingContext();
+            compactPane.OnPaintContent(compactCtx, contentArea);
+            float compactTitleX = Assert.Single(compactCtx.Texts).X;
+            float compactChevronX = Assert.Single(compactCtx.Rects, r => r.Op == "StrokePath").X;
+            int compactSpacingSm = ThemeManager.Current.SpacingSm;
+
+            ThemeManager.SetDensity(Density.Spacious);
+            var spaciousPane = new Collapsible { IsVisualNode = true, Title = "Advanced options" };
+            var spaciousCtx = new RecordingDrawingContext();
+            spaciousPane.OnPaintContent(spaciousCtx, contentArea);
+            float spaciousTitleX = Assert.Single(spaciousCtx.Texts).X;
+            float spaciousChevronX = Assert.Single(spaciousCtx.Rects, r => r.Op == "StrokePath").X;
+            int spaciousSpacingSm = ThemeManager.Current.SpacingSm;
+
+            int spacingDelta = spaciousSpacingSm - compactSpacingSm;
+            Assert.NotEqual(0, spacingDelta); // the two densities must actually differ for this test to mean anything
+
+            Assert.Equal((double)spacingDelta, (double)(spaciousTitleX - compactTitleX), 3);
+            Assert.Equal((double)-spacingDelta, (double)(spaciousChevronX - compactChevronX), 3);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void FocusRing_RadiusAgreesWith_HeaderBandRadius()
+    {
+        // The focus ring resolves via BoxStyle.EffectiveRadius (Collapsible.OnPaintContent) — it must
+        // round at the SAME Tokens.RadiusSm as the hover/press band, or a focused-but-unhovered header
+        // would ring a rounded band with square corners.
+        var pane = new Collapsible { IsVisualNode = true, Title = "Advanced options" };
+        pane.IsFocusVisible = true;
+        var ctx = new RecordingDrawingContext();
+
+        pane.OnPaintContent(ctx, new Rectangle(0, HeaderHeight, 300, 0));
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRectangle");
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Radius == (float)ThemeManager.Current.RadiusSm);
+    }
 }
