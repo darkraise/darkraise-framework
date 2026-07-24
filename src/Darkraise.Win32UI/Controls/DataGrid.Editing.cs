@@ -71,6 +71,14 @@ public partial class DataGrid
         return false;
     }
 
+    /// <summary>
+    /// True when the grid has at least one inline-editable column (D18). An editable grid dims its
+    /// selection fill and pairs it with an always-on crisp cue on the focused cell, so the user can
+    /// tell which cell an edit will target — see <see cref="DataGrid.PaintSelectionFill"/> and
+    /// <see cref="PaintFocusedCellCue"/>.
+    /// </summary>
+    internal bool IsInlineEditable => HasAnyEditableColumn();
+
     private void SetFocusedCell(int row, int col, bool ensureVisible = true)
     {
         int rows = RowCount;
@@ -213,10 +221,30 @@ public partial class DataGrid
             Graphics.CornerRadius.Bottom(innerRadius)
         );
         if (selectionOutline)
+        {
+            // Painted in this (foreground) pass, after DrawRows' content-pass dimmer fill, so the crisp
+            // cue always composites above the dimmed row/cell fill regardless of SelectionUnit — even in
+            // Row unit, which otherwise has no cell-level marker at all.
+            if (IsInlineEditable)
+                PaintFocusedCellCue(ctx, contentArea);
             DrawSelectionOutlines(ctx, contentArea);
+        }
         if (editorChrome)
             _editorHost!.Paint(ctx);
         ctx.RestoreState(state);
+    }
+
+    /// <summary>
+    /// D18: on an inline-editable grid, fills the focused cell with the full
+    /// <see cref="ThemeTokens.SelectionFill"/> recipe — the always-on crisp cue that tells the user which
+    /// cell an edit will target, on top of the dimmer selection fill <see cref="DataGrid.PaintSelectionFill"/>
+    /// paints for the rest of the selection. Reuses <see cref="CellRect"/>, the same shape
+    /// <see cref="DrawSelectionOutlines"/>'s Cell arm strokes, so there is exactly one cell marker, not two.
+    /// </summary>
+    private void PaintFocusedCellCue(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (_focusCol >= 0 && CellRect(_focusRow, _focusCol, contentArea) is { } cell)
+            ctx.FillRectangle(cell.X, cell.Y, cell.Width, RowHeight, Tokens.SelectionFill);
     }
 
     /// <summary>

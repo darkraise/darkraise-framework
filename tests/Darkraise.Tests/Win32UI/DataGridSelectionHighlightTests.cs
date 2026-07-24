@@ -33,6 +33,32 @@ public class DataGridSelectionHighlightTests
         return grid;
     }
 
+    private sealed class EditableRow(string name)
+    {
+        public string Name { get; set; } = name;
+    }
+
+    // Two flex columns so a cell rect is provably narrower than the full row width (D18 tests need to
+    // tell "just the focused cell" apart from "the whole row").
+    private static DataGrid MakeEditableGrid()
+    {
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Text<EditableRow>("Name", r => r.Name, (r, v) => r.Name = v));
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Note",
+                Flex = 1,
+                ValueGetter = o => ((EditableRow)o).Name,
+            }
+        );
+        var rows = new List<object>();
+        for (int i = 0; i < 4; i++)
+            rows.Add(new EditableRow($"r{i}"));
+        grid.ItemsSource = rows;
+        return grid;
+    }
+
     private static RecordingDrawingContext PaintContent(DataGrid g)
     {
         var ctx = new RecordingDrawingContext();
@@ -145,5 +171,44 @@ public class DataGridSelectionHighlightTests
         var disabledFill = PaintContent(disabledGrid).Rects.First(r => r.Op == "FillRectangle" && r.Y >= 36);
 
         Assert.Equal(enabledFill.Color, disabledFill.Color);
+    }
+
+    // ── D18: inline-editable grids dim the selection fill and add a crisp focused-cell cue ──
+
+    [Fact]
+    public void SelectionFill_UsesDimmerTint_WhenGridIsInlineEditable()
+    {
+        var grid = MakeEditableGrid();
+        grid.SelectRows(0);
+        var tokens = ThemeManager.Current;
+        var dimmer = tokens.Primary.Base.WithAlpha(22);
+
+        var rects = PaintContent(grid).Rects;
+        Assert.Contains(rects, r => r.Op == "FillRectangle" && r.Color == dimmer && r.Y >= 36);
+        Assert.DoesNotContain(rects, r => r.Op == "FillRectangle" && r.Color == tokens.SelectionFill && r.Y >= 36);
+    }
+
+    [Fact]
+    public void FocusedCell_PaintsFullSelectionFill_AsCrispCue_WhenInlineEditable_InRowUnit()
+    {
+        var grid = MakeEditableGrid(); // SelectionUnit defaults to Row — no cell concept otherwise
+        grid.SelectRows(1);
+        var tokens = ThemeManager.Current;
+
+        var foregroundRects = PaintForeground(grid).Rects;
+        var cue = Assert.Single(foregroundRects, r => r.Op == "FillRectangle");
+        Assert.Equal(tokens.SelectionFill, cue.Color);
+        Assert.True(cue.W < 298, "the cue must cover only the focused cell, not the whole row");
+    }
+
+    [Fact]
+    public void NonEditableGrid_SelectionFill_IsByteIdentical_NoExtraCellCue()
+    {
+        var grid = MakeGrid();
+        grid.SelectRows(0);
+        var tokens = ThemeManager.Current;
+
+        Assert.Contains(PaintContent(grid).Rects, r => r.Op == "FillRectangle" && r.Color == tokens.SelectionFill && r.Y >= 36);
+        Assert.DoesNotContain(PaintForeground(grid).Rects, r => r.Op == "FillRectangle");
     }
 }
