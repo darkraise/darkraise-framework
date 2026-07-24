@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -139,4 +140,126 @@ public class DataGridReadOnlyTests
         Assert.True(new DataGridBuilder().ReadOnly().Build().IsReadOnly);
         Assert.False(new DataGridBuilder().ReadOnly(false).Build().IsReadOnly);
     }
+
+    // ── T-4.4: read-only checkbox/combo faces use the D8 muted ladder, not DisabledOpacity ──
+
+    private static RecordingDrawingContext Paint(DataGrid grid)
+    {
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+        return ctx;
+    }
+
+    [Fact]
+    public void ReadOnlyCheckbox_Unchecked_UsesMutedBorder_NotAccentOrHover()
+    {
+        var t = ThemeManager.Current;
+        var grid = MakeGrid(out _, gridReadOnly: true); // Grace (row 1) is unchecked
+        var ctx = Paint(grid);
+
+        Assert.Contains(
+            ctx.Rects,
+            r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.Color, t.Surface1) && ColorEq(r.BorderColor, t.BorderSubtle)
+        );
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.BorderColor, t.Border));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.BorderColor, t.BorderHover));
+    }
+
+    [Fact]
+    public void ReadOnlyCheckbox_Checked_UsesMutedInk_NotAccentFill()
+    {
+        var t = ThemeManager.Current;
+        var grid = MakeGrid(out _, gridReadOnly: true); // Ada (row 0) is checked
+        var ctx = Paint(grid);
+
+        // No solid-accent box fill for the checked state (that reads as "this is interactive").
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && ColorEq(r.Color, t.Primary.Base));
+        // The check mark itself draws in ForegroundMuted rather than the accent's on-color foreground.
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && ColorEq(r.Color, t.ForegroundMuted));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && ColorEq(r.Color, t.Primary.Foreground));
+    }
+
+    [Fact]
+    public void ReadOnlyCheckbox_NeverPushesOpacity()
+    {
+        // D8: a per-cell glyph cannot ride the renderer's per-control DisabledOpacity layer — it must
+        // substitute muted tokens directly rather than dimming through PushOpacity.
+        var grid = MakeGrid(out _, gridReadOnly: true);
+        var ctx = Paint(grid);
+        Assert.Empty(ctx.OpacityPushes);
+    }
+
+    [Fact]
+    public void EditableCheckbox_StaysFullInk_WhenGridIsReadOnlyFalse()
+    {
+        var t = ThemeManager.Current;
+        var grid = MakeGrid(out _); // editable (gridReadOnly: false)
+        var ctx = Paint(grid);
+
+        // The editable (checked, row 0) box still fills the full accent — DataGridCheckboxHoverContrastTests
+        // pins the unchecked-face hover contrast; this pins the checked face stays untouched here too.
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && ColorEq(r.Color, t.Primary.Base));
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && ColorEq(r.Color, t.Primary.Foreground));
+    }
+
+    [Fact]
+    public void ColumnReadOnly_CheckboxColumnAlone_PaintsMutedFace()
+    {
+        var t = ThemeManager.Current;
+        var grid = MakeGrid(out _); // grid-level editable
+        grid.Columns[1].IsReadOnly = true; // lock only the checkbox column
+        var ctx = Paint(grid);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.BorderColor, t.BorderSubtle));
+    }
+
+    private sealed class ComboRow
+    {
+        public string Status { get; set; } = "Open";
+    }
+
+    private static DataGrid MakeComboGrid(out DataGridColumn column, bool columnReadOnly)
+    {
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        var col = DataGridColumn.Combo<ComboRow, string>(
+            "Status",
+            r => r.Status,
+            (r, v) => r.Status = v,
+            new[] { "Open", "Done" }
+        );
+        col.IsReadOnly = columnReadOnly;
+        grid.Columns.Add(col);
+        grid.ItemsSource = new List<ComboRow> { new() };
+        column = col;
+        return grid;
+    }
+
+    [Fact]
+    public void ReadOnlyCombo_DimsBorderAndChevron_KeepsLabelLegible()
+    {
+        var t = ThemeManager.Current;
+        var grid = MakeComboGrid(out _, columnReadOnly: true);
+        var ctx = Paint(grid);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && ColorEq(r.Color, t.BorderSubtle));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && ColorEq(r.Color, t.Border));
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && ColorEq(r.Color, t.ForegroundSubtle));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "StrokePath" && ColorEq(r.Color, t.ForegroundMuted));
+        // The label text stays fully legible — only the chrome dims, per D8.
+        Assert.Contains(ctx.Texts, x => x.Text == "Open" && ColorEq(x.Color, t.Foreground));
+    }
+
+    [Fact]
+    public void EditableCombo_KeepsFullBorderAndChevronInk()
+    {
+        var t = ThemeManager.Current;
+        var grid = MakeComboGrid(out _, columnReadOnly: false);
+        var ctx = Paint(grid);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && ColorEq(r.Color, t.Border));
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && ColorEq(r.Color, t.ForegroundMuted));
+    }
+
+    private static bool ColorEq(Darkraise.Win32UI.Graphics.Color a, Darkraise.Win32UI.Graphics.Color b) =>
+        a.R == b.R && a.G == b.G && a.B == b.B && a.A == b.A;
 }
