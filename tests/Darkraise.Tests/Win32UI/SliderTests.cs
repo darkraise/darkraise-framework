@@ -125,4 +125,183 @@ public class SliderTests
         // FILLS legitimately carry that color at rest — a focus ring/halo would be a stroke.
         Assert.DoesNotContain(ctx.Rects, r => r.Thickness > 0f);
     }
+
+    // ── T-5.6: value tooltip while dragging ──
+
+    [Fact]
+    public void ShowValueTooltip_DefaultsFalse()
+    {
+        var slider = new Slider();
+        Assert.False(slider.ShowValueTooltip);
+    }
+
+    [Fact]
+    public void ValueFormat_DefaultsNull()
+    {
+        var slider = new Slider();
+        Assert.Null(slider.ValueFormat);
+    }
+
+    [Fact]
+    public void ShowValueTooltip_Off_Pressed_NoBubbleDrawOps()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 50,
+            IsPressed = true,
+        };
+        var ctx = Render(slider);
+        Assert.DoesNotContain(ctx.Rects, r => r.Color.Equals(ThemeManager.Current.SurfaceOverlay));
+        Assert.Empty(ctx.Texts);
+    }
+
+    [Fact]
+    public void ShowValueTooltip_On_Pressed_ShowsBubble()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 50,
+            ShowValueTooltip = true,
+            IsPressed = true,
+        };
+        var ctx = Render(slider);
+        var t = ThemeManager.Current;
+
+        var bubble = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color.Equals(t.SurfaceOverlay));
+        Assert.Equal(t.RadiusSm, bubble.Radius, 0.01f);
+
+        Assert.Contains(ctx.Texts, txt => txt.Text == "50");
+    }
+
+    [Fact]
+    public void ShowValueTooltip_On_NotPressedNotFocusVisible_NoBubble()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 50,
+            ShowValueTooltip = true,
+        };
+        var ctx = Render(slider);
+        Assert.DoesNotContain(ctx.Rects, r => r.Color.Equals(ThemeManager.Current.SurfaceOverlay));
+    }
+
+    [Fact]
+    public void ShowValueTooltip_On_FocusVisibleNotPressed_ShowsBubble()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 50,
+            ShowValueTooltip = true,
+            IsFocusVisible = true,
+        };
+        var ctx = Render(slider);
+        Assert.Contains(ctx.Rects, r => r.Color.Equals(ThemeManager.Current.SurfaceOverlay));
+    }
+
+    [Fact]
+    public void ValueFormat_CustomFormatter_UsedInBubbleText()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 42,
+            ShowValueTooltip = true,
+            IsPressed = true,
+            ValueFormat = v => $"{v:0}%",
+        };
+        var ctx = Render(slider);
+        Assert.Contains(ctx.Texts, t => t.Text == "42%");
+    }
+
+    [Fact]
+    public void DefaultValueFormat_TrimsToOneOrTwoDecimalPlaces()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 33.5,
+            ShowValueTooltip = true,
+            IsPressed = true,
+        };
+        var ctx = Render(slider);
+        Assert.Contains(ctx.Texts, t => t.Text == "33.5");
+    }
+
+    [Fact]
+    public void ShowValueTooltip_Vertical_Pressed_ShowsBubble_AnchoredAtThumb()
+    {
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Value = 50,
+            ShowValueTooltip = true,
+            IsPressed = true,
+        };
+        var host = new Panel();
+        host.Add(slider);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 60, 240));
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(host, ctx, 60, 240);
+
+        Assert.Contains(ctx.Rects, r => r.Color.Equals(ThemeManager.Current.SurfaceOverlay));
+        Assert.Contains(ctx.Texts, t => t.Text == "50");
+    }
+
+    // ── MeasureOverride reservation: off must be byte-identical to the pre-T-5.6 baseline; on
+    // must reserve extra CROSS-axis room only (height for Horizontal, width for Vertical) —
+    // never the along-track axis, and never when the flag is off. ──
+
+    [Fact]
+    public void MeasureOverride_ShowValueTooltipOff_Horizontal_MatchesPreExistingBaseline()
+    {
+        var slider = new Slider { ShowValueTooltip = false };
+        var size = slider.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.Equal(200, size.Width); // Slider.DefaultLength — same pin as Unbounded_FallsBackToFiniteDefaultWidth
+        Assert.Equal(ThemeManager.Current.ControlHeight, size.Height);
+    }
+
+    [Fact]
+    public void MeasureOverride_ShowValueTooltipOn_Horizontal_ReservesExtraHeightOnly()
+    {
+        var off = new Slider();
+        var on = new Slider { ShowValueTooltip = true };
+        var offSize = off.MeasureOverride(new Size(300, 40));
+        var onSize = on.MeasureOverride(new Size(300, 40));
+
+        Assert.Equal(offSize.Width, onSize.Width);
+        Assert.True(onSize.Height > offSize.Height, $"expected extra height, off={offSize.Height} on={onSize.Height}");
+    }
+
+    [Fact]
+    public void MeasureOverride_ShowValueTooltipOn_Vertical_ReservesExtraWidthOnly()
+    {
+        var off = new Slider { Orientation = Orientation.Vertical };
+        var on = new Slider { Orientation = Orientation.Vertical, ShowValueTooltip = true };
+        var offSize = off.MeasureOverride(new Size(40, 300));
+        var onSize = on.MeasureOverride(new Size(40, 300));
+
+        Assert.Equal(offSize.Height, onSize.Height);
+        Assert.True(onSize.Width > offSize.Width, $"expected extra width, off={offSize.Width} on={onSize.Width}");
+    }
+
+    [Fact]
+    public void MeasureOverride_ShowValueTooltipOn_ExplicitHeight_StillReserves()
+    {
+        var slider = new Slider { ShowValueTooltip = true, Height = 40 };
+        Assert.True(slider.MeasureOverride(new Size(300, 40)).Height > 40);
+    }
 }

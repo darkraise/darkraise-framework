@@ -304,6 +304,63 @@ internal static class RangeDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Value tooltip while dragging",
+                """
+                new Slider
+                {
+                    Min = 0,
+                    Max = 100,
+                    Value = 65,
+                    Width = 320,
+                    ShowValueTooltip = true,
+                    ValueFormat = v => $"{v:0}%",
+                }
+                new Slider
+                {
+                    Orientation = Orientation.Vertical,
+                    Min = 0,
+                    Max = 200,
+                    Value = 120,
+                    Height = 160,
+                    ShowValueTooltip = true,
+                    ValueFormat = v => $"${v:0}",
+                }
+                // Drag the thumb (or tab to it and use the arrow keys) to see a live value bubble —
+                // above the thumb for Horizontal, beside it for Vertical — rendered through a custom
+                // ValueFormat instead of the default numeric readout.
+                """,
+                Row(
+                    LabeledSlider(
+                        "Percentage format",
+                        new Slider
+                        {
+                            Min = 0,
+                            Max = 100,
+                            Value = 65,
+                            Width = 320,
+                            ShowValueTooltip = true,
+                            ValueFormat = v => $"{v:0}%",
+                        }
+                    ),
+                    LabeledSlider(
+                        "Currency format (vertical)",
+                        new Slider
+                        {
+                            Orientation = Orientation.Vertical,
+                            Min = 0,
+                            Max = 200,
+                            Value = 120,
+                            Height = 160,
+                            ShowValueTooltip = true,
+                            ValueFormat = v => $"${v:0}",
+                        }
+                    )
+                )
+            )
+        );
+
         return stack;
     }
 

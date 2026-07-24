@@ -137,6 +137,7 @@ internal static class DramlEmitSchema
             new Dictionary<string, AttrSpec>
             {
                 ["Value"] = new("Value", AttrKind.Double, TwoWayEvent: "ValueChanged", Bindable: true),
+                ["ShowValueTooltip"] = new("ShowValueTooltip", AttrKind.Bool),
             }
         ),
         ["ProgressBar"] = new(

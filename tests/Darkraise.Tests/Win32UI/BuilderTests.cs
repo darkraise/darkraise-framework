@@ -79,6 +79,16 @@ public class BuilderTests
     }
 
     [Fact]
+    public void View_Slider_ShowValueTooltip_WithValueFormat()
+    {
+        Control ctrl = View.Slider().Value(50).ShowValueTooltip().ValueFormat(v => $"{v:0}%");
+        var slider = Assert.IsType<Slider>(ctrl);
+        Assert.True(slider.ShowValueTooltip);
+        Assert.NotNull(slider.ValueFormat);
+        Assert.Equal("50%", slider.ValueFormat(50));
+    }
+
+    [Fact]
     public void View_ProgressBar_Indeterminate()
     {
         Control ctrl = View.ProgressBar().Indeterminate();
