@@ -181,4 +181,110 @@ public class MarqueeTests
 
         Assert.True(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee));
     }
+
+    // ── Pause on hover (Task 3.10): holds the offset in place rather than routing through
+    // IsScrolling, whose setter resets the offset to 0 — that would snap the strip back to the
+    // start on every mouse-over instead of freezing it where it stands. ──
+
+    [Fact]
+    public void PauseOnHover_OnMouseEnter_HoldsOffsetAcrossTicks()
+    {
+        var marquee = new Marquee
+        {
+            IsVisualNode = true,
+            Text = "status ticker",
+            PauseOnHover = true,
+        };
+        var window = WireWindow();
+        marquee.OwnerWindow = window;
+        marquee.ArrangeOverride(new Rectangle(0, 0, 500, 24));
+
+        var fx = (IFrameTickable)marquee;
+        fx.OnFrameTick(500f);
+        float heldOffset = marquee.OffsetForTest;
+        Assert.True(heldOffset > 0f);
+
+        marquee.OnMouseEnter();
+        fx.OnFrameTick(500f);
+        fx.OnFrameTick(500f);
+
+        Assert.Equal(heldOffset, marquee.OffsetForTest);
+        Assert.True(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee), "must stay registered to resume on leave");
+    }
+
+    [Fact]
+    public void PauseOnHover_OnMouseLeave_ResumesFromTheHeldOffset_NotFromZero()
+    {
+        var marquee = new Marquee
+        {
+            IsVisualNode = true,
+            Text = "status ticker",
+            PauseOnHover = true,
+        };
+        var window = WireWindow();
+        marquee.OwnerWindow = window;
+        marquee.ArrangeOverride(new Rectangle(0, 0, 500, 24));
+
+        var fx = (IFrameTickable)marquee;
+        fx.OnFrameTick(500f);
+        float heldOffset = marquee.OffsetForTest;
+
+        marquee.OnMouseEnter();
+        fx.OnFrameTick(500f); // paused — offset must not move
+
+        // Anti-IsScrolling-trap assertion: the offset must still be the pre-leave value, not 0 —
+        // if pause were wired through IsScrolling, this would already have snapped to 0.
+        Assert.Equal(heldOffset, marquee.OffsetForTest);
+
+        marquee.OnMouseLeave();
+        fx.OnFrameTick(500f);
+
+        Assert.True(marquee.OffsetForTest > heldOffset, "resuming must advance from the held offset, not restart from 0");
+    }
+
+    [Fact]
+    public void PauseOnHover_False_OnMouseEnter_DoesNotFreeze()
+    {
+        var marquee = new Marquee { IsVisualNode = true, Text = "status ticker" }; // PauseOnHover defaults to false
+        var window = WireWindow();
+        marquee.OwnerWindow = window;
+        marquee.ArrangeOverride(new Rectangle(0, 0, 500, 24));
+
+        var fx = (IFrameTickable)marquee;
+        fx.OnFrameTick(500f);
+        float offsetBeforeHover = marquee.OffsetForTest;
+
+        marquee.OnMouseEnter();
+        fx.OnFrameTick(500f);
+
+        Assert.True(marquee.OffsetForTest > offsetBeforeHover);
+    }
+
+    [Fact]
+    public void PauseOnHover_ReducedMotion_OffsetStaysZero_TickerUnaffected()
+    {
+        var marquee = new Marquee
+        {
+            IsVisualNode = true,
+            Text = "status ticker",
+            PauseOnHover = true,
+        };
+        var window = WireWindow();
+
+        using var scope = new MotionSettingsScope(false);
+        marquee.OwnerWindow = window;
+        marquee.ArrangeOverride(new Rectangle(0, 0, 500, 24)); // reduced motion: never registers
+
+        var fx = (IFrameTickable)marquee;
+        marquee.OnMouseEnter();
+        fx.OnFrameTick(500f);
+
+        Assert.Equal(0f, marquee.OffsetForTest);
+        Assert.False(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee));
+
+        marquee.OnMouseLeave();
+        fx.OnFrameTick(500f);
+
+        Assert.Equal(0f, marquee.OffsetForTest);
+    }
 }
