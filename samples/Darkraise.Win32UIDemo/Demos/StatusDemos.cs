@@ -1070,13 +1070,16 @@ internal static class StatusDemos
             Section(
                 "Stacked group",
                 """
-                var group = View.AvatarGroup(
-                    Avatar.AvatarSize.Md,
-                    new Avatar { Initials = "AB", CustomBackground = new Color(70, 110, 220) },
-                    new Avatar { Initials = "CD", CustomBackground = new Color(50, 150, 90) },
-                    new Avatar { Initials = "EF", CustomBackground = new Color(220, 60, 70) }
-                );
+                var group = new AvatarGroup { Size = size, Max = 10 };
+                for (var i = 0; i < 4; i++)
+                    group.AddAvatar(new Avatar { Initials = ..., CustomBackground = ... });
                 // Discs overlap by a third; the leftmost paints on top with a host-surface ring.
+
+                Row(
+                    BuildStackedAvatarGroup(Avatar.AvatarSize.Sm),
+                    BuildStackedAvatarGroup(Avatar.AvatarSize.Md),
+                    BuildStackedAvatarGroup(Avatar.AvatarSize.Lg)
+                )
                 """,
                 Row(
                     BuildStackedAvatarGroup(Avatar.AvatarSize.Sm),
