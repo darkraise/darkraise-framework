@@ -48,6 +48,7 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     private bool AnimationRuns => _isActive && (MotionSettings.AnimationsEnabled || Type == AnimationType.Spin);
 
     internal float ProgressForTest => _progress;
+
     internal void SetProgressForTest(float value) => _progress = value;
 
     private bool _isActive = true;

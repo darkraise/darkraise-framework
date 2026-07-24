@@ -2000,13 +2000,7 @@ internal static class MediaDemos
                 }
             )
         );
-        row.Add(
-            AnimateCell(
-                "Pulse (30–100%)",
-                AnimationType.Pulse,
-                PulseCardContent()
-            )
-        );
+        row.Add(AnimateCell("Pulse (30–100%)", AnimationType.Pulse, PulseCardContent()));
         row.Add(
             AnimateCell(
                 "Bounce",
