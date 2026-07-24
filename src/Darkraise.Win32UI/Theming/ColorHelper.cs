@@ -124,9 +124,15 @@ public static class ColorHelper
             return color;
 
         var (h, s, l) = ToHsl(color);
-        // Darkening always raises contrast against a background lighter than mid-grey and vice versa,
-        // so the walk direction is decided once rather than probing both.
-        float direction = backgroundLuminance > 0.5 ? -1f : 1f;
+        // Picking the walk direction by "background lighter/darker than mid-grey" is wrong: the
+        // crossover between the two poles' ACHIEVABLE ceilings sits at luminance ~0.179, not 0.5 —
+        // e.g. a background at luminance 0.34 has a white-pole ceiling of only ~2.69:1 but a
+        // black-pole ceiling of ~7.8:1, so walking toward white there can never clear a 3:1 floor even
+        // though 0.34 < 0.5. Compare the two poles' actual best-case ratios instead and walk toward
+        // whichever is higher (ties keep the previous darken-first behaviour).
+        double blackCeiling = (backgroundLuminance + 0.05) / 0.05; // contrast at candidate luminance 0
+        double whiteCeiling = 1.05 / (backgroundLuminance + 0.05); // contrast at candidate luminance 1
+        float direction = blackCeiling >= whiteCeiling ? -1f : 1f;
         const float step = 0.01f;
 
         float candidateL = l;

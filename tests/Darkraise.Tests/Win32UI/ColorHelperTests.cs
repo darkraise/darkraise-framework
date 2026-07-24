@@ -143,4 +143,51 @@ public class ColorHelperTests
         var luminance = ColorHelper.GetLuminance(new Color(128, 128, 128));
         Assert.InRange(luminance, 0.2, 0.3);
     }
+
+    [Fact]
+    public void EnsureContrast_AlreadyClearsFloor_ReturnsColorUnchanged()
+    {
+        var white = new Color(255, 255, 255);
+        var black = new Color(0, 0, 0);
+        var result = ColorHelper.EnsureContrast(white, black, 3.0);
+        Assert.Equal(white, result);
+    }
+
+    // Polar (near-black) background — the crossover heuristic and the naive ">0.5" heuristic agree
+    // here, so this pins the walk still picks white (unchanged behaviour) once the direction is
+    // chosen by achievable ceiling instead of raw luminance.
+    [Fact]
+    public void EnsureContrast_DarkPolarBackground_WalksTowardWhite_ClearsFloor()
+    {
+        var background = new Color(10, 10, 10); // luminance ~0.0013
+        var grey = new Color(60, 60, 60); // fails 3:1 against this background initially
+        var result = ColorHelper.EnsureContrast(grey, background, 3.0);
+
+        double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(result), ColorHelper.GetLuminance(background));
+        Assert.True(ratio >= 3.0, $"result vs background = {ratio:F4}:1 < 3.0:1 floor");
+        Assert.True(
+            ColorHelper.GetLuminance(result) > ColorHelper.GetLuminance(grey),
+            "a dark background should walk the candidate lighter, toward white"
+        );
+    }
+
+    // The bug this test guards against: luminance 0.34 is BELOW the naive ">0.5 => darken" split, so
+    // the old heuristic walked toward white — whose ceiling (1.05/(0.34+0.05) ~= 2.69:1) can never
+    // clear a 3:1 floor, silently returning a result under the requested ratio. The correct crossover
+    // (by achievable ceiling, not raw luminance) sits at ~0.179, well below 0.34, so this background
+    // must walk toward BLACK (ceiling ~(0.34+0.05)/0.05 ~= 7.8:1) to have any chance of clearing 3:1.
+    [Fact]
+    public void EnsureContrast_MidLuminanceBackground_PicksHigherCeilingPole_ClearsFloor()
+    {
+        var background = new Color(158, 158, 158); // luminance ~0.34
+        var grey = new Color(158, 158, 158); // contrast exactly 1:1 against itself — forces the walk
+        var result = ColorHelper.EnsureContrast(grey, background, 3.0);
+
+        double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(result), ColorHelper.GetLuminance(background));
+        Assert.True(ratio >= 3.0, $"result vs background = {ratio:F4}:1 < 3.0:1 floor (mid-luminance wrong-pole regression)");
+        Assert.True(
+            ColorHelper.GetLuminance(result) < ColorHelper.GetLuminance(background),
+            "a 0.34-luminance background must walk the candidate DARKER, toward black, not toward white"
+        );
+    }
 }
