@@ -310,5 +310,15 @@ internal static class DramlEmitSchema
                 ["LabelWidth"] = new("LabelWidth", AttrKind.Int),
             }
         ),
+        // Sun/moon Swap wired to ThemeManager — Variant/Color are the same Swap axes, not a new pair.
+        ["ThemeModeToggle"] = new(
+            $"{C}.ThemeModeToggle",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Variant"] = new("Variant", AttrKind.Enum, $"{C}.SwapVariant"),
+                ["Color"] = new("Color", AttrKind.Enum, $"{TH}.ThemeColor"),
+            }
+        ),
     };
 }

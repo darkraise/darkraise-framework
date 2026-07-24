@@ -32,6 +32,7 @@
       <xs:element name="Divider" type="DividerType" />
       <xs:element name="Spacer" type="SpacerType" />
       <xs:element name="ThemeSettings" type="ThemeSettingsType" />
+      <xs:element name="ThemeModeToggle" type="ThemeModeToggleType" />
     </xs:choice>
   </xs:group>
 
@@ -294,6 +295,35 @@
     <xs:attribute name="OnOverlay" type="xs:boolean" />
     <xs:attribute name="Chromeless" type="xs:boolean" />
     <xs:attribute name="LabelWidth" type="xs:int" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- SwapVariant (Swap chrome treatment; also used by ThemeModeToggle, which wraps a Swap) -->
+  <xs:simpleType name="SwapVariantType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Default" />
+      <xs:enumeration value="Outlined" />
+      <xs:enumeration value="Filled" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- ThemeColor (semantic tint axis, T-3.13) -->
+  <xs:simpleType name="ThemeColorType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Default" />
+      <xs:enumeration value="Primary" />
+      <xs:enumeration value="Destructive" />
+      <xs:enumeration value="Success" />
+      <xs:enumeration value="Warning" />
+      <xs:enumeration value="Muted" />
+      <xs:enumeration value="Subtle" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- ThemeModeToggle (sun/moon Swap wired to ThemeManager; Variant/Color are the inherited Swap axes) -->
+  <xs:complexType name="ThemeModeToggleType">
+    <xs:attribute name="Variant" type="SwapVariantType" />
+    <xs:attribute name="Color" type="ThemeColorType" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 

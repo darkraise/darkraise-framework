@@ -519,6 +519,17 @@ public static class View
     /// <summary>Creates the theme settings form (mode, preset, accent, radius axes) wired to the ThemeManager.</summary>
     public static ThemeSettingsBuilder ThemeSettings() => new();
 
+    /// <summary>
+    /// Creates a sun/moon icon toggle wired directly to the ThemeManager — click to flip Light/Dark.
+    /// A thin composition over <see cref="Controls.Swap"/>: reuses its <paramref name="variant"/> chrome
+    /// and <paramref name="color"/> tint axes directly rather than re-resolving them. Two-state only —
+    /// <see cref="Theming.ThemeMode.System"/> stays a <see cref="Controls.ThemeSettings"/> concern.
+    /// </summary>
+    public static Controls.ThemeModeToggle ThemeModeToggle(
+        Controls.SwapVariant variant = Controls.SwapVariant.Default,
+        Theming.ThemeColor color = Theming.ThemeColor.Default
+    ) => new() { Variant = variant, Color = color };
+
     // ── Decorators ──
 
     /// <summary>Creates a fixed square gap of the given size (a zero-size placeholder when omitted).</summary>
