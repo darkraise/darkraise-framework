@@ -406,18 +406,46 @@ public class TagsInputTests
         Assert.True(ctx.Rects.Any(r => r.Op == "StrokePath")); // circle-alert + X glyphs are stroked paths
     }
 
+    // Router-driven: calling chip.OnMouseDown/OnMouseUp directly (the old shape of this test) is a
+    // false green — InputRouter.HandleMouseUp clears IsPressed BEFORE dispatching OnMouseUp, so a
+    // fix gated on IsPressed inside OnMouseUp never observes that in real routing. Going through
+    // InputRouter reproduces the actual press/release/click sequence the app dispatches.
+    private static (TagChip Chip, InputRouter Router) WireRoutedChip()
+    {
+        var window = new Window { Width = 400, Height = 400 };
+        var chip = new TagChip("a") { Width = 60, Height = 24 };
+        window.Add(chip);
+        chip.IsVisualNode = true;
+        chip.ArrangeOverride(new Rectangle(0, 0, 60, 24));
+        return (chip, new InputRouter(window));
+    }
+
     [Fact]
     public void Chip_XZone_ClickRemoves()
     {
-        var chip = new TagChip("a") { Width = 60, Height = 24 };
+        var (chip, router) = WireRoutedChip();
         bool removed = false;
         chip.RemoveRequested += () => removed = true;
 
         int xZoneX = chip.Width - 4; // inside the right-region hit strip
-        chip.OnMouseDown(MouseButton.Left, xZoneX, 12);
-        chip.OnMouseUp(MouseButton.Left, xZoneX, 12);
+        router.HandleMouseDown(MouseButton.Left, xZoneX, 12);
+        router.HandleMouseUp(MouseButton.Left, xZoneX, 12);
 
         Assert.True(removed);
+    }
+
+    [Fact]
+    public void Chip_BodyPressAndRelease_ThroughRouter_DoesNotRemove()
+    {
+        var (chip, router) = WireRoutedChip();
+        bool removed = false;
+        chip.RemoveRequested += () => removed = true;
+
+        int bodyX = 2; // far left — the label area, not the X
+        router.HandleMouseDown(MouseButton.Left, bodyX, 12);
+        router.HandleMouseUp(MouseButton.Left, bodyX, 12);
+
+        Assert.False(removed);
     }
 
     [Fact]
