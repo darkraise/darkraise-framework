@@ -55,6 +55,21 @@ public class SliderBuilder : ViewBuilder<Slider, SliderBuilder>
         return this;
     }
 
+    /// <summary>Shows a live value bubble above (or beside, when <see cref="Orientation.Vertical"/>)
+    /// the thumb while dragging or while keyboard focus is visible.</summary>
+    public SliderBuilder ShowValueTooltip(bool show = true)
+    {
+        Control.ShowValueTooltip = show;
+        return this;
+    }
+
+    /// <summary>Sets a custom formatter for the value tooltip bubble text.</summary>
+    public SliderBuilder ValueFormat(Func<double, string> format)
+    {
+        Control.ValueFormat = format;
+        return this;
+    }
+
     /// <summary>Two-way double binding for Value.</summary>
     public SliderBuilder Bind<TSource>(TSource source, Expression<Func<TSource, double>> prop)
         where TSource : INotifyPropertyChanged

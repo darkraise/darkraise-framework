@@ -264,6 +264,7 @@ public static partial class DramlRegistry
                     (c, v) => ((Slider)c).Value = v,
                     (c, push) => ((Slider)c).ValueChanged += d => push(d)
                 ),
+                ["ShowValueTooltip"] = DramlSetter.Bool((c, v) => ((Slider)c).ShowValueTooltip = v),
             }
         );
         RegisterElement(

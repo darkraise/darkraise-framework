@@ -81,6 +81,38 @@ public class Slider : Control
 
     public event Action<double>? ValueChanged;
 
+    private bool _showValueTooltip;
+
+    /// <summary>
+    /// When true, a floating value bubble is painted over the thumb while dragging
+    /// (<see cref="Control.IsPressed"/>) or while keyboard focus is visible
+    /// (<see cref="Control.IsFocusVisible"/> — arrow/Home/End/PageUp/PageDown changes only take
+    /// effect while focus is visible, so gating on that flag alone already scopes the bubble to
+    /// keyboard-driven changes without a separate fade timer). Off by default: turning it on
+    /// reserves extra cross-axis space in <see cref="MeasureOverride"/> so the bubble always
+    /// fits inside this control's own box — an ancestor with <c>ClipChildren</c> would otherwise
+    /// clip a bubble painted above/beside the box. Leaving it off costs nothing — measure is
+    /// byte-identical to a slider with no tooltip support.
+    /// </summary>
+    public bool ShowValueTooltip
+    {
+        get => _showValueTooltip;
+        set
+        {
+            if (_showValueTooltip == value)
+                return;
+            _showValueTooltip = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>
+    /// Formats the value shown in the bubble when <see cref="ShowValueTooltip"/> is on. Null (the
+    /// default) shows the value rounded to at most two decimal places (e.g. <c>50</c>, <c>33.5</c>).
+    /// </summary>
+    public Func<double, string>? ValueFormat { get; set; }
+
     protected override BoxStyle ComputeBoxStyle() => new BoxStyle();
 
     // range-pickers.md: "1px BorderFocus outline plus the 3px 25%-alpha accent halo drawn around
@@ -90,39 +122,108 @@ public class Slider : Control
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         base.OnPaintForeground(ctx, contentArea);
-        if (!IsFocusVisible)
-            return;
 
+        var (cx, cy) = ThumbCenter(contentArea);
+
+        if (IsFocusVisible)
+        {
+            var ring = FocusRing.Default(Tokens);
+            VisualTreeRenderer.PaintFocusRingAt(
+                ctx,
+                cx - ThumbRadius,
+                cy - ThumbRadius,
+                ThumbDiameter,
+                ThumbDiameter,
+                new CornerRadius(ThumbRadius),
+                ring,
+                ring.Width
+            );
+        }
+
+        if (ShowValueTooltip && (IsPressed || IsFocusVisible))
+            PaintValueBubble(ctx, cx, cy);
+    }
+
+    /// <summary>Thumb center in <paramref name="contentArea"/> space — the same fraction math
+    /// <see cref="PaintTrackAndThumbHorizontal"/>/<see cref="PaintTrackAndThumbVertical"/> use to
+    /// place the thumb, shared here by the focus ring and the value-tooltip bubble (both painted
+    /// in <see cref="OnPaintForeground"/>, after the content clip is released).</summary>
+    private (float X, float Y) ThumbCenter(Layout.Rectangle contentArea)
+    {
         var range = Max - Min;
         var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
-        float cx,
-            cy;
         if (Orientation == Orientation.Vertical)
         {
             var trackTop = contentArea.Y + ThumbInset;
             var trackBottom = contentArea.Y + contentArea.Height - ThumbInset;
-            cy = trackBottom - MathF.Max(trackBottom - trackTop, 0f) * fraction;
-            cx = contentArea.X + contentArea.Width / 2f;
+            var cy = trackBottom - MathF.Max(trackBottom - trackTop, 0f) * fraction;
+            var cx = contentArea.X + contentArea.Width / 2f;
+            return (cx, cy);
         }
         else
         {
             var trackLeft = contentArea.X + ThumbInset;
             var trackRight = contentArea.X + contentArea.Width - ThumbInset;
-            cx = trackLeft + MathF.Max(trackRight - trackLeft, 0f) * fraction;
-            cy = contentArea.Y + contentArea.Height / 2f;
+            var cx = trackLeft + MathF.Max(trackRight - trackLeft, 0f) * fraction;
+            var cy = contentArea.Y + contentArea.Height / 2f;
+            return (cx, cy);
+        }
+    }
+
+    /// <summary>
+    /// Bubble content height — one line of <see cref="ThemeTokens.FontSizeSm"/> text plus
+    /// <see cref="ThemeTokens.SpacingXs"/> padding top and bottom. Independent of the bubble text
+    /// itself (unlike its width), so <see cref="MeasureOverride"/> can reserve room for it without
+    /// a live <see cref="IDrawingContext"/> or knowing the formatted value in advance.
+    /// </summary>
+    private float TooltipBubbleHeight => Tokens.FontSizeSm + 2 * Tokens.SpacingXs;
+
+    /// <summary>Breathing room between the thumb's edge and the bubble's nearest edge.</summary>
+    private float TooltipGap => Tokens.SpacingXs;
+
+    /// <summary>
+    /// Extra cross-axis size <see cref="MeasureOverride"/> adds when <see cref="ShowValueTooltip"/>
+    /// is on. <see cref="OnPaintContent"/> is untouched, so the thumb stays dead-centered in
+    /// whatever box height/width <see cref="MeasureOverride"/> returns — doubling the reservation
+    /// (rather than adding it once) is what guarantees a full <see cref="TooltipBubbleHeight"/> of
+    /// room actually lands on the side the bubble needs (above the thumb for
+    /// <see cref="Orientation.Horizontal"/>, beside it for <see cref="Orientation.Vertical"/>)
+    /// without having to also shift where the track paints.
+    /// </summary>
+    private int TooltipReserve => (int)MathF.Ceiling(2 * (TooltipBubbleHeight + TooltipGap));
+
+    private string FormatValue() =>
+        ValueFormat?.Invoke(_value) ?? _value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Paints the floating value bubble anchored at the thumb centre: above the thumb for
+    /// <see cref="Orientation.Horizontal"/> (the room <see cref="MeasureOverride"/> reserves as
+    /// extra height), beside it for <see cref="Orientation.Vertical"/> (reserved as extra width —
+    /// range-pickers.md's "rotated 90°" anatomy applied to the tooltip too).
+    /// </summary>
+    private void PaintValueBubble(IDrawingContext ctx, float thumbCx, float thumbCy)
+    {
+        var text = FormatValue();
+        var fontSize = Tokens.FontSizeSm;
+        var textWidth = Renderer.MeasureText(ctx, text, fontSize).Width;
+        var bubbleW = textWidth + 2 * Tokens.SpacingSm;
+        var bubbleH = TooltipBubbleHeight;
+
+        float bx,
+            by;
+        if (Orientation == Orientation.Vertical)
+        {
+            bx = thumbCx + ThumbRadius + TooltipGap;
+            by = thumbCy - bubbleH / 2f;
+        }
+        else
+        {
+            bx = thumbCx - bubbleW / 2f;
+            by = thumbCy - ThumbRadius - TooltipGap - bubbleH;
         }
 
-        var ring = FocusRing.Default(Tokens);
-        VisualTreeRenderer.PaintFocusRingAt(
-            ctx,
-            cx - ThumbRadius,
-            cy - ThumbRadius,
-            ThumbDiameter,
-            ThumbDiameter,
-            new CornerRadius(ThumbRadius),
-            ring,
-            ring.Width
-        );
+        ctx.FillRoundedRect(bx, by, bubbleW, bubbleH, Tokens.RadiusSm, Tokens.SurfaceOverlay);
+        Renderer.DrawText(ctx, text, Tokens.Foreground, bx, by, bubbleW, bubbleH, fontSize, hAlign: 1, vAlign: 1);
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
@@ -461,6 +562,8 @@ public class Slider : Control
                 : available.Height < int.MaxValue / 2 ? Math.Max(available.Height, MinLengthVertical)
                 : DefaultLength;
             var w = Width > 0 ? Width : Tokens.ControlHeight;
+            if (ShowValueTooltip)
+                w += TooltipReserve; // the bubble sits beside the thumb — cross axis is width here
             return new Size(w, h);
         }
         else
@@ -470,6 +573,8 @@ public class Slider : Control
                 : available.Width < int.MaxValue / 2 ? Math.Max(available.Width, MinLengthHorizontal)
                 : DefaultLength;
             var h = Height > 0 ? Height : Tokens.ControlHeight;
+            if (ShowValueTooltip)
+                h += TooltipReserve; // the bubble sits above the thumb — cross axis is height here
             return new Size(w, h);
         }
     }
