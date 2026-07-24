@@ -422,9 +422,10 @@ public class DataGridColumn
         // so it steps one rung further down the SAME muted ladder the editable face already uses
         // (Border → BorderSubtle, ForegroundMuted → ForegroundSubtle) instead of DisabledOpacity. The
         // option label stays at full Foreground — only the interactive-looking chrome dims.
-        bool editable = !column.IsReadOnly;
-        var borderColor = editable ? tokens.Border : tokens.BorderSubtle;
-        var chevronColor = editable ? tokens.ForegroundMuted : tokens.ForegroundSubtle;
+        // c.Editable is the grid+column gate (DataGrid.CanEditColumn), not just column.IsReadOnly — a
+        // grid-level lock mutes the face even when the column itself still opts in.
+        var borderColor = c.Editable ? tokens.Border : tokens.BorderSubtle;
+        var chevronColor = c.Editable ? tokens.ForegroundMuted : tokens.ForegroundSubtle;
 
         c.Context.DrawRoundedRect(x, y, w, h, tokens.RadiusMd, borderColor);
 

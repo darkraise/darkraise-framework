@@ -33,6 +33,13 @@ public readonly struct DataGridCellPaintContext
     public bool IsRowHovered { get; init; }
     public bool Enabled { get; init; }
 
+    /// <summary>
+    /// Whether this cell can enter edit mode — the SAME grid+column gate <c>DataGrid.CanEditColumn</c>
+    /// uses (grid-level <c>IsReadOnly</c> AND the column's own <c>Editable</c>/<c>IsReadOnly</c>), so a
+    /// custom painter never has to re-derive editability from the column alone.
+    /// </summary>
+    public bool Editable { get; init; }
+
     /// <summary>Live theme colors. Equivalent to the global <c>ThemeManager.Current</c>.</summary>
     public ThemeTokens Tokens { get; init; }
 

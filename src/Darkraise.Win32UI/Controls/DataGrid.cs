@@ -555,6 +555,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             IsSelected = selected,
             IsRowHovered = hovered,
             Enabled = Enabled,
+            Editable = CanEditColumn(Columns[col]),
             Tokens = Tokens,
             Renderer = Renderer,
             MousePosition = mouse,
