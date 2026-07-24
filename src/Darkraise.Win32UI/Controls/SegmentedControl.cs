@@ -40,11 +40,13 @@ public class SegmentedControl : Control
     /// </summary>
     public SegmentedVariant Variant { get; set; } = SegmentedVariant.Filled;
 
-    // The segment fills sit INSIDE the control's own track: the Filled/Elevated variants rest
-    // their track at Surface1 (state steps must clear it), while the default variant's track is
-    // the host surface itself.
+    // The segment fills sit INSIDE the control's own track: the Filled/Elevated/ElevatedOutline
+    // variants rest their track at Surface1 (state steps must clear it), while the default
+    // variant's track is the host surface itself.
     private SurfaceLevel? TrackRestFill =>
-        Variant is SegmentedVariant.Filled or SegmentedVariant.Elevated ? SurfaceLevel.Surface1 : null;
+        Variant is SegmentedVariant.Filled or SegmentedVariant.Elevated or SegmentedVariant.ElevatedOutline
+            ? SurfaceLevel.Surface1
+            : null;
 
     /// <summary>Size: Sm (28px), Md (36px), Lg (44px).</summary>
     public Theming.FontSize SizeVariant { get; set; } = Theming.FontSize.Md;
@@ -110,7 +112,8 @@ public class SegmentedControl : Control
         var radius = (float)Tokens.RadiusMd;
         var fontSize = GetFontSize();
         bool isFilled = Variant == SegmentedVariant.Filled;
-        bool isElevated = Variant == SegmentedVariant.Elevated;
+        bool isElevated = Variant is SegmentedVariant.Elevated or SegmentedVariant.ElevatedOutline;
+        bool isElevatedOutline = Variant == SegmentedVariant.ElevatedOutline;
         var trackBg = isFilled || isElevated ? Tokens.Surface1 : GetInheritedBackground();
 
         float segW = isVertical ? fw : fw / _items.Count;
@@ -271,9 +274,11 @@ public class SegmentedControl : Control
 
         // 3c) Elevated variant: a floating accent chip inset within the selected cell (and a subtle
         // floating fill under a hovered, unselected segment) for the raised look of the design.
+        // ElevatedOutline shares the same floating-chip geometry but with a Surface2 fill ringed by
+        // a Primary.Base stroke instead of an accent-filled chip.
         if (isElevated)
         {
-            void DrawFloatingChip(int index, Color fill)
+            void DrawFloatingChip(int index, Color fill, Color? stroke = null)
             {
                 if (index < 0 || index >= _items.Count)
                     return;
@@ -286,7 +291,10 @@ public class SegmentedControl : Control
                     return;
                 // Concentric with the track's rounded corners so the chip tracks the theme Radius axis.
                 float cr = Math.Min(Math.Max(radius - m, 0), Math.Min(cw, ch) / 2f);
-                ctx.FillRoundedRect(cellX + m, cellY + m, cw, ch, cr, fill);
+                if (stroke is { } strokeColor)
+                    ctx.FillRoundedRectWithBorder(cellX + m, cellY + m, cw, ch, cr, fill, strokeColor);
+                else
+                    ctx.FillRoundedRect(cellX + m, cellY + m, cw, ch, cr, fill);
             }
 
             if (_hoveredIndex >= 0 && _hoveredIndex != _selectedIndex)
@@ -294,7 +302,11 @@ public class SegmentedControl : Control
                     _hoveredIndex,
                     IsPressed ? Tokens.PressStepFor(HostSurface, TrackRestFill) : Tokens.HoverStepFor(HostSurface, TrackRestFill)
                 );
-            DrawFloatingChip(_selectedIndex, Tokens.Primary.Base);
+            DrawFloatingChip(
+                _selectedIndex,
+                isElevatedOutline ? Tokens.Surface2 : Tokens.Primary.Base,
+                isElevatedOutline ? Tokens.Primary.Base : null
+            );
         }
 
         // 4) Separators and content
@@ -311,8 +323,14 @@ public class SegmentedControl : Control
                     ctx.FillRectangle(i * segW, 2, 1, segH - 4, Tokens.Border);
             }
 
+            // ElevatedOutline's selected label sits on a Surface2 chip fill, not the accent fill Filled
+            // and Elevated paint under Primary.Foreground — it needs its own floor-guaranteed color
+            // rather than the raw accent (Primary.Base alone fails 4.5:1 against Surface2 on several
+            // palette/accent combinations).
             var textColor = isSelected
-                ? (isFilled || isElevated ? Tokens.Primary.Foreground : Tokens.Primary.Base)
+                ? isElevatedOutline
+                    ? ColorHelper.EnsureContrast(Tokens.Primary.Base, Tokens.Surface2, 4.5)
+                    : (isFilled || isElevated ? Tokens.Primary.Foreground : Tokens.Primary.Base)
                 : (isElevated ? Tokens.ForegroundMuted : Tokens.Foreground);
 
             float cellX = isVertical ? 0 : i * segW;

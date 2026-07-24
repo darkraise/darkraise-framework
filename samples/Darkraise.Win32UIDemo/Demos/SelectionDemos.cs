@@ -1178,6 +1178,29 @@ internal static class SelectionDemos
             )
         );
 
+        var elevatedOutline = new SegmentedControl { Width = 320, Variant = SegmentedVariant.ElevatedOutline };
+        elevatedOutline.Items.Add("Compact");
+        elevatedOutline.Items.Add("Comfortable");
+        elevatedOutline.Items.Add("Spacious");
+        elevatedOutline.SelectedIndex = 1;
+        stack.Add(
+            Section(
+                "ElevatedOutline variant",
+                """
+                var segmented = new SegmentedControl
+                {
+                    Width = 320,
+                    Variant = SegmentedVariant.ElevatedOutline,
+                };
+                segmented.Items.Add("Compact");
+                segmented.Items.Add("Comfortable");
+                segmented.Items.Add("Spacious");
+                segmented.SelectedIndex = 1;
+                """,
+                elevatedOutline
+            )
+        );
+
         stack.Add(
             Section(
                 "Sizes",
