@@ -864,6 +864,30 @@ internal static class FeedbackDemos
 
         stack.Add(
             Section(
+                "Pause on hover",
+                """
+                new Marquee
+                {
+                    Text = "Hover to pause — the strip freezes in place and resumes from the same offset.    ",
+                    PixelsPerSecond = 40,
+                    PauseOnHover = true,
+                    Width = 520,
+                    Height = 24,
+                }
+                """,
+                new Marquee
+                {
+                    Text = "Hover to pause — the strip freezes in place and resumes from the same offset.    ",
+                    PixelsPerSecond = 40,
+                    PauseOnHover = true,
+                    Width = 520,
+                    Height = 24,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context — status ticker",
                 """
                 var region = RegionPanel("Live feed", SurfaceLevel.Surface2, 540);
