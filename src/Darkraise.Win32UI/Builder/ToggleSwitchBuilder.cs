@@ -25,6 +25,13 @@ public class ToggleSwitchBuilder : ViewBuilder<ToggleSwitch, ToggleSwitchBuilder
         return this;
     }
 
+    /// <summary>Sets the size ramp step (Sm, Md, Lg). Defaults to <see cref="ControlSize.Md"/>.</summary>
+    public ToggleSwitchBuilder Size(ControlSize size)
+    {
+        Control.Size = size;
+        return this;
+    }
+
     /// <summary>Invokes the handler with the new state when the switch is toggled.</summary>
     public ToggleSwitchBuilder OnIsOnChanged(Action<bool> handler)
     {

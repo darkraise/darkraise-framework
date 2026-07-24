@@ -124,7 +124,11 @@ internal static class DramlEmitSchema
         ["ToggleSwitch"] = new(
             $"{C}.ToggleSwitch",
             false,
-            new Dictionary<string, AttrSpec> { ["IsOn"] = new("IsOn", AttrKind.Bool, TwoWayEvent: "IsOnChanged", Bindable: true) }
+            new Dictionary<string, AttrSpec>
+            {
+                ["IsOn"] = new("IsOn", AttrKind.Bool, TwoWayEvent: "IsOnChanged", Bindable: true),
+                ["Size"] = new("Size", AttrKind.Enum, $"{C}.ControlSize"),
+            }
         ),
         ["Slider"] = new(
             $"{C}.Slider",
