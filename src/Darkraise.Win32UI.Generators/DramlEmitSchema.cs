@@ -65,6 +65,9 @@ internal static class DramlEmitSchema
                 ["Hint"] = new("Hint", AttrKind.String),
                 ["Error"] = new("Error", AttrKind.String, Bindable: true),
                 ["Required"] = new("Required", AttrKind.Bool),
+                ["Orientation"] = new("Orientation", AttrKind.Enum, $"{LY}.Orientation"),
+                ["LabelWidth"] = new("LabelWidth", AttrKind.Int),
+                ["LabelAlign"] = new("LabelAlign", AttrKind.Enum, $"{C}.LabelAlign"),
             }
         ),
 

@@ -1823,6 +1823,88 @@ internal static class TextInputDemos
 
         stack.Add(
             Section(
+                "Orientation",
+                """
+                // Vertical (default) — label sits in a strip above the input
+                new Field
+                {
+                    Label = "Display name",
+                    Hint = "Shown on your profile.",
+                    Input = new TextBox { Width = 320, Placeholder = "Ada Lovelace" },
+                }
+
+                // Horizontal — label moves into a fixed left column beside the input
+                new Field
+                {
+                    Orientation = Orientation.Horizontal,
+                    LabelWidth = 120,
+                    Label = "Display name",
+                    Hint = "Shown on your profile.",
+                    Input = new TextBox { Width = 260, Placeholder = "Ada Lovelace" },
+                }
+
+                // Stacked horizontal form — every field shares one 120px label column;
+                // LabelAlign.Center reads best against single-line inputs
+                new Field
+                {
+                    Orientation = Orientation.Horizontal,
+                    LabelWidth = 120,
+                    LabelAlign = LabelAlign.Center,
+                    Label = "Email",
+                    Required = true,
+                    Input = new TextBox { Width = 260, Placeholder = "you@example.com" },
+                }
+                """,
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Display name",
+                        Hint = "Shown on your profile.",
+                        Input = new TextBox { Width = 320, Placeholder = "Ada Lovelace" },
+                    }
+                ),
+                FieldRow(
+                    new Field
+                    {
+                        Orientation = Orientation.Horizontal,
+                        LabelWidth = 120,
+                        Label = "Display name",
+                        Hint = "Shown on your profile.",
+                        Input = new TextBox { Width = 260, Placeholder = "Ada Lovelace" },
+                    }
+                ),
+                FieldRow(
+                    new Field
+                    {
+                        Orientation = Orientation.Horizontal,
+                        LabelWidth = 120,
+                        LabelAlign = LabelAlign.Center,
+                        Label = "First name",
+                        Input = new TextBox { Width = 260, Placeholder = "Ada" },
+                    },
+                    new Field
+                    {
+                        Orientation = Orientation.Horizontal,
+                        LabelWidth = 120,
+                        LabelAlign = LabelAlign.Center,
+                        Label = "Last name",
+                        Input = new TextBox { Width = 260, Placeholder = "Lovelace" },
+                    },
+                    new Field
+                    {
+                        Orientation = Orientation.Horizontal,
+                        LabelWidth = 120,
+                        LabelAlign = LabelAlign.Center,
+                        Label = "Email",
+                        Required = true,
+                        Input = new TextBox { Width = 260, Placeholder = "you@example.com" },
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 var card = new Card { Width = 420 };

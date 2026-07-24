@@ -6,9 +6,12 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Form-field scaffold — mirrors the web template's <c>&lt;Field&gt;</c>.
-/// Stacks an optional Label, the bound Input control, an optional Hint,
-/// and an Error message in a single vertical column. Error renders in
-/// the destructive accent and replaces Hint when set.
+/// Pairs an optional Label, the bound Input control, an optional Hint,
+/// and an Error message. Error renders in the destructive accent and
+/// replaces Hint when set. In the default <see cref="Orientation.Vertical"/>
+/// orientation the label sits in a top strip; in <see cref="Orientation.Horizontal"/>
+/// it moves into a left column beside the input while the hint/error footer
+/// stays under the input column.
 /// </summary>
 public class Field : Panel
 {
@@ -69,14 +72,76 @@ public class Field : Panel
             if (_required == value)
                 return;
             _required = value;
+            // The asterisk widens the label, so an auto-measured horizontal column must re-resolve.
+            UpdateReservedStrips();
             Invalidate();
         }
     }
 
-    // Height of the painted label strip reserved above the input.
+    private Orientation _orientation = Orientation.Vertical;
+
+    /// <summary>
+    /// Where the label sits relative to the input. <see cref="Orientation.Vertical"/> (default)
+    /// stacks the label above the input; <see cref="Orientation.Horizontal"/> moves it into a
+    /// left column beside the input, while the hint/error footer stays under the input column.
+    /// </summary>
+    public Orientation Orientation
+    {
+        get => _orientation;
+        set
+        {
+            if (_orientation == value)
+                return;
+            _orientation = value;
+            UpdateReservedStrips();
+            Invalidate();
+        }
+    }
+
+    private int _labelWidth;
+
+    /// <summary>
+    /// Width of the left label column in <see cref="Orientation.Horizontal"/> mode. <c>0</c> (default)
+    /// auto-measures the label and adds one <c>FormLabelGap</c>; a fixed value lets stacked fields share
+    /// one aligned column. Ignored in <see cref="Orientation.Vertical"/> mode.
+    /// </summary>
+    public int LabelWidth
+    {
+        get => _labelWidth;
+        set
+        {
+            if (_labelWidth == value)
+                return;
+            _labelWidth = value;
+            UpdateReservedStrips();
+            Invalidate();
+        }
+    }
+
+    private LabelAlign _labelAlign = LabelAlign.Start;
+
+    /// <summary>
+    /// Vertical placement of the label within the left column in <see cref="Orientation.Horizontal"/>
+    /// mode. <see cref="LabelAlign.Start"/> (default) top-aligns it with the input's first line;
+    /// <see cref="LabelAlign.Center"/> centres it against the whole input column. Ignored in
+    /// <see cref="Orientation.Vertical"/> mode.
+    /// </summary>
+    public LabelAlign LabelAlign
+    {
+        get => _labelAlign;
+        set
+        {
+            if (_labelAlign == value)
+                return;
+            _labelAlign = value;
+            Invalidate();
+        }
+    }
+
+    // Height of the painted label strip reserved above the input in Vertical mode.
     private const int LabelStrip = 22;
 
-    // Height of the painted hint/error strip reserved below the input.
+    // Height of the painted hint/error strip reserved below the input (both orientations).
     private const int FooterStrip = 20;
 
     private Control? _input;
@@ -86,10 +151,10 @@ public class Field : Panel
         set
         {
             // Label and Hint/Error render via OnPaintContent, not as child
-            // controls — so the only child is the bound Input. Reserve top
-            // and bottom strips for the painted label/hint via padding, then
-            // paint into those strips in OnPaintContent (which sits OUTSIDE
-            // the padded content-box where the input child lives).
+            // controls — so the only child is the bound Input. Reserve the label
+            // and footer strips via padding (top+bottom in Vertical, left+bottom
+            // in Horizontal), then paint into those strips in OnPaintContent
+            // (which sits OUTSIDE the padded content-box where the input lives).
             if (_input is not null)
                 Remove(_input);
             _input = value;
@@ -100,43 +165,87 @@ public class Field : Panel
     }
 
     [ThemeExempt(
-        "only the top/bottom strips are reserved for the painted label/footer — the zero horizontal insets are "
-            + "an absence, not a spacing choice"
+        "the reserved strips are a layout scaffold, not themeable spacing: the label claims exactly one strip "
+            + "(the top in Vertical, the left column in Horizontal) and the footer the bottom, while every "
+            + "remaining Padding inset is a literal zero standing for a side that reserves nothing — an absence, "
+            + "not a spacing choice"
     )]
     private void UpdateReservedStrips()
     {
-        int top = string.IsNullOrEmpty(Label) ? 0 : LabelStrip;
         int bottom = (string.IsNullOrEmpty(Hint) && string.IsNullOrEmpty(Error)) ? 0 : FooterStrip;
-        var padding = new Padding(0, top, 0, bottom);
+        Padding padding;
+        if (Orientation == Orientation.Horizontal)
+        {
+            int left = string.IsNullOrEmpty(Label) ? 0 : ResolveLabelColumnWidth();
+            padding = new Padding(left, 0, 0, bottom);
+        }
+        else
+        {
+            int top = string.IsNullOrEmpty(Label) ? 0 : LabelStrip;
+            padding = new Padding(0, top, 0, bottom);
+        }
         if (Padding == padding)
             return;
         Padding = padding;
         RequestHostLayout();
     }
 
+    // Horizontal left-column width: an explicit LabelWidth wins; otherwise the label's natural
+    // single-line width plus one FormLabelGap of breathing room before the input.
+    private int ResolveLabelColumnWidth()
+    {
+        if (LabelWidth > 0)
+            return LabelWidth;
+        var labelText = Required ? Label + " *" : Label;
+        float measured = ThemeRenderer.Instance.MeasureText(labelText, Tokens.FontSizeSm).Width;
+        return (int)MathF.Ceiling(measured) + Tokens.FormLabelGap;
+    }
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         // contentArea is the padding-inset content-box — the same rectangle the
-        // input child occupies. The label/footer live in the padding strips,
-        // so paint ABOVE (negative offset) and BELOW the content-box, never on
-        // top of the input.
+        // input child occupies. The label/footer live in the padding strips, so
+        // paint OUTSIDE the content-box: the label above it (Vertical) or in the
+        // left column (Horizontal), and the footer below it, never over the input.
         if (!string.IsNullOrEmpty(Label))
         {
             var labelText = Required ? Label + " *" : Label;
-            float labelY = contentArea.Y - LabelStrip;
-            ctx.DrawText(
-                labelText,
-                Tokens.FontFamily,
-                Tokens.FontSizeSm,
-                fontStyle: 1,
-                Tokens.Foreground,
-                contentArea.X,
-                labelY,
-                contentArea.Width,
-                18,
-                hAlign: 0,
-                vAlign: 1
-            );
+            if (Orientation == Orientation.Horizontal)
+            {
+                // The label lives in the left column [0, contentArea.X); the input starts at contentArea.X.
+                // Start top-aligns with the input's first line, Center centres against the whole column.
+                int vAlign = LabelAlign == LabelAlign.Center ? 1 : 0;
+                ctx.DrawText(
+                    labelText,
+                    Tokens.FontFamily,
+                    Tokens.FontSizeSm,
+                    fontStyle: 1,
+                    Tokens.Foreground,
+                    0,
+                    contentArea.Y,
+                    contentArea.X,
+                    contentArea.Height,
+                    hAlign: 0,
+                    vAlign: vAlign
+                );
+            }
+            else
+            {
+                float labelY = contentArea.Y - LabelStrip;
+                ctx.DrawText(
+                    labelText,
+                    Tokens.FontFamily,
+                    Tokens.FontSizeSm,
+                    fontStyle: 1,
+                    Tokens.Foreground,
+                    contentArea.X,
+                    labelY,
+                    contentArea.Width,
+                    18,
+                    hAlign: 0,
+                    vAlign: 1
+                );
+            }
         }
 
         string footer = string.IsNullOrEmpty(Error) ? Hint : Error;
