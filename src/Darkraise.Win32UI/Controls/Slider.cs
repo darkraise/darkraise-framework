@@ -253,6 +253,114 @@ public class Slider : Control
         }
     }
 
+    private bool _showTicks;
+
+    /// <summary>
+    /// When true, small tick marks are painted OUTSIDE the rail at every reachable <see cref="Step"/>
+    /// value (the same <see cref="TickFractions"/> fractions <see cref="ShowStepDots"/> consumes) —
+    /// below the rail for <see cref="Orientation.Horizontal"/>, to the right of it for
+    /// <see cref="Orientation.Vertical"/> (range-pickers.md's "rotated 90°" anatomy, the same axis
+    /// split <see cref="ShowValueTooltip"/> uses). Unlike <see cref="ShowStepDots"/> (painted IN the
+    /// existing 4px rail, no measure impact), a ruler mark needs its OWN strip of room outside the
+    /// control's core box, so <see cref="MeasureOverride"/> reserves extra cross-axis space while
+    /// this (or <see cref="ShowTickLabels"/>) is on. Off by default: measure stays byte-identical to
+    /// a slider with no ruler.
+    /// </summary>
+    public bool ShowTicks
+    {
+        get => _showTicks;
+        set
+        {
+            if (_showTicks == value)
+                return;
+            _showTicks = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
+    private bool _showTickLabels;
+
+    /// <summary>
+    /// When true, text labels paint alongside the ruler strip (see <see cref="ShowTicks"/> for its
+    /// placement): <see cref="Min"/> and <see cref="Max"/> ALWAYS label the track's two ends, plus as
+    /// many of the interior <see cref="TickFractions"/> step values as fit without crowding —
+    /// <see cref="RulerLabelEntries"/> thins them by the widest interior label's own measured width
+    /// rather than rendering one label per reachable step on a dense slider. Independent of
+    /// <see cref="ShowTicks"/> — labels can render with or without the tick marks themselves. Off by
+    /// default: measure stays byte-identical to a slider with no ruler.
+    /// </summary>
+    public bool ShowTickLabels
+    {
+        get => _showTickLabels;
+        set
+        {
+            if (_showTickLabels == value)
+                return;
+            _showTickLabels = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>Perpendicular length of each ruler tick mark, flush against the rail's outer edge —
+    /// reuses <see cref="ThemeTokens.SpacingXs"/> rather than introducing an independent geometry
+    /// literal.</summary>
+    private float TickMarkLength => Tokens.SpacingXs;
+
+    /// <summary>Gap between the ruler strip's tick marks (or the rail itself, when <see
+    /// cref="ShowTicks"/> is off) and its text labels.</summary>
+    private float TickLabelGap => Tokens.SpacingXs;
+
+    /// <summary>
+    /// Extra HEIGHT <see cref="MeasureOverride"/> adds for <see cref="Orientation.Horizontal"/> when
+    /// <see cref="ShowTicks"/> and/or <see cref="ShowTickLabels"/> are on — the ruler strip sits
+    /// directly below the rail. Height-only, unlike <see cref="VerticalRulerReserve"/>: labels lay
+    /// out ALONG the same horizontal axis as the rail, so their text WIDTH never enters this axis,
+    /// only <see cref="ThemeTokens.FontSizeSm"/>'s line height does. Doubled for the same
+    /// dead-centering reason <see cref="HorizontalTooltipReserve"/> is — <see cref="OnPaintContent"/>
+    /// still centers the rail at <c>h/2</c>, so only half of a single reservation would actually land
+    /// below it.
+    /// </summary>
+    private int HorizontalRulerReserve
+    {
+        get
+        {
+            float strip = 0f;
+            if (ShowTicks)
+                strip += TickMarkLength;
+            if (ShowTickLabels)
+                strip += TickLabelGap + Tokens.FontSizeSm;
+            return (int)MathF.Ceiling(2 * strip);
+        }
+    }
+
+    /// <summary>
+    /// Extra WIDTH <see cref="MeasureOverride"/> adds for <see cref="Orientation.Vertical"/> when
+    /// <see cref="ShowTicks"/> and/or <see cref="ShowTickLabels"/> are on — the ruler strip sits to
+    /// the RIGHT of the rail. Unlike <see cref="HorizontalRulerReserve"/>, label WIDTH does enter
+    /// this axis, measured from the worst case of <see cref="Min"/>/<see cref="Max"/>'s own formatted
+    /// text (the same simplification <see cref="VerticalTooltipReserve"/> makes — an interior step
+    /// label could theoretically measure wider, but Min/Max are the practical worst case for a
+    /// numeric range). Doubled for the same reason <see cref="HorizontalRulerReserve"/> is.
+    /// </summary>
+    private int VerticalRulerReserve
+    {
+        get
+        {
+            float strip = 0f;
+            if (ShowTicks)
+                strip += TickMarkLength;
+            if (ShowTickLabels)
+            {
+                var minWidth = Renderer.MeasureText(FormatValue(Min), Tokens.FontSizeSm).Width;
+                var maxWidth = Renderer.MeasureText(FormatValue(Max), Tokens.FontSizeSm).Width;
+                strip += TickLabelGap + MathF.Max(minWidth, maxWidth);
+            }
+            return (int)MathF.Ceiling(2 * strip);
+        }
+    }
+
     private string FormatValue() => FormatValue(_value);
 
     private string FormatValue(double value) =>
@@ -335,6 +443,9 @@ public class Slider : Control
         if (ShowStepDots)
             PaintStepDotsHorizontal(ctx, trackLeft, trackY, trackWidth, fraction);
 
+        if (ShowTicks || ShowTickLabels)
+            PaintRulerHorizontal(ctx, trackLeft, trackWidth, trackY);
+
         var thumbCenterX = trackLeft + (trackWidth > 0 ? trackWidth * fraction : 0f);
         var thumbCenterY = oy + h / 2f;
 
@@ -375,6 +486,9 @@ public class Slider : Control
 
         if (ShowStepDots)
             PaintStepDotsVertical(ctx, trackX, trackBottom, trackLength, fraction);
+
+        if (ShowTicks || ShowTickLabels)
+            PaintRulerVertical(ctx, trackX, trackBottom, trackLength);
 
         var thumbCenterY = trackBottom - (trackLength > 0 ? trackLength * fraction : 0f);
         var thumbCenterX = ox + w / 2f;
@@ -675,6 +789,129 @@ public class Slider : Control
         }
     }
 
+    /// <summary>
+    /// Paints the horizontal ruler strip BELOW the rail: <see cref="ShowTicks"/> marks flush against
+    /// the rail's bottom edge at every <see cref="TickFractions"/> fraction, then <see
+    /// cref="ShowTickLabels"/> text below those (or below the rail directly, when ticks are off) —
+    /// see <see cref="RulerLabelEntries"/> for which labels actually render. Consumes the SAME
+    /// <c>trackLeft + trackWidth * fraction</c> pixel mapping <see cref="PaintStepDotsHorizontal"/>
+    /// and the thumb painter use, so a tick lands exactly where the thumb would center at that step.
+    /// </summary>
+    private void PaintRulerHorizontal(IDrawingContext ctx, float trackLeft, float trackWidth, float trackY)
+    {
+        if (trackWidth <= 0)
+            return;
+
+        var stripTop = trackY + TrackHeight;
+        if (ShowTicks)
+        {
+            foreach (var tickFraction in TickFractions())
+            {
+                var x = trackLeft + trackWidth * tickFraction;
+                ctx.DrawLine(x, stripTop, x, stripTop + TickMarkLength, Tokens.Border);
+            }
+            stripTop += TickMarkLength;
+        }
+
+        if (!ShowTickLabels)
+            return;
+
+        var labelY = stripTop + TickLabelGap;
+        foreach (var (fraction, text) in RulerLabelEntries(ctx, trackWidth))
+        {
+            var textWidth = Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
+            var x = trackLeft + trackWidth * fraction;
+            Renderer.DrawText(
+                ctx,
+                text,
+                Tokens.ForegroundMuted,
+                x - textWidth / 2f,
+                labelY,
+                textWidth,
+                Tokens.FontSizeSm,
+                Tokens.FontSizeSm
+            );
+        }
+    }
+
+    /// <summary>Vertical counterpart of <see cref="PaintRulerHorizontal"/>: the ruler strip sits to
+    /// the RIGHT of the rail instead of below it, mirroring how <see cref="PaintStepDotsVertical"/>
+    /// maps <see cref="TickFractions"/> to a Y position (bottom = <see cref="Min"/>).</summary>
+    private void PaintRulerVertical(IDrawingContext ctx, float trackX, float trackBottom, float trackLength)
+    {
+        if (trackLength <= 0)
+            return;
+
+        var stripLeft = trackX + TrackHeight;
+        if (ShowTicks)
+        {
+            foreach (var tickFraction in TickFractions())
+            {
+                var y = trackBottom - trackLength * tickFraction;
+                ctx.DrawLine(stripLeft, y, stripLeft + TickMarkLength, y, Tokens.Border);
+            }
+            stripLeft += TickMarkLength;
+        }
+
+        if (!ShowTickLabels)
+            return;
+
+        var labelX = stripLeft + TickLabelGap;
+        foreach (var (fraction, text) in RulerLabelEntries(ctx, trackLength))
+        {
+            var textWidth = Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
+            var y = trackBottom - trackLength * fraction;
+            Renderer.DrawText(
+                ctx,
+                text,
+                Tokens.ForegroundMuted,
+                labelX,
+                y - Tokens.FontSizeSm / 2f,
+                textWidth,
+                Tokens.FontSizeSm,
+                Tokens.FontSizeSm
+            );
+        }
+    }
+
+    /// <summary>
+    /// (fraction, text) pairs for <see cref="ShowTickLabels"/>: <see cref="Min"/> (fraction 0) and
+    /// <see cref="Max"/> (fraction 1) ALWAYS render, plus a THINNED subset of the interior <see
+    /// cref="TickFractions"/> step values — thinning avoids stacking one label per reachable step
+    /// into illegibility on a dense slider (e.g. <see cref="Step"/> 1 over a 300px track). Each
+    /// label's VALUE is derived from the tick's own INDEX times <see cref="Step"/> rather than
+    /// back-solved from the fraction, since <c>fraction * (Max - Min)</c> would reintroduce the exact
+    /// float round-off <see cref="TickEpsilon"/> exists to absorb elsewhere (e.g. landing on
+    /// 24.999999999999996 instead of 25). <paramref name="ctx"/> measures the widest interior
+    /// candidate against the per-step pixel budget (<paramref name="trackLength"/> spread evenly
+    /// across the reachable steps, via the constant <c>Step / (Max - Min)</c> fraction delta
+    /// <see cref="TickFractions"/> itself advances by); when the widest candidate doesn't fit, only
+    /// every Nth interior label renders (N = the smallest stride whose spacing does fit) — Min and
+    /// Max are never subject to that stride, since they're yielded unconditionally up front.
+    /// </summary>
+    private IEnumerable<(float Fraction, string Text)> RulerLabelEntries(IDrawingContext ctx, float trackLength)
+    {
+        yield return (0f, FormatValue(Min));
+        yield return (1f, FormatValue(Max));
+
+        var steps = TickFractions().Select((fraction, i) => (Fraction: fraction, Value: Min + i * Step)).ToList();
+        if (steps.Count <= 2)
+            yield break; // only Min/Max reachable as steps — nothing interior to thin
+
+        var reachesMax = steps[^1].Fraction >= 1f - TickEpsilon;
+        var interior = steps.Skip(1).Take(steps.Count - (reachesMax ? 2 : 1)).ToList();
+        if (interior.Count == 0)
+            yield break;
+
+        var widest = interior.Max(s => Renderer.MeasureText(ctx, FormatValue(s.Value), Tokens.FontSizeSm).Width);
+        var perStepBudget = trackLength * (float)(Step / (Max - Min));
+        var stride = widest <= perStepBudget ? 1 : (int)Math.Ceiling(widest / perStepBudget);
+
+        for (var i = 0; i < interior.Count; i++)
+            if (i % stride == 0)
+                yield return (interior[i].Fraction, FormatValue(interior[i].Value));
+    }
+
     /// <summary>Shared axis-parameterized hit mapper (replaces the old X-only UpdateValueFromX):
     /// horizontal maps left→right, vertical maps bottom→top (bottom = Min, range-pickers.md:44).</summary>
     private void UpdateValueFromPoint(int x, int y)
@@ -715,6 +952,8 @@ public class Slider : Control
             var w = Width > 0 ? Width : Tokens.ControlHeight;
             if (ShowValueTooltip)
                 w += VerticalTooltipReserve; // the bubble sits beside the thumb — cross axis is width here
+            if (ShowTicks || ShowTickLabels)
+                w += VerticalRulerReserve; // the ruler strip sits beside the rail too — cross axis is width here
             return new Size(w, h);
         }
         else
@@ -726,6 +965,8 @@ public class Slider : Control
             var h = Height > 0 ? Height : Tokens.ControlHeight;
             if (ShowValueTooltip)
                 h += HorizontalTooltipReserve; // the bubble sits above the thumb — cross axis is height here
+            if (ShowTicks || ShowTickLabels)
+                h += HorizontalRulerReserve; // the ruler strip sits below the rail — cross axis is height here
             return new Size(w, h);
         }
     }

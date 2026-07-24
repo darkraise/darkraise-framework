@@ -763,4 +763,267 @@ public class SliderTests
             Assert.Equal(thumbCenterY, dotCenterY, 2);
         }
     }
+
+    // ── T-5.8: ruler (ticks/labels outside the rail) ──
+
+    [Fact]
+    public void ShowTicks_DefaultsFalse()
+    {
+        var slider = new Slider();
+        Assert.False(slider.ShowTicks);
+    }
+
+    [Fact]
+    public void ShowTickLabels_DefaultsFalse()
+    {
+        var slider = new Slider();
+        Assert.False(slider.ShowTickLabels);
+    }
+
+    // ── measure reservation: off must be byte-identical; on reserves extra CROSS-axis room only ──
+
+    [Fact]
+    public void MeasureOverride_RulerOff_Horizontal_ByteIdenticalToBaseline()
+    {
+        var baseline = new Slider();
+        var explicitOff = new Slider { ShowTicks = false, ShowTickLabels = false };
+        Assert.Equal(baseline.MeasureOverride(new Size(300, 40)), explicitOff.MeasureOverride(new Size(300, 40)));
+    }
+
+    [Fact]
+    public void MeasureOverride_RulerOff_Vertical_ByteIdenticalToBaseline()
+    {
+        var baseline = new Slider { Orientation = Orientation.Vertical };
+        var explicitOff = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            ShowTicks = false,
+            ShowTickLabels = false,
+        };
+        Assert.Equal(baseline.MeasureOverride(new Size(40, 300)), explicitOff.MeasureOverride(new Size(40, 300)));
+    }
+
+    [Fact]
+    public void MeasureOverride_ShowTicksOn_Horizontal_ReservesExtraHeightOnly()
+    {
+        var off = new Slider();
+        var on = new Slider { ShowTicks = true };
+        var offSize = off.MeasureOverride(new Size(300, 40));
+        var onSize = on.MeasureOverride(new Size(300, 40));
+
+        Assert.Equal(offSize.Width, onSize.Width);
+        Assert.True(onSize.Height > offSize.Height, $"expected extra height, off={offSize.Height} on={onSize.Height}");
+    }
+
+    [Fact]
+    public void MeasureOverride_ShowTickLabelsOn_Horizontal_ReservesExtraHeightOnly()
+    {
+        var off = new Slider();
+        var on = new Slider { ShowTickLabels = true };
+        var offSize = off.MeasureOverride(new Size(300, 40));
+        var onSize = on.MeasureOverride(new Size(300, 40));
+
+        Assert.Equal(offSize.Width, onSize.Width);
+        Assert.True(onSize.Height > offSize.Height, $"expected extra height, off={offSize.Height} on={onSize.Height}");
+    }
+
+    [Fact]
+    public void MeasureOverride_ShowTicksOn_Vertical_ReservesExtraWidthOnly()
+    {
+        var off = new Slider { Orientation = Orientation.Vertical };
+        var on = new Slider { Orientation = Orientation.Vertical, ShowTicks = true };
+        var offSize = off.MeasureOverride(new Size(40, 300));
+        var onSize = on.MeasureOverride(new Size(40, 300));
+
+        Assert.Equal(offSize.Height, onSize.Height);
+        Assert.True(onSize.Width > offSize.Width, $"expected extra width, off={offSize.Width} on={onSize.Width}");
+    }
+
+    [Fact]
+    public void MeasureOverride_ShowTickLabelsOn_Vertical_ReservesExtraWidthOnly()
+    {
+        var off = new Slider { Orientation = Orientation.Vertical };
+        var on = new Slider { Orientation = Orientation.Vertical, ShowTickLabels = true };
+        var offSize = off.MeasureOverride(new Size(40, 300));
+        var onSize = on.MeasureOverride(new Size(40, 300));
+
+        Assert.Equal(offSize.Height, onSize.Height);
+        Assert.True(onSize.Width > offSize.Width, $"expected extra width, off={offSize.Width} on={onSize.Width}");
+    }
+
+    // ── tick painting ──
+
+    [Fact]
+    public void ShowTicks_Off_PaintsNoTickLines()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 40,
+            Step = 25,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine");
+    }
+
+    [Fact]
+    public void ShowTicks_On_PaintsOneLinePerTickFraction()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 40,
+            Step = 25,
+            ShowTicks = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+
+        Assert.Equal(5, ctx.Rects.Count(r => r.Op == "DrawLine"));
+    }
+
+    // ── the drift-trap pin: tick pixel positions must equal the THUMB's painted pixel position,
+    // both production paint outputs from the SAME recording — the direct pixel-equality proof
+    // T-5.7 landed for step dots (ShowStepDots_*_DotCenterAtStepValue_EqualsThumbCenter_SameRecording),
+    // reused here instead of a snap-basin round-trip (±half a step tolerance, no teeth). ──
+
+    [Fact]
+    public void ShowTicks_Horizontal_TickCenterAtStepValue_EqualsThumbCenter_SameRecording()
+    {
+        const double min = 0,
+            max = 100,
+            step = 25;
+        const int width = 240,
+            height = 32;
+        double[] stepValues = [0, 25, 50, 75, 100];
+
+        foreach (var value in stepValues)
+        {
+            var slider = new Slider
+            {
+                Min = min,
+                Max = max,
+                Value = value,
+                Step = step,
+                Width = width,
+                ShowTicks = true,
+            };
+            var ctx = new RecordingDrawingContext();
+            slider.PaintContentForTest(ctx, new Rectangle(0, 0, width, height));
+
+            var ticks = ctx.Rects.Where(r => r.Op == "DrawLine").OrderBy(r => r.X).ToList();
+            Assert.Equal(5, ticks.Count);
+
+            var thumbOuter = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).Last();
+            var thumbCenterX = thumbOuter.X + thumbOuter.W / 2f;
+
+            var expectedTickIndex = (int)Math.Round(value / step);
+            var tickCenterX = ticks[expectedTickIndex].X + ticks[expectedTickIndex].W / 2f;
+
+            Assert.Equal(thumbCenterX, tickCenterX, 2); // same recording, Value == this exact step
+        }
+    }
+
+    [Fact]
+    public void ShowTicks_Vertical_TickCenterAtStepValue_EqualsThumbCenter_SameRecording()
+    {
+        const double min = 0,
+            max = 100,
+            step = 25;
+        const int width = 32,
+            height = 200;
+        double[] stepValues = [0, 25, 50, 75, 100];
+
+        foreach (var value in stepValues)
+        {
+            var slider = new Slider
+            {
+                Orientation = Orientation.Vertical,
+                Min = min,
+                Max = max,
+                Value = value,
+                Step = step,
+                Height = height,
+                ShowTicks = true,
+            };
+            var ctx = new RecordingDrawingContext();
+            slider.PaintContentForTest(ctx, new Rectangle(0, 0, width, height));
+
+            var ticks = ctx.Rects.Where(r => r.Op == "DrawLine").OrderBy(r => r.Y).ToList();
+            Assert.Equal(5, ticks.Count);
+
+            var thumbOuter = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).Last();
+            var thumbCenterY = thumbOuter.Y + thumbOuter.H / 2f;
+
+            // Ticks are ordered top (Max) → bottom (Min); counted from Min the tick index is
+            // (value / step), so counted from the top (this ordering) it's (stepCount - that).
+            var stepCount = (int)Math.Round((max - min) / step);
+            var expectedTickIndex = stepCount - (int)Math.Round(value / step);
+            var tickCenterY = ticks[expectedTickIndex].Y + ticks[expectedTickIndex].H / 2f;
+
+            Assert.Equal(thumbCenterY, tickCenterY, 2); // same recording, Value == this exact step
+        }
+    }
+
+    // ── label thinning: Min/Max always render; interior step labels thin out once dense ──
+
+    [Fact]
+    public void ShowTickLabels_SparseSteps_RendersEveryInteriorLabel_WhenTheyFit()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 25,
+            Width = 320,
+            ShowTickLabels = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 320, 32));
+
+        // Min, 25, 50, 75, Max — 5 reachable steps, all fit comfortably on a 320px track.
+        Assert.Equal(5, ctx.Texts.Count);
+        Assert.Contains(ctx.Texts, t => t.Text == "0");
+        Assert.Contains(ctx.Texts, t => t.Text == "100");
+    }
+
+    [Fact]
+    public void ShowTickLabels_DenseSteps_ThinsInteriorLabels_ButAlwaysShowsMinAndMax()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 5, // 21 reachable steps — one label each would crowd a 240px track illegibly
+            Width = 240,
+            ShowTickLabels = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+
+        Assert.Contains(ctx.Texts, t => t.Text == "0");
+        Assert.Contains(ctx.Texts, t => t.Text == "100");
+        Assert.True(ctx.Texts.Count > 2, "expected at least some interior labels to survive thinning");
+        Assert.True(ctx.Texts.Count < 21, $"expected fewer than one label per reachable step (21), got {ctx.Texts.Count}");
+    }
+
+    [Fact]
+    public void ShowTickLabels_Off_PaintsNoText()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 25,
+            Width = 240,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+
+        Assert.Empty(ctx.Texts);
+    }
 }

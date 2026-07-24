@@ -264,4 +264,41 @@ public class SliderRebuildTests
         Assert.Equal(100f, diamond.X + diamond.W / 2f, 1);
         Assert.Equal(16f, diamond.Y + diamond.H / 2f, 1);
     }
+
+    // ── (e) T-5.8: ShowTicks/ShowTickLabels change measure, so their setters must retrigger the
+    // render host's layout — the same RelayoutSpyHost pattern CollapsibleTests pins for Collapsible's
+    // IsOpen (a different measure-affecting toggle). ──
+
+    private sealed class LayoutSpyHost : Panel
+    {
+        public int LayoutCount { get; private set; }
+
+        public override void PerformLayout() => LayoutCount++;
+    }
+
+    [Fact]
+    public void ShowTicks_Setter_MeasureAffecting_RetriggersHostLayout()
+    {
+        var host = new LayoutSpyHost();
+        var slider = new Slider();
+        host.Add(slider); // triggers one layout pass on host — captured below, not asserted against
+
+        int before = host.LayoutCount;
+        slider.ShowTicks = true;
+
+        Assert.True(host.LayoutCount > before, "ShowTicks changes measure, so it must retrigger the host's layout");
+    }
+
+    [Fact]
+    public void ShowTickLabels_Setter_MeasureAffecting_RetriggersHostLayout()
+    {
+        var host = new LayoutSpyHost();
+        var slider = new Slider();
+        host.Add(slider);
+
+        int before = host.LayoutCount;
+        slider.ShowTickLabels = true;
+
+        Assert.True(host.LayoutCount > before, "ShowTickLabels changes measure, so it must retrigger the host's layout");
+    }
 }

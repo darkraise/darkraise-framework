@@ -168,6 +168,8 @@
     <xs:attribute name="Value" type="xs:double" />
     <xs:attribute name="ShowValueTooltip" type="xs:boolean" />
     <xs:attribute name="ShowStepDots" type="xs:boolean" />
+    <xs:attribute name="ShowTicks" type="xs:boolean" />
+    <xs:attribute name="ShowTickLabels" type="xs:boolean" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 
