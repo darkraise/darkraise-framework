@@ -493,6 +493,33 @@ internal static class SelectionDemos
             )
         );
 
+        var huge = new ComboBox
+        {
+            Width = 220,
+            Placeholder = "Select an item",
+            MaxVisibleItems = 8,
+        };
+        for (int i = 0; i < 2000; i++)
+            huge.Items.Add($"Option {i:D4}");
+        stack.Add(
+            Section(
+                "Large list (2,000 items — windowed paint)",
+                """
+                var combo = new ComboBox
+                {
+                    Width = 220,
+                    Placeholder = "Select an item",
+                    MaxVisibleItems = 8,
+                };
+                for (int i = 0; i < 2000; i++)
+                    combo.Items.Add($"Option {i:D4}");
+                // Windowed paint renders only the visible 8 rows; scrolling remains instant
+                // even with thousands of items. MaxVisibleItems caps the dropdown height.
+                """,
+                huge
+            )
+        );
+
         var field = new Field
         {
             Label = "Country",
@@ -777,6 +804,23 @@ internal static class SelectionDemos
                 // 19 items in a 200px box → wheel-scrolls ~600px.
                 """,
                 tall
+            )
+        );
+
+        var large = new ListBox { Width = 320, Height = 240 };
+        for (int i = 0; i < 5000; i++)
+            large.Items.Add($"Item {i:D4}");
+        stack.Add(
+            Section(
+                "Large list (5,000 items — windowed paint)",
+                """
+                var list = new ListBox { Width = 320, Height = 240 };
+                for (int i = 0; i < 5000; i++)
+                    list.Items.Add($"Item {i:D4}");
+                // Windowed paint renders only visible rows; scrolling remains instant
+                // even with thousands of items — no virtualization overhead.
+                """,
+                large
             )
         );
 
