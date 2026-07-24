@@ -888,6 +888,26 @@ internal static class FeedbackDemos
 
         stack.Add(
             Section(
+                "Custom content",
+                """
+                // Any control scrolls in place of Text — Content wins when both are set. Rendered as a
+                // non-child visual node, so clicks land on the Marquee, never the scrolling content.
+                var composite = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+                composite.Add(new Badge { Text = "LIVE", Variant = Badge.BadgeVariant.Destructive });
+                composite.Add(new Icon { Kind = IconKind.Radio, IconSize = 16 });
+                composite.Add(new Label
+                {
+                    Text = "Build #4821 deploying to production — 3 checks passing.",
+                    FontWeight = 500,
+                });
+                new Marquee { Content = composite, PixelsPerSecond = 40, Width = 520, Height = 30 }
+                """,
+                BuildMarqueeContent()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context — status ticker",
                 """
                 var region = RegionPanel("Live feed", SurfaceLevel.Surface2, 540);
@@ -906,6 +926,21 @@ internal static class FeedbackDemos
         );
 
         return stack;
+    }
+
+    private static Control BuildMarqueeContent()
+    {
+        var composite = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        composite.Add(new Badge { Text = "LIVE", Variant = Badge.BadgeVariant.Destructive });
+        composite.Add(new Icon { Kind = IconKind.Radio, IconSize = 16 });
+        composite.Add(new Label { Text = "Build #4821 deploying to production — 3 checks passing.", FontWeight = 500 });
+        return new Marquee
+        {
+            Content = composite,
+            PixelsPerSecond = 40,
+            Width = 520,
+            Height = 30,
+        };
     }
 
     private static Control BuildMarqueeRegion()
