@@ -436,6 +436,68 @@ internal static class StatusDemos
 
         stack.Add(
             Section(
+                "Trailing icon",
+                """
+                new Badge { Text = "Verified", Variant = Badge.BadgeVariant.Green, Size = Badge.BadgeSize.Md, Icon = IconKind.Check, IconPosition = Button.IconPlacement.Trailing }
+                new Badge { Text = "Pending", Variant = Badge.BadgeVariant.Amber, Size = Badge.BadgeSize.Md, Icon = IconKind.Clock, IconPosition = Button.IconPlacement.Trailing }
+                """,
+                WrapRow(
+                    new Badge
+                    {
+                        Text = "Verified",
+                        Variant = Badge.BadgeVariant.Green,
+                        Size = Badge.BadgeSize.Md,
+                        Icon = IconKind.Check,
+                        IconPosition = Button.IconPlacement.Trailing,
+                    },
+                    new Badge
+                    {
+                        Text = "Pending",
+                        Variant = Badge.BadgeVariant.Amber,
+                        Size = Badge.BadgeSize.Md,
+                        Icon = IconKind.Clock,
+                        IconPosition = Button.IconPlacement.Trailing,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Explicit icon size",
+                """
+                new Badge { Text = "Small", Size = Badge.BadgeSize.Sm, Icon = IconKind.Check, IconSize = 16f }
+                new Badge { Text = "Medium", Size = Badge.BadgeSize.Md, Icon = IconKind.Check, IconSize = 20f }
+                new Badge { Text = "Large", Size = Badge.BadgeSize.Lg, Icon = IconKind.Check, IconSize = 24f }
+                """,
+                WrapRow(
+                    new Badge
+                    {
+                        Text = "Small",
+                        Size = Badge.BadgeSize.Sm,
+                        Icon = IconKind.Check,
+                        IconSize = 16f,
+                    },
+                    new Badge
+                    {
+                        Text = "Medium",
+                        Size = Badge.BadgeSize.Md,
+                        Icon = IconKind.Check,
+                        IconSize = 20f,
+                    },
+                    new Badge
+                    {
+                        Text = "Large",
+                        Size = Badge.BadgeSize.Lg,
+                        Icon = IconKind.Check,
+                        IconSize = 24f,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Counts over a control",
                 """
                 new Badge { Child = new Button { Text = "Inbox" }, Text = "12", Variant = Badge.BadgeVariant.Destructive }
