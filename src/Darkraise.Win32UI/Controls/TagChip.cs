@@ -353,10 +353,21 @@ internal sealed class TagChip : Control, IFrameTickable
         return x >= zoneLeft && x <= Width && y >= 0 && y <= Height;
     }
 
+    // InputRouter clears IsPressed BEFORE dispatching OnMouseUp (it belongs to the press-visual
+    // contract, not the click contract), so removal can't gate on IsPressed there — it would always
+    // read false. Instead these two flags — set at press and at release respectively — are combined
+    // in OnClick, which the router fires only when a Left press and its matching release both landed
+    // on this same armed control.
+    private bool _armedInXZone;
+    private bool _releasedInXZone;
+
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (button == MouseButton.Left && XZoneHit(x, y))
+        if (button != MouseButton.Left)
+            return;
+        _armedInXZone = XZoneHit(x, y);
+        if (_armedInXZone)
             IsPressed = true;
     }
 
@@ -365,10 +376,17 @@ internal sealed class TagChip : Control, IFrameTickable
         base.OnMouseUp(button, x, y);
         if (button != MouseButton.Left)
             return;
-        bool wasPressed = IsPressed;
         IsPressed = false;
-        if (wasPressed && XZoneHit(x, y))
+        _releasedInXZone = XZoneHit(x, y);
+    }
+
+    protected internal override void OnClick()
+    {
+        base.OnClick();
+        if (_armedInXZone && _releasedInXZone)
             RemoveRequested?.Invoke();
+        _armedInXZone = false;
+        _releasedInXZone = false;
     }
 
     protected internal override void OnMouseLeave()
