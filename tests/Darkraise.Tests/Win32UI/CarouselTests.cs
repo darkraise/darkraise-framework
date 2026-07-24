@@ -174,9 +174,10 @@ public class CarouselTests
 
     // ── CL-18: dot row reserved below the slide viewport ──
 
-    private static Carousel ArrangedCarousel()
+    private static Carousel ArrangedCarousel(DotPlacement placement = DotPlacement.Below)
     {
         var c = ThreeSlideCarousel();
+        c.DotPlacement = placement;
         c.IsVisualNode = true;
         ContainerControl.PropagateVisualMode(c);
         c.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 100, 50));
@@ -290,6 +291,99 @@ public class CarouselTests
 
         Assert.Same(c, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 50, 33)); // over the strip
         Assert.IsType<Panel>(Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 50, 5)); // slide body, clear of all overlays wins elsewhere
+    }
+
+    // ── T-3.9: opt-in Overlay dot placement ──
+
+    [Fact]
+    public void Overlay_SlidesFillFullContentBox_NoReserve()
+    {
+        var c = ArrangedCarousel(DotPlacement.Overlay);
+        // No band is reserved below — the slide fills the whole control height, unlike Below where
+        // the dot-row reserve (30) leaves the slide at 50 - 30 = 20.
+        Assert.Equal(0, c.Children[0].Y);
+        Assert.Equal(50, c.Children[0].Height);
+    }
+
+    [Theory]
+    [InlineData(DotPlacement.Below)]
+    [InlineData(DotPlacement.Overlay)]
+    public void DotHitStrip_FullyCoversPaintedDots_InBothPlacements(DotPlacement placement)
+    {
+        var c = ArrangedCarousel(placement);
+
+        var strip = c.DotHitStripRectForTests;
+        var dots = c.DotRectsForTests;
+
+        Assert.NotEmpty(dots);
+        Assert.All(
+            dots,
+            d =>
+                Assert.True(
+                    d.Y >= strip.Y && d.Y + d.Height <= strip.Y + strip.Height,
+                    $"dot y-range [{d.Y},{d.Y + d.Height}] escapes the hit strip [{strip.Y},{strip.Y + strip.Height}]"
+                )
+        );
+    }
+
+    [Fact]
+    public void Overlay_PaintsScrimBehindDots_WithOnScrimGlyphs_BelowPaintsNeither()
+    {
+        var t = ThemeManager.Current;
+
+        var overlay = ArrangedCarousel(DotPlacement.Overlay);
+        var octx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(overlay, octx, 100, 50);
+
+        // One rounded scrim plate (the arrows' rest tint) is painted behind the row, before the dots.
+        var scrim = octx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == t.ScrimMediaRest);
+        var dots = octx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 6).ToList();
+        Assert.Equal(3, dots.Count);
+        Assert.All(dots, d => Assert.True(d.Sequence > scrim.Sequence, "a dot painted before the scrim plate"));
+        Assert.True(scrim.H > 6, "scrim plate should be taller than a 6px dot");
+        Assert.True(scrim.X <= dots.Min(d => d.X), "scrim plate should wrap the leftmost dot");
+
+        // Dots use the fixed-white MediaScrimGlyph family, not the theme foreground tokens.
+        var onScrimGlyph = new Darkraise.Win32UI.Graphics.Color(255, 255, 255, 230);
+        Assert.Contains(dots, d => d.Color == onScrimGlyph); // the settled active pill
+        Assert.DoesNotContain(dots, d => d.Color == t.ForegroundSubtle);
+        Assert.DoesNotContain(dots, d => d.Color == t.Primary.Base);
+
+        // Below keeps its theme-token dots on the control's own background — no scrim plate at all.
+        var below = ArrangedCarousel(DotPlacement.Below);
+        var bctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(below, bctx, 100, 50);
+        Assert.DoesNotContain(bctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == t.ScrimMediaRest);
+        Assert.DoesNotContain(bctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == onScrimGlyph);
+    }
+
+    // The load-bearing pin: in Overlay the dot strip overlaps a full-bleed slide, so the carousel's
+    // claim is the only thing keeping dot clicks from falling through to the slide child beneath.
+    [Fact]
+    public void Overlay_DotRow_ClaimsHitTest_OverFullBleedSlide()
+    {
+        var c = ArrangedCarousel(DotPlacement.Overlay);
+        var host = new Panel();
+        host.IsVisualNode = true;
+        host.Add(c);
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 200, 100));
+
+        // The active slide genuinely fills the dot-row band (unlike Below, where it is empty).
+        Assert.Equal(50, c.Children[0].Height);
+
+        // Over a painted dot, the carousel wins even though a hit-test-visible slide is underneath.
+        Assert.Same(c, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 50, 33));
+        // Media clear of the dots/arrows still routes to the slide — the claim is scoped, not blanket.
+        Assert.IsType<Panel>(Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 50, 8));
+    }
+
+    [Fact]
+    public void Overlay_ClickingDot_NavigatesOverMedia()
+    {
+        var c = ArrangedCarousel(DotPlacement.Overlay);
+        c.OnMouseDown(MouseButton.Left, 69, 34); // third dot centre, over the full-bleed slide
+        Assert.Equal(2, c.ActiveIndex);
     }
 
     [Fact]

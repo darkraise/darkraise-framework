@@ -1085,8 +1085,72 @@ internal static class ContainerDemos
             )
         );
 
+        page.Add(
+            Section(
+                "Dot placement — Below (default) vs Overlay over media",
+                DotPlacementSnippet,
+                new Label
+                {
+                    Text =
+                        "Below reserves a band beneath the viewport and paints the dots on the control's background. "
+                        + "Overlay lets the slides fill the whole box and paints the dots inside the viewport over the "
+                        + "media, behind the same scrim the arrows use, so contrast stays owned.",
+                    TextColor = ThemeColor.Muted,
+                    Wrap = true,
+                    Width = 520,
+                },
+                BuildPlacementComparison()
+            )
+        );
+
         return page;
     }
+
+    private const string DotPlacementSnippet = """
+        // Default is Below. Overlay lets the media fill the whole box and paints the dots inside the
+        // viewport over a shared media scrim (the arrows' recipe), so contrast is owned, not left to the media.
+        var overlay = new Carousel { Width = 240, Height = 160, DotPlacement = DotPlacement.Overlay };
+        overlay.Add(new Panel { BackgroundColor = AccentColor.GetBaseColor(AccentPreset.Teal) });
+        overlay.Add(new Panel { BackgroundColor = AccentColor.GetBaseColor(AccentPreset.Violet) });
+        overlay.Add(new Panel { BackgroundColor = AccentColor.GetBaseColor(AccentPreset.Rose) });
+        """;
+
+    private static Control BuildPlacementComparison()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        row.Add(PlacementCarousel("Below (default)", DotPlacement.Below));
+        row.Add(PlacementCarousel("Overlay", DotPlacement.Overlay));
+        return row;
+    }
+
+    private static Control PlacementCarousel(string title, DotPlacement placement)
+    {
+        var c = new Carousel
+        {
+            Width = 240,
+            Height = 160,
+            DotPlacement = placement,
+        };
+        c.Add(MediaSlide(AccentColor.GetBaseColor(AccentPreset.Teal)));
+        c.Add(MediaSlide(AccentColor.GetBaseColor(AccentPreset.Violet)));
+        c.Add(MediaSlide(AccentColor.GetBaseColor(AccentPreset.Rose)));
+        c.ActiveIndex = 0;
+
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        stack.Add(
+            new Label
+            {
+                Text = title,
+                FontWeight = 600,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        stack.Add(c);
+        return stack;
+    }
+
+    // A saturated fill stands in for image media, so the overlay dots have real content to sit over.
+    private static Panel MediaSlide(Color color) => new() { BackgroundColor = color };
 
     private const string DotGrowSnippet = """
         // The active dot's circle widens into the pill (and the outgoing pill narrows back to a

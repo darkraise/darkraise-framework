@@ -296,8 +296,9 @@ feature tours. Use it when slides are peers and glanceable one at a time. Do NOT
 - **Arrows**: two 28px circular icon buttons overlaid inside the viewport, vertically centered, an 8px inset from
   each edge. Fill `SurfaceOverlay`, 1px `Border`, 16px chevron glyph `Foreground`. They float above arbitrary media,
   so they use solid overlay chrome — never ghost/transparent buttons.
-- **Dots**: centered `SpacingMd` (12) below the viewport (outside it — never over media). Inactive: 6px circles,
-  `ForegroundSubtle`. Active: a 16×6 `Primary.Base` pill with full radius marking the current slide; it grows in
+- **Dots**: centered `SpacingMd` (12) below the viewport by default (`DotPlacement.Below`, outside the media); the
+  opt-in `DotPlacement.Overlay` instead paints the row inside the viewport over the media behind a scrim (see Variants).
+  Inactive: 6px circles, `ForegroundSubtle`. Active: a 16×6 `Primary.Base` pill with full radius marking the current slide; it grows in
   place as the active slide changes — the circle widens into the pill (and the outgoing pill narrows back to a
   circle) over the same 90ms as the colour cross-fade — rather than travelling between dots (nothing slides between
   siblings, §2: the row's total width is conserved and each dot stays anchored in its own slot throughout). Dot gap
@@ -311,6 +312,10 @@ axis (`CarouselRounded` enum); `Loop` and `ShowArrows` are booleans.
 - **Instant** (`CarouselTransition.None`): the new slide appears with no animation.
 - **Rounded** (`CarouselRounded`: `None`/`Sm`/`Md`/`Lg`/`Full`, default `Lg`): viewport corner radius, resolved from
   the theme radius axis so the global radius reshapes every carousel.
+- **Dot placement** (`DotPlacement`: `Below` default / `Overlay`): `Below` reserves a band beneath the viewport and
+  paints the dots on the control's background. `Overlay` lets the slides fill the whole content box and paints the dot
+  row inside the viewport over the media, behind the arrows' shared media scrim — the dots reuse the arrows' on-scrim
+  glyph tints (fixed white active, dimmed-white inactive) so contrast is owned identically, not left to the media.
 - **No-loop** (`Loop` off): ends clamp; the arrow at an end shows the disabled recipe.
 - **Chromeless** (`ShowArrows` off): dots only, for small in-card carousels; requires the keyboard/swipe path intact.
 - Viewport size is app-defined; keep ≥ 200×120 so arrows do not overlap the whole slide. **No autoplay variant** —
@@ -352,7 +357,8 @@ position *and* the arrows' disabled state at ends — plus an optional "2 of 5" 
 for chromeless variants. Arrow buttons are icon-only → tooltips "Previous slide" / "Next slide".
 
 ### Do / Don't
-- **Do** put dots below the viewport. **Don't** overlay dots on media (contrast is unownable).
+- **Do** put dots below the viewport by default. If you overlay them on media, use `DotPlacement.Overlay`, which owns
+  contrast with the arrows' shared media scrim — **don't** float bare, unscrimmed dots over media (that contrast is unownable).
 - **Do** clamp arrows at ends when looping is off. **Don't** hide an arrow entirely (layout jump).
 - **Do** use Fade only for unrelated slides. **Don't** fade a sequence the user perceives as spatial.
 - **Do** keep every slide reachable in ≤ 1 gesture per step. **Don't** add autoplay, ever.

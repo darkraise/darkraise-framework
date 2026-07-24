@@ -4,6 +4,16 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
+/// <summary>Where a <see cref="Carousel"/>'s dot indicators sit relative to the slide viewport.</summary>
+public enum DotPlacement
+{
+    /// <summary>Centred in a reserved band below the viewport, on the control's own background (default).</summary>
+    Below,
+
+    /// <summary>Painted inside the viewport over the media, behind a legibility scrim; slides fill the whole box.</summary>
+    Overlay,
+}
+
 /// <summary>
 /// Single-pane slideshow with animated navigation — mirrors the web template's
 /// <c>&lt;Carousel&gt;</c>. Each child is a slide; only one is shown at rest, and
@@ -88,6 +98,7 @@ public class Carousel : ContainerControl, IFrameTickable
     private float _dotFadeElapsed;
 
     private CarouselRounded _rounded = CarouselRounded.Lg;
+    private DotPlacement _dotPlacement = DotPlacement.Below;
 
     /// <summary>Active slide. Assigning animates via the current <see cref="Transition"/>.</summary>
     public int ActiveIndex
@@ -157,6 +168,25 @@ public class Carousel : ContainerControl, IFrameTickable
                 return;
             _rounded = value;
             InvalidateBoxStyle();
+        }
+    }
+
+    /// <summary>
+    /// Whether the dot row sits below the viewport (default) or overlays the media inside it.
+    /// <see cref="DotPlacement.Overlay"/> lets the slides fill the whole content box and paints the
+    /// dots over a shared media scrim; <see cref="DotPlacement.Below"/> reserves a band beneath the
+    /// viewport and paints the dots on the control's own background.
+    /// </summary>
+    public DotPlacement DotPlacement
+    {
+        get => _dotPlacement;
+        set
+        {
+            if (_dotPlacement == value)
+                return;
+            _dotPlacement = value;
+            PerformLayout();
+            Invalidate();
         }
     }
 
@@ -282,8 +312,8 @@ public class Carousel : ContainerControl, IFrameTickable
             return;
         }
 
-        // The dot row lives below the viewport (containers.md), so slides fill the control's
-        // height minus the reserved strip — never the full control height.
+        // Below the dot row reserves a strip, so slides fill the control's height minus it; Overlay
+        // reserves nothing (DotRowReserve == 0) and the slides fill the whole control height.
         var slot = new Rectangle(0, 0, Width, System.Math.Max(0, Height - DotRowReserve));
         for (int i = 0; i < Children.Count; i++)
         {
@@ -472,8 +502,10 @@ public class Carousel : ContainerControl, IFrameTickable
     /// SpacingMd gap above AND below it, so the strip sits centred in its own breathing room
     /// rather than flush against the control's bottom edge. Zero with a single slide, matching
     /// <see cref="ArrowsVisible"/>'s same Children.Count > 1 gate — there is nothing to indicate.
+    /// Also zero in <see cref="DotPlacement.Overlay"/>: the dots paint over the media instead of a
+    /// reserved band, so the slides fill the whole content box.
     /// </summary>
-    private int DotRowReserve => Children.Count > 1 ? DotSize + 2 * Tokens.SpacingMd : 0;
+    private int DotRowReserve => _dotPlacement == DotPlacement.Below && Children.Count > 1 ? DotSize + 2 * Tokens.SpacingMd : 0;
 
     /// <summary>
     /// The slide viewport: the content area minus the reserved dot row. Arrows overlay the
@@ -572,16 +604,23 @@ public class Carousel : ContainerControl, IFrameTickable
     private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 
     /// <summary>
-    /// Forgiving hit-test target for the dot row: the whole reserved strip below the viewport
-    /// (not just the painted 6px glyphs), horizontally centred to the dot row's own width. Shared
-    /// by <see cref="HitTestDot"/> and <see cref="ClaimsHitTestPoint"/> so the claimed region and
-    /// the actually-hittable region never drift apart.
+    /// Forgiving hit-test target for the dot row: a band covering the painted glyphs (not just the
+    /// 6px marks), horizontally centred to the dot row's own width. Shared by <see cref="HitTestDot"/>
+    /// and <see cref="ClaimsHitTestPoint"/> so the claimed region and the actually-hittable region
+    /// never drift apart. Below borrows the reserved band verbatim; Overlay has no reserve to borrow,
+    /// so it mirrors that band's SpacingMd forgiveness above the painted dots down to the content
+    /// bottom (identical geometry — the reserved band was exactly the dots padded by SpacingMd).
     /// </summary>
     private Rectangle GetDotHitStripRect(Rectangle contentArea)
     {
         if (Children.Count <= 1)
             return default;
         var strip = GetIndicatorStripRect(contentArea);
+        if (_dotPlacement == DotPlacement.Overlay)
+        {
+            int top = DotRowTop(contentArea) - Tokens.SpacingMd;
+            return new Rectangle(strip.X, top, strip.Width, contentArea.Y + contentArea.Height - top);
+        }
         return new Rectangle(strip.X, contentArea.Y + contentArea.Height - DotRowReserve, strip.Width, DotRowReserve);
     }
 
@@ -607,9 +646,10 @@ public class Carousel : ContainerControl, IFrameTickable
         return -1;
     }
 
-    // The slides fill the viewport above the dot row; the reserved strip below it has no slide
-    // content to conflict with, but the arrows still overlay the viewport, so without a claim the
-    // deepest slide child would swallow every arrow click (the overlay-scrollbar-strip pattern).
+    // The arrows always overlay the viewport, and in DotPlacement.Overlay the dot strip overlaps a
+    // full-bleed slide too, so without a claim the deepest slide child would swallow every arrow /
+    // dot click (the overlay-scrollbar-strip pattern). GetDotHitStripRect is placement-aware, so the
+    // claimed band tracks the painted dots whether they sit below the viewport or over the media.
     internal override bool ClaimsHitTestPoint(int x, int y)
     {
         if (Children.Count <= 1 || Width <= 0 || Height <= 0)
@@ -678,20 +718,37 @@ public class Carousel : ContainerControl, IFrameTickable
             PaintArrow(ctx, GetArrowRect(right: true, viewport), IconKind.ChevronRight, CanGoNext, _hoveredArrow == 1, Tokens);
         }
 
-        // Dots now sit below the viewport (containers.md), on the control's own background — no
-        // slide media is ever behind them, so no scrim pill is needed to keep them legible.
+        // Below dots sit on the control's own background — theme-token colours, no scrim. Overlay
+        // dots sit over the slide media, so they borrow the arrows' recipe exactly: a rest scrim
+        // plate behind the row (Tokens.ScrimMediaRest, the arrows' rest plate) plus the fixed-white
+        // MediaScrimGlyph family for the dots (full white active, DisabledOpacity-dimmed inactive —
+        // the same two on-scrim tints the arrows use). No third over-media treatment is introduced.
+        bool overlay = _dotPlacement == DotPlacement.Overlay;
+        if (overlay)
+        {
+            var strip = GetIndicatorStripRect(contentArea);
+            int pad = Tokens.SpacingSm;
+            int ph = strip.Height + 2 * pad;
+            ctx.FillRoundedRect(strip.X - pad, strip.Y - pad, strip.Width + 2 * pad, ph, ph / 2f, Tokens.ScrimMediaRest);
+        }
+
+        var dimmedGlyph = MediaScrimGlyph.WithAlpha((byte)(MediaScrimGlyph.A * Tokens.DisabledOpacity));
+        var activeColor = overlay ? MediaScrimGlyph : Tokens.Primary.Base;
+        var restTint = overlay ? dimmedGlyph : Tokens.ForegroundSubtle;
+        var hoverTint = overlay ? MediaScrimGlyph : Tokens.ForegroundMuted;
+
         float fade = DotFadeEasedProgress;
         var rects = ComputeDotRects(contentArea, fade);
         for (int i = 0; i < count; i++)
         {
             // Width (rects[i]) and fill colour tween together off the same fade — the incoming slot
-            // grows toward Primary.Base, the outgoing one shrinks back toward rest, in lockstep.
+            // grows toward the active tint, the outgoing one shrinks back toward rest, in lockstep.
             float a =
                 i == _activeIndex ? fade
                 : i == _dotFadeFromIndex ? 1f - fade
                 : 0f;
-            var restColor = i == _hoveredDot && a < 1f ? Tokens.ForegroundMuted : Tokens.ForegroundSubtle;
-            var color = a <= 0f ? restColor : Color.Lerp(restColor, Tokens.Primary.Base, a);
+            var restColor = i == _hoveredDot && a < 1f ? hoverTint : restTint;
+            var color = a <= 0f ? restColor : Color.Lerp(restColor, activeColor, a);
             var r = rects[i];
             ctx.FillRoundedRect(r.X, r.Y, r.Width, r.Height, DotSize / 2f, color);
         }
