@@ -747,6 +747,30 @@ internal static class ButtonsDemos
 
         stack.Add(
             Section(
+                "Size ramp",
+                """
+                new ToggleSwitch { Size = ControlSize.Sm }
+                new ToggleSwitch { Size = ControlSize.Md }
+                new ToggleSwitch { Size = ControlSize.Lg }
+                new ToggleSwitch { Size = ControlSize.Sm, IsOn = true }
+                new ToggleSwitch { Size = ControlSize.Md, IsOn = true }
+                new ToggleSwitch { Size = ControlSize.Lg, IsOn = true }
+                """,
+                WrapRow(
+                    new ToggleSwitch { Size = ControlSize.Sm },
+                    new ToggleSwitch { Size = ControlSize.Md },
+                    new ToggleSwitch { Size = ControlSize.Lg }
+                ),
+                WrapRow(
+                    new ToggleSwitch { Size = ControlSize.Sm, IsOn = true },
+                    new ToggleSwitch { Size = ControlSize.Md, IsOn = true },
+                    new ToggleSwitch { Size = ControlSize.Lg, IsOn = true }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "With label",
                 """
                 new ToggleSwitch { Label = "Enable notifications" }

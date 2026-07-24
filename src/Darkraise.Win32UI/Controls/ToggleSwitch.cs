@@ -24,10 +24,73 @@ public class ToggleSwitch : Control, IFrameTickable
     private const int VkLeft = 0x25;
     private const int VkRight = 0x27;
 
-    private const int TrackWidth = 44;
-    private const int TrackHeight = 24;
-    private const int ThumbSize = 18;
-    private const int ThumbMargin = 3;
+    private ControlSize _size = ControlSize.Md;
+
+    /// <summary>
+    /// The size ramp step (design-system.md's shared Sm/Md/Lg pattern, the identical recipe to
+    /// <see cref="CheckBox.Size"/> and <see cref="RadioButton.Size"/>). Default
+    /// <see cref="ControlSize.Md"/> reproduces the pre-ramp ToggleSwitch exactly (44x24 track,
+    /// 18px thumb). Drives the track/thumb footprint — resolved once in <see cref="SizeMetrics"/>
+    /// and read by all four geometry consumers: <see cref="InSwitchArea"/> (the hit gate), the
+    /// manually painted focus ring in <see cref="OnPaintForeground"/>, the track/thumb paint in
+    /// <see cref="OnPaintContent"/>, and <see cref="MeasureOverride"/> — so none of the four can
+    /// disagree (the same DWrite measure-vs-paint rule, extended here to hit-testing and the
+    /// ring). An explicit <see cref="TrackWidth"/> or <see cref="TrackHeight"/> override still
+    /// wins over the ramp. The label stays at <c>Tokens.FontSizeMd</c> at every step — unlike
+    /// CheckBox/RadioButton, the switch has no size-coupled type in the spec.
+    /// </summary>
+    public ControlSize Size
+    {
+        get => _size;
+        set
+        {
+            if (_size == value)
+                return;
+            _size = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
+    private int _trackWidth;
+    private int _trackHeight;
+
+    /// <summary>Width of the track in pixels. 0 = use the <see cref="Size"/> ramp default (44 at Md).</summary>
+    public int TrackWidth
+    {
+        get => _trackWidth > 0 ? _trackWidth : SizeMetrics().TrackWidth;
+        set => _trackWidth = value;
+    }
+
+    /// <summary>Height of the track in pixels. 0 = use the <see cref="Size"/> ramp default (24 at Md).</summary>
+    public int TrackHeight
+    {
+        get => _trackHeight > 0 ? _trackHeight : SizeMetrics().TrackHeight;
+        set => _trackHeight = value;
+    }
+
+    /// <summary>Diameter of the sliding thumb. Always the <see cref="Size"/> ramp value (14/18/22) — no manual override.</summary>
+    private int ThumbSize => SizeMetrics().ThumbSize;
+
+    /// <summary>Gap between the thumb and the track edge. Constant (3px) at every <see cref="Size"/> step.</summary>
+    private int ThumbMargin => SizeMetrics().ThumbMargin;
+
+    /// <summary>
+    /// Per-size (track width, track height, thumb size, thumb margin) — the ONE lookup
+    /// <see cref="TrackWidth"/>, <see cref="TrackHeight"/>, <see cref="ThumbSize"/>, and
+    /// <see cref="ThumbMargin"/> all resolve through, mirroring <c>CheckBox.SizeMetrics</c> so the
+    /// ramps cannot drift. Md reproduces the framework's pre-ramp constants byte-for-byte (44x24
+    /// track, 18px thumb, 3px margin); Sm/Lg step the track by 8px (width) / 4px (height) and the
+    /// thumb by 4px in each direction from that same anchor — the margin holds at 3px at every
+    /// size, so thumb size = track height - 2*margin remains internally consistent throughout.
+    /// </summary>
+    private (int TrackWidth, int TrackHeight, int ThumbSize, int ThumbMargin) SizeMetrics() =>
+        Size switch
+        {
+            ControlSize.Sm => (36, 20, 14, 3),
+            ControlSize.Lg => (52, 28, 22, 3),
+            _ => (44, 24, 18, 3),
+        };
 
     // Animation
     private double _thumbPosition; // 0.0 = off, 1.0 = on — the shared eased progress for thumb X and track color

@@ -12,9 +12,11 @@ public class ToggleSwitchTests
 {
     public ToggleSwitchTests() => ThemeManager.Initialize();
 
-    private static Panel HostedSwitch(out ToggleSwitch toggle)
+    private static Panel HostedSwitch(out ToggleSwitch toggle) => HostedSwitch(ControlSize.Md, out toggle);
+
+    private static Panel HostedSwitch(ControlSize size, out ToggleSwitch toggle)
     {
-        toggle = new ToggleSwitch();
+        toggle = new ToggleSwitch { Size = size };
         var host = new Panel();
         host.Add(toggle);
         host.IsVisualNode = true;
@@ -385,5 +387,173 @@ public class ToggleSwitchTests
         var rects = RenderRects(host);
         var t = ThemeManager.Current;
         Assert.DoesNotContain(rects, r => r.Color.Equals(t.BorderFocus));
+    }
+
+    // ── T-5.3: the ToggleSwitch size ramp — Sm/Md/Lg per-size track/thumb resolution via
+    // SizeMetrics(), the identical recipe to CheckBoxSizeRampTests (T-2.1) and RadioButton's
+    // ramp (T-5.2). Md must reproduce the pre-ramp ToggleSwitch exactly (44x24 track, 18px
+    // thumb, 3px margin). Unlike CheckBox/RadioButton, ALL FOUR consumers must track the ramp
+    // here: the hit gate (InSwitchArea), the manually painted focus ring, the track/thumb
+    // paint, and MeasureOverride — so this file also pins the hit gate and the focus ring,
+    // not just paint/measure. The label stays FontSizeMd at every step (no font ramp).
+
+    [Fact]
+    public void Default_Size_IsMd() => Assert.Equal(ControlSize.Md, new ToggleSwitch().Size);
+
+    [Fact]
+    public void Md_TrackWidth_Is44_ByteForByte() => Assert.Equal(44, new ToggleSwitch().TrackWidth);
+
+    [Fact]
+    public void Md_TrackHeight_Is24_ByteForByte() => Assert.Equal(24, new ToggleSwitch().TrackHeight);
+
+    [Theory]
+    [InlineData(ControlSize.Sm, 36, 20, 14)]
+    [InlineData(ControlSize.Md, 44, 24, 18)]
+    [InlineData(ControlSize.Lg, 52, 28, 22)]
+    public void PerSize_TrackAndThumb_MatchesRamp(ControlSize size, int trackWidth, int trackHeight, int thumbSize)
+    {
+        var host = HostedSwitch(size, out _);
+        var rects = RenderRects(host);
+
+        var track = Assert.Single(rects, r => r.Op == "FillRoundedRect");
+        Assert.Equal(trackWidth, track.W, 0.01f);
+        Assert.Equal(trackHeight, track.H, 0.01f);
+
+        var thumb = Assert.Single(rects, r => r.Op == "FillEllipse");
+        Assert.Equal(thumbSize, thumb.W, 0.01f);
+        Assert.Equal(thumbSize, thumb.H, 0.01f);
+    }
+
+    [Fact]
+    public void PerSize_TrackWidth_StrictlyIncreases()
+    {
+        var sm = new ToggleSwitch { Size = ControlSize.Sm }.TrackWidth;
+        var md = new ToggleSwitch { Size = ControlSize.Md }.TrackWidth;
+        var lg = new ToggleSwitch { Size = ControlSize.Lg }.TrackWidth;
+        Assert.True(sm < md, $"{sm} !< {md}");
+        Assert.True(md < lg, $"{md} !< {lg}");
+    }
+
+    // ── Hit gate: InSwitchArea must track the ramp, or a stretched Sm/Lg switch's click column
+    // desyncs from the painted track (A-24's "interaction restricted to the switch graphic"). ──
+
+    [Theory]
+    [InlineData(ControlSize.Sm, 36)]
+    [InlineData(ControlSize.Md, 44)]
+    [InlineData(ControlSize.Lg, 52)]
+    public void PerSize_HitGate_TracksTrackWidth(ControlSize size, int trackWidth)
+    {
+        var toggle = new ToggleSwitch { Size = size };
+
+        // Just inside the track column -> toggles.
+        toggle.OnMouseDown(MouseButton.Left, trackWidth - 1, 8);
+        toggle.OnClick();
+        Assert.True(toggle.IsOn, $"x={trackWidth - 1} should be inside the {size} switch column ({trackWidth}px)");
+
+        // Just outside the track column -> the second click must not toggle back off.
+        toggle.OnMouseDown(MouseButton.Left, trackWidth + 4, 8);
+        toggle.OnClick();
+        Assert.True(toggle.IsOn, $"x={trackWidth + 4} should be outside the {size} switch column and not toggle");
+    }
+
+    // ── Focus ring: must hug the ramped track, not the fixed 44x24 Md rect, at every size
+    // (A-26 — "ring + halo drawn around the track only, following the pill radius"). ──
+
+    [Theory]
+    [InlineData(ControlSize.Sm, 36, 20)]
+    [InlineData(ControlSize.Md, 44, 24)]
+    [InlineData(ControlSize.Lg, 52, 28)]
+    public void PerSize_FocusRing_TracksTrackDimensions(ControlSize size, int trackWidth, int trackHeight)
+    {
+        var host = HostedSwitch(size, out var toggle);
+        toggle.IsFocusVisible = true;
+        var rects = RenderRects(host);
+        var t = ThemeManager.Current;
+
+        var inner = Assert.Single(rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(t.BorderFocus));
+        Assert.Equal(trackWidth, inner.W, 1f);
+        Assert.Equal(trackHeight, inner.H, 1f);
+
+        // §6 halo: FocusHaloWidth stroke at FocusHaloAlpha, outside the track bounds (offset 2/side) —
+        // fixed regardless of Size, since the halo geometry comes from FocusRing.Default(Tokens), not
+        // the track ramp.
+        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        var halo = Assert.Single(rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(haloColor));
+        Assert.Equal(trackWidth + 4, halo.W, 1f);
+        Assert.Equal(trackHeight + 4, halo.H, 1f);
+    }
+
+    // ── Measure/paint agreement: the same SizeMetrics() lookup drives both passes ──
+
+    [Theory]
+    [InlineData(ControlSize.Sm, 36)]
+    [InlineData(ControlSize.Md, 44)]
+    [InlineData(ControlSize.Lg, 52)]
+    public void PerSize_Measure_NoLabel_MatchesTrackWidth(ControlSize size, int trackWidth)
+    {
+        var toggle = new ToggleSwitch { Size = size };
+        var measured = toggle.MeasureOverride(new Size(400, 400));
+        Assert.Equal(trackWidth, measured.Width);
+    }
+
+    [Theory]
+    [InlineData(ControlSize.Sm, 36)]
+    [InlineData(ControlSize.Md, 44)]
+    [InlineData(ControlSize.Lg, 52)]
+    public void PerSize_Measure_WithLabel_AddsTrackWidthPlusGap(ControlSize size, int trackWidth)
+    {
+        var toggle = new ToggleSwitch { Size = size, Label = "Notifications" };
+        var measured = toggle.MeasureOverride(new Size(400, 400));
+        var labelW = (int)ThemeRenderer.Instance.MeasureText("Notifications", ThemeManager.Current.FontSizeMd).Width;
+        Assert.Equal(trackWidth + 8 + labelW, measured.Width);
+    }
+
+    // ── Manual override beats the ramp at every Size (the existing sentinel mechanism) ──
+
+    [Theory]
+    [InlineData(ControlSize.Sm)]
+    [InlineData(ControlSize.Md)]
+    [InlineData(ControlSize.Lg)]
+    public void ManualTrackWidth_WinsOverRamp(ControlSize size)
+    {
+        var toggle = new ToggleSwitch { Size = size, TrackWidth = 60 };
+        Assert.Equal(60, toggle.TrackWidth);
+    }
+
+    [Theory]
+    [InlineData(ControlSize.Sm)]
+    [InlineData(ControlSize.Md)]
+    [InlineData(ControlSize.Lg)]
+    public void ManualTrackHeight_WinsOverRamp(ControlSize size)
+    {
+        var toggle = new ToggleSwitch { Size = size, TrackHeight = 34 };
+        Assert.Equal(34, toggle.TrackHeight);
+    }
+
+    // ── Setter guard + change effect ──
+
+    [Fact]
+    public void Size_Setter_GuardedNoOpOnSameValue_AndTakesEffectOnChange()
+    {
+        var toggle = new ToggleSwitch();
+        var mdWidth = toggle.MeasureOverride(new Size(400, 400)).Width;
+
+        toggle.Size = ControlSize.Md; // same as current value — guarded no-op
+        Assert.Equal(ControlSize.Md, toggle.Size);
+        Assert.Equal(mdWidth, toggle.MeasureOverride(new Size(400, 400)).Width);
+
+        toggle.Size = ControlSize.Lg; // real change — must be visible on the next measure pass
+        Assert.Equal(ControlSize.Lg, toggle.Size);
+        var lgWidth = toggle.MeasureOverride(new Size(400, 400)).Width;
+        Assert.NotEqual(mdWidth, lgWidth);
+    }
+
+    // ── Builder chain sets Size ──
+
+    [Fact]
+    public void Builder_Size_SetsControlSize()
+    {
+        var toggle = Darkraise.Win32UI.Builder.View.ToggleSwitch().Size(ControlSize.Sm).Build();
+        Assert.Equal(ControlSize.Sm, toggle.Size);
     }
 }

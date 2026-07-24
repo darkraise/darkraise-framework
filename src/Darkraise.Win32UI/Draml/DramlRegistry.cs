@@ -251,6 +251,7 @@ public static partial class DramlRegistry
                     (c, v) => ((ToggleSwitch)c).IsOn = v,
                     (c, push) => ((ToggleSwitch)c).IsOnChanged += b => push(b)
                 ),
+                ["Size"] = DramlSetter.Enum<ControlSize>((c, v) => ((ToggleSwitch)c).Size = v),
             }
         );
         RegisterElement(
