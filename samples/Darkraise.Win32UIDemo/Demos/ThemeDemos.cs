@@ -36,6 +36,16 @@ internal static class ThemeDemos
                     BuildThemeSwitcher()
                 )
         );
+        yield return new Entry(
+            "ThemeModeToggle",
+            IconKind.SunMoon,
+            () =>
+                Page(
+                    "ThemeModeToggle",
+                    "Sun/moon icon toggle wired directly to ThemeManager — a thin composition over Swap.",
+                    BuildThemeModeToggle()
+                )
+        );
     }
 
     private static Control BuildTheme()
@@ -270,6 +280,99 @@ internal static class ThemeDemos
                     "Pin the switcher anywhere — toolbars, settings panels, dialogs.",
                     Row(new Label { Text = "Appearance", FontWeight = 500 }, new ThemeSwitcher())
                 )
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildThemeModeToggle()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        // Exercises the View.ThemeModeToggle(...) fluent factory (the code sample below shows it).
+        static ThemeModeToggle RecipeToggle()
+        {
+            var toggle = View.ThemeModeToggle(SwapVariant.Outlined);
+            toggle.Width = 40;
+            toggle.Height = 40;
+            return toggle;
+        }
+
+        static ThemeModeToggle VariantToggle(SwapVariant v) =>
+            new()
+            {
+                Variant = v,
+                Width = 40,
+                Height = 40,
+            };
+
+        stack.Add(
+            Section(
+                "Variants",
+                """
+                View.ThemeModeToggle(SwapVariant.Outlined) // Default / Outlined / Filled
+                """,
+                WrapRow(
+                    VariantToggle(SwapVariant.Default),
+                    VariantToggle(SwapVariant.Outlined),
+                    VariantToggle(SwapVariant.Filled)
+                ),
+                Muted("Click any toggle — it flips ThemeManager.Theme (and re-skins the whole page), not a local IsOn flag.")
+            )
+        );
+
+        static ThemeModeToggle ColorToggle(SwapVariant v, ThemeColor c) =>
+            new()
+            {
+                Variant = v,
+                Color = c,
+                Width = 40,
+                Height = 40,
+            };
+
+        stack.Add(
+            Section(
+                "Color (Swap's ThemeColor axis — inherited, not re-resolved)",
+                """
+                View.ThemeModeToggle(SwapVariant.Filled, ThemeColor.Primary)
+                """,
+                WrapRow(
+                    ColorToggle(SwapVariant.Default, ThemeColor.Primary),
+                    ColorToggle(SwapVariant.Outlined, ThemeColor.Primary),
+                    ColorToggle(SwapVariant.Filled, ThemeColor.Primary),
+                    ColorToggle(SwapVariant.Default, ThemeColor.Destructive),
+                    ColorToggle(SwapVariant.Outlined, ThemeColor.Destructive),
+                    ColorToggle(SwapVariant.Filled, ThemeColor.Destructive)
+                ),
+                Muted(
+                    "ThemeModeToggle adds no colour logic of its own — Color tints the glyph/chrome exactly as on a plain Swap."
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Swap-recipe comparison",
+                """
+                // ThemeModeToggle — a thin composition; wires the swap to ThemeManager for you:
+                var toggle = View.ThemeModeToggle(SwapVariant.Outlined);
+
+                // ...is equivalent to hand-wiring the underlying Swap recipe yourself:
+                var swap = new Swap
+                {
+                    Variant = SwapVariant.Outlined,
+                    OnContent = new Icon { Kind = IconKind.Moon },
+                    OffContent = new Icon { Kind = IconKind.Sun },
+                    Animation = SwapAnimation.Rotate,
+                };
+                swap.IsOn = ThemeManager.Theme == AppTheme.Dark;
+                swap.IsOnChanged += isOn => ThemeManager.SetTheme(isOn ? AppTheme.Dark : AppTheme.Light);
+                // ...plus subscribing ThemeManager.TokensChanged yourself to resync when the theme
+                // changes elsewhere, and remembering to unhook it again on disposal.
+                """,
+                Row(RecipeToggle()),
+                Muted("ThemeModeToggle is exactly this recipe, plus the TokensChanged resync/unhook lifecycle built in.")
             )
         );
 

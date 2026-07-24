@@ -575,5 +575,17 @@ public static partial class DramlRegistry
                 ["LabelWidth"] = DramlSetter.Int((c, v) => ((ThemeSettings)c).LabelWidth = v),
             }
         );
+
+        // Sun/moon Swap wired to ThemeManager. Variant/Color are the same two Swap axes as <Swap>
+        // above — this element only adds the ThemeManager wiring, not a new axis of its own.
+        RegisterElement(
+            "ThemeModeToggle",
+            () => new ThemeModeToggle(),
+            new Dictionary<string, DramlSetter>
+            {
+                ["Variant"] = DramlSetter.Enum<SwapVariant>((c, v) => ((ThemeModeToggle)c).Variant = v),
+                ["Color"] = DramlSetter.Enum<ThemeColor>((c, v) => ((ThemeModeToggle)c).Color = v),
+            }
+        );
     }
 }
