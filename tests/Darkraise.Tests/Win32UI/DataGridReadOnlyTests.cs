@@ -218,9 +218,14 @@ public class DataGridReadOnlyTests
         public string Status { get; set; } = "Open";
     }
 
-    private static DataGrid MakeComboGrid(out DataGridColumn column, bool columnReadOnly)
+    private static DataGrid MakeComboGrid(out DataGridColumn column, bool columnReadOnly, bool gridReadOnly = false)
     {
-        var grid = new DataGrid { Width = 300, Height = 200 };
+        var grid = new DataGrid
+        {
+            Width = 300,
+            Height = 200,
+            IsReadOnly = gridReadOnly,
+        };
         var col = DataGridColumn.Combo<ComboRow, string>(
             "Status",
             r => r.Status,
@@ -258,6 +263,22 @@ public class DataGridReadOnlyTests
 
         Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && ColorEq(r.Color, t.Border));
         Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && ColorEq(r.Color, t.ForegroundMuted));
+    }
+
+    [Fact]
+    public void GridReadOnly_MutesComboFace_EvenWhenColumnItselfIsEditable()
+    {
+        // The combo column opts in (IsReadOnly = false, the Combo factory default) but the GRID locks
+        // everything — the trigger face must mute the same way the checkbox does (DataGrid.CanEditColumn),
+        // not just when the column itself is marked read-only.
+        var t = ThemeManager.Current;
+        var grid = MakeComboGrid(out _, columnReadOnly: false, gridReadOnly: true);
+        var ctx = Paint(grid);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && ColorEq(r.Color, t.BorderSubtle));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && ColorEq(r.Color, t.Border));
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && ColorEq(r.Color, t.ForegroundSubtle));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "StrokePath" && ColorEq(r.Color, t.ForegroundMuted));
     }
 
     private static bool ColorEq(Darkraise.Win32UI.Graphics.Color a, Darkraise.Win32UI.Graphics.Color b) =>
