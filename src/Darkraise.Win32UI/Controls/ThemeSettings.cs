@@ -39,7 +39,6 @@ public enum AxisEditor
 /// </summary>
 public class ThemeSettings : Panel
 {
-    private const int LabelWidth = 110;
     private int FormPadding => Tokens.ContainerPadding;
     private int RowGap => Tokens.StackGap;
 
@@ -56,27 +55,37 @@ public class ThemeSettings : Panel
 
     private ThemeAxis _visibleAxes = ThemeAxis.All;
     private ThemeSettingsSize _size = ThemeSettingsSize.Md;
-    private bool _builtCompact;
+    private int _builtWidth;
     private readonly List<Action> _syncs = [];
+    private readonly List<(Control Widget, Action Sync)> _externalSyncs = [];
     private bool _syncing;
     private AxisEditor _discreteEditor = AxisEditor.Slider;
     private readonly Dictionary<ThemeAxis, AxisEditor> _axisEditors = [];
     private SegmentedVariant _segmentedVariant = SegmentedVariant.Outlined;
     private bool? _onOverlay;
+    private int _labelWidth = 110;
+    private bool _chromeless;
+    private bool _sizePinned;
+    private bool _reflowing;
+    private Padding _appliedPadding;
+    private ILayoutManager? _appliedLayout;
+    private bool _consumerPadding;
+    private bool _consumerLayout;
 
-    /// <summary>Stack rows vertically (label above control) when too narrow for the side-by-side form.</summary>
+    /// <summary>Stack rows vertically (label above control) when too narrow for the side-by-side
+    /// form. A zero (auto/stretch) width is never compact: the form builds the side-by-side layout
+    /// and re-flows on arrange once the host assigns the real width.</summary>
     private bool IsCompact => Width is > 0 and < CompactWidth;
 
-    /// <summary>Usable width inside the form padding.</summary>
-    private int ContentWidth => Math.Max(0, Width - 2 * FormPadding);
+    /// <summary>Usable width inside the panel's padding.</summary>
+    private int ContentWidth => Math.Max(0, Width - Padding.Horizontal);
 
     public ThemeSettings()
     {
         Surface = SurfaceLevel.Raised;
         ShowBorder = true;
-        CornerRadius = Tokens.RadiusMd; // tracks the theme radius axis (kept in sync by SyncFromTheme)
-        Padding = new Padding(FormPadding);
-        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
+        ApplyManagedPadding();
+        ApplyManagedLayout();
         Width = WidthForSize(_size); // semantic default; setting Width or Size directly overrides it
         RebuildRows();
         // Rows snapshot ThemeManager state when built; resync them whenever an
@@ -88,6 +97,7 @@ public class ThemeSettings : Panel
 
     private void SyncFromTheme()
     {
+        _externalSyncs.RemoveAll(e => e.Widget.IsDisposed);
         // _syncing suppresses the rows' changed-handlers: the control setters
         // raise their events on programmatic sets too, which would echo the
         // same value back into ThemeManager and re-fire TokensChanged.
@@ -96,25 +106,60 @@ public class ThemeSettings : Panel
         {
             foreach (var sync in _syncs)
                 sync();
+            foreach (var (_, sync) in _externalSyncs)
+                sync();
         }
         finally
         {
             _syncing = false;
         }
-        // The radius axis is one of the synced tokens — re-resolve the panel's own corner so the
-        // container tracks the setting (the rows above only resync their values, not the chrome).
         // Padding and the row-stack gap snapshot token values at construction, so they re-resolve
-        // here too.
-        CornerRadius = Tokens.RadiusMd;
-        Padding = new Padding(FormPadding);
-        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
+        // here — but only while still theme-managed: a consumer-set value must survive
+        // TokensChanged. The panel corner needs no re-apply — ComputeBoxStyle reads the radius
+        // token live on the invalidate below.
+        if (!ConsumerOwnsPadding())
+            ApplyManagedPadding();
+        if (!ConsumerOwnsLayout())
+            ApplyManagedLayout();
         InvalidateBoxStyle(animate: false);
         Invalidate();
+    }
+
+    // ── Theme-managed chrome ──
+    // The panel re-resolves its padding and row-stack layout from theme tokens on every
+    // TokensChanged. To keep a consumer-assigned value from being clobbered by that re-apply, the
+    // panel records the exact value (padding) / instance (layout) it last applied; any divergence
+    // means a consumer wrote the property — through whatever path (directly, a builder, Draml) —
+    // and management stops for good. The corner radius needs none of this: it lives in
+    // ComputeBoxStyle as the panel's OWN radius, so the universal Control.CornerRadius knob stays
+    // null until a consumer sets it, and Control layers a set knob on top centrally.
+
+    private void ApplyManagedPadding()
+    {
+        Padding = _chromeless ? Padding.Zero : new Padding(FormPadding);
+        _appliedPadding = Padding;
+    }
+
+    private void ApplyManagedLayout()
+    {
+        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
+        _appliedLayout = Layout;
+    }
+
+    private bool ConsumerOwnsPadding() => _consumerPadding |= Padding != _appliedPadding;
+
+    private bool ConsumerOwnsLayout() => _consumerLayout |= !ReferenceEquals(Layout, _appliedLayout);
+
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        var style = base.ComputeBoxStyle();
+        return _chromeless ? style : style with { Radius = new CornerRadius(Tokens.RadiusMd) };
     }
 
     protected override void OnDisposing()
     {
         ThemeManager.TokensChanged -= SyncFromTheme;
+        _externalSyncs.Clear();
         base.OnDisposing();
     }
 
@@ -143,8 +188,67 @@ public class ThemeSettings : Panel
         set
         {
             _size = value;
+            _sizePinned = true;
             Width = WidthForSize(value);
             RebuildRows(); // re-flow rows (side-by-side vs stacked) for the new width
+        }
+    }
+
+    /// <summary>
+    /// Strips the card chrome for embedding in a consumer-styled container: no surface fill, no
+    /// border, no corner radius, and no form padding. Enabling it also releases the width to 0
+    /// (auto/stretch — the form fills whatever its host arranges, laying out side-by-side and
+    /// re-flowing once real bounds land) unless <see cref="Size"/> was chosen or
+    /// <see cref="Control.Width"/> holds a non-preset value. Disabling restores the default card
+    /// chrome and, while the width is still 0, the <see cref="Size"/> preset width. Defaults to
+    /// <see langword="false"/>.
+    /// </summary>
+    public bool Chromeless
+    {
+        get => _chromeless;
+        set
+        {
+            if (_chromeless == value)
+                return;
+            bool ownsPadding = ConsumerOwnsPadding(); // resolve before the mode flips the managed value
+            _chromeless = value;
+            if (value)
+            {
+                Surface = SurfaceLevel.None;
+                ShowBorder = false;
+                if (!_sizePinned && Width == WidthForSize(_size))
+                    Width = 0;
+            }
+            else
+            {
+                Surface = SurfaceLevel.Raised;
+                ShowBorder = true;
+                if (Width <= 0)
+                    Width = WidthForSize(_size);
+            }
+            if (!ownsPadding)
+                ApplyManagedPadding();
+            RebuildRows();
+            InvalidateBoxStyle(animate: false);
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Pixel width of the fixed label column in the side-by-side row layout (compact/stacked rows
+    /// put a natural-width label above the control instead). Defaults to 110, mirroring the web
+    /// ThemeSwitcher's label column.
+    /// </summary>
+    public int LabelWidth
+    {
+        get => _labelWidth;
+        set
+        {
+            if (_labelWidth == value)
+                return;
+            _labelWidth = value;
+            RebuildRows();
+            Invalidate();
         }
     }
 
@@ -209,12 +313,104 @@ public class ThemeSettings : Panel
 
     private AxisEditor ResolveEditor(ThemeAxis axis) => _axisEditors.TryGetValue(axis, out var e) ? e : _discreteEditor;
 
+    /// <summary>
+    /// Creates a single live-wired editor widget for <paramref name="axis"/> — the bare control
+    /// (segmented group, slider strip, swatch grid, or toggle) without the form's label column or
+    /// card chrome — for placement anywhere in a consumer-built layout. The widget shows the
+    /// current <see cref="ThemeManager"/> value, applies user input back to it, honours the
+    /// panel's <see cref="DiscreteEditor"/> / <see cref="SetAxisEditor"/> / <see cref="SegmentedVariant"/>
+    /// configuration, and stays in sync across theme changes through this panel's single
+    /// <c>ThemeManager.TokensChanged</c> subscription.
+    /// <para>
+    /// Lifetime: the panel owns the sync wiring; the caller owns the widget's placement and
+    /// disposal. A handed-out widget must NOT outlive the panel that created it — disposing the
+    /// panel unhooks <c>TokensChanged</c> (see <see cref="OnDisposing"/>), permanently freezing
+    /// every widget it handed out. Disposing a widget before the panel is safe: its sync entry is
+    /// pruned on the next theme change.
+    /// </para>
+    /// </summary>
+    /// <param name="axis">Exactly one axis flag. <see cref="ThemeAxis.Preset"/> has no editor
+    /// (Default is the only preset).</param>
+    /// <exception cref="ArgumentException">Zero or multiple flags, or an axis with no editor.</exception>
+    public Control CreateAxisEditor(ThemeAxis axis)
+    {
+        var syncs = new List<Action>();
+        Control editor = axis switch
+        {
+            ThemeAxis.Mode => CreateModeEditor(syncs),
+            ThemeAxis.Background => CreateBackgroundEditor(syncs),
+            ThemeAxis.Accent => CreateAccentGrid(budget: null, syncs),
+            ThemeAxis.Radius => CreateDiscreteEditor<Radius>(
+                ThemeAxis.Radius,
+                () => ThemeManager.RadiusAxis,
+                ThemeManager.SetRadius,
+                syncs
+            ),
+            ThemeAxis.Density => CreateDiscreteEditor<Density>(
+                ThemeAxis.Density,
+                () => ThemeManager.Density,
+                ThemeManager.SetDensity,
+                syncs
+            ),
+            ThemeAxis.WindowBorderIntensity => CreateIntSliderEditor(
+                1,
+                4,
+                () => ThemeManager.WindowBorderIntensity,
+                v => v.ToString(),
+                ThemeManager.SetWindowBorderIntensity,
+                syncs
+            ),
+            ThemeAxis.AccentTitleBar => CreateToggle(() => ThemeManager.AccentTitleBar, ThemeManager.SetAccentTitleBar, syncs),
+            ThemeAxis.Preset => throw new ArgumentException(
+                "ThemeAxis.Preset has no editor — Default is the only preset.",
+                nameof(axis)
+            ),
+            _ => throw new ArgumentException($"CreateAxisEditor requires exactly one axis flag, got '{axis}'.", nameof(axis)),
+        };
+        _externalSyncs.Add(
+            (
+                editor,
+                syncs is [var only]
+                    ? only
+                    : () =>
+                    {
+                        foreach (var sync in syncs)
+                            sync();
+                    }
+            )
+        );
+        return editor;
+    }
+
     protected internal override void OnResize()
     {
-        // A raw Width change (rather than via Size) can also cross the compact threshold.
-        if (IsCompact != _builtCompact)
+        // A raw Width change (rather than via Size) can cross the compact threshold or stale the
+        // width-derived row math (segmented slot widths, accent-grid wrap).
+        if (Width != _builtWidth)
             RebuildRows();
         base.OnResize();
+    }
+
+    public override void ArrangeOverride(Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        // A stretch host only hands the panel its real width here (visual nodes get no WM_SIZE),
+        // so rows built for a stale width — e.g. the zero auto width of a Chromeless fill —
+        // re-flow now and the host re-measures against them. The guard stops the host-layout
+        // re-entry from rebuilding a second time.
+        if (_reflowing || Width == _builtWidth)
+            return;
+        _reflowing = true;
+        try
+        {
+            RebuildRows();
+            PerformLayout();
+            RequestHostLayout();
+        }
+        finally
+        {
+            _reflowing = false;
+        }
     }
 
     [ThemeExempt(
@@ -249,7 +445,7 @@ public class ThemeSettings : Panel
 
     private void RebuildRows()
     {
-        _builtCompact = IsCompact;
+        _builtWidth = Width;
         _syncs.Clear();
         foreach (var c in Children.ToArray())
             Remove(c);
@@ -300,7 +496,7 @@ public class ThemeSettings : Panel
         };
     }
 
-    private static Label NewSectionLabel(string text)
+    private Label NewSectionLabel(string text)
     {
         return new Label
         {
@@ -308,7 +504,7 @@ public class ThemeSettings : Panel
             TextColor = ThemeColor.Muted,
             FontSizeKind = FontSize.Sm,
             FontWeight = ThemeManager.Current.FontWeightBold,
-            Width = LabelWidth,
+            Width = _labelWidth,
         };
     }
 
@@ -385,28 +581,33 @@ public class ThemeSettings : Panel
         };
     }
 
-    private Panel BuildToggleRow(string label, Func<bool> getCurrent, Action<bool> setCurrent)
+    private ToggleSwitch CreateToggle(Func<bool> getCurrent, Action<bool> setCurrent, List<Action> syncs)
     {
-        var row = NewRow();
-        row.Add(NewSectionLabel(label));
         var toggle = new ToggleSwitch { IsOn = getCurrent() };
         toggle.IsOnChanged += on =>
         {
             if (!_syncing)
                 setCurrent(on);
         };
-        _syncs.Add(() => toggle.IsOn = getCurrent());
-        row.Add(toggle);
+        syncs.Add(() => toggle.IsOn = getCurrent());
+        return toggle;
+    }
+
+    private Panel BuildToggleRow(string label, Func<bool> getCurrent, Action<bool> setCurrent)
+    {
+        var row = NewRow();
+        row.Add(NewSectionLabel(label));
+        row.Add(CreateToggle(getCurrent, setCurrent, _syncs));
         return row;
     }
 
-    private Panel BuildIntSliderRow(
-        string label,
+    private (Slider Slider, Label ValueLabel) CreateSliderPair(
         int min,
         int max,
         Func<int> getCurrent,
         Func<int, string> format,
-        Action<int> setCurrent
+        Action<int> setCurrent,
+        List<Action> syncs
     )
     {
         int current = getCurrent();
@@ -437,35 +638,66 @@ public class ThemeSettings : Panel
             if (!_syncing)
                 setCurrent(val);
         };
-        _syncs.Add(() =>
+        syncs.Add(() =>
         {
             int val = Math.Clamp(getCurrent(), min, max);
             slider.Value = val;
             valueLabel.Text = format(val);
         });
+        return (slider, valueLabel);
+    }
+
+    /// <summary>A full-width [slider | value-label] strip — the label-less body of a slider row.</summary>
+    private static Panel SliderStrip(Slider slider, Label valueLabel)
+    {
+        var dock = new DockLayout();
+        dock.SetDockPosition(valueLabel, DockPosition.Right);
+        dock.SetDockPosition(slider, DockPosition.Fill);
+        var strip = new Panel
+        {
+            Layout = dock,
+            Surface = SurfaceLevel.None,
+            Height = 24,
+        };
+        strip.Add(valueLabel);
+        strip.Add(slider);
+        return strip;
+    }
+
+    private Panel CreateIntSliderEditor(
+        int min,
+        int max,
+        Func<int> getCurrent,
+        Func<int, string> format,
+        Action<int> setCurrent,
+        List<Action> syncs
+    )
+    {
+        var (slider, valueLabel) = CreateSliderPair(min, max, getCurrent, format, setCurrent, syncs);
+        return SliderStrip(slider, valueLabel);
+    }
+
+    private Panel BuildIntSliderRow(
+        string label,
+        int min,
+        int max,
+        Func<int> getCurrent,
+        Func<int, string> format,
+        Action<int> setCurrent
+    )
+    {
+        var (slider, valueLabel) = CreateSliderPair(min, max, getCurrent, format, setCurrent, _syncs);
 
         if (IsCompact)
         {
             // Stacked: label on top, then a full-width [slider | value] row.
-            var bottomDock = new DockLayout();
-            bottomDock.SetDockPosition(valueLabel, DockPosition.Right);
-            bottomDock.SetDockPosition(slider, DockPosition.Fill);
-            var bottom = new Panel
-            {
-                Layout = bottomDock,
-                Surface = SurfaceLevel.None,
-                Height = 24,
-            };
-            bottom.Add(valueLabel);
-            bottom.Add(slider);
-
             var col = new Panel
             {
                 Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap) { Align = StackAlign.Stretch },
                 Surface = SurfaceLevel.None,
             };
             col.Add(NewInlineLabel(label));
-            col.Add(bottom);
+            col.Add(SliderStrip(slider, valueLabel));
             return col;
         }
 
@@ -490,7 +722,7 @@ public class ThemeSettings : Panel
 
     // ── Mode (Light/Dark/System) ──
 
-    private Panel BuildModeRow()
+    private SegmentedControl CreateModeEditor(List<Action> syncs)
     {
         var seg = NewSegmented();
         seg.AddItem("Light", IconKind.Sun);
@@ -502,13 +734,15 @@ public class ThemeSettings : Panel
             if (idx >= 0 && !_syncing)
                 ThemeManager.SetMode((ThemeMode)idx);
         };
-        _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.Mode);
-        return SegmentedRow("Mode", seg);
+        syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.Mode);
+        return seg;
     }
+
+    private Panel BuildModeRow() => SegmentedRow("Mode", CreateModeEditor(_syncs));
 
     // ── Background (Solid/Gradient) ──
 
-    private Panel BuildBackgroundRow()
+    private SegmentedControl CreateBackgroundEditor(List<Action> syncs)
     {
         var seg = NewSegmented();
         seg.AddItem("Solid", IconKind.Square);
@@ -519,13 +753,19 @@ public class ThemeSettings : Panel
             if (idx >= 0 && !_syncing)
                 ThemeManager.SetBackgroundStyle((BackgroundStyle)idx);
         };
-        _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.BackgroundStyle);
-        return SegmentedRow("Background", seg);
+        syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.BackgroundStyle);
+        return seg;
     }
+
+    private Panel BuildBackgroundRow() => SegmentedRow("Background", CreateBackgroundEditor(_syncs));
 
     // ── Accent Color (two-row swatch grid) ──
 
-    private Panel BuildAccentRow()
+    /// <summary>
+    /// The circular-swatch accent grid, wrapped to <paramref name="budget"/> pixels — or a single
+    /// row when <paramref name="budget"/> is null (the standalone axis-editor shape).
+    /// </summary>
+    private Panel CreateAccentGrid(int? budget, List<Action> syncs)
     {
         const int swatch = 24;
         const int gap = SwatchGridGap;
@@ -535,10 +775,9 @@ public class ThemeSettings : Panel
                 count++;
 
         // Fit the swatch grid to the width available to the control so it wraps into as many rows as
-        // needed instead of overflowing. The wide layout reserves the label column; compact gets the
-        // full content width. Giving the grid an explicit size makes FlowLayout wrap at that width.
-        int budget = IsCompact ? ContentWidth : ContentWidth - LabelWidth - RowGap;
-        int maxCols = Math.Max(1, (budget + gap) / (swatch + gap));
+        // needed instead of overflowing. Giving the grid an explicit size makes FlowLayout wrap at
+        // that width.
+        int maxCols = budget is { } b ? Math.Max(1, (b + gap) / (swatch + gap)) : count;
         int cols = count == 0 ? 1 : Math.Clamp(maxCols, 1, count);
         int gridRows = count == 0 ? 0 : (count + cols - 1) / cols;
 
@@ -555,7 +794,7 @@ public class ThemeSettings : Panel
                 continue;
             grid.Add(new ThemeAccentSwatch(preset) { IsActive = preset == AccentColor.Resolve(ThemeManager.Accent) });
         }
-        _syncs.Add(() =>
+        syncs.Add(() =>
         {
             foreach (var c in grid.Children)
             {
@@ -563,10 +802,39 @@ public class ThemeSettings : Panel
                     s.IsActive = s.Preset == AccentColor.Resolve(ThemeManager.Accent);
             }
         });
-        return LabeledRow("Accent Color", grid);
+        return grid;
     }
 
-    // ── Discrete axis slider row (Radius) ──
+    private Panel BuildAccentRow()
+    {
+        // The wide layout reserves the label column; compact gets the full content width.
+        int budget = IsCompact ? ContentWidth : ContentWidth - LabelWidth - RowGap;
+        return LabeledRow("Accent Color", CreateAccentGrid(budget, _syncs));
+    }
+
+    // ── Discrete axis editors (Radius / Density) ──
+
+    private Control CreateDiscreteEditor<TEnum>(
+        ThemeAxis axis,
+        Func<TEnum> getCurrent,
+        Action<TEnum> setCurrent,
+        List<Action> syncs
+    )
+        where TEnum : struct, Enum
+    {
+        if (ResolveEditor(axis) == AxisEditor.Segmented)
+            return CreateDiscreteSegmented(getCurrent, setCurrent, syncs);
+        var names = Enum.GetNames<TEnum>();
+        var values = Enum.GetValues<TEnum>();
+        return CreateIntSliderEditor(
+            0,
+            values.Length - 1,
+            () => Math.Max(0, Array.IndexOf(values, getCurrent())),
+            idx => names[idx],
+            idx => setCurrent(values[idx]),
+            syncs
+        );
+    }
 
     private Panel BuildDiscreteSliderRow<TEnum>(string label, Func<TEnum> getCurrent, Action<TEnum> setCurrent)
         where TEnum : struct, Enum
@@ -591,7 +859,7 @@ public class ThemeSettings : Panel
 
     // ── Discrete axis segmented row (mirrors BuildModeRow / BuildBackgroundRow) ──
 
-    private Panel BuildDiscreteSegmentedRow<TEnum>(string label, Func<TEnum> getCurrent, Action<TEnum> setCurrent)
+    private SegmentedControl CreateDiscreteSegmented<TEnum>(Func<TEnum> getCurrent, Action<TEnum> setCurrent, List<Action> syncs)
         where TEnum : struct, Enum
     {
         var names = Enum.GetNames<TEnum>();
@@ -605,9 +873,12 @@ public class ThemeSettings : Panel
             if (idx >= 0 && !_syncing)
                 setCurrent(values[idx]);
         };
-        _syncs.Add(() => seg.SelectedIndex = Math.Max(0, Array.IndexOf(values, getCurrent())));
-        return SegmentedRow(label, seg);
+        syncs.Add(() => seg.SelectedIndex = Math.Max(0, Array.IndexOf(values, getCurrent())));
+        return seg;
     }
+
+    private Panel BuildDiscreteSegmentedRow<TEnum>(string label, Func<TEnum> getCurrent, Action<TEnum> setCurrent)
+        where TEnum : struct, Enum => SegmentedRow(label, CreateDiscreteSegmented(getCurrent, setCurrent, _syncs));
 }
 
 /// <summary>

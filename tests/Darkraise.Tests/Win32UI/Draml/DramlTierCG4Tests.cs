@@ -158,13 +158,16 @@ public class DramlTierCG4Tests
     public void ThemeSettings_ScalarProperties_AndRows_Parse()
     {
         var view = DramlView.Parse(
-            """<View><ThemeSettings Size="Lg" DiscreteEditor="Segmented" SegmentedVariant="Filled" /></View>"""
+            """<View><ThemeSettings Size="Lg" DiscreteEditor="Segmented" SegmentedVariant="Filled" Chromeless="true" LabelWidth="140" /></View>"""
         );
 
         var settings = Assert.IsType<ThemeSettings>(view.Root);
         Assert.Equal(ThemeSettingsSize.Lg, settings.Size);
         Assert.Equal(AxisEditor.Segmented, settings.DiscreteEditor);
         Assert.Equal(SegmentedVariant.Filled, settings.SegmentedVariant);
+        Assert.True(settings.Chromeless);
+        Assert.Equal(140, settings.LabelWidth);
+        Assert.Equal(420, settings.Width); // an explicit Size keeps its preset width under Chromeless
         // The form builds its axis rows as children on construction/rebuild.
         Assert.NotEmpty(settings.Children);
     }

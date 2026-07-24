@@ -295,5 +295,20 @@ internal static class DramlEmitSchema
                 ["ActiveTabIndex"] = new("ActiveTabIndex", AttrKind.Int, TwoWayEvent: "ActiveTabChanged", Bindable: true),
             }
         ),
+        // VisibleAxes (a [Flags] enum) stays runtime-only: the emitter interpolates enum values
+        // verbatim, so a comma list like "Mode, Accent" would emit invalid code.
+        ["ThemeSettings"] = new(
+            $"{C}.ThemeSettings",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Size"] = new("Size", AttrKind.Enum, $"{C}.ThemeSettingsSize"),
+                ["DiscreteEditor"] = new("DiscreteEditor", AttrKind.Enum, $"{C}.AxisEditor"),
+                ["SegmentedVariant"] = new("SegmentedVariant", AttrKind.Enum, $"{C}.SegmentedVariant"),
+                ["OnOverlay"] = new("OnOverlay", AttrKind.Bool),
+                ["Chromeless"] = new("Chromeless", AttrKind.Bool),
+                ["LabelWidth"] = new("LabelWidth", AttrKind.Int),
+            }
+        ),
     };
 }
