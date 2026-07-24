@@ -156,6 +156,17 @@ public class Calendar : Control, IFrameTickable
         }
     }
 
+    /// <summary>
+    /// When true, the "Today" footer button and <see cref="NavigateToToday"/> also select today —
+    /// in Range mode this runs today through the same press machine as a normal cell click
+    /// (<see cref="CommitDateSelection"/>), so it starts/extends/closes the range identically.
+    /// Defaults to false: DR-35 established Today as pure navigation (display + grid focus only,
+    /// no selection), because Calendar is embedded inside DatePicker's popover and the DataGrid
+    /// date-cell editor, both of which commit/close on selection — flipping the default would
+    /// auto-commit a grid edit merely from clicking Today to look around.
+    /// </summary>
+    public bool TodaySelectsDate { get; set; }
+
     private CalendarDisplayMode _displayMode = CalendarDisplayMode.Month;
     public CalendarDisplayMode DisplayMode
     {
@@ -1174,7 +1185,8 @@ public class Calendar : Control, IFrameTickable
 
         var ca = GetContentArea();
 
-        // Today button in footer — DR-35: navigates display + grid focus to today WITHOUT selecting.
+        // Today button in footer — DR-35: navigates display + grid focus to today WITHOUT selecting,
+        // unless TodaySelectsDate opts in (then today runs through the normal click's selection path).
         if (ShowTodayButton && HitTestTodayButton(x, y, ca))
         {
             var today = DateTime.Today;
@@ -1183,6 +1195,8 @@ public class Calendar : Control, IFrameTickable
                 DisplayMode = CalendarDisplayMode.Month;
                 DisplayDate = new DateTime(today.Year, today.Month, 1);
                 _focusedDate = today;
+                if (TodaySelectsDate)
+                    CommitDateSelection(today);
                 Invalidate();
             }
             return;
@@ -1233,6 +1247,13 @@ public class Calendar : Control, IFrameTickable
         if (date < MinDate || date > MaxDate)
             return;
 
+        CommitDateSelection(date);
+    }
+
+    /// <summary>The single/range selection reaction to a date being clicked — shared by an actual
+    /// cell click and, when <see cref="TodaySelectsDate"/> opts in, the Today shortcut.</summary>
+    private void CommitDateSelection(DateTime date)
+    {
         switch (_selectionMode)
         {
             case CalendarSelectionMode.Single:
@@ -1533,8 +1554,11 @@ public class Calendar : Control, IFrameTickable
 
     public void NavigateToToday()
     {
-        DisplayDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        _focusedDate = DateTime.Today;
+        var today = DateTime.Today;
+        DisplayDate = new DateTime(today.Year, today.Month, 1);
+        _focusedDate = today;
+        if (TodaySelectsDate && today >= MinDate && today <= MaxDate)
+            CommitDateSelection(today);
         Invalidate();
     }
 

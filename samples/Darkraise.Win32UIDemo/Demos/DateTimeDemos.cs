@@ -627,6 +627,34 @@ internal static class DateTimeDemos
 
         stack.Add(
             Section(
+                "Today button: navigate vs. select (opt-in)",
+                """
+                // DR-35 default: clicking "Today" only navigates display + grid focus — it never
+                // selects, because Calendar sits inside DatePicker's popover and the DataGrid date
+                // editor, both of which commit/close on selection. A bare navigation click would
+                // otherwise auto-commit a grid edit. TodaySelectsDate opts a standalone calendar
+                // into also selecting today (range mode: exactly as a normal cell click would).
+                new Calendar { TodaySelectsDate = false } // default
+                new Calendar { TodaySelectsDate = true }
+                """,
+                LabeledRow(
+                    "Default — Today navigates only (DR-35)",
+                    new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectedDate = new DateTime(2026, 3, 28) }
+                ),
+                LabeledRow(
+                    "TodaySelectsDate = true — Today also selects",
+                    new Calendar
+                    {
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        TodaySelectsDate = true,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Culture",
                 """
                 // Culture localizes the month title and the weekday headers. It does not move

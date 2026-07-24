@@ -779,4 +779,86 @@ public class CalendarRangeFocusTests
 
         Assert.Equal(1f, cal.SelectionFadeProgressForTest);
     }
+
+    // ── (g) TodaySelectsDate opt-in: Today reuses the range click machine ──
+
+    private const int FooterTop = 1 + 326 - 36; // 291
+    private const int FooterMidY = FooterTop + 18; // 309
+    private const int TodayCenterX = W / 2; // 138
+
+    [Fact]
+    public void TodayButton_WithTodaySelectsDate_RangeMode_FirstPress_MatchesTodayCellClick()
+    {
+        var today = DateTime.Today;
+
+        var viaButton = Arrange(c =>
+        {
+            c.SelectionMode = CalendarSelectionMode.Range;
+            c.DisplayDate = March;
+            c.TodaySelectsDate = true;
+        });
+        viaButton.OnMouseDown(MouseButton.Left, TodayCenterX, FooterMidY);
+
+        var viaCellClick = Arrange(c =>
+        {
+            c.SelectionMode = CalendarSelectionMode.Range;
+            c.DisplayDate = new DateTime(today.Year, today.Month, 1);
+        });
+        ClickDay(viaCellClick, today);
+
+        Assert.Equal(viaCellClick.RangeStart, viaButton.RangeStart);
+        Assert.Equal(viaCellClick.RangeEnd, viaButton.RangeEnd);
+        Assert.Equal(viaCellClick.IsRangePendingForTest, viaButton.IsRangePendingForTest);
+        Assert.Equal(today, viaButton.RangeStart);
+        Assert.Null(viaButton.RangeEnd);
+        Assert.True(viaButton.IsRangePendingForTest);
+    }
+
+    [Fact]
+    public void TodayButton_WithTodaySelectsDate_RangeMode_SecondPress_ClosesRangeLikeCellClick()
+    {
+        var today = DateTime.Today;
+        var earlier = today.AddDays(-5);
+
+        var viaButton = Arrange(c =>
+        {
+            c.SelectionMode = CalendarSelectionMode.Range;
+            c.DisplayDate = new DateTime(earlier.Year, earlier.Month, 1);
+        });
+        ClickDay(viaButton, earlier); // pending start at `earlier`
+        viaButton.TodaySelectsDate = true;
+        viaButton.OnMouseDown(MouseButton.Left, TodayCenterX, FooterMidY);
+
+        var viaCellClick = Arrange(c =>
+        {
+            c.SelectionMode = CalendarSelectionMode.Range;
+            c.DisplayDate = new DateTime(earlier.Year, earlier.Month, 1);
+        });
+        ClickDay(viaCellClick, earlier);
+        viaCellClick.DisplayDate = new DateTime(today.Year, today.Month, 1);
+        ClickDay(viaCellClick, today);
+
+        Assert.Equal(viaCellClick.RangeStart, viaButton.RangeStart);
+        Assert.Equal(viaCellClick.RangeEnd, viaButton.RangeEnd);
+        Assert.False(viaButton.IsRangePendingForTest);
+        Assert.Equal(earlier, viaButton.RangeStart);
+        Assert.Equal(today, viaButton.RangeEnd);
+    }
+
+    [Fact]
+    public void TodayButton_DefaultRangeMode_ClickDoesNotStartOrTouchRange()
+    {
+        // DR-35 pin, range-mode variant: without the opt-in, Today never enters the click machine.
+        var cal = Arrange(c =>
+        {
+            c.SelectionMode = CalendarSelectionMode.Range;
+            c.DisplayDate = March;
+        });
+        cal.OnMouseDown(MouseButton.Left, TodayCenterX, FooterMidY);
+
+        Assert.Null(cal.RangeStart);
+        Assert.Null(cal.RangeEnd);
+        Assert.False(cal.IsRangePendingForTest);
+        Assert.Equal(DateTime.Today, cal.FocusedDate);
+    }
 }
