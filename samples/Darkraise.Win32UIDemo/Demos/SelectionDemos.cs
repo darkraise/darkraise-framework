@@ -820,6 +820,8 @@ internal static class SelectionDemos
             )
         );
 
+        stack.Add(BuildHostedItemControls());
+
         stack.Add(
             BorderOptionsShowcase(
                 () =>
@@ -834,6 +836,93 @@ internal static class SelectionDemos
         );
 
         return stack;
+    }
+
+    private static Control BuildHostedItemControls()
+    {
+        (string Name, int Progress, string State)[] tasks =
+        [
+            ("Export data", 82, "Running"),
+            ("Sync mailbox", 45, "Running"),
+            ("Reindex search", 100, "Done"),
+            ("Backup volume", 12, "Queued"),
+            ("Purge cache", 67, "Running"),
+            ("Rotate keys", 30, "Queued"),
+        ];
+
+        var runStatus = new Label { Text = "Click Run on any row.", TextColor = ThemeColor.Muted };
+
+        var list = new ListBox
+        {
+            Width = 380,
+            Height = 200,
+            ItemHeight = 44,
+        };
+        foreach (var task in tasks)
+            list.Items.Add(task.Name);
+
+        list.ItemControl = index =>
+        {
+            var task = tasks[index];
+            var row = new LPC.Inline { Gap = LPC.StackGap.Sm };
+            row.Add(new Label { Text = task.Name, Width = 120 });
+            row.Add(
+                new ProgressBar
+                {
+                    Value = task.Progress,
+                    Width = 90,
+                    Height = 8,
+                }
+            );
+            row.Add(
+                new Badge
+                {
+                    Text = task.State,
+                    Variant = task.State switch
+                    {
+                        "Done" => Badge.BadgeVariant.Green,
+                        "Running" => Badge.BadgeVariant.Amber,
+                        _ => Badge.BadgeVariant.Secondary,
+                    },
+                    Size = Badge.BadgeSize.Sm,
+                }
+            );
+            var run = new Button
+            {
+                Text = "Run",
+                Width = 60,
+                Height = 28,
+            };
+            run.Command = new Darkraise.Mvvm.RelayCommand(() => runStatus.Text = $"Ran: {task.Name}");
+            row.Add(run);
+            return row;
+        };
+
+        return Section(
+            "Hosted item controls (live, clickable rows)",
+            """
+            // ItemControl hosts a LIVE control per row — realized lazily per visible row,
+            // keyed by INDEX, pruned on paint, and disposed on clear/dispose. It wins over
+            // ItemTemplate. Clicks route straight to the hosted control: the Run button fires
+            // its Command exactly where it is drawn.
+            var list = new ListBox { Width = 380, Height = 200, ItemHeight = 44 };
+            list.Items.AddRange(taskNames);
+            list.ItemControl = index =>
+            {
+                var task = tasks[index];
+                var row = new Inline { Gap = StackGap.Sm };
+                row.Add(new Label { Text = task.Name, Width = 120 });
+                row.Add(new ProgressBar { Value = task.Progress, Width = 90, Height = 8 });
+                row.Add(new Badge { Text = task.State, Variant = /* by state */, Size = BadgeSize.Sm });
+                var run = new Button { Text = "Run", Width = 60, Height = 28 };
+                run.Command = new RelayCommand(() => status.Text = $"Ran: {task.Name}");
+                row.Add(run);
+                return row;
+            };
+            """,
+            runStatus,
+            list
+        );
     }
 
     private static Control BuildSegmented()
