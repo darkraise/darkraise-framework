@@ -674,4 +674,93 @@ public class SliderTests
             Assert.Equal(expectedValuesTopToBottom[i], hitTester.Value, 3);
         }
     }
+
+    // ── Review fix: the round-trip tests above only prove the dot lands in the correct SNAP
+    // BASIN (±half a step — ±28px at Step=25 on a 224px track), which a systematic dot-mapping
+    // offset (e.g. dropping ThumbInset entirely) could still pass, since every click would still
+    // snap to the nearest step. These tests instead compare the dot's own painted pixel center
+    // directly against the THUMB's painted pixel center FROM THE SAME RECORDING at each step
+    // value — both are production paint outputs, so this is the direct pixel-equality proof the
+    // drift trap is about, not a basin check. Kept alongside the round-trip tests above, which
+    // still catch inversion/gross drift. ──
+
+    [Fact]
+    public void ShowStepDots_Horizontal_DotCenterAtStepValue_EqualsThumbCenter_SameRecording()
+    {
+        const double min = 0,
+            max = 100,
+            step = 25;
+        const int width = 240,
+            height = 32;
+        double[] stepValues = [0, 25, 50, 75, 100];
+
+        foreach (var value in stepValues)
+        {
+            var slider = new Slider
+            {
+                Min = min,
+                Max = max,
+                Value = value,
+                Step = step,
+                Width = width,
+                ShowStepDots = true,
+            };
+            var ctx = new RecordingDrawingContext();
+            slider.PaintContentForTest(ctx, new Rectangle(0, 0, width, height));
+
+            var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
+            var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.X).ToList(); // dots paint before the thumb
+            Assert.Equal(5, dots.Count);
+
+            var thumbOuter = ellipses[^2]; // outer stroke ellipse, painted first of the thumb's pair
+            var thumbCenterX = thumbOuter.X + thumbOuter.W / 2f;
+
+            var expectedDotIndex = (int)Math.Round(value / step);
+            var dotCenterX = dots[expectedDotIndex].X + dots[expectedDotIndex].W / 2f;
+
+            Assert.Equal(thumbCenterX, dotCenterX, 2); // same recording, Value == this exact step
+        }
+    }
+
+    [Fact]
+    public void ShowStepDots_Vertical_DotCenterAtStepValue_EqualsThumbCenter_SameRecording()
+    {
+        const double min = 0,
+            max = 100,
+            step = 25;
+        const int width = 32,
+            height = 200;
+        double[] stepValues = [0, 25, 50, 75, 100];
+
+        foreach (var value in stepValues)
+        {
+            var slider = new Slider
+            {
+                Orientation = Orientation.Vertical,
+                Min = min,
+                Max = max,
+                Value = value,
+                Step = step,
+                Height = height,
+                ShowStepDots = true,
+            };
+            var ctx = new RecordingDrawingContext();
+            slider.PaintContentForTest(ctx, new Rectangle(0, 0, width, height));
+
+            var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
+            var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.Y).ToList(); // top (Max) → bottom (Min)
+            Assert.Equal(5, dots.Count);
+
+            var thumbOuter = ellipses[^2];
+            var thumbCenterY = thumbOuter.Y + thumbOuter.H / 2f;
+
+            // Dots are ordered top (Max) → bottom (Min); counted from Min the tick index is
+            // (value / step), so counted from the top (this ordering) it's (stepCount - that).
+            var stepCount = (int)Math.Round((max - min) / step);
+            var expectedDotIndex = stepCount - (int)Math.Round(value / step);
+            var dotCenterY = dots[expectedDotIndex].Y + dots[expectedDotIndex].H / 2f;
+
+            Assert.Equal(thumbCenterY, dotCenterY, 2);
+        }
+    }
 }
