@@ -246,7 +246,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         Record("DrawRectangle", x, y, w, h, color, thickness);
 
     public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) =>
-        Record("DrawRoundedRect", x, y, w, h, color, thickness);
+        Record("DrawRoundedRect", x, y, w, h, color, thickness, radius);
 
     public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) =>
         Record("DrawLine", MathF.Min(x1, x2), MathF.Min(y1, y2), MathF.Abs(x2 - x1), MathF.Abs(y2 - y1), color, thickness);

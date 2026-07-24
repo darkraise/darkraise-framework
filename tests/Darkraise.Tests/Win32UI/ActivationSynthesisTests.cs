@@ -413,7 +413,9 @@ public class ActivationSynthesisTests
         pane.IsFocusVisible = true;
         var focused = new RecordingDrawingContext();
         pane.OnPaintContent(focused, contentArea);
-        var ringRects = focused.Rects.Where(r => r.Op == "DrawRectangle").ToList();
+        // T-5.14: the ring now rounds at Tokens.RadiusSm (agreeing with the hover/press band's own
+        // radius), so it paints as DrawRoundedRect, not the square DrawRectangle it used to.
+        var ringRects = focused.Rects.Where(r => r.Op == "DrawRoundedRect").ToList();
         Assert.NotEmpty(ringRects);
         // Scoped to the header row (32px), never the whole (open) pane — a few extra px for the halo offset.
         Assert.All(ringRects, r => Assert.True(r.H <= 40, $"ring height {r.H} should stay within the header row"));
@@ -435,7 +437,9 @@ public class ActivationSynthesisTests
         var ctx = new RecordingDrawingContext();
         pane.OnPaintContent(ctx, contentArea);
 
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.Surface1);
+        // T-5.14: the hover band rounds at Tokens.RadiusSm — FillRoundedRect, not the old square
+        // FillRectangle — while staying full-bleed (only the label/chevron below it inset).
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.Surface1);
     }
 
     // ── Accordion pane headers (CL-12) ──
