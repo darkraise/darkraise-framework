@@ -221,8 +221,8 @@ public class DataGridComboEditTests
         var ctx = new RecordingDrawingContext();
         grid.PaintContentForTest(ctx, new Rectangle(1, 1, 318, 198));
 
-        // (a) the bordered trigger outline (RecordingDrawingContext's DrawRoundedRect fake does not
-        // capture the radius argument, so only the op + border color are checked here)
+        // (a) the bordered trigger outline (only the op + border color are checked here — the
+        // exact radius is out of scope for this test)
         Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.Border);
         // (b) the down-chevron, stroked via IconPainter
         Assert.Contains(ctx.Rects, r => r.Op == "StrokePath");

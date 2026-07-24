@@ -337,7 +337,13 @@ public class CollapsibleTests
     [Fact]
     public void Title_InsetBySpacingSm_FromHeaderLeftEdge()
     {
-        var pane = new Collapsible { IsVisualNode = true, Title = "Advanced options" };
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Title = "Advanced options",
+            Content = new TestControl(1, 1),
+            IsOpen = false, // settles _openFraction to 0 synchronously (unattached) -> chevron unrotated
+        };
         var ctx = new RecordingDrawingContext();
         var contentArea = new Rectangle(5, HeaderHeight, 300, 0);
 
@@ -345,6 +351,21 @@ public class CollapsibleTests
 
         var text = Assert.Single(ctx.Texts);
         Assert.Equal((float)(contentArea.X + ThemeManager.Current.SpacingSm), text.X);
+
+        // The title's right CLIP edge (X + W passed to DrawText) must land exactly at the
+        // chevron's own left edge — pins the width-bound formula, not just the title's X start. A
+        // surgical revert of that width formula alone (back to the old magic "-20" literal) would
+        // still pass every other assertion in this file while silently overlapping the chevron for
+        // long titles. The chevron's own left edge is recovered from its recorded StrokePath op by
+        // subtracting a zero-origin reference paint of the identical icon/size — that strips the
+        // icon's own SVG-path-to-box offset without hardcoding it or re-deriving Collapsible's
+        // chevronX formula (which would make this assertion tautological against itself).
+        var chevronStroke = ctx.Rects.Single(r => r.Op == "StrokePath");
+        var reference = new RecordingDrawingContext();
+        IconPainter.Stroke(reference, IconKind.ChevronRight, 0f, 0f, 16f, ThemeManager.Current.Foreground);
+        float chevronBoxLeftEdge = chevronStroke.X - reference.Rects.Single(r => r.Op == "StrokePath").X;
+
+        Assert.Equal((double)chevronBoxLeftEdge, (double)(text.X + text.W), 3);
     }
 
     [Fact]
