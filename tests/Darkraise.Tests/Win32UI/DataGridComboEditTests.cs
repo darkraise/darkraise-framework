@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -207,5 +208,47 @@ public class DataGridComboEditTests
         grid.BeginEditForTest(1, 1); // begin editing the Status cell on row 1
         // The prior dropdown was dismissed; a fresh one opened for the new cell.
         Assert.True(grid.IsComboOpenForTest);
+    }
+
+    // ── Rest-face: a Combo column reads as a combo before it is ever opened ──
+
+    [Fact]
+    public void Combo_PaintsDefaultTriggerFace_AtRest()
+    {
+        var grid = MakeComboGrid(out var rows);
+        var tokens = ThemeManager.Current;
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 318, 198));
+
+        // (a) the bordered trigger outline (RecordingDrawingContext's DrawRoundedRect fake does not
+        // capture the radius argument, so only the op + border color are checked here)
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == tokens.Border);
+        // (b) the down-chevron, stroked via IconPainter
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath");
+        // (c) the current option's label text — DisplayPaint replaces the default text render, so
+        // the combo's own painter must still draw it or the cell would go blank.
+        Assert.Contains(ctx.Texts, t => t.Text == rows[0].Status);
+        Assert.Contains(ctx.Texts, t => t.Text == rows[1].Status);
+    }
+
+    [Fact]
+    public void Combo_WithDisplay_OverridesTheDefaultTriggerFace()
+    {
+        // WithDisplay is called AFTER Combo(...), so it must win outright — no trigger chrome at all.
+        var grid = new DataGrid { Width = 320, Height = 200 };
+        grid.Columns.Add(
+            DataGridColumn
+                .Combo<Task, string>("Status", t => t.Status, (t, v) => t.Status = v, Statuses)
+                .WithDisplay(c => c.Context.FillEllipse(c.Bounds.X + 2, c.Bounds.Y + 2, 10, 10, c.Tokens.Primary.Base))
+        );
+        grid.ItemsSource = new List<Task> { new() { Status = "Open" } };
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 318, 198));
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillEllipse");
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect");
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "StrokePath");
     }
 }

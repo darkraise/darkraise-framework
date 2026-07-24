@@ -1331,7 +1331,7 @@ internal static class DataDemos
             new Label
             {
                 Text =
-                    "Double-click, F2, or Enter to edit. Text/number cells open a themed inline editor (raised field, focus outline) hosting a real text field — double-click selects a word, right-click for cut/copy/paste. Space toggles a checkbox. Click a dropdown option to commit; Esc cancels. Because this grid is editable, selection reads with a dimmer fill and the focused cell keeps a crisp highlight, so it's always clear which cell an edit will land on.",
+                    "Double-click, F2, or Enter to edit. Text/number cells open a themed inline editor (raised field, focus outline) hosting a real text field — double-click selects a word, right-click for cut/copy/paste. Space toggles a checkbox. The Role column already looks like a combo at rest (bordered trigger, down-chevron); click an option to commit, Esc cancels. Because this grid is editable, selection reads with a dimmer fill and the focused cell keeps a crisp highlight, so it's always clear which cell an edit will land on.",
                 TextColor = ThemeColor.Muted,
             }
         );

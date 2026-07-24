@@ -374,7 +374,7 @@ public class DataGridColumn
         where T : class
     {
         string LabelOf(TOpt o) => label is not null ? label(o) : o?.ToString() ?? "";
-        return new DataGridColumn
+        var column = new DataGridColumn
         {
             Header = header,
             Flex = flex,
@@ -390,6 +390,52 @@ public class DataGridColumn
                     set(row, sel);
             },
         };
+        // A consumer chains WithDisplay(...) AFTER this factory returns, so the assignment below is
+        // simply overwritten by theirs (last write wins) — it never needs an is-null guard.
+        column.DisplayPaint = c => PaintComboTriggerFace(c, column);
+        return column;
+    }
+
+    // Default DisplayPaint for Combo columns: reproduces ComboBox's own trigger chrome (bordered
+    // box + chevron, ComboBox.cs ComputeBoxStyle/OnPaintContent) so a combo cell reads as a combo
+    // at rest instead of plain text. DisplayPaint REPLACES the grid's default text render (see
+    // DataGrid.DrawRows), so this also has to draw the option label itself or the cell goes blank.
+    private static void PaintComboTriggerFace(DataGridCellPaintContext c, DataGridColumn column)
+    {
+        var tokens = c.Tokens;
+        float x = c.Bounds.X + c.Padding;
+        float y = c.Bounds.Y;
+        float w = c.Bounds.Width - c.Padding * 2;
+        float h = c.Bounds.Height;
+        if (w <= 0)
+            return;
+
+        c.Context.DrawRoundedRect(x, y, w, h, tokens.RadiusMd, tokens.Border);
+
+        const float iconSize = 16f;
+        float padding = tokens.SpacingSm;
+        float iconX = x + w - padding - 2 - iconSize;
+        float iconY = y + (h - iconSize) / 2f;
+        IconPainter.Stroke(c.Context, IconKind.ChevronDown, iconX, iconY, iconSize, tokens.ForegroundMuted);
+
+        var text = column.ValueGetter?.Invoke(c.RowItem) ?? "";
+        float textX = x + padding + 2;
+        float textW = iconX - padding - textX;
+        // Normal foreground regardless of selection (matches the grid's own default text render —
+        // Primary.Foreground would be unreadable on the lighter selection tint).
+        c.Renderer.DrawText(
+            c.Context,
+            text,
+            tokens.Foreground,
+            textX,
+            y,
+            textW,
+            h,
+            tokens.FontSizeMd,
+            tokens.FontWeightNormal,
+            hAlign: 0,
+            vAlign: 1
+        );
     }
 }
 
