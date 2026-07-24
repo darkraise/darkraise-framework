@@ -293,12 +293,14 @@ feature tours. Use it when slides are peers and glanceable one at a time. Do NOT
 - **Viewport**: clips slides; `RadiusLg` corners by default; 1px `Border` when slides are on a raised surface, no
   border when the slide media provides its own edge. No shadow (a carousel is in-flow, not floating).
 - **Slides**: children fill the viewport (media letterboxed on `SurfaceSunken`).
-- **Arrows**: two `Cell` (32) circular icon buttons overlaid inside the viewport, vertically centered, `SpacingMd`
-  (12) from each edge. Fill `SurfaceOverlay`, 1px `Border`, 16px chevron glyph `Foreground`. They float above
-  arbitrary media, so they use solid overlay chrome — never ghost/transparent buttons.
+- **Arrows**: two 28px circular icon buttons overlaid inside the viewport, vertically centered, an 8px inset from
+  each edge. Fill `SurfaceOverlay`, 1px `Border`, 16px chevron glyph `Foreground`. They float above arbitrary media,
+  so they use solid overlay chrome — never ghost/transparent buttons.
 - **Dots**: centered `SpacingMd` (12) below the viewport (outside it — never over media). Inactive: 6px circles,
-  `ForegroundSubtle`. Active: a 16×6 `Primary.Base` pill with full radius marking the current slide; it cross-fades in
-  place as the active slide changes rather than travelling between dots (nothing slides between siblings, §2). Dot gap
+  `ForegroundSubtle`. Active: a 16×6 `Primary.Base` pill with full radius marking the current slide; it grows in
+  place as the active slide changes — the circle widens into the pill (and the outgoing pill narrows back to a
+  circle) over the same 90ms as the colour cross-fade — rather than travelling between dots (nothing slides between
+  siblings, §2: the row's total width is conserved and each dot stays anchored in its own slot throughout). Dot gap
   `SpacingSm` (8).
 
 ### Variants & sizes
@@ -333,9 +335,10 @@ Arrows and dots are the interactive parts.
 ### Motion
 Slide: 240ms ease-in-out translate (§7 expressive, movement easing), outgoing and incoming move together; direction
 matches travel (next = content moves left). Fade: cross-fade sharing the same `TransitionDuration` (§7 expressive,
-240ms default) rather than a separate faster timing. The active-dot pill cross-fades in place — the old dot's pill
-clears and the target dot's pill paints in over 90ms (§2), never travelling between dots. Arrows use micro fades.
-Reduced motion: instant slide swap; the pill jumps to the active dot.
+240ms default) rather than a separate faster timing. The active-dot pill grows in place — the old dot narrows back
+to a circle while the target dot widens into the pill, both driven by the same 90ms micro clock as the colour
+cross-fade (§2), never travelling between dots. Arrows use micro fades. Reduced motion: instant slide swap; the
+pill jumps straight to its full width at the active dot.
 
 ### Content & copy
 Slide captions (if any) sit below the viewport, Body 13 `ForegroundMuted`, one line. Never bake critical text into
@@ -357,9 +360,12 @@ for chromeless variants. Arrow buttons are icon-only → tooltips "Previous slid
 ### D2D notes
 Viewport clip is a radius-clamped rounded rect; the clip must be active during slide translation so outgoing slides
 never paint over siblings. Only the two participating slides paint during a transition (per-frame translate via
-`FrameScheduler`); unregister at settle. The active dot's pill paints at fixed geometry (16×6 at the active index,
-6px circles elsewhere) — only its fill colour cross-fades between the rest tint and `Primary.Base` over 90ms; no
-width/position tween, no path rebuild per frame. Arrow buttons repaint independently of the slide layer.
+`FrameScheduler`); unregister at settle. The active dot's pill width tweens off the same 90ms fade progress that
+drives its fill colour (rest tint → `Primary.Base`): the incoming slot's width and the outgoing slot's width are
+computed as a single lerp each, and by construction their sum is invariant (`DotSize + ActiveDotWidth`), so the
+row's total width — and therefore hit-testing, which always reads the settled (fade=1) geometry rather than the
+live tween — never has to re-derive a centred start x mid-fade. No path rebuild per frame, just a rounded-rect fill
+per dot.
 
 ---
 

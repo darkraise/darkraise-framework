@@ -305,24 +305,43 @@ public class CarouselTests
         Assert.Equal(2, dots.Count(d => d.W == 6));
     }
 
-    // CL-17: the banned "travelling pill" — this used to assert that the outgoing dot's width
-    // shrank while the incoming one grew mid-slide. Geometry is now fixed by _activeIndex alone;
-    // only the fill colour cross-fades, so widths and x-positions must NOT react to slide progress.
+    // CL-17 grew up: the pill still never travels between dots, but it now GROWS in place — the
+    // outgoing dot narrows pill→circle exactly as the incoming one widens circle→pill, off the same
+    // 90ms micro fade that already drives the colour cross-fade. Conservation (out.W + in.W stays
+    // DotSize + ActiveDotWidth) is what rules out travel: the row never breathes or re-centres.
     [Fact]
-    public void MidTransition_DotGeometryIsFixed_PillNeverTravelsBetweenDots()
+    public void MidTransition_DotWidthTweens_ConservingRowSpan_NeverTravels()
     {
         var c = ArrangedCarousel();
         c.BeginTransitionForTests(1, 1);
-        c.TickForTests(120f); // mid-flight of the 240ms slide — arbitrary point, geometry must ignore it
+        // The Entrance curve (cubic-bezier(0.16,1,0.3,1)) front-loads its motion, so the halfway
+        // *time* point already reads ~97% eased — too close to settled to survive integer-pixel
+        // rounding. 20ms of the 90ms fade lands mid-curve instead, well inside the (separate) 240ms slide.
+        c.TickForTests(20f);
 
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
 
         var dots = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 6).OrderBy(r => r.X).ToList();
         Assert.Equal(3, dots.Count);
-        // Exactly one 16px pill at the target slot (index 1); the rest stay 6px circles at a fixed x.
-        Assert.Equal(new[] { 6f, 16f, 6f }, dots.Select(d => d.W));
-        Assert.Equal(new[] { 28f, 42f, 66f }, dots.Select(d => d.X));
+
+        var outgoing = dots[0]; // slot 0 — was active, narrowing back to a circle
+        var incoming = dots[1]; // slot 1 — target, widening into the pill
+        var untouched = dots[2]; // slot 2 — never part of the transition
+
+        const int dotSize = 6; // containers.md: inactive dot diameter / active pill height
+        const int activeDotWidth = 16;
+        Assert.True(outgoing.W is > dotSize and < activeDotWidth, $"outgoing W={outgoing.W}");
+        Assert.True(incoming.W is > dotSize and < activeDotWidth, $"incoming W={incoming.W}");
+        // Conservation — what the outgoing dot loses, the incoming dot gains, every tick.
+        Assert.Equal(dotSize + activeDotWidth, outgoing.W + incoming.W, 2);
+        Assert.Equal(6f, untouched.W);
+
+        // No travel/breathing: the row's overall span matches the settled (fade=1) layout exactly.
+        float settledSpan = dots.Max(d => d.X + d.W) - dots.Min(d => d.X);
+        var settled = c.DotRectsForTests;
+        float expectedSpan = settled.Max(r => r.X + r.Width) - settled.Min(r => r.X);
+        Assert.Equal(expectedSpan, settledSpan, 2);
     }
 
     [Fact]
@@ -331,23 +350,29 @@ public class CarouselTests
         var c = ArrangedCarousel();
         var t = ThemeManager.Current;
 
+        // The incoming dot's width is also tweening now (T-3.8), so it is not reliably the only
+        // 16px rect mid-fade — select by paint order instead: dots paint in slot order 0..count-1,
+        // so the incoming dot is the Nth (by Sequence) FillRoundedRect at index c.ActiveIndex.
+        RecordingDrawingContext.RecordedRect IncomingDot(RecordingDrawingContext ctx) =>
+            ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 6).OrderBy(r => r.Sequence).ElementAt(c.ActiveIndex);
+
         c.BeginTransitionForTests(1, 1);
         var startCtx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, startCtx, 100, 50);
-        var startPill = startCtx.Rects.Single(r => r.Op == "FillRoundedRect" && r.W == 16);
+        var startPill = IncomingDot(startCtx);
         Assert.Equal(t.ForegroundSubtle, startPill.Color); // fade just started — still the rest tint
 
         c.TickForTests(45f); // half of the 90ms micro fade, independent of the (longer) slide
         var midCtx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, midCtx, 100, 50);
-        var midPill = midCtx.Rects.Single(r => r.Op == "FillRoundedRect" && r.W == 16);
+        var midPill = IncomingDot(midCtx);
         Assert.NotEqual(t.ForegroundSubtle, midPill.Color);
         Assert.NotEqual(t.Primary.Base, midPill.Color);
 
         c.TickForTests(1000f); // settle well past both the slide and the dot fade
         var endCtx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, endCtx, 100, 50);
-        var endPill = endCtx.Rects.Single(r => r.Op == "FillRoundedRect" && r.W == 16);
+        var endPill = IncomingDot(endCtx);
         Assert.Equal(t.Primary.Base, endPill.Color);
     }
 
@@ -384,6 +409,11 @@ public class CarouselTests
         // exact rect so this fails against the old travelling-pill geometry, not just any 16px rect.
         var targetPill = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.X == 42 && r.W == 16);
         Assert.Equal(t.Primary.Base, targetPill.Color);
+
+        // The width tween also jumps straight to settled — DotFadeEasedProgress reads 1 immediately
+        // under reduced motion, so the outgoing slot (index 0) is already a 6px circle, no half-tween.
+        var outgoing = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.X == 28);
+        Assert.Equal(6f, outgoing.W);
     }
 
     [Fact]

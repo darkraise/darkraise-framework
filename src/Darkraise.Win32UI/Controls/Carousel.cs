@@ -423,7 +423,8 @@ public class Carousel : ContainerControl, IFrameTickable
 
     internal Rectangle DotHitStripRectForTests => GetDotHitStripRect(GetContentAreaLocal());
 
-    internal Rectangle[] DotRectsForTests => ComputeDotRects(GetContentAreaLocal());
+    // Settled (fade=1) — this seam represents HIT geometry, which never tweens (see HitTestDot).
+    internal Rectangle[] DotRectsForTests => ComputeDotRects(GetContentAreaLocal(), 1f);
 
     internal void BeginTransitionForTests(int target, int direction)
     {
@@ -538,10 +539,12 @@ public class Carousel : ContainerControl, IFrameTickable
         return new Rectangle(x, DotRowTop(contentArea), totalW, DotSize);
     }
 
-    // CL-17: geometry is fixed by _activeIndex alone — the target slot is always the 16×6 pill and
-    // everything else is always a 6px circle, regardless of any transition in flight. Only the fill
-    // colour cross-fades (see OnPaintForeground); the pill never tweens width or position.
-    private Rectangle[] ComputeDotRects(Rectangle contentArea)
+    // CL-17 grew up: the target slot now widens circle→pill in place (and the outgoing slot narrows
+    // pill→circle) over the same 90ms micro fade that drives the colour cross-fade — never a pill
+    // sliding between siblings. Conservation is what rules out travel: the outgoing loses exactly
+    // what the incoming gains (their widths always sum to DotSize + ActiveDotWidth), so `totalW`
+    // below — and therefore the row's centred start x — stays invariant across the whole tween.
+    private Rectangle[] ComputeDotRects(Rectangle contentArea, float fade)
     {
         int count = Children.Count;
         var rects = new Rectangle[count];
@@ -553,7 +556,10 @@ public class Carousel : ContainerControl, IFrameTickable
         int y = DotRowTop(contentArea);
         for (int i = 0; i < count; i++)
         {
-            float w = i == _activeIndex ? ActiveDotWidth : DotSize;
+            float w =
+                i == _activeIndex ? DotSize + (ActiveDotWidth - DotSize) * fade
+                : i == _dotFadeFromIndex ? ActiveDotWidth - (ActiveDotWidth - DotSize) * fade
+                : DotSize;
             rects[i] = new Rectangle((int)System.MathF.Round(x), y, (int)System.MathF.Round(w), DotSize);
             x += w + Tokens.SpacingSm;
         }
@@ -586,7 +592,9 @@ public class Carousel : ContainerControl, IFrameTickable
         var ca = GetContentAreaLocal();
         if (!Contains(GetDotHitStripRect(ca), x, y))
             return -1;
-        var rects = ComputeDotRects(ca);
+        // Settled geometry (fade=1), not the live tween — the click target must not jump around
+        // mid-fade; the divergence from the painted rect is bounded to the 90ms micro fade.
+        var rects = ComputeDotRects(ca, 1f);
         for (int i = 0; i < rects.Length; i++)
         {
             // Vertical forgiveness already covered by the strip gate above; pad sideways only,
@@ -672,12 +680,12 @@ public class Carousel : ContainerControl, IFrameTickable
 
         // Dots now sit below the viewport (containers.md), on the control's own background — no
         // slide media is ever behind them, so no scrim pill is needed to keep them legible.
-        var rects = ComputeDotRects(contentArea);
         float fade = DotFadeEasedProgress;
+        var rects = ComputeDotRects(contentArea, fade);
         for (int i = 0; i < count; i++)
         {
-            // CL-17: geometry (rects[i]) never reacts to the fade — only the fill colour cross-fades
-            // in place, toward Primary.Base at the incoming slot and back to rest at the outgoing one.
+            // Width (rects[i]) and fill colour tween together off the same fade — the incoming slot
+            // grows toward Primary.Base, the outgoing one shrinks back toward rest, in lockstep.
             float a =
                 i == _activeIndex ? fade
                 : i == _dotFadeFromIndex ? 1f - fade

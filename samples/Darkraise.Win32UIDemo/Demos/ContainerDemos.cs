@@ -1065,7 +1065,49 @@ internal static class ContainerDemos
 
         page.Add(Section("Loop disabled — Next/Prev clamp at the ends", NoLoopSnippet, BuildNoLoopCarousel()));
 
+        page.Add(
+            Section(
+                "Active dot grows in place",
+                DotGrowSnippet,
+                new Label
+                {
+                    // The grow is a fixed 90ms micro fade (Tokens.MotionMicroMs) — independent of
+                    // TransitionDuration below — so a slower slide gives the eye time to catch the
+                    // dot's own transition without also slowing the grow itself.
+                    Text =
+                        "Slide transition is slowed to 900ms here; the dot's own circle→pill grow always "
+                        + "takes a fixed 90ms, so click Next/Prev a few times and watch the dots, not the slide.",
+                    TextColor = ThemeColor.Muted,
+                    Wrap = true,
+                    Width = 520,
+                },
+                BuildDotGrowCarousel()
+            )
+        );
+
         return page;
+    }
+
+    private const string DotGrowSnippet = """
+        // The active dot's circle widens into the pill (and the outgoing pill narrows back to a
+        // circle) over the same 90ms micro fade that already cross-fades its colour — never a pill
+        // sliding between dots. TransitionDuration only paces the slide; the dot grow is fixed.
+        var c = new Carousel { Width = 520, Height = 180, TransitionDuration = TimeSpan.FromMilliseconds(900) };
+        """;
+
+    private static Control BuildDotGrowCarousel()
+    {
+        var c = new Carousel
+        {
+            Width = 520,
+            Height = 180,
+            TransitionDuration = System.TimeSpan.FromMilliseconds(900),
+        };
+        c.Add(CarouselSlide("Slide 1", SurfaceLevel.Surface2));
+        c.Add(CarouselSlide("Slide 2", SurfaceLevel.Surface1));
+        c.Add(CarouselSlide("Slide 3", SurfaceLevel.Surface3));
+        c.ActiveIndex = 0;
+        return c;
     }
 
     private const string NoLoopSnippet = """
