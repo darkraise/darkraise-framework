@@ -52,13 +52,13 @@ internal static class OverlayDemos
             () => Page("Menu", "Horizontal menubar with File / Edit / View dropdowns and submenus.", BuildMenu())
         );
         yield return new Entry(
-            "VirtualizedDropdownMenu",
+            "Large lists",
             IconKind.ChevronDown,
             () =>
                 Page(
-                    "VirtualizedDropdownMenu",
-                    "Click-anchored menu backed by a very large item list.",
-                    BuildVirtualizedDropdownMenu()
+                    "DropdownMenu — large lists",
+                    "DropdownMenu caps its height, scrolls, and paints only visible rows, so it stays responsive even backed by thousands of items.",
+                    BuildLargeListDropdownMenu()
                 )
         );
     }
@@ -1160,9 +1160,9 @@ internal static class OverlayDemos
         return m;
     }
 
-    // ── VirtualizedDropdownMenu ──
+    // ── DropdownMenu — large lists ──
 
-    private static Control BuildVirtualizedDropdownMenu()
+    private static Control BuildLargeListDropdownMenu()
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
@@ -1175,11 +1175,11 @@ internal static class OverlayDemos
                     Text = "Pick an item ▾",
                     Variant = ButtonVariant.Secondary,
                 };
-                var vm = new VirtualizedDropdownMenu { Target = button, MaxHeight = 320 };
+                var dm = new DropdownMenu { Target = button, MaxHeight = 320 };
                 for (int i = 1; i <= 2000; i++)
-                    vm.AddItem($"Item {i}", () => { });
+                    dm.AddItem($"Item {i}", () => { });
                 """,
-                BuildVirtualizedTrigger(new Button { Text = "Pick an item ▾", Variant = ButtonVariant.Secondary }, 2000)
+                BuildLargeListTrigger(new Button { Text = "Pick an item ▾", Variant = ButtonVariant.Secondary }, 2000)
             )
         );
 
@@ -1192,22 +1192,22 @@ internal static class OverlayDemos
                     Text = "Pick from 5,000 ▾",
                     Variant = ButtonVariant.Outline,
                 };
-                var vm = new VirtualizedDropdownMenu { Target = button, MaxHeight = 320 };
+                var dm = new DropdownMenu { Target = button, MaxHeight = 320 };
                 for (int i = 1; i <= 5000; i++)
-                    vm.AddItem($"Item {i}", () => { });
+                    dm.AddItem($"Item {i}", () => { });
                 """,
-                BuildVirtualizedTrigger(new Button { Text = "Pick from 5,000 ▾", Variant = ButtonVariant.Outline }, 5000)
+                BuildLargeListTrigger(new Button { Text = "Pick from 5,000 ▾", Variant = ButtonVariant.Outline }, 5000)
             )
         );
 
         return stack;
     }
 
-    private static Control BuildVirtualizedTrigger(Control target, int count)
+    private static Control BuildLargeListTrigger(Control target, int count)
     {
-        var vm = new VirtualizedDropdownMenu { Target = target, MaxHeight = 320 };
+        var dm = new DropdownMenu { Target = target, MaxHeight = 320 };
         for (int i = 1; i <= count; i++)
-            vm.AddItem($"Item {i}", () => { });
+            dm.AddItem($"Item {i}", () => { });
         return target;
     }
 }

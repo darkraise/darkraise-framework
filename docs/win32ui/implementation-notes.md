@@ -8,6 +8,16 @@ Living log of decisions, deviations, tradeoffs, and open questions encountered w
 
 ---
 
+## 2026-07-24 — `VirtualizedDropdownMenu` removed (sanctioned public API break)
+
+Per the controls-backlog plan (D17), `VirtualizedDropdownMenu` shipped as an empty `: DropdownMenu {}` subclass — the
+2026-05-21 alias entry below never grew real search-well or virtualization behavior. `DropdownMenu`'s shared
+`MenuItemsView` already caps its height, scrolls (wheel + scrollbar), and paints only visible rows, so the subclass
+added nothing over a threshold that trips automatically. The type, its `View.VirtualizedDropdownMenu(...)` builder
+factory, and the "VirtualizedDropdownMenu" alias reference below are gone; the demo nav entry was retargeted to a
+DropdownMenu "Large lists" page (identical behavior, no separate type) and the scroll-cap test was retargeted to
+construct `DropdownMenu` directly.
+
 ## 2026-05-21 — Final completion batch (10 commits)
 
 User direction: "implement all components and resolve all remaining first" before review. 10 further commits landed covering the remaining wave 5b controls, the wave 5c heavies (functional + stub), the remaining Phase 6 composites, Phase 7 systems, the modal-improvement set, native Direct2D gradient brushes, and the backdrop-blur API hook.

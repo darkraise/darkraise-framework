@@ -240,8 +240,8 @@ Select owns that), NOT for right-click (ContextMenu), NOT for two-control mini-f
   (subtle recipe) instead of `Surface3`. Always the last group, below a separator.
 - **Submenu item**: trailing chevron; opens `RightStart` with a `SpacingXs` horizontal overlap onto the parent so the
   chain reads connected; flips to `LeftStart` near the screen edge. One open submenu per level.
-- One row height (`Cell`). Long lists (> ~15 rows) cap at 10 visible rows and scroll; beyond ~50 rows use
-  VirtualizedDropdownMenu.
+- One row height (`Cell`). Long lists (> ~15 rows) cap at 10 visible rows and scroll; the cap and scrolling
+  auto-virtualize, so lists of thousands of rows stay just as responsive with no separate control needed.
 
 ### States
 | State | Recipe |
@@ -351,71 +351,6 @@ Shares `MenuPopup`/`MenuRendering` with MenuBar — one renderer, one look. The 
 exists (windowless DirectWrite path); use the same measurement API as the paint path or long labels clip (§11 text
 measurement mixing). Owner handle must be set so the popup closes with its owner and z-orders above it.
 
-## VirtualizedDropdownMenu
-
-### Purpose & when to use
-A DropdownMenu for very long, flat lists — thousands of fonts, symbols, time zones, log channels. Adds a pinned
-search well and row virtualization so size never degrades open time or scrolling. Use above ~50 items. NOT for
-ordinary command menus (DropdownMenu), NOT as a form field for picking a stored value (ComboBox / Select), NOT for
-hierarchical data (TreeView in a Popover).
-
-### Anatomy
-- Panel: DropdownMenu's panel recipe (`SurfaceOverlay`, `Border`, `RadiusLg`, Raise 2).
-- Search well, pinned at top: `Cell` (32px) row on `SurfaceSunken`, 1px `BorderSubtle` hairline below; 16px Search
-  icon in `ForegroundSubtle` at `SpacingSm` inset, `SpacingSm` gap, then the query text (Body, `Foreground`;
-  placeholder `ForegroundSubtle`). The well spans edge-to-edge inside the panel, top corners clipped by the panel's
-  `RadiusLg`.
-- List viewport: capped at 10 rows (`MaxVisibleItems`) — 320px — and virtualized beyond it; rows are exactly
-  DropdownMenu rows (`Cell` height, `Surface3` pill, leading slot, truncating labels).
-- Scrollbar: the unified framework scrollbar (subtle accent thumb, hover-expand), inset from the panel edge.
-- Match count, optional: Small `ForegroundMuted` right-aligned inside the search well ("128 of 5,000").
-- Placement, trigger behavior, and gap identical to DropdownMenu.
-
-### Variants & sizes
-- **Filter list** (default): search filters the flat list as the user types; no debounce for in-memory sources.
-- **Async source**: remote lookups debounce 300ms and show the busy row while fetching.
-- **Checkable list**: rows carry the `Primary` check glyph; the menu stays open across toggles and closes on Esc or
-  outside click (multi-select workflows).
-- Fixed 10-row viewport; the panel never grows with the data set.
-
-### States
-- Rows: the full DropdownMenu row matrix (rest / hover `Surface3` / pressed holds `Surface3` / keyboard highlight =
-  pill / checked `Primary` glyph / disabled 45%).
-- Search well focused: the well shows the §6 focus recipe adapted to an inset field — 1px `BorderFocus` on the well's
-  hairline; no outer halo (it would clip against the panel). The well is focused from the moment the menu opens.
-- Filtering: the highlighted row resets to the first match after every keystroke.
-- Empty result: one non-interactive `Cell` row, centered Small `ForegroundMuted`: "No matches for 'quartz'". The
-  search well stays; the panel never collapses below well + one row.
-- Busy (async): one non-interactive row with a 16px Spinner + "Searching…" in `ForegroundMuted`.
-- Invalid: not applicable.
-
-### Motion
-Pop 180ms / exit 110ms as DropdownMenu. Filtering re-renders the list instantly — never animate rows in/out during
-typing. Scrolling uses the framework `SmoothScroller`; keyboard jumps (Home/End, PageUp/Down) land instantly.
-
-### Content & copy
-Placeholder names the domain: "Search fonts", not a bare "Search", when the domain is known — no ellipsis (§9).
-Empty state echoes the query verbatim in quotes. Match count uses thin metadata voice ("128 of 5,000"). Row labels
-follow the data's own casing; everything the control adds is sentence case.
-
-### Keyboard & accessibility
-- Focus lands in the search well on open; printable keys type there. Up/Down move the list highlight without leaving
-  the well (composite-widget pattern); Enter activates the highlighted row; PageUp/PageDown move by a viewport;
-  Home/End jump to first/last match.
-- Esc is two-stage: a non-empty query clears first; a second Esc closes the menu and refocuses the trigger.
-- Type-ahead is replaced by the search well — do not run both.
-- The highlighted row must be scrolled into view whenever keyboard-moved; contrast rules as DropdownMenu.
-
-### Do / Don't
-- **Do** keep the search well pinned while the list scrolls. **Don't** let the well scroll away with the rows.
-- **Do** reset the highlight to the first match per keystroke. **Don't** leave the highlight on a filtered-out index.
-- **Do** show "No matches for '…'". **Don't** render an empty panel that looks broken.
-- **Do** use fixed `Cell` row heights. **Don't** introduce variable-height rows — virtualization math must stay O(1).
-- **Do** route Up/Down to the list while typing. **Don't** force a Tab press between searching and choosing.
-
-### D2D notes
-Paint only rows intersecting the viewport (the shared clip-window path); scanning stops at the first row past the
-clip bottom so cost is O(visible), not O(items). Text layouts for visible rows may be cached but must be invalidated
-on theme or DPI change. Substring-match emphasis, if added later, must render as separate before/match/after runs —
-never draw the full label and overlay a recolored substring (offset double-draw ghosts). The Spinner in the busy row
-is a continuous frame effect: unregister it the moment the row leaves the tree.
+> `VirtualizedDropdownMenu` was removed — it shipped as an empty `: DropdownMenu {}` subclass. DropdownMenu already
+> caps its height, scrolls, and paints only visible rows, so it stays responsive over lists of thousands of items
+> without a separate type.

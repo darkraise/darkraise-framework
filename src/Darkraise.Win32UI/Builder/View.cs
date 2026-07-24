@@ -507,9 +507,6 @@ public static class View
     /// <summary>Creates a mouse-drawn signature capture pad with undo, clear, and PNG export.</summary>
     public static Controls.SignaturePad SignaturePad() => new();
 
-    /// <summary>Creates a <see cref="Controls.DropdownMenu"/> that virtualizes rows for large item lists.</summary>
-    public static Controls.VirtualizedDropdownMenu VirtualizedDropdownMenu(Control target) => new() { Target = target };
-
     /// <summary>Creates a hierarchical select: one trigger opening a drill-in panel of levels (leaf commit).</summary>
     public static Controls.CascadeSelect CascadeSelect() => new();
 

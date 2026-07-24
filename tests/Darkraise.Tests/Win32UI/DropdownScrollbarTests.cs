@@ -163,7 +163,7 @@ public class DropdownScrollbarTests
         AssertSharedThumbStyle(Render(list));
     }
 
-    // ── DropdownMenu / VirtualizedDropdownMenu (MenuItemsView) ──
+    // ── DropdownMenu (MenuItemsView) ──
 
     // Default ControlHeight = 32. MaxVisibleItems = 10 → cap = VerticalPad*2 + 10*32 = 328.
     private const int MenuCap = MenuItemsView.VerticalPad * 2 + 10 * 32;
@@ -264,9 +264,9 @@ public class DropdownScrollbarTests
     }
 
     [Fact]
-    public void Virtualized_InheritsScrollableMenuView()
+    public void DropdownMenu_InheritsScrollableMenuView()
     {
-        var vm = new VirtualizedDropdownMenu();
+        var vm = new DropdownMenu();
         for (int i = 0; i < 50; i++)
             vm.AddItem($"Item {i}", () => { });
         var view = Assert.IsType<MenuItemsView>(vm.Content);
