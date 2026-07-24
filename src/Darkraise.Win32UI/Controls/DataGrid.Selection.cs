@@ -191,10 +191,10 @@ public partial class DataGrid
     /// <summary>
     /// Paints the row/cell/column selection fill. A plain rectangle, never rounded — data.md's DataGrid
     /// recipe is "full-row fill", unlike TreeView's inset pill. Non-editable grids use the constant
-    /// <see cref="ThemeTokens.SelectionFill"/> (design-system.md §3.4: Primary.Base @ 14%, straight
+    /// <see cref="Theming.ThemeTokens.SelectionFill"/> (design-system.md §3.4: Primary.Base @ 14%, straight
     /// source-over) exactly as before. Inline-editable grids (D18) dim this to a DERIVED tint —
     /// <c>Primary.Base.WithAlpha(22)</c>, ~8.6%, computed from the token rather than a new one and never
-    /// mutating <see cref="ThemeTokens.SelectionFill"/> itself — because the full recipe is reserved for
+    /// mutating <see cref="Theming.ThemeTokens.SelectionFill"/> itself — because the full recipe is reserved for
     /// the always-on focused-cell cue (<see cref="PaintFocusedCellCue"/>) that tells the user which cell
     /// an edit will target.
     /// </summary>
