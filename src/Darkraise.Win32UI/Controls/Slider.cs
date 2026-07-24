@@ -339,26 +339,30 @@ public class Slider : Control
     /// Extra WIDTH <see cref="MeasureOverride"/> adds for <see cref="Orientation.Vertical"/> when
     /// <see cref="ShowTicks"/> and/or <see cref="ShowTickLabels"/> are on — the ruler strip sits to
     /// the RIGHT of the rail. Unlike <see cref="HorizontalRulerReserve"/>, label WIDTH does enter
-    /// this axis, measured from the worst case of <see cref="Min"/>/<see cref="Max"/>'s own formatted
-    /// text (the same simplification <see cref="VerticalTooltipReserve"/> makes — an interior step
-    /// label could theoretically measure wider, but Min/Max are the practical worst case for a
-    /// numeric range). Doubled for the same reason <see cref="HorizontalRulerReserve"/> is.
+    /// this axis. UNLIKE <see cref="VerticalTooltipReserve"/> (which only ever shows ONE value at a
+    /// time, so Min/Max are a safe worst case), the ruler paints its WHOLE rendered label set into
+    /// this strip at once — an interior label can measure wider than either endpoint (e.g. "87.5" at
+    /// Step 12.5 is wider than "100"), and reserving only for Min/Max would let it paint past the
+    /// box and get clipped by an ancestor's <c>ClipChildren</c>. So this re-derives the ACTUAL
+    /// rendered label set via <see cref="RulerLabelEntries"/> (passing <paramref
+    /// name="resolvedHeight"/>'s track length, so the same thinning/collision rules that decide what
+    /// paints also decide what gets reserved for) and measures the widest of THOSE. Doubled for the
+    /// same reason <see cref="HorizontalRulerReserve"/> is.
     /// </summary>
-    private int VerticalRulerReserve
+    private int VerticalRulerReserve(int resolvedHeight)
     {
-        get
+        float strip = 0f;
+        if (ShowTicks)
+            strip += TickMarkLength;
+        if (ShowTickLabels)
         {
-            float strip = 0f;
-            if (ShowTicks)
-                strip += TickMarkLength;
-            if (ShowTickLabels)
-            {
-                var minWidth = Renderer.MeasureText(FormatValue(Min), Tokens.FontSizeSm).Width;
-                var maxWidth = Renderer.MeasureText(FormatValue(Max), Tokens.FontSizeSm).Width;
-                strip += TickLabelGap + MathF.Max(minWidth, maxWidth);
-            }
-            return (int)MathF.Ceiling(2 * strip);
+            var trackLength = MathF.Max(resolvedHeight - 2 * ThumbInset, 0f);
+            var widest = 0f;
+            foreach (var (_, text) in RulerLabelEntries(null, trackLength))
+                widest = MathF.Max(widest, Renderer.MeasureText(text, Tokens.FontSizeSm).Width);
+            strip += TickLabelGap + widest;
         }
+        return (int)MathF.Ceiling(2 * strip);
     }
 
     private string FormatValue() => FormatValue(_value);
@@ -875,6 +879,26 @@ public class Slider : Control
     }
 
     /// <summary>
+    /// The label's extent ALONG the axis <see cref="TickFractions"/> spaces run over — the axis that
+    /// governs whether two rendered labels crowd each other. For <see
+    /// cref="Orientation.Horizontal"/> that's each label's own rendered TEXT WIDTH (labels sit
+    /// side-by-side). For <see cref="Orientation.Vertical"/> it's the CONSTANT <see
+    /// cref="ThemeTokens.FontSizeSm"/> line height instead (labels stack top-to-bottom; every label
+    /// is single-line at the same font size, so height — never each label's own text width — is what
+    /// governs crowding there). Using text width for both orientations made dense VERTICAL sliders
+    /// over-thin, dropping labels that would have fit perfectly well stacked by height.
+    /// <paramref name="ctx"/> may be null (measuring for <see cref="MeasureOverride"/>, which has no
+    /// live render target), in which case the ctx-less <see
+    /// cref="ThemeRenderer.MeasureText(string,float?,int,float,bool)"/> overload is used instead —
+    /// irrelevant for <see cref="Orientation.Vertical"/> anyway, since that branch never measures
+    /// text at all.
+    /// </summary>
+    private float AlongTrackLabelExtent(IDrawingContext? ctx, string text) =>
+        Orientation == Orientation.Vertical ? Tokens.FontSizeSm
+        : ctx is not null ? Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width
+        : Renderer.MeasureText(text, Tokens.FontSizeSm).Width;
+
+    /// <summary>
     /// (fraction, text) pairs for <see cref="ShowTickLabels"/>: <see cref="Min"/> (fraction 0) and
     /// <see cref="Max"/> (fraction 1) ALWAYS render, plus a THINNED subset of the interior <see
     /// cref="TickFractions"/> step values — thinning avoids stacking one label per reachable step
@@ -882,17 +906,27 @@ public class Slider : Control
     /// label's VALUE is derived from the tick's own INDEX times <see cref="Step"/> rather than
     /// back-solved from the fraction, since <c>fraction * (Max - Min)</c> would reintroduce the exact
     /// float round-off <see cref="TickEpsilon"/> exists to absorb elsewhere (e.g. landing on
-    /// 24.999999999999996 instead of 25). <paramref name="ctx"/> measures the widest interior
-    /// candidate against the per-step pixel budget (<paramref name="trackLength"/> spread evenly
-    /// across the reachable steps, via the constant <c>Step / (Max - Min)</c> fraction delta
+    /// 24.999999999999996 instead of 25). <see cref="AlongTrackLabelExtent"/> measures the widest
+    /// interior candidate against the per-step pixel budget (<paramref name="trackLength"/> spread
+    /// evenly across the reachable steps, via the constant <c>Step / (Max - Min)</c> fraction delta
     /// <see cref="TickFractions"/> itself advances by); when the widest candidate doesn't fit, only
-    /// every Nth interior label renders (N = the smallest stride whose spacing does fit) — Min and
-    /// Max are never subject to that stride, since they're yielded unconditionally up front.
+    /// every Nth interior label renders (N = the smallest stride whose spacing does fit). That stride
+    /// only guarantees INTERIOR-to-interior spacing, though — it says nothing about the
+    /// always-rendered Min/Max labels at the two ends, so each surviving candidate is additionally
+    /// checked for clearance from both: dropped unless its distance from Min (and separately, from
+    /// Max) is at least half the sum of its own extent and that endpoint's — otherwise a step one
+    /// stride-hop from an end (e.g. "95" next to "100") can still overlap the endpoint even though
+    /// the stride kept it clear of its interior neighbours.
     /// </summary>
-    private IEnumerable<(float Fraction, string Text)> RulerLabelEntries(IDrawingContext ctx, float trackLength)
+    private IEnumerable<(float Fraction, string Text)> RulerLabelEntries(IDrawingContext? ctx, float trackLength)
     {
-        yield return (0f, FormatValue(Min));
-        yield return (1f, FormatValue(Max));
+        var minText = FormatValue(Min);
+        var maxText = FormatValue(Max);
+        yield return (0f, minText);
+        yield return (1f, maxText);
+
+        if (trackLength <= 0)
+            yield break;
 
         var steps = TickFractions().Select((fraction, i) => (Fraction: fraction, Value: Min + i * Step)).ToList();
         if (steps.Count <= 2)
@@ -903,13 +937,28 @@ public class Slider : Control
         if (interior.Count == 0)
             yield break;
 
-        var widest = interior.Max(s => Renderer.MeasureText(ctx, FormatValue(s.Value), Tokens.FontSizeSm).Width);
+        var minExtent = AlongTrackLabelExtent(ctx, minText);
+        var maxExtent = AlongTrackLabelExtent(ctx, maxText);
+        var widest = interior.Max(s => AlongTrackLabelExtent(ctx, FormatValue(s.Value)));
         var perStepBudget = trackLength * (float)(Step / (Max - Min));
         var stride = widest <= perStepBudget ? 1 : (int)Math.Ceiling(widest / perStepBudget);
 
         for (var i = 0; i < interior.Count; i++)
-            if (i % stride == 0)
-                yield return (interior[i].Fraction, FormatValue(interior[i].Value));
+        {
+            if (i % stride != 0)
+                continue;
+
+            var (fraction, value) = interior[i];
+            var text = FormatValue(value);
+            var extent = AlongTrackLabelExtent(ctx, text);
+
+            var pixelsFromMin = fraction * trackLength;
+            var pixelsFromMax = (1f - fraction) * trackLength;
+            if (pixelsFromMin < (extent + minExtent) / 2f || pixelsFromMax < (extent + maxExtent) / 2f)
+                continue; // would collide with the always-rendered Min or Max label
+
+            yield return (fraction, text);
+        }
     }
 
     /// <summary>Shared axis-parameterized hit mapper (replaces the old X-only UpdateValueFromX):
@@ -953,7 +1002,7 @@ public class Slider : Control
             if (ShowValueTooltip)
                 w += VerticalTooltipReserve; // the bubble sits beside the thumb — cross axis is width here
             if (ShowTicks || ShowTickLabels)
-                w += VerticalRulerReserve; // the ruler strip sits beside the rail too — cross axis is width here
+                w += VerticalRulerReserve(h); // the ruler strip sits beside the rail too — cross axis is width here
             return new Size(w, h);
         }
         else
