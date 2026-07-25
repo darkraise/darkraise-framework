@@ -68,6 +68,88 @@ public class WindowDialogTests
         Assert.Single(FooterButtons(d), b => b.Text == "Apply");
     }
 
+    // ── Body/footer divider ──
+
+    [Fact]
+    public void FooterDivider_PresentByDefault_WhenFooterExists()
+    {
+        var d = new WindowDialog
+        {
+            Title = "T",
+            Message = "Hi",
+            Buttons = DialogButtons.OK,
+        };
+        Assert.Single(Descendants(d.ContentRoot).OfType<Divider>());
+    }
+
+    [Fact]
+    public void FooterDivider_AbsentWhenFlagFalse()
+    {
+        // Teeth: flipping ShowFooterDivider off with an unchanged footer removes the divider.
+        var d = new WindowDialog
+        {
+            Title = "T",
+            Message = "Hi",
+            Buttons = DialogButtons.OK,
+            ShowFooterDivider = false,
+        };
+        Assert.Empty(Descendants(d.ContentRoot).OfType<Divider>());
+    }
+
+    [Fact]
+    public void FooterDivider_AbsentWhenNoFooter_EvenWithFlagTrue()
+    {
+        // No footer -> no divider, regardless of the (default-true) flag.
+        var d = new WindowDialog
+        {
+            Title = "T",
+            Message = "Hi",
+            Buttons = null,
+            ShowFooterDivider = true,
+        };
+        Assert.Empty(Descendants(d.ContentRoot).OfType<Divider>());
+    }
+
+    [Fact]
+    public void FooterDivider_PresentWithCustomFooter()
+    {
+        // "Has footer" is footer-existence, not preset-specific: a custom Footer also gets the divider.
+        var custom = new Button { Text = "Apply" };
+        var d = new WindowDialog
+        {
+            Title = "T",
+            Buttons = null,
+            Footer = custom,
+        };
+        Assert.Single(Descendants(d.ContentRoot).OfType<Divider>());
+    }
+
+    [Fact]
+    public void FooterDivider_SitsDirectlyAboveFooter_AndBodyFillsUpToIt()
+    {
+        var d = new WindowDialog
+        {
+            Title = "T",
+            Message = "Hi",
+            Buttons = DialogButtons.OK,
+        };
+        d.ContentRoot.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(d.ContentRoot);
+        d.ContentRoot.ArrangeOverride(new Rectangle(0, 0, 480, 300));
+
+        // Add order is footer, divider, body (BuildContent) — DockLayout carves Bottom bands off in
+        // that order, so this directly checks the arranged geometry the add order produces.
+        var children = d.ContentRoot.Children;
+        Assert.Equal(3, children.Count);
+        var footer = children[0];
+        var divider = Assert.IsType<Divider>(children[1]);
+        var body = children[2];
+
+        Assert.Equal(1, divider.Height);
+        Assert.Equal(footer.Y, divider.Y + divider.Height); // divider sits directly above the footer
+        Assert.Equal(divider.Y, body.Y + body.Height); // body fills up to (and touches) the divider
+    }
+
     // ── Size presets ──
 
     [Theory]
