@@ -73,6 +73,9 @@ public class ToggleSwitch : Control, IFrameTickable
         }
     }
 
+    // TrackWidth/TrackHeight/ThumbSize/ThumbMargin are intentionally NOT in the {IsOn, Size, Variant}
+    // Draml-exposed trio (see DramlRegistry) — they're raw-pixel escape hatches, matching the
+    // CheckBox.IndicatorSize/IndicatorGap convention. The semantic Size ramp is the Draml-exposed knob.
     private int _trackWidth;
     private int _trackHeight;
 
@@ -407,7 +410,7 @@ public class ToggleSwitch : Control, IFrameTickable
             return new Size(HasExplicitWidth ? Width : TrackWidth, h);
 
         var labelW = (int)Renderer.MeasureText(Label, Tokens.FontSizeMd).Width;
-        return new Size(HasExplicitWidth ? Width : TrackWidth + 8 + labelW, h);
+        return new Size(HasExplicitWidth ? Width : TrackWidth + Tokens.SpacingSm + labelW, h);
     }
 
     // ── Animation ──

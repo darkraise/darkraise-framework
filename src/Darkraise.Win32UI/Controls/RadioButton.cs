@@ -3,7 +3,6 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
-using Darkraise.Win32UI.Theming;
 
 public class RadioButton : Control, IFrameTickable
 {

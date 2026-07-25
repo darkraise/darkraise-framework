@@ -89,6 +89,11 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public List<RecordedRect> Clips { get; } = [];
     public List<RecordedRect> RoundedClips { get; } = [];
 
+    /// <summary>Paint-order sequence number recorded for each <see cref="ResetClip"/> call — lets
+    /// tests assert an op painted after a clip was released (e.g. an indicator drawn outside a
+    /// spectrum's clip bracket) without disturbing <see cref="ClipDepth"/> or any other op's recording.</summary>
+    public List<int> ResetClipSequences { get; } = [];
+
     /// <summary>Current clip-stack depth. Should be 0 once every SetClip/SetClipRoundedRect has been
     /// matched by a ResetClip — tests use this to catch an unbalanced clip bracket.</summary>
     public int ClipDepth => _clipStack.Count;
@@ -351,7 +356,11 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         PushClip(rx, ry, rw, rh);
     }
 
-    public void ResetClip() => PopClip();
+    public void ResetClip()
+    {
+        ResetClipSequences.Add(NextSequence());
+        PopClip();
+    }
 
     public void SetClipPath(IPathBuilder path) { }
 
