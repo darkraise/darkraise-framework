@@ -445,4 +445,109 @@ public class DrawerAnimationTests
 
         Assert.Same(drawer.CloseButtonForTest, drawer.Children[^1]);
     }
+
+    // ── T-6.13: the close × moves INSIDE the header band, vertically centred beside the
+    // title — mirrors ModalDialog.CloseRect(card) exactly once a Header is populated. ──
+
+    [Fact]
+    public void HeaderCloseButton_IsCenteredInHeaderBand_RightAlignedWithPad()
+    {
+        // Sheet = (440, 0, 360, 600). HeaderH=56, CloseHit=28 -> Y centers at (56-28)/2 = 14.
+        var drawer = new Drawer { Header = new Marker() };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+
+        var close = drawer.CloseButtonForTest;
+        Assert.Equal(756, close.X); // 800 - 16 - 28
+        Assert.Equal(14, close.Y); // 0 + (56 - 28) / 2
+        Assert.Equal(28, close.Width);
+        Assert.Equal(28, close.Height);
+    }
+
+    [Fact]
+    public void Sheet_HeaderCloseButton_IsCenteredInHeaderBand()
+    {
+        // SheetRect(bottom) = (0, 120, 800, 480) -> close Y = 120 + (56 - 28) / 2 = 134.
+        var sheet = new Sheet { Header = new Marker() };
+        sheet.IsVisualNode = true;
+        sheet.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        sheet.IsOpen = true;
+
+        var close = sheet.CloseButtonForTest;
+        Assert.Equal(756, close.X); // 800 - 16 - 28
+        Assert.Equal(134, close.Y); // 120 + (56 - 28) / 2
+        Assert.Equal(28, close.Width);
+        Assert.Equal(28, close.Height);
+    }
+
+    [Fact]
+    public void NoHeader_CloseButton_StaysAtTheOriginalTopRightPosition()
+    {
+        // No Header slot populated -> no header band exists; the close × keeps its pre-T-6.13
+        // top-right (Pad-inset) position exactly as it did before this task (byte-identical,
+        // matching NullHeaderFooter_BodyGeometryAndPaint_StayByteIdentical's body-geometry pin).
+        var drawer = OpenDrawer();
+        var close = drawer.CloseButtonForTest;
+        Assert.Equal(756, close.X);
+        Assert.Equal(16, close.Y); // sheet.Y + Pad, unchanged
+    }
+
+    [Fact]
+    public void HeaderCloseButton_PaintedGlyphCentersOnItsOwnArrangedRect_PaintEqualsHit()
+    {
+        var drawer = new Drawer { Header = new Marker() };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+
+        var close = drawer.CloseButtonForTest;
+        var ctx = Render(drawer);
+
+        // The × glyph draws as two crossing diagonals; RecordingDrawingContext records each as its
+        // bounding box, so both diagonals land on the identical (cx-g, cy-g, 2g, 2g) box — asserting
+        // that box sits centered inside (and never outside) the close button's OWN arranged rect is
+        // exactly "paint == hit": both derive from the one CloseRect(sheet) computation.
+        var glyphBoxes = ctx.Rects.Where(r => r.Op == "DrawLine" && r.W < 20).ToList();
+        Assert.Equal(2, glyphBoxes.Count);
+        Assert.All(
+            glyphBoxes,
+            box =>
+            {
+                Assert.True(box.X >= close.X && box.X + box.W <= close.X + close.Width);
+                Assert.True(box.Y >= close.Y && box.Y + box.H <= close.Y + close.Height);
+                Assert.Equal(close.X + close.Width / 2f, box.X + box.W / 2f, 1);
+                Assert.Equal(close.Y + close.Height / 2f, box.Y + box.H / 2f, 1);
+            }
+        );
+    }
+
+    [Fact]
+    public void Header_ReclaimsFullWidth_WhenShowCloseButtonFalse()
+    {
+        // ShowCloseButton=false collapses the header content's right-inset (no reserved slot for a
+        // missing X) — the header band height itself does not collapse, only the width pull-in.
+        var header = new Marker();
+        var drawer = new Drawer { Header = header, ShowCloseButton = false };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+
+        Assert.False(drawer.CloseButtonForTest.Visible);
+        Assert.Equal(328, header.Width); // 360 - 32, no closeInset
+    }
+
+    [Fact]
+    public void Sheet_Header_ReclaimsFullWidth_WhenShowCloseButtonFalse()
+    {
+        // Exercises the exact configuration ModalDemos' "Header, no close button" Sheet demo builds.
+        var header = new Marker();
+        var sheet = new Sheet { Header = header, ShowCloseButton = false };
+        sheet.IsVisualNode = true;
+        sheet.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        sheet.IsOpen = true;
+
+        Assert.False(sheet.CloseButtonForTest.Visible);
+        Assert.Equal(768, header.Width); // 800 - 32, no closeInset
+    }
 }
