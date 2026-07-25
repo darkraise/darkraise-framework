@@ -53,6 +53,13 @@ public class SegmentedControlBuilder : ViewBuilder<SegmentedControl, SegmentedCo
         return this;
     }
 
+    /// <summary>Uses the elevated-outline variant: Elevated's floating chip, but Surface2-filled with a Primary.Base stroke.</summary>
+    public SegmentedControlBuilder ElevatedOutline()
+    {
+        Control.Variant = SegmentedVariant.ElevatedOutline;
+        return this;
+    }
+
     /// <summary>Sets the size preset.</summary>
     public SegmentedControlBuilder Size(FontSize size)
     {

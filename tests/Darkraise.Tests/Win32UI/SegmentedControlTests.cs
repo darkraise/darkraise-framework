@@ -161,11 +161,17 @@ public class SegmentedControlTests
     [Fact]
     public void Builder_ElevatedOutline_RoundTripsThroughVariantProperty()
     {
-        // No dedicated builder shortcut exists for this variant (out of scope for this task) — the
-        // generic Variant property is the supported path, exercised here for parity with the other
-        // three variants' builder coverage.
+        // Belt-and-suspenders coverage alongside the dedicated ElevatedOutline() builder shortcut
+        // below: the generic Variant property must keep working too.
         var seg = new SegmentedControlBuilder().Items("A", "B").Build();
         seg.Variant = SegmentedVariant.ElevatedOutline;
+        Assert.Equal(SegmentedVariant.ElevatedOutline, seg.Variant);
+    }
+
+    [Fact]
+    public void Builder_ElevatedOutline_SetsVariant()
+    {
+        var seg = new SegmentedControlBuilder().Items("A", "B").ElevatedOutline().Build();
         Assert.Equal(SegmentedVariant.ElevatedOutline, seg.Variant);
     }
 
