@@ -219,9 +219,10 @@ internal static class ComponentDemos
             Height = height,
             ShowLineNumbers = false,
             ShowCopyButton = true,
-            // Fill the rounded popover as one flat surface (the popover supplies the rounded frame).
+            // CodeDisplay's chrome is sealed (T-5.22): it always paints its own Tokens.RadiusMd corners
+            // and ignores CornerRadius, so it can no longer be forced flat/square to match the popover's
+            // frame exactly. ShowBorder = false at least keeps it borderless.
             ShowBorder = false,
-            CornerRadius = 0,
         };
 
         _ = new Popover
