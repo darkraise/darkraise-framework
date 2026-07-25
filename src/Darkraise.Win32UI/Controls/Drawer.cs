@@ -381,7 +381,16 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             ctx.RestoreState(st);
     }
 
-    private Rectangle CloseRect(Rectangle sheet) => new(sheet.Right - Pad - CloseHit, sheet.Y + Pad, CloseHit, CloseHit);
+    // Mirrors ModalDialog.CloseRect(card): once a Header is populated, the × sits vertically
+    // centred in the HeaderH band beside the title. With no Header there is no band to centre in —
+    // the × keeps its original Pad-inset top-right position (the pre-T-6.13, no-header strip).
+    private Rectangle CloseRect(Rectangle sheet) =>
+        new(
+            sheet.Right - Pad - CloseHit,
+            Header is not null ? sheet.Y + (HeaderH - CloseHit) / 2 : sheet.Y + Pad,
+            CloseHit,
+            CloseHit
+        );
 
     private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 

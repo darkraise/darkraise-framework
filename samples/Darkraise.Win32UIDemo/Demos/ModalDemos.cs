@@ -759,6 +759,22 @@ internal static class ModalDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Header, no close button",
+                """
+                var sheet = new Sheet { ShowCloseButton = false };
+                sheet.Header = new Label { Text = "Choose an export format", FontWeight = 600, FontSizeKind = FontSize.Lg };
+                sheet.Content = body;
+                sheet.Footer = DrawerFooter(sheet,
+                    ("Cancel", ButtonVariant.Outline),
+                    ("Export", ButtonVariant.Primary));
+                sheet.IsOpen = true;
+                """,
+                Row(BuildModalDemo("Sheet without close X", BuildHeaderSheetNoClose))
+            )
+        );
+
         return stack;
     }
 
@@ -883,6 +899,32 @@ internal static class ModalDemos
         );
         sheet.Content = body;
         sheet.Footer = DrawerFooter(sheet, ("Copy link", ButtonVariant.Outline), ("Send", ButtonVariant.Primary));
+        return sheet;
+    }
+
+    private static Sheet BuildHeaderSheetNoClose()
+    {
+        // ShowCloseButton=false: the header content reclaims the width the × would otherwise
+        // reserve — the user must pick a footer action instead of the close affordance.
+        var sheet = new Sheet { ShowCloseButton = false };
+        sheet.Header = new Label
+        {
+            Text = "Choose an export format",
+            FontWeight = 600,
+            FontSizeKind = FontSize.Lg,
+        };
+        var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        body.Add(
+            new Label
+            {
+                Text = "Pick a format from the options below, then confirm from the footer.",
+                Wrap = true,
+                Width = 480,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        sheet.Content = body;
+        sheet.Footer = DrawerFooter(sheet, ("Cancel", ButtonVariant.Outline), ("Export", ButtonVariant.Primary));
         return sheet;
     }
 
