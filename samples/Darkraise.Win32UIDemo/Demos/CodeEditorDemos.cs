@@ -443,6 +443,19 @@ internal static class CodeEditorDemos
             Section("Find & replace  (Ctrl+F · Ctrl+H · F3 · Esc)", findBarNotes),
             Section("Go to line  (Ctrl+G)", gotoRow),
             editor,
+            Section(
+                "Right-click menu — editor: the full command set — Cut/Copy/Paste, Select All, Undo/Redo, Toggle "
+                    + "Line Comment, Transform Case (submenu), Quick Fixes, Rename, Find, Go to Line, and Go to "
+                    + "Symbol — each item's enabled state mirroring its keyboard shortcut's own guard (Paste needs "
+                    + "clipboard text, Undo/Redo need history). Right-click inside a selection keeps it selected; "
+                    + "outside one, the caret jumps to the click first, same as VS.",
+                new Label
+                {
+                    Text = "Right-click anywhere in the editor above to try it.",
+                    TextColor = ThemeColor.Muted,
+                    FontSizeKind = FontSize.Sm,
+                }
+            ),
             statusBar,
             Section("Options", options),
             Section("UseBuiltInFindBar = false  (host-owned find UI)", optOutRow),

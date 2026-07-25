@@ -178,6 +178,12 @@ public partial class CodeDisplay
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
+        if (button == MouseButton.Right)
+        {
+            HandleRightClick(x, y);
+            return;
+        }
+
         if (button != MouseButton.Left)
             return;
         EnsureInputLayout();
@@ -368,6 +374,162 @@ public partial class CodeDisplay
         _draggingV = false;
         _draggingH = false;
         _boxSelecting = false;
+    }
+
+    // ── Context menu ──
+
+    /// <summary>
+    /// When false, right-click does NOT show the built-in menu (Cut/Copy/Paste, Undo/Redo, Find, ...) — a
+    /// host can then set its own <see cref="Control.ContextMenu"/> for keyboard invocation (Apps/Shift+F10)
+    /// without a competing built-in popup. True by default. Mirrors <see cref="UseBuiltInFindBar"/>. A
+    /// right-click still moves the caret (see <see cref="HandleRightClick"/>) regardless of this flag.
+    /// </summary>
+    public bool UseBuiltInContextMenu { get; set; } = true;
+
+    /// <summary>Test hook — the menu built by the most recent right-click, or <c>null</c> when none has
+    /// reached <see cref="BuildContextMenu"/> yet (including every click while opted out).</summary>
+    internal ContextMenu? DebugLastContextMenu { get; private set; }
+
+    /// <summary>
+    /// Right-click (VS behaviour): inside the current selection, the selection is preserved (so Cut/Copy
+    /// act on it); outside it, the caret jumps to the click first, collapsing any selection — matching what
+    /// a plain left click would do. The built-in menu then opens at the cursor unless opted out.
+    /// </summary>
+    private void HandleRightClick(int x, int y)
+    {
+        EnsureInputLayout();
+        DismissHover();
+        DismissSymbolPicker();
+        if (_codeActionMenuActive)
+            DismissCodeActions();
+        if (_renameActive)
+            CancelRename();
+        if (!PointInSelection(x, y))
+        {
+            var (line, col) = PositionFromPoint(x, y);
+            _secondaryCarets.Clear();
+            (_anchorLine, _anchorCol) = (line, col);
+            (_caretLine, _caretCol) = (line, col);
+            _hasSelection = false;
+            _wordAnchorStart = _wordAnchorEnd = -1;
+            _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
+            Invalidate();
+            RaiseStateChanged();
+        }
+        if (UseBuiltInContextMenu)
+            ShowContextMenu();
+    }
+
+    /// <summary>Whether (line, col) from <paramref name="x"/>/<paramref name="y"/> falls within the current
+    /// selection (edges inclusive) — pure, no caret/selection side effects.</summary>
+    private bool PointInSelection(int x, int y)
+    {
+        if (!_hasSelection)
+            return false;
+        var (line, col) = PositionFromPoint(x, y);
+        var (sL, sC, eL, eC) = OrderedSelection();
+        if (line < sL || line > eL)
+            return false;
+        if (line == sL && col < sC)
+            return false;
+        if (line == eL && col > eC)
+            return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Build and show the default right-click menu. Built lazily HERE, on right-click, never during paint.
+    /// A viewer (<see cref="ReadOnly"/>) offers only the commands that stay meaningful without editing
+    /// (Copy, Select All, Find, Go to Line); the editor offers the full set, each item's <see cref="MenuItem.IsEnabled"/>
+    /// mirroring the same guard <see cref="HandleKey"/> uses for its keyboard shortcut, plus the two commands
+    /// whose own no-op condition goes beyond a plain ReadOnly check (Paste needs clipboard text, Undo/Redo need
+    /// history). Guarded against showing (never against building — <see cref="DebugLastContextMenu"/> still
+    /// captures it) when there is no real owning window, so headless tests never spawn a native popup.
+    /// </summary>
+    private void ShowContextMenu()
+    {
+        var menu = BuildContextMenu();
+        DebugLastContextMenu = menu;
+        if (menu.Items.Count == 0)
+            return;
+        if ((OwnerWindow ?? FindOwnerWindow())?.Handle is not { } host || host == IntPtr.Zero)
+            return;
+        NativeMethods.GetCursorPos(out var pt);
+        menu.Show(host, pt.X, pt.Y, this);
+    }
+
+    private ContextMenu BuildContextMenu()
+    {
+        var menu = new ContextMenu();
+        bool editable = !ReadOnly;
+        bool hasClipboardText = !string.IsNullOrEmpty(ClipboardGet());
+
+        if (editable)
+        {
+            menu.Items.Add(ContextMenuCommand("Cut", true, Cut));
+            menu.Items.Add(ContextMenuCommand("Copy", true, Copy));
+            menu.Items.Add(ContextMenuCommand("Paste", hasClipboardText, Paste));
+        }
+        else
+        {
+            menu.Items.Add(ContextMenuCommand("Copy", true, Copy));
+        }
+        menu.Items.Add(MenuItem.Separator());
+        menu.Items.Add(ContextMenuCommand("Select All", true, SelectAll));
+
+        if (editable)
+        {
+            menu.Items.Add(MenuItem.Separator());
+            menu.Items.Add(ContextMenuCommand("Undo", CanUndo, Undo));
+            menu.Items.Add(ContextMenuCommand("Redo", CanRedo, Redo));
+            menu.Items.Add(MenuItem.Separator());
+            menu.Items.Add(ContextMenuCommand("Toggle Line Comment", true, ToggleLineComment));
+
+            var transformCase = new MenuItem { Text = "Transform Case" };
+            transformCase.Children.Add(ContextMenuCommand("UPPERCASE", true, () => TransformCase(LetterCase.Upper)));
+            transformCase.Children.Add(ContextMenuCommand("lowercase", true, () => TransformCase(LetterCase.Lower)));
+            transformCase.Children.Add(ContextMenuCommand("Capitalize Each Word", true, () => TransformCase(LetterCase.Title)));
+            menu.Items.Add(transformCase);
+
+            menu.Items.Add(MenuItem.Separator());
+            menu.Items.Add(ContextMenuCommand("Quick Fixes", true, ShowCodeActions));
+            menu.Items.Add(ContextMenuCommand("Rename", true, BeginRename));
+        }
+
+        menu.Items.Add(MenuItem.Separator());
+        menu.Items.Add(ContextMenuCommand("Find", true, RequestFind));
+        menu.Items.Add(ContextMenuCommand("Go to Line", true, () => GoToLineRequested?.Invoke()));
+        if (editable)
+            menu.Items.Add(ContextMenuCommand("Go to Symbol", true, ShowGoToSymbol));
+
+        return menu;
+    }
+
+    private static MenuItem ContextMenuCommand(string text, bool enabled, Action execute) =>
+        new()
+        {
+            Text = text,
+            IsEnabled = enabled,
+            Command = new Darkraise.Mvvm.RelayCommand(execute),
+        };
+
+    /// <summary>Ctrl+F's action (also the menu's "Find" command): notify the host, then reveal the built-in bar
+    /// unless it opted out.</summary>
+    private void RequestFind()
+    {
+        FindRequested?.Invoke();
+        if (UseBuiltInFindBar)
+            ShowFindBar();
+    }
+
+    /// <summary>Test hook — the screen-local point <see cref="PositionFromPoint"/> maps back to (line, col),
+    /// for driving mouse tests without hardcoded pixel guesses. Assumes no active scroll/fold/wrap.</summary>
+    internal (int X, int Y) PointAtForTest(int line, int col)
+    {
+        EnsureInputLayout();
+        int x = _textX + (int)Math.Round(VisualColumn(_document.GetLine(line), col) * _charWidth) - _scrollX;
+        int y = _textTop + line * _lineHeight + _lineHeight / 2 - _scrollY;
+        return (x, y);
     }
 
     protected internal override void OnMouseLeave()
@@ -703,9 +865,7 @@ public partial class CodeDisplay
                 return true;
 
             case 0x46 when ctrl: // Ctrl+F — request find (+ show the built-in bar unless opted out)
-                FindRequested?.Invoke();
-                if (UseBuiltInFindBar)
-                    ShowFindBar();
+                RequestFind();
                 return true;
             case 0x48 when ctrl && !ReadOnly: // Ctrl+H — request replace (+ expand the built-in bar's replace row)
                 ReplaceRequested?.Invoke();
