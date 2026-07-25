@@ -499,26 +499,38 @@ public class FocusScopeTests
         background.OwnerWindow = window;
         background.IsVisualNode = true;
 
+        var headerButton = new Button { Text = "Header action" };
+        var bodyButton = new Button { Text = "In drawer" };
+        var footerButton = new Button { Text = "Save" };
+
         var drawer = new Drawer { Dismissible = true };
         drawer.OwnerWindow = window; // before the slots, so Add() propagates it to the child subtree
         drawer.IsVisualNode = true;
-        drawer.Header = new Button { Text = "Header action" };
-        drawer.Content = new Button { Text = "In drawer" };
-        drawer.Footer = new Button { Text = "Save" };
+        drawer.Header = headerButton;
+        drawer.Content = bodyButton;
+        drawer.Footer = footerButton;
         drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
 
         drawer.IsOpen = true;
         Assert.Equal(drawer, router.FocusedControl);
 
-        bool reachedClose = false;
+        bool reachedHeader = false,
+            reachedFooter = false,
+            reachedClose = false;
         for (int i = 0; i < 8; i++)
         {
             router.HandleTabKey(ctrl: false, shift: false);
             Assert.NotEqual(background, router.FocusedControl); // never escapes the sheet
+            if (router.FocusedControl == headerButton)
+                reachedHeader = true;
+            if (router.FocusedControl == footerButton)
+                reachedFooter = true;
             if (router.FocusedControl == drawer.CloseButtonForTest)
                 reachedClose = true;
         }
-        Assert.True(reachedClose);
+        Assert.True(reachedHeader); // the header child actually joins the scope and takes focus
+        Assert.True(reachedFooter); // as does the footer child
+        Assert.True(reachedClose); // and the close × stays keyboard-reachable
 
         drawer.IsOpen = false;
         Assert.Equal(trigger, router.FocusedControl);
