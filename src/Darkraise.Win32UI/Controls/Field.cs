@@ -191,13 +191,15 @@ public class Field : Panel
     }
 
     // Horizontal left-column width: an explicit LabelWidth wins; otherwise the label's natural
-    // single-line width plus one FormLabelGap of breathing room before the input.
+    // single-line width plus one FormLabelGap of breathing room before the input. Measured at
+    // FontWeightBold — the same weight OnPaintContent paints the label at (fontStyle: 1) — so the
+    // reserved column matches the painted glyphs instead of under-reserving for the narrower regular weight.
     private int ResolveLabelColumnWidth()
     {
         if (LabelWidth > 0)
             return LabelWidth;
         var labelText = Required ? Label + " *" : Label;
-        float measured = ThemeRenderer.Instance.MeasureText(labelText, Tokens.FontSizeSm).Width;
+        float measured = ThemeRenderer.Instance.MeasureText(labelText, Tokens.FontSizeSm, Tokens.FontWeightBold).Width;
         return (int)MathF.Ceiling(measured) + Tokens.FormLabelGap;
     }
 

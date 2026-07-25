@@ -260,7 +260,10 @@ public class FieldTests
     {
         var field = Hosted(new Field { Orientation = Orientation.Horizontal, Label = "Name" });
         var t = ThemeManager.Current;
-        int expected = (int)MathF.Ceiling(ThemeRenderer.Instance.MeasureText("Name", t.FontSizeSm).Width) + t.FormLabelGap;
+        // The label paints at FontWeightBold (fontStyle: 1 in OnPaintContent), so the auto-measure
+        // must reserve the column at that same weight — not the narrower regular weight.
+        int expected =
+            (int)MathF.Ceiling(ThemeRenderer.Instance.MeasureText("Name", t.FontSizeSm, t.FontWeightBold).Width) + t.FormLabelGap;
 
         Assert.Equal(new Padding(expected, 0, 0, 0), field.Padding);
 
@@ -268,4 +271,32 @@ public class FieldTests
         Assert.Equal(0f, label.X);
         Assert.Equal((float)expected, label.W);
     }
+
+    // ── Auto-measure weight (Finding 1): the label PAINTS bold (fontStyle: 1) but a naive auto-measure
+    // at regular weight under-reserves the column for long labels, crowding/clipping the bold glyphs
+    // against the input column. ──
+
+    [Fact]
+    public void Horizontal_AutoLabelWidth_ForLongLabel_ReservesEnoughForBoldRender()
+    {
+        const string longLabel = "Full Shipping Address Line";
+        var field = Hosted(new Field { Orientation = Orientation.Horizontal, Label = longLabel });
+        var t = ThemeManager.Current;
+
+        float boldWidth = ThemeRenderer.Instance.MeasureText(longLabel, t.FontSizeSm, t.FontWeightBold).Width;
+        float normalWidth = ThemeRenderer.Instance.MeasureText(longLabel, t.FontSizeSm).Width;
+        // Sanity: bold must actually measure wider than normal for this label, otherwise the
+        // assertion below would pass trivially regardless of which weight was used to measure.
+        Assert.True(boldWidth > normalWidth, "test label must be wide enough for bold/normal widths to differ");
+
+        // The reserved column (minus the FormLabelGap breathing room) must be at least as wide as
+        // the label actually renders at (bold) — this fails against a normal-weight measure for a
+        // sufficiently long label, and passes once the measure weight matches the paint weight.
+        float reservedForLabel = field.Padding.Left - t.FormLabelGap;
+        Assert.True(
+            reservedForLabel >= boldWidth,
+            $"reserved column ({reservedForLabel}px) must fit the bold-rendered label ({boldWidth}px)"
+        );
+    }
+
 }
