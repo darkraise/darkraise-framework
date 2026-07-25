@@ -675,6 +675,22 @@ internal static class ModalDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Scrollable body",
+                """
+                var drawer = new Drawer { Side = Drawer.DrawerSide.Right, Extent = 360, ScrollBody = true };
+                drawer.Header = new Label { Text = "Long form", FontWeight = 600, FontSizeKind = FontSize.Lg };
+                drawer.Content = form; // 16 fields — taller than the sheet, so ScrollBody wraps it
+                drawer.Footer = DrawerFooter(drawer,
+                    ("Cancel", ButtonVariant.Outline),
+                    ("Save", ButtonVariant.Primary));
+                drawer.IsOpen = true;
+                """,
+                Row(BuildModalDemo("Long form", BuildScrollableDrawer))
+            )
+        );
+
         return stack;
     }
 
@@ -873,6 +889,38 @@ internal static class ModalDemos
                 Input = new TextBox { Placeholder = "ada@darkraise.dev", Width = 300 },
             }
         );
+        drawer.Content = form;
+        drawer.Footer = DrawerFooter(drawer, ("Cancel", ButtonVariant.Outline), ("Save", ButtonVariant.Primary));
+        return drawer;
+    }
+
+    private static Drawer BuildScrollableDrawer()
+    {
+        // ScrollBody=true auto-wraps Content in an internal scrollable viewport — a body this
+        // tall (16 fields) overflows the sheet, so it scrolls instead of clipping or growing.
+        var drawer = new Drawer
+        {
+            Side = Drawer.DrawerSide.Right,
+            Extent = 360,
+            ScrollBody = true,
+        };
+        drawer.Header = new Label
+        {
+            Text = "Long form",
+            FontWeight = 600,
+            FontSizeKind = FontSize.Lg,
+        };
+        var form = new LPC.Stack { Gap = LPC.StackGap.Md };
+        for (int i = 1; i <= 16; i++)
+        {
+            form.Add(
+                new Field
+                {
+                    Label = $"Field {i}",
+                    Input = new TextBox { Placeholder = $"Value {i}", Width = 300 },
+                }
+            );
+        }
         drawer.Content = form;
         drawer.Footer = DrawerFooter(drawer, ("Cancel", ButtonVariant.Outline), ("Save", ButtonVariant.Primary));
         return drawer;

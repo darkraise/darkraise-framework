@@ -174,6 +174,7 @@ public static partial class DramlRegistry
                 ["Dismissible"] = DramlSetter.Bool((c, v) => ((Drawer)c).Dismissible = v),
                 ["ShowCloseButton"] = DramlSetter.Bool((c, v) => ((Drawer)c).ShowCloseButton = v),
                 ["BackdropBlur"] = DramlSetter.Double((c, v) => ((Drawer)c).BackdropBlur = (float)v),
+                ["ScrollBody"] = DramlSetter.Bool((c, v) => ((Drawer)c).ScrollBody = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
@@ -219,6 +220,7 @@ public static partial class DramlRegistry
                 ["Dismissible"] = DramlSetter.Bool((c, v) => ((Drawer)c).Dismissible = v),
                 ["ShowCloseButton"] = DramlSetter.Bool((c, v) => ((Drawer)c).ShowCloseButton = v),
                 ["BackdropBlur"] = DramlSetter.Double((c, v) => ((Drawer)c).BackdropBlur = (float)v),
+                ["ScrollBody"] = DramlSetter.Bool((c, v) => ((Drawer)c).ScrollBody = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {

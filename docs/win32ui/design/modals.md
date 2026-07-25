@@ -173,7 +173,8 @@ transient pickers (`Sheet`), or for persistent navigation (that is `Sidebar`, wh
   host height. `RadiusXl` on the two exposed corners only; the docked edge stays square and borderless (it *is* the
   window edge).
 - **Header** — `SpacingLg` inset; Title (16px / 600, `Foreground`) left, close X (`CellSm` 24px hit / 16px glyph) right.
-- **Body** — `SpacingLg` horizontal inset; scrolls independently; `SpacingMd` gap under the header.
+- **Body** — `SpacingLg` horizontal inset; `SpacingMd` gap under the header. Scrolls independently when the consumer
+  opts in via `ScrollBody` (see Implementation below); otherwise the body grows/clips like any other container.
 - **Footer (optional)** — pinned, `SpacingLg` inset, 1px `BorderSubtle` hairline above, primary action rightmost.
 - **Resize handle** — a 5px-wide hit zone straddling the inner edge, full height. Invisible at rest (the 1px `Border`
   is the only line); interactive per States.
@@ -181,7 +182,10 @@ transient pickers (`Sheet`), or for persistent navigation (that is `Sidebar`, wh
 > Implementation: `Header` and `Footer` are `Control?` slots (mirroring `ModalDialog`), reserved at fixed band heights
 > (56 / 60px) and separated from the body by a `Border` hairline painted inside the slide transform, so all three parts
 > ride the slide in lockstep. Both default to null, which keeps the plain single-`Content` sheet byte-identical; a
-> populated `Header` is inset to clear the close button. `Sheet` inherits the same three-part anatomy.
+> populated `Header` is inset to clear the close button. `ScrollBody` (default `false`) auto-wraps `Content` in an
+> internal `ScrollViewer` filling the body rect when set true — `Content`'s getter always returns the consumer's own
+> control regardless, so the wrapper never changes what the app sees or owns. `Sheet` inherits the same three-part
+> anatomy and the same `ScrollBody` flag.
 
 ### Variants & sizes
 - **Right (default)** — detail and edit panels; width 360px default.
@@ -244,7 +248,8 @@ space is the scarce axis in a sheet), for centered decisions (`ModalDialog`), or
   `ForegroundSubtle`. It is the sheet's drag affordance and a visual signature; always shown.
 - **Header (optional)** — Title (16px / 600) left, close X right, `SpacingLg` inset, starting `SpacingSm` below the
   handle.
-- **Body** — `SpacingLg` inset; scrolls when taller than the panel.
+- **Body** — `SpacingLg` inset; scrolls when taller than the panel and the consumer opts in via `ScrollBody`
+  (`Drawer`'s flag; see Drawer's Implementation note above).
 - Default height 480px; user-draggable via the handle between 240px and 90% of host height.
 
 ### Variants & sizes

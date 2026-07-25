@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -549,5 +550,230 @@ public class DrawerAnimationTests
 
         Assert.False(sheet.CloseButtonForTest.Visible);
         Assert.Equal(768, header.Width); // 800 - 32, no closeInset
+    }
+
+    // ── T-6.14: ScrollBody — Content auto-wrapped in an internal scrollable viewport ──
+
+    // Mirrors Window.HandleRetainedMouseWheel: hit-test for the deepest control, then
+    // walk up calling IScrollable.HandleScroll until one consumes the wheel.
+    private static Control? RouteWheel(Control root, int x, int y, int delta)
+    {
+        var current = HitTestEngine.HitTest(root, x, y);
+        while (current is not null)
+        {
+            if (current is IScrollable s && s.HandleScroll(delta, horizontal: false))
+                return current;
+            current = current.Parent;
+        }
+        return null;
+    }
+
+    [Fact]
+    public void ScrollBody_DefaultsToFalse_NoWrapperCreated()
+    {
+        var marker = new Marker { Width = 100, Height = 40 };
+        var drawer = new Drawer { Content = marker };
+
+        Assert.False(drawer.ScrollBody);
+        Assert.Null(drawer.BodyScrollForTest);
+        Assert.Contains(marker, drawer.Children); // direct child, unwrapped — today's behaviour
+    }
+
+    [Fact]
+    public void Content_GetterReturnsConsumerInstance_WhenScrollBodyFalse()
+    {
+        var marker = new Marker();
+        var drawer = new Drawer { Content = marker };
+        Assert.Same(marker, drawer.Content);
+    }
+
+    [Fact]
+    public void Content_GetterReturnsConsumerInstance_WhenScrollBodyTrue_AndIsWrappedInternally()
+    {
+        var marker = new Marker();
+        var drawer = new Drawer { ScrollBody = true, Content = marker };
+
+        Assert.Same(marker, drawer.Content); // getter identity preserved regardless of the wrap
+        Assert.DoesNotContain(marker, drawer.Children); // not a direct child — wrapped instead
+        Assert.NotNull(drawer.BodyScrollForTest);
+        Assert.Contains(marker, drawer.BodyScrollForTest!.Children);
+    }
+
+    [Fact]
+    public void Content_SetBeforeScrollBody_IsReWrapped_WhenScrollBodyToggledOn()
+    {
+        var marker = new Marker();
+        var drawer = new Drawer { Content = marker };
+        Assert.Contains(marker, drawer.Children); // direct child before the toggle
+
+        drawer.ScrollBody = true;
+
+        Assert.Same(marker, drawer.Content); // identity preserved across the re-wrap
+        Assert.DoesNotContain(marker, drawer.Children); // moved into the wrapper
+        Assert.NotNull(drawer.BodyScrollForTest);
+        Assert.Contains(marker, drawer.BodyScrollForTest!.Children);
+    }
+
+    [Fact]
+    public void Content_ToggledScrollBodyOff_UnwrapsBackToDirectChild()
+    {
+        var marker = new Marker();
+        var drawer = new Drawer { ScrollBody = true, Content = marker };
+
+        drawer.ScrollBody = false;
+
+        Assert.Same(marker, drawer.Content); // identity preserved across the unwrap
+        Assert.Contains(marker, drawer.Children); // direct child again
+        Assert.Null(drawer.BodyScrollForTest); // the (now empty) wrapper was torn down
+    }
+
+    [Fact]
+    public void DisposingTheDrawer_DisposesTheWrapper_AndTheConsumerContent_NoLeak()
+    {
+        var marker = new Marker();
+        var host = new Panel();
+        host.IsVisualNode = true;
+        var drawer = new Drawer { ScrollBody = true, Content = marker };
+        host.Add(drawer);
+        var wrapper = drawer.BodyScrollForTest;
+        Assert.NotNull(wrapper);
+        Assert.False(marker.IsDisposed);
+        Assert.False(wrapper!.IsDisposed);
+
+        host.Remove(drawer); // tears down the whole drawer subtree
+
+        Assert.True(drawer.IsDisposed);
+        Assert.True(wrapper.IsDisposed); // wrapper is control-owned — must not leak
+        Assert.True(marker.IsDisposed); // consumer content follows Content's existing ownership contract
+    }
+
+    [Fact]
+    public void ReassigningContent_WhileScrollBodyTrue_DisposesOldContent_ButNotTheWrapper()
+    {
+        var oldMarker = new Marker();
+        var newMarker = new Marker();
+        var drawer = new Drawer { ScrollBody = true, Content = oldMarker };
+        var wrapper = drawer.BodyScrollForTest;
+
+        drawer.Content = newMarker;
+
+        Assert.True(oldMarker.IsDisposed); // replaced content is disposed (existing Content contract)
+        Assert.False(newMarker.IsDisposed);
+        Assert.False(wrapper!.IsDisposed); // the wrapper is reused, not torn down on a mere content swap
+        Assert.Same(wrapper, drawer.BodyScrollForTest);
+        Assert.Same(newMarker, drawer.Content);
+    }
+
+    [Fact]
+    public void TogglingScrollBodyOff_DoesNotDisposeContent_OnlyTheWrapper()
+    {
+        var marker = new Marker();
+        var drawer = new Drawer { ScrollBody = true, Content = marker };
+        var wrapper = drawer.BodyScrollForTest!;
+
+        drawer.ScrollBody = false;
+
+        Assert.False(marker.IsDisposed); // re-parented, not discarded — Detach/Add, never Remove
+        Assert.True(wrapper.IsDisposed); // the wrapper itself is control-owned and torn down
+        Assert.Same(marker, drawer.Content);
+        Assert.Contains(marker, drawer.Children);
+    }
+
+    [Fact]
+    public void ScrollBody_TallContent_ReportsScrollableRange()
+    {
+        var marker = new Marker { Height = 2000 };
+        var drawer = new Drawer { ScrollBody = true, Content = marker };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+
+        var scroll = drawer.BodyScrollForTest!;
+        Assert.True(scroll.ContentHeight >= 2000);
+        Assert.True(scroll.MaxScrollY > 0); // taller than the body viewport -> scrollable
+    }
+
+    [Fact]
+    public void ScrollBody_ShortContent_IsNotScrollable()
+    {
+        var marker = new Marker { Height = 40 };
+        var drawer = new Drawer { ScrollBody = true, Content = marker };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+
+        Assert.Equal(0, drawer.BodyScrollForTest!.MaxScrollY);
+    }
+
+    [Fact]
+    public void ScrollBody_ScrollTo_ShiftsThePaintedContent_WithinTheBodyRect()
+    {
+        var marker = new Marker { Height = 2000 };
+        var drawer = new Drawer { ScrollBody = true, Content = marker };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+
+        var before = Render(drawer).Rects.First(r => r.Op == "FillRectangle" && r.H == 2000 && r.Color.R == Marker.DefaultFill.R);
+
+        drawer.BodyScrollForTest!.ScrollTo(200);
+        var after = Render(drawer).Rects.First(r => r.Op == "FillRectangle" && r.H == 2000 && r.Color.R == Marker.DefaultFill.R);
+
+        Assert.Equal(before.X, after.X, 1); // pure vertical scroll — X unaffected
+        Assert.Equal(before.Y - 200, after.Y, 1);
+    }
+
+    [Fact]
+    public void ScrollBody_ScrollOffset_ComposesWithTheSlideTransform_MidAnimation()
+    {
+        // The scrolled content must both slide with the sheet (chrome dx) AND sit at its scrolled
+        // offset (Y) simultaneously — the ScrollViewer lives inside the same transformed pass as
+        // the rest of the sheet's children (IVisualEffect applies once, at the Drawer node).
+        var marker = new Marker { Height = 2000 };
+        var drawer = new Drawer { ScrollBody = true, Content = marker };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+
+        var settled = Render(drawer);
+        var contentSettled = settled.Rects.First(r =>
+            r.Op == "FillRectangle" && r.H == 2000 && r.Color.R == Marker.DefaultFill.R
+        );
+        var surface = ThemeManager.Current.SurfaceRaised;
+        var sheetSettled = settled.Rects.First(r =>
+            r.Op == "FillRectangle" && r.W == 360 && r.Color.R == surface.R && r.Color.G == surface.G && r.Color.B == surface.B
+        );
+
+        drawer.BodyScrollForTest!.ScrollTo(200);
+        drawer.SetAnimProgressForTests(0.5f);
+        var mid = Render(drawer);
+        var contentMid = mid.Rects.First(r => r.Op == "FillRectangle" && r.H == 2000 && r.Color.R == Marker.DefaultFill.R);
+        var sheetMid = mid.Rects.First(r =>
+            r.Op == "FillRectangle" && r.W == 360 && r.Color.R == surface.R && r.Color.G == surface.G && r.Color.B == surface.B
+        );
+
+        float chromeDx = sheetMid.X - sheetSettled.X;
+        Assert.True(chromeDx > 0);
+        Assert.Equal(contentSettled.X + chromeDx, contentMid.X, 1); // slide dx applies
+        Assert.Equal(contentSettled.Y - 200, contentMid.Y, 1); // scroll offset applies too
+    }
+
+    [Fact]
+    public void ScrollBody_WheelOverBody_RoutesThroughTheFocusScope_ToTheInnerScrollViewer()
+    {
+        using var clock = new SmoothScrollerClock();
+        var marker = new Marker { Height = 2000 };
+        var drawer = new Drawer { ScrollBody = true, Content = marker };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true; // pushes the drawer's focus scope (PushFocusScope)
+
+        // Body rect for Side=Right/Extent=360, no header/footer: sheet (440,0,360,600), body
+        // (456, 52, 328, 532) — well inside it, over the marker.
+        var hit = HitTestEngine.HitTest(drawer, 600, 300);
+        Assert.Same(marker, hit);
+
+        var consumer = RouteWheel(drawer, 600, 300, -NativeConstants.WHEEL_DELTA);
+        Assert.Same(drawer.BodyScrollForTest, consumer);
     }
 }
