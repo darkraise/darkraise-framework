@@ -184,6 +184,73 @@ public class AlertDialogTests
         Assert.Equal(ButtonVariant.Warning, confirm.Variant);
     }
 
+    // ── (c2) BadgeContent slot: hosts an arbitrary control centred inside the tinted ellipse ──
+
+    [Fact]
+    public void BadgeContent_HostedControl_MeasuredAndArrangedCenteredInBadgeBox()
+    {
+        var icon = new Icon { Kind = IconKind.User, IconSize = 20f };
+        var dialog = new AlertDialog
+        {
+            Message = "m",
+            ConfirmText = "Delete",
+            BadgeContent = icon,
+        };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        Assert.Same(icon, dialog.BadgeContent);
+        // 20px content centred in the 40px badge box (body-local coords): (10, 10, 20, 20).
+        Assert.Equal(20, icon.Width);
+        Assert.Equal(20, icon.Height);
+        Assert.Equal(10, icon.X);
+        Assert.Equal(10, icon.Y);
+    }
+
+    [Fact]
+    public void BadgeContent_KeepsEllipseBackdrop_SuppressesDefaultGlyph_PaintsContentOnTop()
+    {
+        var dialog = new AlertDialog
+        {
+            Title = "Remove teammate?",
+            Message = "m",
+            ConfirmText = "Remove",
+            BadgeContent = new Avatar { Initials = "DK", Size = Avatar.AvatarSize.Md },
+        };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+
+        var t = ThemeManager.Current;
+        // The tinted ellipse backdrop is still painted (the variant's identity is kept).
+        var badgeFill = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        Assert.Equal(t.Destructive.Base.WithAlpha(36), badgeFill.Color);
+        // The default hand-painted glyph is suppressed — nothing strokes in the variant base color.
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.Destructive.Base);
+        // The hosted content paints (Avatar initials) inside the badge box, over the backdrop.
+        var initials = Assert.Single(ctx.Texts, x => x.Text == "DK");
+        Assert.True(initials.Y >= badgeFill.Y && initials.Y < badgeFill.Y + 40, "avatar initials paint inside the badge box");
+    }
+
+    [Fact]
+    public void BadgeContent_Null_StillPaintsDefaultGlyph_DefaultPathUnchanged()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+
+        var t = ThemeManager.Current;
+        Assert.Null(dialog.BadgeContent);
+        Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        // Default hand-painted glyph still strokes in the variant base (byte-identical to pre-slot behaviour).
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.Destructive.Base);
+    }
+
     // ── (d) Footer order/alignment/gap + initial focus ──
 
     [Fact]
