@@ -195,6 +195,113 @@ public class WindowDialogTests
         Assert.True(minX > 200, $"footer buttons should be right-aligned; leftmost X={minX}");
     }
 
+    // ── Body wrap + max-height scroll ──
+
+    // Long enough that, wrapped at the medium body width, it spans many more lines than the single
+    // (clipped) line the old horizontal-StackLayout body reserved.
+    private const string LongMessage =
+        "This is a deliberately long dialog message that must wrap across several lines within the dialog body "
+        + "instead of clipping to a single truncated line. It states the problem first and then the next step the "
+        + "user should take, spanning far more text than fits on one line so the wrapped height is unmistakable. "
+        + "Reading it should never require a horizontal scroll or reveal text cut off at the right edge of the window.";
+
+    private static readonly string VeryLongMessage = string.Concat(Enumerable.Repeat(LongMessage + " ", 12));
+
+    [Fact]
+    public void LongMessage_WrapsTallerThanSingleLine()
+    {
+        var shortDlg = new WindowDialog
+        {
+            Title = "Notice",
+            Message = "One short line.",
+            Size = DialogSize.Medium,
+            Buttons = DialogButtons.OK,
+        };
+        var longDlg = new WindowDialog
+        {
+            Title = "Notice",
+            Message = LongMessage,
+            Size = DialogSize.Medium,
+            Buttons = DialogButtons.OK,
+        };
+
+        int shortH = shortDlg.MeasureDialog().Height;
+        int longH = longDlg.MeasureDialog().Height;
+
+        // The old body offered the wrapping Label int.MaxValue width, so BOTH measured a single line and
+        // reported the same height. A wrapping body makes the long dialog taller.
+        Assert.True(longH > shortH, $"wrapped long body ({longH}) must exceed the short body ({shortH})");
+
+        // And the dialog must accommodate at least the wrapped text's own height (measured at a lower
+        // bound on the body content width: medium width - padding - icon column).
+        var reference = new Label
+        {
+            Text = LongMessage,
+            Wrap = true,
+            Width = 480 - 48 - 28,
+        };
+        int wrapped = reference.Measure(new Size(480 - 48 - 28, 4096)).Height;
+        Assert.True(longH >= wrapped, $"dialog height {longH} must accommodate wrapped text {wrapped}");
+    }
+
+    [Fact]
+    public void VeryLongMessage_CapsBodyHeight_AndScrolls()
+    {
+        var d = new WindowDialog
+        {
+            Title = "Report",
+            Message = VeryLongMessage,
+            Size = DialogSize.Medium,
+            Buttons = DialogButtons.OK,
+        };
+        var size = d.MeasureDialog();
+
+        // Without the cap this body would be thousands of px tall; MaxBodyHeight keeps the whole dialog
+        // comfortably inside a normal work area.
+        Assert.True(size.Height < 900, $"body height should be capped; dialog height={size.Height}");
+
+        var scroll = Descendants(d.ContentRoot).OfType<ScrollViewer>().Single();
+        d.ContentRoot.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(d.ContentRoot);
+        d.ContentRoot.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+
+        Assert.True(scroll.MaxScrollY > 0, $"capped body must overflow and scroll; MaxScrollY={scroll.MaxScrollY}");
+    }
+
+    [Fact]
+    public void ShortMessage_BodyDoesNotScroll()
+    {
+        var d = new WindowDialog
+        {
+            Title = "Note",
+            Message = "All good.",
+            Size = DialogSize.Medium,
+            Buttons = DialogButtons.OK,
+        };
+        var size = d.MeasureDialog();
+
+        var scroll = Descendants(d.ContentRoot).OfType<ScrollViewer>().Single();
+        d.ContentRoot.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(d.ContentRoot);
+        d.ContentRoot.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+
+        Assert.Equal(0, scroll.MaxScrollY);
+    }
+
+    [Fact]
+    public void LongMessage_KeepsFixedPresetWidth()
+    {
+        // The height/wrap behaviour must not disturb the load-bearing width contract.
+        var d = new WindowDialog
+        {
+            Title = "Notice",
+            Message = VeryLongMessage,
+            Size = DialogSize.Medium,
+            Buttons = DialogButtons.OK,
+        };
+        Assert.Equal(480, d.MeasureDialog().Width);
+    }
+
     // ── Variant → chrome ──
 
     // MS-9 (2026-07-10 review): the Variant setter used to auto-enable TintedCaption for every

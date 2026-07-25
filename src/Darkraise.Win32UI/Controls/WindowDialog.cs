@@ -60,6 +60,11 @@ public class WindowDialog : Window
     private const int IconSize = 28;
     private const int MeasureMaxH = 4096;
 
+    // Upper bound for the PRESET message body (custom Content sizes itself). A message longer than this
+    // scrolls inside the body instead of growing the window past it. 480px keeps the whole dialog
+    // (title bar + 48px inset + footer + body) comfortably inside a 768px-tall screen's work area.
+    private const int MaxBodyHeight = 480;
+
     [ThemeExempt(
         "structural zeros — the horizontal footer inset comes from _root's ContentPad (per the construction "
             + "comment); the 14px top gap above the buttons is the dialog's hand-tuned footer geometry, unnamed by "
@@ -69,9 +74,10 @@ public class WindowDialog : Window
 
     [ThemeExempt(
         "sub-token fine geometry beside the 28px body glyph: the 2px top offset optically aligns the first message "
-            + "line and the zero sides are structural absence; the live metric is the SpacingMd left gap (modals.md:297)"
+            + "line and the zero sides are structural absence; the live metric is the SpacingMd left gap (modals.md:305). "
+            + "Carried as the message host's Padding because DockLayout ignores child margins."
     )]
-    private Margin MessageMargin => new(Tokens.SpacingMd, 2, 0, 0);
+    private Padding MessagePadding => new(Tokens.SpacingMd, 2, 0, 0);
 
     // DockLayout body so the Content FILLS the dialog (and reflows on resize) rather than being
     // pinned to its natural/explicit size by a StackLayout. Padding sits on the container because
@@ -79,6 +85,12 @@ public class WindowDialog : Window
     private readonly Panel _root = new() { Layout = new DockLayout(), Padding = new Padding(ContentPad, ContentPad) };
     private readonly WindowTitleBar _bar = new();
     private Icon? _bodyIcon;
+
+    // Preset message body: a ScrollViewer wrapping the icon+message column (_messageContent). Both null
+    // when a custom Content replaces the preset body. MeasureDialog measures _messageContent's natural
+    // size (the ScrollViewer is a fill-type control) and caps its height at MaxBodyHeight.
+    private ScrollViewer? _bodyScroll;
+    private Control? _messageContent;
 
     public WindowDialog()
     {
@@ -262,10 +274,18 @@ public class WindowDialog : Window
     private Control BuildBody()
     {
         _bodyIcon = null;
+        _bodyScroll = null;
+        _messageContent = null;
         if (Content is not null)
             return Content; // padding comes from _root; the body fills the padded region
 
-        var row = new Panel { Layout = new StackLayout(Orientation.Horizontal) };
+        // DockLayout body: the semantic glyph docks Left at its natural width; the message Label FILLS the
+        // remaining BOUNDED width so it wraps. (The old horizontal StackLayout offered the label
+        // int.MaxValue main-axis width, so it measured one unwrapped line and long messages clipped.)
+        var row = new Panel { Layout = new DockLayout() };
+        var dock = (DockLayout)row.Layout!;
+        var label = new Label { Text = Message, Wrap = true };
+
         if (IconForVariant(Variant) is { } k)
         {
             _bodyIcon = new Icon
@@ -275,17 +295,30 @@ public class WindowDialog : Window
                 Width = IconSize,
                 Height = IconSize,
             };
+            dock.SetDockPosition(_bodyIcon, DockPosition.Left);
             row.Add(_bodyIcon);
+
+            // Host carries the SpacingMd gap + 2px optical top offset that DockLayout would drop as a child
+            // margin; the Label FILLS the host so it still wraps to a bounded width.
+            var messageHost = new Panel { Layout = new DockLayout(), Padding = MessagePadding };
+            ((DockLayout)messageHost.Layout!).SetDockPosition(label, DockPosition.Fill);
+            messageHost.Add(label);
+            dock.SetDockPosition(messageHost, DockPosition.Fill);
+            row.Add(messageHost);
         }
-        row.Add(
-            new Label
-            {
-                Text = Message,
-                Wrap = true,
-                Margin = _bodyIcon is null ? Margin.Zero : MessageMargin,
-            }
-        );
-        return row; // padding comes from _root
+        else
+        {
+            dock.SetDockPosition(label, DockPosition.Fill);
+            row.Add(label);
+        }
+        _messageContent = row;
+
+        // Cap the body height (MeasureDialog) and scroll past it: the ScrollViewer clips to the capped body
+        // area and only shows a scrollbar once the message overflows it; short messages never scroll.
+        var scroll = new ScrollViewer();
+        scroll.Add(row);
+        _bodyScroll = scroll;
+        return scroll; // padding comes from _root
     }
 
     private Control? BuildPresetFooter()
@@ -422,6 +455,19 @@ public class WindowDialog : Window
     // content isn't throttled to the 640 preset cap; still bounded so it can't exceed a screen.
     private const int LargeContentMax = 1200;
 
+    // The preset body is a ScrollViewer (a fill-type control that would report the whole offered size);
+    // measure its INNER content so Auto width and content height stay content-driven, and cap the HEIGHT
+    // so a very long message scrolls rather than growing the dialog past MaxBodyHeight.
+    private Size MeasureBodyChild(Control child, Size available)
+    {
+        if (child == _bodyScroll && _messageContent is not null)
+        {
+            var inner = _messageContent.Measure(available);
+            return new Size(inner.Width, Math.Min(inner.Height, MaxBodyHeight));
+        }
+        return child.Measure(available);
+    }
+
     /// <summary>Compute the dialog's outer size (width preset/auto + content-driven height).</summary>
     internal Size MeasureDialog()
     {
@@ -444,7 +490,7 @@ public class WindowDialog : Window
             int maxChildW = 0;
             foreach (var c in _root.Children)
                 if (c.Visible)
-                    maxChildW = Math.Max(maxChildW, c.Measure(new Size(probe, MeasureMaxH)).Width);
+                    maxChildW = Math.Max(maxChildW, MeasureBodyChild(c, new Size(probe, MeasureMaxH)).Width);
             width = Math.Clamp(maxChildW + padH, 360, 640);
         }
 
@@ -454,7 +500,7 @@ public class WindowDialog : Window
         int contentH = 0;
         foreach (var c in _root.Children)
             if (c.Visible)
-                contentH += c.Measure(new Size(innerW, MeasureMaxH)).Height;
+                contentH += MeasureBodyChild(c, new Size(innerW, MeasureMaxH)).Height;
 
         int height = Math.Max(titleH + padV + contentH, MinDialogHeight);
         return new Size(width, height);
