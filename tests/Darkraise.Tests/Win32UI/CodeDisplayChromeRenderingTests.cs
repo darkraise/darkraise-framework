@@ -222,4 +222,48 @@ public class CodeDisplayChromeRenderingTests
         cd.IsFocusVisible = true;
         Assert.Null(cd.CurrentBoxStyle.FocusRing);
     }
+
+    // ── T-5.22: sealed chrome — CornerRadius/BorderThickness/BorderColor no longer reach CodeDisplay's
+    // border; its box is theme-radius-owned (Tokens.RadiusMd) and not consumer-customisable. ShowBorder
+    // (the on/off knob, C-14) still works — it is not a chrome override, it is CodeDisplay's own switch.
+
+    [Fact]
+    public void CornerRadiusOverride_IsIgnored_RadiusStaysThemeOwned()
+    {
+        var cd = new CodeDisplay { Code = "x", CornerRadius = 999 };
+        var tokens = ThemeManager.Current;
+        Assert.Equal(new CornerRadius(tokens.RadiusMd), cd.CurrentBoxStyle.Radius);
+    }
+
+    [Fact]
+    public void BorderThicknessOverride_IsIgnored_BorderStaysDefault()
+    {
+        var cd = new CodeDisplay { Code = "x", BorderThickness = new BorderThickness(0, 0, 0, 3) };
+        Assert.Null(cd.CurrentBoxStyle.BorderThickness);
+        Assert.Equal(1f, cd.CurrentBoxStyle.BorderWidth); // ShowBorder defaults true -> BorderW
+    }
+
+    [Fact]
+    public void BorderColorOverride_IsIgnored_ColorStaysThemeBorder()
+    {
+        var accent = ThemeManager.Current.Primary.Base;
+        var cd = new CodeDisplay { Code = "x", BorderColor = accent };
+        Assert.Equal(ThemeManager.Current.Border, cd.CurrentBoxStyle.BorderColor);
+        Assert.NotEqual(accent, cd.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void ShowBorder_True_StillDrawsTheBorder()
+    {
+        var cd = new CodeDisplay { Code = "x", ShowBorder = true };
+        Assert.Equal(ThemeManager.Current.Border, cd.CurrentBoxStyle.BorderColor);
+        Assert.True(cd.CurrentBoxStyle.BorderWidth > 0f);
+    }
+
+    [Fact]
+    public void ShowBorder_False_RemovesTheBorder()
+    {
+        var cd = new CodeDisplay { Code = "x", ShowBorder = false };
+        Assert.Equal(0f, cd.CurrentBoxStyle.BorderWidth);
+    }
 }

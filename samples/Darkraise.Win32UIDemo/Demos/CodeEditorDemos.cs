@@ -459,16 +459,36 @@ internal static class CodeEditorDemos
             statusBar,
             Section("Options", options),
             Section("UseBuiltInFindBar = false  (host-owned find UI)", optOutRow),
-            BorderOptionsShowcase(() =>
-                new CodeDisplay
-                {
-                    Language = CodeLanguage.CSharp,
-                    Code = SampleCode,
-                    Width = 240,
-                    Height = 140,
-                    ShowLineNumbers = false,
-                    ReadOnly = true,
-                }
+            Section(
+                "Border — theme-owned by design. CodeDisplay's border is theme-radius-owned: the "
+                    + "universal CornerRadius / BorderThickness / BorderColor knobs are sealed and have no "
+                    + "effect here. ShowBorder is the only supported chrome knob.",
+                OptionGroup(
+                    "ShowBorder = true (default)",
+                    new CodeDisplay
+                    {
+                        Language = CodeLanguage.CSharp,
+                        Code = SampleCode,
+                        Width = 240,
+                        Height = 140,
+                        ShowLineNumbers = false,
+                        ReadOnly = true,
+                        ShowBorder = true,
+                    }
+                ),
+                OptionGroup(
+                    "ShowBorder = false (full-bleed)",
+                    new CodeDisplay
+                    {
+                        Language = CodeLanguage.CSharp,
+                        Code = SampleCode,
+                        Width = 240,
+                        Height = 140,
+                        ShowLineNumbers = false,
+                        ReadOnly = true,
+                        ShowBorder = false,
+                    }
+                )
             )
         );
     }

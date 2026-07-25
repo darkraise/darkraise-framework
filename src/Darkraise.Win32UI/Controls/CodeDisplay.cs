@@ -35,6 +35,16 @@ using Darkraise.Win32UI.Theming;
 /// tokenized one line at a time via an <see cref="ISyntaxTokenizer"/>. Each line's start/end state is
 /// cached, so an edit re-tokenizes only from the changed line forward, stopping as soon as a line's
 /// carry-state matches what it was before (incremental highlighting).
+///
+/// <para>
+/// <b>Sealed chrome (T-5.22):</b> this control's border is theme-radius-owned and NOT customisable. The
+/// universal <see cref="Control.CornerRadius"/>, <see cref="Control.BorderThickness"/>, and
+/// <see cref="Control.BorderColor"/> knobs that every other box-model control honours are silently
+/// ignored here (see <see cref="AllowsChromeOverrides"/>) — CodeDisplay always renders a uniform
+/// <see cref="ThemeTokens.RadiusMd"/> corner in the theme <see cref="ThemeTokens.Border"/> colour.
+/// <see cref="ShowBorder"/> is the only supported chrome knob: it toggles the border on/off for a
+/// full-bleed (borderless) embedding, per design ref C-14.
+/// </para>
 /// </remarks>
 public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 {
@@ -679,13 +689,26 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             Background = Tokens.SurfaceSunken,
             BorderColor = Tokens.Border,
             BorderWidth = _showBorder ? BorderW : 0,
-            // Default radius; the universal Control.CornerRadius knob overrides it (applied centrally).
+            // Theme-radius-owned (see AllowsChromeOverrides below): always Tokens.RadiusMd, never a
+            // consumer override.
             Radius = new CornerRadius(Tokens.RadiusMd),
             ClipChildren = true,
             // C-14 (code.md): the bordered/embedded configuration rings on keyboard focus; a
             // full-bleed (borderless) editor's caret + current-line band are the focus signal.
             FocusRing = _showBorder && IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
+
+    /// <summary>
+    /// <see langword="false"/> — <see cref="CodeDisplay"/>'s chrome is sealed. The base
+    /// <see cref="Control.CornerRadius"/>, <see cref="Control.BorderThickness"/>, and
+    /// <see cref="Control.BorderColor"/> overrides are still settable (they are declared on
+    /// <see cref="Control"/>) but silently have NO EFFECT here: <see cref="ComputeBoxStyle"/> always
+    /// renders a uniform <see cref="ThemeTokens.RadiusMd"/> corner with the theme <see cref="ThemeTokens.Border"/>
+    /// colour, and this override stops <see cref="Control.BuildBoxStyle"/> from layering the universal
+    /// knobs on top. <see cref="ShowBorder"/> is unaffected — it is CodeDisplay's own full-bleed on/off
+    /// switch (design ref C-14), not a chrome override, so it keeps working.
+    /// </summary>
+    protected override bool AllowsChromeOverrides => false;
 
     // ── Measurement / layout ──
 
