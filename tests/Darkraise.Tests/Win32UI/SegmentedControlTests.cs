@@ -104,12 +104,17 @@ public class SegmentedControlTests
     }
 
     [Fact]
-    public void ElevatedOutline_SelectedChip_FillsSurface2WithPrimaryBaseStroke()
+    public void ElevatedOutline_SelectedChip_FillsSurface2WithContrastGuaranteedStroke()
     {
+        // The stroke routes through ColorHelper.EnsureContrast (≥3:1 UI-boundary floor) rather than
+        // painting Primary.Base directly — raw Primary.Base on Surface2 bottoms out ~2.12:1 on some
+        // palette/accent/mode combinations. See ElevatedOutlineChipStroke_ClearsUiGlyphFloor_AgainstSurface2
+        // below for the full matrix pin.
         var ctx = Render(ElevatedOutline());
+        var t = ThemeManager.Current;
         var chip = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
-        Assert.Equal(ThemeManager.Current.Surface2, chip.Color);
-        Assert.Equal(ThemeManager.Current.Primary.Base, chip.BorderColor);
+        Assert.Equal(t.Surface2, chip.Color);
+        Assert.Equal(ColorHelper.EnsureContrast(t.Primary.Base, t.Surface2, 3.0), chip.BorderColor);
     }
 
     [Fact]
@@ -208,6 +213,47 @@ public class SegmentedControlTests
     }
 
     [Fact]
+    public void Outlined_SelectedText_UsesContrastGuaranteedPrimaryBase()
+    {
+        // Same T-5.12 cleanup gap as ElevatedOutline: Outlined's selected label sits on the Surface2
+        // inner ring fill, not the accent's own solid fill, so it needs the same floor guarantee.
+        var seg = new SegmentedControl { Width = 300, Variant = SegmentedVariant.Outlined };
+        seg.AddItem("Day");
+        seg.AddItem("Week");
+        seg.AddItem("Month");
+        seg.SelectedIndex = 1;
+        var ctx = Render(seg);
+        var t = ThemeManager.Current;
+        var expected = ColorHelper.EnsureContrast(t.Primary.Base, t.Surface2, 4.5);
+        Assert.Equal(expected, ctx.Texts.Single(x => x.Text == "Week").Color);
+    }
+
+    // At the default theme (Dark/Default/Neutral), EnsureContrast is an identity for this pair, so
+    // the test above would keep passing even if the guard were deleted. Dark/Neutral/Red is a
+    // measured adjusting combination (raw Primary.Base vs Surface2 = 3.8965:1, under the 4.5:1
+    // floor) that pins the paint actually ROUTES through EnsureContrast rather than painting
+    // Primary.Base directly, mirroring ToggleSwitchTests.Outlined_On_Rest_UnderAdjustingCombination_RoutesThroughEnsureContrast.
+    [Fact]
+    public void Outlined_SelectedText_UnderAdjustingCombination_RoutesThroughEnsureContrast()
+    {
+        ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Red, SurfacePalette.Neutral);
+        var seg = new SegmentedControl { Width = 300, Variant = SegmentedVariant.Outlined };
+        seg.AddItem("Day");
+        seg.AddItem("Week");
+        seg.AddItem("Month");
+        seg.SelectedIndex = 1;
+        var ctx = Render(seg);
+        var t = ThemeManager.Current;
+
+        var painted = ctx.Texts.Single(x => x.Text == "Week").Color;
+        Assert.NotEqual(t.Primary.Base, painted);
+        Assert.Equal(ColorHelper.EnsureContrast(t.Primary.Base, t.Surface2, 4.5), painted);
+
+        double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(painted), ColorHelper.GetLuminance(t.Surface2));
+        Assert.True(ratio >= 4.5, $"painted Outlined selected label vs Surface2 = {ratio:F4}:1 < 4.5:1 floor");
+    }
+
+    [Fact]
     public void Builder_Elevated_SetsVariant()
     {
         var seg = new SegmentedControlBuilder().Items("A", "B").Elevated().Build();
@@ -272,5 +318,54 @@ public class SegmentedControlTests
         int plainW = plain.MeasureOverride(new Size(int.MaxValue, 200)).Width;
         int iconW = withIcon.MeasureOverride(new Size(int.MaxValue, 200)).Width;
         Assert.True(iconW > plainW, $"icon variant {iconW} must be wider than text-only {plainW}");
+    }
+
+    // ── T-5.12 cleanup: the ElevatedOutline floating-chip stroke and the Outlined/ElevatedOutline
+    // selected label both paint an accent value on a Surface2 background instead of on the accent's
+    // own solid fill, so neither is covered by the §3.4 on-color rule. Both now route through
+    // ColorHelper.EnsureContrast — the stroke against design-system.md §10's ≥3:1 UI-boundary floor
+    // (raw Primary.Base on Surface2 measured as low as ~2.12:1), the label against the ≥4.5:1 text
+    // floor. Locked in here across every built-in palette x accent x mode combination, mirroring
+    // ToggleSwitchTests.AllThemeCombinations / OutlinedAccentStroke_ClearsUiGlyphFloor_AgainstSurfaceSunken
+    // so a future palette/accent edit cannot silently reopen the gap. ──
+
+    public static TheoryData<AppTheme, SurfacePalette, AccentPreset> AllThemeCombinations()
+    {
+        var data = new TheoryData<AppTheme, SurfacePalette, AccentPreset>();
+        foreach (var mode in new[] { AppTheme.Dark, AppTheme.Light })
+        foreach (var palette in ContrastFloorTests.AllPalettes)
+        foreach (var accent in ContrastFloorTests.AllAccents)
+            data.Add(mode, palette, accent);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(AllThemeCombinations))]
+    public void ElevatedOutlineChipStroke_ClearsUiGlyphFloor_AgainstSurface2(
+        AppTheme mode,
+        SurfacePalette palette,
+        AccentPreset accent
+    )
+    {
+        ThemeManager.Initialize(mode, accent, palette);
+        var t = ThemeManager.Current;
+        var guaranteed = ColorHelper.EnsureContrast(t.Primary.Base, t.Surface2, 3.0);
+        double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(guaranteed), ColorHelper.GetLuminance(t.Surface2));
+        Assert.True(ratio >= 3.0, $"{mode}/{palette}/{accent}: chip stroke vs Surface2 = {ratio:F4}:1 < 3.0:1 floor");
+    }
+
+    [Theory]
+    [MemberData(nameof(AllThemeCombinations))]
+    public void OutlinedAndElevatedOutlineSelectedLabel_ClearsBodyTextFloor_AgainstSurface2(
+        AppTheme mode,
+        SurfacePalette palette,
+        AccentPreset accent
+    )
+    {
+        ThemeManager.Initialize(mode, accent, palette);
+        var t = ThemeManager.Current;
+        var guaranteed = ColorHelper.EnsureContrast(t.Primary.Base, t.Surface2, 4.5);
+        double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(guaranteed), ColorHelper.GetLuminance(t.Surface2));
+        Assert.True(ratio >= 4.5, $"{mode}/{palette}/{accent}: selected label vs Surface2 = {ratio:F4}:1 < 4.5:1 floor");
     }
 }
