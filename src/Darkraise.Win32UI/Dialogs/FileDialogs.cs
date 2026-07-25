@@ -87,6 +87,7 @@ public static class FileDialogs
             Size = DialogSize.Auto,
             Resizable = true, // user-resizable; the minimum is pinned to this default size
             ContentPadding = new Padding(0), // edge-to-edge; the regions supply their own internal padding
+            ShowFooterDivider = false, // FileBrowserView paints its own hairlines; a second one would double up
         };
 
         string? captured = null;

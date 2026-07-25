@@ -305,7 +305,9 @@ destructive confirmation without the `AlertDialog` content recipe applied to its
   (13px, `Foreground`) beside it with `SpacingMd` gap, wrapping to the dialog width. The window grows to fit the
   wrapped message up to a 480px body cap; past that the message body scrolls (overlay scrollbar) instead of growing.
 - **Footer** — buttons right-aligned at `Cell` height, `SpacingSm` gaps, 80px minimum button width, 14px top gap from
-  body content.
+  body content. A 1px `Border` hairline divider sits between the body and the footer whenever a footer exists
+  (`ShowFooterDivider`, on by default); a dialog with no footer never draws one. A custom-content host that already
+  paints its own hairlines (e.g. the file dialog) opts out.
 - Placement: `CenterOwner` default; `CenterScreen` for pre-window startup errors.
 
 ### Variants & sizes

@@ -269,6 +269,37 @@ internal static class WindowDialogDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Body/footer divider (a 1px hairline separates the footer from the body by default; it is skipped "
+                    + "automatically when the dialog has no footer)",
+                Row(
+                    Trigger(
+                        "With footer (divider shown)",
+                        () =>
+                            Msg(
+                                "Body/footer divider",
+                                "ShowFooterDivider defaults to true, so a 1px hairline separates this message from "
+                                    + "the button row below.",
+                                SemanticVariant.Default
+                            )
+                    ),
+                    Trigger(
+                        "No footer (divider hidden)",
+                        () =>
+                            new WindowDialog
+                            {
+                                Title = "No footer",
+                                Message =
+                                    "This dialog has no footer, so no divider is drawn even though "
+                                    + "ShowFooterDivider is still true — the flag only matters once a footer exists.",
+                                Buttons = null,
+                            }
+                    )
+                )
+            )
+        );
+
         return stack;
     }
 

@@ -151,6 +151,25 @@ public class WindowDialog : Window
         }
     }
 
+    private bool _showFooterDivider = true;
+
+    /// <summary>
+    /// When true (default), a 1px hairline <see cref="Divider"/> is docked between the body and the
+    /// footer, but only when a footer actually exists (a preset button row or a custom
+    /// <see cref="Footer"/>) — a dialog with no footer never draws it, regardless of this flag. Set
+    /// false to opt out, e.g. a custom-content host (like a file dialog) that already paints its own
+    /// hairlines and would otherwise double up.
+    /// </summary>
+    public bool ShowFooterDivider
+    {
+        get => _showFooterDivider;
+        set
+        {
+            _showFooterDivider = value;
+            BuildContent();
+        }
+    }
+
     private SemanticVariant _variant = SemanticVariant.Default;
     public SemanticVariant Variant
     {
@@ -245,14 +264,25 @@ public class WindowDialog : Window
         _bar.Title = Title;
         _bar.ShowClose = Dismissible;
 
-        // DockLayout: footer docked Bottom (added first so it claims the bottom strip), body fills
-        // the rest. The body therefore stretches to the dialog size and reflows on resize.
+        // DockLayout: footer docked Bottom (added first so it claims the bottom strip), then an
+        // optional hairline divider also docked Bottom (added second, so it claims the strip directly
+        // above the footer), then the body fills the rest. Add order is load-bearing — DockLayout
+        // carves Bottom bands off in child-add order (see DockLayout.Arrange), so the divider MUST be
+        // added after the footer and before the body Fill, or it floats in the wrong place. The body
+        // therefore stretches to the dialog size and reflows on resize.
         var dock = (DockLayout)_root.Layout!;
         var footer = Footer ?? BuildPresetFooter();
         if (footer is not null)
         {
             dock.SetDockPosition(footer, DockPosition.Bottom);
             _root.Add(footer);
+
+            if (ShowFooterDivider)
+            {
+                var divider = new Divider();
+                dock.SetDockPosition(divider, DockPosition.Bottom);
+                _root.Add(divider);
+            }
         }
         var body = BuildBody();
         dock.SetDockPosition(body, DockPosition.Fill);
