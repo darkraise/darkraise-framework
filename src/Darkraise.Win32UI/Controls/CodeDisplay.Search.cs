@@ -679,15 +679,18 @@ public partial class CodeDisplay
     {
         if (ReadOnly)
             return;
+        // Only remove the source text once it is safely on the clipboard — a failed write must not
+        // destroy the selection (that would lose the user's data silently).
         if (_hasSelection)
         {
-            ClipboardSet(ExtractSelection());
-            DeleteSelectionOrChar(forward: true);
+            if (ClipboardSet(ExtractSelection()))
+                DeleteSelectionOrChar(forward: true);
         }
         else
         {
             // No selection: cut the whole line (including its newline), VS Code style.
-            ClipboardSet(_document.GetLine(_caretLine) + "\n");
+            if (!ClipboardSet(_document.GetLine(_caretLine) + "\n"))
+                return;
             int line = _caretLine;
             if (line < _document.LineCount - 1)
                 ApplyEdit(line, 0, line + 1, 0, "", EditKind.Other); // consume the trailing newline

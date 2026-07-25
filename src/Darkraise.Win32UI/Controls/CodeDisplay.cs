@@ -196,9 +196,11 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private bool _copyPressed;
     private bool _copied;
 
-    // Clipboard access, indirected so editing tests can substitute an in-memory clipboard.
-    internal Func<string?> ClipboardGet { get; set; } = CodeClipboard.GetText;
-    internal Action<string> ClipboardSet { get; set; } = t => CodeClipboard.SetText(t);
+    // Clipboard access, indirected so editing tests can substitute an in-memory clipboard. ClipboardSet
+    // returns whether the write reached the clipboard, so callers can surface a failure instead of
+    // silently swallowing it; its default is wired in the constructor because it needs the owner HWND.
+    internal Func<string?> ClipboardGet { get; set; } = () => CodeClipboard.GetText();
+    internal Func<string, bool> ClipboardSet { get; set; }
 
     // Search state. Matches are line-local (the query never contains a newline) and kept sorted by
     // (line, col); they are recomputed on every document change while a query is active.
@@ -320,7 +322,12 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _fontSize = Tokens.FontSizeBody;
         _fontWeight = Tokens.FontWeightNormal;
         _document.Changed += OnDocumentChanged;
+        ClipboardSet = text => CodeClipboard.SetText(text, ClipboardOwnerHandle());
     }
+
+    // A clipboard write needs a real, thread-owned HWND as owner (a NULL owner makes SetClipboardData
+    // fail). Prefer the top-level window's handle; fall back to this control's own handle.
+    private IntPtr ClipboardOwnerHandle() => (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle;
 
     // ── Public API ──
 
@@ -932,6 +939,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     internal int ScrollYForTest => _vScroller.Offset;
     internal int MaxScrollYForTest => _maxScrollY;
     internal bool IsScrollAnimatingForTest => _vScroller.IsAnimating || _hScroller.IsAnimating;
+
+    /// <summary>The copy-button "copied" confirmation state — set only when the clipboard write succeeded.</summary>
+    internal bool CopiedForTest => _copied;
 
     internal void LayoutForTest() => EnsureInputLayout();
 }

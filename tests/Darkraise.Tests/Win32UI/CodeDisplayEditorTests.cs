@@ -26,6 +26,7 @@ public class CodeDisplayEditorTests
         VkY = 0x59,
         VkV = 0x56,
         VkX = 0x58,
+        VkC = 0x43,
         VkK = 0x4B,
         Slash = 0xBF;
 
@@ -238,7 +239,11 @@ public class CodeDisplayEditorTests
     {
         var cd = Editor("abcd");
         string? clip = null;
-        cd.ClipboardSet = t => clip = t;
+        cd.ClipboardSet = t =>
+        {
+            clip = t;
+            return true;
+        };
         cd.HandleKey(Right, false, false); // (0,1)
         cd.HandleKey(Right, false, true);
         cd.HandleKey(Right, false, true); // select "bc"
@@ -252,7 +257,11 @@ public class CodeDisplayEditorTests
     {
         var cd = Editor("ab\ncd");
         string? clip = null;
-        cd.ClipboardSet = t => clip = t;
+        cd.ClipboardSet = t =>
+        {
+            clip = t;
+            return true;
+        };
         cd.HandleKey(VkX, ctrl: true, shift: false); // caret on line 0
         Assert.Equal("ab\n", clip);
         Assert.Equal("cd", cd.Code);
@@ -424,7 +433,11 @@ public class CodeDisplayEditorTests
     {
         var cd = Editor("ab\ncd");
         string? clip = null;
-        cd.ClipboardSet = t => clip = t;
+        cd.ClipboardSet = t =>
+        {
+            clip = t;
+            return true;
+        };
         cd.HandleKey(Down, false, false); // caret on last line
         cd.HandleKey(VkX, ctrl: true, shift: false);
         Assert.Equal("cd\n", clip);
@@ -461,5 +474,80 @@ public class CodeDisplayEditorTests
         cd.HandleKey(Slash, ctrl: true, shift: false);
         cd.HandleKey(VkK, ctrl: true, shift: true);
         Assert.Equal("abc", cd.Code);
+    }
+
+    // ── Ctrl+C copy shortcut (T-5.20) ──
+    // These fill the coverage hole that let the Ctrl+C bug ship: there was no test that the copy key
+    // reaches the clipboard write, and no test that a failed write is surfaced rather than swallowed.
+
+    [Fact]
+    public void CtrlC_Editor_WithSelection_CopiesSelectionToClipboard()
+    {
+        var cd = Editor("abcd");
+        string? clip = null;
+        cd.ClipboardSet = t =>
+        {
+            clip = t;
+            return true;
+        };
+        cd.HandleKey(Right, false, false); // (0,1)
+        cd.HandleKey(Right, false, true);
+        cd.HandleKey(Right, false, true); // select "bc"
+        cd.HandleKey(VkC, ctrl: true, shift: false);
+        Assert.Equal("bc", clip);
+        Assert.Equal("abcd", cd.Code); // copy never mutates the buffer
+    }
+
+    [Fact]
+    public void CtrlC_Viewer_NoSelection_CopiesWholeDocument()
+    {
+        var cd = new CodeDisplay
+        {
+            Code = "line one\nline two",
+            Width = 600,
+            Height = 400,
+        }; // ReadOnly defaults true — the read-only viewer
+        string? clip = null;
+        cd.ClipboardSet = t =>
+        {
+            clip = t;
+            return true;
+        };
+        Assert.True(cd.HandleKey(VkC, ctrl: true, shift: false)); // key is consumed
+        Assert.Equal("line one\nline two", clip);
+    }
+
+    [Fact]
+    public void CopyButton_WhenClipboardWriteFails_DoesNotShowCopiedConfirmation()
+    {
+        var cd = Editor("abc");
+        cd.ClipboardSet = _ => false; // simulate the failing native write
+        cd.LayoutForTest();
+        var r = cd.CopyButtonRectForTest();
+        cd.OnMouseDown(MouseButton.Left, (int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
+        Assert.False(cd.CopiedForTest); // no false "Copied!" tick when the write failed
+    }
+
+    [Fact]
+    public void CopyButton_WhenClipboardWriteSucceeds_ShowsCopiedConfirmation()
+    {
+        var cd = Editor("abc");
+        cd.ClipboardSet = _ => true;
+        cd.LayoutForTest();
+        var r = cd.CopyButtonRectForTest();
+        cd.OnMouseDown(MouseButton.Left, (int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
+        Assert.True(cd.CopiedForTest);
+    }
+
+    [Fact]
+    public void Cut_WhenClipboardWriteFails_PreservesText()
+    {
+        var cd = Editor("abcd");
+        cd.ClipboardSet = _ => false; // the clipboard rejected the write
+        cd.HandleKey(Right, false, false); // (0,1)
+        cd.HandleKey(Right, false, true);
+        cd.HandleKey(Right, false, true); // select "bc"
+        cd.HandleKey(VkX, ctrl: true, shift: false);
+        Assert.Equal("abcd", cd.Code); // text is not deleted when the copy never landed
     }
 }
