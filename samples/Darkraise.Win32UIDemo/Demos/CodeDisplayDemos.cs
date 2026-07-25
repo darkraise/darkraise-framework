@@ -75,13 +75,36 @@ internal static class CodeDisplayDemos
             )
         );
         stack.Add(
-            BorderOptionsShowcase(() =>
-                new CodeDisplay
-                {
-                    Language = CodeLanguage.CSharp,
-                    Code = "var sum = items.Where(x => x.Active).Sum(x => x.Price);",
-                    Width = BlockWidth,
-                }
+            Section(
+                "Border — theme-owned by design",
+                """
+                // Unlike most controls, CodeDisplay's border is theme-radius-owned: the universal
+                // Control.CornerRadius / BorderThickness / BorderColor knobs are sealed and have no
+                // effect here. ShowBorder is the only supported chrome knob — turn it off for a
+                // full-bleed embedding (e.g. inside an outer bordered container).
+                new CodeDisplay { ShowBorder = true };  // framed (default)
+                new CodeDisplay { ShowBorder = false }; // full-bleed
+                """,
+                Labelled(
+                    "ShowBorder = true (default)",
+                    new CodeDisplay
+                    {
+                        Language = CodeLanguage.CSharp,
+                        Code = "var sum = items.Where(x => x.Active).Sum(x => x.Price);",
+                        Width = BlockWidth,
+                        ShowBorder = true,
+                    }
+                ),
+                Labelled(
+                    "ShowBorder = false (full-bleed)",
+                    new CodeDisplay
+                    {
+                        Language = CodeLanguage.CSharp,
+                        Code = "var sum = items.Where(x => x.Active).Sum(x => x.Price);",
+                        Width = BlockWidth,
+                        ShowBorder = false,
+                    }
+                )
             )
         );
         return stack;
