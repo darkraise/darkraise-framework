@@ -203,6 +203,21 @@ public class Field : Panel
         return (int)MathF.Ceiling(measured) + Tokens.FormLabelGap;
     }
 
+    // A theme change (e.g. Density swap) can shift FontSizeSm or the font family; an auto-measured
+    // horizontal column caches its width from the old tokens until re-resolved. Rather than have every
+    // Field self-subscribe to ThemeManager.TokensChanged, piggyback on the OnThemeChanged hook the
+    // framework already drives across every visual-tree control on a live switch (Window/Popover/etc.
+    // RefreshThemeTree) — no extra subscription, so no unhook/leak surface to maintain. Vertical and
+    // fixed-width columns are constants untouched by tokens, so they're left alone (also skipped by
+    // UpdateReservedStrips' own no-op-if-unchanged guard, but the condition here keeps the common paths
+    // from even attempting the recompute).
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        if (Orientation == Orientation.Horizontal && LabelWidth == 0)
+            UpdateReservedStrips();
+    }
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         // contentArea is the padding-inset content-box — the same rectangle the
