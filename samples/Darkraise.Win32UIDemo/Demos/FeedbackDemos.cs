@@ -605,7 +605,7 @@ internal static class FeedbackDemos
         {
             var btn = new Button { Text = label, Variant = ButtonVariant.Outline };
             var captured = variant;
-            // Screen-scoped: no owner needed — appears at the top-right of the screen.
+            // Screen-scoped: no owner needed — appears at the bottom-right of the screen.
             btn.Click += () => NotificationBanner.Show($"{label} notification.", captured);
             triggers.Add(btn);
         }
