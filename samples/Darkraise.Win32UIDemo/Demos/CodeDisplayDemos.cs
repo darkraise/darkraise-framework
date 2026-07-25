@@ -31,11 +31,18 @@ internal static class CodeDisplayDemos
         stack.Add(Section("Languages", Languages()));
         stack.Add(Section("Options", Options()));
         stack.Add(Section("Long file — vertical + horizontal scrolling (fixed 260px viewport)", LongFile()));
-        stack.Add(Section("Selection + copy — click-drag to select, Ctrl+C to copy, button copies all", SelectionDemo()));
+        stack.Add(
+            Section(
+                "Selection + copy — click-drag to select, press Ctrl+C (or click the copy button), then paste "
+                    + "into another app (e.g. Notepad) to confirm it reached the clipboard",
+                SelectionDemo()
+            )
+        );
         stack.Add(
             Section(
                 "Code editor — click to focus and type. Tab/Shift+Tab indent, Enter auto-indents, Ctrl+Z/Ctrl+Y undo/redo, "
-                    + "Ctrl+X/C/V cut/copy/paste, Ctrl+/ toggle comment, Alt+↑/↓ move line, Shift+Alt+↓ duplicate, Ctrl+Shift+K delete line",
+                    + "Ctrl+X/C/V cut/copy/paste (select a line, Ctrl+C, then paste into another app to verify), "
+                    + "Ctrl+/ toggle comment, Alt+↑/↓ move line, Shift+Alt+↓ duplicate, Ctrl+Shift+K delete line",
                 EditableDemo()
             )
         );

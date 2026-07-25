@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls.CodeHighlighting;
 
 using System.Runtime.InteropServices;
+using System.Threading;
 
 /// <summary>
 /// Minimal "copy text to the Windows clipboard" helper for <see cref="Darkraise.Win32UI.Controls.CodeDisplay"/>.
@@ -11,10 +12,16 @@ internal static partial class CodeClipboard
     private const uint GMEM_MOVEABLE = 0x0002;
     private const uint CF_UNICODETEXT = 13;
 
+    // The clipboard is a single machine-global lock; another process (or the shell) can hold it for a few
+    // milliseconds, so a failed OpenClipboard is routinely transient. Retry briefly before giving up.
+    private const int OpenAttempts = 5;
+    private const int OpenRetryDelayMs = 10;
+
     /// <summary>Read Unicode text from the clipboard, or <c>null</c> when it holds no text.</summary>
-    public static string? GetText()
+    /// <param name="owner">Window that owns the clipboard session; may be <see cref="IntPtr.Zero"/> for reads.</param>
+    public static string? GetText(IntPtr owner = default)
     {
-        if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(IntPtr.Zero))
+        if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !TryOpenClipboard(owner))
             return null;
 
         try
@@ -43,10 +50,16 @@ internal static partial class CodeClipboard
     }
 
     /// <summary>Place <paramref name="text"/> on the clipboard as Unicode text. Returns true on success.</summary>
-    public static bool SetText(string text)
+    /// <param name="text">The text to publish.</param>
+    /// <param name="owner">
+    /// The window that owns the clipboard session. Passing <see cref="IntPtr.Zero"/> makes
+    /// <c>EmptyClipboard</c> set the clipboard owner to NULL, which in turn causes <c>SetClipboardData</c>
+    /// to fail — so a real, thread-owned HWND must be supplied for the write to succeed.
+    /// </param>
+    public static bool SetText(string text, IntPtr owner)
     {
         text ??= "";
-        if (!OpenClipboard(IntPtr.Zero))
+        if (!TryOpenClipboard(owner))
             return false;
 
         try
@@ -91,6 +104,17 @@ internal static partial class CodeClipboard
         {
             CloseClipboard();
         }
+    }
+
+    private static bool TryOpenClipboard(IntPtr owner)
+    {
+        for (int attempt = 0; attempt < OpenAttempts; attempt++)
+        {
+            if (OpenClipboard(owner))
+                return true;
+            Thread.Sleep(OpenRetryDelayMs);
+        }
+        return false;
     }
 
     [LibraryImport("user32.dll", SetLastError = true)]

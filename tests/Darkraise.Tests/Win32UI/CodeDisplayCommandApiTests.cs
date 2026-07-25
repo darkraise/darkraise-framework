@@ -35,7 +35,11 @@ public class CodeDisplayCommandApiTests
     {
         var cd = Editor("hello");
         string? clip = null;
-        cd.ClipboardSet = t => clip = t;
+        cd.ClipboardSet = t =>
+        {
+            clip = t;
+            return true;
+        };
         cd.SelectAll();
         cd.Copy();
         Assert.Equal("hello", clip);
@@ -56,7 +60,11 @@ public class CodeDisplayCommandApiTests
     {
         var cd = Editor("abcd");
         string? clip = null;
-        cd.ClipboardSet = t => clip = t;
+        cd.ClipboardSet = t =>
+        {
+            clip = t;
+            return true;
+        };
         cd.HandleKey(Right, false, false); // (0,1)
         cd.HandleKey(Right, false, true);
         cd.HandleKey(Right, false, true); // select "bc"

@@ -21,7 +21,7 @@ public class CodeDisplayCopyButtonTests
             Code = "abc",
             Width = 600,
             Height = 400,
-            ClipboardSet = _ => { }, // never touch the real clipboard from the parallel suite
+            ClipboardSet = _ => true, // never touch the real clipboard from the parallel suite
         };
 
     private static RecordingDrawingContext Render(CodeDisplay cd)

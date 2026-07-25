@@ -171,12 +171,11 @@ public partial class CodeDisplay
 
     private void CopyAll()
     {
-        ClipboardSet(_document.Text);
-        _copied = true;
+        _copied = ClipboardSet(_document.Text); // no "Copied!" confirmation when the write never landed
         Invalidate();
     }
 
-    private void CopySelectionOrAll() => ClipboardSet(_hasSelection ? ExtractSelection() : _document.Text);
+    private bool CopySelectionOrAll() => ClipboardSet(_hasSelection ? ExtractSelection() : _document.Text);
 
     // ── Capture ──
 
