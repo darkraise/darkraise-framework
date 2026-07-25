@@ -32,10 +32,10 @@ public class NotificationBanner : ContainerControl
 
     /// <summary>
     /// The screen corner every new banner uses when its <c>Show(..., position)</c> argument is omitted. Set
-    /// once at app startup (e.g. <c>NotificationBanner.DefaultPosition = NotificationPosition.BottomRight;</c>);
+    /// once at app startup (e.g. <c>NotificationBanner.DefaultPosition = NotificationPosition.TopRight;</c>);
     /// a per-message <c>position</c> still overrides it.
     /// </summary>
-    public static NotificationPosition DefaultPosition { get; set; } = NotificationPosition.TopRight;
+    public static NotificationPosition DefaultPosition { get; set; } = NotificationPosition.BottomRight;
 
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
