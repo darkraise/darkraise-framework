@@ -71,4 +71,24 @@ public class DialogLayoutTests
         Assert.Equal(800, raw.Width);
         Assert.Equal(600, raw.Height);
     }
+
+    [Fact]
+    public void AlertDialog_BadgeContent_ArrangesCenteredInBadgeBox()
+    {
+        var icon = new Icon { Kind = IconKind.User, IconSize = 20f };
+        var dialog = new AlertDialog
+        {
+            Message = "m",
+            ConfirmText = "Delete",
+            BadgeContent = icon,
+        };
+        dialog.IsVisualNode = true;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600)); // cascades to the body's PerformLayout
+
+        // 20px content centred in the fixed 40px badge box (body-local coords).
+        Assert.Equal(10, icon.X);
+        Assert.Equal(10, icon.Y);
+        Assert.Equal(20, icon.Width);
+        Assert.Equal(20, icon.Height);
+    }
 }

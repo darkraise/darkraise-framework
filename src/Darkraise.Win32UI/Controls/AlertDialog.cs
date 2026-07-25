@@ -172,6 +172,29 @@ public class AlertDialog : ModalDialog
     }
 
     /// <summary>
+    /// An optional control hosted inside the 40px badge circle in place of the hand-painted
+    /// <see cref="BadgeIcon"/> glyph — any <see cref="Control"/> (an <see cref="Icon"/>, an
+    /// <see cref="Image"/>, an <see cref="Avatar"/>). The tinted ellipse backdrop is always kept — it
+    /// carries the variant's identity — and the content is measured against the 40px box and centred
+    /// inside it, painting over the backdrop. Content is never upscaled past its measured size: give an
+    /// <see cref="Image"/> an explicit 40px size with <see cref="ImageSizeMode.Fill"/> to fill the circle,
+    /// or use <see cref="ImageSizeMode.ScaleDown"/> for a small glyph. <see langword="null"/> (the default)
+    /// restores the hand-painted <see cref="BadgeIcon"/> path unchanged.
+    /// <para>
+    /// <b>Ownership.</b> The assigned control becomes a hosted CHILD of the dialog and is disposed by the
+    /// dialog when it is replaced or the dialog is torn down (the container-owned-child contract, as for
+    /// the type-to-confirm input) — do not share one instance across dialogs. A caller-owned resource the
+    /// control itself holds (an <see cref="Avatar.Source"/> or <see cref="Image.Source"/>
+    /// <see cref="ImageSource"/>) keeps that control's own ownership rule and is not disposed here.
+    /// </para>
+    /// </summary>
+    public Control? BadgeContent
+    {
+        get => _body.BadgeContent;
+        set => _body.BadgeContent = value;
+    }
+
+    /// <summary>
     /// Non-null adds a Cell-height input under the copy; the verb button stays disabled until the
     /// typed value matches this string ORDINAL (case-sensitive — it names an object). Reserve for
     /// bulk/cascade deletions (modals.md §AlertDialog "Type-to-confirm").
@@ -274,6 +297,7 @@ public class AlertDialog : ModalDialog
         private readonly Label _titleLabel;
         private readonly Label _messageLabel;
         private TextBox? _confirmInput;
+        private Control? _badgeContent;
 
         public AlertDialogBody(AlertDialog owner)
         {
@@ -306,6 +330,24 @@ public class AlertDialog : ModalDialog
 
         internal string ConfirmInputText => _confirmInput?.Text ?? "";
 
+        public Control? BadgeContent
+        {
+            get => _badgeContent;
+            set
+            {
+                if (ReferenceEquals(_badgeContent, value))
+                    return;
+                // Container-owned child: Remove disposes the previously hosted content (same lifecycle as
+                // the type-to-confirm input), Add re-parents the new one; both relay out the body.
+                if (_badgeContent is not null)
+                    Remove(_badgeContent);
+                _badgeContent = value;
+                if (_badgeContent is not null)
+                    Add(_badgeContent);
+                Invalidate();
+            }
+        }
+
         public bool ShowConfirmInput
         {
             get => _confirmInput is not null;
@@ -330,6 +372,10 @@ public class AlertDialog : ModalDialog
 
         protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
 
+        // Single source of the badge's left inset within the body content box: the ellipse paint and the
+        // BadgeContent arrange both read it, so a future centred-alignment mode shifts them as one unit.
+        private int BadgeX => 0;
+
         // The contract's "SpacingLg above" the badge is supplied by ModalDialog's own BodyPad (16px,
         // = SpacingLg) between card top and body top — headerless, the body starts BodyPad below the
         // card edge, so the badge sits at the body's own Y origin. Adding a second SpacingLg here
@@ -337,11 +383,15 @@ public class AlertDialog : ModalDialog
         protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
         {
             var set = _owner.ResolvedColors;
-            float bx = contentArea.X;
+            float bx = contentArea.X + BadgeX;
             float by = contentArea.Y;
             // §3.4 subtle fill: variant Base @14% (α36) — same recipe Alert/Avatar use. Plain filled
             // ellipse only, per modals.md's D2D notes (no gradient, no glow).
             ctx.FillEllipse(bx, by, BadgeSize, BadgeSize, set.Base.WithAlpha(36));
+            // Hosted content is a real child painted over this backdrop in the child pass — when present,
+            // it replaces the default glyph, so skip the hand-painted stroke.
+            if (_badgeContent is not null)
+                return;
             float off = (BadgeSize - BadgeIconSize) / 2f;
             IconPainter.Stroke(ctx, _owner.BadgeIcon, bx + off, by + off, BadgeIconSize, set.Base);
         }
@@ -376,6 +426,14 @@ public class AlertDialog : ModalDialog
             {
                 int inputY = msgY + msgSize.Height + Tokens.SpacingMd;
                 _confirmInput.ArrangeOverride(new Rectangle(0, inputY, Width, Tokens.Cell));
+            }
+
+            if (_badgeContent is not null)
+            {
+                var badgeContentSize = _badgeContent.Measure(new Size(BadgeSize, BadgeSize));
+                int cw = Math.Min(badgeContentSize.Width, BadgeSize);
+                int ch = Math.Min(badgeContentSize.Height, BadgeSize);
+                _badgeContent.ArrangeOverride(new Rectangle(BadgeX + (BadgeSize - cw) / 2, (BadgeSize - ch) / 2, cw, ch));
             }
         }
     }

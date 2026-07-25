@@ -100,7 +100,9 @@ messages (use `WindowDialog.ShowMessageAsync` or `Banner`), or for anything with
 - **Panel** — as `ModalDialog`, fixed **Small (360px)** width. No close X: the user must pick a button.
 - **Icon badge** — 40×40px circle at the top of the body, `Destructive` at 14% alpha fill, 20px `Destructive`-base
   stroke glyph (`TriangleAlert` for destruction, `CircleAlert` for irreversible-but-not-deleting). `SpacingLg` above,
-  `SpacingMd` below.
+  `SpacingMd` below. An optional `BadgeContent` control (any `Icon`, `Image`, or `Avatar`) may be hosted inside the
+  circle in place of the glyph; the tinted ellipse backdrop is always kept and the content is centred within the
+  40px box (small content is never upscaled).
 - **Title** — Title type (16px / 600, `Foreground`), left-aligned under the badge (badge and text share the left
   inset; centered layouts read as consumer-app, not tool).
 - **Consequences copy** — 13px `ForegroundMuted`, `SpacingXs` below the title: exactly what happens and what cannot be

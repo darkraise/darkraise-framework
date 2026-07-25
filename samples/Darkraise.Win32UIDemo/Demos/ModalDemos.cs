@@ -2,6 +2,7 @@ namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -9,6 +10,13 @@ using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 internal static class ModalDemos
 {
+    // Caller-owned, shared across every "Image badge" dialog open — the Image child is disposed with its
+    // dialog but never disposes this source (Image.Source is caller-owned), so it survives repeated opens.
+    private static readonly ImageSource? _badgeImage = ImageSource.FromResource(
+        typeof(ModalDemos).Assembly,
+        "Darkraise.Win32UIDemo.Assets.solid.png"
+    );
+
     public static IEnumerable<Entry> Entries()
     {
         yield return new Entry(
@@ -386,6 +394,65 @@ internal static class ModalDemos
                 dialog.IsOpen = true;
                 """,
                 Row(BuildModalDemo("Delete with busy confirm", BuildBusyAlertDialog))
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Custom badge content",
+                """
+                // Any control replaces the default glyph inside the tinted badge circle; the ellipse
+                // backdrop (the variant's identity) is kept and the content is centred in the 40px box.
+                var dialog = new AlertDialog
+                {
+                    Title = "Remove teammate?",
+                    Message = "They lose access to this workspace immediately.",
+                    ConfirmText = "Remove",
+                    BadgeContent = new Avatar { Initials = "DK" },
+                };
+                dialog.IsOpen = true;
+                """,
+                Row(
+                    BuildModalDemo(
+                        "Default glyph",
+                        () =>
+                            new AlertDialog
+                            {
+                                Title = "Delete this item?",
+                                Message = "This permanently removes the item and its history.",
+                                ConfirmText = "Delete",
+                            }
+                    ),
+                    BuildModalDemo(
+                        "Image badge",
+                        () =>
+                            new AlertDialog
+                            {
+                                Title = "Delete this photo?",
+                                Message = "The image and its edits are permanently removed.",
+                                ConfirmText = "Delete photo",
+                                BadgeContent = new Image
+                                {
+                                    Source = _badgeImage,
+                                    SizeMode = ImageSizeMode.Fill,
+                                    Width = 40,
+                                    Height = 40,
+                                },
+                            }
+                    ),
+                    BuildModalDemo(
+                        "Avatar badge",
+                        () =>
+                            new AlertDialog
+                            {
+                                Title = "Remove teammate?",
+                                Message = "They lose access to this workspace immediately.",
+                                CancelText = "Keep access",
+                                ConfirmText = "Remove",
+                                BadgeContent = new Avatar { Initials = "DK", Size = Avatar.AvatarSize.Md },
+                            }
+                    )
+                )
             )
         );
 
