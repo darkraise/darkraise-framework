@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Darkraise.Dialogs;
@@ -49,7 +50,7 @@ public enum DialogStartPosition
 /// dialog.Show(owner);
 /// </code>
 /// </remarks>
-public class WindowDialog : Window
+public class WindowDialog : Window, IFrameTickable
 {
     internal override bool ParticipatesInShutdown => false;
 
@@ -546,15 +547,24 @@ public class WindowDialog : Window
     private bool _themeHooked;
     private bool _ownerDisabled;
 
+    // The owner as a live Window (when shown via the Window overload), so the blocked-owner-click
+    // attention hook can be wired onto it; null when shown by bare HWND. _prevOwnerHandler preserves
+    // any handler already on the owner so restore is exact (stacked dialogs disable distinct owners,
+    // but this keeps it correct even if an owner is reused).
+    private Window? _ownerWindow;
+    private Action? _prevOwnerHandler;
+
     public void Show(Window owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
+        _ownerWindow = owner;
         OwnerHandle = owner.Handle;
         ShowCore();
     }
 
     public void Show(IntPtr ownerHandle)
     {
+        _ownerWindow = null;
         OwnerHandle = ownerHandle;
         ShowCore();
     }
@@ -562,12 +572,14 @@ public class WindowDialog : Window
     public Task<DialogResult> ShowAsync(Window owner, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(owner);
+        _ownerWindow = owner;
         OwnerHandle = owner.Handle;
         return ShowAsyncCore(cancellationToken);
     }
 
     public Task<DialogResult> ShowAsync(IntPtr ownerHandle, CancellationToken cancellationToken = default)
     {
+        _ownerWindow = null;
         OwnerHandle = ownerHandle;
         return ShowAsyncCore(cancellationToken);
     }
@@ -612,6 +624,14 @@ public class WindowDialog : Window
         {
             NativeMethods.EnableWindow(OwnerHandle, false);
             _ownerDisabled = true;
+
+            // Arm the blocked-owner-click cue: while the owner is disabled, a click on it surfaces as a
+            // WM_NCACTIVATE the owner forwards here, flashing this dialog for attention.
+            if (_ownerWindow is not null)
+            {
+                _prevOwnerHandler = _ownerWindow.BlockedInteractionHandler;
+                _ownerWindow.BlockedInteractionHandler = FlashAttention;
+            }
         }
     }
 
@@ -622,6 +642,13 @@ public class WindowDialog : Window
         if (!_ownerDisabled)
             return;
         _ownerDisabled = false;
+        // Disarm the blocked-owner cue BEFORE re-enabling + reactivating, so the WM_NCACTIVATE the
+        // owner receives when SetForegroundWindow reactivates it does not fire a stale flash.
+        if (_ownerWindow is not null)
+        {
+            _ownerWindow.BlockedInteractionHandler = _prevOwnerHandler;
+            _prevOwnerHandler = null;
+        }
         if (OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle))
         {
             NativeMethods.EnableWindow(OwnerHandle, true);
@@ -738,6 +765,103 @@ public class WindowDialog : Window
         }
 
         return base.HandleMessage(msg, wParam, lParam);
+    }
+
+    // ── Blocked-owner attention flash ──
+
+    // One value drives both cues: the taskbar flash count (FlashWindowEx.uCount) and the number of
+    // in-window bounce crests. A plain count, not a theme dimension.
+    private const int PulseCount = 3;
+
+    // Peak alpha of the accent card-ring at a bounce crest, and its stroke geometry. Motion amounts
+    // (the pulse's visual envelope), not theme surfaces — the ring COLOR is the token-driven variant
+    // (or Primary) accent base; only its opacity/inset ride the pulse.
+    private const byte PulsePeakAlpha = 150;
+    private const float PulseRingThickness = 3f;
+    private const float PulseRingInset = 1.5f;
+
+    private float _pulseElapsedMs;
+    private bool _pulsing;
+
+    /// <summary>0 at rest; a <see cref="FlashAttention"/> run rides it up toward 1 at each bounce crest
+    /// and back to 0, then settles. Exposed for the headless pulse-state-machine test.</summary>
+    internal float AttentionPulse { get; private set; }
+
+    // Whole-run length: PulseCount bounces at the §7 "expressive" tempo. Token-derived, so reduced
+    // motion collapses it to 0 (MotionExpressiveMs is 0 then) and the in-window pulse is skipped.
+    private float PulseDurationMs => Tokens.MotionExpressiveMs * PulseCount;
+
+    /// <summary>
+    /// Draw the user's eye to this dialog when they interact with its blocked (disabled) owner: a short
+    /// accent "card pulse" painted over the dialog plus a taskbar/OS-level <see cref="NativeMethods.FlashWindowEx"/>
+    /// flash. The in-window pulse runs off the window's <see cref="Window.FrameScheduler"/> and stops
+    /// itself once it settles, leaving no idle tick (design-system.md §11). Safe to call repeatedly — a
+    /// call while a pulse is already running restarts it. Under reduced motion the in-window pulse is
+    /// skipped; the OS flash still fires as an accessibility cue.
+    /// </summary>
+    public void FlashAttention()
+    {
+        // Taskbar / OS-level cue: flashes the taskbar button (and, for a native-caption window, the
+        // caption) PulseCount times. Independent of the in-window pulse; a no-op when unshown.
+        if (Handle != IntPtr.Zero)
+        {
+            var info = new FLASHWINFO
+            {
+                cbSize = (uint)Marshal.SizeOf<FLASHWINFO>(),
+                hwnd = Handle,
+                dwFlags = NativeConstants.FLASHW_ALL,
+                uCount = PulseCount,
+                dwTimeout = 0,
+            };
+            NativeMethods.FlashWindowEx(ref info);
+        }
+
+        // In-window accent pulse — the deliberate visual cue. Skipped under reduced motion (duration 0,
+        // nothing to animate); the OS flash above already fired.
+        if (PulseDurationMs <= 0f)
+            return;
+        _pulseElapsedMs = 0f;
+        AttentionPulse = 0f;
+        _pulsing = true;
+        StartFrameTicks();
+        InvalidateVisual();
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        if (!_pulsing)
+            return;
+        _pulseElapsedMs += deltaMs;
+        float duration = PulseDurationMs;
+        if (duration <= 0f || _pulseElapsedMs >= duration)
+        {
+            _pulsing = false;
+            AttentionPulse = 0f;
+            StopFrameTicks(); // drop the continuous registration — no idle tick after settle
+            InvalidateVisual();
+            return;
+        }
+        // PulseCount half-sine bounces across the run: |sin(pi * count * t)| crests at 1 count times.
+        float t = _pulseElapsedMs / duration;
+        AttentionPulse = MathF.Abs(MathF.Sin(MathF.PI * PulseCount * t));
+        InvalidateVisual();
+    }
+
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle area)
+    {
+        base.OnPaintForeground(ctx, area);
+        if (!_pulsing || AttentionPulse <= 0f)
+            return;
+        var accent = (Variant.Colors(Tokens)?.Base ?? Tokens.Primary.Base).WithAlpha((byte)(AttentionPulse * PulsePeakAlpha));
+        ctx.DrawRoundedRect(
+            PulseRingInset,
+            PulseRingInset,
+            area.Width - PulseRingInset * 2f,
+            area.Height - PulseRingInset * 2f,
+            Chrome.CornerRadius,
+            accent,
+            PulseRingThickness
+        );
     }
 
     // ── Static convenience (non-blocking) ──

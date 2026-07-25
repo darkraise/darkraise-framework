@@ -325,13 +325,16 @@ destructive confirmation without the `AlertDialog` content recipe applied to its
 | Footer buttons | full matrix | Per the Buttons spec: rest/hover/pressed/focus-visible/disabled/busy all apply. |
 | Title-bar close | rest / hover / pressed | Glyph `ForegroundMuted`; hover fill `Surface2` + `Foreground`; pressed `Surface3`. |
 | Owner window | while open | Input-disabled via `EnableWindow` and dimmed by the `ScrimOwnerDim` wash (§3.6, black at 100/255 ≈ 39%), blurred with the same `FillRoundedRectBackdropBlur` primitive the dialog itself uses (`Window.DisabledBackdropBlur`, default on; skipped while minimized) — matching window-shell.md's Blocked state; the dim is what carries the "blocked" signal across the window boundary, the blur is a cross-window echo of the dialog's own backdrop treatment. |
+| Owner window | clicked while blocked | The OS surfaces the click on the disabled owner as a `WM_NCACTIVATE` activation attempt; the owner forwards it to the topmost blocking dialog's `FlashAttention()`, so the click flashes the dialog instead of doing nothing. |
+| WindowDialog | attention flash | `FlashAttention()` — a short accent card-ring pulse (`PulseCount` bounces at the §7 expressive tempo, driven by the window's `FrameScheduler`, stops when settled — no idle tick) plus a taskbar/OS `FlashWindowEx`. Fired on a blocked-owner click; reduced motion skips the in-window pulse but keeps the OS flash. Because the caption is client-drawn, `WM_NCACTIVATE` is also routed into the title bar's active state so the OS flash actually repaints it. |
 | WindowDialog | busy | Default button swaps to a 16px `Spinner`, close button disabled at 45%. |
 | WindowDialog | disabled / selected / invalid | n/a at window level. |
 
 ### Motion
-None beyond the OS: the window appears and disappears with stock DWM behavior. The motion budget in this family is
-spent on in-tree overlays; a real window animating its own frame reads as broken. Internal content follows normal
-control motion.
+None beyond the OS for open/close: the window appears and disappears with stock DWM behavior. The motion budget in
+this family is spent on in-tree overlays; a real window animating its own frame reads as broken. Internal content
+follows normal control motion. The one sanctioned frame-level motion is the blocked-owner attention flash above — a
+brief, one-shot accent card-ring pulse fired only on a blocked interaction, not an ambient animation.
 
 ### Content & copy
 Title = the subject, ≤ 32 characters ("Update available", not "Information"). Message states fact then next step:

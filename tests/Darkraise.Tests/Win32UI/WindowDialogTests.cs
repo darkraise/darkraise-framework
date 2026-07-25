@@ -597,4 +597,90 @@ public class WindowDialogTests
         var d = new WindowDialog { Title = "T", Dismissible = false };
         Assert.False(d.TitleBar!.ShowClose);
     }
+
+    // ── Blocked-owner attention flash: pulse state machine (headless / HWND-free) ──
+    //
+    // SPLIT: these cover ONLY the FrameScheduler-driven pulse scalar — that FlashAttention starts it,
+    // it rises, and it settles to rest while dropping its continuous registration (no idle tick). The
+    // native FlashWindowEx call, the WM_NCACTIVATE caption routing, and the disabled-owner-click hook
+    // are all HWND-dependent and are verified manually in the Win32UIDemo (see the report).
+
+    // A shown Window owns itself (Window.Show sets OwnerWindow = this) and drives its own scheduler, so
+    // the dialog can register the pulse on that scheduler without a real HWND.
+    private static WindowDialog WirePulseDialog()
+    {
+        var d = new WindowDialog { Title = "T", Message = "Hi" };
+        d.OwnerWindow = d;
+        d.SetFrameSchedulerForTest(new FrameScheduler(d));
+        return d;
+    }
+
+    [Fact]
+    public void FlashAttention_StartsPulse_AndRegistersExactlyOneContinuousTick()
+    {
+        using var _ = new MotionSettingsScope(true);
+        var d = WirePulseDialog();
+        var scheduler = d.FrameScheduler!;
+
+        Assert.Equal(0f, d.AttentionPulse);
+        Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
+
+        d.FlashAttention();
+        Assert.Equal(1, scheduler.ContinuousRegistrationCountForTest);
+
+        // A partial tick lifts the scalar off rest (it is on a rising bounce crest early in the run).
+        ((IFrameTickable)d).OnFrameTick(40f);
+        Assert.True(d.AttentionPulse > 0f, $"pulse should rise off rest; value={d.AttentionPulse}");
+    }
+
+    [Fact]
+    public void Pulse_SettlesToRest_AndStopsTicking_AfterDuration()
+    {
+        using var _ = new MotionSettingsScope(true);
+        var d = WirePulseDialog();
+        var scheduler = d.FrameScheduler!;
+        d.FlashAttention();
+        Assert.Equal(1, scheduler.ContinuousRegistrationCountForTest);
+
+        // Drive well past the whole run in one tick — it settles to rest and unregisters (§11).
+        ((IFrameTickable)d).OnFrameTick(100_000f);
+        Assert.Equal(0f, d.AttentionPulse);
+        Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
+
+        // A further idle tick neither re-registers nor moves the scalar off rest.
+        ((IFrameTickable)d).OnFrameTick(16f);
+        Assert.Equal(0f, d.AttentionPulse);
+        Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
+    }
+
+    [Fact]
+    public void Pulse_RestartsCleanly_OnRepeatFlash()
+    {
+        using var _ = new MotionSettingsScope(true);
+        var d = WirePulseDialog();
+        var scheduler = d.FrameScheduler!;
+
+        d.FlashAttention();
+        ((IFrameTickable)d).OnFrameTick(100_000f); // settle
+        Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
+
+        d.FlashAttention(); // restart from rest
+        Assert.Equal(1, scheduler.ContinuousRegistrationCountForTest);
+        ((IFrameTickable)d).OnFrameTick(40f);
+        Assert.True(d.AttentionPulse > 0f, $"restarted pulse should rise; value={d.AttentionPulse}");
+    }
+
+    [Fact]
+    public void FlashAttention_UnderReducedMotion_SkipsInWindowPulse()
+    {
+        // Reduced motion collapses the §7 duration to 0, so the in-window pulse is skipped entirely
+        // (no registration, scalar stays at rest). The OS FlashWindowEx cue is HWND-only → manual.
+        using var _ = new MotionSettingsScope(false);
+        var d = WirePulseDialog();
+        var scheduler = d.FrameScheduler!;
+
+        d.FlashAttention();
+        Assert.Equal(0f, d.AttentionPulse);
+        Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
+    }
 }

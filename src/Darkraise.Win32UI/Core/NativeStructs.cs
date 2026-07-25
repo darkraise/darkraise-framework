@@ -93,6 +93,16 @@ internal struct TRACKMOUSEEVENT
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct FLASHWINFO
+{
+    public uint cbSize;
+    public IntPtr hwnd;
+    public uint dwFlags;
+    public uint uCount;
+    public uint dwTimeout;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct GpRectF
 {
     public float X;
