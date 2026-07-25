@@ -88,6 +88,10 @@ public class Window : ContainerControl
     // Drives a dim scrim painted over the whole window so it reads as inactive.
     private bool _disabledDimmed;
 
+    // Matches ModalDialog/Drawer's own default BackdropBlur radius, keeping the cross-window
+    // effect visually consistent with the same-window blur those controls paint themselves.
+    private const float DisabledBackdropBlurAmount = 8f;
+
     private bool _trackingNcMouse;
     private bool _trackingMouse;
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
@@ -267,6 +271,16 @@ public class Window : ContainerControl
 
     /// <summary>True when the window is currently minimized.</summary>
     public bool IsMinimized => Handle != IntPtr.Zero && NativeMethods.IsIconic(Handle);
+
+    /// <summary>
+    /// Whether this window blurs its own content, in addition to the flat
+    /// <see cref="ThemeTokens.ScrimOwnerDim"/> tint, while blocked by a modal <c>WindowDialog</c>
+    /// (default <c>true</c>). The dialog's own backdrop blur is same-window Direct2D and cannot
+    /// reach across HWNDs, so this pushes an equivalent blur into the OWNER's own paint. Skipped
+    /// while <see cref="IsMinimized"/> (nothing is visible, so the per-frame blur cost buys
+    /// nothing) or when set <c>false</c> — either case falls back to the flat dim alone.
+    /// </summary>
+    public bool DisabledBackdropBlur { get; set; } = true;
 
     // ── Window commands ──
 
@@ -693,8 +707,25 @@ public class Window : ContainerControl
         // While disabled (blocked by a modal WindowDialog over us), dim the whole window
         // with a scrim so it visibly reads as inactive and the modal stands out. Painted
         // here — after children, before the border — so it covers the entire content.
+        // DisabledBackdropBlur augments that dim with a real blur (the same tint, just
+        // through FillRoundedRectBackdropBlur instead of a flat fill) — never a substitute
+        // for it. Skipped while minimized: nothing is visible, so the per-frame blur cost
+        // buys nothing.
         if (_disabledDimmed)
-            ctx.FillRectangle(0, 0, area.Width, area.Height, Tokens.ScrimOwnerDim);
+        {
+            if (DisabledBackdropBlur && !IsMinimized)
+                ctx.FillRoundedRectBackdropBlur(
+                    0,
+                    0,
+                    area.Width,
+                    area.Height,
+                    Graphics.CornerRadius.Zero,
+                    DisabledBackdropBlurAmount,
+                    Tokens.ScrimOwnerDim
+                );
+            else
+                ctx.FillRectangle(0, 0, area.Width, area.Height, Tokens.ScrimOwnerDim);
+        }
 
         // Optional painted client-area border, opt-in via WindowChrome.BorderThickness
         // (default 0 = off). The window's edge border is the DWM frame line set in

@@ -322,7 +322,7 @@ destructive confirmation without the `AlertDialog` content recipe applied to its
 |---|---|---|
 | Footer buttons | full matrix | Per the Buttons spec: rest/hover/pressed/focus-visible/disabled/busy all apply. |
 | Title-bar close | rest / hover / pressed | Glyph `ForegroundMuted`; hover fill `Surface2` + `Foreground`; pressed `Surface3`. |
-| Owner window | while open | Input-disabled via `EnableWindow` and dimmed by the `ScrimOwnerDim` wash (§3.6, black at 100/255 ≈ 39%) — matching window-shell.md's Blocked state; the dim is what carries the "blocked" signal across the window boundary. |
+| Owner window | while open | Input-disabled via `EnableWindow` and dimmed by the `ScrimOwnerDim` wash (§3.6, black at 100/255 ≈ 39%), blurred with the same `FillRoundedRectBackdropBlur` primitive the dialog itself uses (`Window.DisabledBackdropBlur`, default on; skipped while minimized) — matching window-shell.md's Blocked state; the dim is what carries the "blocked" signal across the window boundary, the blur is a cross-window echo of the dialog's own backdrop treatment. |
 | WindowDialog | busy | Default button swaps to a 16px `Spinner`, close button disabled at 45%. |
 | WindowDialog | disabled / selected / invalid | n/a at window level. |
 
