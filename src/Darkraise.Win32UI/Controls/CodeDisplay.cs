@@ -366,41 +366,53 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         }
     }
 
-    /// <summary>A custom palette, or <c>null</c> to follow the active light/dark theme.</summary>
+    /// <summary>
+    /// A custom palette, or <c>null</c> to follow the active light/dark theme. Setting this directly
+    /// clears any active <see cref="SyntaxThemeName"/> selection, so the two properties resolve as
+    /// "whichever was set most recently," not two axes that must be kept in sync.
+    /// </summary>
     public SyntaxTheme? SyntaxTheme
     {
         get => _customTheme;
         set
         {
             _customTheme = value;
+            _syntaxThemeName = null;
             Invalidate();
         }
     }
 
     /// <summary>
-    /// Convenience over <see cref="SyntaxThemes.TryGet"/>: resolves a registry preset by
-    /// name and assigns it to <see cref="SyntaxTheme"/>, remembering the name for the getter. An unknown
-    /// name (or <c>null</c>) falls back to the theme-tracked default — the same as setting
-    /// <see cref="SyntaxTheme"/> to <c>null</c> directly — and clears the remembered name. Assigning
-    /// <see cref="SyntaxTheme"/> directly does not update this property; it is a name-keyed shortcut onto
-    /// the same storage, not a second selection axis kept in sync with it.
+    /// Convenience over <see cref="SyntaxThemes.TryGet"/>: selects a registry preset by name. Unlike
+    /// <see cref="SyntaxTheme"/>, the preset is NOT resolved and stored at assignment time — only the
+    /// (canonicalized) name is stored, and <see cref="Palette"/> re-resolves it fresh on every access,
+    /// so a named scheme keeps tracking accent/surface/mode switches exactly like the <c>null</c>
+    /// default already does (a stored, resolved <see cref="SyntaxTheme"/> instance would otherwise be a
+    /// construction-time snapshot that goes stale after a live theme switch). An unknown name (or
+    /// <c>null</c>) is a no-op: it clears this selection without touching <see cref="SyntaxTheme"/>, so
+    /// resolution falls back to whatever that already holds (or, if that is also <c>null</c>, the
+    /// theme-tracked default) rather than clobbering a directly-assigned custom theme. Setting
+    /// <see cref="SyntaxTheme"/> directly clears this selection the same way, so the two properties act
+    /// as "whichever was set most recently" wins.
     /// </summary>
     public string? SyntaxThemeName
     {
         get => _syntaxThemeName;
         set
         {
-            if (value is not null && SyntaxThemes.TryGet(value, out var theme))
-            {
-                _syntaxThemeName = value;
-                SyntaxTheme = theme;
-            }
-            else
-            {
-                _syntaxThemeName = null;
-                SyntaxTheme = null;
-            }
+            _syntaxThemeName = value is null ? null : CanonicalSchemeName(value);
+            Invalidate();
         }
+    }
+
+    private static string? CanonicalSchemeName(string name)
+    {
+        foreach (var candidate in SyntaxThemes.Names)
+        {
+            if (string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase))
+                return candidate;
+        }
+        return null;
     }
 
     /// <summary>Show the left line-number gutter (default true).</summary>
@@ -704,7 +716,14 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     /// <summary>Raised when the user presses Ctrl+G — a host can use it to prompt for a line number.</summary>
     public event Action? GoToLineRequested;
 
-    private SyntaxTheme Palette => _customTheme ?? SyntaxTheme.ForTheme(ThemeManager.Theme);
+    // A named scheme (SyntaxThemeName) is resolved HERE, on every access, never stored as a built
+    // instance -- storing the resolved SyntaxTheme in _customTheme (as an earlier version of this
+    // property did) would snapshot it at assignment time, so it would go stale after a live
+    // accent/surface/mode switch exactly the way the null (theme-tracked) path never does.
+    private SyntaxTheme Palette =>
+        _syntaxThemeName is { } schemeName && SyntaxThemes.TryGet(schemeName, out var theme)
+            ? theme
+            : _customTheme ?? SyntaxTheme.ForTheme(ThemeManager.Theme);
 
     protected internal override bool WantsTabKey => !ReadOnly && IsFocused;
 
