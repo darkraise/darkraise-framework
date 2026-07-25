@@ -89,25 +89,38 @@ public sealed class SyntaxTheme
     // Invalid, Ruler, diagnostics, and the diff gutter mirror the live ThemeManager.Current the way
     // every Tokens-derived color does; there is no live source for "the other theme mode" without a
     // second RebuildTokens, so querying the off-mode palette while themed the other way approximates.
-    private static SyntaxTheme Build(AppTheme mode)
+    private static SyntaxTheme Build(AppTheme mode) => FromHues(mode, SyntaxColors.Get(mode, ThemeManager.Current.Foreground));
+
+    /// <summary>
+    /// Shared builder behind <see cref="Dark"/>/<see cref="Light"/> and every
+    /// <see cref="Darkraise.Win32UI.Controls.CodeHighlighting.SyntaxThemes"/> registry preset: resolves
+    /// every member EXCEPT the nine <paramref name="hues"/> from the live
+    /// <see cref="ThemeManager.Current"/>, exactly as <see cref="Dark"/>/<see cref="Light"/> always have
+    /// — so a caller-supplied hue set still tracks the active accent/surface theme for everything else
+    /// (default text, ruler, diagnostics, diff gutter). <paramref name="flavor"/> selects the bracket-pair
+    /// rainbow, independent of the live theme mode — it names the preset's OWN dark/light character (a
+    /// named "Monokai" or "GitHub Light" preset keeps its own bracket flavor even if the app itself is
+    /// themed the other way, the same off-mode approximation <see cref="Dark"/>/<see cref="Light"/> already
+    /// accept when queried against a live theme in the other mode).
+    /// </summary>
+    internal static SyntaxTheme FromHues(AppTheme flavor, SyntaxTokens hues)
     {
         var tokens = ThemeManager.Current;
-        var syntax = SyntaxColors.Get(mode, tokens.Foreground);
         return new SyntaxTheme
         {
             Default = tokens.Foreground,
-            Keyword = syntax.Keyword,
-            ControlKeyword = syntax.ControlKeyword,
-            Type = syntax.Type,
-            Function = syntax.Function,
-            Variable = syntax.Variable,
-            Number = syntax.Number,
-            String = syntax.String,
-            Comment = syntax.Comment,
-            Operator = syntax.Operator,
+            Keyword = hues.Keyword,
+            ControlKeyword = hues.ControlKeyword,
+            Type = hues.Type,
+            Function = hues.Function,
+            Variable = hues.Variable,
+            Number = hues.Number,
+            String = hues.String,
+            Comment = hues.Comment,
+            Operator = hues.Operator,
             Invalid = tokens.Destructive.Base,
             Ruler = tokens.Border,
-            BracketColors = mode == AppTheme.Dark ? DarkBracketColors : LightBracketColors,
+            BracketColors = flavor == AppTheme.Dark ? DarkBracketColors : LightBracketColors,
             DiagnosticError = tokens.Destructive.Base,
             DiagnosticWarning = tokens.Warning.Base,
             DiagnosticInfo = tokens.Info.Base,

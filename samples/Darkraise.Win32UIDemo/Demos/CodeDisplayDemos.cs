@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Theming;
@@ -72,6 +73,16 @@ internal static class CodeDisplayDemos
                     Height = 96,
                     ReadOnly = false,
                 }
+            )
+        );
+        stack.Add(
+            Section(
+                "Syntax scheme — SyntaxThemes registry. VS Dark/VS Light are the framework default; "
+                    + "Darkraise preserves the palette shipped before the VS 2022 rewrite; Monokai, Solarized "
+                    + "Dark/Light, and GitHub Dark/Light are faithful reproductions of real editor palettes. "
+                    + "Every scheme's own chrome (default text, ruler, diagnostics) still tracks the live "
+                    + "theme — only its nine syntax hues are fixed. Pick one to see it applied live below.",
+                SyntaxSchemePicker()
             )
         );
         stack.Add(
@@ -239,6 +250,30 @@ internal static class CodeDisplayDemos
             Height = 220,
         };
         return cd;
+    }
+
+    private static Control SyntaxSchemePicker()
+    {
+        var cd = new CodeDisplay
+        {
+            Language = CodeLanguage.CSharp,
+            Code = CSharpSample,
+            Width = BlockWidth,
+            Height = 260,
+        };
+
+        var names = SyntaxThemes.Names;
+        var picker = View.SegmentedControl()
+            .Items([.. names])
+            .SelectedIndex(0)
+            .OnSelectionChanged(i => cd.SyntaxThemeName = names[i])
+            .Build();
+        cd.SyntaxThemeName = names[0];
+
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        col.Add(picker);
+        col.Add(cd);
+        return col;
     }
 
     private static Control RightClickViewerDemo()

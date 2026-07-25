@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Theming;
 using Xunit;
 using Color = Darkraise.Win32UI.Graphics.Color;
@@ -156,6 +157,58 @@ public class ContrastFloorTests
         {
             AssertContrastAtLeast(value, surface, 4.5, $"{mode}: Syntax.{tokenName} vs {surfaceName}");
         }
+    }
+
+    // ── T-5.24: the 4.5:1 syntax-hue floor above is enforced on the DEFAULT (VS) palette ONLY. Routed
+    // through the SyntaxThemes registry too, so "VS Dark"/"VS Light" — the registry's default entries —
+    // are pinned as the SAME enforced-floor palette as ThemeManager.Current.SyntaxTokens above, not a
+    // diverged copy. ──
+
+    [Theory]
+    [InlineData("VS Dark", AppTheme.Dark)]
+    [InlineData("VS Light", AppTheme.Light)]
+    public void SyntaxThemes_VsDarkAndVsLight_ClearTheBodyTextFloor_ViaTheRegistry(string name, AppTheme mode)
+    {
+        ThemeManager.Initialize(mode); // default accent + Neutral palette — matches the un-scoped test above
+        Assert.True(SyntaxThemes.TryGet(name, out var theme));
+        var t = ThemeManager.Current;
+        (string Name, Color Value)[] hues =
+        [
+            ("Comment", theme!.Comment),
+            ("Keyword", theme.Keyword),
+            ("ControlKeyword", theme.ControlKeyword),
+            ("String", theme.String),
+            ("Number", theme.Number),
+            ("Type", theme.Type),
+            ("Function", theme.Function),
+            ("Variable", theme.Variable),
+            ("Operator", theme.Operator),
+        ];
+        (string Name, Color Surface)[] surfaces = [("SurfaceSunken", t.SurfaceSunken), ("SurfaceBase", t.SurfaceBase)];
+
+        foreach (var (hueName, value) in hues)
+        foreach (var (surfaceName, surface) in surfaces)
+        {
+            AssertContrastAtLeast(value, surface, 4.5, $"{name}/{mode}: {hueName} vs {surfaceName}");
+        }
+    }
+
+    // The registry's other five presets — Darkraise, Monokai, Solarized Dark/Light, GitHub Dark/Light —
+    // are DELIBERATELY EXEMPT from the floor above: they are faithful reproductions of real,
+    // widely-shipped editor palettes (sourced and documented in SyntaxThemes.cs's own XML docs and
+    // inline comments), and distorting their hexes to clear an accessibility floor the originals were
+    // never designed against would stop them from being "Monokai"/"Solarized"/"GitHub" at all — a
+    // scheme a user picks BY NAME is expected to look like the real thing, not a floor-adjusted
+    // reinterpretation of it. No floor assertion is written for them anywhere in this file, on purpose,
+    // not by oversight; this test exists purely so a reader searching this file for "Monokai" finds an
+    // on-the-record reason instead of assuming the omission was accidental.
+    [Fact]
+    public void NamedThirdPartySchemes_AreDeliberatelyExemptFromTheSyntaxFloor_NotAssertedAnywhereInThisFile()
+    {
+        foreach (
+            var exempt in new[] { "Darkraise", "Monokai", "Solarized Dark", "Solarized Light", "GitHub Dark", "GitHub Light" }
+        )
+            Assert.Contains(exempt, SyntaxThemes.Names); // sanity: the exempt schemes really do exist to be exempt
     }
 
     // ── §M #9: Divider.OnOverlay strokes ForegroundSubtle, not Border, on SurfaceOverlay-family
