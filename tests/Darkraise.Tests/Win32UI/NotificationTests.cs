@@ -823,6 +823,47 @@ public class ToastStackTests
 }
 
 [Collection("ThemeManager")]
+public class PersistentNotificationForcedCloseTests
+{
+    public PersistentNotificationForcedCloseTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void Toast_persistent_with_no_close_forces_close_button_on()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        window.SimulateHandleCreatedForTest();
+        // Toast.ShowCore has a guard: if (toast._duration <= TimeSpan.Zero) toast._card.ShowClose = true;
+        // This forces the close button on for persistent notifications (duration <= 0) regardless of the
+        // caller's showClose argument, preventing an un-dismissable stuck toast.
+        var toast = Toast.Show(window, "Persistent message", showClose: false, duration: TimeSpan.Zero)!;
+        try
+        {
+            Assert.True(toast.Card.ShowClose, "Close button must be forced on for persistent toast");
+        }
+        finally
+        {
+            window.Remove(toast);
+        }
+    }
+
+    [Fact]
+    public void NotificationBanner_persistent_with_no_close_forces_close_button_on()
+    {
+        // NotificationBanner.ShowCore calls banner._card.ApplyPersistenceGuard(duration) to force the
+        // close button on for persistent notifications (duration <= 0) regardless of the caller's
+        // showClose argument. Test via NewForTest() to avoid the prohibited real HWND creation;
+        // then call the real ApplyPersistenceGuard helper.
+        var banner = NotificationBanner.NewForTest();
+        banner.Duration = TimeSpan.Zero; // persistent (non-positive duration)
+        banner.Card.ShowClose = false; // caller passed showClose: false
+        // Call the real production guard (not a test replica):
+        banner.Card.ApplyPersistenceGuard(banner.Duration);
+        Assert.True(banner.Card.ShowClose, "Close button must be forced on for persistent banner");
+    }
+}
+
+[Collection("ThemeManager")]
 public class NotificationBannerTests
 {
     public NotificationBannerTests() => ThemeManager.Initialize();

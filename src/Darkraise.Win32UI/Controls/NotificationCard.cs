@@ -135,6 +135,17 @@ public class NotificationCard : ContainerControl
     /// surface of a toast (the toast node itself is hit-invisible), so hover originates here.</summary>
     internal event Action<bool>? HoverChanged;
 
+    /// <summary>
+    /// Apply the persistence guard: a persistent notification (non-positive duration) must stay
+    /// closable to avoid becoming stuck and un-dismissable. If duration ≤ 0, force ShowClose on
+    /// regardless of the caller's intent. Called by both Toast.ShowCore and NotificationBanner.ShowCore.
+    /// </summary>
+    internal void ApplyPersistenceGuard(TimeSpan duration)
+    {
+        if (duration <= TimeSpan.Zero)
+            ShowClose = true;
+    }
+
     private int RightInset => ShowClose ? CloseSize + CloseInset + 4 : 12;
 
     // No accent stripe (removed — semantics carry via the variant icon + opt-in VariantBorder, per

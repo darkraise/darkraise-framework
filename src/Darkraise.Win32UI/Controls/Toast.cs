@@ -224,8 +224,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         configure(toast._card);
         // A persistent toast (no auto-dismiss) must stay closable — force the close button on
         // regardless of the caller's showClose, so it can never become a stuck, un-dismissable toast.
-        if (toast._duration <= TimeSpan.Zero)
-            toast._card.ShowClose = true;
+        toast._card.ApplyPersistenceGuard(toast._duration);
         _active.Add(toast);
         owner.Add(toast); // appended last → paints on top; propagates OwnerWindow + visual-node mode
         if (StackBehavior == ToastStackBehavior.Stack)
