@@ -20,6 +20,9 @@ public class CodeDisplayContextMenuTests
 
     public CodeDisplayContextMenuTests() => ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
 
+    // BuildContextMenu always reads ClipboardGet (to size the Paste item), even when Paste itself isn't
+    // shown — default it to null here so no test in this file ever touches the real system clipboard
+    // (the machine-global flake surface T-5.20 was careful to avoid); Paste-enablement tests override it.
     private static CodeDisplay Viewer(string code = "hello world") =>
         new()
         {
@@ -27,6 +30,7 @@ public class CodeDisplayContextMenuTests
             Language = CodeLanguage.CSharp,
             Width = 400,
             Height = 200,
+            ClipboardGet = () => null,
             ClipboardSet = _ => true,
         }; // ReadOnly defaults true
 
@@ -38,6 +42,7 @@ public class CodeDisplayContextMenuTests
             Width = 400,
             Height = 200,
             ReadOnly = false,
+            ClipboardGet = () => null,
             ClipboardSet = _ => true,
         };
 
@@ -185,6 +190,36 @@ public class CodeDisplayContextMenuTests
 
         Assert.False(cd.HasSelection);
         Assert.Equal(10, cd.CaretColumn);
+    }
+
+    [Fact]
+    public void RightClick_OverOpenFindBar_PreservesSelectionAndDoesNotOpenTheMenu()
+    {
+        var cd = Editor("hello world");
+
+        // ShowFindBar()+LayoutForTest() must run BEFORE any other layout-triggering call: EnsureInputLayout
+        // only calls UpdateLayout (which arranges the bar) the FIRST time, while _contentRect is still
+        // unset — a HandleKey call first would already have populated it and left FindBarRectForTest at
+        // its unarranged default, same as CodeDisplayFindReplaceBarTests' own ShowFindBar()+LayoutForTest() ordering.
+        cd.ShowFindBar();
+        cd.LayoutForTest();
+        var barRect = cd.FindBarRectForTest;
+        int barCenterX = barRect.X + barRect.Width / 2;
+        int barCenterY = barRect.Y + barRect.Height / 2;
+
+        cd.HandleKey(Right, false, false);
+        cd.HandleKey(Right, false, false);
+        for (int i = 0; i < 6; i++)
+            cd.HandleKey(Right, false, true); // selects "llo wo" == [2, 8)
+        Assert.Equal("llo wo", cd.SelectedText);
+
+        cd.OnMouseDown(MouseButton.Right, barCenterX, barCenterY);
+
+        // The bar's own chrome — not the text underneath it — owns this pixel: the caret must not have
+        // jumped there, the search selection must survive, and the code menu must not have opened on top.
+        Assert.True(cd.HasSelection);
+        Assert.Equal("llo wo", cd.SelectedText);
+        Assert.Null(cd.DebugLastContextMenu);
     }
 
     // ── Opt-out ──
