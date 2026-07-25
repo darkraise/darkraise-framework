@@ -138,6 +138,21 @@ public class NotificationCard : ContainerControl
 
     private int ContentWidthFor(int width) => Math.Max(0, width - ContentLeft - RightInset);
 
+    // How the leading icon and close button lay out vertically. Derived in ONE place from
+    // (has rich content, has title) and consumed by MeasureOverride, PerformLayout, OnPaintContent and
+    // CloseRect/CloseHit so the painted header row and the close hit-test can never drift apart.
+    private enum HeaderMode
+    {
+        Title, // icon / title / close share the title's first-line row
+        MessageOnly, // icon / close centre on the message's first line
+        RichContent, // icon / close top-align at PadV beside the hosted Content
+    }
+
+    private HeaderMode Mode =>
+        _content is not null ? HeaderMode.RichContent
+        : string.IsNullOrEmpty(_title) ? HeaderMode.MessageOnly
+        : HeaderMode.Title;
+
     protected override BoxStyle ComputeBoxStyle() =>
         new()
         {
@@ -160,9 +175,9 @@ public class NotificationCard : ContainerControl
         int contentW = ContentWidthFor(w);
 
         int bodyH;
-        if (_content is not null)
+        if (Mode == HeaderMode.RichContent)
         {
-            bodyH = _content.Measure(new Size(contentW, available.Height)).Height;
+            bodyH = _content!.Measure(new Size(contentW, available.Height)).Height;
         }
         else
         {
@@ -182,9 +197,9 @@ public class NotificationCard : ContainerControl
 
     public override void PerformLayout()
     {
-        if (Width <= 0 || Height <= 0 || _content is null)
+        if (Width <= 0 || Height <= 0 || Mode != HeaderMode.RichContent)
             return;
-        _content.IsVisualNode = true;
+        _content!.IsVisualNode = true;
         int contentW = ContentWidthFor(Width);
         _content.ArrangeOverride(new Rectangle(ContentLeft, PadV, contentW, Math.Max(0, Height - 2 * PadV)));
     }
@@ -192,19 +207,18 @@ public class NotificationCard : ContainerControl
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {
         var (accent, icon) = NotificationVisuals.Resolve(_variant, Tokens);
-        float x = area.X;
-        float h = area.Height;
+        var geo = HeaderGeometry(area);
 
-        // Variant icon, vertically centred near the top for tall (multi-line) cards. The icon (plus the
-        // opt-in VariantBorder) is the sole semantic carrier — no left accent stripe (feedback.md's
-        // "Set rationalization": the stripe predates the §2 spine removal and is retired here).
-        float iconY = area.Y + (Math.Min((int)h, MinCardHeight) - IconSize) / 2f;
-        DrawIcon(ctx, icon, accent, x + Tokens.SpacingLg, iconY);
+        // Variant icon, placed on the shared header row (see HeaderOffsets): centred on the title's or
+        // message's first line, or top-aligned at PadV beside rich content. The icon (plus the opt-in
+        // VariantBorder) is the sole semantic carrier — no left accent stripe (feedback.md's "Set
+        // rationalization": the stripe predates the §2 spine removal and is retired here).
+        DrawIcon(ctx, icon, accent, area.X + Tokens.SpacingLg, geo.IconY);
 
         // Built-in title/message body (skipped when rich Content is hosted).
-        if (_content is null)
+        if (Mode != HeaderMode.RichContent)
         {
-            float tx = x + ContentLeft;
+            float tx = area.X + ContentLeft;
             float tw = ContentWidthFor(Width);
             float ty = area.Y + PadV;
             if (!string.IsNullOrEmpty(_title))
@@ -246,9 +260,9 @@ public class NotificationCard : ContainerControl
             }
         }
 
-        // Close button (top-right).
+        // Close button — shares the header row with the leading icon (same HeaderGeometry).
         if (ShowClose)
-            PaintClose(ctx, CloseRect(area));
+            PaintClose(ctx, geo.Close);
     }
 
     private void PaintClose(IDrawingContext ctx, Rectangle close)
@@ -263,8 +277,73 @@ public class NotificationCard : ContainerControl
         ctx.DrawLine(cx - g, cy + g, cx + g, cy - g, glyph, 1.5f);
     }
 
-    private Rectangle CloseRect(Rectangle area) =>
-        new((int)area.Right - CloseInset - CloseSize, (int)area.Y + CloseInset, CloseSize, CloseSize);
+    // The renderer's CSS content box (border + padding inset), reconstructed in node space to mirror
+    // VisualTreeRenderer.ComputeContentArea. OnPaintContent already receives this exact rectangle as its
+    // `area`; the off-paint-pass hit-test rebuilds it here so CloseRect returns the SAME rectangle the X
+    // is painted into — the paint == hit invariant.
+    private Rectangle ContentArea()
+    {
+        var bt = CurrentBoxStyle.EffectiveBorderThickness;
+        int l = (int)MathF.Ceiling(bt.Left),
+            t = (int)MathF.Ceiling(bt.Top),
+            r = (int)MathF.Ceiling(bt.Right),
+            b = (int)MathF.Ceiling(bt.Bottom);
+        return new Rectangle(
+            l + Padding.Left,
+            t + Padding.Top,
+            Width - l - r - Padding.Horizontal,
+            Height - t - b - Padding.Vertical
+        );
+    }
+
+    // The icon's and close button's vertical offsets from the content-area top, derived once from
+    // HeaderMode so both sit on one row. Title: centred on the title's first line at PadV. Message-only:
+    // centred on the (vertically centred) message's first line. Rich content: top-aligned at PadV.
+    private (float Icon, float Close) HeaderOffsets(int contentHeight)
+    {
+        float center;
+        switch (Mode)
+        {
+            case HeaderMode.Title:
+                center = PadV + TextLineHeight(_title, Tokens.FontSizeMd, Tokens.FontWeightBold) / 2f;
+                break;
+            case HeaderMode.MessageOnly:
+            {
+                float line = TextLineHeight(_message, Tokens.FontSizeSm, Tokens.FontWeightNormal);
+                float block = string.IsNullOrEmpty(_message)
+                    ? line
+                    : Renderer
+                        .MeasureText(_message, Tokens.FontSizeSm, Tokens.FontWeightNormal, ContentWidthFor(Width), wordWrap: true)
+                        .Height;
+                // The message is vertically centred in its box (padded PadV top and bottom), so its
+                // block is centred in the content area; back out to the FIRST line's centre.
+                center = contentHeight / 2f - (block - line) / 2f;
+                break;
+            }
+            default: // RichContent — icon and close top-align beside the hosted content.
+                return (PadV, PadV);
+        }
+        return (center - IconSize / 2f, center - CloseSize / 2f);
+    }
+
+    // One line's height for header alignment, measured off the paint pass via DirectWrite (so paint and
+    // hit-test agree). Empty text still yields the font's line box so a bare card centres sanely.
+    private float TextLineHeight(string text, float fontSize, int fontWeight) =>
+        Renderer
+            .MeasureText(string.IsNullOrEmpty(text) ? "A" : text, fontSize, fontWeight, ContentWidthFor(Width), wordWrap: false)
+            .Height;
+
+    // The icon draw origin (Y) and the close-button rectangle for a given content-area rectangle.
+    // OnPaintContent calls it with its `area`; CloseRect calls it with the reconstructed ContentArea().
+    // The two rectangles are equal, so what is painted is exactly what is hit-tested.
+    private (float IconY, Rectangle Close) HeaderGeometry(Rectangle area)
+    {
+        var (iconOff, closeOff) = HeaderOffsets(area.Height);
+        var close = new Rectangle(area.Right - CloseInset - CloseSize, (int)MathF.Round(area.Y + closeOff), CloseSize, CloseSize);
+        return (area.Y + iconOff, close);
+    }
+
+    private Rectangle CloseRect() => HeaderGeometry(ContentArea()).Close;
 
     private void DrawIcon(IDrawingContext ctx, IconKind kind, Color color, float x, float y)
     {
@@ -280,13 +359,13 @@ public class NotificationCard : ContainerControl
         ctx.RestoreState(state);
     }
 
-    // Hit-test the close button in node coordinates (the renderer's content area is border-inset,
-    // but children/hit-tests use node space; a 1px difference is immaterial for a 24px target).
+    // Hit-test the close button against the SAME rectangle OnPaintContent draws the X into
+    // (see CloseRect / ContentArea) so paint and hit-test cannot diverge across the three header modes.
     private bool CloseHit(int x, int y)
     {
         if (!ShowClose)
             return false;
-        var r = CloseRect(new Rectangle(0, 0, Width, Height));
+        var r = CloseRect();
         return x >= r.X && x < r.Right && y >= r.Y && y < r.Bottom;
     }
 
@@ -328,4 +407,20 @@ public class NotificationCard : ContainerControl
     internal void ClickCloseForTest() => CloseRequested?.Invoke();
 
     internal bool HasContentForTest => _content is not null;
+
+    // Header-geometry hooks for the paint == hit tests (mirror what OnPaintContent draws, since both
+    // route through HeaderGeometry(ContentArea())).
+    internal Rectangle ContentAreaForTest() => ContentArea();
+
+    internal Rectangle CloseRectForTest() => CloseRect();
+
+    internal float IconTopForTest() => HeaderGeometry(ContentArea()).IconY;
+
+    internal float IconCenterYForTest() => HeaderGeometry(ContentArea()).IconY + IconSize / 2f;
+
+    internal float CloseCenterYForTest()
+    {
+        var c = CloseRect();
+        return c.Y + c.Height / 2f;
+    }
 }
