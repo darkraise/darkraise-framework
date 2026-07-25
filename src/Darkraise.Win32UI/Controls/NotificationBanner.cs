@@ -182,8 +182,7 @@ public class NotificationBanner : ContainerControl
         configure(banner._card);
         // A persistent banner (no auto-dismiss) must stay closable — force the close button on
         // regardless of the caller's showClose, so it can never become a stuck, un-dismissable popup.
-        if (banner._duration <= TimeSpan.Zero)
-            banner._card.ShowClose = true;
+        banner._card.ApplyPersistenceGuard(banner._duration);
         // Size to the card (variable height for rich content) BEFORE positioning, so the
         // screen-corner x/y are computed from the real width.
         banner.Width = banner._card.Width;

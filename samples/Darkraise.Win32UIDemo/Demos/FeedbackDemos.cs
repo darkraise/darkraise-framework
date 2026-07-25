@@ -563,6 +563,28 @@ internal static class FeedbackDemos
             )
         );
 
+        var forcedClose = new Button { Text = "Persistent, forced close", Variant = ButtonVariant.Primary };
+        forcedClose.Click += () =>
+            Toast.Show(
+                forcedClose,
+                "This persistent toast has no auto-dismiss. The close button is forced on even though showClose: false was passed — a persistent notification must always be dismissible.",
+                SemanticVariant.Warning,
+                duration: TimeSpan.Zero,
+                showClose: false
+            );
+        stack.Add(
+            Section(
+                "Persistent notification forced-close guard",
+                """
+                // A persistent notification (TimeSpan.Zero) that passed showClose: false would be stuck.
+                // The guard forces the close button on regardless, so it can never become un-dismissable.
+                Toast.Show(owner, "Persistent message...", duration: TimeSpan.Zero, showClose: false);
+                // Result: the close button appears anyway.
+                """,
+                WrapRow(forcedClose)
+            )
+        );
+
         // Sonner-style collapsed deck (opt-in): newest card in front at the corner, older cards peeking
         // behind it depth-scaled; hover expands the deck and pauses every dwell clock; un-hover collapses.
         var sonner = new Button { Text = "Fire 5 stacked toasts", Variant = ButtonVariant.Primary };
@@ -800,6 +822,27 @@ internal static class FeedbackDemos
                 NotificationBanner.Show("Stays until you close it.", SemanticVariant.Warning, TimeSpan.Zero);
                 """,
                 WrapRow([.. durations])
+            )
+        );
+
+        var forcedCloseBanner = new Button { Text = "Persistent, forced close", Variant = ButtonVariant.Primary };
+        forcedCloseBanner.Click += () =>
+            NotificationBanner.Show(
+                "This persistent banner has no auto-dismiss. The close button is forced on even though showClose: false was passed — a persistent notification must always be dismissible.",
+                SemanticVariant.Warning,
+                duration: TimeSpan.Zero,
+                showClose: false
+            );
+        stack.Add(
+            Section(
+                "Persistent notification forced-close guard",
+                """
+                // A persistent notification (TimeSpan.Zero) that passed showClose: false would be stuck.
+                // The guard forces the close button on regardless, so it can never become un-dismissable.
+                NotificationBanner.Show("Persistent message...", duration: TimeSpan.Zero, showClose: false);
+                // Result: the close button appears anyway.
+                """,
+                WrapRow(forcedCloseBanner)
             )
         );
 
