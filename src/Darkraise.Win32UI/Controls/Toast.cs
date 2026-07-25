@@ -16,7 +16,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
 {
     private static readonly List<Toast> _active = [];
 
-    private const int Margin = 12; // inset from the client edge
+    internal const int Margin = 12; // inset from the client edge (shared with ToastStack)
 
     // feedback.md Toast: stacked toasts sit SpacingSm apart.
     private static int Gap => ThemeManager.Current.SpacingSm;
@@ -39,6 +39,22 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     /// </summary>
     public static NotificationPosition DefaultPosition { get; set; } = NotificationPosition.BottomRight;
 
+    /// <summary>
+    /// How toasts sharing one owner-window corner arrange themselves. The default
+    /// <see cref="ToastStackBehavior.Expand"/> keeps the classic full-height run;
+    /// <see cref="ToastStackBehavior.Stack"/> opts into the Sonner-style collapsed deck — newest card in
+    /// front at the corner, older cards peeking behind it, hover to expand, auto-dismiss paused while
+    /// hovered. Read once per <c>Show</c>: toasts keep the grouping they were shown under.
+    /// </summary>
+    public static ToastStackBehavior StackBehavior { get; set; } = ToastStackBehavior.Expand;
+
+    /// <summary>The Sonner deck this toast belongs to, or null in <see cref="ToastStackBehavior.Expand"/> mode.</summary>
+    internal ToastStack? Stack { get; set; }
+
+    private float _stackVisualOffset;
+    private float _stackScale = 1f;
+    private float _stackOpacity = 1f;
+
     /// <summary>Enter duration — the §7 dialog/drawer/toast tempo, read live from the active theme.</summary>
     private float OpenMs => Tokens.MotionExpressiveMs;
 
@@ -57,6 +73,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         IsHitTestVisible = false; // pass clicks through to the app; only the card child catches them
         Opacity = 0f; // fades in via the frame tick
         _card.CloseRequested += BeginLeave;
+        _card.HoverChanged += hovered => Stack?.OnMemberHoverChanged(hovered);
         Add(_card);
     }
 
@@ -78,8 +95,16 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
             if (_position == value)
                 return;
             _position = value;
-            if (OwnerWindow is { } owner)
+            if (Stack is not null && OwnerWindow is { } stackOwner)
+            {
+                // Decks are keyed on (window, corner): a corner change re-homes the toast.
+                ToastStack.Detach(this);
+                ToastStack.Adopt(this, stackOwner, value);
+            }
+            else if (OwnerWindow is { } owner)
+            {
                 PositionToasts(owner);
+            }
         }
     }
 
@@ -203,7 +228,10 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
             toast._card.ShowClose = true;
         _active.Add(toast);
         owner.Add(toast); // appended last → paints on top; propagates OwnerWindow + visual-node mode
-        PositionToasts(owner);
+        if (StackBehavior == ToastStackBehavior.Stack)
+            ToastStack.Adopt(toast, owner, toast._position); // newest joins as the front card
+        else
+            PositionToasts(owner);
         toast.StartAnim();
         return toast;
     }
@@ -219,8 +247,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         var offsets = new Dictionary<NotificationPosition, int>();
         foreach (var t in _active)
         {
-            if (t.OwnerWindow != owner)
-                continue;
+            if (t.OwnerWindow != owner || t.Stack is not null)
+                continue; // deck members lay out via their ToastStack, never this run
             int off = offsets.TryGetValue(t._position, out var o) ? o : Margin;
             t._stackOffset = off;
             int cardH = t._card.Measure(new Size(t._card.Width, int.MaxValue)).Height;
@@ -294,11 +322,22 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
 
         Opacity = Eased;
 
-        if (!_leaving && _animProgress >= 1f && _duration > TimeSpan.Zero)
+        if (!_leaving && _animProgress >= 1f)
         {
-            _elapsedMs += deltaMs;
-            if (_elapsedMs >= (float)_duration.TotalMilliseconds)
-                BeginLeave();
+            // The dwell clock freezes while the deck is hovered (hover means reading).
+            if (_duration > TimeSpan.Zero && Stack?.TimersPaused != true)
+            {
+                _elapsedMs += deltaMs;
+                if (_elapsedMs >= (float)_duration.TotalMilliseconds)
+                    BeginLeave();
+            }
+            else
+            {
+                // Settled with no clock to run (persistent, or suspended by the hovered deck):
+                // release the frame tick — BeginLeave/ResumeDwell re-register on demand
+                // (feedback.md D2D note: a settled toast must not keep a per-frame tick alive).
+                StopAnim();
+            }
         }
 
         if (_leaving && _animProgress <= 0f)
@@ -309,23 +348,51 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     {
         StopAnim();
         var owner = OwnerWindow;
+        bool stacked = Stack is not null;
         _active.Remove(this);
+        ToastStack.Detach(this); // deck path: survivors reflow (and promote) via the group
         owner?.Remove(this); // disposes this toast + its card
-        if (owner is not null)
+        if (!stacked && owner is not null)
             PositionToasts(owner); // reflow the survivors up
     }
 
-    // ── IVisualEffect — node opacity fades; the card slides in from its anchored horizontal edge ──
+    // ── IVisualEffect — node opacity fades; the card slides in from its anchored horizontal edge.
+    // Deck members compose a SECOND, independent transform on top: the collapse⇄expand tween's
+    // offset/scale (a toast can be mid-enter while its deck is mid-expand). ──
 
-    float IVisualEffect.EffectOpacity => 1f;
+    /// <summary>The deck's depth fade (cards past depth 3 vanish); 1 outside a deck. The enter/leave
+    /// fade stays on the node-level Opacity, so the two never fight over one layer.</summary>
+    float IVisualEffect.EffectOpacity => _stackOpacity;
 
     void IVisualEffect.ApplyEffectTransform(IDrawingContext ctx, float w, float h)
     {
-        if (_animProgress >= 0.999f)
+        if (_animProgress < 0.999f)
+        {
+            // Slide in from the left for left-anchored corners, from the right otherwise.
+            float dir = NotificationLayout.IsLeft(_position) ? -1f : 1f;
+            ctx.Translate(dir * (1f - Eased) * SlideDistance, 0f);
+        }
+
+        if (Stack is null)
             return;
-        // Slide in from the left for left-anchored corners, from the right otherwise.
-        float dir = NotificationLayout.IsLeft(_position) ? -1f : 1f;
-        ctx.Translate(dir * (1f - Eased) * SlideDistance, 0f);
+
+        // Bridge the deck's in-flight visual offset against the settled layout offset. Both are
+        // corner-relative distances, so the sign flips with the anchored edge.
+        float dy = NotificationLayout.IsBottom(_position) ? _stackOffset - _stackVisualOffset : _stackVisualOffset - _stackOffset;
+        if (dy != 0f)
+            ctx.Translate(0f, dy);
+
+        if (_stackScale != 1f)
+        {
+            // Depth shrink about the centre of the card's corner-anchored edge, so that edge holds its
+            // line — the world-space pivot recipe from OverlayMotion.Apply / ModalDialog.ApplyCardZoom.
+            float px = _card.X + _card.Width / 2f;
+            float py = NotificationLayout.IsBottom(_position) ? _card.Y + _card.Height : _card.Y;
+            var (wx, wy) = ctx.TransformPoint(px, py);
+            ctx.Translate(-wx, -wy);
+            ctx.Scale(_stackScale, _stackScale);
+            ctx.Translate(wx, wy);
+        }
     }
 
     bool IVisualEffect.ClipToBounds => false;
@@ -336,8 +403,62 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     {
         StopAnim();
         _active.Remove(this);
+        ToastStack.Detach(this); // clean unregistration on every disposal path, not just DismissNow
         base.OnDisposing();
     }
 
+    // ── ToastStack integration (Sonner deck; see ToastStack) ──
+
+    /// <summary>Snap this member's layout to its settled slot: <paramref name="offset"/> is the running
+    /// distance from the corner, and behind cards go hit-transparent while collapsed so only the front
+    /// card's close button is clickable.</summary>
+    internal void ApplyStackLayout(int offset, bool hitTransparent)
+    {
+        _stackOffset = offset;
+        _card.IsHitTestTransparent = hitTransparent;
+        PerformLayout();
+        Invalidate();
+    }
+
+    /// <summary>The deck's CURRENT visual for this member — the in-flight offset/scale/opacity the
+    /// effect transform bridges against the settled layout offset.</summary>
+    internal void SetStackVisual(float offset, float scale, float opacity)
+    {
+        _stackVisualOffset = offset;
+        _stackScale = scale;
+        _stackOpacity = opacity;
+    }
+
+    internal void ResetStackVisual()
+    {
+        _card.IsHitTestTransparent = false;
+        _stackVisualOffset = _stackOffset;
+        _stackScale = 1f;
+        _stackOpacity = 1f;
+    }
+
+    internal int MeasureCardHeight() => _card.Measure(new Size(_card.Width, int.MaxValue)).Height;
+
+    /// <summary>Release the frame tick while the deck is hovered — a settled toast whose dwell clock is
+    /// frozen has nothing to animate. No-op mid-enter/leave; those still need their tween ticks.</summary>
+    internal void SuspendDwell()
+    {
+        if (!_leaving && _animProgress >= 1f)
+            StopAnim();
+    }
+
+    /// <summary>Re-arm the dwell clock's frame tick after the deck un-hovers.</summary>
+    internal void ResumeDwell()
+    {
+        if (!_leaving && _animProgress >= 1f && _duration > TimeSpan.Zero)
+            StartAnim();
+    }
+
     internal static int ActiveCountForTest => _active.Count;
+
+    internal int StackOffsetForTest => _stackOffset;
+
+    internal (float Offset, float Scale, float Opacity) StackVisualForTest => (_stackVisualOffset, _stackScale, _stackOpacity);
+
+    internal bool LeavingForTest => _leaving;
 }
