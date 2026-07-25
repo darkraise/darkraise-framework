@@ -111,12 +111,12 @@ public class WindowDialogTests
             Size = DialogSize.Auto,
         };
         var size = d.MeasureDialog();
-        Assert.Equal(768, size.Width); // 720 + ContentPad*2 (24*2)
+        Assert.Equal(752, size.Width); // 720 + ContentPad*2 (16*2)
         Assert.True(size.Height >= 560, $"height={size.Height}");
     }
 
     [Fact]
-    public void ContentPadding_DefaultsTo24_PreservingMeasuredWidth()
+    public void ContentPadding_DefaultsTo16_PreservingMeasuredWidth()
     {
         var d = new WindowDialog
         {
@@ -125,8 +125,8 @@ public class WindowDialogTests
             Buttons = null,
             Size = DialogSize.Auto,
         };
-        Assert.Equal(new Padding(24), d.ContentPadding);
-        Assert.Equal(768, d.MeasureDialog().Width); // 720 + 24*2
+        Assert.Equal(new Padding(16), d.ContentPadding);
+        Assert.Equal(752, d.MeasureDialog().Width); // 720 + 16*2
     }
 
     [Fact]
@@ -169,8 +169,8 @@ public class WindowDialogTests
         d.ContentRoot.IsVisualNode = true;
         d.ContentRoot.ArrangeOverride(new Rectangle(0, 0, 480, 200));
         var content = d.Content!;
-        Assert.True(content.X >= 24, $"content.X={content.X}");
-        Assert.True(content.Y >= 24, $"content.Y={content.Y}");
+        Assert.True(content.X >= 16, $"content.X={content.X}");
+        Assert.True(content.Y >= 16, $"content.Y={content.Y}");
     }
 
     [Fact]

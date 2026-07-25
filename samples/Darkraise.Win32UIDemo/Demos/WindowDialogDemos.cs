@@ -261,7 +261,13 @@ internal static class WindowDialogDemos
             )
         );
 
-        stack.Add(Section("Nested + custom", Row(NestedTrigger(), Trigger("Custom content", BuildCustomDialog))));
+        stack.Add(
+            Section(
+                "Custom content padding (default is tighter — SpacingLg / 16px — for density; custom ContentPadding "
+                    + "overrides it)",
+                Row(NestedTrigger(), Trigger("Custom content", BuildCustomDialog))
+            )
+        );
 
         return stack;
     }
