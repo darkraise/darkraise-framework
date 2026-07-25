@@ -9,6 +9,7 @@ using Darkraise.Win32UI.Controls.Completion;
 using Darkraise.Win32UI.Controls.Diagnostics;
 using Darkraise.Win32UI.Controls.Editing;
 using Darkraise.Win32UI.Controls.InlayHints;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -458,6 +459,14 @@ internal static class CodeEditorDemos
             ),
             statusBar,
             Section("Options", options),
+            Section(
+                "Custom syntax theme — a hand-built SyntaxTheme, entirely outside the SyntaxThemes registry "
+                    + "(see the CodeDisplay page's scheme picker for the named-preset half of this). "
+                    + "CodeDisplay.SyntaxTheme accepts any instance you construct: this one keeps the nine "
+                    + "syntax hues neon, but Ruler/diagnostics/diff-gutter/bracket-rainbow still resolve from "
+                    + "the live theme tokens, the same discipline the built-in and registry palettes follow.",
+                CustomSyntaxThemeDemo()
+            ),
             Section("UseBuiltInFindBar = false  (host-owned find UI)", optOutRow),
             Section(
                 "Border — theme-owned by design. CodeDisplay's border is theme-radius-owned: the "
@@ -491,6 +500,49 @@ internal static class CodeEditorDemos
                 )
             )
         );
+    }
+
+    // A hand-built SyntaxTheme, proving the CUSTOM path (T-5.24) independent of the SyntaxThemes
+    // registry: only the nine syntax hues are neon literals; every other member is read from the live
+    // theme tokens at construction time, the same chrome-from-tokens discipline SyntaxTheme.Dark/Light
+    // and every registry preset follow.
+    private static Control CustomSyntaxThemeDemo()
+    {
+        var tokens = ThemeManager.Current;
+        var neon = new SyntaxTheme
+        {
+            Default = tokens.Foreground,
+            Keyword = new Color(0xFF, 0x00, 0xD4),
+            ControlKeyword = new Color(0xFF, 0x00, 0xD4),
+            Type = new Color(0x00, 0xF0, 0xFF),
+            Function = new Color(0x39, 0xFF, 0x14),
+            Variable = tokens.Foreground,
+            Number = new Color(0xFF, 0xD1, 0x00),
+            String = new Color(0xFF, 0x61, 0xF6),
+            Comment = new Color(0x6B, 0x6B, 0x8D),
+            Operator = tokens.ForegroundMuted,
+            Invalid = tokens.Destructive.Base,
+            Ruler = tokens.Border,
+            BracketColors = [new Color(0xFF, 0x00, 0xD4), new Color(0x00, 0xF0, 0xFF), new Color(0x39, 0xFF, 0x14)],
+            DiagnosticError = tokens.Destructive.Base,
+            DiagnosticWarning = tokens.Warning.Base,
+            DiagnosticInfo = tokens.Info.Base,
+            DiagnosticHint = tokens.ForegroundMuted,
+            DiffAdded = tokens.Success.Base,
+            DiffModified = tokens.Info.Base,
+            DiffDeleted = tokens.Destructive.Base,
+        };
+
+        return new CodeDisplay
+        {
+            Language = CodeLanguage.CSharp,
+            Code = SampleCode,
+            Width = EditorWidth,
+            Height = 200,
+            ShowLineNumbers = false,
+            ReadOnly = true,
+            SyntaxTheme = neon,
+        };
     }
 
     private static Button IconButton(IconKind icon, Action onClick, string? tooltip = null)

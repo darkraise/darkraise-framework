@@ -67,6 +67,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private readonly CodeDocument _document = new();
     private CodeLanguage _language = CodeLanguage.PlainText;
     private SyntaxTheme? _customTheme;
+    private string? _syntaxThemeName;
     private string? _fontFamily;
     private float _fontSize;
     private int _fontWeight;
@@ -373,6 +374,32 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         {
             _customTheme = value;
             Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Convenience over <see cref="SyntaxThemes.TryGet"/>: resolves a registry preset by
+    /// name and assigns it to <see cref="SyntaxTheme"/>, remembering the name for the getter. An unknown
+    /// name (or <c>null</c>) falls back to the theme-tracked default — the same as setting
+    /// <see cref="SyntaxTheme"/> to <c>null</c> directly — and clears the remembered name. Assigning
+    /// <see cref="SyntaxTheme"/> directly does not update this property; it is a name-keyed shortcut onto
+    /// the same storage, not a second selection axis kept in sync with it.
+    /// </summary>
+    public string? SyntaxThemeName
+    {
+        get => _syntaxThemeName;
+        set
+        {
+            if (value is not null && SyntaxThemes.TryGet(value, out var theme))
+            {
+                _syntaxThemeName = value;
+                SyntaxTheme = theme;
+            }
+            else
+            {
+                _syntaxThemeName = null;
+                SyntaxTheme = null;
+            }
         }
     }
 

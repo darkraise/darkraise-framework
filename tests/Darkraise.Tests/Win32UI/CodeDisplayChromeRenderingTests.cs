@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using System.Linq;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
@@ -265,5 +266,51 @@ public class CodeDisplayChromeRenderingTests
     {
         var cd = new CodeDisplay { Code = "x", ShowBorder = false };
         Assert.Equal(0f, cd.CurrentBoxStyle.BorderWidth);
+    }
+
+    // ── T-5.24: SyntaxThemeName + the named-scheme registry, exercised end to end through the real
+    // renderer — SyntaxThemesTests.cs covers the registry itself in isolation; these prove the whole
+    // pipeline (registry -> CodeDisplay -> VisualTreeRenderer) paints a named scheme's own hue, while
+    // the surrounding editor chrome (selection) keeps tracking the live accent, unaffected by the scheme.
+
+    [Fact]
+    public void SyntaxThemeName_RendersTheNamedSchemesOwnControlKeywordHue()
+    {
+        var cd = Editor("if (x) { }");
+        cd.Language = CodeLanguage.CSharp;
+        cd.SyntaxThemeName = "Monokai";
+        var ctx = Render(cd);
+
+        Assert.True(SyntaxThemes.TryGet("Monokai", out var monokai));
+        Assert.Contains(ctx.Texts, t => t.Text == "if" && t.Color == monokai!.ControlKeyword);
+    }
+
+    [Fact]
+    public void SyntaxThemeName_UnknownName_FallsBackToTheThemeTrackedDefault()
+    {
+        var cd = Editor("x");
+        cd.SyntaxThemeName = "Not A Real Scheme";
+        Assert.Null(cd.SyntaxTheme);
+        Assert.Null(cd.SyntaxThemeName);
+    }
+
+    [Fact]
+    public void SyntaxThemeName_Getter_ReturnsTheLastAppliedName()
+    {
+        var cd = Editor("x");
+        cd.SyntaxThemeName = "GitHub Dark";
+        Assert.Equal("GitHub Dark", cd.SyntaxThemeName);
+    }
+
+    [Fact]
+    public void SyntaxThemeName_Selection_StaysAccentReactive_UnaffectedByTheNamedScheme()
+    {
+        var cd = Editor("abcdef");
+        cd.SyntaxThemeName = "Monokai";
+        cd.HandleKey(Right, false, true); // shift+Right selects one character
+        var ctx = Render(cd);
+        var tokens = ThemeManager.Current;
+        var expected = tokens.Primary.Base.WithAlpha(64);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == expected);
     }
 }
