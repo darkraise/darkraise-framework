@@ -160,6 +160,42 @@ internal static class WindowDialogDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Body sizing (long messages wrap; very long bodies scroll)",
+                Row(
+                    Trigger(
+                        "Wrapping message",
+                        () =>
+                            Msg(
+                                "Release notes",
+                                "This release reworks the dialog body so a long message wraps across as many lines as it "
+                                    + "needs instead of clipping to a single line. The window grows to fit the wrapped text, "
+                                    + "up to a sensible maximum, keeping the reading width comfortable at the medium preset.",
+                                SemanticVariant.Info
+                            )
+                    ),
+                    Trigger(
+                        "Scrolling message",
+                        () =>
+                            Msg(
+                                "License",
+                                string.Concat(
+                                    System.Linq.Enumerable.Repeat(
+                                        "Permission is hereby granted, free of charge, to any person obtaining a copy of this "
+                                            + "software and associated documentation files, to deal in the software without "
+                                            + "restriction, including the rights to use, copy, modify, merge, publish, and "
+                                            + "distribute it, subject to the following conditions. ",
+                                        8
+                                    )
+                                ),
+                                SemanticVariant.Default
+                            )
+                    )
+                )
+            )
+        );
+
         // Modal proof: while a dialog is open the whole page is blocked (owner disabled).
         var counter = 0;
         var counterLabel = new Label { Text = "Clicks: 0" };
