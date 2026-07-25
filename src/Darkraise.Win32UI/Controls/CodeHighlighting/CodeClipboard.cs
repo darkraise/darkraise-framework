@@ -1,7 +1,7 @@
 namespace Darkraise.Win32UI.Controls.CodeHighlighting;
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 /// <summary>
 /// Minimal "copy text to the Windows clipboard" helper for <see cref="Darkraise.Win32UI.Controls.CodeDisplay"/>.
@@ -58,7 +58,27 @@ internal static partial class CodeClipboard
     /// </param>
     public static bool SetText(string text, IntPtr owner)
     {
-        text ??= "";
+        // A NULL owner would make EmptyClipboard wipe the real clipboard and then fail the write anyway;
+        // refuse it up front so a detached control never clears the user's clipboard as a side effect.
+        if (owner == IntPtr.Zero)
+        {
+            Debug.WriteLine("CodeClipboard.SetText: no owner window supplied; refusing to touch the clipboard.");
+            return false;
+        }
+
+        if (TrySetText(text ?? "", owner))
+            return true;
+
+        // One place surfaces every caller's failure (keyboard Ctrl+C, copy button, Cut) instead of
+        // letting it vanish silently — the write can fail when another process holds the clipboard.
+        Debug.WriteLine(
+            "CodeClipboard.SetText: the clipboard write did not complete (the clipboard may be held by another process)."
+        );
+        return false;
+    }
+
+    private static bool TrySetText(string text, IntPtr owner)
+    {
         if (!TryOpenClipboard(owner))
             return false;
 
@@ -112,7 +132,8 @@ internal static partial class CodeClipboard
         {
             if (OpenClipboard(owner))
                 return true;
-            Thread.Sleep(OpenRetryDelayMs);
+            if (attempt < OpenAttempts - 1)
+                Thread.Sleep(OpenRetryDelayMs);
         }
         return false;
     }
