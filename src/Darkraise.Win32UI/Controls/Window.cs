@@ -590,6 +590,10 @@ public class Window : ContainerControl
     /// <summary>The control that currently has keyboard focus, or null. FX-02.</summary>
     public Control? FocusedControl => _inputRouter?.FocusedControl;
 
+    /// <summary>The control currently under the pointer per the input router, or null. Internal seam
+    /// for hover-containment checks (e.g. ToastStack's leave grace).</summary>
+    internal Control? HoveredControl => _inputRouter?.HoveredControl;
+
     /// <summary>Per-window frame scheduler driving all active TransitionEngines.</summary>
     internal FrameScheduler? FrameScheduler { get; private set; }
 

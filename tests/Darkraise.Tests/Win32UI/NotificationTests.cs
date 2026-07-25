@@ -490,6 +490,338 @@ public class ToastTests
     }
 }
 
+/// <summary>
+/// The Sonner-style collapsed toast deck (opt-in via <see cref="Toast.StackBehavior"/>). Geometry is
+/// asserted against the deck's two target sets — collapsed (corner overlap, 14px peek per depth,
+/// 0.95^depth scale, faded past depth 3) and expanded (the classic run, newest at the corner) — plus
+/// dwell suspension while hovered, per-(window, corner) keying, and front-only close while collapsed.
+/// The tween FEEL (easing over real frames) is not headlessly assertable and is covered by the demo's
+/// manual pass; these tests pin the settled states and the state machine around them.
+/// </summary>
+[Collection("ThemeManager")]
+public class ToastStackTests
+{
+    public ToastStackTests() => ThemeManager.Initialize();
+
+    private static Window WireWindow()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        window.SimulateHandleCreatedForTest();
+        return window;
+    }
+
+    private static void WithStackMode(Action body)
+    {
+        var previous = Toast.StackBehavior;
+        Toast.StackBehavior = ToastStackBehavior.Stack;
+        try
+        {
+            body();
+        }
+        finally
+        {
+            Toast.StackBehavior = previous;
+        }
+    }
+
+    private static void Settle(Window window)
+    {
+        foreach (var toast in window.Children.OfType<Toast>().ToArray())
+            ((IFrameTickable)toast).OnFrameTick(10_000f);
+        var stack = window.Children.OfType<Toast>().Select(t => t.Stack).FirstOrDefault(s => s is not null);
+        if (stack is not null)
+        {
+            for (int i = 0; i < 3; i++)
+                ((IFrameTickable)stack).OnFrameTick(10_000f);
+        }
+    }
+
+    private static void Cleanup(Window window)
+    {
+        foreach (var toast in window.Children.OfType<Toast>().ToArray())
+            window.Remove(toast);
+    }
+
+    [Fact]
+    public void StackBehavior_defaults_to_Expand() => Assert.Equal(ToastStackBehavior.Expand, Toast.StackBehavior);
+
+    [Fact]
+    public void Expand_mode_keeps_the_classic_run_and_no_deck()
+    {
+        var window = WireWindow();
+        try
+        {
+            var t1 = Toast.Show(window, "one", duration: TimeSpan.Zero)!;
+            var t2 = Toast.Show(window, "two", duration: TimeSpan.Zero)!;
+
+            Assert.Null(t1.Stack);
+            Assert.Null(t2.Stack);
+            Assert.False(t1.Card.IsHitTestTransparent);
+            // Today's semantics: oldest sits at the corner inset, each later toast one slot further out.
+            Assert.Equal(12, t1.StackOffsetForTest);
+            Assert.Equal(12 + t1.MeasureCardHeight() + ThemeManager.Current.SpacingSm, t2.StackOffsetForTest);
+        }
+        finally
+        {
+            Cleanup(window);
+        }
+    }
+
+    [Fact]
+    public void Collapsed_deck_overlaps_layout_and_targets_peek_scale_fade() =>
+        WithStackMode(() =>
+        {
+            var window = WireWindow();
+            try
+            {
+                var t1 = Toast.Show(window, "one", duration: TimeSpan.Zero)!;
+                var t2 = Toast.Show(window, "two", duration: TimeSpan.Zero)!;
+                var t3 = Toast.Show(window, "three", duration: TimeSpan.Zero)!;
+                Assert.NotNull(t3.Stack);
+                Assert.Same(t1.Stack, t3.Stack);
+                Settle(window);
+
+                // Layout (hit rectangles): every member overlaps exactly at the corner inset.
+                Assert.Equal(12, t1.StackOffsetForTest);
+                Assert.Equal(12, t2.StackOffsetForTest);
+                Assert.Equal(12, t3.StackOffsetForTest);
+
+                // Visual targets: newest in front at the corner; deeper cards peek 14px per depth at
+                // 0.95^depth scale, all fully opaque within the first three depths.
+                Assert.Equal(12f, t3.StackVisualForTest.Offset, 3);
+                Assert.Equal(1f, t3.StackVisualForTest.Scale, 3);
+                Assert.Equal(26f, t2.StackVisualForTest.Offset, 3);
+                Assert.Equal(0.95f, t2.StackVisualForTest.Scale, 3);
+                Assert.Equal(40f, t1.StackVisualForTest.Offset, 3);
+                Assert.Equal(0.9025f, t1.StackVisualForTest.Scale, 3);
+                Assert.Equal(1f, t1.StackVisualForTest.Opacity, 3);
+
+                // A fourth toast pushes the oldest past depth 3 — fully faded out.
+                Toast.Show(window, "four", duration: TimeSpan.Zero);
+                Settle(window);
+                Assert.Equal(0f, t1.StackVisualForTest.Opacity, 3);
+            }
+            finally
+            {
+                Cleanup(window);
+            }
+        });
+
+    [Fact]
+    public void Hover_expands_to_the_run_and_unhover_collapses_after_grace() =>
+        WithStackMode(() =>
+        {
+            var window = WireWindow();
+            try
+            {
+                var t1 = Toast.Show(window, "one", duration: TimeSpan.Zero)!;
+                var t2 = Toast.Show(window, "two", duration: TimeSpan.Zero)!;
+                var t3 = Toast.Show(window, "three", duration: TimeSpan.Zero)!;
+                Settle(window);
+                int gap = ThemeManager.Current.SpacingSm;
+
+                t3.Card.OnMouseEnter();
+                Assert.True(t3.Stack!.HoveredForTest);
+
+                // Layout snaps to the expanded run immediately (hit rects lead the tween): newest at
+                // the corner, older cards continuing outward.
+                int off3 = 12;
+                int off2 = off3 + t3.MeasureCardHeight() + gap;
+                int off1 = off2 + t2.MeasureCardHeight() + gap;
+                Assert.Equal(off3, t3.StackOffsetForTest);
+                Assert.Equal(off2, t2.StackOffsetForTest);
+                Assert.Equal(off1, t1.StackOffsetForTest);
+
+                Settle(window);
+                Assert.Equal(off1, t1.StackVisualForTest.Offset, 3);
+                Assert.Equal(1f, t1.StackVisualForTest.Scale, 3);
+                Assert.Equal(1f, t1.StackVisualForTest.Opacity, 3);
+
+                // Leaving arms a grace window — the deck stays expanded until it lapses...
+                t3.Card.OnMouseLeave();
+                Assert.True(t3.Stack!.HoveredForTest);
+
+                // ...then collapses (no live pointer over any member in this headless window).
+                ((IFrameTickable)t3.Stack!).OnFrameTick(400f);
+                Assert.False(t3.Stack!.HoveredForTest);
+                Assert.Equal(12, t1.StackOffsetForTest);
+                Settle(window);
+                Assert.Equal(40f, t1.StackVisualForTest.Offset, 3);
+                Assert.Equal(0.9025f, t1.StackVisualForTest.Scale, 3);
+            }
+            finally
+            {
+                Cleanup(window);
+            }
+        });
+
+    [Fact]
+    public void Hovering_the_deck_suspends_auto_dismiss_and_unhover_resumes_it() =>
+        WithStackMode(() =>
+        {
+            var window = WireWindow();
+            try
+            {
+                int before = Toast.ActiveCountForTest;
+                var toast = Toast.Show(window, "closing soon", duration: TimeSpan.FromSeconds(5))!;
+                ((IFrameTickable)toast).OnFrameTick(300f); // settles the enter tween; 300ms of dwell elapses
+
+                toast.Card.OnMouseEnter();
+                Assert.True(toast.Stack!.TimersPaused);
+
+                // A full minute under the pointer must not advance the dwell clock at all.
+                ((IFrameTickable)toast).OnFrameTick(60_000f);
+                Assert.False(toast.LeavingForTest);
+                Assert.Equal(before + 1, Toast.ActiveCountForTest);
+
+                toast.Card.OnMouseLeave();
+                ((IFrameTickable)toast.Stack!).OnFrameTick(400f); // grace lapses → timers resume
+                Assert.False(toast.Stack!.TimersPaused);
+
+                // The clock resumes from where it froze (300ms in): the remaining dwell now runs out.
+                ((IFrameTickable)toast).OnFrameTick(60_000f);
+                Assert.True(toast.LeavingForTest);
+                ((IFrameTickable)toast).OnFrameTick(10_000f); // leave tween completes → dismissed
+                Assert.Equal(before, Toast.ActiveCountForTest);
+                Assert.DoesNotContain(toast, window.Children);
+                Assert.Equal(0, ToastStack.RegistryCountForTest);
+            }
+            finally
+            {
+                Cleanup(window);
+            }
+        });
+
+    [Fact]
+    public void Only_the_front_cards_close_button_is_hittable_while_collapsed() =>
+        WithStackMode(() =>
+        {
+            var window = WireWindow();
+            try
+            {
+                // The older card is deliberately TALLER (title + wrapping body): while collapsed its
+                // layout rectangle pokes out above the front card, and that exposed strip must be inert.
+                var t1 = Toast.Show(
+                    window,
+                    "Heads up",
+                    "This body is long enough that it wraps onto several lines inside the card, making this older card taller.",
+                    duration: TimeSpan.Zero
+                )!;
+                var t2 = Toast.Show(window, "Saved.", duration: TimeSpan.Zero)!;
+                foreach (var toast in window.Children.OfType<Toast>())
+                    toast.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+                Settle(window);
+                Assert.True(t1.MeasureCardHeight() > t2.MeasureCardHeight());
+
+                // The front (newest) card's close X hits the front card.
+                var frontClose = t2.Card.CloseRectForTest();
+                var hit = HitTestEngine.HitTest(
+                    window,
+                    t2.Card.X + frontClose.X + frontClose.Width / 2,
+                    t2.Card.Y + frontClose.Y + frontClose.Height / 2
+                );
+                Assert.Same(t2.Card, hit);
+
+                // The behind card is hit-transparent: its own close X resolves to the front card (the
+                // rectangles overlap at the corner), never to the behind card.
+                Assert.True(t1.Card.IsHitTestTransparent);
+                var behindClose = t1.Card.CloseRectForTest();
+                var behindHit = HitTestEngine.HitTest(
+                    window,
+                    t1.Card.X + behindClose.X + behindClose.Width / 2,
+                    t1.Card.Y + behindClose.Y + behindClose.Height / 2
+                );
+                Assert.NotSame(t1.Card, behindHit);
+
+                // The taller card's exposed strip above the front card is inert too.
+                var stripHit = HitTestEngine.HitTest(window, t1.Card.X + 30, t1.Card.Y + 2);
+                Assert.NotSame(t1.Card, stripHit);
+
+                // Expanded, every card is individually closable again.
+                t2.Card.OnMouseEnter();
+                Settle(window);
+                Assert.False(t1.Card.IsHitTestTransparent);
+                var expandedClose = t1.Card.CloseRectForTest();
+                var expandedHit = HitTestEngine.HitTest(
+                    window,
+                    t1.Card.X + expandedClose.X + expandedClose.Width / 2,
+                    t1.Card.Y + expandedClose.Y + expandedClose.Height / 2
+                );
+                Assert.Same(t1.Card, expandedHit);
+            }
+            finally
+            {
+                Cleanup(window);
+            }
+        });
+
+    [Fact]
+    public void Decks_are_keyed_per_window_and_per_corner() =>
+        WithStackMode(() =>
+        {
+            var windowA = WireWindow();
+            var windowB = WireWindow();
+            try
+            {
+                var a = Toast.Show(windowA, "a", duration: TimeSpan.Zero)!;
+                var b = Toast.Show(windowB, "b", duration: TimeSpan.Zero)!;
+                var c = Toast.Show(windowA, "c", duration: TimeSpan.Zero, position: NotificationPosition.TopLeft)!;
+
+                Assert.NotNull(a.Stack);
+                Assert.NotSame(a.Stack, b.Stack); // different owner windows never cross-stack
+                Assert.NotSame(a.Stack, c.Stack); // different corners of one window never cross-stack
+                Assert.Equal(3, ToastStack.RegistryCountForTest);
+
+                Cleanup(windowA);
+                Cleanup(windowB);
+                Assert.Equal(0, ToastStack.RegistryCountForTest); // empty decks unregister themselves
+            }
+            finally
+            {
+                Cleanup(windowA);
+                Cleanup(windowB);
+            }
+        });
+
+    [Fact]
+    public void Collapsed_deck_paints_behind_card_scaled_about_the_anchored_edge() =>
+        WithStackMode(() =>
+        {
+            var window = WireWindow();
+            try
+            {
+                Toast.Show(window, "behind", duration: TimeSpan.Zero);
+                Toast.Show(window, "front", duration: TimeSpan.Zero);
+                foreach (var toast in window.Children.OfType<Toast>())
+                    toast.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+                Settle(window);
+
+                var ctx = new RecordingDrawingContext();
+                VisualTreeRenderer.Render(window, ctx, 800, 600);
+
+                var surface = ThemeManager.Current.SurfaceRaised;
+                var cards = ctx
+                    .Rects.Where(r => r.Op == "FillRoundedRect" && r.Color == surface)
+                    .OrderByDescending(r => r.W)
+                    .ToList();
+                Assert.Equal(2, cards.Count);
+                var front = cards[0];
+                var behind = cards[1];
+
+                // 0.95 depth scale, applied about the card's anchored-edge centre: the behind card is
+                // 5% narrower, stays centre-aligned, and its bottom edge rides 14px above the front's.
+                Assert.Equal(0.95f, behind.W / front.W, 2);
+                Assert.Equal(front.X + front.W / 2f, behind.X + behind.W / 2f, 1);
+                Assert.Equal(front.Y + front.H - 14f, behind.Y + behind.H, 0);
+            }
+            finally
+            {
+                Cleanup(window);
+            }
+        });
+}
+
 [Collection("ThemeManager")]
 public class NotificationBannerTests
 {

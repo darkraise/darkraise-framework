@@ -48,3 +48,125 @@ public class FrameSchedulerTests
         Assert.Equal(0, probe.Ticks);
     }
 }
+
+/// <summary>
+/// design-system.md §11 / feedback.md D2D notes for the Sonner toast deck: a SETTLED deck — collapsed
+/// or expanded, hovered or not, with no dismiss pending — must hold ZERO continuous registrations.
+/// Both the group object (collapse⇄expand tween, leave grace) and each member toast (enter/leave tween,
+/// dwell clock) release their ticks the moment they have nothing left to animate or count.
+/// </summary>
+[Collection("ThemeManager")]
+public class ToastStackIdleTickTests
+{
+    public ToastStackIdleTickTests() => ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+
+    private static Window WireWindow()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        window.SimulateHandleCreatedForTest();
+        return window;
+    }
+
+    private static void WithStackMode(Action body)
+    {
+        var previous = Toast.StackBehavior;
+        Toast.StackBehavior = ToastStackBehavior.Stack;
+        try
+        {
+            body();
+        }
+        finally
+        {
+            Toast.StackBehavior = previous;
+        }
+    }
+
+    private static void Cleanup(Window window)
+    {
+        foreach (var toast in window.Children.OfType<Toast>().ToArray())
+            window.Remove(toast);
+    }
+
+    [Fact]
+    public void SettledDeck_HoldsZeroContinuousRegistrations_ThroughHoverAndCollapse() =>
+        WithStackMode(() =>
+        {
+            var window = WireWindow();
+            var scheduler = window.FrameScheduler!;
+            try
+            {
+                var t1 = Toast.Show(window, "one", duration: TimeSpan.Zero)!;
+                var t2 = Toast.Show(window, "two", duration: TimeSpan.Zero)!;
+                var t3 = Toast.Show(window, "three", duration: TimeSpan.Zero)!;
+                Assert.True(scheduler.ContinuousRegistrationCountForTest > 0); // enter tweens are live
+
+                foreach (var toast in new[] { t1, t2, t3 })
+                    ((IFrameTickable)toast).OnFrameTick(10_000f);
+                ((IFrameTickable)t3.Stack!).OnFrameTick(10_000f);
+                ((IFrameTickable)t3.Stack!).OnFrameTick(10_000f);
+                Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest); // settled collapsed = idle
+
+                t3.Card.OnMouseEnter(); // expand tween registers the group only
+                ((IFrameTickable)t3.Stack!).OnFrameTick(10_000f);
+                Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest); // settled expanded (hovered) = idle
+
+                t3.Card.OnMouseLeave(); // leave grace + collapse tween
+                ((IFrameTickable)t3.Stack!).OnFrameTick(400f);
+                ((IFrameTickable)t3.Stack!).OnFrameTick(10_000f);
+                ((IFrameTickable)t3.Stack!).OnFrameTick(10_000f);
+                Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest); // settled collapsed again = idle
+            }
+            finally
+            {
+                Cleanup(window);
+            }
+        });
+
+    [Fact]
+    public void HoveredDeck_ReleasesTheDwellRegistration_AndResumeReclaimsIt() =>
+        WithStackMode(() =>
+        {
+            var window = WireWindow();
+            var scheduler = window.FrameScheduler!;
+            try
+            {
+                var toast = Toast.Show(window, "closing soon", duration: TimeSpan.FromSeconds(5))!;
+                ((IFrameTickable)toast).OnFrameTick(300f); // enter settles; the dwell clock keeps its tick
+                Assert.Equal(1, scheduler.ContinuousRegistrationCountForTest);
+
+                toast.Card.OnMouseEnter();
+                ((IFrameTickable)toast).OnFrameTick(16f); // frozen clock → the toast lets go of its tick
+                Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest); // hovered + settled = idle
+
+                toast.Card.OnMouseLeave();
+                ((IFrameTickable)toast.Stack!).OnFrameTick(400f); // grace lapses → dwell re-registers
+                Assert.True(scheduler.IsRegisteredContinuousForTest(toast));
+            }
+            finally
+            {
+                Cleanup(window);
+            }
+        });
+
+    [Fact]
+    public void ExpandMode_PersistentToast_ReleasesItsTickOnceTheEnterSettles()
+    {
+        var window = WireWindow();
+        var scheduler = window.FrameScheduler!;
+        try
+        {
+            var toast = Toast.Show(window, "stays until closed", duration: TimeSpan.Zero)!;
+            Assert.True(scheduler.IsRegisteredContinuousForTest(toast));
+
+            ((IFrameTickable)toast).OnFrameTick(10_000f);
+            // No dwell clock to run (persistent) → nothing left to animate → zero registrations.
+            Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
+        }
+        finally
+        {
+            foreach (var t in window.Children.OfType<Toast>().ToArray())
+                window.Remove(t);
+        }
+    }
+}

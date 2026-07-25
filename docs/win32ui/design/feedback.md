@@ -244,6 +244,15 @@ ease-in-out. Dwell: 5s default; 8s when the toast carries an action (reading + d
 toasts and progress toasts persist until dismissed or resolved. Hover or child focus pauses the dwell clock; the clock
 resumes on leave/blur. Reduced motion: durations drop to 0 (snap in/out), dwell times unchanged.
 
+**Opt-in collapsed stack** (`Toast.StackBehavior = ToastStackBehavior.Stack`; the default `Expand` keeps the run
+above): each (window, corner) group collapses into a Sonner-style deck — newest card in front at the corner, each
+deeper card peeking 14px further out at 0.95^depth scale, fully faded past depth 3. Hovering any card expands the deck
+to the normal run and pauses every member's dwell clock; leaving collapses it after a 300ms grace (the HoverCard
+close-grace precedent) so crossing the `SpacingSm` gaps between expanded cards never flickers the deck. While
+collapsed, only the front card's close button is hittable — the peeking cards are visual-only. The collapse⇄expand
+tween runs at `MotionStateMs` (150ms) on a scalar independent of each toast's enter/exit slide, and both the group
+object and its members release their frame ticks once settled: an idle deck ticks nothing.
+
 ### Content & copy
 
 Sentence case. Title ≤ 40 characters and states the result ("Changes saved", "Export failed"), no period. Message

@@ -130,6 +130,11 @@ public class NotificationCard : ContainerControl
     /// <summary>Raised when the close button is clicked (the host begins its leave animation).</summary>
     public event Action? CloseRequested;
 
+    /// <summary>Bubbles pointer enter/leave to the host — the hover source for <see cref="Toast"/>'s
+    /// Sonner deck (expand on hover, pause dwell clocks). The card is the only reliably hit-testable
+    /// surface of a toast (the toast node itself is hit-invisible), so hover originates here.</summary>
+    internal event Action<bool>? HoverChanged;
+
     private int RightInset => ShowClose ? CloseSize + CloseInset + 4 : 12;
 
     // No accent stripe (removed — semantics carry via the variant icon + opt-in VariantBorder, per
@@ -388,6 +393,12 @@ public class NotificationCard : ContainerControl
         }
     }
 
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        HoverChanged?.Invoke(true);
+    }
+
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
@@ -396,6 +407,7 @@ public class NotificationCard : ContainerControl
             _closeHover = false;
             Invalidate();
         }
+        HoverChanged?.Invoke(false);
     }
 
     protected internal override void OnThemeChanged()

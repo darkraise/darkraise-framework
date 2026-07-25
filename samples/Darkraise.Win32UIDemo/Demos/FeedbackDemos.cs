@@ -563,6 +563,53 @@ internal static class FeedbackDemos
             )
         );
 
+        // Sonner-style collapsed deck (opt-in): newest card in front at the corner, older cards peeking
+        // behind it depth-scaled; hover expands the deck and pauses every dwell clock; un-hover collapses.
+        var sonner = new Button { Text = "Fire 5 stacked toasts", Variant = ButtonVariant.Primary };
+        sonner.Click += () =>
+        {
+            var previous = Toast.StackBehavior;
+            Toast.StackBehavior = ToastStackBehavior.Stack;
+            try
+            {
+                Toast.Show(
+                    sonner,
+                    "Deploy started",
+                    "Pipeline #4821 is now running.",
+                    SemanticVariant.Info,
+                    TimeSpan.FromSeconds(12)
+                );
+                Toast.Show(sonner, "Cache warmed", SemanticVariant.Success, TimeSpan.FromSeconds(14));
+                Toast.Show(sonner, "3 jobs queued for tonight's window.", SemanticVariant.Default, TimeSpan.FromSeconds(16));
+                Toast.Show(
+                    sonner,
+                    "Disk space low",
+                    "The build agent is below 10% free space.",
+                    SemanticVariant.Warning,
+                    TimeSpan.FromSeconds(18)
+                );
+                Toast.Show(sonner, "All checks passed.", SemanticVariant.Success, TimeSpan.FromSeconds(20));
+            }
+            finally
+            {
+                Toast.StackBehavior = previous;
+            }
+        };
+        stack.Add(
+            Section(
+                "Sonner stack (opt-in)",
+                """
+                // Opt-in collapsed deck (the default StackBehavior = Expand keeps the classic run):
+                Toast.StackBehavior = ToastStackBehavior.Stack;
+                // Newest in front at the corner; older cards peek behind at 0.95^depth scale, fading
+                // past depth 3. Hover any card: the deck expands and every auto-dismiss clock pauses.
+                // Un-hover: it collapses again. Collapsed, only the front card's close X is clickable.
+                for (int i = 1; i <= 5; i++) Toast.Show(btn, $"Notification {i}");
+                """,
+                WrapRow(sonner)
+            )
+        );
+
         var toastPositions = new List<Control>();
         foreach (var pos in CornerPositions)
         {
