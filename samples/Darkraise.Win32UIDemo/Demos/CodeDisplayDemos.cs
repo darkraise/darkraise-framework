@@ -40,6 +40,15 @@ internal static class CodeDisplayDemos
         );
         stack.Add(
             Section(
+                "Right-click menu — viewer: a read-only CodeDisplay offers only Copy, Select All, Find, and Go to "
+                    + "Line. Everything that needs editing (Cut/Paste, Undo/Redo, comment toggle, rename, quick fixes, "
+                    + "Go to Symbol) is omitted entirely, not just disabled — set UseBuiltInContextMenu = false to "
+                    + "replace it with a host-supplied Control.ContextMenu instead.",
+                RightClickViewerDemo()
+            )
+        );
+        stack.Add(
+            Section(
                 "Code editor — click to focus and type. Tab/Shift+Tab indent, Enter auto-indents, Ctrl+Z/Ctrl+Y undo/redo, "
                     + "Ctrl+X/C/V cut/copy/paste (select a line, Ctrl+C, then paste into another app to verify), "
                     + "Ctrl+/ toggle comment, Alt+↑/↓ move line, Shift+Alt+↓ duplicate, Ctrl+Shift+K delete line",
@@ -205,6 +214,17 @@ internal static class CodeDisplayDemos
             Code = TsSample,
             Width = BlockWidth,
             Height = 220,
+        };
+        return cd;
+    }
+
+    private static Control RightClickViewerDemo()
+    {
+        var cd = new CodeDisplay
+        {
+            Language = CodeLanguage.CSharp,
+            Code = "var sum = items.Where(x => x.Active).Sum(x => x.Price);",
+            Width = BlockWidth,
         };
         return cd;
     }
