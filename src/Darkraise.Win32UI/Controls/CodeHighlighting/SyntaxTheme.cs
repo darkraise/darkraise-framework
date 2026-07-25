@@ -6,16 +6,19 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// A colour palette mapping <see cref="TokenKind"/> to a <see cref="Color"/>, plus a handful of
 /// editor colours (<see cref="Ruler"/>, bracket-pair colorization, diagnostics, diff gutter) that sit
-/// outside code.md's eight-hue syntax-token contract. <see cref="Dark"/> and <see cref="Light"/> are a
+/// outside code.md's nine-hue syntax-token contract. <see cref="Dark"/> and <see cref="Light"/> are a
 /// thin view over the live <see cref="ThemeTokens.SyntaxTokens"/> group — resolved fresh on every
 /// access, never cached — so they track theme/accent/palette switches; assign a custom instance to
 /// <see cref="Darkraise.Win32UI.Controls.CodeDisplay.SyntaxTheme"/> to opt out entirely.
 /// </summary>
 public sealed class SyntaxTheme
 {
-    // ── Token colours (code.md "Syntax token palette" — eight hues, hard cap) ──
+    // ── Token colours (code.md "Syntax token palette" — nine hues, hard cap) ──
     public Color Default { get; init; }
     public Color Keyword { get; init; }
+
+    /// <summary>Control-flow keyword hue (VS 2022's purple/magenta), distinct from ordinary keywords.</summary>
+    public Color ControlKeyword { get; init; }
     public Color Type { get; init; }
     public Color Function { get; init; }
     public Color Variable { get; init; }
@@ -48,15 +51,16 @@ public sealed class SyntaxTheme
     public Color DiffDeleted { get; init; }
 
     /// <summary>
-    /// Resolve the colour for a token category — code.md's "Eight hues, hard cap" collapse: every
-    /// <see cref="TokenKind"/> not itself one of the eight syntax tokens maps onto the nearest hue
+    /// Resolve the colour for a token category — code.md's "Nine hues, hard cap" collapse: every
+    /// <see cref="TokenKind"/> not itself one of the nine syntax tokens maps onto the nearest hue
     /// (more hues makes snippets noisy, not clearer). Weight is 400 for every token; hierarchy comes
     /// from hue alone.
     /// </summary>
     public Color Resolve(TokenKind kind) =>
         kind switch
         {
-            TokenKind.Keyword or TokenKind.ControlKeyword or TokenKind.Preprocessor or TokenKind.Annotation => Keyword,
+            TokenKind.ControlKeyword => ControlKeyword,
+            TokenKind.Keyword or TokenKind.Preprocessor or TokenKind.Annotation => Keyword,
             TokenKind.Tag => Keyword,
             TokenKind.Type or TokenKind.Attribute => Type,
             TokenKind.Function or TokenKind.Property => Function,
@@ -93,6 +97,7 @@ public sealed class SyntaxTheme
         {
             Default = tokens.Foreground,
             Keyword = syntax.Keyword,
+            ControlKeyword = syntax.ControlKeyword,
             Type = syntax.Type,
             Function = syntax.Function,
             Variable = syntax.Variable,

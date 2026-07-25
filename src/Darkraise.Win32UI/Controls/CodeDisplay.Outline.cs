@@ -231,9 +231,9 @@ public partial class CodeDisplay
         {
             ThemeColorRole.Type => p.Type,
             ThemeColorRole.Function => p.Function,
-            ThemeColorRole.Property => p.Function, // code.md eight-hue collapse: Property -> Function
+            ThemeColorRole.Property => p.Function, // code.md nine-hue collapse: Property -> Function
             ThemeColorRole.Variable => p.Variable,
-            ThemeColorRole.Constant => p.Number, // code.md eight-hue collapse: Constant -> Number
+            ThemeColorRole.Constant => p.Number, // code.md nine-hue collapse: Constant -> Number
             _ => Tokens.ForegroundMuted,
         };
     }

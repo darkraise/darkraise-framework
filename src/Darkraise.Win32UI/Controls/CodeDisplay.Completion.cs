@@ -273,10 +273,10 @@ public partial class CodeDisplay
             CompletionItemKind.Method => ("M", p.Function),
             CompletionItemKind.Variable => ("V", p.Variable),
             CompletionItemKind.Field => ("F", p.Variable),
-            CompletionItemKind.Property => ("P", p.Function), // code.md eight-hue collapse: Property -> Function
+            CompletionItemKind.Property => ("P", p.Function), // code.md nine-hue collapse: Property -> Function
             CompletionItemKind.Class => ("C", p.Type),
             CompletionItemKind.Type => ("T", p.Type),
-            CompletionItemKind.Constant => ("#", p.Number), // code.md eight-hue collapse: Constant -> Number
+            CompletionItemKind.Constant => ("#", p.Number), // code.md nine-hue collapse: Constant -> Number
             CompletionItemKind.Module => ("M", p.Type),
             _ => ("·", Tokens.ForegroundMuted),
         };

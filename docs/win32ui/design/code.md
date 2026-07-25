@@ -6,31 +6,35 @@ false (or when built with the `View.CodeEditor` factory, which is the same contr
 separate editor class; the editing features live in the `CodeDisplay.*.cs` partials). It always sits on `SurfaceSunken`
 (a recessed well, per §3.1 — code is content you look *into*, not a raised card), always draws its text in the
 `FontFamilyMono` face (§4 — Cascadia Mono, fallback Consolas) at Body size 13px with a **1.5× line height** (code needs
-more air than prose; 13px → 20px rows), and always draws its syntax colors from the shared eight-hue palette below. The
+more air than prose; 13px → 20px rows), and always draws its syntax colors from the shared nine-hue palette below. The
 accent keeps its system meaning inside code too: `Primary` marks *current* (caret, selection, current find match,
 selected completion row) and is never assigned to a syntax token kind.
 
 ## Syntax token palette
 
 New token group `SyntaxTokens`, themed like every other token in §3 (reference values below; accent presets do NOT
-alter them — syntax colors must stay stable across accent changes). Every value holds ≥ 4.5:1 contrast against both
-`SurfaceSunken` and `SurfaceBase` in its theme; verify before changing any value. Hues are deliberately offset from
-the §3.4 semantic hues (string green is yellow-green, not Success green; number sand is not Warning amber) so
-diagnostics never blend into code.
+alter them — syntax colors must stay stable across accent changes). The values are the **Visual Studio 2022 default
+C# scheme**, so default highlighting reads the way a .NET developer expects. Every value holds ≥ 4.5:1 contrast against
+both `SurfaceSunken` and `SurfaceBase` in its theme; verify before changing any value. Two light-mode VS defaults fall
+under that floor on the near-white surfaces and are darkened minimally, same hue/saturation (noted below); the rest
+ship verbatim.
 
-| Token             | Kind      | Dark      | Light     | Notes                                        |
-|-------------------|-----------|-----------|-----------|----------------------------------------------|
-| `Syntax.Comment`  | Comment   | `#8B949E` | `#646C78` | Quiet gray; regular weight, never italic (§11 measurement-mixing) |
-| `Syntax.Keyword`  | Keyword   | `#C792EA` | `#7C3AED` | Violet — farthest hue from the teal accent   |
-| `Syntax.String`   | String    | `#9ECE6A` | `#2D7B31` | Yellow-green, offset from `Success`          |
-| `Syntax.Number`   | Number    | `#E5C07B` | `#8A5D00` | Sand, offset from `Warning`                  |
-| `Syntax.Type`     | Type      | `#4DD0E1` | `#0E7490` | Cyan — adjacent to, never equal to, `Primary`|
-| `Syntax.Function` | Function  | `#82AAFF` | `#1D4ED8` | Blue, offset from `Info`                     |
-| `Syntax.Variable` | Variable  | = `Foreground` | = `Foreground` | Identifiers are the "body text" of code |
-| `Syntax.Operator` | Operator  | `#B8C0CC` | `#57606E` | Between `Foreground` and `ForegroundMuted`   |
+| Token                | Kind          | Dark      | Light     | Notes                                        |
+|----------------------|---------------|-----------|-----------|----------------------------------------------|
+| `Syntax.Comment`     | Comment       | `#57A64A` | `#007F00` | VS green; regular weight, never italic (§11). Light nudged from VS `#008000` (4.4998→4.5577:1) |
+| `Syntax.Keyword`     | Keyword       | `#569CD6` | `#0000FF` | VS blue — declaration / modifier keywords    |
+| `Syntax.ControlKeyword` | ControlKeyword | `#C586C0` | `#8F08C4` | VS purple/magenta — control-flow keywords (`if`/`for`/`return`/…), distinct from ordinary keywords |
+| `Syntax.String`      | String        | `#D69D85` | `#A31515` | VS string brown (dark) / dark red (light)    |
+| `Syntax.Number`      | Number        | `#B5CEA8` | `#000000` | VS numeric literal                           |
+| `Syntax.Type`        | Type          | `#4EC9B0` | `#23768E` | VS teal type. Light nudged from VS `#2B91AF` (3.1868→4.5378:1) |
+| `Syntax.Function`    | Function      | `#DCDCAA` | `#795E26` | VS method name — khaki (dark) / brown (light)|
+| `Syntax.Variable`    | Variable      | = `Foreground` | = `Foreground` | Identifiers are the "body text" of code |
+| `Syntax.Operator`    | Operator      | `#B4B4B4` | `#57606E` | Between `Foreground` and `ForegroundMuted` (VS light has no distinct operator hue) |
 
-**Eight hues, hard cap.** Every other `TokenKind` maps onto these — more hues makes snippets noisy, not clearer:
-`ControlKeyword`, `Tag` → Keyword · `DocComment` → Comment · `StringEscape`, `Regex` → Number · `Property` → Function ·
+**Nine hues, hard cap.** VS colours control-flow keywords (`if`/`for`/`return`/`await`/…) distinctly from declaration
+keywords, so `ControlKeyword` is its own ninth hue rather than collapsing into `Keyword`. Every remaining `TokenKind`
+still maps onto these — more hues makes snippets noisy, not clearer:
+`Tag` → Keyword · `DocComment` → Comment · `StringEscape`, `Regex` → Number · `Property` → Function ·
 `Constant` → Number · `Punctuation` → Operator · `Attribute` → Type · `Preprocessor`, `Annotation` → Keyword ·
 `Invalid` → `Destructive` base. Weight is 400 for all tokens — hierarchy comes from hue only.
 

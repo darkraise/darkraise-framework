@@ -28,6 +28,43 @@ public class TokenizerSemanticTests
         Assert.Equal(TokenKind.Preprocessor, Tok.KindOf(CodeLanguage.CSharp, "#region Things", "#region"));
     }
 
+    // ── C# control-flow keywords get the ninth hue (ControlKeyword); declaration/modifier keywords stay Keyword ──
+    [Theory]
+    [InlineData("if (x) y();", "if")]
+    [InlineData("if (a) b(); else c();", "else")]
+    [InlineData("for (int i = 0; i < n; i++) { }", "for")]
+    [InlineData("while (go) step();", "while")]
+    [InlineData("return value;", "return")]
+    [InlineData("switch (x) { }", "switch")]
+    [InlineData("case 1: break;", "case")]
+    [InlineData("case 1: break;", "break")]
+    [InlineData("continue;", "continue")]
+    [InlineData("goto done;", "goto")]
+    [InlineData("yield return x;", "yield")]
+    [InlineData("await task;", "await")]
+    [InlineData("throw ex;", "throw")]
+    [InlineData("try { } catch (E e) { }", "try")]
+    [InlineData("try { } catch (E e) { }", "catch")]
+    [InlineData("try { } finally { }", "finally")]
+    public void CSharp_ControlFlowKeywords_AreControlKeyword(string line, string keyword)
+    {
+        Assert.Equal(TokenKind.ControlKeyword, Tok.KindOf(CodeLanguage.CSharp, line, keyword));
+    }
+
+    [Theory]
+    [InlineData("public sealed class Foo", "public")]
+    [InlineData("public sealed class Foo", "sealed")]
+    [InlineData("public sealed class Foo", "class")]
+    [InlineData("private const int X = 3;", "const")]
+    [InlineData("public static void M() { }", "static")]
+    [InlineData("var x = 1;", "var")]
+    [InlineData("using System;", "using")]
+    [InlineData("namespace Demo;", "namespace")]
+    public void CSharp_DeclarationKeywords_StayKeyword(string line, string keyword)
+    {
+        Assert.Equal(TokenKind.Keyword, Tok.KindOf(CodeLanguage.CSharp, line, keyword));
+    }
+
     // ── JavaScript ──
     [Fact]
     public void JavaScript_Keywords_Strings_Comments()

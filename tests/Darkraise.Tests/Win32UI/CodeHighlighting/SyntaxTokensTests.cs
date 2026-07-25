@@ -6,29 +6,30 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 
 /// <summary>
 /// code.md "Syntax token palette": the <see cref="ThemeTokens.SyntaxTokens"/> group is a fixed
-/// per-mode reference table (docs/win32ui/design/code.md:13-39) — seven authored hexes untouched by
-/// accent or surface-palette presets, plus the one live member <c>Variable</c>, which always tracks
-/// <c>Foreground</c>. <see cref="SyntaxTheme.Dark"/>/<see cref="SyntaxTheme.Light"/> are a thin view
-/// over this group, and <see cref="SyntaxTheme.Resolve"/> collapses every other <c>TokenKind</c> onto
-/// the eight hues (code.md:32-35, the "hard cap").
+/// per-mode reference table (docs/win32ui/design/code.md "Syntax token palette") — the VS 2022
+/// default scheme's eight authored hexes untouched by accent or surface-palette presets, plus the
+/// one live member <c>Variable</c>, which always tracks <c>Foreground</c>. <see cref="SyntaxTheme.Dark"/>/
+/// <see cref="SyntaxTheme.Light"/> are a thin view over this group, and <see cref="SyntaxTheme.Resolve"/>
+/// collapses every other <c>TokenKind</c> onto the nine hues (the "hard cap").
 /// </summary>
 [Collection("ThemeManager")]
 public class SyntaxTokensTests
 {
-    // ── Hex pins (code.md's own table, per mode) ──
+    // ── Hex pins (code.md's own table, per mode — VS 2022 defaults, two light hues nudged for the §10 floor) ──
 
     [Fact]
     public void SyntaxTokens_Dark_MatchesTheDocumentedHexes()
     {
         ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
         var s = ThemeManager.Current.SyntaxTokens;
-        Assert.Equal(Color.FromArgb(0x8B, 0x94, 0x9E), s.Comment);
-        Assert.Equal(Color.FromArgb(0xC7, 0x92, 0xEA), s.Keyword);
-        Assert.Equal(Color.FromArgb(0x9E, 0xCE, 0x6A), s.String);
-        Assert.Equal(Color.FromArgb(0xE5, 0xC0, 0x7B), s.Number);
-        Assert.Equal(Color.FromArgb(0x4D, 0xD0, 0xE1), s.Type);
-        Assert.Equal(Color.FromArgb(0x82, 0xAA, 0xFF), s.Function);
-        Assert.Equal(Color.FromArgb(0xB8, 0xC0, 0xCC), s.Operator);
+        Assert.Equal(Color.FromArgb(0x57, 0xA6, 0x4A), s.Comment);
+        Assert.Equal(Color.FromArgb(0x56, 0x9C, 0xD6), s.Keyword);
+        Assert.Equal(Color.FromArgb(0xC5, 0x86, 0xC0), s.ControlKeyword);
+        Assert.Equal(Color.FromArgb(0xD6, 0x9D, 0x85), s.String);
+        Assert.Equal(Color.FromArgb(0xB5, 0xCE, 0xA8), s.Number);
+        Assert.Equal(Color.FromArgb(0x4E, 0xC9, 0xB0), s.Type);
+        Assert.Equal(Color.FromArgb(0xDC, 0xDC, 0xAA), s.Function);
+        Assert.Equal(Color.FromArgb(0xB4, 0xB4, 0xB4), s.Operator);
     }
 
     [Fact]
@@ -36,12 +37,13 @@ public class SyntaxTokensTests
     {
         ThemeManager.Initialize(AppTheme.Light, AccentPreset.Blue, SurfacePalette.Neutral);
         var s = ThemeManager.Current.SyntaxTokens;
-        Assert.Equal(Color.FromArgb(0x64, 0x6C, 0x78), s.Comment);
-        Assert.Equal(Color.FromArgb(0x7C, 0x3A, 0xED), s.Keyword);
-        Assert.Equal(Color.FromArgb(0x2D, 0x7B, 0x31), s.String);
-        Assert.Equal(Color.FromArgb(0x8A, 0x5D, 0x00), s.Number);
-        Assert.Equal(Color.FromArgb(0x0E, 0x74, 0x90), s.Type);
-        Assert.Equal(Color.FromArgb(0x1D, 0x4E, 0xD8), s.Function);
+        Assert.Equal(Color.FromArgb(0x00, 0x7F, 0x00), s.Comment); // nudged from VS #008000 for §10 contrast
+        Assert.Equal(Color.FromArgb(0x00, 0x00, 0xFF), s.Keyword);
+        Assert.Equal(Color.FromArgb(0x8F, 0x08, 0xC4), s.ControlKeyword);
+        Assert.Equal(Color.FromArgb(0xA3, 0x15, 0x15), s.String);
+        Assert.Equal(Color.FromArgb(0x00, 0x00, 0x00), s.Number);
+        Assert.Equal(Color.FromArgb(0x23, 0x76, 0x8E), s.Type); // nudged from VS #2B91AF for §10 contrast
+        Assert.Equal(Color.FromArgb(0x79, 0x5E, 0x26), s.Function);
         Assert.Equal(Color.FromArgb(0x57, 0x60, 0x6E), s.Operator);
     }
 
@@ -74,6 +76,7 @@ public class SyntaxTokensTests
 
         Assert.Equal(teal.Comment, rose.Comment);
         Assert.Equal(teal.Keyword, rose.Keyword);
+        Assert.Equal(teal.ControlKeyword, rose.ControlKeyword);
         Assert.Equal(teal.String, rose.String);
         Assert.Equal(teal.Number, rose.Number);
         Assert.Equal(teal.Type, rose.Type);
@@ -98,6 +101,7 @@ public class SyntaxTokensTests
 
         Assert.Equal(neutral.Comment, ocean.Comment);
         Assert.Equal(neutral.Keyword, ocean.Keyword);
+        Assert.Equal(neutral.ControlKeyword, ocean.ControlKeyword);
         Assert.Equal(neutral.String, ocean.String);
         Assert.Equal(neutral.Number, ocean.Number);
         Assert.Equal(neutral.Type, ocean.Type);
@@ -129,6 +133,7 @@ public class SyntaxTokensTests
         var tokens = ThemeManager.Current;
         var palette = SyntaxTheme.ForTheme(AppTheme.Dark);
         Assert.Equal(tokens.SyntaxTokens.Keyword, palette.Keyword);
+        Assert.Equal(tokens.SyntaxTokens.ControlKeyword, palette.ControlKeyword);
         Assert.Equal(tokens.SyntaxTokens.Variable, palette.Variable);
         Assert.Equal(tokens.Foreground, palette.Variable);
     }
@@ -140,12 +145,24 @@ public class SyntaxTokensTests
         Assert.Equal(ThemeManager.Current.Destructive.Base, SyntaxTheme.Dark.Invalid);
     }
 
-    // ── Eight hues, hard cap: every other TokenKind collapses onto one of the eight (code.md:32-35) ──
+    // ── ControlKeyword is its own hue now (the ninth), NOT collapsed into Keyword ──
+
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void Resolve_ControlKeyword_MapsToItsOwnHue_DistinctFromKeyword(AppTheme mode)
+    {
+        ThemeManager.Initialize(mode, AccentPreset.Blue, SurfacePalette.Neutral);
+        var palette = SyntaxTheme.ForTheme(mode);
+        Assert.Equal(palette.ControlKeyword, palette.Resolve(TokenKind.ControlKeyword));
+        Assert.NotEqual(palette.Keyword, palette.Resolve(TokenKind.ControlKeyword));
+    }
+
+    // ── Nine hues, hard cap: every other TokenKind collapses onto one of the nine ──
 
     public static TheoryData<TokenKind, string> CollapseMatrix =>
         new()
         {
-            { TokenKind.ControlKeyword, nameof(SyntaxTheme.Keyword) },
             { TokenKind.Tag, nameof(SyntaxTheme.Keyword) },
             { TokenKind.Preprocessor, nameof(SyntaxTheme.Keyword) },
             { TokenKind.Annotation, nameof(SyntaxTheme.Keyword) },
@@ -193,10 +210,11 @@ public class SyntaxTokensTests
         Assert.Equal(palette.Default, palette.Resolve(TokenKind.Default));
     }
 
-    // ── Every one of the eight hues resolves to itself (the fixed points of the collapse) ──
+    // ── Every one of the nine hues resolves to itself (the fixed points of the collapse) ──
 
     [Theory]
     [InlineData(TokenKind.Keyword, nameof(SyntaxTheme.Keyword))]
+    [InlineData(TokenKind.ControlKeyword, nameof(SyntaxTheme.ControlKeyword))]
     [InlineData(TokenKind.Type, nameof(SyntaxTheme.Type))]
     [InlineData(TokenKind.Function, nameof(SyntaxTheme.Function))]
     [InlineData(TokenKind.Variable, nameof(SyntaxTheme.Variable))]
@@ -204,13 +222,14 @@ public class SyntaxTokensTests
     [InlineData(TokenKind.String, nameof(SyntaxTheme.String))]
     [InlineData(TokenKind.Comment, nameof(SyntaxTheme.Comment))]
     [InlineData(TokenKind.Operator, nameof(SyntaxTheme.Operator))]
-    public void Resolve_OneOfTheEightHues_ResolvesToItself(TokenKind kind, string hueMember)
+    public void Resolve_OneOfTheNineHues_ResolvesToItself(TokenKind kind, string hueMember)
     {
         ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
         var palette = SyntaxTheme.Dark;
         var expected = hueMember switch
         {
             nameof(SyntaxTheme.Keyword) => palette.Keyword,
+            nameof(SyntaxTheme.ControlKeyword) => palette.ControlKeyword,
             nameof(SyntaxTheme.Type) => palette.Type,
             nameof(SyntaxTheme.Function) => palette.Function,
             nameof(SyntaxTheme.Variable) => palette.Variable,

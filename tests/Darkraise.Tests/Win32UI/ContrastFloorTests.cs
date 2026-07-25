@@ -141,6 +141,7 @@ public class ContrastFloorTests
         [
             ("Comment", s.Comment),
             ("Keyword", s.Keyword),
+            ("ControlKeyword", s.ControlKeyword),
             ("String", s.String),
             ("Number", s.Number),
             ("Type", s.Type),
