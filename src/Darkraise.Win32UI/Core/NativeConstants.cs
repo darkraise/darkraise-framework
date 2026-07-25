@@ -137,6 +137,14 @@ internal static class NativeConstants
     internal const int WA_ACTIVE = 1;
     internal const int WA_CLICKACTIVE = 2;
 
+    // FlashWindowEx (FLASHWINFO.dwFlags) — attention flash for a blocked-owner cue
+    internal const uint FLASHW_STOP = 0x00000000;
+    internal const uint FLASHW_CAPTION = 0x00000001;
+    internal const uint FLASHW_TRAY = 0x00000002;
+    internal const uint FLASHW_ALL = FLASHW_CAPTION | FLASHW_TRAY;
+    internal const uint FLASHW_TIMER = 0x00000004;
+    internal const uint FLASHW_TIMERNOFG = 0x0000000C;
+
     // Cursor IDs (system cursors use MAKEINTRESOURCE)
     internal const int IDC_ARROW = 32512;
     internal const int IDC_IBEAM = 32513;

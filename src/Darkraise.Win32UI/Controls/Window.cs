@@ -197,6 +197,14 @@ public class Window : ContainerControl
     internal IntPtr OwnerHandle { get; set; } = IntPtr.Zero;
 
     /// <summary>
+    /// Invoked when this window, while disabled by a modal (its owner is blocked), detects a
+    /// blocked interaction — the user clicked it, which the OS surfaces as a <c>WM_NCACTIVATE</c>
+    /// activation attempt. A modal <c>WindowDialog</c> wires this to flash itself for attention;
+    /// <c>null</c> whenever this window is not a modal-blocked owner.
+    /// </summary>
+    internal Action? BlockedInteractionHandler { get; set; }
+
+    /// <summary>
     /// The window chrome configuration — border, shadow, caption colors,
     /// system-button styles, corner radius, resize-grip thickness.
     /// Replace it with a different instance and call <see cref="RefreshChrome"/>
@@ -788,6 +796,9 @@ public class Window : ContainerControl
 
         if (msg == NativeConstants.WM_ACTIVATE)
             UpdateActiveState(unchecked((short)(long)wParam) != NativeConstants.WA_INACTIVE);
+
+        if (msg == NativeConstants.WM_NCACTIVATE)
+            return HandleNcActivate(wParam, lParam);
 
         if (msg == NativeConstants.WM_ENABLE)
             UpdateDisabledDim(wParam == IntPtr.Zero); // wParam==FALSE => the window was just disabled
@@ -1445,6 +1456,37 @@ public class Window : ContainerControl
             return;
         _disabledDimmed = dimmed;
         InvalidateVisual();
+    }
+
+    /// <summary>
+    /// WM_NCACTIVATE handling. The OS toggles a window's non-client activation through this message —
+    /// including the brief on/off flashes it drives on the topmost modal (and on a disabled owner)
+    /// when a user clicks a modal-blocked owner window. Two effects:
+    /// (a) mirror the activation flag onto the client-drawn title bar so a custom-frame caption
+    /// actually repaints on those flashes (only WM_ACTIVATE updated it before, so an OS flash — which
+    /// does NOT send WM_ACTIVATE — repainted nothing); and (b) while this window is a modal-blocked
+    /// owner, treat an activation attempt as the blocked click and flash the blocking modal.
+    /// </summary>
+    private IntPtr HandleNcActivate(IntPtr wParam, IntPtr lParam)
+    {
+        bool active = wParam != IntPtr.Zero;
+
+        // (a) The client caption follows the non-client activation flag. The setter self-guards on an
+        // unchanged value, so a steady state never repaints — no flash-driven repaint loop.
+        if (_titleBar is not null)
+            _titleBar.WindowActive = active;
+
+        // (b) A blocked owner is disabled; the OS surfaces a click on it as an activation attempt here.
+        if (active)
+            BlockedInteractionHandler?.Invoke();
+
+        // A custom-frame window has calc'd the OS caption away (WM_NCCALCSIZE), so pass lParam = -1 to
+        // suppress DefWindowProc's now-invisible caption repaint while keeping its return value and the
+        // frame painted. A native-caption window falls through to normal default processing so its real
+        // caption still paints active/inactive.
+        if (_titleBar is not null)
+            return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCACTIVATE, wParam, new IntPtr(-1));
+        return base.HandleMessage(NativeConstants.WM_NCACTIVATE, wParam, lParam);
     }
 
     internal void SetDisabledDimForTest(bool dimmed) => _disabledDimmed = dimmed;

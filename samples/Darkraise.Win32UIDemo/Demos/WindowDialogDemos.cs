@@ -222,6 +222,29 @@ internal static class WindowDialogDemos
             )
         );
 
+        // Blocked-owner attention flash: clicking the disabled page behind an open dialog pulses an
+        // accent card-ring on the dialog (FrameScheduler) and flashes its taskbar button (FlashWindowEx).
+        // A cross-window / OS-level effect, so it only shows in the running app, never in a screenshot.
+        stack.Add(
+            Section(
+                "Blocked-owner attention flash (open the dialog, then click the dimmed page behind it — the "
+                    + "dialog pulses an accent ring and flashes its taskbar button to pull your eye back; a "
+                    + "cross-window / OS effect, only visible in the running app)",
+                Row(
+                    Trigger(
+                        "Open dialog, then click the page",
+                        () =>
+                            Msg(
+                                "I'm over here",
+                                "The page behind me is blocked. Click it and I flash for attention — an accent "
+                                    + "card-ring pulse plus a taskbar flash — instead of nothing happening.",
+                                SemanticVariant.Accent
+                            )
+                    )
+                )
+            )
+        );
+
         stack.Add(
             Section(
                 "Tinted caption (explicit opt-in — reserve it for errors that must be unmissable)",

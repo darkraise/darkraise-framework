@@ -209,6 +209,11 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
+    // Attention flash (blocked-owner cue) — flashes the taskbar button and/or caption
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool FlashWindowEx(ref FLASHWINFO pwfi);
+
     // Foreground / active window
     [LibraryImport("user32.dll")]
     internal static partial IntPtr GetForegroundWindow();
