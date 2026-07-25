@@ -203,14 +203,16 @@ internal static class WindowDialogDemos
         counterBtn.Click += () => counterLabel.Text = $"Clicks: {++counter}";
         stack.Add(
             Section(
-                "Modal behavior",
+                "Modal behavior (the page behind also blurs — Window.DisabledBackdropBlur, on by default; a "
+                    + "cross-window effect, so only visible in the running app, not in a screenshot of this page)",
                 Row(
                     Trigger(
                         "Open dialog",
                         () =>
                             Msg(
                                 "Modal",
-                                "The page behind me is blocked — try the counter button; nothing happens until you close me.",
+                                "The page behind me is blocked and blurred — try the counter button; nothing happens "
+                                    + "until you close me.",
                                 SemanticVariant.Accent
                             )
                     ),
