@@ -36,6 +36,33 @@ public class DramlTierCG2Tests
         Assert.IsType<Label>(drawer.Content);
     }
 
+    [Fact]
+    public void Drawer_HeaderAndFooterSlots_Parse()
+    {
+        var view = DramlView.Parse(
+            """
+            <View>
+              <Drawer Extent="320">
+                <Header>
+                  <Label Text="Filters" />
+                </Header>
+                <Content>
+                  <Label Text="Body" />
+                </Content>
+                <Footer>
+                  <Button Text="Apply" />
+                </Footer>
+              </Drawer>
+            </View>
+            """
+        );
+
+        var drawer = Assert.IsType<Drawer>(view.Root);
+        Assert.IsType<Label>(drawer.Header);
+        Assert.IsType<Label>(drawer.Content);
+        Assert.IsType<Button>(drawer.Footer);
+    }
+
     // ── Sheet (Drawer subclass; bottom-anchored by default) ──
 
     [Fact]
