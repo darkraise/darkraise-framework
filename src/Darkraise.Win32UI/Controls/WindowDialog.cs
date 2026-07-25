@@ -53,7 +53,7 @@ public class WindowDialog : Window
 {
     internal override bool ParticipatesInShutdown => false;
 
-    private const int ContentPad = 24;
+    private int ContentPad => Tokens.SpacingLg;
     private const int ButtonWidth = 80;
     private int ButtonSpacing => Tokens.SpacingSm;
     private const int MinDialogHeight = 140;
@@ -82,7 +82,7 @@ public class WindowDialog : Window
     // DockLayout body so the Content FILLS the dialog (and reflows on resize) rather than being
     // pinned to its natural/explicit size by a StackLayout. Padding sits on the container because
     // DockLayout ignores child margins.
-    private readonly Panel _root = new() { Layout = new DockLayout(), Padding = new Padding(ContentPad, ContentPad) };
+    private readonly Panel _root = new() { Layout = new DockLayout() };
     private readonly WindowTitleBar _bar = new();
     private Icon? _bodyIcon;
 
@@ -101,6 +101,7 @@ public class WindowDialog : Window
         TitleBar = _bar;
         _bar.ShowMinimize = false;
         _bar.ShowMaximize = false;
+        _root.Padding = new Padding(ContentPad, ContentPad);
         Add(_root);
         BuildContent();
     }
@@ -183,7 +184,7 @@ public class WindowDialog : Window
     /// unmissable (modals.md: "Don't tint every informational dialog's caption").</summary>
     public bool TintedCaption { get; set; }
 
-    /// <summary>Padding between the dialog chrome and its body/footer. Defaults to 24px on every
+    /// <summary>Padding between the dialog chrome and its body/footer. Defaults to SpacingLg (16px) on every
     /// side; a custom-content dialog (e.g. a file browser) can tighten it.</summary>
     public Padding ContentPadding
     {

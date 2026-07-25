@@ -301,10 +301,10 @@ destructive confirmation without the `AlertDialog` content recipe applied to its
   elevation ramp does not apply to real windows — DWM owns their depth).
 - **Title bar** — standard `WindowTitleBar`: 13px title text, close button only (no minimize/maximize — modals are
   decisions, not workspaces).
-- **Body** — `SpacingXl` (24px) content inset. Message preset: 24px semantic stroke glyph top-left, message text
+- **Body** — `SpacingLg` (16px) content inset. Message preset: 24px semantic stroke glyph top-left, message text
   (13px, `Foreground`) beside it with `SpacingMd` gap, wrapping to the dialog width. The window grows to fit the
   wrapped message up to a 480px body cap; past that the message body scrolls (overlay scrollbar) instead of growing.
-- **Footer** — buttons right-aligned at `Cell` height, `SpacingSm` gaps, 80px minimum button width, `SpacingXl` from
+- **Footer** — buttons right-aligned at `Cell` height, `SpacingSm` gaps, 80px minimum button width, 14px top gap from
   body content.
 - Placement: `CenterOwner` default; `CenterScreen` for pre-window startup errors.
 
