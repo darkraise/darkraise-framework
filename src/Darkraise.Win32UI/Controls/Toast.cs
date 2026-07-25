@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Window-scoped, auto-dismissing notification. Shown INSIDE the owner <see cref="Window"/>'s client
-/// area (top-right by default), clipped to and moving with the window — an in-tree overlay like
+/// area (bottom-right by default), clipped to and moving with the window — an in-tree overlay like
 /// <see cref="ModalDialog"/>/<see cref="Drawer"/>. Hosts a shared <see cref="NotificationCard"/> so it
 /// supports rich content; for a screen-scoped, OS-corner notification use <see cref="NotificationBanner"/>.
 /// </summary>

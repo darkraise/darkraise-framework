@@ -10,7 +10,7 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Screen-scoped, auto-dismissing notification — a top-level popup at the screen's top-right corner
+/// Screen-scoped, auto-dismissing notification — a top-level popup at the screen's bottom-right corner
 /// (global scope, outside any single window). Hosts the shared <see cref="NotificationCard"/> so it
 /// supports rich content. For a notification confined to a single window, use <see cref="Toast"/>.
 /// </summary>
