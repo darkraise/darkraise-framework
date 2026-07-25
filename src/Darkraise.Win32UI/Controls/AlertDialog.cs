@@ -36,6 +36,7 @@ public class AlertDialog : ModalDialog
     private string _cancelText = "Cancel";
     private IconKind _badgeIcon = IconKind.TriangleAlert;
     private string? _typeToConfirm;
+    private AlertContentAlignment _contentAlignment = AlertContentAlignment.Left;
 
     public AlertDialog()
     {
@@ -192,6 +193,35 @@ public class AlertDialog : ModalDialog
     {
         get => _body.BadgeContent;
         set => _body.BadgeContent = value;
+    }
+
+    /// <summary>Horizontal layout mode for the badge + title + message column — see <see cref="ContentAlignment"/>.</summary>
+    public enum AlertContentAlignment
+    {
+        /// <summary>Badge and text left-aligned under the badge — modals.md's documented anatomy (default).</summary>
+        Left,
+
+        /// <summary>Badge centred over the content column; title and message text-align to match.</summary>
+        Center,
+    }
+
+    /// <summary>
+    /// Drives the badge, title, and message together as one column. modals.md's documented anatomy is
+    /// <see cref="AlertContentAlignment.Left"/> (default): badge and text share the left inset.
+    /// <see cref="AlertContentAlignment.Center"/> centres the badge over the content column AND flips the
+    /// title/message text alignment to match — a centred badge over left-aligned text reads as broken, so
+    /// this is one knob rather than independent badge/text alignment properties.
+    /// </summary>
+    public AlertContentAlignment ContentAlignment
+    {
+        get => _contentAlignment;
+        set
+        {
+            if (_contentAlignment == value)
+                return;
+            _contentAlignment = value;
+            RequestHostLayout();
+        }
     }
 
     /// <summary>
@@ -373,8 +403,11 @@ public class AlertDialog : ModalDialog
         protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
 
         // Single source of the badge's left inset within the body content box: the ellipse paint and the
-        // BadgeContent arrange both read it, so a future centred-alignment mode shifts them as one unit.
-        private int BadgeX => 0;
+        // BadgeContent arrange both call this with the SAME content width, so ContentAlignment.Center can
+        // never shift one but not the other. Int arithmetic matches the surrounding integer-pixel
+        // convention (the BadgeContent arrange already used int (BadgeSize - cw) / 2 before this task).
+        private int BadgeX(int contentWidth) =>
+            _owner.ContentAlignment == AlertContentAlignment.Center ? (contentWidth - BadgeSize) / 2 : 0;
 
         // The contract's "SpacingLg above" the badge is supplied by ModalDialog's own BodyPad (16px,
         // = SpacingLg) between card top and body top — headerless, the body starts BodyPad below the
@@ -383,7 +416,7 @@ public class AlertDialog : ModalDialog
         protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
         {
             var set = _owner.ResolvedColors;
-            float bx = contentArea.X + BadgeX;
+            float bx = contentArea.X + BadgeX(contentArea.Width);
             float by = contentArea.Y;
             // §3.4 subtle fill: variant Base @14% (α36) — same recipe Alert/Avatar use. Plain filled
             // ellipse only, per modals.md's D2D notes (no gradient, no glow).
@@ -414,6 +447,13 @@ public class AlertDialog : ModalDialog
             if (Width <= 0 || Height <= 0)
                 return;
 
+            // Title/message boxes always span the FULL content column (Width) regardless of
+            // ContentAlignment — HAlign flips how text draws inside that box, it never resizes it, so
+            // Center mode actually centres rather than being a no-op on a shrink-wrapped label.
+            int hAlign = _owner.ContentAlignment == AlertContentAlignment.Center ? 1 : 0;
+            _titleLabel.HAlign = hAlign;
+            _messageLabel.HAlign = hAlign;
+
             int titleY = BadgeSize + Tokens.SpacingMd;
             var titleSize = _titleLabel.Measure(new Size(Width, 10_000));
             _titleLabel.ArrangeOverride(new Rectangle(0, titleY, Width, titleSize.Height));
@@ -433,7 +473,8 @@ public class AlertDialog : ModalDialog
                 var badgeContentSize = _badgeContent.Measure(new Size(BadgeSize, BadgeSize));
                 int cw = Math.Min(badgeContentSize.Width, BadgeSize);
                 int ch = Math.Min(badgeContentSize.Height, BadgeSize);
-                _badgeContent.ArrangeOverride(new Rectangle(BadgeX + (BadgeSize - cw) / 2, (BadgeSize - ch) / 2, cw, ch));
+                int bx = BadgeX(Width);
+                _badgeContent.ArrangeOverride(new Rectangle(bx + (BadgeSize - cw) / 2, (BadgeSize - ch) / 2, cw, ch));
             }
         }
     }

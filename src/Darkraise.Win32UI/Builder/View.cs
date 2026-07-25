@@ -295,7 +295,8 @@ public static class View
         Controls.SemanticVariant variant = Controls.SemanticVariant.Destructive,
         IconKind badgeIcon = IconKind.TriangleAlert,
         string? typeToConfirm = null,
-        Control? badgeContent = null
+        Control? badgeContent = null,
+        Controls.AlertDialog.AlertContentAlignment contentAlignment = Controls.AlertDialog.AlertContentAlignment.Left
     ) =>
         new()
         {
@@ -307,6 +308,7 @@ public static class View
             BadgeIcon = badgeIcon,
             TypeToConfirm = typeToConfirm,
             BadgeContent = badgeContent,
+            ContentAlignment = contentAlignment,
         };
 
     /// <summary>Creates a modal dialog hosted in its own owned top-level window (disables the owner while shown).</summary>
