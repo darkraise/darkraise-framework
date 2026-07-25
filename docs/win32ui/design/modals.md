@@ -103,8 +103,9 @@ messages (use `WindowDialog.ShowMessageAsync` or `Banner`), or for anything with
   `SpacingMd` below. An optional `BadgeContent` control (any `Icon`, `Image`, or `Avatar`) may be hosted inside the
   circle in place of the glyph; the tinted ellipse backdrop is always kept and the content is centred within the
   40px box (small content is never upscaled).
-- **Title** — Title type (16px / 600, `Foreground`), left-aligned under the badge (badge and text share the left
-  inset; centered layouts read as consumer-app, not tool).
+- **Title** — Title type (16px / 600, `Foreground`), left-aligned under the badge by default (badge and text share
+  the left inset; centered layouts read as consumer-app, not tool) — see "Content alignment" below for the opt-in
+  centered mode.
 - **Consequences copy** — 13px `ForegroundMuted`, `SpacingXs` below the title: exactly what happens and what cannot be
   undone, naming the object ("This permanently deletes **quarterly-report.xlsx** and its 3 revisions.").
 - **Footer** — "Cancel" (outline/neutral button) then the destructive verb button (solid `Destructive` fill, on-color
@@ -116,6 +117,10 @@ messages (use `WindowDialog.ShowMessageAsync` or `Banner`), or for anything with
   actions ("Restart the service").
 - **Type-to-confirm** — adds a single `Cell`-height input under the copy; the destructive button stays disabled until
   the typed value matches the named object. Reserve for bulk or cascade deletions.
+- **Content alignment** — `ContentAlignment` (`Left` default / `Center`) drives the badge, title, and message
+  together as one column. `Center` shifts the badge to the horizontal middle of the content column and
+  centre-aligns the title/message text to match; `Left` keeps the documented anatomy above. There is no mode that
+  centres only the badge or only the text — a centred badge over left-aligned text reads as visually broken.
 - No size variants: if the explanation doesn't fit Small, the action needs a full `ModalDialog` with real content.
 
 ### States

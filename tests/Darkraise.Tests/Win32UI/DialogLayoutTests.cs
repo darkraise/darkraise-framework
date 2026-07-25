@@ -91,4 +91,27 @@ public class DialogLayoutTests
         Assert.Equal(20, icon.Width);
         Assert.Equal(20, icon.Height);
     }
+
+    [Fact]
+    public void AlertDialog_ContentAlignmentCenter_BadgeContentArrangesAtCenteredX()
+    {
+        var icon = new Icon { Kind = IconKind.User, IconSize = 20f };
+        var dialog = new AlertDialog
+        {
+            Message = "m",
+            ConfirmText = "Delete",
+            ContentAlignment = AlertDialog.AlertContentAlignment.Center,
+            BadgeContent = icon,
+        };
+        dialog.IsVisualNode = true;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600)); // cascades to the body's PerformLayout
+
+        // Body content width = CardWidth(360) - ModalDialog's Pad(20) - BodyPadR(6) = 334;
+        // BadgeX(334) centres the 40px box: (334 - 40) / 2 = 147. Content then centres inside THAT box,
+        // same as the Left-mode test above: (40 - 20) / 2 = 10 -> 147 + 10 = 157.
+        Assert.Equal(157, icon.X);
+        Assert.Equal(10, icon.Y);
+        Assert.Equal(20, icon.Width);
+        Assert.Equal(20, icon.Height);
+    }
 }

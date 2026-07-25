@@ -456,6 +456,48 @@ internal static class ModalDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Content alignment",
+                """
+                // ContentAlignment drives the badge, title, and message together as one column —
+                // Left (default) keeps modals.md's documented anatomy; Center is an opt-in for
+                // consumer-app-style confirmations.
+                var dialog = new AlertDialog
+                {
+                    Title = "Delete this workspace?",
+                    Message = "This deletes every project and cannot be undone.",
+                    ConfirmText = "Delete workspace",
+                    ContentAlignment = AlertDialog.AlertContentAlignment.Center,
+                };
+                dialog.IsOpen = true;
+                """,
+                Row(
+                    BuildModalDemo(
+                        "Left (default)",
+                        () =>
+                            new AlertDialog
+                            {
+                                Title = "Delete this workspace?",
+                                Message = "This deletes every project and cannot be undone.",
+                                ConfirmText = "Delete workspace",
+                            }
+                    ),
+                    BuildModalDemo(
+                        "Centered",
+                        () =>
+                            new AlertDialog
+                            {
+                                Title = "Delete this workspace?",
+                                Message = "This deletes every project and cannot be undone.",
+                                ConfirmText = "Delete workspace",
+                                ContentAlignment = AlertDialog.AlertContentAlignment.Center,
+                            }
+                    )
+                )
+            )
+        );
+
         return stack;
     }
 

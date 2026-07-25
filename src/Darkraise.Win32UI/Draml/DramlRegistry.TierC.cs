@@ -366,6 +366,9 @@ public static partial class DramlRegistry
                 ["BadgeIcon"] = DramlSetter.Enum<IconKind>((c, v) => ((AlertDialog)c).BadgeIcon = v),
                 ["TypeToConfirm"] = DramlSetter.String((c, v) => ((AlertDialog)c).TypeToConfirm = v),
                 ["Variant"] = DramlSetter.Enum<SemanticVariant>((c, v) => ((AlertDialog)c).Variant = v),
+                ["ContentAlignment"] = DramlSetter.Enum<AlertDialog.AlertContentAlignment>(
+                    (c, v) => ((AlertDialog)c).ContentAlignment = v
+                ),
                 ["IsOpen"] = DramlSetter.BindableBool(
                     (c, v) => ((AlertDialog)c).IsOpen = v,
                     (c, push) =>

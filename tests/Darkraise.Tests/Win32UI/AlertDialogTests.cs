@@ -251,6 +251,64 @@ public class AlertDialogTests
         Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.Destructive.Base);
     }
 
+    // ── (c3) ContentAlignment: default Left is byte-identical, Center moves badge + labels as one unit ──
+
+    [Fact]
+    public void ContentAlignment_DefaultsToLeft_LabelsHAlignZero()
+    {
+        var dialog = new AlertDialog
+        {
+            Title = "Delete this file?",
+            Message = "m",
+            ConfirmText = "Delete",
+        };
+        Assert.Equal(AlertDialog.AlertContentAlignment.Left, dialog.ContentAlignment);
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+
+        var badgeFill = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        var title = Assert.Single(ctx.Texts, x => x.Text == "Delete this file?");
+        var message = Assert.Single(ctx.Texts, x => x.Text == "m");
+
+        // Byte-identical to pre-T-6.6 behaviour: badge shares the left inset with the text, HAlign=0 (near).
+        Assert.Equal(badgeFill.X, title.X);
+        Assert.Equal(0, title.HAlign);
+        Assert.Equal(0, message.HAlign);
+    }
+
+    [Fact]
+    public void ContentAlignment_Center_CentresBadgeX_AndFlipsLabelHAlignToCenter()
+    {
+        var dialog = new AlertDialog
+        {
+            Title = "Delete this file?",
+            Message = "This cannot be undone.",
+            ConfirmText = "Delete",
+            ContentAlignment = AlertDialog.AlertContentAlignment.Center,
+        };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+
+        var badgeFill = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        var title = Assert.Single(ctx.Texts, x => x.Text == "Delete this file?");
+        var message = Assert.Single(ctx.Texts, x => x.Text == "This cannot be undone.");
+
+        // The title/message box spans the same content width the badge is centred within (both read the
+        // SAME BadgeX(contentWidth) seam) — title.X is the box's left edge, title.W is that box's width.
+        int contentWidth = (int)title.W;
+        Assert.Equal(title.X + (contentWidth - 40) / 2, badgeFill.X);
+
+        // Badge + title + message move together: both labels flip to centre alignment (hAlign 1).
+        Assert.Equal(1, title.HAlign);
+        Assert.Equal(1, message.HAlign);
+    }
+
     // ── (d) Footer order/alignment/gap + initial focus ──
 
     [Fact]
@@ -548,12 +606,14 @@ public class AlertDialogTests
             cancelText: "Keep running",
             variant: SemanticVariant.Warning,
             badgeIcon: IconKind.CircleAlert,
-            typeToConfirm: "svc-prod"
+            typeToConfirm: "svc-prod",
+            contentAlignment: AlertDialog.AlertContentAlignment.Center
         );
 
         Assert.Equal(SemanticVariant.Warning, dialog.Variant);
         Assert.Equal(IconKind.CircleAlert, dialog.BadgeIcon);
         Assert.Equal("svc-prod", dialog.TypeToConfirm);
+        Assert.Equal(AlertDialog.AlertContentAlignment.Center, dialog.ContentAlignment);
         var (cancel, confirm) = Footer(dialog);
         Assert.Equal("Keep running", cancel.Text);
         Assert.Equal("Restart", confirm.Text);

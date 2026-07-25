@@ -47,7 +47,8 @@ public class DramlTierCG3Tests
                 CancelText="Keep"
                 BadgeIcon="CircleAlert"
                 Variant="Warning"
-                TypeToConfirm="report.xlsx" />
+                TypeToConfirm="report.xlsx"
+                ContentAlignment="Center" />
             </View>
             """
         );
@@ -59,6 +60,7 @@ public class DramlTierCG3Tests
         Assert.Equal("Keep", alert.CancelText);
         Assert.Equal(IconKind.CircleAlert, alert.BadgeIcon);
         Assert.Equal(SemanticVariant.Warning, alert.Variant);
+        Assert.Equal(AlertDialog.AlertContentAlignment.Center, alert.ContentAlignment);
         Assert.NotNull(alert.ConfirmInput); // type-to-confirm input materialized from markup
     }
 
