@@ -50,6 +50,30 @@ public class WindowDisabledDimTests
     }
 
     [Fact]
+    public void DisabledWindow_Minimized_SkipsBlur_PaintsFlatDimScrim()
+    {
+        // Blurring the whole client every paint has real GPU cost (Direct2DDrawingContext's
+        // impl snapshots the render target and composites offset copies) — paying that while
+        // the window isn't even visible would be pure waste. DisabledBackdropBlur stays true
+        // (the default) here; only IsMinimized flips, via the SetMinimizedForTest seam (a bare
+        // Window's Handle is IntPtr.Zero, so the real IsIconic(Handle) read is unreachable in
+        // tests without it) — so this pins the minimised-skip half of the gate independently of
+        // the opt-out half already covered above.
+        var window = new Window();
+        window.SetDisabledDimForTest(true);
+        window.SetMinimizedForTest(true);
+
+        var ctx = new RecordingDrawingContext();
+        window.OnPaintForeground(ctx, new Rectangle(0, 0, 800, 600));
+
+        Assert.Contains(
+            ctx.Rects,
+            r => r.Op == "FillRectangle" && r.W == 800 && r.H == 600 && r.Color.R == 0 && r.Color.A == 100
+        );
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.W == 800 && r.Color.R == 0 && r.Color.A == 100);
+    }
+
+    [Fact]
     public void EnabledWindow_PaintsNoScrim()
     {
         var window = new Window();

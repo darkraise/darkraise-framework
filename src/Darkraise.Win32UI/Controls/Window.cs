@@ -92,6 +92,12 @@ public class Window : ContainerControl
     // effect visually consistent with the same-window blur those controls paint themselves.
     private const float DisabledBackdropBlurAmount = 8f;
 
+    // Test-only override for IsMinimized: null defers to the real IsIconic(Handle) read; set,
+    // it wins outright. A bare Window in tests never has a live HWND (Handle stays Zero), so
+    // IsMinimized is otherwise permanently false — this is the only way to exercise the
+    // minimised-skip branch of the disabled-backdrop-blur gate without a real window.
+    private bool? _minimizedOverrideForTest;
+
     private bool _trackingNcMouse;
     private bool _trackingMouse;
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
@@ -270,7 +276,7 @@ public class Window : ContainerControl
     public bool IsMaximized => Handle != IntPtr.Zero && NativeMethods.IsZoomed(Handle);
 
     /// <summary>True when the window is currently minimized.</summary>
-    public bool IsMinimized => Handle != IntPtr.Zero && NativeMethods.IsIconic(Handle);
+    public bool IsMinimized => _minimizedOverrideForTest ?? (Handle != IntPtr.Zero && NativeMethods.IsIconic(Handle));
 
     /// <summary>
     /// Whether this window blurs its own content, in addition to the flat
@@ -1442,6 +1448,11 @@ public class Window : ContainerControl
     }
 
     internal void SetDisabledDimForTest(bool dimmed) => _disabledDimmed = dimmed;
+
+    /// <summary>Test seam — overrides <see cref="IsMinimized"/> without a real HWND, so the
+    /// disabled-backdrop-blur minimised-skip branch can be exercised on a bare <see cref="Window"/>
+    /// (Handle stays <see cref="IntPtr.Zero"/> otherwise, making IsIconic unreachable).</summary>
+    internal void SetMinimizedForTest(bool minimized) => _minimizedOverrideForTest = minimized;
 
     internal IntPtr HandleGetMinMaxInfoForTest(IntPtr lParam) => HandleGetMinMaxInfo(lParam);
 
