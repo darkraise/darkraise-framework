@@ -294,12 +294,16 @@ and lifecycle. Because it is the single source of the look, a change here restyl
 
 - **Card**: `SurfaceRaised` fill, 1px `Border`, `RadiusLg`, a card shadow (`Raise1`). Default width 360px
   (`DefaultWidth`), min height 56px, compact vertical padding.
-- **Leading variant icon**: an 18px stroke glyph in the variant accent, top-aligned for tall multi-line cards.
+- **Leading variant icon**: an 18px stroke glyph in the variant accent. It shares one header row with the close button:
+  centred on the title's first line when a title is present, centred on the message's first line for a message-only
+  card, or top-aligned at the vertical padding beside rich `Content`.
 - **Body**: a built-in **title** (Body 13px / 600, `Foreground`) over a **message** (Small 12px, `ForegroundMuted`); or
   arbitrary rich **`Content`** that replaces the built-in body entirely.
 - **Close button** (`ShowClose`, on by default): a 24×24 hit target with an 11px `X` glyph, `ForegroundMuted` rising to
-  `Foreground` on hover, its hover chip painting `SubtleHoverFill` (§3.6 — `Foreground` @ 10%). Raises `CloseRequested`
-  so the host can begin its leave animation.
+  `Foreground` on hover, its hover chip painting `SubtleHoverFill` (§3.6 — `Foreground` @ 10%). It sits on the shared
+  header row (see the leading icon) and is inset `CloseInset` from the right edge; the rectangle it paints the `X` into
+  is exactly the rectangle it hit-tests, so a click always lands where the glyph is drawn. Raises `CloseRequested` so the
+  host can begin its leave animation.
 - **Border seams (host-driven)**: `VariantBorder` (opt-in per message) repaints the outer border in the variant accent
   instead of the neutral `Border`; a host that supplies its own window edge (the `NotificationBanner`'s DWM frame)
   suppresses the card's own border so it is not drawn twice.

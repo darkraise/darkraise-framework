@@ -309,16 +309,119 @@ public class NotificationCardTests
     [Fact]
     public void CloseButton_Hover_PaintsSubtleHoverFillAtRadiusSm()
     {
-        // CloseRect = (360-8-24, 8, 24, 24) -> center (340, 20).
+        // Hover over the close button wherever the shared HeaderGeometry now places it. An empty card is
+        // message-only, so the close centres on the card's vertical midline (not the old top-inset y=20).
         var card = new NotificationCard();
         card.Width = 360;
         card.Height = card.MeasureOverride(new Size(360, 1000)).Height;
-        card.OnMouseMove(340, 20);
+        var close = card.CloseRectForTest();
+        card.OnMouseMove(close.X + close.Width / 2, close.Y + close.Height / 2);
         var ctx = RenderCard(card);
 
         var tokens = ThemeManager.Current;
         var chip = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == tokens.SubtleHoverFill);
         Assert.Equal(tokens.RadiusSm, chip.Radius);
+    }
+
+    // The X glyph is two crossed DrawLines; both are recorded with the same bounding box centred on the
+    // close button, so either line's centre is the painted glyph centre.
+    private static (float X, float Y) CloseGlyphCenter(RecordingDrawingContext ctx)
+    {
+        var lines = ctx.Rects.Where(r => r.Op == "DrawLine").ToList();
+        Assert.Equal(2, lines.Count);
+        var l = lines[0];
+        return (l.X + l.W / 2f, l.Y + l.H / 2f);
+    }
+
+    [Fact]
+    public void Header_title_mode_centres_icon_and_close_on_the_title_first_line()
+    {
+        var card = new NotificationCard
+        {
+            Variant = SemanticVariant.Info,
+            Title = "Upload complete",
+            Message = "3 files were uploaded to the shared folder.",
+        };
+        RenderCard(card);
+
+        var area = card.ContentAreaForTest();
+        var tokens = ThemeManager.Current;
+        float titleLine = ThemeRenderer
+            .Instance.MeasureText("Upload complete", tokens.FontSizeMd, tokens.FontWeightBold, 10000f, wordWrap: false)
+            .Height;
+        float expected = area.Y + 14 + titleLine / 2f; // PadV = 14, centred on the title's first line
+
+        Assert.Equal(expected, card.IconCenterYForTest(), 3);
+        Assert.True(
+            Math.Abs(expected - card.CloseCenterYForTest()) <= 0.5f,
+            $"close centre {card.CloseCenterYForTest()} vs {expected}"
+        );
+        Assert.True(
+            Math.Abs(card.IconCenterYForTest() - card.CloseCenterYForTest()) <= 0.5f,
+            "icon and close must share the row"
+        );
+    }
+
+    [Fact]
+    public void Header_message_only_centres_icon_and_close_on_the_message_line()
+    {
+        // A short single-line message clamps to the min height, so the header centres on the card midline.
+        var card = new NotificationCard { Variant = SemanticVariant.Success, Message = "Saved." };
+        RenderCard(card);
+
+        var area = card.ContentAreaForTest();
+        float expected = area.Y + area.Height / 2f;
+
+        Assert.Equal(expected, card.IconCenterYForTest(), 3);
+        Assert.True(
+            Math.Abs(expected - card.CloseCenterYForTest()) <= 0.5f,
+            $"close centre {card.CloseCenterYForTest()} vs {expected}"
+        );
+    }
+
+    [Fact]
+    public void Header_rich_content_top_aligns_icon_and_close_at_pad()
+    {
+        var card = new NotificationCard
+        {
+            Variant = SemanticVariant.Accent,
+            Content = new Panel { Height = 80, IsVisualNode = true },
+        };
+        RenderCard(card);
+
+        var area = card.ContentAreaForTest();
+        float expectedTop = area.Y + 14; // PadV
+
+        Assert.Equal(expectedTop, card.IconTopForTest(), 3);
+        Assert.Equal(expectedTop, (float)card.CloseRectForTest().Y, 3);
+    }
+
+    [Theory]
+    [InlineData("title")]
+    [InlineData("message")]
+    [InlineData("rich")]
+    public void Close_button_paint_equals_hit_in_every_header_mode(string mode)
+    {
+        var card = new NotificationCard { Variant = SemanticVariant.Info };
+        switch (mode)
+        {
+            case "title":
+                card.Title = "Heads up";
+                card.Message = "This body is long enough that it may wrap onto a second line in the card.";
+                break;
+            case "message":
+                card.Message = "A short status message.";
+                break;
+            case "rich":
+                card.Content = new Panel { Height = 60, IsVisualNode = true };
+                break;
+        }
+        var ctx = RenderCard(card);
+
+        var hit = card.CloseRectForTest();
+        var (gx, gy) = CloseGlyphCenter(ctx);
+        Assert.Equal(hit.X + hit.Width / 2f, gx, 3);
+        Assert.Equal(hit.Y + hit.Height / 2f, gy, 3);
     }
 
     [Fact]

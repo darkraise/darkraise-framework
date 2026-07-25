@@ -448,6 +448,43 @@ internal static class FeedbackDemos
             )
         );
 
+        // The card centres the leading icon and close button on the title's first line (title present),
+        // on the message's first line (message only), or top-aligns them beside rich content — one shared
+        // header row per mode, so the close button is always clickable exactly where its X is drawn.
+        var alignMsg = new Button { Text = "Message only", Variant = ButtonVariant.Secondary };
+        alignMsg.Click += () => Toast.Show(alignMsg, "Your changes have been saved.", SemanticVariant.Success);
+        var alignTitle = new Button { Text = "Title + message", Variant = ButtonVariant.Secondary };
+        alignTitle.Click += () =>
+            Toast.Show(alignTitle, "Upload complete", "3 files were uploaded to the shared folder.", SemanticVariant.Info);
+        var alignRich = new Button { Text = "Rich content", Variant = ButtonVariant.Secondary };
+        alignRich.Click += () =>
+        {
+            var row = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+            row.Add(new Label { Text = "Message archived.", FontWeight = 500 });
+            row.Add(
+                new Button
+                {
+                    Text = "Undo",
+                    Variant = ButtonVariant.Outline,
+                    Height = 26,
+                }
+            );
+            Toast.Show(alignRich, row, SemanticVariant.Accent, TimeSpan.FromSeconds(6));
+        };
+        stack.Add(
+            Section(
+                "Header alignment (icon · text · close share one row)",
+                """
+                // Icon and close centre on the title's first line, the message's first line, or top-align
+                // beside rich content — three header modes, one derivation, paint == hit for the close X.
+                Toast.Show(owner, "Your changes have been saved.", SemanticVariant.Success);          // message only
+                Toast.Show(owner, "Upload complete", "3 files were uploaded.", SemanticVariant.Info);  // title + message
+                Toast.Show(owner, richRow, SemanticVariant.Accent);                                    // rich content
+                """,
+                WrapRow(alignMsg, alignTitle, alignRich)
+            )
+        );
+
         var borderTriggers = new List<Control>();
         foreach (var (label, variant) in Variants)
         {
@@ -580,6 +617,43 @@ internal static class FeedbackDemos
                 btn.Click += () => NotificationBanner.Show($"{label} notification.", variant);
                 """,
                 WrapRow([.. triggers])
+            )
+        );
+
+        // Same shared NotificationCard as Toast, so the header alignment is identical: icon and close
+        // centre on the title's / message's first line, or top-align beside rich content.
+        var bAlignMsg = new Button { Text = "Message only", Variant = ButtonVariant.Secondary };
+        bAlignMsg.Click += () => NotificationBanner.Show("Your changes have been saved.", SemanticVariant.Success);
+        var bAlignTitle = new Button { Text = "Title + message", Variant = ButtonVariant.Secondary };
+        bAlignTitle.Click += () =>
+            NotificationBanner.Show("New message", "Ada sent you a message in #general.", SemanticVariant.Info);
+        var bAlignRich = new Button { Text = "Rich content", Variant = ButtonVariant.Secondary };
+        bAlignRich.Click += () =>
+        {
+            var col = new LPC.Stack { Gap = LPC.StackGap.Sm };
+            col.Add(new Label { Text = "Deployment finished", FontWeight = 600 });
+            col.Add(new Label { Text = "v2.4.1 is live on production.", TextColor = ThemeColor.Muted });
+            col.Add(
+                new Button
+                {
+                    Text = "View build",
+                    Variant = ButtonVariant.Outline,
+                    Height = 26,
+                }
+            );
+            NotificationBanner.Show(col, SemanticVariant.Success, TimeSpan.FromSeconds(8));
+        };
+        stack.Add(
+            Section(
+                "Header alignment (icon · text · close share one row)",
+                """
+                // The screen-scoped banner embeds the same NotificationCard, so all three header modes
+                // align exactly as the Toast does — icon and close never drift from the text row.
+                NotificationBanner.Show("Your changes have been saved.", SemanticVariant.Success);       // message only
+                NotificationBanner.Show("New message", "Ada sent you a message.", SemanticVariant.Info); // title + message
+                NotificationBanner.Show(richColumn, SemanticVariant.Success);                            // rich content
+                """,
+                WrapRow(bAlignMsg, bAlignTitle, bAlignRich)
             )
         );
 
