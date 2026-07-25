@@ -302,6 +302,100 @@ public class CodeDisplayChromeRenderingTests
         Assert.Equal("GitHub Dark", cd.SyntaxThemeName);
     }
 
+    // ── Review fix (MINOR 1): the getter must return the CANONICAL registry name, not whatever
+    // casing the caller passed — TryGet is case-insensitive, but SyntaxThemes.Names.Contains(...)
+    // must still find it afterward. ──
+
+    [Fact]
+    public void SyntaxThemeName_Getter_ReturnsCanonicalCasing_RegardlessOfCallerCasing()
+    {
+        var cd = Editor("x");
+        cd.SyntaxThemeName = "monokai";
+        Assert.Equal("Monokai", cd.SyntaxThemeName);
+        Assert.Contains(cd.SyntaxThemeName, SyntaxThemes.Names);
+    }
+
+    // ── Review fix (MINOR 2): an unknown name must be a no-op, not clobber a directly-assigned
+    // custom SyntaxTheme. ──
+
+    [Fact]
+    public void SyntaxThemeName_UnknownName_DoesNotClobberADirectlyAssignedCustomTheme()
+    {
+        var cd = Editor("x");
+        var custom = new SyntaxTheme { Keyword = new Color(1, 2, 3) };
+        cd.SyntaxTheme = custom;
+
+        cd.SyntaxThemeName = "Not A Real Scheme";
+
+        Assert.Same(custom, cd.SyntaxTheme);
+        Assert.Null(cd.SyntaxThemeName);
+    }
+
+    // ── Review fix (assigning SyntaxTheme directly wins over a previously-set named scheme — "most
+    // recently set" semantics, and the getter reflects the clear). ──
+
+    [Fact]
+    public void SyntaxTheme_DirectAssignment_ClearsAnActiveNamedScheme()
+    {
+        var cd = Editor("x");
+        cd.SyntaxThemeName = "Monokai";
+        var custom = new SyntaxTheme { Keyword = new Color(4, 5, 6) };
+
+        cd.SyntaxTheme = custom;
+
+        Assert.Null(cd.SyntaxThemeName);
+        Assert.Same(custom, cd.SyntaxTheme);
+    }
+
+    // ── Review fix (CRITICAL): a named scheme must NOT be a construction-time snapshot. Before the
+    // fix, SyntaxThemeName resolved once into _customTheme, so Default (built from
+    // ThemeManager.Current.Foreground at assignment time) went stale after a later live theme
+    // switch — worst case Dark->Light left old dark-mode body text painted on the new light
+    // background. This renders the control BEFORE and AFTER a live switch and asserts the painted
+    // Default color follows the NEW live Foreground both times; the unit-level registry tests alone
+    // (which only re-call TryGet) cannot catch this because they never exercise a live CodeDisplay's
+    // own per-render resolution path. ──
+
+    [Fact]
+    public void SyntaxThemeName_Default_TracksALiveSurfacePaletteSwitch_WhenRendered()
+    {
+        var cd = Editor("hello");
+        cd.Language = CodeLanguage.PlainText; // PlainTextTokenizer emits one TokenKind.Default run per line
+        cd.SyntaxThemeName = "Monokai";
+
+        var neutralForeground = ThemeManager.Current.Foreground;
+        var before = Render(cd);
+        Assert.Contains(before.Texts, t => t.Text == "hello" && t.Color == neutralForeground);
+
+        ThemeManager.SetSurface(SurfacePalette.Ocean); // live switch AFTER the scheme was assigned
+        var oceanForeground = ThemeManager.Current.Foreground;
+        Assert.NotEqual(neutralForeground, oceanForeground); // sanity: the switch really moves Foreground
+
+        var after = Render(cd);
+        Assert.Contains(after.Texts, t => t.Text == "hello" && t.Color == oceanForeground);
+        Assert.DoesNotContain(after.Texts, t => t.Text == "hello" && t.Color == neutralForeground);
+    }
+
+    [Fact]
+    public void SyntaxThemeName_Default_TracksALiveThemeModeSwitch_WhenRendered()
+    {
+        var cd = Editor("hello");
+        cd.Language = CodeLanguage.PlainText;
+        cd.SyntaxThemeName = "Monokai";
+
+        var darkForeground = ThemeManager.Current.Foreground;
+        var before = Render(cd);
+        Assert.Contains(before.Texts, t => t.Text == "hello" && t.Color == darkForeground);
+
+        ThemeManager.Initialize(AppTheme.Light, AccentPreset.Blue, SurfacePalette.Neutral); // Dark -> Light
+        var lightForeground = ThemeManager.Current.Foreground;
+        Assert.NotEqual(darkForeground, lightForeground);
+
+        var after = Render(cd);
+        Assert.Contains(after.Texts, t => t.Text == "hello" && t.Color == lightForeground);
+        Assert.DoesNotContain(after.Texts, t => t.Text == "hello" && t.Color == darkForeground);
+    }
+
     [Fact]
     public void SyntaxThemeName_Selection_StaysAccentReactive_UnaffectedByTheNamedScheme()
     {
