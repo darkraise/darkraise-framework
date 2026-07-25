@@ -45,7 +45,7 @@ internal static class FeedbackDemos
             () =>
                 Page(
                     "Toast",
-                    "Window-scoped notification — appears inside this window, anchored to any corner (top-right by default).",
+                    "Window-scoped notification — appears inside this window, anchored to any corner (bottom-right by default).",
                     BuildToast()
                 )
         );
@@ -55,7 +55,7 @@ internal static class FeedbackDemos
             () =>
                 Page(
                     "NotificationBanner",
-                    "Screen-scoped notification — appears at any screen corner (top-right by default, global scope).",
+                    "Screen-scoped notification — appears at any screen corner (bottom-right by default, global scope).",
                     BuildNotificationBanner()
                 )
         );

@@ -10,11 +10,11 @@ using Xunit;
 public class NotificationDefaultPositionTests
 {
     [Fact]
-    public void Toast_default_position_is_top_right() => Assert.Equal(NotificationPosition.TopRight, Toast.DefaultPosition);
+    public void Toast_default_position_is_bottom_right() => Assert.Equal(NotificationPosition.BottomRight, Toast.DefaultPosition);
 
     [Fact]
-    public void Banner_default_position_is_top_right() =>
-        Assert.Equal(NotificationPosition.TopRight, NotificationBanner.DefaultPosition);
+    public void Banner_default_position_is_bottom_right() =>
+        Assert.Equal(NotificationPosition.BottomRight, NotificationBanner.DefaultPosition);
 
     [Fact]
     public void Toast_default_position_is_settable()

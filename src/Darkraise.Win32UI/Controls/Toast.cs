@@ -34,10 +34,10 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
 
     /// <summary>
     /// The corner every new toast uses when its <c>Show(..., position)</c> argument is omitted. Set once at
-    /// app startup (e.g. <c>Toast.DefaultPosition = NotificationPosition.BottomRight;</c>); a per-message
+    /// app startup (e.g. <c>Toast.DefaultPosition = NotificationPosition.TopRight;</c>); a per-message
     /// <c>position</c> still overrides it.
     /// </summary>
-    public static NotificationPosition DefaultPosition { get; set; } = NotificationPosition.TopRight;
+    public static NotificationPosition DefaultPosition { get; set; } = NotificationPosition.BottomRight;
 
     /// <summary>Enter duration — the §7 dialog/drawer/toast tempo, read live from the active theme.</summary>
     private float OpenMs => Tokens.MotionExpressiveMs;
