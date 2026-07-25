@@ -74,7 +74,7 @@ public record ThemeTokens
     public Color[] ChartColors { get; init; } = [];
 
     /// <summary>
-    /// The code.md eight-hue syntax-token palette: seven fixed hexes per theme mode (never altered
+    /// The code.md nine-hue syntax-token palette: eight fixed hexes per theme mode (never altered
     /// by accent or surface-palette presets) plus the live <c>Variable</c> member, which tracks
     /// <see cref="Foreground"/>. <see cref="Darkraise.Win32UI.Controls.CodeHighlighting.SyntaxTheme"/>
     /// is a thin view over this group.
