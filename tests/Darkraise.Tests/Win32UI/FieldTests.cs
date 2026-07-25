@@ -299,4 +299,58 @@ public class FieldTests
         );
     }
 
+    // ── Theme-font resync (Finding 2): a runtime theme change (Density swap here) shifts FontSizeSm,
+    // so a cached auto-measured column must re-resolve on OnThemeChanged — the hook the framework
+    // already drives on every visual-tree control during a live theme switch (Window.RefreshThemeTree
+    // et al.), simulated directly here per the existing convention (see e.g. BoxTests, ColorPickerTests). ──
+
+    [Fact]
+    public void Horizontal_AutoLabelWidth_ResyncsOnThemeChanged_AfterFontSizeChange()
+    {
+        var field = Hosted(new Field { Orientation = Orientation.Horizontal, Label = "Shipping Address" });
+        int before = field.Padding.Left;
+
+        ThemeManager.SetDensity(Density.Spacious); // widens FontSizeSm (12 -> 13)
+        field.OnThemeChanged();
+
+        var t = ThemeManager.Current;
+        int expected =
+            (int)MathF.Ceiling(ThemeRenderer.Instance.MeasureText("Shipping Address", t.FontSizeSm, t.FontWeightBold).Width)
+            + t.FormLabelGap;
+
+        Assert.Equal(expected, field.Padding.Left);
+        Assert.NotEqual(before, field.Padding.Left);
+    }
+
+    [Fact]
+    public void Vertical_Padding_StaysByteIdentical_AfterThemeChanged()
+    {
+        var field = Hosted(new Field { Label = "Label", Hint = "Hint text" });
+        var before = field.Padding;
+
+        ThemeManager.SetDensity(Density.Spacious);
+        field.OnThemeChanged();
+
+        Assert.Equal(before, field.Padding);
+    }
+
+    [Fact]
+    public void Horizontal_FixedLabelWidth_Padding_StaysByteIdentical_AfterThemeChanged()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 120,
+                Label = "Label",
+                Hint = "Hint text",
+            }
+        );
+        var before = field.Padding;
+
+        ThemeManager.SetDensity(Density.Spacious);
+        field.OnThemeChanged();
+
+        Assert.Equal(before, field.Padding);
+    }
 }
