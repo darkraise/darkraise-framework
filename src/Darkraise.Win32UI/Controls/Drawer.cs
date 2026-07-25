@@ -256,21 +256,112 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     }
 
     private Control? _content;
+    private ScrollViewer? _bodyScroll;
+    private bool _scrollBody;
+
+    /// <summary>
+    /// Sheet body. When <see cref="ScrollBody"/> is true this is auto-wrapped in an internal
+    /// <see cref="ScrollViewer"/> filling the body rect — the getter always returns this same
+    /// consumer instance regardless of the flag; the wrapper is an internal implementation detail,
+    /// never observable through this property.
+    /// </summary>
     public Control? Content
     {
         get => _content;
         set
         {
-            // Clear the field before Remove: Remove triggers PerformLayout, which must
-            // not measure/arrange the outgoing (disposed) control as the current sheet body.
+            // Clear the field before removing: the removal below triggers PerformLayout, which
+            // must not measure/arrange the outgoing (disposed) control as the current sheet body.
             if (_content is { } oldContent)
             {
                 _content = null;
-                Remove(oldContent);
+                if (_scrollBody && _bodyScroll is not null)
+                    // Wrapper-owned removal — disposes the consumer control, same as the direct
+                    // Remove below (matches Content's existing ownership contract either way).
+                    _bodyScroll.Remove(oldContent);
+                else
+                    Remove(oldContent);
             }
             _content = value;
-            if (value is not null)
+            if (value is null)
+                return;
+            if (_scrollBody)
+            {
+                _bodyScroll ??= CreateBodyScroll();
+                _bodyScroll.Add(value);
+            }
+            else
                 Add(value);
+        }
+    }
+
+    /// <summary>
+    /// When true, <see cref="Content"/> is auto-wrapped in an internal scrollable viewport that
+    /// fills the body rect, so a body taller than the sheet scrolls instead of overflowing. The
+    /// <see cref="Content"/> getter always returns the consumer's own control regardless of this
+    /// flag — the wrapper is never observable through it. Toggling at runtime re-parents the
+    /// existing <see cref="Content"/> between the wrapper and the sheet directly (no dispose, no
+    /// identity change) — construction-time is the primary supported flow, but a later flip is
+    /// handled correctly rather than corrupting state. Default false keeps the sheet exactly as
+    /// before: <see cref="Content"/> fills the body rect directly, no wrapper, no scrolling.
+    /// </summary>
+    public bool ScrollBody
+    {
+        get => _scrollBody;
+        set
+        {
+            if (_scrollBody == value)
+                return;
+            _scrollBody = value;
+            RewrapContent();
+            PerformLayout();
+            Invalidate();
+        }
+    }
+
+    /// <summary>Test seam: the internal <see cref="ScrollBody"/> wrapper, or null when unused.</summary>
+    internal ScrollViewer? BodyScrollForTest => _bodyScroll;
+
+    private ScrollViewer CreateBodyScroll()
+    {
+        var scroll = new ScrollViewer();
+        Add(scroll);
+        return scroll;
+    }
+
+    // Moves the existing Content between a direct sheet child and the ScrollBody wrapper when the
+    // flag flips after Content is already set. Detach/Add, never Remove, for the piece that must
+    // survive the move — Remove disposes the whole subtree, and the consumer's control is not
+    // being discarded here, only re-parented (mirrors the Detach/Add re-parent already used above
+    // to keep an open drawer on top of its siblings).
+    private void RewrapContent()
+    {
+        if (_content is not { } content)
+        {
+            // No content yet — nothing to move. An empty wrapper only lingers here when Content
+            // was cleared while ScrollBody stayed true (see the Content setter above); tear it
+            // down now that the flag itself just turned off.
+            if (!_scrollBody && _bodyScroll is not null)
+            {
+                Remove(_bodyScroll);
+                _bodyScroll = null;
+            }
+            return;
+        }
+
+        if (_scrollBody)
+        {
+            Detach(content); // was a direct child of the sheet
+            _bodyScroll = CreateBodyScroll();
+            _bodyScroll.Add(content);
+        }
+        else
+        {
+            var scroll = _bodyScroll!;
+            scroll.Detach(content); // pull the consumer control out before the wrapper is disposed
+            _bodyScroll = null;
+            Remove(scroll); // the wrapper is control-owned
+            Add(content);
         }
     }
 
@@ -421,7 +512,26 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             );
         }
 
-        if (Content is not null)
+        if (_scrollBody)
+        {
+            // The wrapper is a fill-type control (ScrollViewer) — it always claims the full body
+            // rect; Content's own explicit sizing, if any, is honored INSIDE it by the wrapper's
+            // own measure/arrange pass rather than here.
+            if (_bodyScroll is not null)
+            {
+                _bodyScroll.IsVisualNode = true;
+                // ScrollViewer.PerformLayout does not itself propagate IsVisualNode down to its
+                // children — set here for the same reason Content.IsVisualNode is set below: a
+                // tree built before the sheet becomes a visual node needs this set explicitly
+                // rather than relying on Add()'s attach-time propagation.
+                if (Content is not null)
+                    Content.IsVisualNode = true;
+                int cw = sheet.Width - Pad * 2;
+                int ch = sheet.Height - Pad * 2 - headerReserve - footerReserve;
+                _bodyScroll.ArrangeOverride(new Rectangle(sheet.X + Pad, sheet.Y + Pad + headerReserve, cw, ch));
+            }
+        }
+        else if (Content is not null)
         {
             Content.IsVisualNode = true;
             int cw = Content.HasExplicitWidth ? Content.Width : sheet.Width - Pad * 2;
@@ -454,7 +564,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // silently abandoned.
         foreach (var child in Children)
         {
-            if (child == Content || child == _header || child == _footer || child == _closeButton)
+            if (child == Content || child == _header || child == _footer || child == _closeButton || child == _bodyScroll)
                 continue;
             ArrangeFill(child, new Rectangle(0, 0, Width, Height));
         }
