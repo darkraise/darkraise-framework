@@ -289,6 +289,25 @@ public class ColorPickerTests
         }
     }
 
+    [Fact]
+    public void ColorSpectrum_Paint_SelectionIndicator_PaintsAfterSpectrumResetClip()
+    {
+        // T-5.16 coverage gap: the SV pointer (the ellipse at the current saturation/value) must paint
+        // AFTER the spectrum's own clip bracket is released — painting it INSIDE the bracket would clip
+        // the pointer's overhanging white/black ring to the rounded background rect.
+        var spectrum = new ColorSpectrum();
+        var ctx = new RecordingDrawingContext();
+
+        spectrum.OnPaintContent(ctx, new Rectangle(0, 0, 240, 160));
+
+        var resetClipSequence = Assert.Single(ctx.ResetClipSequences);
+        var indicator = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        Assert.True(
+            indicator.Sequence > resetClipSequence,
+            $"selection indicator (seq {indicator.Sequence}) must paint after the spectrum's ResetClip (seq {resetClipSequence})"
+        );
+    }
+
     // ── ColorMath 8-digit #RRGGBBAA hex (T-5.17 alpha) ──
 
     [Fact]

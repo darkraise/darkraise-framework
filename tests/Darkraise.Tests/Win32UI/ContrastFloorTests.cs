@@ -135,7 +135,7 @@ public class ContrastFloorTests
     [InlineData(AppTheme.Light)]
     public void SyntaxTokens_ClearBodyTextFloor_AgainstSurfaceSunkenAndSurfaceBase(AppTheme mode)
     {
-        ThemeManager.Initialize(mode); // default accent + Neutral palette — the seven hues are palette-invariant
+        ThemeManager.Initialize(mode); // default accent + Neutral palette — the eight hues are palette-invariant
         var t = ThemeManager.Current;
         var s = t.SyntaxTokens;
         (string Name, Color Value)[] syntaxTokens =

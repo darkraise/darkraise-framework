@@ -61,12 +61,12 @@ public class SyntaxTokensTests
         Assert.Equal(ThemeManager.Current.Foreground, ThemeManager.Current.SyntaxTokens.Variable);
     }
 
-    // ── Accent invariance: switching accent must not move the seven fixed hues ──
+    // ── Accent invariance: switching accent must not move the eight fixed hues ──
 
     [Theory]
     [InlineData(AppTheme.Dark)]
     [InlineData(AppTheme.Light)]
-    public void SevenFixedHues_AreByteIdentical_AcrossAccentPresets(AppTheme mode)
+    public void EightFixedHues_AreByteIdentical_AcrossAccentPresets(AppTheme mode)
     {
         ThemeManager.Initialize(mode, AccentPreset.Teal, SurfacePalette.Neutral);
         var teal = ThemeManager.Current.SyntaxTokens;
@@ -86,12 +86,12 @@ public class SyntaxTokensTests
         Assert.Equal(teal.Variable, rose.Variable);
     }
 
-    // ── Surface-palette invariance: switching palette must not move the seven fixed hues either ──
+    // ── Surface-palette invariance: switching palette must not move the eight fixed hues either ──
 
     [Theory]
     [InlineData(AppTheme.Dark)]
     [InlineData(AppTheme.Light)]
-    public void SevenFixedHues_AreByteIdentical_AcrossSurfacePalettes(AppTheme mode)
+    public void EightFixedHues_AreByteIdentical_AcrossSurfacePalettes(AppTheme mode)
     {
         ThemeManager.Initialize(mode, AccentPreset.Blue, SurfacePalette.Neutral);
         var neutral = ThemeManager.Current.SyntaxTokens;
@@ -118,7 +118,7 @@ public class SyntaxTokensTests
         ThemeManager.SetSurface(SurfacePalette.Ocean);
         var oceanVariable = ThemeManager.Current.SyntaxTokens.Variable;
 
-        // Different palettes author different Foreground values, so Variable — unlike the seven fixed
+        // Different palettes author different Foreground values, so Variable — unlike the eight fixed
         // hues — is expected to move with it (code.md: "Variable = Foreground (live)").
         Assert.NotEqual(neutralVariable, oceanVariable);
         Assert.Equal(ThemeManager.Current.Foreground, oceanVariable);

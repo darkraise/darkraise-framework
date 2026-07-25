@@ -268,28 +268,9 @@ public class ImageView : Control
         ctx.DrawImageData(buffer, _imgW, _imgH, dx, dy, dw, dh);
     }
 
-    private void DrawCheckerboard(IDrawingContext ctx, Rectangle area)
-    {
-        const int cell = 12;
-        var baseCell = Tokens.Surface1;
-        var altCell = Tokens.Surface3;
-        ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, baseCell);
-        int cols = (area.Width + cell - 1) / cell;
-        int rows = (area.Height + cell - 1) / cell;
-        for (int row = 0; row < rows; row++)
-        {
-            for (int col = 0; col < cols; col++)
-            {
-                if (((row + col) & 1) == 0)
-                    continue;
-                float cx = area.X + col * cell;
-                float cy = area.Y + row * cell;
-                float cw = MathF.Min(cell, area.X + area.Width - cx);
-                float ch = MathF.Min(cell, area.Y + area.Height - cy);
-                ctx.FillRectangle(cx, cy, cw, ch, altCell);
-            }
-        }
-    }
+    // Same recipe as ColorCheckerboard (T-5.17): 12px cells alternating Surface1/Surface3 with
+    // identical partial-cell clamping — delegated so the two never drift.
+    private void DrawCheckerboard(IDrawingContext ctx, Rectangle area) => ColorCheckerboard.Draw(ctx, area, Tokens);
 
     public override Size MeasureOverride(Size available)
     {

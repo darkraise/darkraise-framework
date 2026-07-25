@@ -83,7 +83,7 @@ public sealed class SyntaxTheme
     public static SyntaxTheme Light => Build(AppTheme.Light);
 
     // Resolved lazily (never in a field initializer): ThemeManager.Current throws pre-Initialize, and
-    // caching would go stale across theme/accent/palette switches. The seven fixed hues always
+    // caching would go stale across theme/accent/palette switches. The eight fixed hues always
     // resolve exactly for the REQUESTED mode via SyntaxColors — the framework's only production call
     // site (CodeDisplay.Palette) always requests the live ThemeManager.Theme, so this is exact there.
     // Invalid, Ruler, diagnostics, and the diff gutter mirror the live ThemeManager.Current the way

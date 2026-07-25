@@ -197,18 +197,37 @@ public class RadioButtonHoverTests
 
     // ── Setter guard + change effect ──
 
+    // Mirrors InvalidationHygieneTests' CountingHost: RequestHostLayout() (not Invalidate(), which
+    // has no HWND-free observable) is the guard's one observable side effect, so a host that counts
+    // PerformLayout calls is what actually proves the same-value branch short-circuits.
+    private sealed class CountingHost : Panel
+    {
+        public int Layouts;
+
+        public override void PerformLayout()
+        {
+            Layouts++;
+            base.PerformLayout();
+        }
+    }
+
     [Fact]
     public void Size_Setter_GuardedNoOpOnSameValue_AndTakesEffectOnChange()
     {
         var rb = new RadioButton { Text = "Continue" };
+        var host = new CountingHost();
+        host.Add(rb);
         var mdWidth = rb.MeasureOverride(new Size(400, 400)).Width;
 
+        int baseline = host.Layouts;
         rb.Size = ControlSize.Md; // same as current value — guarded no-op
         Assert.Equal(ControlSize.Md, rb.Size);
+        Assert.Equal(baseline, host.Layouts); // guard: no relayout requested
         Assert.Equal(mdWidth, rb.MeasureOverride(new Size(400, 400)).Width);
 
         rb.Size = ControlSize.Lg; // real change — must be visible on the next measure pass
         Assert.Equal(ControlSize.Lg, rb.Size);
+        Assert.Equal(baseline + 1, host.Layouts); // changed value requests a relayout
         var lgWidth = rb.MeasureOverride(new Size(400, 400)).Width;
         Assert.NotEqual(mdWidth, lgWidth);
     }

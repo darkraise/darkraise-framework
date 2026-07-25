@@ -505,7 +505,30 @@ public class ToggleSwitchTests
         var toggle = new ToggleSwitch { Size = size, Label = "Notifications" };
         var measured = toggle.MeasureOverride(new Size(400, 400));
         var labelW = (int)ThemeRenderer.Instance.MeasureText("Notifications", ThemeManager.Current.FontSizeMd).Width;
-        Assert.Equal(trackWidth + 8 + labelW, measured.Width);
+        Assert.Equal(trackWidth + ThemeManager.Current.SpacingSm + labelW, measured.Width);
+    }
+
+    [Fact]
+    public void Measure_WithLabel_TracksPaintGapUnderSpaciousDensity()
+    {
+        // OnPaintContent reads the label gap as Tokens.SpacingSm (see ox + TrackWidth +
+        // Tokens.SpacingSm); MeasureOverride must read the exact same token, not a hardcoded literal
+        // that happens to equal SpacingSm only at default density — otherwise Compact/Spacious
+        // desyncs measure from paint. SpacingSm != 8 under Spacious (8 * 1.15 -> 9), so this only
+        // holds if the two actually share the same lookup.
+        try
+        {
+            ThemeManager.SetDensity(Density.Spacious);
+            var toggle = new ToggleSwitch { Label = "Notifications" };
+            var measured = toggle.MeasureOverride(new Size(400, 400));
+            var labelW = (int)ThemeRenderer.Instance.MeasureText("Notifications", ThemeManager.Current.FontSizeMd).Width;
+            Assert.NotEqual(8, ThemeManager.Current.SpacingSm); // sanity: density actually moved the token
+            Assert.Equal(toggle.TrackWidth + ThemeManager.Current.SpacingSm + labelW, measured.Width);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
     }
 
     // ── Manual override beats the ramp at every Size (the existing sentinel mechanism) ──

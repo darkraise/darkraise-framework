@@ -37,7 +37,7 @@ public class ThemeModeToggle : Swap
 
     private void OnToggled(bool isOn)
     {
-        if (_syncingFromTheme)
+        if (_syncingFromTheme || IsDisposed)
             return;
         ThemeManager.SetTheme(isOn ? AppTheme.Dark : AppTheme.Light);
     }

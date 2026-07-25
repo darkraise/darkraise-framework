@@ -181,8 +181,8 @@ transient pickers (`Sheet`), or for persistent navigation (that is `Sidebar`, wh
 | Part | State | Recipe |
 |---|---|---|
 | Panel | rest | Recipe above; container itself not interactive. |
-| Resize handle | hover | Inner edge line thickens to 2px `BorderHover`; cursor becomes horizontal-resize; 90ms in / 140ms out. |
-| Resize handle | pressed (dragging) | 2px `Primary` base line, applied instantly; live width tracking. |
+| Resize handle | hover | Inner edge line thickens to 2px `Lerp(Border, Primary.Base, 0.6)` (accent-tinted hint, matching Resizable/DockPane grips); cursor becomes horizontal-resize; 90ms in / 140ms out. |
+| Resize handle | pressed (dragging) | 2px full `Primary.Base` line (the visibly STRONGER step — actively interactive), applied instantly; live width tracking. |
 | Resize handle | focus-visible | Handle is not tab-focusable; keyboard resize is out of scope for 1.0 (document in known-limitations). |
 | Close X | all | Same matrix as `ModalDialog`'s close X, hover fill `Surface2`. |
 | Drawer | busy | Body swaps to skeleton rows (containers use skeleton per §6); footer buttons disabled at 45%. |
