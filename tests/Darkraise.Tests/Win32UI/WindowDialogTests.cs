@@ -238,9 +238,9 @@ public class WindowDialogTests
         {
             Text = LongMessage,
             Wrap = true,
-            Width = 480 - 48 - 28,
+            Width = 480 - 32 - 28,
         };
-        int wrapped = reference.Measure(new Size(480 - 48 - 28, 4096)).Height;
+        int wrapped = reference.Measure(new Size(480 - 32 - 28, 4096)).Height;
         Assert.True(longH >= wrapped, $"dialog height {longH} must accommodate wrapped text {wrapped}");
     }
 

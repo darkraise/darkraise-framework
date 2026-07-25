@@ -62,7 +62,7 @@ public class WindowDialog : Window
 
     // Upper bound for the PRESET message body (custom Content sizes itself). A message longer than this
     // scrolls inside the body instead of growing the window past it. 480px keeps the whole dialog
-    // (title bar + 48px inset + footer + body) comfortably inside a 768px-tall screen's work area.
+    // (title bar + 32px inset + footer + body) comfortably inside a 768px-tall screen's work area.
     private const int MaxBodyHeight = 480;
 
     [ThemeExempt(
