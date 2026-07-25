@@ -398,6 +398,15 @@ public partial class CodeDisplay
     private void HandleRightClick(int x, int y)
     {
         EnsureInputLayout();
+
+        // The open find bar's own chrome (background, Aa/whole-word/regex toggles, next/prev, close) is
+        // painted and hand-hit-tested by CodeDisplay itself (only its inner EDIT field is a real child HWND)
+        // — mirrors TryFindBarMouseDown's left-click gate. A right-click there must not fall through to the
+        // text below: that would silently jump the caret and collapse the selection the user is searching
+        // within, then pop the code menu on top of the bar.
+        if (_findBarOpen && Contains(_findBarRect, x, y))
+            return;
+
         DismissHover();
         DismissSymbolPicker();
         if (_codeActionMenuActive)
@@ -462,10 +471,10 @@ public partial class CodeDisplay
     {
         var menu = new ContextMenu();
         bool editable = !ReadOnly;
-        bool hasClipboardText = !string.IsNullOrEmpty(ClipboardGet());
 
         if (editable)
         {
+            bool hasClipboardText = !string.IsNullOrEmpty(ClipboardGet());
             menu.Items.Add(ContextMenuCommand("Cut", true, Cut));
             menu.Items.Add(ContextMenuCommand("Copy", true, Copy));
             menu.Items.Add(ContextMenuCommand("Paste", hasClipboardText, Paste));
