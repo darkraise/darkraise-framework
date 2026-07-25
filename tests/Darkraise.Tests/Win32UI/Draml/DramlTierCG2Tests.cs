@@ -87,6 +87,36 @@ public class DramlTierCG2Tests
         Assert.NotNull(sheet.Content);
     }
 
+    [Fact]
+    public void Sheet_HeaderAndFooterSlots_Parse()
+    {
+        // Sheet inherits Drawer's Header/Footer slots — verify the inherited wiring resolves each to
+        // the right property. Teeth: if a slot were mis-wired to .Content (a copy-paste slip), the
+        // matching Assert below would see a null Header/Footer and fail.
+        var view = DramlView.Parse(
+            """
+            <View>
+              <Sheet Extent="480">
+                <Header>
+                  <Label Text="Share" />
+                </Header>
+                <Content>
+                  <Label Text="Body" />
+                </Content>
+                <Footer>
+                  <Button Text="Send" />
+                </Footer>
+              </Sheet>
+            </View>
+            """
+        );
+
+        var sheet = Assert.IsType<Sheet>(view.Root);
+        Assert.IsType<Label>(sheet.Header);
+        Assert.IsType<Label>(sheet.Content);
+        Assert.IsType<Button>(sheet.Footer);
+    }
+
     // ── Popover ──
 
     [Fact]
