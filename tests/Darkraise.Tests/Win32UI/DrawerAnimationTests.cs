@@ -288,4 +288,161 @@ public class DrawerAnimationTests
         fx.OnFrameTick(50f); // 100/100 = close completes
         Assert.False(drawer.Visible); // completion hides the drawer
     }
+
+    // ── T-6.12: Header / Body / Footer three-part anatomy (mirrors ModalDialog) ──
+
+    [Fact]
+    public void HeaderBodyFooter_ArrangeInThreeBands()
+    {
+        var header = new Marker();
+        var body = new Marker();
+        var footer = new Marker();
+        var drawer = new Drawer
+        {
+            Header = header,
+            Content = body,
+            Footer = footer,
+        };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+
+        // Sheet = (440, 0, 360, 600). Pad=16, HeaderH=56, FooterH=60; close reserve = CloseHit 28 + gap 8 = 36.
+        // Header: top band, right-inset to clear the close button.
+        Assert.Equal(456, header.X); // 440 + 16
+        Assert.Equal(16, header.Y); // 0 + 16
+        Assert.Equal(292, header.Width); // 360 - 32 - 36
+        Assert.Equal(24, header.Height); // 56 - 32
+
+        // Body: between the reserves — top = Pad(16) + HeaderReserve(56); height loses both bands.
+        Assert.Equal(456, body.X);
+        Assert.Equal(72, body.Y); // 16 + 56
+        Assert.Equal(328, body.Width); // 360 - 32
+        Assert.Equal(452, body.Height); // 600 - 32 - 56 - 60
+
+        // Footer: bottom band (mirrors ModalDialog's + 12 / - 24 inset).
+        Assert.Equal(456, footer.X);
+        Assert.Equal(552, footer.Y); // 600 - 60 + 12
+        Assert.Equal(328, footer.Width);
+        Assert.Equal(36, footer.Height); // 60 - 24
+    }
+
+    [Fact]
+    public void Sheet_HeaderBodyFooter_ArrangeInThreeBands()
+    {
+        var header = new Marker();
+        var body = new Marker();
+        var footer = new Marker();
+        var sheet = new Sheet
+        {
+            Header = header,
+            Content = body,
+            Footer = footer,
+        }; // Side=Bottom, Extent=480
+        sheet.IsVisualNode = true;
+        sheet.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        sheet.IsOpen = true;
+
+        // SheetRect(bottom) = (0, 120, 800, 480), Bottom = 600.
+        Assert.Equal(16, header.X);
+        Assert.Equal(136, header.Y); // 120 + 16
+        Assert.Equal(732, header.Width); // 800 - 32 - 36
+        Assert.Equal(24, header.Height);
+
+        Assert.Equal(16, body.X);
+        Assert.Equal(192, body.Y); // 120 + 16 + 56
+        Assert.Equal(768, body.Width); // 800 - 32
+        Assert.Equal(332, body.Height); // 480 - 32 - 56 - 60
+
+        Assert.Equal(16, footer.X);
+        Assert.Equal(552, footer.Y); // 600 - 60 + 12
+        Assert.Equal(768, footer.Width);
+        Assert.Equal(36, footer.Height);
+    }
+
+    [Fact]
+    public void HeaderFooter_PaintHairlines_ThatRideTheSlideInLockstep()
+    {
+        var drawer = new Drawer
+        {
+            Header = new Marker(),
+            Content = new Marker(),
+            Footer = new Marker(),
+        };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+
+        // Two full-width hairlines: header at sheet.Y + HeaderH (56.5), footer at sheet.Bottom - FooterH (540.5).
+        var settled = Render(drawer);
+        var hairlinesSettled = settled.Rects.Where(r => r.Op == "DrawLine" && r.W > 300).OrderBy(r => r.Y).ToList();
+        Assert.Equal(2, hairlinesSettled.Count);
+        Assert.Equal(56.5f, hairlinesSettled[0].Y, 1);
+        Assert.Equal(540.5f, hairlinesSettled[1].Y, 1);
+
+        // Mid-slide: both hairlines shift right by the SAME dx as the sheet chrome (lockstep).
+        var surface = ThemeManager.Current.SurfaceRaised;
+        var sheetSettled = settled.Rects.First(r =>
+            r.Op == "FillRectangle" && r.W == 360 && r.Color.R == surface.R && r.Color.G == surface.G && r.Color.B == surface.B
+        );
+        drawer.SetAnimProgressForTests(0.5f);
+        var mid = Render(drawer);
+        var sheetMid = mid.Rects.First(r =>
+            r.Op == "FillRectangle" && r.W == 360 && r.Color.R == surface.R && r.Color.G == surface.G && r.Color.B == surface.B
+        );
+        float dx = sheetMid.X - sheetSettled.X;
+        Assert.True(dx > 0);
+        var hairlinesMid = mid.Rects.Where(r => r.Op == "DrawLine" && r.W > 300).OrderBy(r => r.Y).ToList();
+        Assert.Equal(2, hairlinesMid.Count);
+        Assert.Equal(hairlinesSettled[0].X + dx, hairlinesMid[0].X, 1);
+        Assert.Equal(hairlinesSettled[1].X + dx, hairlinesMid[1].X, 1);
+    }
+
+    [Fact]
+    public void NullHeaderFooter_BodyGeometryAndPaint_StayByteIdentical()
+    {
+        // Explicit-size body: close-button reserve only, no header/footer bands, no hairlines.
+        var body = new Marker { Width = 100, Height = 40 };
+        var drawer = new Drawer { Content = body };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+
+        Assert.Equal(456, body.X); // 440 + 16
+        Assert.Equal(52, body.Y); // 16 + 36 (close reserve) — unchanged from today
+        Assert.Equal(100, body.Width);
+        Assert.Equal(40, body.Height);
+
+        var ctx = Render(drawer);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.W > 300); // only the × glyph draws lines
+    }
+
+    [Fact]
+    public void Sheet_NullHeaderFooter_PaintsNoHairlines()
+    {
+        var sheet = new Sheet { Content = new Marker() };
+        sheet.IsVisualNode = true;
+        sheet.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        sheet.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(sheet, ctx, 800, 600);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.W > 300);
+    }
+
+    [Fact]
+    public void CloseButton_StaysLastChild_WithHeaderAndFooter()
+    {
+        // Adding Header/Footer children must NOT break the close-button last-child reorder.
+        var drawer = new Drawer
+        {
+            Header = new Marker(),
+            Content = new Marker(),
+            Footer = new Marker(),
+        };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        Assert.Same(drawer.CloseButtonForTest, drawer.Children[^1]);
+    }
 }

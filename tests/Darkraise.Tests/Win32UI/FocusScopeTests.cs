@@ -484,6 +484,46 @@ public class FocusScopeTests
         Assert.Equal(trigger, router.FocusedControl);
     }
 
+    [Fact]
+    public void Drawer_WithHeaderAndFooter_TrapsTab_AndCloseStaysReachable()
+    {
+        // T-6.12: header/footer children join the focus scope — Tab still never escapes the sheet,
+        // and the close × (kept the LAST child) is still reachable by keyboard.
+        var (window, router) = ArrangeWindow();
+        var trigger = new Button { Text = "Open drawer" };
+        trigger.OwnerWindow = window;
+        trigger.IsVisualNode = true;
+        router.SetFocus(trigger);
+
+        var background = new Button { Text = "Background" };
+        background.OwnerWindow = window;
+        background.IsVisualNode = true;
+
+        var drawer = new Drawer { Dismissible = true };
+        drawer.OwnerWindow = window; // before the slots, so Add() propagates it to the child subtree
+        drawer.IsVisualNode = true;
+        drawer.Header = new Button { Text = "Header action" };
+        drawer.Content = new Button { Text = "In drawer" };
+        drawer.Footer = new Button { Text = "Save" };
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        drawer.IsOpen = true;
+        Assert.Equal(drawer, router.FocusedControl);
+
+        bool reachedClose = false;
+        for (int i = 0; i < 8; i++)
+        {
+            router.HandleTabKey(ctrl: false, shift: false);
+            Assert.NotEqual(background, router.FocusedControl); // never escapes the sheet
+            if (router.FocusedControl == drawer.CloseButtonForTest)
+                reachedClose = true;
+        }
+        Assert.True(reachedClose);
+
+        drawer.IsOpen = false;
+        Assert.Equal(trigger, router.FocusedControl);
+    }
+
     // ── Restore modality (design-system.md §6: ring visibility follows the input modality) ──
 
     [Fact]

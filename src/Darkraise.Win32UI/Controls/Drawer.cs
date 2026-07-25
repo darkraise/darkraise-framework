@@ -29,6 +29,11 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     private const int CloseHit = 28;
     private const int CloseGlyph = 13;
 
+    // Reserved header / footer band heights when the Header / Footer slots are populated — the same
+    // values ModalDialog reserves, so the two overlay families share one three-part anatomy metric.
+    private const int HeaderH = 56;
+    private const int FooterH = 60;
+
     // Gap between the close button and the content below it. The content is pushed
     // down by CloseHit + this gap when the close button is shown so the two never
     // overlap (a content child covering the button would also swallow its clicks).
@@ -73,7 +78,10 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     /// Set 0 to disable (flat scrim only). Ramps with the open progress.</summary>
     public float BackdropBlur { get; set; } = 8f;
 
-    private int HeaderReserve => ShowCloseButton ? CloseHit + CloseGap : 0;
+    // A populated Header reserves the full ModalDialog header band; otherwise the reserve is only the
+    // close button's own strip (today's behavior), so a null-Header drawer stays byte-identical.
+    private int HeaderReserve => Header is not null ? HeaderH : (ShowCloseButton ? CloseHit + CloseGap : 0);
+    private int FooterReserve => Footer is not null ? FooterH : 0;
 
     private float? _openDurationMsOverride;
     private float? _closeDurationMsOverride;
@@ -266,6 +274,58 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         }
     }
 
+    private Control? _header;
+
+    /// <summary>
+    /// Optional header slot pinned to the top of the sheet, reserved at the same band height
+    /// <see cref="ModalDialog"/> uses and separated from the body by a hairline below it. Null (the
+    /// default) keeps the single-<see cref="Content"/> sheet exactly as before — the header band and
+    /// its hairline are reserved and painted only when a header is set. The close button, when shown,
+    /// stays at the sheet's top-right and a populated header is inset to clear it.
+    /// </summary>
+    public Control? Header
+    {
+        get => _header;
+        set
+        {
+            // Clear the field before Remove: Remove triggers PerformLayout, which must not
+            // measure/arrange the outgoing (disposed) control as the current header.
+            if (_header is { } oldHeader)
+            {
+                _header = null;
+                Remove(oldHeader);
+            }
+            _header = value;
+            if (value is not null)
+                Add(value);
+        }
+    }
+
+    private Control? _footer;
+
+    /// <summary>
+    /// Optional footer slot pinned to the bottom of the sheet, reserved at the same band height
+    /// <see cref="ModalDialog"/> uses and separated from the body by a hairline above it. Null (the
+    /// default) keeps the single-<see cref="Content"/> sheet exactly as before — the footer band and
+    /// its hairline are reserved and painted only when a footer is set. Use it for a pinned
+    /// commit / cancel action row.
+    /// </summary>
+    public Control? Footer
+    {
+        get => _footer;
+        set
+        {
+            if (_footer is { } oldFooter)
+            {
+                _footer = null;
+                Remove(oldFooter);
+            }
+            _footer = value;
+            if (value is not null)
+                Add(value);
+        }
+    }
+
     // The translucent backdrop is painted (and faded) in OnPaintContent so it can
     // ramp with the open progress, rather than as a static box-model background.
     protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
@@ -302,6 +362,21 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // Edge stroke
         ctx.DrawRectangle(sheet.X, sheet.Y, sheet.Width, sheet.Height, Tokens.Border, 1f);
 
+        // Header / footer hairlines — inset 1px so they sit inside the sheet border. Painted inside
+        // the same slide transform as the chrome, so all three parts ride the slide in lockstep. The
+        // +0.5 centers the 1px stroke on a single pixel row (mirrors ModalDialog).
+        if (Header is not null)
+            ctx.DrawLine(sheet.X + 1, sheet.Y + HeaderH + 0.5f, sheet.Right - 1, sheet.Y + HeaderH + 0.5f, Tokens.Border, 1f);
+        if (Footer is not null)
+            ctx.DrawLine(
+                sheet.X + 1,
+                sheet.Bottom - FooterH + 0.5f,
+                sheet.Right - 1,
+                sheet.Bottom - FooterH + 0.5f,
+                Tokens.Border,
+                1f
+            );
+
         if (animating)
             ctx.RestoreState(st);
     }
@@ -318,13 +393,39 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     {
         if (Width <= 0 || Height <= 0 || _reorderingCloseButton)
             return;
+        var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
+        int headerReserve = HeaderReserve;
+        int footerReserve = FooterReserve;
+
+        if (Header is not null)
+        {
+            Header.IsVisualNode = true;
+            // Pull the header's right edge in to clear the close button when it is shown.
+            int closeInset = ShowCloseButton ? CloseHit + CloseGap : 0;
+            Header.ArrangeOverride(
+                new Rectangle(
+                    sheet.X + Pad,
+                    sheet.Y + Pad,
+                    System.Math.Max(sheet.Width - Pad * 2 - closeInset, 0),
+                    HeaderH - Pad * 2
+                )
+            );
+        }
+
         if (Content is not null)
         {
             Content.IsVisualNode = true;
-            var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
             int cw = Content.HasExplicitWidth ? Content.Width : sheet.Width - Pad * 2;
-            int ch = Content.HasExplicitHeight ? Content.Height : sheet.Height - Pad * 2 - HeaderReserve;
-            Content.ArrangeOverride(new Rectangle(sheet.X + Pad, sheet.Y + Pad + HeaderReserve, cw, ch));
+            int ch = Content.HasExplicitHeight ? Content.Height : sheet.Height - Pad * 2 - headerReserve - footerReserve;
+            Content.ArrangeOverride(new Rectangle(sheet.X + Pad, sheet.Y + Pad + headerReserve, cw, ch));
+        }
+
+        if (Footer is not null)
+        {
+            Footer.IsVisualNode = true;
+            Footer.ArrangeOverride(
+                new Rectangle(sheet.X + Pad, sheet.Bottom - FooterH + 12, sheet.Width - Pad * 2, FooterH - 24)
+            );
         }
 
         // Keep the × the LAST child so Tab lands on the content first and the glyph paints above
@@ -338,13 +439,13 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         }
         _closeButton.Visible = ShowCloseButton;
         _closeButton.IsVisualNode = true;
-        _closeButton.ArrangeOverride(CloseRect(SheetRect(new Rectangle(0, 0, Width, Height))));
+        _closeButton.ArrangeOverride(CloseRect(sheet));
 
-        // A child added outside Content keeps the base fill behaviour so it is not
+        // A child added outside Content / Header / Footer keeps the base fill behaviour so it is not
         // silently abandoned.
         foreach (var child in Children)
         {
-            if (child == Content || child == _closeButton)
+            if (child == Content || child == _header || child == _footer || child == _closeButton)
                 continue;
             ArrangeFill(child, new Rectangle(0, 0, Width, Height));
         }

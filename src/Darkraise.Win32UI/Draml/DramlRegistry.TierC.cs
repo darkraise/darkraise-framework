@@ -186,6 +186,24 @@ public static partial class DramlRegistry
                             ((Drawer)c).Content = content;
                     }
                 ),
+                ["Header"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } header)
+                            ((Drawer)c).Header = header;
+                    }
+                ),
+                ["Footer"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } footer)
+                            ((Drawer)c).Footer = footer;
+                    }
+                ),
             }
         );
 
@@ -211,6 +229,24 @@ public static partial class DramlRegistry
                     {
                         if (ctx.BuildContent() is { } content)
                             ((Drawer)c).Content = content;
+                    }
+                ),
+                ["Header"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } header)
+                            ((Drawer)c).Header = header;
+                    }
+                ),
+                ["Footer"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } footer)
+                            ((Drawer)c).Footer = footer;
                     }
                 ),
             }

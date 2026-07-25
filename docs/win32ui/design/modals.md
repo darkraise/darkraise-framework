@@ -178,6 +178,11 @@ transient pickers (`Sheet`), or for persistent navigation (that is `Sidebar`, wh
 - **Resize handle** — a 5px-wide hit zone straddling the inner edge, full height. Invisible at rest (the 1px `Border`
   is the only line); interactive per States.
 
+> Implementation: `Header` and `Footer` are `Control?` slots (mirroring `ModalDialog`), reserved at fixed band heights
+> (56 / 60px) and separated from the body by a `Border` hairline painted inside the slide transform, so all three parts
+> ride the slide in lockstep. Both default to null, which keeps the plain single-`Content` sheet byte-identical; a
+> populated `Header` is inset to clear the close button. `Sheet` inherits the same three-part anatomy.
+
 ### Variants & sizes
 - **Right (default)** — detail and edit panels; width 360px default.
 - **Left** — filters and scoping panels that conceptually precede the content.

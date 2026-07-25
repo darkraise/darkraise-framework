@@ -659,6 +659,22 @@ internal static class ModalDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Header + footer",
+                """
+                var drawer = new Drawer { Side = Drawer.DrawerSide.Right, Extent = 360 };
+                drawer.Header = new Label { Text = "Edit customer", FontWeight = 600, FontSizeKind = FontSize.Lg };
+                drawer.Content = form;
+                drawer.Footer = DrawerFooter(drawer,
+                    ("Cancel", ButtonVariant.Outline),
+                    ("Save", ButtonVariant.Primary));
+                drawer.IsOpen = true;
+                """,
+                Row(BuildModalDemo("Edit panel", BuildHeaderFooterDrawer))
+            )
+        );
+
         return stack;
     }
 
@@ -727,6 +743,22 @@ internal static class ModalDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Header + footer",
+                """
+                var sheet = new Sheet();
+                sheet.Header = new Label { Text = "Share document", FontWeight = 600, FontSizeKind = FontSize.Lg };
+                sheet.Content = body;
+                sheet.Footer = DrawerFooter(sheet,
+                    ("Copy link", ButtonVariant.Outline),
+                    ("Send", ButtonVariant.Primary));
+                sheet.IsOpen = true;
+                """,
+                Row(BuildModalDemo("Share sheet with footer", BuildHeaderFooterSheet))
+            )
+        );
+
         return stack;
     }
 
@@ -787,6 +819,71 @@ internal static class ModalDemos
             Extent = 320,
             Content = content,
         };
+    }
+
+    private static Control DrawerFooter(Drawer drawer, params (string Text, ButtonVariant Variant)[] buttons)
+    {
+        var footer = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
+        foreach (var (text, variant) in buttons)
+        {
+            var b = new Button { Text = text, Variant = variant };
+            b.Click += () => drawer.IsOpen = false;
+            footer.Add(b);
+        }
+        return footer;
+    }
+
+    private static Drawer BuildHeaderFooterDrawer()
+    {
+        var drawer = new Drawer { Side = Drawer.DrawerSide.Right, Extent = 360 };
+        drawer.Header = new Label
+        {
+            Text = "Edit customer",
+            FontWeight = 600,
+            FontSizeKind = FontSize.Lg,
+        };
+        var form = new LPC.Stack { Gap = LPC.StackGap.Md };
+        form.Add(
+            new Field
+            {
+                Label = "Name",
+                Input = new TextBox { Placeholder = "Ada Lovelace", Width = 300 },
+            }
+        );
+        form.Add(
+            new Field
+            {
+                Label = "Email",
+                Input = new TextBox { Placeholder = "ada@darkraise.dev", Width = 300 },
+            }
+        );
+        drawer.Content = form;
+        drawer.Footer = DrawerFooter(drawer, ("Cancel", ButtonVariant.Outline), ("Save", ButtonVariant.Primary));
+        return drawer;
+    }
+
+    private static Sheet BuildHeaderFooterSheet()
+    {
+        var sheet = new Sheet();
+        sheet.Header = new Label
+        {
+            Text = "Share document",
+            FontWeight = 600,
+            FontSizeKind = FontSize.Lg,
+        };
+        var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        body.Add(
+            new Label
+            {
+                Text = "Send this document to a teammate or copy the link.",
+                Wrap = true,
+                Width = 480,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        sheet.Content = body;
+        sheet.Footer = DrawerFooter(sheet, ("Copy link", ButtonVariant.Outline), ("Send", ButtonVariant.Primary));
+        return sheet;
     }
 
     private static Sheet BuildShareSheet()
