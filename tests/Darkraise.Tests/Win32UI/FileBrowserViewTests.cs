@@ -231,35 +231,65 @@ public class FileBrowserViewTests
             Assert.NotEmpty(entries);
             Assert.True(entries[0].IsParent, "First entry should be the parent '..' entry");
 
-            // Calculate the position of the first row (the ".." entry) within the list.
-            // The list's position is within its parent container. We need to hit-test at the
-            // position of the ".." row, which should be within the list bounds but also within
-            // the overlay bounds (since the overlay is ArrangeFill'd over the list).
-            int listX = list.X + (list.Parent?.X ?? 0);
-            int listY = list.Y + (list.Parent?.Y ?? 0);
-            int firstRowY = listY + 2; // First row is at the top, with a small margin
+            // Walk up from the list to the root to convert list-local coords to view-local.
+            // Accumulate offsets for all ancestors up to (but not including) the view root.
+            int offsetX = list.X;
+            int offsetY = list.Y;
+            Control? ancestor = list.Parent;
+            while (ancestor is not null && ancestor != view)
+            {
+                offsetX += ancestor.X;
+                offsetY += ancestor.Y;
+                ancestor = ancestor.Parent;
+            }
 
-            // Hit-test at the position of the ".." row. Without the fix, this hits the overlay.
+            // Derive the probe point from the list's actual geometry.
+            // Middle of the first row (index 0) in list-local coords: (10, ItemHeight/2).
+            // Then add the accumulated offset to convert to view-local.
+            int probeX = offsetX + 10;
+            int probeY = offsetY + list.ItemHeight / 2;
+
+            // Verify the probe point is inside the list's bounds (fundamental precondition).
+            Assert.True(
+                probeX >= offsetX && probeX < offsetX + list.Width && probeY >= offsetY && probeY < offsetY + list.Height,
+                "Probe point must be inside list bounds to test anything"
+            );
+
+            // Verify the probe point is also inside the overlay's bounds.
+            // The overlay is ArrangeFill'd, so it should cover the entire list area.
+            int overlayOffsetX = overlay.X;
+            int overlayOffsetY = overlay.Y;
+            Control? overlayAncestor = overlay.Parent;
+            while (overlayAncestor is not null && overlayAncestor != view)
+            {
+                overlayOffsetX += overlayAncestor.X;
+                overlayOffsetY += overlayAncestor.Y;
+                overlayAncestor = overlayAncestor.Parent;
+            }
+
+            Assert.True(
+                probeX >= overlayOffsetX
+                    && probeX < overlayOffsetX + overlay.Width
+                    && probeY >= overlayOffsetY
+                    && probeY < overlayOffsetY + overlay.Height,
+                "Probe point must be inside overlay bounds for the test to be meaningful"
+            );
+
+            // Hit-test at the probe point. Without the fix, this hits the overlay.
             // With the fix (IsHitTestVisible=false on the overlay), the hit passes through to the list.
-            var hitTarget = HitTestEngine.HitTest(view, listX + 10, firstRowY);
+            var hitTarget = HitTestEngine.HitTest(view, probeX, probeY);
 
             // Assert the hit lands on the list (or one of its descendants), not the overlay.
-            // If hitTarget is the overlay or a descendant of the overlay, the click would be swallowed.
-            if (hitTarget is not null)
-            {
-                // Verify we hit something in the list, not the overlay.
-                var target = hitTarget;
-                while (target is not null && target != list && target != overlay)
-                    target = target.Parent;
+            // This assertion must NOT be conditional on hitTarget being non-null — if a future change
+            // causes the hit-test to return null when it should return the list, that's a regression.
+            Assert.NotNull(hitTarget);
 
-                Assert.Same(list, target);
-            }
-            else
-            {
-                // Even if the hit doesn't land on anything (unlikely given the arrangement),
-                // it should NOT be the overlay.
-                Assert.Null(hitTarget);
-            }
+            // Walk up from the hit target to find whether it's the list or an overlay descendant.
+            Control? hitAncestor = hitTarget;
+            while (hitAncestor is not null && hitAncestor != list && hitAncestor != overlay)
+                hitAncestor = hitAncestor.Parent;
+
+            Assert.Same(list, hitAncestor);
 
             // Pin that the overlay is still rendered (visible), so a future "fix" cannot
             // just hide the overlay to make clicks work.
