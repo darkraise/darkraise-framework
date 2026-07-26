@@ -104,21 +104,23 @@ public class TabControl : ContainerControl, IScrollable
             _keyboard.SyncFocusToActive();
             SwapActiveContent(previousIndex);
 
-            // Both overflow modes lay tabs out relative to _overflow.ScrollOffset (TabControl.ComputeBounds
-            // callers pass it unconditionally), so Menu mode's coordinate space is already scroll-aware —
+            // Both overflow modes lay tabs out relative to _overflow.ScrollOffset (TabStripLayout.ComputeBounds
+            // call sites pass it unconditionally), so Menu mode's coordinate space is already scroll-aware —
             // ScrollIntoView is safe here regardless of OverflowMode. The bounds guard stays because
             // _lastLayout.TabBounds can be shorter than _tabs.Count right after a tab mutation that hasn't
-            // gone through a fresh layout pass yet.
+            // gone through a fresh layout pass yet. Passing OverflowMode lets the controller reserve the
+            // trailing chevron gutter in Menu mode so a just-revealed tab's close button isn't left under it.
             if (_activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
             {
-                var stripBounds = GetStripBounds(new Rectangle(0, 0, Width, Height), _currentStripHeight);
+                var stripBounds = GetCurrentStripBounds();
                 var tabBounds = _lastLayout.TabBounds[_activeTabIndex];
                 bool vertical = Position == TabPosition.Left;
                 _overflow.ScrollIntoView(
                     tabAlongPos: vertical ? tabBounds.Y : tabBounds.X,
                     tabAlongSize: vertical ? tabBounds.Height : tabBounds.Width,
                     stripAlongStart: vertical ? stripBounds.Y : stripBounds.X,
-                    stripAlongSize: vertical ? stripBounds.Height : stripBounds.Width
+                    stripAlongSize: vertical ? stripBounds.Height : stripBounds.Width,
+                    overflow: OverflowMode
                 );
             }
 
@@ -1232,7 +1234,11 @@ public class TabControl : ContainerControl, IScrollable
             if (previousStripHeight != _currentStripHeight)
                 LayoutActiveContent();
 
-            _overflow.Configure(overflowAmount: _lastLayout.OverflowAmount, stripWidth: stripBounds.Width);
+            _overflow.Configure(
+                overflowAmount: _lastLayout.OverflowAmount,
+                stripWidth: stripBounds.Width,
+                overflow: OverflowMode
+            );
             _layoutDirty = false;
             _measureCtx = null;
         }
