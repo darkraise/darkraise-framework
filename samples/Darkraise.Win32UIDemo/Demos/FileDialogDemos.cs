@@ -33,6 +33,22 @@ internal static class FileDialogDemos
         return dir;
     }
 
+    /// <summary>A nested scratch directory deep enough that the breadcrumb collapses, so the reserved
+    /// click-to-edit tail is exercised in the case where it actually matters.</summary>
+    private static string PathEditPlayground()
+    {
+        var dir = Path.Combine(
+            Path.GetTempPath(),
+            "Darkraise.Win32UIDemo",
+            "path-edit-playground",
+            "Projects",
+            "Darkraise",
+            "Screenshots 2026"
+        );
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
     private static Window? HostOf(Control c)
     {
         for (Control? cursor = c; cursor is not null; cursor = cursor.Parent)
@@ -113,6 +129,31 @@ internal static class FileDialogDemos
                         + "Explorer. Type a name and press Enter to create it (an empty name uses \"New folder\", "
                         + "\"New folder (2)\", …); press Esc to cancel the row without closing the dialog; scrolling the "
                         + "list dismisses the pending row. Opens in a scratch temp folder so you can create freely.",
+                    TextColor = ThemeColor.Muted,
+                    FontSizeKind = FontSize.Sm,
+                    Wrap = true,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Address-bar path editing",
+                Row(
+                    Trigger(
+                        "Open file (deep path)",
+                        h => FileDialogs.OpenFileAsync(h, initialDir: PathEditPlayground(), presentation: Presentation())
+                    )
+                ),
+                new Label
+                {
+                    Text =
+                        "Click the empty space to the right of the breadcrumb chips — the cursor turns into an I-beam — "
+                        + "and the address bar becomes a text box holding the current path. Type or paste a folder to "
+                        + "navigate there, or a file to pick it (Save mode fills the file-name box instead); quoted paths "
+                        + "from Explorer's \"Copy as path\" work as-is. Enter commits, Esc or clicking away restores the "
+                        + "breadcrumb, and a path that does not exist keeps the box open so you can fix it. The tail stays "
+                        + "clickable even when the path is deep enough to collapse to \"This PC › … › folder\".",
                     TextColor = ThemeColor.Muted,
                     FontSizeKind = FontSize.Sm,
                     Wrap = true,

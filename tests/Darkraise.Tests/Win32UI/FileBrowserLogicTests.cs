@@ -335,4 +335,133 @@ public class FileBrowserLogicTests
         Assert.Equal(@"D:\abs.txt", FileBrowserLogic.ResolveResult(FileBrowserMode.Save, @"C:\root", null, @"D:\abs.txt"));
         Assert.Null(FileBrowserLogic.ResolveResult(FileBrowserMode.Save, @"C:\root", null, "   "));
     }
+
+    // ── Address-bar path editing ──
+
+    private static void WithTempDir(Action<string> body)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fb_pe_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            body(dir);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("  C:\\Users  ", @"C:\Users")]
+    [InlineData("\"C:\\Program Files\"", @"C:\Program Files")] // Explorer's "Copy as path" quotes
+    [InlineData("  \"C:\\Users\\me\"  ", @"C:\Users\me")]
+    [InlineData("\"unbalanced", "\"unbalanced")] // a lone quote is part of the name, not a wrapper
+    [InlineData("", "")]
+    [InlineData("   ", "")]
+    public void NormalizeTypedPath_StripsWhitespaceAndOneMatchedQuotePair(string raw, string expected) =>
+        Assert.Equal(expected, FileBrowserLogic.NormalizeTypedPath(raw));
+
+    [Fact]
+    public void ResolvePathEdit_EmptyInput_Restores()
+    {
+        foreach (var raw in new[] { "", "   ", "\"\"" })
+        {
+            var r = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Open, @"C:\root", raw);
+            Assert.Equal(PathEditKind.Restore, r.Kind);
+        }
+    }
+
+    [Fact]
+    public void ResolvePathEdit_ExistingDirectory_Navigates_QuotedAndRelativeAlike()
+    {
+        WithTempDir(dir =>
+        {
+            var sub = Path.Combine(dir, "sub");
+            Directory.CreateDirectory(sub);
+
+            var abs = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Open, null, sub);
+            Assert.Equal(PathEditKind.Navigate, abs.Kind);
+            Assert.Equal(sub, abs.Path);
+
+            var quoted = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Open, null, $"\"{sub}\"");
+            Assert.Equal(PathEditKind.Navigate, quoted.Kind);
+            Assert.Equal(sub, quoted.Path);
+
+            var relative = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Open, dir, "sub");
+            Assert.Equal(PathEditKind.Navigate, relative.Kind);
+            Assert.Equal(sub, relative.Path);
+
+            // A trailing separator still names the same directory.
+            var trailing = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Open, null, sub + Path.DirectorySeparatorChar);
+            Assert.Equal(PathEditKind.Navigate, trailing.Kind);
+        });
+    }
+
+    [Fact]
+    public void ResolvePathEdit_RelativeInputWithNoCurrentDirectory_IsRejected()
+    {
+        // The drives view has no directory to resolve "sub" against.
+        var r = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Open, null, "sub");
+        Assert.Equal(PathEditKind.Reject, r.Kind);
+    }
+
+    [Fact]
+    public void ResolvePathEdit_ExistingFile_IsModeAware()
+    {
+        WithTempDir(dir =>
+        {
+            var file = Path.Combine(dir, "a.txt");
+            File.WriteAllText(file, "x");
+
+            var open = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Open, null, file);
+            Assert.Equal(PathEditKind.Confirm, open.Kind);
+            Assert.Equal(file, open.Path);
+
+            // Save never returns a file straight from the address bar — it fills the name box, exactly
+            // as activating a file row does, so the overwrite is still a deliberate second gesture.
+            var save = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Save, null, file);
+            Assert.Equal(PathEditKind.Seed, save.Kind);
+            Assert.Equal(dir, save.Path);
+            Assert.Equal("a.txt", save.Name);
+
+            // Folder mode lists no files at all, so a file is not a destination.
+            var folder = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Folder, null, file);
+            Assert.Equal(PathEditKind.Reject, folder.Kind);
+        });
+    }
+
+    [Fact]
+    public void ResolvePathEdit_NewFileUnderAnExistingDirectory_SeedsInSaveModeOnly()
+    {
+        WithTempDir(dir =>
+        {
+            var missing = Path.Combine(dir, "new.txt");
+
+            var save = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Save, null, missing);
+            Assert.Equal(PathEditKind.Seed, save.Kind);
+            Assert.Equal(dir, save.Path);
+            Assert.Equal("new.txt", save.Name);
+
+            Assert.Equal(PathEditKind.Reject, FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Open, null, missing).Kind);
+            Assert.Equal(PathEditKind.Reject, FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Folder, null, missing).Kind);
+        });
+    }
+
+    [Fact]
+    public void ResolvePathEdit_NonExistentParent_IsRejectedEvenInSaveMode()
+    {
+        WithTempDir(dir =>
+        {
+            var deep = Path.Combine(dir, "no-such-folder", "new.txt");
+            Assert.Equal(PathEditKind.Reject, FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Save, null, deep).Kind);
+        });
+    }
+
+    [Fact]
+    public void ResolvePathEdit_MalformedInput_IsRejectedRatherThanThrowing()
+    {
+        var r = FileBrowserLogic.ResolvePathEdit(FileBrowserMode.Save, @"C:\root", "a\0b");
+        Assert.Equal(PathEditKind.Reject, r.Kind);
+    }
 }

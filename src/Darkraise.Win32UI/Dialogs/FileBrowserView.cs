@@ -28,6 +28,9 @@ internal sealed class FileBrowserView : ContainerControl
     private ListBox _list = null!;
     private TextBox? _nameBox;
     private BreadcrumbBar _breadcrumb = null!;
+    private Panel _breadcrumbSlot = null!;
+    private TextBox? _pathBox;
+    private bool _editingPath;
 
     // Preview pane (right, responsive — hidden in the narrow overlay / folder mode).
     private Panel? _previewPane;
@@ -79,35 +82,42 @@ internal sealed class FileBrowserView : ContainerControl
 
     public void FocusList() => _list.Focus();
 
-    /// <summary>The dialog's default action (Enter). <see cref="Confirm"/> routes a pending
-    /// new-folder edit to its own commit, so this stays correct even if the key was not claimed.</summary>
+    /// <summary>The dialog's default action (Enter). <see cref="Confirm"/> routes a pending inline
+    /// edit to its own commit, so this stays correct even if the key was not claimed.</summary>
     public void TriggerConfirm() => Confirm();
 
     /// <summary>
-    /// First refusal on Enter/Esc for the modal pump (<see cref="ModalHostWindow.KeyClaim"/>): while
-    /// the inline new-folder editor is open those keys belong to the editor, so Enter commits the
-    /// folder and Esc cancels the edit. The pump inspects both keys before <c>TranslateMessage</c> and
-    /// swallows them, so they never reach the focused native EDIT — without this claim Esc would
-    /// close the whole file dialog and Enter would confirm it. With no editor open every key is
-    /// declined and the pump behaves exactly as it did before.
+    /// First refusal on Enter/Esc for the modal pump (<see cref="ModalHostWindow.KeyClaim"/>): while an
+    /// inline editor is open — the new-folder row or the address-bar path box — those keys belong to it,
+    /// so Enter commits and Esc cancels. The pump inspects both keys before <c>TranslateMessage</c> and
+    /// swallows them, so they never reach the focused native EDIT; without this claim Esc would close
+    /// the whole file dialog and Enter would confirm it. The two editors are mutually exclusive, so the
+    /// order below only decides ties that cannot occur. With no editor open every key is declined and
+    /// the pump behaves exactly as it did before.
     /// </summary>
-    internal bool TryClaimNewFolderKey(int virtualKey)
+    internal bool TryClaimInlineEditorKey(int virtualKey)
     {
+        if (virtualKey is not (VirtualKeys.Return or VirtualKeys.Escape))
+            return false;
+
+        if (_editingPath)
+        {
+            if (virtualKey == VirtualKeys.Return)
+                CommitPathEdit();
+            else
+                CancelPathEdit();
+            ReturnFocusAfterEdit();
+            return true;
+        }
+
         if (!IsCreatingFolder)
             return false;
-        switch (virtualKey)
-        {
-            case VirtualKeys.Return:
-                CommitNewFolder();
-                ReturnFocusAfterEdit();
-                return true;
-            case VirtualKeys.Escape:
-                CancelNewFolder();
-                ReturnFocusAfterEdit();
-                return true;
-            default:
-                return false;
-        }
+        if (virtualKey == VirtualKeys.Return)
+            CommitNewFolder();
+        else
+            CancelNewFolder();
+        ReturnFocusAfterEdit();
+        return true;
     }
 
     /// <summary>
@@ -120,7 +130,7 @@ internal sealed class FileBrowserView : ContainerControl
     /// </summary>
     private void ReturnFocusAfterEdit()
     {
-        if (!IsCreatingFolder)
+        if (!IsCreatingFolder && !_editingPath)
             _list.Focus();
     }
 
@@ -196,8 +206,8 @@ internal sealed class FileBrowserView : ContainerControl
     /// </summary>
     private void BeginNewFolder()
     {
-        if (_currentDir is null || IsCreatingFolder)
-            return; // no creating at the drives view; one pending row at a time
+        if (_currentDir is null || IsCreatingFolder || _editingPath)
+            return; // no creating at the drives view; one pending row at a time; never behind the path box
 
         int row = _entries.Count > 0 && _entries[0].IsParent ? 1 : 0;
         string seed = FileBrowserLogic.NextNewFolderName(_currentDir);
@@ -293,15 +303,111 @@ internal sealed class FileBrowserView : ContainerControl
 
     private void UpdateEmptyOverlay() => _emptyOverlay.Visible = _listingEmpty && !IsCreatingFolder;
 
+    // ── Address-bar path editing ──
+
+    /// <summary>
+    /// Swaps the breadcrumb for a text field pre-filled with the current path, Explorer's
+    /// click-the-empty-tail gesture. The breadcrumb is hidden rather than detached: the slot panel has
+    /// no Layout, so both children are arranged to the same rect and visibility alone decides which one
+    /// paints and hit-tests. That keeps the breadcrumb inside the tree, where window teardown still
+    /// reaches it — a detached child is reached by nothing and has to be torn down by hand.
+    /// </summary>
+    private void BeginPathEdit()
+    {
+        if (_editingPath)
+            return;
+        CancelNewFolder(); // one inline editor at a time — the pending folder row yields to this one
+
+        var box = new TextBox
+        {
+            Text = _currentDir ?? "", // null at the drives view: an empty box, prompted by the placeholder
+            Placeholder = "This PC",
+            SubmitOnEnter = true,
+        };
+        box.Submitted += CommitPathEdit;
+        // Esc: TextBox.HandleEscapeKey lets a local Cancelled handler win before it forwards to
+        // InputRouter.HandleEscape, so in the async WindowDialog/ModalDialog hosts the key cancels this
+        // edit instead of closing the dialog around it. The synchronous host never gets here — its pump
+        // swallows Esc before TranslateMessage — which is what TryClaimInlineEditorKey is for.
+        box.Cancelled += CancelPathEdit;
+        box.FocusLost += OnPathEditBlur;
+
+        _pathBox = box;
+        _editingPath = true;
+        _breadcrumb.Visible = false;
+        _breadcrumbSlot.Add(box); // Add ends in PerformLayout, so the box inherits the breadcrumb's rect
+        box.Focus();
+    }
+
+    /// <summary>
+    /// The single restore path: Esc, focus loss, a successful submit, a listing rebuild and disposal all
+    /// funnel here. Clears the flag before touching the box, because disposing its native EDIT can fire
+    /// <see cref="TextBox.FocusLost"/> straight back into <see cref="OnPathEditBlur"/>.
+    /// </summary>
+    private void CancelPathEdit()
+    {
+        if (!_editingPath)
+            return;
+
+        _editingPath = false;
+        var box = _pathBox;
+        _pathBox = null;
+        if (box is not null)
+        {
+            box.Submitted -= CommitPathEdit;
+            box.Cancelled -= CancelPathEdit;
+            box.FocusLost -= OnPathEditBlur;
+            _breadcrumbSlot.Remove(box); // the box is this view's alone, so Remove's DisposeTree is right
+        }
+        _breadcrumb.Visible = true;
+        _breadcrumb.Invalidate();
+    }
+
+    /// <summary>
+    /// Click-away reverts — the opposite of the new-folder row, which commits on blur. Acting on a
+    /// half-typed path because focus moved would navigate somewhere the user never asked for, and
+    /// unlike a folder name there is nothing to lose by discarding it.
+    /// </summary>
+    private void OnPathEditBlur() => CancelPathEdit();
+
+    private void CommitPathEdit()
+    {
+        if (!_editingPath)
+            return;
+
+        var resolved = FileBrowserLogic.ResolvePathEdit(_mode, _currentDir, _pathBox?.Text);
+        if (resolved.Kind == PathEditKind.Reject)
+            return; // unresolvable — keep the editor open so the text can be fixed
+
+        CancelPathEdit(); // close before any listing rebuild, exactly as CommitNewFolder does
+        switch (resolved.Kind)
+        {
+            case PathEditKind.Navigate:
+                NavigateTo(resolved.Path);
+                break;
+            case PathEditKind.Seed:
+                NavigateTo(resolved.Path);
+                if (_nameBox is not null)
+                    _nameBox.Text = resolved.Name;
+                break;
+            case PathEditKind.Confirm:
+                Result = resolved.Path; // set before raising, mirroring Activate
+                Confirmed?.Invoke(resolved.Path);
+                break;
+        }
+    }
+
     /// <summary>
     /// The inline editor is detached from the control tree (it floats over a row), so the tree's own
     /// disposal never reaches it — closing the dialog mid-edit would leave its native EDIT registered in
     /// <see cref="TextBox"/>'s static hwnd map, rooting the box and, through its handlers, this view.
     /// Cancelling writes nothing to disk and no-ops when no edit is open; it runs before the base
-    /// teardown so the list it touches is still alive.
+    /// teardown so the list it touches is still alive. The path box IS in the tree, so its own disposal
+    /// is covered — cancelling it here only keeps the two editors' teardown symmetric and idempotent.
     /// </summary>
     protected override void OnDisposing()
     {
+        CancelPathEdit();
         CancelNewFolder();
         base.OnDisposing();
     }
@@ -403,10 +509,11 @@ internal sealed class FileBrowserView : ContainerControl
         // wrapper gives it breathing room without touching the chip's own 8px Pad.
         _breadcrumb = new BreadcrumbBar();
         _breadcrumb.SegmentClicked += NavigateTo;
-        var breadcrumbSlot = new Panel { Padding = new Padding(6, 0) };
-        breadcrumbSlot.Add(_breadcrumb);
-        topDock.SetDockPosition(breadcrumbSlot, DockPosition.Fill);
-        topBar.Add(breadcrumbSlot);
+        _breadcrumb.EditRequested += BeginPathEdit;
+        _breadcrumbSlot = new Panel { Padding = new Padding(6, 0) };
+        _breadcrumbSlot.Add(_breadcrumb);
+        topDock.SetDockPosition(_breadcrumbSlot, DockPosition.Fill);
+        topBar.Add(_breadcrumbSlot);
 
         return topBar;
     }
@@ -749,6 +856,7 @@ internal sealed class FileBrowserView : ContainerControl
     private void Refresh()
     {
         CancelNewFolder(); // a rebuilt listing invalidates the pending row's position — discard the edit
+        CancelPathEdit(); // and the address the box is showing is about to stop being the current one
         _entries.Clear();
         var patterns = _filters.Length > 0 ? _filters[Math.Clamp(_filterIndex, 0, _filters.Length - 1)].Patterns : ["*.*"];
 
@@ -925,8 +1033,13 @@ internal sealed class FileBrowserView : ContainerControl
 
     private void Confirm()
     {
-        // The pending new-folder row owns the confirm gesture — the primary button (and any Enter the
-        // modal pump did not claim) commits the folder rather than the dialog.
+        // An open inline editor owns the confirm gesture — the primary button (and any Enter the modal
+        // pump did not claim) commits the editor rather than the dialog.
+        if (_editingPath)
+        {
+            CommitPathEdit();
+            return;
+        }
         if (IsCreatingFolder)
         {
             CommitNewFolder();
@@ -1012,4 +1125,14 @@ internal sealed class FileBrowserView : ContainerControl
     internal InlineEditorHost NewFolderHostForTest => _newFolderHost;
 
     internal int NewFolderRowForTest => _newFolderRow;
+
+    internal BreadcrumbBar BreadcrumbForTest => _breadcrumb;
+
+    internal TextBox? PathEditorForTest => _pathBox;
+
+    internal bool IsEditingPathForTest => _editingPath;
+
+    internal string NameBoxTextForTest => _nameBox?.Text ?? "";
+
+    internal void PathEditBlurForTest() => OnPathEditBlur();
 }

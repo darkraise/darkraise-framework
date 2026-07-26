@@ -25,6 +25,30 @@ internal readonly record struct FileEntry(string Name, string FullPath, bool IsD
     public bool IsPlaceholder { get; init; }
 }
 
+/// <summary>What a path typed into the breadcrumb's address editor resolves to.</summary>
+internal enum PathEditKind
+{
+    /// <summary>Nothing was typed — restore the breadcrumb and navigate nowhere.</summary>
+    Restore,
+
+    /// <summary>An existing directory: navigate into it.</summary>
+    Navigate,
+
+    /// <summary>An existing file this mode returns straight away.</summary>
+    Confirm,
+
+    /// <summary>A file this mode names rather than returns: navigate to its directory and put the
+    /// leaf in the file-name box.</summary>
+    Seed,
+
+    /// <summary>Nothing on disk answers to it — keep the editor open so the text can be fixed.</summary>
+    Reject,
+}
+
+/// <summary>A <see cref="PathEditKind"/> plus the directory/file it resolved to (both empty when
+/// the kind carries no destination).</summary>
+internal readonly record struct PathEditResolution(PathEditKind Kind, string Path, string Name);
+
 /// <summary>
 /// Pure, HWND-free logic for the file browser — filter parsing/matching, breadcrumb and
 /// navigation-pane construction, search matching, New-folder naming, and per-mode result
@@ -333,6 +357,74 @@ internal static class FileBrowserLogic
             if (!Directory.Exists(Path.Combine(dir, name)))
                 return name;
         }
+    }
+
+    // ── Address-bar path editing ──
+
+    /// <summary>
+    /// Trims a path typed or pasted into the address editor and unwraps ONE matched pair of surrounding
+    /// double quotes — the form Explorer's "Copy as path" and most shells produce. An unmatched quote is
+    /// left alone: it is a legal file-name character, so stripping it would rename what the user meant.
+    /// </summary>
+    public static string NormalizeTypedPath(string? raw)
+    {
+        var s = (raw ?? "").Trim();
+        if (s.Length >= 2 && s[0] == '"' && s[^1] == '"')
+            s = s[1..^1].Trim();
+        return s;
+    }
+
+    /// <summary>
+    /// What the address editor's contents mean for <paramref name="mode"/>. Absolute and
+    /// <paramref name="currentDir"/>-relative input both resolve; an existing directory navigates; an
+    /// existing file is returned only by Open, because Save (like activating a file row) names it in the
+    /// file-name box rather than confirming behind the user's back, and Folder mode lists no files at
+    /// all. Save additionally accepts a new leaf under an existing directory. Everything else is
+    /// rejected so the caller can leave the editor open with the text intact.
+    /// </summary>
+    public static PathEditResolution ResolvePathEdit(FileBrowserMode mode, string? currentDir, string? raw)
+    {
+        var text = NormalizeTypedPath(raw);
+        if (text.Length == 0)
+            return new PathEditResolution(PathEditKind.Restore, "", "");
+
+        string full;
+        try
+        {
+            if (Path.IsPathRooted(text))
+                full = Path.GetFullPath(text);
+            else if (currentDir is not null)
+                full = Path.GetFullPath(Path.Combine(currentDir, text));
+            else
+                return new PathEditResolution(PathEditKind.Reject, "", ""); // relative, at the drives view
+        }
+        catch
+        {
+            // Invalid characters, a reserved device name, too long — not something to navigate to.
+            return new PathEditResolution(PathEditKind.Reject, "", "");
+        }
+
+        if (Directory.Exists(full))
+            return new PathEditResolution(PathEditKind.Navigate, full, "");
+
+        var leaf = Path.GetFileName(full);
+        var parent = Path.GetDirectoryName(full);
+
+        if (File.Exists(full))
+        {
+            return mode switch
+            {
+                FileBrowserMode.Open => new PathEditResolution(PathEditKind.Confirm, full, leaf),
+                FileBrowserMode.Save => new PathEditResolution(PathEditKind.Seed, parent ?? "", leaf),
+                _ => new PathEditResolution(PathEditKind.Reject, "", ""),
+            };
+        }
+
+        // Nothing on disk: only Save can mean a file that does not exist yet.
+        if (mode == FileBrowserMode.Save && !string.IsNullOrEmpty(parent) && Directory.Exists(parent) && IsValidFolderName(leaf))
+            return new PathEditResolution(PathEditKind.Seed, parent, leaf);
+
+        return new PathEditResolution(PathEditKind.Reject, "", "");
     }
 
     // ── Result resolution ──
