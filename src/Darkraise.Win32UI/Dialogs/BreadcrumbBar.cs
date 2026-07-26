@@ -20,7 +20,7 @@ internal sealed class BreadcrumbBar : Control
     private const float SepGap = 4f; // gap on each side of a chevron
 
     private (string Label, string Path)[] _segments = [];
-    private int _hoverItem = -1; // index into the laid-out items, not the segment index
+    private int _hoverItem = -1; // segment index of the hovered chip, or -1 (-1 also means "none")
 
     public event Action<string>? SegmentClicked;
 
@@ -29,6 +29,13 @@ internal sealed class BreadcrumbBar : Control
         UsesBoxModel = true;
         Focusable = false;
     }
+
+    // Field background only, no border: BorderWidth stays at its 0 default so
+    // ComputeContentArea's inset (VisualTreeRenderer.ComputeContentArea) never fires and
+    // OnPaintContent's raw it.X keeps matching HitItem's raw x — a border would require
+    // both to read the SAME inset-aware origin (see NotificationCard.ContentArea) instead.
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { Background = Tokens.Surface1, Radius = new CornerRadius(Tokens.RadiusMd) };
 
     public void SetSegments(IReadOnlyList<(string Label, string Path)> segments)
     {
@@ -128,7 +135,7 @@ internal sealed class BreadcrumbBar : Control
                 continue;
             }
 
-            if (k == _hoverItem)
+            if (it.SegIndex == _hoverItem)
                 ctx.FillRoundedRect(chipX, area.Y + 2, it.Width, area.Height - 4, t.RadiusMd, t.Surface2);
 
             float textX = chipX + Pad;
@@ -163,26 +170,27 @@ internal sealed class BreadcrumbBar : Control
         ctx.RestoreState(clip);
     }
 
-    private int HitItem(int x)
+    // The single hit-test authority: both OnMouseMove (hover) and OnMouseDown (click) funnel
+    // through this so ComputeItems has exactly two consumers — paint (OnPaintContent) and hit
+    // (here) — and can never drift into the three independent call sites a duplicated loop
+    // in OnMouseDown used to create.
+    private Item? HitItem(int x)
     {
-        var items = ComputeItems(Width);
-        for (int k = 0; k < items.Count; k++)
-        {
-            var it = items[k];
+        foreach (var it in ComputeItems(Width))
             if (it.SegIndex >= 0 && x >= it.X && x < it.X + it.Width)
-                return k;
-        }
-        return -1;
+                return it;
+        return null;
     }
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        int hit = HitItem(x);
-        Cursor = hit >= 0 ? CursorType.Hand : CursorType.Arrow;
-        if (hit != _hoverItem)
+        var hit = HitItem(x);
+        Cursor = hit is not null ? CursorType.Hand : CursorType.Arrow;
+        int hoverSeg = hit?.SegIndex ?? -1;
+        if (hoverSeg != _hoverItem)
         {
-            _hoverItem = hit;
+            _hoverItem = hoverSeg;
             Invalidate();
         }
     }
@@ -202,13 +210,9 @@ internal sealed class BreadcrumbBar : Control
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left)
             return;
-        var items = ComputeItems(Width);
-        foreach (var it in items)
-            if (it.SegIndex >= 0 && x >= it.X && x < it.X + it.Width)
-            {
-                SegmentClicked?.Invoke(_segments[it.SegIndex].Path);
-                return;
-            }
+        var hit = HitItem(x);
+        if (hit is { } it)
+            SegmentClicked?.Invoke(_segments[it.SegIndex].Path);
     }
 
     // ── Test seams (HWND-free) ──
@@ -217,6 +221,12 @@ internal sealed class BreadcrumbBar : Control
         var items = ComputeItems(width);
         return items.Select(i => i.SegIndex).ToList();
     }
+
+    // Exposes the same per-chip geometry OnPaintContent paints and HitItem hit-tests, so a
+    // test can prove a click at a geometry-reported X lands on that same chip (paint/hit
+    // origin agreement) without needing a live HWND or pixel rendering.
+    internal IReadOnlyList<(int SegIndex, float X, float Width)> ItemGeometryForTest(float width) =>
+        ComputeItems(width).Select(i => (i.SegIndex, i.X, i.Width)).ToList();
 
     internal void RaiseClickAtFirstSegmentForTest()
     {

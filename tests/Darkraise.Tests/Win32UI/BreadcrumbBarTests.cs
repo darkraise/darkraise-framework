@@ -1,3 +1,4 @@
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Theming;
 
@@ -52,5 +53,52 @@ public class BreadcrumbBarTests
         bar.SegmentClicked += p => clicked = p;
         bar.RaiseClickAtFirstSegmentForTest();
         Assert.Equal("", clicked); // the root ("This PC") path
+    }
+
+    [Fact]
+    public void ComputeBoxStyle_PaintsSurfaceFieldWithNoBorder()
+    {
+        var bar = new BreadcrumbBar();
+        var t = ThemeManager.Current;
+
+        Assert.Equal(t.Surface1, bar.CurrentBoxStyle.Background);
+        Assert.Equal(t.RadiusMd, bar.CurrentBoxStyle.Radius.TopLeft);
+        // Zero border width keeps ComputeContentArea's inset at 0, so the local-space
+        // origin ComputeItems/OnPaintContent/HitItem all share is never disturbed.
+        Assert.Equal(0f, bar.CurrentBoxStyle.EffectiveBorderThickness.Left);
+    }
+
+    [Fact]
+    public void OnMouseDown_HitsExactChipReportedByGeometry()
+    {
+        var segments = new (string Label, string Path)[]
+        {
+            ("This PC", ""),
+            ("C:", @"C:\"),
+            ("Users", @"C:\Users"),
+            ("me", @"C:\Users\me"),
+            ("Docs", @"C:\Users\me\Docs"),
+        };
+        var bar = new BreadcrumbBar();
+        bar.SetSegments(segments);
+        bar.Width = 4000; // every segment its own chip, none collapsed
+        bar.Height = 28;
+
+        var geometry = bar.ItemGeometryForTest(bar.Width);
+        Assert.Contains(geometry, i => i.SegIndex >= 0); // sanity: geometry actually has hit targets
+
+        string? clicked = null;
+        bar.SegmentClicked += p => clicked = p;
+
+        foreach (var item in geometry)
+        {
+            if (item.SegIndex < 0)
+                continue; // the ellipsis chip has no hit target
+
+            clicked = null;
+            int midX = (int)(item.X + item.Width / 2f);
+            bar.OnMouseDown(MouseButton.Left, midX, 14);
+            Assert.Equal(segments[item.SegIndex].Path, clicked);
+        }
     }
 }
