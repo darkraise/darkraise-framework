@@ -85,6 +85,29 @@ internal static class FileDialogDemos
             return btn;
         }
 
+        // A list-returning trigger needs its own wiring rather than a Trigger overload: the result is
+        // joined for display instead of shown as a single path.
+        Button TriggerMany(string text, System.Func<Window, Task<IReadOnlyList<string>?>> show)
+        {
+            var btn = new Button { Text = text, Variant = ButtonVariant.Outline };
+            btn.Click += () =>
+            {
+                var host = HostOf(btn);
+                if (host is null)
+                    return;
+                _ = RunAsync(host);
+
+                async Task RunAsync(Window h)
+                {
+                    var paths = await show(h);
+                    MessageLoop.BeginInvoke(() =>
+                        result.Text = "Result: " + (paths is { Count: > 0 } ? string.Join(", ", paths) : "(cancelled)")
+                    );
+                }
+            };
+            return btn;
+        }
+
         stack.Add(Section("Presentation", Row(new Label { Text = "In-window overlay" }, overlayToggle)));
 
         stack.Add(
@@ -99,7 +122,11 @@ internal static class FileDialogDemos
                         "Save file",
                         h => FileDialogs.SaveFileAsync(h, defaultName: "untitled.txt", presentation: Presentation())
                     ),
-                    Trigger("Open folder", h => FileDialogs.OpenFolderAsync(h, presentation: Presentation()))
+                    Trigger("Open folder", h => FileDialogs.OpenFolderAsync(h, presentation: Presentation())),
+                    TriggerMany(
+                        "Open files (multi)",
+                        h => FileDialogs.OpenFilesAsync(h, "Text (*.txt)|*.txt|All files|*.*", presentation: Presentation())
+                    )
                 ),
                 new Label
                 {

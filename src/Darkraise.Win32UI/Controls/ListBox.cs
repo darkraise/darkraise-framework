@@ -65,6 +65,11 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
     private readonly List<string> _items = [];
     private readonly HashSet<int> _selectedIndices = [];
+
+    // The Shift-range anchor for Multiple mode — the last index targeted by a plain or Ctrl click
+    // (mirrors TreeView.Selection's _anchor). -1 means "no anchor yet", so a Shift-click with nothing
+    // to range from falls back to a plain replace.
+    private int _selectionAnchor = -1;
     private readonly List<(float X, float Y, float W, float H, int Index, string ActionId)> _actionAreas = [];
     private int _selectedIndex = -1;
     private int _hoveredIndex = -1;
@@ -156,6 +161,10 @@ public class ListBox : Control, IScrollable, IFrameTickable
         set
         {
             var clamped = value < 0 || value >= _items.Count ? -1 : value;
+            // Always tracked, even on a same-value reassignment: a caller resetting the selection by
+            // reassigning the same clamped value (e.g. a listing rebuild setting SelectedIndex = -1
+            // twice) must not leave a stale anchor for the next Shift-click to range from.
+            _selectionAnchor = clamped;
             if (_selectedIndex == clamped)
                 return;
             _selectedIndex = clamped;
@@ -660,14 +669,9 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
         if (SelectionMode == ListSelectionMode.Multiple)
         {
-            if (_selectedIndices.Contains(_hoveredIndex))
-                _selectedIndices.Remove(_hoveredIndex);
-            else
-                _selectedIndices.Add(_hoveredIndex);
-
-            _selectedIndex = _hoveredIndex;
-            Invalidate();
-            SelectionChanged?.Invoke(_selectedIndex);
+            bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+            bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+            SelectFromClick(_hoveredIndex, ctrl, shift);
         }
         else
         {
@@ -755,6 +759,67 @@ public class ListBox : Control, IScrollable, IFrameTickable
         Invalidate();
         SelectionChanged?.Invoke(_selectedIndex);
     }
+
+    /// <summary>
+    /// Resolve a Multiple-mode left-click into a selection change, honoring Ctrl (toggle) and Shift
+    /// (inclusive range from the last anchor) — mirrors TreeView.Selection's SelectFromClick. A plain
+    /// click always replaces the selection with just <paramref name="index"/> (Explorer's behaviour),
+    /// not the toggle-every-click behaviour this shipped with originally.
+    /// </summary>
+    private void SelectFromClick(int index, bool ctrl, bool shift)
+    {
+        if (shift && _selectionAnchor >= 0)
+        {
+            SelectRange(_selectionAnchor, index);
+            return;
+        }
+
+        if (ctrl)
+        {
+            if (!_selectedIndices.Remove(index))
+                _selectedIndices.Add(index);
+        }
+        else
+        {
+            _selectedIndices.Clear();
+            _selectedIndices.Add(index);
+        }
+
+        _selectionAnchor = index;
+        _selectedIndex = index;
+        Invalidate();
+        SelectionChanged?.Invoke(_selectedIndex);
+    }
+
+    /// <summary>Select the inclusive index range between <paramref name="anchor"/> and <paramref name="target"/>.</summary>
+    private void SelectRange(int anchor, int target)
+    {
+        int a = Math.Min(anchor, target);
+        int b = Math.Max(anchor, target);
+        _selectedIndices.Clear();
+        for (int i = a; i <= b; i++)
+            _selectedIndices.Add(i);
+
+        // The anchor itself does not move with a Shift-click — a further Shift-click still ranges
+        // from the same start, matching Explorer and TreeView.Selection's SelectRange.
+        _selectedIndex = target;
+        Invalidate();
+        SelectionChanged?.Invoke(_selectedIndex);
+    }
+
+    /// <summary>
+    /// Drops every selected index and the Shift-range anchor without touching <see cref="SelectedIndex"/>
+    /// or raising <see cref="SelectionChanged"/> — for a consumer (e.g. a listing rebuild, or an
+    /// insert/remove that shifts row positions) that already manages its own selection reset and must
+    /// not carry stale absolute indices into a different item set.
+    /// </summary>
+    internal void ClearMultiSelection()
+    {
+        _selectedIndices.Clear();
+        _selectionAnchor = -1;
+    }
+
+    internal void SelectFromClickForTest(int index, bool ctrl, bool shift) => SelectFromClick(index, ctrl, shift);
 
     private void EnsureVisible(int index)
     {

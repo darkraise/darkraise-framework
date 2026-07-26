@@ -19,6 +19,10 @@ internal sealed class FileBrowserView : ContainerControl
     private const int NavWidth = 170;
 
     private readonly FileBrowserMode _mode;
+
+    // Save/Folder always pick exactly one destination, so a caller requesting multiSelect there is a
+    // no-op rather than a thrown error — the ctor flag only ever takes effect in Open mode.
+    private readonly bool _multiSelect;
     private readonly (string Label, string[] Patterns)[] _filters;
     private int _filterIndex;
     private string? _currentDir; // null = the drives ("This PC") view
@@ -62,11 +66,25 @@ internal sealed class FileBrowserView : ContainerControl
 
     public string? Result { get; private set; }
     public event Action<string>? Confirmed;
+
+    /// <summary>
+    /// Fires instead of <see cref="Confirmed"/> when this view was built with <c>multiSelect: true</c>
+    /// (Open mode only) — every host must subscribe to both, since which one fires depends solely on
+    /// how the view was constructed, never on how many rows end up selected.
+    /// </summary>
+    public event Action<IReadOnlyList<string>>? ConfirmedMany;
     public event Action? Cancelled;
 
-    public FileBrowserView(FileBrowserMode mode, string? filter, string? initialDir, string? defaultName)
+    public FileBrowserView(
+        FileBrowserMode mode,
+        string? filter,
+        string? initialDir,
+        string? defaultName,
+        bool multiSelect = false
+    )
     {
         _mode = mode;
+        _multiSelect = multiSelect && mode == FileBrowserMode.Open;
         _filters = FileBrowserLogic.ParseFilter(filter);
         _currentDir =
             initialDir is not null && Directory.Exists(initialDir) ? initialDir
@@ -179,7 +197,12 @@ internal sealed class FileBrowserView : ContainerControl
         // both children fill) so the empty-state overlay can sit on top of the list.
         // No own border: the surrounding region hairlines already separate the list from the nav,
         // preview, top bar, and action area.
-        _list = new ListBox { ItemHeight = Tokens.Cell, ShowBorder = false };
+        _list = new ListBox
+        {
+            ItemHeight = Tokens.Cell,
+            ShowBorder = false,
+            SelectionMode = _multiSelect ? ListSelectionMode.Multiple : ListSelectionMode.Single,
+        };
         _list.Margin = new Margin(0, 4, 12, 4);
         _list.ItemTemplate = DrawEntry;
         _list.ItemActivated += Activate;
@@ -213,6 +236,14 @@ internal sealed class FileBrowserView : ContainerControl
         string seed = FileBrowserLogic.NextNewFolderName(_currentDir);
         _entries.Insert(row, new FileEntry(seed, "", IsDir: true, IsDrive: false, IsParent: false) { IsPlaceholder = true });
         _list.Items.Insert(row, seed);
+
+        // Starting a new folder discards any pending multi-selection — Explorer does the same when it
+        // begins a rename/new-item edit — rather than trying to reindex a HashSet of raw indices around
+        // the insertion above (Insert does not shift ListBox.SelectedIndices). SelectedIndices.Add is
+        // needed in its own right too: SelectedIndex's setter only reconciles SelectedIndices in Single
+        // mode, so Multiple mode would otherwise leave the placeholder unhighlighted.
+        _list.ClearMultiSelection();
+        _list.SelectedIndices.Add(row);
 
         // Select and scroll the row into view BEFORE the edit becomes live: scrolling dismisses an open
         // editor (RowGeometryChanged), so doing it afterwards would cancel the edit being started.
@@ -288,6 +319,7 @@ internal sealed class FileBrowserView : ContainerControl
         {
             _entries.RemoveAt(row);
             _list.Items.RemoveAt(row);
+            _list.ClearMultiSelection(); // the removed row's index no longer names anything to reindex safely
             _list.SelectedIndex = -1; // a different entry occupies that index now
         }
         UpdateEmptyOverlay();
@@ -930,6 +962,10 @@ internal sealed class FileBrowserView : ContainerControl
         _list.Items.Clear();
         foreach (var e in _entries)
             _list.Items.Add(e.Name);
+        // A rebuilt listing invalidates every absolute index a multi-selection was holding — clearing
+        // explicitly (SelectedIndex's setter alone only reconciles SelectedIndices in Single mode)
+        // stops a stale selection from surviving a navigation into a wholly different directory.
+        _list.ClearMultiSelection();
         _list.SelectedIndex = -1;
         _list.ScrollToTop();
         _list.Invalidate();
@@ -1003,10 +1039,35 @@ internal sealed class FileBrowserView : ContainerControl
     private void OnSelect(int index)
     {
         FileEntry? entry = index >= 0 && index < _entries.Count && !_entries[index].IsPlaceholder ? _entries[index] : null;
-        if (entry is { } e && !e.IsDir && !e.IsDrive && _nameBox is not null)
-            _nameBox.Text = e.Name;
         UpdatePreview(entry);
+
+        if (_nameBox is null)
+            return;
+
+        // More than one row selected: echo every selected file's quoted name in the box, the same
+        // shape the native Open dialog uses ("a.txt" "b.txt"), rather than only the last-clicked name.
+        if (_multiSelect && _list.SelectedIndices.Count > 1)
+        {
+            var names = SelectedEntriesForResolve()
+                .Where(e => !e.IsDir && !e.IsDrive && !e.IsParent)
+                .Select(e => $"\"{e.Name}\"");
+            _nameBox.Text = string.Join(' ', names);
+            return;
+        }
+
+        if (entry is { } single && !single.IsDir && !single.IsDrive)
+            _nameBox.Text = single.Name;
     }
+
+    /// <summary>
+    /// Every currently selected, non-placeholder-inclusive entry in row order (row order, not click
+    /// order, so the name-box echo and the returned result list stay stable regardless of click
+    /// sequence) — the multi-select counterpart of <see cref="SelectedEntry"/>. Placeholder exclusion
+    /// itself happens inside <see cref="FileBrowserLogic.ResolveResults"/>, not here, so no caller of
+    /// that method can forget the guard.
+    /// </summary>
+    private List<FileEntry> SelectedEntriesForResolve() =>
+        _list.SelectedIndices.Where(i => i >= 0 && i < _entries.Count).OrderBy(i => i).Select(i => _entries[i]).ToList();
 
     // Responsive: hide the preview pane when too narrow (the overlay) BEFORE the dock arranges, so
     // its space reflows to the list in the same pass. A bare Visible setter only repaints.
@@ -1054,6 +1115,23 @@ internal sealed class FileBrowserView : ContainerControl
         if (selected is { } sel && (sel.IsDrive || sel.IsParent || (sel.IsDir && _mode != FileBrowserMode.Folder)))
         {
             Activate(i);
+            return;
+        }
+
+        // Multi-select confirm: gated on the SAME anchor check above, so a selection whose anchor is a
+        // directory still navigates (any other selected files are silently set aside, exactly as a
+        // single-select directory pick would win over an unrelated typed name) — there is no "which of
+        // several selected directories wins" case to resolve because only the anchor ever decides
+        // navigate-vs-confirm. Any directory elsewhere in a file-anchored selection is excluded from
+        // the result by ResolveResults, never blocks the confirm, and is never silently promoted.
+        if (_multiSelect)
+        {
+            var paths = FileBrowserLogic.ResolveResults(_currentDir, SelectedEntriesForResolve(), _nameBox?.Text);
+            if (paths.Count > 0)
+            {
+                Result = paths[0];
+                ConfirmedMany?.Invoke(paths);
+            }
             return;
         }
 

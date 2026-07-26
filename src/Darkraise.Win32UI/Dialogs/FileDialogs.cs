@@ -49,6 +49,19 @@ public static class FileDialogs
         CancellationToken cancellationToken = default
     ) => Show(owner, FileBrowserMode.Folder, "Select folder", null, initialDir, null, presentation, cancellationToken);
 
+    /// <summary>
+    /// Multi-file counterpart of <see cref="OpenFileAsync"/> — Open mode only. Returns every chosen
+    /// path, or null on cancel (never an empty, non-null list: the view only fires
+    /// <see cref="FileBrowserView.ConfirmedMany"/> when it resolved at least one path).
+    /// </summary>
+    public static Task<IReadOnlyList<string>?> OpenFilesAsync(
+        Window owner,
+        string? filter = null,
+        string? initialDir = null,
+        DialogPresentation presentation = DialogPresentation.Window,
+        CancellationToken cancellationToken = default
+    ) => ShowMany(owner, "Open files", filter, initialDir, presentation, cancellationToken);
+
     private static Task<string?> Show(
         Window owner,
         FileBrowserMode mode,
@@ -141,6 +154,117 @@ public static class FileDialogs
         {
             reg.Dispose();
             owner.Remove(dialog); // one-shot: drop the overlay from the owner's tree (UI-thread frame tick)
+            tcs.TrySetResult(captured);
+        };
+
+        owner.Add(dialog);
+        dialog.IsOpen = true;
+        return tcs.Task;
+    }
+
+    private static Task<IReadOnlyList<string>?> ShowMany(
+        Window owner,
+        string title,
+        string? filter,
+        string? initialDir,
+        DialogPresentation presentation,
+        CancellationToken ct
+    )
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        var view = new FileBrowserView(FileBrowserMode.Open, filter, initialDir, null, multiSelect: true);
+        return presentation == DialogPresentation.Overlay
+            ? ShowOverlayMany(owner, title, view, ct)
+            : ShowWindowMany(owner, title, view, ct);
+    }
+
+    // Mirrors ShowWindow, but a multiSelect view fires ONLY ConfirmedMany on confirm (never Confirmed —
+    // see FileBrowserView.Confirm), so both are wired: whichever fires, this host completes the same
+    // way. Confirmed is otherwise dead for this call path today, kept only so this host cannot strand
+    // an awaiting caller if that firing contract is ever loosened.
+    private static async Task<IReadOnlyList<string>?> ShowWindowMany(
+        Window owner,
+        string title,
+        FileBrowserView view,
+        CancellationToken ct
+    )
+    {
+        view.Width = 1040; // Open mode is always the wide (>= 640) three-pane layout
+        view.Height = 660;
+
+        var dialog = new WindowDialog
+        {
+            Title = title,
+            Content = view,
+            Buttons = null,
+            Size = DialogSize.Auto,
+            Resizable = true,
+            ContentPadding = new Padding(0),
+            ShowFooterDivider = false,
+        };
+
+        IReadOnlyList<string>? captured = null;
+        view.Confirmed += p =>
+        {
+            captured = p is null ? null : [p];
+            dialog.Close(DialogResult.OK);
+        };
+        view.ConfirmedMany += paths =>
+        {
+            captured = paths;
+            dialog.Close(DialogResult.OK);
+        };
+        view.Cancelled += () =>
+        {
+            captured = null;
+            dialog.Close(DialogResult.Cancel);
+        };
+
+        await dialog.ShowAsync(owner, ct);
+        return captured;
+    }
+
+    // Mirrors ShowOverlay — see ShowWindowMany for the Confirmed/ConfirmedMany firing contract.
+    private static Task<IReadOnlyList<string>?> ShowOverlayMany(
+        Window owner,
+        string title,
+        FileBrowserView view,
+        CancellationToken ct
+    )
+    {
+        view.Width = 560;
+        view.Height = 600;
+
+        var dialog = new ModalDialog
+        {
+            Title = title,
+            Content = view,
+            ShowCloseButton = false,
+        };
+
+        var tcs = new TaskCompletionSource<IReadOnlyList<string>?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        IReadOnlyList<string>? captured = null;
+        view.Confirmed += p =>
+        {
+            captured = p is null ? null : [p];
+            dialog.IsOpen = false;
+        };
+        view.ConfirmedMany += paths =>
+        {
+            captured = paths;
+            dialog.IsOpen = false;
+        };
+        view.Cancelled += () =>
+        {
+            captured = null;
+            dialog.IsOpen = false;
+        };
+
+        CancellationTokenRegistration reg = ct.CanBeCanceled ? ct.Register(() => dialog.IsOpen = false) : default;
+        dialog.Closed += () =>
+        {
+            reg.Dispose();
+            owner.Remove(dialog);
             tcs.TrySetResult(captured);
         };
 

@@ -1361,4 +1361,188 @@ public class FileBrowserViewTests
             view.Dispose(); // idempotent
         });
     }
+
+    // ── Multi-select (T-6.20) ──
+
+    private static FileBrowserView MultiSelectView(string dir, FileBrowserMode mode = FileBrowserMode.Open) =>
+        new(mode, null, dir, null, multiSelect: true);
+
+    [Fact]
+    public void Ctor_MultiSelectTrueAndOpenMode_SetsTheListToMultipleSelection()
+    {
+        var view = MultiSelectView(Path.GetTempPath());
+        Assert.Equal(ListSelectionMode.Multiple, view.ListForTest.SelectionMode);
+    }
+
+    [Fact]
+    public void Ctor_MultiSelectTrue_SaveMode_IsIgnored_ListStaysSingleSelection()
+    {
+        var view = new FileBrowserView(FileBrowserMode.Save, null, Path.GetTempPath(), null, multiSelect: true);
+        Assert.Equal(ListSelectionMode.Single, view.ListForTest.SelectionMode);
+    }
+
+    [Fact]
+    public void Ctor_MultiSelectTrue_FolderMode_IsIgnored_ListStaysSingleSelection()
+    {
+        var view = new FileBrowserView(FileBrowserMode.Folder, null, Path.GetTempPath(), null, multiSelect: true);
+        Assert.Equal(ListSelectionMode.Single, view.ListForTest.SelectionMode);
+    }
+
+    [Fact]
+    public void Confirm_MultiSelect_MultipleFilesSelected_FiresConfirmedManyOnly_WithEveryPath()
+    {
+        WithTempDir(dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            File.WriteAllText(Path.Combine(dir, "b.txt"), "x");
+            File.WriteAllText(Path.Combine(dir, "c.txt"), "x");
+            var view = MultiSelectView(dir); // entries: [0]="..", [1]=a.txt, [2]=b.txt, [3]=c.txt
+
+            view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+            view.ListForTest.SelectFromClickForTest(3, ctrl: true, shift: false);
+
+            IReadOnlyList<string>? many = null;
+            string? single = null;
+            view.ConfirmedMany += p => many = p;
+            view.Confirmed += p => single = p;
+
+            view.TriggerConfirm();
+
+            Assert.NotNull(many);
+            Assert.Equal(new[] { Path.Combine(dir, "a.txt"), Path.Combine(dir, "c.txt") }, many);
+            Assert.Null(single); // the multi-select path never also fires the single-path event
+        });
+    }
+
+    [Fact]
+    public void Confirm_MultiSelect_DirectoryMixedIntoAFileAnchoredSelection_ExcludesTheDirectory()
+    {
+        WithTempDir(dir =>
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "sub"));
+            File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            var view = MultiSelectView(dir); // dirs sort first: [0]="..", [1]="sub", [2]="a.txt"
+
+            view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false); // the directory first
+            view.ListForTest.SelectFromClickForTest(2, ctrl: true, shift: false); // then Ctrl-add the file — anchor = file
+
+            IReadOnlyList<string>? many = null;
+            view.ConfirmedMany += p => many = p;
+            view.TriggerConfirm();
+
+            Assert.NotNull(many);
+            Assert.Equal(new[] { Path.Combine(dir, "a.txt") }, many);
+        });
+    }
+
+    [Fact]
+    public void Confirm_MultiSelect_AnchorIsADirectory_NavigatesInstead_OfConfirmingTheMixedSelection()
+    {
+        WithTempDir(dir =>
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "sub"));
+            File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            var view = MultiSelectView(dir); // [0]="..", [1]="sub", [2]="a.txt"
+
+            view.ListForTest.SelectFromClickForTest(2, ctrl: false, shift: false); // the file first
+            view.ListForTest.SelectFromClickForTest(1, ctrl: true, shift: false); // then Ctrl-add the dir last — anchor = dir
+
+            bool manyFired = false;
+            view.ConfirmedMany += _ => manyFired = true;
+            view.TriggerConfirm();
+
+            Assert.False(manyFired);
+            Assert.Equal(Path.Combine(dir, "sub"), view.CurrentDirForTest); // navigated, not confirmed
+        });
+    }
+
+    [Fact]
+    public void OnSelect_MultiSelect_MultipleFilesSelected_RendersQuotedNamesInTheNameBox()
+    {
+        WithTempDir(dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            File.WriteAllText(Path.Combine(dir, "b.txt"), "x");
+            var view = MultiSelectView(dir); // [0]="..", [1]=a.txt, [2]=b.txt
+
+            view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+            view.ListForTest.SelectFromClickForTest(2, ctrl: true, shift: false);
+
+            Assert.Equal("\"a.txt\" \"b.txt\"", view.NameBoxTextForTest);
+        });
+    }
+
+    [Fact]
+    public void OnSelect_MultiSelect_ASingleFileSelected_RendersThePlainNameUnquoted()
+    {
+        WithTempDir(dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            var view = MultiSelectView(dir);
+
+            view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+
+            Assert.Equal("a.txt", view.NameBoxTextForTest);
+        });
+    }
+
+    [Fact]
+    public void BeginNewFolder_DiscardsAnyPendingMultiSelection_RatherThanReindexingStaleIndices()
+    {
+        WithTempDir(dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            File.WriteAllText(Path.Combine(dir, "b.txt"), "x");
+            File.WriteAllText(Path.Combine(dir, "c.txt"), "x");
+            var view = MultiSelectView(dir); // [0]="..", [1]=a.txt, [2]=b.txt, [3]=c.txt
+
+            view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+            view.ListForTest.SelectFromClickForTest(3, ctrl: true, shift: false);
+            Assert.Equal(new HashSet<int> { 1, 3 }, view.ListForTest.SelectedIndices); // precondition
+
+            view.BeginNewFolderForTest(); // placeholder inserts at row 1, shifting a.txt/b.txt/c.txt down by one
+
+            // The stale {1,3} must not be reindexed to {2,4} or left dangling — it is dropped and
+            // replaced by just the new placeholder row.
+            Assert.Equal(new HashSet<int> { 1 }, view.ListForTest.SelectedIndices);
+        });
+    }
+
+    [Fact]
+    public void CancelNewFolder_ClearsTheSelectionHoldingTheRemovedPlaceholderRow()
+    {
+        WithTempDir(dir =>
+        {
+            var view = MultiSelectView(dir);
+            view.BeginNewFolderForTest();
+            Assert.NotEmpty(view.ListForTest.SelectedIndices); // precondition: the placeholder row is selected
+
+            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Escape));
+
+            Assert.Empty(view.ListForTest.SelectedIndices);
+        });
+    }
+
+    [Fact]
+    public void Refresh_ClearsStaleMultiSelectionIndices_WhenNavigatingToADifferentDirectory()
+    {
+        WithTempDir(dir1 =>
+        {
+            WithTempDir(dir2 =>
+            {
+                File.WriteAllText(Path.Combine(dir1, "a.txt"), "x");
+                File.WriteAllText(Path.Combine(dir1, "b.txt"), "x");
+                File.WriteAllText(Path.Combine(dir2, "z.txt"), "x");
+                var view = MultiSelectView(dir1); // [0]="..", [1]=a.txt, [2]=b.txt
+
+                view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+                view.ListForTest.SelectFromClickForTest(2, ctrl: true, shift: false);
+                Assert.Equal(new HashSet<int> { 1, 2 }, view.ListForTest.SelectedIndices); // precondition
+
+                view.SeedForTest(dir2, selectedIndex: -1, typedName: ""); // navigates + Refresh()s into dir2
+
+                Assert.Empty(view.ListForTest.SelectedIndices);
+            });
+        });
+    }
 }

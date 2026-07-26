@@ -336,6 +336,65 @@ public class FileBrowserLogicTests
         Assert.Null(FileBrowserLogic.ResolveResult(FileBrowserMode.Save, @"C:\root", null, "   "));
     }
 
+    // ── Result resolution: multi-select (T-6.20) ──
+
+    private static FileEntry FileRow(string name, string dir) =>
+        new(name, Path.Combine(dir, name), IsDir: false, IsDrive: false, IsParent: false);
+
+    private static FileEntry DirRow(string name, string parentDir) =>
+        new(name, Path.Combine(parentDir, name), IsDir: true, IsDrive: false, IsParent: false);
+
+    [Fact]
+    public void ResolveResults_MultipleFilesSelected_ReturnsEveryPathInOrder()
+    {
+        var selected = new[] { FileRow("a.txt", @"C:\root"), FileRow("b.txt", @"C:\root") };
+        Assert.Equal(new[] { @"C:\root\a.txt", @"C:\root\b.txt" }, FileBrowserLogic.ResolveResults(@"C:\root", selected, ""));
+    }
+
+    [Fact]
+    public void ResolveResults_DirectoryMixedIntoTheSelection_IsExcluded()
+    {
+        var selected = new[] { FileRow("a.txt", @"C:\root"), DirRow("sub", @"C:\root") };
+        Assert.Equal(new[] { @"C:\root\a.txt" }, FileBrowserLogic.ResolveResults(@"C:\root", selected, ""));
+    }
+
+    [Fact]
+    public void ResolveResults_EmptySelection_FallsBackToATypedExistingFile()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fb_rr_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = Path.Combine(dir, "a.txt");
+            File.WriteAllText(file, "x");
+
+            Assert.Equal(new[] { file }, FileBrowserLogic.ResolveResults(dir, [], "a.txt"));
+            Assert.Empty(FileBrowserLogic.ResolveResults(dir, [], "missing.txt"));
+            Assert.Empty(FileBrowserLogic.ResolveResults(dir, [], ""));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResolveResults_OnlyThePlaceholderRowSelected_IsTreatedAsAnEmptySelection()
+    {
+        var placeholder = new FileEntry("New folder", @"C:\root\New folder", IsDir: true, IsDrive: false, IsParent: false)
+        {
+            IsPlaceholder = true,
+        };
+        Assert.Empty(FileBrowserLogic.ResolveResults(@"C:\root", [placeholder], ""));
+    }
+
+    [Fact]
+    public void ResolveResults_AllDirectoriesSelected_ReturnsEmptyRatherThanTheDirectories()
+    {
+        var selected = new[] { DirRow("sub1", @"C:\root"), DirRow("sub2", @"C:\root") };
+        Assert.Empty(FileBrowserLogic.ResolveResults(@"C:\root", selected, ""));
+    }
+
     // ── Address-bar path editing ──
 
     private static void WithTempDir(Action<string> body)

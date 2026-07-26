@@ -463,4 +463,28 @@ internal static class FileBrowserLogic
                     : null;
         }
     }
+
+    /// <summary>
+    /// The multi-select counterpart of <see cref="ResolveResult"/> — Open mode only (Save/Folder always
+    /// pick exactly one destination). Every plain-file entry in <paramref name="selected"/> contributes
+    /// its full path, in the order given; directories, drives, the parent row, and — critically — any
+    /// <see cref="FileEntry.IsPlaceholder"/> row are all excluded here (not left to the caller), so no
+    /// new reader of a multi-selection can forget T-6.19's placeholder guard. When nothing selectable
+    /// remains (an empty selection, or one made up entirely of directories/the placeholder), this falls
+    /// back to <paramref name="typedName"/> exactly like the single-select Open path — a single named,
+    /// existing file, or nothing.
+    /// </summary>
+    public static IReadOnlyList<string> ResolveResults(string? currentDir, IReadOnlyList<FileEntry> selected, string? typedName)
+    {
+        var files = new List<string>();
+        foreach (var e in selected)
+            if (!e.IsPlaceholder && !e.IsDir && !e.IsDrive && !e.IsParent)
+                files.Add(e.FullPath);
+
+        if (files.Count > 0)
+            return files;
+
+        var single = ResolveResult(FileBrowserMode.Open, currentDir, null, typedName);
+        return single is null ? [] : [single];
+    }
 }
