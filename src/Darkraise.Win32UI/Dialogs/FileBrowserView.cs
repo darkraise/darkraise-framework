@@ -398,12 +398,15 @@ internal sealed class FileBrowserView : ContainerControl
         topDock.SetDockPosition(searchBox, DockPosition.Right);
         topBar.Add(searchBox);
 
-        // No Margin: DockLayout ignores child margins; the BreadcrumbBar's own 8px chip padding
-        // (Pad) already insets the first/last chip from the Up button and search box.
+        // DockLayout ignores child margins and has no inter-child gap, so the field would
+        // otherwise butt flush against the Up button and search box. A padded, unpainted
+        // wrapper gives it breathing room without touching the chip's own 8px Pad.
         _breadcrumb = new BreadcrumbBar();
         _breadcrumb.SegmentClicked += NavigateTo;
-        topDock.SetDockPosition(_breadcrumb, DockPosition.Fill);
-        topBar.Add(_breadcrumb);
+        var breadcrumbSlot = new Panel { Padding = new Padding(6, 0) };
+        breadcrumbSlot.Add(_breadcrumb);
+        topDock.SetDockPosition(breadcrumbSlot, DockPosition.Fill);
+        topBar.Add(breadcrumbSlot);
 
         return topBar;
     }

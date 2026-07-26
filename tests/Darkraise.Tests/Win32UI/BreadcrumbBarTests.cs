@@ -51,7 +51,11 @@ public class BreadcrumbBarTests
         bar.Height = 28;
         string? clicked = null;
         bar.SegmentClicked += p => clicked = p;
-        bar.RaiseClickAtFirstSegmentForTest();
+
+        var root = bar.ItemGeometryForTest(bar.Width).First(i => i.SegIndex == 0);
+        int midX = (int)(root.X + root.Width / 2f);
+        bar.OnMouseDown(MouseButton.Left, midX, 14);
+
         Assert.Equal("", clicked); // the root ("This PC") path
     }
 
@@ -69,7 +73,17 @@ public class BreadcrumbBarTests
     }
 
     [Fact]
-    public void OnMouseDown_HitsExactChipReportedByGeometry()
+    public void AllowsChromeOverrides_IsFalse_BorderColorOverrideIsIgnored()
+    {
+        // A consumer setting the universal BorderColor knob must not synthesise a real border —
+        // that would inset ComputeContentArea and desync paint from hit (see ComputeBoxStyle).
+        var bar = new BreadcrumbBar { BorderColor = ThemeManager.Current.Destructive.Base };
+        Assert.Null(bar.CurrentBoxStyle.BorderColor);
+        Assert.Equal(0f, bar.CurrentBoxStyle.EffectiveBorderThickness.Left);
+    }
+
+    [Fact]
+    public void OnMouseDown_HitsChipAtBoundariesNotBeyond()
     {
         var segments = new (string Label, string Path)[]
         {
@@ -84,21 +98,53 @@ public class BreadcrumbBarTests
         bar.Width = 4000; // every segment its own chip, none collapsed
         bar.Height = 28;
 
-        var geometry = bar.ItemGeometryForTest(bar.Width);
-        Assert.Contains(geometry, i => i.SegIndex >= 0); // sanity: geometry actually has hit targets
+        var chips = bar.ItemGeometryForTest(bar.Width).Where(i => i.SegIndex >= 0).ToList();
+        Assert.NotEmpty(chips); // sanity: geometry actually has hit targets
 
         string? clicked = null;
         bar.SegmentClicked += p => clicked = p;
 
-        foreach (var item in geometry)
+        for (int k = 0; k < chips.Count; k++)
         {
-            if (item.SegIndex < 0)
-                continue; // the ellipsis chip has no hit target
+            var item = chips[k];
+            float end = item.X + item.Width;
+            // it.X/it.Width are measured-text floats, so the true right edge is rarely an
+            // integer; truncating (int)end can round DOWN into the chip's interior. Ceiling
+            // gives the actual first pixel that fails HitItem's "x < it.X + it.Width" test.
+            int firstInside = (int)MathF.Ceiling(item.X);
+            int lastInside = (int)MathF.Ceiling(end) - 1;
+            int firstOutside = (int)MathF.Ceiling(end);
 
+            // Left boundary: the chip's first pixel fires its own path.
             clicked = null;
-            int midX = (int)(item.X + item.Width / 2f);
-            bar.OnMouseDown(MouseButton.Left, midX, 14);
+            bar.OnMouseDown(MouseButton.Left, firstInside, 14);
             Assert.Equal(segments[item.SegIndex].Path, clicked);
+
+            // Right boundary: the chip's last pixel still fires its own path.
+            clicked = null;
+            bar.OnMouseDown(MouseButton.Left, lastInside, 14);
+            Assert.Equal(segments[item.SegIndex].Path, clicked);
+
+            // One pixel past the chip's right edge must not fire this chip anymore
+            // (it lands in the separator gap or, with no gap, the next chip).
+            clicked = null;
+            bar.OnMouseDown(MouseButton.Left, firstOutside, 14);
+            Assert.NotEqual(segments[item.SegIndex].Path, clicked);
+
+            // The middle of the separator gap after this chip hits nothing at all.
+            if (k < chips.Count - 1)
+            {
+                float gapMid = (end + chips[k + 1].X) / 2f;
+                clicked = null;
+                bar.OnMouseDown(MouseButton.Left, (int)gapMid, 14);
+                Assert.Null(clicked);
+            }
         }
+
+        // Past the last chip's right edge — the T-6.22 reserved-tail hazard — fires nothing.
+        var last = chips[^1];
+        clicked = null;
+        bar.OnMouseDown(MouseButton.Left, (int)MathF.Ceiling(last.X + last.Width) + 5, 14);
+        Assert.Null(clicked);
     }
 }

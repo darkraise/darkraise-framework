@@ -37,6 +37,11 @@ internal sealed class BreadcrumbBar : Control
     protected override BoxStyle ComputeBoxStyle() =>
         new() { Background = Tokens.Surface1, Radius = new CornerRadius(Tokens.RadiusMd) };
 
+    // Locks out BorderColor/BorderThickness/CornerRadius overrides structurally: ApplyBorderOverrides
+    // synthesises BorderWidth = 1f the moment a consumer sets BorderColor, which would inset
+    // ComputeContentArea and desync paint from hit — the no-border invariant above depends on this.
+    protected override bool AllowsChromeOverrides => false;
+
     public void SetSegments(IReadOnlyList<(string Label, string Path)> segments)
     {
         _segments = segments.ToArray();
@@ -227,11 +232,4 @@ internal sealed class BreadcrumbBar : Control
     // origin agreement) without needing a live HWND or pixel rendering.
     internal IReadOnlyList<(int SegIndex, float X, float Width)> ItemGeometryForTest(float width) =>
         ComputeItems(width).Select(i => (i.SegIndex, i.X, i.Width)).ToList();
-
-    internal void RaiseClickAtFirstSegmentForTest()
-    {
-        var items = ComputeItems(Width);
-        if (items.Count > 0 && items[0].SegIndex >= 0)
-            SegmentClicked?.Invoke(_segments[items[0].SegIndex].Path);
-    }
 }

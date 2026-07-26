@@ -91,6 +91,31 @@ public class FileBrowserViewTests
     }
 
     [Fact]
+    public void TopBar_BreadcrumbHasBreathingRoomFromUpButtonAndSearchBox()
+    {
+        // DockLayout has no inter-child gap and ignores child margins, so without a padded
+        // wrapper around the BreadcrumbBar it butts flush against both dock neighbours.
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        view.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(view);
+        view.ArrangeOverride(new Rectangle(0, 0, 900, 600));
+
+        var upBtn = Descendants(view).OfType<Button>().Single(b => b.Icon == IconKind.ArrowUp);
+        var breadcrumb = Descendants(view).OfType<BreadcrumbBar>().Single();
+        var searchBox = Descendants(view).OfType<TextBox>().Single(t => t.Placeholder == "Search");
+
+        var (upX, _) = OriginWithin(view, upBtn);
+        var (bcX, _) = OriginWithin(view, breadcrumb);
+        var (sbX, _) = OriginWithin(view, searchBox);
+
+        int leftGap = bcX - (upX + upBtn.Width);
+        int rightGap = sbX - (bcX + breadcrumb.Width);
+
+        Assert.True(leftGap > 0, $"expected a gap after the Up button, got {leftGap}");
+        Assert.True(rightGap > 0, $"expected a gap before the search box, got {rightGap}");
+    }
+
+    [Fact]
     public void NewFolderButton_DisabledAtDrivesView_EnabledInADirectory()
     {
         var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
