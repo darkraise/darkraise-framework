@@ -505,8 +505,28 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     }
 
     /// <summary>The pointer left every popup in the chain: drop a stale MOUSE-set highlight on the
-    /// deepest, submenu-less popup. A keyboard selection and any parent with an open submenu survive.</summary>
-    private void RouteMoveMiss() => Deepest().ClearMouseHighlight();
+    /// deepest, submenu-less popup. A keyboard selection and any parent with an open submenu survive.
+    /// The highlight clear runs first and unconditionally — the bar probe below may decline, and when it
+    /// does not, the transfer tears this popup down anyway.</summary>
+    private void RouteMoveMiss()
+    {
+        Deepest().ClearMouseHighlight();
+        TryTransferHoverToBar();
+    }
+
+    /// <summary>
+    /// The pointer is off every popup but may be over the menubar that opened this chain. The root popup
+    /// holds mouse capture for as long as the chain is open, so the bar itself never receives a
+    /// WM_MOUSEMOVE and this is the only place it can learn that the pointer moved onto a sibling item.
+    /// A chain opened by anything other than a menubar short-circuits before any cursor read.
+    /// </summary>
+    private void TryTransferHoverToBar()
+    {
+        if (Trigger is not Menu bar)
+            return;
+        if (NativeMethods.GetCursorPos(out var cursor))
+            bar.TryTransferHoverTo(cursor);
+    }
 
     private void RouteClick()
     {
