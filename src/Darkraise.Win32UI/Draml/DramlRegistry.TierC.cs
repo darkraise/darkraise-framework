@@ -628,6 +628,7 @@ public static partial class DramlRegistry
             },
             children: new Dictionary<string, DramlChildHandler>
             {
+                ["Leading"] = new([], allowsContent: true, (c, ctx) => ((StatusBar)c).Leading = ctx.BuildContent()),
                 ["Cells"] = new(
                     [],
                     allowsContent: true,

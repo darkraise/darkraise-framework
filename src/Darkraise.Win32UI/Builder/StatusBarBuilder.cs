@@ -15,6 +15,13 @@ public class StatusBarBuilder : ViewBuilder<StatusBar, StatusBarBuilder>
         return this;
     }
 
+    /// <summary>Puts rich content in the flexible leading zone, in place of the plain message.</summary>
+    public StatusBarBuilder Leading(Control leading)
+    {
+        Control.Leading = leading;
+        return this;
+    }
+
     /// <summary>Appends a trailing cell.</summary>
     public StatusBarBuilder Cell(Control cell)
     {

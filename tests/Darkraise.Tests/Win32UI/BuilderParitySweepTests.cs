@@ -65,6 +65,18 @@ public class BuilderParitySweepTests
     }
 
     [Fact]
+    public void View_StatusBar_ChainsLeadingAndTrailingCells()
+    {
+        var leading = View.Label("12 users").Build();
+
+        var bar = View.StatusBar("Ready").Leading(leading).TextCell("UTF-8").MonoCell("Ln 1, Col 1").Build();
+
+        Assert.Same(leading, bar.Leading);
+        Assert.Equal("Ready", bar.Message);
+        Assert.Equal(2, bar.Cells.Count);
+    }
+
+    [Fact]
     public void View_AvatarGroup_TakesMaxInTheSameCall()
     {
         var group = View.AvatarGroup(
