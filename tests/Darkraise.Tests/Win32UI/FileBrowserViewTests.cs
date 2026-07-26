@@ -723,7 +723,7 @@ public class FileBrowserViewTests
             view.BeginNewFolderForTest();
             Assert.False(view.EmptyOverlayForTest.Visible);
 
-            Assert.True(view.TryClaimNewFolderKey(VirtualKeys.Escape));
+            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Escape));
             Assert.True(view.EmptyOverlayForTest.Visible);
         });
     }
@@ -737,7 +737,7 @@ public class FileBrowserViewTests
             view.BeginNewFolderForTest();
             view.NewFolderEditorForTest!.Text = "Reports";
 
-            Assert.True(view.TryClaimNewFolderKey(VirtualKeys.Return));
+            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
 
             Assert.True(Directory.Exists(Path.Combine(dir, "Reports")));
             Assert.Equal(-1, view.NewFolderRowForTest);
@@ -759,7 +759,7 @@ public class FileBrowserViewTests
             view.BeginNewFolderForTest();
             view.NewFolderEditorForTest!.Text = "";
 
-            Assert.True(view.TryClaimNewFolderKey(VirtualKeys.Return));
+            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
 
             Assert.True(Directory.Exists(Path.Combine(dir, "New folder")));
         });
@@ -776,7 +776,7 @@ public class FileBrowserViewTests
 
             // Claimed even though the commit is refused: the dialog must never confirm behind an
             // open editor just because the typed name is unusable.
-            Assert.True(view.TryClaimNewFolderKey(VirtualKeys.Return));
+            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
             Assert.True(view.NewFolderHostForTest.IsOpen);
             Assert.True(view.NewFolderRowForTest >= 0);
             Assert.Empty(Directory.GetDirectories(dir));
@@ -797,7 +797,7 @@ public class FileBrowserViewTests
             // so DialogModalHost.Run never reaches dialog.Close() and the file dialog stays open.
             Assert.Equal(
                 ModalKeyDisposition.Claimed,
-                DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, hasDefaultAction: true, view.TryClaimNewFolderKey)
+                DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, hasDefaultAction: true, view.TryClaimInlineEditorKey)
             );
 
             Assert.Equal(-1, view.NewFolderRowForTest);
@@ -814,16 +814,16 @@ public class FileBrowserViewTests
         WithTempDir(dir =>
         {
             var view = ArrangedView(dir);
-            Assert.False(view.TryClaimNewFolderKey(VirtualKeys.Escape));
-            Assert.False(view.TryClaimNewFolderKey(VirtualKeys.Return));
+            Assert.False(view.TryClaimInlineEditorKey(VirtualKeys.Escape));
+            Assert.False(view.TryClaimInlineEditorKey(VirtualKeys.Return));
 
             Assert.Equal(
                 ModalKeyDisposition.Close,
-                DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, hasDefaultAction: true, view.TryClaimNewFolderKey)
+                DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, hasDefaultAction: true, view.TryClaimInlineEditorKey)
             );
             Assert.Equal(
                 ModalKeyDisposition.DefaultAction,
-                DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, hasDefaultAction: true, view.TryClaimNewFolderKey)
+                DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, hasDefaultAction: true, view.TryClaimInlineEditorKey)
             );
         });
     }
@@ -998,6 +998,367 @@ public class FileBrowserViewTests
             list.SnapScrollForTest(snapped);
             Assert.Equal(snapped, list.ScrollOffsetForTest);
             AssertDismissed("a programmatic scroll");
+        });
+    }
+
+    // ── Click-to-edit path (address bar) ──
+
+    /// <summary>
+    /// Clicks the breadcrumb's reserved tail through the real control, so the test exercises the
+    /// EditRequested wiring rather than a private entry point. Every laid-out chip is clamped to
+    /// Width - EditAffordanceWidth, so the last pixel of the bar can never be a chip.
+    /// </summary>
+    private static void ClickBreadcrumbTail(FileBrowserView view)
+    {
+        var bar = view.BreadcrumbForTest;
+        Assert.True(bar.Width > 0, "precondition: the breadcrumb must be arranged");
+        bar.OnMouseDown(MouseButton.Left, bar.Width - 1, bar.Height / 2);
+    }
+
+    [Fact]
+    public void BreadcrumbTailClick_SwapsTheBreadcrumbForAPathEditor()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            var bar = view.BreadcrumbForTest;
+            Assert.True(bar.Visible); // precondition: the breadcrumb is the visible address widget
+            Assert.Null(view.PathEditorForTest);
+
+            ClickBreadcrumbTail(view);
+
+            var box = view.PathEditorForTest;
+            Assert.NotNull(box);
+            Assert.Equal(dir, box!.Text); // pre-filled with the current directory
+            Assert.True(box.SubmitOnEnter);
+            Assert.Contains(box, Descendants(view)); // it really is in the top bar's breadcrumb slot
+            Assert.Equal(bar.Parent, box.Parent); // same slot, so it inherits the breadcrumb's rect
+            Assert.False(bar.Visible, "the breadcrumb must yield the slot while editing");
+            // Yielding the slot means hidden, not removed: a control outside the tree is never reached
+            // by window teardown, and Remove would have disposed it outright.
+            Assert.False(bar.IsDisposed);
+            Assert.Contains(bar, Descendants(view));
+            Assert.True(view.IsEditingPathForTest);
+        });
+    }
+
+    [Fact]
+    public void PathEdit_EscapeRestoresALiveBreadcrumb()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            var bar = view.BreadcrumbForTest;
+            var segmentsBefore = bar.VisibleItemsForTest(bar.Width);
+
+            ClickBreadcrumbTail(view);
+            var box = view.PathEditorForTest!;
+            Assert.False(bar.Visible); // precondition: the swap actually happened
+            Assert.True(view.IsEditingPathForTest);
+
+            // Esc through the TextBox's own handler — the path the async WindowDialog/ModalDialog
+            // hosts take, where a local Cancelled handler wins before InputRouter.HandleEscape.
+            Assert.True(box.HandleEscapeKey());
+
+            // The edit was cancelled, and the breadcrumb — not a fresh replacement — is back.
+            Assert.False(view.IsEditingPathForTest);
+            Assert.Null(view.PathEditorForTest);
+            Assert.True(box.IsDisposed);
+            Assert.DoesNotContain(box, Descendants(view));
+            Assert.Same(bar, view.BreadcrumbForTest);
+            Assert.True(bar.Visible);
+
+            // Alive, not merely reference-identical. IsDisposed is asserted explicitly because a
+            // BreadcrumbBar keeps answering VisibleItemsForTest and keeps firing SegmentClicked after
+            // Dispose() — swapping it out with ContainerControl.Remove (which DisposeTree's the subtree)
+            // would leave every behavioural assertion below still passing.
+            Assert.False(bar.IsDisposed, "the breadcrumb must be hidden for the edit, never disposed");
+            Assert.Contains(bar, Descendants(view)); // and never detached from the tree that disposes it
+            Assert.Equal(segmentsBefore, bar.VisibleItemsForTest(bar.Width));
+            var root = bar.ItemGeometryForTest(bar.Width).First(i => i.SegIndex == 0);
+            bar.OnMouseDown(MouseButton.Left, (int)(root.X + root.Width / 2f), bar.Height / 2);
+            Assert.Null(view.CurrentDirForTest); // "This PC" — the click navigated
+        });
+    }
+
+    [Fact]
+    public void PathEdit_FocusLossRestoresTheBreadcrumbWithoutNavigating()
+    {
+        WithTempDir(dir =>
+        {
+            var sub = Path.Combine(dir, "sub");
+            Directory.CreateDirectory(sub);
+            var view = ArrangedView(dir);
+
+            ClickBreadcrumbTail(view);
+            view.PathEditorForTest!.Text = sub;
+            Assert.False(view.BreadcrumbForTest.Visible); // precondition
+
+            view.PathEditBlurForTest();
+
+            Assert.False(view.IsEditingPathForTest);
+            Assert.True(view.BreadcrumbForTest.Visible);
+            Assert.Equal(dir, view.CurrentDirForTest); // click-away reverts; it never navigates
+        });
+    }
+
+    [Fact]
+    public void PathEdit_SubmittingAnExistingDirectoryNavigates_QuotesAndAll()
+    {
+        WithTempDir(dir =>
+        {
+            var sub = Path.Combine(dir, "sub");
+            Directory.CreateDirectory(sub);
+            var view = ArrangedView(dir);
+
+            ClickBreadcrumbTail(view);
+            view.PathEditorForTest!.Text = $"  \"{sub}\"  ";
+            view.PathEditorForTest.RaiseSubmittedForTest();
+
+            Assert.Equal(sub, view.CurrentDirForTest);
+            Assert.False(view.IsEditingPathForTest);
+            Assert.True(view.BreadcrumbForTest.Visible);
+            Assert.Null(view.PathEditorForTest);
+        });
+    }
+
+    [Fact]
+    public void PathEdit_SubmittingAnUnresolvablePathKeepsTheEditorOpen()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            ClickBreadcrumbTail(view);
+            var box = view.PathEditorForTest!;
+            box.Text = Path.Combine(dir, "no-such-folder");
+
+            box.RaiseSubmittedForTest();
+
+            Assert.True(view.IsEditingPathForTest, "an unresolvable path must not silently discard what was typed");
+            Assert.Same(box, view.PathEditorForTest);
+            Assert.False(view.BreadcrumbForTest.Visible);
+            Assert.Equal(dir, view.CurrentDirForTest); // and it navigated nowhere
+        });
+    }
+
+    [Fact]
+    public void PathEdit_SubmittingAnExistingFile_ConfirmsAndSetsResultInOpenMode()
+    {
+        WithTempDir(dir =>
+        {
+            var file = Path.Combine(dir, "a.txt");
+            File.WriteAllText(file, "x");
+            var view = ArrangedView(dir);
+            string? confirmed = null;
+            string? resultAtRaise = null;
+            view.Confirmed += p =>
+            {
+                confirmed = p;
+                resultAtRaise = view.Result; // Result must already be set when subscribers run
+            };
+
+            ClickBreadcrumbTail(view);
+            view.PathEditorForTest!.Text = file;
+            view.PathEditorForTest.RaiseSubmittedForTest();
+
+            Assert.Equal(file, confirmed);
+            Assert.Equal(file, resultAtRaise);
+            Assert.Equal(file, view.Result);
+            Assert.False(view.IsEditingPathForTest);
+        });
+    }
+
+    [Fact]
+    public void PathEdit_SubmittingAFileInSaveMode_NavigatesAndSeedsTheNameBox()
+    {
+        WithTempDir(dir =>
+        {
+            var sub = Path.Combine(dir, "sub");
+            Directory.CreateDirectory(sub);
+            var view = ArrangedView(dir, FileBrowserMode.Save);
+            bool confirmed = false;
+            view.Confirmed += _ => confirmed = true;
+
+            ClickBreadcrumbTail(view);
+            view.PathEditorForTest!.Text = Path.Combine(sub, "report.txt"); // does not exist yet
+            view.PathEditorForTest.RaiseSubmittedForTest();
+
+            Assert.Equal(sub, view.CurrentDirForTest);
+            Assert.Equal("report.txt", view.NameBoxTextForTest);
+            Assert.False(confirmed, "Save must never confirm straight off the address bar");
+            Assert.False(view.IsEditingPathForTest);
+        });
+    }
+
+    [Fact]
+    public void PathEdit_EmptyInputRestoresWithoutNavigating()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            ClickBreadcrumbTail(view);
+            view.PathEditorForTest!.Text = "   ";
+
+            view.PathEditorForTest.RaiseSubmittedForTest();
+
+            Assert.False(view.IsEditingPathForTest);
+            Assert.True(view.BreadcrumbForTest.Visible);
+            Assert.Equal(dir, view.CurrentDirForTest);
+        });
+    }
+
+    [Fact]
+    public void PathEdit_AtTheDrivesView_OpensAnEmptyBox()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            view.SeedForTest(null, -1, ""); // the "This PC" drives listing
+            Assert.Null(view.CurrentDirForTest); // precondition
+
+            ClickBreadcrumbTail(view);
+
+            Assert.Equal("", view.PathEditorForTest!.Text);
+            Assert.Equal("This PC", view.PathEditorForTest.Placeholder);
+        });
+    }
+
+    [Fact]
+    public void PathEdit_ClaimsEnterAndEscapeForTheSynchronousPump()
+    {
+        WithTempDir(dir =>
+        {
+            var sub = Path.Combine(dir, "sub");
+            Directory.CreateDirectory(sub);
+            var view = ArrangedView(dir);
+            ClickBreadcrumbTail(view);
+            Assert.True(view.IsEditingPathForTest); // precondition
+
+            // The pump swallows Esc before TranslateMessage, so without a claim it would close the
+            // whole file dialog instead of cancelling the edit.
+            Assert.Equal(
+                ModalKeyDisposition.Claimed,
+                DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, hasDefaultAction: true, view.TryClaimInlineEditorKey)
+            );
+            Assert.False(view.IsEditingPathForTest);
+            Assert.True(view.BreadcrumbForTest.Visible);
+            Assert.Equal(dir, view.CurrentDirForTest);
+
+            // Enter, likewise, would otherwise run DefaultAction and confirm the dialog.
+            ClickBreadcrumbTail(view);
+            view.PathEditorForTest!.Text = sub;
+            Assert.Equal(
+                ModalKeyDisposition.Claimed,
+                DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, hasDefaultAction: true, view.TryClaimInlineEditorKey)
+            );
+            Assert.Equal(sub, view.CurrentDirForTest);
+            Assert.False(view.IsEditingPathForTest);
+
+            // Everything else stays with the editor.
+            ClickBreadcrumbTail(view);
+            Assert.False(view.TryClaimInlineEditorKey(VirtualKeys.Tab));
+            Assert.False(view.TryClaimInlineEditorKey(0x41)); // 'A'
+        });
+    }
+
+    [Fact]
+    public void PathEdit_AnUnresolvableEnterStaysClaimed_SoTheDialogNeverConfirmsBehindIt()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            bool confirmed = false;
+            view.Confirmed += _ => confirmed = true;
+            ClickBreadcrumbTail(view);
+            view.PathEditorForTest!.Text = Path.Combine(dir, "no-such-folder");
+
+            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+
+            Assert.True(view.IsEditingPathForTest);
+            Assert.False(confirmed);
+        });
+    }
+
+    [Fact]
+    public void PathEdit_TriggerConfirmRoutesToTheOpenEditor()
+    {
+        WithTempDir(dir =>
+        {
+            var sub = Path.Combine(dir, "sub");
+            Directory.CreateDirectory(sub);
+            var view = ArrangedView(dir);
+            bool confirmed = false;
+            view.Confirmed += _ => confirmed = true;
+
+            ClickBreadcrumbTail(view);
+            view.PathEditorForTest!.Text = sub;
+            view.TriggerConfirm(); // the primary button / an Enter the pump did not claim
+
+            Assert.Equal(sub, view.CurrentDirForTest);
+            Assert.False(confirmed, "the open address editor owns the confirm gesture");
+        });
+    }
+
+    [Fact]
+    public void PathEdit_AndTheNewFolderEditorAreMutuallyExclusive()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+
+            // Opening the address editor discards a pending new-folder row.
+            view.BeginNewFolderForTest();
+            Assert.True(view.NewFolderHostForTest.IsOpen); // precondition
+            ClickBreadcrumbTail(view);
+            Assert.True(view.IsEditingPathForTest);
+            Assert.False(view.NewFolderHostForTest.IsOpen);
+            Assert.Equal(-1, view.NewFolderRowForTest);
+            Assert.DoesNotContain(view.EntriesForTest, e => e.IsPlaceholder);
+
+            // And New folder is a no-op while the address editor holds the gesture.
+            view.BeginNewFolderForTest();
+            Assert.Equal(-1, view.NewFolderRowForTest);
+            Assert.False(view.NewFolderHostForTest.IsOpen);
+            Assert.True(view.IsEditingPathForTest);
+            Assert.Empty(Directory.GetDirectories(dir));
+        });
+    }
+
+    [Fact]
+    public void PathEdit_ListingRebuildDiscardsTheOpenEditor()
+    {
+        WithTempDir(dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            var view = ArrangedView(dir);
+            ClickBreadcrumbTail(view);
+            Assert.True(view.IsEditingPathForTest); // precondition
+
+            view.SetSearchForTest("a"); // the search box rebuilds the listing under the editor
+
+            Assert.False(view.IsEditingPathForTest);
+            Assert.Null(view.PathEditorForTest);
+            Assert.True(view.BreadcrumbForTest.Visible);
+        });
+    }
+
+    [Fact]
+    public void PathEdit_DisposingTheViewTearsDownTheOpenEditor()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            ClickBreadcrumbTail(view);
+            var box = view.PathEditorForTest!;
+            Assert.False(box.IsDisposed); // precondition
+
+            view.Dispose(); // the dialog closing (title-bar X / Alt+F4) disposes its content
+
+            Assert.True(box.IsDisposed);
+            Assert.Null(view.PathEditorForTest);
+            Assert.False(view.IsEditingPathForTest);
+
+            view.Dispose(); // idempotent
         });
     }
 }

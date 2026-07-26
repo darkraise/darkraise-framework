@@ -22,7 +22,18 @@ internal sealed class BreadcrumbBar : Control
     private (string Label, string Path)[] _segments = [];
     private int _hoverItem = -1; // segment index of the hovered chip, or -1 (-1 also means "none")
 
+    /// <summary>
+    /// Width kept clear at the right end of the bar, so Explorer's click-the-empty-tail gesture always
+    /// has somewhere to land no matter how deep the path is. Subtracted exactly once — inside
+    /// <see cref="ComputeItems"/> — so paint, hit-test and the test seams all read one reserved geometry.
+    /// </summary>
+    internal const float EditAffordanceWidth = 28f;
+
     public event Action<string>? SegmentClicked;
+
+    /// <summary>Raised when a left click lands on free space (the reserved tail or a chevron gap)
+    /// rather than on a chip — the gesture that swaps the bar for a path editor.</summary>
+    public event Action? EditRequested;
 
     public BreadcrumbBar()
     {
@@ -64,12 +75,15 @@ internal sealed class BreadcrumbBar : Control
 
     private float EllipsisWidth() => Pad + Renderer.MeasureText("…", FontSize).Width + Pad;
 
-    // Positioned chips for the current Width — the single source both paint and hit-test walk.
-    private List<Item> ComputeItems(float available)
+    // Positioned chips for the given bar width — the single source both paint and hit-test walk, and
+    // the ONE place EditAffordanceWidth is ever subtracted.
+    private List<Item> ComputeItems(float barWidth)
     {
         var items = new List<Item>();
         if (_segments.Length == 0)
             return items;
+
+        float available = Math.Max(0f, barWidth - EditAffordanceWidth);
 
         var widths = new float[_segments.Length];
         for (int i = 0; i < _segments.Length; i++)
@@ -85,7 +99,15 @@ internal sealed class BreadcrumbBar : Control
                 x += sep;
             int seg = order[k];
             float w = seg < 0 ? ell : widths[seg];
-            items.Add(new Item(seg, x, w));
+
+            // CollapseBreadcrumb's overflow branch ("root › … › current" when even that does not fit)
+            // returns a layout WIDER than `available` by construction, so without this clamp a deep
+            // path in a narrow bar lays its last chip straight through the reserved tail and swallows
+            // the click that opens the path editor. Clamping here — not at a call site — is what makes
+            // "no item ever ends past `available`" an invariant of the geometry itself.
+            if (x >= available)
+                break;
+            items.Add(new Item(seg, x, Math.Min(w, available - x)));
             x += w;
         }
         return items;
@@ -178,11 +200,12 @@ internal sealed class BreadcrumbBar : Control
     // The single hit-test authority: both OnMouseMove (hover) and OnMouseDown (click) funnel
     // through this so ComputeItems has exactly two consumers — paint (OnPaintContent) and hit
     // (here) — and can never drift into the three independent call sites a duplicated loop
-    // in OnMouseDown used to create.
+    // in OnMouseDown used to create. It reports the ellipsis too (SegIndex -1): callers must be
+    // able to tell "the … chip, which claims no gesture" from "free space, which opens the editor".
     private Item? HitItem(int x)
     {
         foreach (var it in ComputeItems(Width))
-            if (it.SegIndex >= 0 && x >= it.X && x < it.X + it.Width)
+            if (x >= it.X && x < it.X + it.Width)
                 return it;
         return null;
     }
@@ -191,7 +214,12 @@ internal sealed class BreadcrumbBar : Control
     {
         base.OnMouseMove(x, y);
         var hit = HitItem(x);
-        Cursor = hit is not null ? CursorType.Hand : CursorType.Arrow;
+        Cursor = hit switch
+        {
+            { SegIndex: >= 0 } => CursorType.Hand,
+            null => CursorType.IBeam, // free space: clicking here opens the path editor
+            _ => CursorType.Arrow, // the "…" chip
+        };
         int hoverSeg = hit?.SegIndex ?? -1;
         if (hoverSeg != _hoverItem)
         {
@@ -215,9 +243,17 @@ internal sealed class BreadcrumbBar : Control
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left)
             return;
-        var hit = HitItem(x);
-        if (hit is { } it)
-            SegmentClicked?.Invoke(_segments[it.SegIndex].Path);
+        switch (HitItem(x))
+        {
+            case { SegIndex: >= 0 } it:
+                SegmentClicked?.Invoke(_segments[it.SegIndex].Path);
+                break;
+            case null:
+                EditRequested?.Invoke();
+                break;
+            // The "…" chip is a collapsed-segments affordance, not free space: it claims neither
+            // gesture, so a mis-aimed click there never silently swaps the bar for a text field.
+        }
     }
 
     // ── Test seams (HWND-free) ──
