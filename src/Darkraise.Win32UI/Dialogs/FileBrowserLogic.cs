@@ -16,6 +16,13 @@ internal readonly record struct FileEntry(string Name, string FullPath, bool IsD
 
     /// <summary>Last-modified timestamp; null where unknown.</summary>
     public System.DateTime? Modified { get; init; }
+
+    /// <summary>
+    /// True for the pending "new folder" row: a listing placeholder the inline editor sits over,
+    /// naming a directory that does not exist on disk yet. The view keeps it out of every terminal
+    /// path — it is never a result, never navigable, and never counted as an item.
+    /// </summary>
+    public bool IsPlaceholder { get; init; }
 }
 
 /// <summary>

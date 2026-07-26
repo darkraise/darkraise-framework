@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
@@ -96,7 +96,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
     internal int HoveredIndexForTest => _hoveredIndex;
     internal int RealizedItemControlCountForTest => _itemControls.Count;
 
-    internal void SnapScrollForTest(int offset) => _scroller.SnapTo(offset);
+    internal void SnapScrollForTest(int offset) => ScrollSnapTo(offset);
 
     internal void ItemActivatedForTest(int index) => ItemActivated?.Invoke(index);
 
@@ -137,6 +137,13 @@ public class ListBox : Control, IScrollable, IFrameTickable
     /// </summary>
     public Func<int, Control>? ItemControl { get; set; }
 
+    /// <summary>
+    /// An inline editor a consumer has opened over one of this list's rows (the file dialog's
+    /// new-folder row). The list only paints it — the consumer owns the editor's lifetime, its
+    /// commit/cancel semantics, and the <see cref="RowContentRect"/> it was opened over.
+    /// </summary>
+    internal InlineEditorHost? RowEditor { get; set; }
+
     /// <summary>Fires when a registered action region within an item is clicked.</summary>
     public event Action<int, string>? ItemAction;
 
@@ -175,7 +182,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
     {
         if (_scroller.Offset != 0)
         {
-            _scroller.SnapTo(0);
+            ScrollSnapTo(0);
             Invalidate();
         }
     }
@@ -242,6 +249,55 @@ public class ListBox : Control, IScrollable, IFrameTickable
     private int ViewHeight => Height - (ShowBorder ? 2 : 0);
     private int MaxScroll => Math.Max(0, ContentHeight - ViewHeight);
 
+    // ── Scroll funnel ──
+
+    /// <summary>
+    /// Raised whenever the rows move under the viewport. Every scroll path funnels through the four
+    /// methods below, so this covers the wheel, the smooth-scroll animation, keyboard
+    /// <see cref="EnsureVisible"/> / <see cref="ScrollToSelected"/>, <see cref="ScrollToTop"/>, the
+    /// scrollbar steppers and drag, and the paint-time re-clamp. A consumer holding a
+    /// <see cref="RowEditor"/> is pinned to one <see cref="RowContentRect"/> and dismisses it here —
+    /// a dismissal wired to a single entry point would leave the editor floating over the wrong row.
+    /// </summary>
+    internal event Action? RowsScrolled;
+
+    /// <summary>Wheel nudge. The eased offset only moves over the FOLLOWING frames, so the
+    /// notification announces the accepted intent rather than an already-changed offset.</summary>
+    private bool ScrollByWheel(int wheelPixels)
+    {
+        if (!_scroller.ScrollByPixels(wheelPixels, MaxScroll))
+            return false;
+        RowsScrolled?.Invoke();
+        return true;
+    }
+
+    /// <summary>Un-eased jump (drag, keyboard, reset). Also cancels an in-flight ease, which is a
+    /// move in itself, so an animating scroller is notified even when the sampled offset matches.</summary>
+    private void ScrollSnapTo(int offset)
+    {
+        if (offset == _scroller.Offset && !_scroller.IsAnimating)
+            return;
+        _scroller.SnapTo(offset);
+        RowsScrolled?.Invoke();
+    }
+
+    private bool ScrollTick(float deltaMs)
+    {
+        int before = _scroller.Offset;
+        bool animating = _scroller.Tick(deltaMs, MaxScroll);
+        if (_scroller.Offset != before)
+            RowsScrolled?.Invoke();
+        return animating;
+    }
+
+    private void ScrollClampToRange()
+    {
+        int before = _scroller.Offset;
+        _scroller.ClampTo(MaxScroll);
+        if (_scroller.Offset != before)
+            RowsScrolled?.Invoke();
+    }
+
     // ── IScrollable ──
 
     bool IScrollable.HandleScroll(int delta, bool horizontal)
@@ -250,7 +306,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
             return false;
 
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
-        if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
+        if (!ScrollByWheel(scrollAmount))
             return false;
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         Invalidate();
@@ -260,7 +316,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        bool animating = _scroller.Tick(deltaMs, MaxScroll);
+        bool animating = ScrollTick(deltaMs);
         Invalidate();
         if (animating)
             return;
@@ -304,7 +360,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        _scroller.ClampTo(MaxScroll);
+        ScrollClampToRange();
         var w = contentArea.Width;
         var h = contentArea.Height;
         var itemHeight = ItemHeight;
@@ -425,6 +481,11 @@ public class ListBox : Control, IScrollable, IFrameTickable
             }
         }
 
+        // A consumer's inline row editor (the file dialog's new-folder row) draws above the rows and
+        // below the scrollbar; the host paints from the same RowContentRect the rows were laid out
+        // with, so its chrome cannot land anywhere but on the row it was opened over.
+        RowEditor?.Paint(ctx);
+
         if (overflowing)
         {
             _scrollbarTrack = new Layout.Rectangle(
@@ -454,7 +515,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
         if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, ViewHeight) is int offset)
         {
-            _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
+            ScrollSnapTo(Math.Clamp(offset, 0, MaxScroll));
             _suppressClick = true;
             if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
@@ -480,7 +541,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
         if (_scrollbar.IsDragging)
         {
-            _scroller.SnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, ViewHeight), 0, MaxScroll));
+            ScrollSnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, ViewHeight), 0, MaxScroll));
             Invalidate();
             return;
         }
@@ -691,7 +752,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
             target = itemTop;
         else if (itemBottom > cur + ViewHeight)
             target = itemBottom - ViewHeight;
-        _scroller.SnapTo(Math.Clamp(target, 0, MaxScroll));
+        ScrollSnapTo(Math.Clamp(target, 0, MaxScroll));
         Invalidate();
     }
 
@@ -740,9 +801,15 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
     // ── Hosted item controls ──
 
-    /// <summary>The row's content rectangle in the list's own coordinates (the space of OnMouseDown's
-    /// x/y), matching the render inset so hit-testing lands exactly where the control was drawn.</summary>
-    private Layout.Rectangle RowContentRect(int index)
+    /// <summary>
+    /// The row's content rectangle in the list's own coordinates (the space of OnMouseDown's x/y),
+    /// matching the render inset so hit-testing lands exactly where the content was drawn. The one
+    /// source of row geometry: the paint pass, the hosted-control hit-test, <see cref="ItemIndexAt"/>
+    /// (its inverse), and any <see cref="RowEditor"/> overlay all read it, so none of them can drift.
+    /// Re-deriving it from <see cref="ItemHeight"/> would miss the +2 stride, the border, the top pad,
+    /// the fill inset, and the scrollbar reserve.
+    /// </summary>
+    internal Layout.Rectangle RowContentRect(int index)
     {
         int border = ShowBorder ? 1 : 0;
         int reserve = ContentHeight > ViewHeight ? ScrollbarPainter.StripWidth : 0;

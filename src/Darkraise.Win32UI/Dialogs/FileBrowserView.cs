@@ -43,10 +43,14 @@ internal sealed class FileBrowserView : ContainerControl
     private Panel _emptyOverlay = null!;
     private Icon _emptyIcon = null!;
     private Label _emptyLabel = null!;
+    private bool _listingEmpty;
 
-    // Inline "new folder" name editor (shown below the top bar on demand).
-    private Panel _newFolderBar = null!;
-    private TextBox _newFolderBox = null!;
+    // Inline "new folder" editor, Explorer's shape: a placeholder row inserted into the listing with
+    // a themed text box opened over it through the shared editor host.
+    private InlineEditorHost _newFolderHost = null!;
+    private TextBox? _newFolderBox;
+    private int _newFolderRow = -1; // >= 0 while an edit is open — the placeholder's row index
+    private bool _newFolderCommitting;
     private Button _newFolderButton = null!;
 
     // Left nav shortcuts (Quick access + drives), tracked so Refresh can mark the active one.
@@ -75,13 +79,33 @@ internal sealed class FileBrowserView : ContainerControl
 
     public void FocusList() => _list.Focus();
 
-    public void TriggerConfirm()
+    /// <summary>The dialog's default action (Enter). <see cref="Confirm"/> routes a pending
+    /// new-folder edit to its own commit, so this stays correct even if the key was not claimed.</summary>
+    public void TriggerConfirm() => Confirm();
+
+    /// <summary>
+    /// First refusal on Enter/Esc for the modal pump (<see cref="ModalHostWindow.KeyClaim"/>): while
+    /// the inline new-folder editor is open those keys belong to the editor, so Enter commits the
+    /// folder and Esc cancels the edit. The pump inspects both keys before <c>TranslateMessage</c> and
+    /// swallows them, so they never reach the focused native EDIT — without this claim Esc would
+    /// close the whole file dialog and Enter would confirm it. With no editor open every key is
+    /// declined and the pump behaves exactly as it did before.
+    /// </summary>
+    internal bool TryClaimNewFolderKey(int virtualKey)
     {
-        // Enter while the inline new-folder editor is open commits the folder, not the dialog.
-        if (_newFolderBar is { Visible: true })
-            CommitNewFolder();
-        else
-            Confirm();
+        if (!IsCreatingFolder)
+            return false;
+        switch (virtualKey)
+        {
+            case VirtualKeys.Return:
+                CommitNewFolder();
+                return true;
+            case VirtualKeys.Escape:
+                CancelNewFolder();
+                return true;
+            default:
+                return false;
+        }
     }
 
     // ── Build the layout (DockLayout child Add order is load-bearing) ──
@@ -95,12 +119,7 @@ internal sealed class FileBrowserView : ContainerControl
         dock.SetDockPosition(topBar, DockPosition.Top);
         Add(topBar);
 
-        // 1a) Inline new-folder editor — full-width strip below the top bar, hidden until invoked.
-        _newFolderBar = BuildNewFolderBar();
-        dock.SetDockPosition(_newFolderBar, DockPosition.Top);
-        Add(_newFolderBar);
-
-        // 1b) Status bar — full width at the very bottom (docked before Left/Right so it spans wide).
+        // 1a) Status bar — full width at the very bottom (docked before Left/Right so it spans wide).
         var statusBar = BuildStatusBar();
         dock.SetDockPosition(statusBar, DockPosition.Bottom);
         Add(statusBar);
@@ -139,6 +158,11 @@ internal sealed class FileBrowserView : ContainerControl
         _list.ItemTemplate = DrawEntry;
         _list.ItemActivated += Activate;
         _list.SelectionChanged += OnSelect;
+        // The new-folder editor is pinned to one row rectangle, so ANY scroll dismisses it — the list
+        // funnels the wheel, keyboard, scrollbar, and re-clamp paths into this one event.
+        _list.RowsScrolled += CancelNewFolder;
+        _newFolderHost = new InlineEditorHost(_list);
+        _list.RowEditor = _newFolderHost; // painted by the list, from the list's own row geometry
 
         var listHost = new Panel();
         listHost.Add(_list);
@@ -147,88 +171,61 @@ internal sealed class FileBrowserView : ContainerControl
         Add(listHost);
     }
 
-    private Panel BuildNewFolderBar()
-    {
-        var bar = new Panel
-        {
-            Height = 42,
-            Padding = new Padding(12, 6),
-            Visible = false,
-        };
-        var dock = new DockLayout();
-        bar.Layout = dock;
+    /// <summary>True while the inline new-folder editor is open over its placeholder row.</summary>
+    private bool IsCreatingFolder => _newFolderRow >= 0;
 
-        var icon = new Icon
-        {
-            Kind = IconKind.FolderPlus,
-            IconSize = 16,
-            Color = ThemeColor.Primary,
-            IsHitTestVisible = false,
-            Width = 22,
-            Height = 30,
-        };
-        dock.SetDockPosition(icon, DockPosition.Left);
-        bar.Add(icon);
-
-        var create = new Button
-        {
-            Text = "Create",
-            Variant = ButtonVariant.Primary,
-            Width = 80,
-            Height = 30,
-        };
-        create.Click += CommitNewFolder;
-        var cancel = new Button
-        {
-            Text = "Cancel",
-            Variant = ButtonVariant.Ghost,
-            Width = 70,
-            Height = 30,
-            Margin = new Margin(6, 0, 0, 0),
-        };
-        cancel.Click += CancelNewFolder;
-        var btns = new Panel { Layout = new StackLayout(Orientation.Horizontal, 0) { Align = StackAlign.Center } };
-        btns.Add(create);
-        btns.Add(cancel);
-        dock.SetDockPosition(btns, DockPosition.Right);
-        bar.Add(btns);
-
-        _newFolderBox = new TextBox { Placeholder = "Folder name", SubmitOnEnter = true };
-        _newFolderBox.Margin = new Margin(8, 0, 8, 0);
-        _newFolderBox.Submitted += CommitNewFolder;
-        dock.SetDockPosition(_newFolderBox, DockPosition.Fill);
-        bar.Add(_newFolderBox);
-
-        return bar;
-    }
-
+    /// <summary>
+    /// Starts an in-list new folder the way Explorer does: a placeholder row goes into the listing and
+    /// a themed text box opens over it, seeded with the next free default name.
+    /// </summary>
     private void BeginNewFolder()
     {
-        if (_currentDir is null)
-            return; // can't create at the drives view
-        _newFolderBox.Text = "";
-        _newFolderBar.Visible = true;
-        PerformLayout();
-        _newFolderBox.Focus();
+        if (_currentDir is null || IsCreatingFolder)
+            return; // no creating at the drives view; one pending row at a time
+
+        int row = _entries.Count > 0 && _entries[0].IsParent ? 1 : 0;
+        string seed = FileBrowserLogic.NextNewFolderName(_currentDir);
+        _entries.Insert(row, new FileEntry(seed, "", IsDir: true, IsDrive: false, IsParent: false) { IsPlaceholder = true });
+        _list.Items.Insert(row, seed);
+
+        // Select and scroll the row into view BEFORE the edit becomes live: scrolling dismisses an open
+        // editor (RowsScrolled), so doing it afterwards would cancel the very edit being started.
+        _list.SelectedIndex = row;
+        _list.ScrollToSelected();
+
+        _newFolderRow = row;
+        UpdateEmptyOverlay(); // a row being typed into is content — the empty state must not show under it
+
+        // HostSurfaceOverride: detached-host stamp (host-surface seam) — the box floats over a row on
+        // the list's resolved host plate, attached by OwnerWindow only. The InlineEditorHost stamps
+        // InlineHost (native-EDIT mode) when it opens.
+        _newFolderBox = new TextBox { Text = seed, HostSurfaceOverride = _list.HostSurface };
+        _newFolderBox.Submitted += CommitNewFolder; // Enter, where the key reaches the EDIT at all
+        _newFolderBox.Cancelled += CancelNewFolder; // Esc, likewise
+        _newFolderBox.FocusLost += OnNewFolderBlur; // click-away commits, like Explorer
+        _newFolderHost.Open(_newFolderBox, _list.RowContentRect(row));
     }
 
     private void CommitNewFolder()
     {
+        if (!IsCreatingFolder || _newFolderCommitting)
+            return;
         if (_currentDir is null)
         {
             CancelNewFolder();
             return;
         }
-        var name = (_newFolderBox.Text ?? "").Trim();
+        var name = (_newFolderBox?.Text ?? "").Trim();
         if (name.Length == 0)
             name = FileBrowserLogic.NextNewFolderName(_currentDir); // empty box → sensible default
         if (!FileBrowserLogic.IsValidFolderName(name))
             return; // invalid — keep the editor open so the user can fix it
 
+        _newFolderCommitting = true;
         try
         {
             Directory.CreateDirectory(Path.Combine(_currentDir, name));
-            CancelNewFolder();
+            CancelNewFolder(); // close the editor and drop the placeholder before the listing rebuild
             Refresh();
             int idx = _entries.FindIndex(e => e.IsDir && !e.IsDrive && !e.IsParent && e.Name == name);
             if (idx >= 0)
@@ -238,13 +235,47 @@ internal sealed class FileBrowserView : ContainerControl
         {
             // Permission / IO failure — keep the editor open.
         }
+        finally
+        {
+            _newFolderCommitting = false;
+        }
     }
 
+    /// <summary>Closes the inline editor and removes its placeholder row, writing nothing.</summary>
     private void CancelNewFolder()
     {
-        _newFolderBar.Visible = false;
-        PerformLayout();
+        if (!IsCreatingFolder)
+            return;
+
+        int row = _newFolderRow;
+        _newFolderRow = -1; // cleared first: disposing the editor's native EDIT can fire FocusLost
+        _newFolderHost.Close();
+        if (_newFolderBox is not null)
+        {
+            _newFolderBox.Submitted -= CommitNewFolder;
+            _newFolderBox.Cancelled -= CancelNewFolder;
+            _newFolderBox.FocusLost -= OnNewFolderBlur;
+            _newFolderBox.Dispose();
+            _newFolderBox = null;
+        }
+        if (row < _entries.Count && _entries[row].IsPlaceholder)
+        {
+            _entries.RemoveAt(row);
+            _list.Items.RemoveAt(row);
+            _list.SelectedIndex = -1; // a different entry occupies that index now
+        }
+        UpdateEmptyOverlay();
+        _list.Invalidate();
     }
+
+    private void OnNewFolderBlur()
+    {
+        // Click-away commits (Explorer), but never the focus shuffle of opening the editor itself.
+        if (IsCreatingFolder && !_newFolderHost.IsOpening && !_newFolderCommitting)
+            CommitNewFolder();
+    }
+
+    private void UpdateEmptyOverlay() => _emptyOverlay.Visible = _listingEmpty && !IsCreatingFolder;
 
     private Panel BuildStatusBar()
     {
@@ -685,6 +716,7 @@ internal sealed class FileBrowserView : ContainerControl
     // ── Listing ──
     private void Refresh()
     {
+        CancelNewFolder(); // a rebuilt listing invalidates the pending row's position — discard the edit
         _entries.Clear();
         var patterns = _filters.Length > 0 ? _filters[Math.Clamp(_filterIndex, 0, _filters.Length - 1)].Patterns : ["*.*"];
 
@@ -765,9 +797,9 @@ internal sealed class FileBrowserView : ContainerControl
         // Status bar + empty-state overlay (count excludes the "..": parent entry).
         int count = _entries.Count(e => !e.IsParent);
         _statusLabel.Text = count == 1 ? "1 item" : $"{count} items";
-        bool empty = count == 0;
-        _emptyOverlay.Visible = empty;
-        if (empty)
+        _listingEmpty = count == 0;
+        UpdateEmptyOverlay();
+        if (_listingEmpty)
         {
             bool searching = _search.Length > 0;
             _emptyIcon.Kind = searching ? IconKind.Search : IconKind.Inbox;
@@ -787,8 +819,6 @@ internal sealed class FileBrowserView : ContainerControl
     // ── Navigation ──
     private void NavigateTo(string path)
     {
-        if (_newFolderBar is { Visible: true })
-            CancelNewFolder(); // moving away discards a pending new-folder edit
         _currentDir = string.IsNullOrEmpty(path) ? null : path;
         Refresh();
     }
@@ -807,6 +837,8 @@ internal sealed class FileBrowserView : ContainerControl
         if (index < 0 || index >= _entries.Count)
             return;
         var e = _entries[index];
+        if (e.IsPlaceholder)
+            return; // the pending new-folder row names nothing on disk yet
         if (e.IsParent)
         {
             NavigateUp();
@@ -830,7 +862,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     private void OnSelect(int index)
     {
-        FileEntry? entry = index >= 0 && index < _entries.Count ? _entries[index] : null;
+        FileEntry? entry = index >= 0 && index < _entries.Count && !_entries[index].IsPlaceholder ? _entries[index] : null;
         if (entry is { } e && !e.IsDir && !e.IsDrive && _nameBox is not null)
             _nameBox.Text = e.Name;
         UpdatePreview(entry);
@@ -845,10 +877,32 @@ internal sealed class FileBrowserView : ContainerControl
         base.PerformLayout();
     }
 
-    private void Confirm()
+    /// <summary>
+    /// The selected listing entry, or null when nothing real is selected. The pending new-folder
+    /// placeholder resolves to null: it names a directory that does not exist yet, so it must never
+    /// reach <see cref="FileBrowserLogic.ResolveResult"/>.
+    /// </summary>
+    private FileEntry? SelectedEntry()
     {
         int i = _list.SelectedIndex;
-        FileEntry? selected = i >= 0 && i < _entries.Count ? _entries[i] : null;
+        if (i < 0 || i >= _entries.Count)
+            return null;
+        var e = _entries[i];
+        return e.IsPlaceholder ? null : e;
+    }
+
+    private void Confirm()
+    {
+        // The pending new-folder row owns the confirm gesture — the primary button (and any Enter the
+        // modal pump did not claim) commits the folder rather than the dialog.
+        if (IsCreatingFolder)
+        {
+            CommitNewFolder();
+            return;
+        }
+
+        int i = _list.SelectedIndex;
+        FileEntry? selected = SelectedEntry();
 
         // A folder/drive/parent selection navigates into it — except Folder mode, where a selected
         // subfolder is the result.
@@ -877,12 +931,8 @@ internal sealed class FileBrowserView : ContainerControl
             _nameBox.Text = typedName;
     }
 
-    internal string? ResolveResultForTest()
-    {
-        int i = _list.SelectedIndex;
-        FileEntry? selected = i >= 0 && i < _entries.Count ? _entries[i] : null;
-        return FileBrowserLogic.ResolveResult(_mode, _currentDir, selected, _nameBox?.Text);
-    }
+    internal string? ResolveResultForTest() =>
+        FileBrowserLogic.ResolveResult(_mode, _currentDir, SelectedEntry(), _nameBox?.Text);
 
     internal void SetSearchForTest(string query)
     {
@@ -918,4 +968,16 @@ internal sealed class FileBrowserView : ContainerControl
     internal ListBox ListForTest => _list;
 
     internal Panel EmptyOverlayForTest => _emptyOverlay;
+
+    internal string StatusTextForTest => _statusLabel.Text;
+
+    internal void BeginNewFolderForTest() => BeginNewFolder();
+
+    internal void ActivateForTest(int index) => Activate(index);
+
+    internal TextBox? NewFolderEditorForTest => _newFolderBox;
+
+    internal InlineEditorHost NewFolderHostForTest => _newFolderHost;
+
+    internal int NewFolderRowForTest => _newFolderRow;
 }

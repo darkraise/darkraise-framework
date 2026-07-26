@@ -25,6 +25,14 @@ internal static class FileDialogDemos
         );
     }
 
+    /// <summary>A scratch directory the New-folder walkthrough can create into without touching real files.</summary>
+    private static string NewFolderPlayground()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "Darkraise.Win32UIDemo", "new-folder-playground");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
     private static Window? HostOf(Control c)
     {
         for (Control? cursor = c; cursor is not null; cursor = cursor.Parent)
@@ -86,6 +94,29 @@ internal static class FileDialogDemos
                     FontSizeKind = FontSize.Sm,
                 },
                 result
+            )
+        );
+
+        stack.Add(
+            Section(
+                "New folder walkthrough",
+                Row(
+                    Trigger(
+                        "Open folder (playground)",
+                        h => FileDialogs.OpenFolderAsync(h, initialDir: NewFolderPlayground(), presentation: Presentation())
+                    )
+                ),
+                new Label
+                {
+                    Text =
+                        "Press \"New folder\": a row appears in the listing with a themed text box over it, exactly like "
+                        + "Explorer. Type a name and press Enter to create it (an empty name uses \"New folder\", "
+                        + "\"New folder (2)\", …); press Esc to cancel the row without closing the dialog; scrolling the "
+                        + "list dismisses the pending row. Opens in a scratch temp folder so you can create freely.",
+                    TextColor = ThemeColor.Muted,
+                    FontSizeKind = FontSize.Sm,
+                    Wrap = true,
+                }
             )
         );
 
