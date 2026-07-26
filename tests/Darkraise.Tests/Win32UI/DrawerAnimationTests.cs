@@ -1057,4 +1057,113 @@ public class DrawerAnimationTests
         ((Darkraise.Win32UI.Graphics.IFrameTickable)animated).OnFrameTick(1f);
         Assert.True(PaintedSheetTop(Render(animated)) > 120f); // the same tick is still mid-tween
     }
+
+    // ── T-6.15 fix round 1: the release seam. Both tests below run the WITH-scheduler tween branch
+    // (StartAnim), not the discrete no-scheduler snap — a mapping discontinuity between the drag and
+    // the tween that follows it is only observable on the branch that actually tweens. ──
+
+    private static Sheet OpenSheetWithTween()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        var sheet = new Sheet();
+        window.Add(sheet);
+        sheet.IsOpen = true;
+        sheet.IsVisualNode = true;
+        // Opening re-attaches the sheet (Detach + Add) and, with no realized HWND, Window.IsVisualNode
+        // is false — so that re-Add does NOT propagate OwnerWindow back. Restore it explicitly, or
+        // every StartAnim() below silently falls through to the discrete no-scheduler branch and these
+        // tests stop exercising the tween at all. The assertion pins exactly that.
+        sheet.OwnerWindow = window;
+        sheet.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        sheet.SetAnimProgressForTests(1f); // settled open; the enter tween is not what these exercise
+        Assert.NotNull(sheet.OwnerWindow?.FrameScheduler);
+        return sheet;
+    }
+
+    [Fact]
+    public void ReleasingASnapBackDrag_TweensWithoutTeleporting()
+    {
+        var sheet = OpenSheetWithTween();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 150);
+        float lastDragFrame = PaintedSheetTop(Render(sheet));
+        Assert.Equal(270f, lastDragFrame, 1); // 120 + 150
+
+        sheet.OnMouseUp(MouseButton.Left, PillPressX, PillPressY + 150);
+
+        // Release seam: no time has elapsed, so the first paint after the pointer lifts must be
+        // exactly where the drag left the sheet.
+        Assert.Equal(lastDragFrame, PaintedSheetTop(Render(sheet)), 1);
+
+        // The spring-back has to be a visible journey, not an instant snap.
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sheet;
+        fx.OnFrameTick((float)sheet.OpenDuration.TotalMilliseconds / 8f);
+        float mid = PaintedSheetTop(Render(sheet));
+        Assert.InRange(mid, 121f, 269f);
+
+        // Settle seam: lands exactly on the docked edge.
+        fx.OnFrameTick((float)sheet.OpenDuration.TotalMilliseconds);
+        Assert.Equal(120f, PaintedSheetTop(Render(sheet)), 1);
+        Assert.True(sheet.IsOpen);
+    }
+
+    [Fact]
+    public void ReleasingADismissDrag_TweensOutWithoutTeleporting()
+    {
+        var sheet = OpenSheetWithTween();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 288); // past the 60% threshold
+        float lastDragFrame = PaintedSheetTop(Render(sheet));
+        Assert.Equal(408f, lastDragFrame, 1); // 120 + 288
+
+        sheet.OnMouseUp(MouseButton.Left, PillPressX, PillPressY + 288);
+        Assert.False(sheet.IsOpen);
+
+        // Release seam: the exit must start from where the finger let go, never snap back up first.
+        Assert.Equal(lastDragFrame, PaintedSheetTop(Render(sheet)), 1);
+
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sheet;
+        fx.OnFrameTick((float)sheet.CloseDuration.TotalMilliseconds / 8f);
+        Assert.InRange(PaintedSheetTop(Render(sheet)), 409f, 600f); // keeps going DOWN and out
+
+        fx.OnFrameTick((float)sheet.CloseDuration.TotalMilliseconds);
+        Assert.False(sheet.Visible); // exit completes
+    }
+
+    [Fact]
+    public void AfterASnapBackTweenSettles_TheEasedMappingResumes()
+    {
+        // The endpoints are the only values where the linear and eased mappings agree, so settling
+        // is the one safe place to switch back — and it must actually happen, or every later tween
+        // on this sheet would run linear too.
+        var sheet = OpenSheetWithTween();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 150);
+        sheet.OnMouseUp(MouseButton.Left, PillPressX, PillPressY + 150);
+        ((Darkraise.Win32UI.Graphics.IFrameTickable)sheet).OnFrameTick((float)sheet.OpenDuration.TotalMilliseconds * 2f); // run the spring-back to completion
+
+        sheet.SetAnimTargetForTests(0f);
+        sheet.SetAnimProgressForTests(0.5f);
+
+        float eased = 120f + (1f - OverlayMotion.Ease(0.5f, entering: false)) * 480f;
+        Assert.Equal(eased, PaintedSheetTop(Render(sheet)), 1);
+    }
+
+    [Fact]
+    public void AfterADismissTweenSettles_TheEasedMappingResumes()
+    {
+        var sheet = OpenSheetWithTween();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 288);
+        sheet.OnMouseUp(MouseButton.Left, PillPressX, PillPressY + 288);
+        ((Darkraise.Win32UI.Graphics.IFrameTickable)sheet).OnFrameTick((float)sheet.CloseDuration.TotalMilliseconds * 2f); // run the exit to completion
+        Assert.False(sheet.Visible);
+
+        sheet.IsOpen = true;
+        sheet.SetAnimProgressForTests(0.5f);
+
+        float eased = 120f + (1f - OverlayMotion.Ease(0.5f, entering: true)) * 480f;
+        Assert.Equal(eased, PaintedSheetTop(Render(sheet)), 1);
+    }
 }

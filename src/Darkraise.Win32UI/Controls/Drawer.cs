@@ -150,7 +150,13 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     // scalar has two possible drivers. Two invariants keep them from fighting over it: OnFrameTick
     // yields entirely while _dragging, and the ease collapses to the identity here — direct
     // manipulation is linear, so the sheet follows the pointer 1:1 with no curve between them.
-    private float Eased => _dragging ? _animProgress : OverlayMotion.Ease(_animProgress, _animTarget > 0f);
+    //
+    // The identity mapping has to outlive the drag itself, all the way through the tween that
+    // finishes it (see _linearProgress): switching mappings mid-flight re-reads the SAME unchanged
+    // scalar through a front-loaded curve, which teleports the sheet by most of its travel. The one
+    // safe place to switch back is a settled endpoint — Ease agrees with the identity at both
+    // (Entrance(1) == 1, and the exit curve's complement is 0 at 0, both exactly).
+    private float Eased => _linearProgress ? _animProgress : OverlayMotion.Ease(_animProgress, _animTarget > 0f);
 
     private bool _isOpen;
 
@@ -184,7 +190,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
                 if (OwnerWindow?.FrameScheduler is not null)
                     StartAnim();
                 else
-                    _animProgress = 1f;
+                    SettleAnim(1f);
             }
             else
             {
@@ -197,7 +203,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
                     StartAnim(); // slide + scrim-fade out, then hide on completion
                 else
                 {
-                    _animProgress = 0f;
+                    SettleAnim(0f);
                     Visible = false;
                     OwnerWindow?.InputRouter?.PopFocusScope(this);
                 }
@@ -246,6 +252,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
         if (_animProgress == _animTarget)
         {
+            SettleAnim(_animTarget);
             StopAnim();
             if (_animTarget <= 0f)
             {
@@ -295,6 +302,10 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     private int _dragStartY;
     private float _dragStartProgress;
 
+    // Held from the moment a drag takes the scalar until the tween that finishes the gesture lands
+    // exactly on its target — see Eased for why it cannot be dropped at the release instead.
+    private bool _linearProgress;
+
     // The router the drag captured through, held for the whole gesture rather than re-resolved on
     // release: ContainerControl.DisposeTree nulls OwnerWindow and Parent BEFORE OnDisposing runs, so
     // a dispose-time re-resolve would find no router and silently leak the capture — which routes
@@ -311,6 +322,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // the open slide would otherwise snap the sheet from its eased position to the linear one the
         // instant the pointer lands, since the ease switches off for the drag.
         _dragStartProgress = Eased;
+        _linearProgress = true;
         _dragging = true;
         _dragStartY = y;
         // Without capture the router re-hit-tests every move and stops delivering them the moment
@@ -332,6 +344,15 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         if (_dragCapture is { } router && router.IsCapturedBy(this))
             router.ReleaseCapture();
         _dragCapture = null;
+    }
+
+    /// <summary>Put progress exactly on its target and hand the scalar back to the eased mapping.
+    /// The linear and eased mappings agree only at the two endpoints, so a settled target is the one
+    /// place the switch is invisible (see <see cref="Eased"/>).</summary>
+    private void SettleAnim(float progress)
+    {
+        _animProgress = progress;
+        _linearProgress = false;
     }
 
     protected override void OnDisposing()
@@ -733,6 +754,18 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         base.OnMouseMove(x, y);
         if (!_dragging)
             return;
+        // Something else took the mouse (a popup grabbing capture mid-gesture), so the matching
+        // mouse-up will never reach us and the tick would stay suspended at the dragged offset
+        // forever. Resolve it as an INCOMPLETE drag — spring back, never dismiss: the user never
+        // committed the gesture, and a steal must not decide for them. IsCapturedBy only changes
+        // through Capture/ReleaseCapture, so it cannot read false transiently mid-drag, and a null
+        // router (an unparented drawer) is not a steal.
+        if (_dragCapture?.IsCapturedBy(this) == false)
+        {
+            EndDrag();
+            SpringBack();
+            return;
+        }
         // Downward pointer travel maps straight onto shown-ness (Eased is the identity mid-drag, so
         // the sheet moves exactly as far as the pointer); upward is clamped so it never rides above
         // the docked edge.
@@ -750,15 +783,20 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // whichever tween runs next.
         EndDrag();
         if (_animProgress < DismissProgressThreshold)
-        {
             IsOpen = false;
-            return;
-        }
+        else
+            SpringBack();
+    }
+
+    /// <summary>Return the sheet to fully open, tweening the remaining travel where a scheduler is
+    /// available. The scalar stays linear across the whole return (see <see cref="Eased"/>).</summary>
+    private void SpringBack()
+    {
         _animTarget = 1f;
         if (OwnerWindow?.FrameScheduler is not null)
             StartAnim();
         else
-            _animProgress = 1f;
+            SettleAnim(1f);
         Invalidate();
     }
 

@@ -259,9 +259,15 @@ space is the scarce axis in a sheet), for centered decisions (`ModalDialog`), or
 > (the strip from the top edge down past the pill), derived from the same rect the pill is painted from so the two
 > cannot drift. The drag drives the *existing* open-progress scalar rather than a second animation path: the frame tick
 > yields entirely while a drag is live, and the easing curve collapses to the identity so the panel tracks the pointer
-> one-to-one. The gesture obeys `Dismissible` like `Esc` and the scrim click do (the pill still paints when it is off —
-> it is the sheet's signature). The pill takes its `Foreground` pressed fill while a drag is live; the hover fill (and
-> its cursor change) and handle-driven height resizing are not implemented yet.
+> one-to-one. That identity mapping is held through the release tween as well, not dropped at the release: swapping
+> mappings mid-flight re-reads the same unchanged scalar through the front-loaded entrance curve and teleports the panel
+> by most of its travel. It is dropped only once a tween settles, where the two mappings agree exactly. The trade is
+> deliberate — **the post-release spring-back and exit travel at constant velocity rather than on the eased curve this
+> section specifies above**, in exchange for provable continuity at both seams with no numeric inversion of the bezier.
+> The gesture obeys `Dismissible` like `Esc` and the scrim click do (the pill still paints when it is off — it is the
+> sheet's signature). A drag whose mouse capture is stolen mid-gesture resolves as an incomplete drag and springs back;
+> it never dismisses on the user's behalf. The pill takes its `Foreground` pressed fill while a drag is live; the hover
+> fill (and its cursor change) and handle-driven height resizing are not implemented yet.
 
 ### Variants & sizes
 - **Standard (480px, default)** — pickers, action grids.
