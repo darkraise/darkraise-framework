@@ -229,6 +229,30 @@ internal static class FileBrowserLogic
     }
 
     /// <summary>
+    /// Default starting directory for Folder-picker mode when no explicit initial directory is
+    /// given. Open/Save mode falls back to the process's current directory, whose nearest-ancestor
+    /// nav match (<see cref="SelectedNavIndex"/>) is usually just a drive — misleadingly highlighting
+    /// "This PC \ C:" while a deep, unrelated folder is actually listed. Picking a path that is
+    /// itself one of the nav shortcuts keeps the highlight honest. Prefers "Documents", then any
+    /// other Quick-access shortcut, then any ready drive, so a machine missing Documents (an exotic
+    /// account, a sandboxed profile, ...) still lands on a folder that exists and is listable.
+    /// </summary>
+    public static string? DefaultFolderModeDirectory(
+        IReadOnlyList<(string Label, string Path)> quickAccess,
+        IReadOnlyList<(string Label, string Path)> drives
+    )
+    {
+        foreach (var (label, path) in quickAccess)
+            if (label == "Documents")
+                return path;
+        if (quickAccess.Count > 0)
+            return quickAccess[0].Path;
+        if (drives.Count > 0)
+            return drives[0].Path;
+        return null;
+    }
+
+    /// <summary>
     /// Index of the nav shortcut whose path is the current directory or its nearest ancestor (the
     /// longest matching path wins), or -1 when there is no current directory or nothing matches.
     /// Comparison is case-insensitive and matched on path-segment boundaries, so "C:\Userme" does
