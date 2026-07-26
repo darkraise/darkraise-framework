@@ -325,6 +325,10 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     private ScrollViewer CreateBodyScroll()
     {
         var scroll = new ScrollViewer();
+        // Publish the field BEFORE Add: Add triggers a synchronous PerformLayout, which reads
+        // _bodyScroll to pick the body rect. Left null there, the wrapper falls through to the
+        // untracked-child branch and is arranged to the full drawer bounds instead.
+        _bodyScroll = scroll;
         Add(scroll);
         return scroll;
     }
