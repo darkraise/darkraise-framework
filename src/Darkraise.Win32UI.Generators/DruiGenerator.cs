@@ -420,6 +420,11 @@ public class DruiGenerator : IIncrementalGenerator
                 EmitGroupAvatar(state, sb, local, child);
                 continue;
             }
+            if (name == "StatusBar" && childName == "Cells")
+            {
+                EmitStatusBarCells(state, sb, local, child, vmVar, vmSymbol, ref counter, ref guardCounter);
+                continue;
+            }
             if (!spec.Container)
             {
                 state.Report(UnknownElement, child, childName);
@@ -1102,6 +1107,42 @@ public class DruiGenerator : IIncrementalGenerator
         var initialsAttr = child.Attribute("Initials");
         var initials = SymbolDisplay.FormatLiteral(StripEscape(initialsAttr?.Value ?? ""), quote: true);
         sb.AppendLine($"        {parentLocal}.AddAvatar(new Darkraise.Win32UI.Controls.Avatar {{ Initials = {initials} }});");
+    }
+
+    /// <summary>
+    /// Emits an <c>AddCell</c> call for a <c>&lt;Cells&gt;</c> nested in a <c>&lt;StatusBar&gt;</c>. The bar docks
+    /// its cells into a trailing zone of its own rather than exposing <c>Children</c>, so the generic container
+    /// path would compile to a control the bar never lays out; this mirrors the runtime registry's named slot,
+    /// including its one-control-per-slot rule (wrap several cells in a container).
+    /// </summary>
+    private static void EmitStatusBarCells(
+        EmitState state,
+        StringBuilder sb,
+        string parentLocal,
+        XElement child,
+        string vmVar,
+        INamedTypeSymbol vmSymbol,
+        ref int counter,
+        ref int guardCounter
+    )
+    {
+        foreach (var attribute in child.Attributes())
+        {
+            if (!attribute.IsNamespaceDeclaration)
+                state.Report(UnknownAttribute, child, attribute, attribute.Name.LocalName, "Cells");
+        }
+
+        var contentChildren = child.Elements().ToList();
+        if (contentChildren.Count == 0)
+            return;
+        if (contentChildren.Count > 1)
+        {
+            state.Report(InvalidContent, contentChildren[1], "Cells");
+            return;
+        }
+
+        EmitElement(state, sb, contentChildren[0], vmVar, vmSymbol, ref counter, ref guardCounter, out var cellLocal);
+        sb.AppendLine($"        {parentLocal}.AddCell({cellLocal});");
     }
 
     /// <summary>1/2/4-number shorthand: 1 = all sides, 2 = (horizontal, vertical), 4 = (left, top, right, bottom).</summary>

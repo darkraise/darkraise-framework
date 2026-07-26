@@ -522,9 +522,11 @@ transient success feedback (`Toast`). Secondary and dialog windows get no status
 
 ### Anatomy
 
-- **Bar**: full-width, docked bottom; height `CellSm` (24px); fill `SurfaceHeader`; a 1px `BorderSubtle` hairline
+- **Bar**: content-width, docked bottom; height `CellSm` (24px); fill `SurfaceHeader`; a 1px `BorderSubtle` hairline
   across the top edge; horizontal padding `SpacingSm`. The bar mirrors the title bar — same surface, same hairline —
-  closing the window's frame visually.
+  closing the window's frame visually. Content-width, not window-width: in `AppShell` the `Sidebar` docks left before
+  the status bar docks bottom, so `DockLayout` carves the rail out first and the strip spans only what remains — it
+  starts to the right of the rail. This is an explicit ruling, not a layout accident.
 - **Zones**: leading (flexible — the status message, end-truncated), center (optional, flexible — contextual info),
   trailing (a row of fixed intrinsic-width cells, right-aligned). Zones are separated by at least `SpacingLg`;
   trailing cells sit `SpacingSm` apart with optional 1px `BorderSubtle` dividers inset `SpacingXs` from top and
@@ -592,6 +594,8 @@ critical error appears.
 - **Do** style inert and interactive cells identically at rest. **Don't** underline or accent-tint cells to advertise
   clickability — hover and tooltip carry that.
 - **Do** escalate blocking errors to a `Banner` or dialog. **Don't** bury "Build failed" in 12px muted text.
+- **Do** let the bar start to the right of a docked `Sidebar`. **Don't** shorten the sidebar so the bar can run the
+  full window width — the rail's full height is the shell's established geometry.
 
 ### D2D notes
 

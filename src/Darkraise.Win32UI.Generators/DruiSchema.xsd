@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Editor validation / IntelliSense schema for .drui markup.
+
+  This file mirrors DramlEmitSchema.Elements one-for-one: every element, its attribute set, and
+  whether it accepts free control children. DruiSchemaParityTests (tests/Darkraise.Tests/Generators)
+  asserts that correspondence on every build, so an element added to the emit schema without a
+  matching declaration here fails the suite rather than drifting silently.
+
+  Scope: this is the SOURCE-GENERATOR surface. The runtime Draml registry recognises many more
+  elements and attributes; markup that only ever loads through DramlRuntime is not covered here.
+-->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
            elementFormDefault="unqualified"
            attributeFormDefault="unqualified">
@@ -16,34 +27,132 @@
   <!-- Shared control elements group -->
   <xs:group name="ControlElements">
     <xs:choice>
+      <!-- Containers -->
       <xs:element name="Stack" type="StackType" />
+      <xs:element name="Inline" type="StackType" />
       <xs:element name="Panel" type="PanelType" />
+      <xs:element name="Center" type="PanelType" />
+      <xs:element name="WrapPanel" type="PanelType" />
+      <xs:element name="UniformGrid" type="PanelType" />
+      <xs:element name="ScrollViewer" type="PanelType" />
+      <xs:element name="Card" type="PanelType" />
+      <xs:element name="GridPanel" type="GridPanelType" />
+      <xs:element name="DockPanel" type="PanelType" />
+      <xs:element name="Field" type="FieldType" />
+      <!-- Leaves -->
       <xs:element name="Label" type="LabelType" />
-      <xs:element name="TextBox" type="TextBoxType" />
       <xs:element name="Button" type="ButtonType" />
+      <xs:element name="TextBox" type="TextBoxType" />
       <xs:element name="CheckBox" type="CheckBoxType" />
       <xs:element name="RadioButton" type="RadioButtonType" />
       <xs:element name="ToggleSwitch" type="ToggleSwitchType" />
       <xs:element name="Slider" type="SliderType" />
       <xs:element name="ColorPicker" type="ColorPickerType" />
-      <xs:element name="Field" type="FieldType" />
+      <xs:element name="ProgressBar" type="ProgressBarType" />
       <xs:element name="Icon" type="IconType" />
-      <xs:element name="Image" type="ImageType" />
       <xs:element name="Divider" type="DividerType" />
-      <xs:element name="Spacer" type="SpacerType" />
+      <xs:element name="Badge" type="BadgeType" />
+      <xs:element name="ComboBox" type="ComboBoxType" />
+      <xs:element name="PasswordInput" type="PasswordInputType" />
+      <xs:element name="NumberInput" type="NumberInputType" />
+      <xs:element name="Textarea" type="TextareaType" />
+      <xs:element name="DatePicker" type="DatePickerType" />
+      <xs:element name="Alert" type="AlertType" />
+      <xs:element name="Avatar" type="AvatarType" />
+      <xs:element name="AvatarGroup" type="AvatarGroupType" />
+      <xs:element name="Spinner" type="SpinnerType" />
+      <xs:element name="Skeleton" type="SkeletonType" />
+      <xs:element name="Image" type="ImageType" />
+      <xs:element name="SegmentedControl" type="SegmentedControlType" />
+      <xs:element name="TabControl" type="TabControlType" />
+      <xs:element name="StatusBar" type="StatusBarType" />
       <xs:element name="ThemeSettings" type="ThemeSettingsType" />
       <xs:element name="ThemeModeToggle" type="ThemeModeToggleType" />
     </xs:choice>
   </xs:group>
 
-  <!-- Common attributes -->
+  <!--
+    Common attributes — the generator's TryEmitCommonAttribute set plus the universally special-cased
+    Name/Command/CommandParameter and the attached-property names. Command wiring applies to EVERY
+    element, not just Button. Attached names are declared here (rather than on the child) because XSD
+    cannot scope an attribute to "only when nested in a GridPanel"; the generator still rejects one
+    whose owner prefix does not match the real parent.
+  -->
   <xs:attributeGroup name="CommonAttributes">
-    <xs:attribute name="Width" type="xs:int" />
-    <xs:attribute name="Height" type="xs:int" />
+    <xs:attribute name="Name" type="xs:string" />
+    <xs:attribute name="Width" type="BindableInt" />
+    <xs:attribute name="Height" type="BindableInt" />
+    <xs:attribute name="CornerRadius" type="xs:int" />
+    <xs:attribute name="Visible" type="BindableBool" />
+    <xs:attribute name="Enabled" type="BindableBool" />
     <xs:attribute name="Margin" type="xs:string" />
+    <xs:attribute name="Padding" type="xs:string" />
+    <xs:attribute name="BorderColor" type="xs:string" />
+    <xs:attribute name="Command" type="xs:string" />
+    <xs:attribute name="CommandParameter" type="xs:string" />
+    <xs:attribute name="GridPanel.Row" type="xs:int" />
+    <xs:attribute name="GridPanel.Column" type="xs:int" />
+    <xs:attribute name="GridPanel.RowSpan" type="xs:int" />
+    <xs:attribute name="GridPanel.ColumnSpan" type="xs:int" />
+    <xs:attribute name="DockPanel.Dock" type="DockPositionType" />
   </xs:attributeGroup>
 
-  <!-- Orientation -->
+  <!--
+    A markup-extension value ({Bind Path}, {Token Primary.Base}). Bindable attributes accept either a
+    literal of their own type or one of these, so their XSD type is a union of the two — a strict
+    xs:int on Width would reject the perfectly valid Width="{Bind PanelWidth}".
+  -->
+  <xs:simpleType name="MarkupExtension">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="\{[^{].*\}" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="BindableInt">
+    <xs:union memberTypes="xs:int MarkupExtension" />
+  </xs:simpleType>
+
+  <xs:simpleType name="BindableDouble">
+    <xs:union memberTypes="xs:double MarkupExtension" />
+  </xs:simpleType>
+
+  <xs:simpleType name="BindableBool">
+    <xs:union memberTypes="xs:boolean MarkupExtension" />
+  </xs:simpleType>
+
+  <!-- ── Enum value sets (mirrored from the Win32UI enums; asserted by DruiSchemaParityTests) ── -->
+
+  <xs:simpleType name="StackGapType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="None" />
+      <xs:enumeration value="Xs" />
+      <xs:enumeration value="Sm" />
+      <xs:enumeration value="Md" />
+      <xs:enumeration value="Lg" />
+      <xs:enumeration value="Xl" />
+      <xs:enumeration value="Density" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="StackAlignType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Start" />
+      <xs:enumeration value="Center" />
+      <xs:enumeration value="End" />
+      <xs:enumeration value="Stretch" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="StackJustifyType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Start" />
+      <xs:enumeration value="Center" />
+      <xs:enumeration value="End" />
+      <xs:enumeration value="Between" />
+      <xs:enumeration value="Around" />
+    </xs:restriction>
+  </xs:simpleType>
+
   <xs:simpleType name="OrientationType">
     <xs:restriction base="xs:string">
       <xs:enumeration value="Horizontal" />
@@ -51,38 +160,51 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- FontSize -->
+  <xs:simpleType name="DockPositionType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Top" />
+      <xs:enumeration value="Bottom" />
+      <xs:enumeration value="Left" />
+      <xs:enumeration value="Right" />
+      <xs:enumeration value="Fill" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="LabelAlignType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Start" />
+      <xs:enumeration value="Center" />
+    </xs:restriction>
+  </xs:simpleType>
+
   <xs:simpleType name="FontSizeType">
     <xs:restriction base="xs:string">
       <xs:enumeration value="Sm" />
       <xs:enumeration value="Md" />
       <xs:enumeration value="Lg" />
       <xs:enumeration value="Xl" />
+      <xs:enumeration value="Caption" />
+      <xs:enumeration value="Small" />
+      <xs:enumeration value="Body" />
+      <xs:enumeration value="Emphasis" />
+      <xs:enumeration value="Title" />
+      <xs:enumeration value="Heading" />
+      <xs:enumeration value="Display" />
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- FontWeight -->
-  <xs:simpleType name="FontWeightType">
-    <xs:restriction base="xs:string">
-      <xs:enumeration value="Normal" />
-      <xs:enumeration value="Medium" />
-      <xs:enumeration value="Bold" />
-    </xs:restriction>
-  </xs:simpleType>
-
-  <!-- ButtonVariant -->
   <xs:simpleType name="ButtonVariantType">
     <xs:restriction base="xs:string">
-      <xs:enumeration value="Default" />
       <xs:enumeration value="Primary" />
+      <xs:enumeration value="Secondary" />
       <xs:enumeration value="Destructive" />
-      <xs:enumeration value="Outline" />
       <xs:enumeration value="Ghost" />
-      <xs:enumeration value="Link" />
+      <xs:enumeration value="Outline" />
+      <xs:enumeration value="Warning" />
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- ControlSize (shared Sm/Md/Lg size ramp — CheckBox, RadioButton, ToggleSwitch) -->
+  <!-- Shared Sm/Md/Lg ramp — CheckBox, RadioButton, ToggleSwitch -->
   <xs:simpleType name="ControlSizeType">
     <xs:restriction base="xs:string">
       <xs:enumeration value="Sm" />
@@ -91,7 +213,6 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- ToggleSwitchVariant -->
   <xs:simpleType name="ToggleSwitchVariantType">
     <xs:restriction base="xs:string">
       <xs:enumeration value="Filled" />
@@ -99,126 +220,25 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- LabelAlign (vertical placement of a horizontal Field's label) -->
-  <xs:simpleType name="LabelAlignType">
+  <xs:simpleType name="SemanticVariantType">
     <xs:restriction base="xs:string">
-      <xs:enumeration value="Start" />
-      <xs:enumeration value="Center" />
+      <xs:enumeration value="Default" />
+      <xs:enumeration value="Accent" />
+      <xs:enumeration value="Destructive" />
+      <xs:enumeration value="Warning" />
+      <xs:enumeration value="Success" />
+      <xs:enumeration value="Info" />
+      <xs:enumeration value="Custom" />
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- Stack -->
-  <xs:complexType name="StackType">
-    <xs:sequence>
-      <xs:group ref="ControlElements" minOccurs="0" maxOccurs="unbounded" />
-    </xs:sequence>
-    <xs:attribute name="Orientation" type="OrientationType" default="Vertical" />
-    <xs:attribute name="Spacing" type="xs:int" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- Panel -->
-  <xs:complexType name="PanelType">
-    <xs:sequence>
-      <xs:group ref="ControlElements" minOccurs="0" maxOccurs="unbounded" />
-    </xs:sequence>
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- Label -->
-  <xs:complexType name="LabelType">
-    <xs:attribute name="Text" type="xs:string" />
-    <xs:attribute name="FontSize" type="FontSizeType" />
-    <xs:attribute name="FontWeight" type="FontWeightType" />
-    <xs:attribute name="Muted" type="xs:boolean" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- TextBox -->
-  <xs:complexType name="TextBoxType">
-    <xs:attribute name="Bind" type="xs:string" />
-    <xs:attribute name="Placeholder" type="xs:string" />
-    <xs:attribute name="Password" type="xs:boolean" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- Button -->
-  <xs:complexType name="ButtonType">
-    <xs:attribute name="Text" type="xs:string" />
-    <xs:attribute name="Variant" type="ButtonVariantType" />
-    <xs:attribute name="Command" type="xs:string" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- CheckBox -->
-  <xs:complexType name="CheckBoxType">
-    <xs:attribute name="Text" type="xs:string" />
-    <xs:attribute name="Bind" type="xs:string" />
-    <xs:attribute name="Size" type="ControlSizeType" />
-    <xs:attribute name="IsReadOnly" type="xs:boolean" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- RadioButton -->
-  <xs:complexType name="RadioButtonType">
-    <xs:attribute name="Text" type="xs:string" />
-    <xs:attribute name="IsSelected" type="xs:boolean" />
-    <xs:attribute name="Size" type="ControlSizeType" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- ToggleSwitch -->
-  <xs:complexType name="ToggleSwitchType">
-    <xs:attribute name="IsOn" type="xs:boolean" />
-    <xs:attribute name="Size" type="ControlSizeType" />
-    <xs:attribute name="Variant" type="ToggleSwitchVariantType" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- Slider -->
-  <xs:complexType name="SliderType">
-    <xs:attribute name="Value" type="xs:double" />
-    <xs:attribute name="ShowValueTooltip" type="xs:boolean" />
-    <xs:attribute name="ShowStepDots" type="xs:boolean" />
-    <xs:attribute name="ShowTicks" type="xs:boolean" />
-    <xs:attribute name="ShowTickLabels" type="xs:boolean" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- ColorPicker -->
-  <xs:complexType name="ColorPickerType">
-    <xs:attribute name="Label" type="xs:string" />
-    <xs:attribute name="Embedded" type="xs:boolean" />
-    <xs:attribute name="ShowHexInput" type="xs:boolean" />
-    <xs:attribute name="ShowTrigger" type="xs:boolean" />
-    <xs:attribute name="ShowPresets" type="xs:boolean" />
-    <xs:attribute name="ShowArea" type="xs:boolean" />
-    <xs:attribute name="ShowAlpha" type="xs:boolean" />
-    <xs:attribute name="Disabled" type="xs:boolean" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- Field (container: hosts the bound input as its child) -->
-  <xs:complexType name="FieldType">
-    <xs:sequence>
-      <xs:group ref="ControlElements" minOccurs="0" maxOccurs="unbounded" />
-    </xs:sequence>
-    <xs:attribute name="Label" type="xs:string" />
-    <xs:attribute name="Hint" type="xs:string" />
-    <xs:attribute name="Error" type="xs:string" />
-    <xs:attribute name="Required" type="xs:boolean" />
-    <xs:attribute name="Orientation" type="OrientationType" default="Vertical" />
-    <xs:attribute name="LabelWidth" type="xs:int" />
-    <xs:attribute name="LabelAlign" type="LabelAlignType" default="Start" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- Icon -->
-  <xs:complexType name="IconType">
-    <xs:attribute name="Kind" type="xs:string" use="required" />
-    <xs:attribute name="Size" type="xs:int" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
+  <xs:simpleType name="AvatarSizeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Sm" />
+      <xs:enumeration value="Md" />
+      <xs:enumeration value="Lg" />
+    </xs:restriction>
+  </xs:simpleType>
 
   <!-- ImageSizeMode (CSS object-fit) -->
   <xs:simpleType name="ImageSizeModeType">
@@ -233,7 +253,6 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- BitmapInterpolation (sampling quality) -->
   <xs:simpleType name="BitmapInterpolationType">
     <xs:restriction base="xs:string">
       <xs:enumeration value="NearestNeighbor" />
@@ -241,43 +260,6 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- Image (passive display; Source is a file path) -->
-  <xs:complexType name="ImageType">
-    <xs:attribute name="Source" type="xs:string" />
-    <xs:attribute name="SizeMode" type="ImageSizeModeType" />
-    <xs:attribute name="Interpolation" type="BitmapInterpolationType" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- Divider -->
-  <xs:complexType name="DividerType">
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- Spacer -->
-  <xs:complexType name="SpacerType">
-    <xs:attribute name="Size" type="xs:int" default="0" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
-
-  <!-- ThemeSettingsSize -->
-  <xs:simpleType name="ThemeSettingsSizeType">
-    <xs:restriction base="xs:string">
-      <xs:enumeration value="Sm" />
-      <xs:enumeration value="Md" />
-      <xs:enumeration value="Lg" />
-    </xs:restriction>
-  </xs:simpleType>
-
-  <!-- AxisEditor -->
-  <xs:simpleType name="AxisEditorType">
-    <xs:restriction base="xs:string">
-      <xs:enumeration value="Slider" />
-      <xs:enumeration value="Segmented" />
-    </xs:restriction>
-  </xs:simpleType>
-
-  <!-- SegmentedVariant -->
   <xs:simpleType name="SegmentedVariantType">
     <xs:restriction base="xs:string">
       <xs:enumeration value="Filled" />
@@ -287,18 +269,22 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- ThemeSettings (VisibleAxes is runtime-only: flags lists don't emit) -->
-  <xs:complexType name="ThemeSettingsType">
-    <xs:attribute name="Size" type="ThemeSettingsSizeType" />
-    <xs:attribute name="DiscreteEditor" type="AxisEditorType" />
-    <xs:attribute name="SegmentedVariant" type="SegmentedVariantType" />
-    <xs:attribute name="OnOverlay" type="xs:boolean" />
-    <xs:attribute name="Chromeless" type="xs:boolean" />
-    <xs:attribute name="LabelWidth" type="xs:int" />
-    <xs:attributeGroup ref="CommonAttributes" />
-  </xs:complexType>
+  <xs:simpleType name="ThemeSettingsSizeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Sm" />
+      <xs:enumeration value="Md" />
+      <xs:enumeration value="Lg" />
+    </xs:restriction>
+  </xs:simpleType>
 
-  <!-- SwapVariant (Swap chrome treatment; also used by ThemeModeToggle, which wraps a Swap) -->
+  <xs:simpleType name="AxisEditorType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Slider" />
+      <xs:enumeration value="Segmented" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- Swap chrome treatment; also used by ThemeModeToggle, which is a Swap -->
   <xs:simpleType name="SwapVariantType">
     <xs:restriction base="xs:string">
       <xs:enumeration value="Default" />
@@ -320,7 +306,276 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- ThemeModeToggle (sun/moon Swap wired to ThemeManager; Variant/Color are the inherited Swap axes) -->
+  <!-- ── Containers ── -->
+
+  <!-- Stack / Inline -->
+  <xs:complexType name="StackType">
+    <xs:sequence>
+      <xs:group ref="ControlElements" minOccurs="0" maxOccurs="unbounded" />
+    </xs:sequence>
+    <xs:attribute name="Gap" type="StackGapType" />
+    <xs:attribute name="Align" type="StackAlignType" />
+    <xs:attribute name="Justify" type="StackJustifyType" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Panel / Center / WrapPanel / UniformGrid / ScrollViewer / Card / DockPanel — children only -->
+  <xs:complexType name="PanelType">
+    <xs:sequence>
+      <xs:group ref="ControlElements" minOccurs="0" maxOccurs="unbounded" />
+    </xs:sequence>
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- GridPanel — Rows/Columns are comma-separated definition lists (Auto, *, 2*, 120) -->
+  <xs:complexType name="GridPanelType">
+    <xs:sequence>
+      <xs:group ref="ControlElements" minOccurs="0" maxOccurs="unbounded" />
+    </xs:sequence>
+    <xs:attribute name="Rows" type="xs:string" />
+    <xs:attribute name="Columns" type="xs:string" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Field — hosts the labelled input as its child -->
+  <xs:complexType name="FieldType">
+    <xs:sequence>
+      <xs:group ref="ControlElements" minOccurs="0" maxOccurs="unbounded" />
+    </xs:sequence>
+    <xs:attribute name="Label" type="xs:string" />
+    <xs:attribute name="Hint" type="xs:string" />
+    <xs:attribute name="Error" type="xs:string" />
+    <xs:attribute name="Required" type="xs:boolean" />
+    <xs:attribute name="Orientation" type="OrientationType" />
+    <xs:attribute name="LabelWidth" type="xs:int" />
+    <xs:attribute name="LabelAlign" type="LabelAlignType" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- ── Leaves ── -->
+
+  <xs:complexType name="LabelType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="FontSize" type="FontSizeType" />
+    <xs:attribute name="Bold" type="xs:boolean" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Icon is an IconKind name; the set is ~1900 values, so it stays an unconstrained string. -->
+  <xs:complexType name="ButtonType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="Variant" type="ButtonVariantType" />
+    <xs:attribute name="Icon" type="xs:string" />
+    <xs:attribute name="FullWidth" type="xs:boolean" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Binding uses the markup-extension value on the property itself: Text="{Bind Name}". -->
+  <xs:complexType name="TextBoxType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="Placeholder" type="xs:string" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="CheckBoxType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="IsChecked" type="BindableBool" />
+    <xs:attribute name="Size" type="ControlSizeType" />
+    <xs:attribute name="IsReadOnly" type="xs:boolean" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="RadioButtonType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="IsSelected" type="xs:boolean" />
+    <xs:attribute name="Size" type="ControlSizeType" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="ToggleSwitchType">
+    <xs:attribute name="IsOn" type="BindableBool" />
+    <xs:attribute name="Size" type="ControlSizeType" />
+    <xs:attribute name="Variant" type="ToggleSwitchVariantType" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="SliderType">
+    <xs:attribute name="Value" type="BindableDouble" />
+    <xs:attribute name="ShowValueTooltip" type="xs:boolean" />
+    <xs:attribute name="ShowStepDots" type="xs:boolean" />
+    <xs:attribute name="ShowTicks" type="xs:boolean" />
+    <xs:attribute name="ShowTickLabels" type="xs:boolean" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="ColorPickerType">
+    <xs:attribute name="Label" type="xs:string" />
+    <xs:attribute name="Embedded" type="xs:boolean" />
+    <xs:attribute name="ShowHexInput" type="xs:boolean" />
+    <xs:attribute name="ShowTrigger" type="xs:boolean" />
+    <xs:attribute name="ShowPresets" type="xs:boolean" />
+    <xs:attribute name="ShowArea" type="xs:boolean" />
+    <xs:attribute name="ShowAlpha" type="xs:boolean" />
+    <xs:attribute name="Disabled" type="xs:boolean" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="ProgressBarType">
+    <xs:attribute name="Value" type="BindableDouble" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="IconType">
+    <xs:attribute name="Kind" type="xs:string" />
+    <xs:attribute name="IconSize" type="xs:int" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="DividerType">
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="BadgeType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Items is a semicolon-separated literal list ("One;Two;Three"). -->
+  <xs:complexType name="ComboBoxType">
+    <xs:attribute name="Items" type="xs:string" />
+    <xs:attribute name="Placeholder" type="xs:string" />
+    <xs:attribute name="MaxVisibleItems" type="xs:int" />
+    <xs:attribute name="SelectedIndex" type="BindableInt" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="PasswordInputType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="Placeholder" type="xs:string" />
+    <xs:attribute name="Revealed" type="xs:boolean" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="NumberInputType">
+    <xs:attribute name="Value" type="BindableDouble" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="TextareaType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="Placeholder" type="xs:string" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="DatePickerType">
+    <xs:attribute name="SelectedDate" type="xs:string" />
+    <xs:attribute name="Format" type="xs:string" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="AlertType">
+    <xs:attribute name="Variant" type="SemanticVariantType" />
+    <xs:attribute name="Title" type="xs:string" />
+    <xs:attribute name="Description" type="xs:string" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="AvatarType">
+    <xs:attribute name="Initials" type="xs:string" />
+    <xs:attribute name="Size" type="AvatarSizeType" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!--
+    AvatarGroup paints a private slot list, not Children: its <Avatar> children go through AddAvatar,
+    so a slot carries Initials only — the group re-stamps every disc's Size centrally.
+  -->
+  <xs:complexType name="AvatarGroupType">
+    <xs:sequence>
+      <xs:element name="Avatar" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="Initials" type="xs:string" />
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="Max" type="xs:int" />
+    <xs:attribute name="Size" type="AvatarSizeType" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="SpinnerType">
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="SkeletonType">
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Image — the passive display primitive; Source is a file path -->
+  <xs:complexType name="ImageType">
+    <xs:attribute name="Source" type="xs:string" />
+    <xs:attribute name="SizeMode" type="ImageSizeModeType" />
+    <xs:attribute name="Interpolation" type="BitmapInterpolationType" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="SegmentedControlType">
+    <xs:sequence>
+      <xs:element name="Segment" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="Text" type="xs:string" use="required" />
+          <xs:attribute name="Icon" type="xs:string" />
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="SelectedIndex" type="BindableInt" />
+    <xs:attribute name="Variant" type="SegmentedVariantType" />
+    <xs:attribute name="Orientation" type="OrientationType" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <xs:complexType name="TabControlType">
+    <xs:sequence>
+      <xs:element name="Tab" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:group ref="ControlElements" minOccurs="0" maxOccurs="1" />
+          </xs:sequence>
+          <xs:attribute name="Header" type="xs:string" use="required" />
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="ActiveTabIndex" type="BindableInt" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- StatusBar docks its cells into a zone of its own, so each <Cells> wraps exactly one control. -->
+  <xs:complexType name="StatusBarType">
+    <xs:sequence>
+      <xs:element name="Cells" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:group ref="ControlElements" minOccurs="0" maxOccurs="1" />
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="Message" type="xs:string" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- ThemeSettings — VisibleAxes is runtime-only: a [Flags] comma list cannot be emitted. -->
+  <xs:complexType name="ThemeSettingsType">
+    <xs:attribute name="Size" type="ThemeSettingsSizeType" />
+    <xs:attribute name="DiscreteEditor" type="AxisEditorType" />
+    <xs:attribute name="SegmentedVariant" type="SegmentedVariantType" />
+    <xs:attribute name="OnOverlay" type="xs:boolean" />
+    <xs:attribute name="Chromeless" type="xs:boolean" />
+    <xs:attribute name="LabelWidth" type="xs:int" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- ThemeModeToggle — a Swap wired to ThemeManager; Variant/Color are the inherited Swap axes. -->
   <xs:complexType name="ThemeModeToggleType">
     <xs:attribute name="Variant" type="SwapVariantType" />
     <xs:attribute name="Color" type="ThemeColorType" />

@@ -419,6 +419,20 @@ public static partial class DramlRegistry
                         dialog.Closed += () => push(false);
                     }
                 ),
+            },
+            // The no-body-slots rule above is about the dialog's OWN anatomy; BadgeContent is the separate
+            // 40px badge glyph override, a hosted child like any other slot, so it does get a markup path.
+            children: new Dictionary<string, DramlChildHandler>
+            {
+                ["BadgeContent"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } badge)
+                            ((AlertDialog)c).BadgeContent = badge;
+                    }
+                ),
             }
         );
 
@@ -544,6 +558,7 @@ public static partial class DramlRegistry
             {
                 ["Animation"] = DramlSetter.Enum<SwapAnimation>((c, v) => ((Swap)c).Animation = v),
                 ["Variant"] = DramlSetter.Enum<SwapVariant>((c, v) => ((Swap)c).Variant = v),
+                ["Color"] = DramlSetter.Enum<ThemeColor>((c, v) => ((Swap)c).Color = v),
                 ["IsOn"] = DramlSetter.BindableBool(
                     (c, v) => ((Swap)c).IsOn = v,
                     (c, push) => ((Swap)c).IsOnChanged += b => push(b)

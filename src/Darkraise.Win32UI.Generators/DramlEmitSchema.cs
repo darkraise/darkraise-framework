@@ -92,6 +92,7 @@ internal static class DramlEmitSchema
                 ["Text"] = new("Text", AttrKind.String, Bindable: true),
                 ["Variant"] = new("Variant", AttrKind.Enum, $"{C}.ButtonVariant"),
                 ["Icon"] = new("Icon", AttrKind.Enum, $"{C}.IconKind"),
+                ["FullWidth"] = new("FullWidth", AttrKind.Bool),
             }
         ),
         ["TextBox"] = new(
@@ -319,6 +320,13 @@ internal static class DramlEmitSchema
                 ["Variant"] = new("Variant", AttrKind.Enum, $"{C}.SwapVariant"),
                 ["Color"] = new("Color", AttrKind.Enum, $"{TH}.ThemeColor"),
             }
+        ),
+        // The bar owns its own two-zone dock, so cells arrive through AddCell rather than as free children;
+        // its <Cells> child is special-cased in the emitter (as AvatarGroup's <Avatar> is).
+        ["StatusBar"] = new(
+            $"{C}.StatusBar",
+            false,
+            new Dictionary<string, AttrSpec> { ["Message"] = new("Message", AttrKind.String, Bindable: true) }
         ),
     };
 }
