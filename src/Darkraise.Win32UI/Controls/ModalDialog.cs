@@ -120,7 +120,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     /// Fixed card height in DIPs, overriding the default content-sized clamp against
     /// <see cref="MaxCardH"/>. Null (default) preserves the existing auto-sizing behavior exactly.
     /// Capped to the owner bounds minus <see cref="Margin"/>, mirroring <see cref="CardWidth"/>'s
-    /// window clamp above.
+    /// window clamp above — floored at header height + <see cref="Pad"/>, or header height +
+    /// <see cref="FooterH"/> when <see cref="Footer"/> is set (the card can never be shorter than
+    /// its own header plus footer).
     /// </summary>
     public int? CardHeight { get; set; }
 
@@ -576,11 +578,15 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 
         // CardWidth/CardHeight (when set) still override the content-sized auto-clamp below, but —
         // per the controller ruling that a card larger than its own window is a bug, not a feature —
-        // both are additionally capped to the owner bounds minus Margin (floored at MinCardW /
-        // headerH+Pad respectively, matching the pre-existing null-path floor). That floor means a
-        // sufficiently narrow owner (client width below Margin*2 + MinCardW, or height below
-        // Margin*2 + headerH+Pad) can still see the card extend past its edge — the guarantee is
-        // "degrades to the floor", not "never overflows any owner".
+        // both are additionally capped to the owner bounds minus Margin. windowMaxW/windowMaxH
+        // themselves floor at MinCardW / headerH+Pad respectively, matching the pre-existing
+        // null-path floor — but that is a looser, separate bound from the final CardHeight floor
+        // below (h = Max(maxH, headerH + footerReserve)), which is headerH+Pad only when there is
+        // no Footer; with a Footer set it is headerH+FooterH (116, not 76) — the card can never be
+        // shorter than its own header plus footer. Either floor means a sufficiently narrow owner
+        // (client width below Margin*2 + MinCardW, or height below Margin*2 + headerH+Pad) can
+        // still see the card extend past its edge — the guarantee is "degrades to the floor", not
+        // "never overflows any owner".
         int windowMaxW = System.Math.Max(bounds.Width - Margin * 2, MinCardW);
         int maxW = CardWidth is { } cardWidth
             ? System.Math.Min(cardWidth, windowMaxW)

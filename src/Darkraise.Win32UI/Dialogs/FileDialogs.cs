@@ -138,6 +138,13 @@ public static class FileDialogs
             // overflowing it. ShowCloseButton stays at its class default (true) — the host/content
             // split already renders the header; only Window's opt-out needed removing.
             CardWidth = 980,
+            // Matches ShowWindow's view.Height = 660 for real height parity between the two
+            // presentations, and — because CardRect's CardHeight-is-not-null branch never reads
+            // the content's measured height — closes off a ratchet: with height left content-
+            // derived, shrinking the owner and growing it back again left the card permanently
+            // stuck at the shrunk height (ContainerControl.MeasureOverride's fixed-size branch
+            // echoes the view's last-arranged height back once both Width/Height are > 0).
+            CardHeight = 660,
         };
 
         var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -254,6 +261,7 @@ public static class FileDialogs
             Title = title,
             Content = view,
             CardWidth = 980,
+            CardHeight = 660, // see ShowOverlay's remarks above — same ratchet, same fix.
         };
 
         var tcs = new TaskCompletionSource<IReadOnlyList<string>?>(TaskCreationOptions.RunContinuationsAsynchronously);
