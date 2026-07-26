@@ -209,29 +209,73 @@ public class ModalDialogTests
     }
 
     [Fact]
-    public void CloseButtonClick_BypassesContentCancelledEvent_LeavingCapturedUntouched()
+    public void CardHeight_WithFooter_FloorsAtHeaderPlusFooterReserve_NotHeaderPlusPad()
     {
-        // Pins FileDialogs.ShowOverlay's "captured stays null on close" wiring at the ModalDialog
-        // level (ShowOverlay itself needs a real HWND/message pump to test end-to-end): the × ctor
-        // lambda calls IsOpen = false directly, never through Content's own Cancelled event — so
-        // a consumer's `captured` field (modelled here with a non-null sentinel, since Cancelled's
-        // real handler sets it to null) is provably never touched by the close button.
-        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
-        var dialog = new ModalDialog { Title = "Open file" };
-        dialog.IsVisualNode = true;
-        dialog.Content = view;
-        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
-        dialog.IsOpen = true;
+        // Perturbation: swapping the floor back to the documented-but-wrong `headerH + Pad` (76,
+        // ignoring the Footer) turns this RED with card.H == 76 -- every other CardHeight test is
+        // footer-less and so never exercises this branch. bounds.Height=100, Margin*2=80 =>
+        // windowMaxH = Max(20, 76) = 76; maxH = Min(200, 76) = 76; the real floor is
+        // Max(76, headerH + FooterH) = Max(76, 116) = 116, taller than the window's own clamp.
+        var dialog = new ModalDialog
+        {
+            Title = "",
+            BackdropBlur = 0,
+            CardHeight = 200,
+            Footer = new Panel { Width = 10, Height = 10 },
+        };
+        var card = RenderCard(dialog, 400, 100);
+        Assert.Equal(116, card.H);
+    }
 
-        string? captured = "sentinel-untouched";
-        bool closedFired = false;
-        view.Cancelled += () => captured = null;
-        dialog.Closed += () => closedFired = true;
+    [Fact]
+    public void OpenFileAsync_Overlay_CardHeight_RecoversAfterOwnerShrinkAndGrow_NoRatchet()
+    {
+        // Reproduces the reviewer's throwaway probe against FileDialogs.OpenFileAsync's real
+        // ShowOverlay wiring: open at 1200x900 (card 660), shrink the owner to 1200x500 (card
+        // correctly clamps to 420), then grow it back to 1200x900. Perturbation: delete `CardHeight
+        // = 660` from ShowOverlay (the pre-fix state). tall1 goes RED first ("Expected: 660,
+        // Actual: 600" -- height reverts to the pre-fix content-derived default), and even loosening
+        // that assertion to 600 would still leave tall2 stuck at the reviewer's reported 420 instead
+        // of recovering: CardRect's null-CardHeight path re-derives desiredH from the content's own
+        // last-arranged height (ContainerControl.MeasureOverride's fixed-size branch echoes _height
+        // back verbatim once both Width/Height are > 0), so the card ratchets down on shrink but
+        // never grows back. CardHeight decouples h from contentH entirely (CardRect's
+        // CardHeight-is-not-null branch never reads contentH), so growth recovers.
+        var owner = new Window();
+        var task = FileDialogs.OpenFileAsync(owner, presentation: DialogPresentation.Overlay);
+        var dialog = Assert.IsType<ModalDialog>(Assert.Single(owner.Children));
+
+        var tall1 = RenderCard(dialog, 1200, 900);
+        Assert.Equal(660, tall1.H);
+
+        var shortB = RenderCard(dialog, 1200, 500);
+        Assert.Equal(420, shortB.H);
+
+        var tall2 = RenderCard(dialog, 1200, 900);
+        Assert.Equal(660, tall2.H);
+
+        dialog.CloseButtonForTest.OnClick();
+        Assert.True(task.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task OpenFileAsync_Overlay_CloseButtonClick_CompletesTaskWithNull()
+    {
+        // Pins the actual coincidence the superseded CloseButtonClick_... test only restated
+        // structurally: driving FileDialogs.OpenFileAsync's real ShowOverlay host to close via the
+        // × must resolve the returned task with null, exactly as if FileBrowserView.Cancelled had
+        // fired. Perturbation: route the × ctor lambda in ModalDialog through Content's Cancelled
+        // event instead of a direct IsOpen = false (a plausible-looking but wrong "fix" — the ×
+        // isn't part of FileBrowserView's own cancel affordance) and this hangs forever, because
+        // FileBrowserView never wires Cancelled to the close button.
+        var owner = new Window();
+        var task = FileDialogs.OpenFileAsync(owner, presentation: DialogPresentation.Overlay);
+        var dialog = Assert.IsType<ModalDialog>(Assert.Single(owner.Children));
 
         dialog.CloseButtonForTest.OnClick();
 
-        Assert.Equal("sentinel-untouched", captured);
-        Assert.True(closedFired);
-        Assert.False(dialog.IsOpen);
+        Assert.True(task.IsCompletedSuccessfully);
+        Assert.Null(await task);
+        Assert.Empty(owner.Children); // Closed's owner.Remove(dialog) already ran
     }
 }
