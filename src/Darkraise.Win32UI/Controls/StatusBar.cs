@@ -20,6 +20,7 @@ public class StatusBar : Panel
     private readonly Inline _cells = new() { Gap = StackGap.Sm };
     private readonly Inline _messageZone = new();
     private readonly Label _message = MutedLabel(RestingMessage);
+    private Control? _leading;
 
     public StatusBar()
     {
@@ -41,6 +42,29 @@ public class StatusBar : Panel
     {
         get => _message.Text;
         set => _message.Text = string.IsNullOrWhiteSpace(value) ? RestingMessage : value;
+    }
+
+    /// <summary>
+    /// Optional content for the flexible leading zone in place of the plain <see cref="Message"/> label —
+    /// a cell row, a status dot, a breadcrumb. Setting null restores the label, which still carries
+    /// whatever <see cref="Message"/> was last written.
+    /// </summary>
+    public Control? Leading
+    {
+        get => _leading;
+        set
+        {
+            if (ReferenceEquals(_leading, value))
+                return;
+            // Detach, never Remove: Remove disposes, which would destroy the caller's control on a swap
+            // and the bar's own message label on a restore.
+            foreach (var occupant in _messageZone.Children.ToArray())
+                _messageZone.Detach(occupant);
+            _leading = value;
+            _messageZone.Add(value ?? _message);
+            RequestHostLayout();
+            Invalidate();
+        }
     }
 
     /// <summary>The trailing cells, in the order they were added. Live view of the trailing zone.</summary>
@@ -96,6 +120,12 @@ public class StatusBar : Panel
         {
             Left = Tokens.SpacingSm,
             Right = Tokens.SpacingSm,
+        };
+        // The leading zone flexes right up to the trailing row, so the minimum zone separation has to be
+        // an inset on the row itself — a Margin would be dropped, DockLayout does not read it.
+        _cells.Padding = Padding.Zero with
+        {
+            Left = Tokens.SpacingLg,
         };
     }
 }

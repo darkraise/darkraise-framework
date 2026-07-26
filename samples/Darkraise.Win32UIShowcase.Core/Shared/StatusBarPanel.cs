@@ -8,10 +8,10 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Status-bar composition helper (shared doc §2.3; window-shell.md §StatusBar): the one
-/// doc-canonical 24px (<c>CellSm</c>) bar — <c>SurfaceHeader</c> fill, 1px <c>BorderSubtle</c>
-/// top hairline, leading zone flexible and end-truncated, trailing zone right-aligned
-/// intrinsic-width cells.
+/// Cell recipes for <see cref="StatusBar"/> (shared doc §2.3; window-shell.md §StatusBar). The bar
+/// itself — <c>CellSm</c> height, <c>SurfaceHeader</c> fill, <c>BorderSubtle</c> top hairline, flexible
+/// leading zone, right-aligned trailing cells — now lives in the framework; this holds only the showcase
+/// cell vocabulary the control deliberately does not ship.
 /// </summary>
 public static class StatusBarPanel
 {
@@ -19,52 +19,19 @@ public static class StatusBarPanel
 
     public static Panel Build(Control? leading = null, params Control[] trailing)
     {
-        var dockBuilder = View.DockPanel();
-        if (trailing.Length > 0)
-        {
-            var cells = View.HStack(trailing).Gap(StackGap.Sm).Align(StackAlign.Center).Build();
-            cells.Margin = new Margin(Tokens.SpacingLg, 0, 0, 0);
-            dockBuilder.Dock(cells, DockPosition.Right);
-        }
-        var dock = dockBuilder.Fill(View.HStack(leading ?? TextCell("Ready")).Align(StackAlign.Center).Build()).Build();
-
-        var bar = new StatusBar
-        {
-            Height = Tokens.CellSm,
-            Surface = SurfaceLevel.Header,
-            Padding = new Padding(Tokens.SpacingSm, 0),
-            BorderThickness = new BorderThickness(0, 1, 0, 0),
-        };
-        bar.Add(dock);
+        var bar = new StatusBar();
+        if (leading is not null)
+            bar.Leading = leading;
+        foreach (var cell in trailing)
+            bar.AddCell(cell);
         return bar;
     }
 
-    // A plain Panel bakes an explicit BorderColor at construction (Control stores the concrete value and
-    // re-applies it each ComputeBoxStyle), so the top hairline would not re-resolve on a live theme flip —
-    // and every showcase app flips the theme live from its View menu. Reading the token here keeps it in sync.
-    private sealed class StatusBar : Panel
-    {
-        protected override BoxStyle ComputeBoxStyle() => base.ComputeBoxStyle() with { BorderColor = Tokens.BorderSubtle };
-    }
-
     /// <summary>Plain text cell: Small/12 in <c>ForegroundMuted</c>.</summary>
-    public static Label TextCell(string text) =>
-        new()
-        {
-            Text = text,
-            FontSizeKind = FontSize.Sm,
-            TextColor = ThemeColor.Muted,
-        };
+    public static Label TextCell(string text) => StatusBar.TextCell(text);
 
     /// <summary>Numeric cell in the mono face so widths do not jitter (window-shell.md §StatusBar anatomy).</summary>
-    public static Label MonoCell(string text) =>
-        new()
-        {
-            Text = text,
-            FontSizeKind = FontSize.Sm,
-            TextColor = ThemeColor.Muted,
-            Mono = true,
-        };
+    public static Label MonoCell(string text) => StatusBar.MonoCell(text);
 
     /// <summary>8px semantic disc + text (dashboard "Connected", data-manager dot idiom).</summary>
     public static Control DotCell(string text, ThemeColor dotColor)

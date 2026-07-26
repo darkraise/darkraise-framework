@@ -169,6 +169,26 @@ public class DramlTierCG4Tests
     }
 
     [Fact]
+    public void StatusBar_LeadingSlot_Parses()
+    {
+        var view = DramlView.Parse(
+            """
+            <View>
+              <StatusBar>
+                <Leading>
+                  <Label Text="12 users" />
+                </Leading>
+              </StatusBar>
+            </View>
+            """
+        );
+
+        var bar = Assert.IsType<StatusBar>(view.Root);
+        var leading = Assert.IsType<Label>(bar.Leading);
+        Assert.Equal("12 users", leading.Text);
+    }
+
+    [Fact]
     public void AppShell_StatusBarSlot_Parses()
     {
         var view = DramlView.Parse(

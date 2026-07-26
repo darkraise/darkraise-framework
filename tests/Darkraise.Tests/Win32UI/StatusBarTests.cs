@@ -157,6 +157,109 @@ public class StatusBarTests
         Assert.Equal(ThemeColor.Muted, cell.TextColor);
     }
 
+    // ── Leading zone ──
+
+    [Fact]
+    public void Leading_ReplacesTheMessageLabel()
+    {
+        var bar = new StatusBar { Message = "Ready" };
+        var zone = (ContainerControl)bar.Children[1];
+        Assert.Single(zone.Children); // precondition: the zone holds nothing but the message label
+        var rich = StatusBar.TextCell("12 users");
+
+        bar.Leading = rich;
+
+        Assert.Same(rich, bar.Leading);
+        Assert.Same(rich, Assert.Single(zone.Children));
+    }
+
+    [Fact]
+    public void Leading_GoesIntoTheZone_NotTheBarItself()
+    {
+        // A third direct child would land after the message zone and steal DockLayout's LastChildFill.
+        var bar = new StatusBar();
+        var rich = StatusBar.TextCell("12 users");
+
+        bar.Leading = rich;
+
+        Assert.Equal(2, bar.Children.Count);
+        Assert.DoesNotContain(rich, bar.Children);
+    }
+
+    [Fact]
+    public void Leading_ClearedRestoresTheSameMessageLabel()
+    {
+        var bar = new StatusBar { Message = "Saved" };
+        var zone = (ContainerControl)bar.Children[1];
+        var label = Assert.Single(zone.Children);
+
+        bar.Leading = StatusBar.TextCell("12 users");
+        bar.Leading = null;
+
+        Assert.Null(bar.Leading);
+        // The same instance, not a rebuilt one: Remove() disposes, which would drop the message text.
+        Assert.Same(label, Assert.Single(zone.Children));
+        Assert.False(label.IsDisposed);
+        Assert.Equal("Saved", bar.Message);
+    }
+
+    [Fact]
+    public void Leading_SwappedDoesNotDisposeTheOldContent()
+    {
+        var bar = new StatusBar();
+        var first = StatusBar.TextCell("12 users");
+        bar.Leading = first;
+        Assert.Same(first, bar.Leading); // precondition: it really was installed before the swap
+
+        bar.Leading = StatusBar.TextCell("13 users");
+
+        Assert.False(first.IsDisposed);
+    }
+
+    // ── Zone separation ──
+
+    [Fact]
+    public void Zones_AreSeparatedByAtLeastSpacingLg()
+    {
+        var bar = new StatusBar { Message = "Ready" };
+        var cell = StatusBar.TextCell("UTF-8");
+        bar.AddCell(cell);
+        bar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(bar);
+
+        bar.ArrangeOverride(new Rectangle(0, 0, 400, ThemeManager.Current.CellSm));
+
+        var cellRow = bar.Children[0];
+        var messageZone = bar.Children[1];
+        // The two zones abut in the dock, so the gap can only come out of the trailing row's own inset.
+        Assert.Equal(cellRow.X, messageZone.X + messageZone.Width);
+        // A nested container arranges its children in LOCAL coordinates, so the cell's X IS its inset
+        // inside the trailing row — the visible distance from where the leading zone ends.
+        Assert.Equal(ThemeManager.Current.SpacingLg, cell.X);
+    }
+
+    [Fact]
+    public void ZoneSeparation_FollowsADensitySwitch()
+    {
+        try
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+            var bar = new StatusBar();
+            int comfortable = bar.Children[0].Padding.Left;
+
+            ThemeManager.SetDensity(Density.Compact);
+            bar.OnThemeChanged();
+
+            // Precondition: the token really moved, otherwise the assertion below is vacuous.
+            Assert.NotEqual(comfortable, ThemeManager.Current.SpacingLg);
+            Assert.Equal(ThemeManager.Current.SpacingLg, bar.Children[0].Padding.Left);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
     [Fact]
     public void Arrange_FlexesTheMessageZone_AndRightAlignsTheCells()
     {

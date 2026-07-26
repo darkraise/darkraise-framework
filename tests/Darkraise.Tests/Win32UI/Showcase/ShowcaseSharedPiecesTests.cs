@@ -30,6 +30,19 @@ public class ShowcaseSharedPiecesTests
     }
 
     [Fact]
+    public void StatusBar_Build_ComposesThePromotedControl()
+    {
+        // One recipe, not two: the helper must compose Controls.StatusBar rather than keep its own
+        // private near-copy of the bar.
+        var leading = StatusBarPanel.TextCell("12 users");
+
+        var bar = Assert.IsType<StatusBar>(StatusBarPanel.Build(leading, StatusBarPanel.TextCell("Synced")));
+
+        Assert.Same(leading, bar.Leading);
+        Assert.Single(bar.Cells);
+    }
+
+    [Fact]
     public void StatusBar_BorderColor_ReresolvesOnALiveThemeFlip()
     {
         // Track-gate fix: the top hairline used to bake BorderColor at construction, so it stayed the
