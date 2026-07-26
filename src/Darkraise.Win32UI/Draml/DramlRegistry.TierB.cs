@@ -204,9 +204,10 @@ public static partial class DramlRegistry
         //    children, so those two bake into a Button/Toggle at ADD time and could never affect
         //    markup-declared children retroactively; a wrong attribute now errors clearly instead of
         //    silently mis-sizing). Orientation and Variant are both safe despite the same after-children
-        //    ordering: Orientation's setter reflows existing separators live, and Variant's ComputeBoxStyle/
-        //    MeasureOverride/AddToggleGroup all read the field live rather than baking it into a child, so
-        //    it doesn't matter whether the attribute lands before or after the item children. ──
+        //    ordering: Orientation's setter reflows existing Divider children live, and the Variant setter
+        //    reflows existing SegmentedControl children the same way (see ToolBar.AddToggleGroup), so it
+        //    doesn't matter whether the attribute lands before or after the item children — even though
+        //    this surface has no <ToggleGroup> child handler to exercise that path today. ──
         RegisterElement(
             "ToolBar",
             () => new ToolBar(),

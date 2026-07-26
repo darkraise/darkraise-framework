@@ -315,4 +315,25 @@ public class ToolBarTests
         ToolBar tb = new ToolBarBuilder().Variant(ToolBarVariant.Elevated).Build();
         Assert.Equal(ToolBarVariant.Elevated, tb.Variant);
     }
+
+    [Fact]
+    public void Setting_Variant_after_AddToggleGroup_still_resizes_the_group()
+    {
+        var tb = new ToolBar();
+        var group = tb.AddToggleGroup("Debug", "Release");
+        tb.Variant = ToolBarVariant.Elevated;
+        Assert.Equal(FontSize.Md, group.SizeVariant);
+    }
+
+    [Fact]
+    public void Builder_ToggleGroup_then_Variant_matches_Variant_then_ToggleGroup()
+    {
+        ToolBar first = new ToolBarBuilder().ToggleGroup("Debug", "Release").Variant(ToolBarVariant.Elevated).Build();
+        ToolBar second = new ToolBarBuilder().Variant(ToolBarVariant.Elevated).ToggleGroup("Debug", "Release").Build();
+
+        var firstGroup = Assert.IsType<SegmentedControl>(first.Children[0]);
+        var secondGroup = Assert.IsType<SegmentedControl>(second.Children[0]);
+        Assert.Equal(secondGroup.SizeVariant, firstGroup.SizeVariant);
+        Assert.Equal(FontSize.Md, firstGroup.SizeVariant);
+    }
 }
