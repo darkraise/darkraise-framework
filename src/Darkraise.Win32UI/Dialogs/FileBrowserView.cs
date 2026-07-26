@@ -414,7 +414,7 @@ internal sealed class FileBrowserView : ContainerControl
 
         // Hero: image OR a large type icon (no Layout → both children fill; toggle Visible).
         var hero = new Panel { Height = 170 };
-        _previewImage = new ImageView { Visible = false };
+        _previewImage = new ImageView { Visible = false, SizeMode = ImageSizeMode.ScaleDown };
         _previewIcon = new Icon { IconSize = 72 };
         hero.Add(_previewImage);
         hero.Add(_previewIcon);
@@ -888,6 +888,13 @@ internal sealed class FileBrowserView : ContainerControl
     {
         _search = query;
         Refresh();
+    }
+
+    internal void SetPreviewImageForTest(byte[] bgraPremultiplied, int width, int height)
+    {
+        _previewImage.SetImage(bgraPremultiplied, width, height);
+        _previewImage.Visible = true;
+        _previewIcon.Visible = false;
     }
 
     internal IReadOnlyList<FileEntry> EntriesForTest => _entries;
