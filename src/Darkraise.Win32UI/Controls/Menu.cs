@@ -231,7 +231,7 @@ public class Menu : Control
         Invalidate();
 
         // If a popup is already open, switch to the new item's popup
-        if (_openPopup is not null && newHighlight >= 0 && newHighlight != _openIndex)
+        if (_openPopup is not null && newHighlight != _openIndex && CanHoverOpen(newHighlight))
             OpenDropdown(newHighlight);
     }
 
@@ -310,6 +310,119 @@ public class Menu : Control
 
         Invalidate();
     }
+
+    // ── Hover transfer between open dropdowns ──
+
+    private int _pendingTransferIndex = -1;
+
+    /// <summary>
+    /// Whether a mere hover may open top-level item <paramref name="index"/>. Deliberately stricter than
+    /// <see cref="OpenDropdown"/>, which also accepts a childless item and then EXECUTES its command: a
+    /// pointer sweeping across the bar must never invoke anything, and must not open a disabled item
+    /// either. The single authority for that policy — both hover entry points read it.
+    /// </summary>
+    private bool CanHoverOpen(int index) =>
+        index >= 0 && index < Items.Count && IsNavigable(index) && Items[index].Children.Count > 0;
+
+    /// <summary>
+    /// Resolve a SCREEN point against the bar. Returns <c>false</c> when the point is off the bar
+    /// entirely — the caller must not read that as any kind of bar hover. Returns <c>true</c> with
+    /// <paramref name="index"/> = −1 when the point is on the bar strip but not on an item a hover may
+    /// open (past the last item, or on a separator / disabled / command-only item), and <c>true</c> with
+    /// a real index otherwise.
+    /// </summary>
+    internal bool TryHitBar(POINT screenPoint, out int index)
+    {
+        index = -1;
+        if (Items.Count == 0)
+            return false;
+
+        // The strip and the per-item rects are mapped by the one ToScreen used to place the dropdown,
+        // with the same local y arguments (0 and Height), so their vertical bands are identical by
+        // construction and a transfer can never disagree with where the popup was opened. That band is
+        // also the Y bound IndexFromX lacks — without it a cursor far below the bar, or over another
+        // window in the same vertical column, would resolve to a bar item.
+        var (stripLeft, stripTop) = ToScreen(0, 0);
+        var (stripRight, stripBottom) = ToScreen(Width, Height);
+        if (screenPoint.X < stripLeft || screenPoint.X >= stripRight)
+            return false;
+        if (screenPoint.Y < stripTop || screenPoint.Y >= stripBottom)
+            return false;
+
+        for (int i = 0; i < Items.Count; i++)
+        {
+            var rect = ItemScreenRect(i);
+            if (screenPoint.X < rect.Left || screenPoint.X >= rect.Right)
+                continue;
+            if (CanHoverOpen(i))
+                index = i;
+            return true;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// The pointer is over the bar while a dropdown is open (reported by the popup that holds capture).
+    /// Queue a switch to the hovered item's dropdown. Returns true when a transfer is now pending.
+    /// </summary>
+    internal bool TryTransferHoverTo(POINT screenPoint)
+    {
+        if (_openPopup is null || !TryHitBar(screenPoint, out int index) || index < 0 || index == _openIndex)
+            return false;
+
+        // Work enqueued while the pump is not running never drains, and the invoke queue is static and
+        // process-wide, so it would surface in whatever pumps next.
+        if (!MessageLoop.IsRunning)
+            return false;
+
+        if (ClaimTransferSlot(index))
+        {
+            // Never inline: the switch closes this dropdown, and CloseAll's ReleaseCapture makes Windows
+            // send WM_CAPTURECHANGED to the popup, which dismisses back into CloseDropdown — all while
+            // the popup is still inside the WM_MOUSEMOVE that asked for the transfer.
+            MessageLoop.BeginInvoke(RunPendingTransfer);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Record <paramref name="index"/> as the transfer target, returning true only when the caller must
+    /// actually post the deferred run. A single sweep across the bar produces one report per mouse
+    /// sample; posting each one would queue a full close+open per sample (visible flicker) and end on an
+    /// item the pointer left long ago, so later samples only retarget the one pending transfer.
+    /// </summary>
+    private bool ClaimTransferSlot(int index)
+    {
+        bool wasPending = _pendingTransferIndex >= 0;
+        _pendingTransferIndex = index;
+        return !wasPending;
+    }
+
+    private void RunPendingTransfer()
+    {
+        int index = _pendingTransferIndex;
+        _pendingTransferIndex = -1;
+        if (NativeMethods.GetCursorPos(out var cursor))
+            CommitHoverTransfer(index, cursor);
+    }
+
+    /// <summary>
+    /// Perform a queued transfer, re-validated against the LIVE cursor: the queued index is only as
+    /// fresh as the mouse sample that produced it, and the menu may have closed or moved on before the
+    /// pump drained.
+    /// </summary>
+    internal void CommitHoverTransfer(int index, POINT livePoint)
+    {
+        if (index < 0 || _openPopup is null || index == _openIndex)
+            return;
+        if (!TryHitBar(livePoint, out int live) || live != index)
+            return;
+        OpenDropdown(index);
+    }
+
+    internal int PendingTransferIndexForTest => _pendingTransferIndex;
+
+    internal bool ClaimTransferSlotForTest(int index) => ClaimTransferSlot(index);
 
     // ── Keyboard navigation (menubar; Task 4.5c, ON-7) ──
 
