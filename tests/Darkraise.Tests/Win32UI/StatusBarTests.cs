@@ -216,6 +216,22 @@ public class StatusBarTests
         Assert.False(first.IsDisposed);
     }
 
+    [Fact]
+    public void Dispose_WithLeadingSet_AlsoDisposesTheDetachedMessageLabel()
+    {
+        // Setting Leading detaches the resting message label from the tree (it stays alive only via
+        // the bar's own field), so window-destroy disposal — which only walks in-tree children — would
+        // otherwise never reach it and leak an armed NativeWindow finalizer.
+        var bar = new StatusBar { Message = "Saved" };
+        var zone = (ContainerControl)bar.Children[1];
+        var label = Assert.Single(zone.Children); // precondition: the label starts in the zone
+
+        bar.Leading = StatusBar.TextCell("12 users");
+        bar.Dispose();
+
+        Assert.True(label.IsDisposed);
+    }
+
     // ── Zone separation ──
 
     [Fact]
