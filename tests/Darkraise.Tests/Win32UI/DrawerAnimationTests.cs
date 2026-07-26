@@ -1066,18 +1066,20 @@ public class DrawerAnimationTests
     {
         var window = new Window { Width = 800, Height = 600 };
         window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        // Every open/close reorders the sheet (Detach + Add), and ContainerControl.Add only
+        // propagates OwnerWindow when the child is already a visual node or the parent is one.
+        // Detach has just cleared the child's flag, so on a Window that never realized an HWND the
+        // re-Add silently drops OwnerWindow — and StartAnim() then falls through to the discrete
+        // no-scheduler branch, leaving these tests unable to observe the tween at all. Marking the
+        // WINDOW a visual node (what realizing one really does) makes the propagation hold for the
+        // first Add and every later one, so no test body has to remember to restore anything.
+        window.IsVisualNode = true;
         var sheet = new Sheet();
         window.Add(sheet);
         sheet.IsOpen = true;
-        sheet.IsVisualNode = true;
-        // Opening re-attaches the sheet (Detach + Add) and, with no realized HWND, Window.IsVisualNode
-        // is false — so that re-Add does NOT propagate OwnerWindow back. Restore it explicitly, or
-        // every StartAnim() below silently falls through to the discrete no-scheduler branch and these
-        // tests stop exercising the tween at all. The assertion pins exactly that.
-        sheet.OwnerWindow = window;
         sheet.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         sheet.SetAnimProgressForTests(1f); // settled open; the enter tween is not what these exercise
-        Assert.NotNull(sheet.OwnerWindow?.FrameScheduler);
+        Assert.NotNull(sheet.OwnerWindow?.FrameScheduler); // the branch under test must really be live
         return sheet;
     }
 
