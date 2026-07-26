@@ -34,6 +34,15 @@
     <AdditionalFiles Include="Generators\Views\*.draml" />
   </ItemGroup>
 
+  <!-- DruiSchemaParityTests reads the shipped XSD itself; the generator never loads it at runtime. -->
+  <ItemGroup>
+    <None
+      Include="..\..\src\Darkraise.Win32UI.Generators\DruiSchema.xsd"
+      Link="Generators\DruiSchema.xsd"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+  </ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Win32UI\Assets\solid.png" LogicalName="Darkraise.Tests.Win32UI.Assets.solid.png" />
   </ItemGroup>

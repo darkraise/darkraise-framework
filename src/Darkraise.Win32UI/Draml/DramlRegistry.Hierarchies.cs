@@ -17,6 +17,8 @@ public static partial class DramlRegistry
                 ["ShowIndentGuides"] = DramlSetter.Bool((c, v) => ((TreeView)c).ShowIndentGuides = v),
                 ["ShowBorder"] = DramlSetter.Bool((c, v) => ((TreeView)c).ShowBorder = v),
                 ["IndentSize"] = DramlSetter.Int((c, v) => ((TreeView)c).IndentSize = v),
+                ["SelectionStyle"] = DramlSetter.Enum<TreeSelectionStyle>((c, v) => ((TreeView)c).SelectionStyle = v),
+                ["SelectionVariant"] = DramlSetter.Enum<SemanticVariant>((c, v) => ((TreeView)c).SelectionVariant = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
@@ -37,7 +39,17 @@ public static partial class DramlRegistry
         RegisterElement(
             "Menu",
             () => new Menu(),
-            new Dictionary<string, DramlSetter> { ["ShowChrome"] = DramlSetter.Bool((c, v) => ((Menu)c).ShowChrome = v) },
+            // The Item* knobs target int?/Color? overrides: an absent attribute leaves the null "use the
+            // theme" default, and a present one always names a concrete value, so no null literal is needed.
+            new Dictionary<string, DramlSetter>
+            {
+                ["ShowChrome"] = DramlSetter.Bool((c, v) => ((Menu)c).ShowChrome = v),
+                ["BackgroundColor"] = DramlSetter.Color((c, v) => ((Menu)c).BackgroundColor = v),
+                ["ItemPadding"] = DramlSetter.Int((c, v) => ((Menu)c).ItemPadding = v),
+                ["ItemCornerRadius"] = DramlSetter.Int((c, v) => ((Menu)c).ItemCornerRadius = v),
+                ["ItemHoverFill"] = DramlSetter.Color((c, v) => ((Menu)c).ItemHoverFill = v),
+                ["ItemOpenFill"] = DramlSetter.Color((c, v) => ((Menu)c).ItemOpenFill = v),
+            },
             children: new Dictionary<string, DramlChildHandler>
             {
                 ["Item"] = new(

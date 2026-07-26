@@ -135,6 +135,7 @@ public static partial class DramlRegistry
                 ["FirstDayOfWeek"] = DramlSetter.Enum<System.DayOfWeek>((c, v) => ((Calendar)c).FirstDayOfWeek = v),
                 ["ShowTodayButton"] = DramlSetter.Bool((c, v) => ((Calendar)c).ShowTodayButton = v),
                 ["ShowOutOfMonthDays"] = DramlSetter.Bool((c, v) => ((Calendar)c).ShowOutOfMonthDays = v),
+                ["TodaySelectsDate"] = DramlSetter.Bool((c, v) => ((Calendar)c).TodaySelectsDate = v),
             }
         );
 
@@ -262,6 +263,21 @@ public static partial class DramlRegistry
                 ["Text"] = DramlSetter.BindableString((c, v) => ((Marquee)c).Text = v),
                 ["PixelsPerSecond"] = DramlSetter.Double((c, v) => ((Marquee)c).PixelsPerSecond = (float)v),
                 ["IsScrolling"] = DramlSetter.BindableBool((c, v) => ((Marquee)c).IsScrolling = v),
+                ["PauseOnHover"] = DramlSetter.Bool((c, v) => ((Marquee)c).PauseOnHover = v),
+            },
+            // Content is a visual-node slot the ticker scrolls in place of Text (and wins over it), not a
+            // child of the strip — a named slot, exactly as Animate's Child.
+            children: new Dictionary<string, DramlChildHandler>
+            {
+                ["Content"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } content)
+                            ((Marquee)c).Content = content;
+                    }
+                ),
             }
         );
 

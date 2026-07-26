@@ -113,8 +113,9 @@ the framework. The current gaps:
 `ScrollViewer` (`Controls/ScrollViewer.cs`) has no virtualization: `PerformLayout` measures and arranges
 every child every layout pass (`_contentHeight` accumulates by looping the full `Children` list), so a
 scroll host with hundreds of real child controls measures/arranges/keeps them all alive regardless of
-what's visible. The framework's virtualization precedents are `MenuItemsView` (backing
-`DropdownMenu`/`ContextMenu`) and, in the same shape, `ComboBoxList` (an internal
+what's visible. The framework's virtualization precedents are `MenuItemsView` (backing `DropdownMenu`
+only — `Menu`'s own dropdowns and every `ContextMenu` go through the separate, un-virtualized
+`MenuPopup`; see §12) and, in the same shape, `ComboBoxList` (an internal
 nested class of `ComboBox`, `ComboBox.cs:273`, a scrollable procedurally-painted option list capped at
 `MaxVisibleItems = 8`): both keep items as lightweight data records (not child `Control` instances) and
 paint only the visible range procedurally — a pattern specific to their own list/menu rendering, not
@@ -157,3 +158,30 @@ The empty-filter placeholder of the `CodeDisplay` outline's symbol picker (`Code
 "Go to symbol…". This is a sanctioned design-system §9 case-1 ellipsis — the picker it labels requires further input
 (typing a filter) before anything happens — not a violation of the placeholders-carry-no-ellipsis rule. Voice sweeps
 must not flag it.
+
+## 12. `MenuPopup` renders its whole item list
+
+`Menu`'s dropdowns (`Controls/Menu.cs`) and every `ContextMenu` (`Controls/ContextMenu.cs`) are painted by
+`MenuPopup` (`Controls/MenuPopup.cs`), which has no scroll offset, no visible-range window, and no row cap
+anywhere in the file — a menu with hundreds of items pays the full measure/arrange/paint cost every pass, and
+a list taller than the screen has no way to reach its tail. `DropdownMenu` is the exception: it uses
+`MenuItemsView`, which caps its height and paints only the visible rows (§8). Windowing `MenuPopup` the same
+way was considered and deliberately deferred (decision D14, optional task T-4.17 in the Tier A–C controls
+backlog plan), on the grounds that application menus are authored by the developer and are short by
+construction. Keep authored menus short; use a `DropdownMenu` or a command palette for a long list.
+
+## 13. Image formats: the GDI+ set only
+
+`Graphics/ImageDecoder.cs` decodes through GDI+ P/Invoke alone (no `System.Drawing`, no WIC), so the supported
+formats are exactly GDI+'s: PNG, JPEG, BMP, GIF, TIFF, and ICO. **WebP, AVIF, and HEIF are not supported** and
+cannot be added here — they would need a separate WIC COM interop workstream, which is deliberately out of
+scope (decision D11). Callers needing those formats must transcode before handing pixels to `ImageSource`.
+
+## 14. Animated GIFs render their first frame only
+
+`ImageDecoder` never calls `GdipImageGetFrameCount`/`GdipImageSelectActiveFrame`, so a multi-frame GIF decodes
+to a single still frame and neither `Image` nor `ImageView` has a playback loop. This is deliberate rather than
+an oversight (decision D12): a looping animation is exactly the ambient motion the design system bans
+(design-system §1.4), so playback would need its own spec — an explicit play/pause affordance and a
+reduced-motion story — before it could ship. Use `Animate` for sanctioned looping motion and a static image
+for everything else.

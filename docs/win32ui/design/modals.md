@@ -288,8 +288,10 @@ space is the scarce axis in a sheet), for centered decisions (`ModalDialog`), or
 ### Motion
 **Slide at large-surface tempo**: enter 320ms ease-out translating up from the bottom edge, scrim fading in parallel;
 exit ~190ms ease-in downward. Drag-to-dismiss: releasing after dragging the sheet below 60% of its opened height (or
-with downward velocity) dismisses; otherwise it springs back over 150ms ease-in-out. Reduced motion: instant show/hide
-but drag still tracks (it is manipulation, not animation).
+with downward velocity) dismisses; otherwise it springs back over 150ms — but see the Implementation note in *Anatomy*
+above: once a drag has been live, the shipped renderer runs the spring-back and the exit tween at **constant velocity**,
+not on the eased curve this section specifies, so the pointer-tracking-to-tween handoff stays numerically continuous.
+Reduced motion: instant show/hide but drag still tracks (it is manipulation, not animation).
 
 ### Content & copy
 Title optional; when the content is self-evident (an action grid), omit the header entirely — handle plus content is

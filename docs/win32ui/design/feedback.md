@@ -202,17 +202,22 @@ action).
 
 ### Anatomy
 
-- Card: fixed width `NotificationWidth` (proposed token, 360px logical — 90 × the 4px base unit fits desktop density);
-  auto height, minimum two Body lines + `2 × SpacingMd` vertical padding (≈ 56px). Fill `SurfaceOverlay`, 1px `Border`,
-  `RadiusLg`, **Raise 3** shadow (toasts are the highest-floating transient surface).
+- Card: width `NotificationCard.DefaultWidth` (360px logical — 90 × the 4px base unit fits desktop density), narrowed
+  to fit a window too small for it; auto height, minimum ≈ 56px. Fill `SurfaceRaised`, 1px `Border`, `RadiusLg`,
+  **Raise 1** shadow — the card's own recipe, since the toast hosts a `NotificationCard` rather than painting a
+  surface of its own.
 - Placement: inset `SpacingLg` (16px) from the window's bottom and right client edges; stacked toasts sit `SpacingSm`
   (8px) apart, newest at the bottom (closest to the corner).
-- Row layout inside `SpacingMd` padding: 16px variant icon top-left, aligned with the title's first line; `SpacingMd`
-  gap to the text column; title (Body 13px / 600, `Foreground`) over message (Body 13px / 400, `ForegroundMuted`, max
-  2 lines then ellipsis), `SpacingXs` between.
+- Row layout inside `SpacingMd` padding: 18px variant icon top-left, aligned with the title's first line; `SpacingMd`
+  gap to the text column; title (Body 13px / 600, `Foreground`) over message (Small 12px / 400, `ForegroundMuted`),
+  `SpacingXs` between.
 - Optional action: one `CellSm` outline button, bottom-right of the card with `SpacingSm` above the text block.
-- Close button: 24×24 (`CellSm`) icon button, top-right, inset `SpacingSm`. Always present when the toast is
-  persistent (no auto-dismiss); optional otherwise.
+- Close button: 24×24 (`CellSm`) icon button, top-right, inset `CloseInset` (8px, a fixed constant — unlike a spacing
+  token it does not scale with density). Always present when the toast is persistent (no auto-dismiss); optional
+  otherwise.
+- The three bullets above describe the card body `Toast` hosts, which is a `NotificationCard` — `Toast` itself renders
+  no icon, text, or close button of its own. See the **NotificationCard** section below for that shared render body;
+  the two sections must agree.
 - **No left accent stripe.** The accent bar is reserved for the §2 current-item marker ("you are here") and never
   appears on a toast; semantics on a toast are carried by the icon (and, for Destructive only, an optional
   variant-colored 1px border).

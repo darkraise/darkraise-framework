@@ -47,8 +47,8 @@ public static class View
     /// <summary>Creates a passive image display (the framework's <c>&lt;img&gt;</c>); set the source and size mode via the fluent builder.</summary>
     public static ImageBuilder Image() => new();
 
-    /// <summary>Creates the interactive image inspector (contain-fit, zoom, drag-to-pan, alpha view); load pixels via LoadFile/SetImage.</summary>
-    public static Controls.ImageView ImageView() => new();
+    /// <summary>Creates the interactive image inspector (contain-fit, zoom, drag-to-pan, alpha view); load pixels via LoadFile/SetImage on the built control.</summary>
+    public static ImageViewBuilder ImageView() => new();
 
     /// <summary>Creates a single-selection dropdown list.</summary>
     public static ComboBoxBuilder ComboBox() => new();
@@ -367,6 +367,18 @@ public static class View
         return group;
     }
 
+    /// <summary>
+    /// Creates a stacked avatar group that collapses everything past <paramref name="max"/> discs into a
+    /// "+N" overflow disc. A separate overload rather than an optional parameter on the one above, because
+    /// a defaulted parameter cannot sit in front of a <c>params</c> list without displacing the avatars.
+    /// </summary>
+    public static Controls.AvatarGroup AvatarGroup(int max, Controls.Avatar.AvatarSize size, params Controls.Avatar[] avatars)
+    {
+        var group = AvatarGroup(size, avatars);
+        group.Max = max;
+        return group;
+    }
+
     /// <summary>Creates a zero-gap row of buttons that reads as a single connected group.</summary>
     public static Controls.ButtonGroup ButtonGroup(params Control[] children)
     {
@@ -405,11 +417,11 @@ public static class View
     public static Controls.PasswordInput PasswordInput() => new();
 
     /// <summary>Creates a sliding panel anchored to an edge of the parent, shown over a dimmed backdrop.</summary>
-    public static Controls.Drawer Drawer(Control content, Controls.Drawer.DrawerSide side = Controls.Drawer.DrawerSide.Right) =>
-        new() { Content = content, Side = side };
+    public static DrawerBuilder Drawer(Control content, Controls.Drawer.DrawerSide side = Controls.Drawer.DrawerSide.Right) =>
+        new DrawerBuilder().Content(content).Side(side);
 
     /// <summary>Creates a <see cref="Controls.Drawer"/> variant anchored to the bottom edge.</summary>
-    public static Controls.Sheet Sheet(Control content) => new() { Content = content };
+    public static SheetBuilder Sheet(Control content) => new SheetBuilder().Content(content);
 
     /// <summary>Creates a vertical group of radio buttons sharing a single selection.</summary>
     public static Controls.RadioGroup RadioGroup() => new();

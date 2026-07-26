@@ -207,6 +207,7 @@ public static partial class DramlRegistry
                 ["Text"] = DramlSetter.BindableString((c, v) => ((Button)c).Text = v),
                 ["Variant"] = DramlSetter.Enum<ButtonVariant>((c, v) => ((Button)c).Variant = v),
                 ["Icon"] = DramlSetter.Enum<IconKind>((c, v) => ((Button)c).Icon = v),
+                ["FullWidth"] = DramlSetter.Bool((c, v) => ((Button)c).FullWidth = v),
             }
         );
         RegisterElement(
@@ -400,6 +401,7 @@ public static partial class DramlRegistry
                 ),
                 ["CellPadding"] = DramlSetter.Int((c, v) => ((DataGrid)c).CellPadding = v),
                 ["HeaderPadding"] = DramlSetter.Int((c, v) => ((DataGrid)c).HeaderPadding = v),
+                ["ShowSelectionBorder"] = DramlSetter.Bool((c, v) => ((DataGrid)c).ShowSelectionBorder = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
