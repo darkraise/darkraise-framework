@@ -233,15 +233,17 @@ internal static class ButtonsDemos
 
         stack.Add(
             Section(
-                "Full width",
+                "Default width fits content",
                 """
-                var col = new Stack { Gap = StackGap.Sm, Width = 360 };
-                // Default FullWidth = true — spans the whole 360-wide column.
+                var col = new Card { Width = 360 };
+                // Default (FullWidth = false) — shrink-wraps to its own label, start-aligned.
                 col.Add(new Button { Text = "Continue", Variant = ButtonVariant.Primary });
-                // FullWidth = false — shrink-wraps to its content, start-aligned beside its sibling.
-                col.Add(new Button { Text = "Cancel", Variant = ButtonVariant.Outline, FullWidth = false });
+                // FullWidth = true — spans the whole column instead.
+                col.Add(new Button { Text = "Continue", Variant = ButtonVariant.Primary, FullWidth = true });
+                // An explicit Width wins over both.
+                col.Add(new Button { Text = "Continue", Variant = ButtonVariant.Outline, Width = 240 });
                 """,
-                FullWidthButton()
+                DefaultWidthColumn()
             )
         );
 
@@ -432,18 +434,29 @@ internal static class ButtonsDemos
         return rows;
     }
 
-    private static Control FullWidthButton()
+    // A Card, not a bare Stack: its surface gives the 360-wide column a visible edge, so each
+    // button's width can be read against the column it sits in.
+    private static Control DefaultWidthColumn()
     {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 360 };
-        // Default FullWidth = true: stretches to the full 360-wide column.
+        var col = new Card { Width = 360 };
+        col.Add(new Label { Text = "Default — fits content", TextColor = ThemeColor.Muted });
         col.Add(new Button { Text = "Continue", Variant = ButtonVariant.Primary });
-        // FullWidth = false: shrink-wraps to its own content, start-aligned in the same column.
+        col.Add(new Label { Text = "FullWidth = true", TextColor = ThemeColor.Muted });
         col.Add(
             new Button
             {
-                Text = "Cancel",
+                Text = "Continue",
+                Variant = ButtonVariant.Primary,
+                FullWidth = true,
+            }
+        );
+        col.Add(new Label { Text = "Width = 240", TextColor = ThemeColor.Muted });
+        col.Add(
+            new Button
+            {
+                Text = "Continue",
                 Variant = ButtonVariant.Outline,
-                FullWidth = false,
+                Width = 240,
             }
         );
         return col;

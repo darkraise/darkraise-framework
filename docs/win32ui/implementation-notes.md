@@ -8,6 +8,36 @@ Living log of decisions, deviations, tradeoffs, and open questions encountered w
 
 ---
 
+## 2026-07-27 — `Button.FullWidth` now defaults to `false` (sanctioned behaviour break)
+
+Per the controls-backlog plan (`Button-1`, gated on decision D9 and explicitly approved), `Button.FullWidth` flipped
+from `true` to `false`. A button now shrink-wraps to its own measured content and start-aligns instead of filling the
+cross axis of a stretching parent. T-2.3 shipped the `Control.StretchesCrossAxis` seam and `Button.FullWidth`
+deliberately defaulting to `true` so that commit changed no appearance; this is the follow-up that makes the intended
+default real.
+
+**Migration:** set `FullWidth = true` on any button that should keep the old look. An explicit `Width` already wins
+over both settings and needs no change.
+
+**Where it bites.** `Layout/StackLayout.cs` is the only reader of `StretchesCrossAxis`, and only under
+`Align == StackAlign.Stretch` on a child with no explicit cross-axis size. So the change is confined to a button
+whose direct parent is a `StackLayout` in `Stretch` mode: in a vertical stack the button's *width* stops filling the
+column, and in a horizontal one its *height* stops filling the row. `StackAlign.Center`/`Start`/`End` parents,
+`DockLayout`, `GridLayout`, `FlowLayout` and `ToolBarLayout` never consulted the seam and are unaffected — which is
+why `Controls/LayoutPrimitives/Inline.cs` (`Align = StackAlign.Center`) is untouched while
+`Controls/LayoutPrimitives/Stack.cs` (`Align = StackAlign.Stretch`) re-flows. No framework-internal layout moved:
+every in-repo button either sits in a horizontal row whose cross extent already equals the control height
+(`AlertDialog`, `MessageDialog`, `InputDialog`, `WindowDialog` footers) or carries an explicit `Width`/`Height` under
+a `DockLayout` (`ColorPicker`, `FileBrowserView`).
+
+**Scope — Button only.** The plan's file list also named `Toggle`, `Swap` and `ButtonGroup`. None of them overrides
+`StretchesCrossAxis` or exposes a `FullWidth` property, so all three keep the `Control` base default of `true` and
+still stretch. `ButtonGroup` additionally lays its segments out in its own `PerformLayout` from each child's measured
+size, so its buttons never read the seam either. Consequence worth knowing: in a vertical `Stretch` column a `Button`
+now hugs its label while a sibling `Toggle`, `Swap` or `ButtonGroup` still spans the full width. Giving those three
+their own opt-out was deliberately **not** done here — it would be new public API on three more controls with no
+baseline behind it.
+
 ## 2026-07-27 — `View.ImageView` / `View.Drawer` / `View.Sheet` now return builders (sanctioned source break)
 
 The T-7.1 Draml/builder/schema parity sweep changed three `View` factories in `src/Darkraise.Win32UI/Builder/View.cs`

@@ -50,9 +50,11 @@ public class DramlParitySweepTests
     [Fact]
     public void Button_FullWidth_Applies()
     {
-        var view = DramlView.Parse("""<View><Button Text="OK" FullWidth="false" /></View>""");
+        // Asserts the non-default value: FullWidth defaults to false, so a "false" attribute would
+        // pass with the setter entirely unwired.
+        var view = DramlView.Parse("""<View><Button Text="OK" FullWidth="true" /></View>""");
 
-        Assert.False(Assert.IsType<Button>(view.Root).FullWidth);
+        Assert.True(Assert.IsType<Button>(view.Root).FullWidth);
     }
 
     [Fact]

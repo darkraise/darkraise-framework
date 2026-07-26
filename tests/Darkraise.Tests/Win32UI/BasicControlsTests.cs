@@ -150,6 +150,72 @@ public class BasicControlsTests
         Assert.True(size.Width > size.Height); // icon + gap + text + padding, not square
     }
 
+    // ── Button cross-axis stretch ──
+
+    [Fact]
+    public void Button_FullWidth_DefaultsToFalse()
+    {
+        Assert.False(new Button { Text = "OK" }.FullWidth);
+    }
+
+    [Fact]
+    public void Button_InStretchColumn_ShrinkWrapsByDefault()
+    {
+        // Probed on a pristine instance: MeasureOverride short-circuits on a non-zero Width, and
+        // Arrange writes one, so measuring the arranged button back would just echo the column.
+        int desired = new Button { Text = "Continue" }
+            .MeasureOverride(new Size(400, 500))
+            .Width;
+        Assert.True(desired < 400, $"precondition: the label must measure narrower than the column, was {desired}");
+
+        var btn = new Button { Text = "Continue" };
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Stretch };
+
+        layout.Arrange([btn], new Rectangle(0, 0, 400, 500), Padding.Zero);
+
+        Assert.Equal(desired, btn.Bounds.Width);
+        Assert.Equal(0, btn.Bounds.X); // start-aligned, like an explicit-width child
+    }
+
+    [Fact]
+    public void Button_InStretchColumn_FullWidthTrue_FillsColumn()
+    {
+        var btn = new Button { Text = "Continue", FullWidth = true };
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Stretch };
+
+        layout.Arrange([btn], new Rectangle(0, 0, 400, 500), Padding.Zero);
+
+        Assert.Equal(400, btn.Bounds.Width);
+    }
+
+    [Fact]
+    public void Button_InStretchColumn_ExplicitWidth_WinsOverFullWidth()
+    {
+        var btn = new Button
+        {
+            Text = "Continue",
+            FullWidth = true,
+            Width = 220,
+        };
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Stretch };
+
+        layout.Arrange([btn], new Rectangle(0, 0, 400, 500), Padding.Zero);
+
+        Assert.Equal(220, btn.Bounds.Width);
+    }
+
+    [Fact]
+    public void Button_InStretchRow_KeepsMeasuredHeightByDefault()
+    {
+        var btn = new Button { Text = "Continue" };
+        var layout = new StackLayout(Orientation.Horizontal) { Align = StackAlign.Stretch };
+
+        layout.Arrange([btn], new Rectangle(0, 0, 500, 200), Padding.Zero);
+
+        Assert.Equal(ThemeManager.Current.ControlHeight, btn.Bounds.Height);
+        Assert.Equal(0, btn.Bounds.Y);
+    }
+
     // ── TextBox ──
 
     [Fact]
