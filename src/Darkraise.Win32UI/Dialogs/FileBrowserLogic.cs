@@ -222,8 +222,17 @@ internal static class FileBrowserLogic
         {
             if (!d.IsReady)
                 continue;
-            string label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.Name : $"{d.Name.TrimEnd('\\')} ({d.VolumeLabel})";
-            result.Add((label, d.Name));
+            try
+            {
+                string label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.Name : $"{d.Name.TrimEnd('\\')} ({d.VolumeLabel})";
+                result.Add((label, d.Name));
+            }
+            catch
+            {
+                // VolumeLabel unreadable (e.g. transient I/O, drive removed mid-enumeration): skip
+                // it, matching the guard FileBrowserView.BuildNavPane already has around its own
+                // (separate) drive loop.
+            }
         }
         return result;
     }
@@ -236,10 +245,13 @@ internal static class FileBrowserLogic
     /// itself one of the nav shortcuts keeps the highlight honest. Prefers "Documents", then any
     /// other Quick-access shortcut, then any ready drive, so a machine missing Documents (an exotic
     /// account, a sandboxed profile, ...) still lands on a folder that exists and is listable.
+    /// <paramref name="drives"/> is a factory, not a value, so the (potentially slow — dead network
+    /// shares, empty optical drives) drive probe only runs on the near-empty machine that actually
+    /// needs it; a normal machine with Quick-access folders never pays for it.
     /// </summary>
     public static string? DefaultFolderModeDirectory(
         IReadOnlyList<(string Label, string Path)> quickAccess,
-        IReadOnlyList<(string Label, string Path)> drives
+        Func<IReadOnlyList<(string Label, string Path)>> drives
     )
     {
         foreach (var (label, path) in quickAccess)
@@ -247,8 +259,9 @@ internal static class FileBrowserLogic
                 return path;
         if (quickAccess.Count > 0)
             return quickAccess[0].Path;
-        if (drives.Count > 0)
-            return drives[0].Path;
+        var d = drives();
+        if (d.Count > 0)
+            return d[0].Path;
         return null;
     }
 
