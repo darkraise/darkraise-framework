@@ -50,10 +50,10 @@ public class MenuTests
         var size = menu.MeasureOverride(new Size(int.MaxValue, 200));
         Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
 
-        // Mirrors Menu.GetItemWidth's own measurement (ItemPaddingH = 12, Menu.cs:20).
-        const int itemPaddingH = 12;
+        // Mirrors Menu.GetItemWidth's own measurement (ItemPaddingH => ItemPadding ?? Tokens.SpacingMd).
         var measurer = Darkraise.Win32UI.Graphics.Direct2D.DWriteTextMeasurer.Instance;
         var tokens = ThemeManager.Current;
+        int itemPaddingH = tokens.SpacingMd;
         int expected = 0;
         foreach (var item in menu.Items)
         {
@@ -62,6 +62,41 @@ public class MenuTests
         }
 
         Assert.Equal(expected, size.Width);
+    }
+
+    // ── Single-authority width formula (T-6.24 fix round finding 1): OnPaintContent and
+    // GetItemWidth measure text through different backends but must apply the identical
+    // ItemWidthFor formula to whichever width each backend reports ──
+
+    [Fact]
+    public void GetItemWidth_AndPaintedWidth_BothRouteThroughTheSharedWidthFormula()
+    {
+        // GetItemWidth uses real DWrite; OnPaintContent uses the drawing context's own MeasureText
+        // (RecordingDrawingContext's fixed text.Length * fontSize * 0.6f fake), so the two numbers
+        // legitimately differ. What must NOT differ is the formula each applies on top of its own
+        // measured width — feeding each backend's own measured width through the shared
+        // ItemWidthForTest helper must reproduce exactly what GetItemWidth/OnPaintContent themselves
+        // computed. A future edit that adds a term to only one of the two call sites (an icon
+        // gutter, a chevron, a height floor) breaks this without touching either assertion below.
+        var menu = new Menu
+        {
+            Width = 320,
+            Height = 32,
+            ItemPadding = 40,
+        };
+        var item = new MenuItem { Text = "File" };
+        menu.Items.Add(item);
+        menu.SetOpenIndexForTest(0); // force the highlight fill to be recorded
+
+        var measurer = Darkraise.Win32UI.Graphics.Direct2D.DWriteTextMeasurer.Instance;
+        var tokens = ThemeManager.Current;
+        var (hitTextWidth, _) = measurer.MeasureText(item.Text, tokens.FontFamily, tokens.FontSizeMd, 0);
+        Assert.Equal(menu.ItemWidthForTest(hitTextWidth), menu.GetItemWidthForTest(item.Text));
+
+        var ctx = new RecordingDrawingContext();
+        menu.OnPaintContent(ctx, new Rectangle(0, 0, 320, 32));
+        float paintTextWidth = item.Text.Length * tokens.FontSizeMd * 0.6f;
+        Assert.Equal(menu.ItemWidthForTest(paintTextWidth), Assert.Single(ctx.Rects).W);
     }
 
     [Fact]

@@ -55,12 +55,12 @@ public class MenuCustomizationTests
         menu.OnPaintContent(defaultCtx, new Rectangle(0, 0, 320, 32));
         float defaultWidth = Assert.Single(defaultCtx.Rects).W;
 
-        menu.ItemPadding = 40; // default is Tokens.SpacingMd == 12
+        menu.ItemPadding = 40; // default is Tokens.SpacingMd (12 at Comfortable density, but density-dependent)
         var customCtx = new RecordingDrawingContext();
         menu.OnPaintContent(customCtx, new Rectangle(0, 0, 320, 32));
         float customWidth = Assert.Single(customCtx.Rects).W;
 
-        Assert.Equal(defaultWidth + (40 - 12) * 2, customWidth);
+        Assert.Equal(defaultWidth + (40 - ThemeManager.Current.SpacingMd) * 2, customWidth);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class MenuCustomizationTests
 
         menu.ItemPadding = 40;
         int customBoundary = menu.DropdownPointForTest(1).X;
-        Assert.Equal(defaultBoundary + (40 - 12) * 2, customBoundary);
+        Assert.Equal(defaultBoundary + (40 - ThemeManager.Current.SpacingMd) * 2, customBoundary);
 
         // The hit-test path (IndexFromX, exercised through OnMouseDown) must recognize the SAME new
         // boundary as GetItemX just reported — not the stale default one.
@@ -111,11 +111,43 @@ public class MenuCustomizationTests
         menu.OpenDropdownForTest(1);
         int customLeft = menu.OpenPopupForTest!.TriggerScreenRect!.Value.Left;
 
-        Assert.Equal(defaultLeft + (40 - 12) * 2, customLeft);
+        Assert.Equal(defaultLeft + (40 - ThemeManager.Current.SpacingMd) * 2, customLeft);
     }
 
     [Fact]
-    public void ShowChrome_False_WithNoItemPaddingOverride_HitTestsUnchanged()
+    public void ItemPadding_Override_DeltaTracksCurrentDensity_NotAFixedTwelve()
+    {
+        // Guards against the delta assertions above regressing to a hardcoded "12" (Comfortable's
+        // SpacingMd) that would only happen to pass because every test in this class runs under the
+        // Comfortable default. Under Compact, SpacingMd is 10 (round(12 * 0.875)), so a hardcoded 12
+        // would predict the wrong delta here.
+        ThemeManager.SetDensity(Density.Compact);
+        try
+        {
+            var menu = new Menu { Width = 320, Height = 32 };
+            menu.Items.Add(new MenuItem { Text = "File" });
+            menu.SetOpenIndexForTest(0);
+
+            var defaultCtx = new RecordingDrawingContext();
+            menu.OnPaintContent(defaultCtx, new Rectangle(0, 0, 320, 32));
+            float defaultWidth = Assert.Single(defaultCtx.Rects).W;
+
+            menu.ItemPadding = 40;
+            var customCtx = new RecordingDrawingContext();
+            menu.OnPaintContent(customCtx, new Rectangle(0, 0, 320, 32));
+            float customWidth = Assert.Single(customCtx.Rects).W;
+
+            Assert.Equal(10, ThemeManager.Current.SpacingMd); // pins the Compact value this test relies on
+            Assert.Equal(defaultWidth + (40 - ThemeManager.Current.SpacingMd) * 2, customWidth);
+        }
+        finally
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+        }
+    }
+
+    [Fact]
+    public void ShowChrome_DoesNotGateTheItemPaddingOverride()
     {
         // Pins that ItemPaddingH's fallback (and its override) is completely independent of
         // ShowChrome — the title-bar-hosted path (CodeEditorWindow/DataManagerView) must keep
@@ -124,6 +156,9 @@ public class MenuCustomizationTests
         // play, ItemPaddingH's expression never references _showChrome at all, so a same-default
         // assertion here would hold even if ShowChrome silently gated the override — only comparing
         // two overridden instances actually exercises that ShowChrome cannot suppress it.
+        //
+        // This does NOT cover default-path parity (no ItemPadding override at all) — the second
+        // assertion below does, by comparing two unset instances against each other.
         var chromed = new Menu { Width = 320, ItemPadding = 40 };
         var chromeless = new Menu
         {
@@ -138,6 +173,18 @@ public class MenuCustomizationTests
         }
 
         Assert.Equal(chromed.DropdownPointForTest(1).X, chromeless.DropdownPointForTest(1).X);
+
+        // Default-path parity: with no ItemPadding override on either side, ShowChrome must still
+        // have no effect on hit-testing.
+        var chromedDefault = new Menu { Width = 320 };
+        var chromelessDefault = new Menu { ShowChrome = false, Width = 320 };
+        foreach (var menu in new[] { chromedDefault, chromelessDefault })
+        {
+            menu.Items.Add(new MenuItem { Text = "File" });
+            menu.Items.Add(new MenuItem { Text = "Edit" });
+        }
+
+        Assert.Equal(chromedDefault.DropdownPointForTest(1).X, chromelessDefault.DropdownPointForTest(1).X);
     }
 
     // ── ItemCornerRadius: per-item highlight fill switches from FillRectangle to FillRoundedRect ──
