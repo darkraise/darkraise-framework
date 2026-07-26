@@ -17,8 +17,11 @@ public class Menu : Control
     private MenuPopup? _openPopup;
     private int _openIndex = -1;
 
-    // navigation.md:130 MenuBar anatomy: top-level item has "SpacingMd horizontal padding".
-    private int ItemPaddingH => Tokens.SpacingMd;
+    // navigation.md:130 MenuBar anatomy: top-level item has "SpacingMd horizontal padding" by default.
+    // Single authority for the horizontal padding component of the width formula — every consumer of
+    // item width (paint's own itemWidth, GetItemWidth, and therefore IndexFromX/GetItemX/ItemScreenRect)
+    // reads this one property, so an ItemPadding override can never drift between them.
+    private int ItemPaddingH => ItemPadding ?? Tokens.SpacingMd;
 
     public List<MenuItem> Items { get; } = [];
 
@@ -48,11 +51,104 @@ public class Menu : Control
         }
     }
 
+    private Color? _backgroundColorOverride;
+
+    /// <summary>
+    /// Bar fill override. When set, replaces <see cref="ThemeTokens.SurfaceHeader"/> in the standalone
+    /// chrome fill. Null = keep the theme's header surface. Has no effect while <see cref="ShowChrome"/>
+    /// is false — the chromeless path paints no fill at all (WindowTitleBar hosting), and this override
+    /// must not resurrect one.
+    /// </summary>
+    public Color? BackgroundColor
+    {
+        get => _backgroundColorOverride;
+        set
+        {
+            if (_backgroundColorOverride == value)
+                return;
+            _backgroundColorOverride = value;
+            InvalidateBoxStyle();
+        }
+    }
+
+    private int? _itemPaddingOverride;
+
+    /// <summary>
+    /// Horizontal padding override for top-level bar items (see <see cref="ItemPaddingH"/>). Null keeps
+    /// the theme's <see cref="ThemeTokens.SpacingMd"/>. Changing this shifts every consumer of the shared
+    /// width math together — paint, hit-test (<c>IndexFromX</c>/<c>GetItemX</c>), and dropdown
+    /// positioning (<c>ItemScreenRect</c>) — since they all read <see cref="ItemPaddingH"/>.
+    /// </summary>
+    public int? ItemPadding
+    {
+        get => _itemPaddingOverride;
+        set
+        {
+            if (_itemPaddingOverride == value)
+                return;
+            _itemPaddingOverride = value;
+            Invalidate();
+            RequestHostLayout(); // padding feeds the unbounded-measure item-width sum
+        }
+    }
+
+    private int? _itemCornerRadiusOverride;
+
+    /// <summary>
+    /// Corner radius for the per-item highlight fill (hover/open). Null paints the today-default sharp
+    /// <c>FillRectangle</c>; a value switches to <c>FillRoundedRect</c>. Unrelated to <see cref="BoxStyle.
+    /// Radius"/>/<see cref="BoxStyle.EffectiveRadius"/> — the bar's own outer chrome radius is a separate
+    /// concept from this per-item paint detail.
+    /// </summary>
+    public int? ItemCornerRadius
+    {
+        get => _itemCornerRadiusOverride;
+        set
+        {
+            if (_itemCornerRadiusOverride == value)
+                return;
+            _itemCornerRadiusOverride = value;
+            Invalidate();
+        }
+    }
+
+    private Color? _itemHoverFillOverride;
+
+    /// <summary>Highlight fill for a hovered/keyboard-focused (not open) top-level item. Null keeps
+    /// <see cref="ThemeTokens.Surface3"/>.</summary>
+    public Color? ItemHoverFill
+    {
+        get => _itemHoverFillOverride;
+        set
+        {
+            if (_itemHoverFillOverride == value)
+                return;
+            _itemHoverFillOverride = value;
+            Invalidate();
+        }
+    }
+
+    private Color? _itemOpenFillOverride;
+
+    /// <summary>Highlight fill for the top-level item whose dropdown is open. Null keeps
+    /// <see cref="ThemeTokens.SelectionFill"/>.</summary>
+    public Color? ItemOpenFill
+    {
+        get => _itemOpenFillOverride;
+        set
+        {
+            if (_itemOpenFillOverride == value)
+                return;
+            _itemOpenFillOverride = value;
+            Invalidate();
+        }
+    }
+
     protected override BoxStyle ComputeBoxStyle() =>
         _showChrome
             ? new()
             {
-                Background = Tokens.SurfaceHeader,
+                Background = BackgroundColor ?? Tokens.SurfaceHeader,
                 // Bottom separator as a real box-model border (per-edge bottom thickness) rather than a
                 // hand-painted DrawLine — the renderer draws it under the menu bar.
                 BorderColor = Tokens.BorderSubtle,
@@ -82,8 +178,11 @@ public class Menu : Control
                 // sits flush against the separator with no gap. The open item uses the same translucent
                 // SelectionFill recipe as every other "current" marker (design-system.md §2) — never a
                 // solid accent block — so its label stays Foreground below rather than switching on-color.
-                var fillColor = i == _openIndex ? Tokens.SelectionFill : Tokens.Surface3;
-                ctx.FillRectangle(x, 0, itemWidth, h, fillColor);
+                var fillColor = i == _openIndex ? ItemOpenFill ?? Tokens.SelectionFill : ItemHoverFill ?? Tokens.Surface3;
+                if (ItemCornerRadius is { } radius)
+                    ctx.FillRoundedRect(x, 0, itemWidth, h, radius, fillColor);
+                else
+                    ctx.FillRectangle(x, 0, itemWidth, h, fillColor);
             }
 
             Renderer.DrawText(

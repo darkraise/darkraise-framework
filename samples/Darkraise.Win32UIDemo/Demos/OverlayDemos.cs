@@ -2,6 +2,7 @@ namespace Darkraise.Win32UIDemo.Demos;
 
 using System.Windows.Input;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -1028,7 +1029,96 @@ internal static class OverlayDemos
                 BuildMenuBar()
             )
         );
+        stack.Add(
+            Section(
+                "Menubar — customized",
+                """
+                var accent = AccentColor.GetBaseColor(AccentPreset.Teal);
+                var m = new Menu
+                {
+                    Width = 320,
+                    BackgroundColor = accent.WithAlpha(24),
+                    ItemPadding = 16,
+                    ItemCornerRadius = 8,
+                    ItemHoverFill = accent.WithAlpha(28),
+                    ItemOpenFill = accent.WithAlpha(48),
+                };
+
+                m.Items.Add(file);
+                m.Items.Add(edit);
+                """,
+                BuildCustomMenuBar()
+            )
+        );
         return stack;
+    }
+
+    private static Control BuildCustomMenuBar()
+    {
+        var accent = AccentColor.GetBaseColor(AccentPreset.Teal);
+        var m = new Menu
+        {
+            Width = 320,
+            BackgroundColor = accent.WithAlpha(24),
+            ItemPadding = 16,
+            ItemCornerRadius = 8,
+            ItemHoverFill = accent.WithAlpha(28),
+            ItemOpenFill = accent.WithAlpha(48),
+        };
+
+        var file = new MenuItem { Text = "File" };
+        file.Children.Add(
+            new MenuItem
+            {
+                Text = "New",
+                Icon = IconKind.Plus,
+                ShortcutText = "Ctrl+N",
+                Command = new RelayCommand(() => { }),
+            }
+        );
+        file.Children.Add(
+            new MenuItem
+            {
+                Text = "Open",
+                Icon = IconKind.Folder,
+                ShortcutText = "Ctrl+O",
+                Command = new RelayCommand(() => { }),
+            }
+        );
+        file.Children.Add(MenuItem.Separator());
+        file.Children.Add(
+            new MenuItem
+            {
+                Text = "Exit",
+                Icon = IconKind.LogOut,
+                ShortcutText = "Alt+F4",
+                Command = new RelayCommand(() => { }),
+            }
+        );
+
+        var edit = new MenuItem { Text = "Edit" };
+        edit.Children.Add(
+            new MenuItem
+            {
+                Text = "Copy",
+                Icon = IconKind.Copy,
+                ShortcutText = "Ctrl+C",
+                Command = new RelayCommand(() => { }),
+            }
+        );
+        edit.Children.Add(
+            new MenuItem
+            {
+                Text = "Paste",
+                Icon = IconKind.Clipboard,
+                ShortcutText = "Ctrl+V",
+                Command = new RelayCommand(() => { }),
+            }
+        );
+
+        m.Items.Add(file);
+        m.Items.Add(edit);
+        return m;
     }
 
     private static Control BuildMenuBar()
