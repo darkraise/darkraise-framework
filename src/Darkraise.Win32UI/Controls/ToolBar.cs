@@ -48,10 +48,15 @@ public class ToolBar : ContainerControl
     }
 
     /// <summary>
-    /// Chrome recipe — background, hairlines, radius, shadow, thickness, and toggle-group size. Read live
-    /// from <see cref="ComputeBoxStyle"/>/<see cref="MeasureOverride"/>/<see cref="AddToggleGroup"/> rather
-    /// than cached, so it needs no participation in <see cref="OnThemeChanged"/>: those members already
-    /// re-read <c>Tokens</c> (live <see cref="Theming.ThemeManager.Current"/>) on every call.
+    /// Chrome recipe — background, hairlines, radius, shadow, and thickness. Read live from
+    /// <see cref="ComputeBoxStyle"/>/<see cref="MeasureOverride"/> rather than cached, so it needs no
+    /// participation in <see cref="OnThemeChanged"/>: those members already re-read <c>Tokens</c> (live
+    /// <see cref="Theming.ThemeManager.Current"/>) on every call. The one non-live consumer is toggle-group
+    /// size: <see cref="AddToggleGroup"/> bakes it into the <see cref="SegmentedControl"/> it creates, so
+    /// this setter re-applies <see cref="ToggleGroupSize"/> to every existing <see cref="SegmentedControl"/>
+    /// child — mirroring how the <see cref="Orientation"/> setter above reflows existing <see cref="Divider"/>
+    /// children — to keep the result independent of whether <see cref="AddToggleGroup"/> is called before or
+    /// after <see cref="Variant"/> is set.
     /// </summary>
     public ToolBarVariant Variant
     {
@@ -61,6 +66,9 @@ public class ToolBar : ContainerControl
             if (_variant == value)
                 return;
             _variant = value;
+            foreach (var child in Children)
+                if (child is SegmentedControl group)
+                    group.SizeVariant = ToggleGroupSize(value);
             InvalidateBoxStyle();
             RequestHostLayout();
         }
@@ -161,17 +169,21 @@ public class ToolBar : ContainerControl
     /// A single-select toggle group (joined pills) via <see cref="SegmentedControl"/>; wire SelectionChanged.
     /// Sized Sm for <see cref="ToolBarVariant.Default"/> (the pre-Variant behavior, unconditionally Sm) and
     /// <see cref="ToolBarVariant.Ide"/> (the compact VS look); Flat/Elevated leave <see cref="SegmentedControl"/>
-    /// at its own Md default since neither chrome style calls for compression.
+    /// at its own Md default since neither chrome style calls for compression. The size is baked in at add
+    /// time, but the <see cref="Variant"/> setter re-applies it to every existing group, so setting
+    /// <see cref="Variant"/> before or after this call gives the same result.
     /// </summary>
     public SegmentedControl AddToggleGroup(params string[] options)
     {
-        var sizeVariant = _variant is ToolBarVariant.Default or ToolBarVariant.Ide ? FontSize.Sm : FontSize.Md;
-        var group = new SegmentedControl { SizeVariant = sizeVariant };
+        var group = new SegmentedControl { SizeVariant = ToggleGroupSize(_variant) };
         foreach (var option in options)
             group.AddItem(option);
         Add(group);
         return group;
     }
+
+    private static FontSize ToggleGroupSize(ToolBarVariant variant) =>
+        variant is ToolBarVariant.Default or ToolBarVariant.Ide ? FontSize.Sm : FontSize.Md;
 
     protected override BoxStyle ComputeBoxStyle() =>
         _variant switch

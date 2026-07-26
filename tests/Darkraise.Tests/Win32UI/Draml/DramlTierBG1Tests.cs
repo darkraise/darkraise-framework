@@ -316,11 +316,12 @@ public class DramlTierBG1Tests
     }
 
     [Fact]
-    public void ToolBar_Variant_AppliesEvenThoughDeclaredAfterItemChildren()
+    public void ToolBar_Variant_attribute_is_applied_after_item_children()
     {
-        // Unlike DefaultButtonVariant/IconSize (deliberately absent from this surface), Variant's effect
-        // is read live by ComputeBoxStyle/MeasureOverride rather than baked into a child at add time, so
-        // the attribute-after-children ordering is safe here — this pins that it actually lands.
+        // Unlike DefaultButtonVariant/IconSize (deliberately absent from this surface), Variant is
+        // safe under draml's attributes-after-children ordering because its setter re-applies to every
+        // existing child that cares (see ToolBar.Variant). This pins that the attribute actually lands
+        // and that the markup-declared child survives, not merely that the setter is wired up.
         var view = DramlView.Parse(
             """
             <View>
@@ -334,5 +335,7 @@ public class DramlTierBG1Tests
         var toolbar = Assert.IsType<ToolBar>(view.Root);
         Assert.Equal(ToolBarVariant.Ide, toolbar.Variant);
         Assert.Equal(ThemeManager.Current.Surface2, toolbar.CurrentBoxStyle.Background);
+        var button = Assert.IsType<Button>(Assert.Single(toolbar.Children));
+        Assert.Equal("New", button.Text);
     }
 }
