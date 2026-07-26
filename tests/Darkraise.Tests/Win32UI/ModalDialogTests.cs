@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -120,5 +121,98 @@ public class ModalDialogTests
         using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight
         fx.OnFrameTick(1f); // OpenDuration now reads 0 live — one more tick settles fully
         Assert.Equal(1f, dialog.Opacity);
+    }
+
+    // ── T-6.23: CardHeight seam + CardWidth retro-clamp (controller ruling: both clamp to the
+    // owner bounds minus Margin — a card larger than its own window is a bug, not a feature). ──
+
+    private static RecordingDrawingContext.RecordedRect RenderCard(ModalDialog dialog, int w, int h)
+    {
+        dialog.IsVisualNode = true;
+        dialog.ArrangeOverride(new Rectangle(0, 0, w, h));
+        dialog.IsOpen = true; // no FrameScheduler -> snaps to shown
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, w, h);
+        return Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
+    }
+
+    [Fact]
+    public void CardHeight_WithinOwnerBounds_SetsHeightVerbatim_NotTheContentAutoSizedDefault()
+    {
+        // Perturbation: with CardHeight unset, this same empty-content dialog auto-sizes to 56
+        // (header-only, no footer/content) — see CloseButton_Hover_...'s documented math. A value
+        // that "would be true anyway" from that default would be a tautological pin; 250 is neither
+        // the default (56) nor MaxCardH (600), so only an actually-wired CardHeight produces it.
+        var dialog = new ModalDialog
+        {
+            Title = "",
+            BackdropBlur = 0,
+            CardHeight = 250,
+        };
+        var card = RenderCard(dialog, 800, 600);
+        Assert.Equal(250, card.H);
+    }
+
+    [Fact]
+    public void CardHeight_LargerThanOwnerBounds_ClampsToWindowMinusMargin_NeverOverflows()
+    {
+        // Perturbation: an owner window only 200 DIPs tall against a requested CardHeight of
+        // 5000. Bypass-like-CardWidth's old behaviour would paint a 5000-tall card inside a
+        // 200-tall window; the controller ruling says that is a bug, so the card must clamp to
+        // bounds.Height - Margin*2 (here Max(200-80, headerH+Pad) = 120).
+        var dialog = new ModalDialog
+        {
+            Title = "",
+            BackdropBlur = 0,
+            CardHeight = 5000,
+        };
+        var card = RenderCard(dialog, 300, 200);
+        Assert.Equal(120, card.H);
+    }
+
+    [Fact]
+    public void CardWidth_LargerThanOwnerBounds_RetroClampsToWindowMinusMargin_NeverOverflows()
+    {
+        // Perturbation: this is the pre-existing FileDialogs.ShowOverlay hazard the controller
+        // ruling calls a bug fix, not a feature request — CardWidth used to be applied verbatim
+        // with zero clamping (ModalDialog.cs's old `CardWidth ?? Clamp(...)` short-circuits the
+        // window-derived bound entirely). A 300-wide owner against CardWidth=980 must now clamp
+        // to Max(300 - Margin*2, MinCardW) = 280, not paint an 980-wide card in a 300-wide window.
+        var dialog = new ModalDialog
+        {
+            Title = "",
+            BackdropBlur = 0,
+            CardWidth = 980,
+        };
+        var card = RenderCard(dialog, 300, 200);
+        Assert.Equal(280, card.W);
+    }
+
+    [Fact]
+    public void CloseButtonClick_BypassesContentCancelledEvent_LeavingCapturedUntouched()
+    {
+        // Pins FileDialogs.ShowOverlay's "captured stays null on close" wiring at the ModalDialog
+        // level (ShowOverlay itself needs a real HWND/message pump to test end-to-end): the × ctor
+        // lambda calls IsOpen = false directly, never through Content's own Cancelled event — so
+        // a consumer's `captured` field (modelled here with a non-null sentinel, since Cancelled's
+        // real handler sets it to null) is provably never touched by the close button.
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        var dialog = new ModalDialog { Title = "Open file" };
+        dialog.IsVisualNode = true;
+        dialog.Content = view;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        dialog.IsOpen = true;
+
+        string? captured = "sentinel-untouched";
+        bool closedFired = false;
+        view.Cancelled += () => captured = null;
+        dialog.Closed += () => closedFired = true;
+
+        dialog.CloseButtonForTest.OnClick();
+
+        Assert.Equal("sentinel-untouched", captured);
+        Assert.True(closedFired);
+        Assert.False(dialog.IsOpen);
     }
 }

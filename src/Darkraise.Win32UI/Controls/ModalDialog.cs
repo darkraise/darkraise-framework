@@ -108,10 +108,20 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     /// <summary>
     /// Fixed card width in DIPs, overriding the default content-sized [<see cref="MinCardW"/>,
     /// <see cref="MaxCardW"/>] clamp. Null (default) preserves the existing auto-sizing behavior
-    /// exactly; height stays content-clamped either way. <see cref="AlertDialog"/> sets 360 (modals.md's
-    /// fixed Small size) — the minimal seam for a fixed-width variant, no second sizing path.
+    /// exactly. Still capped to the owner bounds minus <see cref="Margin"/> — a card wider than its
+    /// own window is a bug, not a feature — so a large value degrades gracefully in a narrow owner
+    /// instead of overflowing it. <see cref="AlertDialog"/> sets 360 (modals.md's fixed Small size),
+    /// comfortably under that cap in any realistic window.
     /// </summary>
     public int? CardWidth { get; set; }
+
+    /// <summary>
+    /// Fixed card height in DIPs, overriding the default content-sized clamp against
+    /// <see cref="MaxCardH"/>. Null (default) preserves the existing auto-sizing behavior exactly.
+    /// Capped to the owner bounds minus <see cref="Margin"/>, mirroring <see cref="CardWidth"/>'s
+    /// window clamp above.
+    /// </summary>
+    public int? CardHeight { get; set; }
 
     /// <summary>
     /// Whether the Header row (title/icon/close-button + its divider hairline) is reserved and
@@ -561,10 +571,20 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     private Rectangle CardRect(Rectangle bounds)
     {
         int headerH = HeaderHeight;
-        int maxW = CardWidth ?? System.Math.Clamp(bounds.Width - Margin * 2, MinCardW, MaxCardW);
-        int maxH = System.Math.Min(MaxCardH, System.Math.Max(bounds.Height - Margin * 2, headerH + Pad));
-
         int footerReserve = Footer is not null ? FooterH : 0;
+
+        // CardWidth/CardHeight (when set) still override the content-sized auto-clamp below, but —
+        // per the controller ruling that a card larger than its own window is a bug, not a feature —
+        // both are additionally capped to the owner bounds minus Margin (floored at MinCardW /
+        // headerH+Pad respectively, matching the pre-existing null-path floor) so neither can ever
+        // overflow a narrow owner window.
+        int windowMaxW = System.Math.Max(bounds.Width - Margin * 2, MinCardW);
+        int maxW = CardWidth is { } cardWidth
+            ? System.Math.Min(cardWidth, windowMaxW)
+            : System.Math.Clamp(bounds.Width - Margin * 2, MinCardW, MaxCardW);
+
+        int windowMaxH = System.Math.Max(bounds.Height - Margin * 2, headerH + Pad);
+        int maxH = CardHeight is { } cardHeight ? System.Math.Min(cardHeight, windowMaxH) : System.Math.Min(MaxCardH, windowMaxH);
         int innerMaxW = System.Math.Max(maxW - Pad - BodyPadR, 0);
         int maxBodyH = System.Math.Max(maxH - headerH - BodyPad * 2 - footerReserve, 0);
 
@@ -592,11 +612,15 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
             + (ShowHeaderRow && ShowCloseButton ? CloseHit + 8 : 0);
 
         int desiredW = System.Math.Max(System.Math.Max(contentW, footerW), titleW) + Pad * 2;
-        int w = CardWidth ?? System.Math.Clamp(desiredW, MinCardW, maxW);
+        // maxW is already the window-clamped value when CardWidth is set (see above), so using it
+        // verbatim here is what actually applies the retro-clamp instead of CardWidth bypassing it.
+        int w = CardWidth is not null ? maxW : System.Math.Clamp(desiredW, MinCardW, maxW);
 
         int bodyH = Content is not null ? BodyPad * 2 + contentH : 0;
         int desiredH = headerH + bodyH + footerReserve;
-        int h = System.Math.Clamp(desiredH, headerH + footerReserve, maxH);
+        int h = CardHeight is not null
+            ? System.Math.Max(maxH, headerH + footerReserve)
+            : System.Math.Clamp(desiredH, headerH + footerReserve, maxH);
 
         int x = bounds.X + (bounds.Width - w) / 2;
         int y = bounds.Y + (bounds.Height - h) / 2;

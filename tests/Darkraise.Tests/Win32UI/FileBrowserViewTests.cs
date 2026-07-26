@@ -167,6 +167,51 @@ public class FileBrowserViewTests
         Assert.False(v.PreviewPaneForTest!.Visible, "preview should hide at 500 wide");
     }
 
+    // T-6.23: pins FileDialogs.ShowOverlay's parity claim at the real geometry ModalDialog will
+    // apply, not a hand-picked width. ShowOverlay pre-sets view.Width = 560 only so
+    // ContainerControl.MeasureOverride's fixed-size branch activates for the height measurement
+    // (Width and Height must both be > 0) -- that pre-set is NOT what determines the arranged
+    // width the preview-pane check reads: ModalDialog.PerformLayout force-arranges Content to
+    // card.Width - Pad - BodyPadR regardless. This is a regression pin, not a bug-driven RED: it
+    // already passes against both the pre- and post-T-6.23 ModalDialog (CardWidth's bypass
+    // already put the arranged width at ~954 in a window this size before the retro-clamp
+    // existed). The two-configuration comparison below is what gives it teeth — it fails if
+    // either ModalDialog stops force-arranging Content or FileBrowserView's 640 threshold moves.
+    [Fact]
+    public void PreviewPane_TracksModalDialogsArrangedWidth_NotTheViewsOwnWidthPreset()
+    {
+        static FileBrowserView MakePresetView()
+        {
+            var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+            view.Width = 560; // the exact FileDialogs.ShowOverlay pre-set
+            view.Height = 600;
+            return view;
+        }
+
+        // Default (null) CardWidth clamps to MaxCardW=560 -> inner width 534, below the preview
+        // threshold: the view's own 560 pre-set does not rescue it once ModalDialog re-arranges it.
+        var narrowView = MakePresetView();
+        var narrowDialog = new ModalDialog { Title = "Open file", Content = narrowView };
+        narrowDialog.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(narrowDialog);
+        narrowDialog.ArrangeOverride(new Rectangle(0, 0, 1200, 900));
+        Assert.False(narrowView.PreviewPaneForTest!.Visible, "default CardWidth should still clamp below the preview threshold");
+
+        // ShowOverlay's real CardWidth = 980 -> inner width 954, well past 640, regardless of the
+        // view's own pre-set 560.
+        var wideView = MakePresetView();
+        var wideDialog = new ModalDialog
+        {
+            Title = "Open file",
+            Content = wideView,
+            CardWidth = 980,
+        };
+        wideDialog.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(wideDialog);
+        wideDialog.ArrangeOverride(new Rectangle(0, 0, 1200, 900));
+        Assert.True(wideView.PreviewPaneForTest!.Visible, "ShowOverlay's CardWidth=980 should reveal the preview pane");
+    }
+
     [Fact]
     public void FolderMode_HasNoPreviewPane()
     {

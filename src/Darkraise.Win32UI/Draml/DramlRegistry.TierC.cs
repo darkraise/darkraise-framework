@@ -357,6 +357,7 @@ public static partial class DramlRegistry
                 ["TitleIcon"] = DramlSetter.Enum<IconKind>((c, v) => ((ModalDialog)c).TitleIcon = v),
                 ["BackdropBlur"] = DramlSetter.Double((c, v) => ((ModalDialog)c).BackdropBlur = (float)v),
                 ["CardWidth"] = DramlSetter.Int((c, v) => ((ModalDialog)c).CardWidth = v),
+                ["CardHeight"] = DramlSetter.Int((c, v) => ((ModalDialog)c).CardHeight = v),
                 ["IsOpen"] = DramlSetter.BindableBool(
                     (c, v) => ((ModalDialog)c).IsOpen = v,
                     (c, push) =>
