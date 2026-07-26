@@ -829,6 +829,73 @@ public class FileBrowserViewTests
     }
 
     [Fact]
+    public void NewFolder_ResizingTheHostDismissesTheEdit()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            var list = view.ListForTest;
+            view.BeginNewFolderForTest();
+
+            int row = view.NewFolderRowForTest;
+            var chromeCell = view.NewFolderHostForTest.CellRect;
+            Assert.Equal(list.RowContentRect(row), chromeCell); // precondition: opened on the row
+            int widthBefore = list.Width;
+
+            // Both hosts are user-resizable (WindowDialog.Resizable, ModalHostWindow.CanResize), and the
+            // editor rect — plus, live, the native EDIT arranged once — is captured at Open.
+            view.ArrangeOverride(new Rectangle(0, 0, ViewW + 300, ViewH));
+
+            Assert.True(list.Width > widthBefore, "precondition: the list must actually have grown");
+            Assert.NotEqual(chromeCell.Width, list.RowContentRect(row).Width); // the painted row moved
+            Assert.False(view.NewFolderHostForTest.IsOpen, "a resize must dismiss the inline editor");
+            Assert.Equal(-1, view.NewFolderRowForTest);
+            Assert.DoesNotContain(view.EntriesForTest, e => e.IsPlaceholder);
+            Assert.Empty(Directory.GetDirectories(dir)); // dismissing discards, it never creates
+        });
+    }
+
+    [Fact]
+    public void NewFolder_DisposingTheViewTearsDownAnOpenEdit()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            view.BeginNewFolderForTest();
+            var editor = view.NewFolderEditorForTest!;
+            Assert.False(editor.IsDisposed); // precondition
+
+            view.Dispose(); // the dialog closing (title-bar X / Alt+F4) disposes its content
+
+            // The editor is deliberately detached from the control tree, so the tree's own disposal
+            // never reaches it: with no explicit teardown its native EDIT stays registered in
+            // TextBox's static hwnd map, rooting the box and — through Submitted — this whole view.
+            Assert.True(editor.IsDisposed);
+            Assert.Null(view.NewFolderEditorForTest);
+            Assert.False(view.NewFolderHostForTest.IsOpen);
+            Assert.Equal(-1, view.NewFolderRowForTest);
+            Assert.Empty(Directory.GetDirectories(dir)); // teardown writes nothing to disk
+        });
+    }
+
+    [Fact]
+    public void DisposingTheView_WithNoPendingEdit_IsAnIdempotentNoOp()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            Assert.Equal(-1, view.NewFolderRowForTest); // precondition: no edit open
+            Assert.Null(view.NewFolderEditorForTest);
+
+            view.Dispose();
+            view.Dispose();
+
+            Assert.Equal(-1, view.NewFolderRowForTest);
+            Assert.False(view.NewFolderHostForTest.IsOpen);
+        });
+    }
+
+    [Fact]
     public void NewFolder_ListingRebuildDiscardsThePendingEdit()
     {
         WithTempDir(dir =>

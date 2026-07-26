@@ -99,13 +99,29 @@ internal sealed class FileBrowserView : ContainerControl
         {
             case VirtualKeys.Return:
                 CommitNewFolder();
+                ReturnFocusAfterEdit();
                 return true;
             case VirtualKeys.Escape:
                 CancelNewFolder();
+                ReturnFocusAfterEdit();
                 return true;
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Hands keyboard focus back to the list after a keyboard-driven edit ends, so the row it selected
+    /// is immediately reachable — the native EDIT that held OS focus has just been disposed, leaving
+    /// nothing focused. A rejected commit keeps the editor open, so focus must stay in it. Deliberately
+    /// NOT done on the scroll / blur / listing-rebuild paths: those end the edit precisely because the
+    /// user moved focus or the listing elsewhere (e.g. into the search box), and pulling focus back
+    /// would fight them.
+    /// </summary>
+    private void ReturnFocusAfterEdit()
+    {
+        if (!IsCreatingFolder)
+            _list.Focus();
     }
 
     // ── Build the layout (DockLayout child Add order is load-bearing) ──
@@ -158,9 +174,9 @@ internal sealed class FileBrowserView : ContainerControl
         _list.ItemTemplate = DrawEntry;
         _list.ItemActivated += Activate;
         _list.SelectionChanged += OnSelect;
-        // The new-folder editor is pinned to one row rectangle, so ANY scroll dismisses it — the list
-        // funnels the wheel, keyboard, scrollbar, and re-clamp paths into this one event.
-        _list.RowsScrolled += CancelNewFolder;
+        // The new-folder editor is pinned to one row rectangle, so anything that moves the rows
+        // dismisses it — the list funnels every scroll path AND its own resize into this one event.
+        _list.RowGeometryChanged += CancelNewFolder;
         _newFolderHost = new InlineEditorHost(_list);
         _list.RowEditor = _newFolderHost; // painted by the list, from the list's own row geometry
 
@@ -189,7 +205,7 @@ internal sealed class FileBrowserView : ContainerControl
         _list.Items.Insert(row, seed);
 
         // Select and scroll the row into view BEFORE the edit becomes live: scrolling dismisses an open
-        // editor (RowsScrolled), so doing it afterwards would cancel the very edit being started.
+        // editor (RowGeometryChanged), so doing it afterwards would cancel the edit being started.
         _list.SelectedIndex = row;
         _list.ScrollToSelected();
 
@@ -276,6 +292,19 @@ internal sealed class FileBrowserView : ContainerControl
     }
 
     private void UpdateEmptyOverlay() => _emptyOverlay.Visible = _listingEmpty && !IsCreatingFolder;
+
+    /// <summary>
+    /// The inline editor is detached from the control tree (it floats over a row), so the tree's own
+    /// disposal never reaches it — closing the dialog mid-edit would leave its native EDIT registered in
+    /// <see cref="TextBox"/>'s static hwnd map, rooting the box and, through its handlers, this view.
+    /// Cancelling writes nothing to disk and no-ops when no edit is open; it runs before the base
+    /// teardown so the list it touches is still alive.
+    /// </summary>
+    protected override void OnDisposing()
+    {
+        CancelNewFolder();
+        base.OnDisposing();
+    }
 
     private Panel BuildStatusBar()
     {

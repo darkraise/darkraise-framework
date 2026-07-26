@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
@@ -252,14 +252,16 @@ public class ListBox : Control, IScrollable, IFrameTickable
     // ── Scroll funnel ──
 
     /// <summary>
-    /// Raised whenever the rows move under the viewport. Every scroll path funnels through the four
-    /// methods below, so this covers the wheel, the smooth-scroll animation, keyboard
-    /// <see cref="EnsureVisible"/> / <see cref="ScrollToSelected"/>, <see cref="ScrollToTop"/>, the
-    /// scrollbar steppers and drag, and the paint-time re-clamp. A consumer holding a
-    /// <see cref="RowEditor"/> is pinned to one <see cref="RowContentRect"/> and dismisses it here —
-    /// a dismissal wired to a single entry point would leave the editor floating over the wrong row.
+    /// Raised whenever <see cref="RowContentRect"/> stops describing where the rows were last laid
+    /// out. Two causes, both funnelled here: a SCROLL — every path routes through the four methods
+    /// below, covering the wheel, the smooth-scroll animation, keyboard <see cref="EnsureVisible"/> /
+    /// <see cref="ScrollToSelected"/>, <see cref="ScrollToTop"/>, the scrollbar steppers and drag, and
+    /// the paint-time re-clamp — and a RESIZE, which moves the row rects too (fill width, scrollbar
+    /// reserve, and which rows fit) without touching the scroll offset. A consumer holding a
+    /// <see cref="RowEditor"/> is pinned to one rect and dismisses it here; a dismissal wired to a
+    /// single cause would leave the editor floating over stale geometry.
     /// </summary>
-    internal event Action? RowsScrolled;
+    internal event Action? RowGeometryChanged;
 
     /// <summary>Wheel nudge. The eased offset only moves over the FOLLOWING frames, so the
     /// notification announces the accepted intent rather than an already-changed offset.</summary>
@@ -267,7 +269,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
     {
         if (!_scroller.ScrollByPixels(wheelPixels, MaxScroll))
             return false;
-        RowsScrolled?.Invoke();
+        RowGeometryChanged?.Invoke();
         return true;
     }
 
@@ -278,7 +280,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
         if (offset == _scroller.Offset && !_scroller.IsAnimating)
             return;
         _scroller.SnapTo(offset);
-        RowsScrolled?.Invoke();
+        RowGeometryChanged?.Invoke();
     }
 
     private bool ScrollTick(float deltaMs)
@@ -286,7 +288,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
         int before = _scroller.Offset;
         bool animating = _scroller.Tick(deltaMs, MaxScroll);
         if (_scroller.Offset != before)
-            RowsScrolled?.Invoke();
+            RowGeometryChanged?.Invoke();
         return animating;
     }
 
@@ -295,7 +297,23 @@ public class ListBox : Control, IScrollable, IFrameTickable
         int before = _scroller.Offset;
         _scroller.ClampTo(MaxScroll);
         if (_scroller.Offset != before)
-            RowsScrolled?.Invoke();
+            RowGeometryChanged?.Invoke();
+    }
+
+    private (int W, int H) _notifiedSize = (-1, -1);
+
+    /// <summary>
+    /// The other half of <see cref="RowGeometryChanged"/>: a resize moves the row rects (fill width,
+    /// scrollbar reserve, which rows fit) while leaving the scroll offset alone, so the scroll funnel
+    /// cannot see it. Compared against the last notified size because layout re-arranges on every pass,
+    /// and firing on an unchanged size would dismiss a row editor on the very next paint.
+    /// </summary>
+    private void NotifyIfResized()
+    {
+        if (_notifiedSize == (Width, Height))
+            return;
+        _notifiedSize = (Width, Height);
+        RowGeometryChanged?.Invoke();
     }
 
     // ── IScrollable ──
@@ -771,6 +789,18 @@ public class ListBox : Control, IScrollable, IFrameTickable
     }
 
     // ── Layout ──
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        NotifyIfResized(); // visual-node mode: an arrange is the only size signal (no WM_SIZE)
+    }
+
+    protected internal override void OnResize()
+    {
+        base.OnResize();
+        NotifyIfResized(); // HWND mode: WM_SIZE, which arrives without an arrange
+    }
 
     public override Size MeasureOverride(Size available)
     {
