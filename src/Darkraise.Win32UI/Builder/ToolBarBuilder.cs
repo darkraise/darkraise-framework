@@ -28,6 +28,13 @@ public class ToolBarBuilder : ViewBuilder<ToolBar, ToolBarBuilder>
         return this;
     }
 
+    /// <summary>Sets the chrome recipe (background/hairlines/radius/shadow/thickness/toggle-group size).</summary>
+    public ToolBarBuilder Variant(ToolBarVariant variant)
+    {
+        Control.Variant = variant;
+        return this;
+    }
+
     /// <summary>Adds a text button with an optional icon and click action.</summary>
     public ToolBarBuilder Button(string text, IconKind? icon = null, Action? onClick = null)
     {

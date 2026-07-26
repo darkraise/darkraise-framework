@@ -314,4 +314,25 @@ public class DramlTierBG1Tests
     {
         Assert.Throws<DramlParseException>(() => DramlView.Parse("""<View><ToolBar><Slider Value="1" /></ToolBar></View>"""));
     }
+
+    [Fact]
+    public void ToolBar_Variant_AppliesEvenThoughDeclaredAfterItemChildren()
+    {
+        // Unlike DefaultButtonVariant/IconSize (deliberately absent from this surface), Variant's effect
+        // is read live by ComputeBoxStyle/MeasureOverride rather than baked into a child at add time, so
+        // the attribute-after-children ordering is safe here — this pins that it actually lands.
+        var view = DramlView.Parse(
+            """
+            <View>
+              <ToolBar Variant="Ide">
+                <Button Text="New" />
+              </ToolBar>
+            </View>
+            """
+        );
+
+        var toolbar = Assert.IsType<ToolBar>(view.Root);
+        Assert.Equal(ToolBarVariant.Ide, toolbar.Variant);
+        Assert.Equal(ThemeManager.Current.Surface2, toolbar.CurrentBoxStyle.Background);
+    }
 }
