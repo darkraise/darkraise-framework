@@ -680,6 +680,21 @@ public class DrawerAnimationTests
     }
 
     [Fact]
+    public void ScrollBody_ContentSetAfterArrange_WrapperGetsTheBodyRect_NotFullBounds()
+    {
+        var drawer = new Drawer { ScrollBody = true };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600)); // sized before any Content exists
+
+        drawer.Content = new Marker { Height = 2000 }; // first assignment creates the wrapper
+
+        var scroll = drawer.BodyScrollForTest!;
+        Assert.Equal(800 - 360 + 16, scroll.X); // sheet.X + Pad, not 0
+        Assert.Equal(360 - 16 * 2, scroll.Width); // body width, not the full 800
+        Assert.True(scroll.MaxScrollY > 0); // a correct viewport still reports the tall body as scrollable
+    }
+
+    [Fact]
     public void ScrollBody_TallContent_ReportsScrollableRange()
     {
         var marker = new Marker { Height = 2000 };
