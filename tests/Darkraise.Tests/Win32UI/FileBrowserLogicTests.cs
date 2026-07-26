@@ -203,32 +203,65 @@ public class FileBrowserLogicTests
             ("Documents", @"C:\Users\me\Documents"),
             ("Downloads", @"C:\Users\me\Downloads"),
         };
-        var drives = new[] { ("C:", @"C:\") };
-        Assert.Equal(@"C:\Users\me\Documents", FileBrowserLogic.DefaultFolderModeDirectory(quickAccess, drives));
+        Assert.Equal(
+            @"C:\Users\me\Documents",
+            FileBrowserLogic.DefaultFolderModeDirectory(quickAccess, () => new[] { ("C:", @"C:\") })
+        );
     }
 
     [Fact]
     public void DefaultFolderModeDirectory_NoDocuments_FallsBackToFirstQuickAccessShortcut()
     {
         var quickAccess = new[] { ("Desktop", @"C:\Users\me\Desktop"), ("Downloads", @"C:\Users\me\Downloads") };
-        var drives = new[] { ("C:", @"C:\") };
-        Assert.Equal(@"C:\Users\me\Desktop", FileBrowserLogic.DefaultFolderModeDirectory(quickAccess, drives));
+        Assert.Equal(
+            @"C:\Users\me\Desktop",
+            FileBrowserLogic.DefaultFolderModeDirectory(quickAccess, () => new[] { ("C:", @"C:\") })
+        );
     }
 
     [Fact]
     public void DefaultFolderModeDirectory_NoQuickAccess_FallsBackToFirstDrive()
     {
         var quickAccess = Array.Empty<(string, string)>();
-        var drives = new[] { ("C:", @"C:\"), ("D:", @"D:\") };
-        Assert.Equal(@"C:\", FileBrowserLogic.DefaultFolderModeDirectory(quickAccess, drives));
+        Assert.Equal(
+            @"C:\",
+            FileBrowserLogic.DefaultFolderModeDirectory(quickAccess, () => new[] { ("C:", @"C:\"), ("D:", @"D:\") })
+        );
     }
 
     [Fact]
     public void DefaultFolderModeDirectory_NothingAvailable_ReturnsNull()
     {
-        Assert.Null(
-            FileBrowserLogic.DefaultFolderModeDirectory(Array.Empty<(string, string)>(), Array.Empty<(string, string)>())
+        Assert.Null(FileBrowserLogic.DefaultFolderModeDirectory(Array.Empty<(string, string)>(), Array.Empty<(string, string)>));
+    }
+
+    [Fact]
+    public void DefaultFolderModeDirectory_QuickAccessNonEmpty_DoesNotEvaluateDrives()
+    {
+        var quickAccess = new[] { ("Desktop", @"C:\Users\me\Desktop") };
+        // If the implementation evaluates `drives` eagerly instead of only when quick access is
+        // empty, this factory throws and the test fails — proving the laziness, not just asserting it.
+        var result = FileBrowserLogic.DefaultFolderModeDirectory(
+            quickAccess,
+            () => throw new InvalidOperationException("drives should not be evaluated when quick access is non-empty")
         );
+        Assert.Equal(@"C:\Users\me\Desktop", result);
+    }
+
+    [Fact]
+    public void DefaultFolderModeDirectory_QuickAccessEmpty_EvaluatesDrivesExactlyOnce()
+    {
+        int callCount = 0;
+        IReadOnlyList<(string, string)> Drives()
+        {
+            callCount++;
+            return new[] { ("C:", @"C:\") };
+        }
+
+        var result = FileBrowserLogic.DefaultFolderModeDirectory(Array.Empty<(string, string)>(), Drives);
+
+        Assert.Equal(1, callCount);
+        Assert.Equal(@"C:\", result);
     }
 
     // ── New folder ──

@@ -66,7 +66,7 @@ internal sealed class FileBrowserView : ContainerControl
             // Folder mode only: default to a nav shortcut (not the CWD) so the left-nav highlight
             // matches what's actually listed — see FileBrowserLogic.DefaultFolderModeDirectory.
             : mode == FileBrowserMode.Folder
-                ? FileBrowserLogic.DefaultFolderModeDirectory(FileBrowserLogic.BuildQuickAccess(), FileBrowserLogic.BuildDrives())
+                ? FileBrowserLogic.DefaultFolderModeDirectory(FileBrowserLogic.BuildQuickAccess(), FileBrowserLogic.BuildDrives)
                     ?? Directory.GetCurrentDirectory()
             : Directory.GetCurrentDirectory();
         Build(defaultName);
