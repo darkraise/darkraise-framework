@@ -1,6 +1,7 @@
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Dialogs;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -416,6 +417,95 @@ public class FileBrowserViewTests
         finally
         {
             Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // ── Preview pane image sizing (FileDialogs-3 / T-6.18) ──
+
+    [Fact]
+    public void PreviewPane_SmallImage_RenderAtNativeSize_NotUpscaled()
+    {
+        // The preview pane's hero box is 170px tall. With SizeMode.Fit (the default), a 16px
+        // icon gets upscaled to 170px — filling the box but destroying the icon's detail.
+        // SizeMode.ScaleDown (the FileDialogs-3 fix) clamps upscaling so a 16px icon renders
+        // at 16px (never enlarged), while large images still fit inside the box.
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        view.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(view);
+        view.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
+
+        // Create synthetic 16x16 BGRA image (red pixels).
+        var smallImagePixels = new byte[16 * 16 * 4];
+        for (int i = 0; i < smallImagePixels.Length; i += 4)
+        {
+            smallImagePixels[i] = 0; // B
+            smallImagePixels[i + 1] = 0; // G
+            smallImagePixels[i + 2] = 255; // R
+            smallImagePixels[i + 3] = 255; // A
+        }
+
+        view.SetPreviewImageForTest(smallImagePixels, 16, 16);
+
+        var previewPane = view.PreviewPaneForTest;
+        Assert.NotNull(previewPane);
+        Assert.True(previewPane.Visible);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(view, ctx, 1000, 700);
+
+        // The preview image should be drawn at 16x16 (native size), not 170x170 (upscaled).
+        var images = ctx.Images.ToList();
+        Assert.NotEmpty(images);
+
+        // Small image should render at 16x16, not upscaled to 170x170.
+        var previewImages = images.Where(img => Math.Abs(img.DestW - 16f) < 1f && Math.Abs(img.DestH - 16f) < 1f).ToList();
+        Assert.NotEmpty(previewImages);
+
+        // Confirm no image is upscaled to 170x170 (the bug).
+        var upscaledImages = images.Where(img => Math.Abs(img.DestW - 170f) < 1f && Math.Abs(img.DestH - 170f) < 1f).ToList();
+        Assert.Empty(upscaledImages);
+    }
+
+    [Fact]
+    public void PreviewPane_LargeImage_FitsInsideHeroBox()
+    {
+        // A large image (300x300) should fit inside the 170px hero box.
+        // Both Fit and ScaleDown downscale large images the same way.
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        view.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(view);
+        view.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
+
+        // Create synthetic 300x300 BGRA image (blue pixels).
+        var largeImagePixels = new byte[300 * 300 * 4];
+        for (int i = 0; i < largeImagePixels.Length; i += 4)
+        {
+            largeImagePixels[i] = 255; // B
+            largeImagePixels[i + 1] = 0; // G
+            largeImagePixels[i + 2] = 0; // R
+            largeImagePixels[i + 3] = 255; // A
+        }
+
+        view.SetPreviewImageForTest(largeImagePixels, 300, 300);
+
+        var previewPane = view.PreviewPaneForTest;
+        Assert.NotNull(previewPane);
+        Assert.True(previewPane.Visible);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(view, ctx, 1000, 700);
+
+        // Large image should fit inside the 170-pixel hero box (no overflow).
+        var images = ctx.Images.ToList();
+        Assert.NotEmpty(images);
+
+        // All image dimensions should be <= 170 (within the hero box).
+        foreach (var img in images)
+        {
+            Assert.True(
+                img.DestW <= 170.5f && img.DestH <= 170.5f,
+                $"Image should fit in 170px box, got {img.DestW}x{img.DestH}"
+            );
         }
     }
 }
