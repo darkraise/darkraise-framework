@@ -5,6 +5,7 @@ using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
 using Darkraise.Win32UI.Controls.Tabs.Animation;
+using Darkraise.Win32UI.Controls.Tabs.Input;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -228,6 +229,67 @@ public class TabControlSelectionTests
         tc.ActiveTabIndex = 4;
 
         Assert.True(tc.GetScrollOffsetForTests() > before);
+    }
+
+    [Fact]
+    public void ActiveTabIndex_ScrollsIntoView_ClearOfMenuChevron_WhenLastTabSelected()
+    {
+        var tc = new TabControl { OverflowMode = TabOverflowMode.Menu, Width = 250 };
+        for (int i = 0; i < 5; i++)
+            tc.AddTab(new TabItem($"Tab{i}"));
+
+        tc.SimulateLayoutForTests(
+            new Rectangle(0, 0, 250, 40),
+            new[]
+            {
+                new Rectangle(0, 0, 100, 40),
+                new Rectangle(100, 0, 100, 40),
+                new Rectangle(200, 0, 100, 40),
+                new Rectangle(300, 0, 100, 40),
+                new Rectangle(400, 0, 100, 40),
+            },
+            overflowAmount: 250
+        );
+
+        tc.ActiveTabIndex = 4;
+
+        // Tab4's raw position (400) minus the scroll offset gives its rendered X in strip space.
+        // The menu chevron always occupies the trailing ChevronSize px of the strip, so the revealed
+        // tab's right edge must land at or left of that boundary for its close button to stay clickable.
+        int renderedRight = 400 + 100 - tc.GetScrollOffsetForTests();
+        int chevronLeft = 250 - TabOverflowController.ChevronSize;
+        Assert.True(
+            renderedRight <= chevronLeft,
+            $"Tab4 right edge at {renderedRight} overlaps the menu chevron starting at {chevronLeft}"
+        );
+    }
+
+    [Fact]
+    public void ActiveTabIndex_DoesNotSpuriouslyScroll_WhenTabsExactlyFillStripInMenuMode()
+    {
+        // 5 tabs at 50px exactly fill the 250px strip: no real overflow, so the menu chevron never
+        // paints (PaintMenuChevron only runs when GetHiddenTabIndices reports hidden tabs). Reserving
+        // a chevron gutter here would scroll the strip for a chevron that will never appear.
+        var tc = new TabControl { OverflowMode = TabOverflowMode.Menu, Width = 250 };
+        for (int i = 0; i < 5; i++)
+            tc.AddTab(new TabItem($"Tab{i}"));
+
+        tc.SimulateLayoutForTests(
+            new Rectangle(0, 0, 250, 40),
+            new[]
+            {
+                new Rectangle(0, 0, 50, 40),
+                new Rectangle(50, 0, 50, 40),
+                new Rectangle(100, 0, 50, 40),
+                new Rectangle(150, 0, 50, 40),
+                new Rectangle(200, 0, 50, 40),
+            },
+            overflowAmount: 0
+        );
+
+        tc.ActiveTabIndex = 4;
+
+        Assert.Equal(0, tc.GetScrollOffsetForTests());
     }
 
     [Fact]

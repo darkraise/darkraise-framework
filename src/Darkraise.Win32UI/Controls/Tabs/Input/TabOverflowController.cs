@@ -29,11 +29,11 @@ internal sealed class TabOverflowController
 
     public int OverflowAmount => _overflowAmount;
 
-    public void Configure(int overflowAmount, int stripWidth)
+    public void Configure(int overflowAmount, int stripWidth, TabOverflowMode overflow = TabOverflowMode.Scroll)
     {
         _overflowAmount = Math.Max(0, overflowAmount);
         _stripWidth = stripWidth;
-        _scrollOffset = Math.Clamp(_scrollOffset, 0, _overflowAmount);
+        _scrollOffset = Math.Clamp(_scrollOffset, 0, MaxScrollOffset(overflow));
     }
 
     public void HandleWheel(int delta)
@@ -42,24 +42,44 @@ internal sealed class TabOverflowController
         _scrollOffset = Math.Clamp(_scrollOffset + step, 0, _overflowAmount);
     }
 
+    // Menu mode paints a single trailing chevron over the strip's content instead of reserving
+    // space for it in layout (TabStripLayout measures tabs against the full strip width). Scrolling
+    // past the raw content overflow by one chevron width lets the last tab clear that trailing zone
+    // instead of always landing flush with the strip edge — but only when there is real overflow to
+    // begin with, otherwise a tab sitting near the edge of a fully-fitting strip would be scrolled
+    // for a chevron that will never be painted (PaintMenuChevron is gated on hidden tabs existing).
+    private int MaxScrollOffset(TabOverflowMode overflow) =>
+        overflow == TabOverflowMode.Menu && _overflowAmount > 0 ? _overflowAmount + ChevronSize : _overflowAmount;
+
     /// <summary>
     /// Adjust the scroll offset so the given along-axis range is visible.
     /// Caller passes the strip's along-axis start/size and the tab's along-axis position/size —
     /// for a Top strip that's X/Width, for a Left strip it's Y/Height.
     /// </summary>
-    public void ScrollIntoView(int tabAlongPos, int tabAlongSize, int stripAlongStart, int stripAlongSize)
+    public void ScrollIntoView(
+        int tabAlongPos,
+        int tabAlongSize,
+        int stripAlongStart,
+        int stripAlongSize,
+        TabOverflowMode overflow = TabOverflowMode.Scroll
+    )
     {
+        // Menu mode reserves the trailing chevron gutter from the visible window so the revealed
+        // tab's close button doesn't end up underneath the chevron; see MaxScrollOffset.
+        int effectiveStripAlongSize =
+            overflow == TabOverflowMode.Menu && _overflowAmount > 0 ? Math.Max(0, stripAlongSize - ChevronSize) : stripAlongSize;
+
         // tabAlongPos is in layout space (already offset by -_scrollOffset); add it back to get raw position.
         int rawStart = tabAlongPos + _scrollOffset;
         int rawEnd = rawStart + tabAlongSize;
 
         int visibleStart = stripAlongStart + _scrollOffset;
-        int visibleEnd = stripAlongStart + _scrollOffset + stripAlongSize;
+        int visibleEnd = stripAlongStart + _scrollOffset + effectiveStripAlongSize;
 
         if (rawStart < visibleStart)
             _scrollOffset = Math.Max(0, rawStart - stripAlongStart);
         else if (rawEnd > visibleEnd)
-            _scrollOffset = Math.Clamp(rawEnd - stripAlongStart - stripAlongSize, 0, _overflowAmount);
+            _scrollOffset = Math.Clamp(rawEnd - stripAlongStart - effectiveStripAlongSize, 0, MaxScrollOffset(overflow));
     }
 
     // Retained rectangle-shaped overload for existing tests that predate the along-axis API.
