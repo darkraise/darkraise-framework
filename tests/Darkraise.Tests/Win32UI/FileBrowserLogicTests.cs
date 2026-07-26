@@ -192,6 +192,45 @@ public class FileBrowserLogicTests
             Assert.True(Directory.Exists(path), $"drive path should exist: {path}");
     }
 
+    // ── Folder-mode default directory ──
+
+    [Fact]
+    public void DefaultFolderModeDirectory_PrefersDocumentsShortcut()
+    {
+        var quickAccess = new[]
+        {
+            ("Desktop", @"C:\Users\me\Desktop"),
+            ("Documents", @"C:\Users\me\Documents"),
+            ("Downloads", @"C:\Users\me\Downloads"),
+        };
+        var drives = new[] { ("C:", @"C:\") };
+        Assert.Equal(@"C:\Users\me\Documents", FileBrowserLogic.DefaultFolderModeDirectory(quickAccess, drives));
+    }
+
+    [Fact]
+    public void DefaultFolderModeDirectory_NoDocuments_FallsBackToFirstQuickAccessShortcut()
+    {
+        var quickAccess = new[] { ("Desktop", @"C:\Users\me\Desktop"), ("Downloads", @"C:\Users\me\Downloads") };
+        var drives = new[] { ("C:", @"C:\") };
+        Assert.Equal(@"C:\Users\me\Desktop", FileBrowserLogic.DefaultFolderModeDirectory(quickAccess, drives));
+    }
+
+    [Fact]
+    public void DefaultFolderModeDirectory_NoQuickAccess_FallsBackToFirstDrive()
+    {
+        var quickAccess = Array.Empty<(string, string)>();
+        var drives = new[] { ("C:", @"C:\"), ("D:", @"D:\") };
+        Assert.Equal(@"C:\", FileBrowserLogic.DefaultFolderModeDirectory(quickAccess, drives));
+    }
+
+    [Fact]
+    public void DefaultFolderModeDirectory_NothingAvailable_ReturnsNull()
+    {
+        Assert.Null(
+            FileBrowserLogic.DefaultFolderModeDirectory(Array.Empty<(string, string)>(), Array.Empty<(string, string)>())
+        );
+    }
+
     // ── New folder ──
 
     [Theory]

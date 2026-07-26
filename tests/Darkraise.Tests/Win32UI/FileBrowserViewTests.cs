@@ -328,4 +328,94 @@ public class FileBrowserViewTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    // ── Folder-mode default directory (cause B: honest nav highlight) ──
+
+    [Fact]
+    public void FolderMode_NoInitialDir_DefaultsToANavShortcut_SoHighlightIsExact()
+    {
+        var v = new FileBrowserView(FileBrowserMode.Folder, null, null, null);
+        var navPaths = v.NavPathsForTest;
+        if (navPaths.Count == 0)
+            return; // no quick-access folders or ready drives on this machine — nothing to assert
+
+        int navSel = v.SelectedNavIndexForTest();
+        Assert.NotEqual(-1, navSel);
+        // The default directory must itself be a nav shortcut (exact match), not merely some
+        // descendant whose nearest-ancestor shortcut gets highlighted while a different, unrelated
+        // folder is actually listed.
+        Assert.Equal(navPaths[navSel], v.CurrentDirForTest, ignoreCase: true);
+    }
+
+    [Fact]
+    public void FolderMode_ExplicitInitialDir_WinsOverDefault()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_folderdefault_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var v = new FileBrowserView(FileBrowserMode.Folder, null, dir, null);
+            Assert.Equal(dir, v.CurrentDirForTest);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OpenMode_NoInitialDir_StillDefaultsToCurrentWorkingDirectory()
+    {
+        // The Folder-mode default (cause B) must not leak into Open/Save mode.
+        var v = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        Assert.Equal(Directory.GetCurrentDirectory(), v.CurrentDirForTest, ignoreCase: true);
+    }
+
+    // ── Drive-root enumeration survives access-denied (cause A) ──
+
+    [Fact]
+    public void Refresh_MixedDirsAndFiles_ListsDirsFirstThenSortedCaseInsensitive()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_order_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "zeta"));
+            Directory.CreateDirectory(Path.Combine(dir, "Alpha"));
+            File.WriteAllText(Path.Combine(dir, "banana.txt"), "x");
+            File.WriteAllText(Path.Combine(dir, "Apple.txt"), "x");
+
+            var view = new FileBrowserView(FileBrowserMode.Open, null, dir, null);
+            var names = view.EntriesForTest.Where(e => !e.IsParent).Select(e => e.Name).ToArray();
+
+            Assert.Equal(["Alpha", "zeta", "Apple.txt", "banana.txt"], names);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Refresh_HiddenFile_StillShown()
+    {
+        // AttributesToSkip is set explicitly to 0 (matching EnumerationOptions.Compatible, the
+        // parameterless overload's implicit default) so hidden/system entries keep showing exactly
+        // as they did before IgnoreInaccessible was introduced.
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_hidden_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var hidden = Path.Combine(dir, "secret.txt");
+            File.WriteAllText(hidden, "x");
+            File.SetAttributes(hidden, File.GetAttributes(hidden) | FileAttributes.Hidden);
+
+            var view = new FileBrowserView(FileBrowserMode.Open, null, dir, null);
+            Assert.Contains(view.EntriesForTest, e => e.Name == "secret.txt");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

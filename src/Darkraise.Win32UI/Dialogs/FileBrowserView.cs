@@ -61,7 +61,14 @@ internal sealed class FileBrowserView : ContainerControl
     {
         _mode = mode;
         _filters = FileBrowserLogic.ParseFilter(filter);
-        _currentDir = initialDir is not null && Directory.Exists(initialDir) ? initialDir : Directory.GetCurrentDirectory();
+        _currentDir =
+            initialDir is not null && Directory.Exists(initialDir) ? initialDir
+            // Folder mode only: default to a nav shortcut (not the CWD) so the left-nav highlight
+            // matches what's actually listed — see FileBrowserLogic.DefaultFolderModeDirectory.
+            : mode == FileBrowserMode.Folder
+                ? FileBrowserLogic.DefaultFolderModeDirectory(FileBrowserLogic.BuildQuickAccess(), FileBrowserLogic.BuildDrives())
+                    ?? Directory.GetCurrentDirectory()
+            : Directory.GetCurrentDirectory();
         Build(defaultName);
         Refresh();
     }
@@ -690,13 +697,26 @@ internal sealed class FileBrowserView : ContainerControl
         else
         {
             _entries.Add(new FileEntry("..", _currentDir, IsDir: true, IsDrive: false, IsParent: true));
+            // EnumerateFileSystemInfos carries Length/LastWriteTime from the find-data (no extra
+            // stat) but interleaves files + dirs, so partition then sort each, dirs first. Collecting
+            // into `dirs`/`files` and merging in `finally` (rather than after the loop, inside the
+            // try) means a residual throw mid-enumeration still surfaces whatever was already
+            // collected instead of discarding it — e.g. a drive root with hundreds of readable
+            // children must not show "This folder is empty" just because one entry is inaccessible.
+            var dirs = new List<FileEntry>();
+            var files = new List<FileEntry>();
             try
             {
-                // EnumerateFileSystemInfos carries Length/LastWriteTime from the find-data (no extra
-                // stat) but interleaves files + dirs, so partition then sort each, dirs first.
-                var dirs = new List<FileEntry>();
-                var files = new List<FileEntry>();
-                foreach (var info in new DirectoryInfo(_currentDir).EnumerateFileSystemInfos())
+                var options = new EnumerationOptions
+                {
+                    IgnoreInaccessible = true,
+                    // The parameterless overload used previously defaults to EnumerationOptions.Compatible,
+                    // which sets AttributesToSkip = 0 — unlike EnumerationOptions' own default of
+                    // Hidden|System. Set it explicitly so hidden/system entries keep showing exactly as
+                    // they did before.
+                    AttributesToSkip = 0,
+                };
+                foreach (var info in new DirectoryInfo(_currentDir).EnumerateFileSystemInfos("*", options))
                 {
                     if (info is DirectoryInfo di)
                     {
@@ -720,14 +740,18 @@ internal sealed class FileBrowserView : ContainerControl
                             );
                     }
                 }
+            }
+            catch
+            {
+                // Residual error beyond IgnoreInaccessible's reach (e.g. removed media mid-listing):
+                // whatever was already collected still merges below via `finally`.
+            }
+            finally
+            {
                 dirs.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
                 files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
                 _entries.AddRange(dirs);
                 _entries.AddRange(files);
-            }
-            catch
-            {
-                // Inaccessible directory (permissions / removed media): show just the ".." entry.
             }
         }
 
@@ -873,6 +897,8 @@ internal sealed class FileBrowserView : ContainerControl
     internal Button NewFolderButtonForTest => _newFolderButton;
 
     internal IReadOnlyList<string> NavPathsForTest => _navPaths;
+
+    internal string? CurrentDirForTest => _currentDir;
 
     internal int SelectedNavIndexForTest()
     {
