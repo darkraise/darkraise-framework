@@ -121,8 +121,10 @@ public static class FileDialogs
 
     private static Task<string?> ShowOverlay(Window owner, string title, FileBrowserView view, CancellationToken ct)
     {
-        // Hint large so the ModalDialog card grows to its max; the card force-arranges the view into
-        // its inner body box (~534x512) and the view's DockLayout flows into that.
+        // view.Width must stay > 0 alongside view.Height for ContainerControl.MeasureOverride's
+        // fixed-size branch to activate at all (it requires BOTH dimensions set) -- 560 itself no
+        // longer drives the card's width (CardWidth below overrides that), but dropping this line
+        // would silently switch the height measurement to DockLayout.Measure instead.
         view.Width = 560;
         view.Height = 600;
 
@@ -130,7 +132,12 @@ public static class FileDialogs
         {
             Title = title,
             Content = view,
-            ShowCloseButton = false,
+            // Wide enough (inner width ~954) to clear FileBrowserView's 640 preview-pane threshold,
+            // matching ShowWindow's 3-pane layout. ModalDialog.CardRect clamps this to the owner's
+            // bounds minus its margin, so a narrower owner window shrinks the card instead of
+            // overflowing it. ShowCloseButton stays at its class default (true) — the host/content
+            // split already renders the header; only Window's opt-out needed removing.
+            CardWidth = 980,
         };
 
         var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -232,6 +239,7 @@ public static class FileDialogs
         CancellationToken ct
     )
     {
+        // See ShowOverlay's remarks above — both lines below carry the same reasoning.
         view.Width = 560;
         view.Height = 600;
 
@@ -239,7 +247,7 @@ public static class FileDialogs
         {
             Title = title,
             Content = view,
-            ShowCloseButton = false,
+            CardWidth = 980,
         };
 
         var tcs = new TaskCompletionSource<IReadOnlyList<string>?>(TaskCreationOptions.RunContinuationsAsynchronously);
