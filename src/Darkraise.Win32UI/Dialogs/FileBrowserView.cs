@@ -46,7 +46,7 @@ internal sealed class FileBrowserView : ContainerControl
         _pvDate = null!;
     private int _previewGen;
 
-    private Label _statusLabel = null!;
+    private StatusBar _statusBar = null!;
     private Panel _emptyOverlay = null!;
     private Icon _emptyIcon = null!;
     private Label _emptyLabel = null!;
@@ -453,25 +453,7 @@ internal sealed class FileBrowserView : ContainerControl
         base.OnDisposing();
     }
 
-    private Panel BuildStatusBar()
-    {
-        var bar = new Panel
-        {
-            Height = 24,
-            Padding = new Padding(14, 2),
-            Surface = SurfaceLevel.Header,
-            BorderThickness = new BorderThickness(0, 1, 0, 0), // top hairline
-        };
-        bar.Layout = new StackLayout(Orientation.Horizontal, 0) { Align = StackAlign.Center };
-        _statusLabel = new Label
-        {
-            Text = "",
-            TextColor = ThemeColor.Muted,
-            FontSizeKind = FontSize.Sm,
-        };
-        bar.Add(_statusLabel);
-        return bar;
-    }
+    private StatusBar BuildStatusBar() => _statusBar = new StatusBar();
 
     private Panel BuildEmptyOverlay()
     {
@@ -981,7 +963,7 @@ internal sealed class FileBrowserView : ContainerControl
 
         // Status bar + empty-state overlay (count excludes the "..": parent entry).
         int count = _entries.Count(e => !e.IsParent);
-        _statusLabel.Text = count == 1 ? "1 item" : $"{count} items";
+        _statusBar.Message = count == 1 ? "1 item" : $"{count} items";
         _listingEmpty = count == 0;
         UpdateEmptyOverlay();
         if (_listingEmpty)
@@ -1214,7 +1196,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     internal Panel EmptyOverlayForTest => _emptyOverlay;
 
-    internal string StatusTextForTest => _statusLabel.Text;
+    internal string StatusTextForTest => _statusBar.Message;
 
     internal void BeginNewFolderForTest() => BeginNewFolder();
 

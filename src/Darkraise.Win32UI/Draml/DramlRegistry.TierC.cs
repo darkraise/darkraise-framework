@@ -598,6 +598,30 @@ public static partial class DramlRegistry
                 ["TopBar"] = new([], allowsContent: true, (c, ctx) => ((AppShell)c).TopBar = ctx.BuildContent()),
                 ["RightPanel"] = new([], allowsContent: true, (c, ctx) => ((AppShell)c).RightPanel = ctx.BuildContent()),
                 ["BottomPanel"] = new([], allowsContent: true, (c, ctx) => ((AppShell)c).BottomPanel = ctx.BuildContent()),
+                ["StatusBar"] = new([], allowsContent: true, (c, ctx) => ((AppShell)c).StatusBar = ctx.BuildContent()),
+            }
+        );
+
+        // The bar owns its own two-zone dock internally, so cells arrive through the AddCell seam rather
+        // than as free children; several cells go in one container, per the framework's <Cells> convention.
+        RegisterElement(
+            "StatusBar",
+            () => new StatusBar(),
+            new Dictionary<string, DramlSetter>
+            {
+                ["Message"] = DramlSetter.BindableString((c, v) => ((StatusBar)c).Message = v),
+            },
+            children: new Dictionary<string, DramlChildHandler>
+            {
+                ["Cells"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } cells)
+                            ((StatusBar)c).AddCell(cells);
+                    }
+                ),
             }
         );
 

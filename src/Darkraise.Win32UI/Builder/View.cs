@@ -74,6 +74,9 @@ public static class View
     /// <summary>Creates an in-content application bar: leading slot, title/subtitle, optional center, and trailing slot.</summary>
     public static AppBarBuilder AppBar(string title = "") => new(title);
 
+    /// <summary>Creates a bottom-edge status strip: a flexible leading message plus right-aligned cells.</summary>
+    public static StatusBarBuilder StatusBar(string message = "") => new(message);
+
     /// <summary>Creates a date input that opens a calendar popup.</summary>
     public static DatePickerBuilder DatePicker() => new();
 

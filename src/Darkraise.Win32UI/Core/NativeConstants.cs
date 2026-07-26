@@ -8,6 +8,13 @@ internal static class NativeConstants
     internal const uint WM_DESTROY = 0x0002;
     internal const uint WM_MOVE = 0x0003;
     internal const uint WM_SIZE = 0x0005;
+
+    // WM_SIZE wParam. MAXHIDE (4) / MAXSHOW (3) are deliberately absent: they arrive at OTHER top-level
+    // windows when a sibling is maximized/restored and say nothing about this window's own state.
+    internal const int SIZE_RESTORED = 0;
+    internal const int SIZE_MINIMIZED = 1;
+    internal const int SIZE_MAXIMIZED = 2;
+
     internal const uint WM_ACTIVATE = 0x0006;
     internal const uint WM_SETFOCUS = 0x0007;
     internal const uint WM_KILLFOCUS = 0x0008;

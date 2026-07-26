@@ -94,6 +94,63 @@ public class AppShellTests
         Assert.Equal(48, topBar.Height);
     }
 
+    [Fact]
+    public void StatusBar_IsTheOutermostBottomStrip_SpanningTheContentWidth()
+    {
+        var pages = new[] { ShellPage.ForControl("home", "Home", IconKind.House, () => new Panel(), "Main") };
+        var shell = new AppShell();
+        var statusBar = new StatusBar();
+        var bottomPanel = new Panel { Height = 80 };
+        shell.StatusBar = statusBar;
+        shell.BottomPanel = bottomPanel;
+        shell.Bind(new Conductor(), pages);
+
+        shell.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(shell);
+        shell.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 800, 600));
+
+        int barHeight = ThemeManager.Current.CellSm;
+        // Deliberately content-width, not window-width: the rail keeps the full height (the shell's
+        // established geometry), so the strip starts to its right.
+        Assert.Equal(600, shell.Sidebar.Height);
+        Assert.Equal(shell.Sidebar.Width, statusBar.X);
+        Assert.Equal(800 - shell.Sidebar.Width, statusBar.Width);
+        Assert.Equal(600 - barHeight, statusBar.Y);
+        Assert.Equal(barHeight, statusBar.Height);
+        // Outermost: the bottom panel is pushed up to sit ON TOP of the strip, never below it.
+        Assert.Equal(600 - barHeight - 80, bottomPanel.Y);
+        Assert.Equal(statusBar.Y, bottomPanel.Y + bottomPanel.Height);
+    }
+
+    [Fact]
+    public void StatusBar_SetAfterBind_IsDockedIntoTheLayout()
+    {
+        var (shell, _) = Build();
+        var statusBar = new StatusBar();
+
+        shell.StatusBar = statusBar;
+
+        Assert.Contains(statusBar, shell.Children);
+    }
+
+    [Fact]
+    public void StatusBar_SwappedAfterBind_DetachesOldWithoutDisposingIt()
+    {
+        var (shell, _) = Build();
+        var first = new StatusBar();
+        first.AddCell(StatusBar.TextCell("UTF-8"));
+        shell.StatusBar = first;
+        Assert.Contains(first, shell.Children); // precondition: it really was docked before the swap
+
+        shell.StatusBar = new StatusBar();
+
+        Assert.DoesNotContain(first, shell.Children);
+        // Detached, not disposed: the consumer still owns the old bar. Children survive a Remove()
+        // (DisposeTree never clears the list), so only the disposal flag distinguishes the two paths.
+        Assert.False(first.IsDisposed);
+        Assert.NotEmpty(first.Cells);
+    }
+
     // ── §M #10 / ON-35: region properties must take effect after Bind (they were silent no-ops) ──
 
     [Fact]

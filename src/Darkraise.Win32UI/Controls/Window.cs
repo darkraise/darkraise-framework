@@ -98,6 +98,13 @@ public class Window : ContainerControl
     // minimised-skip branch of the disabled-backdrop-blur gate without a real window.
     private bool? _minimizedOverrideForTest;
 
+    // Sentinels no real WM_MOVE / WM_SIZE payload can produce, so the first message of each kind
+    // always publishes rather than being swallowed as a duplicate of an assumed origin.
+    private int _lastMovedX = int.MinValue,
+        _lastMovedY = int.MinValue;
+    private int _lastResizedWidth = -1,
+        _lastResizedHeight = -1;
+
     private bool _trackingNcMouse;
     private bool _trackingMouse;
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
@@ -285,6 +292,32 @@ public class Window : ContainerControl
 
     /// <summary>True when the window is currently minimized.</summary>
     public bool IsMinimized => _minimizedOverrideForTest ?? (Handle != IntPtr.Zero && NativeMethods.IsIconic(Handle));
+
+    /// <summary>
+    /// The window's show state, tracked from <c>WM_SIZE</c>. <see cref="IsMaximized"/>/<see cref="IsMinimized"/>
+    /// answer the same question by querying the OS on demand; this is the value <see cref="StateChanged"/>
+    /// reports, so a listener and a poller never disagree.
+    /// </summary>
+    public WindowState State { get; private set; } = WindowState.Normal;
+
+    /// <summary>
+    /// Raised when the window moves, with the client area's top-left corner in SCREEN coordinates and
+    /// PHYSICAL pixels — the units every screen-coordinate Win32 API speaks. Not raised for a move that
+    /// lands on the position already reported. <see cref="Control.X"/>/<see cref="Control.Y"/> are layout
+    /// coordinates inside a parent and stay 0 on a top-level window; this is the window's real position.
+    /// </summary>
+    public event Action<int, int>? Moved;
+
+    /// <summary>
+    /// Raised when the client area is resized, in LOGICAL units — matching what layout and
+    /// <see cref="Control.Width"/>-style measurements use, rather than the physical pixels
+    /// <c>WM_SIZE</c> carries. Not raised for a resize to the extent already reported, nor while
+    /// minimizing (which reports a 0×0 client area).
+    /// </summary>
+    public event Action<int, int>? Resized;
+
+    /// <summary>Raised when <see cref="State"/> actually changes. Repeated restores or maximizes are collapsed.</summary>
+    public event Action<WindowState>? StateChanged;
 
     /// <summary>
     /// Whether this window blurs its own content, in addition to the flat
@@ -1073,7 +1106,14 @@ public class Window : ContainerControl
             _titleBar?.SetMaximizedState(IsMaximized);
             FillChildren();
             InvalidateVisual();
+            RaiseSizeNotifications(wParam, w, h);
             return IntPtr.Zero;
+        }
+
+        if (msg == NativeConstants.WM_MOVE)
+        {
+            RaiseMoved(LowWord(lParam), HighWord(lParam));
+            return base.HandleMessage(msg, wParam, lParam);
         }
 
         if (msg == NativeConstants.WM_DPICHANGED)
@@ -1487,6 +1527,52 @@ public class Window : ContainerControl
         if (_titleBar is not null)
             return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCACTIVATE, wParam, new IntPtr(-1));
         return base.HandleMessage(NativeConstants.WM_NCACTIVATE, wParam, lParam);
+    }
+
+    /// <summary>
+    /// Maps a <c>WM_SIZE</c> <c>wParam</c> to a show state, or null when the message carries no
+    /// statement about THIS window (<c>SIZE_MAXHIDE</c>/<c>SIZE_MAXSHOW</c>, which are broadcast to
+    /// siblings of the window that actually changed).
+    /// </summary>
+    internal static WindowState? ClassifySizeState(IntPtr wParam) =>
+        (long)wParam switch
+        {
+            NativeConstants.SIZE_RESTORED => WindowState.Normal,
+            NativeConstants.SIZE_MINIMIZED => WindowState.Minimized,
+            NativeConstants.SIZE_MAXIMIZED => WindowState.Maximized,
+            _ => null,
+        };
+
+    private void RaiseMoved(int screenX, int screenY)
+    {
+        if (screenX == _lastMovedX && screenY == _lastMovedY)
+            return;
+        _lastMovedX = screenX;
+        _lastMovedY = screenY;
+        Moved?.Invoke(screenX, screenY);
+    }
+
+    private void RaiseSizeNotifications(IntPtr wParam, int physicalWidth, int physicalHeight)
+    {
+        var state = ClassifySizeState(wParam);
+        if (state is { } resolved && resolved != State)
+        {
+            State = resolved;
+            StateChanged?.Invoke(resolved);
+        }
+
+        // A minimize reports a 0x0 client area; publishing that would overwrite the last real extent
+        // with a size no consumer can use.
+        if (state == WindowState.Minimized)
+            return;
+
+        int width = ToLogical(physicalWidth),
+            height = ToLogical(physicalHeight);
+        if (width == _lastResizedWidth && height == _lastResizedHeight)
+            return;
+        _lastResizedWidth = width;
+        _lastResizedHeight = height;
+        Resized?.Invoke(width, height);
     }
 
     internal void SetDisabledDimForTest(bool dimmed) => _disabledDimmed = dimmed;
