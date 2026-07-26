@@ -104,7 +104,12 @@ public class TabControl : ContainerControl, IScrollable
             _keyboard.SyncFocusToActive();
             SwapActiveContent(previousIndex);
 
-            if (OverflowMode == TabOverflowMode.Scroll && _activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
+            // Both overflow modes lay tabs out relative to _overflow.ScrollOffset (TabControl.ComputeBounds
+            // callers pass it unconditionally), so Menu mode's coordinate space is already scroll-aware —
+            // ScrollIntoView is safe here regardless of OverflowMode. The bounds guard stays because
+            // _lastLayout.TabBounds can be shorter than _tabs.Count right after a tab mutation that hasn't
+            // gone through a fresh layout pass yet.
+            if (_activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
             {
                 var stripBounds = GetStripBounds(new Rectangle(0, 0, Width, Height), _currentStripHeight);
                 var tabBounds = _lastLayout.TabBounds[_activeTabIndex];

@@ -205,6 +205,56 @@ public class TabControlSelectionTests
     }
 
     [Fact]
+    public void ActiveTabIndex_ScrollsIntoView_WhenMenuModeAndTabHidden()
+    {
+        var tc = new TabControl { OverflowMode = TabOverflowMode.Menu, Width = 250 };
+        for (int i = 0; i < 5; i++)
+            tc.AddTab(new TabItem($"Tab{i}"));
+
+        tc.SimulateLayoutForTests(
+            new Rectangle(0, 0, 250, 40),
+            new[]
+            {
+                new Rectangle(0, 0, 100, 40),
+                new Rectangle(100, 0, 100, 40),
+                new Rectangle(200, 0, 100, 40),
+                new Rectangle(300, 0, 100, 40),
+                new Rectangle(400, 0, 100, 40),
+            },
+            overflowAmount: 250
+        );
+
+        int before = tc.GetScrollOffsetForTests();
+        tc.ActiveTabIndex = 4;
+
+        Assert.True(tc.GetScrollOffsetForTests() > before);
+    }
+
+    [Fact]
+    public void ActiveTabIndex_SkipsScrollIntoView_WhenLastLayoutBoundsAreStale()
+    {
+        var tc = new TabControl { OverflowMode = TabOverflowMode.Menu, Width = 250 };
+        tc.AddTab(new TabItem("A"));
+        tc.AddTab(new TabItem("B"));
+
+        tc.SimulateLayoutForTests(
+            new Rectangle(0, 0, 250, 40),
+            new[] { new Rectangle(0, 0, 100, 40), new Rectangle(100, 0, 100, 40) },
+            overflowAmount: 0
+        );
+
+        int before = tc.GetScrollOffsetForTests();
+
+        // Mutate the tab collection without a fresh layout pass, so _lastLayout.TabBounds (2 entries)
+        // is shorter than the tab count (3) — the setter must not index past the stale bounds list.
+        tc.AddTab(new TabItem("C"));
+        var ex = Record.Exception(() => tc.ActiveTabIndex = 2);
+
+        Assert.Null(ex);
+        Assert.Equal(before, tc.GetScrollOffsetForTests());
+    }
+
+    [Fact]
     public void TabSwitch_InterruptsPreviousTransition()
     {
         var tc = new TabControl { ContentAnimation = TabContentAnimation.Fade };
