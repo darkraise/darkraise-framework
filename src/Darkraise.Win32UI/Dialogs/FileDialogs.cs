@@ -156,7 +156,7 @@ public static class FileDialogs
         // ModalDialog.Closed is parameterless — it's only the completion signal; the path was
         // captured above before IsOpen=false. The token closes via IsOpen=false (never Dispose),
         // so Closed always fires and the task always completes.
-        CancellationTokenRegistration reg = ct.CanBeCanceled ? ct.Register(() => dialog.IsOpen = false) : default;
+        CancellationTokenRegistration reg = default;
         dialog.Closed += () =>
         {
             reg.Dispose();
@@ -166,6 +166,12 @@ public static class FileDialogs
 
         owner.Add(dialog);
         dialog.IsOpen = true;
+        // Registered only after IsOpen flips true: an already-cancelled ct fires its callback
+        // synchronously inside Register, and the IsOpen setter early-returns on the equal-value
+        // no-op it would otherwise be if registered beforehand — this ordering makes the
+        // already-cancelled case close the dialog immediately instead of leaving it stranded open.
+        if (ct.CanBeCanceled)
+            reg = ct.Register(() => dialog.IsOpen = false);
         return tcs.Task;
     }
 
@@ -268,7 +274,8 @@ public static class FileDialogs
             dialog.IsOpen = false;
         };
 
-        CancellationTokenRegistration reg = ct.CanBeCanceled ? ct.Register(() => dialog.IsOpen = false) : default;
+        // See ShowOverlay's remarks above — same already-cancelled-ct ordering hazard, same fix.
+        CancellationTokenRegistration reg = default;
         dialog.Closed += () =>
         {
             reg.Dispose();
@@ -278,6 +285,8 @@ public static class FileDialogs
 
         owner.Add(dialog);
         dialog.IsOpen = true;
+        if (ct.CanBeCanceled)
+            reg = ct.Register(() => dialog.IsOpen = false);
         return tcs.Task;
     }
 }
