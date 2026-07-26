@@ -791,6 +791,22 @@ internal static class ModalDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Drag to dismiss",
+                """
+                // ShowDragHandle defaults to true on Sheet (and false on Drawer): it paints the
+                // grab-handle pill and makes the handle row draggable. Drag the pill down and the
+                // sheet follows the pointer; release with less than 60% of it still on screen to
+                // dismiss, or above that to spring back. Esc and a scrim click still work mid-drag.
+                var sheet = new Sheet { ShowDragHandle = true };
+                sheet.Content = body;
+                sheet.IsOpen = true;
+                """,
+                Row(BuildModalDemo("Draggable sheet", BuildDragToDismissSheet))
+            )
+        );
+
         return stack;
     }
 
@@ -973,6 +989,40 @@ internal static class ModalDemos
         );
         sheet.Content = body;
         sheet.Footer = DrawerFooter(sheet, ("Cancel", ButtonVariant.Outline), ("Export", ButtonVariant.Primary));
+        return sheet;
+    }
+
+    private static Sheet BuildDragToDismissSheet()
+    {
+        var content = new LPC.Stack { Gap = LPC.StackGap.Md };
+        content.Add(
+            new Label
+            {
+                Text = "Grab the handle above and pull down.",
+                Wrap = true,
+                Width = 480,
+            }
+        );
+        content.Add(
+            new Label
+            {
+                Text =
+                    "The sheet tracks the pointer one-to-one. Release below 60% of its height to dismiss it; "
+                    + "release above and it springs back to fully open. Esc and a click on the dimmed backdrop "
+                    + "still dismiss it, even mid-drag.",
+                Wrap = true,
+                Width = 480,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        var sheet = new Sheet();
+        sheet.Header = new Label
+        {
+            Text = "Drag to dismiss",
+            FontWeight = 600,
+            FontSizeKind = FontSize.Lg,
+        };
+        sheet.Content = content;
         return sheet;
     }
 

@@ -252,6 +252,17 @@ space is the scarce axis in a sheet), for centered decisions (`ModalDialog`), or
   (`Drawer`'s flag; see Drawer's Implementation note above).
 - Default height 480px; user-draggable via the handle between 240px and 90% of host height.
 
+> Implementation: `ShowDragHandle` (default `true` on `Sheet`, `false` on `Drawer`) paints the pill and enables
+> swipe-down-to-dismiss; it is inert unless `Side` is `Bottom`, so the affordance and the gesture only ever appear on a
+> bottom-anchored sheet. The pill sits inside the existing content inset and reserves no space, so the flag never moves
+> the header, body, or footer — a `Drawer` with it off is byte-identical. Its hit region is the full-width handle row
+> (the strip from the top edge down past the pill), derived from the same rect the pill is painted from so the two
+> cannot drift. The drag drives the *existing* open-progress scalar rather than a second animation path: the frame tick
+> yields entirely while a drag is live, and the easing curve collapses to the identity so the panel tracks the pointer
+> one-to-one. The gesture obeys `Dismissible` like `Esc` and the scrim click do (the pill still paints when it is off —
+> it is the sheet's signature). The pill takes its `Foreground` pressed fill while a drag is live; the hover fill (and
+> its cursor change) and handle-driven height resizing are not implemented yet.
+
 ### Variants & sizes
 - **Standard (480px, default)** — pickers, action grids.
 - **Compact (240px)** — single-row action bars over a selection.
