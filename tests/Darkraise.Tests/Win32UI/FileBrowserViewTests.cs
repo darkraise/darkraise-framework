@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Graphics;
@@ -23,6 +24,47 @@ public class FileBrowserViewTests
                 yield return g;
         }
     }
+
+    private static void WithTempDir(Action<string> body)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_nf_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            body(dir);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private const int ViewW = 900;
+    private const int ViewH = 600;
+
+    private static FileBrowserView ArrangedView(string dir, FileBrowserMode mode = FileBrowserMode.Open)
+    {
+        var view = new FileBrowserView(mode, null, dir, null);
+        view.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(view);
+        view.ArrangeOverride(new Rectangle(0, 0, ViewW, ViewH));
+        return view;
+    }
+
+    /// <summary>The offset of <paramref name="child"/> within <paramref name="root"/>'s coordinates.</summary>
+    private static (int X, int Y) OriginWithin(Control root, Control child)
+    {
+        int x = 0,
+            y = 0;
+        for (Control? c = child; c is not null && c != root; c = c.Parent)
+        {
+            x += c.X;
+            y += c.Y;
+        }
+        return (x, y);
+    }
+
+    private static bool SameRgb(Color a, Color b) => a.R == b.R && a.G == b.G && a.B == b.B;
 
     [Fact]
     public void Layout_TopBarSpansWidth_NavPaneBelowOnLeft_ListFillsRight()
@@ -155,19 +197,20 @@ public class FileBrowserViewTests
     }
 
     [Fact]
-    public void NewFolderAndEmptyIcons_ColorTracksLiveThemeSwitch_NotSnapshotAtConstruction()
+    public void EmptyStateIcon_ColorTracksLiveThemeSwitch_NotSnapshotAtConstruction()
     {
+        // (Previously also covered the docked new-folder strip's FolderPlus Icon control; T-6.19
+        // replaced that strip with an in-list placeholder row, so the only Icon left to pin is the
+        // empty-state one. The New folder button paints its own icon from live tokens per frame.)
         var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
-        var folderIcon = Descendants(view).OfType<Icon>().Single(i => i.Kind == IconKind.FolderPlus);
         var emptyIcon = Descendants(view).OfType<Icon>().Single(i => i.Kind == IconKind.Inbox);
 
         try
         {
-            // Swapping the theme moves Primary.Base and ForegroundSubtle — a raw ColorOverride
-            // snapshotted at construction (the Dark default) would keep the old value.
+            // Swapping the theme moves ForegroundSubtle — a raw ColorOverride snapshotted at
+            // construction (the Dark default) would keep the old value.
             ThemeManager.SetTheme(AppTheme.Light);
 
-            Assert.Equal(ThemeManager.Current.Primary.Base, folderIcon.ResolveIconColor());
             Assert.Equal(ThemeManager.Current.ForegroundSubtle, emptyIcon.ResolveIconColor());
         }
         finally
@@ -507,5 +550,362 @@ public class FileBrowserViewTests
                 $"Image should fit in 170px box, got {img.DestW}x{img.DestH}"
             );
         }
+    }
+
+    // ── Inline new-folder row (FileDialogs-2 / T-6.19) ──
+
+    [Fact]
+    public void ListRowRect_IsThePaintedRowBounds_AndNotIndexTimesItemHeight()
+    {
+        // The inline new-folder editor is positioned from ListBox.RowContentRect — the same function
+        // the row hit-test reads. This pins that function against the ACTUAL painted row rectangle
+        // (the ItemTemplate's Bounds) so a row overlay cannot drift from the row it sits on, and
+        // records why the overlay must not re-derive the maths: the real stride is ItemHeight + 2,
+        // plus a border, a 2px top pad, a 2px fill inset, and a scrollbar reserve when overflowing.
+        foreach (bool showBorder in new[] { false, true })
+        {
+            var painted = new Dictionary<int, Rectangle>();
+            var list = new ListBox
+            {
+                Width = 200,
+                Height = 160,
+                ItemHeight = 24,
+                ShowBorder = showBorder,
+            };
+            for (int i = 0; i < 12; i++)
+                list.Items.Add($"Item {i}");
+            list.ItemTemplate = (_, ictx) => painted[ictx.Index] = ictx.Bounds;
+            list.IsVisualNode = true;
+            list.ArrangeOverride(new Rectangle(0, 0, 200, 160));
+
+            foreach (int offset in new[] { 0, 37 })
+            {
+                painted.Clear();
+                list.SnapScrollForTest(offset);
+                VisualTreeRenderer.Render(list, new RecordingDrawingContext(), 200, 160);
+
+                Assert.NotEmpty(painted);
+                foreach (var (index, bounds) in painted)
+                    Assert.Equal(list.RowContentRect(index), bounds);
+
+                int probe = painted.Keys.Max();
+                Assert.NotEqual(probe * list.ItemHeight - offset, list.RowContentRect(probe).Y);
+            }
+        }
+    }
+
+    [Fact]
+    public void NewFolder_EditorOpensOverTheListsOwnRowRect_AndTheChromePaintsThere()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            view.BeginNewFolderForTest();
+
+            int row = view.NewFolderRowForTest;
+            Assert.Equal(1, row); // directly below the ".." parent row
+            var host = view.NewFolderHostForTest;
+            Assert.True(host.IsOpen);
+            Assert.Equal(view.ListForTest.RowContentRect(row), host.CellRect);
+
+            // The chrome is painted BY THE LIST from that same rect, so its 1px BorderFocus outline
+            // lands on the row: list-local ChromeRect + the list's offset inside the view.
+            var ctx = new RecordingDrawingContext();
+            VisualTreeRenderer.Render(view, ctx, ViewW, ViewH);
+            var (ox, oy) = OriginWithin(view, view.ListForTest);
+            Assert.Contains(
+                ctx.Rects,
+                r =>
+                    r.Op == "DrawRectangle"
+                    && SameRgb(r.Color, ThemeManager.Current.BorderFocus)
+                    && r.X == ox + host.ChromeRect.X
+                    && r.Y == oy + host.ChromeRect.Y
+                    && r.W == host.ChromeRect.Width
+            );
+        });
+    }
+
+    [Fact]
+    public void NewFolder_InsertsAPlaceholderRowBelowTheParentRow_KeepingItemsInLockStep()
+    {
+        WithTempDir(dir =>
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "alpha"));
+            File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            var view = ArrangedView(dir);
+            int before = view.EntriesForTest.Count;
+
+            view.BeginNewFolderForTest();
+
+            var entries = view.EntriesForTest;
+            Assert.Equal(before + 1, entries.Count);
+            Assert.True(entries[0].IsParent);
+            Assert.True(entries[1].IsPlaceholder);
+            Assert.Single(entries, e => e.IsPlaceholder);
+            // The item template indexes _entries by row, so the two must stay in lock-step.
+            Assert.Equal(entries.Count, view.ListForTest.Items.Count);
+            Assert.Equal(entries[1].Name, view.ListForTest.Items[1]);
+
+            // The editor is hosted over the row, not docked into the view tree (the old strip's shape).
+            Assert.NotNull(view.NewFolderEditorForTest);
+            Assert.DoesNotContain(Descendants(view), c => ReferenceEquals(c, view.NewFolderEditorForTest));
+        });
+    }
+
+    [Fact]
+    public void NewFolder_PlaceholderRowIsNeverAResult_NorCountedInTheStatusLine()
+    {
+        WithTempDir(dir =>
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "alpha"));
+            var view = ArrangedView(dir, FileBrowserMode.Folder);
+            string status = view.StatusTextForTest;
+            Assert.Equal("1 item", status); // precondition: the pending row must not change this
+
+            view.BeginNewFolderForTest();
+
+            // The placeholder row IS the selected row (it is the one being typed into) ...
+            Assert.Equal(view.NewFolderRowForTest, view.ListForTest.SelectedIndex);
+            // ... but it resolves as "no selection", so Folder mode yields the current directory
+            // instead of the not-yet-existing placeholder path.
+            Assert.Equal(dir, view.ResolveResultForTest());
+            Assert.Equal(status, view.StatusTextForTest);
+        });
+    }
+
+    [Fact]
+    public void NewFolder_PlaceholderRowIsNotNavigable()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            view.BeginNewFolderForTest();
+
+            view.ActivateForTest(view.NewFolderRowForTest); // double-click on the row edge
+            Assert.Equal(dir, view.CurrentDirForTest);
+            Assert.True(view.NewFolderHostForTest.IsOpen);
+        });
+    }
+
+    [Fact]
+    public void NewFolder_PendingRowSuppressesTheEmptyOverlay_AndCancelRestoresIt()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir); // empty folder → the empty-state overlay shows
+            Assert.True(view.EmptyOverlayForTest.Visible);
+
+            view.BeginNewFolderForTest();
+            Assert.False(view.EmptyOverlayForTest.Visible);
+
+            Assert.True(view.TryClaimNewFolderKey(VirtualKeys.Escape));
+            Assert.True(view.EmptyOverlayForTest.Visible);
+        });
+    }
+
+    [Fact]
+    public void NewFolder_EnterClaimsTheKey_CreatesTheDirectoryAndSelectsIt()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            view.BeginNewFolderForTest();
+            view.NewFolderEditorForTest!.Text = "Reports";
+
+            Assert.True(view.TryClaimNewFolderKey(VirtualKeys.Return));
+
+            Assert.True(Directory.Exists(Path.Combine(dir, "Reports")));
+            Assert.Equal(-1, view.NewFolderRowForTest);
+            Assert.False(view.NewFolderHostForTest.IsOpen);
+            Assert.DoesNotContain(view.EntriesForTest, e => e.IsPlaceholder);
+
+            int selected = view.ListForTest.SelectedIndex;
+            Assert.True(selected >= 0, "the freshly created folder should be selected");
+            Assert.Equal("Reports", view.EntriesForTest[selected].Name);
+        });
+    }
+
+    [Fact]
+    public void NewFolder_EmptyBox_CommitsTheDefaultName()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            view.BeginNewFolderForTest();
+            view.NewFolderEditorForTest!.Text = "";
+
+            Assert.True(view.TryClaimNewFolderKey(VirtualKeys.Return));
+
+            Assert.True(Directory.Exists(Path.Combine(dir, "New folder")));
+        });
+    }
+
+    [Fact]
+    public void NewFolder_InvalidName_StillClaimsEnter_AndKeepsTheEditorOpen()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            view.BeginNewFolderForTest();
+            view.NewFolderEditorForTest!.Text = "bad/name";
+
+            // Claimed even though the commit is refused: the dialog must never confirm behind an
+            // open editor just because the typed name is unusable.
+            Assert.True(view.TryClaimNewFolderKey(VirtualKeys.Return));
+            Assert.True(view.NewFolderHostForTest.IsOpen);
+            Assert.True(view.NewFolderRowForTest >= 0);
+            Assert.Empty(Directory.GetDirectories(dir));
+        });
+    }
+
+    [Fact]
+    public void NewFolder_EscapeCancelsTheEdit_AndTheModalPumpDoesNotCloseTheDialog()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            int before = view.EntriesForTest.Count;
+            view.BeginNewFolderForTest();
+            Assert.True(view.NewFolderHostForTest.IsOpen); // precondition
+
+            // The pump's decision function, given the claim FileBrowserDialog wires: Esc is Claimed,
+            // so DialogModalHost.Run never reaches dialog.Close() and the file dialog stays open.
+            Assert.Equal(
+                ModalKeyDisposition.Claimed,
+                DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, hasDefaultAction: true, view.TryClaimNewFolderKey)
+            );
+
+            Assert.Equal(-1, view.NewFolderRowForTest);
+            Assert.False(view.NewFolderHostForTest.IsOpen);
+            Assert.Equal(before, view.EntriesForTest.Count);
+            Assert.DoesNotContain(view.EntriesForTest, e => e.IsPlaceholder);
+            Assert.Empty(Directory.GetDirectories(dir));
+        });
+    }
+
+    [Fact]
+    public void NoNewFolderEditor_ModalPumpStillClosesOnEscape_AndRunsTheDefaultActionOnEnter()
+    {
+        WithTempDir(dir =>
+        {
+            var view = ArrangedView(dir);
+            Assert.False(view.TryClaimNewFolderKey(VirtualKeys.Escape));
+            Assert.False(view.TryClaimNewFolderKey(VirtualKeys.Return));
+
+            Assert.Equal(
+                ModalKeyDisposition.Close,
+                DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, hasDefaultAction: true, view.TryClaimNewFolderKey)
+            );
+            Assert.Equal(
+                ModalKeyDisposition.DefaultAction,
+                DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, hasDefaultAction: true, view.TryClaimNewFolderKey)
+            );
+        });
+    }
+
+    [Fact]
+    public void ClassifyKeyDown_WithoutAClaim_KeepsTheOriginalPumpPolicy()
+    {
+        Assert.Equal(ModalKeyDisposition.Close, DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, true, null));
+        Assert.Equal(ModalKeyDisposition.Close, DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, false, null));
+        Assert.Equal(ModalKeyDisposition.DefaultAction, DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, true, null));
+        Assert.Equal(ModalKeyDisposition.Dispatch, DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, false, null));
+        Assert.Equal(ModalKeyDisposition.Dispatch, DialogModalHost.ClassifyKeyDown(VirtualKeys.Tab, true, null));
+
+        // A claim is consulted for Enter/Esc only, so a claiming dialog cannot change how the pump
+        // treats the rest of the keyboard.
+        var seen = new List<int>();
+        bool Claim(int vk)
+        {
+            seen.Add(vk);
+            return true;
+        }
+
+        Assert.Equal(ModalKeyDisposition.Dispatch, DialogModalHost.ClassifyKeyDown(VirtualKeys.Tab, true, Claim));
+        Assert.Equal(ModalKeyDisposition.Dispatch, DialogModalHost.ClassifyKeyDown(0x41, true, Claim)); // 'A'
+        Assert.Empty(seen);
+        Assert.Equal(ModalKeyDisposition.Claimed, DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, true, Claim));
+        Assert.Equal([VirtualKeys.Return], seen);
+    }
+
+    [Fact]
+    public void NewFolder_ListingRebuildDiscardsThePendingEdit()
+    {
+        WithTempDir(dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            var view = ArrangedView(dir);
+            view.BeginNewFolderForTest();
+            Assert.True(view.NewFolderHostForTest.IsOpen); // precondition
+
+            view.SetSearchForTest("a"); // the search box rebuilds the listing under the editor
+
+            Assert.False(view.NewFolderHostForTest.IsOpen);
+            Assert.Equal(-1, view.NewFolderRowForTest);
+            Assert.DoesNotContain(view.EntriesForTest, e => e.IsPlaceholder);
+        });
+    }
+
+    [Fact]
+    public void NewFolder_EveryScrollEntryPointDismissesTheEdit()
+    {
+        WithTempDir(dir =>
+        {
+            for (int i = 0; i < 60; i++)
+                Directory.CreateDirectory(Path.Combine(dir, $"dir{i:00}"));
+            var view = ArrangedView(dir);
+            var list = view.ListForTest;
+            VisualTreeRenderer.Render(view, new RecordingDrawingContext(), ViewW, ViewH); // realizes the scrollbar track
+
+            int stride = list.ItemHeight + 2;
+            Assert.True(list.Items.Count * stride > list.Height, "the listing must overflow, or nothing can scroll");
+
+            void Reopen()
+            {
+                view.BeginNewFolderForTest();
+                Assert.True(view.NewFolderHostForTest.IsOpen);
+            }
+
+            void AssertDismissed(string entryPoint)
+            {
+                Assert.False(view.NewFolderHostForTest.IsOpen, $"{entryPoint} must dismiss the inline editor");
+                Assert.Equal(-1, view.NewFolderRowForTest);
+                Assert.DoesNotContain(view.EntriesForTest, e => e.IsPlaceholder);
+            }
+
+            // 1) Wheel.
+            Reopen();
+            Assert.True(((IScrollable)list).HandleScroll(-NativeConstants.WHEEL_DELTA, horizontal: false));
+            AssertDismissed("a wheel scroll");
+
+            // 2) Keyboard: Down scrolls once the selection walks past the bottom of the view.
+            list.SnapScrollForTest(0);
+            Reopen();
+            for (int i = 0; i < 200 && list.ScrollOffsetForTest == 0; i++)
+                list.OnKeyDown(0x28); // VK_DOWN
+            Assert.True(list.ScrollOffsetForTest > 0, "keyboard navigation must have scrolled");
+            AssertDismissed("keyboard navigation");
+
+            // 3) Scrollbar: a click on the strip's increment stepper.
+            list.SnapScrollForTest(0);
+            Reopen();
+            int before = list.ScrollOffsetForTest;
+            list.OnMouseDown(MouseButton.Left, list.Width - ScrollbarPainter.StripWidth / 2, list.Height - 3);
+            Assert.NotEqual(before, list.ScrollOffsetForTest);
+            AssertDismissed("a scrollbar click");
+
+            // 4) ScrollToTop (the listing-reset path).
+            Reopen();
+            Assert.True(list.ScrollOffsetForTest > 0, "precondition: scrolled away from the top");
+            list.ScrollToTop();
+            AssertDismissed("ScrollToTop");
+
+            // 5) The programmatic snap the test seam and the scrollbar drag share.
+            Reopen();
+            int snapped = list.ScrollOffsetForTest + 40;
+            list.SnapScrollForTest(snapped);
+            Assert.Equal(snapped, list.ScrollOffsetForTest);
+            AssertDismissed("a programmatic scroll");
+        });
     }
 }

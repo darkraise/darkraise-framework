@@ -208,6 +208,16 @@ internal sealed class ModalHostWindow : Window
     /// <summary>Invoked when Enter is pressed while the dialog is modal (e.g. confirm / OK).</summary>
     public Action? DefaultAction { get; set; }
 
+    /// <summary>
+    /// Consulted for Enter/Esc BEFORE the modal pump acts on them (see
+    /// <see cref="DialogModalHost.ClassifyKeyDown"/>): return true when the dialog's content owns that
+    /// press — an open inline editor commits on Enter and cancels on Esc — which suppresses
+    /// <see cref="DefaultAction"/> / closing the dialog for it. The pump intercepts both keys before
+    /// <c>TranslateMessage</c>, so this is the only place content can claim them; a focused control
+    /// never sees them. Null (the default) leaves the pump's behaviour exactly as it is.
+    /// </summary>
+    public Func<int, bool>? KeyClaim { get; set; }
+
     /// <summary>Invoked once after the window handle exists and is shown (e.g. to focus a field).</summary>
     public Action? OnShown { get; set; }
 

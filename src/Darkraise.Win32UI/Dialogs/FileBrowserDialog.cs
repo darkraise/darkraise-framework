@@ -40,6 +40,9 @@ internal sealed class FileBrowserDialog
         dialog.Add(view);
 
         dialog.DefaultAction = view.TriggerConfirm;
+        // The pump swallows Enter/Esc before they reach any control, so the open inline new-folder
+        // editor has to claim them here or Esc would close this dialog instead of the edit.
+        dialog.KeyClaim = view.TryClaimNewFolderKey;
         dialog.OnShown = view.FocusList;
 
         DialogModalHost.Run(dialog, owner);
