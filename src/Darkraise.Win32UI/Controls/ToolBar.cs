@@ -14,12 +14,14 @@ using Darkraise.Win32UI.Theming;
 public class ToolBar : ContainerControl
 {
     // navigation.md ToolBar Anatomy: "item gap is SpacingXs (4) — the mandated minimum
-    // separation between adjacent targets".
+    // separation between adjacent targets". Already the smallest gap on the axis, so no
+    // Variant reads it differently — Ide's "tighter" look comes from thickness, not gap.
     private int Spacing => Tokens.SpacingXs;
     private const int SeparatorInset = 6;
     private const int DefaultMainExtent = 240;
 
     private Orientation _orientation = Orientation.Horizontal;
+    private ToolBarVariant _variant = ToolBarVariant.Default;
 
     public ToolBar()
     {
@@ -45,7 +47,31 @@ public class ToolBar : ContainerControl
         }
     }
 
-    /// <summary>Variant applied to buttons created by <see cref="AddButton"/>/<see cref="AddIconButton"/>.</summary>
+    /// <summary>
+    /// Chrome recipe — background, hairlines, radius, shadow, thickness, and toggle-group size. Read live
+    /// from <see cref="ComputeBoxStyle"/>/<see cref="MeasureOverride"/>/<see cref="AddToggleGroup"/> rather
+    /// than cached, so it needs no participation in <see cref="OnThemeChanged"/>: those members already
+    /// re-read <c>Tokens</c> (live <see cref="Theming.ThemeManager.Current"/>) on every call.
+    /// </summary>
+    public ToolBarVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            if (_variant == value)
+                return;
+            _variant = value;
+            InvalidateBoxStyle();
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>
+    /// Variant applied to buttons created by <see cref="AddButton"/>/<see cref="AddIconButton"/>.
+    /// <see cref="ButtonVariant.Ghost"/> is already this property's own default independent of
+    /// <see cref="Variant"/>, so no <see cref="ToolBarVariant"/> member — including <see cref="ToolBarVariant.Ide"/>
+    /// — needs to set it: Ide's "Ghost items" is the pre-existing default, not a new behavior.
+    /// </summary>
     public ButtonVariant DefaultButtonVariant { get; set; } = ButtonVariant.Ghost;
 
     /// <summary>Icon edge length applied to icon buttons/toggles so a row reads uniform.</summary>
@@ -131,10 +157,16 @@ public class ToolBar : ContainerControl
         return label;
     }
 
-    /// <summary>A single-select toggle group (joined pills) via <see cref="SegmentedControl"/>; wire SelectionChanged.</summary>
+    /// <summary>
+    /// A single-select toggle group (joined pills) via <see cref="SegmentedControl"/>; wire SelectionChanged.
+    /// Sized Sm for <see cref="ToolBarVariant.Default"/> (the pre-Variant behavior, unconditionally Sm) and
+    /// <see cref="ToolBarVariant.Ide"/> (the compact VS look); Flat/Elevated leave <see cref="SegmentedControl"/>
+    /// at its own Md default since neither chrome style calls for compression.
+    /// </summary>
     public SegmentedControl AddToggleGroup(params string[] options)
     {
-        var group = new SegmentedControl { SizeVariant = FontSize.Sm };
+        var sizeVariant = _variant is ToolBarVariant.Default or ToolBarVariant.Ide ? FontSize.Sm : FontSize.Md;
+        var group = new SegmentedControl { SizeVariant = sizeVariant };
         foreach (var option in options)
             group.AddItem(option);
         Add(group);
@@ -142,14 +174,32 @@ public class ToolBar : ContainerControl
     }
 
     protected override BoxStyle ComputeBoxStyle() =>
-        new()
+        _variant switch
         {
-            Background = Tokens.SurfaceHeader,
-            // A hairline on the trailing cross edge, drawn by the renderer as a real per-edge box-model
-            // border: the bottom for a horizontal bar, the right for a vertical one.
-            BorderColor = Tokens.Border,
-            BorderThickness =
-                _orientation == Orientation.Horizontal ? new BorderThickness(0, 0, 0, 1) : new BorderThickness(0, 0, 1, 0),
+            ToolBarVariant.Flat => BoxStyle.Default,
+            ToolBarVariant.Elevated => new()
+            {
+                Background = Tokens.SurfaceHeader,
+                Radius = new CornerRadius(Tokens.RadiusMd),
+                Shadows = Tokens.Raise1,
+            },
+            // The VS look: hairlines on BOTH cross-axis edges, not just the trailing one.
+            ToolBarVariant.Ide => new()
+            {
+                Background = Tokens.Surface2,
+                BorderColor = Tokens.Border,
+                BorderThickness =
+                    _orientation == Orientation.Horizontal ? new BorderThickness(0, 1, 0, 1) : new BorderThickness(1, 0, 1, 0),
+            },
+            _ => new()
+            {
+                Background = Tokens.SurfaceHeader,
+                // A hairline on the trailing cross edge, drawn by the renderer as a real per-edge box-model
+                // border: the bottom for a horizontal bar, the right for a vertical one.
+                BorderColor = Tokens.Border,
+                BorderThickness =
+                    _orientation == Orientation.Horizontal ? new BorderThickness(0, 0, 0, 1) : new BorderThickness(0, 0, 1, 0),
+            },
         };
 
     protected internal override void OnThemeChanged()
@@ -162,7 +212,10 @@ public class ToolBar : ContainerControl
 
     public override Size MeasureOverride(Size available)
     {
-        int thickness = Tokens.ControlHeight + 8;
+        // Read live off Tokens (== ThemeManager.Current) every call rather than caching per-Variant —
+        // MeasureOverride already re-runs on layout, so a live switch tracks a density/theme change with
+        // no separate cache to go stale and no OnThemeChanged participation to add.
+        int thickness = _variant == ToolBarVariant.Ide ? Tokens.ControlHeightSm + Tokens.SpacingXs : Tokens.ControlHeight + 8;
         return _orientation == Orientation.Horizontal
             ? new Size(
                 HasExplicitWidth ? Width

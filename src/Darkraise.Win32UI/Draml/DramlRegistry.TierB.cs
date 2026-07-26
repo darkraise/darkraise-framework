@@ -199,16 +199,21 @@ public static partial class DramlRegistry
             }
         );
 
-        // ── ToolBar: one child handler per structured item builder. Orientation-only setter
-        //    (DefaultButtonVariant/IconSize deliberately omitted — draml applies attributes AFTER item
-        //    children, so they could never affect markup-declared buttons; a wrong attribute now errors
-        //    clearly instead of silently mis-sizing). Orientation is safe: its setter reflows existing separators. ──
+        // ── ToolBar: one child handler per structured item builder. Orientation/Variant setters
+        //    (DefaultButtonVariant/IconSize still deliberately omitted — draml applies attributes AFTER item
+        //    children, so those two bake into a Button/Toggle at ADD time and could never affect
+        //    markup-declared children retroactively; a wrong attribute now errors clearly instead of
+        //    silently mis-sizing). Orientation and Variant are both safe despite the same after-children
+        //    ordering: Orientation's setter reflows existing separators live, and Variant's ComputeBoxStyle/
+        //    MeasureOverride/AddToggleGroup all read the field live rather than baking it into a child, so
+        //    it doesn't matter whether the attribute lands before or after the item children. ──
         RegisterElement(
             "ToolBar",
             () => new ToolBar(),
             new Dictionary<string, DramlSetter>
             {
                 ["Orientation"] = DramlSetter.Enum<Orientation>((c, v) => ((ToolBar)c).Orientation = v),
+                ["Variant"] = DramlSetter.Enum<ToolBarVariant>((c, v) => ((ToolBar)c).Variant = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {

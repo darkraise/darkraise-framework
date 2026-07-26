@@ -639,6 +639,32 @@ internal static class NavigationDemos
                 MakeToolBarInContext()
             )
         );
+        stack.Add(
+            Section(
+                "Variants: Default, Flat, Elevated",
+                """
+                var flat = new ToolBar { Width = 520, Variant = ToolBarVariant.Flat };
+                var elevated = new ToolBar { Width = 520, Variant = ToolBarVariant.Elevated };
+                """,
+                MakeVariantShowcase()
+            )
+        );
+        stack.Add(
+            Section(
+                "Ide variant — a Visual Studio-style toolbar",
+                """
+                var tb = new ToolBar { Width = 520, Variant = ToolBarVariant.Ide };
+                tb.AddIconButton(IconKind.FilePlus);
+                tb.AddIconButton(IconKind.Save);
+                tb.AddSeparator();
+                tb.AddIconButton(IconKind.Undo2);
+                tb.AddIconButton(IconKind.Redo2);
+                tb.AddSeparator();
+                tb.AddToggleGroup("Debug", "Release").SelectedIndex = 0;
+                """,
+                MakeIdeToolBar()
+            )
+        );
 
         return stack;
     }
@@ -720,6 +746,38 @@ internal static class NavigationDemos
         card.Add(tb);
         card.Add(new Label { Text = "Document body goes here.", TextColor = ThemeColor.Muted });
         return card;
+    }
+
+    private static Control MakeVariantShowcase()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+
+        var flat = new ToolBar { Width = 520, Variant = ToolBarVariant.Flat };
+        flat.AddIconButton(IconKind.Bold);
+        flat.AddIconButton(IconKind.Italic);
+        flat.AddIconButton(IconKind.Underline);
+        stack.Add(flat);
+
+        var elevated = new ToolBar { Width = 520, Variant = ToolBarVariant.Elevated };
+        elevated.AddIconButton(IconKind.Bold);
+        elevated.AddIconButton(IconKind.Italic);
+        elevated.AddIconButton(IconKind.Underline);
+        stack.Add(elevated);
+
+        return stack;
+    }
+
+    private static ToolBar MakeIdeToolBar()
+    {
+        var tb = new ToolBar { Width = 520, Variant = ToolBarVariant.Ide };
+        tb.AddIconButton(IconKind.FilePlus);
+        tb.AddIconButton(IconKind.Save);
+        tb.AddSeparator();
+        tb.AddIconButton(IconKind.Undo2);
+        tb.AddIconButton(IconKind.Redo2);
+        tb.AddSeparator();
+        tb.AddToggleGroup("Debug", "Release").SelectedIndex = 0;
+        return tb;
     }
 
     private static Control BuildAppBar()

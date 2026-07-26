@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -208,5 +209,110 @@ public class ToolBarTests
     {
         var tb = new ToolBar { Orientation = Orientation.Vertical };
         Assert.Equal(500, tb.MeasureOverride(new Size(200, 500)).Height);
+    }
+
+    // ── Variant ──
+
+    [Fact]
+    public void Variant_defaults_to_Default() => Assert.Equal(ToolBarVariant.Default, new ToolBar().Variant);
+
+    [Fact]
+    public void Default_variant_thickness_is_ControlHeight_plus_8()
+    {
+        var tb = new ToolBar();
+        Assert.Equal(ThemeManager.Current.ControlHeight + 8, tb.MeasureOverride(new Size(500, 200)).Height);
+    }
+
+    [Fact]
+    public void Flat_variant_has_no_background_or_border()
+    {
+        var tb = new ToolBar { Variant = ToolBarVariant.Flat };
+        Assert.Null(tb.CurrentBoxStyle.Background);
+        Assert.Null(tb.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void Elevated_variant_has_a_shadow_and_rounded_corners_and_no_border()
+    {
+        var tb = new ToolBar { Variant = ToolBarVariant.Elevated };
+        Assert.Equal(ThemeManager.Current.Raise1.Length, tb.CurrentBoxStyle.Shadows.Length);
+        Assert.Equal(new CornerRadius(ThemeManager.Current.RadiusMd), tb.CurrentBoxStyle.Radius);
+        Assert.Null(tb.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void Ide_variant_draws_hairlines_on_both_cross_edges()
+    {
+        var tb = new ToolBar { Variant = ToolBarVariant.Ide };
+        Assert.Equal(ThemeManager.Current.Surface2, tb.CurrentBoxStyle.Background);
+        Assert.Equal(1f, tb.CurrentBoxStyle.EffectiveBorderThickness.Top);
+        Assert.Equal(1f, tb.CurrentBoxStyle.EffectiveBorderThickness.Bottom);
+
+        tb.Orientation = Orientation.Vertical;
+        Assert.Equal(1f, tb.CurrentBoxStyle.EffectiveBorderThickness.Left);
+        Assert.Equal(1f, tb.CurrentBoxStyle.EffectiveBorderThickness.Right);
+    }
+
+    [Fact]
+    public void Ide_variant_reduces_thickness_to_ControlHeightSm_plus_SpacingXs()
+    {
+        int expected = ThemeManager.Current.ControlHeightSm + ThemeManager.Current.SpacingXs;
+
+        var horizontal = new ToolBar { Variant = ToolBarVariant.Ide };
+        Assert.Equal(expected, horizontal.MeasureOverride(new Size(500, 200)).Height);
+
+        var vertical = new ToolBar { Variant = ToolBarVariant.Ide, Orientation = Orientation.Vertical };
+        Assert.Equal(expected, vertical.MeasureOverride(new Size(200, 500)).Width);
+    }
+
+    [Fact]
+    public void AddToggleGroup_size_follows_the_variant()
+    {
+        Assert.Equal(FontSize.Sm, new ToolBar().AddToggleGroup("A").SizeVariant);
+        Assert.Equal(
+            FontSize.Sm,
+            new ToolBar { Variant = ToolBarVariant.Ide }
+                .AddToggleGroup("A")
+                .SizeVariant
+        );
+        Assert.Equal(
+            FontSize.Md,
+            new ToolBar { Variant = ToolBarVariant.Flat }
+                .AddToggleGroup("A")
+                .SizeVariant
+        );
+        Assert.Equal(
+            FontSize.Md,
+            new ToolBar { Variant = ToolBarVariant.Elevated }
+                .AddToggleGroup("A")
+                .SizeVariant
+        );
+    }
+
+    [Fact]
+    public void Ide_thickness_tracks_the_live_density_axis_not_a_cached_value()
+    {
+        var tb = new ToolBar { Variant = ToolBarVariant.Ide };
+        try
+        {
+            int comfortable = tb.MeasureOverride(new Size(500, 200)).Height;
+
+            ThemeManager.SetDensity(Density.Compact);
+            int compact = tb.MeasureOverride(new Size(500, 200)).Height;
+
+            Assert.NotEqual(comfortable, compact);
+            Assert.Equal(ThemeManager.Current.ControlHeightSm + ThemeManager.Current.SpacingXs, compact);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void Builder_sets_the_Variant()
+    {
+        ToolBar tb = new ToolBarBuilder().Variant(ToolBarVariant.Elevated).Build();
+        Assert.Equal(ToolBarVariant.Elevated, tb.Variant);
     }
 }
