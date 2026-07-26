@@ -68,9 +68,11 @@ internal sealed class FileBrowserView : ContainerControl
     public event Action<string>? Confirmed;
 
     /// <summary>
-    /// Fires instead of <see cref="Confirmed"/> when this view was built with <c>multiSelect: true</c>
-    /// (Open mode only) — every host must subscribe to both, since which one fires depends solely on
-    /// how the view was constructed, never on how many rows end up selected.
+    /// Fires alongside — never instead of — <see cref="Confirmed"/> on a view built with
+    /// <c>multiSelect: true</c> (Open mode only): the multi-select branch of <see cref="Confirm"/> is
+    /// the only path that raises this event, but activation (double-click/Enter on a row) and an
+    /// address-bar path confirm still raise <see cref="Confirmed"/> even on a multiSelect view. Every
+    /// host MUST subscribe to both, or a double-click/typed-path confirm on a multiSelect dialog hangs.
     /// </summary>
     public event Action<IReadOnlyList<string>>? ConfirmedMany;
     public event Action? Cancelled;
@@ -286,7 +288,14 @@ internal sealed class FileBrowserView : ContainerControl
             Refresh();
             int idx = _entries.FindIndex(e => e.IsDir && !e.IsDrive && !e.IsParent && e.Name == name);
             if (idx >= 0)
+            {
                 _list.SelectedIndex = idx;
+                // SelectedIndex's setter only reconciles SelectedIndices in Single mode (mirrors the
+                // SelectedIndices.Add in BeginNewFolder above) — without this the new row would be
+                // focused but never highlighted, since paint reads SelectedIndices.
+                if (_multiSelect)
+                    _list.SelectedIndices.Add(idx);
+            }
         }
         catch
         {
@@ -1110,20 +1119,33 @@ internal sealed class FileBrowserView : ContainerControl
         int i = _list.SelectedIndex;
         FileEntry? selected = SelectedEntry();
 
+        // In a multiSelect view, SelectFromClick moves SelectedIndex/the anchor onto the clicked row
+        // even when a Ctrl-click just REMOVED it from SelectedIndices (toggle-off) — so once anything
+        // is actually highlighted, the anchor only gets to drive the navigate check below if it is
+        // itself part of that highlighted set. Without this, Ctrl-toggling a folder anchor off would
+        // still navigate into it and silently discard the still-highlighted files. When nothing is
+        // highlighted at all (arrow-key focus with no click yet), the anchor alone decides, same as a
+        // single-select view.
+        bool anchorIsHighlighted = !_multiSelect || _list.SelectedIndices.Count == 0 || _list.SelectedIndices.Contains(i);
+
         // A folder/drive/parent selection navigates into it — except Folder mode, where a selected
         // subfolder is the result.
-        if (selected is { } sel && (sel.IsDrive || sel.IsParent || (sel.IsDir && _mode != FileBrowserMode.Folder)))
+        if (
+            selected is { } sel
+            && anchorIsHighlighted
+            && (sel.IsDrive || sel.IsParent || (sel.IsDir && _mode != FileBrowserMode.Folder))
+        )
         {
             Activate(i);
             return;
         }
 
-        // Multi-select confirm: gated on the SAME anchor check above, so a selection whose anchor is a
-        // directory still navigates (any other selected files are silently set aside, exactly as a
-        // single-select directory pick would win over an unrelated typed name) — there is no "which of
-        // several selected directories wins" case to resolve because only the anchor ever decides
-        // navigate-vs-confirm. Any directory elsewhere in a file-anchored selection is excluded from
-        // the result by ResolveResults, never blocks the confirm, and is never silently promoted.
+        // Multi-select confirm: gated on the SAME anchor check above, so a selection whose HIGHLIGHTED
+        // anchor is a directory still navigates (any other selected files are silently set aside,
+        // exactly as a single-select directory pick would win over an unrelated typed name) — there is
+        // no "which of several selected directories wins" case to resolve because only the anchor ever
+        // decides navigate-vs-confirm. Any directory elsewhere in a file-anchored selection is excluded
+        // from the result by ResolveResults, never blocks the confirm, and is never silently promoted.
         if (_multiSelect)
         {
             var paths = FileBrowserLogic.ResolveResults(_currentDir, SelectedEntriesForResolve(), _nameBox?.Text);

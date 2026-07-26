@@ -122,6 +122,25 @@ public class ListBoxSelectionTests
     }
 
     [Fact]
+    public void ShiftClick_AfterItemsShrinkPastTheAnchor_FallsBackToAPlainReplace()
+    {
+        // Regression: SelectRange never clamped anchor/target to Items.Count. Items is a public,
+        // mutable List<string> with no change notification, so a consumer that shrinks it without
+        // reassigning SelectedIndex (ListBox itself never does; a shared control must still be safe)
+        // leaves a stale anchor. The next Shift-click then wrote out-of-range indices straight into
+        // SelectedIndices, matching TreeView.Selection's SelectRange fallback (SelectOnly) when the
+        // anchor node has fallen out of the flat list.
+        var lb = MakeMultiList(); // A,B,C,D,E — 5 items
+        lb.SelectFromClickForTest(4, ctrl: false, shift: false); // anchor = 4 ("E")
+
+        lb.Items.RemoveRange(3, 2); // shrink to A,B,C — the anchor row no longer exists
+
+        lb.SelectFromClickForTest(1, ctrl: false, shift: true); // Shift-click within the new bounds
+
+        Assert.Equal(new HashSet<int> { 1 }, lb.SelectedIndices);
+    }
+
+    [Fact]
     public void ClearMultiSelection_DropsIndicesAndTheAnchor_WithoutRaisingSelectionChanged()
     {
         var lb = MakeMultiList();
