@@ -177,8 +177,27 @@ public class ModalDialogTests
         // Perturbation: this is the pre-existing FileDialogs.ShowOverlay hazard the controller
         // ruling calls a bug fix, not a feature request — CardWidth used to be applied verbatim
         // with zero clamping (ModalDialog.cs's old `CardWidth ?? Clamp(...)` short-circuits the
-        // window-derived bound entirely). A 300-wide owner against CardWidth=980 must now clamp
-        // to Max(300 - Margin*2, MinCardW) = 280, not paint an 980-wide card in a 300-wide window.
+        // window-derived bound entirely). At an 800x600 owner, Max(800 - Margin*2, MinCardW) = 720
+        // is distinct from both the pre-fix bypass (980) and MaxCardW if CardWidth were ignored
+        // outright (560), so only an actually-applied retro-clamp produces 720. (A degenerate
+        // 300x200 owner cannot tell "clamped to the window" apart from "CardWidth ignored", since
+        // both the windowMaxW path and the null-CardWidth path bottom out at the same MinCardW
+        // floor there — see the MinCardW-floor case below.)
+        var dialog = new ModalDialog
+        {
+            Title = "",
+            BackdropBlur = 0,
+            CardWidth = 980,
+        };
+        var card = RenderCard(dialog, 800, 600);
+        Assert.Equal(720, card.W);
+    }
+
+    [Fact]
+    public void CardWidth_LargerThanNarrowOwnerBounds_FloorsAtMinCardW()
+    {
+        // A 300x200 owner is narrower than MinCardW + Margin*2, so the retro-clamp bottoms out
+        // at the MinCardW floor itself: Max(300 - Margin*2, MinCardW) = 280.
         var dialog = new ModalDialog
         {
             Title = "",

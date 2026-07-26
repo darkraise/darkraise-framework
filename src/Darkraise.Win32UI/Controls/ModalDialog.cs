@@ -109,9 +109,10 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     /// Fixed card width in DIPs, overriding the default content-sized [<see cref="MinCardW"/>,
     /// <see cref="MaxCardW"/>] clamp. Null (default) preserves the existing auto-sizing behavior
     /// exactly. Still capped to the owner bounds minus <see cref="Margin"/> — a card wider than its
-    /// own window is a bug, not a feature — so a large value degrades gracefully in a narrow owner
-    /// instead of overflowing it. <see cref="AlertDialog"/> sets 360 (modals.md's fixed Small size),
-    /// comfortably under that cap in any realistic window.
+    /// own window is a bug, not a feature — so a large value degrades gracefully in most owners,
+    /// floored at <see cref="MinCardW"/> below a <see cref="Margin"/>*2 + <see cref="MinCardW"/>-wide
+    /// owner. <see cref="AlertDialog"/> sets 360 (modals.md's fixed Small size), comfortably under
+    /// that cap in any realistic window.
     /// </summary>
     public int? CardWidth { get; set; }
 
@@ -576,8 +577,10 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
         // CardWidth/CardHeight (when set) still override the content-sized auto-clamp below, but —
         // per the controller ruling that a card larger than its own window is a bug, not a feature —
         // both are additionally capped to the owner bounds minus Margin (floored at MinCardW /
-        // headerH+Pad respectively, matching the pre-existing null-path floor) so neither can ever
-        // overflow a narrow owner window.
+        // headerH+Pad respectively, matching the pre-existing null-path floor). That floor means a
+        // sufficiently narrow owner (client width below Margin*2 + MinCardW, or height below
+        // Margin*2 + headerH+Pad) can still see the card extend past its edge — the guarantee is
+        // "degrades to the floor", not "never overflows any owner".
         int windowMaxW = System.Math.Max(bounds.Width - Margin * 2, MinCardW);
         int maxW = CardWidth is { } cardWidth
             ? System.Math.Min(cardWidth, windowMaxW)
