@@ -261,7 +261,15 @@ internal sealed class FileBrowserView : ContainerControl
 
     private Panel BuildEmptyOverlay()
     {
-        _emptyOverlay = new Panel { Visible = false, Margin = new Margin(0, 4, 12, 4) };
+        // The overlay Panel is ArrangeFill'd over the list (covering its entire bounds), rendering on top
+        // due to being added last. Without IsHitTestVisible=false, it intercepts all clicks, blocking the
+        // ".." parent row. Children already opt out (IsHitTestVisible=false), but the Panel itself must too.
+        _emptyOverlay = new Panel
+        {
+            Visible = false,
+            Margin = new Margin(0, 4, 12, 4),
+            IsHitTestVisible = false,
+        };
         _emptyOverlay.Layout = new StackLayout(Orientation.Vertical, 8)
         {
             Align = StackAlign.Center,
@@ -873,4 +881,8 @@ internal sealed class FileBrowserView : ContainerControl
                 return i;
         return -1;
     }
+
+    internal ListBox ListForTest => _list;
+
+    internal Panel EmptyOverlayForTest => _emptyOverlay;
 }

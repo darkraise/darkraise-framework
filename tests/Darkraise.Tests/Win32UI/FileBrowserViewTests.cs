@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -192,6 +193,81 @@ public class FileBrowserViewTests
         finally
         {
             ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void EmptyOverlay_IsHitTestTransparent_DoesNotBlockClicksOnUnderlyingList()
+    {
+        // Regression: when a folder is empty, the overlay (showing "This folder is empty") sits on top
+        // of the list. Without IsHitTestVisible=false on the overlay Panel itself, clicks on the ".."
+        // (parent dir) row are intercepted by the overlay, preventing navigation back up the tree.
+        // The overlay's children (_emptyIcon, _emptyLabel) already opt out, but the Panel itself must too.
+
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_empty_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var view = new FileBrowserView(FileBrowserMode.Open, null, dir, null);
+            view.IsVisualNode = true;
+            ContainerControl.PropagateVisualMode(view);
+
+            // Arrange the view so we can calculate hit-test positions.
+            const int width = 600,
+                height = 400;
+            view.ArrangeOverride(new Rectangle(0, 0, width, height));
+
+            // Seed to the empty directory (no files, only the ".." parent entry).
+            view.SeedForTest(dir, selectedIndex: -1, typedName: "");
+
+            // Verify the overlay is visible (the "empty" condition).
+            var overlay = view.EmptyOverlayForTest;
+            Assert.True(overlay.Visible, "Empty folder overlay should be visible");
+
+            var list = view.ListForTest;
+            var entries = view.EntriesForTest;
+
+            // The ".." parent entry should be the first entry when in a subdirectory.
+            Assert.NotEmpty(entries);
+            Assert.True(entries[0].IsParent, "First entry should be the parent '..' entry");
+
+            // Calculate the position of the first row (the ".." entry) within the list.
+            // The list's position is within its parent container. We need to hit-test at the
+            // position of the ".." row, which should be within the list bounds but also within
+            // the overlay bounds (since the overlay is ArrangeFill'd over the list).
+            int listX = list.X + (list.Parent?.X ?? 0);
+            int listY = list.Y + (list.Parent?.Y ?? 0);
+            int firstRowY = listY + 2; // First row is at the top, with a small margin
+
+            // Hit-test at the position of the ".." row. Without the fix, this hits the overlay.
+            // With the fix (IsHitTestVisible=false on the overlay), the hit passes through to the list.
+            var hitTarget = HitTestEngine.HitTest(view, listX + 10, firstRowY);
+
+            // Assert the hit lands on the list (or one of its descendants), not the overlay.
+            // If hitTarget is the overlay or a descendant of the overlay, the click would be swallowed.
+            if (hitTarget is not null)
+            {
+                // Verify we hit something in the list, not the overlay.
+                var target = hitTarget;
+                while (target is not null && target != list && target != overlay)
+                    target = target.Parent;
+
+                Assert.Same(list, target);
+            }
+            else
+            {
+                // Even if the hit doesn't land on anything (unlikely given the arrangement),
+                // it should NOT be the overlay.
+                Assert.Null(hitTarget);
+            }
+
+            // Pin that the overlay is still rendered (visible), so a future "fix" cannot
+            // just hide the overlay to make clicks work.
+            Assert.True(overlay.Visible, "Overlay must remain visible to show the empty state");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
         }
     }
 
