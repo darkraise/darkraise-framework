@@ -28,6 +28,7 @@ public class AppShell : ContainerControl
     private Control? _rightPanel;
     private Control? _bottomPanel;
     private Control? _topBar;
+    private Control? _statusBar;
 
     public Sidebar Sidebar { get; } = new();
 
@@ -80,6 +81,22 @@ public class AppShell : ContainerControl
             RebuildLayout();
         }
     }
+
+    /// <summary>Optional strip docked across the bottom of the content region — typically a
+    /// <see cref="Controls.StatusBar"/>. Added ahead of every other bottom-edge region, so it is the
+    /// outermost bottom strip and <see cref="BottomPanel"/> stacks above it. Persists across navigation.</summary>
+    public Control? StatusBar
+    {
+        get => _statusBar;
+        set
+        {
+            if (ReferenceEquals(_statusBar, value))
+                return;
+            _statusBar = value;
+            RebuildLayout();
+        }
+    }
+
     public string? CurrentPageKey { get; private set; }
     public event Action<string>? Navigated;
 
@@ -194,6 +211,8 @@ public class AppShell : ContainerControl
         var rootLayout = new DockLayout();
         if (ShowSidebar)
             rootLayout.SetDockPosition(Sidebar, DockPosition.Left);
+        if (StatusBar is not null)
+            rootLayout.SetDockPosition(StatusBar, DockPosition.Bottom);
         if (TopBar is not null)
             rootLayout.SetDockPosition(TopBar, DockPosition.Top);
         if (RightPanel is not null)
@@ -213,6 +232,10 @@ public class AppShell : ContainerControl
         Layout = rootLayout;
         if (ShowSidebar)
             Add(Sidebar);
+        // Ahead of every other Bottom region: DockLayout gives each Bottom child the bottom of what
+        // remains, so the earliest-added one ends up outermost.
+        if (StatusBar is not null)
+            Add(StatusBar);
         if (TopBar is not null)
             Add(TopBar);
         if (RightPanel is not null)

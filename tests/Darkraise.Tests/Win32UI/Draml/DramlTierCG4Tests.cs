@@ -145,6 +145,50 @@ public class DramlTierCG4Tests
     }
 
     [Fact]
+    public void StatusBar_MessageAndCellsSlot_Parse()
+    {
+        var view = DramlView.Parse(
+            """
+            <View>
+              <StatusBar Message="Indexing 3,204 files…">
+                <Cells>
+                  <Inline>
+                    <Label Text="UTF-8" />
+                    <Label Text="120%" />
+                  </Inline>
+                </Cells>
+              </StatusBar>
+            </View>
+            """
+        );
+
+        var bar = Assert.IsType<StatusBar>(view.Root);
+        Assert.Equal("Indexing 3,204 files…", bar.Message);
+        var cells = Assert.IsType<Darkraise.Win32UI.Controls.LayoutPrimitives.Inline>(Assert.Single(bar.Cells));
+        Assert.Equal(2, cells.Children.Count);
+    }
+
+    [Fact]
+    public void AppShell_StatusBarSlot_Parses()
+    {
+        var view = DramlView.Parse(
+            """
+            <View>
+              <AppShell>
+                <StatusBar>
+                  <StatusBar Message="Ready" />
+                </StatusBar>
+              </AppShell>
+            </View>
+            """
+        );
+
+        var shell = Assert.IsType<AppShell>(view.Root);
+        var bar = Assert.IsType<StatusBar>(shell.StatusBar);
+        Assert.Equal("Ready", bar.Message);
+    }
+
+    [Fact]
     public void ThemeSwitcher_Parses_WithSizeAndSettingsPanel()
     {
         var view = DramlView.Parse("""<View><ThemeSwitcher Width="40" /></View>""");

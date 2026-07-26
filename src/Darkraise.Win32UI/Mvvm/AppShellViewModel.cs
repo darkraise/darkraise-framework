@@ -55,6 +55,10 @@ public abstract class AppShellViewModel : OneActiveConductor<DarkraiseScreen>
     /// <summary>Optional panel docked to the bottom edge, persisting across page navigation.</summary>
     public Control? BottomPanel { get; set; }
 
+    /// <summary>Optional strip docked across the very bottom of the content region — typically a
+    /// <see cref="Darkraise.Win32UI.Controls.StatusBar"/>. Sits below <see cref="BottomPanel"/>.</summary>
+    public Control? StatusBar { get; set; }
+
     /// <summary>Optional control hosted in the sidebar's footer slot (below the nav sections) —
     /// typically an identity or status card. Forwarded to <see cref="Sidebar.Footer"/>.</summary>
     public Control? SidebarFooter { get; set; }

@@ -1,0 +1,101 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// The persistent strip at the bottom edge of a main window (window-shell.md §StatusBar): a
+/// <c>CellSm</c>-high bar on <see cref="SurfaceLevel.Header"/> with a 1px <c>BorderSubtle</c> top hairline,
+/// a flexible leading <see cref="Message"/> zone, and a right-aligned row of intrinsic-width
+/// <see cref="Cells"/>. Ambient, glanceable state only — actions belong in a <see cref="ToolBar"/>,
+/// messages needing acknowledgment in a <see cref="Banner"/> or dialog.
+/// </summary>
+public class StatusBar : Panel
+{
+    /// <summary>The bar is never blank: an empty <see cref="Message"/> falls back to this.</summary>
+    public const string RestingMessage = "Ready";
+
+    private readonly Inline _cells = new() { Gap = StackGap.Sm };
+    private readonly Inline _messageZone = new();
+    private readonly Label _message = MutedLabel(RestingMessage);
+
+    public StatusBar()
+    {
+        ApplyTokenMetrics();
+        Surface = SurfaceLevel.Header;
+        BorderThickness = new BorderThickness(0, 1, 0, 0);
+
+        var dock = new DockLayout();
+        Layout = dock;
+        dock.SetDockPosition(_cells, DockPosition.Right);
+        Add(_cells);
+        _messageZone.Add(_message);
+        // Added LAST so DockLayout's LastChildFill flexes it into whatever the cells leave over.
+        Add(_messageZone);
+    }
+
+    /// <summary>The leading status message. Blank input resets to <see cref="RestingMessage"/>.</summary>
+    public string Message
+    {
+        get => _message.Text;
+        set => _message.Text = string.IsNullOrWhiteSpace(value) ? RestingMessage : value;
+    }
+
+    /// <summary>The trailing cells, in the order they were added. Live view of the trailing zone.</summary>
+    public IReadOnlyList<Control> Cells => _cells.Children;
+
+    /// <summary>Appends a right-aligned trailing cell and re-flows the bar.</summary>
+    public void AddCell(Control cell)
+    {
+        ArgumentNullException.ThrowIfNull(cell);
+        _cells.Add(cell);
+        RequestHostLayout();
+        Invalidate();
+    }
+
+    /// <summary>Plain text cell — Small/12 in <c>ForegroundMuted</c>.</summary>
+    public static Label TextCell(string text) => MutedLabel(text);
+
+    /// <summary>Numeric cell in the mono face, so a changing value does not jitter the row's width.</summary>
+    public static Label MonoCell(string text)
+    {
+        var label = MutedLabel(text);
+        label.Mono = true;
+        return label;
+    }
+
+    private static Label MutedLabel(string text) =>
+        new()
+        {
+            Text = text,
+            FontSizeKind = FontSize.Sm,
+            TextColor = ThemeColor.Muted,
+        };
+
+    // Setting Control.BorderColor would store a concrete Color and re-apply it verbatim forever, leaving
+    // a live theme flip with the previous theme's hairline; leaving it unset resolves to Tokens.Border,
+    // one step stronger than the bar's spec. Reading the token here keeps both correct.
+    protected override BoxStyle ComputeBoxStyle() => base.ComputeBoxStyle() with { BorderColor = Tokens.BorderSubtle };
+
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged(); // base FIRST — stamps the theme generation before any dependent refresh
+        ApplyTokenMetrics();
+    }
+
+    // CellSm and SpacingSm are density-scaled, and both are EXPLICIT sizes this control owns: a runtime
+    // density switch moves the tokens and nothing else would ever rewrite them.
+    private void ApplyTokenMetrics()
+    {
+        Height = Tokens.CellSm;
+        // Padding.Zero as the base rather than a literal 0 vertical inset: DRUI020 rejects raw numeric
+        // arguments to Padding outright, including zero.
+        Padding = Padding.Zero with
+        {
+            Left = Tokens.SpacingSm,
+            Right = Tokens.SpacingSm,
+        };
+    }
+}

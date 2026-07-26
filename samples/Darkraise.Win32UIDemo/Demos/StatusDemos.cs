@@ -78,20 +78,20 @@ internal static class StatusDemos
             Section(
                 "Read-only (message + indicator cells)",
                 """
-                // CellSm (24px) strip on SurfaceHeader with a 1px top hairline; the leading
-                // message flexes, fixed indicator cells right-align. Inert and interactive
-                // cells look identical at rest. Resting message is "Ready" — never blank.
-                var bar = new Panel
-                {
-                    Height = 24,
-                    Padding = new Padding(8, 0),
-                    Surface = SurfaceLevel.Header,
-                    BorderThickness = new BorderThickness(0, 1, 0, 0), // top hairline
-                };
-                bar.Layout = new DockLayout(); // trailing cells dock Right, the message fills
+                // CellSm strip on SurfaceHeader with a 1px BorderSubtle top hairline; the leading
+                // message flexes, fixed indicator cells right-align. Inert and interactive cells
+                // look identical at rest. The resting message is "Ready" — never blank.
+                var bar = new StatusBar { Message = "Ready" };
+                bar.AddCell(StatusBar.MonoCell("Ln 42, Col 8"));
+                bar.AddCell(StatusBar.TextCell("UTF-8"));
                 """,
                 MockWindow(
-                    StatusBarStrip(StatusMessage("Ready"), StatusCell("Ln 42, Col 8"), StatusCell("UTF-8"), StatusCell("120%"))
+                    StatusBarStrip(
+                        "Ready",
+                        StatusBar.MonoCell("Ln 42, Col 8"),
+                        StatusBar.TextCell("UTF-8"),
+                        StatusBar.TextCell("120%")
+                    )
                 )
             )
         );
@@ -122,12 +122,12 @@ internal static class StatusDemos
                 var encoding = new Button { Text = "UTF-8", Variant = ButtonVariant.Ghost, Size = ButtonSize.Sm };
                 View.Tooltip(encoding, "Change file encoding");
                 """,
-                MockWindow(StatusBarStrip(StatusMessage("Saved 2 minutes ago"), StatusCell("Ln 42, Col 8"), encoding, zoom))
+                MockWindow(StatusBarStrip("Saved 2 minutes ago", StatusBar.MonoCell("Ln 42, Col 8"), encoding, zoom))
             )
         );
 
         var progressCell = new LPC.Inline { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
-        progressCell.Add(StatusCell("Indexing"));
+        progressCell.Add(StatusBar.TextCell("Indexing"));
         progressCell.Add(
             new ProgressBar
             {
@@ -147,7 +147,7 @@ internal static class StatusDemos
                 cell.Add(label);
                 cell.Add(new ProgressBar { Width = 120, Height = 4, Value = 48 });
                 """,
-                MockWindow(StatusBarStrip(StatusMessage("Indexing 3,204 files…"), progressCell, StatusCell("main")))
+                MockWindow(StatusBarStrip("Indexing 3,204 files…", progressCell, StatusBar.TextCell("main")))
             )
         );
 
@@ -173,45 +173,13 @@ internal static class StatusDemos
         return frame;
     }
 
-    private static Control StatusBarStrip(Control message, params Control[] trailingCells)
+    private static Control StatusBarStrip(string message, params Control[] trailingCells)
     {
-        var bar = new Panel
-        {
-            Height = 24,
-            Padding = new Padding(8, 0),
-            Surface = SurfaceLevel.Header,
-            BorderThickness = new BorderThickness(0, 1, 0, 0),
-        };
-        var dock = new DockLayout();
-        bar.Layout = dock;
-
-        var cells = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        var bar = new StatusBar { Message = message };
         foreach (var cell in trailingCells)
-            cells.Add(cell);
-        dock.SetDockPosition(cells, DockPosition.Right);
-        bar.Add(cells);
-
-        var messageZone = new LPC.Inline { Align = StackAlign.Center };
-        messageZone.Add(message);
-        bar.Add(messageZone);
+            bar.AddCell(cell);
         return bar;
     }
-
-    private static Label StatusMessage(string text) =>
-        new()
-        {
-            Text = text,
-            FontSizeKind = FontSize.Sm,
-            TextColor = ThemeColor.Muted,
-        };
-
-    private static Label StatusCell(string text) =>
-        new()
-        {
-            Text = text,
-            FontSizeKind = FontSize.Sm,
-            TextColor = ThemeColor.Muted,
-        };
 
     private static Control BuildBadge()
     {
