@@ -8,6 +8,33 @@ Living log of decisions, deviations, tradeoffs, and open questions encountered w
 
 ---
 
+## 2026-07-27 — `View.ImageView` / `View.Drawer` / `View.Sheet` now return builders (sanctioned source break)
+
+The T-7.1 Draml/builder/schema parity sweep changed three `View` factories in `src/Darkraise.Win32UI/Builder/View.cs`
+to return their fluent builder instead of a bare control:
+
+| Factory | Was | Now |
+| --- | --- | --- |
+| `View.ImageView()` | `Controls.ImageView` | `ImageViewBuilder` |
+| `View.Drawer(content, side)` | `Controls.Drawer` | `DrawerBuilder` |
+| `View.Sheet(content)` | `Controls.Sheet` | `SheetBuilder` |
+
+This is a deliberate, sanctioned **source-breaking** change, not an oversight. Every other `View` factory already
+returns a `*Builder`, and these three were the whole of the inconsistency the sweep set out to close, so
+compatibility overloads were explicitly ruled out — they would reintroduce the gap. No in-repo call site broke.
+
+**What breaks and how to migrate.** `ViewBuilder<TControl, TBuilder>` declares only
+`public static implicit operator Control(...)`, so the conversion covers use-as-`Control` and nothing narrower:
+passing the result as a child, as a slot content, or as a `BuildView` return value still compiles untouched.
+Anything that needed the concrete control type does not — reaching a control member
+(`View.ImageView().LoadFile(path)`, `View.Drawer(content).IsOpen = true`) or assigning to a variable or parameter
+typed `ImageView` / `Drawer` / `Sheet`. Append `.Build()`: it returns the strongly typed `TControl`, so
+`View.Sheet(content).Build()` is exactly the old expression type. Prefer configuring through the builder where a
+fluent method already exists (`DrawerBuilder` covers `Content`/`Side`/`Extent`/`Dismissible`/`ShowCloseButton`/
+`ShowDragHandle`/`ScrollBody`/`Header`/`Footer`/`BackdropBlur`/`OpenDuration`/`CloseDuration`; `ImageViewBuilder`
+covers `SizeMode`/`PixelPerfect`/`ShowCheckerboard`/`AlphaOnly`) and fall back to `.Build()` for the rest —
+runtime state such as `Drawer.IsOpen` and `ImageView.LoadFile` has no builder equivalent by design.
+
 ## 2026-07-24 — `VirtualizedDropdownMenu` removed (sanctioned public API break)
 
 Per the controls-backlog plan (D17), `VirtualizedDropdownMenu` shipped as an empty `: DropdownMenu {}` subclass — the

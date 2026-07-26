@@ -32,6 +32,18 @@ public class DruiSchemaParityTests
     private static XElement ComplexType(XDocument schema, string name) =>
         schema.Root!.Elements(XName.Get("complexType", Xs)).Single(t => (string?)t.Attribute("name") == name);
 
+    /// <summary>
+    /// The only (element, attribute) pairs allowed to carry an enum as an unconstrained <c>xs:</c> built-in.
+    /// Both are <c>IconKind</c>, whose ~1900 values would swamp the schema. The allowlist must stay exhaustive:
+    /// a blanket "skip every xs:-typed attribute" rule would let a future edit downgrade a real enum attribute
+    /// (say Button/Variant) to xs:string and silently switch off the value-set comparison below.
+    /// </summary>
+    private static readonly HashSet<(string Element, string Attribute)> UnconstrainedEnumAttributes =
+    [
+        ("Button", "Icon"),
+        ("Icon", "Kind"),
+    ];
+
     [Fact]
     public void Xsd_IsAValidSchema()
     {
@@ -131,14 +143,29 @@ public class DruiSchemaParityTests
             {
                 if (attr.EnumType is null)
                     continue;
-                var xsdType = (string?)
-                    complexType
-                        .Elements(XName.Get("attribute", Xs))
-                        .FirstOrDefault(a => (string?)a.Attribute("name") == attrName)
-                        ?.Attribute("type");
-                // IconKind's ~1900 values stay an unconstrained string by design.
-                if (xsdType is null || xsdType.StartsWith("xs:", StringComparison.Ordinal))
+                var xsdAttribute = complexType
+                    .Elements(XName.Get("attribute", Xs))
+                    .FirstOrDefault(a => (string?)a.Attribute("name") == attrName);
+                if (xsdAttribute is null)
+                    continue; // reported by XsdAttributes_MatchTheEmitSchemaAttributeSet
+                var xsdType = (string?)xsdAttribute.Attribute("type");
+                var isBuiltIn = xsdType?.StartsWith("xs:", StringComparison.Ordinal) == true;
+
+                if (UnconstrainedEnumAttributes.Contains((name, attrName)))
+                {
+                    Assert.True(
+                        isBuiltIn,
+                        $"<{name}> {attrName}: allowlisted as an unconstrained enum but the XSD types it as "
+                            + $"'{xsdType ?? "(none)"}' — remove it from UnconstrainedEnumAttributes so its values are compared"
+                    );
                     continue;
+                }
+
+                Assert.True(
+                    xsdType is not null && !isBuiltIn,
+                    $"<{name}> {attrName}: enum attributes must use a named simpleType so this test can compare their "
+                        + $"values against the CLR enum, but the XSD types it as '{xsdType ?? "(none)"}'"
+                );
 
                 var simpleType = schema
                     .Root!.Elements(XName.Get("simpleType", Xs))
