@@ -34,6 +34,10 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     private const int HeaderH = 56;
     private const int FooterH = 60;
 
+    // Grab-handle pill: 36x4 with a half-height radius (modals.md §Sheet Anatomy).
+    private const int GrabberW = 36;
+    private const int GrabberH = 4;
+
     // Gap between the close button and the content below it. The content is pushed
     // down by CloseHit + this gap when the close button is shown so the two never
     // overlap (a content child covering the button would also swallow its clicks).
@@ -73,6 +77,29 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         }
     }
     private bool _showCloseButton = true;
+
+    /// <summary>
+    /// Show the grab-handle pill at the top of the sheet and enable swipe-down-to-dismiss on it.
+    /// Both the pill and the gesture are bottom-sheet idioms, so they stay inactive unless
+    /// <see cref="Side"/> is <see cref="DrawerSide.Bottom"/>. Defaults to false here — a
+    /// <see cref="Drawer"/> is byte-identical with the flag off — and to true on <see cref="Sheet"/>.
+    /// The pill sits inside the existing content inset and reserves no space, so turning it on never
+    /// moves the header, body, or footer.
+    /// </summary>
+    public bool ShowDragHandle
+    {
+        get => _showDragHandle;
+        set
+        {
+            if (_showDragHandle == value)
+                return;
+            _showDragHandle = value;
+            Invalidate();
+        }
+    }
+    private bool _showDragHandle;
+
+    private bool DragHandleActive => _showDragHandle && Side == DrawerSide.Bottom;
 
     /// <summary>Backdrop blur radius in DIPs applied behind the sheet, matching <see cref="ModalDialog"/>.
     /// Set 0 to disable (flat scrim only). Ramps with the open progress.</summary>
@@ -118,7 +145,12 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     private float _animProgress; // 0 = hidden, 1 = fully shown
     private float _animTarget = 1f;
     private bool _animRegistered;
-    private float Eased => OverlayMotion.Ease(_animProgress, _animTarget > 0f);
+
+    // A grab-handle drag drives _animProgress directly instead of running its own engine, so the
+    // scalar has two possible drivers. Two invariants keep them from fighting over it: OnFrameTick
+    // yields entirely while _dragging, and the ease collapses to the identity here — direct
+    // manipulation is linear, so the sheet follows the pointer 1:1 with no curve between them.
+    private float Eased => _dragging ? _animProgress : OverlayMotion.Ease(_animProgress, _animTarget > 0f);
 
     private bool _isOpen;
 
@@ -156,6 +188,9 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             }
             else
             {
+                // Covers Esc, the scrim click, the close ×, and any programmatic close — every one
+                // of them can arrive with a grab-handle drag still in progress.
+                EndDrag();
                 IsHitTestTransparent = true;
                 _animTarget = 0f;
                 if (Visible && OwnerWindow?.FrameScheduler is not null)
@@ -197,6 +232,11 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
+        // The pointer owns _animProgress for the duration of a grab-handle drag; advancing it toward
+        // _animTarget here would haul the sheet away from the user's finger.
+        if (_dragging)
+            return;
+
         var duration = _animTarget > 0f ? OpenDuration : CloseDuration;
         float step = deltaMs / System.MathF.Max((float)duration.TotalMilliseconds, 1f);
         if (_animProgress < _animTarget)
@@ -249,8 +289,54 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         };
     }
 
+    // ── Swipe-down-to-dismiss on the grab handle ──
+
+    private bool _dragging;
+    private int _dragStartY;
+    private float _dragStartProgress;
+
+    // The router the drag captured through, held for the whole gesture rather than re-resolved on
+    // release: ContainerControl.DisposeTree nulls OwnerWindow and Parent BEFORE OnDisposing runs, so
+    // a dispose-time re-resolve would find no router and silently leak the capture — which routes
+    // every later mouse message to a dead sheet and leaves the window unclickable.
+    private Core.InputRouter? _dragCapture;
+
+    /// <summary>modals.md §Sheet Motion — releasing with less than this fraction of the sheet still
+    /// on screen dismisses; anything above springs back to fully open.</summary>
+    private const float DismissProgressThreshold = 0.6f;
+
+    private void BeginDrag(int y)
+    {
+        // Anchor on the DISPLAYED position, not the raw scalar: grabbing the handle part-way through
+        // the open slide would otherwise snap the sheet from its eased position to the linear one the
+        // instant the pointer lands, since the ease switches off for the drag.
+        _dragStartProgress = Eased;
+        _dragging = true;
+        _dragStartY = y;
+        // Without capture the router re-hit-tests every move and stops delivering them the moment
+        // the pointer leaves the handle band — a few pixels in.
+        _dragCapture = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
+        _dragCapture?.Capture(this);
+    }
+
+    /// <summary>Idempotent end-of-gesture: the single point that hands the mouse capture back,
+    /// reached from the release, from the <see cref="IsOpen"/> close branch (Esc, scrim, close ×,
+    /// programmatic), and from disposal.</summary>
+    private void EndDrag()
+    {
+        if (!_dragging)
+            return;
+        _dragging = false;
+        // Only release a capture this drawer still owns — a handler that opened its own
+        // capture-holding popup mid-drag must keep it.
+        if (_dragCapture is { } router && router.IsCapturedBy(this))
+            router.ReleaseCapture();
+        _dragCapture = null;
+    }
+
     protected override void OnDisposing()
     {
+        EndDrag();
         StopAnim();
         base.OnDisposing();
     }
@@ -457,6 +543,19 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // Edge stroke
         ctx.DrawRectangle(sheet.X, sheet.Y, sheet.Width, sheet.Height, Tokens.Border, 1f);
 
+        if (DragHandleActive)
+        {
+            var grabber = GrabberRect(sheet);
+            ctx.FillRoundedRect(
+                grabber.X,
+                grabber.Y,
+                grabber.Width,
+                grabber.Height,
+                GrabberH / 2f,
+                _dragging ? Tokens.Foreground : Tokens.ForegroundSubtle
+            );
+        }
+
         // Header / footer hairlines — inset 1px so they sit inside the sheet border. Painted inside
         // the same slide transform as the chrome, so all three parts ride the slide in lockstep. The
         // +0.5 centers the 1px stroke on a single pixel row (mirrors ModalDialog).
@@ -486,6 +585,22 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             CloseHit,
             CloseHit
         );
+
+    /// <summary>The one geometry source for the grab handle — the painted pill. Both
+    /// <see cref="OnPaintContent"/> and <see cref="GrabberBand"/> derive from it, so the visible
+    /// affordance can never drift from what actually accepts the gesture.</summary>
+    private Rectangle GrabberRect(Rectangle sheet) =>
+        new(sheet.X + (sheet.Width - GrabberW) / 2, sheet.Y + Tokens.SpacingSm, GrabberW, GrabberH);
+
+    // A 4px-tall pill is far too small to grab, so the whole handle row drags (modals.md: "Don't
+    // treat the handle row as dead space"): full sheet width, from the top edge down past the pill.
+    // Floored at Pad — every content band starts at Pad, so the band contains the pill without ever
+    // reaching into the header, body, or footer.
+    private Rectangle GrabberBand(Rectangle sheet)
+    {
+        var grabber = GrabberRect(sheet);
+        return new Rectangle(sheet.X, sheet.Y, sheet.Width, System.Math.Max(grabber.Bottom - sheet.Y, Pad));
+    }
 
     private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 
@@ -596,12 +711,55 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // user SEES, not the logical rect.
         var (dx, dy) = SheetSlide();
 
+        // Swipe-down-to-dismiss is a dismissal path, so — like Esc and the scrim click — it obeys
+        // Dismissible. The pill still paints when it doesn't: it is the sheet's visual signature.
         if (!Dismissible)
             return;
         int sx = sheet.X + (int)dx,
             sy = sheet.Y + (int)dy;
+
+        if (DragHandleActive && Contains(GrabberBand(new Rectangle(sx, sy, sheet.Width, sheet.Height)), x, y))
+        {
+            BeginDrag(y);
+            return;
+        }
+
         if (x < sx || x >= sx + sheet.Width || y < sy || y >= sy + sheet.Height)
             IsOpen = false;
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        if (!_dragging)
+            return;
+        // Downward pointer travel maps straight onto shown-ness (Eased is the identity mid-drag, so
+        // the sheet moves exactly as far as the pointer); upward is clamped so it never rides above
+        // the docked edge.
+        float travel = (y - _dragStartY) / (float)System.Math.Max(Extent, 1);
+        _animProgress = System.Math.Clamp(_dragStartProgress - travel, 0f, 1f);
+        Invalidate();
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        if (button != MouseButton.Left || !_dragging)
+            return;
+        // Ends the gesture BEFORE either outcome below, so the frame tick owns the scalar again for
+        // whichever tween runs next.
+        EndDrag();
+        if (_animProgress < DismissProgressThreshold)
+        {
+            IsOpen = false;
+            return;
+        }
+        _animTarget = 1f;
+        if (OwnerWindow?.FrameScheduler is not null)
+            StartAnim();
+        else
+            _animProgress = 1f;
+        Invalidate();
     }
 
     protected internal override bool OnKeyDown(int keyCode)
@@ -627,6 +785,7 @@ public class Sheet : Drawer
     {
         Side = DrawerSide.Bottom;
         Extent = 480;
+        ShowDragHandle = true;
     }
 
     /// <summary>Sheets use the §7 large/page-transition tempo, not Drawer's dialog tempo.</summary>

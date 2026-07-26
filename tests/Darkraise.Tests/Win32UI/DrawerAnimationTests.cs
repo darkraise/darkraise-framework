@@ -791,4 +791,270 @@ public class DrawerAnimationTests
         var consumer = RouteWheel(drawer, 600, 300, -NativeConstants.WHEEL_DELTA);
         Assert.Same(drawer.BodyScrollForTest, consumer);
     }
+
+    // ── T-6.15: grab handle + swipe-down-to-dismiss ──
+    //
+    // Sheet in an 800x600 host: SheetRect(Bottom) = (0, 120, 800, 480). The painted pill is
+    // 36x4 at SpacingSm(8) below the sheet top -> (382, 128, 36, 4); the drag band is the strip
+    // above the content inset -> (0, 120, 800, 16), so y in [120, 136).
+    private const int PillPressX = 400;
+    private const int PillPressY = 126;
+
+    private static Sheet OpenSheet()
+    {
+        var sheet = new Sheet(); // Side=Bottom, Extent=480, ShowDragHandle=true
+        sheet.IsVisualNode = true;
+        sheet.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        sheet.IsOpen = true; // no FrameScheduler -> snaps shown
+        return sheet;
+    }
+
+    /// <summary>Top edge of the painted sheet panel — the only 800x480 SurfaceRaised fill.</summary>
+    private static float PaintedSheetTop(RecordingDrawingContext ctx)
+    {
+        var surface = ThemeManager.Current.SurfaceRaised;
+        // Tolerances, not exact floats: a fractional slide offset leaves the recorded extent a
+        // hair under its nominal size (480 -> 479.99997) once it round-trips through the transform.
+        return ctx
+            .Rects.First(r =>
+                r.Op == "FillRectangle"
+                && MathF.Abs(r.W - 800f) < 0.5f
+                && MathF.Abs(r.H - 480f) < 0.5f
+                && r.Color.R == surface.R
+                && r.Color.G == surface.G
+                && r.Color.B == surface.B
+            )
+            .Y;
+    }
+
+    private static List<RecordingDrawingContext.RecordedRect> Pills(RecordingDrawingContext ctx) =>
+        ctx.Rects.Where(r => r.Op == "FillRoundedRect" && MathF.Abs(r.W - 36f) < 0.5f && MathF.Abs(r.H - 4f) < 0.5f).ToList();
+
+    [Fact]
+    public void Sheet_PaintsGrabberPill_AtSpacingSmBelowTheTopEdge()
+    {
+        var sheet = OpenSheet();
+        var tokens = ThemeManager.Current;
+
+        var pill = Assert.Single(Pills(Render(sheet)));
+        Assert.Equal(382f, pill.X, 1); // (800 - 36) / 2 — horizontally centred
+        Assert.Equal(120f + tokens.SpacingSm, pill.Y, 1);
+        Assert.Equal(2f, pill.Radius, 1); // radius = half height -> a pill
+        Assert.Equal(tokens.ForegroundSubtle, pill.Color);
+    }
+
+    [Fact]
+    public void Drawer_PaintsNoGrabberPill_ByDefault()
+    {
+        var drawer = OpenDrawer();
+        Assert.False(drawer.ShowDragHandle);
+        Assert.Empty(Pills(Render(drawer)));
+    }
+
+    [Fact]
+    public void GrabberPill_IsGatedOnBottomAnchoring_NotJustTheFlag()
+    {
+        var drawer = new Drawer { ShowDragHandle = true }; // Side=Right
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true;
+        Assert.Empty(Pills(Render(drawer)));
+
+        drawer.Side = Drawer.DrawerSide.Bottom;
+        Assert.Single(Pills(Render(drawer)));
+    }
+
+    [Fact]
+    public void GrabberPill_PaintedRect_LiesInsideTheBandThatAcceptsTheDrag()
+    {
+        // paint == hit: the pill is painted from GrabberRect and the drag band is derived from that
+        // same rect, so the visible affordance can never sit outside what actually starts a drag.
+        var sheet = OpenSheet();
+        var pill = Assert.Single(Pills(Render(sheet)));
+
+        // Top-left and bottom-right pixels of the painted pill both begin a drag.
+        foreach (var (x, y) in new[] { ((int)pill.X, (int)pill.Y), ((int)(pill.X + pill.W) - 1, (int)(pill.Y + pill.H) - 1) })
+        {
+            var probe = OpenSheet();
+            probe.OnMouseDown(MouseButton.Left, x, y);
+            probe.OnMouseMove(x, y + 60);
+            Assert.Equal(180f, PaintedSheetTop(Render(probe)), 1); // 120 + 60 -> the drag took
+        }
+    }
+
+    [Fact]
+    public void PressBelowTheGrabberBand_StartsNoDrag_AndDoesNotDismiss()
+    {
+        var sheet = OpenSheet();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, 136); // first row below the 16px band
+        sheet.OnMouseMove(PillPressX, 400);
+
+        Assert.True(sheet.IsOpen); // inside the sheet — no scrim dismissal either
+        Assert.Equal(120f, PaintedSheetTop(Render(sheet)), 1); // unmoved
+    }
+
+    [Fact]
+    public void DraggingTheGrabberDown_MovesTheSheetOneToOneWithThePointer()
+    {
+        var sheet = OpenSheet();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+
+        sheet.OnMouseMove(PillPressX, PillPressY + 100);
+        Assert.Equal(220f, PaintedSheetTop(Render(sheet)), 1); // 120 + 100 exactly — no easing curve
+
+        sheet.OnMouseMove(PillPressX, PillPressY + 40); // dragging back up follows too
+        Assert.Equal(160f, PaintedSheetTop(Render(sheet)), 1);
+    }
+
+    [Fact]
+    public void GrabbingTheHandleMidSlide_DoesNotJumpTheSheet()
+    {
+        // The ease switches off for the drag, so the gesture has to start from where the sheet is
+        // being DRAWN, not from the raw scalar behind it.
+        var sheet = OpenSheet();
+        sheet.SetAnimProgressForTests(0.5f); // part-way through the open slide
+        float before = PaintedSheetTop(Render(sheet));
+        int pressY = (int)before + 8; // inside the displaced handle band
+
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, pressY);
+        sheet.OnMouseMove(PillPressX, pressY); // pressed, pointer has not travelled yet
+
+        Assert.Equal(before, PaintedSheetTop(Render(sheet)), 1);
+    }
+
+    [Fact]
+    public void DraggingTheGrabberUp_IsClampedAtFullyOpen()
+    {
+        var sheet = OpenSheet();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY - 200);
+
+        var ctx = Render(sheet);
+        Assert.Equal(120f, PaintedSheetTop(ctx), 1); // never rides above the docked edge
+        // The scrim alpha is the direct read-out of shown-ness, and unlike the panel position it
+        // stays sensitive above 1 (the slide transform is skipped once progress settles) — so this is
+        // what actually catches an unclamped drag overshooting fully-open.
+        var backdrop = ThemeManager.Current.ScrimModalBackdrop;
+        var painted = ctx.Rects.First(r => r.Op == "FillRoundedRect" && r.W == 800f && r.Color.R == 0 && r.Color.B == 0);
+        Assert.Equal(backdrop.A, painted.Color.A);
+    }
+
+    [Fact]
+    public void FrameTick_DoesNotAdvanceProgress_WhileDragging()
+    {
+        // The tick and the drag share _animProgress; the tick must yield entirely mid-drag or it
+        // would drag the sheet back toward _animTarget under the user's pointer.
+        var sheet = OpenSheet();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 100);
+
+        ((Darkraise.Win32UI.Graphics.IFrameTickable)sheet).OnFrameTick(5000f); // would slam to target
+
+        Assert.Equal(220f, PaintedSheetTop(Render(sheet)), 1); // still exactly where the pointer left it
+    }
+
+    [Fact]
+    public void FrameTick_ResumesAfterTheDragEnds()
+    {
+        var sheet = OpenSheet();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 100);
+        sheet.OnMouseUp(MouseButton.Left, PillPressX, PillPressY + 100); // above threshold -> snap back
+
+        sheet.SetAnimProgressForTests(0.5f);
+        sheet.SetAnimTargetForTests(1f);
+        ((Darkraise.Win32UI.Graphics.IFrameTickable)sheet).OnFrameTick(5000f);
+
+        Assert.Equal(120f, PaintedSheetTop(Render(sheet)), 1); // the tick owns the scalar again
+    }
+
+    [Fact]
+    public void ReleasingBelowTheDismissThreshold_Dismisses()
+    {
+        // modals.md §Sheet Motion: releasing with less than 60% of the sheet still on screen
+        // dismisses. Extent 480 -> more than 192px of travel.
+        var sheet = OpenSheet();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 250);
+        sheet.OnMouseUp(MouseButton.Left, PillPressX, PillPressY + 250);
+
+        Assert.False(sheet.IsOpen);
+    }
+
+    [Fact]
+    public void ReleasingAboveTheDismissThreshold_SnapsBack()
+    {
+        var sheet = OpenSheet();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 150); // 150/480 -> 69% still shown
+        sheet.OnMouseUp(MouseButton.Left, PillPressX, PillPressY + 150);
+
+        Assert.True(sheet.IsOpen);
+        Assert.Equal(120f, PaintedSheetTop(Render(sheet)), 1); // back at the docked edge
+        Assert.False(((Darkraise.Win32UI.Graphics.IVisualEffect)sheet).ClipToBounds); // settled, not mid-tween
+    }
+
+    [Fact]
+    public void Escape_MidDrag_StillDismisses()
+    {
+        var sheet = OpenSheet();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 60);
+
+        Assert.True(sheet.OnKeyDown(0x1B));
+        Assert.False(sheet.IsOpen);
+    }
+
+    [Fact]
+    public void ScrimClick_MidDrag_StillDismisses()
+    {
+        var sheet = OpenSheet();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 60);
+
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, 20); // above the sheet -> scrim
+        Assert.False(sheet.IsOpen);
+    }
+
+    [Fact]
+    public void NonDismissibleSheet_DoesNotDragOnGrabberPress()
+    {
+        // Drag-to-dismiss is a dismissal path, so it obeys Dismissible exactly like Esc and the
+        // scrim click do. The pill still paints — it is the sheet's visual signature.
+        var sheet = OpenSheet();
+        sheet.Dismissible = false;
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 250);
+        sheet.OnMouseUp(MouseButton.Left, PillPressX, PillPressY + 250);
+
+        Assert.True(sheet.IsOpen);
+        Assert.Equal(120f, PaintedSheetTop(Render(sheet)), 1);
+        Assert.Single(Pills(Render(sheet)));
+    }
+
+    [Fact]
+    public void ReducedMotion_DragStillTracksThePointer_AndTheReleaseTweenIsInstant()
+    {
+        // modals.md §Sheet Motion: "Reduced motion: instant show/hide but drag still tracks (it is
+        // manipulation, not animation)." Tracking is identical to motion-on; only the release tween
+        // collapses, and it does so through the §7 token clamp already in DefaultOpenDurationMs.
+        using var motion = new MotionSettingsScope(false);
+        var sheet = OpenSheet();
+        Assert.Equal(TimeSpan.Zero, sheet.OpenDuration);
+
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 100);
+        Assert.Equal(220f, PaintedSheetTop(Render(sheet)), 1); // tracks 1:1 with animations off
+
+        sheet.OnMouseUp(MouseButton.Left, PillPressX, PillPressY + 100);
+        sheet.SetAnimProgressForTests(0.2f);
+        ((Darkraise.Win32UI.Graphics.IFrameTickable)sheet).OnFrameTick(1f);
+        Assert.Equal(120f, PaintedSheetTop(Render(sheet)), 1); // one 1ms tick settles it
+
+        motion.Set(true);
+        var animated = OpenSheet();
+        animated.SetAnimProgressForTests(0.2f);
+        ((Darkraise.Win32UI.Graphics.IFrameTickable)animated).OnFrameTick(1f);
+        Assert.True(PaintedSheetTop(Render(animated)) > 120f); // the same tick is still mid-tween
+    }
 }

@@ -175,6 +175,7 @@ public static partial class DramlRegistry
                 ["ShowCloseButton"] = DramlSetter.Bool((c, v) => ((Drawer)c).ShowCloseButton = v),
                 ["BackdropBlur"] = DramlSetter.Double((c, v) => ((Drawer)c).BackdropBlur = (float)v),
                 ["ScrollBody"] = DramlSetter.Bool((c, v) => ((Drawer)c).ScrollBody = v),
+                ["ShowDragHandle"] = DramlSetter.Bool((c, v) => ((Drawer)c).ShowDragHandle = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
@@ -221,6 +222,7 @@ public static partial class DramlRegistry
                 ["ShowCloseButton"] = DramlSetter.Bool((c, v) => ((Drawer)c).ShowCloseButton = v),
                 ["BackdropBlur"] = DramlSetter.Double((c, v) => ((Drawer)c).BackdropBlur = (float)v),
                 ["ScrollBody"] = DramlSetter.Bool((c, v) => ((Drawer)c).ScrollBody = v),
+                ["ShowDragHandle"] = DramlSetter.Bool((c, v) => ((Drawer)c).ShowDragHandle = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
