@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Dialogs;
+using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
 using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
@@ -76,6 +77,14 @@ internal static class FileDialogDemos
                     ),
                     Trigger("Open folder", h => FileDialogs.OpenFolderAsync(h, presentation: Presentation()))
                 ),
+                new Label
+                {
+                    Text =
+                        "Navigate to an empty folder to see the empty-state overlay. The \"..\" (parent) row remains clickable "
+                        + "to navigate up the tree.",
+                    TextColor = ThemeColor.Muted,
+                    FontSizeKind = FontSize.Sm,
+                },
                 result
             )
         );
