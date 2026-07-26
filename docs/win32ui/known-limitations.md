@@ -185,3 +185,13 @@ an oversight (decision D12): a looping animation is exactly the ambient motion t
 (design-system §1.4), so playback would need its own spec — an explicit play/pause affordance and a
 reduced-motion story — before it could ship. Use `Animate` for sanctioned looping motion and a static image
 for everything else.
+
+## 15. Sanctioned source break: three `View` factories return builders
+
+`View.ImageView()`, `View.Drawer(...)`, and `View.Sheet(...)` return `ImageViewBuilder` / `DrawerBuilder` /
+`SheetBuilder` rather than the bare `ImageView` / `Drawer` / `Sheet` control. Every other `View` factory already
+returned a builder, and these three were the inconsistency; the 2026-07-27 parity sweep closed it as a deliberate
+source-breaking change, without compatibility overloads. Use-as-`Control` is unaffected (the builders carry an
+implicit conversion to `Control`), but reaching a control member or assigning to a `Drawer`/`Sheet`/`ImageView`-typed
+target now needs `.Build()`, which returns the concrete control. Full migration notes:
+`docs/win32ui/implementation-notes.md`, entry "2026-07-27".
