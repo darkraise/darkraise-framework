@@ -47,7 +47,8 @@ public class StatusBar : Panel
     /// <summary>
     /// Optional content for the flexible leading zone in place of the plain <see cref="Message"/> label —
     /// a cell row, a status dot, a breadcrumb. Setting null restores the label, which still carries
-    /// whatever <see cref="Message"/> was last written.
+    /// whatever <see cref="Message"/> was last written. The previous occupant is detached, not disposed —
+    /// the caller keeps ownership of it, unlike <see cref="AppBar.Leading"/>, which disposes on swap.
     /// </summary>
     public Control? Leading
     {
@@ -107,6 +108,16 @@ public class StatusBar : Panel
     {
         base.OnThemeChanged(); // base FIRST — stamps the theme generation before any dependent refresh
         ApplyTokenMetrics();
+    }
+
+    // Window-destroy disposal (ContainerControl.DisposeChildren) only walks in-tree children, and a
+    // non-null Leading detaches _message from the tree — so without this it never gets disposed and
+    // leaks an armed NativeWindow finalizer per bar.
+    protected override void OnDisposing()
+    {
+        if (_leading is not null)
+            _message.Dispose();
+        base.OnDisposing();
     }
 
     // CellSm and SpacingSm are density-scaled, and both are EXPLICIT sizes this control owns: a runtime

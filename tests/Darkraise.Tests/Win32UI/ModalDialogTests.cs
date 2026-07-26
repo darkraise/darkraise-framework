@@ -230,17 +230,15 @@ public class ModalDialogTests
     [Fact]
     public void OpenFileAsync_Overlay_CardHeight_RecoversAfterOwnerShrinkAndGrow_NoRatchet()
     {
-        // Reproduces the reviewer's throwaway probe against FileDialogs.OpenFileAsync's real
-        // ShowOverlay wiring: open at 1200x900 (card 660), shrink the owner to 1200x500 (card
-        // correctly clamps to 420), then grow it back to 1200x900. Perturbation: delete `CardHeight
-        // = 660` from ShowOverlay (the pre-fix state). tall1 goes RED first ("Expected: 660,
-        // Actual: 600" -- height reverts to the pre-fix content-derived default), and even loosening
-        // that assertion to 600 would still leave tall2 stuck at the reviewer's reported 420 instead
-        // of recovering: CardRect's null-CardHeight path re-derives desiredH from the content's own
-        // last-arranged height (ContainerControl.MeasureOverride's fixed-size branch echoes _height
-        // back verbatim once both Width/Height are > 0), so the card ratchets down on shrink but
-        // never grows back. CardHeight decouples h from contentH entirely (CardRect's
-        // CardHeight-is-not-null branch never reads contentH), so growth recovers.
+        // Guards against a height ratchet in FileDialogs.OpenFileAsync's real ShowOverlay
+        // wiring: open at 1200x900 (card 660), shrink the owner to 1200x500 (card clamps to 420),
+        // then grow it back to 1200x900 and expect the card to return to 660, not stay stuck at
+        // 420. This holds because ShowOverlay pins CardHeight explicitly, and CardRect's
+        // CardHeight-is-not-null branch never reads back the content's measured height. Without
+        // that pin, the null-CardHeight path re-derives desiredH from the content's own
+        // last-arranged height (ContainerControl.MeasureOverride's fixed-size branch echoes
+        // _height back verbatim once both Width/Height are > 0), so the card would ratchet down
+        // on shrink and never grow back.
         var owner = new Window();
         var task = FileDialogs.OpenFileAsync(owner, presentation: DialogPresentation.Overlay);
         var dialog = Assert.IsType<ModalDialog>(Assert.Single(owner.Children));
@@ -266,8 +264,9 @@ public class ModalDialogTests
         // × must resolve the returned task with null, exactly as if FileBrowserView.Cancelled had
         // fired. Perturbation: route the × ctor lambda in ModalDialog through Content's Cancelled
         // event instead of a direct IsOpen = false (a plausible-looking but wrong "fix" — the ×
-        // isn't part of FileBrowserView's own cancel affordance) and this hangs forever, because
-        // FileBrowserView never wires Cancelled to the close button.
+        // isn't part of FileBrowserView's own cancel affordance) and this fails fast at
+        // Assert.True(task.IsCompletedSuccessfully), because FileBrowserView never wires Cancelled
+        // to the close button, so IsOpen — and the task — never resolves.
         var owner = new Window();
         var task = FileDialogs.OpenFileAsync(owner, presentation: DialogPresentation.Overlay);
         var dialog = Assert.IsType<ModalDialog>(Assert.Single(owner.Children));
