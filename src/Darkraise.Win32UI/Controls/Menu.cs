@@ -23,6 +23,14 @@ public class Menu : Control
     // reads this one property, so an ItemPadding override can never drift between them.
     private int ItemPaddingH => ItemPadding ?? Tokens.SpacingMd;
 
+    // Single authority for the WIDTH FORMULA itself (not just the padding term): both the paint path
+    // (OnPaintContent) and the layout/hit-test path (GetItemWidth) feed their own text-width measurement
+    // — real DWrite for hit-testing, the drawing context's own MeasureText for paint — through this one
+    // expression, so a future term (icon gutter, chevron, a height floor) added here reaches both instead
+    // of drifting between two hand-typed copies. Border-box-local coordinate space (no content inset):
+    // see GetItemWidth.
+    private int ItemWidthFor(float textWidth) => (int)textWidth + ItemPaddingH * 2;
+
     public List<MenuItem> Items { get; } = [];
 
     protected override string GetWindowClassName() => "DarkraiseMenu";
@@ -168,16 +176,21 @@ public class Menu : Control
         {
             var item = Items[i];
             var (textW, _) = Renderer.MeasureText(ctx, item.Text);
-            int itemWidth = (int)textW + ItemPaddingH * 2;
+            int itemWidth = ItemWidthFor(textW);
 
             bool isHighlighted = i == _highlightedIndex || i == _openIndex;
 
             if (isHighlighted)
             {
                 // Fill the full content height (already inset by the 1px bottom border) so the highlight
-                // sits flush against the separator with no gap. The open item uses the same translucent
-                // SelectionFill recipe as every other "current" marker (design-system.md §2) — never a
-                // solid accent block — so its label stays Foreground below rather than switching on-color.
+                // sits flush against the separator with no gap. This flush-fill invariant is guaranteed
+                // only for the sharp default (FillRectangle) — an opted-in ItemCornerRadius rounds all
+                // four corners of the same full-height rect, which can visually carve a gap at the top
+                // edge and the separator depending on the radius; there is no vertical inset knob to turn
+                // it into a pill, unlike e.g. SegmentedControl's inset selection. The open item uses the
+                // same translucent SelectionFill recipe as every other "current" marker (design-system.md
+                // §2) — never a solid accent block — so its label stays Foreground below rather than
+                // switching on-color.
                 var fillColor = i == _openIndex ? ItemOpenFill ?? Tokens.SelectionFill : ItemHoverFill ?? Tokens.Surface3;
                 if (ItemCornerRadius is { } radius)
                     ctx.FillRoundedRect(x, 0, itemWidth, h, radius, fillColor);
@@ -435,6 +448,13 @@ public class Menu : Control
 
     internal MenuPopup? OpenPopupForTest => _openPopup;
 
+    /// <summary>Exposes the shared width formula so tests can confirm both <see cref="OnPaintContent"/>
+    /// and <see cref="GetItemWidth"/> route their own text-width measurement through it, rather than
+    /// each carrying its own copy of the arithmetic.</summary>
+    internal int ItemWidthForTest(float textWidth) => ItemWidthFor(textWidth);
+
+    internal int GetItemWidthForTest(string text) => GetItemWidth(text);
+
     /// <summary>Open a dropdown running the real open/close logic minus the HWND (host is zero in tests).</summary>
     internal void OpenDropdownForTest(int index, bool highlightFirst = false) => OpenDropdown(index, highlightFirst);
 
@@ -467,10 +487,18 @@ public class Menu : Control
         Invalidate();
     }
 
+    /// <summary>
+    /// The single authority for item width used by every positional consumer (<see cref="IndexFromX"/>,
+    /// <see cref="GetItemX"/>, <see cref="ItemScreenRect"/>, <see cref="TotalItemsWidth"/>). Returns a
+    /// control-local BORDER-BOX-relative width — paint, hit-testing, and dropdown positioning all lay
+    /// items out from local x = 0 (<c>OnPaintContent</c> ignores <c>contentArea.X</c>/<c>.Y</c>), so this
+    /// must never subtract the border+padding content inset even though <c>ComputeContentArea</c> applies
+    /// one; doing so would desync hit-testing from paint.
+    /// </summary>
     private int GetItemWidth(string text)
     {
         var (textW, _) = Graphics.Direct2D.DWriteTextMeasurer.Instance.MeasureText(text, Tokens.FontFamily, Tokens.FontSizeMd, 0);
-        return (int)textW + ItemPaddingH * 2;
+        return ItemWidthFor(textW);
     }
 
     private int IndexFromX(int x)
