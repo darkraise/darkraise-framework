@@ -794,8 +794,18 @@ public class ListBox : Control, IScrollable, IFrameTickable
     /// <summary>Select the inclusive index range between <paramref name="anchor"/> and <paramref name="target"/>.</summary>
     private void SelectRange(int anchor, int target)
     {
+        // Items is a public, mutable list with no change notification, so a stale anchor left over
+        // from a shrunk item set names nothing to range from — fall back to a plain replace, mirroring
+        // TreeView.Selection.SelectRange's SelectOnly fallback when the anchor node is no longer in
+        // the flat list.
+        if (anchor < 0 || anchor >= _items.Count)
+        {
+            SelectFromClick(target, ctrl: false, shift: false);
+            return;
+        }
+
         int a = Math.Min(anchor, target);
-        int b = Math.Max(anchor, target);
+        int b = Math.Min(Math.Max(anchor, target), _items.Count - 1);
         _selectedIndices.Clear();
         for (int i = a; i <= b; i++)
             _selectedIndices.Add(i);

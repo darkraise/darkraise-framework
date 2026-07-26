@@ -751,6 +751,31 @@ public class FileBrowserViewTests
     }
 
     [Fact]
+    public void NewFolder_CommittedInMultiSelectMode_HighlightsTheCreatedRow()
+    {
+        // Regression: CommitNewFolder only ever does `_list.SelectedIndex = idx`. SelectedIndex's
+        // setter reconciles SelectedIndices from that assignment only in Single mode, so in Multiple
+        // mode the created row was focused but never highlighted — paint reads SelectedIndices, not
+        // SelectedIndex. BeginNewFolder already works around exactly this (SelectedIndices.Add); the
+        // commit path lacked the mirror.
+        WithTempDir(dir =>
+        {
+            var view = new FileBrowserView(FileBrowserMode.Open, null, dir, null, multiSelect: true);
+            view.IsVisualNode = true;
+            ContainerControl.PropagateVisualMode(view);
+            view.ArrangeOverride(new Rectangle(0, 0, ViewW, ViewH));
+
+            view.BeginNewFolderForTest();
+            view.NewFolderEditorForTest!.Text = "Reports";
+            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+
+            int selected = view.ListForTest.SelectedIndex;
+            Assert.True(selected >= 0, "the freshly created folder should be focused");
+            Assert.Contains(selected, view.ListForTest.SelectedIndices);
+        });
+    }
+
+    [Fact]
     public void NewFolder_EmptyBox_CommitsTheDefaultName()
     {
         WithTempDir(dir =>
@@ -1453,6 +1478,40 @@ public class FileBrowserViewTests
 
             Assert.False(manyFired);
             Assert.Equal(Path.Combine(dir, "sub"), view.CurrentDirForTest); // navigated, not confirmed
+        });
+    }
+
+    [Fact]
+    public void Confirm_MultiSelect_CtrlClickTogglesTheAnchorFolderOff_ConfirmsHighlightedFiles_InsteadOfNavigatingIntoIt()
+    {
+        // Regression: SelectFromClick moves SelectedIndex/anchor onto the clicked row even when a
+        // Ctrl-click REMOVES it from SelectedIndices (toggle-off). Confirm's navigate branch used to
+        // read only the anchor (SelectedEntry/SelectedIndex), so it would navigate into a folder the
+        // user had just deselected and silently discard the two still-highlighted files.
+        WithTempDir(dir =>
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "sub"));
+            File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+            File.WriteAllText(Path.Combine(dir, "b.txt"), "x");
+            var view = MultiSelectView(dir); // dirs first: [0]="..", [1]="sub", [2]="a.txt", [3]="b.txt"
+
+            view.ListForTest.SelectFromClickForTest(2, ctrl: false, shift: false); // plain-click a.txt
+            view.ListForTest.SelectFromClickForTest(3, ctrl: true, shift: false); // Ctrl-click b.txt
+            view.ListForTest.SelectFromClickForTest(1, ctrl: true, shift: false); // Ctrl-click sub (add)
+            view.ListForTest.SelectFromClickForTest(1, ctrl: true, shift: false); // Ctrl-click sub again (remove)
+
+            // Precondition: the two files are still highlighted, but the anchor (SelectedIndex) is
+            // left on the now-deselected folder row — exactly the state the probe found.
+            Assert.Equal(new HashSet<int> { 2, 3 }, view.ListForTest.SelectedIndices);
+            Assert.Equal(1, view.ListForTest.SelectedIndex);
+
+            IReadOnlyList<string>? many = null;
+            view.ConfirmedMany += p => many = p;
+            view.TriggerConfirm();
+
+            Assert.Equal(dir, view.CurrentDirForTest); // must NOT have navigated into "sub"
+            Assert.NotNull(many);
+            Assert.Equal(new[] { Path.Combine(dir, "a.txt"), Path.Combine(dir, "b.txt") }, many);
         });
     }
 
