@@ -196,4 +196,27 @@ public class InputRouterCaptureTests
         Assert.True(sheet.IsDisposed);
         Assert.False(router.IsCapturedBy(sheet));
     }
+
+    [Fact]
+    public void GrabberDrag_ResolvesItself_WhenCaptureIsStolenMidDrag()
+    {
+        var (sheet, window, router) = ArrangeSheet();
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        Assert.True(sheet.HasMouseCapture);
+
+        // Something opening mid-gesture takes the mouse, so our mouse-up will never arrive.
+        var thief = new Panel();
+        window.Add(thief);
+        router.Capture(thief);
+
+        sheet.OnMouseMove(PillPressX, PillPressY + 300); // the drag notices the loss
+
+        Assert.True(router.IsCapturedBy(thief)); // the new owner keeps it — never clobbered
+        Assert.False(sheet.HasMouseCapture);
+
+        // The gesture is already resolved as an incomplete drag, so a late release must not dismiss
+        // a sheet the user never committed — and the tick is no longer suspended.
+        sheet.OnMouseUp(MouseButton.Left, PillPressX, PillPressY + 300);
+        Assert.True(sheet.IsOpen);
+    }
 }
