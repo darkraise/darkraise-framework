@@ -412,6 +412,7 @@ public partial class DataGrid
         // HostSurfaceOverride: detached-host stamp (host-surface seam) — the editor floats over a
         // cell on the grid's SurfaceBase plate, attached by OwnerWindow only.
         _editTextBox = new TextBox { Text = seed, HostSurfaceOverride = SurfaceLevel.Base };
+        _editTextBox.Select(seed.Length, 0); // caret-to-end on edit entry, not the EDIT's default index 0
         _editTextBox.Submitted += OnInlineEditorSubmitted; // Enter
         _editTextBox.Cancelled += OnInlineEditorCancelled; // Esc
         _editTextBox.FocusLost += OnInlineEditorBlur; // click-away / focus change commits
