@@ -1201,6 +1201,28 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
         ExitHeaderFocus(); // pointer input takes over from the Ctrl+Up header mode
 
+        // A painted editor (TextBox or NumberInput) has no visible HWND of its own, so its clicks
+        // arrive here rather than at a native EDIT: a press inside the editor rect routes to the
+        // hosted editor instead of falling through to the cell paths, which would commit-and-close
+        // the very session the click belongs to. Both buttons forward — left places the caret, right
+        // opens the field's own cut/copy/paste menu — so this sits above the right-button branch.
+        if (
+            button is MouseButton.Left or MouseButton.Right
+            && _editing
+            && (_editTextBox is not null || _editNumber is not null)
+            && _editorHost is { IsOpen: true } openEditorHost
+        )
+        {
+            var editorRect = openEditorHost.EditorRect;
+            if (x >= editorRect.X && x < editorRect.Right && y >= editorRect.Y && y < editorRect.Bottom)
+            {
+                if (openEditorHost.HitTest(x, y) is { } editorHit)
+                    editorHit.Target.OnMouseDown(button, editorHit.X, editorHit.Y);
+                RefocusInlineEditorField();
+                return;
+            }
+        }
+
         if (button == MouseButton.Right)
         {
             CommitEditOnFocusLoss();
@@ -1240,22 +1262,6 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
         if (_comboOpen || _dateOpen)
             CancelOverlayEditors(); // any click on the grid dismisses an open dropdown
-
-        // A painted editor (TextBox or NumberInput) has no visible HWND of its own, so its clicks
-        // arrive here rather than at a native EDIT: a press inside the editor rect routes to the
-        // hosted editor (caret placement in the field) instead of falling through to the cell-click
-        // path, which would commit-and-close the very session the click belongs to.
-        if (_editing && (_editTextBox is not null || _editNumber is not null) && _editorHost is { IsOpen: true } editorHost)
-        {
-            var editor = editorHost.EditorRect;
-            if (x >= editor.X && x < editor.Right && y >= editor.Y && y < editor.Bottom)
-            {
-                if (editorHost.HitTest(x, y) is { } hit)
-                    hit.Target.OnMouseDown(MouseButton.Left, hit.X, hit.Y);
-                RefocusInlineEditorField();
-                return;
-            }
-        }
 
         if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, DataAreaHeight) is int offset)
         {

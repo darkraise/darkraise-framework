@@ -516,6 +516,23 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
+    public void RightClickInsideTheOpenEditor_RoutedThroughTheRouter_ReachesTheFieldAndKeepsTheSession()
+    {
+        // The field's own clipboard menu (TextBox.ShowEditContextMenu) is the whole point of a
+        // right-click in a text editor; without forwarding, the press falls through to the grid's
+        // row context menu and the router's click focus then blurs the field and commits.
+        var (grid, router) = RoutedGrid(MakeSingleColumnGrid(36, out _));
+
+        grid.BeginEditForTest(0, 0);
+        var editor = grid.EditorHostForTest!.Editor;
+        var rect = grid.EditorHostForTest.EditorRect;
+        router.HandleMouseDown(MouseButton.Right, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+
+        Assert.True(grid.IsEditingForTest); // the field owns the gesture — no row context menu, no commit
+        Assert.Same(editor, router.FocusedControl);
+    }
+
+    [Fact]
     public void ClickInsideTheOpenNumberEditor_RoutedThroughTheRouter_KeepsTheSession()
     {
         var numberGrid = new DataGrid { Width = 300, Height = 200 };
