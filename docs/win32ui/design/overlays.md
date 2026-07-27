@@ -193,6 +193,12 @@ Body text ≤ 3 lines before you should be reaching for a dialog. Empty state (e
   focus is not in a multiline control.
 - Light dismiss: clicking outside closes the popover and swallows that click, so a stray click can never both dismiss
   and trigger something underneath.
+- Light dismiss is implemented with the native mouse capture, and BOTH popup families take it — the Popover family and
+  MenuPopup chains (Menu, ContextMenu, TabControl overflow). A popup never takes capture back from another live
+  framework popup: whichever opened last owns it, and on close it is handed down to the popup underneath rather than
+  released, so that one keeps light-dismissing. Capture is only reclaimed from an untracked window (alt-tab, another
+  app) or when it was dropped entirely. Two popups fighting over it is what stranded a context menu opened inside a
+  popover: topmost, unclickable, and deaf to Esc.
 - Arrow-key behavior belongs to the controls inside, not the popover frame.
 
 ### Do / Don't
