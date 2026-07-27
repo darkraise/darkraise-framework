@@ -234,6 +234,34 @@ public class HostSurfaceResolutionTests
     }
 
     [Fact]
+    public void DataGridNumberEditor_IsStampedBase()
+    {
+        // The Number editor is a composite (NumberInput) that never stamps its own
+        // HostSurfaceOverride before InlineEditorHost.Open runs — unlike the Text editor's
+        // explicit Base stamp in BeginInlineEdit — so it rides InlineEditorHost's `??=` fallback.
+        // That fallback must resolve to the same Base plate the Text editor declares explicitly:
+        // both editors float over the same detached cell, attached by OwnerWindow only.
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "N",
+                Flex = 1,
+                Editor = EditorKind.Number,
+                IsReadOnly = false,
+                ValueGetter = _ => "0",
+                GetEditValue = _ => 0d,
+                SetValue = (_, _) => { },
+            }
+        );
+        grid.ItemsSource = new List<PersonRow> { new() };
+
+        grid.BeginEditForTest(0, 0);
+
+        Assert.Equal(SurfaceLevel.Base, grid.NumberEditorForTest!.HostSurfaceOverride);
+    }
+
+    [Fact]
     public void TreeViewHostedContent_BorderlessTree_InheritsTreeHost()
     {
         // A borderless tree is transparent, so hosted rows rest on whatever the TREE rests on.

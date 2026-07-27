@@ -105,8 +105,13 @@ public sealed class InlineEditorHost(Control owner)
 
         // Detached-host stamp (host-surface seam): the OwnerWindow-only attach hides the owner from
         // the editor's HostSurface parent walk, so declare a plate for editors whose consumer did
-        // not stamp their own before opening.
-        editor.HostSurfaceOverride ??= SurfaceLevel.Raised;
+        // not stamp their own before opening. Base, not Raised: since the host paints no chrome of
+        // its own (T-1.2), every editor floats on the SAME plate as the cell it replaces — the
+        // Text editor already declares this explicitly (BeginInlineEdit's HostSurfaceOverride =
+        // SurfaceLevel.Base); this fallback exists only so a composite editor that forgets to stamp
+        // itself (currently: the Number editor's NumberInput) still resolves to that same plate
+        // instead of a stale "raised card" level left over from before the host stopped painting one.
+        editor.HostSurfaceOverride ??= SurfaceLevel.Base;
         _slot.CaptureIntent(editor);
         editor.IsVisualNode = true;
         if (editor.OwnerWindow is null)
