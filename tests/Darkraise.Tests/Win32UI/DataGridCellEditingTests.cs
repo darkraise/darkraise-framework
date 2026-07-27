@@ -382,26 +382,14 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
-    public void ClickInsideTextEditor_DoesNotCloseTheSession()
-    {
-        var grid = MakeEditableGrid(out _);
-        grid.BeginEditForTest(0, 0);
-
-        var editor = grid.EditorHostForTest!.EditorRect;
-        grid.RouteLeftClickForTest(editor.X + editor.Width / 2, editor.Y + editor.Height / 2);
-
-        Assert.True(grid.IsEditingForTest); // routed to the editor (caret placement), not the commit-and-close cell path
-    }
-
-    [Fact]
     public void ClickOutsideTextEditor_CommitsAndCloses()
     {
-        var grid = MakeEditableGrid(out var people);
+        var (grid, router) = RoutedGrid(MakeSingleColumnGrid(36, out var people));
         grid.BeginEditForTest(0, 0);
         grid.SetEditorTextForTest("X");
 
         var editor = grid.EditorHostForTest!.EditorRect;
-        grid.RouteLeftClickForTest(editor.X + editor.Width / 2, editor.Bottom + 10); // the row below
+        router.HandleMouseDown(MouseButton.Left, editor.X + editor.Width / 2, editor.Bottom + 10); // the row below
 
         Assert.False(grid.IsEditingForTest);
         Assert.Equal("X", people[0].Name); // Excel-style: click-away commits
@@ -410,7 +398,7 @@ public class DataGridCellEditingTests
     [Fact]
     public void InlineEdit_RendersTheEditorsOwnBox_InForeground()
     {
-        var grid = MakeEditableGrid(out _);
+        var grid = MakeSingleColumnGrid(36, out _);
         grid.BeginEditForTest(0, 0);
 
         var ctx = new RecordingDrawingContext();
@@ -418,14 +406,12 @@ public class DataGridCellEditingTests
 
         // Painted-path recipe: the hosted TextBox fills the cell rect verbatim and paints its own
         // RadiusMd themed box (SurfaceSunken fill inside a 1px border); the host adds no chrome of
-        // its own, so the retired SurfaceRaised plate must not appear.
+        // its own, so the retired SurfaceRaised plate must not appear. Absolute geometry, never read
+        // back off EditorRect: an expectation derived from the host moves with any regression that
+        // shrank the editor, so it could never fail.
         var t = ThemeManager.Current;
-        var editor = grid.EditorHostForTest!.EditorRect;
         var fill = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == t.SurfaceSunken);
-        Assert.Equal(
-            (editor.X + 1, editor.Y + 1, editor.Width - 2, editor.Height - 2),
-            ((int)fill.X, (int)fill.Y, (int)fill.W, (int)fill.H)
-        );
+        Assert.Equal((2, 38, 296, 34), ((int)fill.X, (int)fill.Y, (int)fill.W, (int)fill.H)); // (1,37,298,36) less the 1px border
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == t.SurfaceRaised);
     }
 
@@ -440,6 +426,24 @@ public class DataGridCellEditingTests
         grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
 
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.SurfaceSunken);
+    }
+
+    /// <summary>
+    /// Wires a grid onto a real <see cref="Window"/> + <see cref="InputRouter"/> so presses can be
+    /// driven the way the framework actually delivers them. Inline-editor tests must go through the
+    /// router rather than calling <c>OnMouseDown</c> directly: the router applies its own click
+    /// focus AFTER the dispatch, and that step is where the editor's focus bugs live — a direct
+    /// call skips it and the test passes vacuously.
+    /// </summary>
+    private static (DataGrid Grid, InputRouter Router) RoutedGrid(DataGrid grid)
+    {
+        var window = new Window { Width = 400, Height = 300 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        window.Add(grid);
+        grid.IsVisualNode = true;
+        grid.ArrangeOverride(new Rectangle(0, 0, grid.Width, grid.Height));
+        return (grid, router);
     }
 
     /// <summary>A one-column grid whose single column spans the full content width.</summary>
@@ -495,17 +499,9 @@ public class DataGridCellEditingTests
     [Fact]
     public void ClickInsideTheOpenEditor_RoutedThroughTheRouter_KeepsTheSessionAndTheEditorsFocus()
     {
-        // Driven through InputRouter, not OnMouseDown directly: the router applies its own click
-        // focus AFTER the dispatch, and the hosted editor is not in the grid's child tree — so the
-        // hit resolves to the grid and only the grid's forwarding branch can keep focus on the field.
-        var window = new Window { Width = 400, Height = 300 };
-        var router = new InputRouter(window);
-        window.SetInputRouterForTest(router);
-
-        var grid = MakeSingleColumnGrid(36, out _);
-        window.Add(grid);
-        grid.IsVisualNode = true;
-        grid.ArrangeOverride(new Rectangle(0, 0, 300, 200));
+        // The hosted editor is not in the grid's child tree, so the router's hit resolves to the
+        // grid — only the grid's forwarding branch can keep focus on the field.
+        var (grid, router) = RoutedGrid(MakeSingleColumnGrid(36, out _));
 
         grid.BeginEditForTest(0, 0);
         var editor = grid.EditorHostForTest!.Editor;
@@ -522,20 +518,13 @@ public class DataGridCellEditingTests
     [Fact]
     public void ClickInsideTheOpenNumberEditor_RoutedThroughTheRouter_KeepsTheSession()
     {
-        var window = new Window { Width = 400, Height = 300 };
-        var router = new InputRouter(window);
-        window.SetInputRouterForTest(router);
-
-        var people = new List<Person>
+        var numberGrid = new DataGrid { Width = 300, Height = 200 };
+        numberGrid.Columns.Add(DataGridColumn.Number<Person>("Age", p => p.Age, (p, v) => p.Age = v));
+        numberGrid.ItemsSource = new List<Person>
         {
             new() { Name = "Ada", Age = 36 },
         };
-        var grid = new DataGrid { Width = 300, Height = 200 };
-        grid.Columns.Add(DataGridColumn.Number<Person>("Age", p => p.Age, (p, v) => p.Age = v));
-        grid.ItemsSource = people;
-        window.Add(grid);
-        grid.IsVisualNode = true;
-        grid.ArrangeOverride(new Rectangle(0, 0, 300, 200));
+        var (grid, router) = RoutedGrid(numberGrid);
 
         grid.BeginEditForTest(0, 0);
         Assert.True(grid.IsEditingForTest);
@@ -544,6 +533,8 @@ public class DataGridCellEditingTests
         router.HandleMouseDown(MouseButton.Left, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
 
         Assert.True(grid.IsEditingForTest);
-        Assert.NotSame(grid, router.FocusedControl);
+        // The composite's inner field specifically — NotSame(grid, ...) would also pass if focus
+        // had gone null, which is the failure mode the blur-commit is wired to.
+        Assert.Same(grid.NumberEditorForTest!.InputBox, router.FocusedControl);
     }
 }
