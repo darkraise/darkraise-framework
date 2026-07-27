@@ -104,8 +104,8 @@ public class TextBoxSeamTests
     [Fact]
     public void WM_CTLCOLOREDIT_InlineHost_PaintsSurfaceRaised()
     {
-        // An inline-hosted EDIT is VISIBLE and rests on the InlineEditorHost's chrome plate — its
-        // interior must be the data.md recipe's SurfaceRaised fill, not the offscreen SurfaceSunken.
+        // An inline-hosted EDIT is VISIBLE, resting on whatever plate its host paints — its
+        // interior must be the SurfaceRaised fill, not the offscreen SurfaceSunken.
         var box = new TextBox { InlineHost = true };
         var hdc = NativeMethods.CreateCompatibleDC(IntPtr.Zero);
         try

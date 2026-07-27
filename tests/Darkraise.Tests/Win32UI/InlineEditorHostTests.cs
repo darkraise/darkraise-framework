@@ -7,11 +7,11 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// The shared inline-editor host: the data.md chrome recipe (CellSm height, SpacingXs inset, 1px
-/// BorderFocus outline, SurfaceRaised fill) computed from a cell rect, painted by the owner, and the
-/// composite-hosting seam (render + hit-test through the hosted-control slot) that T-4.3 / T-6.19
-/// plug into. Native-EDIT behaviour (caret, clipboard, selection) needs a live window and is
-/// verified manually in the demo.
+/// The shared inline-editor host on the painted path: full-cell geometry (the editor rect IS the
+/// cell rect), every editor — a plain TextBox included — rendered and hit-tested through the
+/// hosted-control slot, and a paint pass that draws no chrome of its own (the hosted editor's box
+/// style is the visible chrome). Native text behaviour (caret, clipboard, selection, IME) lives in
+/// the hidden EDIT and needs a live window — verified manually in the demo.
 /// </summary>
 [Collection("ThemeManager")]
 public class InlineEditorHostTests
@@ -35,54 +35,62 @@ public class InlineEditorHostTests
     }
 
     [Fact]
-    public void Open_ComputesChromeRect_FromDataMdRecipe()
+    public void Open_EditorRect_IsTheCellRectVerbatim()
     {
         var host = Host(out _);
-        var cell = new Rectangle(10, 20, 120, T.CellSm + 8); // taller than CellSm → centered
+        var cell = new Rectangle(10, 20, 120, T.CellSm + 8); // taller than CellSm → still full height
 
         host.Open(new TextBox(), cell);
 
         Assert.True(host.IsOpen);
         Assert.Equal(cell, host.CellRect);
-        Assert.Equal(new Rectangle(10 + T.SpacingXs, 24, 120 - T.SpacingXs * 2, T.CellSm), host.ChromeRect);
+        Assert.Equal(cell, host.EditorRect); // no CellSm clamp, no SpacingXs inset — the editor gets the whole cell
+        Assert.Equal(host.EditorRect, host.ChromeRect); // legacy alias of EditorRect
     }
 
     [Fact]
-    public void Open_ShortCell_ClampsChromeToCellHeight()
+    public void Open_ShortCell_StillFillsTheCellRect()
     {
         var host = Host(out _);
         var cell = new Rectangle(0, 0, 100, T.CellSm - 8);
 
         host.Open(new TextBox(), cell);
 
-        Assert.Equal(cell.Height, host.ChromeRect.Height);
-        Assert.Equal(cell.Y, host.ChromeRect.Y);
+        Assert.Equal(cell, host.EditorRect);
     }
 
     [Fact]
-    public void EditorRect_SitsInsideTheOutline()
-    {
-        var host = Host(out _);
-        host.Open(new TextBox(), new Rectangle(10, 20, 120, T.CellSm + 8));
-
-        var chrome = host.ChromeRect;
-        Assert.Equal(new Rectangle(chrome.X + 1, chrome.Y + 1, chrome.Width - 2, chrome.Height - 2), host.EditorRect);
-    }
-
-    [Fact]
-    public void Open_TextBox_Headless_StampsInlineHostMode()
+    public void Open_TextBox_RidesThePaintedPath_NotTheNativeEdit()
     {
         var host = Host(out _);
         var box = new TextBox();
 
-        host.Open(box, new Rectangle(0, 0, 100, T.CellSm));
+        host.Open(box, new Rectangle(10, 20, 120, T.CellSm + 8));
 
-        Assert.True(box.InlineHost); // native-EDIT path chosen; headless skips only the arrange/focus
+        Assert.False(box.InlineHost); // the hidden-EDIT painted path — never the visible native EDIT
         Assert.Same(box, host.Editor);
+
+        var ctx = new RecordingDrawingContext();
+        host.Paint(ctx);
+
+        // The slot renders the editor's own box style: the RadiusMd border-colour rounded fill with
+        // the field fill inset by the 1px border (the opaque two-fill border paint).
+        var editor = host.EditorRect;
+        var border = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == T.Border);
+        Assert.Equal(
+            (editor.X, editor.Y, editor.Width, editor.Height),
+            ((int)border.X, (int)border.Y, (int)border.W, (int)border.H)
+        );
+        Assert.Equal(T.RadiusMd, (int)border.Radius);
+        var fill = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == T.SurfaceSunken);
+        Assert.Equal(
+            (editor.X + 1, editor.Y + 1, editor.Width - 2, editor.Height - 2),
+            ((int)fill.X, (int)fill.Y, (int)fill.W, (int)fill.H)
+        );
     }
 
     [Fact]
-    public void Paint_RecordsSurfaceRaisedFill_ThenBorderFocusOutline()
+    public void Paint_HostPaintsNoChromeOfItsOwn()
     {
         var host = Host(out _);
         host.Open(new TextBox(), new Rectangle(10, 20, 120, T.CellSm + 8));
@@ -90,16 +98,26 @@ public class InlineEditorHostTests
         var ctx = new RecordingDrawingContext();
         host.Paint(ctx);
 
-        var chrome = host.ChromeRect;
-        var fill = ctx.Rects.Single(r => r.Op == "FillRectangle");
-        Assert.Equal(T.SurfaceRaised, fill.Color);
-        Assert.Equal((chrome.X, chrome.Y, chrome.Width, chrome.Height), ((int)fill.X, (int)fill.Y, (int)fill.W, (int)fill.H));
+        // The retired owner-painted recipe (SurfaceRaised plate + BorderFocus outline) must not
+        // resurface — the hosted editor's own box style is the only chrome.
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == T.SurfaceRaised);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRectangle" && r.Color == T.BorderFocus);
+        Assert.NotEmpty(ctx.Rects); // but the editor itself did render through the slot
+    }
 
-        var outline = ctx.Rects.Single(r => r.Op == "DrawRectangle");
-        Assert.Equal(T.BorderFocus, outline.Color);
-        Assert.Equal(1f, outline.Thickness);
-        Assert.Equal((chrome.X, chrome.Y), ((int)outline.X, (int)outline.Y));
-        Assert.True(fill.Sequence < outline.Sequence, "the fill paints beneath the outline");
+    [Fact]
+    public void HitTest_TextBoxEditor_MapsThroughTheSlot()
+    {
+        var host = Host(out _);
+        var box = new TextBox();
+        host.Open(box, new Rectangle(10, 20, 120, T.CellSm + 8));
+
+        var editor = host.EditorRect;
+        var hit = host.HitTest(editor.X + 5, editor.Y + 3);
+
+        Assert.NotNull(hit);
+        Assert.Same(box, hit.Value.Target);
+        Assert.Equal((5, 3), (hit.Value.X, hit.Value.Y));
     }
 
     [Fact]

@@ -509,8 +509,8 @@ public class ListBox : Control, IScrollable, IFrameTickable
         }
 
         // A consumer's inline row editor (the file dialog's new-folder row) draws above the rows and
-        // below the scrollbar; the host paints from the same RowContentRect the rows were laid out
-        // with, so its chrome cannot land anywhere but on the row it was opened over.
+        // below the scrollbar; the host renders from the same RowContentRect the rows were laid out
+        // with, so the editor cannot land anywhere but on the row it was opened over.
         RowEditor?.Paint(ctx);
 
         if (overflowing)
