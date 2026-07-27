@@ -80,7 +80,11 @@ OS via the non-client hit codes the chrome returns. Initial focus lands in the c
 
 ### D2D notes
 
-One render target per window; owned/overlay windows each need their own and their own theme-refresh. Activation
+One render target per window; owned/overlay windows each need their own and their own theme-refresh. A render target
+also has to be resized whenever its HWND is, in both directions: Direct2D **presents** a surface whose pixel size
+disagrees with its window scaled rather than clipping it, so a stale surface silently stretches or squashes everything
+drawn into it. Resize from `WM_SIZE` (so external resizes are covered) via `D2DRenderTargetManager.ResizeAndRebind`,
+which also rebinds the drawing context when the resize trips device loss. Activation
 crossfades run through the `TransitionEngine` and must go idle when settled — no per-frame work while the window sits
 still. Everything about the painted frame (hairlines, corners, shadow, caption fills) is in Window chrome's D2D notes.
 
