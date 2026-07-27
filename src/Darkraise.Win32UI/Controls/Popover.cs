@@ -1298,19 +1298,35 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         // typing into the document. This popup is a separate HWND that never reaches
         // HandleMouseDown, so the router has to be told a dispatch is in flight.
         var router = (_overlayOwnerWindow ?? ResolveOwnerWindow())?.InputRouter;
+        var focusBefore = router?.FocusedControl;
         bool redirected = false;
-        router?.BeginExternalMouseDown();
+        bool priorBracket = router?.BeginExternalMouseDown() ?? false;
         try
         {
             hit.OnMouseDown(MouseButton.Left, localX, localY);
         }
         finally
         {
-            redirected = router?.EndExternalMouseDown() ?? false;
+            redirected = router?.EndExternalMouseDown(priorBracket) ?? false;
         }
 
-        if (!redirected)
+        if (redirected)
+        {
+            // Focus is already where the content wants it, but the SCOPE still has to be claimed:
+            // it is the only thing confining Tab to this popup, and the only thing that restores
+            // the displaced focus on close. Skipping it let Tab tunnel back into the page and left
+            // focus on a torn-down popup after a click-away close. The restore target is the focus
+            // from BEFORE the dispatch — by now the content has already overwritten it.
+            if (_isOpen && router is not null)
+            {
+                router.PushFocusScopeForPlacedFocus(this, focusBefore);
+                _focusScopeRouter = router;
+            }
+        }
+        else
+        {
             FocusChild(hit);
+        }
 
         Invalidate();
     }

@@ -29,7 +29,10 @@ internal sealed class InputRouter
     // into the page while open"). Each entry also owns the FocusedControl captured right before the
     // push, to restore on pop — this replaces what used to be a separate _restoreFocus field
     // duplicated on every overlay control.
-    private readonly List<(Control Scope, Control? Restore)> _focusScopes = [];
+    // HostsDetachedFocus marks a scope that placed focus on content living OUTSIDE the Parent tree
+    // (see PushFocusScopeForPlacedFocus) — it is what lets PopFocusScope tell "focus stranded on my
+    // detached content" from "app code moved focus somewhere I must not override".
+    private readonly List<(Control Scope, Control? Restore, bool HostsDetachedFocus)> _focusScopes = [];
 
     // Owner-scoped Esc dismissal stack — every open Popover-family popup and every root MenuPopup
     // chain (Menu/ContextMenu/TabControl overflow) registers here via PushOverlay on open and
@@ -62,20 +65,31 @@ internal sealed class InputRouter
     /// <see cref="HandleMouseDown"/>, so without this it cannot tell that the handler it just
     /// dispatched to moved focus itself — and would overwrite the redirect.
     /// </summary>
-    internal void BeginExternalMouseDown()
+    /// <returns>
+    /// The redirect flag as it stood on entry, to hand back to <see cref="EndExternalMouseDown"/>.
+    /// Saving and restoring keeps the bracket safe against nesting — content's OnMouseDown can pump
+    /// a nested message loop (<c>DialogModalHost.Run</c>) and let a main-window click run inside it,
+    /// which would otherwise leave this bracket reporting the INNER click's answer.
+    /// </returns>
+    internal bool BeginExternalMouseDown()
     {
+        bool prior = _focusRedirectedDuringMouseDown;
         _dispatchingMouseDown = true;
         _focusRedirectedDuringMouseDown = false;
+        return prior;
     }
 
     /// <summary>
     /// End a <see cref="BeginExternalMouseDown"/> bracket. Returns <c>true</c> when the dispatched
     /// handler redirected focus, meaning the caller must NOT apply its own click focus.
     /// </summary>
-    internal bool EndExternalMouseDown()
+    /// <param name="priorRedirected">The value <see cref="BeginExternalMouseDown"/> returned.</param>
+    internal bool EndExternalMouseDown(bool priorRedirected)
     {
         _dispatchingMouseDown = false;
-        return _focusRedirectedDuringMouseDown;
+        bool redirected = _focusRedirectedDuringMouseDown;
+        _focusRedirectedDuringMouseDown = priorRedirected;
+        return redirected;
     }
 
     /// <summary>Capture all mouse input to a specific control (for drag operations).</summary>
@@ -464,10 +478,36 @@ internal sealed class InputRouter
     {
         if (_focusScopes.Exists(e => e.Scope == scope))
             return;
-        _focusScopes.Add((scope, FocusedControl));
+        _focusScopes.Add((scope, FocusedControl, false));
         var initial = initialFocus ?? FocusManager.GetNextFocusable(scope, null, false);
         if (initial is not null)
             SetFocus(initial);
+    }
+
+    /// <summary>
+    /// Claim a focus scope for an overlay whose keyboard focus has ALREADY been placed, without
+    /// moving focus. Used when the overlay's content redirected focus from inside its own
+    /// <see cref="Control.OnMouseDown"/> — a <c>CodeDisplay</c> routing a click to its find bar, a
+    /// <c>DataGrid</c> opening an inline editor. <see cref="PushFocusScope"/> is wrong there twice
+    /// over: it would capture the restore target AFTER the redirect (recording the redirected-to
+    /// control as the thing to restore to) and then move focus again, undoing the redirect. So the
+    /// pre-click focus is passed in explicitly and focus is left exactly where the content put it.
+    /// Idempotent per scope, like <see cref="PushFocusScope"/>.
+    /// </summary>
+    internal void PushFocusScopeForPlacedFocus(Control scope, Control? restore)
+    {
+        int idx = _focusScopes.FindIndex(e => e.Scope == scope);
+        if (idx >= 0)
+        {
+            // Already claimed by an earlier click in the same overlay (a click in the editor body,
+            // then one in its find field). Keep that click's restore target — it is the older, and
+            // therefore correct, pre-overlay focus — but record that focus may now sit outside the
+            // tree, or the close would strand it.
+            var existing = _focusScopes[idx];
+            _focusScopes[idx] = (existing.Scope, existing.Restore, true);
+            return;
+        }
+        _focusScopes.Add((scope, restore, true));
     }
 
     /// <summary>
@@ -477,8 +517,8 @@ internal sealed class InputRouter
     /// the scope that's actually closing and corrupt traversal for the overlay still open. A
     /// no-op if <paramref name="scope"/> isn't on the stack. Only restores focus when the popped
     /// scope WAS the top one — a non-top close leaves the live focus state (owned by whichever
-    /// scope is still on top) alone — and only when focus is still somewhere inside the closing
-    /// scope, so a caller that already moved focus elsewhere (e.g. app code) isn't overridden.
+    /// scope is still on top) alone — and only when focus still belongs to the closing scope, so a
+    /// caller that already moved focus elsewhere (e.g. app code) isn't overridden.
     /// </summary>
     public void PopFocusScope(Control scope)
     {
@@ -486,10 +526,20 @@ internal sealed class InputRouter
         if (idx < 0)
             return;
         bool wasTop = idx == _focusScopes.Count - 1;
-        var restore = _focusScopes[idx].Restore;
+        var (_, restore, hostsDetachedFocus) = _focusScopes[idx];
         _focusScopes.RemoveAt(idx);
 
-        if (!wasTop || FocusedControl is null || !IsWithinScope(FocusedControl, scope))
+        if (!wasTop || FocusedControl is null)
+            return;
+
+        // "Still owned by the closing scope" is normally "structurally inside it". A scope that
+        // placed focus on content living OUTSIDE the Parent tree (CodeDisplay's find bar, a DataGrid
+        // inline editor) also owns focus left on a control that chains to no window at all — that is
+        // stranded, not deliberate. The HostsDetachedFocus flag keeps this narrow: without it, an
+        // ordinary scope would steal focus back from any control app code focused before it could be
+        // parented.
+        bool ownsFocus = IsWithinScope(FocusedControl, scope) || (hostsDetachedFocus && !IsWithinScope(FocusedControl, _window));
+        if (!ownsFocus)
             return;
 
         // Ring visibility follows the modality of whatever input closed the scope (§6): a
