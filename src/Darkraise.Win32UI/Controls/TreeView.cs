@@ -434,11 +434,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (_dragging && _dropTarget is not null)
             DrawDropIndicator(ctx, contentArea);
 
-        // The rename editor's themed chrome paints above the row content; the visible native EDIT
-        // (when a window exists) then draws itself on top of the chrome as an HWND.
-        bool renameChrome = _renaming && _renameHost is { IsOpen: true };
+        // The rename editor renders above the row content through the host's slot — the hosted
+        // TextBox draws its own themed box; the host paints no chrome of its own.
+        bool renameOpen = _renaming && _renameHost is { IsOpen: true };
         bool currentNodeCue = IsFocused && _selectedNode is not null && SelectionStyle != TreeSelectionStyle.Filled;
-        if (!renameChrome && !currentNodeCue)
+        if (!renameOpen && !currentNodeCue)
             return;
 
         var state = ctx.SaveState();
@@ -481,7 +481,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             }
         }
 
-        if (renameChrome)
+        if (renameOpen)
             _renameHost!.Paint(ctx);
 
         ctx.RestoreState(state);
