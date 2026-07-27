@@ -130,11 +130,20 @@ public class DrawingContextStrokeInsetTests
 
         ctx.DrawRoundedRect(0f, 0f, 4f, 4f, new CornerRadius(2f, 0f, 0f, 2f), Ink, 10f);
 
-        // A negative extent would trace a self-crossing figure that still strokes something visible;
-        // the uniform backend's inverted D2D1_RECT_F degenerates to nothing instead.
-        var op = Assert.Single(recorder.Rects);
-        Assert.True(op.W >= 0f, $"width must not go negative, was {op.W}");
-        Assert.True(op.H >= 0f, $"height must not go negative, was {op.H}");
+        // A negative extent would trace a figure running backwards past the origin, which still strokes
+        // something visible; the uniform backend's inverted D2D1_RECT_F degenerates to nothing instead.
+        // Asserted on the raw vertices, not the recorded bounding box: the box is built from min/max, so
+        // it reports a positive size even for reversed geometry and can never catch this.
+        var points = Assert.Single(recorder.PathPoints);
+        Assert.NotEmpty(points);
+        Assert.All(
+            points,
+            p =>
+            {
+                Assert.True(p.X >= 0f, $"vertex ran left of the rect origin: {p.X}");
+                Assert.True(p.Y >= 0f, $"vertex ran above the rect origin: {p.Y}");
+            }
+        );
     }
 
     // ── The reported defect: a grouped Outline border reading as ~2px and blurry ──
