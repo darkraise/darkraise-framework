@@ -236,11 +236,11 @@ public class HostSurfaceResolutionTests
     [Fact]
     public void DataGridNumberEditor_IsStampedBase()
     {
-        // The Number editor is a composite (NumberInput) that never stamps its own
-        // HostSurfaceOverride before InlineEditorHost.Open runs — unlike the Text editor's
-        // explicit Base stamp in BeginInlineEdit — so it rides InlineEditorHost's `??=` fallback.
-        // That fallback must resolve to the same Base plate the Text editor declares explicitly:
-        // both editors float over the same detached cell, attached by OwnerWindow only.
+        // The Number editor (a composite NumberInput) now stamps its own HostSurfaceOverride
+        // explicitly in BeginNumberEdit — same as the Text editor's explicit Base stamp in
+        // BeginInlineEdit — so this pins that explicit value, not InlineEditorHost.Open's `??=`
+        // fallback (which now exists only for a future composite that forgets to stamp itself).
+        // Both editors float over the same detached cell, attached by OwnerWindow only.
         var grid = new DataGrid { Width = 300, Height = 200 };
         grid.Columns.Add(
             new DataGridColumn
