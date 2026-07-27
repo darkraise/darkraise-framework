@@ -223,6 +223,74 @@ public class TextBoxSeamTests
         Assert.Equal((11, 11), box.PendingSelectionForTest);
     }
 
+    // ── Fix round 1: negative length normalises rather than losing the selection (IMPORTANT-2) ──
+
+    [Fact]
+    public void Select_NegativeLength_NormalisesAroundTheClampedStart()
+    {
+        // start clamps first (10 -> 5 on a 5-char value), THEN length walks back 3 from that
+        // clamped start — the WinForms TextBoxBase.Select precedent this signature matches.
+        var box = new TextBox { Text = "hello" };
+        box.Select(10, -3);
+        Assert.Equal((2, 5), box.PendingSelectionForTest);
+    }
+
+    [Fact]
+    public void Select_NegativeLength_PastZero_ClampsTheWalkedBackEnd()
+    {
+        var box = new TextBox { Text = "hello" };
+        box.Select(2, -10);
+        Assert.Equal((0, 2), box.PendingSelectionForTest);
+    }
+
+    // ── Fix round 1: multiline CRLF translation (IMPORTANT-1) ──
+
+    [Fact]
+    public void Select_Textarea_CaretToEnd_TranslatesLfIndexToNativeCrlfIndex()
+    {
+        // "line1\nline2\nline3" is 17 chars over 2 LF newlines; the native EDIT buffer stores
+        // "line1\r\nline2\r\nline3" (19 chars, CRLF) — Select(Text.Length, 0) must land on the
+        // EDIT's real end (19), not two characters short at the LF-space length (17).
+        var box = new Textarea { Text = "line1\nline2\nline3" };
+        Assert.Equal(17, box.Text.Length);
+
+        box.Select(box.Text.Length, 0);
+
+        Assert.Equal((19, 19), box.PendingSelectionForTest);
+    }
+
+    [Fact]
+    public void Select_Textarea_MidText_TranslatesOnlyPrecedingNewlines()
+    {
+        // Index 7 in LF space ("line1\nl|ine2...") has ONE preceding newline, so it becomes native
+        // index 8; a single-line TextBox at the same LF index has no newlines to add.
+        var box = new Textarea { Text = "line1\nline2\nline3" };
+        box.Select(7, 0);
+        Assert.Equal((8, 8), box.PendingSelectionForTest);
+    }
+
+    [Fact]
+    public void Select_SingleLine_NoTranslation_EvenIfTextContainedNoNewlines()
+    {
+        var box = new TextBox { Text = "hello world" };
+        box.Select(5, 0);
+        Assert.Equal((5, 5), box.PendingSelectionForTest); // unchanged: no newlines, no translation
+    }
+
+    // ── Fix round 1: a queued selection does not survive EDIT teardown (MINOR-4) ──
+
+    [Fact]
+    public void Select_ThenDispose_ClearsPendingSelection()
+    {
+        var box = new TextBox { Text = "hello" };
+        box.Select(3, 0);
+        Assert.NotNull(box.PendingSelectionForTest);
+
+        box.Dispose();
+
+        Assert.Null(box.PendingSelectionForTest);
+    }
+
     [Fact]
     public void SimulateTypedTextForTest_SetsTextAndFiresTextChanged()
     {

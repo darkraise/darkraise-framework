@@ -224,11 +224,12 @@ public class TextBox : Control, IFrameTickable
     private bool _editHasFocus;
 
     /// <summary>
-    /// A selection queued by <see cref="Select"/> while no native EDIT exists yet — applied via
-    /// <c>EM_SETSEL</c> the moment <see cref="CreateEditControlWithParent"/> creates one, then
-    /// cleared. <c>Select</c> captures size/text intent (like <see cref="InlineEditorHost.Open"/>
-    /// captures an editor's size before it is arranged) because a host commonly seeds
-    /// <see cref="Text"/> and positions the caret before the EDIT window exists.
+    /// A caret/selection range queued by <see cref="Select"/> while no native EDIT exists yet, in
+    /// the EDIT's own native buffer coordinates (see <see cref="ToNativeIndex"/>) — applied via
+    /// <c>EM_SETSEL</c> the moment <see cref="CreateEditControlWithParent"/> creates the EDIT, then
+    /// cleared. Also cleared by <see cref="DestroyEditResources"/>: a queued selection does not
+    /// survive the EDIT it was queued for being torn down, so a later handle re-creation never
+    /// silently replays a stale caret position from a previous session.
     /// </summary>
     private (int Start, int End)? _pendingSelection;
 
@@ -239,25 +240,43 @@ public class TextBox : Control, IFrameTickable
     /// rendering can't be exercised in unit tests without a real native EDIT handle and message loop.</summary>
     internal (int Start, int End)? SelectionOverrideForTest { get; set; }
 
-    /// <summary>Test seam: the selection queued by <see cref="Select"/> ahead of EDIT creation —
-    /// <c>null</c> once applied (or if <see cref="Select"/> has not been called since the EDIT was
-    /// last created/destroyed). Headless has no live EDIT, so this is the only way to assert
-    /// <see cref="Select"/>'s intent without a message loop.</summary>
+    /// <summary>Test seam: the selection queued by <see cref="Select"/> ahead of EDIT creation, in
+    /// native EDIT-buffer coordinates — <c>null</c> once applied, or once
+    /// <see cref="DestroyEditResources"/> tears the EDIT down. Headless has no live EDIT, so this is
+    /// the only way to assert <see cref="Select"/>'s intent (including its multiline CRLF
+    /// translation) without a message loop.</summary>
     internal (int Start, int End)? PendingSelectionForTest => _pendingSelection;
 
     /// <summary>
-    /// Sets the caret/selection range, clamped to the current <see cref="Text"/> length. If the
-    /// native EDIT already exists, the range is applied immediately via <c>EM_SETSEL</c>; otherwise
-    /// it is queued and applied the instant the EDIT is created (see
-    /// <see cref="CreateEditControlWithParent"/>). Pass <paramref name="length"/> as <c>0</c> for a
-    /// plain caret with no selection — e.g. <c>Select(Text.Length, 0)</c> places the caret at the
-    /// end of the text (the DataGrid inline text-cell editor's entry behaviour).
+    /// Sets the caret/selection range, in indices over the public <see cref="Text"/> (LF-normalised,
+    /// even for a multiline <see cref="Textarea"/>). <paramref name="start"/> is clamped to
+    /// <c>[0, Text.Length]</c> first; <paramref name="length"/> then extends the range from that
+    /// clamped start and may be negative to select backward — e.g. <c>Select(10, -3)</c> on a
+    /// 5-character value clamps <paramref name="start"/> to 5 first, then walks back 3, giving
+    /// <c>(2, 5)</c>, never an inverted <c>Start &gt; End</c> pair (matching WinForms'
+    /// <c>TextBoxBase.Select</c> normalisation, since this signature is deliberately the same one).
+    /// Pass <paramref name="length"/> as <c>0</c> for a plain caret with no selection — e.g.
+    /// <c>Select(Text.Length, 0)</c> places the caret at the end of the text (the DataGrid inline
+    /// text-cell editor's entry behaviour).
     /// </summary>
+    /// <remarks>
+    /// A multiline field's native EDIT stores <c>\r\n</c> where <see cref="Text"/> stores a bare
+    /// <c>\n</c> (see <see cref="ToCrlf"/>), so an LF-space index is not the EDIT's own index once
+    /// any line break precedes it. <see cref="ToNativeIndex"/> translates both clamped endpoints
+    /// before they are sent to <c>EM_SETSEL</c> or queued, so <c>Select(Text.Length, 0)</c> reaches
+    /// the true end of a <see cref="Textarea"/>'s buffer, not two characters short per preceding
+    /// newline. A single-line field has no newlines, so the translation is a no-op there.
+    /// </remarks>
     public void Select(int start, int length)
     {
         int len = _text.Length;
-        int selStart = Math.Clamp(start, 0, len);
-        int selEnd = Math.Clamp(start + length, 0, len);
+        int clampedStart = Math.Clamp(start, 0, len);
+        int clampedEnd = Math.Clamp(clampedStart + length, 0, len);
+        int lfStart = Math.Min(clampedStart, clampedEnd);
+        int lfEnd = Math.Max(clampedStart, clampedEnd);
+
+        int selStart = ToNativeIndex(lfStart);
+        int selEnd = ToNativeIndex(lfEnd);
 
         if (_editHandle != IntPtr.Zero)
         {
@@ -268,6 +287,24 @@ public class TextBox : Control, IFrameTickable
         {
             _pendingSelection = (selStart, selEnd);
         }
+    }
+
+    /// <summary>
+    /// Translates an index over the LF-normalised <see cref="Text"/> into the corresponding index
+    /// in a multiline field's native <c>\r\n</c> EDIT buffer — each newline strictly before
+    /// <paramref name="lfIndex"/> counts as one extra character, mirroring <see cref="ToCrlf"/>'s
+    /// transformation in the other direction. A single-line field stores no newlines in either
+    /// space, so this is the identity function there.
+    /// </summary>
+    private int ToNativeIndex(int lfIndex)
+    {
+        if (!IsMultiline)
+            return lfIndex;
+        int extra = 0;
+        for (int i = 0; i < lfIndex; i++)
+            if (_text[i] == '\n')
+                extra++;
+        return lfIndex + extra;
     }
 
     /// <summary>
@@ -1299,6 +1336,10 @@ public class TextBox : Control, IFrameTickable
 
     private void DestroyEditResources()
     {
+        // A queued Select() belongs to the EDIT it was queued for — do not let it survive to be
+        // replayed against a later, unrelated one (see _pendingSelection's doc).
+        _pendingSelection = null;
+
         if (_backgroundBrush != IntPtr.Zero)
         {
             NativeMethods.DeleteObject(_backgroundBrush);
