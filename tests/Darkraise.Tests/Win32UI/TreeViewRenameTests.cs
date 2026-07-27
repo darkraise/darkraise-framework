@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -26,6 +27,24 @@ public class TreeViewRenameTests
         tree.IsVisualNode = true;
         tree.ArrangeOverride(new Rectangle(0, 0, 200, 200));
         return tree;
+    }
+
+    /// <summary>
+    /// Wires a tree onto a real <see cref="Window"/> + <see cref="InputRouter"/> so presses arrive
+    /// the way the framework actually delivers them. Rename-editor tests must go through the router
+    /// rather than calling <c>OnMouseDown</c> directly: the router applies its own click focus AFTER
+    /// the dispatch, and that step is where the editor's focus bugs live — a direct call skips it
+    /// and the test passes vacuously.
+    /// </summary>
+    private static (TreeView Tree, InputRouter Router) RoutedTree(TreeView tree)
+    {
+        var window = new Window { Width = 400, Height = 300 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        window.Add(tree);
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, tree.Width, tree.Height));
+        return (tree, router);
     }
 
     [Fact]
@@ -147,17 +166,15 @@ public class TreeViewRenameTests
 
         // Painted-path recipe applied to the label rect: the hosted TextBox fills the rect verbatim
         // and paints its own RadiusMd themed box (SurfaceSunken fill inside a 1px border); the host
-        // paints no chrome of its own, so the retired SurfaceRaised plate must not appear.
+        // paints no chrome of its own, so the retired SurfaceRaised plate must not appear. Absolute
+        // geometry, never read back off RenameRectForTest: an expectation derived from the rect
+        // under test moves with any regression that shifted or shrank the editor, so it could never
+        // fail. 200 wide, 1px border, 16px chevron slot + 4px lead gap, 4px trailing gutter, no
+        // scrollbar (3 rows of 24 fit the 198px view) → label rect (21, 1, 174, 24).
         var t = ThemeManager.Current;
-        var cell = tree.RenameRectForTest(0)!.Value;
-        Assert.Contains(
-            ctx.Rects,
-            r =>
-                r.Op == "FillRoundedRect"
-                && r.Color == t.SurfaceSunken
-                && ((int)r.X, (int)r.Y, (int)r.W, (int)r.H) == (cell.X + 1, cell.Y + 1, cell.Width - 2, cell.Height - 2)
-        );
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == t.SurfaceRaised && (int)r.H <= cell.Height);
+        var fill = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == t.SurfaceSunken);
+        Assert.Equal((22, 2, 172, 22), ((int)fill.X, (int)fill.Y, (int)fill.W, (int)fill.H)); // less the 1px border
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == t.SurfaceRaised && (int)r.H <= 24);
     }
 
     [Fact]
@@ -171,5 +188,116 @@ public class TreeViewRenameTests
         VisualTreeRenderer.Render(tree, ctx, 200, 200);
 
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.SurfaceSunken);
+    }
+
+    [Fact]
+    public void BeginRename_PreselectsTheWholeLabel()
+    {
+        var tree = Tree(out var node);
+        tree.BeginRename(node);
+
+        // data.md's TreeView rename recipe: "text preselected", so F2-then-type replaces the label
+        // instead of appending to it. Absolute endpoints — "Original" is 8 characters — never read
+        // back off the box's own Text length, which would hold for any selection the code queued.
+        Assert.Equal((0, 8), tree.RenameBoxForTest!.PendingSelectionForTest);
+    }
+
+    [Fact]
+    public void ClickInsideTheOpenRenameEditor_RoutedThroughTheRouter_KeepsTheSessionAndTheEditorsFocus()
+    {
+        // The hosted editor is not in the tree's child tree, so the router's hit resolves to the
+        // TreeView — only the tree's forwarding branch can keep focus on the field. Without it the
+        // press falls through to node selection and the router's click focus blurs the editor,
+        // committing the very session the click belongs to.
+        var (tree, router) = RoutedTree(Tree(out var node));
+
+        tree.BeginRename(node);
+        var editor = tree.RenameHostForTest!.Editor;
+        Assert.NotNull(editor);
+        Assert.Same(editor, router.FocusedControl);
+
+        var rect = tree.RenameHostForTest.EditorRect;
+        router.HandleMouseDown(MouseButton.Left, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+
+        Assert.True(tree.IsRenaming); // the press placed a caret; it did not commit-and-close
+        Assert.Same(editor, router.FocusedControl); // and the router did not steal focus back to the tree
+    }
+
+    [Fact]
+    public void RightClickInsideTheOpenRenameEditor_RoutedThroughTheRouter_ReachesTheFieldAndKeepsTheSession()
+    {
+        // The field's own clipboard menu (TextBox.ShowEditContextMenu) is the whole point of a
+        // right-click in a text editor; without forwarding, the press falls through to the tree's
+        // node context menu and the router's click focus then blurs the field and commits.
+        var (tree, router) = RoutedTree(Tree(out var node));
+        bool nodeMenuAsked = false;
+        tree.NodeContextMenu = _ =>
+        {
+            nodeMenuAsked = true;
+            return null;
+        };
+
+        tree.BeginRename(node);
+        var editor = tree.RenameHostForTest!.Editor;
+        var rect = tree.RenameHostForTest.EditorRect;
+        router.HandleMouseDown(MouseButton.Right, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+
+        Assert.True(tree.IsRenaming); // the field owns the gesture — no commit
+        Assert.False(nodeMenuAsked); // and no node context menu
+        Assert.Same(editor, router.FocusedControl);
+    }
+
+    [Fact]
+    public void ClickOutsideTheOpenRenameEditor_RoutedThroughTheRouter_StillCommits()
+    {
+        // The forwarding is rect-scoped, not global: below the editor a press still reaches the
+        // tree's own node path, and the router's post-dispatch click focus blurs the field so the
+        // Excel-style click-away commit runs exactly as it did before the branch existed.
+        var (tree, router) = RoutedTree(Tree(out var node));
+
+        tree.BeginRename(node);
+        tree.SetRenameTextForTest("Renamed");
+
+        var rect = tree.RenameHostForTest!.EditorRect;
+        router.HandleMouseDown(MouseButton.Left, rect.X + rect.Width / 2, rect.Bottom + 10); // the row below
+
+        Assert.False(tree.IsRenaming);
+        Assert.Equal("Renamed", node.Text);
+    }
+
+    [Fact]
+    public void RightClickOutsideTheOpenRenameEditor_RoutedThroughTheRouter_StillOpensTheNodeMenu()
+    {
+        var (tree, router) = RoutedTree(Tree(out var node));
+        TreeNode? menuNode = null;
+        tree.NodeContextMenu = n =>
+        {
+            menuNode = n;
+            return null;
+        };
+
+        tree.BeginRename(node);
+        var rect = tree.RenameHostForTest!.EditorRect;
+        router.HandleMouseDown(MouseButton.Right, rect.X + rect.Width / 2, rect.Bottom + 10); // the row below
+
+        Assert.NotNull(menuNode);
+        Assert.False(tree.IsRenaming); // the click away committed, as before
+    }
+
+    [Fact]
+    public void PressInsideTheOpenRenameEditor_DoesNotArmANodeDrag()
+    {
+        // ArmDrag runs on the tree's own selection path; a press the editor consumed must never
+        // reach it, or releasing inside the editor would drop the node on itself.
+        var (tree, router) = RoutedTree(Tree(out var node));
+        tree.AllowDragDrop = true;
+
+        tree.BeginRename(node);
+        var rect = tree.RenameHostForTest!.EditorRect;
+        router.HandleMouseDown(MouseButton.Left, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+        router.HandleMouseMove(rect.X + rect.Width / 2, rect.Y + rect.Height / 2 + 20);
+
+        Assert.False(tree.IsDraggingForTest);
+        Assert.True(tree.IsRenaming);
     }
 }

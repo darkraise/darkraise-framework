@@ -45,6 +45,7 @@ public partial class TreeView
         // HostSurfaceOverride: detached-host stamp (host-surface seam) — same rule as hosted rows
         // (TreeView.Hosting): the tree's own plate when bordered, its resolved host when not.
         _renameBox = new TextBox { Text = node.Text, HostSurfaceOverride = ShowBorder ? SurfaceLevel.Base : HostSurface };
+        _renameBox.Select(0, node.Text.Length); // data.md: the label starts preselected, so typing replaces it
         _renameBox.Submitted += OnRenameSubmitted;
         _renameBox.Cancelled += OnRenameCancelled;
         _renameBox.FocusLost += OnRenameBlur;
@@ -77,8 +78,12 @@ public partial class TreeView
         if (icon is not null)
             contentX += IconSize + IconGap;
 
+        // The scrollbar reserve is the same one the label paint and ContentRectForIndex subtract:
+        // the editor renders in the FOREGROUND pass, above the strip the content pass already drew,
+        // so a rect that ignored it would paint an opaque field over the scrollbar.
+        int reserve = _contentHeight > ViewHeight ? Scrolling.ScrollbarPainter.StripWidth : 0;
         int y = border + index * itemHeight - _scroller.Offset;
-        int contentW = Width - border - contentX - 4;
+        int contentW = Width - border - contentX - 4 - reserve;
         return new Layout.Rectangle(contentX, y, Math.Max(48, contentW), itemHeight);
     }
 
@@ -146,6 +151,19 @@ public partial class TreeView
         Invalidate();
     }
 
+    /// <summary>
+    /// Re-assert the rename field's keyboard focus from INSIDE the mouse-down dispatch that forwarded
+    /// a press to it. <c>InputRouter.SetFocus</c> records the redirect before its same-control early
+    /// return, which disarms the router's post-dispatch click focus — without that, the router would
+    /// hand focus back to the tree, blur the field, and commit the session the click belongs to.
+    /// <c>focusVisible: false</c>: a pointer press must never raise the keyboard focus ring.
+    /// </summary>
+    private void RefocusRenameEditor()
+    {
+        if (_renameBox is not null)
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(_renameBox, focusVisible: false);
+    }
+
     private void OnRenameSubmitted() => CommitRename();
 
     private void OnRenameCancelled() => CancelRename();
@@ -158,6 +176,8 @@ public partial class TreeView
 
     // ── Test seams ──
     internal TextBox? RenameBoxForTest => _renameBox;
+
+    internal InlineEditorHost? RenameHostForTest => _renameHost;
 
     /// <summary>The rect the rename editor is placed in (test hook: it is only arranged under a real window).</summary>
     internal Layout.Rectangle? RenameRectForTest(int index) => RenameRect(index);
