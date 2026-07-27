@@ -627,6 +627,37 @@ internal static class OverlayDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Keyboard in hosted content",
+                """
+                // A popup is WS_EX_NOACTIVATE, so its keystrokes are delivered to the OWNER window
+                // and dispatched from InputRouter.FocusedControl. Clicking a focusable child hands
+                // the router that child, so hosted editors get keys like any embedded control.
+                var content = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 320 };
+                content.Add(new TextBox { Width = 300, Placeholder = "Tab cycles inside the popover" });
+                content.Add(
+                    new CodeDisplay
+                    {
+                        Code = "var copied = \"Click me, then Ctrl+A, Ctrl+C.\";",
+                        Language = CodeLanguage.CSharp,
+                        Width = 300,
+                        Height = 84,
+                        ShowLineNumbers = false,
+                    }
+                );
+                new Popover
+                {
+                    Target = button,
+                    Content = content,
+                    Placement = PopoverPlacement.Bottom,
+                    MaxWidth = 360,
+                };
+                """,
+                AttachKeyboardPopover(new Button { Text = "Copy from a popover", Variant = ButtonVariant.Outline })
+            )
+        );
+
         return stack;
     }
 
@@ -664,6 +695,42 @@ internal static class OverlayDemos
             Content = content,
             Placement = PopoverPlacement.Bottom,
             MaxWidth = 300,
+        };
+        _ = pop;
+        return target;
+    }
+
+    private static Control AttachKeyboardPopover(Control target)
+    {
+        var content = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 320 };
+        content.Add(
+            new Label
+            {
+                Text = "Click the code, then Ctrl+A and Ctrl+C. Tab cycles the two fields without leaving the popover.",
+                Wrap = true,
+                Width = 320,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        content.Add(new TextBox { Width = 300, Placeholder = "Tab cycles inside the popover" });
+        content.Add(
+            new CodeDisplay
+            {
+                Code = "var copied = \"Click me, then Ctrl+A, Ctrl+C.\";",
+                Language = Darkraise.Win32UI.Controls.CodeHighlighting.CodeLanguage.CSharp,
+                Width = 300,
+                Height = 84,
+                ShowLineNumbers = false,
+                ShowCopyButton = false,
+            }
+        );
+
+        var pop = new Popover
+        {
+            Target = target,
+            Content = content,
+            Placement = PopoverPlacement.Bottom,
+            MaxWidth = 360,
         };
         _ = pop;
         return target;
