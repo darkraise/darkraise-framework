@@ -98,6 +98,27 @@ internal sealed class D2DRenderTargetManager : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Resize the render target to <paramref name="width"/>×<paramref name="height"/> physical pixels and,
+    /// when the resize hit device loss and forced a recreation, rebuild <paramref name="context"/> against
+    /// the fresh target.
+    /// </summary>
+    /// <remarks>
+    /// Every HWND that owns a render target should resize through here rather than calling
+    /// <see cref="Resize"/> directly: <see cref="Resize"/> recreates the target internally on device loss
+    /// and reports it only through its return value, so a caller that ignores the result silently leaves
+    /// <paramref name="context"/> wrapping a released native pointer — a resize would then mask (and
+    /// outlive) the device-loss recovery.
+    /// </remarks>
+    public void ResizeAndRebind(ref Direct2DDrawingContext? context, uint width, uint height)
+    {
+        if (Resize(width, height))
+            return;
+
+        context?.Dispose();
+        context = new Direct2DDrawingContext(RenderTarget, DeviceContext);
+    }
+
     /// <summary>Adopt a new DPI (call on WM_DPICHANGED) so logical drawing units keep mapping to physical pixels.</summary>
     public void SetDpi(uint dpi)
     {
