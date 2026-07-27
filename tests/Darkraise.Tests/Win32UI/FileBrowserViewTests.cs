@@ -745,6 +745,41 @@ public class FileBrowserViewTests
         );
 
     [Fact]
+    public void NewFolder_EditorRendersTheFocusedFieldsAccentRing_AtTheSameAbsoluteGeometry()
+    {
+        // The pin above renders through ArrangedView, which attaches no window — so FocusTextEditor
+        // early-returns and the ring resolves to the UNFOCUSED Tokens.Border. Live, the host focuses the
+        // field on open, which is the state a user actually sees. Same absolute geometry, accent ring:
+        // the box is state-independent in size and radius, and only its border colour moves.
+        WithTempDir(dir =>
+        {
+            var (view, router) = RoutedView(dir);
+            view.BeginNewFolderForTest();
+            Assert.Same(view.NewFolderEditorForTest, router.FocusedControl); // precondition: focused on open
+
+            var ctx = new RecordingDrawingContext();
+            VisualTreeRenderer.Render(view, ctx, ViewW, ViewH);
+            var tokens = ThemeManager.Current;
+            Assert.Contains(
+                ctx.Rects,
+                r =>
+                    r.Op == "FillRoundedRect"
+                    && SameRgb(r.Color, tokens.Primary.Base)
+                    && r is { X: 172f, Y: 82f, W: 486f, H: 32f }
+                    && r.Radius == tokens.RadiusMd
+            );
+            Assert.Contains(
+                ctx.Rects,
+                r =>
+                    r.Op == "FillRoundedRect"
+                    && SameRgb(r.Color, tokens.SurfaceSunken)
+                    && r is { X: 173f, Y: 83f, W: 484f, H: 30f }
+                    && r.Radius == tokens.RadiusMd - 1
+            );
+        });
+    }
+
+    [Fact]
     public void NewFolder_PressInsideTheEditor_RoutedThroughTheRouter_KeepsTheSessionAndTheFieldsFocus()
     {
         WithTempDir(dir =>
