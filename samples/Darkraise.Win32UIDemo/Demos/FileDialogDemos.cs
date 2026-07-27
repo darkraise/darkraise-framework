@@ -152,10 +152,22 @@ internal static class FileDialogDemos
                 new Label
                 {
                     Text =
-                        "Press \"New folder\": a row appears in the listing with a themed text box over it, exactly like "
-                        + "Explorer. Type a name and press Enter to create it (an empty name uses \"New folder\", "
-                        + "\"New folder (2)\", …); press Esc to cancel the row without closing the dialog; scrolling the "
-                        + "list dismisses the pending row. Opens in a scratch temp folder so you can create freely.",
+                        "Press \"New folder\": a row appears in the listing with the built-in TextBox opened over it, "
+                        + "exactly like Explorer — the same rounded, sunken field you get anywhere else, filling the row "
+                        + "and centring its text vertically, not a squared-off box grafted onto the list. Type a name and "
+                        + "press Enter to create it (an empty name uses \"New folder\", \"New folder (2)\", …); press Esc "
+                        + "to cancel the row without closing the dialog; scrolling or resizing the list dismisses the "
+                        + "pending row. Opens in a scratch temp folder so you can create freely.",
+                    TextColor = ThemeColor.Muted,
+                    FontSizeKind = FontSize.Sm,
+                    Wrap = true,
+                },
+                new Label
+                {
+                    Text =
+                        "The field owns every press inside it: click between two characters to move the caret, or "
+                        + "right-click for its own Cut / Copy / Paste / Select all menu — neither selects the row behind "
+                        + "it nor ends the edit. Clicking any other row commits the name, Explorer-style.",
                     TextColor = ThemeColor.Muted,
                     FontSizeKind = FontSize.Sm,
                     Wrap = true,
