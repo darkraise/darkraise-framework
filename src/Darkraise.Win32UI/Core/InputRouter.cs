@@ -26,9 +26,9 @@ internal sealed class InputRouter
     // open overlay. Pushers today: ModalDialog and Drawer (their root, on open); DatePicker (its
     // grid proxy, on an Alt+Down/F4 keyboard open); and Popover (itself, the moment a click focuses
     // one of its children — overlays.md: "Tab cycles within the popover; it does not tunnel back
-    // into the page while open"). Each entry also
-    // owns the FocusedControl captured right before the push, to restore on pop — this replaces
-    // what used to be a separate _restoreFocus field duplicated on every overlay control.
+    // into the page while open"). Each entry also owns the FocusedControl captured right before the
+    // push, to restore on pop — this replaces what used to be a separate _restoreFocus field
+    // duplicated on every overlay control.
     private readonly List<(Control Scope, Control? Restore)> _focusScopes = [];
 
     // Owner-scoped Esc dismissal stack — every open Popover-family popup and every root MenuPopup
@@ -54,6 +54,29 @@ internal sealed class InputRouter
 
     /// <summary>Currently focused control in this window.</summary>
     public Control? FocusedControl { get; internal set; }
+
+    /// <summary>
+    /// Bracket a mouse-down dispatch made OUTSIDE this router, so the caller can apply the same
+    /// post-dispatch focus rule <see cref="HandleMouseDown"/> applies to its own clicks. A Popover's
+    /// popup is a separate HWND with its own WM_LBUTTONDOWN and never reaches
+    /// <see cref="HandleMouseDown"/>, so without this it cannot tell that the handler it just
+    /// dispatched to moved focus itself — and would overwrite the redirect.
+    /// </summary>
+    internal void BeginExternalMouseDown()
+    {
+        _dispatchingMouseDown = true;
+        _focusRedirectedDuringMouseDown = false;
+    }
+
+    /// <summary>
+    /// End a <see cref="BeginExternalMouseDown"/> bracket. Returns <c>true</c> when the dispatched
+    /// handler redirected focus, meaning the caller must NOT apply its own click focus.
+    /// </summary>
+    internal bool EndExternalMouseDown()
+    {
+        _dispatchingMouseDown = false;
+        return _focusRedirectedDuringMouseDown;
+    }
 
     /// <summary>Capture all mouse input to a specific control (for drag operations).</summary>
     public void Capture(Control control)

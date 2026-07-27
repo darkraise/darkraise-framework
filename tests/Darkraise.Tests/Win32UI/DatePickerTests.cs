@@ -563,12 +563,12 @@ public class DatePickerTests
         Assert.Equal(activeBefore, dp.FieldForTest.ActiveIndexForTest);
         Assert.Equal(new DateTime(2026, 6, 15), dp.SelectedDate);
 
-        // And no focus scope was stranded on the closed popover: Tab still moves off the field.
+        // And no focus scope was stranded on the closed popover: with a scope still on the router,
+        // traversal would be confined to the dead popup's content and never reach a window control.
         var elsewhere = new Button { Focusable = true };
         elsewhere.OwnerWindow = window;
         elsewhere.IsVisualNode = true;
-        window.Add(dp.FieldForTest);
-        window.Add(elsewhere);
+        window.Add(elsewhere); // the DatePicker's own field stays parented to the DatePicker
         Assert.True(router.HandleTabKey(ctrl: false, shift: false));
         Assert.Same(elsewhere, router.FocusedControl);
     }
