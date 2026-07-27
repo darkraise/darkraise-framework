@@ -432,7 +432,8 @@ public class Button : Control, IFrameTickable
 
     /// <summary>The variant's border color with hover/press folded back to rest — used only to pin a
     /// grouped segment's divider (see <see cref="GetColors"/>). Null for variants with no border at
-    /// rest (Primary/Destructive/Ghost), which stay unpinned and undivided when grouped.</summary>
+    /// rest (Primary/Destructive/Warning/Ghost); of those, the solid-fill three get a painted seam
+    /// instead (see <see cref="GroupSeamColor"/>) and Ghost stays undivided.</summary>
     private Color? RestBorder(ButtonVariant variant) =>
         variant switch
         {
@@ -440,6 +441,34 @@ public class Button : Control, IFrameTickable
             ButtonVariant.Secondary => Tokens.Border,
             _ => null,
         };
+
+    [ThemeExempt(
+        "derived divider alpha on a variant fill — no token exists for on-fill hairlines, and no single "
+            + "neutral reads on the Primary, Destructive and Warning fills alike across themes/presets"
+    )]
+    private const byte GroupSeamAlpha = 64;
+
+    /// <summary>
+    /// The hairline color this segment contributes to a fused <see cref="ButtonGroup"/> seam, or
+    /// <c>null</c> when it needs none. Non-null exactly for the solid-fill, border-free variants —
+    /// <see cref="RestBorder"/> already hands Outline/Secondary a real border for the -1px overlap to
+    /// collapse into the shared divider, Ghost has no fill for a hairline to sit on, and a
+    /// <see cref="CustomColors"/> segment borrows <c>Tokens.Border</c> in <see cref="GetColors"/> for
+    /// the same reason Outline does. Derived from the variant's own on-color
+    /// (<see cref="Theming.ColorSet.Foreground"/>), which the palette resolves to the maximum-contrast
+    /// pole for that fill — near-white over dark fills, near-black over light ones — so the seam reads
+    /// on all three variants under every theme and accent preset without its own token.
+    /// </summary>
+    internal Color? GroupSeamColor =>
+        CustomColors is not null
+            ? null
+            : Variant switch
+            {
+                ButtonVariant.Primary => Tokens.Primary.Foreground.WithAlpha(GroupSeamAlpha),
+                ButtonVariant.Destructive => Tokens.Destructive.Foreground.WithAlpha(GroupSeamAlpha),
+                ButtonVariant.Warning => Tokens.Warning.Foreground.WithAlpha(GroupSeamAlpha),
+                _ => null,
+            };
 
     protected internal override void OnClick()
     {

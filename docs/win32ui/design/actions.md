@@ -113,8 +113,12 @@ with a `DropdownMenu` (a split-button pattern), not a hand-mixed group.
 ### Anatomy
 
 1. **Segments** — 2+ Buttons at the same size token, laid out horizontally with **0 gap**.
-2. **Shared dividers** — adjacent segment borders collapse to a single 1px `Border` divider (never 2px of
-   doubled border).
+2. **Shared dividers** — every interior seam carries exactly one 1px hairline, never two. Bordered variants
+   (Secondary, Outline) get theirs for free: adjacent segment borders collapse into a single `Border` divider
+   (never 2px of doubled border). The solid-fill variants (Primary, Destructive, Warning) have no border to
+   collapse, so the group **paints** the hairline instead — the variant's own on-color foreground at 25% alpha,
+   drawn over the fill after the segments. Ghost is the one seamless case: with no fill there is nothing for a
+   hairline to sit on, and its hover washes already separate the segments.
 3. **Outer silhouette** — one rounded rect: the first segment rounds only its left corners and the last only its right
    corners at `RadiusButton`; inner corners are 0. The group reads as one object with seams.
 
@@ -122,8 +126,10 @@ Group height = the shared size token (`CellSm`/`Cell`/`CellLg`); segment padding
 
 ### Variants & sizes
 
-All segments share one variant and one size — Secondary is the default and the only generally recommended variant.
-Ghost groups are allowed inside toolbars on `SurfaceHeader`. Destructive segments never appear inside groups. A
+All segments share one variant and one size — Secondary is the default and the generally recommended variant.
+Ghost groups are allowed inside toolbars on `SurfaceHeader`. The solid-fill variants (Primary, Destructive,
+Warning) are permitted and draw painted seams per Anatomy #2, but stay subject to the Button rule of at most one
+solid-accent region: use them for a genuinely peer-command bar (Undo/Redo), not to stack emphasis. A
 default-action-plus-menu is not a ButtonGroup variant; compose a `Button` with a `DropdownMenu` instead.
 
 ### States
@@ -131,8 +137,10 @@ default-action-plus-menu is not a ButtonGroup variant; compose a `Button` with a
 Each segment runs the full Button state matrix independently; hover and pressed fills stop at the shared divider (the
 divider itself never recolors). Focus-visible: the focused segment draws its own ring + halo and must render above its
 neighbors (z-order bump) so the halo is not clipped by the adjacent segment. Disabled can apply per-segment (that
-segment at 45% opacity, its dividers dropping to `BorderSubtle`) or to the whole group. Invalid: N/A. Busy: only the
-acting segment swaps to a spinner; siblings stay live unless the operation demands the whole group lock.
+segment at 45% opacity) or to the whole group; a disabled segment's dividers dim with it — a collapsed **border**
+divider drops to `BorderSubtle`, a **painted** seam carries the same 45% into its own alpha (it is drawn outside the
+segment's opacity layer, so it would otherwise stay at full strength beside a dimmed pair). Invalid: N/A. Busy: only
+the acting segment swaps to a spinner; siblings stay live unless the operation demands the whole group lock.
 
 ### Motion
 
@@ -153,7 +161,9 @@ separation cue; each segment still meets the 24×24px minimum target.
 ### Do / Don't
 
 - **Do** keep all segments the same size and variant. **Don't** mix Ghost and Secondary in one bar.
-- **Do** collapse adjacent borders to one divider. **Don't** butt two full-bordered buttons and ship a 2px seam.
+- **Do** give every interior seam exactly one hairline — collapsed from the borders where they exist, painted where
+  they do not. **Don't** butt two full-bordered buttons and ship a 2px seam, and **don't** paint a seam on top of a
+  collapsed border either — that is the same doubling from the other direction.
 - **Do** use `SegmentedControl` when exactly one option stays selected. **Don't** fake selection in a ButtonGroup with a
   hand-rolled pressed fill.
 - **Do** bump the focused segment's z-order. **Don't** let a neighbor clip the focus halo.
@@ -162,8 +172,11 @@ separation cue; each segment still meets the 24×24px minimum target.
 
 Per-corner radii are required (outer corners `RadiusButton`, inner 0) — build the segment silhouettes as path
 geometry or per-corner rounded rects; a uniform-radius shortcut is not acceptable for this control. Overlap children
-by 1px (or suppress leading borders) so dividers are single hairlines, pixel-snapped. The focused segment's halo needs
-3px of unclipped overdraw above its siblings.
+by 1px (or suppress leading borders) so bordered dividers are single hairlines, pixel-snapped. Painted seams (the
+solid-fill variants) run in the group's own foreground pass, after every segment including the hover/press z-order
+bump — the 1px overlap means a hovered segment's fill covers its neighbor's first column, and the seam drawn on top
+is what caps it. Snap each painted seam to the shared column (stroke centered at `x + 0.5`) so it lands on one pixel
+instead of straddling two. The focused segment's halo needs 3px of unclipped overdraw above its siblings.
 
 ## Toggle
 

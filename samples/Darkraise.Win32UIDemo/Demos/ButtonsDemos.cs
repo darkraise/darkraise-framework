@@ -601,9 +601,9 @@ internal static class ButtonsDemos
             Section(
                 "Variant: Primary",
                 """
-                // Primary buttons render without a hairline divider between segments (Button.cs:435).
-                // The unpinned, borderless fusion is intentional — the Primary fill subsumes visual
-                // separation. Secondary and Outline are the only variants with visible dividers.
+                // Primary has no border for the -1px overlap to collapse, so the GROUP paints the
+                // seam: Primary.Foreground (the fill's guaranteed contrast on-color) at 25% alpha,
+                // drawn after the segments so a hover fill stops at the hairline.
                 var primaryGroup = new ButtonGroup();
                 primaryGroup.Add(new Button { Text = "Undo", Variant = ButtonVariant.Primary });
                 primaryGroup.Add(new Button { Text = "Redo", Variant = ButtonVariant.Primary });
@@ -619,8 +619,8 @@ internal static class ButtonsDemos
             Section(
                 "Variant: Destructive",
                 """
-                // Destructive buttons render without a hairline divider (Button.cs:435).
-                // Like Primary, the semantic fill provides the grouping cue.
+                // Same painted seam as Primary, in Destructive's own on-color — the hairline tracks
+                // the variant rather than a fixed neutral, so it reads on red as it does on blue.
                 var destructiveGroup = new ButtonGroup();
                 destructiveGroup.Add(new Button { Text = "Delete", Variant = ButtonVariant.Destructive });
                 destructiveGroup.Add(new Button { Text = "Archive", Variant = ButtonVariant.Destructive });
@@ -636,8 +636,8 @@ internal static class ButtonsDemos
             Section(
                 "Variant: Outline",
                 """
-                // Outline buttons render WITH a hairline divider (Button.cs:435).
-                // The 60% alpha primary-tinted border provides both variant identity and segment separation.
+                // Outline needs no painted seam: its 60% alpha primary-tinted border IS the divider,
+                // collapsed to one hairline by the -1px overlap. Painting on top would double it.
                 var outlineGroup = new ButtonGroup();
                 outlineGroup.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
                 outlineGroup.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
@@ -653,13 +653,36 @@ internal static class ButtonsDemos
             Section(
                 "Variant: Warning",
                 """
-                // Warning buttons (like Destructive) render without a hairline divider (Button.cs:435).
-                // Used for risky-but-recoverable AlertDialog verb buttons.
+                // Warning is the third painted-seam variant. Because the seam is 25% of the variant's
+                // own on-color, and the palette picks that on-color for maximum contrast against the
+                // fill, the hairline lightens or darkens to suit the amber — flip the theme to see it
+                // invert. That is why no single neutral divider token would work across the three.
                 var warningGroup = new ButtonGroup();
                 warningGroup.Add(new Button { Text = "Confirm", Variant = ButtonVariant.Warning });
                 warningGroup.Add(new Button { Text = "Cancel", Variant = ButtonVariant.Warning });
                 """,
                 warningGroup
+            )
+        );
+
+        var seamRuleGroup = new ButtonGroup();
+        seamRuleGroup.Add(new Button { Text = "Undo", Variant = ButtonVariant.Primary });
+        seamRuleGroup.Add(new Button { Text = "Redo", Variant = ButtonVariant.Primary });
+        seamRuleGroup.Add(new Button { Text = "History", Variant = ButtonVariant.Secondary });
+        stack.Add(
+            Section(
+                "Seams are decided per pair",
+                """
+                // Undo|Redo is two borderless fills, so the group PAINTS that seam. Redo|History is
+                // not, because Secondary already carries a Border the -1px overlap collapses into a
+                // divider — painting there too would stack two hairlines on one column. Every
+                // interior seam ends up with exactly one, whichever way it was produced.
+                var seamRuleGroup = new ButtonGroup();
+                seamRuleGroup.Add(new Button { Text = "Undo",    Variant = ButtonVariant.Primary });
+                seamRuleGroup.Add(new Button { Text = "Redo",    Variant = ButtonVariant.Primary });
+                seamRuleGroup.Add(new Button { Text = "History", Variant = ButtonVariant.Secondary });
+                """,
+                seamRuleGroup
             )
         );
 
@@ -670,9 +693,10 @@ internal static class ButtonsDemos
             Section(
                 "Variant: Ghost",
                 """
-                // Ghost buttons render without a hairline divider between segments (Button.cs:435).
-                // Ghost is unique: icon-only glyphs rest muted (ForegroundMuted), but text rests
-                // in Foreground. Both rise on hover. The borderless, unpinned fusion is intentional.
+                // Ghost is the one variant that stays seamless: it is borderless like Primary, but
+                // it has no fill for a painted hairline to sit on, so a seam would hang in mid-air.
+                // Its hover wash separates the segments instead. Icon-only glyphs rest muted
+                // (ForegroundMuted) while text rests in Foreground; both rise on hover.
                 var ghostGroup = new ButtonGroup();
                 ghostGroup.Add(new Button { Icon = IconKind.Eye,    Variant = ButtonVariant.Ghost });
                 ghostGroup.Add(new Button { Icon = IconKind.EyeOff, Variant = ButtonVariant.Ghost });
@@ -696,9 +720,10 @@ internal static class ButtonsDemos
             Section(
                 "Disabled segment (in Primary group)",
                 """
-                // A disabled segment within a Primary group dims to 45% opacity. Primary buttons
-                // have no rest border (Button.cs:435), so the disabled segment's dividers drop
-                // to BorderSubtle. The group stays interactive around the disabled button.
+                // A disabled segment dims to 45% opacity, and BOTH of its painted seams dim with it.
+                // They have to do it themselves: the group draws them outside the segment's opacity
+                // layer, so at full alpha they would ring the dimmed button. BorderSubtle is not the
+                // answer here — that is a border token, and Primary has no border.
                 var disabledInGroupGroup = new ButtonGroup();
                 disabledInGroupGroup.Add(new Button { Text = "Enabled",  Variant = ButtonVariant.Primary });
                 disabledInGroupGroup.Add(new Button
@@ -721,9 +746,11 @@ internal static class ButtonsDemos
             Section(
                 "Icon-only segments (mixed variants for variety)",
                 """
-                // Icon-only buttons in a group. Each segment still requires Text to be empty
-                // and Icon to be set. Variants mix here for visual variety in this demo only —
-                // a real group should keep one variant (Secondary with dividers is recommended).
+                // Icon-only buttons in a group. Each segment still requires Text to be empty and
+                // Icon to be set. The mixed variants also show the per-SEAM rule: a hairline is
+                // painted only where BOTH sides are borderless solid fills, so neither seam here
+                // gets one — Secondary and Outline each bring their own border. Mixing variants is
+                // a demo-only device; a real group keeps one.
                 var iconGroup = new ButtonGroup();
                 iconGroup.Add(new Button { Icon = IconKind.Plus,     Variant = ButtonVariant.Primary });
                 iconGroup.Add(new Button { Icon = IconKind.Minus,    Variant = ButtonVariant.Secondary });
