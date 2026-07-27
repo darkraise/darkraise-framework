@@ -469,7 +469,7 @@ Edge-to-edge inside its host (regions carry their own padding):
   hairline. Left: back / forward / up icon buttons (`CellSm` 24px square, 16px glyphs). Center: breadcrumb bar fills
   remaining width — each segment a text button (13px), 16px chevron separators in `ForegroundSubtle`, current segment
   in Emphasis (14px / 600, `Foreground`), overflow collapsing head segments into a "…" menu button. Right: search
-  well, 200px, `SurfaceSunken` fill, `RadiusMd`. Plus a "New folder" icon button in save/folder modes.
+  well, 200px, `SurfaceSunken` fill, `RadiusMd`. The "New folder" action does NOT live here — see Footer.
 - **Nav rail** — left pane, 200px wide, `SurfaceSidebar`, 1px `BorderSubtle` right hairline. Items are `Cell`-height
   rows: 16px glyph + 13px label, grouped (Quick access, This PC, Drives) with Small (12px / 600, `ForegroundMuted`)
   group headers; drives show a 4px capacity bar in `Primary` on a `SurfaceSunken` track under the label. Active item
@@ -488,11 +488,14 @@ Edge-to-edge inside its host (regions carry their own padding):
 - **Preview pane** — right, 240px, collapsible; image thumbnail fitted within `RadiusLg` bounds plus a metadata stack
   (name, type, size, dates) in 12px `ForegroundMuted`. Hidden automatically below 720px dialog width.
 - **Footer** — `SpacingLg` inset, 1px `BorderSubtle` top hairline: "File name" labelled input (fills), type filter
-  `ComboBox` (200px), then Cancel and the primary verb button.
+  `ComboBox` (200px), then Cancel and the primary verb button. "New folder" sits at the LEFT of the same action row
+  as a labelled Outline button with a leading `FolderPlus` glyph — not an icon button, and not in the toolbar — and
+  is enabled whenever a directory is listed, in **every** mode including Open. (It is disabled only at the drives
+  view, where there is no directory to create in.)
 
 ### Variants & sizes
 - **Open file** — footer input read-only reflecting selection; primary "Open"; double-click a file accepts.
-- **Save file** — editable name input (pre-selected sans extension on open), "New folder" enabled; primary "Save";
+- **Save file** — editable name input (pre-selected sans extension on open); primary "Save";
   picking an existing file fills the name and confirming raises an overwrite `AlertDialog` ("Replace report.pdf?" /
   button "Replace file").
 - **Open folder** — list shows folders only; primary "Select folder" acts on the current directory when nothing is
