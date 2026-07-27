@@ -530,7 +530,10 @@ rule).
 The level slide renders both levels for 150ms — clip both to the panel's rounded rect **before** applying the
 translate transforms, and drive both from one `FrameScheduler` registration. Height easing during level swaps
 re-layouts the popover HWND; coalesce to one layout pass per frame. One Raise 2 shadow on the panel; skeleton rows
-static. The overlay HWND needs its own render target and `TokensChanged` refresh like every floating surface.
+static. The overlay HWND needs its own render target and `TokensChanged` refresh like every floating surface — and
+because that HWND resizes on nearly every frame of a drill, its render target must resize with it (see Window shell's
+D2D notes); a surface left at the opening size scales the whole panel, stretching rows on the way in and compressing
+them on the way back.
 
 ## FilterChip
 
