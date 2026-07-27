@@ -642,9 +642,15 @@ internal static class ButtonsDemos
                 //
                 // Three segments so both seams show. The end caps round their outer corners only, which
                 // sends their border down the per-corner path in IDrawingContext; the square middle
-                // segment takes the axis-aligned primitive. Both now inset the stroke by half its width,
-                // so every edge lands inside one whole device pixel column instead of straddling two —
-                // the border reads as a single crisp 1px line, at the seams and around the outside.
+                // segment takes the axis-aligned primitive, which the D2D backend has always inset by
+                // half the stroke width. The per-corner path now does the same, so every edge lands
+                // inside one whole device pixel column instead of straddling two and the border reads
+                // as a single crisp 1px line, at the seams and around the outside.
+                //
+                // Hover an end cap. Outline rests on a transparent fill, so at rest it STROKES its
+                // border; the hover fill is opaque, which switches it to the two-concentric-fills
+                // border-box route that was already crisp. Those two routes used to disagree — hovering
+                // visibly sharpened the border — and now they agree.
                 var outlineGroup = new ButtonGroup();
                 outlineGroup.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
                 outlineGroup.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
