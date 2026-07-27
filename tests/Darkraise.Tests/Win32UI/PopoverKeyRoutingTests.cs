@@ -388,6 +388,164 @@ public class PopoverKeyRoutingTests
         Assert.True(content.IsFocused);
     }
 
+    [Fact]
+    public void Tab_AfterContentRedirectedFocus_StaysInsideThePopover()
+    {
+        // Skipping FocusChild on the redirect path must not also skip claiming the focus SCOPE —
+        // it is the only thing confining Tab to the popup. Without it, the redirected-to control is
+        // not in the window's tree, FocusManager falls to its "return all[0]" branch, and Tab jumps
+        // to the window's first focusable: tunnelling out of an open popover, which overlays.md
+        // forbids.
+        var window = NewWindow();
+        var router = Wire(window);
+        var mainFirst = new KeyProbe();
+        var mainSecond = new KeyProbe();
+        mainFirst.IsVisualNode = true;
+        mainSecond.IsVisualNode = true;
+        window.Add(mainFirst);
+        window.Add(mainSecond);
+        router.SetFocus(mainSecond);
+
+        var redirectTarget = new KeyProbe();
+        redirectTarget.OwnerWindow = window; // placed by content, NOT parented into the window tree
+        var content = new RedirectingProbe(() => router.SetFocus(redirectTarget));
+        var (popover, _) = OpenPopover(window, content);
+
+        popover.PressAndFocusChildForTest(content, 1, 1);
+        Assert.Same(redirectTarget, router.FocusedControl);
+
+        Assert.True(router.HandleTabKey(ctrl: false, shift: false));
+        Assert.NotSame(mainFirst, router.FocusedControl); // must NOT tunnel back into the page
+        Assert.Same(content, router.FocusedControl); // the popover's own focusable
+    }
+
+    [Fact]
+    public void ClosingAfterContentRedirectedFocus_RestoresThePriorFocus()
+    {
+        // The other half: with no scope claimed there is nothing to pop, so a click-away close left
+        // FocusedControl on a control inside a torn-down popup. (Esc masks this — HandleEscape sets
+        // focus to the trigger explicitly — but click-away does not.)
+        var window = NewWindow();
+        var router = Wire(window);
+        var mainField = new KeyProbe();
+        mainField.OwnerWindow = window;
+        mainField.IsVisualNode = true;
+        router.SetFocus(mainField);
+
+        var redirectTarget = new KeyProbe();
+        redirectTarget.OwnerWindow = window;
+        var content = new RedirectingProbe(() => router.SetFocus(redirectTarget));
+        var (popover, _) = OpenPopover(window, content);
+
+        popover.PressAndFocusChildForTest(content, 1, 1);
+        Assert.Same(redirectTarget, router.FocusedControl);
+
+        popover.LogicalCloseForTest();
+
+        Assert.Same(mainField, router.FocusedControl);
+    }
+
+    [Fact]
+    public void AContentInitiatedCloseThroughTheRealClickPath_LeavesNoTrappedFocusScope()
+    {
+        // The trapped-scope case driven through PressAndFocusChild rather than FocusChild directly,
+        // so the Begin/End redirect bracket actually runs. This is what distinguishes the closed
+        // popover guard from the redirect check: the close moves no focus, so the bracket reports
+        // no redirect and only the !_isOpen guard stops the stranded push.
+        var window = NewWindow();
+        var router = Wire(window);
+        var mainFirst = new KeyProbe();
+        var mainSecond = new KeyProbe();
+        mainFirst.IsVisualNode = true;
+        mainSecond.IsVisualNode = true;
+        window.Add(mainFirst);
+        window.Add(mainSecond);
+        router.SetFocus(mainFirst);
+
+        Popover? popover = null;
+        var content = new RedirectingProbe(() => popover!.LogicalCloseForTest());
+        (popover, _) = OpenPopover(window, content);
+
+        popover.PressAndFocusChildForTest(content, 1, 1);
+
+        Assert.False(popover.IsOpen);
+        Assert.Same(mainFirst, router.FocusedControl);
+        Assert.False(content.IsFocused);
+
+        Assert.True(router.HandleTabKey(ctrl: false, shift: false));
+        Assert.Same(mainSecond, router.FocusedControl); // traversal is the window's, not a dead popup's
+    }
+
+    [Fact]
+    public void ClickingAChildThenContentThatRedirects_StillRestoresOnClose()
+    {
+        // The scope is claimed by the FIRST click (an ordinary focus move), so the later redirect
+        // finds it already there. The claim must still be upgraded to "hosts detached focus", or the
+        // close strands focus outside the tree — and the ORIGINAL restore target must survive, since
+        // it is the older and therefore correct pre-popover focus.
+        var window = NewWindow();
+        var router = Wire(window);
+        var mainField = new KeyProbe();
+        mainField.OwnerWindow = window;
+        mainField.IsVisualNode = true;
+        router.SetFocus(mainField);
+
+        var redirectTarget = new KeyProbe();
+        redirectTarget.OwnerWindow = window;
+        var host = new Panel();
+        var plainChild = new KeyProbe();
+        var redirecting = new RedirectingProbe(() => router.SetFocus(redirectTarget));
+        host.Add(plainChild);
+        host.Add(redirecting);
+        var (popover, _) = OpenPopover(window, host);
+
+        popover.PressAndFocusChildForTest(plainChild, 1, 1); // ordinary click — claims the scope
+        Assert.Same(plainChild, router.FocusedControl);
+
+        popover.PressAndFocusChildForTest(redirecting, 1, 1); // now a redirecting click
+        Assert.Same(redirectTarget, router.FocusedControl);
+
+        popover.LogicalCloseForTest();
+
+        Assert.Same(mainField, router.FocusedControl);
+    }
+
+    [Fact]
+    public void DataGridInlineEditorInAPopover_KeepsFocusOnTheEditor()
+    {
+        // The second instance of the redirect class: DataGrid opens its inline editor from
+        // OnMouseDown (DataGrid.cs's HandleCellMouseDown, reached from the mouse-down path), and
+        // InlineEditorHost focuses the hosted TextBox. Popover must not overwrite that with the grid.
+        var window = NewWindow();
+        var router = Wire(window);
+
+        var people = new List<GridRow>
+        {
+            new() { Name = "Ada" },
+            new() { Name = "Grace" },
+        };
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Text<GridRow>("Name", p => p.Name, (p, v) => p.Name = v));
+        grid.ItemsSource = people;
+
+        var (popover, _) = OpenPopover(window, grid);
+
+        int y = grid.HeaderHeight + 10; // first data row
+        popover.PressAndFocusChildForTest(grid, 40, y);
+        popover.PressAndFocusChildForTest(grid, 40, y); // second click within the double-click window
+
+        Assert.True(grid.IsEditingForTest);
+        var editor = grid.EditorHostForTest!.Editor;
+        Assert.NotNull(editor);
+        Assert.Same(editor, router.FocusedControl);
+        Assert.NotSame(grid, router.FocusedControl);
+    }
+
+    private sealed class GridRow
+    {
+        public string Name { get; set; } = "";
+    }
+
     // ── Stacked popovers ──
 
     [Fact]
