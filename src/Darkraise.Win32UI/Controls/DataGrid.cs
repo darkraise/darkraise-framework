@@ -1241,14 +1241,14 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (_comboOpen || _dateOpen)
             CancelOverlayEditors(); // any click on the grid dismisses an open dropdown
 
-        // A composite (NumberInput) editor has no HWND of its own, so its clicks arrive here rather
-        // than at a native EDIT: a press inside the editor chrome routes to the hosted editor (caret
-        // placement in the field) instead of falling through to the cell-click path, which would
-        // commit-and-close the very session the click belongs to.
-        if (_editing && _editNumber is not null && _editorHost is { IsOpen: true } editorHost)
+        // A painted editor (TextBox or NumberInput) has no visible HWND of its own, so its clicks
+        // arrive here rather than at a native EDIT: a press inside the editor rect routes to the
+        // hosted editor (caret placement in the field) instead of falling through to the cell-click
+        // path, which would commit-and-close the very session the click belongs to.
+        if (_editing && (_editTextBox is not null || _editNumber is not null) && _editorHost is { IsOpen: true } editorHost)
         {
-            var chrome = editorHost.ChromeRect;
-            if (x >= chrome.X && x < chrome.Right && y >= chrome.Y && y < chrome.Bottom)
+            var editor = editorHost.EditorRect;
+            if (x >= editor.X && x < editor.Right && y >= editor.Y && y < editor.Bottom)
             {
                 if (editorHost.HitTest(x, y) is { } hit)
                     hit.Target.OnMouseDown(MouseButton.Left, hit.X, hit.Y);
@@ -1425,12 +1425,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (button != MouseButton.Left)
             return;
 
-        // Balance the press forwarded to a composite editor (see OnMouseDown) so the field's
+        // Balance the press forwarded to a painted editor (see OnMouseDown) so the field's
         // drag-selection state releases. Pending header/cell-control presses and a scrollbar drag
         // keep their own release paths below — those presses never started inside the editor.
         if (
             _editing
-            && _editNumber is not null
+            && (_editTextBox is not null || _editNumber is not null)
             && _editorHost is { IsOpen: true } editorHost
             && _pressedHeaderControl is null
             && _pressedCellControl is null

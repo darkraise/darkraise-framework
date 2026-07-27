@@ -382,6 +382,32 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
+    public void ClickInsideTextEditor_DoesNotCloseTheSession()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.BeginEditForTest(0, 0);
+
+        var editor = grid.EditorHostForTest!.EditorRect;
+        grid.RouteLeftClickForTest(editor.X + editor.Width / 2, editor.Y + editor.Height / 2);
+
+        Assert.True(grid.IsEditingForTest); // routed to the editor (caret placement), not the commit-and-close cell path
+    }
+
+    [Fact]
+    public void ClickOutsideTextEditor_CommitsAndCloses()
+    {
+        var grid = MakeEditableGrid(out var people);
+        grid.BeginEditForTest(0, 0);
+        grid.SetEditorTextForTest("X");
+
+        var editor = grid.EditorHostForTest!.EditorRect;
+        grid.RouteLeftClickForTest(editor.X + editor.Width / 2, editor.Bottom + 10); // the row below
+
+        Assert.False(grid.IsEditingForTest);
+        Assert.Equal("X", people[0].Name); // Excel-style: click-away commits
+    }
+
+    [Fact]
     public void InlineEdit_RendersTheEditorsOwnBox_InForeground()
     {
         var grid = MakeEditableGrid(out _);
