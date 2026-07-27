@@ -302,13 +302,13 @@ public class DataGridNumberEditTests
     // ── Mouse routing over the composite editor ──
 
     [Fact]
-    public void ClickInsideEditorChrome_DoesNotCloseTheSession()
+    public void ClickInsideEditor_DoesNotCloseTheSession()
     {
         var grid = MakeFactoryNumberGrid(out _);
         grid.BeginEditForTest(0, 0);
 
-        var chrome = grid.EditorHostForTest!.ChromeRect;
-        grid.RouteLeftClickForTest(chrome.X + chrome.Width / 2, chrome.Y + chrome.Height / 2);
+        var editor = grid.EditorHostForTest!.EditorRect;
+        grid.RouteLeftClickForTest(editor.X + editor.Width / 2, editor.Y + editor.Height / 2);
 
         Assert.True(grid.IsEditingForTest); // routed to the editor, not the commit-and-close cell path
     }
@@ -320,8 +320,8 @@ public class DataGridNumberEditTests
         grid.BeginEditForTest(0, 0);
         grid.SetEditorNumberForTest(42);
 
-        var chrome = grid.EditorHostForTest!.ChromeRect;
-        grid.RouteLeftClickForTest(chrome.X + chrome.Width / 2, chrome.Bottom + 10); // the row below
+        var editor = grid.EditorHostForTest!.EditorRect;
+        grid.RouteLeftClickForTest(editor.X + editor.Width / 2, editor.Bottom + 10); // the row below
 
         Assert.False(grid.IsEditingForTest);
         Assert.Equal(42d, rows[0].Amount); // Excel-style: click-away commits
