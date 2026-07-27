@@ -506,6 +506,23 @@ public partial class DataGrid
         _editNumber.Focus();
     }
 
+    /// <summary>
+    /// Re-asserts keyboard focus on the open editor's field from inside a mouse-down dispatch.
+    /// The hosted editor lives outside the grid's child tree, so <c>InputRouter</c>'s hit resolves
+    /// to the grid and its post-dispatch click focus would land there — blurring the field and
+    /// committing the very session the press belongs to. Focusing the field during the dispatch
+    /// makes the router record a redirect and leave the focus alone. <c>focusVisible: false</c>
+    /// keeps the mouse modality ringless (§6) even when the session was opened from the keyboard.
+    /// </summary>
+    private void RefocusInlineEditorField()
+    {
+        // A composite decides which of its inner controls holds focus — the NumberInput's field is
+        // the one its blur-commit is wired to (see BeginNumberEdit).
+        Control? field = _editTextBox ?? _editNumber?.InputBox;
+        if (field is not null)
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(field, focusVisible: false);
+    }
+
     private void OnInlineEditorSubmitted() => CommitEdit();
 
     private void OnInlineEditorCancelled() => CancelEdit();

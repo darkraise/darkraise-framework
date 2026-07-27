@@ -491,4 +491,59 @@ public class DataGridCellEditingTests
         var fill = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.SurfaceSunken);
         Assert.Equal((2, 38, 296, 46), ((int)fill.X, (int)fill.Y, (int)fill.W, (int)fill.H)); // (1,37,298,48) less the 1px border
     }
+
+    [Fact]
+    public void ClickInsideTheOpenEditor_RoutedThroughTheRouter_KeepsTheSessionAndTheEditorsFocus()
+    {
+        // Driven through InputRouter, not OnMouseDown directly: the router applies its own click
+        // focus AFTER the dispatch, and the hosted editor is not in the grid's child tree — so the
+        // hit resolves to the grid and only the grid's forwarding branch can keep focus on the field.
+        var window = new Window { Width = 400, Height = 300 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+
+        var grid = MakeSingleColumnGrid(36, out _);
+        window.Add(grid);
+        grid.IsVisualNode = true;
+        grid.ArrangeOverride(new Rectangle(0, 0, 300, 200));
+
+        grid.BeginEditForTest(0, 0);
+        var editor = grid.EditorHostForTest!.Editor;
+        Assert.NotNull(editor);
+        Assert.Same(editor, router.FocusedControl);
+
+        var rect = grid.EditorHostForTest.EditorRect;
+        router.HandleMouseDown(MouseButton.Left, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+
+        Assert.True(grid.IsEditingForTest); // the press placed a caret; it did not commit-and-close
+        Assert.Same(editor, router.FocusedControl); // and the router did not steal focus back to the grid
+    }
+
+    [Fact]
+    public void ClickInsideTheOpenNumberEditor_RoutedThroughTheRouter_KeepsTheSession()
+    {
+        var window = new Window { Width = 400, Height = 300 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+
+        var people = new List<Person>
+        {
+            new() { Name = "Ada", Age = 36 },
+        };
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Number<Person>("Age", p => p.Age, (p, v) => p.Age = v));
+        grid.ItemsSource = people;
+        window.Add(grid);
+        grid.IsVisualNode = true;
+        grid.ArrangeOverride(new Rectangle(0, 0, 300, 200));
+
+        grid.BeginEditForTest(0, 0);
+        Assert.True(grid.IsEditingForTest);
+
+        var rect = grid.EditorHostForTest!.EditorRect;
+        router.HandleMouseDown(MouseButton.Left, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+
+        Assert.True(grid.IsEditingForTest);
+        Assert.NotSame(grid, router.FocusedControl);
+    }
 }
