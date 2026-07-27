@@ -382,7 +382,7 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
-    public void InlineEdit_PaintsThemedChrome_InForeground()
+    public void InlineEdit_RendersTheEditorsOwnBox_InForeground()
     {
         var grid = MakeEditableGrid(out _);
         grid.BeginEditForTest(0, 0);
@@ -390,25 +390,21 @@ public class DataGridCellEditingTests
         var ctx = new RecordingDrawingContext();
         grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
 
-        // data.md inline-editor recipe: CellSm height centered in the cell, SpacingXs inset,
-        // SurfaceRaised fill beneath a 1px BorderFocus outline. First column starts at x = 1 (border).
+        // Painted-path recipe: the hosted TextBox fills the cell rect verbatim and paints its own
+        // RadiusMd themed box (SurfaceSunken fill inside a 1px border); the host adds no chrome of
+        // its own, so the retired SurfaceRaised plate must not appear.
         var t = ThemeManager.Current;
-        int chromeH = Math.Min(t.CellSm, grid.RowHeight);
-        int chromeY = 1 + grid.HeaderHeight + (grid.RowHeight - chromeH) / 2;
-
-        var fill = ctx.Rects.Single(r => r.Op == "FillRectangle" && r.Color == t.SurfaceRaised);
-        Assert.Equal(1 + t.SpacingXs, (int)fill.X);
-        Assert.Equal(chromeY, (int)fill.Y);
-        Assert.Equal(chromeH, (int)fill.H);
-
-        var outline = ctx.Rects.Single(r => r.Op == "DrawRectangle" && r.Color == t.BorderFocus && (int)r.H == chromeH);
-        Assert.Equal(1f, outline.Thickness);
-        Assert.Equal(((int)fill.X, (int)fill.Y, (int)fill.W), ((int)outline.X, (int)outline.Y, (int)outline.W));
-        Assert.True(fill.Sequence < outline.Sequence, "the fill paints beneath the outline");
+        var editor = grid.EditorHostForTest!.EditorRect;
+        var fill = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == t.SurfaceSunken);
+        Assert.Equal(
+            (editor.X + 1, editor.Y + 1, editor.Width - 2, editor.Height - 2),
+            ((int)fill.X, (int)fill.Y, (int)fill.W, (int)fill.H)
+        );
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == t.SurfaceRaised);
     }
 
     [Fact]
-    public void InlineEdit_Closed_PaintsNoChrome()
+    public void InlineEdit_Closed_PaintsNoEditorBox()
     {
         var grid = MakeEditableGrid(out _);
         grid.BeginEditForTest(0, 0);
@@ -417,6 +413,6 @@ public class DataGridCellEditingTests
         var ctx = new RecordingDrawingContext();
         grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
 
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.SurfaceRaised);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.SurfaceSunken);
     }
 }

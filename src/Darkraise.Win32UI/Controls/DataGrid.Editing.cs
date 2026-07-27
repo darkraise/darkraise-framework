@@ -221,10 +221,10 @@ public partial class DataGrid
         // grid's own focus ring still shows); selection state is unaffected. The checkbox selection
         // column no longer suppresses this (G9) — the current row's outline paints regardless of it.
         bool selectionOutline = ShowSelectionHighlight && _focusRow >= 0;
-        // The inline editor's themed chrome paints above the cell content; the visible native EDIT
-        // (when a window exists) then draws itself on top of the chrome as an HWND.
-        bool editorChrome = _editing && _editorHost is { IsOpen: true };
-        if (!selectionOutline && !editorChrome)
+        // The inline editor renders above the cell content through the host's slot — the hosted
+        // editor draws its own themed box; the host paints no chrome of its own.
+        bool editorOpen = _editing && _editorHost is { IsOpen: true };
+        if (!selectionOutline && !editorOpen)
             return;
 
         // Round only the bottom corners: this clip starts below the header, so its top edge sits
@@ -249,7 +249,7 @@ public partial class DataGrid
             if (ShowSelectionBorder)
                 DrawSelectionOutlines(ctx, contentArea);
         }
-        if (editorChrome)
+        if (editorOpen)
             _editorHost!.Paint(ctx);
         ctx.RestoreState(state);
     }
@@ -393,9 +393,9 @@ public partial class DataGrid
     }
 
     /// <summary>
-    /// Opens the Text editor: hosts a real <see cref="TextBox"/> as a VISIBLE native EDIT
-    /// positioned directly over the cell, so it behaves like a normal text field — native double-click
-    /// word-select, triple-click, drag-select, clipboard, and right-click context menu.
+    /// Opens the Text editor: hosts a real <see cref="TextBox"/> on the painted path over the cell,
+    /// so it looks like a normal framework text field (its own rounded themed box) while the hidden
+    /// native EDIT supplies caret, clipboard, selection, and IME.
     /// </summary>
     private void BeginInlineEdit(DataGridColumn column)
     {
@@ -410,8 +410,7 @@ public partial class DataGrid
         string seed = _editSeed as string ?? _editSeed?.ToString() ?? "";
 
         // HostSurfaceOverride: detached-host stamp (host-surface seam) — the editor floats over a
-        // cell on the grid's SurfaceBase plate, attached by OwnerWindow only. The InlineEditorHost
-        // stamps InlineHost (native-EDIT mode) when the box opens.
+        // cell on the grid's SurfaceBase plate, attached by OwnerWindow only.
         _editTextBox = new TextBox { Text = seed, HostSurfaceOverride = SurfaceLevel.Base };
         _editTextBox.Submitted += OnInlineEditorSubmitted; // Enter
         _editTextBox.Cancelled += OnInlineEditorCancelled; // Esc
@@ -474,9 +473,9 @@ public partial class DataGrid
 
     private void ShowInlineEditor(int displayRow, int col)
     {
-        // The host paints the themed chrome (headless-visible) and, under a real window, arranges +
-        // focuses the visible native EDIT (Text) or renders the composite NumberInput (Number).
-        // Without a rect the editor still exists for the commit pipeline.
+        // The host renders the editor through its painted slot (headless-visible) and, under a real
+        // window, focuses a TextBox editor's hidden EDIT; the composite NumberInput is focused
+        // below. Without a rect the editor still exists for the commit pipeline.
         Control? editor = _editTextBox ?? (Control?)_editNumber;
         if (editor is not null && CellRect(displayRow, col, EditorContentArea) is { } rect)
         {
@@ -490,8 +489,8 @@ public partial class DataGrid
     }
 
     /// <summary>
-    /// The host focuses only native editors — which inner control of a composite takes focus is
-    /// consumer knowledge (see <see cref="InlineEditorHost"/>). Arrange the NumberInput subtree
+    /// The host focuses only <see cref="TextBox"/> editors — which inner control of a composite
+    /// takes focus is consumer knowledge (see <see cref="InlineEditorHost"/>). Arrange the NumberInput subtree
     /// first so the inner field's offscreen native EDIT exists (it is only created inside an
     /// arrange pass under a live owner window), then move keyboard focus into it so typing and
     /// arrow-key stepping work immediately. Headless both steps are inert.

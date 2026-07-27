@@ -32,9 +32,11 @@ compare fields across many items or edit values in place. Do NOT use it for a ha
   horizontal padding, centered in the cell; progress = 4px track (`SurfaceSunken`) with `Primary` fill, radius
   clamped to 2px, full cell width minus padding, optional mono percent right of it; avatar = 20px circle (24px in
   comfortable rows) with 2-letter initials at Caption size, `SpacingSm` gap before the name.
-- **Inline editors:** open in-cell at `CellSm` (24px) height, filling the cell minus `SpacingXs` inset, 1px
-  `BorderFocus` outline, `SurfaceRaised` fill. Kinds: text, number (with stepper hidden — arrow keys step), checkbox
-  (toggles directly, no editor chrome), combo and date (open their overlay anchored to the cell rect).
+- **Inline editors:** a full framework `TextBox`/`NumberInput` hosted on the painted path, filling the cell rect
+  verbatim (cell padding is ignored so the editor gets full height) and drawing its own themed rounded box
+  (`RadiusMd`, themed fill, focus border) — the host paints no chrome of its own. Kinds: text, number (with stepper
+  hidden — arrow keys step), checkbox (toggles directly, no editor), combo and date (open their overlay anchored to
+  the cell rect).
 - **Footer:** `CellLg` (40px) bar on `SurfaceHeader`, 1px `BorderSubtle` hairline above. Left: range summary in Small
   `ForegroundMuted` ("Showing 1–25 of 312"). Right: the `Pagination` control — its current page uses the
   `SelectionFill` recipe (`Primary` 14% fill + `Foreground` 600, not a solid accent block), not a bespoke footer treatment.
@@ -121,8 +123,9 @@ two-level pick lists (use `CascadeSelect`).
 - **Indent guides:** optional 1px `BorderSubtle` vertical hairlines centered under each ancestor's chevron slot.
 - **Lazy-load spinner:** a 12px spinner replaces the chevron glyph inside the same 16px slot, stroke
   `ForegroundMuted`, while children load.
-- **Rename editor:** in-place text input at `CellSm` (24px) height covering the label zone, `SurfaceRaised` fill, 1px
-  `BorderFocus`, text preselected.
+- **Rename editor:** a full framework `TextBox` hosted on the painted path over the label zone, filling the label
+  rect verbatim and drawing its own themed rounded box (`RadiusMd`, themed fill, focus border) — the host paints no
+  chrome of its own; text preselected.
 - **Drop insertion line:** 2px `Primary` line spanning from the target depth's indent to the right edge, with a 6px
   `Primary` ring at its left end marking the nesting level. Drop-into-folder highlights the folder row with the
   selection fill instead.

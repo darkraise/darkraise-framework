@@ -137,7 +137,7 @@ public class TreeViewRenameTests
     }
 
     [Fact]
-    public void Rename_PaintsThemedChrome()
+    public void Rename_RendersTheEditorsOwnBox_OverTheLabelRect()
     {
         var tree = Tree(out var node);
         tree.BeginRename(node);
@@ -145,34 +145,23 @@ public class TreeViewRenameTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(tree, ctx, 200, 200);
 
-        // data.md inline-editor recipe applied to the label rect: CellSm height (clamped to the
-        // 24px row) centered, SpacingXs inset, SurfaceRaised fill beneath a 1px BorderFocus outline.
+        // Painted-path recipe applied to the label rect: the hosted TextBox fills the rect verbatim
+        // and paints its own RadiusMd themed box (SurfaceSunken fill inside a 1px border); the host
+        // paints no chrome of its own, so the retired SurfaceRaised plate must not appear.
         var t = ThemeManager.Current;
         var cell = tree.RenameRectForTest(0)!.Value;
-        int chromeH = Math.Min(t.CellSm, cell.Height);
-        int chromeX = cell.X + t.SpacingXs;
-        int chromeY = cell.Y + (cell.Height - chromeH) / 2;
-        int chromeW = cell.Width - t.SpacingXs * 2;
-
         Assert.Contains(
             ctx.Rects,
             r =>
-                r.Op == "FillRectangle"
-                && r.Color == t.SurfaceRaised
-                && ((int)r.X, (int)r.Y, (int)r.W, (int)r.H) == (chromeX, chromeY, chromeW, chromeH)
+                r.Op == "FillRoundedRect"
+                && r.Color == t.SurfaceSunken
+                && ((int)r.X, (int)r.Y, (int)r.W, (int)r.H) == (cell.X + 1, cell.Y + 1, cell.Width - 2, cell.Height - 2)
         );
-        Assert.Contains(
-            ctx.Rects,
-            r =>
-                r.Op == "DrawRectangle"
-                && r.Color == t.BorderFocus
-                && r.Thickness == 1f
-                && ((int)r.X, (int)r.Y, (int)r.W, (int)r.H) == (chromeX, chromeY, chromeW, chromeH)
-        );
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == t.SurfaceRaised && (int)r.H <= cell.Height);
     }
 
     [Fact]
-    public void RenameCancelled_PaintsNoChrome()
+    public void RenameCancelled_PaintsNoEditorBox()
     {
         var tree = Tree(out var node);
         tree.BeginRename(node);
@@ -181,12 +170,6 @@ public class TreeViewRenameTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(tree, ctx, 200, 200);
 
-        Assert.DoesNotContain(
-            ctx.Rects,
-            r =>
-                r.Op == "FillRectangle"
-                && r.Color == ThemeManager.Current.SurfaceRaised
-                && (int)r.H == ThemeManager.Current.CellSm
-        );
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.SurfaceSunken);
     }
 }

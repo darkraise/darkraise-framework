@@ -9,8 +9,9 @@ public partial class TreeView
     private TextBox? _renameBox;
     private bool _renameCommitting;
 
-    // Shared themed host: owns the chrome geometry/painting, the native arrange, and the open-focus
-    // handoff; the tree keeps the rename semantics (veto/coerce pipeline, events, editor lifetime).
+    // Shared themed host: owns the editor geometry, the painted render/hit-test seam, and the
+    // open-focus handoff; the tree keeps the rename semantics (veto/coerce pipeline, events,
+    // editor lifetime).
     private InlineEditorHost? _renameHost;
     private InlineEditorHost RenameHost => _renameHost ??= new InlineEditorHost(this);
 
@@ -42,8 +43,7 @@ public partial class TreeView
         _renameNode = node;
         _renaming = true;
         // HostSurfaceOverride: detached-host stamp (host-surface seam) — same rule as hosted rows
-        // (TreeView.Hosting): the tree's own plate when bordered, its resolved host when not. The
-        // InlineEditorHost stamps InlineHost (native-EDIT mode) when the box opens.
+        // (TreeView.Hosting): the tree's own plate when bordered, its resolved host when not.
         _renameBox = new TextBox { Text = node.Text, HostSurfaceOverride = ShowBorder ? SurfaceLevel.Base : HostSurface };
         _renameBox.Submitted += OnRenameSubmitted;
         _renameBox.Cancelled += OnRenameCancelled;
@@ -53,8 +53,8 @@ public partial class TreeView
 
     private void ShowRenameEditor(int index)
     {
-        // The host paints the themed chrome (headless-visible) and, under a real window, arranges +
-        // focuses the visible native EDIT inside it. Without a rect the TextBox still exists for the
+        // The host renders the box through its painted slot (headless-visible) and, under a real
+        // window, focuses its hidden native EDIT. Without a rect the TextBox still exists for the
         // commit pipeline.
         if (_renameBox is not null && RenameRect(index) is { } rect)
             RenameHost.Open(_renameBox, rect);

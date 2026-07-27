@@ -256,8 +256,7 @@ internal sealed class FileBrowserView : ContainerControl
         UpdateEmptyOverlay(); // a row being typed into is content — the empty state must not show under it
 
         // HostSurfaceOverride: detached-host stamp (host-surface seam) — the box floats over a row on
-        // the list's resolved host plate, attached by OwnerWindow only. The InlineEditorHost stamps
-        // InlineHost (native-EDIT mode) when it opens.
+        // the list's resolved host plate, attached by OwnerWindow only.
         _newFolderBox = new TextBox { Text = seed, HostSurfaceOverride = _list.HostSurface };
         _newFolderBox.Submitted += CommitNewFolder; // Enter, where the key reaches the EDIT at all
         _newFolderBox.Cancelled += CancelNewFolder; // Esc, likewise

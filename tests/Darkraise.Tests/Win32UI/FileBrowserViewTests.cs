@@ -665,7 +665,7 @@ public class FileBrowserViewTests
     }
 
     [Fact]
-    public void NewFolder_EditorOpensOverTheListsOwnRowRect_AndTheChromePaintsThere()
+    public void NewFolder_EditorOpensOverTheListsOwnRowRect_AndRendersItsOwnBoxThere()
     {
         WithTempDir(dir =>
         {
@@ -678,19 +678,20 @@ public class FileBrowserViewTests
             Assert.True(host.IsOpen);
             Assert.Equal(view.ListForTest.RowContentRect(row), host.CellRect);
 
-            // The chrome is painted BY THE LIST from that same rect, so its 1px BorderFocus outline
-            // lands on the row: list-local ChromeRect + the list's offset inside the view.
+            // The editor is rendered BY THE LIST from that same rect through the painted path — its
+            // own themed box (SurfaceSunken fill inside a 1px border) lands on the row: list-local
+            // EditorRect + the list's offset inside the view.
             var ctx = new RecordingDrawingContext();
             VisualTreeRenderer.Render(view, ctx, ViewW, ViewH);
             var (ox, oy) = OriginWithin(view, view.ListForTest);
             Assert.Contains(
                 ctx.Rects,
                 r =>
-                    r.Op == "DrawRectangle"
-                    && SameRgb(r.Color, ThemeManager.Current.BorderFocus)
-                    && r.X == ox + host.ChromeRect.X
-                    && r.Y == oy + host.ChromeRect.Y
-                    && r.W == host.ChromeRect.Width
+                    r.Op == "FillRoundedRect"
+                    && SameRgb(r.Color, ThemeManager.Current.SurfaceSunken)
+                    && r.X == ox + host.EditorRect.X + 1
+                    && r.Y == oy + host.EditorRect.Y + 1
+                    && r.W == host.EditorRect.Width - 2
             );
         });
     }

@@ -373,10 +373,11 @@ public class TextBox : Control, IFrameTickable
 
     /// <summary>
     /// When true, the native EDIT is shown VISIBLE at the control's absolute window position
-    /// (with a border) instead of offscreen — so it is a fully interactive native field (native
-    /// double/triple-click, drag-select, clipboard, and right-click context menu). Used to host
-    /// the TextBox as an in-place editor (e.g. a DataGrid cell) without the framework's D2D
-    /// rendering. Colours still theme via WM_CTLCOLOREDIT.
+    /// instead of offscreen — a fully interactive raw native field (native double/triple-click,
+    /// drag-select, clipboard, and right-click context menu) with no framework D2D rendering. An
+    /// escape hatch for hosts that want the OS field as-is; the framework's own inline editors
+    /// (<see cref="InlineEditorHost"/>) render the normal painted path with the EDIT hidden
+    /// instead. Colours still theme via WM_CTLCOLOREDIT.
     /// </summary>
     public bool InlineHost { get; set; }
     private bool _isPassword;
@@ -515,8 +516,8 @@ public class TextBox : Control, IFrameTickable
             style |= NativeConstants.ES_PASSWORD;
         if (IsReadOnly)
             style |= NativeConstants.ES_READONLY;
-        // InlineHost adds no WS_BORDER: the InlineEditorHost owner paints the themed chrome
-        // (1px BorderFocus outline + SurfaceRaised fill) and the EDIT sits inside it.
+        // InlineHost adds no WS_BORDER: a host showing the EDIT in place owns any surrounding
+        // chrome; the EDIT itself stays bare.
         return style;
     }
 
@@ -613,8 +614,8 @@ public class TextBox : Control, IFrameTickable
             case NativeConstants.WM_CTLCOLOREDIT:
             {
                 // Offscreen EDIT: matching colors avoid artifacts if it briefly becomes visible
-                // during focus transitions. Inline-hosted EDIT: VISIBLE, resting on the owner-painted
-                // chrome plate — SurfaceRaised per the data.md inline-editor recipe.
+                // during focus transitions. Inline-hosted EDIT: VISIBLE, resting on whatever plate
+                // its host paints — SurfaceRaised.
                 var hdc = wParam;
                 var bg = InlineHost ? Tokens.SurfaceRaised : Tokens.SurfaceSunken;
                 NativeMethods.SetTextColor(hdc, (uint)Tokens.Foreground.ToColorRef());
