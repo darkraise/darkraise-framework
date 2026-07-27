@@ -115,7 +115,11 @@ public interface IDrawingContext : IDisposable
     /// <summary>Draw a rounded rectangle outline.</summary>
     void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f);
 
-    /// <summary>Draw a rounded rectangle outline with per-corner radii.</summary>
+    /// <summary>
+    /// Draw a rounded rectangle outline with per-corner radii. The stroke sits INSIDE
+    /// <paramref name="x"/>/<paramref name="y"/>/<paramref name="w"/>/<paramref name="h"/>: its outer
+    /// edge traces those bounds rather than straddling them, matching the uniform overloads.
+    /// </summary>
     void DrawRoundedRect(float x, float y, float w, float h, CornerRadius radius, Color color, float thickness = 1f)
     {
         if (radius.IsUniform || !radius.HasRounding)
@@ -123,8 +127,14 @@ public interface IDrawingContext : IDisposable
             DrawRoundedRect(x, y, w, h, radius.TopLeft, color, thickness);
             return;
         }
+        // Backends centre a stroke on its geometry, so a hairline traced on the exact bounds covers two
+        // device pixel columns at half coverage each — a soft double-width band, not one crisp line. The
+        // uniform primitives get this inset applied for them inside the backend
+        // (Direct2DDrawingContext.DrawRectangle/DrawRoundedRect); a path arrives there already baked, so
+        // the same half-thickness inset of bounds AND radii has to happen where the path is built.
+        float half = thickness / 2f;
         using var path = CreatePath();
-        path.AddRoundedRect(x, y, w, h, radius);
+        path.AddRoundedRect(x + half, y + half, MathF.Max(w - thickness, 0f), MathF.Max(h - thickness, 0f), radius.Inner(half));
         StrokePath(path, color, thickness);
     }
 

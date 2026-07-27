@@ -99,6 +99,13 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public int ClipDepth => _clipStack.Count;
     public List<float> OpacityPushes { get; } = [];
     public List<int> PathPointCounts { get; } = [];
+
+    /// <summary>
+    /// The untransformed vertices of each filled/stroked path, parallel to <see cref="PathPointCounts"/>.
+    /// Corner-arc geometry survives here (an arc contributes its ellipse bounding box), which the
+    /// bounding box stored on the <see cref="RecordedRect"/> collapses away.
+    /// </summary>
+    public List<IReadOnlyList<(float X, float Y)>> PathPoints { get; } = [];
     public List<RecordedText> Texts { get; } = [];
     public List<RecordedShadow> Shadows { get; } = [];
     public List<RecordedImage> Images { get; } = [];
@@ -317,6 +324,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         }
         Rects.Add(new RecordedRect(op, minX, minY, maxX - minX, maxY - minY, color, thickness, Sequence: NextSequence()));
         PathPointCounts.Add(rp.Points.Count);
+        PathPoints.Add(rp.Points.ToArray());
     }
 
     public void SetClip(int x, int y, int w, int h)

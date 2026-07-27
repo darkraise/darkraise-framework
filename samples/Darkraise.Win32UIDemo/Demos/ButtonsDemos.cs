@@ -632,15 +632,23 @@ internal static class ButtonsDemos
         var outlineGroup = new ButtonGroup();
         outlineGroup.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
         outlineGroup.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
+        outlineGroup.Add(new Button { Text = "Reset", Variant = ButtonVariant.Outline });
         stack.Add(
             Section(
                 "Variant: Outline",
                 """
                 // Outline needs no painted seam: its 60% alpha primary-tinted border IS the divider,
                 // collapsed to one hairline by the -1px overlap. Painting on top would double it.
+                //
+                // Three segments so both seams show. The end caps round their outer corners only, which
+                // sends their border down the per-corner path in IDrawingContext; the square middle
+                // segment takes the axis-aligned primitive. Both now inset the stroke by half its width,
+                // so every edge lands inside one whole device pixel column instead of straddling two —
+                // the border reads as a single crisp 1px line, at the seams and around the outside.
                 var outlineGroup = new ButtonGroup();
                 outlineGroup.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
                 outlineGroup.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
+                outlineGroup.Add(new Button { Text = "Reset", Variant = ButtonVariant.Outline });
                 """,
                 outlineGroup
             )
