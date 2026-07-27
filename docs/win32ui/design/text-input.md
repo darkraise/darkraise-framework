@@ -34,8 +34,11 @@ values (use `TagsInput`), or picking from a known set (use `ComboBox`/`Select`).
   bordered surface (`InputGroup`, `NumberInput`). Never place a Flat TextBox directly on a page. Inline cell/rename
   editors are NOT Flat: the hosted TextBox draws its own themed rounded box (data.md inline-editor recipe).
 - **Search** — preset: prefix `search` icon + clearable + placeholder "Search". Same geometry, no new tokens.
-- Sizes: `CellSm` (24, dense grids/toolbars, text inset drops to `SpacingSm`), `Cell` (32, default), `CellLg`
+- Sizes: `CellSm` (24, dense toolbars, text inset drops to `SpacingSm`), `Cell` (32, default), `CellLg`
   (40, prominent forms; text inset stays `SpacingMd`). Type stays Body 13px at every size — density never shrinks type.
+  These sizes do NOT apply to an inline cell/rename editor: a hosted editor takes the host's cell rect verbatim, so
+  its height is the row's height (data.md inline-editor recipe). Sizing one from `CellSm` reinstates a 24px field
+  floating inside a taller row — the defect the full-height recipe exists to prevent.
 
 ### States
 
