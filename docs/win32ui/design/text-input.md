@@ -317,6 +317,10 @@ like phone numbers or IDs (use `TextBox` — stepping a phone number is meaningl
 - **Default** — stepper visible.
 - **Plain** — stepper hidden (wheel + arrows only); for dense grids where 24px of chevrons per cell is noise.
 - Sizes `Cell` and `CellLg`; **no `CellSm` variant with a stepper** (12px halves are untargetable) — at `CellSm`, use Plain.
+- These sizes do NOT apply to an inline cell editor: a DataGrid Number cell hosts the full control on the painted path,
+  taking the host's cell rect verbatim, so its height is the row's height regardless of `Cell`/`CellLg`/`CellSm` (data.md
+  inline-editor recipe). Plain there hides the stepper for density — arrow keys still step — it does not shrink the
+  field to a 24px `CellSm` well floating inside a taller row; that is the defect the full-height recipe exists to prevent.
 
 ### States
 Rest / Hover / Focus / Focus-visible / Disabled: identical to TextBox recipes on the outer border; specifics:
