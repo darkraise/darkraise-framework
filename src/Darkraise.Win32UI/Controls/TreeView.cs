@@ -1054,7 +1054,6 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         return IntPtr.Zero;
     }
 
-    /// <summary>Maps a content-area Y coordinate to the visible flat-list node, or null when out of range.</summary>
     /// <summary>Test seam: how many presses asked the OS to focus this tree's own window.</summary>
     internal int NativeFocusGrabsForTest { get; private set; }
 
@@ -1075,6 +1074,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         NativeMethods.SetFocus(Handle);
     }
 
+    /// <summary>Maps a content-area Y coordinate to the visible flat-list node, or null when out of range.</summary>
     private TreeNode? NodeAt(int y)
     {
         var itemHeight = ItemHeight;
