@@ -225,6 +225,19 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
+    public void BeginInlineEdit_QueuesCaretToEndSelection()
+    {
+        // Headless: the hosted TextBox never gets an OwnerWindow, so its native EDIT is never
+        // created and Select's pending-apply state survives for the test to read.
+        var grid = MakeEditableGrid(out var people);
+        Assert.Equal(3, people[0].Name.Length); // "Ada" — the pin below is this length, twice over
+
+        grid.BeginEditForTest(0, 0);
+
+        Assert.Equal((3, 3), grid.InlineEditorForTest!.PendingSelectionForTest);
+    }
+
+    [Fact]
     public void TextEdit_Cancel_DoesNotWrite()
     {
         var grid = MakeEditableGrid(out var people);
