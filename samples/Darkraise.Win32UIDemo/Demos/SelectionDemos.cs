@@ -1509,6 +1509,32 @@ internal static class SelectionDemos
             )
         );
 
+        var drillStability = BuildDrillStability();
+        stack.Add(
+            Section(
+                "Drill stability (row height stays constant while the panel resizes)",
+                """
+                // Widest row-count swing on this page: a 2-row level next to a 9-row one, so the
+                // Unfold easing sweeps the popup's height across a large range in both directions.
+                // Drill in and back out repeatedly and watch a single row: its height, its text
+                // baseline and the text's sharpness must not change. They used to — the popup's
+                // Direct2D surface was created once at the opening size and never resized with the
+                // window, and a mismatched surface is PRESENTED SCALED rather than clipped, so the
+                // whole panel stretched on the way in and squashed on the way back.
+                var cascade = new CascadeSelect { Width = 320, Placeholder = "Select a floor" };
+
+                var tower = new CascadeNode("Tower"); // 9 rows
+                tower.Children.AddRange(Enumerable.Range(1, 9).Select(i => new CascadeNode($"Floor {i}")));
+
+                var annex = new CascadeNode("Annex"); // 2 rows — the other end of the swing
+                annex.Children.AddRange([new CascadeNode("Ground"), new CascadeNode("Mezzanine")]);
+
+                cascade.Roots.AddRange([tower, annex]);
+                """,
+                drillStability
+            )
+        );
+
         var autoFlip = BuildDeepAutoFlip();
         stack.Add(
             Section(
@@ -1518,6 +1544,10 @@ internal static class SelectionDemos
                 // positioner flips the dropdown ABOVE the trigger (ResolvedPlacement TopStart). The
                 // panel height eases (Unfold) between the 2-row root level and the 7-row aisle level;
                 // the settle now keeps the BOTTOM edge pinned and grows upward — no post-drill jump.
+                // This is also the flipped-placement half of the drill-stability walkthrough above:
+                // an above-trigger popup moves its top edge on every resize frame as well as its
+                // height, so it is the harder case for keeping the render surface in step. Rows must
+                // stay exactly as tall here as they do mid-screen.
                 var cascade = new CascadeSelect { Width = 320, Placeholder = "Select an aisle" };
                 var warehouseA = new CascadeNode("Warehouse A");
                 warehouseA.Children.AddRange(Enumerable.Range(1, 7).Select(i => new CascadeNode($"Aisle {i}")));
@@ -1530,6 +1560,25 @@ internal static class SelectionDemos
         );
 
         return stack;
+    }
+
+    /// <summary>
+    /// A cascade whose adjacent levels differ as widely as possible in row count (2 against 9), so the
+    /// Unfold easing drives the popup window — and with it the popup's own Direct2D surface — across a
+    /// large height range in both directions on a single drill.
+    /// </summary>
+    private static CascadeSelect BuildDrillStability()
+    {
+        var cascade = new CascadeSelect { Width = 320, Placeholder = "Select a floor" };
+
+        var tower = new CascadeNode("Tower");
+        tower.Children.AddRange(Enumerable.Range(1, 9).Select(i => new CascadeNode($"Floor {i}")));
+
+        var annex = new CascadeNode("Annex");
+        annex.Children.AddRange([new CascadeNode("Ground"), new CascadeNode("Mezzanine")]);
+
+        cascade.Roots.AddRange([tower, annex]);
+        return cascade;
     }
 
     private static CascadeSelect BuildDeepAutoFlip()
