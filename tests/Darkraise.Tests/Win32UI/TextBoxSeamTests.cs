@@ -195,6 +195,34 @@ public class TextBoxSeamTests
         Assert.Equal((0, 0), box.GetSelectionRange());
     }
 
+    // ── T-2.3: Select() caret/selection API — pending-apply creation-order seam ──
+
+    [Fact]
+    public void Select_BeforeHandleCreation_QueuesPendingSelection()
+    {
+        var box = new TextBox { Text = "hello" };
+        box.Select(5, 0);
+        Assert.Equal((5, 5), box.PendingSelectionForTest);
+    }
+
+    [Theory]
+    [InlineData(10, 0, 5, 5)] // start past text length clamps to the end
+    [InlineData(-3, 0, 0, 0)] // negative start clamps to zero
+    public void Select_ClampsToTextLength(int start, int length, int expectedStart, int expectedEnd)
+    {
+        var box = new TextBox { Text = "hello" }; // length 5
+        box.Select(start, length);
+        Assert.Equal((expectedStart, expectedEnd), box.PendingSelectionForTest);
+    }
+
+    [Fact]
+    public void Select_CaretToEnd_IsZeroLengthSelectionAtTextLength()
+    {
+        var box = new TextBox { Text = "hello world" };
+        box.Select(box.Text.Length, 0);
+        Assert.Equal((11, 11), box.PendingSelectionForTest);
+    }
+
     [Fact]
     public void SimulateTypedTextForTest_SetsTextAndFiresTextChanged()
     {
