@@ -25,16 +25,16 @@ public partial class DataGrid
     private int _editRow = -1;
     private int _editCol = -1;
 
-    // ── Inline edit session (Text hosts a real visible native EDIT; Number hosts a NumberInput) ──
+    // ── Inline edit session (Text hosts a framework TextBox on the painted path; Number hosts a NumberInput) ──
     private DataGridColumn? _editColumn;
-    private TextBox? _editTextBox; // hosted in InlineHost mode: a real native EDIT positioned on the cell
+    private TextBox? _editTextBox; // painted editor; its hidden native EDIT supplies caret/clipboard/selection/IME
     private NumberInput? _editNumber; // hosted compositely through the editor host; commit reads its clamped Value
     private object? _editSeed;
     private bool _committing;
     private object? _lastEditedNewValue;
 
-    // Shared themed host: owns the chrome geometry/painting, the native arrange, and the open-focus
-    // handoff; the grid keeps the session semantics (seed, commit/veto, events, editor lifetime).
+    // Shared themed host: owns the editor geometry, the painted render/hit-test seam, and the
+    // open-focus handoff; the grid keeps the session semantics (seed, commit/veto, events, editor lifetime).
     private InlineEditorHost? _editorHost;
     private InlineEditorHost EditorHost => _editorHost ??= new InlineEditorHost(this);
 

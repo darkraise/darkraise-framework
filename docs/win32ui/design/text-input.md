@@ -31,7 +31,8 @@ values (use `TagsInput`), or picking from a known set (use `ComboBox`/`Select`).
 ### Variants & sizes
 - **Default** — the everyday bordered well described above.
 - **Flat** — no border, no fill of its own; inherits the host surface. Exists only for composition inside another
-  bordered surface (`InputGroup`, `NumberInput`, DataGrid inline editors). Never place a Flat TextBox directly on a page.
+  bordered surface (`InputGroup`, `NumberInput`). Never place a Flat TextBox directly on a page. Inline cell/rename
+  editors are NOT Flat: the hosted TextBox draws its own themed rounded box (data.md inline-editor recipe).
 - **Search** — preset: prefix `search` icon + clearable + placeholder "Search". Same geometry, no new tokens.
 - Sizes: `CellSm` (24, dense grids/toolbars, text inset drops to `SpacingSm`), `Cell` (32, default), `CellLg`
   (40, prominent forms; text inset stays `SpacingMd`). Type stays Body 13px at every size — density never shrinks type.

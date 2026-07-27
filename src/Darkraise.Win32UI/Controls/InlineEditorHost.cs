@@ -87,6 +87,10 @@ public sealed class InlineEditorHost(Control owner)
     /// hosted-control slot and receives pointer input via <see cref="HitTest"/>. A
     /// <see cref="TextBox"/> editor additionally gets keyboard focus — its hidden native EDIT
     /// supplies caret, clipboard, selection, and IME. An already-open editor is closed first.
+    /// Pass a freshly created editor per session: the host captures the editor's explicit-size
+    /// intent here, before arranging it, so an instance recycled from a previous session would
+    /// carry its stale arranged size as intent and render centred at that size instead of filling
+    /// the cell.
     /// </summary>
     public void Open(Control editor, Rectangle cellRect)
     {

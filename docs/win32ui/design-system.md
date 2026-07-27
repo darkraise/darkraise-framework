@@ -243,7 +243,7 @@ Control metrics (96 DPI logical):
 
 | Token            | Value | Applies to                                      |
 |------------------|-------|--------------------------------------------------|
-| `CellSm` | 24px | Compact buttons, toolbar buttons, grid inline editors |
+| `CellSm` | 24px | Compact buttons, toolbar buttons |
 | `Cell`   | 32px | Default buttons, inputs, combo boxes, list rows |
 | `CellLg` | 40px | Prominent CTAs, touch-friendly forms            |
 
