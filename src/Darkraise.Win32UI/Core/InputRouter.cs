@@ -23,7 +23,9 @@ internal sealed class InputRouter
 
     // Focus-scope stack — while non-empty, HandleTabKey's Tab/Shift+Tab traversal is confined to
     // the topmost scope's subtree instead of the whole window (ModalDialog/Drawer push their root
-    // on open, pop it on close, trapping keyboard focus inside an open overlay). Each entry also
+    // on open, pop it on close, trapping keyboard focus inside an open overlay; a Popover pushes
+    // the moment a click focuses one of its children — overlays.md: "Tab cycles within the
+    // popover; it does not tunnel back into the page while open"). Each entry also
     // owns the FocusedControl captured right before the push, to restore on pop — this replaces
     // what used to be a separate _restoreFocus field duplicated on every overlay control.
     private readonly List<(Control Scope, Control? Restore)> _focusScopes = [];
@@ -491,9 +493,14 @@ internal sealed class InputRouter
     /// <see cref="Control.OnKeyDown"/> on each until one returns <c>true</c> (stop) or the root is
     /// passed. <see cref="HandleKeyDown"/> uses this starting at <see cref="FocusedControl"/>; a
     /// native-EDIT host (TextBox/Textarea) also calls it directly, starting at itself, when its
-    /// subclassed EDIT sees a key the router's WM_KEYDOWN dispatch never reaches — there
-    /// <see cref="FocusedControl"/> may not even be the hosting control (e.g. inside a Popover,
-    /// which tracks its own focus outside this router), so the caller passes it explicitly.
+    /// subclassed EDIT sees a key the router's WM_KEYDOWN dispatch never reaches — OS keyboard
+    /// focus sits on the EDIT there, so the caller names its start explicitly rather than relying
+    /// on this router having been told about the move.
+    /// <para>
+    /// A start inside a Popover terminates at the popover, which is a detached root with no
+    /// <see cref="Control.Parent"/>: an unconsumed key never leaks into the window tree behind
+    /// the popup.
+    /// </para>
     /// </summary>
     internal bool BubbleKeyDown(Control? start, int keyCode)
     {
