@@ -1339,11 +1339,23 @@ internal static class DataDemos
             new Label
             {
                 Text =
-                    "Double-click, F2, or Enter to edit. Text cells open a themed inline editor (raised field, focus outline) hosting a real text field — double-click selects a word, right-click for cut/copy/paste. Number cells host a NumberInput: Up/Down arrow keys step, typing is filtered to numeric characters. Space toggles a checkbox. The Role column already looks like a combo at rest (bordered trigger, down-chevron); click an option to commit, Esc cancels. Because this grid is editable, selection reads with a dimmer fill and the focused cell keeps a crisp highlight, so it's always clear which cell an edit will land on.",
+                    "Double-click, F2, or Enter to edit. A Text cell opens the real framework TextBox — the same rounded, themed field you would place anywhere else — filling the cell edge to edge, with its text vertically centred. Clicking inside it places the caret instead of closing the session; double-click selects a word, right-click gives cut/copy/paste. Number cells host a NumberInput: Up/Down arrow keys step, typing is filtered to numeric characters. Space toggles a checkbox. The Role column already looks like a combo at rest (bordered trigger, down-chevron); click an option to commit, Esc cancels. Because this grid is editable, selection reads with a dimmer fill and the focused cell keeps a crisp highlight, so it's always clear which cell an edit will land on.",
                 TextColor = ThemeColor.Muted,
             }
         );
         editArea.Add(editable);
+
+        var tallEditable = EditableGrid(height: 210);
+        tallEditable.RowHeight = 56;
+        editArea.Add(
+            new Label
+            {
+                Text =
+                    "The editor takes its height from the row, never from a fixed dense-input size — so a 56px row gets a 56px field. Cell padding is deliberately ignored to give the editor the whole cell.",
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        editArea.Add(tallEditable);
 
         stack.Add(
             Section(
@@ -1360,6 +1372,9 @@ internal static class DataDemos
                 // Veto or react to edits:
                 grid.CellEditCommitting += (_, e) => { if (e.NewValue is "") e.Cancel = true; };
                 grid.CellEdited += (_, e) => Console.WriteLine($"row {e.RowIndex} col {e.ColumnIndex} = {e.NewValue}");
+
+                // The inline editor fills the cell, so a taller row simply gets a taller field:
+                var tall = new DataGrid { Width = 580, Height = 210, RowHeight = 56 };
                 """,
                 editArea
             )
