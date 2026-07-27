@@ -290,11 +290,15 @@ public class TextBox : Control, IFrameTickable
     }
 
     /// <summary>
-    /// Translates an index over the LF-normalised <see cref="Text"/> into the corresponding index
-    /// in a multiline field's native <c>\r\n</c> EDIT buffer — each newline strictly before
-    /// <paramref name="lfIndex"/> counts as one extra character, mirroring <see cref="ToCrlf"/>'s
-    /// transformation in the other direction. A single-line field stores no newlines in either
-    /// space, so this is the identity function there.
+    /// Translates an index over <see cref="Text"/> into the corresponding index in a multiline
+    /// field's native EDIT buffer. <see cref="ToCrlf"/> only ever EXPANDS a bare <c>\n</c> (one not
+    /// already paired with a preceding <c>\r</c>) into <c>\r\n</c> — an already-CRLF pair passes
+    /// through unchanged — so only a newline strictly before <paramref name="lfIndex"/> that is
+    /// <em>not</em> already preceded by <c>\r</c> counts as one extra character. <see cref="Text"/>
+    /// is not guaranteed LF-only: the <see cref="Text"/> setter stores its value verbatim, so a
+    /// bound model string (a file read, a database column) can reach <c>_text</c> already
+    /// containing <c>\r\n</c>. A single-line field stores no newlines in either space, so this is
+    /// the identity function there.
     /// </summary>
     private int ToNativeIndex(int lfIndex)
     {
@@ -302,7 +306,7 @@ public class TextBox : Control, IFrameTickable
             return lfIndex;
         int extra = 0;
         for (int i = 0; i < lfIndex; i++)
-            if (_text[i] == '\n')
+            if (_text[i] == '\n' && (i == 0 || _text[i - 1] != '\r'))
                 extra++;
         return lfIndex + extra;
     }
@@ -310,7 +314,11 @@ public class TextBox : Control, IFrameTickable
     /// <summary>
     /// Current caret/selection range — the same override/EM_GETSEL precedence <see cref="OnPaintContent"/>
     /// uses for its selection fill, exposed so a host composite (e.g. <see cref="TagsInput"/>'s Left/Right
-    /// chip navigation) can read caret position without a live EDIT in tests.
+    /// chip navigation) can read caret position without a live EDIT in tests. Raw <c>EM_GETSEL</c>
+    /// values, in the native EDIT buffer's own index space — CRLF for a multiline field, unlike
+    /// <see cref="Select"/>'s LF-normalised <see cref="Text"/> space on the write side. No current
+    /// consumer reads this on a multiline field (<see cref="TagsInput"/>'s ghost field is
+    /// single-line, where the two spaces coincide), so there is no <c>ToLfIndex</c> companion yet.
     /// </summary>
     internal (int Start, int End) GetSelectionRange()
     {
