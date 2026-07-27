@@ -280,10 +280,12 @@ public class NotificationBanner : ContainerControl
                 return IntPtr.Zero;
 
             case NativeConstants.WM_SIZE:
-                // Every SetWindowPos on a live banner passes SWP_NOSIZE (the slide-in only moves it),
-                // so this never fires today. It is here because the render target is created once at
-                // the opening size and Direct2D presents a mismatched surface scaled: the first caller
-                // to resize a live banner would otherwise reintroduce the Popover bug this fixes.
+                // Fires on every banner shown above 96 DPI, not just on a later resize: ShowPopup
+                // creates the HWND at the card's LOGICAL size (no handle exists yet to read a monitor
+                // DPI from), builds the render target against that client rect, and only afterwards
+                // sizes the window to physical pixels. Direct2D presents a surface that disagrees with
+                // its window scaled, so on a 150% display the banner would otherwise draw its full
+                // extent into a two-thirds-size surface and stretch the result.
                 _d2dResizer.OnWmSize(_d2dManager, ref _d2dContext, lParam);
                 break;
 
