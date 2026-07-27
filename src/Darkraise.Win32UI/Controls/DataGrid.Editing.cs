@@ -439,6 +439,9 @@ public partial class DataGrid
         _lastEditedNewValue = null;
         _editSeed = column.GetEditValue?.Invoke(item);
 
+        // HostSurfaceOverride: detached-host stamp (host-surface seam), same rule as BeginInlineEdit
+        // above — stamped explicitly rather than left to InlineEditorHost.Open's `??=` fallback, so
+        // the composite's plate is local, declared intent instead of a borrowed default.
         _editNumber = new NumberInput
         {
             ShowStepper = false, // data.md: stepper hidden in the dense cell — arrow keys step
@@ -447,6 +450,7 @@ public partial class DataGrid
             Max = column.NumberMax,
             Value = _editSeed is double d ? d : 0d, // ApplyValue clamps an out-of-bounds seed on open
             CharacterFilter = column.EditorCharacterFilter ?? NumericEditFilter(column.Decimals > 0),
+            HostSurfaceOverride = SurfaceLevel.Base,
         };
         _editNumber.Submitted += OnInlineEditorSubmitted; // Enter (the control's own commit runs first)
         _editNumber.Cancelled += OnInlineEditorCancelled; // Esc (after the control restores its snapshot)
