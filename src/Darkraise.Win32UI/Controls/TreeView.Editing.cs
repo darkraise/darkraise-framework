@@ -83,8 +83,16 @@ public partial class TreeView
         // so a rect that ignored it would paint an opaque field over the scrollbar.
         int reserve = _contentHeight > ViewHeight ? Scrolling.ScrollbarPainter.StripWidth : 0;
         int y = border + index * itemHeight - _scroller.Offset;
+
+        // Floors at 0, exactly like ContentRectForIndex — the other consumer of this column. A
+        // minimum width cannot be honoured here: on a deep node in a narrow tree it widens the rect
+        // past the strip and past the frame, so the editor paints over the scrollbar and its
+        // press-forwarding branch (which sits above the scrollbar paths) swallows scrollbar presses.
+        // Where the column is too narrow for an editor the tree is too narrow to show that row's
+        // label either, and an empty rect degrades safely: it paints nothing and hit-tests to
+        // nothing.
         int contentW = Width - border - contentX - 4 - reserve;
-        return new Layout.Rectangle(contentX, y, Math.Max(48, contentW), itemHeight);
+        return new Layout.Rectangle(contentX, y, Math.Max(0, contentW), itemHeight);
     }
 
     /// <summary>Commit the open rename: fire <see cref="NodeRenaming"/> (vetoable), write, then <see cref="NodeRenamed"/>.</summary>
