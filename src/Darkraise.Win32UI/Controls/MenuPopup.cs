@@ -72,6 +72,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     private bool _dismissing; // re-entrancy guard on the root, set while tearing the chain down
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
+    private readonly PopupRenderTargetResizer _d2dResizer = new();
 
     // ── Enter/leave animation (own-popup-HWND WM_TIMER, mirrors Popover) ──
     // ON-8: visual parity with DropdownMenu (which animates via Popover) is the point — same
@@ -389,6 +390,14 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
             case NativeConstants.WM_ERASEBKGND:
                 return (IntPtr)1; // HandlePaint clears the whole client area
+
+            case NativeConstants.WM_SIZE:
+                // Nothing resizes a menu popup after Show today, so this never fires in the current
+                // framework. It is here because the render target is created once at the opening size
+                // and Direct2D presents a mismatched surface scaled: the first caller to resize a live
+                // menu would otherwise reintroduce, silently and visually, the Popover bug this fixes.
+                _d2dResizer.OnWmSize(_d2dManager, ref _d2dContext, lParam);
+                break;
 
             case NativeConstants.WM_TIMER:
                 if ((int)wParam == AnimTimerId)
@@ -768,6 +777,12 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     }
 
     internal MenuPopup? SubPopupForTest => _subPopup;
+
+    /// <summary>Number of times <c>WM_SIZE</c> asked the popup's render target to follow the window.</summary>
+    internal int RenderTargetResizesForTest => _d2dResizer.Count;
+
+    /// <summary>Physical pixel extent of the most recent such request.</summary>
+    internal (int Width, int Height) LastRenderTargetResizeForTest => _d2dResizer.Last;
 
     internal Control? DismissForEscapeForTest() => ((IDismissibleOverlay)this).DismissForEscape();
 

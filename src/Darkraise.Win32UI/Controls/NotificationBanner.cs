@@ -39,6 +39,7 @@ public class NotificationBanner : ContainerControl
 
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
+    private readonly PopupRenderTargetResizer _d2dResizer = new();
 
     /// <summary>Enter duration — a screen-corner banner is an inserted notification row (§7 Unfold),
     /// not toast-kin, so it takes the popover/menu tempo rather than the dialog/toast tempo.</summary>
@@ -50,6 +51,12 @@ public class NotificationBanner : ContainerControl
     internal float OpenMsForTest => OpenMs;
 
     internal float CloseMsForTest => CloseMs;
+
+    /// <summary>Number of times <c>WM_SIZE</c> asked the popup's render target to follow the window.</summary>
+    internal int RenderTargetResizesForTest => _d2dResizer.Count;
+
+    /// <summary>Physical pixel extent of the most recent such request.</summary>
+    internal (int Width, int Height) LastRenderTargetResizeForTest => _d2dResizer.Last;
 
     private float _animProgress;
     private bool _animRunning;
@@ -271,6 +278,14 @@ public class NotificationBanner : ContainerControl
             case NativeConstants.WM_PAINT:
                 HandlePaint();
                 return IntPtr.Zero;
+
+            case NativeConstants.WM_SIZE:
+                // Every SetWindowPos on a live banner passes SWP_NOSIZE (the slide-in only moves it),
+                // so this never fires today. It is here because the render target is created once at
+                // the opening size and Direct2D presents a mismatched surface scaled: the first caller
+                // to resize a live banner would otherwise reintroduce the Popover bug this fixes.
+                _d2dResizer.OnWmSize(_d2dManager, ref _d2dContext, lParam);
+                break;
 
             case NativeConstants.WM_ERASEBKGND:
                 return (IntPtr)1;
