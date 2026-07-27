@@ -270,6 +270,39 @@ public class TextBoxSeamTests
     }
 
     [Fact]
+    public void Select_Textarea_PreExistingCrlf_DoesNotDoubleCountTheNewline()
+    {
+        // The Text setter stores its value verbatim — only SyncTextFromEdit normalises CRLF -> LF,
+        // and only coming FROM a live EDIT — so a bound model string (a file read, a DB column) can
+        // reach _text already CRLF (round-2 review). ToCrlf leaves an already-canonical "a\r\nb"
+        // untouched (Replace CRLF->LF then LF->CRLF round-trips to the same 4 chars), so the native
+        // buffer is exactly _text here: counting the pre-existing \n as if it still needed expanding
+        // overshoots by one.
+        var box = new Textarea();
+        box.Text = "a\r\nb";
+        Assert.Equal(4, box.Text.Length);
+
+        box.Select(3, 0); // LF-space index of 'b'
+
+        Assert.Equal((3, 3), box.PendingSelectionForTest); // 'b' sits at native index 3, not 4
+    }
+
+    [Fact]
+    public void Select_Textarea_MixedCrlfAndLf_CountsOnlyTheBareNewline()
+    {
+        // "a\r\nb\nc": the first \n is already paired with a preceding \r (no extra native char);
+        // the second \n is bare and IS expanded to \r\n by ToCrlf (+1). Native buffer becomes
+        // "a\r\nb\r\nc" = 7 chars.
+        var box = new Textarea();
+        box.Text = "a\r\nb\nc";
+        Assert.Equal(6, box.Text.Length);
+
+        box.Select(box.Text.Length, 0); // caret-to-end
+
+        Assert.Equal((7, 7), box.PendingSelectionForTest);
+    }
+
+    [Fact]
     public void Select_SingleLine_NoTranslation_EvenIfTextContainedNoNewlines()
     {
         var box = new TextBox { Text = "hello world" };
