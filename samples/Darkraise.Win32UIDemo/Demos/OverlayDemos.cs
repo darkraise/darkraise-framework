@@ -878,7 +878,46 @@ internal static class OverlayDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Inside a popover",
+                """
+                // Both popup families take the mouse capture for light-dismiss, so a context menu
+                // opened from inside a live popover has to be handed the capture rather than fight
+                // for it. PopupCaptureArbiter arbitrates: the popover stands down while the menu is
+                // up, and gets the capture back when the menu closes.
+                var region = new ContextRegion(menu); // right-click target, hosted in the popup
+                var pop = new Popover
+                {
+                    Target = button,
+                    Content = region,
+                    Placement = PopoverPlacement.Bottom,
+                };
+                """,
+                BuildContextMenuInPopover()
+            )
+        );
+
         return stack;
+    }
+
+    /// <summary>
+    /// A context menu opened from a control hosted INSIDE an open popover — the cross-popup capture
+    /// case. Both popup families take the native mouse capture for light-dismiss, so this is where a
+    /// menu used to end up orphaned on screen (topmost, unclickable, deaf to Esc) after the popover
+    /// took the capture straight back from it.
+    /// </summary>
+    private static Control BuildContextMenuInPopover()
+    {
+        var button = new Button { Text = "Open popover", Variant = ButtonVariant.Outline };
+        _ = new Popover
+        {
+            Target = button,
+            Content = BuildContextRegion("Right-click inside this popover — the menu opens over it.", SurfaceLevel.Overlay),
+            Placement = PopoverPlacement.Bottom,
+            ContentPadding = 0,
+        };
+        return button;
     }
 
     private static Control BuildContextRegion(string text, SurfaceLevel surface)
@@ -976,7 +1015,9 @@ internal static class OverlayDemos
         {
             base.OnMouseDown(button, x, y);
             if (button == MouseButton.Right)
-                _menu.Show(System.IntPtr.Zero);
+                // Passing the trigger is what scopes the menu to the owner window's Esc stack;
+                // without it Esc cannot close the menu (ContextMenu.Show's own contract).
+                _menu.Show(System.IntPtr.Zero, this);
         }
     }
 
