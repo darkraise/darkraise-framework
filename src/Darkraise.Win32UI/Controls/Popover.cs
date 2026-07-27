@@ -1219,16 +1219,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
                 var hit = HitTestEngine.HitTest(this, mx, my);
                 if (hit is not null)
                 {
-                    _pressedChild = hit;
-                    hit.IsPressed = true;
                     var (lx, ly) = ToLocal(hit, mx, my);
-                    hit.OnMouseDown(MouseButton.Left, lx, ly);
-                    // The popup HWND has no router of its own, so clicks arriving here must drive
-                    // the OWNER window's focus themselves — otherwise a hosted TextBox's native
-                    // EDIT is never SetFocus'd and the field can't be typed into, and a hosted
-                    // visual-node editor never receives the owner window's keystrokes at all.
-                    FocusChild(hit);
-                    Invalidate();
+                    PressAndFocusChild(hit, lx, ly);
                 }
                 return IntPtr.Zero;
             }
@@ -1287,6 +1279,45 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     }
 
     /// <summary>
+    /// Press a hit child, dispatch the mouse-down to it, and give it keyboard focus. The popup HWND
+    /// has no router of its own, so clicks arriving here must drive the OWNER window's focus
+    /// themselves — otherwise a hosted <see cref="TextBox"/>'s native EDIT is never SetFocus'd and
+    /// the field can't be typed into, and a hosted visual-node editor never receives the owner
+    /// window's keystrokes at all. One statement list shared by the real WM_LBUTTONDOWN and its test
+    /// seam, so a test cannot agree with a sequence production does not actually run.
+    /// </summary>
+    private void PressAndFocusChild(Control hit, int localX, int localY)
+    {
+        _pressedChild = hit;
+        hit.IsPressed = true;
+
+        // Mirror InputRouter.HandleMouseDown's post-dispatch focus rule: a handler that moved focus
+        // itself wins over the click's default target. CodeDisplay does exactly that for a click in
+        // its find bar, which is NOT in the control tree — the hit-test returns the editor, so
+        // focusing the hit afterwards would blur the find field's native EDIT and send the user's
+        // typing into the document. This popup is a separate HWND that never reaches
+        // HandleMouseDown, so the router has to be told a dispatch is in flight.
+        var router = (_overlayOwnerWindow ?? ResolveOwnerWindow())?.InputRouter;
+        bool redirected = false;
+        router?.BeginExternalMouseDown();
+        try
+        {
+            hit.OnMouseDown(MouseButton.Left, localX, localY);
+        }
+        finally
+        {
+            redirected = router?.EndExternalMouseDown() ?? false;
+        }
+
+        if (!redirected)
+            FocusChild(hit);
+
+        Invalidate();
+    }
+
+    internal void PressAndFocusChildForTest(Control hit, int localX, int localY) => PressAndFocusChild(hit, localX, localY);
+
+    /// <summary>
     /// Move keyboard focus to <paramref name="control"/> within the popup, or clear it with
     /// <c>null</c> (on close). Only a <see cref="Control.Focusable"/> hit takes focus — a
     /// non-focusable click leaves the current focus intact — and focus is never focus-visible,
@@ -1335,6 +1366,11 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             // down, and nothing is left to pop it: Tab stays trapped in the dead popup's content.
             // LogicalClose clears _isOpen before its own FocusChild(null), so the guard is
             // deliberately only on the focus-taking path.
+            //
+            // NOT redundant with PressAndFocusChild's redirect check, which was measured: that close
+            // moves no focus at all (nothing had been pushed yet, and DatePicker's own Closed handler
+            // finds focus already on its field), so the redirect flag stays false and the click would
+            // still land here. Removing either guard fails a test; they cover different cases.
             if (!_isOpen)
                 return;
 

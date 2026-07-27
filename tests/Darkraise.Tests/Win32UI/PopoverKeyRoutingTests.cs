@@ -66,6 +66,27 @@ public class PopoverKeyRoutingTests
         }
     }
 
+    /// <summary>
+    /// Content that redirects keyboard focus from inside its own OnMouseDown, the way CodeDisplay
+    /// routes a click in its (out-of-tree) find bar to the bar's field.
+    /// </summary>
+    private sealed class RedirectingProbe : Control
+    {
+        private readonly Action? _redirect;
+
+        public RedirectingProbe(Action? redirect)
+        {
+            _redirect = redirect;
+            Focusable = true;
+        }
+
+        protected internal override void OnMouseDown(MouseButton button, int x, int y)
+        {
+            base.OnMouseDown(button, x, y);
+            _redirect?.Invoke();
+        }
+    }
+
     /// <summary>Popover content that is a menu keyboard target (what DropdownMenu hosts).</summary>
     private sealed class MenuProbe : Control, IMenuKeyboardTarget
     {
@@ -288,6 +309,83 @@ public class PopoverKeyRoutingTests
         // The next Esc, with nothing armed, dismisses as normal.
         Assert.True(router.HandleKeyDown(VkEscape));
         Assert.False(popover.IsOpen);
+    }
+
+    // ── Content that redirects focus during its own OnMouseDown ──
+
+    [Fact]
+    public void ClickIntoAPopoverHostedCodeDisplaysFindField_LeavesFocusOnTheField()
+    {
+        // CodeDisplay.OnMouseDown routes a click inside its find bar to the bar's own field
+        // (CodeDisplay.FindBar.cs's TryFindBarMouseDown), because the bar is NOT in the control tree
+        // and HitTestEngine therefore returns the CodeDisplay itself. Popover's post-dispatch
+        // FocusChild(hit) must not then overwrite that redirect with the editor, or typing after a
+        // click in the find field goes into the document. A MOUSE path — Ctrl+F focuses the field
+        // directly and never exercises this.
+        var window = NewWindow();
+        var router = Wire(window);
+
+        var editor = new CodeDisplay
+        {
+            Code = "alpha beta",
+            Width = 600,
+            Height = 400,
+        };
+        var (popover, _) = OpenPopover(window, editor);
+        editor.ShowFindBar();
+        editor.TickFrameForTest(1000f); // settle the bar's slide-in, so its rect is the rest rect
+        editor.LayoutForTest();
+
+        var bar = editor.FindBarForTest!;
+        var field = bar.FindInput;
+        var barRect = editor.FindBarRectForTest;
+        int x = barRect.X + field.X + field.Width / 2;
+        int y = barRect.Y + field.Y + field.Height / 2;
+
+        // The popup's WM_LBUTTONDOWN hit-tests to the editor (the bar is outside the tree).
+        Assert.Same(editor, HitTestEngine.HitTest(popover, x, y));
+
+        popover.PressAndFocusChildForTest(editor, x, y);
+
+        Assert.Same(field, router.FocusedControl);
+        Assert.NotSame(editor, router.FocusedControl);
+    }
+
+    [Fact]
+    public void ContentThatRedirectsFocusDuringMouseDown_KeepsItsRedirect()
+    {
+        // The general rule behind the find-bar case, matching InputRouter.HandleMouseDown's own
+        // post-dispatch guard: a handler that claimed focus itself wins over the click's default.
+        var window = NewWindow();
+        var router = Wire(window);
+
+        var redirectTarget = new KeyProbe();
+        redirectTarget.OwnerWindow = window;
+        redirectTarget.IsVisualNode = true;
+
+        var content = new RedirectingProbe(() => router.SetFocus(redirectTarget));
+        var (popover, _) = OpenPopover(window, content);
+
+        popover.PressAndFocusChildForTest(content, 1, 1);
+
+        Assert.Same(redirectTarget, router.FocusedControl);
+        Assert.False(content.IsFocused);
+    }
+
+    [Fact]
+    public void ContentThatDoesNotRedirect_StillGetsTheClickFocus()
+    {
+        // The complement: the redirect guard must not suppress the ordinary case, which is what
+        // makes a hosted TextBox typeable in the first place.
+        var window = NewWindow();
+        var router = Wire(window);
+        var content = new RedirectingProbe(null);
+        var (popover, _) = OpenPopover(window, content);
+
+        popover.PressAndFocusChildForTest(content, 1, 1);
+
+        Assert.Same(content, router.FocusedControl);
+        Assert.True(content.IsFocused);
     }
 
     // ── Stacked popovers ──
