@@ -562,7 +562,9 @@ public abstract class Control : IDisposable
     /// <summary>When true, this child is painted AFTER its non-<see cref="PaintOnTop"/> siblings (a higher
     /// z-layer within the same parent) while keeping its position in the child list for layout and
     /// hit-testing. Lets a docked overlay (e.g. a persistent edge rail) stay on top of a <c>Fill</c> sibling
-    /// that must be arranged last.</summary>
+    /// that must be arranged last. This raises the whole SUBTREE, so two <see cref="PaintOnTop"/> siblings
+    /// share one layer and resolve by child-list position; ink that must outrank a neighbour's body rather
+    /// than a neighbour's subtree belongs in <see cref="PaintsOverlayDecoration"/> instead.</summary>
     public bool PaintOnTop
     {
         get => _paintOnTop;
@@ -574,6 +576,20 @@ public abstract class Control : IDisposable
             Invalidate();
         }
     }
+
+    /// <summary>
+    /// When true, this control's <see cref="OnPaintForeground"/> draws an overlay DECORATION — ink that
+    /// deliberately straddles the control's own box, such as a <c>Badge</c>'s count pill hanging off the
+    /// corner of the control it wraps. The renderer hoists such a paint out of this control's own bracket
+    /// into an overlay layer belonging to the nearest ancestor that clips, transforms or fades its
+    /// children, and runs that layer after every body in the scope. <see cref="PaintOnTop"/> alone cannot
+    /// achieve this: it raises whole SUBTREES, so two adjacent badges share one layer and the later
+    /// badge's opaque body still lands on the earlier badge's pill. The layer is emitted inside the
+    /// hosting scope's child clip, so a clipping ancestor still trims the decoration exactly as before.
+    /// Defaults to false — every other <see cref="OnPaintForeground"/> (scrollbar thumbs and the like)
+    /// keeps painting in place, above its own children only.
+    /// </summary>
+    internal virtual bool PaintsOverlayDecoration => false;
 
     /// <summary>
     /// When true this control AND its entire subtree are skipped by hit-testing —

@@ -17,8 +17,11 @@ using Darkraise.Win32UI.Theming;
 /// paint-only (never hit-testable; the child stays fully interactive) and adds
 /// no layout footprint by default — an ancestor that clips its children will
 /// trim the straddling half, and clicks on that half pass through to whatever
-/// is underneath. Set <see cref="ReserveOverlaySpace"/> to grow the wrapper
-/// instead, so a tight-packed sibling row doesn't clobber the overhang.
+/// is underneath. Paint order is handled for you: the overhang composites in
+/// the renderer's overlay layer, above every sibling's body, so a neighbour in
+/// a tight row cannot cover it. Set <see cref="ReserveOverlaySpace"/> when the
+/// overhang must not sit ON the neighbour at all and the row should space
+/// around it instead.
 /// Replacing or clearing <see cref="Child"/> disposes the removed control.
 /// </para>
 /// </summary>
@@ -98,6 +101,12 @@ public class Badge : ContainerControl
         // priority is not.
         PaintOnTop = true;
     }
+
+    // PaintOnTop raises the WHOLE wrapper — the wrapped child's opaque body included — so a row of
+    // badges puts every body in the same layer as every pill, and the later badge's button covers the
+    // earlier badge's pill. Only the straddling decoration needs to outrank a neighbour's body, so it
+    // is hoisted into the renderer's overlay layer instead. Inline pills paint nothing here.
+    internal override bool PaintsOverlayDecoration => Child is not null;
 
     public string Text
     {
@@ -228,8 +237,10 @@ public class Badge : ContainerControl
     /// <summary>
     /// Overlay mode: grow the wrapper's measured footprint to reserve room for the overhanging
     /// pill/dot instead of letting it bleed past the wrapped child. Off by default — the classic
-    /// zero-footprint overlay contract. Turn on when the Badge sits in a tight row and the overhang
-    /// would otherwise be clobbered by the next sibling. Ignored inline.
+    /// zero-footprint overlay contract. This is a LAYOUT knob, not a z-order one: the overhang always
+    /// paints above a neighbour's body either way (the renderer's overlay layer sees to that). Turn it
+    /// on when the overhang must not overlap the neighbour at all and the row should space around the
+    /// pill instead. Ignored inline.
     /// </summary>
     public bool ReserveOverlaySpace
     {

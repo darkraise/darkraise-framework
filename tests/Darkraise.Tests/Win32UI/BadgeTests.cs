@@ -600,4 +600,229 @@ public class BadgeTests
         Assert.Equal(IconKind.Check, badge.Icon);
         Assert.Equal("Online", badge.Text);
     }
+
+    // ── Overlay z-order: the decoration composites above sibling BODIES ──
+    //
+    // PaintOnTop raises a Badge's whole subtree — the wrapped child's opaque body included — so two
+    // adjacent overlay badges land in the SAME layer and the later one's body covers the earlier one's
+    // pill. The renderer therefore hoists the overlay decoration out of the badge's own paint bracket
+    // into a layer that runs after every body in the nearest clip/effect scope. Every sequence pinned
+    // below is an absolute index into the recorded op stream, listed op-by-op above each assertion
+    // block so it is re-derivable without running the code.
+
+    /// <summary>Manual-layout host that does NOT clip its children, so it stays transparent to the
+    /// overlay layer (an enclosing scope hosts the layer and reaches through this host).</summary>
+    private sealed class NoClipHost : ContainerControl
+    {
+        public NoClipHost() => UsesBoxModel = true;
+
+        public override void PerformLayout() { }
+
+        protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
+    }
+
+    /// <summary>Manual-layout host at the struct-default <c>ClipChildren = true</c> — a real clip
+    /// boundary, and therefore the scope that hosts the overlay layer for everything below it.</summary>
+    private sealed class ClippingHost : ContainerControl
+    {
+        public override void PerformLayout() { }
+    }
+
+    // Geometry shared by the z-order pins. Md status dot = 10px (Badge.DotDiameterFor), separating
+    // ring = 2px per side (Badge.OnPaintForeground). Position.Right anchors the dot's centre on the
+    // wrapped child's right edge at half its height, so the dot spans x 15..25 over a 20px child and
+    // a neighbour starting at x = 16 genuinely overlaps it.
+    private const int ZChildSize = 20;
+    private const int ZNeighbourX = 16;
+    private const float ZDot = 10f;
+    private const float ZRing = 2f;
+
+    private static readonly Color BodyAFill = new(11, 0, 0, 255);
+    private static readonly Color BodyBFill = new(22, 0, 0, 255);
+
+    private static Badge DotBadge(Color bodyFill) =>
+        new()
+        {
+            Child = new Marker { Fill = bodyFill, FixedMeasure = new Size(ZChildSize, ZChildSize) },
+            Dot = true,
+            Position = Badge.BadgePosition.Right,
+        };
+
+    private static RecordingDrawingContext.RecordedRect Fill(RecordingDrawingContext ctx, Color fill) =>
+        ctx.Rects.Single(r => r.Op == "FillRectangle" && r.Color == fill);
+
+    private static RecordingDrawingContext.RecordedRect Ellipse(RecordingDrawingContext ctx, Color fill) =>
+        ctx.Rects.Single(r => r.Op == "FillEllipse" && r.Color == fill);
+
+    [Fact]
+    public void OverlayDecoration_CompositesAboveALaterSiblingBadgesBody()
+    {
+        // The shipped repro (Win32UIDemo → Status → Badge → "Counts over a control"): two overlay
+        // badges in one row, the first badge's pill straddling into the second badge's button.
+        var badgeA = DotBadge(BodyAFill);
+        var badgeB = new Badge
+        {
+            Child = new Marker { Fill = BodyBFill, FixedMeasure = new Size(ZChildSize, ZChildSize) },
+        };
+
+        var host = new NoClipHost { Visible = true };
+        host.IsVisualNode = true;
+        host.Add(badgeA);
+        host.Add(badgeB);
+        ContainerControl.PropagateVisualMode(host);
+        badgeA.ArrangeOverride(new Rectangle(0, 0, ZChildSize, ZChildSize));
+        badgeB.ArrangeOverride(new Rectangle(ZNeighbourX, 0, ZChildSize, ZChildSize));
+        host.ArrangeOverride(new Rectangle(0, 0, ZNeighbourX + ZChildSize, ZChildSize));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(host, ctx, ZNeighbourX + ZChildSize, ZChildSize);
+
+        // Recorded ops, in order (the host paints no chrome and sets no clip):
+        //   0  FillRectangle  badge A's wrapped body
+        //   1  FillRectangle  badge B's wrapped body   <- the neighbour that used to win
+        //   2  FillEllipse    badge A's separating ring  \_ the hoisted overlay layer
+        //   3  FillEllipse    badge A's status dot       /
+        var bodyA = Fill(ctx, BodyAFill);
+        var bodyB = Fill(ctx, BodyBFill);
+        var ring = Ellipse(ctx, ThemeManager.Current.Background);
+        var dot = Ellipse(ctx, ThemeManager.Current.Primary.Base);
+
+        Assert.Equal((0f, 0f, (float)ZChildSize, (float)ZChildSize), (bodyA.X, bodyA.Y, bodyA.W, bodyA.H));
+        Assert.Equal(((float)ZNeighbourX, 0f, (float)ZChildSize, (float)ZChildSize), (bodyB.X, bodyB.Y, bodyB.W, bodyB.H));
+        Assert.Equal((ZChildSize - ZDot / 2f, ZChildSize / 2f - ZDot / 2f, ZDot, ZDot), (dot.X, dot.Y, dot.W, dot.H));
+        Assert.Equal(
+            (ZChildSize - ZDot / 2f - ZRing, ZChildSize / 2f - ZDot / 2f - ZRing, ZDot + ZRing * 2f, ZDot + ZRing * 2f),
+            (ring.X, ring.Y, ring.W, ring.H)
+        );
+
+        Assert.Equal(0, bodyA.Sequence);
+        Assert.Equal(1, bodyB.Sequence);
+        Assert.Equal(2, ring.Sequence);
+        Assert.Equal(3, dot.Sequence);
+    }
+
+    [Fact]
+    public void OverlayDecoration_StaysInsideAClippingAncestorsClipBracket()
+    {
+        // Elevating the decoration must not turn it into an unclipped global layer: a clipping
+        // ancestor still trims the straddling half exactly as Badge's own XML docs promise.
+        var badge = DotBadge(BodyAFill);
+        var neighbour = new Marker
+        {
+            Fill = BodyBFill,
+            FixedMeasure = new Size(ZChildSize, ZChildSize),
+            PaintOnTop = true, // same layer as the badge, added later → used to paint over the dot
+        };
+
+        var host = new ClippingHost { Visible = true };
+        host.IsVisualNode = true;
+        host.Add(badge);
+        host.Add(neighbour);
+        ContainerControl.PropagateVisualMode(host);
+        badge.ArrangeOverride(new Rectangle(0, 0, ZChildSize, ZChildSize));
+        neighbour.ArrangeOverride(new Rectangle(ZNeighbourX, 0, ZChildSize, ZChildSize));
+        host.ArrangeOverride(new Rectangle(0, 0, ZChildSize, ZChildSize)); // host box == badge box exactly
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(host, ctx, ZChildSize, ZChildSize);
+
+        // Recorded ops, in order:
+        //   0  SetClip        the host's child clip
+        //   1  FillRectangle  badge's wrapped body
+        //   2  FillRectangle  the later PaintOnTop neighbour
+        //   3  FillEllipse    separating ring  \_ the hoisted overlay layer, still INSIDE the clip
+        //   4  FillEllipse    status dot       /
+        //   5  ResetClip
+        var clip = Assert.Single(ctx.Clips);
+        var neighbourBody = Fill(ctx, BodyBFill);
+        var dot = Ellipse(ctx, ThemeManager.Current.Primary.Base);
+        int resetClip = Assert.Single(ctx.ResetClipSequences);
+
+        Assert.Equal((0f, 0f, (float)ZChildSize, (float)ZChildSize), (clip.X, clip.Y, clip.W, clip.H));
+        Assert.Equal(0, clip.Sequence);
+        Assert.Equal(2, neighbourBody.Sequence);
+        Assert.Equal(3, Ellipse(ctx, ThemeManager.Current.Background).Sequence);
+        Assert.Equal(4, dot.Sequence);
+        Assert.Equal(5, resetClip); // the decoration is emitted BEFORE the clip is released
+        Assert.Equal(0, ctx.ClipDepth);
+
+        // Unchanged, documented behaviour: the dot still straddles the clip edge, so the real
+        // backend trims the overhanging half. Elevation changes z-order, never the clip.
+        Assert.Equal(ZChildSize + ZDot / 2f, dot.X + dot.W); // 25 > the clip's right edge, 20
+    }
+
+    [Fact]
+    public void OverlayDecoration_CompositesAboveASiblingContainersBody()
+    {
+        // The neighbour is a sibling of the badge's PARENT, not of the badge — a plain two-column
+        // row. Layout primitives do not clip, so the clip scope above them hosts one layer for both.
+        var badge = DotBadge(BodyAFill);
+        var column = new NoClipHost();
+        column.Add(badge);
+        var neighbour = new Marker { Fill = BodyBFill, FixedMeasure = new Size(ZChildSize, ZChildSize) };
+
+        var root = new ClippingHost { Visible = true };
+        root.IsVisualNode = true;
+        root.Add(column);
+        root.Add(neighbour);
+        ContainerControl.PropagateVisualMode(root);
+        badge.ArrangeOverride(new Rectangle(0, 0, ZChildSize, ZChildSize));
+        column.ArrangeOverride(new Rectangle(0, 0, ZChildSize, ZChildSize));
+        neighbour.ArrangeOverride(new Rectangle(ZNeighbourX, 0, ZChildSize, ZChildSize));
+        root.ArrangeOverride(new Rectangle(0, 0, ZNeighbourX + ZChildSize, ZChildSize));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(root, ctx, ZNeighbourX + ZChildSize, ZChildSize);
+
+        // Recorded ops, in order:
+        //   0  SetClip        the root's child clip
+        //   1  FillRectangle  badge's wrapped body (inside the column)
+        //   2  FillRectangle  the neighbour column's body
+        //   3  FillEllipse    separating ring  \_ the hoisted overlay layer
+        //   4  FillEllipse    status dot       /
+        //   5  ResetClip
+        Assert.Equal(1, Fill(ctx, BodyAFill).Sequence);
+        Assert.Equal(2, Fill(ctx, BodyBFill).Sequence);
+        Assert.Equal(3, Ellipse(ctx, ThemeManager.Current.Background).Sequence);
+        Assert.Equal(4, Ellipse(ctx, ThemeManager.Current.Primary.Base).Sequence);
+        Assert.Equal(5, Assert.Single(ctx.ResetClipSequences));
+    }
+
+    [Fact]
+    public void TwoOverlayDecorations_ResolveInChildListOrder()
+    {
+        // Decoration-vs-decoration is a genuine tie: both sit in the same layer, so the later child
+        // wins — the CSS document-order rule, now deterministic instead of accidental.
+        var first = DotBadge(BodyAFill);
+        var second = DotBadge(BodyBFill);
+        second.Variant = Badge.BadgeVariant.Green;
+        second.Position = Badge.BadgePosition.Left;
+
+        var host = new NoClipHost { Visible = true };
+        host.IsVisualNode = true;
+        host.Add(first);
+        host.Add(second);
+        ContainerControl.PropagateVisualMode(host);
+        first.ArrangeOverride(new Rectangle(0, 0, ZChildSize, ZChildSize));
+        second.ArrangeOverride(new Rectangle(18, 0, ZChildSize, ZChildSize));
+        host.ArrangeOverride(new Rectangle(0, 0, 38, ZChildSize));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(host, ctx, 38, ZChildSize);
+
+        // Recorded ops, in order:
+        //   0  FillRectangle  first badge's body     2  FillEllipse  first ring
+        //   1  FillRectangle  second badge's body    3  FillEllipse  first dot
+        //                                            4  FillEllipse  second ring
+        //                                            5  FillEllipse  second dot
+        var firstDot = Ellipse(ctx, ThemeManager.Current.Primary.Base);
+        var secondDot = Ellipse(ctx, AccentPalette.Shade(AccentPreset.Green, 500));
+
+        Assert.Equal((ZChildSize - ZDot / 2f, ZChildSize / 2f - ZDot / 2f), (firstDot.X, firstDot.Y));
+        Assert.Equal((18f - ZDot / 2f, ZChildSize / 2f - ZDot / 2f), (secondDot.X, secondDot.Y));
+        Assert.True(secondDot.X < firstDot.X + firstDot.W, "the two dots must actually overlap");
+
+        Assert.Equal(3, firstDot.Sequence);
+        Assert.Equal(5, secondDot.Sequence);
+    }
 }

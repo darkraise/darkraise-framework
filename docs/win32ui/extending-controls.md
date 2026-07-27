@@ -42,7 +42,10 @@ Code style is the repo default: file-scoped namespaces, primary constructors whe
 - `UsesBoxModel = true` + `ComputeBoxStyle()` — declare the control's fill/border/radius/shadow/focus ring as a
   `BoxStyle`; the framework paints it and animates changes between states through the `TransitionEngine`.
 - `OnPaintContent(IDrawingContext ctx, Rectangle contentArea)` — paint what the box model does not cover (glyphs,
-  text, tracks, thumbs). `OnPaintForeground` paints over children (scrollbars, drag previews).
+  text, tracks, thumbs). `OnPaintForeground` paints over children (scrollbars, drag previews). Override
+  `PaintsOverlayDecoration => true` when that foreground is ink that deliberately straddles the control's own box
+  (a Badge's overhanging pill): the renderer then hoists it into an overlay layer that runs after every sibling's
+  body, still inside the nearest clipping ancestor's clip.
 - `MeasureOverride(Size available)` / `ArrangeOverride(Rectangle bounds)` — layout. Always honor
   `HasExplicitWidth` / `HasExplicitHeight` so a consumer-set size beats your natural size.
 - `Focusable`, `IsFocusVisible`, `OnGotFocus`/`OnLostFocus` — keyboard focus; `Cursor` for the pointer shape.
