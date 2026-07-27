@@ -633,6 +633,10 @@ internal static class ButtonsDemos
         outlineGroup.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
         outlineGroup.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
         outlineGroup.Add(new Button { Text = "Reset", Variant = ButtonVariant.Outline });
+        // Keep the disabled segment at an END of the group. Only First/Last get asymmetric radii, which
+        // is what routes a border into IDrawingContext's per-corner stroke path; a Middle segment is
+        // square and takes the plain DrawRectangle branch instead. Moved inward, this stops exercising
+        // the path it exists to show, and nothing in the build or the suite would flag it.
         outlineGroup.Add(
             new Button
             {
