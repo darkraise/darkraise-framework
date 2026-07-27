@@ -496,12 +496,39 @@ internal static class StatusDemos
 
         stack.Add(
             Section(
+                "Overlay z-order (badge over badge)",
+                """
+                // Both cells are overlay Badges, so ranking whole subtrees puts the Archive button
+                // in the SAME layer as the Inbox pill and the later button lands on the pill. The
+                // renderer composites overlay decorations in their own layer above every sibling
+                // body, so the "9" pill stays whole where it crosses onto the Archive button.
+                var row = new LPC.Inline { Gap = LPC.StackGap.None };
+                row.Add(new Badge
+                {
+                    Child = new Button { Text = "Inbox" },
+                    Text = "9",
+                    Variant = Badge.BadgeVariant.Destructive,
+                    Position = Badge.BadgePosition.Right,
+                });
+                row.Add(new Badge
+                {
+                    Child = new Button { Text = "Archive" },
+                    Dot = true,
+                    Variant = Badge.BadgeVariant.Green,
+                });
+                """,
+                BuildBadgeOverBadgeRow()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Reserved overlay space (tight row)",
                 """
-                // Overlay pills bleed outside the Badge's own bounds by design — harmless in a
-                // spacious row, but a GAP-0 row lets the next sibling clip straight through the
-                // overhang. ReserveOverlaySpace grows the Badge's footprint on the anchored side
-                // instead, so the row spaces around the pill rather than overlapping it.
+                // Overlay pills bleed outside the Badge's own bounds by design and paint above the
+                // neighbour they cross onto. ReserveOverlaySpace is the LAYOUT opt-out: it grows the
+                // Badge's footprint on the anchored side, so the row spaces around the pill instead
+                // of letting it sit on top of the next avatar.
                 var tight = new LPC.Inline { Gap = LPC.StackGap.None };
                 tight.Add(new Badge
                 {
@@ -519,6 +546,29 @@ internal static class StatusDemos
         );
 
         return stack;
+    }
+
+    private static Control BuildBadgeOverBadgeRow()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.None };
+        row.Add(
+            new Badge
+            {
+                Child = new Button { Text = "Inbox" },
+                Text = "9",
+                Variant = Badge.BadgeVariant.Destructive,
+                Position = Badge.BadgePosition.Right,
+            }
+        );
+        row.Add(
+            new Badge
+            {
+                Child = new Button { Text = "Archive" },
+                Dot = true,
+                Variant = Badge.BadgeVariant.Green,
+            }
+        );
+        return row;
     }
 
     private static Control BuildTightOverlayRow(bool reserve)
@@ -542,7 +592,7 @@ internal static class StatusDemos
     private static Control BuildTightOverlayDemo()
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
-        stack.Add(new Label { Text = "Unreserved — overhang clips the next avatar", TextColor = ThemeColor.Muted });
+        stack.Add(new Label { Text = "Unreserved — pill sits on top of the next avatar", TextColor = ThemeColor.Muted });
         stack.Add(BuildTightOverlayRow(reserve: false));
         stack.Add(new Label { Text = "ReserveOverlaySpace — row spaces around the pill", TextColor = ThemeColor.Muted });
         stack.Add(BuildTightOverlayRow(reserve: true));

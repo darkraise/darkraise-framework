@@ -10,6 +10,17 @@ using Darkraise.Win32UI.Theming;
 internal static class VisualTreeRenderer
 {
     /// <summary>
+    /// Count of overlay decorations that have skipped their own paint bracket and are still owed a slot
+    /// in an enclosing scope's overlay layer. A scope walks its subtree only when this rose inside it, so
+    /// a tree without a single decoration pays nothing for the layer. Thread-static because a render pass
+    /// is thread-confined (one UI thread per window, and headless render tests run in parallel on the
+    /// pool) — two concurrent passes must not share the counter. An unbalanced count could only ever
+    /// cost one extra walk that paints nothing; it can never change a pixel.
+    /// </summary>
+    [ThreadStatic]
+    private static int _pendingOverlayDecorations;
+
+    /// <summary>
     /// Render the visual tree starting from the root Window.
     /// clientWidth/clientHeight override root dimensions (Window outer size includes chrome).
     /// </summary>
@@ -22,6 +33,8 @@ internal static class VisualTreeRenderer
         // Root runs the full 7-step pipeline at the current origin (no Translate —
         // the root sits at (0, 0)). Ensures opacity, disabled dim, child clipping,
         // and the focus ring apply to the root just like every other node.
+        // hoisted: false — a root has no parent to own its overlay layer, so it hosts one itself and
+        // paints its own foreground in place.
         RenderBoxModel(root, ctx, clientWidth, clientHeight);
         ctx.RestoreState(state);
     }
@@ -32,13 +45,25 @@ internal static class VisualTreeRenderer
             return;
 
         var state = ctx.SaveState();
+        TranslateToNode(node, ctx, inEffectSpace);
+
+        // hoisted: true — RenderNode only ever paints a CHILD, and every child has an enclosing scope
+        // (the nearest clipping/effect ancestor, or the render root) owning the overlay layer for it.
+        RenderBoxModel(node, ctx, node.Width, node.Height, inEffectSpace, hoisted: true);
+
+        ctx.RestoreState(state);
+    }
+
+    /// <summary>
+    /// Offset the context to <paramref name="node"/>'s own origin. In effect space an ancestor
+    /// effect/scale transform is in the matrix; Translate ops post-multiply (world space), so a raw
+    /// (X, Y) offset would escape the scale/rotation and the subtree would detach from its chrome. Map
+    /// the offset through the transform's linear part instead, keeping the whole subtree rigid.
+    /// </summary>
+    private static void TranslateToNode(Control node, IDrawingContext ctx, bool inEffectSpace)
+    {
         if (inEffectSpace)
         {
-            // An ancestor effect/scale transform is in the matrix. Translate ops
-            // post-multiply (world space), so a raw (X, Y) offset would escape the
-            // scale/rotation and the subtree would detach from its chrome. Map the
-            // offset through the transform's linear part instead, keeping the whole
-            // subtree rigid under the effect.
             var (ox, oy) = ctx.TransformPoint(0f, 0f);
             var (tx, ty) = ctx.TransformPoint(node.X, node.Y);
             ctx.Translate(tx - ox, ty - oy);
@@ -47,25 +72,96 @@ internal static class VisualTreeRenderer
         {
             ctx.Translate(node.X, node.Y);
         }
+    }
 
-        RenderBoxModel(node, ctx, node.Width, node.Height, inEffectSpace);
+    /// <summary>
+    /// The alpha the node's own paint bracket runs under: its <see cref="Control.Opacity"/> times the
+    /// style's, dimmed once for disabled or read-only. Read-only dims through the SAME single opacity
+    /// layer, one step lighter than disabled — else-if, not a second multiply, so disabled wins and the
+    /// two dims can never stack. The overlay layer re-applies this when it paints a hoisted decoration
+    /// outside that bracket, so both call sites must derive it here and nowhere else.
+    /// </summary>
+    private static float EffectiveOpacity(Control node, BoxStyle style)
+    {
+        float opacity = node.Opacity * style.Opacity;
+        if (!node.Enabled)
+            opacity *= ThemeManager.Current.DisabledOpacity;
+        else if (node.IsReadOnlyVisual)
+            opacity *= ThemeManager.Current.ReadOnlyOpacity;
+        return opacity;
+    }
 
-        ctx.RestoreState(state);
+    /// <summary>
+    /// Whether <paramref name="node"/> hosts the overlay layer for its own subtree. It does when its
+    /// child bracket cannot be escaped without changing how a hoisted decoration would look: it clips,
+    /// transforms or fades its children. Every other container is transparent, so a decoration
+    /// composites above every body inside the NEAREST clipping/effect ancestor rather than only above
+    /// its immediate siblings. <see cref="RenderBoxModel"/> asks this to decide whether to host and
+    /// <see cref="PaintOverlayLayer"/> asks it to decide whether to reach through — the two answers must
+    /// agree exactly, which is why the predicate lives in one place.
+    /// </summary>
+    private static bool IsOverlayScopeBoundary(Control node, BoxStyle style, float effectiveOpacity) =>
+        style.ClipChildren || effectiveOpacity < 0.999f || node is IVisualEffect || node.GetChildRenderTransform() is not null;
+
+    /// <summary>
+    /// The overlay layer: paints every hoisted decoration under <paramref name="container"/>, in child
+    /// order, after all body content in this scope. Runs inside the caller's child clip and effect
+    /// transform, so a clipping ancestor still trims the decoration and an animated one still carries
+    /// it. Reaches through transparent containers but stops at a nested scope boundary, which paints its
+    /// own layer. Decoration-versus-decoration is a genuine tie and resolves by child-list position, the
+    /// CSS document-order rule.
+    /// </summary>
+    private static void PaintOverlayLayer(ContainerControl container, IDrawingContext ctx, bool inEffectSpace)
+    {
+        foreach (var child in container.Children)
+        {
+            if (!child.IsVisualNode || !child.Visible || child.Width <= 0 || child.Height <= 0)
+                continue;
+
+            bool decorates = child.PaintsOverlayDecoration;
+            var nested = child as ContainerControl;
+            if (!decorates && nested is null or { Children.Count: 0 })
+                continue;
+
+            var style = child.CurrentBoxStyle;
+            float opacity = EffectiveOpacity(child, style);
+            bool reachThrough = nested is { Children.Count: > 0 } && !IsOverlayScopeBoundary(child, style, opacity);
+            if (!decorates && !reachThrough)
+                continue;
+
+            var state = ctx.SaveState();
+            TranslateToNode(child, ctx, inEffectSpace);
+            // The decoration left its own box-model bracket behind, so re-apply the one step that must
+            // still wrap it: a disabled or faded Badge has to fade its pill with the rest of itself.
+            bool hasOpacity = opacity < 0.999f;
+            if (hasOpacity)
+                ctx.PushOpacity(opacity);
+
+            if (decorates)
+                child.OnPaintForeground(ctx, ComputeContentArea(style, child.Padding, (int)child.Width, (int)child.Height));
+            if (reachThrough)
+                PaintOverlayLayer(nested!, ctx, inEffectSpace);
+
+            if (hasOpacity)
+                ctx.PopOpacity();
+            ctx.RestoreState(state);
+        }
     }
 
     /// <summary>CSS Appendix E 7-step paint pipeline for box-model controls.</summary>
-    private static void RenderBoxModel(Control node, IDrawingContext ctx, float w, float h, bool inEffectSpace = false)
+    private static void RenderBoxModel(
+        Control node,
+        IDrawingContext ctx,
+        float w,
+        float h,
+        bool inEffectSpace = false,
+        bool hoisted = false
+    )
     {
         var style = node.CurrentBoxStyle;
 
         // Step 0: Opacity layer
-        float effectiveOpacity = node.Opacity * style.Opacity;
-        if (!node.Enabled)
-            effectiveOpacity *= ThemeManager.Current.DisabledOpacity;
-        else if (node.IsReadOnlyVisual)
-            // Read-only dims through the SAME single opacity layer, one step lighter than disabled.
-            // else-if, not a second multiply: disabled wins so the two dims can never stack.
-            effectiveOpacity *= ThemeManager.Current.ReadOnlyOpacity;
+        float effectiveOpacity = EffectiveOpacity(node, style);
         bool hasOpacity = effectiveOpacity < 0.999f;
         if (hasOpacity)
             ctx.PushOpacity(effectiveOpacity);
@@ -81,6 +177,10 @@ internal static class VisualTreeRenderer
         bool clipped = false;
         if (node is ContainerControl container && container.Children.Count > 0)
         {
+            // Snapshot before any child paints: only decorations hoisted from THIS subtree may be
+            // flushed here, never one an earlier sibling's scope already owns.
+            int overlayMark = _pendingOverlayDecorations;
+
             // Render-time effect wrappers (Animate, Transition) apply an opacity +
             // transform to their children BEFORE clipping so the clip is in the
             // animated coordinate space (matches browser behavior).
@@ -179,6 +279,17 @@ internal static class VisualTreeRenderer
                     RenderNode(child, ctx, childEffectSpace);
             }
 
+            // Sub-pass 3 — the overlay layer, above BOTH body sub-passes. PaintOnTop ranks whole
+            // subtrees, so a badge's own wrapped body rides up with its pill and two adjacent badges
+            // end up in one layer where the later body covers the earlier pill. Decorations composite
+            // here instead, after every body in this scope. Still inside the ClipChildren bracket
+            // released below, so a clipping ancestor trims the decoration exactly as it always did.
+            if ((!hoisted || IsOverlayScopeBoundary(node, style, effectiveOpacity)) && _pendingOverlayDecorations > overlayMark)
+            {
+                PaintOverlayLayer(container, ctx, childEffectSpace);
+                _pendingOverlayDecorations = overlayMark;
+            }
+
             if (clipped)
                 ctx.ResetClip();
 
@@ -192,8 +303,13 @@ internal static class VisualTreeRenderer
         // Step 5.5: Foreground overlay (scrollbar thumbs, etc.) — painted
         // AFTER children + after ClipChildren is released so the overlay
         // sits on top of the whole control's footprint, not just the
-        // padding-inset content area.
-        node.OnPaintForeground(ctx, contentArea);
+        // padding-inset content area. An overlay DECORATION is the exception:
+        // painting it here would leave it under every sibling body arranged
+        // later, so it is owed to the enclosing scope's overlay layer instead.
+        if (hoisted && node.PaintsOverlayDecoration)
+            _pendingOverlayDecorations++;
+        else
+            node.OnPaintForeground(ctx, contentArea);
 
         // Step 6: Focus ring (outside border, no layout impact)
         PaintFocusRing(ctx, w, h, style);
