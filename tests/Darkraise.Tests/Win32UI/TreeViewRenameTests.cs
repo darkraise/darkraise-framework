@@ -284,6 +284,52 @@ public class TreeViewRenameTests
         Assert.False(tree.IsRenaming); // the click away committed, as before
     }
 
+    // ── Native focus grab ──
+    // Found via the rename path: a visual-node TreeView has no HWND, so an unguarded
+    // NativeMethods.SetFocus(Handle) is SetFocus(NULL), which strips keyboard focus from the whole
+    // thread. The router heals it only when it actually moves focus, which is not every press — so
+    // the observable symptom is "click a node, click another node, press F2, nothing opens".
+    // Headless there is no thread focus to lose, so the pin is the grab itself, not its aftermath.
+
+    [Fact]
+    public void PressOnAHandlelessTree_MakesNoNativeFocusGrab()
+    {
+        var (tree, router) = RoutedTree(Tree(out _));
+        Assert.Equal(IntPtr.Zero, tree.Handle); // premise: a visual-node tree owns no window
+
+        router.HandleMouseDown(MouseButton.Left, 30, 10);
+
+        Assert.Equal(0, tree.NativeFocusGrabsForTest);
+    }
+
+    [Fact]
+    public void RepeatPressOnAnAlreadyFocusedHandlelessTree_MakesNoNativeFocusGrab()
+    {
+        // The path that never heals: InputRouter.SetFocus early-returns on a same-control refocus
+        // ABOVE its own NativeMethods.SetFocus(_window.Handle) restore, so the second press would
+        // strip thread focus with nothing to put it back.
+        var (tree, router) = RoutedTree(Tree(out _));
+
+        router.HandleMouseDown(MouseButton.Left, 30, 10);
+        router.HandleMouseUp(MouseButton.Left, 30, 10);
+        Assert.Same(tree, router.FocusedControl); // the tree is now the focused control
+        router.HandleMouseDown(MouseButton.Left, 30, 34); // second press, same control
+
+        Assert.Equal(0, tree.NativeFocusGrabsForTest);
+    }
+
+    [Fact]
+    public void MiddlePressOnAHandlelessTree_MakesNoNativeFocusGrab()
+    {
+        // The other non-healing path: armsPress is false for Middle, so the router's post-dispatch
+        // focus block never runs at all, while OnMouseDown still executes.
+        var (tree, router) = RoutedTree(Tree(out _));
+
+        router.HandleMouseDown(MouseButton.Middle, 30, 10);
+
+        Assert.Equal(0, tree.NativeFocusGrabsForTest);
+    }
+
     [Fact]
     public void PressInsideTheOpenRenameEditor_DoesNotArmANodeDrag()
     {

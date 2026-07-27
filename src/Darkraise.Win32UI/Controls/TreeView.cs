@@ -926,7 +926,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             }
         }
 
-        NativeMethods.SetFocus(Handle);
+        FocusOwnHandle();
 
         if (button == MouseButton.Right)
         {
@@ -1055,6 +1055,26 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     }
 
     /// <summary>Maps a content-area Y coordinate to the visible flat-list node, or null when out of range.</summary>
+    /// <summary>Test seam: how many presses asked the OS to focus this tree's own window.</summary>
+    internal int NativeFocusGrabsForTest { get; private set; }
+
+    // Pull OS keyboard focus to this tree's own window on a press — but ONLY when it has one. A
+    // visual-node TreeView has no HWND (handles exist only after an explicit CreateHandle), and
+    // SetFocus(NULL) does not merely fail: it strips keyboard focus from the whole THREAD. The
+    // router does not reliably undo that. InputRouter.SetFocus early-returns on a same-control
+    // refocus ABOVE its own NativeMethods.SetFocus(_window.Handle) restore, so a second press on an
+    // already-focused tree never heals; and the post-dispatch focus block does not run at all for a
+    // middle press, which does not arm one. Either leaves the app with no focus window, so every
+    // later keystroke — F2 included — goes nowhere.
+    private void FocusOwnHandle()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+
+        NativeFocusGrabsForTest++;
+        NativeMethods.SetFocus(Handle);
+    }
+
     private TreeNode? NodeAt(int y)
     {
         var itemHeight = ItemHeight;
