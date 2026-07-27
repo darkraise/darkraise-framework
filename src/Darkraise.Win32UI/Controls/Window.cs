@@ -1098,11 +1098,7 @@ public class Window : ContainerControl
         {
             int w = LowWord(lParam);
             int h = HighWord(lParam);
-            if (_d2dManager is not null && !_d2dManager.Resize((uint)w, (uint)h))
-            {
-                _d2dContext?.Dispose();
-                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
-            }
+            _d2dManager?.ResizeAndRebind(ref _d2dContext, (uint)w, (uint)h);
             _titleBar?.SetMaximizedState(IsMaximized);
             FillChildren();
             InvalidateVisual();
