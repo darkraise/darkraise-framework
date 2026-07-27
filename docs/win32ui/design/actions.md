@@ -172,11 +172,16 @@ separation cue; each segment still meets the 24×24px minimum target.
 
 Per-corner radii are required (outer corners `RadiusButton`, inner 0) — build the segment silhouettes as path
 geometry or per-corner rounded rects; a uniform-radius shortcut is not acceptable for this control. Overlap children
-by 1px (or suppress leading borders) so bordered dividers are single hairlines, pixel-snapped. Painted seams (the
-solid-fill variants) run in the group's own foreground pass, after every segment including the hover/press z-order
-bump — the 1px overlap means a hovered segment's fill covers its neighbor's first column, and the seam drawn on top
-is what caps it. Snap each painted seam to the shared column (stroke centered at `x + 0.5`) so it lands on one pixel
-instead of straddling two. The focused segment's halo needs 3px of unclipped overdraw above its siblings.
+by 1px (or suppress leading borders) so bordered dividers are single hairlines, pixel-snapped. For a **collapsed
+border** that snap is not the call site's job: the per-corner `DrawRoundedRect` overload insets its own bounds and
+radii by half the stroke width, mirroring what the Direct2D backend already does for the uniform rect primitives, so
+the segment border lands inside one device pixel column. Do not add an `x + 0.5` there — it would inset twice and put
+the hairline back across two columns. Painted seams (the solid-fill variants) run in the group's own foreground pass,
+after every segment including the hover/press z-order bump — the 1px overlap means a hovered segment's fill covers
+its neighbor's first column, and the seam drawn on top is what caps it. Snap each **painted** seam to the shared
+column (stroke centered at `x + 0.5`) so it lands on one pixel instead of straddling two; that one is the call site's
+job, because a line has no bounds to inset from and `DrawLine` passes its endpoints through untouched. The focused
+segment's halo needs 3px of unclipped overdraw above its siblings.
 
 ## Toggle
 
