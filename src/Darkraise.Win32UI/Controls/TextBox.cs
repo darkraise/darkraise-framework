@@ -704,7 +704,12 @@ public class TextBox : Control, IFrameTickable
     {
         var padding = InnerTextPadding;
         float textX = contentArea.X + padding;
-        float textW = contentArea.Width - padding * 2 - ClearReserve;
+        // A control squeezed below its minimum size (e.g. the DockPane collapsed under this
+        // TextBox) can drive padding + affix width past the available content width. MeasureText
+        // now clamps a negative maxWidth at its own boundary, but flooring textW here too keeps
+        // every downstream consumer (SetClip's int cast below, the caret/selection math) in the
+        // same non-negative domain instead of relying solely on the measurer to paper over it.
+        float textW = MathF.Max(0f, contentArea.Width - padding * 2 - ClearReserve);
         var fontSize = Tokens.FontSizeMd;
 
         // Display text — mask with PasswordChar for password mode
@@ -783,7 +788,9 @@ public class TextBox : Control, IFrameTickable
         }
 
         float drawX = textX - _scrollX;
-        ctx.SetClip((int)textX, contentArea.Y, (int)textW, contentArea.Height);
+        // textW is floored to 0 above, but guard the int cast directly too — belt-and-suspenders
+        // against a negative clip width regressing here independent of that upstream clamp.
+        ctx.SetClip((int)textX, contentArea.Y, Math.Max(0, (int)textW), contentArea.Height);
 
         if (!string.IsNullOrEmpty(displayText))
         {
