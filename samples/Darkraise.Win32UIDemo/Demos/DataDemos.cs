@@ -919,6 +919,18 @@ internal static class DataDemos
         return grid;
     }
 
+    // Row menu for the inline-editing grids, so that section shows BOTH menus a right-click can
+    // raise: the field's own cut/copy/paste inside an open editor, and this one everywhere else.
+    private static ContextMenu EditableCellMenu(DataGridCellContext ctx)
+    {
+        var menu = new ContextMenu();
+        menu.Items.Add(new MenuItem { Text = $"Copy \"{ctx.CellValue}\"", Command = new Darkraise.Mvvm.RelayCommand(() => { }) });
+        menu.Items.Add(MenuItem.Separator());
+        menu.Items.Add(new MenuItem { Text = $"Column: {ctx.Column?.Header}", IsEnabled = false });
+        menu.Items.Add(new MenuItem { Text = $"Row {ctx.RowIndex + 1} of {ctx.Items.Count}", IsEnabled = false });
+        return menu;
+    }
+
     private static DataGrid NamesRolesGrid(int width, int height, bool sortable = true, bool enabled = true)
     {
         var dg = new DataGrid
@@ -1333,13 +1345,14 @@ internal static class DataDemos
         );
 
         var editable = EditableGrid();
+        editable.CellContextMenu = EditableCellMenu;
 
         var editArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
         editArea.Add(
             new Label
             {
                 Text =
-                    "Double-click, F2, or Enter to edit. A Text cell opens the real framework TextBox — the same rounded, themed field you would place anywhere else — filling the cell edge to edge, with its text vertically centred. Clicking inside it places the caret instead of closing the session; double-click selects a word, and right-clicking inside the open editor gives the field's own cut/copy/paste menu rather than the grid's row menu. Number cells host a NumberInput: Up/Down arrow keys step, typing is filtered to numeric characters. Space toggles a checkbox. The Role column already looks like a combo at rest (bordered trigger, down-chevron); click an option to commit, Esc cancels. Because this grid is editable, selection reads with a dimmer fill and the focused cell keeps a crisp highlight, so it's always clear which cell an edit will land on.",
+                    "Double-click, F2, or Enter to edit. A Text cell opens the real framework TextBox — the same rounded, themed field you would place anywhere else — filling the cell edge to edge, with its text vertically centred. Clicking inside it places the caret instead of closing the session; double-click selects a word, and right-clicking inside the open editor gives the field's own cut/copy/paste menu — while right-clicking any cell outside it raises this grid's row menu instead, so the gesture belongs to whichever surface is under the cursor. Number cells host a NumberInput: Up/Down arrow keys step, typing is filtered to numeric characters. Space toggles a checkbox. The Role column already looks like a combo at rest (bordered trigger, down-chevron); click an option to commit, Esc cancels. Because this grid is editable, selection reads with a dimmer fill and the focused cell keeps a crisp highlight, so it's always clear which cell an edit will land on.",
                 TextColor = ThemeColor.Muted,
             }
         );
@@ -1347,6 +1360,7 @@ internal static class DataDemos
 
         var tallEditable = EditableGrid(height: 210);
         tallEditable.RowHeight = 56;
+        tallEditable.CellContextMenu = EditableCellMenu;
         editArea.Add(
             new Label
             {
@@ -1375,6 +1389,10 @@ internal static class DataDemos
 
                 // The inline editor fills the cell, so a taller row simply gets a taller field:
                 var tall = new DataGrid { Width = 580, Height = 210, RowHeight = 56 };
+
+                // A right-click inside an open editor reaches the field's own clipboard menu;
+                // outside it, this row menu shows instead:
+                grid.CellContextMenu = ctx => BuildRowMenu(ctx);
                 """,
                 editArea
             )
