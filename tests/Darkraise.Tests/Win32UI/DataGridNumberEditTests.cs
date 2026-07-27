@@ -116,6 +116,30 @@ public class DataGridNumberEditTests
     }
 
     [Fact]
+    public void NumberEdit_RendersItsOwnBoxAcrossTheWholeCell_NoHostChrome()
+    {
+        // Mirrors DataGridCellEditingTests.InlineEditor_PaintsItsOwnBoxAcrossTheWholeCell for the
+        // Number editor — a declared pin, not incidental coverage (the review's MINOR-1). NumberInput
+        // is itself a box-model Panel whose own ComputeBoxStyle paints the SurfaceSunken fill; the
+        // inner field is Flat and paints nothing of its own, so this fill is the COMPOSITE's box, not
+        // a stray TextBox fill from inside it. Absolute geometry, not read back from EditorRect: the
+        // cell is (1, 37, 298, 36) — RowHeight/HeaderHeight defaults of 36, DataGrid's fixed 1px
+        // border — so the fill sits one pixel inside it on every side once NumberInput's own 1px
+        // border is subtracted, exactly like the Text editor's (2, 38, 296, 34) pin at the same
+        // RowHeight.
+        var grid = MakeFactoryNumberGrid(out _);
+        grid.BeginEditForTest(0, 0);
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        var t = ThemeManager.Current;
+        var fill = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == t.SurfaceSunken);
+        Assert.Equal((2, 38, 296, 34), ((int)fill.X, (int)fill.Y, (int)fill.W, (int)fill.H));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == t.SurfaceRaised); // no host plate
+    }
+
+    [Fact]
     public void TextColumn_StillHostsANativeTextBox()
     {
         var grid = new DataGrid { Width = 300, Height = 200 };
