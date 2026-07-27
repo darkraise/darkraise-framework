@@ -441,4 +441,54 @@ public class DataGridCellEditingTests
 
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.SurfaceSunken);
     }
+
+    /// <summary>A one-column grid whose single column spans the full content width.</summary>
+    private static DataGrid MakeSingleColumnGrid(int rowHeight, out List<Person> people)
+    {
+        people = new List<Person>
+        {
+            new() { Name = "Ada" },
+            new() { Name = "Grace" },
+        };
+        var grid = new DataGrid
+        {
+            Width = 300,
+            Height = 200,
+            RowHeight = rowHeight,
+        };
+        grid.Columns.Add(DataGridColumn.Text<Person>("Name", p => p.Name, (p, v) => p.Name = v));
+        grid.ItemsSource = people;
+        return grid;
+    }
+
+    [Fact]
+    public void InlineEditor_TakesTheWholeCell_AtAnyRowHeight()
+    {
+        // The editor's height comes from the row, never from a dense text-input size token: a 48px
+        // row gets a 48px editor filling the cell edge to edge, not a short field floating inside it.
+        // Cell padding is deliberately ignored so the editor gets the whole height.
+        var grid = MakeSingleColumnGrid(48, out _);
+        grid.BeginEditForTest(1, 0);
+
+        var rect = grid.EditorHostForTest!.EditorRect;
+        Assert.Equal(new Rectangle(1, 1 + grid.HeaderHeight + 48, 298, 48), rect); // border + header + one row
+        Assert.Equal(grid.EditorHostForTest.CellRect, rect); // the cell rect verbatim — no inset
+    }
+
+    [Fact]
+    public void InlineEditor_PaintsItsOwnBoxAcrossTheWholeCell()
+    {
+        var grid = MakeSingleColumnGrid(48, out _);
+        grid.BeginEditForTest(0, 0);
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        // The TextBox's own RadiusMd box, inset by its 1px border — proof the painted field spans
+        // the full row height rather than a clamped dense-cell height. Deliberately absolute, not
+        // derived from EditorRect: an expectation read back from the host would move with any
+        // regression that shrank the editor, so it could never fail.
+        var fill = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.SurfaceSunken);
+        Assert.Equal((2, 38, 296, 46), ((int)fill.X, (int)fill.Y, (int)fill.W, (int)fill.H)); // (1,37,298,48) less the 1px border
+    }
 }
