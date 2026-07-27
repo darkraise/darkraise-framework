@@ -1014,19 +1014,30 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             return;
 
         // Balance a press forwarded to the painted rename editor (see OnMouseDown) so the field's
-        // drag-selection state releases. A pressed hosted control, an armed node drag and a scrollbar
-        // drag keep their own release paths below — those presses never started inside the editor.
+        // drag-selection state releases. Rect-scoped exactly like the press, and the bounds test has
+        // to be explicit: HostedControlSlot.HitTest ends in `?? host` so it never misses, and
+        // InlineEditorHost.HitTest returns null only while the host is closed — leaning on it would
+        // make this branch swallow every left release during a rename, wherever it landed. A pressed
+        // hosted control, an armed node drag and a scrollbar drag keep their own release paths below;
+        // those presses never started inside the editor.
         if (
             _renaming
             && _renameHost is { IsOpen: true } openRenameHost
             && _pressedHost is null
             && !_dragArmed
             && !_scrollbar.IsDragging
-            && openRenameHost.HitTest(x, y) is { } editorHit
         )
         {
-            editorHit.Target.OnMouseUp(MouseButton.Left, editorHit.X, editorHit.Y);
-            return;
+            var editorRect = openRenameHost.EditorRect;
+            if (x >= editorRect.X && x < editorRect.Right && y >= editorRect.Y && y < editorRect.Bottom)
+            {
+                if (openRenameHost.HitTest(x, y) is { } editorHit)
+                {
+                    RenameEditorReleasesForTest++;
+                    editorHit.Target.OnMouseUp(MouseButton.Left, editorHit.X, editorHit.Y);
+                }
+                return;
+            }
         }
 
         if (RouteHostedMouseUp(x, y))
@@ -1056,6 +1067,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     /// <summary>Test seam: how many presses asked the OS to focus this tree's own window.</summary>
     internal int NativeFocusGrabsForTest { get; private set; }
+
+    /// <summary>Test seam: how many releases the tree forwarded into the open rename editor.</summary>
+    internal int RenameEditorReleasesForTest { get; private set; }
 
     // Pull OS keyboard focus to this tree's own window on a press — but ONLY when it has one. A
     // visual-node TreeView has no HWND (handles exist only after an explicit CreateHandle), and

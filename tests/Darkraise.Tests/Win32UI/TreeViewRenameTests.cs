@@ -331,6 +331,39 @@ public class TreeViewRenameTests
     }
 
     [Fact]
+    public void ReleaseInsideTheOpenRenameEditor_IsForwardedToTheField()
+    {
+        // The balancing half of the press forwarding: the field's drag-selection state only releases
+        // if the matching mouse-up reaches it.
+        var (tree, router) = RoutedTree(Tree(out var node));
+        tree.BeginRename(node);
+
+        var rect = tree.RenameHostForTest!.EditorRect;
+        router.HandleMouseDown(MouseButton.Left, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+        router.HandleMouseUp(MouseButton.Left, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+
+        Assert.Equal(1, tree.RenameEditorReleasesForTest);
+    }
+
+    [Fact]
+    public void ReleaseOutsideTheOpenRenameEditor_IsNotForwardedToTheField()
+    {
+        // The release path must be rect-scoped exactly like the press path. It cannot rely on the hit
+        // test to miss: HostedControlSlot.HitTest ends in `?? host`, so it ALWAYS resolves a target
+        // and InlineEditorHost.HitTest returns null only while the host is closed. Without an
+        // explicit bounds check the branch swallows every left release during a rename, wherever it
+        // landed — which reads as intentional to the next implementer copying the shape.
+        var (tree, router) = RoutedTree(Tree(out var node));
+        tree.BeginRename(node);
+
+        var rect = tree.RenameHostForTest!.EditorRect;
+        router.HandleMouseDown(MouseButton.Left, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+        router.HandleMouseUp(MouseButton.Left, rect.X + rect.Width / 2, rect.Bottom + 10); // the row below
+
+        Assert.Equal(0, tree.RenameEditorReleasesForTest);
+    }
+
+    [Fact]
     public void PressInsideTheOpenRenameEditor_DoesNotArmANodeDrag()
     {
         // ArmDrag runs on the tree's own selection path; a press the editor consumed must never
