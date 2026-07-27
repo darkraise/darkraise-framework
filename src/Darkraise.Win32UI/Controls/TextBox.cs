@@ -788,8 +788,13 @@ public class TextBox : Control, IFrameTickable
         }
 
         float drawX = textX - _scrollX;
-        // textW is floored to 0 above, but guard the int cast directly too — belt-and-suspenders
-        // against a negative clip width regressing here independent of that upstream clamp.
+        // This guard is NOT redundant with the MeasureText boundary clamp: SetClip is fed by this
+        // method's own textW, never by the measurer, so that clamp (a by-value maxWidth argument
+        // inside MeasureText) cannot reach it under any circumstance. Without this Math.Max, a
+        // negative textW would cast to a negative int and SetClip would build an inverted
+        // D2D1_RECT_F (right < left) — pushing a corrupted clip region instead of crashing. textW
+        // is already floored to 0 above; this stays as the last line of defense if that upstream
+        // floor is ever removed or bypassed.
         ctx.SetClip((int)textX, contentArea.Y, Math.Max(0, (int)textW), contentArea.Height);
 
         if (!string.IsNullOrEmpty(displayText))
