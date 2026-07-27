@@ -1252,6 +1252,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             {
                 if (editorHost.HitTest(x, y) is { } hit)
                     hit.Target.OnMouseDown(MouseButton.Left, hit.X, hit.Y);
+                RefocusInlineEditorField();
                 return;
             }
         }
