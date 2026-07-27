@@ -2,6 +2,8 @@ namespace Darkraise.Tests.Win32UI;
 
 using System.Globalization;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -301,30 +303,104 @@ public class DataGridNumberEditTests
 
     // ── Mouse routing over the composite editor ──
 
+    /// <summary>
+    /// Wires a grid onto a real <see cref="Window"/> + <see cref="InputRouter"/> so presses can be
+    /// driven the way the framework actually delivers them — mirrors
+    /// <c>DataGridCellEditingTests.RoutedGrid</c>. A direct <c>OnMouseDown</c> call (the previous
+    /// shape of these tests, via <c>RouteLeftClickForTest</c>) skips the router's own post-dispatch
+    /// click focus, which is exactly where T-2.1's inline-editor focus bug lived — calling it
+    /// directly makes a test pass vacuously instead of exercising the bug's class.
+    /// </summary>
+    private static (DataGrid Grid, InputRouter Router) RoutedGrid(DataGrid grid)
+    {
+        var window = new Window { Width = 400, Height = 300 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        window.Add(grid);
+        grid.IsVisualNode = true;
+        grid.ArrangeOverride(new Rectangle(0, 0, grid.Width, grid.Height));
+        return (grid, router);
+    }
+
     [Fact]
     public void ClickInsideEditor_DoesNotCloseTheSession()
     {
-        var grid = MakeFactoryNumberGrid(out _);
+        var (grid, router) = RoutedGrid(MakeFactoryNumberGrid(out _));
         grid.BeginEditForTest(0, 0);
 
         var editor = grid.EditorHostForTest!.EditorRect;
-        grid.RouteLeftClickForTest(editor.X + editor.Width / 2, editor.Y + editor.Height / 2);
+        router.HandleMouseDown(MouseButton.Left, editor.X + editor.Width / 2, editor.Y + editor.Height / 2);
 
         Assert.True(grid.IsEditingForTest); // routed to the editor, not the commit-and-close cell path
+        Assert.Same(grid.NumberEditorForTest!.InputBox, router.FocusedControl); // and kept the field's focus
     }
 
     [Fact]
     public void ClickOnAnotherCell_CommitsAndCloses()
     {
-        var grid = MakeFactoryNumberGrid(out var rows);
+        var (grid, router) = RoutedGrid(MakeFactoryNumberGrid(out var rows));
         grid.BeginEditForTest(0, 0);
         grid.SetEditorNumberForTest(42);
 
         var editor = grid.EditorHostForTest!.EditorRect;
-        grid.RouteLeftClickForTest(editor.X + editor.Width / 2, editor.Bottom + 10); // the row below
+        router.HandleMouseDown(MouseButton.Left, editor.X + editor.Width / 2, editor.Bottom + 10); // the row below
 
         Assert.False(grid.IsEditingForTest);
         Assert.Equal(42d, rows[0].Amount); // Excel-style: click-away commits
+    }
+
+    [Fact]
+    public void ClickAtTheEditorRectEdges_RoutedThroughTheRouter_StaysInsideTheWidenedHitBand()
+    {
+        // Absolute geometry, NOT read back from EditorRect: a regression that reinstated an inset
+        // chrome hit region would shrink EditorRect itself right along with it, so an expectation
+        // derived from the property under test could never fail (the same circularity the T-2.1
+        // report calls out). Row 0 of a 300x200 grid, the default RowHeight/HeaderHeight of 36, and
+        // DataGrid's fixed 1px border independently place the cell at (1, 37, 298, 36) — see
+        // DataGridCellEditingTests.InlineEditor_TakesTheWholeCell_AtAnyRowHeight for the same
+        // derivation on the Text editor. Before T-1.2 widened EditorRect to the cell rect verbatim,
+        // the hosted editor's hit region was inset by the cell's own chrome padding, so a press this
+        // close to the cell edges would have missed the editor and fallen through to the grid's
+        // click-elsewhere path (commit + close). The two centre-click tests above land well inside
+        // any plausible inset and so cannot tell the widened band apart from the old one — only a
+        // press at the literal edge pixel can.
+        var pinnedRect = new Rectangle(1, 37, 298, 36);
+        var (grid, router) = RoutedGrid(MakeFactoryNumberGrid(out _));
+        grid.BeginEditForTest(0, 0);
+        Assert.Equal(pinnedRect, grid.EditorHostForTest!.EditorRect); // the pin's premise holds
+
+        router.HandleMouseDown(MouseButton.Left, pinnedRect.X, pinnedRect.Y); // top-left corner pixel
+        Assert.True(grid.IsEditingForTest);
+        Assert.Same(grid.NumberEditorForTest!.InputBox, router.FocusedControl);
+
+        // Bottom-right corner pixel (Right/Bottom are exclusive upper bounds, so the last pixel is -1).
+        router.HandleMouseDown(MouseButton.Left, pinnedRect.Right - 1, pinnedRect.Bottom - 1);
+        Assert.True(grid.IsEditingForTest);
+        Assert.Same(grid.NumberEditorForTest!.InputBox, router.FocusedControl);
+    }
+
+    [Fact]
+    public void NumberEdit_StepperHidden_TheWholeEditorRectHitsTheFieldNeverTheStepper()
+    {
+        // data.md's Number recipe hides the stepper in the grid cell (BeginNumberEdit sets
+        // ShowStepper = false), and DockLayout skips an invisible child entirely — it reserves no
+        // width for it (DockLayout.Measure/Arrange both `continue` on !child.Visible). So there is no
+        // stepper column anywhere inside the editor rect to land a click, or a right-click, on: a
+        // right-click swallowed by NumberInputStepper.OnMouseDown (it only handles Left) is moot for
+        // THIS consumer because the stepper is never part of its hit region — verified here directly
+        // by sweeping HitTest across the full width rather than assumed from ShowStepper alone.
+        var grid = MakeFactoryNumberGrid(out _);
+        grid.BeginEditForTest(0, 0);
+        Assert.False(grid.NumberEditorForTest!.ShowStepper);
+
+        var rect = grid.EditorHostForTest!.EditorRect;
+        var field = grid.NumberEditorForTest!.InputBox;
+        for (int x = rect.X; x < rect.Right; x += 7)
+        {
+            var hit = grid.EditorHostForTest.HitTest(x, rect.Y + rect.Height / 2);
+            Assert.NotNull(hit);
+            Assert.Same(field, hit!.Value.Target); // never the stepper — it has zero reserved width
+        }
     }
 
     // ── Factory wiring ──
