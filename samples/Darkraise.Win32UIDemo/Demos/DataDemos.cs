@@ -2326,9 +2326,21 @@ internal static class DataDemos
         inter.RefreshNodes();
         inter.SelectedNode = inter.Nodes[0].Children[0];
         var status = new Label { Text = "Activate · expand · press a key · right-click for a menu · rename" };
+        // The rename editor is a real framework TextBox hosted on the painted path over the label
+        // zone — it draws its own rounded themed box, opens with the label preselected, and owns
+        // every press that lands inside it.
+        var renameHint = new Label
+        {
+            Text =
+                "F2 (or Rename) opens the built-in TextBox over the label: rounded themed box, text preselected. "
+                + "Click inside it to place the caret and right-click it for the field's own clipboard menu — "
+                + "neither ends the session. Enter commits, Esc cancels, a click away commits.",
+            TextColor = ThemeColor.Muted,
+        };
         inter.NodeActivated += n => status.Text = $"Activated: {n.Text}";
         inter.NodeExpanded += n => status.Text = $"Expanded: {n.Text}";
         inter.NodeCollapsed += n => status.Text = $"Collapsed: {n.Text}";
+        inter.NodeRenaming += a => a.NewText = a.NewText.Trim(); // vetoable + coercible, before the write
         inter.NodeRenamed += (n, t) => status.Text = $"Renamed to: {t}";
         // KeyPressed surfaces any key after built-in navigation (here, Delete = 0x2E).
         inter.KeyPressed += vk =>
@@ -2377,7 +2389,7 @@ internal static class DataDemos
         };
         stack.Add(
             Section(
-                "Events + context menu + BeginRename (NodeActivated / NodeExpanded / KeyPressed / NodeContextMenu)",
+                "Inline rename editor + events + context menu (BeginRename / NodeActivated / NodeExpanded / NodeContextMenu)",
                 """
                 tree.NodeActivated += n => status.Text = $"Activated: {n.Text}";
                 tree.NodeExpanded  += n => status.Text = $"Expanded: {n.Text}";
@@ -2391,9 +2403,16 @@ internal static class DataDemos
                     menu.Items.Add(new MenuItem { Text = "Delete", Icon = IconKind.Trash2, Command = ... });
                     return menu;
                 };
+
+                // F2 / BeginRename hosts a real framework TextBox over the label zone: it paints its
+                // own rounded themed box, opens with the whole label selected, and consumes presses
+                // that land inside it (left = caret, right = the field's clipboard menu).
                 renameButton.Click += () => tree.BeginRename(tree.SelectedNode);
+                tree.NodeRenaming += a => a.NewText = a.NewText.Trim();   // vetoable + coercible
+                tree.NodeRenamed  += (n, t) => status.Text = $"Renamed to: {t}";
                 """,
                 status,
+                renameHint,
                 renameButton,
                 inter
             )

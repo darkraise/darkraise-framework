@@ -906,6 +906,26 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
+
+        // A painted rename editor has no visible HWND of its own, so its clicks arrive here rather
+        // than at a native EDIT: a press inside the editor rect routes to the hosted TextBox instead
+        // of falling through to the node paths, which would commit-and-close the very session the
+        // click belongs to. Both buttons forward — left places the caret, right opens the field's own
+        // cut/copy/paste menu — so this sits above the right-button branch. It also sits above the
+        // SetFocus below, which would pull OS keyboard focus off the editor's hidden EDIT and let the
+        // resulting blur commit.
+        if (button is MouseButton.Left or MouseButton.Right && _renaming && _renameHost is { IsOpen: true } openRenameHost)
+        {
+            var editorRect = openRenameHost.EditorRect;
+            if (x >= editorRect.X && x < editorRect.Right && y >= editorRect.Y && y < editorRect.Bottom)
+            {
+                if (openRenameHost.HitTest(x, y) is { } editorHit)
+                    editorHit.Target.OnMouseDown(button, editorHit.X, editorHit.Y);
+                RefocusRenameEditor();
+                return;
+            }
+        }
+
         NativeMethods.SetFocus(Handle);
 
         if (button == MouseButton.Right)
@@ -992,6 +1012,22 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         base.OnMouseUp(button, x, y);
         if (button != MouseButton.Left)
             return;
+
+        // Balance a press forwarded to the painted rename editor (see OnMouseDown) so the field's
+        // drag-selection state releases. A pressed hosted control, an armed node drag and a scrollbar
+        // drag keep their own release paths below — those presses never started inside the editor.
+        if (
+            _renaming
+            && _renameHost is { IsOpen: true } openRenameHost
+            && _pressedHost is null
+            && !_dragArmed
+            && !_scrollbar.IsDragging
+            && openRenameHost.HitTest(x, y) is { } editorHit
+        )
+        {
+            editorHit.Target.OnMouseUp(MouseButton.Left, editorHit.X, editorHit.Y);
+            return;
+        }
 
         if (RouteHostedMouseUp(x, y))
             return;

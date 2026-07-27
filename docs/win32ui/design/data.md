@@ -125,7 +125,11 @@ two-level pick lists (use `CascadeSelect`).
   `ForegroundMuted`, while children load.
 - **Rename editor:** a full framework `TextBox` hosted on the painted path over the label zone, filling the label
   rect verbatim and drawing its own themed rounded box (`RadiusMd`, themed fill, focus border) — the host paints no
-  chrome of its own; text preselected.
+  chrome of its own; the whole label is preselected on open, so typing replaces it. The label rect stops at the
+  scrollbar strip on an overflowing tree, exactly like the label paint and a hosted-content cell: the editor renders
+  in the foreground pass, above the strip the content pass already drew. Presses inside that rect belong to the
+  field, not the tree — left places the caret, right opens the field's own cut/copy/paste menu — so neither selects a
+  node, opens the node menu, arms a drag, nor ends the session.
 - **Drop insertion line:** 2px `Primary` line spanning from the target depth's indent to the right edge, with a 6px
   `Primary` ring at its left end marking the nesting level. Drop-into-folder highlights the folder row with the
   selection fill instead.
@@ -178,7 +182,10 @@ icons are `ForegroundMuted` minimum — never `Border*`.
 ### Do / Don't
 - **Do** keep the chevron slot reserved on leaf nodes. **Don't** let leaves shift left and break sibling alignment.
 - **Do** show the insertion ring at the target depth. **Don't** draw a full-width line at depth 0 for a nested drop.
-- **Do** preselect the base name (not the extension) on rename. **Don't** open rename on single click.
+- **Do** preselect the whole label on rename. **Don't** open rename on single click. (This reverses the earlier
+  "preselect the base name, not the extension" rule: base-name/extension splitting is file-explorer policy, and
+  `TreeNode.Text` is arbitrary — "v1.2 release" would lose everything after "v1". The generic control selects all;
+  the control exposes no open-time hook to narrow it, and none is added until a file browser asks for one.)
 - **Do** load lazily with the in-slot spinner. **Don't** block the whole tree with an overlay while one node loads.
 - **Do** use `Sidebar` for app navigation. **Don't** give TreeView rows a nav-style current-item marker — the §2 current-item marker belongs to navigation.
 

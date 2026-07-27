@@ -68,6 +68,43 @@ public class TreeViewRenameAlignmentTests
     }
 
     [Fact]
+    public void RenameRect_ReservesTheScrollbarStrip_WhenTheTreeOverflows()
+    {
+        // The rename editor paints an opaque themed box in the FOREGROUND pass — above the scrollbar
+        // the content pass already drew — so its rect must stop at the strip exactly like the label
+        // and the hosted-content rect do. Absolute geometry: 220 wide, 1px border, 16px chevron slot
+        // + 4px lead gap, 4px trailing gutter, 14px strip → (21, 1, 180, 24).
+        var tree = OverflowingTree();
+        Assert.Equal(new Rectangle(21, 1, 180, 24), tree.RenameRectForTest(0)!.Value);
+    }
+
+    [Fact]
+    public void RenameRect_MatchesTheHostedContentRect_WhenTheTreeOverflows()
+    {
+        // Two consumers of the same content column: a rename editor that reserved a different width
+        // from the hosted-content rect is exactly the drift this pair exists to catch.
+        var tree = OverflowingTree();
+        Assert.Equal(tree.ContentRectForIndexForTest(0), tree.RenameRectForTest(0)!.Value);
+    }
+
+    /// <summary>A tree whose rows overflow the view, so the scrollbar strip is reserved.</summary>
+    private static TreeView OverflowingTree()
+    {
+        var tree = new TreeView
+        {
+            Width = W,
+            Height = H,
+            NodeHeight = 24,
+        };
+        for (int i = 0; i < 20; i++) // 20 * 24 = 480 > the 198px view
+            tree.Nodes.Add(new TreeNode { Text = $"Node {i}" });
+        tree.RefreshNodes();
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, W, H));
+        return tree;
+    }
+
+    [Fact]
     public void HostedContentRect_AlignsWithTheLabel_WithCheckBoxes()
     {
         var tree = Tree(checkBoxes: true);
