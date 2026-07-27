@@ -1219,9 +1219,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
                     hit.IsPressed = true;
                     var (lx, ly) = ToLocal(hit, mx, my);
                     hit.OnMouseDown(MouseButton.Left, lx, ly);
-                    // The popover has no InputRouter, so it must move keyboard focus to a clicked
-                    // focusable child itself — otherwise a hosted TextBox's native EDIT is never
-                    // SetFocus'd and the field can't be typed into.
+                    // The popup HWND has no router of its own, so clicks arriving here must drive
+                    // the OWNER window's focus themselves — otherwise a hosted TextBox's native
+                    // EDIT is never SetFocus'd and the field can't be typed into, and a hosted
+                    // visual-node editor never receives the owner window's keystrokes at all.
                     FocusChild(hit);
                     Invalidate();
                 }
@@ -1282,17 +1283,51 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     }
 
     /// <summary>
-    /// Move keyboard focus to <paramref name="control"/> within the popup. Mirrors
-    /// <c>InputRouter.SetFocus</c> for mouse-driven focus: only a <see cref="Control.Focusable"/>
-    /// hit takes focus (a non-focusable click leaves the current focus intact), focus is
-    /// non-visible (no focus ring), and the previous focus target is notified. This is what makes
-    /// a hosted <see cref="TextBox"/> usable — its <c>OnGotFocus</c> grabs OS focus for its native
-    /// EDIT, so keystrokes reach the field. Pass <c>null</c> to clear focus (on close).
+    /// Move keyboard focus to <paramref name="control"/> within the popup, or clear it with
+    /// <c>null</c> (on close). Only a <see cref="Control.Focusable"/> hit takes focus — a
+    /// non-focusable click leaves the current focus intact — and focus is never focus-visible,
+    /// because this path is only ever reached from a click.
+    /// <para>
+    /// Focus is handed to the owner window's <see cref="InputRouter"/> rather than tracked here.
+    /// The popup is WS_EX_NOACTIVATE, so its keystrokes are delivered to the MAIN window, and every
+    /// consumer there resolves its target from <c>InputRouter.FocusedControl</c>: the WM_KEYDOWN /
+    /// WM_CHAR / WM_KEYUP dispatch, the Alt+Down forward, the Apps-key context menu, and the
+    /// native-EDIT divert in <c>Window.HandleMessage</c>. A focused child recorded only in this
+    /// class was therefore invisible to all of them, and keys went to whatever the main window had
+    /// focused — which is why Ctrl+C did nothing in a popover-hosted <c>CodeDisplay</c> while the
+    /// same editor copied normally when embedded in a window.
+    /// </para>
+    /// <para>
+    /// The scope push is what buys restore-on-close and Tab containment from the machinery
+    /// ModalDialog and Drawer already use, instead of a second bespoke copy here: it captures the
+    /// displaced focus, and <see cref="LogicalClose"/>'s <c>FocusChild(null)</c> pops it back.
+    /// </para>
     /// </summary>
     private void FocusChild(Control? control)
     {
         if (control is { Focusable: false })
             return;
+
+        if ((_overlayOwnerWindow ?? ResolveOwnerWindow())?.InputRouter is { } router)
+        {
+            if (control is null)
+                router.PopFocusScope(this);
+            else
+            {
+                // PushFocusScope is idempotent per scope and only focuses on the FIRST push, so the
+                // explicit SetFocus is what moves focus between children of an already-open popover.
+                // It also performs the same-control reconcile this used to do by hand.
+                router.PushFocusScope(this, control);
+                router.SetFocus(control);
+            }
+
+            _focusedChild = control;
+            return;
+        }
+
+        // No owner window yet (a popover built but not opened, and the HWND-free test seams): keep
+        // the local bookkeeping so IsFocused / OnGotFocus still reconcile. Unreachable once open —
+        // Open() borrows the trigger's window before any click can land.
         if (ReferenceEquals(_focusedChild, control))
         {
             // Mirrors InputRouter.SetFocus's same-control reconcile: popover focus is always
