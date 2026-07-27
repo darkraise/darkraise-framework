@@ -149,11 +149,25 @@ Phase 0 (premise verification, findings only)
   ──────────────────────────────────► Phase 5 (parity + verification + manual checklist)
 ```
 
-- **Phase 0 tasks make no production edits** and can interleave, EXCEPT T-0.1 and T-0.3 both instrument and run
-  the demo app — serialize those two (one working tree, builds serialize).
-- **Phase 1:** T-1.1 and T-1.2 are independent of Phase 0 and of each other — start them immediately.
+- **★ BINDING START ORDER (fable ruling, 2026-07-27) — supersedes the "start T-1.1/T-1.2 immediately" line
+  below.** Worktree parallelism is fiction on one serialized tree, so the opening batch is an ORDER, chosen to
+  front-load risk discovery and unblock the longest chains:
+  **T-0.1** (critical-path head; needs a clean tree for instrument-and-revert) → **T-1.2** (highest-risk fable,
+  files disjoint from the popover spine, unblocks all of Phase 2) → **T-1.1** (quick, pre-verified win) →
+  **T-1.3 → T-1.4 → T-1.5** per T-0.1's verdicts.
+  **Do NOT run T-1.1/T-1.2 concurrently with T-0.1:** interleaving production edits with Phase-0
+  instrument-and-revert cycles on one tree risks contaminated findings or reverted work.
+  T-0.2 (revised), T-0.3 and T-0.4 slot between production tasks any time before their consumers
+  (T-4.5, T-4.6, T-3.3), each starting on a clean tree.
+- **Phase 0 tasks make no production edits.** ALL FOUR serialize, not just T-0.1/T-0.3 — T-0.2 and T-0.4 also
+  build and run the demo app (one working tree, builds serialize).
+- **Phase 1:** T-1.1 and T-1.2 are independent of Phase 0 and of each other, but run in the binding order above.
   T-1.3 → T-1.4 → T-1.5 serialize (all touch `Controls/Popover.cs`; T-1.4 also `Controls/MenuPopup.cs`) and are
   gated on T-0.1's confirmation.
+- **Epistemic-tag caution (fable ruling):** several tasks stamp "VERIFIED" on evidence that is in fact a static
+  trace, which the plan's own tag definition reserves for design-doc-confirmed or executed claims. Treat every
+  such claim as TRACED and let the RED-first test do the falsifying; do not skip verification because a task
+  says VERIFIED. The only claims verified by execution are T-1.1's and T-1.2's (see the design doc §2).
 - **Phase 2** gates on T-1.2. DataGrid cluster serializes: T-2.1 → T-2.2 → T-2.3. T-2.4 and T-2.5 touch disjoint
   control files but share `Demos/DataDemos.cs` (T-2.4) — demo edits serialize with the DataGrid cluster.
 - **Phase 3:** Slider chain T-3.7 → T-3.8 → T-3.9 (same file). T-3.1 → T-3.2 serialize on
@@ -223,17 +237,34 @@ plus an explicit branch ruling for its downstream tasks.
     (`:255-263`) is still true, `SetHovered(false)` is skipped AND the grace is never re-armed (re-arming needs a
     fresh `NotificationCard.HoverChanged(false)`, which fires only from the card's own enter/leave,
     `NotificationCard.cs:407-421`, no bubbling). The deck then `StopTick`s (`:248-249`) → permanently hovered,
-    all clocks frozen, no tick to recover. Pointer path that produces it: card → close button (a child) → out.
-  - **First: settle WHICH mode the user means.** `ToastStackBehavior.Stack` (the opt-in Sonner deck, demo
-    `Demos/FeedbackDemos.cs:588-632`) is where the latch lives; `Expand` (default run, `:476-484`) has NO
-    statically found freeze mechanism. Reproduce in the demo in BOTH modes and record which auto-close fails.
-  - **Then: write the RED test** (this is a findings artefact, committed only in T-4.5): drive
-    `ToastStack.OnFrameTick` by hand exactly like `NotificationTests.cs:659-693` does — hover a card, move
-    "pointer" to the close button (keep `_window.HoveredControl` inside the card subtree), tick past the 300ms
-    grace, then move the pointer out WITHOUT another card-leave event, tick past the full dwell → assert the
-    toast left. Prediction: it never leaves (RED).
-  - **If Expand mode is the failing one:** the traced candidate is DISPROVEN for the user's scenario — record it,
-    then root-cause live (instrument `Toast.OnFrameTick` gating at `:327`) before T-4.5 is dispatched.
+    all clocks frozen, no tick to recover.
+  - **★ MODE RULED (fable, 2026-07-27) — the user means `ToastStackBehavior.Stack`. Do not re-litigate.**
+    "Stacked" maps to exactly one surface: the demo's "Sonner stack (opt-in)" section
+    (`Demos/FeedbackDemos.cs:588-633`), which sets `StackBehavior = Stack` and fires 5 toasts at 12–20s.
+    `Expand` has no deck, no pause machinery (`Toast.cs:327` — `Stack` is null so dwell always runs) and no
+    freeze mechanism. Fix Stack only; keep Branch B below purely as a live-run escape.
+  - **★ THE PLAN'S ORIGINAL POINTER PATH ("card → close button (a child) → out") IS DISPROVEN — DO NOT USE IT.**
+    The close button is NOT a child control: `NotificationCard` paints the X itself and tracks `_closeHover` in
+    its own `OnMouseMove` (`NotificationCard.cs:284-294`, `:395-405`). Moving card → close X therefore never
+    changes `Window.HoveredControl`, and the eventual exit fires the card's `OnMouseLeave` →
+    `HoverChanged(false)` (`:413-422`) → grace arms → recovery works. A test scripting that sequence would
+    simulate an event order that cannot occur live — the predecessor plan's exact phantom-premise failure.
+  - **The latch itself IS real** (`ToastStack.cs:227-250`: grace expiry with `PointerStillInside()` still true
+    skips `SetHovered(false)`, never re-arms, then `StopTick`). Its REAL entry paths, both of which T-0.2 must
+    reproduce: **(a)** an exit whose final hover target is an embedded rich-content child — the Undo-button case
+    the comment at `ToastStack.cs:252-254` already admits; **(b)** a close-X click that disposes the hovered card
+    with no leave event (`InputRouter` has no removal-notification path — leave fires only on hover-target change
+    at `InputRouter.cs:82-101` or window-leave at `:263-271`), followed by a pointer exit that never enters
+    another member card. **Path (b) is the likely user repro**, since the Sonner demo section carries plain-text
+    toasts only.
+  - **Also run the plain no-hover 12–20s dwell** in Stack mode, untouched, to rule out a simpler defect before
+    accepting the latch as the cause.
+  - **Then: write the RED test** (findings artefact; committed only in T-4.5) driving `ToastStack.OnFrameTick`
+    by hand as `NotificationTests.cs:659-693` does, via path (a) or (b) above — never the disproven path.
+    **Test-design trap:** `EnsureTick` with no scheduler calls `SettleNow`, which self-recovers, so a hand-driven
+    test must call `IFrameTickable.OnFrameTick` directly or the RED test goes falsely GREEN.
+  - **Branch B (live run contradicts the latch):** record the disproof, then root-cause live (instrument
+    `Toast.OnFrameTick` gating at `:327`) before T-4.5 is dispatched.
   - **Artefact:** mode verdict + RED repro (test source in the scratch artefact) + confirmed/disproven cause.
   - **Consumed by:** T-4.5. **Depends:** none. **Model why:** repro design around a subtle event-order latch.
 
@@ -527,7 +558,10 @@ plus an explicit branch ruling for its downstream tasks.
   - **Depends:** T-2.1 (same files). **Model why:** bounded verification with enumerated deltas.
   - **Accept:** Number editor indistinguishable from standalone NumberInput; suite green at 394.
 
-- [ ] **T-2.3 — Caret-to-end on entering text-cell edit (+ public TextBox caret API)** · `DataGrid-1d` · **opus**
+- [ ] **T-2.3 — Caret-to-end on entering text-cell edit (+ public TextBox caret API)** · `DataGrid-1d` · **sonnet**
+      _(retiered opus → sonnet by the fable ruling 2026-07-27: the approach is fully enumerated — clamped public
+      method, pending-selection field applied after EDIT creation, named test seam beside `SelectionOverrideForTest`
+      — making it a well-scoped single-control change with a mechanical DataGrid call site.)_
   - **Confidence:** TRACED — no caret positioning exists anywhere on the path.
   - **Files:** `src/Darkraise.Win32UI/Controls/TextBox.cs`, `src/Darkraise.Win32UI/Controls/DataGrid.Editing.cs`,
     `samples/Darkraise.Win32UIDemo/Demos/DataDemos.cs`, `tests/Darkraise.Tests/Win32UI/TextBoxTests.cs` (locate
@@ -1057,6 +1091,14 @@ plus an explicit branch ruling for its downstream tasks.
   - **Accept:** both pins green; no production diff.
 
 - [ ] **T-4.5 — Toast: stacked toasts auto-close again** · `Toast-1` · **opus**
+  - **★ FABLE RULING 2026-07-27 — read T-0.2's revised entry first.** Mode is `ToastStackBehavior.Stack`
+    (settled, do not re-litigate). The Branch-A fix shape below (watchdog / re-arm while `_hovered`) is CORRECT
+    and robustly covers every stuck-hover entry path — keep it.
+    **Unflagged premise this fix must NOT assume:** `InputRouter` never clears or notifies on control removal,
+    so `_hoveredControl` goes stale after a hovered card is disposed and stays stale until the next real mouse
+    move. The fix must therefore never depend on a leave event arriving at all.
+    **Demo work:** the current Sonner section carries plain-text toasts only, so the latch is not exercisable
+    live — add a rich-content (e.g. Undo button) or close-X walkthrough so a human can actually reach it.
   - **Confidence:** TRACED candidate (the ToastStack hover latch — full chain in T-0.2), gated on T-0.2's verdict.
   - **Files:** `src/Darkraise.Win32UI/Controls/ToastStack.cs`, `src/Darkraise.Win32UI/Controls/Toast.cs`,
     `docs/win32ui/design/feedback.md` (`:288-290` — amend ONLY if the fix keeps a watchdog tick alive while
@@ -1438,9 +1480,13 @@ Execution adds entries as tasks discover them; T-5.2 delivers the final list. Ru
     AND the cursor becomes the hand; dragging keeps the strongest fill.
 16. **Popup corner radius (T-3.11, Windows 11):** open the ThemeSettings popover → set Radius = Sharp →
     reopened popovers and context menus have square corners; Subtle → small rounding; Rounded/Pill → round.
-17. **Toast stacked auto-close (T-4.5):** Feedback → Toast → fire 5 stacked toasts → hover the deck, slide the
-    pointer across a card onto its close button, then leave entirely → all finite-duration toasts still
-    auto-close afterwards.
+17. **Toast stacked auto-close (T-4.5):** Feedback → Toast → "Sonner stack (opt-in)" → fire 5 stacked toasts.
+    Run all three: (i) leave the deck alone for the full 12–20s → every toast auto-closes; (ii) hover a card with
+    rich content, exit with the pointer's last hover target being an embedded child (e.g. an Undo button), then
+    leave entirely → the remaining toasts still auto-close; (iii) hover a card, click its close X so the hovered
+    card is disposed under the pointer, then move out without crossing another card → the remaining toasts still
+    auto-close. **Do NOT test "slide across a card onto its close button"** — the close X is painted by the card,
+    not a child control, so that path cannot latch and proves nothing.
 18. **WindowDialog short content (T-4.6):** WindowDialog demo → every single-line trigger → no scrollbar, no
     clipped descenders; repeat at a second DPI scale if available; very long body still caps and scrolls.
 19. **AlertDialog left badge row (T-3.5):** Modals → AlertDialog → badge-content showcases → Left alignment
