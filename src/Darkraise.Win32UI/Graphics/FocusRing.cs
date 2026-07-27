@@ -26,8 +26,12 @@ public readonly record struct FocusRing(
     /// alpha, drawn outside the bounds. The default recipe for every keyboard-focusable control.
     /// </summary>
     public static FocusRing Default(ThemeTokens tokens) =>
-        // Offset 2 = InnerWidth/2 (0.5) + Width/2 (1.5): the halo's inner edge sits exactly flush
-        // against the 1px ring's outer edge — no gap, no overlap.
+        // Offset 2 = InnerWidth/2 (0.5) + Width/2 (1.5) — the flush-abutment figure for strokes CENTRED
+        // on their geometry. Rasterisation insets each stroke by half its own width instead (the D2D
+        // backend for the rect primitives, IDrawingContext.DrawRoundedRect for the per-corner ones), so
+        // what ships is a 1px overlap rather than an abutment: measured from the control bounds the ring
+        // occupies [0,1] and the halo [-2,1], and the translucent halo tints the ring's outermost pixel.
+        // That holds for every radius shape; revisit Offset only if the half-width inset rule changes.
         new(tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), tokens.FocusHaloWidth, 2f, tokens.BorderFocus);
 
     /// <summary>
