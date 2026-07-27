@@ -116,7 +116,9 @@ internal sealed class D2DRenderTargetManager : IDisposable
             return;
 
         context?.Dispose();
-        context = new Direct2DDrawingContext(RenderTarget, DeviceContext);
+        // Pass the manager: a context this method hands back must not be less capable than one built
+        // by hand, and retained-bitmap allocation goes through the manager's registry.
+        context = new Direct2DDrawingContext(RenderTarget, DeviceContext, this);
     }
 
     /// <summary>Adopt a new DPI (call on WM_DPICHANGED) so logical drawing units keep mapping to physical pixels.</summary>
