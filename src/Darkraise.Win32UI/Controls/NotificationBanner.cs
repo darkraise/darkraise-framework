@@ -39,7 +39,7 @@ public class NotificationBanner : ContainerControl
 
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
-    private readonly PopupRenderTargetResizer _d2dResizer = new();
+    private readonly PopupRenderTargetResizer _d2dResizer;
 
     /// <summary>Enter duration — a screen-corner banner is an inserted notification row (§7 Unfold),
     /// not toast-kin, so it takes the popover/menu tempo rather than the dialog/toast tempo.</summary>
@@ -76,11 +76,14 @@ public class NotificationBanner : ContainerControl
     private NotificationBanner()
     {
         UsesBoxModel = true;
+        _d2dResizer = new PopupRenderTargetResizer(ResizeRenderTarget);
         // The popup is sized exactly to the card, so a card-painted edge border would be clipped; the
         // banner draws the real border on the window frame via DWM (see ShowPopup) instead.
         _card.SuppressBorder = true;
         _card.CloseRequested += BeginLeave;
     }
+
+    private void ResizeRenderTarget(uint width, uint height) => _d2dManager?.ResizeAndRebind(ref _d2dContext, width, height);
 
     /// <summary>
     /// Bare instance for tests — skips <see cref="ShowPopup"/> (real popup HWND creation, unsafe under
@@ -286,7 +289,7 @@ public class NotificationBanner : ContainerControl
                 // sizes the window to physical pixels. Direct2D presents a surface that disagrees with
                 // its window scaled, so on a 150% display the banner would otherwise draw its full
                 // extent into a two-thirds-size surface and stretch the result.
-                _d2dResizer.OnWmSize(_d2dManager, ref _d2dContext, lParam);
+                _d2dResizer.OnWmSize(lParam);
                 break;
 
             case NativeConstants.WM_ERASEBKGND:
@@ -541,6 +544,7 @@ public class NotificationBanner : ContainerControl
         _d2dContext = null;
         _d2dManager?.Dispose();
         _d2dManager = null;
+        _d2dResizer.Reset();
 
         _active.Remove(this);
         // Dispose the banner (and, via OnDisposing, the hosted card + rich content subtree) so a

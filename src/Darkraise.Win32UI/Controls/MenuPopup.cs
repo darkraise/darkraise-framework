@@ -72,7 +72,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     private bool _dismissing; // re-entrancy guard on the root, set while tearing the chain down
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
-    private readonly PopupRenderTargetResizer _d2dResizer = new();
+    private readonly PopupRenderTargetResizer _d2dResizer;
 
     // ── Enter/leave animation (own-popup-HWND WM_TIMER, mirrors Popover) ──
     // ON-8: visual parity with DropdownMenu (which animates via Popover) is the point — same
@@ -113,7 +113,10 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         _onDismiss = onDismiss;
         UsesBoxModel = true;
         HostSurfaceOverride = SurfaceLevel.Overlay; // see ProvidedSurface above
+        _d2dResizer = new PopupRenderTargetResizer(ResizeRenderTarget);
     }
+
+    private void ResizeRenderTarget(uint width, uint height) => _d2dManager?.ResizeAndRebind(ref _d2dContext, width, height);
 
     /// <summary>
     /// The frame border is a DWM window attribute, not something this paints, so the base repaint
@@ -242,6 +245,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         _d2dContext = null;
         _d2dManager?.Dispose();
         _d2dManager = null;
+        _d2dResizer.Reset();
         DestroyHandle();
     }
 
@@ -396,7 +400,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
                 // framework. It is here because the render target is created once at the opening size
                 // and Direct2D presents a mismatched surface scaled: the first caller to resize a live
                 // menu would otherwise reintroduce, silently and visually, the Popover bug this fixes.
-                _d2dResizer.OnWmSize(_d2dManager, ref _d2dContext, lParam);
+                _d2dResizer.OnWmSize(lParam);
                 break;
 
             case NativeConstants.WM_TIMER:

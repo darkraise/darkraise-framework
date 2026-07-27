@@ -10,25 +10,29 @@ namespace Darkraise.Win32UI.Graphics.Direct2D;
 /// compresses it as it shrinks — both directions are the same defect, and a resize path that only
 /// followed growth would fix half of it.
 ///
-/// It also records what it was asked to do. The real Direct2D call needs a live HWND, which the test
-/// suite forbids creating, so the recorded request is the only part of this path a headless test can
-/// observe.
+/// The resize is a delegate rather than a direct call on the manager so that the last link in the chain
+/// stays reachable from a test. The real Direct2D call needs a live HWND, which the test suite forbids
+/// creating; a seam that only recorded what it was asked to do would report a deleted resize and a
+/// working one identically.
 /// </remarks>
-internal sealed class PopupRenderTargetResizer
+/// <param name="resize">
+/// Applies a new physical pixel extent to the owner's render target. Invoked on every
+/// <see cref="OnWmSize"/>, and expected to tolerate the popup having no live target yet.
+/// </param>
+internal sealed class PopupRenderTargetResizer(Action<uint, uint> resize)
 {
-    /// <summary>How many resize requests have been seen.</summary>
+    private readonly Action<uint, uint> _resize = resize;
+
+    /// <summary>Resize requests seen since the last <see cref="Reset"/>.</summary>
     public int Count { get; private set; }
 
     /// <summary>The physical pixel extent of the most recent request.</summary>
     public (int Width, int Height) Last { get; private set; }
 
     /// <summary>
-    /// Handle a <c>WM_SIZE</c> whose <paramref name="lParam"/> carries the new client extent, resizing
-    /// <paramref name="manager"/>'s target and rebinding <paramref name="context"/> if device loss
-    /// intervened. A null <paramref name="manager"/> (popup not shown, or an HWND-free test seam) still
-    /// records the request.
+    /// Handle a <c>WM_SIZE</c> whose <paramref name="lParam"/> carries the window's new client extent.
     /// </summary>
-    public void OnWmSize(D2DRenderTargetManager? manager, ref Direct2DDrawingContext? context, IntPtr lParam)
+    public void OnWmSize(IntPtr lParam)
     {
         // LOWORD/HIWORD of a WM_SIZE lParam are UNSIGNED client dimensions; masking rather than
         // sign-extending keeps a wide window from arriving here as a negative that casts to a
@@ -39,6 +43,17 @@ internal sealed class PopupRenderTargetResizer
         Count++;
         Last = (width, height);
 
-        manager?.ResizeAndRebind(ref context, (uint)width, (uint)height);
+        _resize((uint)width, (uint)height);
+    }
+
+    /// <summary>
+    /// Forget the recorded requests. Called when a popup tears its window down: the resizer outlives
+    /// the HWND, so without this the counts would accumulate across a reopen and describe two windows
+    /// at once.
+    /// </summary>
+    public void Reset()
+    {
+        Count = 0;
+        Last = default;
     }
 }
