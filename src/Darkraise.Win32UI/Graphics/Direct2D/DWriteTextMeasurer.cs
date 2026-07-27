@@ -29,6 +29,22 @@ internal sealed class DWriteTextMeasurer
         IDWriteTextFormat
     > _formatCache = [];
 
+    /// <summary>
+    /// Floors <paramref name="maxWidth"/> to a value DirectWrite's <c>CreateTextLayout</c> accepts.
+    /// DirectWrite rejects a negative, NaN, or -Infinity layout width with E_INVALIDARG; a control
+    /// squeezed below its minimum size (e.g. TextBox's content width once padding and affix widths
+    /// exceed the available space) can compute exactly such a value. +Infinity is deliberately left
+    /// untouched — DirectWrite measures it as an effectively unconstrained box and returns finite
+    /// extents (verified empirically), so clamping it would only make an already well-behaved
+    /// measurement more degenerate. The 1px floor (0 is equally crash-free, also verified) matches
+    /// the house convention <c>Alert.cs:150</c> already uses for the same situation
+    /// (<c>Math.Max(effectiveWidth - Padding.Horizontal - iconReserve, 1)</c> before calling
+    /// <c>MeasureText</c>). Shared by every DirectWrite entry point in
+    /// <see cref="Direct2DDrawingContext"/> and this class, so they all run the identical, tested
+    /// expression instead of hand-maintained copies that can drift out of sync.
+    /// </summary>
+    internal static float ClampLayoutMaxWidth(float maxWidth) => float.IsNaN(maxWidth) || maxWidth < 1f ? 1f : maxWidth;
+
     public (float Width, float Height) MeasureText(
         string text,
         string fontFamily,
@@ -38,12 +54,10 @@ internal sealed class DWriteTextMeasurer
         bool wordWrap = false
     )
     {
-        // Same DirectWrite boundary as Direct2DDrawingContext.MeasureText — see that method's
-        // comment for the full rationale. Clamped once here so the recursive empty-text call below,
-        // and every other caller reaching this ctx-free singleton (e.g. Field auto-width), inherits
-        // the floor.
-        if (float.IsNaN(maxWidth) || maxWidth < 1f)
-            maxWidth = 1f;
+        // Clamped once here so the recursive empty-text call below, and every other caller reaching
+        // this ctx-free singleton (e.g. Field auto-width), inherits the floor. See
+        // ClampLayoutMaxWidth's doc comment for the full rationale.
+        maxWidth = ClampLayoutMaxWidth(maxWidth);
 
         if (string.IsNullOrEmpty(text))
         {
@@ -93,6 +107,11 @@ internal sealed class DWriteTextMeasurer
     {
         if (string.IsNullOrEmpty(text) || pointX <= 0)
             return 0;
+
+        // ThemeRenderer.HitTestPoint is public with a caller-supplied maxWidth, so — unlike
+        // TextBox's and Textarea's current call sites, which both take the default — a future
+        // framework consumer can reach this with a negative value. Same boundary, same clamp.
+        maxWidth = ClampLayoutMaxWidth(maxWidth);
 
         var format = GetOrCreateFormat(fontFamily, fontSize, fontStyle, wordWrap);
 
