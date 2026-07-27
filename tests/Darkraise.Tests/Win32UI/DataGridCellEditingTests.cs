@@ -373,12 +373,22 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
-    public void RightClick_DuringEdit_KeepsConsistentState()
+    public void RightClickOutsideTheOpenEditor_RoutedThroughTheRouter_StillCommitsAndCloses()
     {
-        var grid = MakeEditableGrid(out _);
+        // The editor's press forwarding is rect-scoped, not global: outside the open editor a
+        // right-click still falls through to the grid's own cell path (selection + CellContextMenu),
+        // and the router's post-dispatch click focus commits the session just as it did before that
+        // branch existed. Replaces an assertion of the form `a == (b is not null)` where both sides
+        // read the same _editing flag, so it held for every possible outcome.
+        var (grid, router) = RoutedGrid(MakeSingleColumnGrid(36, out var people));
         grid.BeginEditForTest(0, 0);
-        grid.OnMouseDown(MouseButton.Right, 150, 1 + grid.HeaderHeight + 5); // a data row
-        Assert.True(grid.IsEditingForTest == (grid.EditingCellForTest is not null));
+        grid.SetEditorTextForTest("Z");
+
+        var editor = grid.EditorHostForTest!.EditorRect;
+        router.HandleMouseDown(MouseButton.Right, editor.X + editor.Width / 2, editor.Bottom + 10); // the row below
+
+        Assert.False(grid.IsEditingForTest);
+        Assert.Equal("Z", people[0].Name);
     }
 
     [Fact]
