@@ -137,6 +137,38 @@ public class MenuPopupDismissLatchTests
     }
 
     [Fact]
+    public void SubPopupTornDownDuringShow_DoesNotStayAttachedToItsParent()
+    {
+        // OpenSubPopup assigns _subPopup BEFORE calling the sub's Show, so a sub torn down inside that
+        // Show would leave the parent routing and hit-testing through a destroyed popup.
+        var root = NewRootPopup(owner: null, out _);
+        var sub = new MenuPopup([Leaf("X")], onDismiss: null);
+        root.AttachSubmenuForTest(sub);
+        root.DismissForTest(); // the root chain is tearing down while the sub opens
+
+        Assert.False(sub.RunShowSequenceForTest());
+        Assert.Null(root.SubPopupForTest);
+    }
+
+    [Fact]
+    public void Dispose_OnAPopupThatNeverOpened_IsANoOp()
+    {
+        // MenuPopup.OnDisposing routes dispose through Teardown so the arbiter unregistration cannot
+        // be skipped (Control.Dispose calls OnDisposing then DestroyHandle directly). It guards on
+        // there being something to tear down, and a registration only ever exists for a live HWND, so
+        // that guard is exactly the right shape — which also means the effect it protects is NOT
+        // observable without a real window. This pins only the harmless-when-idle half; the leak
+        // itself is MANUAL-VERIFY.
+        var popup = NewRootPopup(owner: null, out var dismissals);
+        popup.HandleMessage(NativeConstants.WM_SIZE, IntPtr.Zero, (IntPtr)((256L << 16) | 320L));
+
+        popup.Dispose();
+
+        Assert.Equal(1, popup.RenderTargetResizesForTest); // nothing to tear down — nothing reset
+        Assert.Equal(0, dismissals());
+    }
+
+    [Fact]
     public void EscapeOnAnOpenMenu_DismissesIt_AndTheStackDrains()
     {
         var window = NewWindow();

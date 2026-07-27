@@ -266,6 +266,12 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         if (Root._dismissing)
         {
             Teardown();
+
+            // A sub-popup is assigned to its parent's _subPopup by OpenSubPopup BEFORE its Show runs,
+            // so tearing it down here would otherwise leave the parent walking a destroyed popup in
+            // its hit-test and routing paths.
+            if (_parent is { } parent && ReferenceEquals(parent._subPopup, this))
+                parent._subPopup = null;
             return false;
         }
 
@@ -325,6 +331,19 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         // an unrelated popup stand down for a stranger. Idempotent — CloseAll normally got here first.
         PopupCaptureArbiter.Shared.Unregister(Handle);
         DestroyHandle();
+    }
+
+    /// <summary>
+    /// Synchronous teardown on dispose — never defer to the leave animation. <c>Control.Dispose</c>
+    /// calls this and then <c>DestroyHandle</c> directly, bypassing <see cref="Teardown"/> and with it
+    /// the capture-arbiter unregistration; a registration outliving its window is the recycled-HWND
+    /// hazard <see cref="Teardown"/> guards against. Mirrors <c>Popover.OnDisposing</c>.
+    /// </summary>
+    protected override void OnDisposing()
+    {
+        if (_leaving || Handle != IntPtr.Zero || _d2dManager is not null)
+            Teardown();
+        base.OnDisposing();
     }
 
     // ── Animation driver (per-popup WM_TIMER, mirrors Popover.StartAnim/StopAnim/AdvanceAnim) ──
