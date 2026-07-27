@@ -116,8 +116,11 @@ public class FocusVisibleReconcileTests
     public void PopoverFocusChild_SameControlRefocus_ClearsRing()
     {
         // Popover.FocusChild mirrors InputRouter.SetFocus for mouse-driven focus inside a popup;
-        // its same-control early return must reconcile the ring the same way.
+        // its same-control early return must reconcile the ring the same way. The popover must be
+        // OPEN: FocusChild only takes focus while it is, since production reaches it solely from
+        // the popup's WM_LBUTTONDOWN.
         var popover = new Popover();
+        popover.MarkOpenForTest();
         var probe = new FocusProbe();
         popover.Add(probe);
 

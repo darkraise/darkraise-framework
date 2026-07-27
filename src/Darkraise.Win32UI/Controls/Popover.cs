@@ -32,6 +32,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     private Control? _hoveredChild;
     private Control? _pressedChild;
     private Control? _focusedChild;
+
+    // The router a focus scope was actually pushed on, so the matching pop can never target a
+    // different one (or none) if the trigger is detached between the click and the close.
+    private Core.InputRouter? _focusScopeRouter;
     private bool _pointerInsidePopup;
     private bool _trackingPopupMouseLeave;
     private D2DRenderTargetManager? _d2dManager;
@@ -1308,21 +1312,43 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         if (control is { Focusable: false })
             return;
 
-        if ((_overlayOwnerWindow ?? ResolveOwnerWindow())?.InputRouter is { } router)
+        if (control is null)
         {
-            if (control is null)
-                router.PopFocusScope(this);
-            else
+            // Pop through the SAME router the push went to rather than re-resolving one. A
+            // re-resolve can come back null (a detached Target) and fall through to the local
+            // branch below, stranding the scope on a router with nothing left to pop it.
+            var pushedOn = _focusScopeRouter;
+            _focusScopeRouter = null;
+            if (pushedOn is not null)
+            {
+                pushedOn.PopFocusScope(this);
+                _focusedChild = null;
+                return;
+            }
+        }
+        else
+        {
+            // A closed popover never owns focus. Content can close this popover from inside its own
+            // OnMouseDown — Calendar commits a clicked day there, which is how a mouse-picked date
+            // closes a DatePicker — and the WM_LBUTTONDOWN handler calls FocusChild AFTER that
+            // returns. Without this guard the click pushes a focus scope for a popover already torn
+            // down, and nothing is left to pop it: Tab stays trapped in the dead popup's content.
+            // LogicalClose clears _isOpen before its own FocusChild(null), so the guard is
+            // deliberately only on the focus-taking path.
+            if (!_isOpen)
+                return;
+
+            if ((_overlayOwnerWindow ?? ResolveOwnerWindow())?.InputRouter is { } router)
             {
                 // PushFocusScope is idempotent per scope and only focuses on the FIRST push, so the
                 // explicit SetFocus is what moves focus between children of an already-open popover.
                 // It also performs the same-control reconcile this used to do by hand.
                 router.PushFocusScope(this, control);
                 router.SetFocus(control);
+                _focusScopeRouter = router;
+                _focusedChild = control;
+                return;
             }
-
-            _focusedChild = control;
-            return;
         }
 
         // No owner window yet (a popover built but not opened, and the HWND-free test seams): keep

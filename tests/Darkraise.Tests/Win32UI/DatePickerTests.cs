@@ -531,4 +531,45 @@ public class DatePickerTests
         Assert.False(dp.IsOpen);
         Assert.Same(dp.FieldForTest, router.FocusedControl);
     }
+
+    // ── T-1.5: the popover now drives router focus, so a mouse-picked day must not disturb the field ──
+
+    [Fact]
+    public void MousePickedDay_LeavesTheFieldFocused_WithItsActiveSegmentIntact()
+    {
+        // Popover.FocusChild hands focus to the router, so a click inside the popup can now reach
+        // the field's OnLostFocus/OnGotFocus pair where before focus never left the main window.
+        // SegmentedDateTimeField.OnGotFocus re-seeds the active segment when IsFocusVisible, and
+        // OnLostFocus finalizes a pending digit, so this pins that a mouse pick disturbs neither.
+        // Calendar commits a clicked day inside OnMouseDown (Calendar.cs:1180 -> :1260), which closes
+        // the popover BEFORE Popover's WM_LBUTTONDOWN calls FocusChild — that exact order is
+        // reproduced here, since driving the real message needs a live popup HWND.
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5);
+        Assert.True(dp.IsOpen);
+        Assert.Same(dp.FieldForTest, router.FocusedControl);
+
+        dp.FieldForTest.SetActiveIndexForTest(2); // park on a segment that is NOT the default
+        int activeBefore = dp.FieldForTest.ActiveIndexForTest;
+
+        var calendar = dp.CalendarForTest!;
+        calendar.SelectedDate = new DateTime(2026, 6, 15); // what the day cell's OnMouseDown does
+        dp.PopoverForTest!.FocusChildForTest(calendar); // the FocusChild that follows it
+
+        Assert.False(dp.IsOpen);
+        Assert.Same(dp.FieldForTest, router.FocusedControl);
+        Assert.Equal(activeBefore, dp.FieldForTest.ActiveIndexForTest);
+        Assert.Equal(new DateTime(2026, 6, 15), dp.SelectedDate);
+
+        // And no focus scope was stranded on the closed popover: Tab still moves off the field.
+        var elsewhere = new Button { Focusable = true };
+        elsewhere.OwnerWindow = window;
+        elsewhere.IsVisualNode = true;
+        window.Add(dp.FieldForTest);
+        window.Add(elsewhere);
+        Assert.True(router.HandleTabKey(ctrl: false, shift: false));
+        Assert.Same(elsewhere, router.FocusedControl);
+    }
 }

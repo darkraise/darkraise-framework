@@ -264,6 +264,67 @@ public class PopoverKeyRoutingTests
         Assert.Equal(1, menu.NavChars);
     }
 
+    [Fact]
+    public void EscapeWhileASpaceIsArmedOnAPopoverChild_CancelsTheActivationInsteadOfDismissing()
+    {
+        // HandleEscape's armed-activation guard reads the focused control, which is now the popover's
+        // child rather than a main-window one. A Space armed inside a popover therefore owns the next
+        // Esc — the activation is cancelled and the popover stays open, matching what the guard
+        // already did for an armed control in a plain window. Before this task the guard could only
+        // ever see a main-window control, so a popover child's armed Space was unreachable.
+        var window = NewWindow();
+        var router = Wire(window);
+        var hosted = new Button();
+        var (popover, _) = OpenPopover(window, hosted);
+        popover.FocusChildForTest(hosted);
+
+        router.HandleKeyDown(VirtualKeys.Space);
+        Assert.True(hosted.IsKeyActivationArmed);
+
+        Assert.True(router.HandleKeyDown(VkEscape));
+        Assert.False(hosted.IsKeyActivationArmed); // the armed Space was cancelled
+        Assert.True(popover.IsOpen); // and the same press did NOT also dismiss the popover
+
+        // The next Esc, with nothing armed, dismisses as normal.
+        Assert.True(router.HandleKeyDown(VkEscape));
+        Assert.False(popover.IsOpen);
+    }
+
+    // ── Stacked popovers ──
+
+    [Fact]
+    public void ANestedPopover_TakesFocusAndHandsItBackToTheOuterOneOnClose()
+    {
+        // A popover opened from inside another (a ComboBox dropdown in a settings popover) stacks.
+        // The inner scope must be the one that pops, and focus must land back on the outer popover's
+        // child rather than escaping to the page behind both.
+        var window = NewWindow();
+        var router = Wire(window);
+        var mainField = new KeyProbe();
+        mainField.OwnerWindow = window;
+        mainField.IsVisualNode = true;
+        router.SetFocus(mainField);
+
+        var outerChild = new KeyProbe();
+        var (outer, _) = OpenPopover(window, outerChild);
+        outer.FocusChildForTest(outerChild);
+
+        var innerChild = new KeyProbe();
+        var (inner, _) = OpenPopover(window, innerChild);
+        inner.FocusChildForTest(innerChild);
+        Assert.Same(innerChild, router.FocusedControl);
+
+        Assert.True(router.HandleKeyDown(VkC));
+        Assert.Equal(1, innerChild.KeyDowns);
+        Assert.Equal(0, outerChild.KeyDowns);
+
+        inner.LogicalCloseForTest();
+        Assert.Same(outerChild, router.FocusedControl); // back to the outer popover, not the page
+
+        outer.LogicalCloseForTest();
+        Assert.Same(mainField, router.FocusedControl);
+    }
+
     // ── Restore on close ──
 
     [Fact]
@@ -329,6 +390,41 @@ public class PopoverKeyRoutingTests
 
         popover.LogicalCloseForTest();
         Assert.Same(mainField, router.FocusedControl);
+    }
+
+    [Fact]
+    public void AClickThatClosesThePopoverFromItsOwnContent_LeavesNoTrappedFocusScope()
+    {
+        // Popover's WM_LBUTTONDOWN runs hit.OnMouseDown BEFORE FocusChild (Popover.cs). Content that
+        // commits and closes on mouse-DOWN tears the popover down inside that first call — Calendar
+        // does exactly this (Calendar.cs:1180 -> :1260), which is how a mouse-picked day in a
+        // DatePicker closes its popover. The FocusChild that follows would then push a focus scope
+        // for an already-closed popover, and nothing ever pops it: Tab stays trapped in a dead popup
+        // and FocusedControl points into torn-down content. Reproduces that order directly, since
+        // driving it through the real message needs a live popup HWND.
+        var window = NewWindow();
+        var router = Wire(window);
+        var mainField = new KeyProbe();
+        var mainOther = new KeyProbe();
+        mainField.IsVisualNode = true;
+        mainOther.IsVisualNode = true;
+        window.Add(mainField);
+        window.Add(mainOther);
+        router.SetFocus(mainField);
+
+        var hosted = new KeyProbe();
+        var (popover, _) = OpenPopover(window, hosted);
+
+        popover.LogicalCloseForTest(); // what the content's OnMouseDown did, synchronously
+        popover.FocusChildForTest(hosted); // the FocusChild that follows it in the same message
+
+        Assert.Same(mainField, router.FocusedControl);
+        Assert.False(hosted.IsFocused);
+        Assert.Null(popover.FocusedChildForTest);
+
+        // No scope leaked: Tab still traverses the window, not the closed popover's content.
+        Assert.True(router.HandleTabKey(ctrl: false, shift: false));
+        Assert.Same(mainOther, router.FocusedControl);
     }
 
     // ── Focus containment while the popover owns focus ──
