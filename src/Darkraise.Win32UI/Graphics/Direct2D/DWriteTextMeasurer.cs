@@ -38,6 +38,13 @@ internal sealed class DWriteTextMeasurer
         bool wordWrap = false
     )
     {
+        // Same DirectWrite boundary as Direct2DDrawingContext.MeasureText — see that method's
+        // comment for the full rationale. Clamped once here so the recursive empty-text call below,
+        // and every other caller reaching this ctx-free singleton (e.g. Field auto-width), inherits
+        // the floor.
+        if (float.IsNaN(maxWidth) || maxWidth < 1f)
+            maxWidth = 1f;
+
         if (string.IsNullOrEmpty(text))
         {
             var (_, lineHeight) = MeasureText("M", fontFamily, fontSize, fontStyle, maxWidth, wordWrap);

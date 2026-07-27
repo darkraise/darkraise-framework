@@ -534,6 +534,18 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         bool wordWrap = false
     )
     {
+        // DirectWrite rejects a negative, NaN, or -Infinity maxWidth with E_INVALIDARG, which
+        // surfaces as the ArgumentException thrown below at Marshal.ThrowExceptionForHR. Controls
+        // compute their content width from available space minus padding/affixes, which goes
+        // negative once the control is squeezed below its minimum (e.g. shrinking the DockPane
+        // under a TextBox). Clamp to a 1px floor BEFORE the cache key below so every degenerate
+        // width collapses onto one cache entry instead of growing the cache unbounded as the
+        // control keeps shrinking. +Infinity is left untouched — DirectWrite measures it as an
+        // effectively unconstrained box (verified empirically: no throw, natural single-line
+        // width), so clamping it would only make the result more degenerate, not safer.
+        if (float.IsNaN(maxWidth) || maxWidth < 1f)
+            maxWidth = 1f;
+
         var key = (text, fontFamily, fontSize, fontStyle, maxWidth, wordWrap);
         if (_measureCache.TryGetValue(key, out var cached))
             return cached;
