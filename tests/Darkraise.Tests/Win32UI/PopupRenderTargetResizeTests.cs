@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using System.Collections.Generic;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -25,6 +26,61 @@ public class PopupRenderTargetResizeTests
 
     private static void SendSize(Control control, int width, int height) =>
         control.HandleMessage(NativeConstants.WM_SIZE, IntPtr.Zero, Pack(width, height));
+
+    // ── The resize actually reaches the render target ──
+    //
+    // The seams below record what WM_SIZE asked for, which proves the message is routed and the
+    // extent unpacked — but not that anything acts on it. These pin the last link: the resizer must
+    // invoke its resize delegate, which in each control is the D2D call. Deleting that invocation
+    // fails here rather than passing silently while the reported bug returns.
+
+    [Fact]
+    public void Resizer_InvokesTheResizeDelegateWithTheUnpackedExtent()
+    {
+        (uint Width, uint Height)? got = null;
+        var resizer = new PopupRenderTargetResizer((w, h) => got = (w, h));
+
+        resizer.OnWmSize(Pack(320, 256));
+
+        Assert.Equal((320u, 256u), got);
+    }
+
+    [Fact]
+    public void Resizer_InvokesTheResizeDelegateOnEveryStepOfADrillAndBack()
+    {
+        var got = new List<uint>();
+        var resizer = new PopupRenderTargetResizer((_, h) => got.Add(h));
+
+        foreach (int h in new[] { 96, 256, 64 })
+            resizer.OnWmSize(Pack(320, h));
+
+        Assert.Equal(new uint[] { 96, 256, 64 }, got);
+    }
+
+    [Fact]
+    public void Resizer_ResetForgetsTheRecordedRequests()
+    {
+        // The resizer outlives the HWND — a popover instance can be reopened — so the counts must
+        // describe the CURRENT window rather than accumulating across a close.
+        var resizer = new PopupRenderTargetResizer((_, _) => { });
+        resizer.OnWmSize(Pack(320, 256));
+
+        resizer.Reset();
+
+        Assert.Equal(0, resizer.Count);
+        Assert.Equal((0, 0), resizer.Last);
+    }
+
+    [Fact]
+    public void Popover_TeardownResetsTheResizeSeam()
+    {
+        var popover = new Popover();
+        SendSize(popover, 320, 256);
+
+        popover.TeardownForTest();
+
+        Assert.Equal(0, popover.RenderTargetResizesForTest);
+    }
 
     // ── Popover: the reported bug ──
 

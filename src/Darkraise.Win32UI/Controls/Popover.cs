@@ -36,7 +36,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     private bool _trackingPopupMouseLeave;
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
-    private readonly PopupRenderTargetResizer _d2dResizer = new();
+    private readonly PopupRenderTargetResizer _d2dResizer;
     private List<ScrollViewer>? _scrollViewers;
     private int _popupWidth;
     private int _popupHeight;
@@ -62,7 +62,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     public Popover()
     {
         UsesBoxModel = true;
+        _d2dResizer = new PopupRenderTargetResizer(ResizeRenderTarget);
     }
+
+    private void ResizeRenderTarget(uint width, uint height) => _d2dManager?.ResizeAndRebind(ref _d2dContext, width, height);
 
     /// <summary>Whether to play the open/close transition. Subclasses may disable it.</summary>
     protected virtual bool AnimateTransitions => true;
@@ -759,6 +762,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         _d2dContext = null;
         _d2dManager?.Dispose();
         _d2dManager = null;
+        _d2dResizer.Reset();
 
         DestroyHandle();
     }
@@ -1072,7 +1076,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
                 // The render target has to follow, or Direct2D presents the surface it was created
                 // with scaled to the new window. Additive: falls through to the base handler, which
                 // still updates the popover's own extent and re-lays-out its children.
-                _d2dResizer.OnWmSize(_d2dManager, ref _d2dContext, lParam);
+                _d2dResizer.OnWmSize(lParam);
                 break;
 
             case NativeConstants.WM_TIMER:
@@ -1323,6 +1327,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     internal Control? HoveredChildForTest => _hoveredChild;
 
     internal void LogicalCloseForTest() => LogicalClose();
+
+    /// <summary>Drive the window + D2D teardown directly (the real path runs behind the leave animation
+    /// and a live HWND, neither of which unit tests have).</summary>
+    internal void TeardownForTest() => Teardown();
 
     /// <summary>Simulate the pointer entering the popup's bounds (real WM_MOUSEMOVE routing needs a
     /// live HWND, which unit tests must not create — see <see cref="MarkOpenForTest"/>). Drives the
