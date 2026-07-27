@@ -163,7 +163,6 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     /// </summary>
     public void Show(RECT anchorScreenRect, PopoverPlacement placement, IDrawingContext? measureContext = null)
     {
-        BeginShow();
         _dpiScale = DpiUtil.ScaleFor(_parent?.Handle ?? OwnerHandle);
         var (w, h) = CalculateSize(measureContext);
         int pw = DpiUtil.ToPhysical(w, _dpiScale),
@@ -200,14 +199,32 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
                 | NativeConstants.SWP_NOZORDER
         );
 
+        RunOpenSequence(TakeNativeCapture);
+    }
+
+    /// <summary>
+    /// Everything <c>Show</c> does around the native capture grab, as ONE ordered statement list. Three
+    /// separate defects came out of this ordering, so it exists exactly once: <c>Show</c> and the
+    /// HWND-free test seam both run THIS method, and <paramref name="takeCapture"/> — the only step
+    /// that needs a live window — is the sole substitution. Reordering a line here is caught by the
+    /// unit tests; there is no second copy for them to agree with while production drifts.
+    ///
+    /// Returns whether the popup entered (see <see cref="CompleteShow"/>).
+    /// </summary>
+    private bool RunOpenSequence(Action takeCapture)
+    {
+        // Running after the window exists rather than at Show's first line is safe: the popup holds no
+        // capture and no focus until this method, so nothing between can route a dismissal into it.
+        BeginShow();
         if (_parent is null)
         {
             RegisterAsCaptureRoot();
-            NativeMethods.SetCapture(Handle);
+            takeCapture();
         }
-
-        CompleteShow();
+        return CompleteShow();
     }
+
+    private void TakeNativeCapture() => NativeMethods.SetCapture(Handle);
 
     /// <summary>
     /// Clear the teardown guard so a reused popup opens interactive. <see cref="_dismissing"/> is a
@@ -855,19 +872,13 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     internal void DismissForTest() => Dismiss();
 
     /// <summary>
-    /// Run <c>Show</c>'s root sequence HWND-free, in the production order: the guard reset, the
-    /// root registrations, then <see cref="CompleteShow"/>. <paramref name="duringCapture"/> stands in
-    /// for the synchronous <c>WM_CAPTURECHANGED</c> round-trip the real <c>SetCapture</c> between them
-    /// can trigger. Returns what <c>CompleteShow</c> decided — <c>false</c> means it tore the window
-    /// down instead of entering. The native capture call itself needs a live HWND (MANUAL-VERIFY).
+    /// Run <see cref="RunOpenSequence"/> — the SAME method <c>Show</c> runs, not a copy of it — with
+    /// <paramref name="duringCapture"/> substituted for the native capture grab, standing in for the
+    /// synchronous <c>WM_CAPTURECHANGED</c> round-trip that grab can trigger. Reordering the
+    /// production sequence therefore fails these tests. Returns what <see cref="CompleteShow"/>
+    /// decided — <c>false</c> means it tore the window down instead of entering.
     /// </summary>
-    internal bool RunShowSequenceForTest(Action? duringCapture = null)
-    {
-        BeginShow();
-        RegisterAsCaptureRoot();
-        duringCapture?.Invoke();
-        return CompleteShow();
-    }
+    internal bool RunShowSequenceForTest(Action? duringCapture = null) => RunOpenSequence(duringCapture ?? (static () => { }));
 
     internal int HighlightedIndexForTest => _highlightedIndex;
 
