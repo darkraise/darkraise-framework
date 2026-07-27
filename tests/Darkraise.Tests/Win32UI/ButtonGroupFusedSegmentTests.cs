@@ -198,4 +198,158 @@ public class ButtonGroupFusedSegmentTests
         Assert.Equal(new CornerRadius(r), b1.CurrentBoxStyle.Radius);
         Assert.True(b1.CurrentBoxStyle.Radius.IsUniform);
     }
+
+    // ══ T-3.1: painted seam hairlines for the solid-fill, border-free variants ══════════════════
+    //
+    // The -1px overlap only produces a divider for variants that HAVE a border to collapse. Primary,
+    // Destructive and Warning have none, so the group paints the hairline itself. Every geometry
+    // assertion below is absolute: segments are pinned to SegW x SegH so the seams land at fixed x
+    // positions computed from those constants alone, never read back off the code under test.
+
+    private const int SegW = 80;
+    private const int SegH = 32;
+
+    /// <summary>The documented on-fill seam alpha (25% of the variant's own on-color).</summary>
+    private const byte SeamAlpha = 64;
+
+    // Three 80px segments overlapping by 1px: [0,80) [79,159) [158,238). Interior seams are the
+    // shared columns 79 and 158; a 1px stroke centres on x + 0.5.
+    private const float FirstSeamX = SegW - 1 + 0.5f;
+    private const float SecondSeamX = SegW * 2 - 2 + 0.5f;
+
+    private static Button Seg(ButtonVariant variant, bool enabled = true) =>
+        new()
+        {
+            Text = "X",
+            Variant = variant,
+            Enabled = enabled,
+        };
+
+    private static ButtonGroup SizedGroup(params Button[] segments)
+    {
+        var group = new ButtonGroup { IsVisualNode = true };
+        foreach (var b in segments)
+        {
+            b.Width = SegW;
+            b.Height = SegH;
+            group.Add(b);
+        }
+        Arrange(group);
+        return group;
+    }
+
+    private static RecordingDrawingContext Render(ButtonGroup group)
+    {
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(group, ctx, group.Width, group.Height);
+        return ctx;
+    }
+
+    private static List<RecordingDrawingContext.RecordedRect> Seams(ButtonGroup group) =>
+        Render(group).Rects.Where(r => r.Op == "DrawLine").ToList();
+
+    [Fact]
+    public void PrimaryGroup_PaintsOneHairlineAtEveryInteriorSeam()
+    {
+        var group = SizedGroup(Seg(ButtonVariant.Primary), Seg(ButtonVariant.Primary), Seg(ButtonVariant.Primary));
+        Assert.Equal(SegW * 3 - 2, group.Width); // 238 — the -1px overlap the seams sit on
+
+        var seams = Seams(group);
+        var expected = ThemeManager.Current.Primary.Foreground.WithAlpha(SeamAlpha);
+
+        Assert.Equal(2, seams.Count);
+        Assert.Equal(FirstSeamX, seams[0].X); // 79.5
+        Assert.Equal(SecondSeamX, seams[1].X); // 158.5
+        Assert.All(
+            seams,
+            s =>
+            {
+                Assert.Equal(expected, s.Color);
+                Assert.Equal(1f, s.Thickness);
+                Assert.Equal(0f, s.W); // vertical
+                Assert.Equal(0f, s.Y);
+                Assert.Equal(SegH, s.H); // full segment height
+            }
+        );
+    }
+
+    [Fact]
+    public void DestructiveAndWarningGroups_PaintTheirOwnOnColorHairline()
+    {
+        var destructive = Assert.Single(Seams(SizedGroup(Seg(ButtonVariant.Destructive), Seg(ButtonVariant.Destructive))));
+        Assert.Equal(ThemeManager.Current.Destructive.Foreground.WithAlpha(SeamAlpha), destructive.Color);
+        Assert.Equal(FirstSeamX, destructive.X);
+
+        var warning = Assert.Single(Seams(SizedGroup(Seg(ButtonVariant.Warning), Seg(ButtonVariant.Warning))));
+        Assert.Equal(ThemeManager.Current.Warning.Foreground.WithAlpha(SeamAlpha), warning.Color);
+        Assert.Equal(FirstSeamX, warning.X);
+    }
+
+    [Fact]
+    public void BorderedAndGhostGroups_PaintNoHairline()
+    {
+        // Secondary/Outline already own a real border that the -1px overlap collapses into the
+        // divider — painting a second one would double the seam. Ghost has no fill for a hairline
+        // to sit on, so it stays seamless.
+        Assert.Empty(Seams(SizedGroup(Seg(ButtonVariant.Secondary), Seg(ButtonVariant.Secondary))));
+        Assert.Empty(Seams(SizedGroup(Seg(ButtonVariant.Outline), Seg(ButtonVariant.Outline))));
+        Assert.Empty(Seams(SizedGroup(Seg(ButtonVariant.Ghost), Seg(ButtonVariant.Ghost))));
+    }
+
+    [Fact]
+    public void MixedGroup_PaintsAHairlineOnlyBetweenTwoSolidFillSegments()
+    {
+        var group = SizedGroup(Seg(ButtonVariant.Primary), Seg(ButtonVariant.Primary), Seg(ButtonVariant.Secondary));
+
+        // Seam 1 (Primary|Primary) is painted; seam 2 (Primary|Secondary) is not — Secondary brings
+        // its own border to that seam, so a painted hairline would double it.
+        var seam = Assert.Single(Seams(group));
+        Assert.Equal(FirstSeamX, seam.X);
+    }
+
+    [Fact]
+    public void PrimaryGroup_DisabledSegment_DimsBothOfItsHairlines()
+    {
+        var group = SizedGroup(
+            Seg(ButtonVariant.Primary),
+            Seg(ButtonVariant.Primary, enabled: false),
+            Seg(ButtonVariant.Primary)
+        );
+
+        // The disabled segment's own 45% dim lives in an opacity layer the group's foreground pass
+        // sits outside of, so the hairline has to fold the dim into its alpha itself.
+        byte dimmed = (byte)(SeamAlpha * ThemeManager.Current.DisabledOpacity);
+        Assert.Equal(28, dimmed); // 64 x 0.45
+        var expected = ThemeManager.Current.Primary.Foreground.WithAlpha(dimmed);
+
+        var seams = Seams(group);
+        Assert.Equal(2, seams.Count);
+        Assert.All(seams, s => Assert.Equal(expected, s.Color));
+    }
+
+    [Fact]
+    public void PrimaryGroup_HoverFillStopsAtTheHairline()
+    {
+        var b1 = Seg(ButtonVariant.Primary);
+        var b2 = Seg(ButtonVariant.Primary);
+        var b3 = Seg(ButtonVariant.Primary);
+        var group = SizedGroup(b1, b2, b3);
+
+        b2.IsHovered = true;
+        b2.OnMouseEnter();
+
+        var ctx = Render(group);
+
+        // The hovered middle segment spans [79, 159) — its fill covers column 158, which belongs to
+        // its right-hand neighbour. The hairline painted on top at 158.5 is what makes the fill read
+        // as stopping at the seam, so it must come after every segment op, hover bump included.
+        var fill = ctx.Rects.First(r => r.Color == ThemeManager.Current.Primary.Hover);
+        Assert.Equal(SegW - 1f, fill.X); // 79
+        Assert.Equal(SegW, fill.W); // 80 — one column into the neighbour
+
+        var seams = ctx.Rects.Where(r => r.Op == "DrawLine").ToList();
+        Assert.Equal(2, seams.Count);
+        int lastSegmentOp = ctx.Rects.Where(r => r.Op != "DrawLine").Max(r => r.Sequence);
+        Assert.All(seams, s => Assert.True(s.Sequence > lastSegmentOp));
+    }
 }

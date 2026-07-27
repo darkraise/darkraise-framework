@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
@@ -117,6 +118,52 @@ public class ButtonGroup : Panel
             child.ArrangeOverride(new Rectangle(x, y, w, innerHeight));
             x += w;
         }
+    }
+
+    /// <summary>
+    /// Paints the interior seam hairlines the -1px border overlap cannot produce. That overlap only
+    /// yields a divider for segments that HAVE a border to collapse; the solid-fill variants carry
+    /// none, so their seams have to be drawn (actions.md §ButtonGroup Anatomy #2). Runs in the
+    /// foreground pass — after every segment, the hover/press z-order bump included — so a hover fill
+    /// bleeding across the 1px overlap into its neighbour's first column is capped at the seam
+    /// ("hover and pressed fills stop at the shared divider", §States).
+    /// </summary>
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+
+        Button? previous = null;
+        foreach (var child in Children)
+        {
+            if (!child.Visible)
+                continue;
+            var segment = child as Button;
+            if (previous is { } left && segment is { } right)
+                PaintSeam(ctx, left, right);
+            previous = segment;
+        }
+    }
+
+    /// <summary>
+    /// Draws the shared hairline between two adjacent segments, or nothing when either side already
+    /// contributes a border to that seam (§States: "the divider itself never recolors" — one seam
+    /// carries one hairline, never a painted one stacked on a collapsed border).
+    /// </summary>
+    private void PaintSeam(IDrawingContext ctx, Button left, Button right)
+    {
+        if (left.GroupSeamColor is not { } color || right.GroupSeamColor is null)
+            return;
+
+        // The seam sits inside BOTH neighbours' opacity layers but is painted outside them, so a
+        // disabled segment's 45% dim has to be folded into the hairline by hand or it would pop out
+        // of the dimmed pair at full strength.
+        if (!left.Enabled || !right.Enabled)
+            color = color.WithAlpha((byte)(color.A * Tokens.DisabledOpacity));
+
+        // right.X IS the shared column (PerformLayout backs each segment up by 1px); +0.5 centres a
+        // 1px stroke on it so the hairline lands on the pixel grid instead of straddling two columns.
+        float x = right.X + 0.5f;
+        ctx.DrawLine(x, right.Y, x, right.Y + right.Height, color, 1f);
     }
 
     private void AssignGroupPositions()
