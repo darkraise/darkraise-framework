@@ -151,7 +151,12 @@ public class ButtonGroup : Panel
     /// </summary>
     private void PaintSeam(IDrawingContext ctx, Button left, Button right)
     {
-        if (left.GroupSeamColor is not { } color || right.GroupSeamColor is null)
+        // BOTH sides must be seam-bearing (one hairline per seam), but the colour comes from the
+        // RIGHT one: right.X IS the shared column, and the right segment paints second, so that
+        // column shows the RIGHT fill. Taking the left neighbour's on-color would paint a hairline
+        // onto a fill it was never contrast-matched against — near-white over dark-theme Warning
+        // amber in a Primary|Warning pair, i.e. the invisible seam this pass exists to prevent.
+        if (left.GroupSeamColor is null || right.GroupSeamColor is not { } color)
             return;
 
         // The seam sits inside BOTH neighbours' opacity layers but is painted outside them, so a
@@ -160,8 +165,8 @@ public class ButtonGroup : Panel
         if (!left.Enabled || !right.Enabled)
             color = color.WithAlpha((byte)(color.A * Tokens.DisabledOpacity));
 
-        // right.X IS the shared column (PerformLayout backs each segment up by 1px); +0.5 centres a
-        // 1px stroke on it so the hairline lands on the pixel grid instead of straddling two columns.
+        // +0.5 centres a 1px stroke on the shared column so the hairline lands on the pixel grid
+        // instead of straddling two columns.
         float x = right.X + 0.5f;
         ctx.DrawLine(x, right.Y, x, right.Y + right.Height, color, 1f);
     }

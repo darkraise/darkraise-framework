@@ -656,7 +656,8 @@ internal static class ButtonsDemos
                 // Warning is the third painted-seam variant. Because the seam is 25% of the variant's
                 // own on-color, and the palette picks that on-color for maximum contrast against the
                 // fill, the hairline lightens or darkens to suit the amber — flip the theme to see it
-                // invert. That is why no single neutral divider token would work across the three.
+                // invert. A fixed neutral would stay visible, but it would fix the polarity; deriving
+                // from the on-color lets one rule follow every theme and accent preset.
                 var warningGroup = new ButtonGroup();
                 warningGroup.Add(new Button { Text = "Confirm", Variant = ButtonVariant.Warning });
                 warningGroup.Add(new Button { Text = "Cancel", Variant = ButtonVariant.Warning });
@@ -677,6 +678,10 @@ internal static class ButtonsDemos
                 // not, because Secondary already carries a Border the -1px overlap collapses into a
                 // divider — painting there too would stack two hairlines on one column. Every
                 // interior seam ends up with exactly one, whichever way it was produced.
+                //
+                // The mixed variants are a demo-only device for showing both seam kinds side by side.
+                // actions.md is explicit that a real group keeps ONE variant throughout; the per-pair
+                // rule exists to keep the paint honest, not to invite mixing.
                 var seamRuleGroup = new ButtonGroup();
                 seamRuleGroup.Add(new Button { Text = "Undo",    Variant = ButtonVariant.Primary });
                 seamRuleGroup.Add(new Button { Text = "Redo",    Variant = ButtonVariant.Primary });

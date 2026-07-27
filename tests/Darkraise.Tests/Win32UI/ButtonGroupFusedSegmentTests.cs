@@ -328,6 +328,68 @@ public class ButtonGroupFusedSegmentTests
     }
 
     [Fact]
+    public void MixedSolidFillGroup_SeamTakesTheRightNeighboursOnColor()
+    {
+        // The seam column belongs to the RIGHT segment: layout parks segment n+1 at x-1 so the two
+        // share a column, and n+1 paints second, so that column shows the RIGHT fill. A hairline
+        // derived from the left neighbour's on-color would be painted onto a fill it was never
+        // contrast-matched against — near-white over dark-theme Warning amber, which is the very
+        // invisible-seam defect this feature exists to fix.
+        var tokens = ThemeManager.Current;
+        Assert.NotEqual(tokens.Primary.Foreground, tokens.Warning.Foreground); // else this pins nothing
+
+        var group = SizedGroup(Seg(ButtonVariant.Primary), Seg(ButtonVariant.Warning));
+
+        var seam = Assert.Single(Seams(group));
+        Assert.Equal(FirstSeamX, seam.X);
+        Assert.Equal(tokens.Warning.Foreground.WithAlpha(SeamAlpha), seam.Color);
+    }
+
+    [Fact]
+    public void CustomColorsSegment_GetsNoPaintedSeam_ItAlreadyCarriesABorder()
+    {
+        // GetColors hands any CustomColors segment Tokens.Border before it ever reaches the variant
+        // switch, so the -1px overlap already collapses a hairline at that seam. Painting a second
+        // one would stack two on the same column.
+        var custom = Seg(ButtonVariant.Primary);
+        custom.CustomColors = new ColorSet(
+            ThemeManager.Current.Primary.Base,
+            ThemeManager.Current.Primary.Hover,
+            ThemeManager.Current.Primary.Pressed,
+            ThemeManager.Current.Primary.Foreground
+        );
+
+        Assert.Equal(1f, SizedGroup(Seg(ButtonVariant.Primary), custom).Children[1].CurrentBoxStyle.BorderWidth);
+        Assert.Empty(Seams(SizedGroup(Seg(ButtonVariant.Primary), custom)));
+        Assert.Empty(Seams(SizedGroup(custom, Seg(ButtonVariant.Primary)))); // neither side, either way round
+    }
+
+    [Fact]
+    public void FocusedSegment_KeepsItsRing_SeamCompositesOverItRatherThanClippingIt()
+    {
+        var b1 = Seg(ButtonVariant.Primary);
+        var b2 = Seg(ButtonVariant.Primary);
+        var b3 = Seg(ButtonVariant.Primary);
+        var group = SizedGroup(b1, b2, b3);
+
+        b2.IsFocusVisible = true;
+        b2.OnGotFocus();
+
+        var ctx = Render(group);
+
+        // actions.md §States requires only that a neighbour not CLIP the halo. The seam runs in the
+        // group's foreground pass, i.e. after the focused segment's whole box including its ring, so
+        // a 25%-alpha hairline tints one column of that ring instead of removing it.
+        var ring = FocusRing.Default(ThemeManager.Current);
+        var ringOps = ctx.Rects.Where(r => r.Color == ring.Color).ToList();
+        Assert.NotEmpty(ringOps);
+
+        var seams = ctx.Rects.Where(r => r.Op == "DrawLine").ToList();
+        Assert.Equal(2, seams.Count);
+        Assert.All(seams, s => Assert.True(s.Sequence > ringOps.Max(r => r.Sequence)));
+    }
+
+    [Fact]
     public void PrimaryGroup_HoverFillStopsAtTheHairline()
     {
         var b1 = Seg(ButtonVariant.Primary);

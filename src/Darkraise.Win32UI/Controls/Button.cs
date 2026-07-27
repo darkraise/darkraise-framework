@@ -443,8 +443,9 @@ public class Button : Control, IFrameTickable
         };
 
     [ThemeExempt(
-        "derived divider alpha on a variant fill — no token exists for on-fill hairlines, and no single "
-            + "neutral reads on the Primary, Destructive and Warning fills alike across themes/presets"
+        "derived divider alpha on a variant fill — no token exists for on-fill hairlines. A fixed low-alpha "
+            + "neutral would be visible too, but it fixes the polarity; deriving from the fill's own on-color "
+            + "keeps the seam contrast-matched to whatever that fill resolves to per theme and accent preset"
     )]
     private const byte GroupSeamAlpha = 64;
 
