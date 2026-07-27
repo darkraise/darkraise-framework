@@ -490,7 +490,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             LogicalOpen();
             StartAnim();
             if (CapturesMouseOnOpen)
+            {
+                PopupCaptureArbiter.Shared.Register(Handle);
                 NativeMethods.SetCapture(Handle);
+            }
             Opened?.Invoke();
             return;
         }
@@ -585,7 +588,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
 
         if (CapturesMouseOnOpen)
         {
-            // Capture mouse to detect clicks outside the popup
+            // Capture mouse to detect clicks outside the popup. Registering first is what lets the
+            // popup we may be stealing capture FROM recognise us as a framework popup rather than a
+            // foreign thief — SetCapture delivers its WM_CAPTURECHANGED synchronously.
+            PopupCaptureArbiter.Shared.Register(Handle);
             NativeMethods.SetCapture(Handle);
         }
 
@@ -677,7 +683,12 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
 
         UnsubscribeFromAncestorScroll();
         if (CapturesMouseOnOpen)
+        {
+            // Leave the registry BEFORE the capture moves: releasing re-enters this window's own
+            // WM_CAPTURECHANGED, and every popup consulting the arbiter must already see us gone.
+            PopupCaptureArbiter.Shared.Unregister(Handle);
             NativeMethods.ReleaseCapture();
+        }
 
         _openPopovers.Remove(this);
         PopOverlayRegistration();
@@ -764,6 +775,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         _d2dManager = null;
         _d2dResizer.Reset();
 
+        // Windows recycles HWND values, so a registration outliving its window would eventually make
+        // an unrelated popup stand down for a stranger. Teardown is the last chance to drop it —
+        // paths that destroy the window without a LogicalClose (Dispose) never reach that one.
+        PopupCaptureArbiter.Shared.Unregister(Handle);
         DestroyHandle();
     }
 
@@ -1252,23 +1267,14 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             }
 
             case NativeConstants.WM_CAPTURECHANGED:
-                if (_isOpen && !_isOpening && lParam != Handle)
-                {
-                    // Don't reclaim if a stacked child popover took capture —
-                    // that's the expected handoff for nested popups (e.g. a
-                    // ComboBox dropdown opened from inside our content).
-                    bool takenByStackedPopover = false;
-                    foreach (var p in _openPopovers)
-                    {
-                        if (p != this && p.Handle == lParam)
-                        {
-                            takenByStackedPopover = true;
-                            break;
-                        }
-                    }
-                    if (!takenByStackedPopover)
-                        NativeMethods.SetCapture(Handle);
-                }
+                // Reclaim so an outside click still light-dismisses this popup — unless capture went
+                // to another live framework popup, which is a deliberate handoff. That covers a
+                // stacked child popover (a ComboBox dropdown opened from inside our content) and,
+                // since the arbiter spans both popup families, a MenuPopup chain opened from a
+                // control we host: reclaiming from THAT is what left an orphaned context menu on
+                // screen, topmost and undismissable.
+                if (_isOpen && !_isOpening && PopupCaptureArbiter.Shared.ShouldReclaim(lParam, Handle))
+                    NativeMethods.SetCapture(Handle);
                 return IntPtr.Zero;
         }
 

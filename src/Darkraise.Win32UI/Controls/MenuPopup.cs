@@ -163,6 +163,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     /// </summary>
     public void Show(RECT anchorScreenRect, PopoverPlacement placement, IDrawingContext? measureContext = null)
     {
+        BeginShow();
         _dpiScale = DpiUtil.ScaleFor(_parent?.Handle ?? OwnerHandle);
         var (w, h) = CalculateSize(measureContext);
         int pw = DpiUtil.ToPhysical(w, _dpiScale),
@@ -201,16 +202,60 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
         if (_parent is null)
         {
+            RegisterAsCaptureRoot();
             NativeMethods.SetCapture(Handle);
-            OwnerWindow?.InputRouter?.PushOverlay(this);
         }
 
-        // Pop entrance (ON-8): window chrome is already shown; the content fades + zooms in, same
-        // mechanism/curve/tempo as Popover. Keyboard nav/type-ahead is never gated on this — both
-        // are forwarded through IKeyboardNavigableOverlay, independent of _animProgress.
+        CompleteShow();
+    }
+
+    /// <summary>
+    /// Clear the teardown guard so a reused popup opens interactive. <see cref="_dismissing"/> is a
+    /// one-way re-entrancy latch with no other reset site: a stale <c>true</c> makes every later
+    /// outside click, item activation and Esc on this chain a silent no-op.
+    /// </summary>
+    private void BeginShow()
+    {
+        if (_parent is null)
+            _dismissing = false;
+    }
+
+    /// <summary>
+    /// The root popup's registrations, in the order the synchronous capture handoff demands. Both must
+    /// precede <c>SetCapture</c>: that call delivers <c>WM_CAPTURECHANGED</c> to the previous owner
+    /// inline, so the arbiter has to know about this popup before the owner asks it whether to stand
+    /// down, and any dismissal that round-trip triggers runs <see cref="CloseAll"/>'s <c>PopOverlay</c>
+    /// inline too — pushing afterwards left the dead popup the window's topmost Esc overlay forever.
+    /// </summary>
+    private void RegisterAsCaptureRoot()
+    {
+        OwnerWindow?.InputRouter?.PushOverlay(this);
+        PopupCaptureArbiter.Shared.Register(Handle);
+    }
+
+    /// <summary>
+    /// The step <c>Show</c> takes once the window is up: the Pop entrance (ON-8) — window chrome
+    /// is already shown, the content fades + zooms in with the same mechanism/curve/tempo as Popover.
+    /// Keyboard nav/type-ahead is never gated on it; both are forwarded through
+    /// <see cref="IKeyboardNavigableOverlay"/>, independent of <see cref="_animProgress"/>.
+    ///
+    /// Unless the chain was dismissed inside this very <c>Show</c> — the capture handoff above can
+    /// bounce straight back as a dismissal. That teardown is already underway, and playing the
+    /// entrance on top of it revived the window with the guard latched: topmost, and deaf to outside
+    /// clicks, item activation and Esc alike. Finish the teardown instead. Returns whether it entered.
+    /// </summary>
+    private bool CompleteShow()
+    {
+        if (Root._dismissing)
+        {
+            Teardown();
+            return false;
+        }
+
         _animProgress = 0f;
         _leaving = false;
         StartAnim();
+        return true;
     }
 
     /// <summary>
@@ -222,8 +267,20 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     {
         if (_parent is null)
         {
-            NativeMethods.ReleaseCapture();
+            // Bookkeeping first, capture last: the capture move below re-enters this window's
+            // WM_CAPTURECHANGED synchronously and must find a fully unregistered popup.
             OwnerWindow?.InputRouter?.PopOverlay(this);
+            PopupCaptureArbiter.Shared.Unregister(Handle);
+
+            // Hand capture down to the popup this menu opened over — a Popover hosting the control
+            // that owns the menu. Releasing instead only notifies the window that HAD capture, so
+            // that popover would never learn it may light-dismiss again and would stay open under
+            // every subsequent outside click. With nothing underneath, release exactly as before.
+            var below = Handle != IntPtr.Zero ? PopupCaptureArbiter.Shared.Topmost : IntPtr.Zero;
+            if (below != IntPtr.Zero)
+                NativeMethods.SetCapture(below);
+            else
+                NativeMethods.ReleaseCapture();
         }
         _subPopup?.CloseAll();
         _subPopup = null;
@@ -246,6 +303,10 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         _d2dManager?.Dispose();
         _d2dManager = null;
         _d2dResizer.Reset();
+
+        // Windows recycles HWND values, so a registration outliving its window would eventually make
+        // an unrelated popup stand down for a stranger. Idempotent — CloseAll normally got here first.
+        PopupCaptureArbiter.Shared.Unregister(Handle);
         DestroyHandle();
     }
 
@@ -789,6 +850,24 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     internal (int Width, int Height) LastRenderTargetResizeForTest => _d2dResizer.Last;
 
     internal Control? DismissForEscapeForTest() => ((IDismissibleOverlay)this).DismissForEscape();
+
+    /// <summary>Drive the dismissal an outside click / item activation triggers, without a cursor.</summary>
+    internal void DismissForTest() => Dismiss();
+
+    /// <summary>
+    /// Run <c>Show</c>'s root sequence HWND-free, in the production order: the guard reset, the
+    /// root registrations, then <see cref="CompleteShow"/>. <paramref name="duringCapture"/> stands in
+    /// for the synchronous <c>WM_CAPTURECHANGED</c> round-trip the real <c>SetCapture</c> between them
+    /// can trigger. Returns what <c>CompleteShow</c> decided — <c>false</c> means it tore the window
+    /// down instead of entering. The native capture call itself needs a live HWND (MANUAL-VERIFY).
+    /// </summary>
+    internal bool RunShowSequenceForTest(Action? duringCapture = null)
+    {
+        BeginShow();
+        RegisterAsCaptureRoot();
+        duringCapture?.Invoke();
+        return CompleteShow();
+    }
 
     internal int HighlightedIndexForTest => _highlightedIndex;
 
