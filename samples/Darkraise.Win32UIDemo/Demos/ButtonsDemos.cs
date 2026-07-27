@@ -633,6 +633,14 @@ internal static class ButtonsDemos
         outlineGroup.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
         outlineGroup.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
         outlineGroup.Add(new Button { Text = "Reset", Variant = ButtonVariant.Outline });
+        outlineGroup.Add(
+            new Button
+            {
+                Text = "Publish",
+                Variant = ButtonVariant.Outline,
+                Enabled = false,
+            }
+        );
         stack.Add(
             Section(
                 "Variant: Outline",
@@ -640,9 +648,9 @@ internal static class ButtonsDemos
                 // Outline needs no painted seam: its 60% alpha primary-tinted border IS the divider,
                 // collapsed to one hairline by the -1px overlap. Painting on top would double it.
                 //
-                // Three segments so both seams show. The end caps round their outer corners only, which
+                // Four segments so every seam shows. The end caps round their outer corners only, which
                 // sends their border down the per-corner path in IDrawingContext; the square middle
-                // segment takes the axis-aligned primitive, which the D2D backend has always inset by
+                // segments take the axis-aligned primitive, which the D2D backend has always inset by
                 // half the stroke width. The per-corner path now does the same, so every edge lands
                 // inside one whole device pixel column instead of straddling two and the border reads
                 // as a single crisp 1px line, at the seams and around the outside.
@@ -651,10 +659,16 @@ internal static class ButtonsDemos
                 // border; the hover fill is opaque, which switches it to the two-concentric-fills
                 // border-box route that was already crisp. Those two routes used to disagree — hovering
                 // visibly sharpened the border — and now they agree.
+                //
+                // Publish is disabled, and disabled is the OTHER state that keeps the transparent rest
+                // fill, so it stays on the stroke route. As an end cap it also keeps the per-corner
+                // radii. Its border drops to BorderSubtle and dims with the segment, so it reads
+                // fainter than its neighbours — but just as sharp.
                 var outlineGroup = new ButtonGroup();
-                outlineGroup.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
+                outlineGroup.Add(new Button { Text = "Save",    Variant = ButtonVariant.Outline });
                 outlineGroup.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
-                outlineGroup.Add(new Button { Text = "Reset", Variant = ButtonVariant.Outline });
+                outlineGroup.Add(new Button { Text = "Reset",   Variant = ButtonVariant.Outline });
+                outlineGroup.Add(new Button { Text = "Publish", Variant = ButtonVariant.Outline, Enabled = false });
                 """,
                 outlineGroup
             )
