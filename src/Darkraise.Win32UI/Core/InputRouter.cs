@@ -22,10 +22,11 @@ internal sealed class InputRouter
     private bool _focusRedirectedDuringMouseDown;
 
     // Focus-scope stack — while non-empty, HandleTabKey's Tab/Shift+Tab traversal is confined to
-    // the topmost scope's subtree instead of the whole window (ModalDialog/Drawer push their root
-    // on open, pop it on close, trapping keyboard focus inside an open overlay; a Popover pushes
-    // the moment a click focuses one of its children — overlays.md: "Tab cycles within the
-    // popover; it does not tunnel back into the page while open"). Each entry also
+    // the topmost scope's subtree instead of the whole window, trapping keyboard focus inside an
+    // open overlay. Pushers today: ModalDialog and Drawer (their root, on open); DatePicker (its
+    // grid proxy, on an Alt+Down/F4 keyboard open); and Popover (itself, the moment a click focuses
+    // one of its children — overlays.md: "Tab cycles within the popover; it does not tunnel back
+    // into the page while open"). Each entry also
     // owns the FocusedControl captured right before the push, to restore on pop — this replaces
     // what used to be a separate _restoreFocus field duplicated on every overlay control.
     private readonly List<(Control Scope, Control? Restore)> _focusScopes = [];
