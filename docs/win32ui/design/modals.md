@@ -477,6 +477,14 @@ Edge-to-edge inside its host (regions carry their own padding):
 - **File list** — fills the center on `SurfaceRaised`. Rows `Cell` height, `SpacingMd` horizontal inset: 16px type
   glyph, name (13px `Foreground`, middle-truncated), then right-aligned columns for size and modified date (12px,
   `ForegroundMuted`). Column headers Small (12px / 600, `ForegroundMuted`) with sort chevrons. Folders sort first.
+- **New-folder row editor** — creating a folder inserts a placeholder row into the listing and opens a full framework
+  `TextBox` on the painted path over that row, filling the row's content rect verbatim and drawing its own themed box
+  (`SurfaceSunken` fill, 1px themed border, `RadiusMd`, text vAlign-centred across the full row height) — the host
+  paints no chrome of its own, so the rounded corners and vertical centring are the built-in field's, not a
+  reimplementation. Presses inside that rect belong to the field, not the list — left places the caret, right opens
+  the field's own cut/copy/paste menu — so neither selects or activates a row nor ends the session; a press outside
+  it still commits, Explorer-style. Anything that moves the rows (scroll, resize, listing rebuild) dismisses the
+  editor, since it is pinned to one rect.
 - **Preview pane** — right, 240px, collapsible; image thumbnail fitted within `RadiusLg` bounds plus a metadata stack
   (name, type, size, dates) in 12px `ForegroundMuted`. Hidden automatically below 720px dialog width.
 - **Footer** — `SpacingLg` inset, 1px `BorderSubtle` top hairline: "File name" labelled input (fills), type filter

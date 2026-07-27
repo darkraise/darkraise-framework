@@ -664,8 +664,18 @@ public class FileBrowserViewTests
         }
     }
 
+    // Absolute geometry of the new-folder row editor in a 900x600 Open-mode view, hand-derived from
+    // the tokens and the dock order rather than read back from the value under test. Docking: top bar
+    // 46, status bar CellSm 24, nav pane 170, preview pane 240, button row 56, name row 40 — so the
+    // list host fills (170, 46, 490, 434) and the list, arranged by a Layout-less Panel, fills it. The
+    // placeholder is row 1 (below ".."), and RowContentRect(1) on a borderless, non-overflowing list is
+    // x = 2 (fill inset), y = 2 (top pad) + 1 * (Cell 32 + 2 stride), width = 490 - 2 * 2, height = Cell.
+    private const int ListOriginX = 170;
+    private const int ListOriginY = 46;
+    private static readonly Rectangle NewFolderRowRect = new(2, 36, 486, 32);
+
     [Fact]
-    public void NewFolder_EditorOpensOverTheListsOwnRowRect_AndRendersItsOwnBoxThere()
+    public void NewFolder_EditorOpensOverTheListsOwnRowRect_AndRendersTheBuiltInTextBoxsOwnRoundedBoxThere()
     {
         WithTempDir(dir =>
         {
@@ -677,22 +687,121 @@ public class FileBrowserViewTests
             var host = view.NewFolderHostForTest;
             Assert.True(host.IsOpen);
             Assert.Equal(view.ListForTest.RowContentRect(row), host.CellRect);
+            Assert.Equal(NewFolderRowRect, host.EditorRect); // the rect verbatim — no inset, no chrome
+            Assert.Equal((ListOriginX, ListOriginY), OriginWithin(view, view.ListForTest));
 
-            // The editor is rendered BY THE LIST from that same rect through the painted path — its
-            // own themed box (SurfaceSunken fill inside a 1px border) lands on the row: list-local
-            // EditorRect + the list's offset inside the view.
+            // The editor is rendered BY THE LIST from that same rect through the painted path, and
+            // every visible pixel is the built-in TextBox's own box style: a RadiusMd border ring with
+            // the SurfaceSunken field inset 1px inside it. The host contributes no chrome of its own.
             var ctx = new RecordingDrawingContext();
             VisualTreeRenderer.Render(view, ctx, ViewW, ViewH);
-            var (ox, oy) = OriginWithin(view, view.ListForTest);
+            var tokens = ThemeManager.Current;
             Assert.Contains(
                 ctx.Rects,
                 r =>
                     r.Op == "FillRoundedRect"
-                    && SameRgb(r.Color, ThemeManager.Current.SurfaceSunken)
-                    && r.X == ox + host.EditorRect.X + 1
-                    && r.Y == oy + host.EditorRect.Y + 1
-                    && r.W == host.EditorRect.Width - 2
+                    && SameRgb(r.Color, tokens.Border)
+                    && r is { X: 172f, Y: 82f, W: 486f, H: 32f }
+                    && r.Radius == tokens.RadiusMd
             );
+            Assert.Contains(
+                ctx.Rects,
+                r =>
+                    r.Op == "FillRoundedRect"
+                    && SameRgb(r.Color, tokens.SurfaceSunken)
+                    && r is { X: 173f, Y: 83f, W: 484f, H: 30f }
+                    && r.Radius == tokens.RadiusMd - 1
+            );
+
+            // ... and the seed name is drawn vAlign-centred across the field's FULL content height,
+            // which is where the vertical centring of the built-in control comes from.
+            Assert.Contains(ctx.Texts, t => t.Text == "New folder" && t is { Y: 83f, H: 30f, VAlign: 1 });
+        });
+    }
+
+    /// <summary>
+    /// The view inside a window with a live <see cref="InputRouter"/>. Presses have to go through the
+    /// router: it applies its click focus AFTER the dispatch, and that step is where the editor-blur
+    /// commit lives — a direct <c>OnMouseDown</c> call would pass vacuously.
+    /// </summary>
+    private static (FileBrowserView View, InputRouter Router) RoutedView(string dir, FileBrowserMode mode = FileBrowserMode.Open)
+    {
+        var window = new Window { Width = ViewW, Height = ViewH };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        var view = new FileBrowserView(mode, null, dir, null);
+        view.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(view);
+        window.Add(view);
+        view.ArrangeOverride(new Rectangle(0, 0, ViewW, ViewH));
+        return (view, router);
+    }
+
+    /// <summary>Window-coordinate centre of the open new-folder editor (the view sits at the window origin).</summary>
+    private static (int X, int Y) NewFolderEditorCentre() =>
+        (
+            ListOriginX + NewFolderRowRect.X + NewFolderRowRect.Width / 2,
+            ListOriginY + NewFolderRowRect.Y + NewFolderRowRect.Height / 2
+        );
+
+    [Fact]
+    public void NewFolder_PressInsideTheEditor_RoutedThroughTheRouter_KeepsTheSessionAndTheFieldsFocus()
+    {
+        WithTempDir(dir =>
+        {
+            var (view, router) = RoutedView(dir);
+            view.BeginNewFolderForTest();
+            var editor = view.NewFolderEditorForTest;
+            Assert.NotNull(editor);
+            Assert.Same(editor, router.FocusedControl); // precondition: the field owns keyboard focus
+
+            var (cx, cy) = NewFolderEditorCentre();
+            router.HandleMouseDown(MouseButton.Left, cx, cy);
+
+            // The press placed a caret; it did not blur the field into OnNewFolderBlur → CommitNewFolder.
+            Assert.True(view.NewFolderHostForTest.IsOpen);
+            Assert.Equal(1, view.NewFolderRowForTest);
+            Assert.Same(editor, router.FocusedControl);
+            Assert.False(Directory.Exists(Path.Combine(dir, "New folder")));
+        });
+    }
+
+    [Fact]
+    public void NewFolder_RightPressInsideTheEditor_RoutedThroughTheRouter_KeepsTheSessionAndTheFieldsFocus()
+    {
+        // The field's own cut/copy/paste menu is the whole point of a right-click in a text editor, and
+        // the list's press path returns early on anything but Left — so the forwarding branch has to sit
+        // above that early return, or a right-click commits the folder instead of opening the menu.
+        WithTempDir(dir =>
+        {
+            var (view, router) = RoutedView(dir);
+            view.BeginNewFolderForTest();
+            var editor = view.NewFolderEditorForTest;
+
+            var (cx, cy) = NewFolderEditorCentre();
+            router.HandleMouseDown(MouseButton.Right, cx, cy);
+
+            Assert.True(view.NewFolderHostForTest.IsOpen);
+            Assert.Same(editor, router.FocusedControl);
+            Assert.False(Directory.Exists(Path.Combine(dir, "New folder")));
+        });
+    }
+
+    [Fact]
+    public void NewFolder_PressOutsideTheEditor_RoutedThroughTheRouter_StillCommitsExplorerStyle()
+    {
+        // The forwarding is rect-scoped: a click away is still the Explorer commit gesture.
+        WithTempDir(dir =>
+        {
+            var (view, router) = RoutedView(dir);
+            view.BeginNewFolderForTest();
+
+            var (cx, _) = NewFolderEditorCentre();
+            router.HandleMouseDown(MouseButton.Left, cx, ListOriginY + 8); // row 0 — the ".." row
+
+            Assert.False(view.NewFolderHostForTest.IsOpen);
+            Assert.Equal(-1, view.NewFolderRowForTest);
+            Assert.True(Directory.Exists(Path.Combine(dir, "New folder")));
         });
     }
 

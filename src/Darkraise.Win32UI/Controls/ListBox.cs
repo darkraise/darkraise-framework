@@ -149,6 +149,11 @@ public class ListBox : Control, IScrollable, IFrameTickable
     /// </summary>
     internal InlineEditorHost? RowEditor { get; set; }
 
+    /// <summary>Test seam: releases forwarded into the open <see cref="RowEditor"/>. The forwarded call's
+    /// only real effect is clearing the field's private drag state, so the forwarding itself is the only
+    /// honest observable.</summary>
+    internal int RowEditorReleasesForTest { get; private set; }
+
     /// <summary>Fires when a registered action region within an item is clicked.</summary>
     public event Action<int, string>? ItemAction;
 
@@ -537,6 +542,26 @@ public class ListBox : Control, IScrollable, IFrameTickable
     {
         _suppressClick = false;
         base.OnMouseDown(button, x, y);
+
+        // A painted row editor has no visible HWND of its own, so its clicks arrive here rather than at
+        // a native EDIT: a press inside the editor rect routes to the hosted editor instead of falling
+        // through to the row paths, where InputRouter's post-dispatch click focus would land on the list,
+        // blur the field, and commit-and-close the very session the click belongs to. Both buttons
+        // forward — left places the caret, right opens the field's own cut/copy/paste menu — so this
+        // sits ABOVE the left-only early return below.
+        if (button is MouseButton.Left or MouseButton.Right && RowEditor is { IsOpen: true } openRowEditor)
+        {
+            var editorRect = openRowEditor.EditorRect;
+            if (x >= editorRect.X && x < editorRect.Right && y >= editorRect.Y && y < editorRect.Bottom)
+            {
+                _suppressClick = true; // the editor owns the gesture — no row selection, no activation
+                if (openRowEditor.HitTest(x, y) is { } editorHit)
+                    editorHit.Target.OnMouseDown(button, editorHit.X, editorHit.Y);
+                RefocusRowEditorField();
+                return;
+            }
+        }
+
         if (button != MouseButton.Left)
             return;
 
@@ -608,6 +633,27 @@ public class ListBox : Control, IScrollable, IFrameTickable
         base.OnMouseUp(button, x, y);
         if (button != MouseButton.Left)
             return;
+
+        // Balance a press forwarded to the painted row editor (see OnMouseDown) so the field's
+        // drag-selection state releases. The bounds test is explicit and byte-identical to the press
+        // path's: HostedControlSlot.HitTest ends in `?? host` so it structurally never misses, and
+        // InlineEditorHost.HitTest returns null only while the host is closed — leaning on the hit alone
+        // would forward EVERY left release during an edit, wherever it landed. A pressed hosted row
+        // control and a scrollbar drag keep their own release paths below; those presses never started
+        // inside the editor.
+        if (RowEditor is { IsOpen: true } openRowEditor && _pressedItemControl is null && !_scrollbar.IsDragging)
+        {
+            var editorRect = openRowEditor.EditorRect;
+            if (x >= editorRect.X && x < editorRect.Right && y >= editorRect.Y && y < editorRect.Bottom)
+            {
+                if (openRowEditor.HitTest(x, y) is { } editorHit)
+                {
+                    RowEditorReleasesForTest++;
+                    editorHit.Target.OnMouseUp(MouseButton.Left, editorHit.X, editorHit.Y);
+                }
+                return;
+            }
+        }
 
         if (_scrollbar.IsDragging)
         {
@@ -958,6 +1004,22 @@ public class ListBox : Control, IScrollable, IFrameTickable
                 ContainerControl.PropagateVisualMode(cc);
         }
         return control;
+    }
+
+    /// <summary>
+    /// Re-asserts keyboard focus on the open row editor's field from inside a mouse-down dispatch. The
+    /// hosted editor lives outside the list's child tree, so <c>InputRouter</c>'s hit resolves to the
+    /// list and its post-dispatch click focus would land there — blurring the field and committing the
+    /// very session the press belongs to. Focusing the field during the dispatch makes the router record
+    /// a redirect and leave the focus alone. <c>focusVisible: false</c> keeps the mouse modality
+    /// ringless even when the session was opened from the keyboard.
+    /// </summary>
+    private void RefocusRowEditorField()
+    {
+        // Only a TextBox editor is focus-managed here, mirroring InlineEditorHost.Open: a composite
+        // editor decides which of its inner controls holds focus, which is consumer knowledge.
+        if (RowEditor?.Editor is TextBox field)
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(field, focusVisible: false);
     }
 
     private bool TryItemControlMouseDown(int x, int y)
