@@ -36,6 +36,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     private bool _trackingPopupMouseLeave;
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
+    private readonly PopupRenderTargetResizer _d2dResizer = new();
     private List<ScrollViewer>? _scrollViewers;
     private int _popupWidth;
     private int _popupHeight;
@@ -1065,6 +1066,15 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
                 HandlePaint();
                 return IntPtr.Zero;
 
+            case NativeConstants.WM_SIZE:
+                // SyncContentSize moves the popup window whenever the content's natural height
+                // changes while open — a CascadeSelect drill eases across a whole sweep of them.
+                // The render target has to follow, or Direct2D presents the surface it was created
+                // with scaled to the new window. Additive: falls through to the base handler, which
+                // still updates the popover's own extent and re-lays-out its children.
+                _d2dResizer.OnWmSize(_d2dManager, ref _d2dContext, lParam);
+                break;
+
             case NativeConstants.WM_TIMER:
                 if ((int)wParam == AnimTimerId)
                 {
@@ -1326,6 +1336,12 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     internal bool PopupPointerInsideForTest => _pointerInsidePopup;
 
     internal bool TrackingPopupMouseLeaveForTest => _trackingPopupMouseLeave;
+
+    /// <summary>Number of times <c>WM_SIZE</c> asked the popup's render target to follow the window.</summary>
+    internal int RenderTargetResizesForTest => _d2dResizer.Count;
+
+    /// <summary>Physical pixel extent of the most recent such request.</summary>
+    internal (int Width, int Height) LastRenderTargetResizeForTest => _d2dResizer.Last;
 
     // Route the mouse wheel to a scrollable control under the cursor inside the popup (e.g. a
     // CodeDisplay or ListBox). Without this, a popup HWND only scrolls via its scrollbar.
