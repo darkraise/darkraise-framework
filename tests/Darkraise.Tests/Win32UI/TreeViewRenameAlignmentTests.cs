@@ -87,6 +87,64 @@ public class TreeViewRenameAlignmentTests
         Assert.Equal(tree.ContentRectForIndexForTest(0), tree.RenameRectForTest(0)!.Value);
     }
 
+    [Fact]
+    public void RenameRect_StopsAtTheStrip_WhenTheContentColumnIsNarrowerThanTheOldFloor()
+    {
+        // The old Math.Max(48, contentW) floor outran the control on a deep node in a narrow tree:
+        // it widened the rect PAST the scrollbar strip and past the frame, so the editor painted
+        // over the scrollbar and its press-forwarding branch — which sits above the scrollbar paths
+        // — swallowed scrollbar presses during a rename. 120 wide, 1px border, level-3 node
+        // (3 x 20 indent + 16 chevron + 4 lead gap), 4px gutter, 14px strip leaves 20px, not 48.
+        var tree = NarrowDeepTree(depth: 6);
+        var rect = tree.RenameRectForTest(3)!.Value;
+
+        Assert.Equal(new Rectangle(81, 73, 20, 24), rect);
+        Assert.True(rect.Right <= 120 - 1 - 14, $"rect right {rect.Right} must stop at the strip's left edge 105");
+    }
+
+    [Fact]
+    public void RenameRect_CollapsesToEmpty_WhenTheContentColumnIsGone()
+    {
+        // Past the point where the column exists at all the rect is EMPTY, not floored: an empty
+        // rect paints nothing and its hit test (x >= X && x < Right) matches no point, so the
+        // forwarding branch cannot swallow a press it has no business owning.
+        var tree = NarrowDeepTree(depth: 8);
+        Assert.Equal(0, tree.RenameRectForTest(6)!.Value.Width);
+    }
+
+    [Fact]
+    public void RenameRect_MatchesTheHostedContentRect_OnANarrowDeepTree()
+    {
+        // The equality the two rects owe each other has to hold at the boundary too, not only where
+        // the column is comfortably wide — the floors were the one place they disagreed.
+        var tree = NarrowDeepTree(depth: 6);
+        Assert.Equal(tree.ContentRectForIndexForTest(3), tree.RenameRectForTest(3)!.Value);
+    }
+
+    /// <summary>A 120px-wide overflowing tree holding one chain of expanded nodes, one level per row.</summary>
+    private static TreeView NarrowDeepTree(int depth)
+    {
+        var tree = new TreeView
+        {
+            Width = 120,
+            Height = 100, // depth * 24 > the 98px view, so the strip is always reserved
+            NodeHeight = 24,
+        };
+        var root = new TreeNode { Text = "L0", IsExpanded = true };
+        var current = root;
+        for (int i = 1; i < depth; i++)
+        {
+            var child = new TreeNode { Text = $"L{i}", IsExpanded = true };
+            current.Children.Add(child);
+            current = child;
+        }
+        tree.Nodes.Add(root);
+        tree.RefreshNodes();
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, 120, 100));
+        return tree;
+    }
+
     /// <summary>A tree whose rows overflow the view, so the scrollbar strip is reserved.</summary>
     private static TreeView OverflowingTree()
     {
