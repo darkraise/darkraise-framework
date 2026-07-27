@@ -223,12 +223,52 @@ public class TextBox : Control, IFrameTickable
     private IntPtr _editFont;
     private bool _editHasFocus;
 
+    /// <summary>
+    /// A selection queued by <see cref="Select"/> while no native EDIT exists yet — applied via
+    /// <c>EM_SETSEL</c> the moment <see cref="CreateEditControlWithParent"/> creates one, then
+    /// cleared. <c>Select</c> captures size/text intent (like <see cref="InlineEditorHost.Open"/>
+    /// captures an editor's size before it is arranged) because a host commonly seeds
+    /// <see cref="Text"/> and positions the caret before the EDIT window exists.
+    /// </summary>
+    private (int Start, int End)? _pendingSelection;
+
     /// <summary>Native EDIT control handle for keyboard forwarding.</summary>
     internal IntPtr NativeEditHandle => _editHandle;
 
     /// <summary>Overrides the live EM_GETSEL query in <see cref="OnPaintContent"/> — selection-fill
     /// rendering can't be exercised in unit tests without a real native EDIT handle and message loop.</summary>
     internal (int Start, int End)? SelectionOverrideForTest { get; set; }
+
+    /// <summary>Test seam: the selection queued by <see cref="Select"/> ahead of EDIT creation —
+    /// <c>null</c> once applied (or if <see cref="Select"/> has not been called since the EDIT was
+    /// last created/destroyed). Headless has no live EDIT, so this is the only way to assert
+    /// <see cref="Select"/>'s intent without a message loop.</summary>
+    internal (int Start, int End)? PendingSelectionForTest => _pendingSelection;
+
+    /// <summary>
+    /// Sets the caret/selection range, clamped to the current <see cref="Text"/> length. If the
+    /// native EDIT already exists, the range is applied immediately via <c>EM_SETSEL</c>; otherwise
+    /// it is queued and applied the instant the EDIT is created (see
+    /// <see cref="CreateEditControlWithParent"/>). Pass <paramref name="length"/> as <c>0</c> for a
+    /// plain caret with no selection — e.g. <c>Select(Text.Length, 0)</c> places the caret at the
+    /// end of the text (the DataGrid inline text-cell editor's entry behaviour).
+    /// </summary>
+    public void Select(int start, int length)
+    {
+        int len = _text.Length;
+        int selStart = Math.Clamp(start, 0, len);
+        int selEnd = Math.Clamp(start + length, 0, len);
+
+        if (_editHandle != IntPtr.Zero)
+        {
+            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)selStart, (IntPtr)selEnd);
+            _pendingSelection = null;
+        }
+        else
+        {
+            _pendingSelection = (selStart, selEnd);
+        }
+    }
 
     /// <summary>
     /// Current caret/selection range — the same override/EM_GETSEL precedence <see cref="OnPaintContent"/>
@@ -556,6 +596,14 @@ public class TextBox : Control, IFrameTickable
 
         if (_editHandle == IntPtr.Zero)
             return;
+
+        // Apply a caret/selection queued by Select() before this EDIT existed — creation-order
+        // counterpart to the initial window text passed to CreateWindowExW above.
+        if (_pendingSelection is { } pending)
+        {
+            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)pending.Start, (IntPtr)pending.End);
+            _pendingSelection = null;
+        }
 
         // Register for message routing in retained mode
         if (IsVisualNode)
