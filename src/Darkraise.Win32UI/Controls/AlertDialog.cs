@@ -417,8 +417,7 @@ public class AlertDialog : ModalDialog
         // BadgeContent arrange both call this with the SAME content width, so ContentAlignment.Center can
         // never shift one but not the other. Int arithmetic matches the surrounding integer-pixel
         // convention (the BadgeContent arrange already used int (BadgeSize - cw) / 2 before this task).
-        private int BadgeX(int contentWidth) =>
-            _owner.ContentAlignment == AlertContentAlignment.Center ? (contentWidth - BadgeSize) / 2 : 0;
+        private int BadgeX(int contentWidth) => IsBadgeRow ? 0 : (contentWidth - BadgeSize) / 2;
 
         // Counterpart seam to BadgeX for the title/message column: in row mode the text clears the badge's
         // own column, in stacked mode it starts at the content box's origin under the badge.
@@ -470,7 +469,7 @@ public class AlertDialog : ModalDialog
             // Title/message boxes always span the FULL text column (everything right of TextX) regardless of
             // ContentAlignment — HAlign flips how text draws inside that box, it never resizes it, so
             // Center mode actually centres rather than being a no-op on a shrink-wrapped label.
-            int hAlign = _owner.ContentAlignment == AlertContentAlignment.Center ? 1 : 0;
+            int hAlign = IsBadgeRow ? 0 : 1;
             _titleLabel.HAlign = hAlign;
             _messageLabel.HAlign = hAlign;
 
