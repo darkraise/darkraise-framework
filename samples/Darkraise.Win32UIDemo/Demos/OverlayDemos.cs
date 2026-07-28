@@ -904,7 +904,18 @@ internal static class OverlayDemos
                 );
                 menu.Items.Add(share);
                 """,
-                BuildContextRegion("Right-click anywhere inside this region.", SurfaceLevel.Surface1)
+                BuildContextRegion("Right-click anywhere inside this region.", SurfaceLevel.Surface1),
+                new Label
+                {
+                    Text =
+                        "The menu's own corners follow the Theme page's Radius setting, same mechanism as "
+                        + "Popover: open this menu, switch to the Theme page and change Radius, then "
+                        + "right-click again. DWM only offers four corner shapes, so Rounded and Pill "
+                        + "look identical — that's expected, not a bug.",
+                    Wrap = true,
+                    Width = 460,
+                    TextColor = ThemeColor.Muted,
+                }
             )
         );
 
