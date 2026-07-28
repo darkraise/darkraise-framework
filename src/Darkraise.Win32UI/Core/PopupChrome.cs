@@ -21,6 +21,8 @@ internal static class PopupChrome
     /// match would need a self-drawn rounded surface (a layered window or window region) instead of this
     /// system frame attribute — out of scope for the popup chrome as it stands today.
     /// </summary>
+    // Explicit switch with a throwing discard — so a fifth Radius member can't silently round to
+    // DWMWCP_ROUND; adding one forces a deliberate arm here instead of being absorbed unnoticed.
     internal static int CornerPreferenceFor(Radius radius) =>
         radius switch
         {
@@ -28,7 +30,7 @@ internal static class PopupChrome
             Radius.Subtle => NativeConstants.DWMWCP_ROUNDSMALL,
             Radius.Rounded => NativeConstants.DWMWCP_ROUND,
             Radius.Pill => NativeConstants.DWMWCP_ROUND,
-            _ => NativeConstants.DWMWCP_ROUND,
+            _ => throw new ArgumentOutOfRangeException(nameof(radius)),
         };
 
     /// <summary>
