@@ -270,7 +270,9 @@ internal static class ThemeDemos
                 Muted(
                     "Set Radius to Sharp inside the popover and its OWN corners square off live, without "
                         + "reopening it; Subtle rounds them slightly. DWM only offers four corner shapes, so "
-                        + "this is a coarse four-step match to the axis, not a per-pixel radius."
+                        + "this is a coarse four-step match to the axis, not a per-pixel radius — and Rounded "
+                        + "and Pill will look identical to each other, since DWM has no fifth, larger corner "
+                        + "to give Pill. That's expected, not a bug."
                 )
             )
         );
