@@ -188,8 +188,9 @@ internal static class ComponentDemos
 
     // A compact "</>" button that opens a popover showing the supplied code snippet in a CodeDisplay.
     // The popover-hosted CodeDisplay is fully interactive: Ctrl+C copies, Ctrl+A selects all, Ctrl+F
-    // opens the find bar, and right-click context menus are interactive and dismiss correctly. Every
-    // demo page heading carries one of these, so keyboard shortcuts work throughout the demo.
+    // opens the find bar, and right-click context menus are interactive and dismiss correctly. Sections
+    // that include code snippets will have one of these buttons via the 3-arg Section(heading, code, items)
+    // overload.
     internal static Control CodeButton(string code)
     {
         code = code.Trim('\n');
