@@ -308,6 +308,94 @@ public class ToastStackAutoCloseTests
             Assert.Equal(before, Toast.ActiveCountForTest);
         });
 
+    // ── Exiting via embedded rich content: the grace lapses while containment is still true ──
+
+    /// <summary>
+    /// Enter/leave reach only the deepest hit control, so sliding from a card onto its own embedded
+    /// content fires the card's leave (arming the grace) while the pointer is genuinely still inside the
+    /// deck. Staying hovered there is correct; what must not happen is the grace being spent — a lapsed
+    /// grace lets <c>StopTick</c> unregister the deck the same frame, and only a fresh card leave could
+    /// re-arm it, so an exit that re-crosses no card is never observed at all.
+    /// </summary>
+    [Fact]
+    public void Exiting_through_an_embedded_rich_content_child_still_closes_the_deck() =>
+        RunStacked(window =>
+        {
+            var router = WireRouter(window);
+            int before = Toast.ActiveCountForTest;
+            _ = Toast.Show(window, "older plain toast", duration: TimeSpan.FromSeconds(6))!;
+            var undo = new Button { Text = "Undo" };
+            var rich = Toast.Show(window, undo, duration: TimeSpan.FromSeconds(6))!;
+            var stack = rich.Stack!;
+            Arrange(window);
+            Assert.NotNull(window.FrameScheduler);
+            Pump(window, stack, 500f);
+
+            // Enter the front (rich) card's own surface, away from the embedded button.
+            router.HandleMouseMove(rich.Card.X + 4, rich.Card.Y + rich.Card.Height / 2);
+            Assert.Same(rich.Card, window.HoveredControl);
+            Assert.True(stack.HoveredForTest);
+            Pump(window, stack, 400f);
+
+            // Slide onto the embedded Undo button: the card gets a leave, the button bubbles nothing.
+            int ux = rich.Card.X + undo.X + undo.Width / 2;
+            int uy = rich.Card.Y + undo.Y + undo.Height / 2;
+            router.HandleMouseMove(ux, uy);
+            Assert.Same(undo, window.HoveredControl);
+
+            // The grace expires while the pointer really is over the deck, so it must not collapse.
+            Pump(window, stack, 600f);
+            Assert.True(stack.HoveredForTest);
+
+            // Leave the button through the bottom margin strip, re-entering no card.
+            router.HandleMouseMove(ux, 596);
+
+            // A full simulated minute: both 6s dwells have long expired.
+            Pump(window, stack, 60_000f);
+            Assert.Equal(before, Toast.ActiveCountForTest);
+        });
+
+    /// <summary>Control for <see cref="Exiting_through_an_embedded_rich_content_child_still_closes_the_deck"/>:
+    /// the same gesture with ONE inserted <c>HandleMouseMove</c> back onto the card surface before leaving.
+    /// Same assertions, same exit coordinates, same single 60-second pump — and it passed even before the
+    /// grace learned to re-arm, because that one move delivers the card leave the deck was waiting on.</summary>
+    [Fact]
+    public void One_extra_move_back_onto_the_card_closes_everything() =>
+        RunStacked(window =>
+        {
+            var router = WireRouter(window);
+            int before = Toast.ActiveCountForTest;
+            _ = Toast.Show(window, "older plain toast", duration: TimeSpan.FromSeconds(6))!;
+            var undo = new Button { Text = "Undo" };
+            var rich = Toast.Show(window, undo, duration: TimeSpan.FromSeconds(6))!;
+            var stack = rich.Stack!;
+            Arrange(window);
+            Assert.NotNull(window.FrameScheduler);
+            Pump(window, stack, 500f);
+
+            router.HandleMouseMove(rich.Card.X + 4, rich.Card.Y + rich.Card.Height / 2);
+            Assert.Same(rich.Card, window.HoveredControl);
+            Assert.True(stack.HoveredForTest);
+            Pump(window, stack, 400f);
+
+            int ux = rich.Card.X + undo.X + undo.Width / 2;
+            int uy = rich.Card.Y + undo.Y + undo.Height / 2;
+            router.HandleMouseMove(ux, uy);
+            Assert.Same(undo, window.HoveredControl);
+
+            Pump(window, stack, 600f);
+            Assert.True(stack.HoveredForTest);
+
+            // ── The only difference from the test above: one extra move back onto the card surface. ──
+            router.HandleMouseMove(rich.Card.X + 4, rich.Card.Y + rich.Card.Height / 2);
+            // ─────────────────────────────────────────────────────────────────────────────────────────
+
+            router.HandleMouseMove(ux, 596);
+
+            Pump(window, stack, 60_000f);
+            Assert.Equal(before, Toast.ActiveCountForTest);
+        });
+
     /// <summary>
     /// Pins the ORDERING inside <c>ToastStack.Detach</c>: the containment re-check must run after
     /// <c>toast.Stack = null</c>. On a scheduler-less deck the re-check resolves synchronously, so a

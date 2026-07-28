@@ -253,10 +253,15 @@ resumes on leave/blur. Reduced motion: durations drop to 0 (snap in/out), dwell 
 above): each (window, corner) group collapses into a Sonner-style deck — newest card in front at the corner, each
 deeper card peeking 14px further out at 0.95^depth scale, fully faded past depth 3. Hovering any card expands the deck
 to the normal run and pauses every member's dwell clock; leaving collapses it after a 300ms grace (the HoverCard
-close-grace precedent) so crossing the `SpacingSm` gaps between expanded cards never flickers the deck. While
-collapsed, only the front card's close button is hittable — the peeking cards are visual-only. The collapse⇄expand
-tween runs at `MotionStateMs` (150ms) on a scalar independent of each toast's enter/exit slide, and both the group
-object and its members release their frame ticks once settled: an idle deck ticks nothing.
+close-grace precedent) so crossing the `SpacingSm` gaps between expanded cards never flickers the deck. The grace is
+re-confirmed against true pointer containment on every expiry rather than spent once, because the two departures that
+produce no card leave at all — sliding onto embedded rich content, and having the hovered card removed from under the
+pointer — would otherwise strand the deck expanded with every dwell clock frozen. While collapsed, only the front
+card's close button is hittable — the peeking cards are visual-only. The collapse⇄expand tween runs at
+`MotionStateMs` (150ms) on a scalar independent of each toast's enter/exit slide, and both the group object and its
+members release their frame ticks once settled: an idle deck ticks nothing. The single exception is an unresolved
+leave — while containment keeps re-confirming the grace, the group object holds one tick, since the pointer's exit
+from a rich-content child announces itself no other way.
 
 ### Content & copy
 
