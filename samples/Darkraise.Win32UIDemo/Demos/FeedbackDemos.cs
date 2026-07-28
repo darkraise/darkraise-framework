@@ -588,35 +588,13 @@ internal static class FeedbackDemos
         // Sonner-style collapsed deck (opt-in): newest card in front at the corner, older cards peeking
         // behind it depth-scaled; hover expands the deck and pauses every dwell clock; un-hover collapses.
         var sonner = new Button { Text = "Fire 5 stacked toasts", Variant = ButtonVariant.Primary };
-        sonner.Click += () =>
-        {
-            var previous = Toast.StackBehavior;
-            Toast.StackBehavior = ToastStackBehavior.Stack;
-            try
-            {
-                Toast.Show(
-                    sonner,
-                    "Deploy started",
-                    "Pipeline #4821 is now running.",
-                    SemanticVariant.Info,
-                    TimeSpan.FromSeconds(12)
-                );
-                Toast.Show(sonner, "Cache warmed", SemanticVariant.Success, TimeSpan.FromSeconds(14));
-                Toast.Show(sonner, "3 jobs queued for tonight's window.", SemanticVariant.Default, TimeSpan.FromSeconds(16));
-                Toast.Show(
-                    sonner,
-                    "Disk space low",
-                    "The build agent is below 10% free space.",
-                    SemanticVariant.Warning,
-                    TimeSpan.FromSeconds(18)
-                );
-                Toast.Show(sonner, "All checks passed.", SemanticVariant.Success, TimeSpan.FromSeconds(20));
-            }
-            finally
-            {
-                Toast.StackBehavior = previous;
-            }
-        };
+        sonner.Click += () => FireStackedDeck(sonner, withActions: false);
+
+        // The same deck with an embedded action on two of the five cards. Sliding from a card onto its own
+        // Undo button hands the hover to a child control that bubbles nothing, so the deck sees a card
+        // leave with the pointer still inside it — an exit shape a plain-text deck cannot produce at all.
+        var sonnerRich = new Button { Text = "Fire 5 stacked toasts with actions", Variant = ButtonVariant.Secondary };
+        sonnerRich.Click += () => FireStackedDeck(sonnerRich, withActions: true);
         stack.Add(
             Section(
                 "Sonner stack (opt-in)",
@@ -627,8 +605,20 @@ internal static class FeedbackDemos
                 // past depth 3. Hover any card: the deck expands and every auto-dismiss clock pauses.
                 // Un-hover: it collapses again. Collapsed, only the front card's close X is clickable.
                 for (int i = 1; i <= 5; i++) Toast.Show(btn, $"Notification {i}");
+
+                // Walkthrough. The dwell clocks run 12s to 20s, so give each run half a minute: the
+                // deck must always finish draining on its own, whatever the pointer did to it.
+                //  1. Fire a deck and do not touch it.
+                //  2. Hover a card, then move the pointer clear of the deck.
+                //  3. Hover to expand, then close the card FURTHEST from the corner with its X.
+                //     Removing that one reflows nothing, so the pointer is left over a gap; move
+                //     straight out without crossing another card.
+                //  4. Fire the deck WITH ACTIONS, hover a card, slide onto its Undo button, then leave
+                //     the deck from the button without touching a card again.
+                // 3 and 4 are the two exits that deliver no card leave at all, which is why the leave
+                // grace re-checks true pointer containment instead of being spent once.
                 """,
-                WrapRow(sonner)
+                WrapRow(sonner, sonnerRich)
             )
         );
 
@@ -655,6 +645,56 @@ internal static class FeedbackDemos
         );
 
         return stack;
+    }
+
+    /// <summary>The payload behind both "Fire 5 stacked toasts" buttons — five messages whose dwell clocks
+    /// run 12s to 20s. With <paramref name="withActions"/> the second card and the front (newest) card carry
+    /// an embedded Undo button, so the pointer's last hover target inside the deck can be a child control
+    /// rather than a card; the front card is one of the two because it is the only card hittable while the
+    /// deck is collapsed.</summary>
+    private static void FireStackedDeck(Control owner, bool withActions)
+    {
+        var previous = Toast.StackBehavior;
+        Toast.StackBehavior = ToastStackBehavior.Stack;
+        try
+        {
+            Toast.Show(owner, "Deploy started", "Pipeline #4821 is now running.", SemanticVariant.Info, TimeSpan.FromSeconds(12));
+            if (withActions)
+                Toast.Show(owner, UndoRow("Cache warmed"), SemanticVariant.Success, TimeSpan.FromSeconds(14));
+            else
+                Toast.Show(owner, "Cache warmed", SemanticVariant.Success, TimeSpan.FromSeconds(14));
+            Toast.Show(owner, "3 jobs queued for tonight's window.", SemanticVariant.Default, TimeSpan.FromSeconds(16));
+            Toast.Show(
+                owner,
+                "Disk space low",
+                "The build agent is below 10% free space.",
+                SemanticVariant.Warning,
+                TimeSpan.FromSeconds(18)
+            );
+            if (withActions)
+                Toast.Show(owner, UndoRow("All checks passed."), SemanticVariant.Success, TimeSpan.FromSeconds(20));
+            else
+                Toast.Show(owner, "All checks passed.", SemanticVariant.Success, TimeSpan.FromSeconds(20));
+        }
+        finally
+        {
+            Toast.StackBehavior = previous;
+        }
+    }
+
+    private static Control UndoRow(string message)
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        row.Add(new Label { Text = message, FontWeight = 500 });
+        row.Add(
+            new Button
+            {
+                Text = "Undo",
+                Variant = ButtonVariant.Outline,
+                Height = 26,
+            }
+        );
+        return row;
     }
 
     private static readonly NotificationPosition[] CornerPositions =
