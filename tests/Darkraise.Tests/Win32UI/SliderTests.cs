@@ -553,9 +553,60 @@ public class SliderTests
         var ctx = new RecordingDrawingContext();
         slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
 
+        var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
+        var dots = ellipses.Take(ellipses.Count - 2).ToList(); // exclude the thumb's own 2 ellipses
+
         // 5 tick fractions (0, 0.25, 0.5, 0.75, 1); the endpoint fractions (0 and 1) are
-        // suppressed, leaving 3 interior dots (0.25, 0.5, 0.75) plus the thumb's own 2 ellipses.
-        Assert.Equal(5, ctx.Rects.Count(r => r.Op == "FillEllipse"));
+        // suppressed, leaving 3 interior dots (0.25, 0.5, 0.75).
+        Assert.Equal(3, dots.Count);
+    }
+
+    // ── T-3.7 fix round 1 — IMPORTANT: pin fraction-based suppression, not sequence-based.
+    // Mirrors TickFractions_NonDivisibleStep_StopsAtLastFullStep_NeverExceedsOne's fixture
+    // (Min=0, Max=10, Step=4 → fractions [0, 0.4, 0.8]). Step doesn't evenly divide the range, so
+    // Max sits UNREACHED at fraction 1.0 — the last YIELDED fraction (0.8) is an interior step,
+    // not an endpoint, and must still paint. A guard written as "skip the first and last item
+    // TickFractions() yields" (sequence-based) rather than "skip fraction <= 0 or >= 1"
+    // (value-based, what's actually shipped) would also suppress 0.8 here, since it happens to be
+    // the last yielded item — and every OTHER ShowStepDots_* test in this file uses an
+    // evenly-divisible step, where "last yielded" and "fraction >= 1" always coincide, so none of
+    // them can tell the two implementations apart. ──
+
+    [Fact]
+    public void ShowStepDots_NonDivisibleStep_LastInteriorDotStillPaints()
+    {
+        const double min = 0,
+            max = 10,
+            step = 4;
+        const int width = 240,
+            height = 32;
+
+        var slider = new Slider
+        {
+            Min = min,
+            Max = max,
+            Value = 8, // the last reachable step (fraction 0.8) — same value as the dot under test
+            Step = step,
+            Width = width,
+            ShowStepDots = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, width, height));
+
+        var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
+        var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.X).ToList(); // dots paint before the thumb
+
+        // Fractions [0, 0.4, 0.8]; only 0 is an endpoint — Max sits unreached at fraction 1.0, so
+        // there's no second endpoint fraction to suppress here. Both 0.4 and 0.8 survive.
+        Assert.Equal(2, dots.Count);
+
+        var thumbOuter = ellipses[^2]; // outer stroke ellipse, painted first of the thumb's pair
+        var thumbCenterX = thumbOuter.X + thumbOuter.W / 2f;
+
+        var lastDot = dots[^1]; // the 0.8-fraction dot — the one a sequence-based guard would drop
+        var lastDotCenterX = lastDot.X + lastDot.W / 2f;
+
+        Assert.Equal(thumbCenterX, lastDotCenterX, 2); // same recording, Value == this exact step
     }
 
     [Fact]
@@ -788,8 +839,13 @@ public class SliderTests
         var ctx = new RecordingDrawingContext();
         slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
 
-        // Only the thumb's own two ellipses (outer stroke + inner fill) — every tick fraction was
-        // an endpoint, so the interior guard suppresses all of them; nothing throws.
+        // Deliberately a raw total, not the file's Take(Count - 2) dot-only convention: the
+        // expected dot count here is ZERO, and Take with a negative amount (Count - 2 going
+        // negative) silently collapses to an empty sequence rather than throwing — so a
+        // Take-based "0 dots" assertion would stay green even if the thumb itself under-painted
+        // (e.g. 1 ellipse instead of 2). Asserting the raw total of exactly 2 pins the thumb's own
+        // ellipse count too, which is the only way this particular (zero-dots) case stays a
+        // meaningful pin.
         Assert.Equal(2, ctx.Rects.Count(r => r.Op == "FillEllipse"));
     }
 
@@ -815,9 +871,12 @@ public class SliderTests
         var ctx = new RecordingDrawingContext();
         slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
 
+        var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
+        var dots = ellipses.Take(ellipses.Count - 2).ToList(); // exclude the thumb's own 2 ellipses
+
         // Dots: 5 tick fractions (0, 0.25, 0.5, 0.75, 1) minus the 2 suppressed endpoints = 3
-        // interior dots, plus the thumb's own 2 ellipses = 5 FillEllipse ops total.
-        Assert.Equal(5, ctx.Rects.Count(r => r.Op == "FillEllipse"));
+        // interior dots survive.
+        Assert.Equal(3, dots.Count);
 
         // Ticks: all 5 tick fractions still draw a mark, including both endpoints — the dot guard
         // never touches PaintRulerHorizontal's own loop.
