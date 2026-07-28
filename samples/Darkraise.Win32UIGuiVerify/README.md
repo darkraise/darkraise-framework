@@ -57,6 +57,7 @@ The 8/channel tolerance is headroom for other DWM builds.
 | `popup-rounded-corners` | The popup's DWM corner rounding clips its corners; the straight edge is still painted. |
 | `progressbar-rounded-ends` | The ProgressBar's filled end is a rounded cap, not a square block. |
 | `datagrid-bottom-corners` | The DataGrid's bottom outline is a rounded clip; the edge is drawn but the corners are not. |
+| `app-window-corner-radius-repush` | A live Radius switch re-pushes the **application window's own** DWM frame corner (T-3.13), not just popups. |
 
 ## Planned check backlog
 

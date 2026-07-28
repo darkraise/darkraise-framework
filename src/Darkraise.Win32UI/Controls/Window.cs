@@ -511,7 +511,12 @@ public class Window : ContainerControl
         // Resolved ahead of the Handle guard below so PushedCornerPreferenceForTest can observe a
         // Radius change even for the HWND-free windows unit tests construct directly (mirrors
         // Popover.OnThemeChanged / PopupChrome.RoundCorners, which are themselves no-ops on a zero
-        // handle, so doing this first costs nothing live).
+        // handle, so doing this first costs nothing live). Exposure this reorder introduces that the
+        // Popover precedent never had to weigh: Tokens now evaluates on the zero-handle path too, and
+        // Tokens.get => ThemeManager.Current throws InvalidOperationException before Initialize() has
+        // run. Benign today — every call site here (startup after Show(), and TokensChanged, which
+        // only fires from inside ThemeManager once initialized) implies an initialized ThemeManager —
+        // but a future reorder elsewhere in this method should re-check that invariant still holds.
         _pushedCornerPreference = PopupChrome.CornerPreferenceFor(Tokens.RadiusAxis);
         _cornerPreferencePushCount++;
 
