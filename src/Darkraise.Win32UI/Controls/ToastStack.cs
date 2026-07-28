@@ -104,7 +104,9 @@ internal sealed class ToastStack : Control, IFrameTickable
     }
 
     /// <summary>Removes <paramref name="toast"/> from its group (no-op when it has none), reflowing the
-    /// survivors and dropping the group entirely — including its frame-tick registration — when it empties.</summary>
+    /// survivors and dropping the group entirely — including its frame-tick registration — when it empties.
+    /// Removing a member while the deck is hovered re-opens the leave grace, because a departing card can
+    /// no longer report the pointer exit itself.</summary>
     public static void Detach(Toast toast)
     {
         if (toast.Stack is not { } stack)
@@ -120,6 +122,18 @@ internal sealed class ToastStack : Control, IFrameTickable
         else
         {
             stack.Retarget();
+            // A hovered member's removal fires no leave: its card is disposed, and InputRouter has no
+            // removal-notification path, so NotificationCard.HoverChanged can never reach this deck
+            // again and _hovered would latch on forever, freezing every survivor's dwell clock.
+            // Arming the grace instead makes OnFrameTick re-check true containment.
+            // ORDER: this must stay AFTER `toast.Stack = null` and after the member is dropped, so
+            // PointerStillInside() refuses to count the departing toast — placed earlier it silently
+            // confirms containment against the very toast that is leaving and does nothing at all.
+            if (stack._hovered && stack._graceRemaining < 0f)
+            {
+                stack._graceRemaining = LeaveGraceMs;
+                stack.EnsureTick();
+            }
         }
     }
 
