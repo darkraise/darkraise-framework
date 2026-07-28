@@ -4,9 +4,9 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// The DWM frame every popup HWND (<c>Popover</c>, <c>MenuPopup</c>) wears: anti-aliased rounded corners plus
-/// a themed 1px border. Both attributes are Windows-11-only and degrade to the stock frame below that; see
-/// <see cref="DwmSafe"/>.
+/// The DWM frame every popup HWND (<c>Popover</c>, <c>MenuPopup</c>) wears: an anti-aliased corner shape
+/// following the theme's <see cref="Radius"/> axis plus a themed 1px border. Both attributes are
+/// Windows-11-only and degrade to the stock square-corner frame below that; see <see cref="DwmSafe"/>.
 /// </summary>
 internal static class PopupChrome
 {

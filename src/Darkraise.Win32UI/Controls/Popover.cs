@@ -577,7 +577,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
 
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
 
-        // DWM anti-aliased rounded corners + themed border (Windows 11+)
+        // DWM Radius-axis corner shape + themed border (Windows 11+)
         PushCornerPreference();
         PopupChrome.SetBorderColor(Handle, Tokens.Border);
 

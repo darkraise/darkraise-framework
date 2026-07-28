@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UIGuiVerify;
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls;
 
 /// <summary>
@@ -118,10 +119,30 @@ internal sealed class GuiCheckContext(Window window)
         }
     }
 
-    /// <summary>Physical screen rect of an HWND.</summary>
+    /// <summary>Physical screen rect of an HWND. On a resizable window this INCLUDES the invisible
+    /// resize-border padding WM_NCCALCSIZE trims from the client rect — see <see cref="VisibleFrameRect"/>
+    /// for the rect DWM actually paints and clips corners against.</summary>
     public static RECT WindowRect(IntPtr hwnd)
     {
         Native.GetWindowRect(hwnd, out var r);
+        return r;
+    }
+
+    /// <summary>
+    /// DWM's own visible frame rect for an HWND (<c>DWMWA_EXTENDED_FRAME_BOUNDS</c>) — unlike
+    /// <see cref="WindowRect"/>, this excludes the invisible resize-border padding a
+    /// <c>WS_THICKFRAME</c> window's custom WM_NCCALCSIZE handler trims from client but
+    /// <c>GetWindowRect</c> still reports. Measured on this machine for the harness's own 900×620
+    /// resizable root window: <c>GetWindowRect</c> reports left/right/bottom inset ~7px from this
+    /// rect (top is untouched, matching <c>Window.HandleNcCalcSize</c>'s "leaving the top untouched"
+    /// comment) — a corner sample against the raw window rect would land in that invisible margin,
+    /// not on painted content. Use this whenever a check needs the ACTUAL painted/DWM-clipped corner.
+    /// </summary>
+    public static RECT VisibleFrameRect(IntPtr hwnd)
+    {
+        int hr = Native.DwmGetWindowAttribute(hwnd, Native.DWMWA_EXTENDED_FRAME_BOUNDS, out var r, Marshal.SizeOf<RECT>());
+        if (hr != 0)
+            throw new GuiCheckFailedException($"DwmGetWindowAttribute(EXTENDED_FRAME_BOUNDS) failed: hr=0x{hr:X8}");
         return r;
     }
 

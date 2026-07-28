@@ -94,4 +94,16 @@ internal static partial class Native
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetForegroundWindow(IntPtr hWnd);
+
+    /// <summary>
+    /// DWM's own idea of a top-level window's visible frame. Unlike <c>GetWindowRect</c>, this
+    /// EXCLUDES the invisible resize-border padding a <c>WS_THICKFRAME</c> window's WM_NCCALCSIZE
+    /// handler trims from its client rect but that <c>GetWindowRect</c> still reports as part of the
+    /// window — sampling a corner against the raw window rect on such a window risks landing in that
+    /// invisible margin rather than on painted content.
+    /// </summary>
+    internal const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+
+    [LibraryImport("dwmapi.dll")]
+    internal static partial int DwmGetWindowAttribute(IntPtr hwnd, uint dwAttribute, out RECT pvAttribute, int cbAttribute);
 }

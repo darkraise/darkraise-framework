@@ -16,6 +16,7 @@ internal static class CheckRunner
             new Checks.PopupRoundedCornersCheck(),
             new Checks.ProgressBarRoundedEndsCheck(),
             new Checks.DataGridBottomCornersCheck(),
+            new Checks.AppWindowCornerRadiusRepushCheck(),
         ];
 
     /// <summary>Runs every check. Returns the failure count (the process exit code).</summary>

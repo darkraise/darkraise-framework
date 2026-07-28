@@ -194,7 +194,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         var pos = PopoverPositioner.Calculate(anchorScreenRect, pw, ph, placement, offset: 0, showArrow: false);
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, pw, ph);
 
-        // DWM anti-aliased rounded corners + themed border (Windows 11+), like Popover.
+        // DWM Radius-axis corner shape + themed border (Windows 11+), like Popover.
         PushCornerPreference();
         PushDwmBorderColor();
 
