@@ -18,6 +18,7 @@ public class Label : Control
     private bool _mono;
     private bool _wrap;
     private int _hAlign;
+    private int _vAlign;
 
     public string Text
     {
@@ -107,6 +108,23 @@ public class Label : Control
         }
     }
 
+    /// <summary>
+    /// Vertical alignment within the content box: 0 = top (default), 1 = center, 2 = bottom. Purely a
+    /// paint-time flag — it does not affect <see cref="MeasureOverride"/> — so a repaint alone (no
+    /// relayout) is enough to apply a change.
+    /// </summary>
+    public int VAlign
+    {
+        get => _vAlign;
+        set
+        {
+            if (_vAlign == value)
+                return;
+            _vAlign = value;
+            Invalidate();
+        }
+    }
+
     // Text, font size, weight, and wrapping all drive the measured size of an
     // auto-sized label, so a bare Invalidate (repaint only) would draw into a
     // stale arranged box — e.g. a sidebar label clips when selection bolds it,
@@ -146,6 +164,7 @@ public class Label : Control
             contentArea.Width,
             contentArea.Height,
             hAlign: HAlign,
+            vAlign: VAlign,
             wordWrap: Wrap,
             trim: !Wrap
         );

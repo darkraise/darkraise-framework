@@ -61,6 +61,13 @@ public class LabelBuilder : ViewBuilder<Label, LabelBuilder>
         return this;
     }
 
+    /// <summary>Centers the text vertically within the label's content box.</summary>
+    public LabelBuilder VCenter()
+    {
+        Control.VAlign = 1;
+        return this;
+    }
+
     /// <summary>One-way text binding.</summary>
     public LabelBuilder Bind<TSource>(TSource source, Expression<Func<TSource, string>> prop)
         where TSource : INotifyPropertyChanged

@@ -197,6 +197,7 @@ public static partial class DramlRegistry
                 ["Text"] = DramlSetter.BindableString((c, v) => ((Label)c).Text = v),
                 ["FontSize"] = DramlSetter.Enum<FontSize>((c, v) => ((Label)c).FontSizeKind = v),
                 ["Bold"] = DramlSetter.Bool((c, v) => ((Label)c).FontWeight = v ? 700 : 400),
+                ["VAlign"] = DramlSetter.Int((c, v) => ((Label)c).VAlign = v),
             }
         );
         RegisterElement(

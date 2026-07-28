@@ -82,6 +82,7 @@ internal static class DramlEmitSchema
                 ["Text"] = new("Text", AttrKind.String, Bindable: true),
                 ["FontSize"] = new("FontSizeKind", AttrKind.Enum, $"{TH}.FontSize"),
                 ["Bold"] = new("FontWeight", AttrKind.Bool),
+                ["VAlign"] = new("VAlign", AttrKind.Int),
             }
         ),
         ["Button"] = new(
