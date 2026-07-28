@@ -31,8 +31,10 @@ options) or `ComboBox`.
 - **Thumb** — a 16px circle, fill `Primary.Base`, 1px `Border` stroke to cut it out from the fill behind it. The thumb
   center maps linearly from `Min..Max` onto the rail span.
 - **Ticks (optional)** — 1×4px marks in `Border`, placed `SpacingXs` below the rail (right of the rail when vertical)
-  at every tick interval; optional labels under major ticks in Caption 11px `ForegroundSubtle`. Showing ticks grows the
-  row to `CellLg` (40px). When ticks are shown, dragging snaps to them.
+  at every tick interval; optional labels under major ticks in Caption 11px `ForegroundSubtle`. Ticks alone grow the
+  row to `CellLg` (40px); showing labels too grows it further still, by the label font's actual rendered line height
+  (not its point size — DirectWrite's ascent + descent + line gap is taller than the em size, and reserving only the
+  point size clipped descenders). When ticks are shown, dragging snaps to them.
 - **Value tooltip** — while dragging (and for 800ms after a keyboard change while focused), a standard tooltip surface
   (`SurfaceOverlay`, 1px `Border`, `RadiusMd`, Raise 2 shadow, Small 12px `Foreground` text, `SpacingSm`×`SpacingXs`
   padding) floats `SpacingSm` above the thumb and follows it. Vertical sliders place it `SpacingSm` to the right.

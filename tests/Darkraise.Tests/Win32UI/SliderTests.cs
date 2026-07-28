@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using System.Linq;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -82,6 +83,268 @@ public class SliderTests
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(host, ctx, 240, 48);
         return ctx;
+    }
+
+    // ── T-3.8 (Slider-2): ruler tick labels must not clip descenders. RecordingDrawingContext can
+    // never reproduce the bug — its MeasureText always returns height == fontSize (by construction,
+    // see its own MeasureText body), which is exactly the wrong value the production bug also used,
+    // so a paint rect built from it always "coincidentally" matches. This fake reports a REAL,
+    // deterministic line height distinct from the font size (fontSize × LineHeightMultiplier, per
+    // the plan's fixed fake contract) so a test can tell whether Slider's paint rect tracks the
+    // MEASURED height or still hardcodes the font size. Pattern mirrors Plan6Tests.FakeDrawingContext:
+    // every member the interface requires is implemented, everything but DrawText/MeasureText is a
+    // trivial no-op since Slider's ruler paint never exercises the rest (default ThumbShape.Circle
+    // never calls CreatePath/Translate/Rotate). ──
+
+    private sealed class LineHeightFakePathBuilder : IPathBuilder
+    {
+        public void MoveTo(float x, float y) { }
+
+        public void LineTo(float x, float y) { }
+
+        public void ArcTo(float x, float y, float w, float h, float startAngle, float sweepAngle) { }
+
+        public void BezierTo(float cx1, float cy1, float cx2, float cy2, float x, float y) { }
+
+        public void AddLine(float x1, float y1, float x2, float y2) { }
+
+        public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle) { }
+
+        public void AddEllipse(float x, float y, float w, float h) { }
+
+        public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2) { }
+
+        public void AddRoundedRect(float x, float y, float w, float h, float radius) { }
+
+        public void CloseFigure() { }
+
+        public void StartFigure() { }
+
+        public void Dispose() { }
+    }
+
+    private sealed class LineHeightFakeContext : IDrawingContext
+    {
+        /// <summary>Fixed by the plan's fake contract: a deterministic stand-in for "DirectWrite's real
+        /// line height exceeds the font size", independent of any real font/machine/DPI.</summary>
+        public float LineHeightMultiplier { get; init; } = 1.3f;
+
+        public readonly record struct RecordedText(string Text, float X, float Y, float W, float H, float FontSize);
+
+        public List<RecordedText> Texts { get; } = [];
+
+        public (float Width, float Height) MeasureText(
+            string text,
+            string fontFamily,
+            float fontSize,
+            int fontStyle,
+            float maxWidth = 10000f,
+            bool wordWrap = false
+        ) => (text.Length * fontSize * 0.6f, fontSize * LineHeightMultiplier);
+
+        public void DrawText(
+            string text,
+            string fontFamily,
+            float fontSize,
+            int fontStyle,
+            Color color,
+            float x,
+            float y,
+            float w,
+            float h,
+            int hAlign = 0,
+            int vAlign = 0,
+            bool wordWrap = false,
+            bool trim = false
+        ) => Texts.Add(new RecordedText(text, x, y, w, h, fontSize));
+
+        public void FillRectangle(float x, float y, float w, float h, Color color) { }
+
+        public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) { }
+
+        public void FillRoundedRectWithBorder(
+            float x,
+            float y,
+            float w,
+            float h,
+            float radius,
+            Color background,
+            Color border,
+            float borderWidth = 1f
+        ) { }
+
+        public void FillEllipse(float x, float y, float w, float h, Color color) { }
+
+        public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) { }
+
+        public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) { }
+
+        public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) { }
+
+        public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) { }
+
+        public IPathBuilder CreatePath() => new LineHeightFakePathBuilder();
+
+        public void FillPath(IPathBuilder path, Color color) { }
+
+        public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) { }
+
+        public uint SaveState() => 0;
+
+        public void RestoreState(uint state) { }
+
+        public void SetClip(int x, int y, int w, int h) { }
+
+        public void ResetClip() { }
+
+        public void Translate(float dx, float dy) { }
+
+        public void Scale(float sx, float sy) { }
+
+        public void Rotate(float angle) { }
+
+        public void ResetTransform() { }
+
+        public (float X, float Y) TransformPoint(float x, float y) => (x, y);
+
+        public void FillRoundedRectSides(
+            float x,
+            float y,
+            float w,
+            float h,
+            float radius,
+            Color color,
+            bool roundLeft,
+            bool roundRight
+        ) { }
+
+        public void FillRoundedRectTopBottom(
+            float x,
+            float y,
+            float w,
+            float h,
+            float radius,
+            Color color,
+            bool roundTop,
+            bool roundBottom
+        ) { }
+
+        public void SetClipPath(IPathBuilder path) { }
+
+        public void PushOpacity(float opacity) { }
+
+        public void PopOpacity() { }
+
+        public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow) { }
+
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public void ShowTickLabels_Horizontal_LabelRectHeight_TracksMeasuredLineHeight_NotFontSize()
+    {
+        var t = ThemeManager.Current;
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 40,
+            Step = 25,
+            ShowTickLabels = true,
+        };
+        var ctx = new LineHeightFakeContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+
+        // Fake contract: MeasureText height = fontSize × 1.3. FontSizeSm is 12 at this fixture's
+        // density (DensityMetrics.cs's Comfortable base, the ThemeManager.Initialize() default this
+        // test class uses), so the expected rect height is 12 × 1.3 = 15.6 — never the bare 12 the
+        // pre-fix code hardcoded as its rect height regardless of what MeasureText reported.
+        var expectedLineHeight = t.FontSizeSm * 1.3f; // 12 × 1.3 = 15.6
+        Assert.NotEmpty(ctx.Texts);
+        foreach (var text in ctx.Texts)
+            Assert.Equal(expectedLineHeight, text.H, 3);
+    }
+
+    [Fact]
+    public void ShowTickLabels_Vertical_LabelRectHeight_TracksMeasuredLineHeight_NotFontSize()
+    {
+        var t = ThemeManager.Current;
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Value = 40,
+            Step = 25,
+            ShowTickLabels = true,
+        };
+        var ctx = new LineHeightFakeContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 240));
+
+        var expectedLineHeight = t.FontSizeSm * 1.3f; // 12 × 1.3 = 15.6, same fake contract as above
+        Assert.NotEmpty(ctx.Texts);
+        foreach (var text in ctx.Texts)
+            Assert.Equal(expectedLineHeight, text.H, 3);
+    }
+
+    [Fact]
+    public void ShowTickLabels_Vertical_DenseSteps_ThinningUsesMeasuredLineHeight_NotFontSize()
+    {
+        // Mirrors ShowTickLabels_Vertical_ThinningUsesFontHeight_NotTextWidth's fixture exactly
+        // (Min=0, Max=100, Step=5, Height=260 → trackLength = 260 - 2×8 = 244,
+        // perStepBudget = 244 × (5/100) = 12.2), which — under the OLD FontSizeSm(12)-as-extent bug —
+        // fit all 21 labels (12 <= 12.2, so stride=1 and nothing collides with Min/Max).
+        //
+        // Arithmetic for the expected count under THIS fake's line height (12 × 1.3 = 15.6), computed
+        // by hand from the fake's fixed contract and Slider's own thinning rules — never by calling
+        // TickLabelLineHeight itself:
+        //   stride = ceil(15.6 / 12.2) = 2 → of the 19 interior candidates (values 5,10,...,95),
+        //     every 2nd one (5,15,25,...,95 — 10 candidates) survives the stride filter.
+        //   Min/Max collision clearance then needs (extent+extent)/2 = 15.6px from each end:
+        //     value 5  → pixelsFromMin = 0.05 × 244 = 12.2 < 15.6 → dropped (collides with Min)
+        //     value 95 → pixelsFromMax = 0.05 × 244 = 12.2 < 15.6 → dropped (collides with Max)
+        //     the remaining 8 (15,25,35,45,55,65,75,85) clear 15.6px of both ends easily.
+        //   Total = Min + Max + 8 surviving interior = 10.
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Step = 5,
+            Height = 260,
+            ShowTickLabels = true,
+        };
+        var ctx = new LineHeightFakeContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 260));
+
+        Assert.Equal(10, ctx.Texts.Count);
+    }
+
+    [Fact]
+    public void MeasureOverride_ShowTickLabelsOn_Horizontal_ReservesRealLineHeight_ExceedsOldFontSizeOnlyBound()
+    {
+        var t = ThemeManager.Current;
+        var off = new Slider();
+        var on = new Slider { ShowTickLabels = true };
+        var offSize = off.MeasureOverride(new Size(300, 40));
+        var onSize = on.MeasureOverride(new Size(300, 40));
+
+        // HorizontalRulerReserve has no live IDrawingContext to fake — MeasureOverride never gets
+        // one — so it always measures through real DirectWrite, which is machine/font-dependent and
+        // not safe to pin to an exact pixel literal (the T-5.10 lesson). What IS safe and
+        // non-circular: the OLD (buggy) formula used the bare FontSizeSm token itself as the line
+        // height, so ITS contribution is computable from tokens alone, without calling the method
+        // under test:
+        //   oldBuggyContribution = 2 × (SpacingXs + FontSizeSm)
+        // A real line height is always taller than its own font size (ascent + descent + line gap
+        // exceeds the em size for every real font — the whole premise of the bug this task fixes),
+        // so the corrected reserve must now exceed that old bound.
+        var oldBuggyContribution = 2 * (t.SpacingXs + t.FontSizeSm);
+        var actualContribution = onSize.Height - offSize.Height;
+        Assert.True(
+            actualContribution > oldBuggyContribution,
+            $"expected reserve to exceed the old font-size-only bound {oldBuggyContribution}, got {actualContribution}"
+        );
     }
 
     [Fact]
