@@ -211,18 +211,22 @@ public class AdornedInputTests
     public void NonLabelAffix_VAlignUntouched()
     {
         // A caller's own control owns its painting — AdornedInput must not reach into it, and must
-        // not throw trying to (only Label carries a VAlign to set).
+        // not throw trying to (only Label carries a VAlign to set). Icon has no VAlign to observe, so
+        // this also confirms the affix's own state (Kind) survives assignment untouched.
         var icon = View.Icon(IconKind.Search).Build();
         var adorned = new AdornedInput { Prefix = icon };
 
         Assert.Same(icon, adorned.Prefix);
+        Assert.Equal(IconKind.Search, icon.Kind);
     }
 
     [Fact]
     public void ConsumerCanOverrideCenteringAfterAssignment()
     {
         // SetAffix runs synchronously inside the property setter, so a caller who explicitly wants a
-        // top-aligned text affix can still flip it back right after assignment.
+        // top-aligned text affix can still flip it back right after assignment. The first assertion is
+        // the meaningful one (auto-centring happened); the second only documents that the override
+        // affordance exists — VAlign is a plain property, so round-tripping it proves nothing on its own.
         var adorned = new AdornedInput();
         var label = View.Label("note").Build();
         adorned.Prefix = label;
@@ -230,6 +234,27 @@ public class AdornedInputTests
 
         label.VAlign = 0;
         Assert.Equal(0, label.VAlign);
+    }
+
+    [Fact]
+    public void Prefix_LabelAffix_SharesVerticalBandWithField()
+    {
+        // Outcome pin, not a flag pin: Label.VAlign == 1 alone does not guarantee a shared baseline —
+        // that also depends on the affix and the field being arranged into the IDENTICAL rect. This
+        // asserts the geometry DockLayout actually produces (mirrors a manual measurement: a real
+        // 280x32 AdornedInput arranges its Label prefix and its TextBox field at the same Y and
+        // Height). If ApplyAffixInset ever gained a vertical inset, or DockLayout stopped stretching
+        // Left/Right children to the full row height, this fails even with VAlign correctly set to 1.
+        var adorned = new AdornedInput { Prefix = View.Label("https://") };
+
+        adorned.IsVisualNode = true; // drive layout headlessly (no HWND)
+        adorned.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 280, 32)); // Cell = 32 (DensityMetrics.cs:73)
+
+        var label = Assert.IsType<Label>(adorned.Prefix);
+        Assert.Equal(0, label.Y);
+        Assert.Equal(32, label.Height);
+        Assert.Equal(0, adorned.InputBox.Y);
+        Assert.Equal(32, adorned.InputBox.Height);
     }
 
     // ── §6/TI-6: the shell halo is keyboard-only, keyed off the inner field's ring state ──
