@@ -143,12 +143,22 @@ public class Field : Panel
     /// <summary>
     /// Horizontal alignment of the label text. Applies in BOTH orientations — deliberately, not just
     /// Horizontal. In <see cref="Orientation.Horizontal"/> mode the label lives in the left column
-    /// (<c>[0, contentArea.X)</c>); in <see cref="Orientation.Vertical"/> mode it lives in the top
-    /// strip, which already spans <c>contentArea.Width</c> — the exact width of the input below it,
-    /// not a narrower column — so Center/Right are just as meaningful there as beside the input.
-    /// Skipping Vertical would silently do nothing and invite a bug report, so it is not skipped.
-    /// <see cref="LabelTextAlign.Left"/> (default) matches every Field painted before this property
-    /// existed.
+    /// (<c>[0, contentArea.X)</c>) and aligns within it directly.
+    ///
+    /// <para>In <see cref="Orientation.Vertical"/> mode, <see cref="LabelTextAlign.Left"/> (default)
+    /// paints across Field's own full content-box width (<c>contentArea.Width</c>) exactly as before
+    /// this property existed — unconditionally, regardless of the Input.
+    /// <see cref="LabelTextAlign.Center"/> and <see cref="LabelTextAlign.Right"/> instead align against
+    /// the INPUT's own arranged width, NOT Field's: Field has no explicit width of its own, so a
+    /// Stretch-aligned outer container (the framework default — every control stretches to fill its
+    /// parent's cross axis unless it opts out) stretches Field to fill that container, while an Input
+    /// given an explicit <c>Width</c> keeps that width and does not stretch with it (a stack layout only
+    /// stretches children that have no explicit cross-size of their own). So Field's content box can end
+    /// up wider than the Input actually painted below the label — aligning Center/Right against Field's
+    /// box in that case would visually detach the label from the input it labels, which defeats the
+    /// point of the property, so they track the Input's width instead. Left is unaffected by any of this
+    /// because it always paints from the near edge regardless of the box width, which is exactly why it
+    /// can stay unconditional.</para>
     /// </summary>
     public LabelTextAlign LabelTextAlign
     {
@@ -251,8 +261,6 @@ public class Field : Panel
         if (!string.IsNullOrEmpty(Label))
         {
             var labelText = Required ? Label + " *" : Label;
-            // Both strips span the label's full available width, so the mapping is identical in
-            // either orientation — see the LabelTextAlign XML doc for why Vertical is not skipped.
             int hAlign = LabelTextAlign switch
             {
                 LabelTextAlign.Center => 1,
@@ -281,6 +289,16 @@ public class Field : Panel
             else
             {
                 float labelY = contentArea.Y - LabelStrip;
+                // Left always paints across Field's own content-box width, unconditionally — this is
+                // the historical, byte-identical-to-before-this-property formula, and Left needs no
+                // other formula because near-alignment starts at the same edge regardless of box width.
+                // Center/Right instead track the Input's own ARRANGED width: Field has no explicit
+                // width of its own, so a Stretch-aligned outer container stretches Field to fill it,
+                // while an Input given an explicit Width does not stretch with it and keeps its own
+                // (narrower) size — see the LabelTextAlign XML doc for the full reasoning. Falls back
+                // to contentArea.Width when there is no Input yet, or its width has not resolved to a
+                // positive value (e.g. before the first layout pass).
+                float labelWidth = hAlign == 0 || Input is not { Width: > 0 } ? contentArea.Width : Input.Width;
                 ctx.DrawText(
                     labelText,
                     Tokens.FontFamily,
@@ -289,7 +307,7 @@ public class Field : Panel
                     Tokens.Foreground,
                     contentArea.X,
                     labelY,
-                    contentArea.Width,
+                    labelWidth,
                     18,
                     hAlign: hAlign,
                     vAlign: 1
