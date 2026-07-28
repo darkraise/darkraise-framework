@@ -396,8 +396,9 @@ internal static class RangeDemos
                 }
                 // Every reachable step (21 of them, every 5 units) still gets a tick mark — ticks are
                 // never thinned. Labels are thinned to a readable, round subset instead: the crowding
-                // stride snaps up to the nearest 1x/2x/5x-of-a-decade multiple of Step, so this track
-                // shows Min/25/50/75/Max, never an arbitrary offset like 5/25/45/65/85.
+                // stride snaps up to the nearest 1x/2x/5x-of-a-decade multiple of Step, so this exact
+                // track shows Min/25/50/75/Max — before this fix it showed 0/25/45/65/100, where 45
+                // and 65 are not round.
                 """,
                 LabeledSlider(
                     "0-100, step 5, height 120",
