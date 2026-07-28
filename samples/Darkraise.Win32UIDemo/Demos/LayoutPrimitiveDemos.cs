@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -160,6 +161,30 @@ internal static class LayoutPrimitiveDemos
 
         stack.Add(
             Section(
+                "Vertical alignment (VAlign)",
+                """
+                var host = new Panel
+                {
+                    Surface = SurfaceLevel.Surface1,
+                    ShowBorder = true,
+                    Padding = new Padding(8),
+                    Width = 200,
+                    Height = 80,
+                };
+                host.Add(new Label { Text = "VAlign = 1 (center)", VAlign = 1, Width = 184, Height = 64 }); // 0 top / 1 center / 2 bottom
+                // AdornedInput sets this automatically on a Label prefix/suffix (VCenter() below is the
+                // equivalent builder call) so a text affix lands on the same line as the field's text.
+                View.Label("VCenter()").VCenter()
+                """,
+                VAlignedLabel("VAlign = 0 (top)", 0),
+                VAlignedLabel("VAlign = 1 (center)", 1),
+                VAlignedLabel("VAlign = 2 (bottom)", 2),
+                VCenterBuilderLabel()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 var card = new Card { Width = 320 };
@@ -193,6 +218,42 @@ internal static class LayoutPrimitiveDemos
                 Width = 340,
             }
         );
+        return host;
+    }
+
+    private static Control VAlignedLabel(string text, int vAlign)
+    {
+        var host = new Panel
+        {
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+            Padding = new Padding(8),
+            Width = 200,
+            Height = 80,
+        };
+        host.Add(
+            new Label
+            {
+                Text = text,
+                VAlign = vAlign,
+                Width = 184,
+                Height = 64,
+            }
+        );
+        return host;
+    }
+
+    private static Control VCenterBuilderLabel()
+    {
+        var host = new Panel
+        {
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+            Padding = new Padding(8),
+            Width = 200,
+            Height = 80,
+        };
+        host.Add(View.Label("VCenter()").VCenter().Width(184).Height(64));
         return host;
     }
 
