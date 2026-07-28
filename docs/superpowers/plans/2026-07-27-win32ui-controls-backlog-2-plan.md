@@ -995,6 +995,31 @@ plus an explicit branch ruling for its downstream tasks.
   - **Accept:** handle shows the hover ramp and hand cursor; drag behaviour unchanged; modals.md amended; suite
     green at 394.
 
+- [ ] **T-3.13 — Application window frame honours the theme Radius axis** · *(user-added 2026-07-28)* · **sonnet**
+  - **Origin:** NOT in the original 39-task plan. T-3.11 made popovers and context menus follow the Radius
+    axis; its reviewer then found `Window.ApplyWindowTheme()` sets `int cornerPref = DWMWCP_ROUND` unconditionally
+    (~`Window.cs:515`) while subscribed to `ThemeManager.TokensChanged` (~`:463`), so the app frame re-pushes a
+    hardcoded rounded value on every Radius change. Leaving it was ruled CORRECT for T-3.11's scope, but the
+    consequence is new and user-visible: **with Radius = Sharp, popups square off while the app window stays
+    rounded** — an inconsistency that did not exist before, since everything was uniformly rounded. **The user
+    was asked and chose to add it as a task rather than defer it.**
+  - **Approach:** reuse T-3.11's existing `PopupChrome.CornerPreferenceFor(Radius)` — do NOT write a second
+    mapping. Derive the real call expression from the code rather than pasting a sketch; line numbers on this
+    branch have drifted in every task of this phase.
+  - **Files:** `src/Darkraise.Win32UI/Core/Window.cs`, `samples/Darkraise.Win32UIDemo/` (extend T-3.11's Radius
+    corner copy), `tests/Darkraise.Tests/Win32UI/` (consumption pin).
+  - **Tests:** the mapping itself is already pinned by T-3.11 across all four axis values — do NOT re-pin it.
+    Pin that `Window` CONSUMES it rather than a constant, at whatever seam is genuinely readable headless.
+    **★ Ghost-window hazard is acute here** — `Window` is the type most likely to realize a real HWND, and this
+    repo has a recorded history of orphaned `testhost.exe` processes each leaving a stray on-screen window.
+    No test may realize a window handle; verify and state it explicitly.
+  - **MANUAL-VERIFY:** **supersedes** T-3.11's line telling the checker the app window's corners stay rounded —
+    they should now square off with the popups. Reconcile the two items, do not append a contradiction.
+  - **Depends:** T-3.11 (consumes its mapping). **Model why:** small, fully-enumerated consumption change; the
+    subtlety is the test seam and the HWND hazard, both named.
+  - **Accept:** app frame corners track the Radius axis; `Window` is no longer the sole holdout
+    (`NotificationBanner` already follows it); suite green at 394.
+
 ---
 ## Phase 4 — Interaction and behaviour
 
