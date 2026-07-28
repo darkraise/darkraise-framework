@@ -351,6 +351,49 @@ public class AlertDialogTests
         }
     }
 
+    // Empty copy pins both labels to Label's fixed empty-text height (Label.cs: fontSize + 4), which makes the
+    // body height recomputable from tokens alone — the two arms' height formulas differ by exactly the badge
+    // box plus its gap, and nothing else in the suite pins either arm's height at the default density.
+    private static int EmptyTextBlockHeight(ThemeTokens t) =>
+        (int)(t.FontSizeTitle + 4) + t.SpacingXs + (int)(t.FontSizeBody + 4);
+
+    [Fact]
+    public void ContentAlignment_Left_BodyHeightIsTheTallerColumn()
+    {
+        var dialog = new AlertDialog
+        {
+            Title = "",
+            Message = "",
+            ConfirmText = "Delete",
+        };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var t = ThemeManager.Current;
+        // Row: the badge is PARALLEL to the text, so it adds no height of its own — 20 + 4 + 17 = 41 at
+        // Comfortable, which already clears the 40px badge box.
+        Assert.Equal(Math.Max(BadgeSize, EmptyTextBlockHeight(t)), dialog.Content!.Height);
+    }
+
+    [Fact]
+    public void ContentAlignment_Center_BodyHeightReservesTheBadgeBoxAndItsGap()
+    {
+        var dialog = new AlertDialog
+        {
+            Title = "",
+            Message = "",
+            ConfirmText = "Delete",
+            ContentAlignment = AlertDialog.AlertContentAlignment.Center,
+        };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var t = ThemeManager.Current;
+        // Stacked: the badge sits ABOVE the text, so it contributes its own 40px plus the SpacingMd gap —
+        // 40 + 12 + 41 = 93 at Comfortable, exactly 52 taller than the Left row above.
+        Assert.Equal(BadgeSize + t.SpacingMd + EmptyTextBlockHeight(t), dialog.Content!.Height);
+    }
+
     [Fact]
     public void ContentAlignment_Center_CentresBadgeX_AndFlipsLabelHAlignToCenter()
     {
