@@ -266,7 +266,12 @@ internal static class ThemeDemos
             Section(
                 "Trigger",
                 Row(new ThemeSwitcher()),
-                Muted("Click the palette glyph — the popover drops the full ThemeSettings form.")
+                Muted("Click the palette glyph — the popover drops the full ThemeSettings form."),
+                Muted(
+                    "Set Radius to Sharp inside the popover and its OWN corners square off live, without "
+                        + "reopening it; Subtle rounds them slightly. DWM only offers four corner shapes, so "
+                        + "this is a coarse four-step match to the axis, not a per-pixel radius."
+                )
             )
         );
 
