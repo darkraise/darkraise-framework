@@ -195,3 +195,28 @@ source-breaking change, without compatibility overloads. Use-as-`Control` is una
 implicit conversion to `Control`), but reaching a control member or assigning to a `Drawer`/`Sheet`/`ImageView`-typed
 target now needs `.Build()`, which returns the concrete control. Full migration notes:
 `docs/win32ui/implementation-notes.md`, entry "2026-07-27".
+
+## 16. Popup corner rounding: DWM's four-value coarseness collapses Rounded and Pill
+
+`Popover` and `MenuPopup` (context menus, dropdowns) push a DWM corner preference on the theme's `Radius` axis via
+`PopupChrome.CornerPreferenceFor(Radius)`, tracked live on open and on every theme change. Windows only exposes
+`DWMWA_WINDOW_CORNER_PREFERENCE` as a **four-value enum** (`DWMWCP_DEFAULT`, `DWMWCP_DONOTROUND`, `DWMWCP_ROUND`,
+`DWMWCP_ROUNDSMALL`) — there is no way to request an arbitrary corner radius from the compositor, so the mapping is
+necessarily coarse: `Sharp` → `DWMWCP_DONOTROUND`, `Subtle` → `DWMWCP_ROUNDSMALL`, and **both `Rounded` and `Pill`
+map to the same `DWMWCP_ROUND`** — a popup's window frame looks identical at those two Radius settings, by OS
+design, not a bug. A theme switch between `Rounded` and `Pill` is still fully honored everywhere the framework
+paints its own corners (cards, buttons, inputs); only the popup window's own DWM-drawn frame is limited to the
+four-value ladder. The out-of-scope alternative for a visually distinct Pill popup would be a self-drawn rounded
+surface (paint the popup's own background with `SetClipRoundedRect` and suppress the DWM frame entirely) instead of
+relying on the native window chrome — not implemented in 1.0. The main application window's own frame
+(`Window.cs`'s `ApplyWindowTheme`) has the same four-value ceiling, tracked separately.
+
+## 17. CodeDisplay context menu: Copy/Cut require a selection
+
+The `CodeDisplay` right-click menu's **Copy** and **Cut** items are disabled whenever nothing is selected (both the
+editable and the read-only/viewer menu). Before this, menu Copy with no selection copied the whole document and
+menu Cut with no selection cut the whole line — a convenience fallback that is now unreachable **from the menu**.
+This is a deliberate capability narrowing, not a bug: the keyboard shortcuts Ctrl+C / Ctrl+X are unaffected and
+still fall back to whole-document copy / whole-line cut with nothing selected (they call `CopySelectionOrAll()` /
+`Cut()` directly and never pass through the menu's enablement gate), and **Select All** remains the menu's route to
+copy-everything.
