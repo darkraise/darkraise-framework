@@ -477,6 +477,9 @@ A text run in a content box:
   hard mid-glyph clip. Wrapping labels use line height ≈ 1.4× (body steps) / 1.2× (Title and up).
 - **HAlign** — leading (default) / center / trailing. Trailing is reserved for numeric columns and form labels in an
   `Auto` grid column.
+- **VAlign** — top (default) / center / bottom, paint-time only (no effect on measurement). `AdornedInput` sets this
+  to center on any `Label` affix, since the affix sits in a `DockLayout` slot stretched to the full shell height and
+  would otherwise paint above the inner field's vertically-centered text.
 - **Match highlight** (optional) — a list of character ranges within the run, painted with a `Primary`-subtle
   background (the §3.4 subtle recipe) behind the matching glyphs to mark a search query inside a longer string
   (command palette results, filtered list rows, find-in-tree). The run stays one Label — ranges do not split it into

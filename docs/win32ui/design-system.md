@@ -489,8 +489,12 @@ a horizontal Inline's main axis is horizontal.
 - **Per-container defaults:** `Stack` cross = `Stretch` (so inputs share a column width), main = `Start`; `Inline`
   cross = **`Center`** (mixed-height rows align on their centers), main = `Start`; `Center` = both axes `Center`;
   `Grid`/`UniformGrid` cells fill; `Dock` fills the cross axis. Children never re-align on a state change (§6).
-- **Text alignment — `Label.HAlign`:** `leading` · `center` · `trailing` places a text run within its own box on the
-  inline axis, independent of the container's `Align`/`Justify`.
+- **Text alignment — `Label.HAlign`/`Label.VAlign`:** `HAlign` (`leading` · `center` · `trailing`) places a text run
+  within its own box on the inline axis, independent of the container's `Align`/`Justify`; `VAlign` (`top` (default) ·
+  `center` · `bottom`) does the same on the block axis. This is plain DirectWrite paragraph-centering (the same
+  mechanism `TextBox`'s own text uses), not the optical cap-height centering below — the two must share one mechanism
+  so a `Label` affix lands on the same visual line as its sibling `TextBox` text, e.g. `AdornedInput` centers a
+  `Label` prefix/suffix because `DockLayout` stretches it to the full shell height.
 - **Per-cell alignment (data surfaces):** align by content type — text leading, numbers **trailing in mono** so digit
   columns line up, checkbox / badge / avatar centered (`DataGridColumnAlignment`).
 
