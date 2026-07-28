@@ -78,7 +78,9 @@ an overlay `Dot`, and then the host control owns the explanation (tooltip or adj
 Pill radius must be clamped to `min(w,h)/2` before Direct2D (§5). The overlay ring is a stroked circle/rounded-rect in
 the host surface color, not a shadow — shadows are banned on badges (§1.2). Overlay paint happens after the child, in
 the renderer's overlay layer: the decoration is hoisted out of the badge's own paint bracket and composited above every
-sibling's body inside the nearest clipping/effect ancestor, so a neighbour in a tight row can never cover the overhang
+sibling's body inside the nearest ancestor that clips, transforms or fades its children — or that holds a window-level
+overlay (`ModalDialog`, `Drawer`, `Sheet`, `Toast`), which the overhang must never cross — so a neighbour in a tight row
+can never cover the overhang
 (a boolean paint-on-top flag cannot achieve this — it raises whole subtrees, so the neighbouring badge's own body would
 still land on the pill). The clip rule above is unaffected: the layer runs inside the clipping ancestor's bracket. The
 overlay adds no layout footprint, so invalidation must include the straddling region outside the child's bounds.

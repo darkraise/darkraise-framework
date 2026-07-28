@@ -39,7 +39,10 @@ internal static class VisualTreeRenderer
         ctx.RestoreState(state);
     }
 
-    private static void RenderNode(Control node, IDrawingContext ctx, bool inEffectSpace = false)
+    // hoisted: false when the caller will NOT host this child's overlay decoration, so the child paints
+    // it in place and owns the layer for its own subtree. Defaults to true — a child normally has an
+    // enclosing scope (the nearest clipping/effect ancestor, or the render root) owning the layer for it.
+    private static void RenderNode(Control node, IDrawingContext ctx, bool inEffectSpace = false, bool hoisted = true)
     {
         if (!node.Visible || node.Width <= 0 || node.Height <= 0)
             return;
@@ -47,9 +50,7 @@ internal static class VisualTreeRenderer
         var state = ctx.SaveState();
         TranslateToNode(node, ctx, inEffectSpace);
 
-        // hoisted: true — RenderNode only ever paints a CHILD, and every child has an enclosing scope
-        // (the nearest clipping/effect ancestor, or the render root) owning the overlay layer for it.
-        RenderBoxModel(node, ctx, node.Width, node.Height, inEffectSpace, hoisted: true);
+        RenderBoxModel(node, ctx, node.Width, node.Height, inEffectSpace, hoisted);
 
         ctx.RestoreState(state);
     }
@@ -101,7 +102,31 @@ internal static class VisualTreeRenderer
     /// agree exactly, which is why the predicate lives in one place.
     /// </summary>
     private static bool IsOverlayScopeBoundary(Control node, BoxStyle style, float effectiveOpacity) =>
-        style.ClipChildren || effectiveOpacity < 0.999f || node is IVisualEffect || node.GetChildRenderTransform() is not null;
+        style.ClipChildren
+        || effectiveOpacity < 0.999f
+        || node is IVisualEffect
+        || node.GetChildRenderTransform() is not null
+        || HostsTopmostOverlay(node);
+
+    /// <summary>
+    /// Whether <paramref name="node"/> holds a window-level overlay child (see
+    /// <see cref="Control.IsTopmostOverlay"/>). Clipping is not the only thing a decoration must not
+    /// escape — z-order correctness also needs "what must stay on top". Such a container refuses to
+    /// hoist ANY of its children, so nothing can be composited over the overlay from a sibling subtree,
+    /// and it is a boundary for an ancestor's walk too, so the ancestor cannot reach past it and do the
+    /// same thing on its behalf.
+    /// </summary>
+    private static bool HostsTopmostOverlay(Control node)
+    {
+        if (node is not ContainerControl container)
+            return false;
+        foreach (var child in container.Children)
+        {
+            if (child.IsTopmostOverlay)
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// The overlay layer: paints every hoisted decoration under <paramref name="container"/>, in child
@@ -180,6 +205,12 @@ internal static class VisualTreeRenderer
             // Snapshot before any child paints: only decorations hoisted from THIS subtree may be
             // flushed here, never one an earlier sibling's scope already owns.
             int overlayMark = _pendingOverlayDecorations;
+
+            // A window-level overlay (Dialog, Drawer, Sheet, Toast) is contractually the topmost child
+            // of its parent. Hoisting a decoration out of a SIBLING subtree would float it over that
+            // overlay's scrim and card, so a container holding one hoists nothing: every child hosts its
+            // own layer and each decoration stays inside the subtree it belongs to.
+            bool hoistChildren = !HostsTopmostOverlay(container);
 
             // Render-time effect wrappers (Animate, Transition) apply an opacity +
             // transform to their children BEFORE clipping so the clip is in the
@@ -271,12 +302,12 @@ internal static class VisualTreeRenderer
             foreach (var child in container.Children)
             {
                 if (child.IsVisualNode && !child.PaintOnTop)
-                    RenderNode(child, ctx, childEffectSpace);
+                    RenderNode(child, ctx, childEffectSpace, hoistChildren);
             }
             foreach (var child in container.Children)
             {
                 if (child.IsVisualNode && child.PaintOnTop)
-                    RenderNode(child, ctx, childEffectSpace);
+                    RenderNode(child, ctx, childEffectSpace, hoistChildren);
             }
 
             // Sub-pass 3 — the overlay layer, above BOTH body sub-passes. PaintOnTop ranks whole

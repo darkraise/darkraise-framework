@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 [Collection("ThemeManager")]
 public class BadgeTests
@@ -825,4 +826,57 @@ public class BadgeTests
         Assert.Equal(3, firstDot.Sequence);
         Assert.Equal(5, secondDot.Sequence);
     }
+
+    [Fact]
+    public void OverlayDecoration_DoesNotEscapeAboveAWindowLevelOverlay()
+    {
+        // A window-level overlay (Dialog/Drawer/Sheet/Toast) is contractually the topmost child of its
+        // parent. Layout primitives do not clip, so without an explicit barrier the overlay layer would
+        // run at the render root — after the dialog — and float the pill over the scrim and the card.
+        // Real ModalDialog and real layout primitives: a synthetic clipping host hides this entirely.
+        var badge = DotBadge(BodyAFill);
+        var inline = new LPC.Inline();
+        inline.Add(badge);
+        var content = new LPC.Stack();
+        content.Add(inline);
+
+        var dialog = new ModalDialog { Title = "Confirm" };
+
+        // Surface on the root breaks the parentless-Panel GetInheritedBackground recursion. A Panel
+        // root fills each child to its own bounds, matching how a Window hosts a modal overlay.
+        var root = new Panel { Surface = SurfaceLevel.Background };
+        root.Add(content);
+        root.Add(dialog);
+        root.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(root);
+        dialog.IsOpen = true; // no FrameScheduler → snaps to shown; open BEFORE layout so it gets bounds
+        root.ArrangeOverride(new Rectangle(0, 0, RootW, RootH));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(root, ctx, RootW, RootH);
+
+        // Recorded ops, in order — everything up to the dialog is derivable: the root's own surface
+        // fill, then the badge's wrapped body (Stack and Inline paint no chrome of their own), then the
+        // overlay layer, hosted by `content` because `root` holds a topmost overlay and refuses to
+        // hoist, and only then the dialog:
+        //   0  FillRectangle             root surface
+        //   1  FillRectangle             badge's wrapped body
+        //   2  FillEllipse               separating ring
+        //   3  FillEllipse               status dot
+        //   4  FillRoundedRect           the dialog's scrim, covering the whole root
+        //   5  FillRoundedRectWithBorder the dialog's card
+        //   6+ the card's divider and close button
+        var dot = Ellipse(ctx, ThemeManager.Current.Primary.Base);
+        Assert.Equal(1, Fill(ctx, BodyAFill).Sequence);
+        Assert.Equal(2, Ellipse(ctx, ThemeManager.Current.Background).Sequence);
+        Assert.Equal(3, dot.Sequence);
+
+        var scrim = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.W == RootW && r.H == RootH);
+        Assert.Equal((0f, 0f, (float)RootW, (float)RootH), (scrim.X, scrim.Y, scrim.W, scrim.H));
+        Assert.Equal(4, scrim.Sequence);
+        Assert.Equal(5, ctx.Rects.Single(r => r.Op == "FillRoundedRectWithBorder").Sequence); // the card
+    }
+
+    private const int RootW = 200;
+    private const int RootH = 120;
 }

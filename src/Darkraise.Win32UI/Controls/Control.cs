@@ -592,6 +592,17 @@ public abstract class Control : IDisposable
     internal virtual bool PaintsOverlayDecoration => false;
 
     /// <summary>
+    /// When true, this control is a window-level overlay — a <c>ModalDialog</c>, <c>Drawer</c>,
+    /// <c>Sheet</c> or <c>Toast</c> — that attaches to its parent as a TOPMOST child and must stay above
+    /// everything its siblings paint. Nothing may be composited over it from a sibling subtree, so a
+    /// container holding one refuses to hoist its children's <see cref="PaintsOverlayDecoration"/> ink
+    /// past itself: each child hosts its own overlay layer and a decoration stays inside the subtree it
+    /// belongs to. Without this a badge in a header would float over the dialog's scrim and card,
+    /// because layout primitives do not clip and the layer would otherwise run at the window root.
+    /// </summary>
+    internal virtual bool IsTopmostOverlay => false;
+
+    /// <summary>
     /// When true this control AND its entire subtree are skipped by hit-testing —
     /// unlike <see cref="IsHitTestVisible"/>, which still lets children capture.
     /// Closing overlays (Dialog, Drawer) set this so their leave animation does not

@@ -237,10 +237,11 @@ public class Badge : ContainerControl
     /// <summary>
     /// Overlay mode: grow the wrapper's measured footprint to reserve room for the overhanging
     /// pill/dot instead of letting it bleed past the wrapped child. Off by default — the classic
-    /// zero-footprint overlay contract. This is a LAYOUT knob, not a z-order one: the overhang always
-    /// paints above a neighbour's body either way (the renderer's overlay layer sees to that). Turn it
-    /// on when the overhang must not overlap the neighbour at all and the row should space around the
-    /// pill instead. Ignored inline.
+    /// zero-footprint overlay contract. This is a LAYOUT knob, not a z-order one: the renderer's overlay
+    /// layer already paints the overhang above the bodies of the siblings it sits among, out to the
+    /// nearest ancestor that clips, transforms or fades its children, or that holds a window-level
+    /// overlay. Turn it on when the overhang must not overlap the neighbour at all and the row should
+    /// space around the pill instead. Ignored inline.
     /// </summary>
     public bool ReserveOverlaySpace
     {
