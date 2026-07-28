@@ -1260,6 +1260,14 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (button != MouseButton.Left)
             return;
 
+        // Captured before CancelOverlayEditors() resets combo state below: a single press that
+        // lands on the cell whose dropdown is ALREADY open must be told apart from a press that
+        // opens a fresh one, because CancelOverlayEditors() unconditionally fires first for every
+        // left press (see the Combo activation block further down, which reads these three).
+        bool comboWasOpen = _comboOpen;
+        int comboWasOpenRow = _comboRow;
+        int comboWasOpenCol = _comboCol;
+
         if (_comboOpen || _dateOpen)
             CancelOverlayEditors(); // any click on the grid dismisses an open dropdown
 
@@ -1399,6 +1407,26 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     ApplySelection(row, col, ctrl, shift);
                     SetFocusedCell(row, col);
                     ToggleCheckbox(Columns[col], row, col);
+                    return;
+                }
+
+                // DataGrid-3: a Combo cell opens its dropdown on the SAME single press that would
+                // otherwise just select it — mirrors the checkbox-glyph precedent above instead of
+                // requiring the double-click Text/Number/Date still use. The press that lands on the
+                // cell whose dropdown is already open (captured as comboWasOpen/-Row/-Col above,
+                // before CancelOverlayEditors ran) must NOT reopen it here: CancelOverlayEditors
+                // already closed it, so unconditionally reopening on this exact cell would either
+                // flicker (cancel then immediate reopen) or make the dropdown undismissable (the
+                // very click meant to close it reopens it instead).
+                if (col >= 0 && col < Columns.Count && CanEditColumn(Columns[col]) && Columns[col].Editor == EditorKind.Combo)
+                {
+                    if (_editing && !CommitEdit())
+                        return;
+                    ApplySelection(row, col, ctrl, shift);
+                    SetFocusedCell(row, col);
+                    bool reopenSameCell = comboWasOpen && comboWasOpenRow == row && comboWasOpenCol == col;
+                    if (!reopenSameCell)
+                        OpenComboEditor(Columns[col], row, col);
                     return;
                 }
 
