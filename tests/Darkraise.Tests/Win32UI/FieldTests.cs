@@ -134,6 +134,67 @@ public class FieldTests
         Assert.Equal(2, label.HAlign);
     }
 
+    // ── Vertical LabelTextAlign vs. a narrower explicit-width Input (Critical review finding): Field
+    // has no explicit width of its own, so a Stretch-aligned outer container (the framework default —
+    // Control.StretchesCrossAxis, StackAlign.Stretch) stretches it to the full host width. But
+    // StackLayout does NOT stretch a child with an explicit Width (HasExplicitWidth wins over Stretch),
+    // so the Input can render narrower than Field's own content box — exactly the case below (Field
+    // stretched to the 400px host, Input pinned at its own 320px). "The vertical strip already spans
+    // the same width as the input" is therefore false in general: it only holds when the input has no
+    // explicit width of its own. Left keeps the historical full-box width (byte-identical default,
+    // since it always paints from the near edge regardless of box width); Center/Right instead track
+    // the Input's own arranged width, or they would visually detach from the input they label. ──
+
+    [Fact]
+    public void Vertical_Label_TextAlignLeft_WithNarrowerInput_StaysAtFieldWidth()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Label = "Label",
+                Input = new TextBox { Width = 320 },
+            }
+        );
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        // W = the host width (400) = Field's own stretched content-box, unaffected by the Input's
+        // narrower 320px — exactly as before this property existed.
+        Assert.Equal(400f, label.W);
+    }
+
+    [Fact]
+    public void Vertical_Label_TextAlignCenter_WithNarrowerInput_TracksInputWidth()
+    {
+        var field = Hosted(
+            new Field
+            {
+                LabelTextAlign = LabelTextAlign.Center,
+                Label = "Label",
+                Input = new TextBox { Width = 320 },
+            }
+        );
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        // W = the Input's own 320px, NOT Field's stretched 400px content box.
+        Assert.Equal(320f, label.W);
+    }
+
+    [Fact]
+    public void Vertical_Label_TextAlignRight_WithNarrowerInput_TracksInputWidth()
+    {
+        var field = Hosted(
+            new Field
+            {
+                LabelTextAlign = LabelTextAlign.Right,
+                Label = "Label",
+                Input = new TextBox { Width = 320 },
+            }
+        );
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        Assert.Equal(320f, label.W);
+    }
+
     [Fact]
     public void Vertical_Hint_PaintsUnderInput_Muted()
     {
