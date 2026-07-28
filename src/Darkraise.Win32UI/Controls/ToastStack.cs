@@ -138,8 +138,10 @@ internal sealed class ToastStack : Control, IFrameTickable
     }
 
     /// <summary>Hover bubbled up from a member's <see cref="NotificationCard"/>. Enter expands the deck
-    /// immediately; leave arms a grace window (confirmed against true pointer containment on expiry) so
-    /// crossing the gaps between expanded cards, or sliding onto embedded rich content, never collapses it.</summary>
+    /// immediately; leave arms a grace window, re-confirmed against true pointer containment on every
+    /// expiry, so crossing the gaps between expanded cards, or sliding onto embedded rich content, never
+    /// collapses it — and the deck still collapses once the pointer is genuinely outside, even though
+    /// neither of those departures produces a card leave of its own.</summary>
     public void OnMemberHoverChanged(bool hovered)
     {
         if (hovered)
@@ -243,8 +245,20 @@ internal sealed class ToastStack : Control, IFrameTickable
         if (_graceRemaining >= 0f)
         {
             _graceRemaining -= deltaMs;
-            if (_graceRemaining < 0f && !PointerStillInside())
-                SetHovered(false);
+            if (_graceRemaining < 0f)
+            {
+                // Containment can still hold here — the pointer slid onto an embedded rich-content
+                // child, which bubbles no hover. Re-arm rather than let the grace lapse: a negative
+                // _graceRemaining lets the StopTick below unregister the deck, and only a fresh
+                // NotificationCard leave could ever re-arm it, so a pointer that exits from the child
+                // without re-crossing a card would latch _hovered on forever. Polling costs a tick for
+                // as long as the pointer genuinely rests inside the deck, which is the only window in
+                // which the exit is unobservable.
+                if (PointerStillInside())
+                    _graceRemaining = LeaveGraceMs;
+                else
+                    SetHovered(false);
+            }
         }
 
         float duration = MathF.Max(Tokens.MotionStateMs, 1f); // the feedback.md stack-reflow tempo

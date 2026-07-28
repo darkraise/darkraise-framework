@@ -1,7 +1,9 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -54,6 +56,10 @@ public class FrameSchedulerTests
 /// or expanded, hovered or not, with no dismiss pending — must hold ZERO continuous registrations.
 /// Both the group object (collapse⇄expand tween, leave grace) and each member toast (enter/leave tween,
 /// dwell clock) release their ticks the moment they have nothing left to animate or count.
+///
+/// The one documented exception is an UNRESOLVED leave: while the grace is armed and true pointer
+/// containment keeps re-confirming it, the group object holds a tick, because the pointer's eventual
+/// exit from embedded rich content produces no event the deck could otherwise wait for.
 /// </summary>
 [Collection("ThemeManager")]
 public class ToastStackIdleTickTests
@@ -142,6 +148,59 @@ public class ToastStackIdleTickTests
                 toast.Card.OnMouseLeave();
                 ((IFrameTickable)toast.Stack!).OnFrameTick(400f); // grace lapses → dwell re-registers
                 Assert.True(scheduler.IsRegisteredContinuousForTest(toast));
+            }
+            finally
+            {
+                Cleanup(window);
+            }
+        });
+
+    /// <summary>The exception named in the class summary, pinned both ways: an unresolved leave keeps
+    /// exactly one registration (the group object polling for an exit nothing will announce), and the
+    /// deck drops back to zero the moment the pointer really is outside.</summary>
+    [Fact]
+    public void UnresolvedLeave_KeepsOneGroupRegistration_AndReleasesItOnceThePointerIsOutside() =>
+        WithStackMode(() =>
+        {
+            var window = WireWindow();
+            var scheduler = window.FrameScheduler!;
+            var router = new InputRouter(window);
+            window.SetInputRouterForTest(router);
+            try
+            {
+                _ = Toast.Show(window, "older plain toast", duration: TimeSpan.Zero)!;
+                var undo = new Button { Text = "Undo" };
+                var rich = Toast.Show(window, undo, duration: TimeSpan.Zero)!;
+                var stack = rich.Stack!;
+                foreach (var toast in window.Children.OfType<Toast>().ToArray())
+                {
+                    toast.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+                    ((IFrameTickable)toast).OnFrameTick(10_000f);
+                }
+                ((IFrameTickable)stack).OnFrameTick(10_000f);
+                Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
+
+                router.HandleMouseMove(rich.Card.X + 4, rich.Card.Y + rich.Card.Height / 2);
+                ((IFrameTickable)stack).OnFrameTick(10_000f);
+                Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest); // settled expanded = idle
+
+                // Onto the embedded button: the card leaves, the button bubbles nothing.
+                int ux = rich.Card.X + undo.X + undo.Width / 2;
+                int uy = rich.Card.Y + undo.Y + undo.Height / 2;
+                router.HandleMouseMove(ux, uy);
+                Assert.Same(undo, window.HoveredControl);
+
+                ((IFrameTickable)stack).OnFrameTick(400f); // grace lapses, containment re-confirms it
+                Assert.True(stack.HoveredForTest);
+                Assert.True(scheduler.IsRegisteredContinuousForTest(stack));
+                Assert.Equal(1, scheduler.ContinuousRegistrationCountForTest); // the group object alone
+
+                router.HandleMouseMove(ux, 596); // out of the deck, entering no card
+                ((IFrameTickable)stack).OnFrameTick(400f);
+                Assert.False(stack.HoveredForTest);
+                ((IFrameTickable)stack).OnFrameTick(10_000f);
+                ((IFrameTickable)stack).OnFrameTick(10_000f);
+                Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
             }
             finally
             {
