@@ -827,9 +827,10 @@ internal static class ModalDemos
                 "Drag to dismiss",
                 """
                 // ShowDragHandle defaults to true on Sheet (and false on Drawer): it paints the
-                // grab-handle pill and makes the handle row draggable. Drag the pill down and the
-                // sheet follows the pointer; release with less than 60% of it still on screen to
-                // dismiss, or above that to spring back. Esc and a scrim click still work mid-drag.
+                // grab-handle pill and makes the handle row draggable. Hovering the pill highlights
+                // it and shows a hand cursor before you press. Drag the pill down and the sheet
+                // follows the pointer; release with less than 60% of it still on screen to dismiss,
+                // or above that to spring back. Esc and a scrim click still work mid-drag.
                 var sheet = new Sheet { ShowDragHandle = true };
                 sheet.Content = body;
                 sheet.IsOpen = true;

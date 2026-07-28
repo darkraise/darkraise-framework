@@ -1032,6 +1032,95 @@ public class DrawerAnimationTests
         Assert.Single(Pills(Render(sheet)));
     }
 
+    // ── T-3.12: grab-handle hover fill + hand cursor ──
+
+    [Fact]
+    public void HoveringTheGrabberBand_PaintsForegroundMutedFill()
+    {
+        var sheet = OpenSheet();
+        var tokens = ThemeManager.Current;
+
+        sheet.OnMouseMove(PillPressX, PillPressY); // enters the band, no press
+
+        var pill = Assert.Single(Pills(Render(sheet)));
+        Assert.Equal(tokens.ForegroundMuted, pill.Color);
+    }
+
+    [Fact]
+    public void GrabberFill_RestHoverDragging_AreTheNamedTokensAndMutuallyDistinct()
+    {
+        var sheet = OpenSheet();
+        var tokens = ThemeManager.Current;
+
+        var rest = Assert.Single(Pills(Render(sheet)));
+        Assert.Equal(tokens.ForegroundSubtle, rest.Color);
+
+        sheet.OnMouseMove(PillPressX, PillPressY);
+        var hover = Assert.Single(Pills(Render(sheet)));
+        Assert.Equal(tokens.ForegroundMuted, hover.Color);
+
+        sheet.OnMouseDown(MouseButton.Left, PillPressX, PillPressY);
+        sheet.OnMouseMove(PillPressX, PillPressY + 10); // now dragging — tops the ramp over hover
+        var dragging = Assert.Single(Pills(Render(sheet)));
+        Assert.Equal(tokens.Foreground, dragging.Color);
+
+        // Pinning each state to its token alone would still pass a bug that collapsed two states
+        // onto the same value in a theme where those tokens happen to sit close together — the ramp
+        // only means something once the three are also confirmed distinct from one another.
+        Assert.NotEqual(rest.Color, hover.Color);
+        Assert.NotEqual(hover.Color, dragging.Color);
+        Assert.NotEqual(rest.Color, dragging.Color);
+    }
+
+    [Fact]
+    public void GrabberHover_ClearsOnMouseLeave()
+    {
+        // The pointer leaving the WINDOW entirely never runs through OnMouseMove at all — a flag
+        // only cleared by re-checking band containment on the next move would stay stuck hovered
+        // forever once the cursor exits the sheet.
+        var sheet = OpenSheet();
+        var tokens = ThemeManager.Current;
+
+        sheet.OnMouseMove(PillPressX, PillPressY);
+        Assert.Equal(tokens.ForegroundMuted, Assert.Single(Pills(Render(sheet))).Color);
+        Assert.Equal(CursorType.Hand, sheet.Cursor);
+
+        sheet.OnMouseLeave();
+
+        Assert.Equal(tokens.ForegroundSubtle, Assert.Single(Pills(Render(sheet))).Color);
+        Assert.Equal(CursorType.Arrow, sheet.Cursor);
+    }
+
+    [Fact]
+    public void Cursor_IsHandOverTheBand_AndArrowElsewhereOnTheSheet()
+    {
+        // Moving from the band down into the sheet body is NOT a hit-target change (both are the
+        // Drawer itself — no child covers the sheet's body), so no OnMouseLeave fires for it either;
+        // the cursor still has to flip back on this path, not only on a real window-leave.
+        var sheet = OpenSheet();
+        Assert.Equal(CursorType.Arrow, sheet.Cursor);
+
+        sheet.OnMouseMove(PillPressX, PillPressY);
+        Assert.Equal(CursorType.Hand, sheet.Cursor);
+
+        sheet.OnMouseMove(PillPressX, 400);
+        Assert.Equal(CursorType.Arrow, sheet.Cursor);
+    }
+
+    [Fact]
+    public void GrabberHover_IsGatedOnDragHandleActive()
+    {
+        // Side=Right on a plain Drawer: ShowDragHandle defaults off, so DragHandleActive is false.
+        // DragHandleActive already gates both the pill's paint (OnPaintContent) and the drag's hit
+        // test (OnMouseDown) — the same flag gating hover cannot disable it on a sheet where the
+        // handle IS shown, because no such configuration exists (nothing to hover when nothing paints).
+        var drawer = OpenDrawer();
+        drawer.OnMouseMove(400, 8); // coordinates that would land inside a Bottom sheet's band
+
+        Assert.Equal(CursorType.Arrow, drawer.Cursor);
+        Assert.Empty(Pills(Render(drawer)));
+    }
+
     [Fact]
     public void ReducedMotion_DragStillTracksThePointer_AndTheReleaseTweenIsInstant()
     {
