@@ -43,8 +43,10 @@ public class PopupChromeTests
     /// member would silently resolve there too and no runtime signal would ever catch it. This closes that
     /// gap at TEST time instead: it reflects over every member the CLR actually reports for
     /// <see cref="Radius"/> and requires each one to appear in <see cref="RadiusMembersThisSuiteCovers"/>,
-    /// so declaring a new member without updating this set — and giving it a deliberate arm above — fails
-    /// this test immediately, rather than only affecting the one user who ever selects it.
+    /// so declaring a new member without adding it here fails this test immediately, rather than only
+    /// affecting the one user who ever selects it. Only that LISTING is enforced — giving the member a
+    /// deliberate mapping arm in the switch above remains a convention the failure message prompts for,
+    /// not something this test itself verifies.
     /// </summary>
     private static readonly HashSet<Radius> RadiusMembersThisSuiteCovers =
     [
