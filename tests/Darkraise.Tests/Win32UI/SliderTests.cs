@@ -321,7 +321,7 @@ public class SliderTests
     }
 
     [Fact]
-    public void MeasureOverride_ShowTickLabelsOn_Horizontal_ReservesRealLineHeight_ExceedsOldFontSizeOnlyBound()
+    public void MeasureOverride_ShowTickLabelsOn_Horizontal_ReservesExactRealLineHeight()
     {
         var t = ThemeManager.Current;
         var off = new Slider();
@@ -330,21 +330,28 @@ public class SliderTests
         var onSize = on.MeasureOverride(new Size(300, 40));
 
         // HorizontalRulerReserve has no live IDrawingContext to fake — MeasureOverride never gets
-        // one — so it always measures through real DirectWrite, which is machine/font-dependent and
-        // not safe to pin to an exact pixel literal (the T-5.10 lesson). What IS safe and
-        // non-circular: the OLD (buggy) formula used the bare FontSizeSm token itself as the line
-        // height, so ITS contribution is computable from tokens alone, without calling the method
-        // under test:
-        //   oldBuggyContribution = 2 × (SpacingXs + FontSizeSm)
-        // A real line height is always taller than its own font size (ascent + descent + line gap
-        // exceeds the em size for every real font — the whole premise of the bug this task fixes),
-        // so the corrected reserve must now exceed that old bound.
-        var oldBuggyContribution = 2 * (t.SpacingXs + t.FontSizeSm);
+        // one — so it always measures through real DirectWrite, which is machine/font-dependent.
+        // That does NOT mean only a direction-only bound is pinnable here: DWriteTextMeasurer is not
+        // the code under test (Slider is — it calls DWriteTextMeasurer, doesn't implement it), and
+        // Darkraise.Win32UI.csproj's <InternalsVisibleTo Include="Darkraise.Tests" /> makes it legally
+        // reachable from this assembly. Asserting equality against it directly is machine-adaptive (no
+        // brittle hardcoded pixel) yet an EXACT pin — strictly stronger than a lower bound, which would
+        // stay green under over-reservation or a wrong-but-larger font size (e.g. measuring at
+        // FontSizeMd instead of FontSizeSm: 13px measures ~17.29px real line height here, still
+        // "exceeds the old bound", so the old inequality could not have caught that regression).
+        //
+        // Expression matches HorizontalRulerReserve's own formula for ShowTicks=false/ShowTickLabels=
+        // true exactly: strip = TickLabelGap (SpacingXs) + the label's line height; reserve =
+        // ceil(2 × strip). The line height itself is TickLabelLineHeight(null)'s own ctx-less
+        // expansion — Renderer.MeasureText("0", FontSizeSm) — which resolves to
+        // DWriteTextMeasurer.Instance.MeasureText("0", FontFamily, FontSizeSm, style: 0).Height (style
+        // 0 because Renderer.MeasureText's fontWeight defaults to 0, and 0 >= 600 is false).
+        var lineHeight = Darkraise
+            .Win32UI.Graphics.Direct2D.DWriteTextMeasurer.Instance.MeasureText("0", t.FontFamily, t.FontSizeSm, 0)
+            .Height;
+        var expectedContribution = (int)MathF.Ceiling(2 * (t.SpacingXs + lineHeight));
         var actualContribution = onSize.Height - offSize.Height;
-        Assert.True(
-            actualContribution > oldBuggyContribution,
-            $"expected reserve to exceed the old font-size-only bound {oldBuggyContribution}, got {actualContribution}"
-        );
+        Assert.Equal(expectedContribution, actualContribution);
     }
 
     [Fact]

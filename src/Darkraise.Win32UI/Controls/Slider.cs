@@ -122,8 +122,10 @@ public class Slider : Control
     }
 
     /// <summary>
-    /// Formats the value shown in the bubble when <see cref="ShowValueTooltip"/> is on. Null (the
-    /// default) shows the value rounded to at most two decimal places (e.g. <c>50</c>, <c>33.5</c>).
+    /// Formats the value shown in the bubble when <see cref="ShowValueTooltip"/> is on, and every
+    /// ruler label when <see cref="ShowTickLabels"/> is on (<see cref="RulerLabelEntries"/> calls the
+    /// same <see cref="FormatValue(double)"/> path). Null (the default) shows the value rounded to at
+    /// most two decimal places (e.g. <c>50</c>, <c>33.5</c>).
     /// </summary>
     public Func<double, string>? ValueFormat { get; set; }
 
