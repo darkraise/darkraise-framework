@@ -224,11 +224,14 @@ internal static class VisualTreeRenderer
             // then render again with scale + opacity (expanding ring). Matches CSS animate-ping.
             if (animate is { NeedsDualRender: true })
             {
-                // Pass 1: base element at identity (no transform, full opacity)
+                // Pass 1: base element at identity (no transform, full opacity).
+                // hoisted: false — this pass IS the resting element the user reads. Deferring its
+                // decoration would hand the only copy to the effect pass below, where it would come
+                // back scaled and faded, so the resting badge would vanish entirely.
                 foreach (var child in container.Children)
                 {
                     if (child.IsVisualNode)
-                        RenderNode(child, ctx, inEffectSpace);
+                        RenderNode(child, ctx, inEffectSpace, hoisted: false);
                 }
             }
 

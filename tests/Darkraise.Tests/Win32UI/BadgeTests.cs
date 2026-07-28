@@ -879,4 +879,50 @@ public class BadgeTests
 
     private const int RootW = 200;
     private const int RootH = 120;
+
+    [Fact]
+    public void PingDualRender_KeepsTheRestingDecoration_AndGhostsTheCopy()
+    {
+        // Animate's Ping renders its children twice: the persistent base element at identity, then an
+        // expanding, fading ghost. Both copies carry the decoration — hoisting must not swallow the
+        // resting one, or the badge disappears from the element the user is actually looking at.
+        using var motion = new MotionSettingsScope(true);
+        var animate = new Animate { Type = AnimationType.Ping, IsVisualNode = true };
+        animate.SetProgressForTest(0.5f); // ping scale 1.5, effect opacity 0.75 * (1 - 0.5) = 0.375
+        animate.Child = DotBadge(BodyAFill);
+
+        ContainerControl.PropagateVisualMode(animate);
+        animate.ArrangeOverride(new Rectangle(0, 0, ZChildSize, ZChildSize));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(animate, ctx, ZChildSize, ZChildSize);
+
+        var dots = ctx
+            .Rects.Where(r => r.Op == "FillEllipse" && r.Color == ThemeManager.Current.Primary.Base)
+            .OrderBy(r => r.Sequence)
+            .ToList();
+        Assert.Equal(2, dots.Count);
+
+        // Resting copy: identity transform, full size, at the anchor.
+        Assert.Equal(
+            (ZChildSize - ZDot / 2f, ZChildSize / 2f - ZDot / 2f, ZDot, ZDot),
+            (dots[0].X, dots[0].Y, dots[0].W, dots[0].H)
+        );
+        // Ghost copy: the same dot scaled 1.5 about the 20x20 box's centre (10, 10).
+        const float PingScale = 1.5f;
+        float restX = ZChildSize - ZDot / 2f;
+        float restY = ZChildSize / 2f - ZDot / 2f;
+        Assert.Equal(
+            (
+                ZChildSize / 2f + (restX - ZChildSize / 2f) * PingScale,
+                ZChildSize / 2f + (restY - ZChildSize / 2f) * PingScale,
+                ZDot * PingScale,
+                ZDot * PingScale
+            ),
+            (dots[1].X, dots[1].Y, dots[1].W, dots[1].H)
+        );
+
+        // Exactly one 0.375 fade, and it is pushed for the ghost pass only — the resting copy is opaque.
+        Assert.Equal(1, ctx.OpacityPushes.Count(o => MathF.Abs(o - 0.375f) < 0.001f));
+    }
 }
