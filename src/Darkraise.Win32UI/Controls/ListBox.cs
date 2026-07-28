@@ -968,9 +968,12 @@ public class ListBox : Control, IScrollable, IFrameTickable
     /// fill inset straight through, leaving custom content flush against the row edge. Both hosted render sites
     /// AND the hosted hit path (<see cref="TryItemControlMouseDown"/>, plus the press-drag/press-release
     /// forwarding in <see cref="OnMouseMove"/>/<see cref="OnMouseUp"/> for an already-pressed hosted control)
-    /// read this — not <see cref="RowContentRect"/> directly — so painted position and clickable position
-    /// cannot drift apart. <see cref="RowContentRect"/> itself stays the FULL row for <see cref="RowEditor"/>
-    /// and <see cref="ItemIndexAt"/>.
+    /// read this — not <see cref="RowContentRect"/> directly — so render, press, drag, and release all share
+    /// the SAME origin (<see cref="TryItemControlMouseDown"/> only guards the X bound, so a press within the
+    /// top/bottom margin still reaches the hosted control via <see cref="HostedControlSlot"/>'s existing
+    /// forgiving fallback, with a negative local Y — that is pre-existing slot behavior, not something this
+    /// rect changes). <see cref="RowContentRect"/> itself stays the FULL row for <see cref="RowEditor"/> and
+    /// <see cref="ItemIndexAt"/>.
     /// </summary>
     internal Layout.Rectangle HostedContentRect(int index)
     {

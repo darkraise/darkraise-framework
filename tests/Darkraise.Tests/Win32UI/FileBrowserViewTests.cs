@@ -633,7 +633,11 @@ public class FileBrowserViewTests
         // This pins ItemTemplate's Bounds against the ACTUAL painted row rectangle so a hosted template
         // cannot drift from where it is drawn, and records why neither an overlay nor a template must
         // re-derive the maths: the real stride is ItemHeight + 2, plus a border, a 2px top pad, a 2px
-        // fill inset, and a scrollbar reserve when overflowing.
+        // fill inset, and a scrollbar reserve when overflowing. The expected rect below is written out
+        // longhand from RowContentRect + the raw density tokens rather than by calling HostedContentRect
+        // (the code under test) — otherwise this would compare the function against itself and could not
+        // catch a broken inset, across ShowBorder false/true, two scroll offsets, and an overflowing list
+        // with the scrollbar reserve active.
         foreach (bool showBorder in new[] { false, true })
         {
             var painted = new Dictionary<int, Rectangle>();
@@ -658,7 +662,18 @@ public class FileBrowserViewTests
 
                 Assert.NotEmpty(painted);
                 foreach (var (index, bounds) in painted)
-                    Assert.Equal(list.HostedContentRect(index), bounds);
+                {
+                    var row = list.RowContentRect(index);
+                    int insetX = ThemeManager.Current.SpacingSm;
+                    int insetY = ThemeManager.Current.SpacingXs;
+                    var expected = new Rectangle(
+                        row.X + insetX,
+                        row.Y + insetY,
+                        Math.Max(0, row.Width - insetX * 2),
+                        Math.Max(0, row.Height - insetY * 2)
+                    );
+                    Assert.Equal(expected, bounds);
+                }
 
                 int probe = painted.Keys.Max();
                 Assert.NotEqual(probe * list.ItemHeight - offset, list.RowContentRect(probe).Y);
