@@ -355,6 +355,37 @@ public class SliderTests
     }
 
     [Fact]
+    public void TickLabelLineHeight_CtxBasedAndCtxLessMeasurers_AgreeOnRealDirectWrite()
+    {
+        // TickLabelLineHeight's two branches are each proven, above, to be exact pass-throughs to
+        // their own measurer with the identical (text, family, size, style) arguments: the ctx-based
+        // branch passes Tokens.FontSizeSm through to whatever ctx.MeasureText reports (tests 1-3, via
+        // a fake that reacts to the actual fontSize argument), and the ctx-less branch is an exact
+        // pass-through to DWriteTextMeasurer.Instance (the reserve test directly above). What neither
+        // proves is whether the two DIFFERENT measurer implementations agree with EACH OTHER for that
+        // shared input — i.e. whether production paint (ctx = a real Direct2DDrawingContext) and
+        // production measure (ctx = null, DWriteTextMeasurer.Instance) actually see the same line
+        // height, which is the "measure and paint cannot drift" guarantee this task exists to deliver.
+        //
+        // D2DOffscreenHarness wraps a REAL Direct2D software DC render target bound to a DIB section —
+        // no HWND, safe in this parallel suite (the same offscreen path ControlRasterizer uses) — so
+        // Direct2DDrawingContext.MeasureText can be exercised directly and compared against
+        // DWriteTextMeasurer.Instance.MeasureText for the exact tuple Slider uses.
+        var t = ThemeManager.Current;
+        (float Width, float Height) viaRealContext = default;
+        D2DOffscreenHarness.Render(64, ctx => viaRealContext = ctx.MeasureText("0", t.FontFamily, t.FontSizeSm, 0));
+
+        var viaCtxLessMeasurer = Darkraise.Win32UI.Graphics.Direct2D.DWriteTextMeasurer.Instance.MeasureText(
+            "0",
+            t.FontFamily,
+            t.FontSizeSm,
+            0
+        );
+
+        Assert.Equal(viaCtxLessMeasurer.Height, viaRealContext.Height, 3);
+    }
+
+    [Fact]
     public void FocusVisible_RingAndHalo_CircleThumbOnly()
     {
         var slider = new Slider
