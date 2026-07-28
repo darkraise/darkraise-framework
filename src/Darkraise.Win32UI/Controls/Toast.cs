@@ -14,6 +14,10 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Toast : ContainerControl, IFrameTickable, IVisualEffect
 {
+    // Attaches to the parent Window as a topmost child: nothing painted by a sibling subtree may
+    // composite over it, so the renderer stops hoisting overlay decorations at this control's parent.
+    internal override bool IsTopmostOverlay => true;
+
     private static readonly List<Toast> _active = [];
 
     internal const int Margin = 12; // inset from the client edge (shared with ToastStack)
@@ -226,7 +230,10 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         // regardless of the caller's showClose, so it can never become a stuck, un-dismissable toast.
         toast._card.ApplyPersistenceGuard(toast._duration);
         _active.Add(toast);
-        owner.Add(toast); // appended last → paints on top; propagates OwnerWindow + visual-node mode
+        // Appended last → paints on top; propagates OwnerWindow + visual-node mode. Document order is
+        // only half of it: IsTopmostOverlay stops the renderer hoisting an overlay decoration (a Badge
+        // pill) out of a sibling subtree and over this toast, which paint order alone cannot prevent.
+        owner.Add(toast);
         if (StackBehavior == ToastStackBehavior.Stack)
             ToastStack.Adopt(toast, owner, toast._position); // newest joins as the front card
         else
