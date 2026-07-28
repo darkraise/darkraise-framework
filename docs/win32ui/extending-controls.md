@@ -45,8 +45,8 @@ Code style is the repo default: file-scoped namespaces, primary constructors whe
   text, tracks, thumbs). `OnPaintForeground` paints over children (scrollbars, drag previews). Override
   `PaintsOverlayDecoration => true` when that foreground is ink that deliberately straddles the control's own box
   (a Badge's overhanging pill): the renderer then hoists it into an overlay layer that runs after every sibling's
-  body, still inside the nearest clipping ancestor's clip and never past a `Control.IsTopmostOverlay` sibling
-  (`ModalDialog`, `Drawer`, `Sheet`, `Toast`).
+  body, still inside the nearest clipping ancestor's clip and never out of a scope that contains a visible
+  `Control.IsTopmostOverlay` control anywhere below it (`ModalDialog`, `Drawer`, `Sheet`, `Toast`).
 - `MeasureOverride(Size available)` / `ArrangeOverride(Rectangle bounds)` — layout. Always honor
   `HasExplicitWidth` / `HasExplicitHeight` so a consumer-set size beats your natural size.
 - `Focusable`, `IsFocusVisible`, `OnGotFocus`/`OnLostFocus` — keyboard focus; `Cursor` for the pointer shape.
