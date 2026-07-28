@@ -337,13 +337,12 @@ public class AlertDialogTests
             Arrange(dialog);
             dialog.IsOpen = true;
 
-            var t = ThemeManager.Current;
             var input = Assert.IsType<TextBox>(dialog.ConfirmInput);
-            // The row is floored at the badge box, so the input lands at BadgeSize + SpacingMd — not at the
-            // shorter text block's bottom, which would push it up over the circle.
-            Assert.Equal(BadgeSize + t.SpacingMd, input.Y);
-            // And the body reserves exactly that row plus the input's own SpacingMd + Cell.
-            Assert.Equal(BadgeSize + t.SpacingMd + t.Cell, dialog.Content!.Height);
+            // The row is floored at the badge box, so the input lands at BadgeSize(40) + Compact SpacingMd(10)
+            // = 50 — not at the shorter text block's bottom (38 + 10 = 48), which would ride up over the circle.
+            Assert.Equal(50, input.Y);
+            // And the body reserves exactly that row plus the input's own SpacingMd + Compact Cell(28): 78.
+            Assert.Equal(78, dialog.Content!.Height);
         }
         finally
         {
@@ -351,11 +350,11 @@ public class AlertDialogTests
         }
     }
 
-    // Empty copy pins both labels to Label's fixed empty-text height (Label.cs: fontSize + 4), which makes the
-    // body height recomputable from tokens alone — the two arms' height formulas differ by exactly the badge
-    // box plus its gap, and nothing else in the suite pins either arm's height at the default density.
-    private static int EmptyTextBlockHeight(ThemeTokens t) =>
-        (int)(t.FontSizeTitle + 4) + t.SpacingXs + (int)(t.FontSizeBody + 4);
+    // Both body-height pins below use empty copy, which holds each label at Label's fixed empty-text height
+    // (Label.cs: (int)(fontSize + 4)) — 20 for the 16px title, 17 for the 13px message at Comfortable. The
+    // expected heights are written as LITERALS rather than as the formula under test: a formula-shaped
+    // expectation moves in lockstep with the production formula and would survive a coordinated change to
+    // both, which is exactly what these two guard against. The derivation is in each comment.
 
     [Fact]
     public void ContentAlignment_Left_BodyHeightIsTheTallerColumn()
@@ -369,10 +368,9 @@ public class AlertDialogTests
         Arrange(dialog);
         dialog.IsOpen = true;
 
-        var t = ThemeManager.Current;
-        // Row: the badge is PARALLEL to the text, so it adds no height of its own — 20 + 4 + 17 = 41 at
-        // Comfortable, which already clears the 40px badge box.
-        Assert.Equal(Math.Max(BadgeSize, EmptyTextBlockHeight(t)), dialog.Content!.Height);
+        // Row: the badge is PARALLEL to the text and adds no height of its own, so the block is the text
+        // column — max(BadgeSize 40, title 20 + SpacingXs 4 + message 17) = max(40, 41) = 41.
+        Assert.Equal(41, dialog.Content!.Height);
     }
 
     [Fact]
@@ -388,10 +386,9 @@ public class AlertDialogTests
         Arrange(dialog);
         dialog.IsOpen = true;
 
-        var t = ThemeManager.Current;
-        // Stacked: the badge sits ABOVE the text, so it contributes its own 40px plus the SpacingMd gap —
-        // 40 + 12 + 41 = 93 at Comfortable, exactly 52 taller than the Left row above.
-        Assert.Equal(BadgeSize + t.SpacingMd + EmptyTextBlockHeight(t), dialog.Content!.Height);
+        // Stacked: the badge sits ABOVE the text and contributes its own box plus the gap —
+        // BadgeSize 40 + SpacingMd 12 + (20 + 4 + 17) = 93, exactly 52 taller than the Left row above.
+        Assert.Equal(93, dialog.Content!.Height);
     }
 
     [Fact]
