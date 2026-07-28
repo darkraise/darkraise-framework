@@ -553,8 +553,9 @@ public class SliderTests
         var ctx = new RecordingDrawingContext();
         slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
 
-        // 5 tick fractions (0, 0.25, 0.5, 0.75, 1) plus the thumb's own 2 ellipses.
-        Assert.Equal(7, ctx.Rects.Count(r => r.Op == "FillEllipse"));
+        // 5 tick fractions (0, 0.25, 0.5, 0.75, 1); the endpoint fractions (0 and 1) are
+        // suppressed, leaving 3 interior dots (0.25, 0.5, 0.75) plus the thumb's own 2 ellipses.
+        Assert.Equal(5, ctx.Rects.Count(r => r.Op == "FillEllipse"));
     }
 
     [Fact]
@@ -564,7 +565,7 @@ public class SliderTests
         {
             Min = 0,
             Max = 100,
-            Value = 40, // fraction 0.4 — ticks at 0/0.25 are filled, 0.5/0.75/1.0 are not
+            Value = 40, // fraction 0.4 — interior ticks 0.25 is filled, 0.5/0.75 are not (0/1.0 are endpoints, no dot)
             Step = 25,
             ShowStepDots = true,
         };
@@ -574,13 +575,11 @@ public class SliderTests
 
         var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
         var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.X).ToList(); // dots paint before the thumb
-        Assert.Equal(5, dots.Count);
+        Assert.Equal(3, dots.Count); // interior fractions only: 0.25, 0.5, 0.75 (0 and 1 suppressed)
 
-        Assert.Equal(t.Primary.Foreground, dots[0].Color);
-        Assert.Equal(t.Primary.Foreground, dots[1].Color);
-        Assert.Equal(t.ForegroundMuted, dots[2].Color);
-        Assert.Equal(t.ForegroundMuted, dots[3].Color);
-        Assert.Equal(t.ForegroundMuted, dots[4].Color);
+        Assert.Equal(t.Primary.Foreground, dots[0].Color); // 0.25 — inside the filled segment (0.4)
+        Assert.Equal(t.ForegroundMuted, dots[1].Color); // 0.5 — past the filled segment
+        Assert.Equal(t.ForegroundMuted, dots[2].Color); // 0.75
     }
 
     // ── the drift-trap pin: dot pixel positions must equal hit-map positions ──
@@ -608,9 +607,9 @@ public class SliderTests
 
         var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
         var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.X).ToList();
-        Assert.Equal(5, dots.Count);
+        Assert.Equal(3, dots.Count); // interior steps only: 25, 50, 75 (0 and 100 are endpoints, no dot)
 
-        double[] expectedValues = [0, 25, 50, 75, 100];
+        double[] expectedValues = [25, 50, 75];
         for (var i = 0; i < dots.Count; i++)
         {
             var dotCenterX = dots[i].X + dots[i].W / 2f;
@@ -654,9 +653,9 @@ public class SliderTests
 
         var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
         var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.Y).ToList(); // top (Max) → bottom (Min)
-        Assert.Equal(5, dots.Count);
+        Assert.Equal(3, dots.Count); // interior steps only: 75, 50, 25 (100 and 0 are endpoints, no dot)
 
-        double[] expectedValuesTopToBottom = [100, 75, 50, 25, 0];
+        double[] expectedValuesTopToBottom = [75, 50, 25];
         for (var i = 0; i < dots.Count; i++)
         {
             var dotCenterY = dots[i].Y + dots[i].H / 2f;
@@ -692,7 +691,9 @@ public class SliderTests
             step = 25;
         const int width = 240,
             height = 32;
-        double[] stepValues = [0, 25, 50, 75, 100];
+        // Endpoints (0, 100) carry no dot — the round-trip only makes sense for interior steps,
+        // where a dot exists to compare against the thumb.
+        double[] stepValues = [25, 50, 75];
 
         foreach (var value in stepValues)
         {
@@ -710,12 +711,14 @@ public class SliderTests
 
             var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
             var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.X).ToList(); // dots paint before the thumb
-            Assert.Equal(5, dots.Count);
+            Assert.Equal(3, dots.Count); // interior steps only: 25, 50, 75
 
             var thumbOuter = ellipses[^2]; // outer stroke ellipse, painted first of the thumb's pair
             var thumbCenterX = thumbOuter.X + thumbOuter.W / 2f;
 
-            var expectedDotIndex = (int)Math.Round(value / step);
+            // Index among Min-to-Max INTERIOR dots only — the endpoint dot at index 0 (value 0)
+            // no longer exists, so every surviving index shifts down by one.
+            var expectedDotIndex = (int)Math.Round(value / step) - 1;
             var dotCenterX = dots[expectedDotIndex].X + dots[expectedDotIndex].W / 2f;
 
             Assert.Equal(thumbCenterX, dotCenterX, 2); // same recording, Value == this exact step
@@ -730,7 +733,9 @@ public class SliderTests
             step = 25;
         const int width = 32,
             height = 200;
-        double[] stepValues = [0, 25, 50, 75, 100];
+        // Endpoints (0, 100) carry no dot — the round-trip only makes sense for interior steps,
+        // where a dot exists to compare against the thumb.
+        double[] stepValues = [25, 50, 75];
 
         foreach (var value in stepValues)
         {
@@ -749,19 +754,79 @@ public class SliderTests
 
             var ellipses = ctx.Rects.Where(r => r.Op == "FillEllipse").OrderBy(r => r.Sequence).ToList();
             var dots = ellipses.Take(ellipses.Count - 2).OrderBy(d => d.Y).ToList(); // top (Max) → bottom (Min)
-            Assert.Equal(5, dots.Count);
+            Assert.Equal(3, dots.Count); // interior steps only: 75, 50, 25 top to bottom
 
             var thumbOuter = ellipses[^2];
             var thumbCenterY = thumbOuter.Y + thumbOuter.H / 2f;
 
-            // Dots are ordered top (Max) → bottom (Min); counted from Min the tick index is
-            // (value / step), so counted from the top (this ordering) it's (stepCount - that).
+            // Dots are ordered top (Max) → bottom (Min); counted from Min the tick index was
+            // (value / step), so counted from the top it was (stepCount - that) — but the
+            // endpoint dot at top (index 0, value 100) no longer exists, so every surviving
+            // index shifts down by one: stepCount - (value / step) - 1.
             var stepCount = (int)Math.Round((max - min) / step);
-            var expectedDotIndex = stepCount - (int)Math.Round(value / step);
+            var expectedDotIndex = stepCount - (int)Math.Round(value / step) - 1;
             var dotCenterY = dots[expectedDotIndex].Y + dots[expectedDotIndex].H / 2f;
 
             Assert.Equal(thumbCenterY, dotCenterY, 2);
         }
+    }
+
+    // ── T-3.7 (Slider-1): endpoint dots suppressed — a degenerate range whose only reachable
+    // steps ARE the two endpoints must paint zero dots, not throw. ──
+
+    [Fact]
+    public void ShowStepDots_RangeAdmitsOnlyEndpoints_PaintsNoDots()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 50,
+            Step = 100, // TickFractions yields exactly [0, 1] — both are endpoints
+            ShowStepDots = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+
+        // Only the thumb's own two ellipses (outer stroke + inner fill) — every tick fraction was
+        // an endpoint, so the interior guard suppresses all of them; nothing throws.
+        Assert.Equal(2, ctx.Rects.Count(r => r.Op == "FillEllipse"));
+    }
+
+    // ── T-3.7 (Slider-1): the endpoint-dot guard lives in the two DOT loops only — the ruler
+    // (tick marks + Min/Max labels) shares TickFractions() but must render exactly as before. Both
+    // features are exercised in the SAME recording so this is a direct proof of independence, not
+    // an inference from two separate tests. ──
+
+    [Fact]
+    public void ShowStepDots_EndpointsSuppressed_RulerTicksAndLabelsUnaffected_SameRecording()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 40,
+            Step = 25,
+            Width = 240,
+            ShowStepDots = true,
+            ShowTicks = true,
+            ShowTickLabels = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
+
+        // Dots: 5 tick fractions (0, 0.25, 0.5, 0.75, 1) minus the 2 suppressed endpoints = 3
+        // interior dots, plus the thumb's own 2 ellipses = 5 FillEllipse ops total.
+        Assert.Equal(5, ctx.Rects.Count(r => r.Op == "FillEllipse"));
+
+        // Ticks: all 5 tick fractions still draw a mark, including both endpoints — the dot guard
+        // never touches PaintRulerHorizontal's own loop.
+        Assert.Equal(5, ctx.Rects.Count(r => r.Op == "DrawLine"));
+
+        // Labels: Min and Max always render regardless of the dot guard (RulerLabelEntries yields
+        // them unconditionally, before it even looks at TickFractions()).
+        Assert.Contains(ctx.Texts, t => t.Text == "0");
+        Assert.Contains(ctx.Texts, t => t.Text == "100");
     }
 
     // ── T-5.8: ruler (ticks/labels outside the rail) ──
