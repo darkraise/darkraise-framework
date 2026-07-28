@@ -14,7 +14,7 @@ using Xunit;
 /// to give Pill. This pins only that pure table. The actual DWM call
 /// (<see cref="PopupChrome.RoundCorners"/>), applying it when a popup opens, and re-applying it on a
 /// live Radius change all need a real popup HWND and are MANUAL-VERIFY — see
-/// <c>PopoverThemeTests</c>/<c>MenuPopupThemeTests</c> for what those seams DO let us pin (the resolved
+/// <c>PopoverCornerPreferenceTests</c>/<c>MenuPopupThemeTests</c> for what those seams DO let us pin (the resolved
 /// value, not the on-screen frame).
 /// </summary>
 public class PopupChromeTests
