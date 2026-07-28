@@ -110,7 +110,14 @@ internal sealed class GuiCheckContext(Window window)
         {
             uint c = Native.GetPixel(dc, screenX, screenY);
             if (c == Native.CLR_INVALID)
-                throw new GuiCheckFailedException($"GetPixel({screenX},{screenY}) returned CLR_INVALID — point is off-screen.");
+                throw new GuiCheckFailedException(
+                    $"GetPixel({screenX},{screenY}) returned CLR_INVALID. This means EITHER the point is "
+                        + "genuinely off-screen, OR there is no composited desktop surface to read — as happens "
+                        + "when this process's session has no attached display (e.g. a disconnected RDP session). "
+                        + "Run `qwinsta` (or `query session`): if this session shows state 'Disc' rather than "
+                        + "'Active'/'Conn', that is the cause, not an off-screen point — reconnect the session "
+                        + "before trusting a failure here as a real regression."
+                );
             return ScreenColor.FromColorRef(c);
         }
         finally
@@ -136,7 +143,32 @@ internal sealed class GuiCheckContext(Window window)
     /// resizable root window: <c>GetWindowRect</c> reports left/right/bottom inset ~7px from this
     /// rect (top is untouched, matching <c>Window.HandleNcCalcSize</c>'s "leaving the top untouched"
     /// comment) — a corner sample against the raw window rect would land in that invisible margin,
-    /// not on painted content. Use this whenever a check needs the ACTUAL painted/DWM-clipped corner.
+    /// not on painted content. Use this whenever a check needs the ACTUAL painted/DWM-clipped corner
+    /// of the root window's own outer frame.
+    ///
+    /// <para>
+    /// Only a check sampling that outer frame directly needs this. The four checks that predate it
+    /// are immune, but for two DIFFERENT reasons — know which one applies before adding a new check:
+    /// </para>
+    /// <list type="bullet">
+    /// <item><description>
+    /// <c>PopupFrameThemeRepushCheck</c> / <c>PopupRoundedCornersCheck</c> sample a POPUP HWND
+    /// (<c>Popover</c>/<c>MenuPopup</c>), which is <c>WS_POPUP</c>, not <c>WS_THICKFRAME</c> — it has
+    /// no resize border and no custom WM_NCCALCSIZE trimming at all, so its raw <see cref="WindowRect"/>
+    /// already IS its visible frame. The invisible-padding problem this method solves does not exist
+    /// for a popup.
+    /// </description></item>
+    /// <item><description>
+    /// <c>ProgressBarRoundedEndsCheck</c> / <c>DataGridBottomCornersCheck</c> sample a CONTROL mounted
+    /// inside the root window via <see cref="ControlScreenRect"/>, whose host IS the same
+    /// <c>WS_THICKFRAME</c> root window this method exists for — but <see cref="ControlScreenRect"/>
+    /// maps through <c>Native.ClientToScreen</c> on the CLIENT rect, and by the time that call runs,
+    /// WM_NCCALCSIZE has already trimmed the invisible padding out of the client rect (that trimming
+    /// is precisely what makes it the client rect). So the client origin — and therefore anything
+    /// <see cref="ControlScreenRect"/> reports — is inside the visible frame by construction, immune
+    /// for a reason that has nothing to do with the window not being resizable.
+    /// </description></item>
+    /// </list>
     /// </summary>
     public static RECT VisibleFrameRect(IntPtr hwnd)
     {
