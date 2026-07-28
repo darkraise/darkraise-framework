@@ -1027,6 +1027,12 @@ internal static class SelectionDemos
         ];
 
         var runStatus = new Label { Text = "Click Run on any row.", TextColor = ThemeColor.Muted };
+        var insetNote = new Label
+        {
+            Text =
+                "Hosted content is inset from the row edge by SpacingSm/SpacingXs — switch density in Theme Settings to see it move live.",
+            TextColor = ThemeColor.Muted,
+        };
 
         var list = new ListBox
         {
@@ -1080,7 +1086,10 @@ internal static class SelectionDemos
             // ItemControl hosts a LIVE control per row — realized lazily per visible row,
             // keyed by INDEX, pruned on paint, and disposed on clear/dispose. It wins over
             // ItemTemplate. Clicks route straight to the hosted control: the Run button fires
-            // its Command exactly where it is drawn.
+            // its Command exactly where it is drawn. Both hosted paths (ItemControl and
+            // ItemTemplate) are inset from the row edge by the density-tracked SpacingSm
+            // (horizontal) / SpacingXs (vertical) tokens — switching density moves the inset
+            // live, the same as every other density-tracked spacing in the framework.
             var list = new ListBox { Width = 380, Height = 200, ItemHeight = 44 };
             list.Items.AddRange(taskNames);
             list.ItemControl = index =>
@@ -1097,6 +1106,7 @@ internal static class SelectionDemos
             };
             """,
             runStatus,
+            insetNote,
             list
         );
     }

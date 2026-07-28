@@ -467,14 +467,8 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
             if (ItemControl is not null)
             {
-                _itemSlot.Render(
-                    ctx,
-                    GetOrCreateItemControl(i),
-                    (int)(contentArea.X + fillInset),
-                    (int)itemY,
-                    (int)(w - fillInset * 2 - reserve),
-                    itemHeight
-                );
+                var hostedRect = HostedContentRect(i);
+                _itemSlot.Render(ctx, GetOrCreateItemControl(i), hostedRect.X, hostedRect.Y, hostedRect.Width, hostedRect.Height);
             }
             else if (ItemTemplate is not null)
             {
@@ -482,12 +476,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
                 {
                     Index = i,
                     Text = _items[i],
-                    Bounds = new Layout.Rectangle(
-                        (int)(contentArea.X + fillInset),
-                        (int)itemY,
-                        (int)(w - fillInset * 2 - reserve),
-                        itemHeight
-                    ),
+                    Bounds = HostedContentRect(i),
                     IsSelected = isSelected,
                     IsHovered = isHovered,
                     Tokens = Tokens,
@@ -585,7 +574,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
         if (_pressedItemControl is { } dragTarget && _pressedItemHost is { } dragHost && _pressedItemIndex >= 0)
         {
-            var (dlx, dly) = _itemSlot.Local(dragTarget, dragHost, RowContentRect(_pressedItemIndex), x, y);
+            var (dlx, dly) = _itemSlot.Local(dragTarget, dragHost, HostedContentRect(_pressedItemIndex), x, y);
             dragTarget.OnMouseMove(dlx, dly);
             Invalidate();
             return;
@@ -665,7 +654,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
         if (_pressedItemControl is { } pressed && _pressedItemHost is { } host && _pressedItemIndex >= 0)
         {
-            var content = RowContentRect(_pressedItemIndex);
+            var content = HostedContentRect(_pressedItemIndex);
             var (lx, ly) = _itemSlot.Local(pressed, host, content, x, y);
             bool stillOver = ItemIndexAt(y) == _pressedItemIndex && x >= content.X && x < content.X + content.Width;
             pressed.IsPressed = false;
@@ -972,6 +961,30 @@ public class ListBox : Control, IScrollable, IFrameTickable
         return new Layout.Rectangle(x, y, width, ItemHeight);
     }
 
+    /// <summary>
+    /// Where a hosted <see cref="ItemControl"/> or <see cref="ItemTemplate"/> row is drawn: <see cref="RowContentRect"/>
+    /// inset by the density-tracked <see cref="ThemeTokens.SpacingSm"/> (horizontal) and <see cref="ThemeTokens.SpacingXs"/>
+    /// (vertical) — the plain-text row already pads itself, but the hosted paths previously passed the raw 2px
+    /// fill inset straight through, leaving custom content flush against the row edge. Both hosted render sites
+    /// AND the hosted hit path (<see cref="TryItemControlMouseDown"/>, plus the press-drag/press-release
+    /// forwarding in <see cref="OnMouseMove"/>/<see cref="OnMouseUp"/> for an already-pressed hosted control)
+    /// read this — not <see cref="RowContentRect"/> directly — so painted position and clickable position
+    /// cannot drift apart. <see cref="RowContentRect"/> itself stays the FULL row for <see cref="RowEditor"/>
+    /// and <see cref="ItemIndexAt"/>.
+    /// </summary>
+    internal Layout.Rectangle HostedContentRect(int index)
+    {
+        var row = RowContentRect(index);
+        int insetX = Tokens.SpacingSm;
+        int insetY = Tokens.SpacingXs;
+        return new Layout.Rectangle(
+            row.X + insetX,
+            row.Y + insetY,
+            Math.Max(0, row.Width - insetX * 2),
+            Math.Max(0, row.Height - insetY * 2)
+        );
+    }
+
     /// <summary>The row index under a control-local y, or -1 when outside the item set.</summary>
     private int ItemIndexAt(int y)
     {
@@ -1027,7 +1040,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
         int index = ItemIndexAt(y);
         if (index < 0)
             return false;
-        var content = RowContentRect(index);
+        var content = HostedContentRect(index);
         if (x < content.X || x >= content.X + content.Width)
             return false;
 

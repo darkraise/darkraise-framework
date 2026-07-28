@@ -628,10 +628,12 @@ public class FileBrowserViewTests
     public void ListRowRect_IsThePaintedRowBounds_AndNotIndexTimesItemHeight()
     {
         // The inline new-folder editor is positioned from ListBox.RowContentRect — the same function
-        // the row hit-test reads. This pins that function against the ACTUAL painted row rectangle
-        // (the ItemTemplate's Bounds) so a row overlay cannot drift from the row it sits on, and
-        // records why the overlay must not re-derive the maths: the real stride is ItemHeight + 2,
-        // plus a border, a 2px top pad, a 2px fill inset, and a scrollbar reserve when overflowing.
+        // the row hit-test reads. ItemTemplate paints inset from that row by the density-tracked hosted
+        // padding, so its Bounds is HostedContentRect (RowContentRect inset), not RowContentRect itself.
+        // This pins ItemTemplate's Bounds against the ACTUAL painted row rectangle so a hosted template
+        // cannot drift from where it is drawn, and records why neither an overlay nor a template must
+        // re-derive the maths: the real stride is ItemHeight + 2, plus a border, a 2px top pad, a 2px
+        // fill inset, and a scrollbar reserve when overflowing.
         foreach (bool showBorder in new[] { false, true })
         {
             var painted = new Dictionary<int, Rectangle>();
@@ -656,7 +658,7 @@ public class FileBrowserViewTests
 
                 Assert.NotEmpty(painted);
                 foreach (var (index, bounds) in painted)
-                    Assert.Equal(list.RowContentRect(index), bounds);
+                    Assert.Equal(list.HostedContentRect(index), bounds);
 
                 int probe = painted.Keys.Max();
                 Assert.NotEqual(probe * list.ItemHeight - offset, list.RowContentRect(probe).Y);
