@@ -33,11 +33,37 @@ public class FileBrowserLogicTests
     public void MatchesFilter_HonorsPatterns(string name, string[] patterns, bool expected) =>
         Assert.Equal(expected, FileBrowserLogic.MatchesFilter(name, patterns));
 
+    // Zero-break pin: none of these queries contain '*' or '?', so behaviour must stay byte-identical
+    // to the pre-wildcard substring-only implementation.
     [Theory]
     [InlineData("Report.txt", "rep", true)]
     [InlineData("Report.txt", "ZZ", false)]
     [InlineData("Report.txt", "", true)]
+    [InlineData("Report.txt", "REPORT.TXT", true)]
+    [InlineData("x", "", true)]
     public void MatchesSearch_IsCaseInsensitiveContains(string name, string query, bool expected) =>
+        Assert.Equal(expected, FileBrowserLogic.MatchesSearch(name, query));
+
+    [Theory]
+    [InlineData("readme.md", "*.md", true)]
+    [InlineData("readme.md", "*.txt", false)]
+    [InlineData("report1.txt", "report?.txt", true)]
+    [InlineData("report10.txt", "report?.txt", false)] // '?' is exactly one char; "10" is two
+    [InlineData("a2026b", "*2026*", true)]
+    [InlineData("README.MD", "*.md", true)] // case-insensitive, matching today's OrdinalIgnoreCase
+    [InlineData("readme.md", "**.md", true)] // consecutive stars
+    [InlineData("anything.ext", "*", true)] // lone star
+    [InlineData("", "*", true)] // lone star against an empty name
+    [InlineData("x", "***", true)] // pattern that is only wildcards
+    [InlineData("", "***", true)]
+    [InlineData("report1.txt", "report*", true)] // trailing star
+    [InlineData("report", "report*", true)] // trailing star with nothing left to consume
+    [InlineData("ab", "abc*", false)] // name shorter than the pattern's literal prefix
+    [InlineData("a", "a?", false)] // name shorter than the pattern: '?' has nothing left to consume
+    [InlineData("abc", "*abcd", false)] // star swallows the name, but the literal tail still doesn't fit
+    [InlineData("x", "?", true)]
+    [InlineData("xy", "?", false)] // name longer than a single '?'
+    public void MatchesSearch_SupportsStarAndQuestionMarkWildcards(string name, string query, bool expected) =>
         Assert.Equal(expected, FileBrowserLogic.MatchesSearch(name, query));
 
     // ── Formatting ──
