@@ -102,8 +102,8 @@ internal static class VisualTreeRenderer
     /// agree exactly, which is why the predicate lives in one place.
     /// <para>
     /// Appearance is only half the problem; z-order also needs "what must stay ON TOP", and that lives
-    /// in <see cref="ContainsTopmostOverlay"/> instead of here. It does not need to be a disjunct
-    /// of this predicate: a scope containing a window-level overlay never hoists, so nothing is
+    /// in <see cref="ContainsVisibleTopmostOverlay"/> instead of here. It does not need to be a disjunct
+    /// of this predicate: a scope containing a visible window-level overlay never hoists, so nothing is
     /// ever pending inside it and neither the layer nor a reach-through walk can run there. See the
     /// invariant argued at the layer's emission site.
     /// </para>
@@ -112,18 +112,24 @@ internal static class VisualTreeRenderer
         style.ClipChildren || effectiveOpacity < 0.999f || node is IVisualEffect || node.GetChildRenderTransform() is not null;
 
     /// <summary>
-    /// Whether anything in <paramref name="container"/>'s subtree is a window-level overlay (see
-    /// <see cref="Control.IsTopmostOverlay"/>). A whole SUBTREE, not the direct child list: one plain
-    /// wrapper <c>Panel</c> around a dialog is enough to hide it from a shallow scan, and the ancestor
-    /// would then hoist a decoration straight over the scrim.
+    /// Whether anything in <paramref name="container"/>'s subtree is a window-level overlay that will
+    /// actually paint (see <see cref="Control.IsTopmostOverlay"/>). A whole SUBTREE, not the direct child
+    /// list: one plain wrapper <c>Panel</c> around a dialog is enough to hide it from a shallow scan, and
+    /// the ancestor would then hoist a decoration straight over the scrim. Gated on the same conditions
+    /// the child loops and <see cref="RenderNode"/> use, because an overlay that paints nothing cannot be
+    /// covered — a closed <c>ModalDialog</c> sets <c>Visible = false</c>, and parking one in the tree and
+    /// toggling <c>IsOpen</c> is the idiomatic pattern, so an ungated test would silently disable the
+    /// overlay layer for every badge in the window.
     /// </summary>
-    private static bool ContainsTopmostOverlay(ContainerControl container)
+    private static bool ContainsVisibleTopmostOverlay(ContainerControl container)
     {
         foreach (var child in container.Children)
         {
+            if (!child.IsVisualNode || !child.Visible || child.Width <= 0 || child.Height <= 0)
+                continue;
             if (child.IsTopmostOverlay)
                 return true;
-            if (child is ContainerControl nested && nested.Children.Count > 0 && ContainsTopmostOverlay(nested))
+            if (child is ContainerControl nested && nested.Children.Count > 0 && ContainsVisibleTopmostOverlay(nested))
                 return true;
         }
         return false;
@@ -219,7 +225,7 @@ internal static class VisualTreeRenderer
             // scans. Without it this would be an O(subtree) walk per container per frame; with it the
             // scan runs once from the root, and again only inside a subtree that actually holds an
             // overlay, where it exits early.
-            bool hoistChildren = hoisted || !ContainsTopmostOverlay(container);
+            bool hoistChildren = hoisted || !ContainsVisibleTopmostOverlay(container);
 
             // Render-time effect wrappers (Animate, Transition) apply an opacity +
             // transform to their children BEFORE clipping so the clip is in the
@@ -328,7 +334,7 @@ internal static class VisualTreeRenderer
             // here instead, after every body in this scope. Still inside the ClipChildren bracket
             // released below, so a clipping ancestor trims the decoration exactly as it always did.
             //
-            // The invariant IsOverlayScopeBoundary relies on: this scope holds no window-level
+            // The invariant IsOverlayScopeBoundary relies on: this scope holds no visible window-level
             // overlay. If it did, hoistChildren was false, so every child was rendered unhoisted and
             // therefore hosted its own layer and consumed its own pending count back to its own mark —
             // leaving nothing above overlayMark here, and the walk never runs.

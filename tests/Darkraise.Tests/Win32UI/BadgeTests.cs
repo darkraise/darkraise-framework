@@ -912,6 +912,47 @@ public class BadgeTests
         Assert.Equal(5, ctx.Rects.Single(r => r.Op == "FillRoundedRectWithBorder").Sequence); // the card
     }
 
+    [Fact]
+    public void AClosedOverlay_DoesNotDisableTheOverlayLayer()
+    {
+        // Parking a dialog in the tree and toggling IsOpen is the idiomatic pattern (it is what
+        // ModalDialog's own XML example and the Badge demo do). An ungated barrier would treat the
+        // parked, invisible dialog as a live one, stop hoisting, and hand the user's original bug back.
+        var badge = DotBadge(BodyAFill);
+        var column = new NoClipHost();
+        column.Add(badge);
+        var neighbour = new Marker { Fill = BodyBFill, FixedMeasure = new Size(ZChildSize, ZChildSize) };
+        var parked = new ModalDialog { Title = "Parked" };
+
+        var root = new ClippingHost { Visible = true };
+        root.IsVisualNode = true;
+        root.Add(column);
+        root.Add(neighbour);
+        root.Add(parked);
+        ContainerControl.PropagateVisualMode(root);
+        badge.ArrangeOverride(new Rectangle(0, 0, ZChildSize, ZChildSize));
+        column.ArrangeOverride(new Rectangle(0, 0, ZChildSize, ZChildSize));
+        neighbour.ArrangeOverride(new Rectangle(ZNeighbourX, 0, ZChildSize, ZChildSize));
+        // Real bounds, so only IsOpen=false keeps it out — the pin is about visibility, not zero size.
+        parked.ArrangeOverride(new Rectangle(0, 0, ZChildSize, ZChildSize));
+        root.ArrangeOverride(new Rectangle(0, 0, ZNeighbourX + ZChildSize, ZChildSize));
+
+        Assert.False(parked.Visible); // premise: a closed ModalDialog is invisible and paints nothing
+        Assert.False(parked.IsOpen);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(root, ctx, ZNeighbourX + ZChildSize, ZChildSize);
+
+        // Identical to OverlayDecoration_CompositesAboveASiblingContainersBody — the parked dialog is
+        // inert, so the layer still runs and the decoration still outranks the neighbour's body:
+        //   0 SetClip, 1 badge body, 2 neighbour body, 3 ring, 4 dot, 5 ResetClip
+        Assert.Equal(1, Fill(ctx, BodyAFill).Sequence);
+        Assert.Equal(2, Fill(ctx, BodyBFill).Sequence);
+        Assert.Equal(3, Ellipse(ctx, ThemeManager.Current.Background).Sequence);
+        Assert.Equal(4, Ellipse(ctx, ThemeManager.Current.Primary.Base).Sequence);
+        Assert.Equal(5, Assert.Single(ctx.ResetClipSequences));
+    }
+
     private const int RootW = 200;
     private const int RootH = 120;
 
