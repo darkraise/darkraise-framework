@@ -148,10 +148,51 @@ public class CodeDisplayContextMenuTests
     }
 
     [Fact]
-    public void Viewer_Copy_IsAlwaysEnabled()
+    public void Editor_CutAndCopy_DisabledWithNoSelection()
+    {
+        var cd = Editor();
+        cd.OnMouseDown(MouseButton.Right, 5, 5);
+
+        Assert.False(cd.DebugLastContextMenu!.Items.Single(i => i.Text == "Cut").IsEnabled);
+        Assert.False(cd.DebugLastContextMenu!.Items.Single(i => i.Text == "Copy").IsEnabled);
+    }
+
+    [Fact]
+    public void Editor_CutAndCopy_EnabledWithASelection()
+    {
+        var cd = Editor("hello world");
+        cd.HandleKey(Right, false, false); // caret (0,1)
+        cd.HandleKey(Right, false, false); // caret (0,2)
+        for (int i = 0; i < 6; i++)
+            cd.HandleKey(Right, false, true); // extend to (0,8): selects "llo wo"
+
+        var (x, y) = cd.PointAtForTest(0, 4); // inside [2, 8)
+        cd.OnMouseDown(MouseButton.Right, x, y);
+
+        Assert.True(cd.DebugLastContextMenu!.Items.Single(i => i.Text == "Cut").IsEnabled);
+        Assert.True(cd.DebugLastContextMenu!.Items.Single(i => i.Text == "Copy").IsEnabled);
+    }
+
+    [Fact]
+    public void Viewer_Copy_DisabledWithNoSelection()
     {
         var cd = Viewer();
         cd.OnMouseDown(MouseButton.Right, 5, 5);
+
+        Assert.False(cd.DebugLastContextMenu!.Items.Single(i => i.Text == "Copy").IsEnabled);
+    }
+
+    [Fact]
+    public void Viewer_Copy_EnabledWithASelection()
+    {
+        var cd = Viewer("hello world");
+        cd.HandleKey(Right, false, false); // caret (0,1)
+        cd.HandleKey(Right, false, false); // caret (0,2)
+        for (int i = 0; i < 6; i++)
+            cd.HandleKey(Right, false, true); // extend to (0,8): selects "llo wo"
+
+        var (x, y) = cd.PointAtForTest(0, 4); // inside [2, 8)
+        cd.OnMouseDown(MouseButton.Right, x, y);
 
         Assert.True(cd.DebugLastContextMenu!.Items.Single(i => i.Text == "Copy").IsEnabled);
     }
