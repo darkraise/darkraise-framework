@@ -2000,7 +2000,18 @@ internal static class MediaDemos
                 }
             )
         );
-        row.Add(AnimateCell("Pulse (30–100%)", AnimationType.Pulse, PulseCardContent()));
+        row.Add(
+            AnimateCell(
+                "Pulse (30–100%)",
+                AnimationType.Pulse,
+                new Icon
+                {
+                    Kind = IconKind.Heart,
+                    IconSize = 16,
+                    Color = ThemeColor.Primary,
+                }
+            )
+        );
         row.Add(
             AnimateCell(
                 "Bounce",
@@ -2109,17 +2120,6 @@ internal static class MediaDemos
         col.Add(animate);
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         return col;
-    }
-
-    private static Control PulseCardContent()
-    {
-        var card = new Card
-        {
-            Width = 48,
-            Height = 48,
-            BackgroundColor = AccentColor.GetBaseColor(ThemeManager.Accent),
-        };
-        return card;
     }
 
     private static Card TransitionCardContent(IconKind icon, string title)
