@@ -358,6 +358,7 @@
     <xs:attribute name="Text" type="xs:string" />
     <xs:attribute name="FontSize" type="FontSizeType" />
     <xs:attribute name="Bold" type="xs:boolean" />
+    <xs:attribute name="VAlign" type="xs:int" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 

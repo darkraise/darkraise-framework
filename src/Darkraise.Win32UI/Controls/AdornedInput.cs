@@ -77,14 +77,20 @@ public class AdornedInput : Panel
 
     public void Focus() => _input.Focus();
 
-    /// <summary>Leading control (docked left). Assigning replaces the previous prefix without disposing it.</summary>
+    /// <summary>
+    /// Leading control (docked left). Assigning replaces the previous prefix without disposing it. A
+    /// <see cref="Label"/> affix (e.g. a unit or protocol string) is centered vertically to match the
+    /// inner field's centred text — <see cref="DockLayout"/> stretches a docked child to the FULL
+    /// remaining height, and a top-aligned <see cref="Label"/> would otherwise sit above the field's
+    /// text instead of on its baseline. Any other control type owns its own painting and is left alone.
+    /// </summary>
     public Control? Prefix
     {
         get => _prefix;
         set => SetAffix(ref _prefix, value, DockPosition.Left);
     }
 
-    /// <summary>Trailing control (docked right). Assigning replaces the previous suffix without disposing it.</summary>
+    /// <summary>Trailing control (docked right). Assigning replaces the previous suffix without disposing it. See <see cref="Prefix"/> for the Label auto-centring rule.</summary>
     public Control? Suffix
     {
         get => _suffix;
@@ -105,6 +111,12 @@ public class AdornedInput : Panel
         {
             Add(slot);
             _dock.SetDockPosition(slot, side);
+            // A text affix (a bare Label) defaults to top-aligned; center it to land on the inner
+            // field's baseline. Runs after assignment so a caller can still override it right after
+            // (SetAffix is synchronous), and skips every other control type, which paints itself
+            // already centred within whatever height DockLayout hands it (Icon, Button, ...).
+            if (slot is Label label)
+                label.VAlign = 1;
         }
         // DockLayout arranges in child order and a Fill child consumes the whole remaining rect,
         // so the field must stay the LAST docked child after any affix change.

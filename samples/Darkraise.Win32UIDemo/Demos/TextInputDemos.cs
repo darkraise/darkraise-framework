@@ -335,6 +335,8 @@ internal static class TextInputDemos
             Section(
                 "Text affixes",
                 """
+                // A Label affix (a unit, protocol, or currency string) is centered vertically to sit
+                // on the same baseline as the field's own text — AdornedInput applies this automatically.
                 View.TextBox().Prefix(View.Label("https://")).Placeholder("example.com").Width(280)
                 View.TextBox().Suffix(View.Label(".com")).Placeholder("domain").Width(280)
                 View.TextBox().Prefix(View.Label("kg")).Placeholder("Weight").Width(280)

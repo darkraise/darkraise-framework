@@ -170,6 +170,68 @@ public class AdornedInputTests
         Assert.Same(adorned.InputBox, adorned.Children[^1]);
     }
 
+    // ── Text affix vertical centring: DockLayout stretches a Left/Right child to the full
+    // remaining height, so a Label affix painted at its default top VAlign sat visibly above the
+    // inner field's vertically-centred text. Only Label needs the nudge — every other affix type
+    // (Icon, Button, ...) already centres its own content within whatever height it is given. ──
+
+    [Fact]
+    public void Prefix_LabelAffix_IsVerticallyCentered()
+    {
+        var adorned = new AdornedInput { Prefix = View.Label("https://") };
+        var label = Assert.IsType<Label>(adorned.Prefix);
+
+        Assert.Equal(1, label.VAlign);
+
+        var ctx = new RecordingDrawingContext();
+        label.OnPaintContent(ctx, new Darkraise.Win32UI.Layout.Rectangle(0, 0, 40, ThemeManager.Current.ControlHeight));
+        Assert.Equal(1, Assert.Single(ctx.Texts).VAlign); // RED before the fix: recorded VAlign was 0
+    }
+
+    [Fact]
+    public void Suffix_LabelAffix_IsVerticallyCentered()
+    {
+        var adorned = new AdornedInput { Suffix = View.Label("kg") };
+        var label = Assert.IsType<Label>(adorned.Suffix);
+
+        Assert.Equal(1, label.VAlign);
+    }
+
+    [Fact]
+    public void ReplacingLabelAffix_NewLabelAlsoCentered()
+    {
+        var adorned = new AdornedInput { Prefix = View.Label("$") };
+        var replacement = View.Label("kg").Build();
+        adorned.Prefix = replacement;
+
+        Assert.Equal(1, replacement.VAlign);
+    }
+
+    [Fact]
+    public void NonLabelAffix_VAlignUntouched()
+    {
+        // A caller's own control owns its painting — AdornedInput must not reach into it, and must
+        // not throw trying to (only Label carries a VAlign to set).
+        var icon = View.Icon(IconKind.Search).Build();
+        var adorned = new AdornedInput { Prefix = icon };
+
+        Assert.Same(icon, adorned.Prefix);
+    }
+
+    [Fact]
+    public void ConsumerCanOverrideCenteringAfterAssignment()
+    {
+        // SetAffix runs synchronously inside the property setter, so a caller who explicitly wants a
+        // top-aligned text affix can still flip it back right after assignment.
+        var adorned = new AdornedInput();
+        var label = View.Label("note").Build();
+        adorned.Prefix = label;
+        Assert.Equal(1, label.VAlign);
+
+        label.VAlign = 0;
+        Assert.Equal(0, label.VAlign);
+    }
+
     // ── §6/TI-6: the shell halo is keyboard-only, keyed off the inner field's ring state ──
 
     [Fact]
