@@ -83,8 +83,10 @@ button "Clear filters". Never write "No data found.". The footer summary reads "
 Tab focuses the grid as one stop. Up/Down move the current row; Left/Right move the current cell; PageUp/PageDown jump
 a viewport; Home/End go to first/last row. Space toggles the checkbox column on the current row; Ctrl+A selects all;
 Shift+arrows extend a range; Ctrl+Click toggles. Enter or F2 opens the current cell's editor (double-click with the
-mouse); Enter commits and moves down, Tab commits and moves right, Esc cancels. Ctrl+Up moves focus into the header
-row where Left/Right pick a column and Enter/Space cycle sort ascending → descending → none; Down returns to rows.
+mouse for Text/Number/Date; a Combo cell's dropdown opens on a single click instead, matching the checkbox column's
+single-click toggle); Enter commits and moves down, Tab commits and moves right, Esc cancels. Ctrl+Up moves focus
+into the header row where Left/Right pick a column and Enter/Space cycle sort ascending → descending → none; Down
+returns to rows.
 Deleting the current row moves focus to its neighbor. Cell text keeps ≥ 4.5:1 contrast; badge text on subtle fills
 must be re-checked when custom semantic colors are used; sort state is shown by chevron + header color, never color
 alone.

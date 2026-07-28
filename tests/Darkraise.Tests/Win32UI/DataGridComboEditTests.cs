@@ -187,6 +187,52 @@ public class DataGridComboEditTests
         Assert.False(grid.IsComboOpenForTest); // the dropdown was dismissed
     }
 
+    // ── DataGrid-3: a Combo cell opens on a single press, not a double-click ──
+    //
+    // Coordinates reuse MakeComboGrid's geometry, already established above by
+    // Combo_SingleClickAnotherCell_DismissesDropdown: bw=1, HeaderHeight=RowHeight=36 (defaults),
+    // ContentWidth = 320 - 2*1 = 318, two Flex=1 columns split it evenly into colWidths=[159,159]
+    // (see the T-4.7 pin comment on Combo_TriggerFace_InsetsVerticallyBySpacingXs above for the same
+    // derivation). Status is column 1, spanning x in [1+159, 1+159+159) = [160, 319) — x=200 lands
+    // inside it. Row 0 midpoint y = 1 + 36 + 18 = 55; row 1 midpoint y = 1 + 36 + 36 + 18 = 91 (the
+    // same y already used for row 1 above).
+
+    [Fact]
+    public void SingleClick_OnEditableComboCell_OpensDropdown()
+    {
+        var grid = MakeComboGrid(out _);
+        grid.OnMouseDown(MouseButton.Left, 200, 55); // Status cell, row 0
+
+        Assert.True(grid.IsComboOpenForTest); // opens on the single press, no double-click needed
+        Assert.Equal((0, 1), grid.FocusedCellForTest); // selection/focus still updates on the same press
+        Assert.Equal(0, grid.SelectedIndex);
+    }
+
+    [Fact]
+    public void SingleClick_OnReadOnlyComboCell_DoesNotOpen()
+    {
+        var grid = MakeComboGrid(out _);
+        grid.Columns[1].IsReadOnly = true; // locks the Status column only (CanEditColumn gate)
+        grid.OnMouseDown(MouseButton.Left, 200, 55);
+
+        Assert.False(grid.IsComboOpenForTest);
+    }
+
+    [Fact]
+    public void SingleClick_OnAlreadyOpenComboCell_ClosesWithoutReopening()
+    {
+        var grid = MakeComboGrid(out _);
+        grid.OnMouseDown(MouseButton.Left, 200, 55); // first press: opens
+        Assert.True(grid.IsComboOpenForTest);
+
+        // Second press on the SAME cell: CancelOverlayEditors() (which runs on every left press)
+        // dismisses the open dropdown. The re-entry guard must stop it from reopening on this same
+        // press — otherwise the click meant to close it would instead flicker or reopen it.
+        grid.OnMouseDown(MouseButton.Left, 200, 55);
+
+        Assert.False(grid.IsComboOpenForTest); // dismissed, not cancel-then-reopen
+    }
+
     [Fact]
     public void Combo_LostFocus_DismissesDropdown()
     {

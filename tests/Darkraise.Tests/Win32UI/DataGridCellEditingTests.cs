@@ -303,6 +303,19 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
+    public void SingleClick_OnEditableTextCell_DoesNotBeginEdit()
+    {
+        // DataGrid-3 changed activation for Combo cells only; a Text cell must still require the
+        // double-click gate in HandleCellMouseDown (regression pin).
+        var grid = MakeEditableGrid(out _);
+        int rowY = 1 + grid.HeaderHeight + grid.RowHeight / 2; // mid of display row 0
+        grid.OnMouseDown(MouseButton.Left, 50, rowY); // Name cell (Text, editable)
+
+        Assert.False(grid.IsEditingForTest); // a single click never opens a Text editor
+        Assert.Equal((0, 0), grid.FocusedCellForTest); // selection/focus still updates on the press
+    }
+
+    [Fact]
     public void SingleClick_OtherCell_CommitsActiveEdit()
     {
         var grid = MakeEditableGrid(out var people);
