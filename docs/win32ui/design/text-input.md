@@ -104,18 +104,23 @@ cases), for footer actions below a multi-line composer (use `InputGroup`), or fo
   (`ForegroundSubtle`), caret, and selection — all per the `TextBox` spec.
 - **Prefix slot** (optional): a control docked left, inset from the rounded border by the field's own inner text
   padding so the affix sits exactly where the text does. The `LeadingIcon` helper drops a 16px `ForegroundMuted` glyph
-  here (the search-box affordance). A bare `Label` affix (a protocol, unit, or currency string) is auto-centered
-  vertically (`Label.VAlign = 1`) — `DockLayout` stretches the slot to the full shell height, and a top-aligned Label
-  would otherwise sit above the inner field's own vertically-centered text. Any other control type paints itself
-  already centered within whatever height it is given (`Icon`, `Button`, ...) and is left untouched.
+  here (the search-box affordance). When the slot's DIRECT child is a bare `Label` (a protocol, unit, or currency
+  string), it is auto-centered vertically (`Label.VAlign = 1`) — `DockLayout` stretches the slot to the full shell
+  height, and a top-aligned Label would otherwise sit above the inner field's own vertically-centered text. Any other
+  direct child type paints itself already centered within whatever height it is given (`Icon`, `Button`, ...) and is
+  left untouched. A `Label` nested *inside* a wrapping container affix (a `Panel`/`Stack` holding a `Label`, for a
+  compound prefix) is NOT reached — `AdornedInput` checks only the slot's immediate child type, so the caller centers
+  a nested Label itself.
 - **Suffix slot** (optional): a control docked right, inset the same way. Unlike a `TextBox`'s decorative suffix, this
   slot holds *interactive* controls — a clear button, a unit `Select`, a reveal toggle — each keeping its own hit test.
-  Text-affix centering applies here too.
+  Text-affix centering applies here too (same direct-child-only scope).
 - Only the side that actually carries an affix is padded, so a prefix-only field never double-insets the trailing edge.
 
 ### Variants & sizes
 - **Adorned** (default) — prefix and/or suffix present; either slot may be empty.
-- The affix content is the variant axis, not a fixed enum: an icon, a button, a label, or a nested control all compose.
+- The affix content is the variant axis, not a fixed enum: an icon, a button, a label, or a nested control all compose
+  visually and functionally (docking, inset, hit-testing); only vertical text-centring is scoped to a direct `Label`
+  child (see Anatomy above) — a `Label` wrapped in a nested container does not get it automatically.
 - Sizes follow `TextBox` (`CellSm`/`Cell`/`CellLg`); the inner Flat field tracks the shell height, and the affix inset
   re-derives on a theme/density switch so it stays on the text.
 

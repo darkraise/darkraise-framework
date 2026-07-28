@@ -78,11 +78,13 @@ public class AdornedInput : Panel
     public void Focus() => _input.Focus();
 
     /// <summary>
-    /// Leading control (docked left). Assigning replaces the previous prefix without disposing it. A
-    /// <see cref="Label"/> affix (e.g. a unit or protocol string) is centered vertically to match the
-    /// inner field's centred text — <see cref="DockLayout"/> stretches a docked child to the FULL
-    /// remaining height, and a top-aligned <see cref="Label"/> would otherwise sit above the field's
-    /// text instead of on its baseline. Any other control type owns its own painting and is left alone.
+    /// Leading control (docked left). Assigning replaces the previous prefix without disposing it. When
+    /// the assigned control is directly a <see cref="Label"/> (e.g. a unit or protocol string), it is
+    /// centered vertically to match the inner field's centred text — <see cref="DockLayout"/> stretches
+    /// a docked child to the FULL remaining height, and a top-aligned <see cref="Label"/> would otherwise
+    /// sit above the field's text instead of on its baseline. Any other control type (including a
+    /// container wrapping its own nested <see cref="Label"/>) owns its own painting and is left alone —
+    /// the check is direct-child-only, not recursive.
     /// </summary>
     public Control? Prefix
     {
