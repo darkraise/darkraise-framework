@@ -19,12 +19,12 @@ using Darkraise.Win32UI.Theming;
 /// trim the straddling half, and clicks on that half pass through to whatever
 /// is underneath. Paint order is handled for you: the overhang composites in
 /// the renderer's overlay layer, above the bodies of the siblings it sits
-/// among, so a neighbour in a tight row does not cover it. That layer reaches
-/// out to the nearest ancestor that clips, transforms or fades its children,
-/// or that contains a visible window-level overlay (a dialog, drawer, sheet or
-/// toast, which the overhang must never cross). Set
-/// <see cref="ReserveOverlaySpace"/> when the overhang must not sit ON the
-/// neighbour at all and the row should space around it instead.
+/// among, so a neighbour in a tight row does not cover it. That layer runs at
+/// the nearest ancestor that clips, transforms or fades its children, and
+/// stops inside any ancestor whose subtree holds a visible window-level
+/// overlay (a dialog, drawer, sheet or toast, which the overhang must never
+/// cross). Set <see cref="ReserveOverlaySpace"/> when the overhang must not
+/// sit ON the neighbour at all and the row should space around it instead.
 /// Replacing or clearing <see cref="Child"/> disposes the removed control.
 /// </para>
 /// </summary>
@@ -241,10 +241,10 @@ public class Badge : ContainerControl
     /// Overlay mode: grow the wrapper's measured footprint to reserve room for the overhanging
     /// pill/dot instead of letting it bleed past the wrapped child. Off by default — the classic
     /// zero-footprint overlay contract. This is a LAYOUT knob, not a z-order one: the renderer's overlay
-    /// layer already paints the overhang above the bodies of the siblings it sits among, out to the
-    /// nearest ancestor that clips, transforms or fades its children, or that holds a window-level
-    /// overlay. Turn it on when the overhang must not overlap the neighbour at all and the row should
-    /// space around the pill instead. Ignored inline.
+    /// layer already paints the overhang above the bodies of the siblings it sits among — running at the
+    /// nearest ancestor that clips, transforms or fades its children, and stopping inside any ancestor
+    /// whose subtree holds a visible window-level overlay. Turn it on when the overhang must not overlap
+    /// the neighbour at all and the row should space around the pill instead. Ignored inline.
     /// </summary>
     public bool ReserveOverlaySpace
     {

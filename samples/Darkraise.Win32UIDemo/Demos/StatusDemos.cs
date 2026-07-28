@@ -526,7 +526,7 @@ internal static class StatusDemos
             Section(
                 "Overlay stays under a modal",
                 """
-                // The overlay layer stops at any scope whose subtree holds a VISIBLE window-level
+                // The overlay layer stops INSIDE any scope whose subtree holds a VISIBLE window-level
                 // overlay, so while this dialog is open a badge beside it cannot composite over the
                 // scrim or the card. Closed, the dialog is inert and the badges keep their overhang.
                 // Scoped to this panel rather than the window, so the whole interaction is local.

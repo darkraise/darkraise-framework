@@ -80,12 +80,15 @@ the host surface color, not a shadow — shadows are banned on badges (§1.2). O
 the renderer's overlay layer: the decoration is hoisted out of the badge's own paint bracket and composited above the
 bodies of the siblings it sits among, so a neighbour in a tight row does not cover the overhang (a boolean paint-on-top
 flag cannot achieve this — it raises whole subtrees, so the neighbouring badge's own body would still land on the pill).
-The layer reaches out to the nearest ancestor that clips, transforms or fades its children, or that contains a **visible**
-window-level overlay (`ModalDialog`, `Drawer`, `Sheet`, `Toast`) anywhere below it, which the overhang must never cross.
-While such an overlay is on screen the layer therefore runs in a smaller scope, which is unobservable in practice because
-the overlay's own scrim covers the UI; a closed, parked overlay is inert and changes nothing. The clip rule above is
-unaffected: the layer runs inside the clipping ancestor's bracket. The overlay adds no layout footprint, so invalidation
-must include the straddling region outside the child's bounds.
+Two things bound how far that layer reaches, and they bound it differently. It runs **at** the nearest ancestor that
+clips, transforms or fades its children. It stops **inside** any ancestor whose subtree holds a **visible** window-level
+overlay (`ModalDialog`, `Drawer`, `Sheet`, `Toast`) at any depth, which the overhang must never cross: that ancestor
+hoists nothing, so each of its children hosts a layer of its own one level down. While such an overlay is on screen the
+layer therefore runs in a smaller scope, and a badge and its neighbour arranged as direct siblings of the overlay's own
+parent resolve by document order again — unobservable in practice, because the overlay's scrim covers both. A closed,
+parked overlay is inert and changes nothing. The clip rule above is unaffected: the layer runs inside the clipping
+ancestor's bracket. The overlay adds no layout footprint, so invalidation must include the straddling region outside the
+child's bounds.
 
 ## Kbd
 

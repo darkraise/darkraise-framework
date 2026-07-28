@@ -218,13 +218,19 @@ internal static class VisualTreeRenderer
             // overlay's scrim and card, so a scope containing one hoists nothing: every child hosts its
             // own layer and each decoration stays inside the subtree it belongs to.
             //
-            // `hoisted` short-circuits the scan, and is not just an optimisation. Containment is
-            // monotonic — an overlay in a child's subtree is also in the parent's — so `hoisted == true`
-            // (the caller hoists, therefore the caller's own scan of its LARGER subtree came back clean)
-            // already proves this subtree is clean. The chain bottoms out at a render root, which always
-            // scans. Without it this would be an O(subtree) walk per container per frame; with it the
-            // scan runs once from the root, and again only inside a subtree that actually holds an
-            // overlay, where it exits early.
+            // `hoisted` short-circuits the scan, and is a correctness argument rather than an
+            // optimisation. Containment is monotonic — an overlay in a child's subtree is also in the
+            // parent's — so `hoisted == true` (the caller hoists, therefore the caller scanned its own
+            // LARGER subtree and found none) already answers this one. That step depends on `false` never
+            // being a truncated answer: the scan early-exits only on a POSITIVE result, and `||` means it
+            // is not called at all when `hoisted` is true, so every `false` is a completed full traversal.
+            // The chain bottoms out at a render root, which always scans.
+            //
+            // Cost: one traversal from the root per frame while nothing is open. With an overlay visible
+            // the scan reruns down its ancestor chain, and each rerun is the WORST case rather than an
+            // early exit — ModalDialog.IsOpen re-attaches itself to the END of its parent's children, so
+            // the scan walks every preceding sibling subtree in full before reaching it. O(depth * n) per
+            // frame while a modal is up, against O(n) otherwise; both negligible beside the paint itself.
             bool hoistChildren = hoisted || !ContainsVisibleTopmostOverlay(container);
 
             // Render-time effect wrappers (Animate, Transition) apply an opacity +
