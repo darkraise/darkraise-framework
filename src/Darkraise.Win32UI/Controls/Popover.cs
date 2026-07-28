@@ -98,6 +98,11 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
 
     internal float EnterSlideDistanceForTest => EnterSlideDistance;
 
+    /// <summary>The DWM corner-preference value last resolved from <see cref="ThemeTokens.RadiusAxis"/> and pushed at <c>Handle</c>.</summary>
+    private int _pushedCornerPreference;
+
+    internal int PushedCornerPreferenceForTest => _pushedCornerPreference;
+
     // ── Properties ──
 
     public Control? Target
@@ -331,12 +336,20 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     /// <see cref="Control.OnThemeChanged"/> only repaints the popup chrome — it
     /// does not reach the retained content subtree (whose visual nodes never
     /// subscribed to <see cref="ThemeManager.TokensChanged"/>) and does not
-    /// refresh the once-pushed DWM border colour. Drive all of that here so any
-    /// theme axis applies immediately while the popover is open.
+    /// refresh the once-pushed DWM border colour or corner rounding. Drive all
+    /// of that here so any theme axis — Radius included — applies immediately
+    /// while the popover is open.
     /// </summary>
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+
+        // Resolved and pushed ahead of the Handle guard below: PopupChrome.RoundCorners is itself a
+        // no-op on a zero handle, so doing this first costs nothing live and lets
+        // PushedCornerPreferenceForTest observe a Radius change even for the HWND-free popovers unit
+        // tests drive through MarkOpenForTest.
+        PushCornerPreference();
+
         if (Handle == IntPtr.Zero)
             return;
 
@@ -353,6 +366,12 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         // The Radius axis changes the measured size; resize the popup window
         // and re-arrange the content so padding stays correct.
         SyncContentSize();
+    }
+
+    private void PushCornerPreference()
+    {
+        _pushedCornerPreference = PopupChrome.CornerPreferenceFor(Tokens.RadiusAxis);
+        PopupChrome.RoundCorners(Handle, Tokens.RadiusAxis);
     }
 
     /// <summary>
@@ -548,7 +567,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
 
         // DWM anti-aliased rounded corners + themed border (Windows 11+)
-        PopupChrome.RoundCorners(Handle);
+        PushCornerPreference();
         PopupChrome.SetBorderColor(Handle, Tokens.Border);
 
         // Create D2D render target for this popup HWND
