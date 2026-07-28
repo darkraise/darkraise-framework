@@ -104,9 +104,13 @@ cases), for footer actions below a multi-line composer (use `InputGroup`), or fo
   (`ForegroundSubtle`), caret, and selection — all per the `TextBox` spec.
 - **Prefix slot** (optional): a control docked left, inset from the rounded border by the field's own inner text
   padding so the affix sits exactly where the text does. The `LeadingIcon` helper drops a 16px `ForegroundMuted` glyph
-  here (the search-box affordance).
+  here (the search-box affordance). A bare `Label` affix (a protocol, unit, or currency string) is auto-centered
+  vertically (`Label.VAlign = 1`) — `DockLayout` stretches the slot to the full shell height, and a top-aligned Label
+  would otherwise sit above the inner field's own vertically-centered text. Any other control type paints itself
+  already centered within whatever height it is given (`Icon`, `Button`, ...) and is left untouched.
 - **Suffix slot** (optional): a control docked right, inset the same way. Unlike a `TextBox`'s decorative suffix, this
   slot holds *interactive* controls — a clear button, a unit `Select`, a reveal toggle — each keeping its own hit test.
+  Text-affix centering applies here too.
 - Only the side that actually carries an affix is padded, so a prefix-only field never double-insets the trailing edge.
 
 ### Variants & sizes
