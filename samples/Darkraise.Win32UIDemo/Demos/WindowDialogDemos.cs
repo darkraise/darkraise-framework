@@ -162,8 +162,13 @@ internal static class WindowDialogDemos
 
         stack.Add(
             Section(
-                "Body sizing (long messages wrap; very long bodies scroll)",
+                "Body sizing (a short message fits exactly, with no scrollbar; longer ones wrap and the window "
+                    + "grows; only past the 480px body cap does the body scroll)",
                 Row(
+                    Trigger(
+                        "Short message",
+                        () => Msg("Notice", "One line, and the body stops right here — no scrollbar.", SemanticVariant.Default)
+                    ),
                     Trigger(
                         "Wrapping message",
                         () =>
