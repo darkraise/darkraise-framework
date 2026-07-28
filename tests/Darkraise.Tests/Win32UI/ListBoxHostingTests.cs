@@ -128,16 +128,79 @@ public class ListBoxHostingTests
         var list = MakeList(_ => probe, items: 1);
         Paint(list); // realize + arrange into row 0
 
-        // Row 0 content rect origin is (3, 3); click 10px right / 12px down of it.
-        list.OnMouseMove(13, 15);
-        list.OnMouseDown(MouseButton.Left, 13, 15);
-        list.OnMouseUp(MouseButton.Left, 13, 15);
+        // Row 0's RowContentRect(0) is (3, 3, 194, 24): border(1) + fillInset(2), border(1) + topPad(2),
+        // 200 - border*2 - fillInset*2. The HOSTED content rect insets that by the Comfortable-density
+        // tokens (SpacingSm=8 horizontal, SpacingXs=4 vertical — ThemeManager's test default from
+        // ThemeManager.Initialize()), giving an origin of (11, 7). Click 10px right / 12px down of it.
+        list.OnMouseMove(21, 19);
+        list.OnMouseDown(MouseButton.Left, 21, 19);
+        list.OnMouseUp(MouseButton.Left, 21, 19);
         list.OnClick();
 
         Assert.Equal(10, probe.LastX); // hit-rect == render-rect: local coords from the drawn origin
         Assert.Equal(12, probe.LastY);
         Assert.True(probe.Clicks > 0);
         Assert.Equal(-1, list.SelectedIndex); // the interactive control owned the click — no row selection
+    }
+
+    [Fact]
+    public void ItemControl_Renders_InsetByDensityTrackedPadding()
+    {
+        var list = MakeList(_ => new HostProbe(), items: 1);
+
+        var ctx = Paint(list);
+
+        // RowContentRect(0) on this bordered, non-overflowing, 1-item, ItemHeight=24, Width=200 list is
+        // (3, 3, 194, 24). HostedContentRect(0) insets that by the Comfortable-density tokens
+        // (SpacingSm=8 horizontal, SpacingXs=4 vertical): (3+8, 3+4, 194-16, 24-8) = (11, 7, 178, 16).
+        var sentinel = Assert.Single(ctx.Rects, IsSentinel);
+        Assert.Equal(11f, sentinel.X);
+        Assert.Equal(7f, sentinel.Y);
+        Assert.Equal(178f, sentinel.W);
+        Assert.Equal(16f, sentinel.H);
+    }
+
+    [Fact]
+    public void RowContentRect_IsUnaffectedByTheHostedContentInset()
+    {
+        // Guards T-2.5's row editor (FileBrowserView's new-folder row, opened over the FULL row) and
+        // ItemIndexAt from this change: hand-derived for a bordered, non-overflowing, 3-item,
+        // ItemHeight=24, Width=200 list — x = 1(border) + 2(fillInset), y = 1(border) + 2(topPad) +
+        // 1 * 26(stride = ItemHeight + 2), width = 200 - 2(border*2) - 4(fillInset*2).
+        var list = MakeList(_ => new HostProbe(), items: 3);
+
+        Assert.Equal(new Rectangle(3, 29, 194, 24), list.RowContentRect(1));
+    }
+
+    [Theory]
+    [InlineData(Density.Compact, 10, 7, 180, 16)]
+    [InlineData(Density.Comfortable, 11, 7, 178, 16)]
+    [InlineData(Density.Spacious, 12, 8, 176, 14)]
+    public void HostedContentRect_InsetsRowContentRect_ByDensityTrackedSpacing(Density density, int x, int y, int w, int h)
+    {
+        // RowContentRect(0) on this bordered, non-overflowing, 1-item, ItemHeight=24, Width=200 list is
+        // (3, 3, 194, 24) at EVERY density — border/fillInset/topPad are RowContentRect's own fixed
+        // constants, not tokens. Only the ADDED hosted inset varies with density (DensityMetrics.Scale:
+        // geometry factors 0.875 / 1.0 / 1.15 applied to the Comfortable base then MathF.Round to the
+        // nearest int — verified against DensityMetrics.Scale/DensityMetrics.Comfortable directly, not
+        // read back from ListBox):
+        //   Compact:     SpacingSm = round(8 * 0.875) = 7,  SpacingXs = round(4 * 0.875) = 4
+        //                -> (3+7, 3+4, 194-14, 24-8) = (10, 7, 180, 16)
+        //   Comfortable: SpacingSm = 8,                     SpacingXs = 4
+        //                -> (3+8, 3+4, 194-16, 24-8) = (11, 7, 178, 16)
+        //   Spacious:    SpacingSm = round(8 * 1.15) = 9,   SpacingXs = round(4 * 1.15) = 5
+        //                -> (3+9, 3+5, 194-18, 24-10) = (12, 8, 176, 14)
+        try
+        {
+            ThemeManager.SetDensity(density);
+            var list = MakeList(_ => new HostProbe(), items: 1);
+
+            Assert.Equal(new Rectangle(x, y, w, h), list.HostedContentRect(0));
+        }
+        finally
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+        }
     }
 
     [Fact]
