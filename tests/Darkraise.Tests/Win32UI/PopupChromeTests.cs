@@ -35,4 +35,40 @@ public class PopupChromeTests
     [Fact]
     public void CornerPreferenceFor_RoundedAndPillDeliberatelyCollapseToTheSameValue() =>
         Assert.Equal(PopupChrome.CornerPreferenceFor(Radius.Rounded), PopupChrome.CornerPreferenceFor(Radius.Pill));
+
+    /// <summary>
+    /// <see cref="PopupChrome.CornerPreferenceFor"/>'s default arm falls back to <c>DWMWCP_ROUND</c> rather
+    /// than throwing (an unmapped value reaching it at runtime — via a persisted, unvalidated
+    /// <c>ThemeState</c> — must stay cosmetic, not terminate the app), so a future fifth <see cref="Radius"/>
+    /// member would silently resolve there too and no runtime signal would ever catch it. This closes that
+    /// gap at TEST time instead: it reflects over every member the CLR actually reports for
+    /// <see cref="Radius"/> and requires each one to appear in <see cref="RadiusMembersThisSuiteCovers"/>,
+    /// so declaring a new member without updating this set — and giving it a deliberate arm above — fails
+    /// this test immediately, rather than only affecting the one user who ever selects it.
+    /// </summary>
+    private static readonly HashSet<Radius> RadiusMembersThisSuiteCovers =
+    [
+        Radius.Sharp,
+        Radius.Subtle,
+        Radius.Rounded,
+        Radius.Pill,
+    ];
+
+    [Fact]
+    public void CornerPreferenceFor_CoversEveryDeclaredRadiusMember()
+    {
+        var declared = Enum.GetValues<Radius>();
+
+        foreach (var radius in declared)
+            Assert.True(
+                RadiusMembersThisSuiteCovers.Contains(radius),
+                $"Radius.{radius} is declared but has no expected mapping here — add one (and a deliberate "
+                    + $"arm in PopupChrome.CornerPreferenceFor's switch) rather than letting it fall through "
+                    + $"to the DWMWCP_ROUND default unnoticed."
+            );
+
+        // The reverse direction: a stale entry left in RadiusMembersThisSuiteCovers after a member is
+        // removed would otherwise go unnoticed by the loop above.
+        Assert.Equal(declared.Length, RadiusMembersThisSuiteCovers.Count);
+    }
 }
