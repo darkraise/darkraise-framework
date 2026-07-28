@@ -450,10 +450,14 @@ public partial class CodeDisplay
     /// Build and show the default right-click menu. Built lazily HERE, on right-click, never during paint.
     /// A viewer (<see cref="ReadOnly"/>) offers only the commands that stay meaningful without editing
     /// (Copy, Select All, Find, Go to Line); the editor offers the full set, each item's <see cref="MenuItem.IsEnabled"/>
-    /// mirroring the same guard <see cref="HandleKey"/> uses for its keyboard shortcut, plus the two commands
-    /// whose own no-op condition goes beyond a plain ReadOnly check (Paste needs clipboard text, Undo/Redo need
-    /// history). Guarded against showing (never against building — <see cref="DebugLastContextMenu"/> still
-    /// captures it) when there is no real owning window, so headless tests never spawn a native popup.
+    /// mirroring the same guard <see cref="HandleKey"/> uses for its keyboard shortcut, plus the commands whose
+    /// own no-op condition goes beyond a plain ReadOnly check (Paste needs clipboard text, Undo/Redo need
+    /// history). Cut and Copy are the one deliberate exception: they require <see cref="HasSelection"/> here,
+    /// stricter than their keyboard shortcuts (Ctrl+X/Ctrl+C), which still fall back to the whole line / whole
+    /// document when nothing is selected — that fallback stays reachable from the keyboard, just not from this
+    /// menu (see <see cref="Cut"/>/<see cref="Copy"/>). Guarded against showing (never against building —
+    /// <see cref="DebugLastContextMenu"/> still captures it) when there is no real owning window, so headless
+    /// tests never spawn a native popup.
     /// </summary>
     private void ShowContextMenu()
     {
@@ -475,13 +479,13 @@ public partial class CodeDisplay
         if (editable)
         {
             bool hasClipboardText = !string.IsNullOrEmpty(ClipboardGet());
-            menu.Items.Add(ContextMenuCommand("Cut", true, Cut));
-            menu.Items.Add(ContextMenuCommand("Copy", true, Copy));
+            menu.Items.Add(ContextMenuCommand("Cut", HasSelection, Cut));
+            menu.Items.Add(ContextMenuCommand("Copy", HasSelection, Copy));
             menu.Items.Add(ContextMenuCommand("Paste", hasClipboardText, Paste));
         }
         else
         {
-            menu.Items.Add(ContextMenuCommand("Copy", true, Copy));
+            menu.Items.Add(ContextMenuCommand("Copy", HasSelection, Copy));
         }
         menu.Items.Add(MenuItem.Separator());
         menu.Items.Add(ContextMenuCommand("Select All", true, SelectAll));

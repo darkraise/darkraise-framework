@@ -447,9 +447,12 @@ internal static class CodeEditorDemos
             Section(
                 "Right-click menu — editor: the full command set — Cut/Copy/Paste, Select All, Undo/Redo, Toggle "
                     + "Line Comment, Transform Case (submenu), Quick Fixes, Rename, Find, Go to Line, and Go to "
-                    + "Symbol — each item's enabled state mirroring its keyboard shortcut's own guard (Paste needs "
-                    + "clipboard text, Undo/Redo need history). Right-click inside a selection keeps it selected; "
-                    + "outside one, the caret jumps to the click first, same as VS.",
+                    + "Symbol — each item's enabled state matches what it would actually do: Copy/Cut disable "
+                    + "with no selection, Paste disables with an empty clipboard, Undo/Redo disable with no "
+                    + "history. Ctrl+C/Ctrl+X still fall back to the whole document / whole line when nothing "
+                    + "is selected — that fallback is keyboard-only now; Select All is the menu's route to "
+                    + "copy everything. Right-click inside a selection keeps it selected; outside one, the "
+                    + "caret jumps to the click first, same as VS.",
                 new Label
                 {
                     Text = "Right-click anywhere in the editor above to try it.",
