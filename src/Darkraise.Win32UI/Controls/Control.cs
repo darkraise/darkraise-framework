@@ -581,10 +581,12 @@ public abstract class Control : IDisposable
     /// When true, this control's <see cref="OnPaintForeground"/> draws an overlay DECORATION — ink that
     /// deliberately straddles the control's own box, such as a <c>Badge</c>'s count pill hanging off the
     /// corner of the control it wraps. The renderer hoists such a paint out of this control's own bracket
-    /// into an overlay layer belonging to the nearest ancestor that clips, transforms or fades its
-    /// children — or that contains a VISIBLE <see cref="IsTopmostOverlay"/> control anywhere below it,
-    /// which the decoration must never cross — and runs that layer after every body in the scope, which
-    /// therefore reaches exactly as far as that scope does. <see cref="PaintOnTop"/> alone cannot
+    /// into an overlay layer that runs after every body in its scope. Two different things bound that
+    /// scope, and they bound it differently: the layer runs AT the nearest ancestor that clips, transforms
+    /// or fades its children, and it stops INSIDE any ancestor whose subtree holds a visible
+    /// <see cref="IsTopmostOverlay"/> control, which the decoration must never cross — such an ancestor
+    /// hoists nothing, so each of its children hosts a layer of its own one level down.
+    /// <see cref="PaintOnTop"/> alone cannot
     /// achieve this: it raises whole SUBTREES, so two adjacent badges share one layer and the later
     /// badge's opaque body still lands on the earlier badge's pill. The layer is emitted inside the
     /// hosting scope's child clip, so a clipping ancestor still trims the decoration exactly as before.
@@ -596,11 +598,17 @@ public abstract class Control : IDisposable
     /// <summary>
     /// When true, this control is a window-level overlay — a <c>ModalDialog</c>, <c>Drawer</c>,
     /// <c>Sheet</c> or <c>Toast</c> — that attaches to its parent as a TOPMOST child and must stay above
-    /// everything its siblings paint. Nothing may be composited over it from a sibling subtree, so a
-    /// container holding one refuses to hoist its children's <see cref="PaintsOverlayDecoration"/> ink
-    /// past itself: each child hosts its own overlay layer and a decoration stays inside the subtree it
-    /// belongs to. Without this a badge in a header would float over the dialog's scrim and card,
-    /// because layout primitives do not clip and the layer would otherwise run at the window root.
+    /// everything its siblings paint. Nothing may be composited over it from a sibling subtree, so while
+    /// this control is VISIBLE, any scope whose SUBTREE contains it — at any depth, not merely its
+    /// immediate parent — refuses to hoist its children's <see cref="PaintsOverlayDecoration"/> ink past
+    /// itself: each of that scope's children hosts its own overlay layer and a decoration stays inside the
+    /// subtree it belongs to. Both qualifiers are load-bearing. Depth: one plain wrapper panel around a
+    /// dialog defeats a direct-child-only test, and the ancestor hoists straight over the scrim again.
+    /// Visibility: a closed overlay sets <c>Visible</c> false and paints nothing, so it imposes no barrier
+    /// — parking one in the tree and toggling <c>IsOpen</c> is the idiomatic pattern, and treating a
+    /// parked one as live would disable the overlay layer for every badge in the window. Without this
+    /// marker a badge in a header would float over the dialog's scrim and card, because layout primitives
+    /// do not clip and the layer would otherwise run at the window root.
     /// </summary>
     internal virtual bool IsTopmostOverlay => false;
 
