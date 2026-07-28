@@ -1482,6 +1482,17 @@ Execution adds entries as tasks discover them; T-5.2 delivers the final list. Ru
 > configured the way the step assumes, and the observable the step names is what the shipped build actually
 > produces. Anything that cannot be followed must be rewritten or dropped, not passed to the user.
 
+> **★ SUPERSEDED 2026-07-29 by T-5.2.** The list below is kept only as the historical record of what the plan
+> GUESSED the checks would be. **The list actually delivered to the user is in
+> `.superpowers/sdd/2026-07-27-win32ui-controls-backlog-2-plan/task-T-5.2-report.md`.** T-5.2 re-walked all 23
+> items against current demo source and found: every two-level navigation path below is WRONG (the sidebar has
+> exactly three groups — Components, Layout, Keyboard — and names like "Range" or "Modals" are source-file
+> names, never sidebar groups); item 2's IME clause names framework behaviour that does not exist; item 7's row
+> counts are 2-vs-9 mid-screen, not 2-vs-7; item 10's named ColorPicker has NO alpha slider; and item 22's
+> tall-height affix variants do not exist. Item 10 was removed entirely — T-4.1 was deferred, so it describes a
+> fix that was never made. Six checks were ADDED for backlog IDs this appendix never covered. **Do not hand any
+> line below to a user.**
+
 1. **TextBox resize crash (T-1.1):** TextBox demo page → collapse the DockPane, then resize the window very
    narrow → no exception; squeezed boxes render degenerate but alive.
 2. **Inline editor caret + IME (T-1.2/T-2.1):** DataGrid demo → double-click a text cell → caret blinks at the
