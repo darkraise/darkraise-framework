@@ -68,6 +68,7 @@ internal static class DramlEmitSchema
                 ["Orientation"] = new("Orientation", AttrKind.Enum, $"{LY}.Orientation"),
                 ["LabelWidth"] = new("LabelWidth", AttrKind.Int),
                 ["LabelAlign"] = new("LabelAlign", AttrKind.Enum, $"{C}.LabelAlign"),
+                ["LabelTextAlign"] = new("LabelTextAlign", AttrKind.Enum, $"{C}.LabelTextAlign"),
             }
         ),
 

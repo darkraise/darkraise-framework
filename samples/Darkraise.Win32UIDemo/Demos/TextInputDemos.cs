@@ -1856,6 +1856,35 @@ internal static class TextInputDemos
                     Required = true,
                     Input = new TextBox { Width = 260, Placeholder = "you@example.com" },
                 }
+
+                // LabelTextAlign — Left/Center/Right within the label column. Needs a fixed
+                // LabelWidth wider than the label text: an auto-measured column shrink-wraps to
+                // the text plus one small FormLabelGap, so the three alignments would barely
+                // differ (a few px of slack) instead of visibly separating.
+                new Field
+                {
+                    Orientation = Orientation.Horizontal,
+                    LabelWidth = 100,
+                    LabelTextAlign = LabelTextAlign.Left,
+                    Label = "Left",
+                    Input = new TextBox { Width = 200 },
+                }
+                new Field
+                {
+                    Orientation = Orientation.Horizontal,
+                    LabelWidth = 100,
+                    LabelTextAlign = LabelTextAlign.Center,
+                    Label = "Center",
+                    Input = new TextBox { Width = 200 },
+                }
+                new Field
+                {
+                    Orientation = Orientation.Horizontal,
+                    LabelWidth = 100,
+                    LabelTextAlign = LabelTextAlign.Right,
+                    Label = "Right",
+                    Input = new TextBox { Width = 200 },
+                }
                 """,
                 FieldRow(
                     new Field
@@ -1900,6 +1929,32 @@ internal static class TextInputDemos
                         Label = "Email",
                         Required = true,
                         Input = new TextBox { Width = 260, Placeholder = "you@example.com" },
+                    }
+                ),
+                FieldRow(
+                    new Field
+                    {
+                        Orientation = Orientation.Horizontal,
+                        LabelWidth = 100,
+                        LabelTextAlign = LabelTextAlign.Left,
+                        Label = "Left",
+                        Input = new TextBox { Width = 200 },
+                    },
+                    new Field
+                    {
+                        Orientation = Orientation.Horizontal,
+                        LabelWidth = 100,
+                        LabelTextAlign = LabelTextAlign.Center,
+                        Label = "Center",
+                        Input = new TextBox { Width = 200 },
+                    },
+                    new Field
+                    {
+                        Orientation = Orientation.Horizontal,
+                        LabelWidth = 100,
+                        LabelTextAlign = LabelTextAlign.Right,
+                        Label = "Right",
+                        Input = new TextBox { Width = 200 },
                     }
                 )
             )

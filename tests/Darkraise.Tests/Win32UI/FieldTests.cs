@@ -42,6 +42,9 @@ public class FieldTests
     [Fact]
     public void Default_LabelAlign_IsStart() => Assert.Equal(LabelAlign.Start, new Field().LabelAlign);
 
+    [Fact]
+    public void Default_LabelTextAlign_IsLeft() => Assert.Equal(LabelTextAlign.Left, new Field().LabelTextAlign);
+
     // ── Vertical strip reservation (today's byte-for-byte numbers: 22px top label strip,
     // 20px bottom footer strip). Pins the pre-orientation Field exactly. ──
 
@@ -92,6 +95,43 @@ public class FieldTests
         Assert.Equal(t.FontSizeSm, label.FontSize);
         Assert.Equal(t.FontFamily, label.FontFamily);
         Assert.Equal(t.Foreground, label.Color);
+    }
+
+    // ── Vertical LabelTextAlign (Finding: the top strip spans contentArea.Width — the SAME width as
+    // the input below it, not a narrower column — so Center/Right are just as meaningful here as in
+    // Horizontal mode; the property is deliberately applied to Vertical too, not ignored). ──
+
+    [Fact]
+    public void Vertical_Label_TextAlignCenter_PaintsHAlignCenter()
+    {
+        var field = Hosted(
+            new Field
+            {
+                LabelTextAlign = LabelTextAlign.Center,
+                Label = "Label",
+                Hint = "Hint text",
+            }
+        );
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        // IDrawingContext.DrawText hAlign convention: 0 = near, 1 = center, 2 = far.
+        Assert.Equal(1, label.HAlign);
+    }
+
+    [Fact]
+    public void Vertical_Label_TextAlignRight_PaintsHAlignRight()
+    {
+        var field = Hosted(
+            new Field
+            {
+                LabelTextAlign = LabelTextAlign.Right,
+                Label = "Label",
+                Hint = "Hint text",
+            }
+        );
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        Assert.Equal(2, label.HAlign);
     }
 
     [Fact]
@@ -216,6 +256,45 @@ public class FieldTests
         Assert.Equal(120f, label.W);
         Assert.Equal(100f, label.H);
         Assert.Equal(1, label.VAlign); // Center = middle of the input column
+    }
+
+    // ── Horizontal LabelTextAlign (Field-1: the label was always hAlign 0 — this is the new axis). ──
+
+    [Fact]
+    public void Horizontal_Label_TextAlignCenter_PaintsHAlignCenter()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 120,
+                LabelTextAlign = LabelTextAlign.Center,
+                Label = "Label",
+                Hint = "Hint text",
+            }
+        );
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        // IDrawingContext.DrawText hAlign convention: 0 = near, 1 = center, 2 = far.
+        Assert.Equal(1, label.HAlign);
+    }
+
+    [Fact]
+    public void Horizontal_Label_TextAlignRight_PaintsHAlignRight()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 120,
+                LabelTextAlign = LabelTextAlign.Right,
+                Label = "Label",
+                Hint = "Hint text",
+            }
+        );
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        Assert.Equal(2, label.HAlign);
     }
 
     [Fact]

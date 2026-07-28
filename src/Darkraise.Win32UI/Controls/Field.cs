@@ -138,6 +138,30 @@ public class Field : Panel
         }
     }
 
+    private LabelTextAlign _labelTextAlign = LabelTextAlign.Left;
+
+    /// <summary>
+    /// Horizontal alignment of the label text. Applies in BOTH orientations — deliberately, not just
+    /// Horizontal. In <see cref="Orientation.Horizontal"/> mode the label lives in the left column
+    /// (<c>[0, contentArea.X)</c>); in <see cref="Orientation.Vertical"/> mode it lives in the top
+    /// strip, which already spans <c>contentArea.Width</c> — the exact width of the input below it,
+    /// not a narrower column — so Center/Right are just as meaningful there as beside the input.
+    /// Skipping Vertical would silently do nothing and invite a bug report, so it is not skipped.
+    /// <see cref="LabelTextAlign.Left"/> (default) matches every Field painted before this property
+    /// existed.
+    /// </summary>
+    public LabelTextAlign LabelTextAlign
+    {
+        get => _labelTextAlign;
+        set
+        {
+            if (_labelTextAlign == value)
+                return;
+            _labelTextAlign = value;
+            Invalidate();
+        }
+    }
+
     // Height of the painted label strip reserved above the input in Vertical mode.
     private const int LabelStrip = 22;
 
@@ -227,6 +251,14 @@ public class Field : Panel
         if (!string.IsNullOrEmpty(Label))
         {
             var labelText = Required ? Label + " *" : Label;
+            // Both strips span the label's full available width, so the mapping is identical in
+            // either orientation — see the LabelTextAlign XML doc for why Vertical is not skipped.
+            int hAlign = LabelTextAlign switch
+            {
+                LabelTextAlign.Center => 1,
+                LabelTextAlign.Right => 2,
+                _ => 0,
+            };
             if (Orientation == Orientation.Horizontal)
             {
                 // The label lives in the left column [0, contentArea.X); the input starts at contentArea.X.
@@ -242,7 +274,7 @@ public class Field : Panel
                     contentArea.Y,
                     contentArea.X,
                     contentArea.Height,
-                    hAlign: 0,
+                    hAlign: hAlign,
                     vAlign: vAlign
                 );
             }
@@ -259,7 +291,7 @@ public class Field : Panel
                     labelY,
                     contentArea.Width,
                     18,
-                    hAlign: 0,
+                    hAlign: hAlign,
                     vAlign: 1
                 );
             }
