@@ -275,8 +275,9 @@ space is the scarce axis in a sheet), for centered decisions (`ModalDialog`), or
 > section specifies above**, in exchange for provable continuity at both seams with no numeric inversion of the bezier.
 > The gesture obeys `Dismissible` like `Esc` and the scrim click do (the pill still paints when it is off — it is the
 > sheet's signature). A drag whose mouse capture is stolen mid-gesture resolves as an incomplete drag and springs back;
-> it never dismisses on the user's behalf. The pill takes its `Foreground` pressed fill while a drag is live; the hover
-> fill (and its cursor change) and handle-driven height resizing are not implemented yet.
+> it never dismisses on the user's behalf. The pill ramps `ForegroundSubtle` (rest) → `ForegroundMuted` (hover) →
+> `Foreground` (dragging), with a hand cursor over the handle row (the same band that starts the drag); handle-driven
+> height resizing is not implemented yet.
 
 ### Variants & sizes
 - **Standard (480px, default)** — pickers, action grids.
@@ -288,7 +289,7 @@ space is the scarce axis in a sheet), for centered decisions (`ModalDialog`), or
 | Part | State | Recipe |
 |---|---|---|
 | Grab handle | rest | `ForegroundSubtle` pill. |
-| Grab handle | hover | `ForegroundMuted`, cursor vertical-resize; 90ms in / 140ms out. |
+| Grab handle | hover | `ForegroundMuted`, cursor hand; 90ms in / 140ms out. |
 | Grab handle | pressed (dragging) | `Foreground`; sheet height tracks the pointer live. |
 | Close X | all | Same matrix as `ModalDialog`'s close X. |
 | Sheet | busy | Body swaps to skeleton; handle stays interactive so the user can still dismiss. |

@@ -307,6 +307,13 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     private int _dragStartY;
     private float _dragStartProgress;
 
+    // Whether the pointer is over the grab-handle band without (yet) pressing it — the hover step of
+    // the modals.md rest/hover/dragging ramp. Recomputed on every move rather than latched from
+    // OnMouseEnter/Leave: the band is a sub-region of this control's own bounds, painted geometry
+    // rather than a child control, so no hit-target change (and so no OnMouseEnter/Leave) fires when
+    // the pointer drifts from the band into the rest of the sheet — only OnMouseMove sees that.
+    private bool _handleHovered;
+
     // Held from the moment a drag takes the scalar until the tween that finishes the gesture lands
     // exactly on its target — see Eased for why it cannot be dropped at the release instead.
     private bool _linearProgress;
@@ -572,14 +579,11 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         if (DragHandleActive)
         {
             var grabber = GrabberRect(sheet);
-            ctx.FillRoundedRect(
-                grabber.X,
-                grabber.Y,
-                grabber.Width,
-                grabber.Height,
-                GrabberH / 2f,
-                _dragging ? Tokens.Foreground : Tokens.ForegroundSubtle
-            );
+            var grabberFill =
+                _dragging ? Tokens.Foreground
+                : _handleHovered ? Tokens.ForegroundMuted
+                : Tokens.ForegroundSubtle;
+            ctx.FillRoundedRect(grabber.X, grabber.Y, grabber.Width, grabber.Height, GrabberH / 2f, grabberFill);
         }
 
         // Header / footer hairlines — inset 1px so they sit inside the sheet border. Painted inside
@@ -725,6 +729,16 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             _ => new Rectangle(bounds.Width - Extent, 0, Extent, bounds.Height),
         };
 
+    /// <summary>The sheet rect as currently PAINTED, including the mid-animation slide offset — the
+    /// coordinate space the scrim-click boundary check, the drag hit test, and the handle-hover test
+    /// all compare pointer positions against, so none of them can drift from what the user sees.</summary>
+    private Rectangle DisplayedSheetRect()
+    {
+        var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
+        var (dx, dy) = SheetSlide();
+        return new Rectangle(sheet.X + (int)dx, sheet.Y + (int)dy, sheet.Width, sheet.Height);
+    }
+
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
@@ -732,31 +746,42 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             return;
         // The close × is a real child control now (MS-30) — its own hit-testing, hover, cursor,
         // and OnClick handle dismissal; only the scrim click stays here.
-        var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
-        // Mid-animation the sheet is drawn displaced by SheetSlide; hit-test against what the
-        // user SEES, not the logical rect.
-        var (dx, dy) = SheetSlide();
+        var sheet = DisplayedSheetRect();
 
         // Swipe-down-to-dismiss is a dismissal path, so — like Esc and the scrim click — it obeys
         // Dismissible. The pill still paints when it doesn't: it is the sheet's visual signature.
         if (!Dismissible)
             return;
-        int sx = sheet.X + (int)dx,
-            sy = sheet.Y + (int)dy;
 
-        if (DragHandleActive && Contains(GrabberBand(new Rectangle(sx, sy, sheet.Width, sheet.Height)), x, y))
+        if (DragHandleActive && Contains(GrabberBand(sheet), x, y))
         {
             BeginDrag(y);
             return;
         }
 
-        if (x < sx || x >= sx + sheet.Width || y < sy || y >= sy + sheet.Height)
+        if (x < sheet.X || x >= sheet.X + sheet.Width || y < sheet.Y || y >= sheet.Y + sheet.Height)
             IsOpen = false;
     }
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+
+        // Hover feedback for the grab handle — checked on every move, not latched from an
+        // enter/leave pair, since leaving the band for the rest of the sheet is not a hit-target
+        // change (see _handleHovered). Ahead of the dragging early-return below: hover still matters
+        // while a drag is not yet (or no longer) in progress, which is most of the time this fires.
+        if (DragHandleActive)
+        {
+            bool overBand = Contains(GrabberBand(DisplayedSheetRect()), x, y);
+            if (overBand != _handleHovered)
+            {
+                _handleHovered = overBand;
+                Cursor = overBand ? CursorType.Hand : CursorType.Arrow;
+                Invalidate();
+            }
+        }
+
         if (!_dragging)
             return;
         // Something else took the mouse (a popup grabbing capture mid-gesture), so the matching
@@ -791,6 +816,19 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             IsOpen = false;
         else
             SpringBack();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        // The pointer leaving the window entirely never runs an OnMouseMove at all, so it needs its
+        // own clear path here — otherwise a handle last seen hovered stays stuck in its hover fill
+        // and hand cursor once the cursor exits the sheet.
+        if (!_handleHovered)
+            return;
+        _handleHovered = false;
+        Cursor = CursorType.Arrow;
+        Invalidate();
     }
 
     /// <summary>Return the sheet to fully open, tweening the remaining travel where a scheduler is
