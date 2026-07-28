@@ -232,6 +232,66 @@ public class DataGridComboEditTests
         Assert.Contains(ctx.Texts, t => t.Text == rows[1].Status);
     }
 
+    // DataGrid-2: the trigger box used to fill the row edge to edge vertically. It now insets top
+    // and bottom by SpacingXs so it reads as a floating control instead of a cramped full-height
+    // block. All numbers below are derived by hand, not by calling the painter or ThemeManager:
+    //
+    //   MakeComboGrid(): DataGrid { Width = 320, Height = 200 }, RowHeight/HeaderHeight default 36,
+    //   BorderWidth defaults to 1. PaintContentForTest(ctx, Rectangle(1, 1, 318, 198)) makes
+    //   originX = originY = 1, so dataAreaTop = 1 + 36 = 37; row 0's rowY = 37, row 1's = 37 + 36 = 73.
+    //   Two Flex=1 columns split contentArea.Width (318) evenly: 318 * 1/2 = 159 each, no remainder.
+    //   Status (Combo) is column 1: faceX = originX(1) + colWidths[0](159) + CellPaddingH = 160 + 12 = 172
+    //   (CellPaddingH defaults to Tokens.SpacingMd = 12 at Comfortable density);
+    //   faceW = colWidths[1](159) - 2 * 12 = 135. Neither changes with this fix — only the vertical
+    //   geometry does.
+    //
+    //   SpacingXs = 4 at Comfortable density. faceY = rowY + 4, faceH = RowHeight(36) - 2*4 = 28.
+    //   Row 0: faceY = 37 + 4 = 41.  Row 1: faceY = 73 + 4 = 77.
+    [Fact]
+    public void Combo_TriggerFace_InsetsVerticallyBySpacingXs()
+    {
+        var grid = MakeComboGrid(out _);
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 318, 198));
+
+        var faces = ctx.Rects.Where(r => r.Op == "DrawRoundedRect").ToList();
+        Assert.Equal(2, faces.Count); // one trigger box per row
+
+        Assert.Equal((172f, 41f, 135f, 28f), (faces[0].X, faces[0].Y, faces[0].W, faces[0].H)); // row 0
+        Assert.Equal((172f, 77f, 135f, 28f), (faces[1].X, faces[1].Y, faces[1].W, faces[1].H)); // row 1
+    }
+
+    // The chevron and label stay centred in the shorter box. Two different mechanisms are pinned here:
+    //
+    //   Text: DrawText receives the face's y/h DIRECTLY (vAlign centers WITHIN that box), so its
+    //   recorded Y/H must equal row 0's new face geometry (41, 28) — this assertion goes red under
+    //   the same "drop the inset" perturbation as the border pin above.
+    //
+    //   Chevron: iconY = faceY + (faceH - 16) / 2. A SYMMETRIC top/bottom inset never moves a box's
+    //   vertical CENTER (old center = 37 + 36/2 = 55; new center = 41 + 28/2 = 55 — identical), so
+    //   iconY is 41 + (28-16)/2 = 47 both before and after this fix — by construction, not by accident.
+    //   ChevronDown's path "M6 9l 6 6 6-6" has viewBox bounds x:[6,18] y:[9,15]; scaled to a 16px icon
+    //   (scale 16/24) that is x:[4,12] y:[6,10] relative to the icon's own origin, so the recorded
+    //   StrokePath rect is (iconX+4, iconY+6, 8, 4) = (iconX+4, 53, 8, 4). This Y does NOT discriminate
+    //   the inset — it is pinned to document the centering claim, not to catch a regression in it.
+    [Fact]
+    public void Combo_TriggerFace_ChevronAndLabelStayCenteredInTheInsetBox()
+    {
+        var grid = MakeComboGrid(out var rows);
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 318, 198));
+
+        var chevron = ctx.Rects.First(r => r.Op == "StrokePath"); // row 0's, painted first
+        Assert.Equal(53f, chevron.Y);
+        Assert.Equal(4f, chevron.H);
+
+        var label = ctx.Texts.Single(t => t.Text == rows[0].Status);
+        Assert.Equal(41f, label.Y);
+        Assert.Equal(28f, label.H);
+    }
+
     [Fact]
     public void Combo_WithDisplay_OverridesTheDefaultTriggerFace()
     {
