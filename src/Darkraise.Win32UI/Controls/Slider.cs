@@ -901,20 +901,26 @@ public class Slider : Control
 
         var labelX = stripLeft + TickLabelGap;
         var lineHeight = TickLabelLineHeight(ctx);
+
+        // T-3.8 review finding #1: a naive "y - lineHeight/2" centres the Min/Max label boxes ON
+        // the track's own endpoints (trackBottom/trackTop = ThumbInset away from the control's own
+        // [contentTop, contentBottom] bounds) — but ThumbInset is a density-invariant constant while
+        // the real line height scales with density, so once half the line height exceeds ThumbInset
+        // (measured true at Spacious: 8.65px > 8px) the box overhangs those bounds. Re-derive
+        // contentTop/contentBottom from the same trackBottom/trackLength this method already has
+        // (contentTop = trackTop - ThumbInset, contentBottom = trackBottom + ThumbInset) rather than
+        // widening this method's own signature, then clamp each label's box into them — this fixes
+        // the geometry rather than reserving extra room, so an explicit Height is still honored
+        // exactly; only the label centring nudges inward on the rare fixture where it would
+        // otherwise overhang.
+        var contentTop = trackBottom - trackLength - ThumbInset;
+        var contentBottom = trackBottom + ThumbInset;
         foreach (var (fraction, text) in RulerLabelEntries(ctx, trackLength))
         {
             var textWidth = Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
             var y = trackBottom - trackLength * fraction;
-            Renderer.DrawText(
-                ctx,
-                text,
-                Tokens.ForegroundMuted,
-                labelX,
-                y - lineHeight / 2f,
-                textWidth,
-                lineHeight,
-                Tokens.FontSizeSm
-            );
+            var labelY = MathF.Max(contentTop, MathF.Min(y - lineHeight / 2f, contentBottom - lineHeight));
+            Renderer.DrawText(ctx, text, Tokens.ForegroundMuted, labelX, labelY, textWidth, lineHeight, Tokens.FontSizeSm);
         }
     }
 
@@ -938,6 +944,29 @@ public class Slider : Control
         : Renderer.MeasureText(text, Tokens.FontSizeSm).Width;
 
     /// <summary>
+    /// Candidate interior-label strides, in ascending order — every value is Step's own decade
+    /// ladder scaled by 1×/2×/5× (<c>Darkraise.Win32UI.Controls.Slider-3</c>: the backlog wants
+    /// round "milestone" survivors, never an arbitrary stride like 3 or 7). <see
+    /// cref="RulerLabelEntries"/> snaps its raw crowding ratio UP to the smallest member of this
+    /// ladder that still fits, so a 0–100/Step-5 slider that needs roughly 3 steps of breathing room
+    /// lands on stride 5 (values 25/50/75), never the un-round stride 3 (values 15/45/75/... offset
+    /// from a clean anchor). 1000 comfortably exceeds <see cref="MaxStepDots"/> (60), the largest
+    /// possible interior step-index, so the ladder never needs to run out — <see
+    /// cref="SnapStrideToMilestoneLadder"/>'s fallback is unreachable in practice, not a silent cap.
+    /// </summary>
+    private static readonly int[] MilestoneStrideLadder = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+
+    /// <summary>Smallest <see cref="MilestoneStrideLadder"/> member that is <c>&gt;= rawStride</c> —
+    /// the "round up to a nice number" half of the milestone-snapping fix.</summary>
+    private static int SnapStrideToMilestoneLadder(float rawStride)
+    {
+        foreach (var candidate in MilestoneStrideLadder)
+            if (candidate >= rawStride)
+                return candidate;
+        return MilestoneStrideLadder[^1];
+    }
+
+    /// <summary>
     /// (fraction, text) pairs for <see cref="ShowTickLabels"/>: <see cref="Min"/> (fraction 0) and
     /// <see cref="Max"/> (fraction 1) ALWAYS render, plus a THINNED subset of the interior <see
     /// cref="TickFractions"/> step values — thinning avoids stacking one label per reachable step
@@ -945,17 +974,34 @@ public class Slider : Control
     /// label's VALUE is derived from the tick's own INDEX times <see cref="Step"/> rather than
     /// back-solved from the fraction, since <c>fraction * (Max - Min)</c> would reintroduce the exact
     /// float round-off <see cref="TickEpsilon"/> exists to absorb elsewhere (e.g. landing on
-    /// 24.999999999999996 instead of 25). <see cref="AlongTrackLabelExtent"/> measures the widest
+    /// 24.999999999999996 instead of 25).
+    ///
+    /// Vertical measurement is hoisted once here rather than re-measured per candidate:
+    /// <see cref="AlongTrackLabelExtent"/>'s vertical branch ignores its <c>text</c> argument
+    /// entirely (every label is single-line at the same font size, so height — not each label's own
+    /// text — governs vertical crowding), so calling it once for the Min label's text and reusing
+    /// that result for every other candidate saves up to ~2×interior.Count redundant DirectWrite
+    /// calls on the ctx-less measure path (the process-wide DirectWrite measurer this control's
+    /// ctx-less <see cref="TickLabelLineHeight(IDrawingContext?)"/> path reaches caches text formats,
+    /// never measurements). For horizontal, each call still measures its own candidate's text width,
+    /// unchanged.
+    ///
+    /// The stride itself is picked by <see cref="AlongTrackLabelExtent"/> measuring the widest
     /// interior candidate against the per-step pixel budget (<paramref name="trackLength"/> spread
     /// evenly across the reachable steps, via the constant <c>Step / (Max - Min)</c> fraction delta
-    /// <see cref="TickFractions"/> itself advances by); when the widest candidate doesn't fit, only
-    /// every Nth interior label renders (N = the smallest stride whose spacing does fit). That stride
-    /// only guarantees INTERIOR-to-interior spacing, though — it says nothing about the
-    /// always-rendered Min/Max labels at the two ends, so each surviving candidate is additionally
-    /// checked for clearance from both: dropped unless its distance from Min (and separately, from
-    /// Max) is at least half the sum of its own extent and that endpoint's — otherwise a step one
-    /// stride-hop from an end (e.g. "95" next to "100") can still overlap the endpoint even though
-    /// the stride kept it clear of its interior neighbours.
+    /// <see cref="TickFractions"/> itself advances by), then <see
+    /// cref="SnapStrideToMilestoneLadder"/> rounds that raw crowding ratio UP to the nearest
+    /// 1×/2×/5×-of-a-decade stride — never an arbitrary integer — so survivors land on round
+    /// multiples of <see cref="Step"/> (e.g. a 0–100/Step-5 slider shows 0/25/50/75/100 or 0/50/100,
+    /// never 0/35/70/100). The stride is applied against each candidate's own STEP INDEX (its
+    /// position counted from <see cref="Min"/>, index 0), not its position within the interior list —
+    /// anchoring at Min (rather than at the first interior candidate) is what makes the survivors
+    /// land on clean multiples of Step instead of an arbitrary offset. That anchor only guarantees
+    /// INTERIOR-to-interior spacing, though — it says nothing about the always-rendered Min/Max
+    /// labels at the two ends, so each surviving candidate is additionally checked for clearance from
+    /// both: dropped unless its distance from Min (and separately, from Max) is at least half the sum
+    /// of its own extent and that endpoint's — otherwise a milestone one stride-hop from an end can
+    /// still overlap the endpoint even though the stride kept it clear of its interior neighbours.
     /// </summary>
     private IEnumerable<(float Fraction, string Text)> RulerLabelEntries(IDrawingContext? ctx, float trackLength)
     {
@@ -976,20 +1022,22 @@ public class Slider : Control
         if (interior.Count == 0)
             yield break;
 
+        var isVertical = Orientation == Orientation.Vertical;
         var minExtent = AlongTrackLabelExtent(ctx, minText);
-        var maxExtent = AlongTrackLabelExtent(ctx, maxText);
-        var widest = interior.Max(s => AlongTrackLabelExtent(ctx, FormatValue(s.Value)));
+        var maxExtent = isVertical ? minExtent : AlongTrackLabelExtent(ctx, maxText);
+        var widest = isVertical ? minExtent : interior.Max(s => AlongTrackLabelExtent(ctx, FormatValue(s.Value)));
         var perStepBudget = trackLength * (float)(Step / (Max - Min));
-        var stride = widest <= perStepBudget ? 1 : (int)Math.Ceiling(widest / perStepBudget);
+        var stride = SnapStrideToMilestoneLadder(widest / perStepBudget);
 
         for (var i = 0; i < interior.Count; i++)
         {
-            if (i % stride != 0)
+            var stepIndex = i + 1; // interior[i] is the (i+1)th reachable step counted from Min (index 0)
+            if (stepIndex % stride != 0)
                 continue;
 
             var (fraction, value) = interior[i];
             var text = FormatValue(value);
-            var extent = AlongTrackLabelExtent(ctx, text);
+            var extent = isVertical ? minExtent : AlongTrackLabelExtent(ctx, text);
 
             var pixelsFromMin = fraction * trackLength;
             var pixelsFromMax = (1f - fraction) * trackLength;

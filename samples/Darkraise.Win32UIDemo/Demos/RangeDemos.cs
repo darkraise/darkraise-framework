@@ -381,6 +381,43 @@ internal static class RangeDemos
 
         stack.Add(
             Section(
+                "Vertical, tight height with dense steps",
+                """
+                new Slider
+                {
+                    Orientation = Orientation.Vertical,
+                    Min = 0,
+                    Max = 100,
+                    Step = 5,
+                    Value = 60,
+                    Height = 120,
+                    ShowTicks = true,
+                    ShowTickLabels = true,
+                }
+                // Every reachable step (21 of them, every 5 units) still gets a tick mark — ticks are
+                // never thinned. Labels are thinned to a readable, round subset instead: the crowding
+                // stride snaps up to the nearest 1x/2x/5x-of-a-decade multiple of Step, so this track
+                // shows Min/25/50/75/Max, never an arbitrary offset like 5/25/45/65/85.
+                """,
+                LabeledSlider(
+                    "0-100, step 5, height 120",
+                    new Slider
+                    {
+                        Orientation = Orientation.Vertical,
+                        Min = 0,
+                        Max = 100,
+                        Step = 5,
+                        Value = 60,
+                        Height = 120,
+                        ShowTicks = true,
+                        ShowTickLabels = true,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 var field = new Field

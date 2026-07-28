@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -133,6 +134,11 @@ public class SliderTests
 
         public List<RecordedText> Texts { get; } = [];
 
+        /// <summary>T-3.9: call count per distinct measured TEXT — lets a test tell "the constant
+        /// line-height probe (always <c>\"0\"</c>)" apart from "a real label's width probe" without
+        /// caring how many rendered labels there are, since both go through this one method.</summary>
+        public Dictionary<string, int> MeasureTextCallsByText { get; } = [];
+
         public (float Width, float Height) MeasureText(
             string text,
             string fontFamily,
@@ -140,7 +146,11 @@ public class SliderTests
             int fontStyle,
             float maxWidth = 10000f,
             bool wordWrap = false
-        ) => (text.Length * fontSize * 0.6f, fontSize * LineHeightMultiplier);
+        )
+        {
+            MeasureTextCallsByText[text] = MeasureTextCallsByText.GetValueOrDefault(text) + 1;
+            return (text.Length * fontSize * 0.6f, fontSize * LineHeightMultiplier);
+        }
 
         public void DrawText(
             string text,
@@ -298,13 +308,20 @@ public class SliderTests
         // Arithmetic for the expected count under THIS fake's line height (12 × 1.3 = 15.6), computed
         // by hand from the fake's fixed contract and Slider's own thinning rules — never by calling
         // TickLabelLineHeight itself:
-        //   stride = ceil(15.6 / 12.2) = 2 → of the 19 interior candidates (values 5,10,...,95),
-        //     every 2nd one (5,15,25,...,95 — 10 candidates) survives the stride filter.
-        //   Min/Max collision clearance then needs (extent+extent)/2 = 15.6px from each end:
-        //     value 5  → pixelsFromMin = 0.05 × 244 = 12.2 < 15.6 → dropped (collides with Min)
-        //     value 95 → pixelsFromMax = 0.05 × 244 = 12.2 < 15.6 → dropped (collides with Max)
-        //     the remaining 8 (15,25,35,45,55,65,75,85) clear 15.6px of both ends easily.
-        //   Total = Min + Max + 8 surviving interior = 10.
+        //   raw ratio = 15.6 / 12.2 = 1.278... → T-3.9's milestone ladder {1,2,5,10,...} snaps this UP
+        //     to stride 2 (unchanged from the pre-T-3.9 ceil(1.278...) = 2 — this fixture's ratio
+        //     happens to round to the same integer either way).
+        //   T-3.9 anchors the stride at Min (step-index 0), not at the first interior candidate: of
+        //     the 19 interior candidates (step-index 1..19, values 5,10,...,95), the survivors are
+        //     those whose STEP INDEX is a multiple of 2 — step-index 2,4,...,18 → values
+        //     10,20,30,40,50,60,70,80,90 (9 candidates), not the pre-T-3.9 odd-indexed
+        //     5,15,25,...,95.
+        //   Min/Max collision clearance needs (extent+extent)/2 = 15.6px from each end: the closest
+        //     survivor to either endpoint is now 10 units away (value 10 or 90), i.e.
+        //     0.10 × 244 = 24.4px — comfortably clear of 15.6px, so unlike the pre-T-3.9 set (which
+        //     had to drop its own two closest candidates, 5 and 95), NONE of these 9 get dropped.
+        //   Total = Min + Max + 9 surviving interior = 11 (T-3.9: was 10 — the anchor change is a
+        //     deliberate, requested behavior change, not a regression; see task-T-3.9-report.md).
         var slider = new Slider
         {
             Orientation = Orientation.Vertical,
@@ -317,7 +334,7 @@ public class SliderTests
         var ctx = new LineHeightFakeContext();
         slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 260));
 
-        Assert.Equal(10, ctx.Texts.Count);
+        Assert.Equal(11, ctx.Texts.Count);
     }
 
     [Fact]
@@ -1573,5 +1590,200 @@ public class SliderTests
         slider.PaintContentForTest(ctx, new Rectangle(0, 0, 240, 32));
 
         Assert.Empty(ctx.Texts);
+    }
+
+    // ── T-3.9 (Slider-3): a short, dense VERTICAL slider must still paint every tick mark, but only
+    // a readable, ROUND ("milestone") subset of labels — never an arbitrary stride that lands on
+    // odd values like 5/25/45/65/85. Ticks themselves are never thinned (TickFractions has no
+    // stride concept at all); RulerLabelEntries' interior stride is now snapped to the nearest
+    // {1,2,5,10,20,50,100,...} milestone-ladder value AT OR ABOVE the raw crowding ratio, and
+    // anchored at Min (step-index 0) rather than at the first interior candidate — see the fix's
+    // doc comment on RulerLabelEntries for why that anchor is what makes the survivors land on
+    // round multiples of Step instead of an arbitrary offset stride. ──
+
+    [Fact]
+    public void ShowTickLabels_Vertical_TightHeight_KeepsOnlyMilestoneLabels()
+    {
+        // Fixture: Min=0, Max=100, Step=5, Height=120 (ThumbInset=8 both ends) ->
+        //   trackLength = 120 - 2x8 = 104, perStepBudget = 104 x (5/100) = 5.2.
+        // LineHeightFakeContext's fixed contract: MeasureText height = fontSize x 1.3, and the
+        // vertical along-track extent is ALWAYS that height (AlongTrackLabelExtent ignores text
+        // for Orientation.Vertical) -> widest = 12 x 1.3 = 15.6.
+        // raw ratio = widest / perStepBudget = 15.6 / 5.2 = 3.0 exactly.
+        // Old code: stride = ceil(3.0) = 3 (arbitrary -> would have produced 5/20/35/50/65/80/95-ish
+        // non-round survivors, depending on the old first-interior-candidate anchor).
+        // New code: stride snaps UP to the nearest milestone-ladder value {1,2,5,10,20,50,100,...}
+        // that is >= 3.0, which is 5 - and is anchored at Min (step-index 0), not at the first
+        // interior candidate. Surviving interior step-indices are multiples of 5 within the
+        // reachable interior range 1..19 (stepCount=20, both ends already yielded separately):
+        // step-index 5, 10, 15 -> values 25, 50, 75.
+        // Endpoint clearance needs (15.6+15.6)/2 = 15.6px from each end (minExtent = maxExtent =
+        // widest = 15.6, all equal for vertical): 25 is 0.25x104=26px from Min and 78px from Max;
+        // 50 is 52px from both; 75 is 78px from Min and 26px from Max - all clear 15.6px easily.
+        // Expected rendered VALUE set: Min(0), 25, 50, 75, Max(100) - the exact "0/25/50/75/100"
+        // milestone pattern the backlog item asks for, never an arbitrary stride.
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Step = 5,
+            Height = 120,
+            ShowTickLabels = true,
+        };
+        var ctx = new LineHeightFakeContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 120));
+
+        var values = ctx
+            .Texts.Select(t => t.Text)
+            .OrderBy(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))
+            .ToList();
+        Assert.Equal(["0", "25", "50", "75", "100"], values);
+    }
+
+    [Fact]
+    public void ShowTicks_Vertical_TightHeight_AllReachableStepsStillPaint_EvenWhenLabelsThin()
+    {
+        // Min=0, Max=100, Step=5 -> stepCount = floor(100/5) = 20 -> 21 reachable tick fractions
+        // (0, 5, 10, ..., 100). TickFractions() has no thinning concept at all - the backlog says
+        // "show full ticks" - so the exact mark count must hold regardless of how tight the track
+        // is or how many labels the SAME geometry causes RulerLabelEntries to drop. 21 is derived
+        // purely from Min/Max/Step, independent of Height or the fake's line height.
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Step = 5,
+            Height = 120, // tight enough that ShowTickLabels_Vertical_TightHeight_KeepsOnlyMilestoneLabels
+            // above drops most interior labels at this same geometry.
+            ShowTicks = true,
+            ShowTickLabels = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 120));
+
+        var tickMarks = ctx.Rects.Count(r => r.Op == "DrawLine");
+        Assert.Equal(21, tickMarks);
+    }
+
+    [Fact]
+    public void ShowTickLabels_Vertical_TightHeight_NoRenderedLabelsOverlap()
+    {
+        // Same tight fixture as the milestone-value pin above (Height=120), checked the way the
+        // pre-existing ShowTickLabels_DenseSteps_Vertical_NoRenderedLabelsOverlap checks its own
+        // (looser, Height=240) fixture: every rendered label's box must end before the next one's
+        // box starts, with no hardcoded expectation of which values survive.
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 0,
+            Max = 100,
+            Step = 5,
+            Height = 120,
+            ShowTickLabels = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 120));
+
+        var labels = ctx.Texts.OrderBy(t => t.Y).ToList();
+        Assert.True(labels.Count > 2, "expected at least some interior labels to survive thinning");
+        for (var i = 0; i < labels.Count - 1; i++)
+        {
+            var bottomEdge = labels[i].Y + labels[i].H;
+            Assert.True(
+                bottomEdge <= labels[i + 1].Y + 0.01f,
+                $"label '{labels[i].Text}' [{labels[i].Y}, {bottomEdge}] overlaps '{labels[i + 1].Text}' starting at {labels[i + 1].Y}"
+            );
+        }
+    }
+
+    // ── T-3.8 review finding #1 (handed to T-3.9): PaintRulerVertical centers each label at
+    // "y - lineHeight/2", and the Max label sits at y = ThumbInset (a density-invariant constant,
+    // 8px), while the real line height DOES scale with density - so at Spacious the Min/Max label
+    // boxes overhang the control's own [0, Height] bounds by about half a pixel. Fixed by clamping
+    // the label's Y to stay within [0, Height] rather than growing the user's explicit Height. ──
+
+    [Fact]
+    public void PaintRulerVertical_Spacious_EndpointLabels_ClampToControlBounds()
+    {
+        try
+        {
+            ThemeManager.SetDensity(Density.Spacious);
+            var t = ThemeManager.Current;
+
+            // Independent measurement primitive (DWriteTextMeasurer is not the code under test -
+            // Slider is) rather than a hardcoded pixel: real DirectWrite line height for "0" at
+            // FontSizeSm/Spacious on THIS machine, machine-adaptive but exact.
+            var realLineHeight = DWriteTextMeasurer.Instance.MeasureText("0", t.FontFamily, t.FontSizeSm, 0).Height;
+            var ctx = new LineHeightFakeContext { LineHeightMultiplier = realLineHeight / t.FontSizeSm };
+
+            const int height = 120;
+            const int thumbInset = 8; // Slider.ThumbInset = ThumbRadius(8) + ThumbStroke(1)/2(int div) = 8
+            var slider = new Slider
+            {
+                Orientation = Orientation.Vertical,
+                Min = 0,
+                Max = 100,
+                Height = height,
+                ShowTickLabels = true,
+            };
+            slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, height));
+
+            var minLabel = ctx.Texts.Single(l => l.Text == "0");
+            var maxLabel = ctx.Texts.Single(l => l.Text == "100");
+
+            // Pre-fix (uncentred clamp): minLabel.Y = trackBottom - lineHeight/2 =
+            // (height - thumbInset) - lineHeight/2, whose bottom edge = that + lineHeight would
+            // exceed `height` whenever lineHeight/2 > thumbInset (true at Spacious - measured
+            // 8.65 > 8). The fix clamps the box to [0, height].
+            var expectedMinY = MathF.Max(0f, MathF.Min(height - thumbInset - realLineHeight / 2f, height - realLineHeight));
+            var expectedMaxY = MathF.Max(0f, MathF.Min(thumbInset - realLineHeight / 2f, height - realLineHeight));
+
+            Assert.Equal(expectedMinY, minLabel.Y, 3);
+            Assert.Equal(expectedMaxY, maxLabel.Y, 3);
+            Assert.True(
+                minLabel.Y + minLabel.H <= height + 0.001f,
+                $"Min label bottom {minLabel.Y + minLabel.H} exceeds control height {height}"
+            );
+            Assert.True(maxLabel.Y >= -0.001f, $"Max label top {maxLabel.Y} sits above the control's own top edge (0)");
+        }
+        finally
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+        }
+    }
+
+    // ── T-3.8 review finding #2 (handed to T-3.9): AlongTrackLabelExtent's vertical branch ignores
+    // its `text` argument and always returns TickLabelLineHeight(ctx) - yet RulerLabelEntries called
+    // it once for Min, once for Max, once per interior candidate while scanning for the widest, and
+    // once more per SURVIVING candidate: on the ctx-less measure path (MeasureOverride /
+    // VerticalRulerReserve), each of those was a full COM text-layout create/query/release
+    // (DWriteTextMeasurer caches formats, never measurements). Fixed by computing the vertical
+    // extent once and reusing it. ──
+
+    [Fact]
+    public void RulerLabelEntries_Vertical_DenseSteps_MeasuresLineHeightOnce_NotPerCandidate()
+    {
+        // Min=10 (not 0) so no rendered label's own text ever collides with the literal "0" that
+        // TickLabelLineHeight always measures - every MeasureTextCallsByText["0"] hit is
+        // unambiguously a line-height probe, never a coincidental label-width probe.
+        // Post-fix count is exactly 2: one from PaintRulerVertical's own (unrelated, pre-existing)
+        // `TickLabelLineHeight(ctx)` call before its render loop, and ONE from RulerLabelEntries
+        // itself (minExtent's single AlongTrackLabelExtent call, cached and reused for
+        // maxExtent/widest/every survivor rather than re-measured 19+ more times).
+        var slider = new Slider
+        {
+            Orientation = Orientation.Vertical,
+            Min = 10,
+            Max = 110,
+            Step = 5,
+            Height = 260,
+            ShowTickLabels = true,
+        };
+        var ctx = new LineHeightFakeContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 260));
+
+        Assert.Equal(2, ctx.MeasureTextCallsByText.GetValueOrDefault("0"));
     }
 }
