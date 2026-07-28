@@ -500,8 +500,9 @@ internal static class StatusDemos
                 """
                 // Both cells are overlay Badges, so ranking whole subtrees puts the Archive button
                 // in the SAME layer as the Inbox pill and the later button lands on the pill. The
-                // renderer composites overlay decorations in their own layer above every sibling
-                // body, so the "9" pill stays whole where it crosses onto the Archive button.
+                // renderer composites overlay decorations in their own layer above the bodies of the
+                // siblings they sit among, so the "9" pill stays whole where it crosses onto the
+                // Archive button.
                 var row = new LPC.Inline { Gap = LPC.StackGap.None };
                 row.Add(new Badge
                 {
@@ -525,9 +526,10 @@ internal static class StatusDemos
             Section(
                 "Overlay stays under a modal",
                 """
-                // The overlay layer stops at a container holding a window-level overlay, so a badge in
-                // a sibling subtree can never composite over a dialog's scrim or card. The dialog here
-                // is scoped to this panel rather than the window, so the whole interaction is local.
+                // The overlay layer stops at any scope whose subtree holds a VISIBLE window-level
+                // overlay, so while this dialog is open a badge beside it cannot composite over the
+                // scrim or the card. Closed, the dialog is inert and the badges keep their overhang.
+                // Scoped to this panel rather than the window, so the whole interaction is local.
                 var surface = new Panel { Surface = SurfaceLevel.Surface1 };
                 surface.Add(body);   // header row with the two overlay badges
                 surface.Add(dialog); // ModalDialog — a topmost child of THIS panel

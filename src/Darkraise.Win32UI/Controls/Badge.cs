@@ -18,10 +18,13 @@ using Darkraise.Win32UI.Theming;
 /// no layout footprint by default — an ancestor that clips its children will
 /// trim the straddling half, and clicks on that half pass through to whatever
 /// is underneath. Paint order is handled for you: the overhang composites in
-/// the renderer's overlay layer, above every sibling's body, so a neighbour in
-/// a tight row cannot cover it. Set <see cref="ReserveOverlaySpace"/> when the
-/// overhang must not sit ON the neighbour at all and the row should space
-/// around it instead.
+/// the renderer's overlay layer, above the bodies of the siblings it sits
+/// among, so a neighbour in a tight row does not cover it. That layer reaches
+/// out to the nearest ancestor that clips, transforms or fades its children,
+/// or that contains a visible window-level overlay (a dialog, drawer, sheet or
+/// toast, which the overhang must never cross). Set
+/// <see cref="ReserveOverlaySpace"/> when the overhang must not sit ON the
+/// neighbour at all and the row should space around it instead.
 /// Replacing or clearing <see cref="Child"/> disposes the removed control.
 /// </para>
 /// </summary>

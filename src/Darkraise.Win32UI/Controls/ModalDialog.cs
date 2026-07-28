@@ -25,8 +25,9 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 {
-    // Attaches to the parent Window as a topmost child: nothing painted by a sibling subtree may
-    // composite over it, so the renderer stops hoisting overlay decorations at this control's parent.
+    // A topmost child of whatever hosts it: nothing painted by a sibling subtree may composite over
+    // it, so while this control is visible the renderer stops hoisting overlay decorations out of
+    // any scope containing it, at any depth. Closed, it is invisible and imposes no such barrier.
     internal override bool IsTopmostOverlay => true;
 
     /// <summary>Children are arranged on the dialog card, which paints <c>SurfaceRaised</c>.</summary>

@@ -582,7 +582,9 @@ public abstract class Control : IDisposable
     /// deliberately straddles the control's own box, such as a <c>Badge</c>'s count pill hanging off the
     /// corner of the control it wraps. The renderer hoists such a paint out of this control's own bracket
     /// into an overlay layer belonging to the nearest ancestor that clips, transforms or fades its
-    /// children, and runs that layer after every body in the scope. <see cref="PaintOnTop"/> alone cannot
+    /// children — or that contains a VISIBLE <see cref="IsTopmostOverlay"/> control anywhere below it,
+    /// which the decoration must never cross — and runs that layer after every body in the scope, which
+    /// therefore reaches exactly as far as that scope does. <see cref="PaintOnTop"/> alone cannot
     /// achieve this: it raises whole SUBTREES, so two adjacent badges share one layer and the later
     /// badge's opaque body still lands on the earlier badge's pill. The layer is emitted inside the
     /// hosting scope's child clip, so a clipping ancestor still trims the decoration exactly as before.
