@@ -137,6 +137,17 @@ internal static class FileDialogDemos
                     TextColor = ThemeColor.Muted,
                     FontSizeKind = FontSize.Sm,
                 },
+                new Label
+                {
+                    Text =
+                        "\"Open files (multi)\" lets you Ctrl-click to add rows or Shift-click to select a range: the "
+                        + "preview pane swaps the single-file image/icon for a stacked file glyph, the count (\"N files "
+                        + "selected\"), and their combined size — never a leftover preview of whichever file was clicked "
+                        + "last. Narrowing the selection back down to one file restores the normal single-file preview.",
+                    TextColor = ThemeColor.Muted,
+                    FontSizeKind = FontSize.Sm,
+                    Wrap = true,
+                },
                 result
             )
         );

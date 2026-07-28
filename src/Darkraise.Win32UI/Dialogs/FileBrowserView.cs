@@ -40,6 +40,7 @@ internal sealed class FileBrowserView : ContainerControl
     private Panel? _previewPane;
     private ImageView _previewImage = null!;
     private Icon _previewIcon = null!;
+    private StackedFileGlyph _previewStack = null!; // multi-select's "several files" cue, behind _previewIcon
     private Label _pvName = null!,
         _pvType = null!,
         _pvSize = null!,
@@ -604,11 +605,15 @@ internal sealed class FileBrowserView : ContainerControl
         };
         pane.Layout = new StackLayout(Orientation.Vertical, 6);
 
-        // Hero: image OR a large type icon (no Layout → both children fill; toggle Visible).
+        // Hero: image OR a large type icon OR the multi-select stack (no Layout → children fill;
+        // toggle Visible). Add order is paint order — _previewStack must precede _previewIcon so its
+        // dimmed back copies sit BEHIND the single full-opacity icon when both are visible together.
         var hero = new Panel { Height = 170 };
         _previewImage = new ImageView { Visible = false, SizeMode = ImageSizeMode.ScaleDown };
+        _previewStack = new StackedFileGlyph { Visible = false };
         _previewIcon = new Icon { IconSize = 72 };
         hero.Add(_previewImage);
+        hero.Add(_previewStack);
         hero.Add(_previewIcon);
         pane.Add(hero);
 
@@ -644,6 +649,12 @@ internal sealed class FileBrowserView : ContainerControl
         if (_previewPane is null)
             return;
         int gen = ++_previewGen;
+
+        // Undoes UpdatePreviewMulti's stack — the transition back from a multi-selection to this,
+        // the single-entry path, must restore the single state exactly, not just add to it. A no-op
+        // (and so byte-identical) whenever the pane was never in the multi state to begin with, since
+        // Visible's setter short-circuits when the value does not change.
+        _previewStack.Visible = false;
 
         _previewImage.ClearImage();
         _previewImage.Visible = false;
@@ -698,6 +709,38 @@ internal sealed class FileBrowserView : ContainerControl
                 });
             });
         }
+    }
+
+    /// <summary>
+    /// The preview pane's multi-selection state — entered from <see cref="OnSelect"/> once the resolved
+    /// count exceeds one, replacing the single-entry image/icon with the stacked glyph, a
+    /// "N files selected" name, and the summed size of every counted file. <paramref name="files"/> must
+    /// already be filtered to countable rows (see <see cref="IsCountableFile"/>) and contain more than
+    /// one entry — the caller is the sole place that decides "multi" applies, so N = 1 never reaches
+    /// this method (the "N files selected" wording would read wrong at N = 1).
+    /// </summary>
+    private void UpdatePreviewMulti(IReadOnlyList<FileEntry> files)
+    {
+        if (_previewPane is null)
+            return;
+        ++_previewGen; // outruns any thumbnail decode still in flight from a prior single selection
+
+        _previewImage.ClearImage();
+        _previewImage.Visible = false;
+        _previewIcon.Visible = true;
+        _previewIcon.Kind = IconKind.File;
+        _previewIcon.ColorOverride = null;
+        _previewIcon.Color = ThemeColor.Muted;
+        _previewStack.Visible = true;
+
+        long total = 0;
+        foreach (var f in files)
+            total += f.Size ?? 0;
+
+        _pvName.Text = $"{files.Count} files selected";
+        _pvType.Text = "";
+        _pvSize.Text = FileBrowserLogic.FormatSize(total);
+        _pvDate.Text = "";
     }
 
     private Panel BuildNameRow(string? defaultName)
@@ -1029,13 +1072,24 @@ internal sealed class FileBrowserView : ContainerControl
     private void OnSelect(int index)
     {
         FileEntry? entry = index >= 0 && index < _entries.Count && !_entries[index].IsPlaceholder ? _entries[index] : null;
-        UpdatePreview(entry);
+
+        // The preview only switches to the multi state once the RESOLVED count exceeds one — raw
+        // SelectedIndices can over-count (a placeholder or a directory riding along the selection),
+        // and it is exactly that over-count the "2 files plus a placeholder" case guards against.
+        List<FileEntry>? countable = _multiSelect ? SelectedEntriesForResolve().Where(IsCountableFile).ToList() : null;
+        if (countable is { Count: > 1 })
+            UpdatePreviewMulti(countable);
+        else
+            UpdatePreview(entry);
 
         if (_nameBox is null)
             return;
 
         // More than one row selected: echo every selected file's quoted name in the box, the same
         // shape the native Open dialog uses ("a.txt" "b.txt"), rather than only the last-clicked name.
+        // Deliberately re-queries rather than reusing `countable` above — this filter's shape (and its
+        // raw-count gate) predates the preview's placeholder-aware one and stays untouched so the name
+        // box keeps its existing behaviour byte-for-byte.
         if (_multiSelect && _list.SelectedIndices.Count > 1)
         {
             var names = SelectedEntriesForResolve()
@@ -1058,6 +1112,14 @@ internal sealed class FileBrowserView : ContainerControl
     /// </summary>
     private List<FileEntry> SelectedEntriesForResolve() =>
         _list.SelectedIndices.Where(i => i >= 0 && i < _entries.Count).OrderBy(i => i).Select(i => _entries[i]).ToList();
+
+    /// <summary>
+    /// True for a row that counts toward the multi-select preview's "N files selected" and its summed
+    /// size — every plain-file row, with the placeholder, directories/drives, and the parent row
+    /// excluded exactly as <see cref="FileBrowserLogic.ResolveResults"/> excludes them from a
+    /// multi-select result (the T-6.19 placeholder rule: it is never counted as an item).
+    /// </summary>
+    private static bool IsCountableFile(FileEntry e) => !e.IsPlaceholder && !e.IsDir && !e.IsDrive && !e.IsParent;
 
     // Responsive: hide the preview pane when too narrow (the overlay) BEFORE the dock arranges, so
     // its space reflows to the list in the same pass. A bare Visible setter only repaints.
@@ -1173,7 +1235,27 @@ internal sealed class FileBrowserView : ContainerControl
         _previewIcon.Visible = false;
     }
 
+    /// <summary>Snapshot of the preview pane's observable state, beside the other *ForTest seams — one
+    /// property rather than five, since the multi-select pins need all of it together.</summary>
+    internal readonly record struct PreviewSnapshot(bool IsMulti, string Name, string Size, bool ImageVisible, bool IconVisible);
+
+    internal PreviewSnapshot PreviewStateForTest =>
+        new(_previewStack.Visible, _pvName.Text, _pvSize.Text, _previewImage.Visible, _previewIcon.Visible);
+
     internal IReadOnlyList<FileEntry> EntriesForTest => _entries;
+
+    /// <summary>
+    /// Replaces the listing with an arbitrary fixture, bypassing the real filesystem scan — needed to
+    /// isolate the multi-select preview's placeholder exclusion from its directory exclusion (every
+    /// placeholder the real UI ever creates is ALSO a directory, so a UI-driven selection cannot tell
+    /// the two guards apart). <see cref="ListForTest"/>'s selection indices operate on row position
+    /// only, so they stay valid against the replaced list without any further reconciliation.
+    /// </summary>
+    internal void SetEntriesForTest(IEnumerable<FileEntry> entries)
+    {
+        _entries.Clear();
+        _entries.AddRange(entries);
+    }
 
     internal Control? PreviewPaneForTest => _previewPane;
 
@@ -1216,4 +1298,57 @@ internal sealed class FileBrowserView : ContainerControl
     internal string NameBoxTextForTest => _nameBox?.Text ?? "";
 
     internal void PathEditBlurForTest() => OnPathEditBlur();
+
+    /// <summary>
+    /// The "several files selected" cue: two dimmed, offset silhouettes of the file glyph, painted
+    /// behind the single full-opacity <see cref="_previewIcon"/> that sits on top of it in the hero
+    /// panel's Z-order (<see cref="BuildPreviewPane"/> adds this control before that one). Its own
+    /// paint never draws the front copy or a numeral — the count lives in <see cref="_pvName"/> — so
+    /// this stays a small, private, no-new-public-API control rather than a general reusable one.
+    /// </summary>
+    private sealed class StackedFileGlyph : Control
+    {
+        private const float GlyphSize = 40f;
+
+        private IPathBuilder? _cachedPath;
+
+        public StackedFileGlyph() => UsesBoxModel = true;
+
+        protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+
+        protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+        {
+            var pathData = IconData.GetPathData(IconKind.File);
+            if (pathData is null)
+                return;
+
+            if (_cachedPath is null)
+            {
+                _cachedPath = ctx.CreatePath();
+                SvgPathParser.ParseToPath(_cachedPath, pathData, GlyphSize / 24f);
+            }
+
+            var dim = ResolveColor(ThemeColor.Muted).WithAlpha((byte)(255 * Tokens.DisabledOpacity));
+            float baseX = contentArea.X + (contentArea.Width - GlyphSize) / 2f;
+            float baseY = contentArea.Y + (contentArea.Height - GlyphSize) / 2f;
+
+            // Back-to-front: the farthest (most offset) layer paints first so nearer layers overlap
+            // it. Both are dimmed the same amount — the front, full-opacity copy is the sibling
+            // _previewIcon, painted after this control, not drawn here.
+            for (int layer = 2; layer >= 1; layer--)
+            {
+                var state = ctx.SaveState();
+                ctx.Translate(baseX + layer * Tokens.SpacingXs, baseY - layer * Tokens.SpacingXs);
+                ctx.StrokePath(_cachedPath, dim, 2f, NativeConstants.LineCapRound, NativeConstants.LineJoinRound);
+                ctx.RestoreState(state);
+            }
+        }
+
+        protected override void OnDisposing()
+        {
+            _cachedPath?.Dispose();
+            _cachedPath = null;
+            base.OnDisposing();
+        }
+    }
 }
