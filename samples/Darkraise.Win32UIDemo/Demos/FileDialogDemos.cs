@@ -132,7 +132,8 @@ internal static class FileDialogDemos
                 {
                     Text =
                         "Navigate to an empty folder to see the empty-state overlay. The \"..\" (parent) row remains clickable "
-                        + "to navigate up the tree.",
+                        + "to navigate up the tree. The search box filters by substring, or by wildcard pattern when the "
+                        + "query contains * or ? (e.g. *.png, report?.txt).",
                     TextColor = ThemeColor.Muted,
                     FontSizeKind = FontSize.Sm,
                 },

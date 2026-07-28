@@ -98,9 +98,75 @@ internal static class FileBrowserLogic
         return false;
     }
 
-    /// <summary>Case-insensitive substring match; an empty query matches everything.</summary>
-    public static bool MatchesSearch(string name, string query) =>
-        string.IsNullOrEmpty(query) || name.Contains(query, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Case-insensitive filename search; an empty query matches everything. A query containing '*' or
+    /// '?' matches the WHOLE name against that wildcard pattern via <see cref="MatchesWildcard"/>;
+    /// otherwise this stays the original plain substring search, byte-identical to before wildcard
+    /// support existed.
+    ///
+    /// Deliberately does not call Darkraise.Automation.Windows.WildcardMatcher, even though core ships
+    /// one and DRY would normally point there. Its FindWindowFlags parameter defaults to None, so the
+    /// enum itself is not actually a blocker — WildcardMatcher.IsMatch(name, query) is callable without
+    /// ever naming the enum. What blocks reuse is that its public entry point unconditionally treats a
+    /// pattern starting with "**r " as a full Regex, with no flag to turn that off (see
+    /// WildcardMatcherTests.RegexPrefix, which passes under default flags) — an automation-domain escape
+    /// hatch this file search box must not silently inherit. Duplicating the ~20-line two-pointer core
+    /// keeps this box's semantics fixed to '*' / '?' only.
+    /// </summary>
+    public static bool MatchesSearch(string name, string query)
+    {
+        if (string.IsNullOrEmpty(query))
+            return true;
+        return query.Contains('*') || query.Contains('?')
+            ? MatchesWildcard(name, query)
+            : name.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Iterative, allocation-free two-pointer wildcard match against the WHOLE of <paramref name="name"/>
+    /// ('*' = any run of characters including none, '?' = exactly one character), case-insensitive. A
+    /// recursive matcher over user-supplied search text is a denial-of-service shape — a pattern like
+    /// "a*a*a*a*...b" against a long non-matching name blows up combinatorially under naive backtracking
+    /// recursion — so this keeps a single rewind point (the most recent '*') instead of recursing.
+    /// </summary>
+    private static bool MatchesWildcard(string name, string pattern)
+    {
+        int iName = 0,
+            iPattern = 0;
+        int starPattern = -1,
+            starName = -1;
+
+        while (iName < name.Length)
+        {
+            if (
+                iPattern < pattern.Length
+                && (pattern[iPattern] == '?' || char.ToUpperInvariant(pattern[iPattern]) == char.ToUpperInvariant(name[iName]))
+            )
+            {
+                iName++;
+                iPattern++;
+            }
+            else if (iPattern < pattern.Length && pattern[iPattern] == '*')
+            {
+                starPattern = iPattern++;
+                starName = iName;
+            }
+            else if (starPattern >= 0)
+            {
+                iPattern = starPattern + 1;
+                iName = ++starName;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        while (iPattern < pattern.Length && pattern[iPattern] == '*')
+            iPattern++;
+
+        return iPattern == pattern.Length;
+    }
 
     // ── Formatting ──
 
