@@ -412,9 +412,15 @@ public class DataGridColumn
     {
         var tokens = c.Tokens;
         float x = c.Bounds.X + c.Padding;
-        float y = c.Bounds.Y;
+        // Inset top/bottom by SpacingXs so the trigger box reads as a floating control instead of
+        // filling the row edge to edge (DataGrid-2). No minimum-height floor: RowHeight defaults to
+        // 36 and is never density-scaled, while SpacingXs only ranges 4 (Compact/Comfortable) to 5
+        // (Spacious) — the shortest box any shipped Combo column ever produces is Spacious's
+        // 36 - 2*5 = 26px, far clear of the 16px chevron. A floor here would guard a case nothing in
+        // the framework can reach.
+        float y = c.Bounds.Y + tokens.SpacingXs;
         float w = c.Bounds.Width - c.Padding * 2;
-        float h = c.Bounds.Height;
+        float h = c.Bounds.Height - tokens.SpacingXs * 2;
         if (w <= 0)
             return;
 
