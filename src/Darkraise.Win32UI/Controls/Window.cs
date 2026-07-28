@@ -78,6 +78,9 @@ public class Window : ContainerControl
     private string _title = "";
     private bool _isActive = true;
 
+    private int _pushedCornerPreference;
+    private int _cornerPreferencePushCount;
+
     private IntPtr _appIconBig;
     private IntPtr _appIconSmall;
 
@@ -505,6 +508,13 @@ public class Window : ContainerControl
     /// </summary>
     private void ApplyWindowTheme()
     {
+        // Resolved ahead of the Handle guard below so PushedCornerPreferenceForTest can observe a
+        // Radius change even for the HWND-free windows unit tests construct directly (mirrors
+        // Popover.OnThemeChanged / PopupChrome.RoundCorners, which are themselves no-ops on a zero
+        // handle, so doing this first costs nothing live).
+        _pushedCornerPreference = PopupChrome.CornerPreferenceFor(Tokens.RadiusAxis);
+        _cornerPreferencePushCount++;
+
         if (Handle == IntPtr.Zero)
             return;
         var isDark = ThemeManager.Theme == AppTheme.Dark;
@@ -512,7 +522,7 @@ public class Window : ContainerControl
         int useDarkMode = isDark ? 1 : 0;
         NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDarkMode, sizeof(int));
 
-        int cornerPref = NativeConstants.DWMWCP_ROUND;
+        int cornerPref = _pushedCornerPreference;
         DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
         // When a custom TitleBar is installed the OS caption is hidden via
@@ -1591,6 +1601,17 @@ public class Window : ContainerControl
     /// <summary>Test seam — runs the handle-created walk without a real HWND, so the retained-mode
     /// marking that keeps pre-<c>Show()</c> children from acquiring their own HWNDs can be verified.</summary>
     internal void SimulateHandleCreatedForTest() => OnHandleCreated();
+
+    /// <summary>The DWM corner-preference value last resolved from <see cref="ThemeTokens.RadiusAxis"/> and pushed at <c>Handle</c>.</summary>
+    internal int PushedCornerPreferenceForTest => _pushedCornerPreference;
+
+    /// <summary>
+    /// Count of <see cref="ApplyWindowTheme"/> calls that resolved a corner preference — the resolved
+    /// VALUE alone can't tell a test whether a re-theme genuinely re-ran the resolution or is just
+    /// reading a stale earlier result, since an unrelated axis change (e.g. light/dark) resolves to the
+    /// same corner preference both times. This counter is what makes that distinction observable.
+    /// </summary>
+    internal int CornerPreferencePushCountForTest => _cornerPreferencePushCount;
 
     // ── Retained-mode paint ──
 
