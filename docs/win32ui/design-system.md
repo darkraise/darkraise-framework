@@ -491,10 +491,12 @@ a horizontal Inline's main axis is horizontal.
   `Grid`/`UniformGrid` cells fill; `Dock` fills the cross axis. Children never re-align on a state change (§6).
 - **Text alignment — `Label.HAlign`/`Label.VAlign`:** `HAlign` (`leading` · `center` · `trailing`) places a text run
   within its own box on the inline axis, independent of the container's `Align`/`Justify`; `VAlign` (`top` (default) ·
-  `center` · `bottom`) does the same on the block axis. This is plain DirectWrite paragraph-centering (the same
-  mechanism `TextBox`'s own text uses), not the optical cap-height centering below — the two must share one mechanism
-  so a `Label` affix lands on the same visual line as its sibling `TextBox` text, e.g. `AdornedInput` centers a
-  `Label` prefix/suffix because `DockLayout` stretches it to the full shell height.
+  `center` · `bottom`) does the same on the block axis. Both are plain DirectWrite paragraph-centering (`SetParagraph
+  Alignment`/`SetTextAlignment`), the same mechanism `TextBox`'s own text uses — sharing it is what puts a `Label`
+  affix on the same visual line as its sibling `TextBox` text, e.g. `AdornedInput` centers a `Label` prefix/suffix
+  because `DockLayout` stretches it to the full shell height. (This is geometric centering, not the cap-height
+  scheme described immediately below — see that entry's **[gap]** note: nothing in the framework actually implements
+  cap-height centering, `Label` included.)
 - **Per-cell alignment (data surfaces):** align by content type — text leading, numbers **trailing in mono** so digit
   columns line up, checkbox / badge / avatar centered (`DataGridColumnAlignment`).
 
@@ -505,6 +507,18 @@ states. Center the cap-height extent and let descenders hang below the midpoint.
 only** (buttons, badges, `Kbd`, tabs, list/menu rows, table cells, pagination, calendar days, step markers, segments).
 Multi-line and stacked text (a title over a subtitle) lays out on the natural line advance — trimming the leading there
 would collapse the gap between lines. (See §4.)
+
+**[gap] Unimplemented.** Verified 2026-07-28 while building `Label.VAlign` (T-3.6): no control in `src/Darkraise.Win32UI`
+implements cap-height/optical centering. `Kbd.cs:95` and `Badge.cs:421` both center with plain `vAlign: 1`
+(`DWRITE_PARAGRAPH_ALIGNMENT.Center`). `Button.cs:346` computes `Floor((H − th) / 2)` from the *measured* text
+height and draws at `vAlign: 0` — on a 32px row with `th ≈ 17.29px` that is `7px`, only `0.35px` off plain
+paragraph-centering's `7.354px` (the same geometric convention, just floored to an integer pixel — not a
+cap-height/baseline calculation). A `grep -rE "capheight|cap-height|ascent|baselineOffset"` across the project turns
+up only an unrelated `MenuItemsView.CapHeight` (a max-height field). This matches a prior, still-open finding —
+`reviews/2026-07-10-implementation-polish-review.md` §A-14 ("Single-line labels are geometrically centered, not
+optical cap-height centered [P2]") flags the identical gap at `Button.cs`, `Toggle.cs`, and `ToggleSwitch.cs` and was
+never fixed. Until this is actually built, treat this paragraph as a design target, not a description of current
+behavior — `Label.VAlign` and every existing `vAlign: 1` call site in the framework use plain geometric centering.
 
 **Safe alignment.** When centered or end-aligned content is *larger* than its container (centering would clip it on both
 edges), fall back to `Start` so only the trailing edge is lost, never the leading edge of the content. **Enforced**
