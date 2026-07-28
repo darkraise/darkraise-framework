@@ -681,8 +681,11 @@ freestanding toolbar inputs (a toolbar search box needs no label strip).
 - **Field → field gap** in a form stack: `SpacingLg` (16px).
 
 ### Variants & sizes
-- **Default (stacked)** — the only layout. Horizontal label-left arrangements are a settings-page pattern owned by
-  layout containers, not by Field.
+- **Orientation** — `Vertical` (default) stacks the label above the input. `Horizontal` moves the label into a
+  fixed or auto-measured left column beside the input (`LabelWidth`); `LabelAlign` (`Start`/`Center`, default
+  `Start`) sets the label's vertical placement within that column, and `LabelTextAlign`
+  (`Left`/`Center`/`Right`, default `Left`) sets its horizontal alignment within the label strip in either
+  orientation.
 - **Optional marker** — for forms where most fields are required, flip the convention: mark optional ones with a
   `ForegroundSubtle` Small "(optional)" suffix instead of starring everything.
 - The footer strip is always reserved once a hint or the possibility of an error exists; fields with neither may omit it.

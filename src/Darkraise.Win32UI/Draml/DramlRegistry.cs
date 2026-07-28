@@ -184,6 +184,7 @@ public static partial class DramlRegistry
                 ["Orientation"] = DramlSetter.Enum<Orientation>((c, v) => ((Field)c).Orientation = v),
                 ["LabelWidth"] = DramlSetter.Int((c, v) => ((Field)c).LabelWidth = v),
                 ["LabelAlign"] = DramlSetter.Enum<LabelAlign>((c, v) => ((Field)c).LabelAlign = v),
+                ["LabelTextAlign"] = DramlSetter.Enum<LabelTextAlign>((c, v) => ((Field)c).LabelTextAlign = v),
             },
             allowsChildren: true
         );

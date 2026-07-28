@@ -177,6 +177,14 @@
     </xs:restriction>
   </xs:simpleType>
 
+  <xs:simpleType name="LabelTextAlignType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Left" />
+      <xs:enumeration value="Center" />
+      <xs:enumeration value="Right" />
+    </xs:restriction>
+  </xs:simpleType>
+
   <xs:simpleType name="FontSizeType">
     <xs:restriction base="xs:string">
       <xs:enumeration value="Sm" />
@@ -349,6 +357,7 @@
     <xs:attribute name="Orientation" type="OrientationType" />
     <xs:attribute name="LabelWidth" type="xs:int" />
     <xs:attribute name="LabelAlign" type="LabelAlignType" />
+    <xs:attribute name="LabelTextAlign" type="LabelTextAlignType" />
     <xs:attributeGroup ref="CommonAttributes" />
   </xs:complexType>
 
