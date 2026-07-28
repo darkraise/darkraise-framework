@@ -107,9 +107,12 @@ messages (use `WindowDialog.ShowMessageAsync` or `Banner`), or for anything with
 - **Title** — Title type (16px / 600, `Foreground`), left-aligned **beside** the badge by default: badge and title
   share one row and share its top edge, with the title column starting `SpacingMd` right of the 40px circle
   (centered layouts read as consumer-app, not tool) — see "Content alignment" below for the opt-in centered mode,
-  where the title stacks under the badge instead.
+  where the title stacks under the badge instead. **The title never wraps** — it is a single line and overflow is
+  cut with a DirectWrite ellipsis. Keep it short: the default `Left` row gives it a 282px column (334px minus the
+  badge column and its gap), so roughly 40 characters at Title size, where `Center` gives it the full 334px.
 - **Consequences copy** — 13px `ForegroundMuted`, `SpacingXs` below the title: exactly what happens and what cannot be
-  undone, naming the object ("This permanently deletes **quarterly-report.xlsx** and its 3 revisions.").
+  undone, naming the object ("This permanently deletes **quarterly-report.xlsx** and its 3 revisions."). Unlike the
+  title this **does** wrap, so it reflows rather than truncating in the narrower `Left` column.
 - **Footer** — "Cancel" (outline/neutral button) then the destructive verb button (solid `Destructive` fill, on-color
   text), right-aligned, `SpacingSm` gap.
 
