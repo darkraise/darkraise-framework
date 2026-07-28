@@ -618,6 +618,8 @@ public class ThemeSettings : Panel
             FontSizeKind = FontSize.Sm,
             FontWeight = Tokens.FontWeightBold,
             HAlign = 2,
+            VAlign = 1, // SliderStrip docks this Right in a DockLayout, which stretches it to the
+            // full row height — without this it paints top-aligned above the slider's own centre.
             Width = 92,
             Height = 24,
         };
@@ -703,6 +705,7 @@ public class ThemeSettings : Panel
 
         var sectionLabel = NewSectionLabel(label);
         sectionLabel.Height = 24;
+        sectionLabel.VAlign = 1; // docked Left in the DockLayout below — same full-row-height stretch as valueLabel
         var dock = new DockLayout();
         dock.SetDockPosition(sectionLabel, DockPosition.Left);
         dock.SetDockPosition(valueLabel, DockPosition.Right);

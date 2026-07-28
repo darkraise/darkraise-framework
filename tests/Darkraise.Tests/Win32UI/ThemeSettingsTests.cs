@@ -370,6 +370,20 @@ public class ThemeSettingsTests
         Assert.DoesNotContain(FindLabels(settings), l => l.Width == 110);
     }
 
+    [Fact]
+    public void SliderRow_DockedLabels_AreVerticallyCentered()
+    {
+        // Same bug class as AdornedInput's text affix: sectionLabel/valueLabel dock Left/Right beside
+        // a Fill Slider in a DockLayout strip, which stretches them to the full row height. Width 420
+        // (Lg) keeps the row non-compact (CompactWidth = 380) so the DockLayout branch — not the
+        // stacked one — is actually exercised (ThemeSettings.cs:78, :707-708).
+        var settings = new ThemeSettings { Size = ThemeSettingsSize.Lg, VisibleAxes = ThemeAxis.Radius };
+        var dockedLabels = FindLabels(settings).Where(l => l.Parent?.Layout is DockLayout).ToList();
+
+        Assert.NotEmpty(dockedLabels);
+        Assert.All(dockedLabels, l => Assert.Equal(1, l.VAlign));
+    }
+
     private static List<Label> FindLabels(Control root)
     {
         var list = new List<Label>();
