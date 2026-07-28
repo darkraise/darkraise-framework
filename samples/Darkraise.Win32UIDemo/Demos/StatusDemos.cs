@@ -523,6 +523,22 @@ internal static class StatusDemos
 
         stack.Add(
             Section(
+                "Overlay stays under a modal",
+                """
+                // The overlay layer stops at a container holding a window-level overlay, so a badge in
+                // a sibling subtree can never composite over a dialog's scrim or card. The dialog here
+                // is scoped to this panel rather than the window, so the whole interaction is local.
+                var surface = new Panel { Surface = SurfaceLevel.Surface1 };
+                surface.Add(body);   // header row with the two overlay badges
+                surface.Add(dialog); // ModalDialog — a topmost child of THIS panel
+                open.Click += () => dialog.IsOpen = true;
+                """,
+                BuildOverlayUnderModalDemo()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Reserved overlay space (tight row)",
                 """
                 // Overlay pills bleed outside the Badge's own bounds by design and paint above the
@@ -569,6 +585,32 @@ internal static class StatusDemos
             }
         );
         return row;
+    }
+
+    private static Control BuildOverlayUnderModalDemo()
+    {
+        var surface = new Panel { Surface = SurfaceLevel.Surface1, Height = 170 };
+
+        var body = new LPC.Stack { Gap = LPC.StackGap.Md };
+        body.Add(new Label { Text = "Header badges", TextColor = ThemeColor.Muted });
+        body.Add(BuildBadgeOverBadgeRow());
+
+        var dialog = new ModalDialog { Title = "Confirm", TitleIcon = IconKind.TriangleAlert };
+        dialog.Content = new Label
+        {
+            Text =
+                "The badges behind this dialog stay under the scrim and the card — an overlay decoration "
+                + "never crosses a window-level overlay.",
+            Wrap = true,
+        };
+
+        var open = new Button { Text = "Open a dialog over the badges", Variant = ButtonVariant.Outline };
+        open.Click += () => dialog.IsOpen = true;
+        body.Add(open);
+
+        surface.Add(body);
+        surface.Add(dialog); // topmost child of this panel — scopes the whole demo locally
+        return surface;
     }
 
     private static Control BuildTightOverlayRow(bool reserve)
