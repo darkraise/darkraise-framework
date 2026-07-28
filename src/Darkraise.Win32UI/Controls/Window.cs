@@ -1194,6 +1194,43 @@ public class Window : ContainerControl
         return IntPtr.Zero;
     }
 
+    /// <summary>
+    /// Client area, in LOGICAL px, that <see cref="HandleNcCalcSize"/> takes back from a custom-frame
+    /// window (one with a <see cref="TitleBar"/> — a native-caption window sizes differently) at
+    /// <paramref name="dpi"/>: <c>Width</c> off the two sides together, <c>Height</c> off the bottom
+    /// alone, the top being left to the caption. <see cref="Show"/> passes a size straight through as the
+    /// OUTER window rect and the shave lands afterwards, so anything sizing itself to fit its own content
+    /// has to account for this. Reads the same metrics the handler does, so the two cannot drift, and
+    /// rounds UP out of physical units (Show scales back through <c>ToPhysical</c>): under-compensating
+    /// clips content, over-compensating costs a spare pixel.
+    /// </summary>
+    internal static Size NonClientLoss(uint dpi)
+    {
+        if (dpi == 0)
+            dpi = 96;
+        int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, dpi);
+        int frameY = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CYFRAME, dpi);
+        int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, dpi);
+        return new Size(ToLogicalCeil(2 * (frameX + padding), dpi), ToLogicalCeil(frameY + padding, dpi));
+
+        static int ToLogicalCeil(int physical, uint dpi) => (int)Math.Ceiling(physical * 96.0 / dpi);
+    }
+
+    /// <summary>
+    /// DPI this window's layout has to anticipate, readable before the HWND exists: its own monitor once
+    /// shown, else its owner's (an owned window opens on its owner's monitor), else the 96 baseline.
+    /// </summary>
+    internal uint LayoutDpi
+    {
+        get
+        {
+            uint dpi = Handle != IntPtr.Zero ? NativeMethods.GetDpiForWindow(Handle) : 0u;
+            if (dpi == 0 && OwnerHandle != IntPtr.Zero)
+                dpi = NativeMethods.GetDpiForWindow(OwnerHandle);
+            return dpi == 0 ? 96u : dpi;
+        }
+    }
+
     private IntPtr HandleNcHitTest(IntPtr lParam)
     {
         int sx = unchecked((short)(long)lParam);

@@ -1,5 +1,7 @@
 using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -24,6 +26,41 @@ public class WindowDialogTests
                 yield return g;
         }
     }
+
+    // Client area the custom-frame WM_NCCALCSIZE handler takes back, re-derived here from the OS metrics
+    // the handler itself reads rather than from Window.NonClientLoss — a test that borrowed the production
+    // helper would move both sides of every assertion together and stop discriminating.
+    private static (int W, int H) FrameShave(uint dpi = 96)
+    {
+        int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, dpi);
+        int frameY = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CYFRAME, dpi);
+        int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, dpi);
+        return ((int)Math.Ceiling(2 * (frameX + padding) * 96.0 / dpi), (int)Math.Ceiling((frameY + padding) * 96.0 / dpi));
+    }
+
+    /// <summary>
+    /// Arrange the dialog the way <c>Window.FillChildren</c> does on a live window: over the client rect
+    /// the frame actually leaves, with the title-bar strip reserved. The <see cref="ScrollViewer"/> this
+    /// returns carries the REALIZED viewport — the only honest thing to assert on here. Asserting on
+    /// <c>MeasureDialog()</c>'s output instead would only restate the budget, and the budget is the
+    /// number the frame shave invalidates.
+    /// </summary>
+    private static ScrollViewer ArrangeAsShown(WindowDialog d, Size measured)
+    {
+        var (shaveW, shaveH) = FrameShave();
+        int titleH = d.ChromeForTest.TitleBarHeight;
+        var scroll = Descendants(d.ContentRoot).OfType<ScrollViewer>().Single();
+        d.ContentRoot.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(d.ContentRoot);
+        d.ContentRoot.ArrangeOverride(new Rectangle(0, titleH, measured.Width - shaveW, measured.Height - shaveH - titleH));
+        return scroll;
+    }
+
+    // The message row inside the body ScrollViewer. Measure it only on a FRESH dialog: Icon and Button
+    // report their arranged size back out of MeasureOverride, so a re-measure taken after any arrange is
+    // not comparable with one taken before.
+    private static Control MessageRow(WindowDialog d) =>
+        ((ContainerControl)Descendants(d.ContentRoot).OfType<ScrollViewer>().Single()).Children[0];
 
     // ── Footer composition ──
 
@@ -342,11 +379,11 @@ public class WindowDialogTests
         // comfortably inside a normal work area.
         Assert.True(size.Height < 900, $"body height should be capped; dialog height={size.Height}");
 
-        var scroll = Descendants(d.ContentRoot).OfType<ScrollViewer>().Single();
-        d.ContentRoot.IsVisualNode = true;
-        ContainerControl.PropagateVisualMode(d.ContentRoot);
-        d.ContentRoot.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+        var scroll = ArrangeAsShown(d, size);
 
+        // The realized viewport is the WHOLE cap, not the cap minus the frame shave: grow-to-fit-then-scroll
+        // is unchanged, it simply gets the room it budgeted for. Past the cap the body still scrolls.
+        Assert.Equal(480, scroll.Height); // MaxBodyHeight
         Assert.True(scroll.MaxScrollY > 0, $"capped body must overflow and scroll; MaxScrollY={scroll.MaxScrollY}");
     }
 
@@ -360,14 +397,140 @@ public class WindowDialogTests
             Size = DialogSize.Medium,
             Buttons = DialogButtons.OK,
         };
-        var size = d.MeasureDialog();
 
-        var scroll = Descendants(d.ContentRoot).OfType<ScrollViewer>().Single();
-        d.ContentRoot.IsVisualNode = true;
-        ContainerControl.PropagateVisualMode(d.ContentRoot);
-        d.ContentRoot.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+        // Arranged over the REALIZED client rect. This test used to arrange at the raw measured size, which
+        // hands the body the room MeasureDialog budgeted instead of the room the frame leaves it — so it
+        // passed while a one-line dialog clipped and grew a scrollbar on screen.
+        var scroll = ArrangeAsShown(d, d.MeasureDialog());
 
         Assert.Equal(0, scroll.MaxScrollY);
+    }
+
+    [Fact]
+    public void ShortMessage_WithSemanticIcon_BodyDoesNotScroll()
+    {
+        // The 28px semantic glyph is taller than a single text line, so this case starts with even less
+        // slack under the MinDialogHeight floor than the plain one above and overflows further.
+        var d = new WindowDialog
+        {
+            Title = "Info",
+            Message = "Just so you know.",
+            Variant = SemanticVariant.Info,
+            Size = DialogSize.Medium,
+            Buttons = DialogButtons.OK,
+        };
+        var scroll = ArrangeAsShown(d, d.MeasureDialog());
+
+        Assert.Equal(0, scroll.MaxScrollY);
+    }
+
+    // ── The body's measure column: the two ways of getting it wrong, pinned separately ──
+    //
+    // The column the body really wraps into is (outer width − frame shave − content padding). Measuring
+    // wider under-counts the lines and the dialog clips; measuring narrower over-counts them and the dialog
+    // opens taller than its own content, which is the user's complaint inverted. Neither shows up in the
+    // one-line case, so each direction gets a message chosen to be sensitive to it and a self-check that
+    // fails loudly if font metrics ever stop making it sensitive.
+
+    // The demo's own "Release notes" body (WindowDialogDemos.cs:172-174): gains a line between the
+    // pre-shave column and the real client column.
+    private const string WrapSensitiveMessage =
+        "This release reworks the dialog body so a long message wraps across as many lines as it "
+        + "needs instead of clipping to a single line. The window grows to fit the wrapped text, "
+        + "up to a sensible maximum, keeping the reading width comfortable at the medium preset.";
+
+    // Gains a line between the real client column and the scrollbar-reserved column, while staying under
+    // MaxBodyHeight at both — so a dialog measured at the reserved column would reserve room for a
+    // scrollbar it never shows.
+    private static readonly string ReserveSensitiveMessage = string.Concat(
+        Enumerable.Repeat(
+            "Permission is hereby granted, free of charge, to any person obtaining a copy of this software "
+                + "and associated documentation files, to deal in the software without restriction. ",
+            7
+        )
+    );
+
+    private static WindowDialog WrapDialog(string message, SemanticVariant variant) =>
+        new()
+        {
+            Title = "Notice",
+            Message = message,
+            Variant = variant,
+            Size = DialogSize.Medium,
+            Buttons = DialogButtons.OK,
+        };
+
+    [Fact]
+    public void WrappingBody_MeasuredAtClientColumn_NotThePreShaveColumn()
+    {
+        var (shaveW, _) = FrameShave();
+        int padH = new WindowDialog().ContentPadding.Horizontal;
+        int preShaveColumn = 480 - padH;
+        int clientColumn = preShaveColumn - shaveW;
+
+        // One fresh, never-arranged instance per column — Measure is not comparable across an arrange.
+        int atPreShave = MessageRow(WrapDialog(WrapSensitiveMessage, SemanticVariant.Info))
+            .Measure(new Size(preShaveColumn, 4096))
+            .Height;
+        int atClient = MessageRow(WrapDialog(WrapSensitiveMessage, SemanticVariant.Info))
+            .Measure(new Size(clientColumn, 4096))
+            .Height;
+        Assert.True(atClient > atPreShave, $"message no longer gains a line at the client column ({atPreShave} vs {atClient})");
+
+        var d = WrapDialog(WrapSensitiveMessage, SemanticVariant.Info);
+        var scroll = ArrangeAsShown(d, d.MeasureDialog());
+
+        Assert.Equal(atClient, scroll.Height);
+        Assert.Equal(0, scroll.MaxScrollY);
+    }
+
+    [Fact]
+    public void WrappingBody_MeasuredAtClientColumn_NotTheScrollbarReservedColumn()
+    {
+        var (shaveW, _) = FrameShave();
+        int padH = new WindowDialog().ContentPadding.Horizontal;
+        int clientColumn = 480 - shaveW - padH;
+        int reservedColumn = clientColumn - ScrollbarPainter.StripWidth;
+
+        int atClient = MessageRow(WrapDialog(ReserveSensitiveMessage, SemanticVariant.Default))
+            .Measure(new Size(clientColumn, 4096))
+            .Height;
+        int atReserved = MessageRow(WrapDialog(ReserveSensitiveMessage, SemanticVariant.Default))
+            .Measure(new Size(reservedColumn, 4096))
+            .Height;
+        Assert.True(atReserved > atClient, $"message no longer gains a line at the reserved column ({atClient} vs {atReserved})");
+        Assert.True(atReserved <= 480, $"this pin needs a body under MaxBodyHeight at both columns; atReserved={atReserved}");
+
+        var d = WrapDialog(ReserveSensitiveMessage, SemanticVariant.Default);
+        var scroll = ArrangeAsShown(d, d.MeasureDialog());
+
+        // Exactly its content, with no spare strip: the body never overflows, so no scrollbar is reserved
+        // and the dialog is not grown for one.
+        Assert.Equal(atClient, scroll.Height);
+        Assert.Equal(scroll.ContentHeight, scroll.Height);
+        Assert.Equal(0, scroll.MaxScrollY);
+    }
+
+    [Theory]
+    [InlineData(96u)]
+    [InlineData(120u)]
+    [InlineData(144u)]
+    [InlineData(192u)]
+    public void NonClientLoss_CoversTheFrameShave_AtEveryScale(uint dpi)
+    {
+        // The handler shaves PHYSICAL pixels while Show() scales the compensation up through ToPhysical, so
+        // the logical figure has to round UP: truncating loses a fraction of a pixel at 125%/150% and the
+        // clip comes back. Derived from the OS metrics independently of the helper under test.
+        int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, dpi);
+        int frameY = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CYFRAME, dpi);
+        int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, dpi);
+        double scale = dpi / 96.0;
+
+        var loss = Window.NonClientLoss(dpi);
+
+        // Covers the shave, and overshoots it by strictly less than one logical pixel.
+        Assert.InRange(loss.Width * scale, 2 * (frameX + padding), 2 * (frameX + padding) + scale - 0.001);
+        Assert.InRange(loss.Height * scale, frameY + padding, frameY + padding + scale - 0.001);
     }
 
     [Fact]

@@ -507,6 +507,19 @@ public class WindowDialog : Window, IFrameTickable
         int padH = _root.Padding.Horizontal; // Left + Right
         int padV = _root.Padding.Vertical; // Top + Bottom
 
+        // The size returned here reaches Show() as the OUTER window rect, and the custom-frame
+        // WM_NCCALCSIZE handler then takes this much client area back — off both sides AND the bottom.
+        // Both axes need compensating, but not in the same way, because only one of them is
+        // content-driven:
+        //   Height grows: the outer height carries the loss so the client keeps the height the content
+        //     measured to. That is grow-to-fit doing its job.
+        //   Width holds: the presets are WINDOW widths (modals.md: Small 360 / Medium 480 / Large 640),
+        //     so the outer width stays put and the body is instead measured against the narrower column
+        //     it will really wrap into.
+        // Height alone would be half a fix: a body measured against a column wider than the one it gets
+        // picks up whole extra lines at runtime, which no amount of vertical compensation can absorb.
+        var ncLoss = NonClientLoss(LayoutDpi);
+
         // Auto with explicitly-sized Content takes the content size directly (bypassing the [360,640]
         // preset clamp); otherwise measure the widest child. The body's measured size is its NATURAL
         // size — at runtime it FILLS the dialog (DockLayout), but the initial size is content-driven.
@@ -527,14 +540,22 @@ public class WindowDialog : Window, IFrameTickable
         }
 
         // Height = chrome + container padding + SUM of the stacked children (DockLayout.Measure maxes
-        // a Fill child against docked ones, so sum them here instead).
-        int innerW = Math.Max(width - padH, 0);
+        // a Fill child against docked ones, so sum them here instead), measured against the real client
+        // column so the wrapped line count is the one the dialog will actually show.
+        //
+        // ONE pass, where ScrollViewer.PerformLayout runs two: it re-measures at the scrollbar-reserved
+        // column once content overflows the viewport, and that can only ever happen here when the body
+        // has already hit MaxBodyHeight — below the cap the body is budgeted exactly what it is arranged
+        // at, so it cannot overflow. At the cap the budget is MaxBodyHeight whichever column measured it,
+        // so a second pass could not move this sum. Measuring at the reserved column unconditionally
+        // would instead grow every non-scrolling dialog past its own content.
+        int innerW = Math.Max(width - ncLoss.Width - padH, 0);
         int contentH = 0;
         foreach (var c in _root.Children)
             if (c.Visible)
                 contentH += MeasureBodyChild(c, new Size(innerW, MeasureMaxH)).Height;
 
-        int height = Math.Max(titleH + padV + contentH, MinDialogHeight);
+        int height = Math.Max(titleH + padV + contentH + ncLoss.Height, MinDialogHeight);
         return new Size(width, height);
     }
 
