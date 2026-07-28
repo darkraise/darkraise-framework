@@ -466,6 +466,10 @@ internal static class ModalDemos
                 // left and the title and copy sit BESIDE it, tops aligned. Center stacks them into
                 // one column instead, an opt-in for consumer-app-style confirmations. A type-to-
                 // confirm input is a full-width row under the whole block either way.
+                //
+                // The title never wraps — it is one line, cut with an ellipsis. Left's badge column
+                // leaves it 282px (Center leaves the full 334px), so keep titles short; the last
+                // card below is over that threshold and truncates. The message wraps either way.
                 var dialog = new AlertDialog
                 {
                     Title = "Delete this workspace?",
@@ -506,6 +510,17 @@ internal static class ModalDemos
                                 Message = "This deletes every project and cannot be undone.",
                                 ConfirmText = "Delete workspace",
                                 TypeToConfirm = "darkraise-prod",
+                            }
+                    ),
+                    BuildModalDemo(
+                        "Long title — trims to the row",
+                        () =>
+                            new AlertDialog
+                            {
+                                Title = "Delete this workspace and all of its projects?",
+                                Message =
+                                    "Title is 312px wide; the row gives it 282px, so it ellipsizes. This copy wraps instead.",
+                                ConfirmText = "Delete workspace",
                             }
                     )
                 )
