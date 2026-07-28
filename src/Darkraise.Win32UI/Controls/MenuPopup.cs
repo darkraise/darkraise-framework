@@ -107,6 +107,17 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         PopupChrome.SetBorderColor(Handle, Tokens.Border);
     }
 
+    /// <summary>The DWM corner-preference value last resolved from <see cref="ThemeTokens.RadiusAxis"/> and pushed at <c>Handle</c>.</summary>
+    private int _pushedCornerPreference;
+
+    internal int PushedCornerPreferenceForTest => _pushedCornerPreference;
+
+    private void PushCornerPreference()
+    {
+        _pushedCornerPreference = PopupChrome.CornerPreferenceFor(Tokens.RadiusAxis);
+        PopupChrome.RoundCorners(Handle, Tokens.RadiusAxis);
+    }
+
     public MenuPopup(List<MenuItem> items, Action? onDismiss)
     {
         _items = items;
@@ -119,16 +130,18 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     private void ResizeRenderTarget(uint width, uint height) => _d2dManager?.ResizeAndRebind(ref _d2dContext, width, height);
 
     /// <summary>
-    /// The frame border is a DWM window attribute, not something this paints, so the base repaint
-    /// alone would leave an open menu wearing the old theme's frame — re-push it. The rows need no
-    /// walk: they are <see cref="MenuItem"/> data repainted from the live tokens, and each sub-popup
-    /// owns its own handle and so receives this callback itself.
+    /// The frame border and corner rounding are both DWM window attributes, not something this
+    /// paints, so the base repaint alone would leave an open menu wearing the old theme's frame and
+    /// corner shape — re-push both. The rows need no walk: they are <see cref="MenuItem"/> data
+    /// repainted from the live tokens, and each sub-popup owns its own handle and so receives this
+    /// callback itself.
     /// </summary>
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
         _d2dContext?.ClearBrushCache();
         PushDwmBorderColor();
+        PushCornerPreference();
     }
 
     protected override string GetWindowClassName() => "DarkraiseMenuPopup";
@@ -171,7 +184,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, pw, ph);
 
         // DWM anti-aliased rounded corners + themed border (Windows 11+), like Popover.
-        PopupChrome.RoundCorners(Handle);
+        PushCornerPreference();
         PushDwmBorderColor();
 
         // A popup HWND needs its OWN D2D render target. Without it WM_PAINT falls through to
