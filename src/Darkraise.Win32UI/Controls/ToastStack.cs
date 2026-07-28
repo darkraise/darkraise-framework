@@ -251,9 +251,10 @@ internal sealed class ToastStack : Control, IFrameTickable
                 // child, which bubbles no hover. Re-arm rather than let the grace lapse: a negative
                 // _graceRemaining lets the StopTick below unregister the deck, and only a fresh
                 // NotificationCard leave could ever re-arm it, so a pointer that exits from the child
-                // without re-crossing a card would latch _hovered on forever. Polling costs a tick for
-                // as long as the pointer genuinely rests inside the deck, which is the only window in
-                // which the exit is unobservable.
+                // without re-crossing a card would latch _hovered on forever. Polling costs a tick —
+                // and so a full-window invalidate per frame — for as long as the pointer rests inside
+                // the deck. The child does raise its own MouseExited; this deck is simply not wired to
+                // it, and subscribing there on expiry would bound the cost to the transition.
                 if (PointerStillInside())
                     _graceRemaining = LeaveGraceMs;
                 else

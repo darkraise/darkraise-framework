@@ -260,8 +260,12 @@ pointer — would otherwise strand the deck expanded with every dwell clock froz
 card's close button is hittable — the peeking cards are visual-only. The collapse⇄expand tween runs at
 `MotionStateMs` (150ms) on a scalar independent of each toast's enter/exit slide, and both the group object and its
 members release their frame ticks once settled: an idle deck ticks nothing. The single exception is an unresolved
-leave — while containment keeps re-confirming the grace, the group object holds one tick, since the pointer's exit
-from a rich-content child announces itself no other way.
+leave — while containment keeps re-confirming the grace, the group object holds one tick, and because the scheduler
+invalidates the whole client area once per frame for as long as anything is registered, that costs a full-window
+repaint at the frame interval for as long as the pointer rests inside the deck. The exit does raise the child's own
+`MouseExited`; the deck simply does not observe it, listening only to its member cards' hover changes. Subscribing to
+the hovered control's `MouseExited` on grace expiry would bound the cost to the transition instead, and is the
+intended replacement.
 
 ### Content & copy
 
