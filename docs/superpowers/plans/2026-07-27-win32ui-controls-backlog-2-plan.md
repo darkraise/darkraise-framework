@@ -1469,6 +1469,19 @@ Every behaviour below is HWND-only (clipboard, native menus, popup z-order, drag
 compositing, live cursors) — the headless suite cannot observe it. Each entry: demo location → steps → expected.
 Execution adds entries as tasks discover them; T-5.2 delivers the final list. Run everything in BOTH themes.
 
+> **★★ WARNING — every item below was written at PLANNING time, before any task ran, and is UNVERIFIED
+> until re-walked.** `git blame` traces this whole appendix to `eaad2c186`, the single commit that authored
+> the plan document. These are the plan's GUESSES at what the checks would be, not transcriptions of what
+> tasks actually confirmed. **Item 9 was provably wrong** and stood uncorrected through T-1.4, T-1.5 and
+> T-4.2 (fixed 2026-07-28). Three further steps elsewhere in this plan were caught pointing at demo sections
+> that had since changed — accurate when authored, stale when read. The recorded root cause, in the words of
+> the task that hit it: *"I verified the CLAIM against source and never verified the STEP."*
+>
+> **So T-5.2 must NOT assemble the final list by concatenation.** Every item must be re-walked END TO END
+> against the CURRENT demo source: the page exists, the section heading still reads as quoted, the control is
+> configured the way the step assumes, and the observable the step names is what the shipped build actually
+> produces. Anything that cannot be followed must be rewritten or dropped, not passed to the user.
+
 1. **TextBox resize crash (T-1.1):** TextBox demo page → collapse the DockPane, then resize the window very
    narrow → no exception; squeezed boxes render degenerate but alive.
 2. **Inline editor caret + IME (T-1.2/T-2.1):** DataGrid demo → double-click a text cell → caret blinks at the
@@ -1489,8 +1502,14 @@ Execution adds entries as tasks discover them; T-5.2 delivers the final list. Ru
    text → Ctrl+C → paste into Notepad: the selection arrived. Ctrl+A/Ctrl+F also reach the editor. Esc still
    closes the popover when the editor does not consume it.
 9. **CodeDisplay popover context menu (T-1.4):** same popover → right-click → items highlight and execute;
-   click-away dismisses the MENU only (popover survives); Esc dismisses; open it twice in a row; check no
-   topmost orphan window floats over other applications afterwards.
+   Esc dismisses; open it twice in a row; check no topmost orphan window floats over other applications
+   afterwards. **Then, with the menu open, click somewhere outside BOTH the menu and the popover. This takes
+   TWO clicks and that is correct:** the first is swallowed by the menu and only closes the menu (the
+   swallow-the-dismiss-click rule in `overlays.md`), and the second closes the popover. **The second click is
+   the capture-handback path — before the fix this is where the popover would have gone deaf.**
+   *(Corrected 2026-07-28 in T-4.2. The original wording said click-away "dismisses the MENU only (popover
+   survives)", which T-1.4's review disproved. Every Appendix B item predates execution — see the note at the
+   head of this appendix.)*
 10. **ColorPicker popover drag (T-4.1):** Range → ColorPicker → "Brand color (popover)" → drag the hue and
     alpha sliders FAST → indicator tracks as smoothly as the "Embedded" section below it.
 11. **Badge overlay z-order (T-3.3):** Status → Badge → the new tight-row arrangement → the overlay badge
