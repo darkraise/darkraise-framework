@@ -947,12 +947,25 @@ public class Slider : Control
     /// Candidate interior-label strides, in ascending order — every value is Step's own decade
     /// ladder scaled by 1×/2×/5× (<c>Darkraise.Win32UI.Controls.Slider-3</c>: the backlog wants
     /// round "milestone" survivors, never an arbitrary stride like 3 or 7). <see
-    /// cref="RulerLabelEntries"/> snaps its raw crowding ratio UP to the smallest member of this
-    /// ladder that still fits, so a 0–100/Step-5 slider that needs roughly 3 steps of breathing room
-    /// lands on stride 5 (values 25/50/75), never the un-round stride 3 (values 15/45/75/... offset
-    /// from a clean anchor). 1000 comfortably exceeds <see cref="MaxStepDots"/> (60), the largest
-    /// possible interior step-index, so the ladder never needs to run out — <see
-    /// cref="SnapStrideToMilestoneLadder"/>'s fallback is unreachable in practice, not a silent cap.
+    /// cref="RulerLabelEntries"/> snaps its raw crowding ratio (widest label extent ÷ per-step pixel
+    /// budget) UP to the smallest member of this ladder that still fits, so a 0–100/Step-5 slider
+    /// that needs roughly 3 steps of breathing room lands on stride 5 (values 25/50/75), never the
+    /// un-round stride 3 (values 15/45/75/... offset from a clean anchor). This is orientation-
+    /// neutral — <see cref="RulerLabelEntries"/> doesn't branch on <see cref="Orientation"/> for the
+    /// stride/anchor logic itself, only <see cref="AlongTrackLabelExtent"/>'s extent SOURCE differs
+    /// (vertical: line height; horizontal: each candidate's own text width) — so both orientations
+    /// get round milestones, not just the vertical case this control's fix was framed around.
+    ///
+    /// <see cref="SnapStrideToMilestoneLadder"/>'s fallback (the ladder's own largest member, 1000,
+    /// once the ratio exceeds every rung) IS reachable, not provably impossible: the ratio is a
+    /// PIXEL-measurement ratio, not bounded by <see cref="MaxStepDots"/>'s cap on step COUNT, so a
+    /// pathologically small track (per-step budget near zero) can push it past 1000. The outcome
+    /// stays correct when that happens: 1000 still comfortably exceeds the largest step index any
+    /// interior candidate can ever carry (at most 59 — <see cref="MaxStepDots"/> caps <see
+    /// cref="TickFractions"/> at 60 reachable step values, indices 0..59, and interior always
+    /// excludes index 0), so no interior candidate can spuriously pass the stride filter even at the
+    /// fallback value — it degrades to "render only Min/Max," the same outcome a legitimately huge
+    /// stride would produce, not a silent miscount.
     /// </summary>
     private static readonly int[] MilestoneStrideLadder = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 

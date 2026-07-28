@@ -1641,6 +1641,49 @@ public class SliderTests
         Assert.Equal(["0", "25", "50", "75", "100"], values);
     }
 
+    // ── review follow-up: RulerLabelEntries is SHARED — the ladder+anchor fix above is not actually
+    // vertical-specific, since only AlongTrackLabelExtent's extent SOURCE differs by orientation
+    // (vertical always returns the line height; horizontal measures each candidate's own text
+    // width). This pin covers the horizontal side of the same shared fix at a narrow width, where
+    // thinning is tight enough to bite. ──
+
+    [Fact]
+    public void ShowTickLabels_Horizontal_NarrowWidth_KeepsOnlyMilestoneLabels()
+    {
+        // Fixture: Min=0, Max=100, Step=5, Width=132 (horizontal) -> ThumbInset=8,
+        //   trackWidth = 132 - 2x8 = 116, perStepBudget = 116 x (5/100) = 5.8.
+        // RecordingDrawingContext's fake MeasureText width = text.Length x fontSize x 0.6 =
+        //   text.Length x 12 x 0.6 = text.Length x 7.2. The widest interior candidates are the
+        //   2-digit values 10..95 (width = 2 x 7.2 = 14.4); "5" alone is 1 digit (7.2).
+        // raw ratio = 14.4 / 5.8 = 2.4828... -> the {1,2,5,10,20,50,100,...} ladder snaps this UP
+        //   to 5 (not the old ceil(2.4828)=3, which - anchored at the first interior candidate,
+        //   not at Min - produced the non-round survivor set 20/35/50/65/80 after endpoint
+        //   clearance dropped its own closest-to-Min/Max candidates 5 and 95).
+        // Anchored at Min (step-index 0): survivors at step-index 5, 10, 15 -> values 25, 50, 75.
+        // Endpoint clearance: minExtent = width("0") = 7.2, maxExtent = width("100") = 21.6.
+        //   25: pixelsFromMin = 0.25x116=29 > (14.4+7.2)/2=10.8; pixelsFromMax = 87 > (14.4+21.6)/2=18 -> survive
+        //   50: pixelsFromMin = 58 > 10.8; pixelsFromMax = 58 > 18 -> survive
+        //   75: pixelsFromMin = 87 > 10.8; pixelsFromMax = 29 > 18 -> survive
+        // Expected rendered VALUE set: Min(0), 25, 50, 75, Max(100) - the same round milestone
+        // pattern as the vertical fixture above, confirming the shared fix behaves identically.
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 5,
+            Width = 132,
+            ShowTickLabels = true,
+        };
+        var ctx = new RecordingDrawingContext();
+        slider.PaintContentForTest(ctx, new Rectangle(0, 0, 132, 32));
+
+        var values = ctx
+            .Texts.Select(t => t.Text)
+            .OrderBy(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))
+            .ToList();
+        Assert.Equal(["0", "25", "50", "75", "100"], values);
+    }
+
     [Fact]
     public void ShowTicks_Vertical_TightHeight_AllReachableStepsStillPaint_EvenWhenLabelsThin()
     {
