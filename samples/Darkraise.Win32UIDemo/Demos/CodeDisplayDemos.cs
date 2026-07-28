@@ -44,7 +44,8 @@ internal static class CodeDisplayDemos
                 "Right-click menu — viewer: a read-only CodeDisplay offers only Copy, Select All, Find, and Go to "
                     + "Line. Everything that needs editing (Cut/Paste, Undo/Redo, comment toggle, rename, quick fixes, "
                     + "Go to Symbol) is omitted entirely, not just disabled — set UseBuiltInContextMenu = false to "
-                    + "replace it with a host-supplied Control.ContextMenu instead.",
+                    + "replace it with a host-supplied Control.ContextMenu instead. The menu is fully interactive when "
+                    + "the CodeDisplay is hosted in a popover (e.g. in the </> code buttons on every demo page heading).",
                 RightClickViewerDemo()
             )
         );
