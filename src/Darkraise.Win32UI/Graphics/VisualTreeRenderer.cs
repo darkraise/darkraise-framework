@@ -94,35 +94,36 @@ internal static class VisualTreeRenderer
 
     /// <summary>
     /// Whether <paramref name="node"/> hosts the overlay layer for its own subtree. It does when its
-    /// child bracket cannot be escaped without changing how a hoisted decoration would look: it clips,
+    /// child bracket cannot be escaped without changing how a hoisted decoration would LOOK: it clips,
     /// transforms or fades its children. Every other container is transparent, so a decoration
     /// composites above every body inside the NEAREST clipping/effect ancestor rather than only above
     /// its immediate siblings. <see cref="RenderBoxModel"/> asks this to decide whether to host and
     /// <see cref="PaintOverlayLayer"/> asks it to decide whether to reach through — the two answers must
     /// agree exactly, which is why the predicate lives in one place.
+    /// <para>
+    /// Appearance is only half the problem; z-order also needs "what must stay ON TOP", and that lives
+    /// in <see cref="ContainsTopmostOverlay"/> instead of here. It does not need to be a disjunct
+    /// of this predicate: a scope containing a window-level overlay never hoists, so nothing is
+    /// ever pending inside it and neither the layer nor a reach-through walk can run there. See the
+    /// invariant argued at the layer's emission site.
+    /// </para>
     /// </summary>
     private static bool IsOverlayScopeBoundary(Control node, BoxStyle style, float effectiveOpacity) =>
-        style.ClipChildren
-        || effectiveOpacity < 0.999f
-        || node is IVisualEffect
-        || node.GetChildRenderTransform() is not null
-        || HostsTopmostOverlay(node);
+        style.ClipChildren || effectiveOpacity < 0.999f || node is IVisualEffect || node.GetChildRenderTransform() is not null;
 
     /// <summary>
-    /// Whether <paramref name="node"/> holds a window-level overlay child (see
-    /// <see cref="Control.IsTopmostOverlay"/>). Clipping is not the only thing a decoration must not
-    /// escape — z-order correctness also needs "what must stay on top". Such a container refuses to
-    /// hoist ANY of its children, so nothing can be composited over the overlay from a sibling subtree,
-    /// and it is a boundary for an ancestor's walk too, so the ancestor cannot reach past it and do the
-    /// same thing on its behalf.
+    /// Whether anything in <paramref name="container"/>'s subtree is a window-level overlay (see
+    /// <see cref="Control.IsTopmostOverlay"/>). A whole SUBTREE, not the direct child list: one plain
+    /// wrapper <c>Panel</c> around a dialog is enough to hide it from a shallow scan, and the ancestor
+    /// would then hoist a decoration straight over the scrim.
     /// </summary>
-    private static bool HostsTopmostOverlay(Control node)
+    private static bool ContainsTopmostOverlay(ContainerControl container)
     {
-        if (node is not ContainerControl container)
-            return false;
         foreach (var child in container.Children)
         {
             if (child.IsTopmostOverlay)
+                return true;
+            if (child is ContainerControl nested && nested.Children.Count > 0 && ContainsTopmostOverlay(nested))
                 return true;
         }
         return false;
@@ -206,11 +207,19 @@ internal static class VisualTreeRenderer
             // flushed here, never one an earlier sibling's scope already owns.
             int overlayMark = _pendingOverlayDecorations;
 
-            // A window-level overlay (Dialog, Drawer, Sheet, Toast) is contractually the topmost child
-            // of its parent. Hoisting a decoration out of a SIBLING subtree would float it over that
-            // overlay's scrim and card, so a container holding one hoists nothing: every child hosts its
+            // A window-level overlay (Dialog, Drawer, Sheet, Toast) is contractually the topmost thing in
+            // its parent. Hoisting a decoration out of a SIBLING subtree would float it over that
+            // overlay's scrim and card, so a scope containing one hoists nothing: every child hosts its
             // own layer and each decoration stays inside the subtree it belongs to.
-            bool hoistChildren = !HostsTopmostOverlay(container);
+            //
+            // `hoisted` short-circuits the scan, and is not just an optimisation. Containment is
+            // monotonic — an overlay in a child's subtree is also in the parent's — so `hoisted == true`
+            // (the caller hoists, therefore the caller's own scan of its LARGER subtree came back clean)
+            // already proves this subtree is clean. The chain bottoms out at a render root, which always
+            // scans. Without it this would be an O(subtree) walk per container per frame; with it the
+            // scan runs once from the root, and again only inside a subtree that actually holds an
+            // overlay, where it exits early.
+            bool hoistChildren = hoisted || !ContainsTopmostOverlay(container);
 
             // Render-time effect wrappers (Animate, Transition) apply an opacity +
             // transform to their children BEFORE clipping so the clip is in the
@@ -318,6 +327,11 @@ internal static class VisualTreeRenderer
             // end up in one layer where the later body covers the earlier pill. Decorations composite
             // here instead, after every body in this scope. Still inside the ClipChildren bracket
             // released below, so a clipping ancestor trims the decoration exactly as it always did.
+            //
+            // The invariant IsOverlayScopeBoundary relies on: this scope holds no window-level
+            // overlay. If it did, hoistChildren was false, so every child was rendered unhoisted and
+            // therefore hosted its own layer and consumed its own pending count back to its own mark —
+            // leaving nothing above overlayMark here, and the walk never runs.
             if ((!hoisted || IsOverlayScopeBoundary(node, style, effectiveOpacity)) && _pendingOverlayDecorations > overlayMark)
             {
                 PaintOverlayLayer(container, ctx, childEffectSpace);

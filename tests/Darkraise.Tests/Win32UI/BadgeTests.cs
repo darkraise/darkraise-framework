@@ -877,6 +877,41 @@ public class BadgeTests
         Assert.Equal(5, ctx.Rects.Single(r => r.Op == "FillRoundedRectWithBorder").Sequence); // the card
     }
 
+    [Fact]
+    public void OverlayDecoration_DoesNotEscapeAboveANestedWindowLevelOverlay()
+    {
+        // Same guarantee, with the overlay wrapped in one plain Panel. A barrier that only inspects a
+        // container's direct children misses this entirely and the ancestor hoists past the dialog again.
+        var badge = DotBadge(BodyAFill);
+        var inline = new LPC.Inline();
+        inline.Add(badge);
+        var content = new LPC.Stack();
+        content.Add(inline);
+
+        var dialog = new ModalDialog { Title = "Confirm" };
+        var dialogHost = new Panel(); // the extra level a depth-1 scan cannot see through
+        dialogHost.Add(dialog);
+
+        var root = new Panel { Surface = SurfaceLevel.Background };
+        root.Add(content);
+        root.Add(dialogHost);
+        root.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(root);
+        dialog.IsOpen = true;
+        root.ArrangeOverride(new Rectangle(0, 0, RootW, RootH));
+
+        // Same op list as the direct-child case — the wrapper Panel paints no chrome of its own:
+        //   0 root surface, 1 badge body, 2 ring, 3 dot, 4 scrim, 5 card
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(root, ctx, RootW, RootH);
+
+        Assert.Equal(1, Fill(ctx, BodyAFill).Sequence);
+        Assert.Equal(3, Ellipse(ctx, ThemeManager.Current.Primary.Base).Sequence);
+        var scrim = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.W == RootW && r.H == RootH);
+        Assert.Equal(4, scrim.Sequence);
+        Assert.Equal(5, ctx.Rects.Single(r => r.Op == "FillRoundedRectWithBorder").Sequence); // the card
+    }
+
     private const int RootW = 200;
     private const int RootH = 120;
 
