@@ -98,14 +98,16 @@ messages (use `WindowDialog.ShowMessageAsync` or `Banner`), or for anything with
 
 ### Anatomy
 - **Panel** — as `ModalDialog`, fixed **Small (360px)** width. No close X: the user must pick a button.
-- **Icon badge** — 40×40px circle at the top of the body, `Destructive` at 14% alpha fill, 20px `Destructive`-base
-  stroke glyph (`TriangleAlert` for destruction, `CircleAlert` for irreversible-but-not-deleting). `SpacingLg` above,
-  `SpacingMd` below. An optional `BadgeContent` control (any `Icon`, `Image`, or `Avatar`) may be hosted inside the
-  circle in place of the glyph; the tinted ellipse backdrop is always kept and the content is centred within the
-  40px box (small content is never upscaled).
-- **Title** — Title type (16px / 600, `Foreground`), left-aligned under the badge by default (badge and text share
-  the left inset; centered layouts read as consumer-app, not tool) — see "Content alignment" below for the opt-in
-  centered mode.
+- **Icon badge** — 40×40px circle pinned to the body's top-left corner, `Destructive` at 14% alpha fill, 20px
+  `Destructive`-base stroke glyph (`TriangleAlert` for destruction, `CircleAlert` for irreversible-but-not-deleting).
+  `SpacingLg` above; whether the `SpacingMd` gap falls to its right or below it depends on `ContentAlignment` (see
+  "Content alignment" below). An optional `BadgeContent` control (any `Icon`, `Image`, or `Avatar`) may be hosted
+  inside the circle in place of the glyph; the tinted ellipse backdrop is always kept and the content is centred
+  within the 40px box (small content is never upscaled).
+- **Title** — Title type (16px / 600, `Foreground`), left-aligned **beside** the badge by default: badge and title
+  share one row and share its top edge, with the title column starting `SpacingMd` right of the 40px circle
+  (centered layouts read as consumer-app, not tool) — see "Content alignment" below for the opt-in centered mode,
+  where the title stacks under the badge instead.
 - **Consequences copy** — 13px `ForegroundMuted`, `SpacingXs` below the title: exactly what happens and what cannot be
   undone, naming the object ("This permanently deletes **quarterly-report.xlsx** and its 3 revisions.").
 - **Footer** — "Cancel" (outline/neutral button) then the destructive verb button (solid `Destructive` fill, on-color
@@ -115,12 +117,16 @@ messages (use `WindowDialog.ShowMessageAsync` or `Banner`), or for anything with
 - **Destructive (default)** — recipe above.
 - **Warning** — same geometry with the `Warning` ColorSet for badge and confirm button; for risky-but-recoverable
   actions ("Restart the service").
-- **Type-to-confirm** — adds a single `Cell`-height input under the copy; the destructive button stays disabled until
-  the typed value matches the named object. Reserve for bulk or cascade deletions.
+- **Type-to-confirm** — adds a single `Cell`-height input spanning the **full** body width below the badge-and-copy
+  block, `SpacingMd` under it; the destructive button stays disabled until the typed value matches the named object.
+  Reserve for bulk or cascade deletions.
 - **Content alignment** — `ContentAlignment` (`Left` default / `Center`) drives the badge, title, and message
-  together as one column. `Center` shifts the badge to the horizontal middle of the content column and
-  centre-aligns the title/message text to match; `Left` keeps the documented anatomy above. There is no mode that
-  centres only the badge or only the text — a centred badge over left-aligned text reads as visually broken.
+  together as one block. `Left` is the ROW anatomy above: the badge takes a 40px column at the body's left edge,
+  the title and message share the column `SpacingMd` to its right, their top edge level with the badge's, and the
+  block is as tall as the taller of the two columns. `Center` stacks them into one column instead — the badge moves
+  to the horizontal middle of the full-width content column, the title starts `SpacingMd` below it, and the
+  title/message text centre-aligns to match. A centred badge with the text beside it is not offered: it has no
+  sensible reading order, and a centred badge over left-aligned text reads as visually broken.
 - No size variants: if the explanation doesn't fit Small, the action needs a full `ModalDialog` with real content.
 
 ### States

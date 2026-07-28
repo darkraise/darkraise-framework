@@ -115,7 +115,8 @@ public class AlertDialog : ModalDialog
     }
 
     /// <summary>
-    /// Title text rendered in the body under the badge — modals.md: "left-aligned under the badge".
+    /// Title text rendered in the body beside the badge — modals.md: "left-aligned beside the badge", or under
+    /// it when <see cref="ContentAlignment"/> is <see cref="AlertContentAlignment.Center"/>.
     /// Shadows <see cref="ModalDialog.Title"/> (never painted for AlertDialog — see
     /// <see cref="ModalDialog.ShowHeaderRow"/>); the base property is left untouched. Same
     /// base-typed-reference caveat as <see cref="Variant"/>.
@@ -195,22 +196,27 @@ public class AlertDialog : ModalDialog
         set => _body.BadgeContent = value;
     }
 
-    /// <summary>Horizontal layout mode for the badge + title + message column — see <see cref="ContentAlignment"/>.</summary>
+    /// <summary>Layout mode for the badge + title + message block — see <see cref="ContentAlignment"/>.</summary>
     public enum AlertContentAlignment
     {
-        /// <summary>Badge and text left-aligned under the badge — modals.md's documented anatomy (default).</summary>
+        /// <summary>
+        /// Badge and text share ONE ROW — modals.md's documented anatomy (default): the badge takes a 40px
+        /// column at the body's left edge, the title and message the column beside it, tops aligned.
+        /// </summary>
         Left,
 
-        /// <summary>Badge centred over the content column; title and message text-align to match.</summary>
+        /// <summary>Badge centred over the content column and stacked above it; title and message text-align to match.</summary>
         Center,
     }
 
     /// <summary>
-    /// Drives the badge, title, and message together as one column. modals.md's documented anatomy is
-    /// <see cref="AlertContentAlignment.Left"/> (default): badge and text share the left inset.
-    /// <see cref="AlertContentAlignment.Center"/> centres the badge over the content column AND flips the
-    /// title/message text alignment to match — a centred badge over left-aligned text reads as broken, so
-    /// this is one knob rather than independent badge/text alignment properties.
+    /// Drives the badge, title, and message together as one block. modals.md's documented anatomy is
+    /// <see cref="AlertContentAlignment.Left"/> (default), which lays them out as a ROW: the badge occupies a
+    /// 40px column at the left edge and the title/message share the column to its right, their top edge level
+    /// with the badge's. <see cref="AlertContentAlignment.Center"/> stacks them instead — the badge is centred
+    /// over the full-width content column AND the title/message text alignment flips to match, since a centred
+    /// badge over left-aligned text reads as broken. A centred badge with the text beside it is deliberately
+    /// not offered, so this is one knob rather than independent badge/text alignment properties.
     /// </summary>
     public AlertContentAlignment ContentAlignment
     {
@@ -402,12 +408,21 @@ public class AlertDialog : ModalDialog
 
         protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
 
+        // Left lays the badge and the text side by side as ONE ROW; Center stacks the text under a centred
+        // badge. Measure, layout and the confirm-input row all branch on this single predicate so the two
+        // shapes can never disagree about where the text column starts or how tall the block is.
+        private bool IsBadgeRow => _owner.ContentAlignment == AlertContentAlignment.Left;
+
         // Single source of the badge's left inset within the body content box: the ellipse paint and the
         // BadgeContent arrange both call this with the SAME content width, so ContentAlignment.Center can
         // never shift one but not the other. Int arithmetic matches the surrounding integer-pixel
         // convention (the BadgeContent arrange already used int (BadgeSize - cw) / 2 before this task).
         private int BadgeX(int contentWidth) =>
             _owner.ContentAlignment == AlertContentAlignment.Center ? (contentWidth - BadgeSize) / 2 : 0;
+
+        // Counterpart seam to BadgeX for the title/message column: in row mode the text clears the badge's
+        // own column, in stacked mode it starts at the content box's origin under the badge.
+        private int TextX => IsBadgeRow ? BadgeSize + Tokens.SpacingMd : 0;
 
         // The contract's "SpacingLg above" the badge is supplied by ModalDialog's own BodyPad (16px,
         // = SpacingLg) between card top and body top — headerless, the body starts BodyPad below the
@@ -434,9 +449,14 @@ public class AlertDialog : ModalDialog
             if (HasExplicitWidth && HasExplicitHeight)
                 return new Size(Width, Height);
             int w = HasExplicitWidth ? Width : available.Width;
-            var titleSize = _titleLabel.Measure(new Size(w, 10_000));
-            var msgSize = _messageLabel.Measure(new Size(w, 10_000));
-            int h = BadgeSize + Tokens.SpacingMd + titleSize.Height + Tokens.SpacingXs + msgSize.Height;
+            int textW = Math.Max(w - TextX, 0);
+            var titleSize = _titleLabel.Measure(new Size(textW, 10_000));
+            var msgSize = _messageLabel.Measure(new Size(textW, 10_000));
+            int textH = titleSize.Height + Tokens.SpacingXs + msgSize.Height;
+            // Row: badge and text are parallel columns, so the block is as tall as the taller one — the
+            // floor keeps the confirm input below the circle when the copy is shorter than the badge box.
+            // Stacked: the badge contributes its own height plus the gap above the text.
+            int h = IsBadgeRow ? Math.Max(BadgeSize, textH) : BadgeSize + Tokens.SpacingMd + textH;
             if (_confirmInput is not null)
                 h += Tokens.SpacingMd + Tokens.Cell;
             return new Size(w, h);
@@ -447,25 +467,33 @@ public class AlertDialog : ModalDialog
             if (Width <= 0 || Height <= 0)
                 return;
 
-            // Title/message boxes always span the FULL content column (Width) regardless of
+            // Title/message boxes always span the FULL text column (everything right of TextX) regardless of
             // ContentAlignment — HAlign flips how text draws inside that box, it never resizes it, so
             // Center mode actually centres rather than being a no-op on a shrink-wrapped label.
             int hAlign = _owner.ContentAlignment == AlertContentAlignment.Center ? 1 : 0;
             _titleLabel.HAlign = hAlign;
             _messageLabel.HAlign = hAlign;
 
-            int titleY = BadgeSize + Tokens.SpacingMd;
-            var titleSize = _titleLabel.Measure(new Size(Width, 10_000));
-            _titleLabel.ArrangeOverride(new Rectangle(0, titleY, Width, titleSize.Height));
+            int textX = TextX;
+            int textW = Math.Max(Width - textX, 0);
+            // Row mode top-aligns the title with the badge box; stacked mode drops it a badge plus a gap.
+            int titleY = IsBadgeRow ? 0 : BadgeSize + Tokens.SpacingMd;
+            var titleSize = _titleLabel.Measure(new Size(textW, 10_000));
+            _titleLabel.ArrangeOverride(new Rectangle(textX, titleY, textW, titleSize.Height));
 
             int msgY = titleY + titleSize.Height + Tokens.SpacingXs;
-            var msgSize = _messageLabel.Measure(new Size(Width, 10_000));
-            _messageLabel.ArrangeOverride(new Rectangle(0, msgY, Width, msgSize.Height));
+            var msgSize = _messageLabel.Measure(new Size(textW, 10_000));
+            _messageLabel.ArrangeOverride(new Rectangle(textX, msgY, textW, msgSize.Height));
 
             if (_confirmInput is not null)
             {
-                int inputY = msgY + msgSize.Height + Tokens.SpacingMd;
-                _confirmInput.ArrangeOverride(new Rectangle(0, inputY, Width, Tokens.Cell));
+                // Full-width row under the WHOLE block — in row mode the badge column can outrun the copy,
+                // so clearing the message alone would slide the input up over the circle. Mirrors the
+                // Max(BadgeSize, textH) the measure reserved.
+                int blockBottom = msgY + msgSize.Height;
+                if (IsBadgeRow)
+                    blockBottom = Math.Max(BadgeSize, blockBottom);
+                _confirmInput.ArrangeOverride(new Rectangle(0, blockBottom + Tokens.SpacingMd, Width, Tokens.Cell));
             }
 
             if (_badgeContent is not null)
