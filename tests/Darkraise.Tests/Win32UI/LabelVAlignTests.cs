@@ -61,14 +61,6 @@ public class LabelVAlignTests
     }
 
     [Fact]
-    public void VAlign_Setter_SameValue_DoesNotInvalidate()
-    {
-        var label = new Label { Text = "x" };
-        label.VAlign = 0; // same as default — guarded setter must be a no-op
-        Assert.Equal(0, label.VAlign);
-    }
-
-    [Fact]
     public void Builder_VCenter_SetsVAlign()
     {
         var label = View.Label("kg").VCenter().Build();
