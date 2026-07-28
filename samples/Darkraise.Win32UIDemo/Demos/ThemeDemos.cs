@@ -56,7 +56,13 @@ internal static class ThemeDemos
             Section(
                 "Live panel",
                 new ThemeSettings { Size = ThemeSettingsSize.Lg },
-                Muted("Every control below wires directly to ThemeManager — changing an axis re-skins the whole app instantly.")
+                Muted("Every control below wires directly to ThemeManager — changing an axis re-skins the whole app instantly."),
+                Muted(
+                    "Set Radius to Sharp and this demo window's OWN outer frame squares off too, live, same as the "
+                        + "popovers and context menus elsewhere in this app — the app window is no longer the odd one "
+                        + "out. DWM only offers four corner shapes, so it's a coarse four-step match to the axis, and "
+                        + "Rounded and Pill look identical since DWM has no fifth, larger corner to give Pill."
+                )
             )
         );
 

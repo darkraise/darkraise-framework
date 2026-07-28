@@ -92,14 +92,14 @@ still. Everything about the painted frame (hairlines, corners, shadow, caption f
 
 ### Purpose & when to use
 
-Window chrome is the frame of a top-level `Window`: body background, window border, DWM integration (rounded frame,
-outer shadow, snap layouts), the title-bar strip, and the three system caption buttons. In code it maps to the sealed
-`WindowChrome` object (every color, geometry, and system-button style — each property nullable, falling back to a
-theme-derived default — mutated then repainted via `Window.RefreshChrome`) plus the `SystemCaptionButton` controls that
-draw min/max-restore/close; both are hosted and non-client-routed by the `Window` primitive above. Use it for every
-top-level window — main shells, tool windows, and detached document windows. Do NOT use a full window for transient in-app
-surfaces: modal confirmation belongs to `ModalDialog`/`WindowDialog`, anchored transient UI to `Popover`, and
-edge-docked tasks to `Drawer`/`Sheet`.
+Window chrome is the frame of a top-level `Window`: body background, window border, DWM integration (Radius-axis
+corner shape, outer shadow, snap layouts), the title-bar strip, and the three system caption buttons. In code it
+maps to the sealed `WindowChrome` object (every color, geometry, and system-button style — each property nullable,
+falling back to a theme-derived default — mutated then repainted via `Window.RefreshChrome`) plus the
+`SystemCaptionButton` controls that draw min/max-restore/close; both are hosted and non-client-routed by the
+`Window` primitive above. Use it for every top-level window — main shells, tool windows, and detached document
+windows. Do NOT use a full window for transient in-app surfaces: modal confirmation belongs to
+`ModalDialog`/`WindowDialog`, anchored transient UI to `Popover`, and edge-docked tasks to `Drawer`/`Sheet`.
 
 ### Anatomy
 
@@ -107,7 +107,9 @@ edge-docked tasks to `Drawer`/`Sheet`.
   never by the chrome.
 - **Window border**: the 1px DWM frame line, colored `WindowBorderColor` (the `Border`→`Primary` lerp controlled by
   the `WindowBorderIntensity` axis, default step 2 of 4). No painted inner border on DWM-framed windows.
-- **Corners & shadow**: delegated to DWM — system rounded corners and the system drop shadow. The chrome paints
+- **Corners & shadow**: delegated to DWM — corner shape follows the theme's Radius axis, mapped through the same
+  coarse four-shape DWM ladder popovers and menus use (Sharp = square, Subtle = small round, Rounded/Pill both = full
+  round — DWM has no fifth, larger corner to give Pill its own curve), plus the system drop shadow. The chrome paints
   neither. Only the borderless variant (below) paints its own 1px `Border` outline, clamped `RadiusXl` corners, and a
   Raise 3 shadow.
 - **Title-bar strip**: full-width, height 36px logical by default (between `Cell` and `CellLg`; matches Windows 11
@@ -169,8 +171,8 @@ treatment must change fill *and* foreground so the cue survives accent presets.
 
 ### Do / Don't
 
-- **Do** let DWM draw the frame shadow and rounded corners. **Don't** paint a shadow under a DWM-framed window — it
-  double-shadows.
+- **Do** let DWM draw the frame shadow and the Radius-axis corner shape. **Don't** paint a shadow under a DWM-framed
+  window — it double-shadows.
 - **Do** keep the close button's hover fill `Destructive`. **Don't** give minimize/maximize semantic hover colors.
 - **Do** collapse hidden caption buttons so the remaining ones stay flush right. **Don't** leave phantom gaps.
 - **Do** use the borderless variant for dialog hosts. **Don't** build "custom chrome" by hiding the title bar and

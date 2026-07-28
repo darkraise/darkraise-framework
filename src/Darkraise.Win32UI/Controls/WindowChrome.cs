@@ -35,8 +35,9 @@ public sealed class WindowChrome
 
     /// <summary>
     /// Corner radius applied to the painted body (the border + body fill).
-    /// Independent of the DWM corner preference, which rounds the outer
-    /// window frame. Default <see cref="CornerRadius.Zero"/>.
+    /// Independent of the DWM corner preference, which shapes the outer
+    /// window frame corner per the theme's <see cref="Radius"/> axis.
+    /// Default <see cref="CornerRadius.Zero"/>.
     /// </summary>
     public CornerRadius CornerRadius { get; set; } = CornerRadius.Zero;
 

@@ -1503,8 +1503,12 @@ Execution adds entries as tasks discover them; T-5.2 delivers the final list. Ru
     shaved at the bottom; vertical tight slider (T-3.9) shows all ticks, milestone labels only, no overlap.
 15. **Sheet drag-handle cursor (T-3.12):** Modals → Sheet → "Drag to dismiss" → hovering the pill brightens it
     AND the cursor becomes the hand; dragging keeps the strongest fill.
-16. **Popup corner radius (T-3.11, Windows 11):** open the ThemeSettings popover → set Radius = Sharp →
-    reopened popovers and context menus have square corners; Subtle → small rounding; Rounded/Pill → round.
+16. **Popup and window corner radius (T-3.11 popups + T-3.13 app window frame, Windows 11):** open the
+    ThemeSettings popover → set Radius = Sharp → reopened popovers and context menus have square corners;
+    Subtle → small rounding; Rounded/Pill → round. **Also glance at the main application window itself while
+    Sharp is set: its own DWM frame now squares off too** (T-3.13) — it no longer stays rounded while the
+    popups go square, closing the inconsistency T-3.11 introduced. Change Radius back to Rounded and confirm
+    the app window's frame re-rounds live, without needing to reopen or resize it.
 17. **Toast stacked auto-close (T-4.5):** Feedback → Toast → "Sonner stack (opt-in)" → fire 5 stacked toasts.
     Run all three: (i) leave the deck alone for the full 12–20s → every toast auto-closes; (ii) hover a card with
     rich content, exit with the pointer's last hover target being an embedded child (e.g. an Undo button), then
