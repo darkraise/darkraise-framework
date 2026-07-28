@@ -469,7 +469,9 @@ internal static class ModalDemos
                 //
                 // The title never wraps — it is one line, cut with an ellipsis. Left's badge column
                 // leaves it 282px (Center leaves the full 334px), so keep titles short; the last
-                // card below is over that threshold and truncates. The message wraps either way.
+                // card below sits at 305px, between the two, and truncates only in the row. Widths
+                // are measured at the title's real render weight, DirectWrite Bold (700). The
+                // message wraps either way.
                 var dialog = new AlertDialog
                 {
                     Title = "Delete this workspace?",
@@ -517,9 +519,9 @@ internal static class ModalDemos
                         () =>
                             new AlertDialog
                             {
-                                Title = "Delete this workspace and all of its projects?",
+                                Title = "Remove every project in this workspace?",
                                 Message =
-                                    "Title is 312px wide; the row gives it 282px, so it ellipsizes. This copy wraps instead.",
+                                    "Title is 305px wide; the row gives it 282px, so it ellipsizes. This copy wraps instead.",
                                 ConfirmText = "Delete workspace",
                             }
                     )
