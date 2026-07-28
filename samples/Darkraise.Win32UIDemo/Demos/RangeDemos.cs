@@ -183,6 +183,7 @@ internal static class RangeDemos
                     Width = 320,
                     ShowTicks = true,
                     ShowTickLabels = true,
+                    ValueFormat = v => $"{v:0}g",
                 }
                 new Slider
                 {
@@ -194,10 +195,13 @@ internal static class RangeDemos
                     Height = 200,
                     ShowTicks = true,
                     ShowTickLabels = true,
+                    ValueFormat = v => $"{v:0}g",
                 }
                 // Marks paint OUTSIDE the rail — below it for Horizontal, to its right for Vertical —
                 // at every reachable Step value. Min/Max always label the track's two ends; interior
-                // step labels thin themselves out once they'd otherwise overlap.
+                // step labels thin themselves out once they'd otherwise overlap. ValueFormat's "g"
+                // suffix gives every label a descender (the loop in "g" dips below the baseline) —
+                // labels render the full glyph, never clipped along the bottom.
                 """,
                 Row(
                     LabeledSlider(
@@ -211,6 +215,7 @@ internal static class RangeDemos
                             Width = 320,
                             ShowTicks = true,
                             ShowTickLabels = true,
+                            ValueFormat = v => $"{v:0}g",
                         }
                     ),
                     LabeledSlider(
@@ -225,6 +230,7 @@ internal static class RangeDemos
                             Height = 200,
                             ShowTicks = true,
                             ShowTickLabels = true,
+                            ValueFormat = v => $"{v:0}g",
                         }
                     )
                 )

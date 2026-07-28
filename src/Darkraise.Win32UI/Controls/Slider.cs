@@ -315,14 +315,37 @@ public class Slider : Control
     private float TickLabelGap => Tokens.SpacingXs;
 
     /// <summary>
+    /// The ONE line-height source for a ruler label at <see cref="ThemeTokens.FontSizeSm"/> —
+    /// consumed by both paint rects (<see cref="PaintRulerHorizontal"/>, <see cref="PaintRulerVertical"/>)
+    /// and both reserves (<see cref="HorizontalRulerReserve"/>, <see cref="AlongTrackLabelExtent"/> for
+    /// <see cref="Orientation.Vertical"/>) so none of the four can drift apart. All four previously used
+    /// the bare <see cref="ThemeTokens.FontSizeSm"/> constant directly — a FONT SIZE, not the LINE HEIGHT
+    /// DirectWrite actually lays a run out at (ascent + descent + line gap, always taller than the em
+    /// size) — so a paint rect exactly <see cref="ThemeTokens.FontSizeSm"/> tall clipped descenders on
+    /// glyphs like "g"/"y" (the Direct2D backend always draws text with the clip-to-layout-box option
+    /// set). The placeholder text measured is irrelevant to the result — a single-line layout's height
+    /// depends only on the font/size, not the glyphs drawn — so any non-empty string works.
+    /// <paramref name="ctx"/> mirrors <see cref="AlongTrackLabelExtent"/>'s null-ctx convention: paint
+    /// has a live context to measure through; <see cref="MeasureOverride"/> (and this control's own
+    /// reserve properties) do not, so they fall back to the ctx-less
+    /// <see cref="ThemeRenderer.MeasureText(string,float?,int,float,bool)"/> overload — a process-wide
+    /// DirectWrite singleton (the <c>Field</c> auto-width precedent) that lazily creates its own
+    /// factories on first use, so it needs no window or live device and is safe to call from headless
+    /// layout.
+    /// </summary>
+    private float TickLabelLineHeight(IDrawingContext? ctx) =>
+        ctx is not null
+            ? Renderer.MeasureText(ctx, "0", Tokens.FontSizeSm).Height
+            : Renderer.MeasureText("0", Tokens.FontSizeSm).Height;
+
+    /// <summary>
     /// Extra HEIGHT <see cref="MeasureOverride"/> adds for <see cref="Orientation.Horizontal"/> when
     /// <see cref="ShowTicks"/> and/or <see cref="ShowTickLabels"/> are on — the ruler strip sits
     /// directly below the rail. Height-only, unlike <see cref="VerticalRulerReserve"/>: labels lay
     /// out ALONG the same horizontal axis as the rail, so their text WIDTH never enters this axis,
-    /// only <see cref="ThemeTokens.FontSizeSm"/>'s line height does. Doubled for the same
-    /// dead-centering reason <see cref="HorizontalTooltipReserve"/> is — <see cref="OnPaintContent"/>
-    /// still centers the rail at <c>h/2</c>, so only half of a single reservation would actually land
-    /// below it.
+    /// only the label's <see cref="TickLabelLineHeight(IDrawingContext?)"/> does. Doubled for the same dead-centering
+    /// reason <see cref="HorizontalTooltipReserve"/> is — <see cref="OnPaintContent"/> still centers
+    /// the rail at <c>h/2</c>, so only half of a single reservation would actually land below it.
     /// </summary>
     private int HorizontalRulerReserve
     {
@@ -332,7 +355,7 @@ public class Slider : Control
             if (ShowTicks)
                 strip += TickMarkLength;
             if (ShowTickLabels)
-                strip += TickLabelGap + Tokens.FontSizeSm;
+                strip += TickLabelGap + TickLabelLineHeight(null);
             return (int)MathF.Ceiling(2 * strip);
         }
     }
@@ -834,6 +857,7 @@ public class Slider : Control
             return;
 
         var labelY = stripTop + TickLabelGap;
+        var lineHeight = TickLabelLineHeight(ctx);
         foreach (var (fraction, text) in RulerLabelEntries(ctx, trackWidth))
         {
             var textWidth = Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
@@ -845,7 +869,7 @@ public class Slider : Control
                 x - textWidth / 2f,
                 labelY,
                 textWidth,
-                Tokens.FontSizeSm,
+                lineHeight,
                 Tokens.FontSizeSm
             );
         }
@@ -874,6 +898,7 @@ public class Slider : Control
             return;
 
         var labelX = stripLeft + TickLabelGap;
+        var lineHeight = TickLabelLineHeight(ctx);
         foreach (var (fraction, text) in RulerLabelEntries(ctx, trackLength))
         {
             var textWidth = Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
@@ -883,9 +908,9 @@ public class Slider : Control
                 text,
                 Tokens.ForegroundMuted,
                 labelX,
-                y - Tokens.FontSizeSm / 2f,
+                y - lineHeight / 2f,
                 textWidth,
-                Tokens.FontSizeSm,
+                lineHeight,
                 Tokens.FontSizeSm
             );
         }
@@ -895,19 +920,18 @@ public class Slider : Control
     /// The label's extent ALONG the axis <see cref="TickFractions"/> spaces run over — the axis that
     /// governs whether two rendered labels crowd each other. For <see
     /// cref="Orientation.Horizontal"/> that's each label's own rendered TEXT WIDTH (labels sit
-    /// side-by-side). For <see cref="Orientation.Vertical"/> it's the CONSTANT <see
-    /// cref="ThemeTokens.FontSizeSm"/> line height instead (labels stack top-to-bottom; every label
+    /// side-by-side). For <see cref="Orientation.Vertical"/> it's <see
+    /// cref="TickLabelLineHeight(IDrawingContext?)"/> instead (labels stack top-to-bottom; every label
     /// is single-line at the same font size, so height — never each label's own text width — is what
     /// governs crowding there). Using text width for both orientations made dense VERTICAL sliders
     /// over-thin, dropping labels that would have fit perfectly well stacked by height.
     /// <paramref name="ctx"/> may be null (measuring for <see cref="MeasureOverride"/>, which has no
     /// live render target), in which case the ctx-less <see
-    /// cref="ThemeRenderer.MeasureText(string,float?,int,float,bool)"/> overload is used instead —
-    /// irrelevant for <see cref="Orientation.Vertical"/> anyway, since that branch never measures
-    /// text at all.
+    /// cref="ThemeRenderer.MeasureText(string,float?,int,float,bool)"/> overload is used instead
+    /// (forwarded through <see cref="TickLabelLineHeight(IDrawingContext?)"/> for the vertical branch).
     /// </summary>
     private float AlongTrackLabelExtent(IDrawingContext? ctx, string text) =>
-        Orientation == Orientation.Vertical ? Tokens.FontSizeSm
+        Orientation == Orientation.Vertical ? TickLabelLineHeight(ctx)
         : ctx is not null ? Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width
         : Renderer.MeasureText(text, Tokens.FontSizeSm).Width;
 
