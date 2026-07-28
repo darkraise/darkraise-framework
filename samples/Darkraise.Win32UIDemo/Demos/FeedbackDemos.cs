@@ -606,8 +606,9 @@ internal static class FeedbackDemos
                 // Un-hover: it collapses again. Collapsed, only the front card's close X is clickable.
                 for (int i = 1; i <= 5; i++) Toast.Show(btn, $"Notification {i}");
 
-                // Walkthrough. The dwell clocks run 12s to 20s, so give each run half a minute: the
-                // deck must always finish draining on its own, whatever the pointer did to it.
+                // Walkthrough, driven from the two buttons above rather than the snippet: their five
+                // messages dwell 12s to 20s, not the 4s default shown here. Give each run half a
+                // minute — the deck must always finish draining on its own, whatever the pointer did.
                 //  1. Fire a deck and do not touch it.
                 //  2. Hover a card, then move the pointer clear of the deck.
                 //  3. Hover to expand, then close the card FURTHEST from the corner with its X.
