@@ -21,8 +21,15 @@ internal static class PopupChrome
     /// match would need a self-drawn rounded surface (a layered window or window region) instead of this
     /// system frame attribute — out of scope for the popup chrome as it stands today.
     /// </summary>
-    // Explicit switch with a throwing discard — so a fifth Radius member can't silently round to
-    // DWMWCP_ROUND; adding one forces a deliberate arm here instead of being absorbed unnoticed.
+    // The default arm is a graceful DWMWCP_ROUND fallback, not a throw — matching RadiusTokens.Get's own
+    // unmapped-value behaviour for this exact enum on this exact path. A runtime throw was tried and
+    // reverted: ThemeManager.Apply assigns RadiusAxis with no validation, and ThemeState round-trips
+    // through JSON (whose enum converter accepts out-of-range numeric tokens uncritically), so an
+    // unmapped value reaching here from a persisted config would terminate the app the first time any
+    // popover or context menu opened — a cosmetic gap traded for an app exit. Exhaustiveness for a future
+    // fifth Radius member is enforced at TEST time instead — see
+    // PopupChromeTests.CornerPreferenceFor_CoversEveryDeclaredRadiusMember — so a new member fails the
+    // suite the moment it's declared, rather than only the one unlucky user who selects it.
     internal static int CornerPreferenceFor(Radius radius) =>
         radius switch
         {
@@ -30,7 +37,7 @@ internal static class PopupChrome
             Radius.Subtle => NativeConstants.DWMWCP_ROUNDSMALL,
             Radius.Rounded => NativeConstants.DWMWCP_ROUND,
             Radius.Pill => NativeConstants.DWMWCP_ROUND,
-            _ => throw new ArgumentOutOfRangeException(nameof(radius)),
+            _ => NativeConstants.DWMWCP_ROUND,
         };
 
     /// <summary>
