@@ -276,8 +276,9 @@ space is the scarce axis in a sheet), for centered decisions (`ModalDialog`), or
 > The gesture obeys `Dismissible` like `Esc` and the scrim click do (the pill still paints when it is off — it is the
 > sheet's signature). A drag whose mouse capture is stolen mid-gesture resolves as an incomplete drag and springs back;
 > it never dismisses on the user's behalf. The pill ramps `ForegroundSubtle` (rest) → `ForegroundMuted` (hover) →
-> `Foreground` (dragging), with a hand cursor over the handle row (the same band that starts the drag); handle-driven
-> height resizing is not implemented yet.
+> `Foreground` (dragging), with a hand cursor over the handle row (the same band that starts the drag). That is the
+> stock `CursorType.Hand` — `CursorType` has no grab value — not a true grab-hand glyph; `CustomCursor` is the escape
+> hatch if one is wanted later. Handle-driven height resizing is not implemented yet.
 
 ### Variants & sizes
 - **Standard (480px, default)** — pickers, action grids.
