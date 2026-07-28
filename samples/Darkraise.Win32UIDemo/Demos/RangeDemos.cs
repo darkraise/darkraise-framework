@@ -151,8 +151,9 @@ internal static class RangeDemos
                     Width = 320,
                     ShowStepDots = true,
                 }
-                // Dots mark every reachable step value directly on the 4px rail — Primary.Foreground
-                // over the filled segment, ForegroundMuted over the rest.
+                // Dots mark every INTERIOR reachable step value directly on the 4px rail — the two
+                // track endpoints never carry a dot — Primary.Foreground over the filled segment,
+                // ForegroundMuted over the rest.
                 """,
                 LabeledSlider(
                     "Stepped by 10, dots on",

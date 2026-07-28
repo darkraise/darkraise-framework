@@ -234,12 +234,14 @@ public class Slider : Control
     private bool _showStepDots;
 
     /// <summary>
-    /// When true, small dots are painted directly on the 4px rail at every reachable
+    /// When true, small dots are painted directly on the 4px rail at every INTERIOR reachable
     /// <see cref="Step"/> value between <see cref="Min"/> and <see cref="Max"/> (see
-    /// <see cref="TickFractions"/>), colour-split at the current value: <c>Primary.Foreground</c>
-    /// over the filled segment and <c>ForegroundMuted</c> over the rest. Purely decorative — dots
-    /// sit IN the existing 4px track and, unlike <see cref="ShowValueTooltip"/>, never change
-    /// <see cref="MeasureOverride"/>. Off by default.
+    /// <see cref="TickFractions"/>); the track endpoints never carry dots — a dot sitting on the
+    /// rail's own rounded end cap reads as a smudge, not a step marker. Interior dots are
+    /// colour-split at the current value: <c>Primary.Foreground</c> over the filled segment and
+    /// <c>ForegroundMuted</c> over the rest. Purely decorative — dots sit IN the existing 4px
+    /// track and, unlike <see cref="ShowValueTooltip"/>, never change <see cref="MeasureOverride"/>.
+    /// Off by default.
     /// </summary>
     public bool ShowStepDots
     {
@@ -758,6 +760,12 @@ public class Slider : Control
 
         foreach (var tickFraction in TickFractions())
         {
+            // Endpoints sit ON the rounded rail caps, where a dot reads as a smudge rather than a
+            // step marker — suppress here (not inside TickFractions()) so the ruler's end tick
+            // marks and Min/Max labels, which share the same fractions, are untouched.
+            if (tickFraction <= 0f || tickFraction >= 1f)
+                continue;
+
             var cx = trackLeft + trackWidth * tickFraction;
             ctx.FillEllipse(
                 cx - StepDotDiameter / 2f,
@@ -782,6 +790,11 @@ public class Slider : Control
 
         foreach (var tickFraction in TickFractions())
         {
+            // See the horizontal counterpart above: endpoints suppressed here, not in
+            // TickFractions(), so the ruler tick marks/labels sharing this helper stay intact.
+            if (tickFraction <= 0f || tickFraction >= 1f)
+                continue;
+
             var cy = trackBottom - trackLength * tickFraction;
             ctx.FillEllipse(
                 trackX,
