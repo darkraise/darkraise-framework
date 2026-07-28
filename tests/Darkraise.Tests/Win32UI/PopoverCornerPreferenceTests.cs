@@ -50,15 +50,20 @@ public class PopoverCornerPreferenceTests
     [Fact]
     public void ThemeChange_AlsoRepushesTheCornerPreference()
     {
+        // The RESOLVED value alone can't distinguish a genuine second push from a stale first one here:
+        // Radius doesn't move in this scenario, so CornerPreferenceFor(Subtle) is identical before and
+        // after. This asserts on the push COUNT instead, which does distinguish them.
         ThemeManager.SetRadius(Radius.Subtle);
         var popover = new Popover();
         popover.OnThemeChanged();
+        int pushesAfterFirst = popover.CornerPreferencePushCountForTest;
 
         // Any theme change re-runs OnThemeChanged, so the corner push must ride along even when the
         // Radius axis itself did not move.
         ThemeManager.SetTheme(AppTheme.Light);
         popover.OnThemeChanged();
 
+        Assert.Equal(pushesAfterFirst + 1, popover.CornerPreferencePushCountForTest);
         Assert.Equal(PopupChrome.CornerPreferenceFor(Radius.Subtle), popover.PushedCornerPreferenceForTest);
     }
 

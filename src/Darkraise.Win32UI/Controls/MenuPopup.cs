@@ -112,9 +112,20 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
     internal int PushedCornerPreferenceForTest => _pushedCornerPreference;
 
+    /// <summary>
+    /// Count of <see cref="PushCornerPreference"/> calls — the resolved VALUE alone can't tell a test whether
+    /// a re-theme genuinely re-ran the push or is just reading a stale earlier result, since an unrelated axis
+    /// change (e.g. light/dark) resolves to the same corner preference both times. This counter is what makes
+    /// that distinction observable.
+    /// </summary>
+    private int _cornerPreferencePushCount;
+
+    internal int CornerPreferencePushCountForTest => _cornerPreferencePushCount;
+
     private void PushCornerPreference()
     {
         _pushedCornerPreference = PopupChrome.CornerPreferenceFor(Tokens.RadiusAxis);
+        _cornerPreferencePushCount++;
         PopupChrome.RoundCorners(Handle, Tokens.RadiusAxis);
     }
 

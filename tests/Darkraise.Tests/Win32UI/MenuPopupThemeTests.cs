@@ -93,16 +93,22 @@ public class MenuPopupThemeTests
     [Fact]
     public void ThemeChange_AlsoRepushesTheCornerPreference()
     {
+        // The RESOLVED value alone can't distinguish a genuine second push from a stale first one here:
+        // Radius doesn't move in this scenario, so CornerPreferenceFor(Subtle) is identical before and
+        // after. Unlike the border-colour sibling above (whose colour genuinely changes with the surface
+        // axis), that analogy doesn't carry — so this asserts on the push COUNT, which does distinguish them.
         ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
         ThemeManager.SetRadius(Radius.Subtle);
         var popup = Popup();
         popup.OnThemeChanged();
+        int pushesAfterFirst = popup.CornerPreferencePushCountForTest;
 
         // Any theme change re-runs OnThemeChanged, so the corner push must ride along even when the
-        // Radius axis itself did not move — mirrors AccentChange_AlsoRepushesTheBorderColour above.
+        // Radius axis itself did not move.
         ThemeManager.SetTheme(AppTheme.Light);
         popup.OnThemeChanged();
 
+        Assert.Equal(pushesAfterFirst + 1, popup.CornerPreferencePushCountForTest);
         Assert.Equal(PopupChrome.CornerPreferenceFor(Radius.Subtle), popup.PushedCornerPreferenceForTest);
     }
 
