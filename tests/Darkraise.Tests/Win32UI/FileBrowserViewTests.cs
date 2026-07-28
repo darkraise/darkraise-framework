@@ -1811,4 +1811,150 @@ public class FileBrowserViewTests
             });
         });
     }
+
+    // ── Multi-select preview: stacked glyph + count + summed size (T-4.11 / FileDialog-3) ──
+
+    [Fact]
+    public void OnSelect_MultiSelect_ThreeFilesSelected_EntersMultiPreviewState_WithCountAndSummedSize()
+    {
+        WithTempDir(dir =>
+        {
+            // 10 + 20 + 30 = 60 bytes total — FormatSize renders sub-1024 byte counts as "{n} B",
+            // so the expected size string below is a literal, not a value read back from FormatSize.
+            File.WriteAllBytes(Path.Combine(dir, "a.txt"), new byte[10]);
+            File.WriteAllBytes(Path.Combine(dir, "b.txt"), new byte[20]);
+            File.WriteAllBytes(Path.Combine(dir, "c.txt"), new byte[30]);
+            var view = MultiSelectView(dir); // [0]="..", [1]=a.txt, [2]=b.txt, [3]=c.txt
+
+            view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+            view.ListForTest.SelectFromClickForTest(2, ctrl: true, shift: false);
+            view.ListForTest.SelectFromClickForTest(3, ctrl: true, shift: false);
+
+            var state = view.PreviewStateForTest;
+            Assert.True(state.IsMulti);
+            Assert.Equal("3 files selected", state.Name);
+            Assert.Equal("60 B", state.Size);
+            Assert.False(state.ImageVisible); // never a leftover single-file image
+        });
+    }
+
+    [Fact]
+    public void OnSelect_MultiSelect_TwoFilesPlusThePlaceholder_ExcludesThePlaceholderFromTheCount()
+    {
+        // T-6.19's rule: FileEntry.IsPlaceholder is never counted as an item. Forces the placeholder
+        // row into the SAME selection as two real files via the existing seams (BeginNewFolderForTest
+        // selects only the placeholder; Ctrl-click ADDS to that selection rather than replacing it),
+        // so a naive raw SelectedIndices.Count would read 3 — the pin is that it reads 2.
+        WithTempDir(dir =>
+        {
+            File.WriteAllBytes(Path.Combine(dir, "a.txt"), new byte[10]);
+            File.WriteAllBytes(Path.Combine(dir, "b.txt"), new byte[20]);
+            var view = MultiSelectView(dir); // [0]="..", [1]=a.txt, [2]=b.txt
+
+            view.BeginNewFolderForTest(); // placeholder inserted at row 1: [0]="..", [1]=placeholder, [2]=a.txt, [3]=b.txt
+            Assert.Equal(new HashSet<int> { 1 }, view.ListForTest.SelectedIndices); // precondition
+
+            view.ListForTest.SelectFromClickForTest(2, ctrl: true, shift: false); // add a.txt
+            view.ListForTest.SelectFromClickForTest(3, ctrl: true, shift: false); // add b.txt
+            Assert.Equal(new HashSet<int> { 1, 2, 3 }, view.ListForTest.SelectedIndices); // precondition: 3 raw rows
+
+            var state = view.PreviewStateForTest;
+            Assert.True(state.IsMulti);
+            Assert.Equal("2 files selected", state.Name); // not "3 files selected"
+            Assert.Equal("30 B", state.Size); // 10 + 20, the placeholder contributes nothing
+        });
+    }
+
+    [Fact]
+    public void OnSelect_MultiSelect_PlaceholderExclusionHoldsEvenWhenTheEntryIsNotADirectory()
+    {
+        // The ONLY placeholder the real UI ever creates (the new-folder row) is ALSO IsDir: true, so
+        // the UI-driven test above cannot tell "excluded because IsPlaceholder" apart from "excluded
+        // because IsDir" — a perturbation that deletes the explicit IsPlaceholder guard from
+        // IsCountableFile passes that test unnoticed. This constructs a synthetic placeholder with
+        // IsDir: false via SetEntriesForTest to remove that confound and isolate the guard.
+        WithTempDir(dir =>
+        {
+            File.WriteAllBytes(Path.Combine(dir, "a.txt"), new byte[10]);
+            File.WriteAllBytes(Path.Combine(dir, "b.txt"), new byte[20]);
+            var view = MultiSelectView(dir); // [0]="..", [1]=a.txt, [2]=b.txt
+
+            // A 999-byte, non-directory placeholder — if its exclusion regressed to relying on IsDir
+            // alone, both the count ("3" instead of "2") and the sum (1029 bytes, "1 KB" not "30 B")
+            // would visibly leak it in.
+            var fakePlaceholder = new FileEntry(
+                "fake.txt",
+                Path.Combine(dir, "fake.txt"),
+                IsDir: false,
+                IsDrive: false,
+                IsParent: false
+            )
+            {
+                IsPlaceholder = true,
+                Size = 999,
+            };
+            var originals = view.EntriesForTest;
+            view.SetEntriesForTest([originals[0], fakePlaceholder, originals[1], originals[2]]);
+            // [0]="..", [1]=fake placeholder (not a directory), [2]=a.txt, [3]=b.txt
+
+            view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false); // the fake placeholder
+            view.ListForTest.SelectFromClickForTest(2, ctrl: true, shift: false); // add a.txt
+            view.ListForTest.SelectFromClickForTest(3, ctrl: true, shift: false); // add b.txt
+
+            var state = view.PreviewStateForTest;
+            Assert.True(state.IsMulti);
+            Assert.Equal("2 files selected", state.Name);
+            Assert.Equal("30 B", state.Size);
+        });
+    }
+
+    [Fact]
+    public void OnSelect_MultiSelect_BackToOneFileAfterMulti_RestoresSinglePreviewStateIncludingImageCapability()
+    {
+        WithTempDir(dir =>
+        {
+            File.WriteAllBytes(Path.Combine(dir, "a.txt"), new byte[10]);
+            File.WriteAllBytes(Path.Combine(dir, "b.txt"), new byte[20]);
+            var view = MultiSelectView(dir); // [0]="..", [1]=a.txt, [2]=b.txt
+
+            view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+            view.ListForTest.SelectFromClickForTest(2, ctrl: true, shift: false);
+            Assert.True(view.PreviewStateForTest.IsMulti); // precondition: multi entered
+
+            view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false); // plain click: back to just a.txt
+
+            var state = view.PreviewStateForTest;
+            Assert.False(state.IsMulti);
+            Assert.Equal("a.txt", state.Name);
+            Assert.Equal("10 B", state.Size);
+            Assert.True(state.IconVisible);
+            Assert.False(state.ImageVisible);
+
+            // The multi state must not leave a latch that blocks the image control from being shown
+            // again — the single-entry path (UpdatePreview) is what SetPreviewImageForTest exercises.
+            view.SetPreviewImageForTest([0, 0, 0, 255], 1, 1);
+            Assert.True(view.PreviewStateForTest.ImageVisible);
+        });
+    }
+
+    [Fact]
+    public void OnSelect_SingleFileSelected_NeverEntersMultiPreviewState()
+    {
+        // The zero-break guarantee: a single selection (even in a multiSelect-capable view) must take
+        // today's UpdatePreview path exactly, never the new multi branch.
+        WithTempDir(dir =>
+        {
+            File.WriteAllBytes(Path.Combine(dir, "a.txt"), new byte[10]);
+            var view = MultiSelectView(dir);
+
+            view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+
+            var state = view.PreviewStateForTest;
+            Assert.False(state.IsMulti);
+            Assert.Equal("a.txt", state.Name);
+            Assert.Equal("10 B", state.Size);
+            Assert.True(state.IconVisible);
+            Assert.False(state.ImageVisible);
+        });
+    }
 }
