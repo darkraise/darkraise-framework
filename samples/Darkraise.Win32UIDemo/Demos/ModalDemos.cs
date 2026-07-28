@@ -403,6 +403,7 @@ internal static class ModalDemos
                 """
                 // Any control replaces the default glyph inside the tinted badge circle; the ellipse
                 // backdrop (the variant's identity) is kept and the content is centred in the 40px box.
+                // The circle keeps its own 40px column at the left, with the title and copy beside it.
                 var dialog = new AlertDialog
                 {
                     Title = "Remove teammate?",
@@ -460,9 +461,11 @@ internal static class ModalDemos
             Section(
                 "Content alignment",
                 """
-                // ContentAlignment drives the badge, title, and message together as one column —
-                // Left (default) keeps modals.md's documented anatomy; Center is an opt-in for
-                // consumer-app-style confirmations.
+                // ContentAlignment drives the badge, title, and message together as one block —
+                // Left (default) is modals.md's ROW anatomy: the badge takes a 40px column at the
+                // left and the title and copy sit BESIDE it, tops aligned. Center stacks them into
+                // one column instead, an opt-in for consumer-app-style confirmations. A type-to-
+                // confirm input is a full-width row under the whole block either way.
                 var dialog = new AlertDialog
                 {
                     Title = "Delete this workspace?",
@@ -474,7 +477,7 @@ internal static class ModalDemos
                 """,
                 Row(
                     BuildModalDemo(
-                        "Left (default)",
+                        "Left — badge beside the text",
                         () =>
                             new AlertDialog
                             {
@@ -484,7 +487,7 @@ internal static class ModalDemos
                             }
                     ),
                     BuildModalDemo(
-                        "Centered",
+                        "Center — badge above the text",
                         () =>
                             new AlertDialog
                             {
@@ -492,6 +495,17 @@ internal static class ModalDemos
                                 Message = "This deletes every project and cannot be undone.",
                                 ConfirmText = "Delete workspace",
                                 ContentAlignment = AlertDialog.AlertContentAlignment.Center,
+                            }
+                    ),
+                    BuildModalDemo(
+                        "Left row + full-width input",
+                        () =>
+                            new AlertDialog
+                            {
+                                Title = "Delete this workspace?",
+                                Message = "This deletes every project and cannot be undone.",
+                                ConfirmText = "Delete workspace",
+                                TypeToConfirm = "darkraise-prod",
                             }
                     )
                 )

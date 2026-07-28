@@ -145,11 +145,12 @@ public class AlertDialogTests
         Assert.Equal(t.Destructive.Base.WithAlpha(36), badgeFill.Color);
 
         // Acceptance (c) insets: SpacingLg above the badge (measured from the card's top edge —
-        // AlertDialog has no header row) and SpacingMd between badge bottom and title top.
+        // AlertDialog has no header row) and, in the default Left ROW anatomy, SpacingMd between the
+        // badge's right edge and the title's left edge.
         Assert.Equal(t.SpacingLg, badgeFill.Y - card.Y);
         var title = Assert.Single(ctx.Texts, x => x.Text == "Delete this file?");
-        Assert.Equal(badgeFill.Y + 40 + t.SpacingMd, title.Y);
-        Assert.Equal(badgeFill.X, title.X); // badge and text share the left inset (modals.md anatomy)
+        Assert.Equal(badgeFill.X + 40 + t.SpacingMd, title.X);
+        Assert.Equal(badgeFill.Y, title.Y); // badge and title share the row's top edge (modals.md anatomy)
 
         // 20px glyph, centered in the 40px badge: stroke geometry confined to the central
         // 20x20 square (IconPainter translates to badge origin + (40-20)/2 = 10 on both axes).
@@ -251,10 +252,14 @@ public class AlertDialogTests
         Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.Destructive.Base);
     }
 
-    // ── (c3) ContentAlignment: default Left is byte-identical, Center moves badge + labels as one unit ──
+    // ── (c3) ContentAlignment: Left is a badge-beside-text ROW, Center keeps the stacked column ──
+
+    // Body content box: CardWidth(360) - ModalDialog's Pad(20) - BodyPadR(6) = 334 wide.
+    private const int BodyContentWidth = 334;
+    private const int BadgeSize = 40;
 
     [Fact]
-    public void ContentAlignment_DefaultsToLeft_LabelsHAlignZero()
+    public void ContentAlignment_DefaultsToLeft_BadgeAndTextShareOneRow()
     {
         var dialog = new AlertDialog
         {
@@ -273,10 +278,77 @@ public class AlertDialogTests
         var title = Assert.Single(ctx.Texts, x => x.Text == "Delete this file?");
         var message = Assert.Single(ctx.Texts, x => x.Text == "m");
 
-        // Byte-identical to pre-T-6.6 behaviour: badge shares the left inset with the text, HAlign=0 (near).
-        Assert.Equal(badgeFill.X, title.X);
+        int gap = ThemeManager.Current.SpacingMd;
+        // The badge keeps the content box's left edge; the text column clears the badge column entirely,
+        // so title/message start BadgeSize + SpacingMd to its right and lose exactly that much width.
+        Assert.Equal(badgeFill.X, title.X - BadgeSize - gap);
+        Assert.Equal(badgeFill.X, message.X - BadgeSize - gap);
+        Assert.Equal((float)(BodyContentWidth - BadgeSize - gap), title.W);
+        Assert.Equal((float)(BodyContentWidth - BadgeSize - gap), message.W);
+
+        // One ROW: the title's top edge is the badge's top edge (the badge no longer sits above the text).
+        Assert.Equal(badgeFill.Y, title.Y);
+        // The message still stacks under the title inside that right-hand column.
+        Assert.True(message.Y > title.Y, "message stacks under the title, not beside it");
+
+        // Left keeps near-alignment (HAlign 0) for both labels.
         Assert.Equal(0, title.HAlign);
         Assert.Equal(0, message.HAlign);
+    }
+
+    [Fact]
+    public void ContentAlignment_Left_ConfirmInputIsAFullWidthRowUnderTheBadgeAndText()
+    {
+        var dialog = new AlertDialog
+        {
+            Title = "Delete this workspace?",
+            Message = "m",
+            ConfirmText = "Delete",
+            TypeToConfirm = "darkraise-prod",
+        };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var input = Assert.IsType<TextBox>(dialog.ConfirmInput);
+        // Body-local coordinates: the input spans the whole content box, unindented by the badge column.
+        Assert.Equal(0, input.X);
+        Assert.Equal(BodyContentWidth, input.Width);
+        Assert.Equal(ThemeManager.Current.Cell, input.Height);
+        // It clears the badge column, so it can never overlap the 40px circle.
+        Assert.True(input.Y >= BadgeSize + ThemeManager.Current.SpacingMd, "confirm input sits below the badge row");
+    }
+
+    [Fact]
+    public void ContentAlignment_Left_RowIsNeverShorterThanTheBadgeBox()
+    {
+        // Comfortable type is tall enough that title + SpacingXs + message always exceeds BadgeSize, so the
+        // row's badge-height floor is only reachable at Compact density with empty copy:
+        // title (14.5px font -> 18) + SpacingXs (4) + message (12px font -> 16) = 38 < BadgeSize (40).
+        ThemeManager.SetDensity(Density.Compact);
+        try
+        {
+            var dialog = new AlertDialog
+            {
+                Title = "",
+                Message = "",
+                ConfirmText = "Delete",
+                TypeToConfirm = "x",
+            };
+            Arrange(dialog);
+            dialog.IsOpen = true;
+
+            var t = ThemeManager.Current;
+            var input = Assert.IsType<TextBox>(dialog.ConfirmInput);
+            // The row is floored at the badge box, so the input lands at BadgeSize + SpacingMd — not at the
+            // shorter text block's bottom, which would push it up over the circle.
+            Assert.Equal(BadgeSize + t.SpacingMd, input.Y);
+            // And the body reserves exactly that row plus the input's own SpacingMd + Cell.
+            Assert.Equal(BadgeSize + t.SpacingMd + t.Cell, dialog.Content!.Height);
+        }
+        finally
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+        }
     }
 
     [Fact]
@@ -299,10 +371,14 @@ public class AlertDialogTests
         var title = Assert.Single(ctx.Texts, x => x.Text == "Delete this file?");
         var message = Assert.Single(ctx.Texts, x => x.Text == "This cannot be undone.");
 
-        // The title/message box spans the same content width the badge is centred within (both read the
-        // SAME BadgeX(contentWidth) seam) — title.X is the box's left edge, title.W is that box's width.
-        int contentWidth = (int)title.W;
-        Assert.Equal(title.X + (contentWidth - 40) / 2, badgeFill.X);
+        // Center keeps the STACKED column: the text box spans the whole content box (no badge column is
+        // carved out) and the badge is centred within that same width — both read the SAME BadgeX seam.
+        Assert.Equal((float)BodyContentWidth, title.W);
+        Assert.Equal((float)BodyContentWidth, message.W);
+        Assert.Equal(title.X + (BodyContentWidth - BadgeSize) / 2, badgeFill.X);
+
+        // Stacked, not a row: the title starts a full badge box plus SpacingMd BELOW the badge's top.
+        Assert.Equal(badgeFill.Y + BadgeSize + ThemeManager.Current.SpacingMd, title.Y);
 
         // Badge + title + message move together: both labels flip to centre alignment (hAlign 1).
         Assert.Equal(1, title.HAlign);
