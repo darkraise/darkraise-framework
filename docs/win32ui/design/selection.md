@@ -479,7 +479,8 @@ meaningful on its own) — separate ComboBoxes side by side.
   levels joined by " / " in `ForegroundMuted`; middle-truncate the path (keep the leaf visible, elide ancestors first).
 - **Overlay:** shared panel recipe, fixed width = trigger width, max height 8 × `Cell`.
 - **Level header (levels ≥ 2):** `Cell`-height row pinned at top — 16px chevron-left + parent label Small 12/600
-  `ForegroundMuted` — separated from rows by a `BorderSubtle` hairline. Clicking it goes back one level.
+  `ForegroundMuted` — separated from rows by a `BorderSubtle` hairline. Clicking it goes back one level; being an
+  interactive target, it carries the same hover affordance as a drill-in row — `Surface3` fill + hand cursor.
 - **Branch row:** `Cell` height, label `Foreground`, 16px chevron-right `ForegroundMuted` right-aligned (`SpacingSm`
   inset) marking "drills deeper".
 - **Leaf row:** as a ComboBox option row (check glyph when it is the current value).
