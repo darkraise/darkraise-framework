@@ -2083,11 +2083,16 @@ Expected: FAIL — compile error on the new seams, and (once they exist) `Typing
 At the top of `FileBrowserView`, beside the other fields (near `:29`):
 
 ```csharp
-    private readonly DebounceDispatcher _searchDebounce = new(SearchDebounceMs);
-    private readonly CancellationTokenSource _searchCts = new();
-    private int _refreshCount;
-
     private const int SearchDebounceMs = 200;
+
+    private readonly DebounceDispatcher _searchDebounce = new(SearchDebounceMs);
+
+    // NOT readonly: FlushSearch cancels this to drop a pending deferred run, and a cancelled source
+    // can never be reused, so the flush replaces it rather than sharing one dead token for the
+    // dialog's lifetime.
+    private CancellationTokenSource _searchCts = new();
+
+    private int _refreshCount;
 ```
 
 Add `using Darkraise;` for `DebounceDispatcher` if the file does not already have it — check the existing usings first.
@@ -2100,7 +2105,11 @@ Replace the search box wiring (`:522-526`):
             // The query updates synchronously so the field and every seam stay current; only the
             // directory walk is deferred, so a fast typist triggers one listing rather than one per key.
             _search = s;
-            QueueSearch();
+            // Clearing the field is not typing — a 200ms lag before the full listing returns reads as lag.
+            if (s.Length == 0)
+                FlushSearch();
+            else
+                QueueSearch();
         };
         searchBox.Submitted += FlushSearch; // Enter searches now rather than waiting out the delay
 ```
@@ -2108,20 +2117,6 @@ Replace the search box wiring (`:522-526`):
 Add the two methods beside `Refresh` (`:921`):
 
 ```csharp
-    private void QueueSearch() => _searchDebounce.Debounce(() => MessageLoop.BeginInvoke(Refresh), _searchCts.Token);
-
-    private void FlushSearch()
-    {
-        _searchCts.Cancel(); // drop the pending deferred run so the flush is the only one
-        Refresh();
-    }
-```
-
-`_searchCts` is cancelled by `FlushSearch`, so it cannot be reused afterwards. Replace it rather than cancelling a shared token — restructure as:
-
-```csharp
-    private CancellationTokenSource _searchCts = new();
-
     private void QueueSearch() => _searchDebounce.Debounce(() => MessageLoop.BeginInvoke(Refresh), _searchCts.Token);
 
     private void FlushSearch()
@@ -2167,12 +2162,15 @@ Beside `SetSearchForTest` (`:1225`):
 
     internal string SearchQueryForTest => _search;
 
-    /// <summary>Types into the search field without a live message loop: updates the query and queues
-    /// the deferred listing, exactly as the TextChanged handler does.</summary>
+    /// <summary>Types into the search field without a live message loop — mirrors the TextChanged
+    /// handler exactly, including its flush-on-empty branch.</summary>
     internal void TypeSearchForTest(string query)
     {
         _search = query;
-        QueueSearch();
+        if (query.Length == 0)
+            FlushSearch();
+        else
+            QueueSearch();
     }
 
     internal void FlushSearchForTest() => FlushSearch();
@@ -2190,7 +2188,7 @@ If `Typing_...DoesNotRefreshPerKeystroke` is flaky, the 200ms timer is firing in
 
 - [ ] **Step 8: Confirm the clear button still clears immediately**
 
-`searchBox.ShowClearButton = true` (`:520`). Clearing raises `TextChanged` with `""`, which queues rather than flushes — a 200ms lag on "clear" is wrong. Add:
+`searchBox.ShowClearButton = true` (`:520`). Clearing raises `TextChanged` with `""`; Step 4's handler already flushes on an empty query rather than queueing, because a 200ms lag on "clear" reads as lag. Prove it:
 
 ```csharp
 [Fact]
@@ -2207,14 +2205,7 @@ public void ClearingTheQuery_RefreshesWithoutWaiting()
 }
 ```
 
-Make it pass by flushing on an empty query in the `TextChanged` handler and in `TypeSearchForTest`:
-
-```csharp
-            if (s.Length == 0)
-                FlushSearch();
-            else
-                QueueSearch();
-```
+This should pass with no further source change. If it does not, the flush-on-empty branch is missing from either the `TextChanged` handler or `TypeSearchForTest` — add it to whichever lacks it, keeping the two identical.
 
 - [ ] **Step 9: Amend the design doc, format, commit**
 
