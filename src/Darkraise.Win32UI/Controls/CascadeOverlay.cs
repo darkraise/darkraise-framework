@@ -38,6 +38,7 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
     private bool _headerOldHasHeader;
     private float _headerProgress = 1f;
     private bool _headerPressed;
+    private bool _headerHovered;
 
     // ── Drill/back motion state ──
     private int _direction = 1;
@@ -105,6 +106,7 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
     internal CascadeLevelRows? OutgoingForTest => _outgoing;
     internal bool HeaderVisibleForTest => _headerHasHeader || _headerOldLabel is not null;
     internal string HeaderLabelForTest => _headerLabel;
+    internal bool HeaderHoveredForTest => _headerHovered;
 
     internal void TickForTest(float deltaMs) => ((IFrameTickable)this).OnFrameTick(deltaMs);
 
@@ -469,6 +471,9 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
         if (faded)
             ctx.PushOpacity(alpha);
 
+        if (_headerHovered)
+            ctx.FillRectangle(contentArea.X, 0, contentArea.Width, h, tokens.Surface3);
+
         const float chevronSize = 16f;
         float cy = (h - chevronSize) / 2f;
         IconPainter.Stroke(ctx, IconKind.ChevronLeft, contentArea.X + tokens.SpacingSm, cy, chevronSize, tokens.ForegroundMuted);
@@ -492,6 +497,26 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
 
         if (faded)
             ctx.PopOpacity();
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        bool overHeader = _headerHasHeader && y < HeaderHeight;
+        Cursor = overHeader ? CursorType.Hand : CursorType.Arrow;
+        if (overHeader == _headerHovered)
+            return;
+        _headerHovered = overHeader;
+        Invalidate();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (!_headerHovered)
+            return;
+        _headerHovered = false;
+        Invalidate();
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
