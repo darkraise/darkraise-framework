@@ -1,0 +1,160 @@
+using System.Linq;
+using Darkraise.Dialogs;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Tests.Win32UI;
+
+/// <summary>
+/// The footer hairline must span the dialog edge to edge, exactly as ModalDialog's does — a
+/// Divider docked inside _root's ContentPad is inset by that padding and cannot. The band's
+/// rhythm (air above the line, air below it before the buttons) matches ModalDialog's too.
+/// </summary>
+[Collection("ThemeManager")]
+public class WindowDialogFooterTests
+{
+    public WindowDialogFooterTests() => ThemeManager.Initialize();
+
+    private static WindowDialog PresetDialog() =>
+        new()
+        {
+            Title = "Confirm",
+            Message = "Save your changes?",
+            Buttons = DialogButtons.OKCancel,
+        };
+
+    [Fact]
+    public void Root_NoLongerCarriesHorizontalPadding()
+    {
+        var dialog = PresetDialog();
+
+        Assert.Equal(0, dialog.ContentRoot.Padding.Left);
+        Assert.Equal(0, dialog.ContentRoot.Padding.Right);
+    }
+
+    [Fact]
+    public void FooterBand_SpansFullWidthWithNoHorizontalInset()
+    {
+        var dialog = PresetDialog();
+
+        var band = dialog.FooterBandForTest;
+
+        Assert.NotNull(band);
+        Assert.Equal(0, band!.Margin.Left);
+        Assert.Equal(0, band.Margin.Right);
+    }
+
+    [Fact]
+    public void FooterBand_CarriesATopHairlineOnly()
+    {
+        var dialog = PresetDialog();
+
+        var bt = dialog.FooterBandForTest!.BorderThickness;
+
+        Assert.NotNull(bt);
+        Assert.Equal(1f, bt!.Value.Top);
+        Assert.Equal(0f, bt.Value.Left);
+        Assert.Equal(0f, bt.Value.Right);
+        Assert.Equal(0f, bt.Value.Bottom);
+    }
+
+    [Fact]
+    public void FooterBand_HasSymmetricAirAroundTheButtons()
+    {
+        var dialog = PresetDialog();
+
+        var padding = dialog.FooterBandForTest!.Padding;
+
+        Assert.Equal(12, padding.Top);
+        Assert.Equal(12, padding.Bottom);
+    }
+
+    [Fact]
+    public void NoDivider_ControlRemainsInTheTree()
+    {
+        var dialog = PresetDialog();
+
+        Assert.DoesNotContain(dialog.ContentRoot.Children, c => c is Divider);
+    }
+
+    [Fact]
+    public void ShowFooterDividerFalse_DropsTheHairlineButKeepsTheBand()
+    {
+        var dialog = PresetDialog();
+        dialog.ShowFooterDivider = false;
+
+        var band = dialog.FooterBandForTest;
+
+        Assert.NotNull(band);
+        Assert.True(band!.BorderThickness is null || band.BorderThickness.Value.Top == 0f);
+    }
+
+    [Fact]
+    public void NoFooter_MeansNoBandAndNoHairline()
+    {
+        // Buttons defaults to DialogButtons.OK — must be cleared explicitly to get a footer-less dialog.
+        var dialog = new WindowDialog
+        {
+            Title = "Bare",
+            Message = "No buttons.",
+            Buttons = null,
+        };
+
+        Assert.Null(dialog.FooterBandForTest);
+    }
+
+    // ── Detach reconciliation: the band/body host are framework-owned wrappers around a caller's own
+    // Content/Footer, so every rebuild must land the caller's control in the FRESH wrapper — never leave
+    // it parented to a discarded one, and never dispose it. ──
+
+    [Fact]
+    public void CustomFooter_SurvivesRepeatedRebuilds_StillParentedToTheCurrentBand()
+    {
+        var footer = new Button { Text = "Apply" };
+        var dialog = new WindowDialog
+        {
+            Title = "T1",
+            Buttons = null,
+            Footer = footer,
+        };
+        var firstBand = dialog.FooterBandForTest!;
+
+        // Each of these setters calls BuildContent() again, discarding the previous band/body host.
+        dialog.Title = "T2";
+        dialog.Message = "changed";
+        dialog.Variant = SemanticVariant.Info;
+        dialog.ShowFooterDivider = false;
+        dialog.TitleIcon = IconKind.Info;
+
+        Assert.Same(footer, dialog.Footer);
+        // Parented to the CURRENT band, not a stale one an earlier rebuild already discarded.
+        Assert.Same(dialog.FooterBandForTest, footer.Parent);
+        Assert.Contains(footer, dialog.FooterBandForTest!.Children);
+        // The discarded first band must not still reference the caller's control — without the
+        // detach-before-drop guard it would, since the top-level _root detach loop only clears the
+        // band's own tree-membership fields, never reaching into what the band itself still holds.
+        Assert.DoesNotContain(footer, firstBand.Children);
+    }
+
+    [Fact]
+    public void CustomContent_SurvivesRepeatedRebuilds_StillParentedToTheCurrentBodyHost()
+    {
+        var content = new Panel { Width = 200, Height = 100 };
+        var dialog = new WindowDialog
+        {
+            Title = "T1",
+            Buttons = null,
+            Content = content,
+        };
+        var firstHost = (Panel)content.Parent!;
+
+        dialog.Title = "T2";
+        dialog.Footer = new Button { Text = "OK" }; // now adds a band alongside the body host
+        dialog.Title = "T3";
+
+        Assert.Same(content, dialog.Content);
+        Assert.NotSame(firstHost, content.Parent); // parented to a fresh host each rebuild, not the first one
+        Assert.Contains(content, ((Panel)content.Parent!).Children);
+        Assert.DoesNotContain(content, firstHost.Children); // the first, discarded host keeps no reference
+    }
+}
