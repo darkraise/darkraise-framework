@@ -317,14 +317,19 @@ public class WindowDialog : Window, IFrameTickable
         _footerBand = null;
         if (footer is not null)
         {
+            // Panel consumes BorderThickness before Padding (Panel.BorderLayoutInset), so the hairline's
+            // own 1px would otherwise stack on top of the 12px padding and push the button row to 13px
+            // below the band's top edge against 12px above the bottom. Fold the hairline's width out of
+            // the top padding so the arranged gap stays a true 12/12 with the divider either on or off.
+            int hairline = ShowFooterDivider ? 1 : 0;
             var band = new Panel
             {
-                Padding = new Padding(_contentPadding.Left, FooterBandAir, _contentPadding.Right, FooterBandAir),
+                Padding = new Padding(_contentPadding.Left, FooterBandAir - hairline, _contentPadding.Right, FooterBandAir),
                 Layout = new DockLayout(),
             };
             if (ShowFooterDivider)
             {
-                band.BorderThickness = new BorderThickness(0, 1, 0, 0);
+                band.BorderThickness = new BorderThickness(0, hairline, 0, 0);
                 band.BorderColor = Tokens.Border;
             }
             ((DockLayout)band.Layout!).SetDockPosition(footer, DockPosition.Fill);
