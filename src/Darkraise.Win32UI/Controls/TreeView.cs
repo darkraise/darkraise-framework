@@ -886,7 +886,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         else if (newHovered >= 0 && newHovered < _flatNodes.Count && _flatNodes[newHovered].Actions.Count > 0)
             Invalidate(); // moving within a row that shows hover actions: keep the chip highlight live
 
-        Cursor = newHovered != -1 ? CursorType.Hand : CursorType.Arrow;
+        Cursor =
+            IsInsideRenameEditor(x, y) ? CursorType.IBeam
+            : newHovered != -1 ? CursorType.Hand
+            : CursorType.Arrow;
     }
 
     protected internal override void OnMouseLeave()
