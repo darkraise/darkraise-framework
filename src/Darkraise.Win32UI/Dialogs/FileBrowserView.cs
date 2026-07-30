@@ -32,7 +32,13 @@ internal sealed class FileBrowserView : ContainerControl
 
     private const int SearchDebounceMs = 200;
 
-    private readonly DebounceDispatcher _searchDebounce = new(SearchDebounceMs);
+    // NOT readonly: DebounceDispatcher.DebounceAsync only clears its waiting-task field in a finally
+    // that wraps the eventual callback, which sits AFTER the delay it awaits — so cancelling that delay
+    // (see _searchCts below) throws out before the finally runs, and the dispatcher is left stalled:
+    // every later Debounce() call sees the dead waiting-task and returns it without scheduling new work.
+    // FlushSearch discards this instance whenever it interrupts a pending search, rather than risk
+    // reusing one it may have just stalled.
+    private DebounceDispatcher _searchDebounce = new(SearchDebounceMs);
 
     // NOT readonly: FlushSearch cancels this to drop a pending deferred run, and a cancelled source
     // can never be reused, so the flush replaces it rather than sharing one dead token for the
@@ -946,6 +952,7 @@ internal sealed class FileBrowserView : ContainerControl
         _searchCts.Cancel();
         _searchCts.Dispose();
         _searchCts = new CancellationTokenSource();
+        _searchDebounce = new DebounceDispatcher(SearchDebounceMs);
         Refresh();
     }
 
@@ -1276,6 +1283,12 @@ internal sealed class FileBrowserView : ContainerControl
     }
 
     internal void FlushSearchForTest() => FlushSearch();
+
+    /// <summary>The dispatcher instance backing search debounce, so a test can prove a flush swaps it
+    /// out rather than reusing one whose in-flight delay may have just been cancelled.</summary>
+    internal DebounceDispatcher SearchDebounceForTest => _searchDebounce;
+
+    internal bool SearchCancellationRequestedForTest => _searchCts.IsCancellationRequested;
 
     internal void SetPreviewImageForTest(byte[] bgraPremultiplied, int width, int height)
     {

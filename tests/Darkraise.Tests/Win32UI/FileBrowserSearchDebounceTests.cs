@@ -7,11 +7,17 @@ namespace Darkraise.Tests.Win32UI;
 public class FileBrowserSearchDebounceTests : IDisposable
 {
     private readonly List<string> _tempDirs = [];
+    private readonly List<FileBrowserView> _views = [];
 
     public FileBrowserSearchDebounceTests() => ThemeManager.Initialize();
 
     public void Dispose()
     {
+        // A view that never flushed leaves a real Task.Delay pending on a background thread; disposing
+        // cancels it, so it never lands a Refresh() closure — against an already-deleted temp dir — in
+        // MessageLoop's static, process-wide invoke queue after this test has moved on.
+        foreach (var view in _views)
+            view.Dispose();
         foreach (var dir in _tempDirs)
             Directory.Delete(dir, recursive: true);
     }
@@ -21,7 +27,9 @@ public class FileBrowserSearchDebounceTests : IDisposable
         var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_debounce_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         _tempDirs.Add(dir);
-        return new FileBrowserView(FileBrowserMode.Open, null, dir, null);
+        var view = new FileBrowserView(FileBrowserMode.Open, null, dir, null);
+        _views.Add(view);
+        return view;
     }
 
     [Fact]
@@ -61,5 +69,39 @@ public class FileBrowserSearchDebounceTests : IDisposable
         view.TypeSearchForTest("");
 
         Assert.Equal(before + 1, view.RefreshCountForTest);
+    }
+
+    /// <summary>Regression test for a defect in core <c>DebounceDispatcher</c>: cancelling the token
+    /// passed to <c>Debounce</c> while its delay is in flight makes <c>DebounceAsync</c> throw out of
+    /// the wait loop before reaching the <c>finally</c> that clears its waiting-task field, so the
+    /// dispatcher is stalled — every later <c>Debounce</c> call silently returns the dead task instead
+    /// of scheduling new work. A flush that interrupts a pending search must therefore discard the
+    /// dispatcher along with the token, not just the token.</summary>
+    [Fact]
+    public void Flush_DuringAPendingSearch_ReplacesTheDispatcherSoTheNextQueueIsNotStalled()
+    {
+        var view = OpenView();
+        view.TypeSearchForTest("r"); // queue #1 — a delay is now pending on the dispatcher
+        var dispatcherBeforeFlush = view.SearchDebounceForTest;
+
+        view.FlushSearchForTest(); // cancels queue #1's delay mid-flight
+
+        var dispatcherAfterFlush = view.SearchDebounceForTest;
+        Assert.NotSame(dispatcherBeforeFlush, dispatcherAfterFlush);
+
+        view.TypeSearchForTest("re"); // queue #2 must land on the fresh dispatcher flush just installed,
+        // not the one whose in-flight delay was just cancelled — that one can never schedule again.
+        Assert.Same(dispatcherAfterFlush, view.SearchDebounceForTest);
+    }
+
+    [Fact]
+    public void DisposingTheView_CancelsAPendingSearch()
+    {
+        var view = OpenView();
+        view.TypeSearchForTest("r"); // queue #1 — schedules a pending delayed refresh
+
+        view.Dispose();
+
+        Assert.True(view.SearchCancellationRequestedForTest);
     }
 }
