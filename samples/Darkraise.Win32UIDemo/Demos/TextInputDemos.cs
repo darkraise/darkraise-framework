@@ -1846,12 +1846,12 @@ internal static class TextInputDemos
                 }
 
                 // Stacked horizontal form — every field shares one 120px label column;
-                // LabelAlign.Center reads best against single-line inputs
+                // Center is Horizontal's default, so LabelAlign.Start is the one worth showing explicitly
                 new Field
                 {
                     Orientation = Orientation.Horizontal,
                     LabelWidth = 120,
-                    LabelAlign = LabelAlign.Center,
+                    LabelAlign = LabelAlign.Start,
                     Label = "Email",
                     Required = true,
                     Input = new TextBox { Width = 260, Placeholder = "you@example.com" },
@@ -1909,7 +1909,7 @@ internal static class TextInputDemos
                     {
                         Orientation = Orientation.Horizontal,
                         LabelWidth = 120,
-                        LabelAlign = LabelAlign.Center,
+                        LabelAlign = LabelAlign.Start,
                         Label = "First name",
                         Input = new TextBox { Width = 260, Placeholder = "Ada" },
                     },
@@ -1917,7 +1917,7 @@ internal static class TextInputDemos
                     {
                         Orientation = Orientation.Horizontal,
                         LabelWidth = 120,
-                        LabelAlign = LabelAlign.Center,
+                        LabelAlign = LabelAlign.Start,
                         Label = "Last name",
                         Input = new TextBox { Width = 260, Placeholder = "Lovelace" },
                     },
@@ -1925,7 +1925,7 @@ internal static class TextInputDemos
                     {
                         Orientation = Orientation.Horizontal,
                         LabelWidth = 120,
-                        LabelAlign = LabelAlign.Center,
+                        LabelAlign = LabelAlign.Start,
                         Label = "Email",
                         Required = true,
                         Input = new TextBox { Width = 260, Placeholder = "you@example.com" },
