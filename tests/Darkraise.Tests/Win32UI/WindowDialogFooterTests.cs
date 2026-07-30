@@ -1,6 +1,7 @@
 using System.Linq;
 using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Tests.Win32UI;
@@ -58,15 +59,37 @@ public class WindowDialogFooterTests
         Assert.Equal(0f, bt.Value.Bottom);
     }
 
-    [Fact]
-    public void FooterBand_HasSymmetricAirAroundTheButtons()
+    // Panel consumes BorderThickness before Padding (Panel.BorderLayoutInset), so a Padding-only
+    // assertion can't see whether the hairline's own 1px stacks on top of the padding — it has to read
+    // back the ARRANGED position of the footer content within the band. Covers both divider states: the
+    // band carries a 1px top border only when the divider is on, so the compensation (or a missing one)
+    // shows up differently in each case.
+    private static (Panel Band, Control Footer) ArrangeBand(WindowDialog dialog)
+    {
+        var band = dialog.FooterBandForTest!;
+        var footer = band.Children.Single();
+        band.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(band);
+        var natural = band.Measure(new Size(480, 200));
+        band.ArrangeOverride(new Rectangle(0, 0, natural.Width, natural.Height));
+        return (band, footer);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FooterBand_HasSymmetricAirAroundTheButtons(bool showFooterDivider)
     {
         var dialog = PresetDialog();
+        dialog.ShowFooterDivider = showFooterDivider;
 
-        var padding = dialog.FooterBandForTest!.Padding;
+        var (band, footer) = ArrangeBand(dialog);
 
-        Assert.Equal(12, padding.Top);
-        Assert.Equal(12, padding.Bottom);
+        int gapAbove = footer.Y;
+        int gapBelow = band.Height - (footer.Y + footer.Height);
+
+        Assert.Equal(12, gapAbove);
+        Assert.Equal(12, gapBelow);
     }
 
     [Fact]
