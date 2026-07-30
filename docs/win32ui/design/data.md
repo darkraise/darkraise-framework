@@ -34,9 +34,9 @@ compare fields across many items or edit values in place. Do NOT use it for a ha
   comfortable rows) with 2-letter initials at Caption size, `SpacingSm` gap before the name.
 - **Inline editors:** a full framework `TextBox`/`NumberInput` hosted on the painted path, filling the cell rect
   verbatim (cell padding is ignored so the editor gets full height) and drawing its own themed rounded box
-  (`RadiusMd`, themed fill, focus border) — the host paints no chrome of its own. Kinds: text, number (with stepper
-  hidden — arrow keys step), checkbox (toggles directly, no editor), combo and date (open their overlay anchored to
-  the cell rect).
+  (`RadiusMd`, themed fill, focus border) — the host paints no chrome of its own. Kinds: text, number (shows the
+  `NumberInput` stepper, so the cell reads unmistakably as a number field — Up/Down arrow keys step as well),
+  checkbox (toggles directly, no editor), combo and date (open their overlay anchored to the cell rect).
 - **Footer:** `CellLg` (40px) bar on `SurfaceHeader`, 1px `BorderSubtle` hairline above. Left: range summary in Small
   `ForegroundMuted` ("Showing 1–25 of 312"). Right: the `Pagination` control — its current page uses the
   `SelectionFill` recipe (`Primary` 14% fill + `Foreground` 600, not a solid accent block), not a bespoke footer treatment.

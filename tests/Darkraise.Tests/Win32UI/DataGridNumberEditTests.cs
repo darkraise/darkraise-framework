@@ -8,17 +8,18 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// The DataGrid Number editor: a <see cref="NumberInput"/> hosted compositely through the
-/// <see cref="InlineEditorHost"/> seam (stepper hidden — arrow keys step), wired to the column's
+/// <see cref="InlineEditorHost"/> seam (stepper shown — arrow keys step too), wired to the column's
 /// Step/Min/Max, committing the control's clamped <c>Value</c> (never text parsing), with the
-/// keystroke-level numeric character filter on the inner field.
+/// keystroke-level numeric character filter on the inner field. See
+/// <see cref="DataGridNumberEditorStepperTests"/> for the stepper-visibility coverage itself.
 /// </summary>
 /// <remarks>
 /// Headless limits: without a real window the inner field's native EDIT is never created, so
 /// caret behaviour, typed-keystroke insertion, clipboard, and the right-click context menu are
 /// not unit-testable — those need manual verification in the demo. What IS asserted here is the
-/// wiring (editor kind, Step/Min/Max, stepper hidden), the clamped commit value, the arrow-key
-/// step path (via the control's explicit-modifier seam), the filter predicate, and the
-/// mouse-routing guard that keeps a click inside the editor from closing its own session.
+/// wiring (editor kind, Step/Min/Max), the clamped commit value, the arrow-key step path (via the
+/// control's explicit-modifier seam), the filter predicate, and the mouse-routing guard that keeps
+/// a click inside the editor from closing its own session.
 /// </remarks>
 [Collection("ThemeManager")]
 public class DataGridNumberEditTests
@@ -103,7 +104,7 @@ public class DataGridNumberEditTests
     }
 
     [Fact]
-    public void NumberEdit_WiresColumnStepMinMax_AndHidesTheStepper()
+    public void NumberEdit_WiresColumnStepMinMax_AndShowsTheStepper()
     {
         var grid = MakeFactoryNumberGrid(out _, step: 5, min: 0, max: 100);
         grid.BeginEditForTest(0, 0);
@@ -112,7 +113,7 @@ public class DataGridNumberEditTests
         Assert.Equal(5d, editor.Step1);
         Assert.Equal(0d, editor.Min);
         Assert.Equal(100d, editor.Max);
-        Assert.False(editor.ShowStepper); // data.md: stepper hidden — arrow keys step
+        Assert.True(editor.ShowStepper); // data.md: the stepper is visible in the cell
     }
 
     [Fact]
@@ -247,7 +248,7 @@ public class DataGridNumberEditTests
         Assert.Equal(10d, rows[0].Amount); // cancel never writes
     }
 
-    // ── Arrow-key stepping (data.md: stepper hidden — arrow keys step) ──
+    // ── Arrow-key stepping (works alongside the visible stepper, not instead of it) ──
 
     [Fact]
     public void NumberEdit_UpArrow_StepsByColumnStep_AndCommits()
@@ -404,26 +405,34 @@ public class DataGridNumberEditTests
     }
 
     [Fact]
-    public void NumberEdit_StepperHidden_TheWholeEditorRectHitsTheFieldNeverTheStepper()
+    public void NumberEdit_StepperVisible_LeftPortionHitsFieldRightPortionHitsStepper()
     {
-        // data.md's Number recipe hides the stepper in the grid cell (BeginNumberEdit sets
-        // ShowStepper = false), and DockLayout skips an invisible child entirely — it reserves no
-        // width for it (DockLayout.Measure/Arrange both `continue` on !child.Visible). So there is no
-        // stepper column anywhere inside the editor rect to land a click, or a right-click, on: a
-        // right-click swallowed by NumberInputStepper.OnMouseDown (it only handles Left) is moot for
-        // THIS consumer because the stepper is never part of its hit region — verified here directly
-        // by sweeping HitTest across the full width rather than assumed from ShowStepper alone.
+        // data.md's Number recipe now shows the stepper in the grid cell (BeginNumberEdit sets
+        // ShowStepper = true), and NumberInput reserves its fixed StepperWidth (28px, not
+        // density-scaled) on the right via DockLayout regardless of the hosted width, with the
+        // field (Fill) taking whatever remains — verified here directly by sweeping HitTest across
+        // the full width rather than assumed from ShowStepper alone.
+        const int stepperWidth = 28;
         var grid = MakeFactoryNumberGrid(out _);
         grid.BeginEditForTest(0, 0);
-        Assert.False(grid.NumberEditorForTest!.ShowStepper);
+        Assert.True(grid.NumberEditorForTest!.ShowStepper);
 
         var rect = grid.EditorHostForTest!.EditorRect;
         var field = grid.NumberEditorForTest!.InputBox;
-        for (int x = rect.X; x < rect.Right; x += 7)
+        int splitX = rect.Right - stepperWidth;
+
+        for (int x = rect.X; x < splitX; x += 7)
         {
             var hit = grid.EditorHostForTest.HitTest(x, rect.Y + rect.Height / 2);
             Assert.NotNull(hit);
-            Assert.Same(field, hit!.Value.Target); // never the stepper — it has zero reserved width
+            Assert.Same(field, hit!.Value.Target);
+        }
+
+        for (int x = splitX; x < rect.Right; x += 7)
+        {
+            var hit = grid.EditorHostForTest.HitTest(x, rect.Y + rect.Height / 2);
+            Assert.NotNull(hit);
+            Assert.IsType<NumberInputStepper>(hit!.Value.Target);
         }
     }
 
