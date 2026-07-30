@@ -69,6 +69,35 @@ public class FileBrowserCommandsTests : IDisposable
     }
 
     [Fact]
+    public void Rename_ChangingOnlyCase_ActuallyChangesTheOnDiskCasing()
+    {
+        // File.Move/Directory.Move silently no-op for a pure case change on Windows — the OS treats
+        // the two paths as the same entry and skips the rename without erroring or updating the
+        // stored casing. GetFileSystemEntries reports the actual on-disk casing, unlike File.Exists
+        // (case-insensitive), so it is the only reliable way to observe whether the rename really ran.
+        var path = File_("readme.txt");
+
+        var result = FileBrowserCommands.Rename(path, "README.txt");
+
+        Assert.True(result.Success);
+        var onDiskName = Directory.GetFileSystemEntries(_dir).Select(Path.GetFileName).Single();
+        Assert.Equal("README.txt", onDiskName);
+    }
+
+    [Fact]
+    public void Rename_ChangingOnlyCaseOfADirectory_ActuallyChangesTheOnDiskCasing()
+    {
+        var sub = Path.Combine(_dir, "notes");
+        Directory.CreateDirectory(sub);
+
+        var result = FileBrowserCommands.Rename(sub, "Notes");
+
+        Assert.True(result.Success);
+        var onDiskName = Directory.GetFileSystemEntries(_dir).Select(Path.GetFileName).Single();
+        Assert.Equal("Notes", onDiskName);
+    }
+
+    [Fact]
     public void Delete_RemovesEveryPathAndReportsThem()
     {
         var a = File_("a.txt");
@@ -148,5 +177,35 @@ public class FileBrowserCommandsTests : IDisposable
 
         Assert.False(result.Success);
         Assert.True(File.Exists(source));
+    }
+
+    [Fact]
+    public void Paste_ADirectoryIntoItsOwnSubfolder_IsRejected()
+    {
+        // Pasting "parent" into "parent\child" would make CopyDirectory recurse into the very
+        // destination it is creating, live inside the source it is still walking.
+        var parent = Path.Combine(_dir, "parent");
+        Directory.CreateDirectory(parent);
+        var child = Path.Combine(parent, "child");
+        Directory.CreateDirectory(child);
+        File.WriteAllText(Path.Combine(parent, "note.txt"), "x");
+
+        var result = FileBrowserCommands.Paste(child, [parent], move: false);
+
+        Assert.False(result.Success);
+        Assert.True(Directory.Exists(parent));
+        Assert.Empty(Directory.GetFileSystemEntries(child));
+    }
+
+    [Fact]
+    public void Paste_ADirectoryIntoItself_IsRejected()
+    {
+        var parent = Path.Combine(_dir, "parent");
+        Directory.CreateDirectory(parent);
+
+        var result = FileBrowserCommands.Paste(parent, [parent], move: false);
+
+        Assert.False(result.Success);
+        Assert.True(Directory.Exists(parent));
     }
 }

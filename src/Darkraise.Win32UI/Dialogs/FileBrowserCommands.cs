@@ -27,14 +27,24 @@ internal static class FileBrowserCommands
             return FileOpResult.Fail("That item cannot be renamed.", []);
 
         var target = Path.Combine(directory, newName);
-        if (string.Equals(target, path, StringComparison.OrdinalIgnoreCase))
-            return FileOpResult.Ok([path]);
-        if (File.Exists(target) || Directory.Exists(target))
+        if (string.Equals(target, path, StringComparison.Ordinal))
+            return FileOpResult.Ok([path]); // identical — nothing to do
+
+        // A pure case change ("readme.txt" -> "README.txt") differs from path only under
+        // case-insensitive comparison. File.Move/Directory.Move silently no-op for this on Windows —
+        // the OS treats the two paths as the same entry and skips the rename without erroring or
+        // updating the stored casing — so it is routed through a temporary name to force a real
+        // two-step rename instead.
+        bool caseOnlyChange = string.Equals(target, path, StringComparison.OrdinalIgnoreCase);
+        if (!caseOnlyChange && (File.Exists(target) || Directory.Exists(target)))
             return FileOpResult.Fail($"\"{newName}\" already exists.", []);
 
         try
         {
-            if (Directory.Exists(path))
+            bool isDir = Directory.Exists(path);
+            if (caseOnlyChange)
+                RenameCaseOnly(path, target, directory, isDir);
+            else if (isDir)
                 Directory.Move(path, target);
             else
                 File.Move(path, target);
@@ -43,6 +53,33 @@ internal static class FileBrowserCommands
         catch (Exception ex)
         {
             return FileOpResult.Fail(ex.Message, []);
+        }
+    }
+
+    private static void RenameCaseOnly(string path, string target, string directory, bool isDir)
+    {
+        var temp = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
+        if (isDir)
+            Directory.Move(path, temp);
+        else
+            File.Move(path, temp);
+
+        try
+        {
+            if (isDir)
+                Directory.Move(temp, target);
+            else
+                File.Move(temp, target);
+        }
+        catch
+        {
+            // Best effort: put it back under its original name rather than leaving it stranded
+            // under a temporary GUID name the user never asked for.
+            if (isDir)
+                Directory.Move(temp, path);
+            else
+                File.Move(temp, path);
+            throw;
         }
     }
 
@@ -77,6 +114,11 @@ internal static class FileBrowserCommands
 
             if (string.Equals(target, source, StringComparison.OrdinalIgnoreCase))
                 return FileOpResult.Fail($"\"{name}\" is already in this folder.", done);
+            // Pasting a directory into itself or a subfolder of itself would make CopyDirectory (or
+            // Directory.Move, which cannot move a directory inside itself either) recurse into the
+            // very destination it is creating, live inside the source it is still walking — unbounded.
+            if (Directory.Exists(source) && IsSameOrDescendant(targetDirectory, source))
+                return FileOpResult.Fail($"\"{name}\" cannot be pasted into its own subfolder.", done);
             if (File.Exists(target) || Directory.Exists(target))
                 return FileOpResult.Fail($"\"{name}\" already exists here.", done);
 
@@ -133,5 +175,16 @@ internal static class FileBrowserCommands
             File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
         foreach (var dir in Directory.EnumerateDirectories(source))
             CopyDirectory(dir, Path.Combine(target, Path.GetFileName(dir)));
+    }
+
+    /// <summary>True when <paramref name="path"/> is <paramref name="potentialAncestor"/> itself, or
+    /// nested anywhere inside it.</summary>
+    private static bool IsSameOrDescendant(string path, string potentialAncestor)
+    {
+        var normalizedPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normalizedAncestor = Path.GetFullPath(potentialAncestor)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return normalizedPath.Equals(normalizedAncestor, StringComparison.OrdinalIgnoreCase)
+            || normalizedPath.StartsWith(normalizedAncestor + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 }
