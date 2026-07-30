@@ -93,6 +93,10 @@ public class Field : Panel
             if (_orientation == value)
                 return;
             _orientation = value;
+            // A horizontal field labels a single-line input far more often than a multi-line one, so
+            // Center is the better default there; Start stays the Vertical default and stays available.
+            if (!_labelAlignExplicit)
+                _labelAlign = value == Orientation.Horizontal ? LabelAlign.Center : LabelAlign.Start;
             UpdateReservedStrips();
             Invalidate();
         }
@@ -119,11 +123,15 @@ public class Field : Panel
     }
 
     private LabelAlign _labelAlign = LabelAlign.Start;
+    private bool _labelAlignExplicit;
 
     /// <summary>
     /// Vertical placement of the label within the left column in <see cref="Orientation.Horizontal"/>
-    /// mode. <see cref="LabelAlign.Start"/> (default) top-aligns it with the input's first line;
-    /// <see cref="LabelAlign.Center"/> centres it against the whole input column. Ignored in
+    /// mode. Defaults to <see cref="LabelAlign.Center"/> in <see cref="Orientation.Horizontal"/> mode
+    /// and <see cref="LabelAlign.Start"/> in <see cref="Orientation.Vertical"/> mode — set it explicitly
+    /// to pin a choice across an <see cref="Orientation"/> change. <see cref="LabelAlign.Start"/>
+    /// top-aligns the label with the input's first line — the right choice for a multi-line input;
+    /// <see cref="LabelAlign.Center"/> centres it against the input's own arranged height. Ignored in
     /// <see cref="Orientation.Vertical"/> mode.
     /// </summary>
     public LabelAlign LabelAlign
@@ -131,6 +139,7 @@ public class Field : Panel
         get => _labelAlign;
         set
         {
+            _labelAlignExplicit = true;
             if (_labelAlign == value)
                 return;
             _labelAlign = value;
@@ -272,6 +281,13 @@ public class Field : Panel
                 // The label lives in the left column [0, contentArea.X); the input starts at contentArea.X.
                 // Start top-aligns with the input's first line, Center centres against the whole column.
                 int vAlign = LabelAlign == LabelAlign.Center ? 1 : 0;
+                // Center tracks the INPUT's arranged height, not Field's: a Stretch-aligned parent makes
+                // Field taller than an input that carries its own explicit Height, and centring against
+                // the box would detach the label from the control it names. Same rule the Vertical
+                // branch applies on the other axis.
+                float bandHeight = vAlign == 0 || Input is not { Height: > 0 } ? contentArea.Height : Input.Height;
+                _labelVAlignForTest = vAlign;
+                _labelBandHeightForTest = bandHeight;
                 ctx.DrawText(
                     labelText,
                     Tokens.FontFamily,
@@ -281,7 +297,7 @@ public class Field : Panel
                     0,
                     contentArea.Y,
                     contentArea.X,
-                    contentArea.Height,
+                    bandHeight,
                     hAlign: hAlign,
                     vAlign: vAlign
                 );
@@ -334,5 +350,27 @@ public class Field : Panel
                 vAlign: 1
             );
         }
+    }
+
+    private int _labelVAlignForTest;
+    private float _labelBandHeightForTest;
+
+    internal int LabelVAlignForTest => _labelVAlignForTest;
+
+    internal float LabelBandHeightForTest => _labelBandHeightForTest;
+
+    /// <summary>Drives one content paint through a caller-supplied context so tests can read what the
+    /// label was aligned against without a live window. Takes the context rather than constructing one —
+    /// this NativeAOT-compatible assembly ships no test-only <see cref="IDrawingContext"/> stub.</summary>
+    internal void PaintForTest(IDrawingContext ctx)
+    {
+        var padding = Padding;
+        var contentArea = new Rectangle(
+            padding.Left,
+            padding.Top,
+            Math.Max(0, Width - padding.Horizontal),
+            Math.Max(0, Height - padding.Vertical)
+        );
+        OnPaintContent(ctx, contentArea);
     }
 }

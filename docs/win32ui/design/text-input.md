@@ -682,10 +682,14 @@ freestanding toolbar inputs (a toolbar search box needs no label strip).
 
 ### Variants & sizes
 - **Orientation** — `Vertical` (default) stacks the label above the input. `Horizontal` moves the label into a
-  fixed or auto-measured left column beside the input (`LabelWidth`); `LabelAlign` (`Start`/`Center`, default
-  `Start`) sets the label's vertical placement within that column, and `LabelTextAlign`
-  (`Left`/`Center`/`Right`, default `Left`) sets its horizontal alignment within the label strip in either
-  orientation.
+  fixed or auto-measured left column beside the input (`LabelWidth`); `LabelAlign` (`Start`/`Center`) sets the
+  label's vertical placement within that column, defaulting to `Center` in `Horizontal` mode and `Start` in
+  `Vertical` mode — set it explicitly to pin a choice across an orientation change. `Center` is measured against
+  the input's own arranged height, not Field's padded content box, so a Field stretched taller by its parent
+  still centres the label on the input it labels rather than on the taller box. `Start` remains available and is
+  the right choice for a multi-line input (a Textarea), where centring would look wrong. `LabelTextAlign`
+  (`Left`/`Center`/`Right`, default `Left`) sets the label's horizontal alignment within the label strip in
+  either orientation, independently of `LabelAlign`.
 - **Optional marker** — for forms where most fields are required, flip the convention: mark optional ones with a
   `ForegroundSubtle` Small "(optional)" suffix instead of starring everything.
 - The footer strip is always reserved once a hint or the possibility of an error exists; fields with neither may omit it.

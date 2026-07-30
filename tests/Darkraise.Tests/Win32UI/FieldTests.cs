@@ -280,6 +280,7 @@ public class FieldTests
             {
                 Orientation = Orientation.Horizontal,
                 LabelWidth = 120,
+                LabelAlign = LabelAlign.Start,
                 Label = "Label",
                 Hint = "Hint text",
             }
