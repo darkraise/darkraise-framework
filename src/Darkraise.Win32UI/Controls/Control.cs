@@ -226,11 +226,14 @@ public abstract class Control : IDisposable
         get => _width;
         set
         {
+            // Authored bookkeeping runs even when value already equals _width — ArrangeOverride
+            // writes _width directly, so a caller re-asserting that same number as an explicit size
+            // must still record it here, above the early return.
+            _explicitWidth = value > 0;
+            _authoredWidth = value;
             if (_width == value)
                 return;
             _width = value;
-            _explicitWidth = value > 0;
-            _authoredWidth = value;
             UpdateBounds();
         }
     }
@@ -242,11 +245,12 @@ public abstract class Control : IDisposable
         {
             // Identical value: UpdateBounds (invalidate / MoveWindow) is a no-op, so skip it. Without
             // this guard a continuous drag that re-sets the same height re-invalidates every move.
+            // Authored bookkeeping still has to run first — see the matching comment on Width.
+            _explicitHeight = value > 0;
+            _authoredHeight = value;
             if (_height == value)
                 return;
             _height = value;
-            _explicitHeight = value > 0;
-            _authoredHeight = value;
             UpdateBounds();
         }
     }
