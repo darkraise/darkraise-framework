@@ -104,4 +104,35 @@ public class FileBrowserSearchDebounceTests : IDisposable
 
         Assert.True(view.SearchCancellationRequestedForTest);
     }
+
+    /// <summary>Regression test for a defect where the debounce's <c>MessageLoop.BeginInvoke(Refresh)</c>
+    /// callback — posted from a thread-pool thread — could still be sitting in MessageLoop's static,
+    /// process-wide invoke queue after the view that queued it was disposed (cancelling the debounce
+    /// token cannot recall an already-enqueued invoke). Draining that queue post-dispose must not touch
+    /// the view's <c>_list</c>/<c>_entries</c>/<c>_statusBar</c> again.</summary>
+    [Fact]
+    public void QueuedRefresh_AfterTheViewIsDisposed_DoesNotRunRefresh()
+    {
+        var view = OpenView();
+        view.TypeSearchForTest("r");
+        int before = view.RefreshCountForTest;
+        view.Dispose();
+        _views.Remove(view); // already disposed — the fixture's own Dispose() must not double-dispose it
+
+        view.RunQueuedRefreshForTest();
+
+        Assert.Equal(before, view.RefreshCountForTest);
+    }
+
+    [Fact]
+    public void QueuedRefresh_WhileTheViewIsStillAlive_RunsRefresh()
+    {
+        var view = OpenView();
+        view.TypeSearchForTest("r");
+        int before = view.RefreshCountForTest;
+
+        view.RunQueuedRefreshForTest();
+
+        Assert.Equal(before + 1, view.RefreshCountForTest);
+    }
 }
