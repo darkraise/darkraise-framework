@@ -1421,7 +1421,7 @@ internal static class DataDemos
             new Label
             {
                 Text =
-                    "A Number cell renders the framework's own NumberInput control — the same rounded, themed field you'd place anywhere else, filling the cell edge to edge with its own border and focus ring rather than a clamped mini field — just with the stepper column hidden per the dense-cell Plain variant. Up/Down step by the column's step (PageUp/PageDown by 10×), clamped to min/max, and the commit writes the control's clamped value. Typing is filtered per keystroke — the float Rate column accepts digits, a sign, and the decimal separator, so typing letters visibly no-ops; the integer Age column also rejects the separator. Backspace and clipboard chords always pass.",
+                    "A Number cell renders the framework's own NumberInput control — the same rounded, themed field you'd place anywhere else, filling the cell edge to edge with its own border and focus ring rather than a clamped mini field, stepper column included. Up/Down step by the column's step (PageUp/PageDown by 10×), clamped to min/max, and the commit writes the control's clamped value. Typing is filtered per keystroke — the float Rate column accepts digits, a sign, and the decimal separator, so typing letters visibly no-ops; the integer Age column also rejects the separator. Backspace and clipboard chords always pass.",
                 TextColor = ThemeColor.Muted,
             }
         );
