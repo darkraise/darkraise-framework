@@ -74,11 +74,16 @@ internal static class FileBrowserCommands
         catch
         {
             // Best effort: put it back under its original name rather than leaving it stranded
-            // under a temporary GUID name the user never asked for.
-            if (isDir)
-                Directory.Move(temp, path);
-            else
-                File.Move(temp, path);
+            // under a temporary GUID name the user never asked for. A restore failure here must not
+            // replace the exception below — it's still the real cause the caller needs to see.
+            try
+            {
+                if (isDir)
+                    Directory.Move(temp, path);
+                else
+                    File.Move(temp, path);
+            }
+            catch { }
             throw;
         }
     }
