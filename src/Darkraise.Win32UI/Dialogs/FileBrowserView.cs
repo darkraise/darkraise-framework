@@ -1212,7 +1212,16 @@ internal sealed class FileBrowserView : ContainerControl
     }
 
     // ── Listing ──
-    private void QueueSearch() => _searchDebounce.Debounce(() => MessageLoop.BeginInvoke(Refresh), _searchCts.Token);
+    private void QueueSearch() => _searchDebounce.Debounce(() => MessageLoop.BeginInvoke(RunQueuedRefresh), _searchCts.Token);
+
+    // Posted from a thread-pool thread by the debounce; cancelling _searchCts cannot recall an
+    // already-enqueued MessageLoop invoke, and the invoke queue is static and process-wide, so this
+    // can still run after the view — and the dialog around it — has been disposed.
+    private void RunQueuedRefresh()
+    {
+        if (!IsDisposed)
+            Refresh();
+    }
 
     private void FlushSearch()
     {
@@ -1562,6 +1571,11 @@ internal sealed class FileBrowserView : ContainerControl
     internal DebounceDispatcher SearchDebounceForTest => _searchDebounce;
 
     internal bool SearchCancellationRequestedForTest => _searchCts.IsCancellationRequested;
+
+    /// <summary>The exact callback <see cref="QueueSearch"/> posts to <c>MessageLoop.BeginInvoke</c> —
+    /// exercised directly so a test can land it after <c>Dispose</c> without depending on the
+    /// real debounce timer or draining the static, process-wide MessageLoop invoke queue.</summary>
+    internal void RunQueuedRefreshForTest() => RunQueuedRefresh();
 
     internal void SetPreviewImageForTest(byte[] bgraPremultiplied, int width, int height)
     {
