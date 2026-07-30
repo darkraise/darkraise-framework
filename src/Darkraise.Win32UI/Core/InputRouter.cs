@@ -554,6 +554,14 @@ internal sealed class InputRouter
     /// <summary>The topmost pushed focus scope, or the whole window when none is active.</summary>
     private Control CurrentFocusScope => _focusScopes.Count > 0 ? _focusScopes[^1].Scope : _window;
 
+    /// <summary>
+    /// The topmost pushed focus scope's owner, or <c>null</c> when none is active. <see cref="PushFocusScope"/>
+    /// adds its entry before it moves focus into the scope, so a control's own <see cref="Control.OnLostFocus"/>
+    /// can read this to tell a redirect INTO a scope it owns (e.g. a DataGrid combo/date popover taking the
+    /// click that opened it) apart from a genuine external focus change.
+    /// </summary>
+    internal Control? TopFocusScopeOwner => _focusScopes.Count > 0 ? _focusScopes[^1].Scope : null;
+
     private static bool IsWithinScope(Control control, Control scope)
     {
         for (Control? c = control; c is not null; c = c.Parent)

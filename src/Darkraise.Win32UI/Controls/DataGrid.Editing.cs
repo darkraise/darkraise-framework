@@ -813,6 +813,7 @@ public partial class DataGrid
                 Placement = PopoverPlacement.BottomStart,
                 ContentPadding = Popover.NoContentPadding,
                 DismissOnTriggerClick = false,
+                HwndFreeOpenForTest = HwndFreeOverlayEditorsForTest,
             };
             _comboPopover.Closed += OnComboPopoverClosed;
             _comboPopover.Content = _comboList;
@@ -871,6 +872,7 @@ public partial class DataGrid
                 Placement = PopoverPlacement.BottomStart,
                 ContentPadding = Popover.NoContentPadding,
                 DismissOnTriggerClick = false,
+                HwndFreeOpenForTest = HwndFreeOverlayEditorsForTest,
             };
             _datePopover.Closed += OnDatePopoverClosed;
             _datePopover.Content = _dateCalendar;
@@ -1024,6 +1026,18 @@ public partial class DataGrid
     /// <summary>Right-click / external focus change dismisses any open dropdown overlay.</summary>
     private void CommitEditOnFocusLoss()
     {
+        // A real click on the open combo/date popover's own content (the option list, the calendar)
+        // moves keyboard focus there via Popover.PressAndFocusChild BEFORE the matching mouse-up would
+        // fire ItemActivated/CommitComboSelection — which reaches here as the grid losing focus. Popover
+        // pushes its focus scope before that redirect (see InputRouter.PushFocusScope), so the scope on
+        // top of the stack is already the popover the click landed in; cancelling here would close the
+        // editor out from under the very click meant to commit it. Only an actual external focus change
+        // (the scope is something else, or nothing) is a dismissal.
+        var router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
+        var scope = router?.TopFocusScopeOwner;
+        if (scope is not null && (ReferenceEquals(scope, _comboPopover) || ReferenceEquals(scope, _datePopover)))
+            return;
+
         // The Text/Number editor lives in a captured popover that commits itself on click-away,
         // so the grid does not commit on its own focus loss (that would auto-close on begin-edit).
         CancelOverlayEditors();
@@ -1124,6 +1138,18 @@ public partial class DataGrid
 
     internal bool IsDateOpenForTest => _dateOpen;
     internal Calendar? DateCalendarForTest => _dateCalendar;
+
+    /// <summary>
+    /// Routes the combo/date popovers' opens through <see cref="Popover.HwndFreeOpenForTest"/> (mirrors
+    /// <see cref="ComboBox.EnableHwndFreeDropdownForTest"/>), so a test can drive the real open/commit/close
+    /// pipeline — including <see cref="Popover"/>'s logical teardown — without a thread-affine popup HWND.
+    /// Must be set before <see cref="BeginEditForTest"/> opens the editor; it only takes effect on the next
+    /// <see cref="OpenComboEditor"/>/<see cref="OpenDateEditor"/> call, which is where the popover is built.
+    /// </summary>
+    internal bool HwndFreeOverlayEditorsForTest { get; set; }
+
+    internal Popover? ComboPopoverForTest => _comboPopover;
+    internal Popover? DatePopoverForTest => _datePopover;
 
     internal void PickDateForTest(DateTime date)
     {
