@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -135,5 +136,68 @@ public class ListBoxContextMenuTests
         Assert.Equal(2, list.SelectedIndices.Count);
         Assert.Contains(0, list.SelectedIndices);
         Assert.Contains(1, list.SelectedIndices);
+    }
+
+    private static ListBox OverflowingList()
+    {
+        var list = new ListBox
+        {
+            Width = 200,
+            Height = 160,
+            ItemHeight = 24,
+        };
+        for (int i = 0; i < 12; i++)
+            list.Items.Add($"item{i}");
+        list.ArrangeOverride(new Rectangle(0, 0, 200, 160));
+        VisualTreeRenderer.Render(list, new RecordingDrawingContext(), 200, 160); // populates the scrollbar track rect
+        return list;
+    }
+
+    [Fact]
+    public void RightClickOnTheScrollbarStrip_DoesNotSelectOrShowAMenu()
+    {
+        var list = OverflowingList();
+        list.SelectedIndex = 0;
+        bool itemHookCalled = false;
+        bool emptyHookCalled = false;
+        list.ItemContextMenu = _ =>
+        {
+            itemHookCalled = true;
+            return null;
+        };
+        list.EmptyAreaContextMenu = () =>
+        {
+            emptyHookCalled = true;
+            return null;
+        };
+
+        var strip = list.ScrollbarTrackForTest;
+        list.OnMouseDown(MouseButton.Right, strip.X + strip.Width / 2, strip.Y + 5);
+
+        Assert.False(itemHookCalled);
+        Assert.False(emptyHookCalled);
+        Assert.Equal(0, list.SelectedIndex);
+        Assert.Equal(-1, list.LastContextIndexForTest);
+    }
+
+    [Fact]
+    public void RightClick_WhileBusy_DoesNotSelectOrShowAMenu()
+    {
+        var list = TwoRowList();
+        list.SelectedIndex = 0;
+        list.IsBusy = true;
+        bool called = false;
+        list.ItemContextMenu = _ =>
+        {
+            called = true;
+            return null;
+        };
+
+        var row1 = list.RowContentRect(1);
+        list.OnMouseDown(MouseButton.Right, 20, row1.Y + row1.Height / 2);
+
+        Assert.False(called);
+        Assert.Equal(0, list.SelectedIndex);
+        Assert.Equal(-1, list.LastContextIndexForTest);
     }
 }
