@@ -172,21 +172,21 @@ public class FileBrowserContextMenuTests : IDisposable
     public void Paste_MovesTheCutSource_AndClearsThePendingCut()
     {
         var view = OpenViewWithOneFile(); // [0]="..", [1]=a.txt
-        var dir = view.CurrentDirForTest!;
-        var sourceDir = NewTempDir();
-        var source = Path.Combine(sourceDir, "moved.txt");
-        File.WriteAllText(source, "x");
+        var sourceDir = view.CurrentDirForTest!;
+        var cutPath = Path.Combine(sourceDir, "a.txt");
+        var destDir = NewTempDir();
 
         view.CopyToClipboardOverrideForTest = _ => true;
         view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
         view.BuildItemContextMenuForTest(1)!.Items.First(i => i.Text == "Cut").Command!.Execute(null);
         Assert.True(view.PendingMoveForTest); // precondition: a cut is pending
 
-        view.PasteSourcesOverrideForTest = () => [source];
+        view.SeedForTest(destDir, selectedIndex: -1, typedName: ""); // browse to where the cut file gets pasted
+        view.PasteSourcesOverrideForTest = () => [cutPath]; // the clipboard's payload matches what was cut
         view.BuildEmptyAreaContextMenuForTest()!.Items.First(i => i.Text == "Paste").Command!.Execute(null);
 
-        Assert.False(File.Exists(source));
-        Assert.True(File.Exists(Path.Combine(dir, "moved.txt")));
+        Assert.False(File.Exists(cutPath));
+        Assert.True(File.Exists(Path.Combine(destDir, "a.txt")));
         Assert.False(view.PendingMoveForTest); // the completed paste consumed the cut
     }
 
@@ -194,18 +194,20 @@ public class FileBrowserContextMenuTests : IDisposable
     public void Paste_OnFailure_ReportsTheErrorAndDoesNotConsumeThePendingCut()
     {
         var view = OpenViewWithOneFile(); // dir already has "a.txt"
+        var sourceDir = view.CurrentDirForTest!;
+        var cutPath = Path.Combine(sourceDir, "a.txt");
         var otherDir = NewTempDir();
-        var clashingSource = Path.Combine(otherDir, "a.txt"); // same name -> collides in the target dir
-        File.WriteAllText(clashingSource, "y");
+        File.WriteAllText(Path.Combine(otherDir, "a.txt"), "y"); // same name -> collides with the cut file
 
         view.CopyToClipboardOverrideForTest = _ => true;
         view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
         view.BuildItemContextMenuForTest(1)!.Items.First(i => i.Text == "Cut").Command!.Execute(null);
         Assert.True(view.PendingMoveForTest); // precondition: a cut is pending
 
+        view.SeedForTest(otherDir, selectedIndex: -1, typedName: "");
         string? capturedError = null;
         view.ErrorOverrideForTest = (message, _) => capturedError = message;
-        view.PasteSourcesOverrideForTest = () => [clashingSource];
+        view.PasteSourcesOverrideForTest = () => [cutPath]; // matches what was cut
         int before = view.RefreshCountForTest;
 
         view.BuildEmptyAreaContextMenuForTest()!.Items.First(i => i.Text == "Paste").Command!.Execute(null);
@@ -213,6 +215,40 @@ public class FileBrowserContextMenuTests : IDisposable
         Assert.NotNull(capturedError);
         Assert.True(view.PendingMoveForTest); // a failed paste must not consume the pending cut
         Assert.Equal(before + 1, view.RefreshCountForTest); // still refreshes despite the failure
-        Assert.True(File.Exists(clashingSource)); // the source was never touched
+        Assert.True(File.Exists(cutPath)); // the source was never touched
+    }
+
+    /// <summary>
+    /// Regression test for a defect where <c>_pendingMove</c> was a bare flag with no record of what
+    /// was actually cut: switching to another app, copying a DIFFERENT set of files there, and coming
+    /// back to Paste would move those files — not the ones the user cut — because the flag alone could
+    /// not tell the clipboard's payload had changed underneath it.
+    /// </summary>
+    [Fact]
+    public void Paste_WhenTheClipboardNoLongerMatchesTheCutSelection_CopiesInsteadOfMoving()
+    {
+        var view = OpenViewWithOneFile(); // [0]="..", [1]=a.txt
+        var sourceDir = view.CurrentDirForTest!;
+        var cutPath = Path.Combine(sourceDir, "a.txt");
+        var otherDir = NewTempDir();
+        var otherFile = Path.Combine(otherDir, "other.txt");
+        File.WriteAllText(otherFile, "y");
+
+        view.CopyToClipboardOverrideForTest = _ => true;
+        view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+        view.BuildItemContextMenuForTest(1)!.Items.First(i => i.Text == "Cut").Command!.Execute(null);
+        Assert.True(view.PendingMoveForTest); // precondition: a cut is pending
+
+        var destDir = NewTempDir();
+        view.SeedForTest(destDir, selectedIndex: -1, typedName: "");
+        // Simulates another app's Copy landing on the clipboard after our Cut — the pending-move flag
+        // is still set, but the payload it was set for is gone.
+        view.PasteSourcesOverrideForTest = () => [otherFile];
+
+        view.BuildEmptyAreaContextMenuForTest()!.Items.First(i => i.Text == "Paste").Command!.Execute(null);
+
+        Assert.True(File.Exists(otherFile)); // copied, not moved — the unrelated source must survive
+        Assert.True(File.Exists(Path.Combine(destDir, "other.txt")));
+        Assert.True(File.Exists(cutPath)); // the file actually cut was never touched by this paste
     }
 }

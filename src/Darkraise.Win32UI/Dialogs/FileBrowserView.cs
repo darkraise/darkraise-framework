@@ -85,9 +85,11 @@ internal sealed class FileBrowserView : ContainerControl
     private int _renameRow = -1; // >= 0 while a rename edit is open — the row being renamed
     private bool _renameCommitting;
 
-    // Set by Cut/Copy on the item context menu: both write the same CF_HDROP payload to the
-    // clipboard, so this alone records whether a later Paste should move or copy it.
-    private bool _pendingMove;
+    // Set by Cut on the item context menu (Copy clears it). Records WHICH paths were cut, not just
+    // that a cut happened: the clipboard is a shared, external resource — switching to another app,
+    // copying something else there, and coming back must not move whatever now happens to be on it.
+    // A later Paste only moves when its clipboard payload still matches this set exactly.
+    private HashSet<string>? _pendingMovePaths;
 
     // Left nav shortcuts (Quick access + drives), tracked so Refresh can mark the active one.
     private readonly List<NavItem> _navItems = [];
@@ -439,9 +441,10 @@ internal sealed class FileBrowserView : ContainerControl
         if (sources.Length == 0)
             return;
 
-        var result = FileBrowserCommands.Paste(_currentDir, sources, _pendingMove);
-        if (_pendingMove && result.Success)
-            _pendingMove = false; // a cut is consumed by the paste that completes it
+        bool move = _pendingMovePaths is { } cut && cut.SetEquals(sources);
+        var result = FileBrowserCommands.Paste(_currentDir, sources, move);
+        if (move && result.Success)
+            _pendingMovePaths = null; // a cut is consumed by the paste that completes it
         if (!result.Success)
             ReportFileError(result.Error);
         Refresh(); // a partial paste still changed the listing
@@ -472,13 +475,13 @@ internal sealed class FileBrowserView : ContainerControl
     private void CutSelection(IReadOnlyList<string> paths)
     {
         if ((CopyToClipboardOverrideForTest ?? FileBrowserCommands.CopyToClipboard)(paths))
-            _pendingMove = true;
+            _pendingMovePaths = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
     }
 
     private void CopySelection(IReadOnlyList<string> paths)
     {
         if ((CopyToClipboardOverrideForTest ?? FileBrowserCommands.CopyToClipboard)(paths))
-            _pendingMove = false;
+            _pendingMovePaths = null;
     }
 
     private static void CopyTextToClipboard(string text) => Automation.Input.Clipboard.Text = text;
@@ -1617,7 +1620,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     internal ContextMenu? BuildEmptyAreaContextMenuForTest() => BuildEmptyAreaContextMenu();
 
-    internal bool PendingMoveForTest => _pendingMove;
+    internal bool PendingMoveForTest => _pendingMovePaths is not null;
 
     /// <summary>Test-only substitute for the blocking Yes/No <see cref="ThemedDialogs.Confirm"/>
     /// DeleteSelection would otherwise show, so its call/skip decision is verifiable without a real
