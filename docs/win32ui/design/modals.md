@@ -508,6 +508,22 @@ Edge-to-edge inside its host (regions carry their own padding):
   is enabled whenever a directory is listed, in **every** mode including Open. (It is disabled only at the drives
   view, where there is no directory to create in.)
 
+### Context menus
+Right-click reaches one of two menus, both plain `ContextMenu` instances with no icons — text labels only, matching
+this dialog's own restraint elsewhere:
+- **On a file/folder row** — Rename, Delete, a separator, Cut, Copy, a separator, Copy path, Copy name. Rename is
+  disabled across a multi-selection (there is no sensible target). There is deliberately **no Open entry**: double-click
+  and Enter are the dialog's only activation paths, and a redundant menu Open would just be a second way to do what a
+  right-click itself doesn't do.
+- **On the empty area below the rows** — New folder, Refresh, Paste; nothing else. New folder and Paste are disabled
+  at the drives view (there is no directory to create in or paste into); Paste is additionally disabled whenever the
+  clipboard holds no files.
+
+Every command here is synchronous, on the UI thread, with no progress indicator, no batching, and no undo — Explorer's
+shape for a plain desktop file manager, not a copy-engine's. A multi-item operation (Delete, Paste) stops at the first
+failure and reports it, leaving whatever already completed on disk rather than rolling it back; a locked or
+already-existing target is the common case, surfaced as a themed error dialog naming what went wrong.
+
 ### Variants & sizes
 - **Open file** — footer input read-only reflecting selection; primary "Open"; double-click a file accepts.
 - **Save file** — editable name input (pre-selected sans extension on open); primary "Save";

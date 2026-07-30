@@ -255,6 +255,7 @@ internal sealed class FileBrowserView : ContainerControl
         _newFolderHost = new InlineEditorHost(_list);
         _list.RowEditor = _newFolderHost; // painted by the list, from the list's own row geometry
         _list.ItemContextMenu = BuildItemContextMenu;
+        _list.EmptyAreaContextMenu = BuildEmptyAreaContextMenu;
 
         var listHost = new Panel();
         listHost.Add(_list);
@@ -410,6 +411,42 @@ internal sealed class FileBrowserView : ContainerControl
         return menu;
     }
 
+    /// <summary>
+    /// The empty-space menu the user picked: New folder, Refresh, Paste — nothing else. New folder and
+    /// Paste are meaningless at the drives view (<see cref="_currentDir"/> null), since there is no
+    /// directory to create in or paste into; Paste is separately gated on the clipboard actually
+    /// holding files.
+    /// </summary>
+    private ContextMenu BuildEmptyAreaContextMenu()
+    {
+        bool inDirectory = _currentDir is not null;
+        var menu = new ContextMenu();
+        menu.Items.Add(Command("New folder", BeginNewFolder, enabled: inDirectory));
+        menu.Items.Add(Command("Refresh", Refresh));
+        menu.Items.Add(Command("Paste", PasteFromClipboard, enabled: inDirectory && ResolvePasteSources().Length > 0));
+        return menu;
+    }
+
+    /// <summary>Routed through <see cref="PasteSourcesOverrideForTest"/> so the empty-area menu's Paste
+    /// enablement and dispatch are verifiable without touching the real system clipboard.</summary>
+    private string[] ResolvePasteSources() => (PasteSourcesOverrideForTest ?? FileBrowserCommands.PasteSources)();
+
+    private void PasteFromClipboard()
+    {
+        if (_currentDir is null)
+            return;
+        var sources = ResolvePasteSources();
+        if (sources.Length == 0)
+            return;
+
+        var result = FileBrowserCommands.Paste(_currentDir, sources, _pendingMove);
+        if (_pendingMove && result.Success)
+            _pendingMove = false; // a cut is consumed by the paste that completes it
+        if (!result.Success)
+            ReportFileError(result.Error);
+        Refresh(); // a partial paste still changed the listing
+    }
+
     private static MenuItem Command(string text, Action run, bool enabled = true) =>
         new()
         {
@@ -457,18 +494,22 @@ internal sealed class FileBrowserView : ContainerControl
 
         var result = FileBrowserCommands.Delete(paths);
         if (!result.Success)
-            ShowError(result.Error ?? "The delete could not be completed.", "Delete failed");
+            ReportFileError(result.Error);
         Refresh(); // a partial delete still changed the listing
     }
 
-    /// <summary>Routes an error message through <see cref="ErrorOverrideForTest"/> when set, else the
-    /// real (blocking, native) <see cref="ThemedDialogs.Error"/>.</summary>
-    private void ShowError(string message, string title)
+    /// <summary>The shared error surface for every context-menu file operation — Delete, Rename, and
+    /// Paste all report a failure through here, so a partial failure always looks the same to the user.
+    /// Routes through <see cref="ErrorOverrideForTest"/> when set, else the real (blocking, native)
+    /// <see cref="ThemedDialogs.Error"/>.</summary>
+    private void ReportFileError(string? message)
     {
+        var text = message ?? "The operation could not be completed.";
+        const string title = "File operation failed";
         if (ErrorOverrideForTest is { } overrideAction)
-            overrideAction(message, title);
+            overrideAction(text, title);
         else
-            ThemedDialogs.Error(message, title);
+            ThemedDialogs.Error(text, title);
     }
 
     /// <summary>
@@ -528,7 +569,7 @@ internal sealed class FileBrowserView : ContainerControl
             var result = FileBrowserCommands.Rename(entry.FullPath, name);
             if (!result.Success)
             {
-                ShowError(result.Error ?? "The item could not be renamed.", "Rename failed");
+                ReportFileError(result.Error);
                 return; // keep the editor open so the user can fix or retry
             }
             renamedPath = result.Completed.Count > 0 ? result.Completed[0] : null;
@@ -1574,6 +1615,8 @@ internal sealed class FileBrowserView : ContainerControl
 
     internal ContextMenu? BuildItemContextMenuForTest(int row) => BuildItemContextMenu(row);
 
+    internal ContextMenu? BuildEmptyAreaContextMenuForTest() => BuildEmptyAreaContextMenu();
+
     internal bool PendingMoveForTest => _pendingMove;
 
     /// <summary>Test-only substitute for the blocking Yes/No <see cref="ThemedDialogs.Confirm"/>
@@ -1582,13 +1625,20 @@ internal sealed class FileBrowserView : ContainerControl
     internal Func<string, string, bool>? ConfirmOverrideForTest { get; set; }
 
     /// <summary>Test-only substitute for the blocking <see cref="ThemedDialogs.Error"/> a failed
-    /// Delete or Rename would otherwise show. Null (the default) leaves production behaviour unchanged.</summary>
+    /// Delete, Rename, or Paste would otherwise show. Null (the default) leaves production behaviour
+    /// unchanged.</summary>
     internal Action<string, string>? ErrorOverrideForTest { get; set; }
 
     /// <summary>Test-only substitute for <see cref="FileBrowserCommands.CopyToClipboard"/>, so
     /// Cut/Copy's <c>_pendingMove</c> wiring is verifiable without touching the real system clipboard.
     /// Null (the default) leaves production behaviour unchanged.</summary>
     internal Func<IReadOnlyList<string>, bool>? CopyToClipboardOverrideForTest { get; set; }
+
+    /// <summary>Test-only substitute for <see cref="FileBrowserCommands.PasteSources"/>, so Paste's
+    /// enablement and dispatch are verifiable without touching the real, machine-global system
+    /// clipboard (which another process, or a concurrently running test, can hold). Null (the default)
+    /// leaves production behaviour unchanged.</summary>
+    internal Func<string[]>? PasteSourcesOverrideForTest { get; set; }
 
     internal void BeginRenameForTest(int row) => BeginRename(row);
 

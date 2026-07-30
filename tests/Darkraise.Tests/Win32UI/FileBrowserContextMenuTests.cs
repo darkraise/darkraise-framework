@@ -4,9 +4,13 @@ using Darkraise.Win32UI.Theming;
 namespace Darkraise.Tests.Win32UI;
 
 /// <summary>
-/// The item context menu's shape: the six commands the user picked (Rename, Delete, Cut, Copy, Copy
-/// path, Copy name), no Open/Open-location, Rename disabled across a multi-selection. Menus are built
-/// headlessly without executing any command, mirroring <see cref="ListBoxContextMenuTests"/>.
+/// The item and empty-area context menus' shape: the six item commands the user picked (Rename,
+/// Delete, Cut, Copy, Copy path, Copy name), no Open/Open-location, Rename disabled across a
+/// multi-selection; the empty-area menu (New folder, Refresh, Paste), New folder/Paste disabled at the
+/// drives view, Paste additionally disabled with nothing on the clipboard. Most of these are built
+/// headlessly without executing any command, mirroring <see cref="ListBoxContextMenuTests"/> — the
+/// Paste tests are the exception, since <see cref="FileBrowserView.PasteSourcesOverrideForTest"/>
+/// makes its dispatch (success and failure) just as deterministic to exercise as the shape checks.
 /// </summary>
 [Collection("ThemeManager")]
 public class FileBrowserContextMenuTests : IDisposable
@@ -54,6 +58,14 @@ public class FileBrowserContextMenuTests : IDisposable
         return view;
     }
 
+    private FileBrowserView OpenViewAtDrivesRoot()
+    {
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        _views.Add(view);
+        view.SeedForTest(null, selectedIndex: -1, typedName: ""); // "This PC" — _currentDir == null
+        return view;
+    }
+
     [Fact]
     public void ItemMenu_ListsTheSixCommandsAndNoOpen()
     {
@@ -94,5 +106,113 @@ public class FileBrowserContextMenuTests : IDisposable
         var rename = menu!.Items.First(i => i.Text == "Rename");
 
         Assert.True(rename.IsEnabled);
+    }
+
+    // ── Empty-area menu shape ──
+
+    [Fact]
+    public void EmptyAreaMenu_ListsNewFolderRefreshAndPaste()
+    {
+        var view = OpenViewWithOneFile();
+
+        var labels = view.BuildEmptyAreaContextMenuForTest()!.Items.Where(i => !i.IsSeparator).Select(i => i.Text).ToList();
+
+        Assert.Equal(["New folder", "Refresh", "Paste"], labels);
+    }
+
+    [Fact]
+    public void EmptyAreaMenu_DisablesPasteWithAnEmptyClipboard()
+    {
+        var view = OpenViewWithOneFile();
+        // A read seam rather than the real clipboard — see PasteSourcesOverrideForTest's own doc
+        // comment for why touching the real, machine-global clipboard here would be flaky.
+        view.PasteSourcesOverrideForTest = () => [];
+
+        var paste = view.BuildEmptyAreaContextMenuForTest()!.Items.First(i => i.Text == "Paste");
+
+        Assert.False(paste.IsEnabled);
+    }
+
+    [Fact]
+    public void EmptyAreaMenu_EnablesPasteWithFilesOnTheClipboard()
+    {
+        var view = OpenViewWithOneFile();
+        view.PasteSourcesOverrideForTest = () => [@"C:\somewhere\file.txt"];
+
+        var paste = view.BuildEmptyAreaContextMenuForTest()!.Items.First(i => i.Text == "Paste");
+
+        Assert.True(paste.IsEnabled);
+    }
+
+    [Fact]
+    public void EmptyAreaMenu_DisablesNewFolderAtTheDrivesView()
+    {
+        var view = OpenViewAtDrivesRoot();
+
+        var newFolder = view.BuildEmptyAreaContextMenuForTest()!.Items.First(i => i.Text == "New folder");
+
+        Assert.False(newFolder.IsEnabled);
+    }
+
+    [Fact]
+    public void EmptyAreaMenu_DisablesPasteAtTheDrivesView()
+    {
+        var view = OpenViewAtDrivesRoot();
+        // Non-empty on purpose: proves the drives view itself gates Paste, not an empty clipboard.
+        view.PasteSourcesOverrideForTest = () => [@"C:\somewhere\file.txt"];
+
+        var paste = view.BuildEmptyAreaContextMenuForTest()!.Items.First(i => i.Text == "Paste");
+
+        Assert.False(paste.IsEnabled);
+    }
+
+    // ── Paste execution ──
+
+    [Fact]
+    public void Paste_MovesTheCutSource_AndClearsThePendingCut()
+    {
+        var view = OpenViewWithOneFile(); // [0]="..", [1]=a.txt
+        var dir = view.CurrentDirForTest!;
+        var sourceDir = NewTempDir();
+        var source = Path.Combine(sourceDir, "moved.txt");
+        File.WriteAllText(source, "x");
+
+        view.CopyToClipboardOverrideForTest = _ => true;
+        view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+        view.BuildItemContextMenuForTest(1)!.Items.First(i => i.Text == "Cut").Command!.Execute(null);
+        Assert.True(view.PendingMoveForTest); // precondition: a cut is pending
+
+        view.PasteSourcesOverrideForTest = () => [source];
+        view.BuildEmptyAreaContextMenuForTest()!.Items.First(i => i.Text == "Paste").Command!.Execute(null);
+
+        Assert.False(File.Exists(source));
+        Assert.True(File.Exists(Path.Combine(dir, "moved.txt")));
+        Assert.False(view.PendingMoveForTest); // the completed paste consumed the cut
+    }
+
+    [Fact]
+    public void Paste_OnFailure_ReportsTheErrorAndDoesNotConsumeThePendingCut()
+    {
+        var view = OpenViewWithOneFile(); // dir already has "a.txt"
+        var otherDir = NewTempDir();
+        var clashingSource = Path.Combine(otherDir, "a.txt"); // same name -> collides in the target dir
+        File.WriteAllText(clashingSource, "y");
+
+        view.CopyToClipboardOverrideForTest = _ => true;
+        view.ListForTest.SelectFromClickForTest(1, ctrl: false, shift: false);
+        view.BuildItemContextMenuForTest(1)!.Items.First(i => i.Text == "Cut").Command!.Execute(null);
+        Assert.True(view.PendingMoveForTest); // precondition: a cut is pending
+
+        string? capturedError = null;
+        view.ErrorOverrideForTest = (message, _) => capturedError = message;
+        view.PasteSourcesOverrideForTest = () => [clashingSource];
+        int before = view.RefreshCountForTest;
+
+        view.BuildEmptyAreaContextMenuForTest()!.Items.First(i => i.Text == "Paste").Command!.Execute(null);
+
+        Assert.NotNull(capturedError);
+        Assert.True(view.PendingMoveForTest); // a failed paste must not consume the pending cut
+        Assert.Equal(before + 1, view.RefreshCountForTest); // still refreshes despite the failure
+        Assert.True(File.Exists(clashingSource)); // the source was never touched
     }
 }
