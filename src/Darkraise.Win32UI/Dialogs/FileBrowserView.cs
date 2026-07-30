@@ -79,6 +79,16 @@ internal sealed class FileBrowserView : ContainerControl
     private bool _newFolderCommitting;
     private Button _newFolderButton = null!;
 
+    // Rename shares _newFolderHost (one inline editor at a time) but not the new-folder's fields —
+    // a rename edits an existing row rather than inserting/removing a placeholder.
+    private TextBox? _renameBox;
+    private int _renameRow = -1; // >= 0 while a rename edit is open — the row being renamed
+    private bool _renameCommitting;
+
+    // Set by Cut/Copy on the item context menu: both write the same CF_HDROP payload to the
+    // clipboard, so this alone records whether a later Paste should move or copy it.
+    private bool _pendingMove;
+
     // Left nav shortcuts (Quick access + drives), tracked so Refresh can mark the active one.
     private readonly List<NavItem> _navItems = [];
     private readonly List<string> _navPaths = [];
@@ -127,12 +137,12 @@ internal sealed class FileBrowserView : ContainerControl
 
     /// <summary>
     /// First refusal on Enter/Esc for the modal pump (<see cref="ModalHostWindow.KeyClaim"/>): while an
-    /// inline editor is open — the new-folder row or the address-bar path box — those keys belong to it,
-    /// so Enter commits and Esc cancels. The pump inspects both keys before <c>TranslateMessage</c> and
-    /// swallows them, so they never reach the focused native EDIT; without this claim Esc would close
-    /// the whole file dialog and Enter would confirm it. The two editors are mutually exclusive, so the
-    /// order below only decides ties that cannot occur. With no editor open every key is declined and
-    /// the pump behaves exactly as it did before.
+    /// inline editor is open — the new-folder row, a rename, or the address-bar path box — those keys
+    /// belong to it, so Enter commits and Esc cancels. The pump inspects both keys before
+    /// <c>TranslateMessage</c> and swallows them, so they never reach the focused native EDIT; without
+    /// this claim Esc would close the whole file dialog and Enter would confirm it. The three editors
+    /// are mutually exclusive, so the order below only decides ties that cannot occur. With no editor
+    /// open every key is declined and the pump behaves exactly as it did before.
     /// </summary>
     internal bool TryClaimInlineEditorKey(int virtualKey)
     {
@@ -145,6 +155,16 @@ internal sealed class FileBrowserView : ContainerControl
                 CommitPathEdit();
             else
                 CancelPathEdit();
+            ReturnFocusAfterEdit();
+            return true;
+        }
+
+        if (IsRenaming)
+        {
+            if (virtualKey == VirtualKeys.Return)
+                CommitRename();
+            else
+                CancelRename();
             ReturnFocusAfterEdit();
             return true;
         }
@@ -169,7 +189,7 @@ internal sealed class FileBrowserView : ContainerControl
     /// </summary>
     private void ReturnFocusAfterEdit()
     {
-        if (!IsCreatingFolder && !_editingPath)
+        if (!IsCreatingFolder && !_editingPath && !IsRenaming)
             _list.Focus();
     }
 
@@ -231,8 +251,10 @@ internal sealed class FileBrowserView : ContainerControl
         // The new-folder editor is pinned to one row rectangle, so anything that moves the rows
         // dismisses it — the list funnels every scroll path AND its own resize into this one event.
         _list.RowGeometryChanged += CancelNewFolder;
+        _list.RowGeometryChanged += CancelRename;
         _newFolderHost = new InlineEditorHost(_list);
         _list.RowEditor = _newFolderHost; // painted by the list, from the list's own row geometry
+        _list.ItemContextMenu = BuildItemContextMenu;
 
         var listHost = new Panel();
         listHost.Add(_list);
@@ -244,13 +266,16 @@ internal sealed class FileBrowserView : ContainerControl
     /// <summary>True while the inline new-folder editor is open over its placeholder row.</summary>
     private bool IsCreatingFolder => _newFolderRow >= 0;
 
+    /// <summary>True while the inline rename editor is open over an existing row.</summary>
+    private bool IsRenaming => _renameRow >= 0;
+
     /// <summary>
     /// Starts an in-list new folder the way Explorer does: a placeholder row goes into the listing and
     /// a themed text box opens over it, seeded with the next free default name.
     /// </summary>
     private void BeginNewFolder()
     {
-        if (_currentDir is null || IsCreatingFolder || _editingPath)
+        if (_currentDir is null || IsCreatingFolder || IsRenaming || _editingPath)
             return; // no creating at the drives view; one pending row at a time; never behind the path box
 
         int row = _entries.Count > 0 && _entries[0].IsParent ? 1 : 0;
@@ -362,6 +387,172 @@ internal sealed class FileBrowserView : ContainerControl
 
     private void UpdateEmptyOverlay() => _emptyOverlay.Visible = _listingEmpty && !IsCreatingFolder;
 
+    // ── Item context menu / file operations ──
+
+    private ContextMenu? BuildItemContextMenu(int row)
+    {
+        if (row < 0 || row >= _entries.Count)
+            return null;
+        var entry = _entries[row];
+        if (entry.IsParent || entry.IsDrive || entry.IsPlaceholder)
+            return null; // "..", a drive, and a row being typed into are not operable targets
+
+        var selection = SelectedEntryPaths();
+        var menu = new ContextMenu();
+        menu.Items.Add(Command("Rename", () => BeginRename(row), enabled: selection.Count <= 1));
+        menu.Items.Add(Command("Delete", () => DeleteSelection(selection)));
+        menu.Items.Add(MenuItem.Separator());
+        menu.Items.Add(Command("Cut", () => CutSelection(selection)));
+        menu.Items.Add(Command("Copy", () => CopySelection(selection)));
+        menu.Items.Add(MenuItem.Separator());
+        menu.Items.Add(Command("Copy path", () => CopyTextToClipboard(entry.FullPath)));
+        menu.Items.Add(Command("Copy name", () => CopyTextToClipboard(entry.Name)));
+        return menu;
+    }
+
+    private static MenuItem Command(string text, Action run, bool enabled = true) =>
+        new()
+        {
+            Text = text,
+            IsEnabled = enabled,
+            Command = new Darkraise.Mvvm.RelayCommand(run),
+        };
+
+    /// <summary>Every currently selected, non-parent, non-placeholder entry's full path.</summary>
+    private List<string> SelectedEntryPaths()
+    {
+        var paths = new List<string>();
+        foreach (var index in _list.SelectedIndices)
+            if (index >= 0 && index < _entries.Count && !_entries[index].IsParent && !_entries[index].IsPlaceholder)
+                paths.Add(_entries[index].FullPath);
+        return paths;
+    }
+
+    // Cut and Copy write the same CF_HDROP payload; only _pendingMove distinguishes what a later
+    // Paste does, because CF_HDROP alone carries no move/copy intent.
+    private void CutSelection(IReadOnlyList<string> paths)
+    {
+        if (FileBrowserCommands.CopyToClipboard(paths))
+            _pendingMove = true;
+    }
+
+    private void CopySelection(IReadOnlyList<string> paths)
+    {
+        if (FileBrowserCommands.CopyToClipboard(paths))
+            _pendingMove = false;
+    }
+
+    private static void CopyTextToClipboard(string text) => Automation.Input.Clipboard.Text = text;
+
+    private void DeleteSelection(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0)
+            return;
+        var message = paths.Count == 1 ? $"Delete \"{Path.GetFileName(paths[0])}\"?" : $"Delete these {paths.Count} items?";
+        if (!ThemedDialogs.Confirm(message, "Delete"))
+            return;
+
+        var result = FileBrowserCommands.Delete(paths);
+        if (!result.Success)
+            ThemedDialogs.Error(result.Error ?? "The delete could not be completed.", "Delete failed");
+        Refresh(); // a partial delete still changed the listing
+    }
+
+    /// <summary>
+    /// Starts an in-list rename over an existing row — the same shared <see cref="InlineEditorHost"/>
+    /// the new-folder flow uses, seeded with the current name rather than a placeholder row (nothing is
+    /// inserted or removed here: the row already exists).
+    /// </summary>
+    private void BeginRename(int row)
+    {
+        if (_currentDir is null || IsCreatingFolder || IsRenaming || _editingPath)
+            return;
+        if (row < 0 || row >= _entries.Count)
+            return;
+        var entry = _entries[row];
+        if (entry.IsParent || entry.IsDrive || entry.IsPlaceholder)
+            return;
+
+        _list.ClearMultiSelection();
+        _list.SelectedIndices.Add(row);
+        // Select and scroll the row into view BEFORE the edit becomes live: scrolling dismisses an
+        // open editor (RowGeometryChanged), so doing it afterwards would cancel the edit being started.
+        _list.SelectedIndex = row;
+        _list.ScrollToSelected();
+
+        _renameRow = row;
+        _renameBox = new TextBox { Text = entry.Name, HostSurfaceOverride = _list.HostSurface };
+        _renameBox.Submitted += CommitRename;
+        _renameBox.Cancelled += CancelRename;
+        _renameBox.FocusLost += OnRenameBlur;
+        _newFolderHost.Open(_renameBox, _list.RowContentRect(row));
+    }
+
+    private void CommitRename()
+    {
+        if (!IsRenaming || _renameCommitting)
+            return;
+        if (_renameRow >= _entries.Count)
+        {
+            CancelRename();
+            return;
+        }
+
+        var entry = _entries[_renameRow];
+        var name = (_renameBox?.Text ?? "").Trim();
+        if (name.Length == 0 || name == entry.Name)
+        {
+            CancelRename(); // nothing typed, or typed back the same name — nothing to do
+            return;
+        }
+        if (!FileBrowserLogic.IsValidFolderName(name))
+            return; // invalid — keep the editor open so the user can fix it
+
+        _renameCommitting = true;
+        try
+        {
+            var result = FileBrowserCommands.Rename(entry.FullPath, name);
+            if (!result.Success)
+            {
+                ThemedDialogs.Error(result.Error ?? "The item could not be renamed.", "Rename failed");
+                return; // keep the editor open so the user can fix or retry
+            }
+        }
+        finally
+        {
+            _renameCommitting = false;
+        }
+
+        CancelRename(); // close the editor before the listing rebuild, exactly as CommitNewFolder does
+        Refresh();
+    }
+
+    /// <summary>Closes the inline rename editor, writing nothing.</summary>
+    private void CancelRename()
+    {
+        if (!IsRenaming)
+            return;
+
+        _renameRow = -1; // cleared first: disposing the editor's native EDIT can fire FocusLost
+        _newFolderHost.Close();
+        if (_renameBox is not null)
+        {
+            _renameBox.Submitted -= CommitRename;
+            _renameBox.Cancelled -= CancelRename;
+            _renameBox.FocusLost -= OnRenameBlur;
+            _renameBox.Dispose();
+            _renameBox = null;
+        }
+        _list.Invalidate();
+    }
+
+    private void OnRenameBlur()
+    {
+        // Click-away commits (Explorer), but never the focus shuffle of opening the editor itself.
+        if (IsRenaming && !_newFolderHost.IsOpening && !_renameCommitting)
+            CommitRename();
+    }
+
     // ── Address-bar path editing ──
 
     /// <summary>
@@ -376,6 +567,7 @@ internal sealed class FileBrowserView : ContainerControl
         if (_editingPath)
             return;
         CancelNewFolder(); // one inline editor at a time — the pending folder row yields to this one
+        CancelRename();
 
         var box = new TextBox
         {
@@ -468,6 +660,7 @@ internal sealed class FileBrowserView : ContainerControl
     {
         CancelPathEdit();
         CancelNewFolder();
+        CancelRename();
         _searchCts.Cancel();
         _searchCts.Dispose();
         base.OnDisposing();
@@ -960,6 +1153,7 @@ internal sealed class FileBrowserView : ContainerControl
     {
         _refreshCount++;
         CancelNewFolder(); // a rebuilt listing invalidates the pending row's position — discard the edit
+        CancelRename(); // same reasoning — the renamed row's index is about to stop meaning anything
         CancelPathEdit(); // and the address the box is showing is about to stop being the current one
         _entries.Clear();
         var patterns = _filters.Length > 0 ? _filters[Math.Clamp(_filterIndex, 0, _filters.Length - 1)].Patterns : ["*.*"];
@@ -1197,6 +1391,11 @@ internal sealed class FileBrowserView : ContainerControl
             CommitNewFolder();
             return;
         }
+        if (IsRenaming)
+        {
+            CommitRename();
+            return;
+        }
 
         int i = _list.SelectedIndex;
         FileEntry? selected = SelectedEntry();
@@ -1342,6 +1541,10 @@ internal sealed class FileBrowserView : ContainerControl
     internal string StatusTextForTest => _statusBar.Message;
 
     internal void BeginNewFolderForTest() => BeginNewFolder();
+
+    internal ContextMenu? BuildItemContextMenuForTest(int row) => BuildItemContextMenu(row);
+
+    internal bool PendingMoveForTest => _pendingMove;
 
     internal void ActivateForTest(int index) => Activate(index);
 
