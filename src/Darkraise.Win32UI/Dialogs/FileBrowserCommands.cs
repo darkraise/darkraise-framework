@@ -177,10 +177,23 @@ internal static class FileBrowserCommands
     {
         Directory.CreateDirectory(target);
         foreach (var file in Directory.EnumerateFiles(source))
+        {
+            if (IsReparsePoint(file))
+                continue;
             File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+        }
         foreach (var dir in Directory.EnumerateDirectories(source))
+        {
+            // A junction or symlink here can point anywhere, including back at an ancestor of
+            // `source` — the lexical descendant check in Paste cannot see through it, so without this
+            // the recursion below has no bound.
+            if (IsReparsePoint(dir))
+                continue;
             CopyDirectory(dir, Path.Combine(target, Path.GetFileName(dir)));
+        }
     }
+
+    private static bool IsReparsePoint(string path) => File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
 
     /// <summary>True when <paramref name="path"/> is <paramref name="potentialAncestor"/> itself, or
     /// nested anywhere inside it.</summary>
