@@ -534,7 +534,9 @@ Edge-to-edge inside its host (regions carry their own padding):
 ### Motion
 The dialog itself follows its host (`WindowDialog`: none; overlay: `ModalDialog` pop). Directory changes cross-fade the
 list content over 150ms ease-out — no sliding, direction is ambiguous in a tree. Preview pane collapse/expand is an
-unfold at 180ms. Sort re-orders instantly.
+unfold at 180ms. Sort re-orders instantly. Search debounces the listing refresh 200ms after the last keystroke — the
+field's own text updates on every keystroke, only the directory walk waits; Enter and clearing the field (its built-in
+clear button) bypass the delay and refresh immediately.
 
 ### Content & copy
 Primary button is always the mode verb: "Open", "Save", "Select folder" — never "OK". Breadcrumb segments show real
