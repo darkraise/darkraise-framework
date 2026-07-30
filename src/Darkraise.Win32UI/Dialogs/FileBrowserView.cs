@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Dialogs;
 
 using System.Threading.Tasks;
+using Darkraise;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -28,6 +29,17 @@ internal sealed class FileBrowserView : ContainerControl
     private string? _currentDir; // null = the drives ("This PC") view
     private string _search = "";
     private readonly List<FileEntry> _entries = [];
+
+    private const int SearchDebounceMs = 200;
+
+    private readonly DebounceDispatcher _searchDebounce = new(SearchDebounceMs);
+
+    // NOT readonly: FlushSearch cancels this to drop a pending deferred run, and a cancelled source
+    // can never be reused, so the flush replaces it rather than sharing one dead token for the
+    // dialog's lifetime.
+    private CancellationTokenSource _searchCts = new();
+
+    private int _refreshCount;
 
     private ListBox _list = null!;
     private TextBox? _nameBox;
@@ -450,6 +462,8 @@ internal sealed class FileBrowserView : ContainerControl
     {
         CancelPathEdit();
         CancelNewFolder();
+        _searchCts.Cancel();
+        _searchCts.Dispose();
         base.OnDisposing();
     }
 
@@ -521,9 +535,16 @@ internal sealed class FileBrowserView : ContainerControl
         };
         searchBox.TextChanged += s =>
         {
+            // The query updates synchronously so the field and every seam stay current; only the
+            // directory walk is deferred, so a fast typist triggers one listing rather than one per key.
             _search = s;
-            Refresh();
+            // Clearing the field is not typing — a 200ms lag before the full listing returns reads as lag.
+            if (s.Length == 0)
+                FlushSearch();
+            else
+                QueueSearch();
         };
+        searchBox.Submitted += FlushSearch; // Enter searches now rather than waiting out the delay
         topDock.SetDockPosition(searchBox, DockPosition.Right);
         topBar.Add(searchBox);
 
@@ -918,8 +939,19 @@ internal sealed class FileBrowserView : ContainerControl
     }
 
     // ── Listing ──
+    private void QueueSearch() => _searchDebounce.Debounce(() => MessageLoop.BeginInvoke(Refresh), _searchCts.Token);
+
+    private void FlushSearch()
+    {
+        _searchCts.Cancel();
+        _searchCts.Dispose();
+        _searchCts = new CancellationTokenSource();
+        Refresh();
+    }
+
     private void Refresh()
     {
+        _refreshCount++;
         CancelNewFolder(); // a rebuilt listing invalidates the pending row's position — discard the edit
         CancelPathEdit(); // and the address the box is showing is about to stop being the current one
         _entries.Clear();
@@ -1227,6 +1259,23 @@ internal sealed class FileBrowserView : ContainerControl
         _search = query;
         Refresh();
     }
+
+    internal int RefreshCountForTest => _refreshCount;
+
+    internal string SearchQueryForTest => _search;
+
+    /// <summary>Types into the search field without a live message loop — mirrors the TextChanged
+    /// handler exactly, including its flush-on-empty branch.</summary>
+    internal void TypeSearchForTest(string query)
+    {
+        _search = query;
+        if (query.Length == 0)
+            FlushSearch();
+        else
+            QueueSearch();
+    }
+
+    internal void FlushSearchForTest() => FlushSearch();
 
     internal void SetPreviewImageForTest(byte[] bgraPremultiplied, int width, int height)
     {
