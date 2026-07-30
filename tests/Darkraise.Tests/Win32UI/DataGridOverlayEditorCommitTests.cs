@@ -16,8 +16,11 @@ using Darkraise.Win32UI.Theming;
 /// <c>CancelOverlayEditors</c>, cancelling the very editor the click was about to commit before the click
 /// ever finished. The popup closes, but <c>SetValue</c> is never called — exactly the reported symptom.
 /// The Date column's <c>Calendar</c> commits <c>SelectedDate</c> synchronously inside its own
-/// <c>OnMouseDown</c> (before the same redirect runs), so it happened not to lose its write to this race —
-/// only the Combo column's <c>ListBox</c>, which commits on the later mouse-up, did. The fix
+/// <c>OnMouseDown</c> ONLY for a day-cell pick (before the same redirect runs), so that ONE sub-case
+/// happened not to lose its write to this race. Calendar's other <c>OnMouseDown</c> branches — month
+/// navigation, the header-title click — commit nothing and close nothing, so they take the exact same
+/// redirect the Combo column's <c>ListBox</c> (which commits on the later mouse-up) does; Date was not
+/// "safe by timing" in general, only the day-pick sub-case was. The fix
 /// (<c>DataGrid.CommitEditOnFocusLoss</c>) skips the cancel when the router's current focus scope
 /// (<c>InputRouter.TopFocusScopeOwner</c>) is the grid's own open combo/date popover — that focus loss is
 /// a redirect INTO the editor being interacted with, not an external dismissal — while leaving a genuine
@@ -165,10 +168,14 @@ public class DataGridOverlayEditorCommitTests
     [Fact]
     public void Date_RealClick_FocusRedirectIntoTheCalendar_CommitAlreadySurvivedTheRace()
     {
-        // Documents why the reported "datepicker does not reflect" symptom was not reproducible via this
-        // specific mechanism: Calendar commits SelectedDate synchronously inside its own OnMouseDown,
-        // before Popover's later FocusChild call, so the write already lands before any redirect could
-        // cancel it. The fix still makes this path robust rather than accidentally-timed-correct.
+        // Documents why the day-CELL-pick sub-case of the reported "datepicker does not reflect"
+        // symptom was not reproducible via this specific mechanism: Calendar commits SelectedDate
+        // synchronously inside its own OnMouseDown, before Popover's later FocusChild call, so the
+        // write already lands before any redirect could cancel it. This is ONE sub-case of
+        // Calendar.OnMouseDown, not a property of the Date column as a whole — see
+        // Date_RealClick_NavigationOnly_DoesNotCancelTheOpenEditor below for the sub-case (month
+        // navigation, header-title click) that DOES take the redirect and relies on the same guard
+        // Combo needs.
         var rows = new List<Row> { new() { Due = new DateTime(2026, 6, 14) } };
         var (grid, router) = RoutedGrid(DateGrid(rows));
 
@@ -184,6 +191,50 @@ public class DataGridOverlayEditorCommitTests
         popover.FocusChildForTest(calendar); // the focus move PressAndFocusChild issues right after — a no-op now the popover is closed
 
         Assert.Equal(new DateTime(2026, 6, 20), rows[0].Due);
+    }
+
+    [Fact]
+    public void Date_RealClick_NavigationOnly_DoesNotCancelTheOpenEditor()
+    {
+        // Unlike a day-cell pick, Calendar.OnMouseDown's month-navigation and header-title branches
+        // (NavigatePrev/NavigateNext/AdvanceDisplayMode) never call CommitDateSelection and never
+        // close the popover — so the FIRST click inside a freshly-opened date popover, when it is a
+        // navigation click, takes the SAME Popover.PressAndFocusChild -> FocusChild -> PushFocusScope
+        // -> InputRouter.SetFocus -> DataGrid.OnLostFocus path a combo option click does. This proves
+        // that path is guarded, rather than assuming it from the day-pick timing alone.
+        var rows = new List<Row> { new() { Due = new DateTime(2026, 6, 14) } };
+        var (grid, router) = RoutedGrid(DateGrid(rows));
+
+        router.SetFocus(grid);
+        grid.BeginEditForTest(0, 0);
+        Assert.True(grid.IsDateOpenForTest);
+
+        var popover = grid.DatePopoverForTest!;
+        var calendar = grid.DateCalendarForTest!;
+        // The HWND-free open path skips Popover's own Content.ArrangeOverride (there is no real popup
+        // window to size against), so give the calendar the same natural geometry CalendarTests uses
+        // to hit-test its chrome (see CalendarTests.PrevArrow_ClickOnPlate_Navigates: plate centre at
+        // x=24 in a 276x328 arrangement).
+        calendar.IsVisualNode = true;
+        calendar.ArrangeOverride(new Rectangle(0, 0, 276, 328));
+        var displayBefore = calendar.DisplayDate;
+
+        // Mirrors Popover.PressAndFocusChild for a real mouse-down on the prev-arrow plate: Calendar's
+        // own OnMouseDown navigates (no commit, no close) and does not itself call SetFocus, so
+        // PressAndFocusChild's redirect check is false and it falls through to FocusChild(hit) — the
+        // exact push-scope/set-focus sequence a day pick or a combo option click also triggers.
+        popover.PressAndFocusChildForTest(calendar, 24, 19);
+
+        Assert.NotEqual(displayBefore, calendar.DisplayDate); // the navigation actually happened
+        Assert.True(grid.IsDateOpenForTest); // must survive the redirect — this is the fix
+        Assert.Equal(new DateTime(2026, 6, 14), rows[0].Due); // no write — navigation isn't a commit
+
+        grid.PickDateForTest(new DateTime(2026, 6, 20)); // now complete the interaction with a day pick
+
+        Assert.False(grid.IsDateOpenForTest);
+        Assert.Equal(new DateTime(2026, 6, 20), rows[0].Due); // reaches the model
+        var expected = new DateTime(2026, 6, 20).ToString("d", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(expected, grid.Columns[0].ValueGetter!(rows[0])); // and what the paint path reads
     }
 
     [Fact]
