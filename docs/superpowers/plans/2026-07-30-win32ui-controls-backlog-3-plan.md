@@ -15,7 +15,7 @@
 - **Test suite:** must be green at every commit. Round 2 closed at 9,395 passed / 0 failed / 1 skipped; re-measure at Task 0 rather than assuming.
 - **No new dependencies** in any project. `Darkraise.Win32UI` keeps `IsAotCompatible`.
 - **Language:** English only in all code, comments, docs, and commit messages.
-- **Commits:** Conventional format `<type>(<scope>): <subject>`, subject ≤50 chars, imperative, no period. Scope is `win32ui`.
+- **Commits:** Conventional format `<type>(<scope>): <subject>`, imperative, no period. Scope is `win32ui`. **Subject line ≤72 chars including the `type(scope): ` prefix** — git's conventional hard wrap. User ruling 2026-07-30: the global 50-char rule does not govern this branch, whose last 30 commits average 64 chars; 72 covers every planned subject while still excluding this repo's 77-89 char outliers.
 - **Formatting:** run `dotnet csharpier .` before every commit (printWidth 130). Invoke as `csharpier`, not `dotnet csharpier`, if the global tool is on PATH.
 - **Comments:** default to none. Only write one where the *why* is non-obvious. Never reference this plan, task numbers, or the backlog in code comments.
 - **Design docs:** when a behaviour change contradicts a rule in `docs/win32ui/design/*.md`, amend that doc **in the same commit**, and name the reversed rule in the commit body.
