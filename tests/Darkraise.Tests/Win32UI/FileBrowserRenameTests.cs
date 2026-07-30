@@ -8,10 +8,10 @@ namespace Darkraise.Tests.Win32UI;
 
 /// <summary>
 /// The item context menu's Rename command: reuses the shared <see cref="InlineEditorHost"/> the
-/// new-folder flow owns, seeded with the row's current name rather than a placeholder. Commit paths
-/// that can fail against an existing name are exercised at the <see cref="FileBrowserCommandsTests"/>
-/// level instead of here — a failed rename surfaces a real, blocking <c>ThemedDialogs.Error</c> modal
-/// that a headless test has no way to dismiss.
+/// new-folder flow owns, seeded with the row's current name rather than a placeholder. A failed
+/// commit would otherwise surface a real, blocking <c>ThemedDialogs.Error</c> modal that a headless
+/// test has no way to dismiss, so failure-path tests here route it through
+/// <see cref="FileBrowserView.ErrorOverrideForTest"/> instead.
 /// </summary>
 [Collection("ThemeManager")]
 public class FileBrowserRenameTests : IDisposable
@@ -111,6 +111,33 @@ public class FileBrowserRenameTests : IDisposable
         Assert.True(view.NewFolderHostForTest.IsOpen);
         Assert.True(view.RenameRowForTest >= 0);
         Assert.True(File.Exists(Path.Combine(dir, "a.txt")));
+    }
+
+    [Fact]
+    public void Rename_ToAnExistingName_SurfacesTheErrorAndKeepsTheEditorOpen()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_rename_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        _tempDirs.Add(dir);
+        File.WriteAllText(Path.Combine(dir, "a.txt"), "x");
+        File.WriteAllText(Path.Combine(dir, "b.txt"), "x");
+        var view = new FileBrowserView(FileBrowserMode.Open, null, dir, null);
+        _views.Add(view);
+        view.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(view);
+        view.ArrangeOverride(new Rectangle(0, 0, 900, 600));
+        string? capturedError = null;
+        view.ErrorOverrideForTest = (message, _) => capturedError = message;
+        view.BeginRenameForTest(1); // [0]="..", [1]=a.txt, [2]=b.txt
+
+        view.RenameEditorForTest!.Text = "b.txt"; // collides with the existing b.txt
+        Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+
+        Assert.NotNull(capturedError);
+        Assert.True(view.NewFolderHostForTest.IsOpen); // failure keeps the editor open
+        Assert.True(view.RenameRowForTest >= 0);
+        Assert.True(File.Exists(Path.Combine(dir, "a.txt")));
+        Assert.True(File.Exists(Path.Combine(dir, "b.txt")));
     }
 
     [Fact]

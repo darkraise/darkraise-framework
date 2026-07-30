@@ -429,16 +429,18 @@ internal sealed class FileBrowserView : ContainerControl
     }
 
     // Cut and Copy write the same CF_HDROP payload; only _pendingMove distinguishes what a later
-    // Paste does, because CF_HDROP alone carries no move/copy intent.
+    // Paste does, because CF_HDROP alone carries no move/copy intent. Routed through
+    // CopyToClipboardOverrideForTest (default: the real clipboard write) so this wiring is verifiable
+    // without touching the real system clipboard.
     private void CutSelection(IReadOnlyList<string> paths)
     {
-        if (FileBrowserCommands.CopyToClipboard(paths))
+        if ((CopyToClipboardOverrideForTest ?? FileBrowserCommands.CopyToClipboard)(paths))
             _pendingMove = true;
     }
 
     private void CopySelection(IReadOnlyList<string> paths)
     {
-        if (FileBrowserCommands.CopyToClipboard(paths))
+        if ((CopyToClipboardOverrideForTest ?? FileBrowserCommands.CopyToClipboard)(paths))
             _pendingMove = false;
     }
 
@@ -449,13 +451,24 @@ internal sealed class FileBrowserView : ContainerControl
         if (paths.Count == 0)
             return;
         var message = paths.Count == 1 ? $"Delete \"{Path.GetFileName(paths[0])}\"?" : $"Delete these {paths.Count} items?";
-        if (!ThemedDialogs.Confirm(message, "Delete"))
+        bool confirmed = ConfirmOverrideForTest?.Invoke(message, "Delete") ?? ThemedDialogs.Confirm(message, "Delete");
+        if (!confirmed)
             return;
 
         var result = FileBrowserCommands.Delete(paths);
         if (!result.Success)
-            ThemedDialogs.Error(result.Error ?? "The delete could not be completed.", "Delete failed");
+            ShowError(result.Error ?? "The delete could not be completed.", "Delete failed");
         Refresh(); // a partial delete still changed the listing
+    }
+
+    /// <summary>Routes an error message through <see cref="ErrorOverrideForTest"/> when set, else the
+    /// real (blocking, native) <see cref="ThemedDialogs.Error"/>.</summary>
+    private void ShowError(string message, string title)
+    {
+        if (ErrorOverrideForTest is { } overrideAction)
+            overrideAction(message, title);
+        else
+            ThemedDialogs.Error(message, title);
     }
 
     /// <summary>
@@ -515,7 +528,7 @@ internal sealed class FileBrowserView : ContainerControl
             var result = FileBrowserCommands.Rename(entry.FullPath, name);
             if (!result.Success)
             {
-                ThemedDialogs.Error(result.Error ?? "The item could not be renamed.", "Rename failed");
+                ShowError(result.Error ?? "The item could not be renamed.", "Rename failed");
                 return; // keep the editor open so the user can fix or retry
             }
             renamedPath = result.Completed.Count > 0 ? result.Completed[0] : null;
@@ -1562,6 +1575,20 @@ internal sealed class FileBrowserView : ContainerControl
     internal ContextMenu? BuildItemContextMenuForTest(int row) => BuildItemContextMenu(row);
 
     internal bool PendingMoveForTest => _pendingMove;
+
+    /// <summary>Test-only substitute for the blocking Yes/No <see cref="ThemedDialogs.Confirm"/>
+    /// DeleteSelection would otherwise show, so its call/skip decision is verifiable without a real
+    /// native dialog. Null (the default) leaves production behaviour unchanged.</summary>
+    internal Func<string, string, bool>? ConfirmOverrideForTest { get; set; }
+
+    /// <summary>Test-only substitute for the blocking <see cref="ThemedDialogs.Error"/> a failed
+    /// Delete or Rename would otherwise show. Null (the default) leaves production behaviour unchanged.</summary>
+    internal Action<string, string>? ErrorOverrideForTest { get; set; }
+
+    /// <summary>Test-only substitute for <see cref="FileBrowserCommands.CopyToClipboard"/>, so
+    /// Cut/Copy's <c>_pendingMove</c> wiring is verifiable without touching the real system clipboard.
+    /// Null (the default) leaves production behaviour unchanged.</summary>
+    internal Func<IReadOnlyList<string>, bool>? CopyToClipboardOverrideForTest { get; set; }
 
     internal void BeginRenameForTest(int row) => BeginRename(row);
 
