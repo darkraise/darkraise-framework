@@ -99,6 +99,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
     internal int HoveredIndexForTest => _hoveredIndex;
     internal int RealizedItemControlCountForTest => _itemControls.Count;
+    internal Layout.Rectangle ScrollbarTrackForTest => _scrollbarTrack;
 
     internal void SnapScrollForTest(int offset) => ScrollSnapTo(offset);
 
@@ -551,9 +552,16 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         }
 
         // Row-editor forwarding above takes precedence, so a right press inside an open editor's rect
-        // never reaches here — this only sees a right press elsewhere in the list.
+        // never reaches here — this only sees a right press elsewhere in the list. Busy rows ignore
+        // selection/clicks/scroll (§6), and this branch is the first OnMouseDown path to mutate
+        // selection state directly, so it needs its own busy check rather than inheriting one. The
+        // scrollbar strip guard mirrors TreeView/DataGrid: without it, a right-click on the thumb that
+        // happens to fall within a row's y-range would reselect and menu that row.
         if (button == MouseButton.Right)
         {
+            if (_isBusy || InScrollbarStrip(x))
+                return;
+
             int contextIndex = ItemIndexAt(y);
             if (contextIndex >= 0)
             {
@@ -1020,6 +1028,11 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         int index = (y - border - 2 + _scroller.Offset) / ItemStride;
         return index >= 0 && index < _items.Count ? index : -1;
     }
+
+    /// <summary>Mirrors TreeView/DataGrid's guard of the same name: a click on the vertical scrollbar
+    /// strip must never be mistaken for a click on whatever row its y happens to fall within.</summary>
+    private bool InScrollbarStrip(int x) =>
+        ContentHeight > ViewHeight && x >= _scrollbarTrack.X && x < _scrollbarTrack.X + _scrollbarTrack.Width;
 
     /// <summary>
     /// Lazily builds (and attaches) the control hosting row <paramref name="index"/>, caching one
