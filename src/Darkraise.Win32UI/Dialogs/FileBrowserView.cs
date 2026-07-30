@@ -509,6 +509,7 @@ internal sealed class FileBrowserView : ContainerControl
             return; // invalid — keep the editor open so the user can fix it
 
         _renameCommitting = true;
+        string? renamedPath;
         try
         {
             var result = FileBrowserCommands.Rename(entry.FullPath, name);
@@ -517,6 +518,7 @@ internal sealed class FileBrowserView : ContainerControl
                 ThemedDialogs.Error(result.Error ?? "The item could not be renamed.", "Rename failed");
                 return; // keep the editor open so the user can fix or retry
             }
+            renamedPath = result.Completed.Count > 0 ? result.Completed[0] : null;
         }
         finally
         {
@@ -525,6 +527,21 @@ internal sealed class FileBrowserView : ContainerControl
 
         CancelRename(); // close the editor before the listing rebuild, exactly as CommitNewFolder does
         Refresh();
+
+        // Mirrors CommitNewFolder's own re-selection: without it, a successful rename leaves nothing
+        // selected because Refresh() unconditionally clears the selection.
+        if (renamedPath is not null)
+        {
+            int idx = _entries.FindIndex(e =>
+                !e.IsParent && !e.IsPlaceholder && string.Equals(e.FullPath, renamedPath, StringComparison.OrdinalIgnoreCase)
+            );
+            if (idx >= 0)
+            {
+                _list.SelectedIndex = idx;
+                if (_multiSelect)
+                    _list.SelectedIndices.Add(idx);
+            }
+        }
     }
 
     /// <summary>Closes the inline rename editor, writing nothing.</summary>
@@ -1545,6 +1562,12 @@ internal sealed class FileBrowserView : ContainerControl
     internal ContextMenu? BuildItemContextMenuForTest(int row) => BuildItemContextMenu(row);
 
     internal bool PendingMoveForTest => _pendingMove;
+
+    internal void BeginRenameForTest(int row) => BeginRename(row);
+
+    internal TextBox? RenameEditorForTest => _renameBox;
+
+    internal int RenameRowForTest => _renameRow;
 
     internal void ActivateForTest(int index) => Activate(index);
 
