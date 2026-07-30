@@ -17,6 +17,8 @@ public abstract class Control : IDisposable
         _height;
     private bool _explicitWidth,
         _explicitHeight; // track if size was set by user vs by layout
+    private int _authoredWidth,
+        _authoredHeight; // the value from that user-set, untouched by ArrangeOverride writing back into _width/_height
     private bool _visible = true;
     private bool _enabled = true;
 
@@ -228,6 +230,7 @@ public abstract class Control : IDisposable
                 return;
             _width = value;
             _explicitWidth = value > 0;
+            _authoredWidth = value;
             UpdateBounds();
         }
     }
@@ -243,6 +246,7 @@ public abstract class Control : IDisposable
                 return;
             _height = value;
             _explicitHeight = value > 0;
+            _authoredHeight = value;
             UpdateBounds();
         }
     }
@@ -252,6 +256,17 @@ public abstract class Control : IDisposable
 
     /// <summary>True if Height was explicitly set by the user (not by layout arrangement).</summary>
     public bool HasExplicitHeight => _explicitHeight;
+
+    /// <summary>
+    /// The value last assigned to <see cref="Width"/> through its public setter. Unlike <see cref="Width"/>
+    /// itself, <see cref="ArrangeOverride"/> never overwrites this, so a MeasureOverride that adds a fixed
+    /// reserve on top of an explicit size can read the caller's original value instead of the previous
+    /// pass's already-reserved arranged size. Meaningful only when <see cref="HasExplicitWidth"/> is true.
+    /// </summary>
+    protected int AuthoredWidth => _authoredWidth;
+
+    /// <summary>See <see cref="AuthoredWidth"/>, for <see cref="Height"/>.</summary>
+    protected int AuthoredHeight => _authoredHeight;
 
     /// <summary>
     /// Whether a stretching parent (currently <see cref="Layout.StackLayout"/> under
