@@ -84,6 +84,73 @@ public class SliderMeasureStabilityTests
             Assert.Equal(first.Width, MeasureArrangeMeasure(slider, available).Width);
     }
 
+    /// <summary>An explicit size on the reserve-receiving cross axis must not re-read the previous
+    /// pass's already-reserved arranged value: that compounds the reserve exactly like the unset case
+    /// the tests above cover, just gated behind HasExplicit* instead of the > 0 check.</summary>
+    [Fact]
+    public void Horizontal_WithTicksAndExplicitHeight_HeightIsStableAcrossRepeatedLayoutPasses()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 40,
+            Width = 320,
+            Height = 48,
+            ShowTicks = true,
+        };
+        var available = new Size(400, 400);
+
+        var first = slider.Measure(available);
+        slider.ArrangeOverride(new Rectangle(0, 0, first.Width, first.Height));
+
+        for (int pass = 0; pass < 5; pass++)
+            Assert.Equal(first.Height, MeasureArrangeMeasure(slider, available).Height);
+    }
+
+    [Fact]
+    public void Horizontal_WithValueTooltipAndExplicitHeight_HeightIsStableAcrossRepeatedLayoutPasses()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 40,
+            Width = 320,
+            Height = 48,
+            ShowValueTooltip = true,
+        };
+        var available = new Size(400, 400);
+
+        var first = slider.Measure(available);
+        slider.ArrangeOverride(new Rectangle(0, 0, first.Width, first.Height));
+
+        for (int pass = 0; pass < 5; pass++)
+            Assert.Equal(first.Height, MeasureArrangeMeasure(slider, available).Height);
+    }
+
+    [Fact]
+    public void Vertical_WithTicksAndExplicitWidth_WidthIsStableAcrossRepeatedLayoutPasses()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Value = 40,
+            Orientation = Orientation.Vertical,
+            Height = 200,
+            Width = 40,
+            ShowTicks = true,
+        };
+        var available = new Size(400, 400);
+
+        var first = slider.Measure(available);
+        slider.ArrangeOverride(new Rectangle(0, 0, first.Width, first.Height));
+
+        for (int pass = 0; pass < 5; pass++)
+            Assert.Equal(first.Width, MeasureArrangeMeasure(slider, available).Width);
+    }
+
     [Fact]
     public void ExplicitHeight_IsStillHonouredAndStillGetsItsReserve()
     {
