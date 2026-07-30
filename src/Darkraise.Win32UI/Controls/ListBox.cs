@@ -628,13 +628,26 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             newHovered = index >= 0 && index < _items.Count ? index : -1;
         }
 
-        Cursor = newHovered != -1 ? CursorType.Hand : CursorType.Arrow;
+        Cursor =
+            IsInsideRowEditor(x, y) ? CursorType.IBeam
+            : newHovered != -1 ? CursorType.Hand
+            : CursorType.Arrow;
 
         if (newHovered != _hoveredIndex)
         {
             _hoveredIndex = newHovered;
             Invalidate();
         }
+    }
+
+    /// <summary>True when an editor is open and (x, y) falls inside it — the pointer is over the
+    /// row editor's text field, not over the row beneath it.</summary>
+    private bool IsInsideRowEditor(int x, int y)
+    {
+        if (RowEditor is not { IsOpen: true } openRowEditor)
+            return false;
+        var rect = openRowEditor.EditorRect;
+        return x >= rect.X && x < rect.Right && y >= rect.Y && y < rect.Bottom;
     }
 
     protected internal override void OnMouseLeave()
