@@ -1095,10 +1095,10 @@ public class Slider : Control
         if (Orientation == Orientation.Vertical)
         {
             var h =
-                Height > 0 ? Height
+                HasExplicitHeight ? Height
                 : available.Height < int.MaxValue / 2 ? Math.Max(available.Height, MinLengthVertical)
                 : DefaultLength;
-            var w = Width > 0 ? Width : Tokens.ControlHeight;
+            var w = HasExplicitWidth ? Width : Tokens.ControlHeight;
             if (ShowValueTooltip)
                 w += VerticalTooltipReserve; // the bubble sits beside the thumb — cross axis is width here
             if (ShowTicks || ShowTickLabels)
@@ -1108,10 +1108,10 @@ public class Slider : Control
         else
         {
             var w =
-                Width > 0 ? Width
+                HasExplicitWidth ? Width
                 : available.Width < int.MaxValue / 2 ? Math.Max(available.Width, MinLengthHorizontal)
                 : DefaultLength;
-            var h = Height > 0 ? Height : Tokens.ControlHeight;
+            var h = HasExplicitHeight ? Height : Tokens.ControlHeight;
             if (ShowValueTooltip)
                 h += HorizontalTooltipReserve; // the bubble sits above the thumb — cross axis is height here
             if (ShowTicks || ShowTickLabels)
