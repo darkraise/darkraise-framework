@@ -54,7 +54,7 @@ public record struct ListBoxItemContext
     }
 }
 
-public class ListBox : Control, IScrollable, IFrameTickable
+public partial class ListBox : Control, IScrollable, IFrameTickable
 {
     public ListBox()
     {
@@ -548,6 +548,29 @@ public class ListBox : Control, IScrollable, IFrameTickable
                 RefocusRowEditorField();
                 return;
             }
+        }
+
+        // Row-editor forwarding above takes precedence, so a right press inside an open editor's rect
+        // never reaches here — this only sees a right press elsewhere in the list.
+        if (button == MouseButton.Right)
+        {
+            int contextIndex = ItemIndexAt(y);
+            if (contextIndex >= 0)
+            {
+                // A right-click targets what it lands on, exactly like Explorer: an unselected row
+                // becomes the selection so the menu's verbs act on what the user pointed at. A row
+                // already part of a multi-selection keeps that selection, so a menu verb (Copy/Cut)
+                // still acts on the whole group rather than collapsing it to one row.
+                if (!_selectedIndices.Contains(contextIndex))
+                {
+                    ClearMultiSelection();
+                    SelectedIndex = contextIndex;
+                    if (SelectionMode == ListSelectionMode.Multiple)
+                        _selectedIndices.Add(contextIndex);
+                }
+            }
+            ShowContextMenu(contextIndex);
+            return;
         }
 
         if (button != MouseButton.Left)
