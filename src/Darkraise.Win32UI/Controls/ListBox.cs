@@ -58,7 +58,6 @@ public class ListBox : Control, IScrollable, IFrameTickable
 {
     public ListBox()
     {
-        Cursor = CursorType.Hand;
         Focusable = true;
         UsesBoxModel = true;
     }
@@ -598,6 +597,8 @@ public class ListBox : Control, IScrollable, IFrameTickable
             newHovered = index >= 0 && index < _items.Count ? index : -1;
         }
 
+        Cursor = newHovered != -1 ? CursorType.Hand : CursorType.Arrow;
+
         if (newHovered != _hoveredIndex)
         {
             _hoveredIndex = newHovered;
@@ -608,6 +609,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        Cursor = CursorType.Arrow;
         if (_scrollbar.ClearHover())
             Invalidate();
         if (_hoveredIndex != -1)
