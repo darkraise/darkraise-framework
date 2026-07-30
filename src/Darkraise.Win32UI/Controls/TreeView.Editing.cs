@@ -95,6 +95,18 @@ public partial class TreeView
         return new Layout.Rectangle(contentX, y, Math.Max(0, contentW), itemHeight);
     }
 
+    /// <summary>True when an editor is open and (x, y) falls inside it — the pointer is over a text
+    /// field, not over the row beneath it.</summary>
+    private bool IsInsideRenameEditor(int x, int y)
+    {
+        if (!_renaming || _renameNode is null)
+            return false;
+        int index = IndexOfFlat(_renameNode);
+        if (index < 0 || RenameRect(index) is not { } rect)
+            return false;
+        return x >= rect.X && x < rect.X + rect.Width && y >= rect.Y && y < rect.Y + rect.Height;
+    }
+
     /// <summary>Commit the open rename: fire <see cref="NodeRenaming"/> (vetoable), write, then <see cref="NodeRenamed"/>.</summary>
     public void CommitRename()
     {
