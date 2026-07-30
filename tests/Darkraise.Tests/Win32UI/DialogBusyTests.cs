@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Collections.Generic;
 using System.Linq;
 using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
@@ -23,6 +24,20 @@ public class DialogBusyTests
     private const uint WmClose = 0x0010;
 
     public DialogBusyTests() => ThemeManager.Initialize();
+
+    /// <summary>Recursive walk — the WindowDialog footer buttons sit two Panel levels below ContentRoot
+    /// (the footer band, then the button row), which a single-level SelectMany can't see.</summary>
+    private static IEnumerable<Control> Descendants(Control? c)
+    {
+        if (c is not ContainerControl container)
+            yield break;
+        foreach (var child in container.Children)
+        {
+            yield return child;
+            foreach (var g in Descendants(child))
+                yield return g;
+        }
+    }
 
     /// <summary>HWND-free arrange (the AlertDialogTests pattern) so the card rect is real geometry
     /// and a (5,5) click is genuinely outside it.</summary>
@@ -108,7 +123,7 @@ public class DialogBusyTests
 
         d.IsBusy = true;
 
-        var buttons = d.ContentRoot.Children.OfType<Panel>().SelectMany(p => p.Children).OfType<Button>().ToList();
+        var buttons = Descendants(d.ContentRoot).OfType<Button>().ToList();
         Assert.True(buttons.Single(b => b.Text == "OK").IsBusy); // the Enter-default button
         Assert.False(buttons.Single(b => b.Text == "Cancel").IsBusy);
 

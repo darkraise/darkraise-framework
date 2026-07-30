@@ -344,10 +344,14 @@ destructive confirmation without the `AlertDialog` content recipe applied to its
 - **Body** — `SpacingLg` (16px) content inset. Message preset: 24px semantic stroke glyph top-left, message text
   (13px, `Foreground`) beside it with `SpacingMd` gap, wrapping to the dialog width. The window grows to fit the
   wrapped message up to a 480px body cap; past that the message body scrolls (overlay scrollbar) instead of growing.
-- **Footer** — buttons right-aligned at `Cell` height, `SpacingSm` gaps, 80px minimum button width, 14px top gap from
-  body content. A 1px `Border` hairline divider sits between the body and the footer whenever a footer exists
-  (`ShowFooterDivider`, on by default); a dialog with no footer never draws one. A custom-content host that already
-  paints its own hairlines (e.g. the file dialog) opts out.
+- **Footer** — buttons right-aligned at `Cell` height, `SpacingSm` gaps, 80px minimum button width, sat inside a
+  full-width footer band that spans the dialog edge to edge — not an inset child `Divider` — whenever a footer
+  exists (`ShowFooterDivider`, on by default); a dialog with no footer never draws the band's hairline, and the
+  band's own top border is the hairline itself, painted flush against the window's left/right edges rather than
+  inset by the body's `SpacingLg` padding. The band carries 12px of air above and below the buttons, matching
+  `ModalDialog`'s footer rhythm so all three dialog types (`WindowDialog`, `Dialog`, `AlertDialog`) read
+  identically below the body. A custom-content host that already paints its own hairlines (e.g. the file
+  dialog) opts out.
 - Placement: `CenterOwner` default; `CenterScreen` for pre-window startup errors.
 
 ### Variants & sizes

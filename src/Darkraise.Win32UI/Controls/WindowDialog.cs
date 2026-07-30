@@ -67,11 +67,11 @@ public class WindowDialog : Window, IFrameTickable
     private const int MaxBodyHeight = 480;
 
     [ThemeExempt(
-        "structural zeros — the horizontal footer inset comes from _root's ContentPad (per the construction "
-            + "comment); the 14px top gap above the buttons is the dialog's hand-tuned footer geometry, unnamed by "
-            + "modals.md"
+        "structural zero — the band spans the dialog edge to edge so its sides reserve nothing; the 12px "
+            + "top/bottom air is ModalDialog's footer rhythm (ModalDialog.cs:550), matched here for parity and "
+            + "unnamed by modals.md"
     )]
-    private static readonly Padding FooterTopGap = new(0, 14, 0, 0);
+    private const int FooterBandAir = 12;
 
     [ThemeExempt(
         "sub-token fine geometry beside the 28px body glyph: the 2px top offset optically aligns the first message "
@@ -80,12 +80,32 @@ public class WindowDialog : Window, IFrameTickable
     )]
     private Padding MessagePadding => new(Tokens.SpacingMd, 2, 0, 0);
 
+    [ThemeExempt(
+        "structural zeros — horizontal and bottom padding moved off _root and onto the band/body host below, "
+            + "so only the top (ContentPadding.Top, driving the gap below the title bar) survives here"
+    )]
+    private Padding RootPadding() => new(0, _contentPadding.Top, 0, 0);
+
+    [ThemeExempt(
+        "structural zero — the body host never carries its own top inset; _root's own padding already supplies "
+            + "the gap below the title bar, so stacking a second one here would double it"
+    )]
+    private Padding BodyHostPadding() => new(_contentPadding.Left, 0, _contentPadding.Right, _contentPadding.Bottom);
+
     // DockLayout body so the Content FILLS the dialog (and reflows on resize) rather than being
     // pinned to its natural/explicit size by a StackLayout. Padding sits on the container because
     // DockLayout ignores child margins.
     private readonly Panel _root = new() { Layout = new DockLayout() };
     private readonly WindowTitleBar _bar = new();
     private Icon? _bodyIcon;
+
+    // Horizontal (and, for the body, bottom) inset — everything ContentPadding used to mean before it
+    // moved off _root. _root itself keeps only the top gap (BuildContent re-derives it from here every
+    // rebuild); the band and body host apply the rest to themselves so the footer hairline can still
+    // bleed to the dialog edge.
+    private Padding _contentPadding;
+    private Panel? _footerBand;
+    private Panel? _bodyHost;
 
     // Preset message body: a ScrollViewer wrapping the icon+message column (_messageContent). Both null
     // when a custom Content replaces the preset body. MeasureDialog measures _messageContent's natural
@@ -102,7 +122,7 @@ public class WindowDialog : Window, IFrameTickable
         TitleBar = _bar;
         _bar.ShowMinimize = false;
         _bar.ShowMaximize = false;
-        _root.Padding = new Padding(ContentPad, ContentPad);
+        _contentPadding = new Padding(ContentPad);
         Add(_root);
         BuildContent();
     }
@@ -155,8 +175,8 @@ public class WindowDialog : Window, IFrameTickable
     private bool _showFooterDivider = true;
 
     /// <summary>
-    /// When true (default), a 1px hairline <see cref="Divider"/> is docked between the body and the
-    /// footer, but only when a footer actually exists (a preset button row or a custom
+    /// When true (default), the footer band paints a 1px hairline as its own top border, spanning the
+    /// dialog edge to edge, but only when a footer actually exists (a preset button row or a custom
     /// <see cref="Footer"/>) — a dialog with no footer never draws it, regardless of this flag. Set
     /// false to opt out, e.g. a custom-content host (like a file dialog) that already paints its own
     /// hairlines and would otherwise double up.
@@ -205,11 +225,17 @@ public class WindowDialog : Window, IFrameTickable
     public bool TintedCaption { get; set; }
 
     /// <summary>Padding between the dialog chrome and its body/footer. Defaults to SpacingLg (16px) on every
-    /// side; a custom-content dialog (e.g. a file browser) can tighten it.</summary>
+    /// side; a custom-content dialog (e.g. a file browser) can tighten it. Top drives the gap below the title
+    /// bar; Left/Right/Bottom drive the body and footer band's own insets — rebuilding is required either way
+    /// since those insets are baked into the band/body host at <see cref="BuildContent"/> time.</summary>
     public Padding ContentPadding
     {
-        get => _root.Padding;
-        set => _root.Padding = value;
+        get => _contentPadding;
+        set
+        {
+            _contentPadding = value;
+            BuildContent();
+        }
     }
 
     private bool _dismissible = true;
@@ -252,42 +278,69 @@ public class WindowDialog : Window, IFrameTickable
     /// <summary>Body + footer host. Exposed for headless layout/footer tests.</summary>
     internal Panel ContentRoot => _root;
 
+    /// <summary>The full-width footer band (hairline + buttons), or null when no footer exists. Exposed
+    /// for headless footer-geometry tests.</summary>
+    internal Panel? FooterBandForTest => _footerBand;
+
     /// <summary>The window chrome configured from the variant. Exposed for headless chrome tests.</summary>
     internal WindowChrome ChromeForTest => Chrome;
 
     // ── Composition (eager, HWND-free) ──
     private void BuildContent()
     {
+        // The band/body host below are framework-owned wrappers AROUND a caller-supplied Footer/Content,
+        // so the caller's own control must be pulled out of the outgoing wrapper before the detach loop
+        // drops it — otherwise it carries a stale Parent into the wrapper's discard instead of the fresh
+        // one Add() gives it a few lines down.
+        if (_footerBand is { } oldBand && Footer is { } keepFooter && oldBand.Children.Contains(keepFooter))
+            oldBand.Detach(keepFooter);
+        if (_bodyHost is { } oldBodyHost && Content is { } keepContent && oldBodyHost.Children.Contains(keepContent))
+            oldBodyHost.Detach(keepContent);
+
         // Detach (NOT Remove) so a caller-supplied Content/Footer is never disposed on rebuild.
         foreach (var child in _root.Children.ToArray())
             _root.Detach(child);
 
+        // Only the top gap (chrome-to-content) stays on _root; ContentPadding's other edges now live on
+        // the band/body host below so the footer hairline can bleed to the dialog's own edge.
+        _root.Padding = RootPadding();
+
         _bar.Title = Title;
         _bar.ShowClose = Dismissible;
 
-        // DockLayout: footer docked Bottom (added first so it claims the bottom strip), then an
-        // optional hairline divider also docked Bottom (added second, so it claims the strip directly
-        // above the footer), then the body fills the rest. Add order is load-bearing — DockLayout
-        // carves Bottom bands off in child-add order (see DockLayout.Arrange), so the divider MUST be
-        // added after the footer and before the body Fill, or it floats in the wrong place. The body
-        // therefore stretches to the dialog size and reflows on resize.
+        // DockLayout: the footer band docked Bottom (added first so it claims the bottom strip), then
+        // the body host fills the rest. The band owns BOTH the hairline (its own top border) and the
+        // footer's horizontal inset, so the line reaches the frame while the buttons stay inset like the
+        // body.
         var dock = (DockLayout)_root.Layout!;
         var footer = Footer ?? BuildPresetFooter();
+        _footerBand = null;
         if (footer is not null)
         {
-            dock.SetDockPosition(footer, DockPosition.Bottom);
-            _root.Add(footer);
-
+            var band = new Panel
+            {
+                Padding = new Padding(_contentPadding.Left, FooterBandAir, _contentPadding.Right, FooterBandAir),
+                Layout = new DockLayout(),
+            };
             if (ShowFooterDivider)
             {
-                var divider = new Divider();
-                dock.SetDockPosition(divider, DockPosition.Bottom);
-                _root.Add(divider);
+                band.BorderThickness = new BorderThickness(0, 1, 0, 0);
+                band.BorderColor = Tokens.Border;
             }
+            ((DockLayout)band.Layout!).SetDockPosition(footer, DockPosition.Fill);
+            band.Add(footer);
+            _footerBand = band;
+
+            dock.SetDockPosition(band, DockPosition.Bottom);
+            _root.Add(band);
         }
         var body = BuildBody();
-        dock.SetDockPosition(body, DockPosition.Fill);
-        _root.Add(body);
+        var bodyHost = new Panel { Padding = BodyHostPadding(), Layout = new DockLayout() };
+        ((DockLayout)bodyHost.Layout!).SetDockPosition(body, DockPosition.Fill);
+        bodyHost.Add(body);
+        _bodyHost = bodyHost;
+        dock.SetDockPosition(bodyHost, DockPosition.Fill);
+        _root.Add(bodyHost);
 
         var ti = TitleIcon ?? IconForVariant(Variant);
         _bar.Icon = ti is { } tik
@@ -309,7 +362,7 @@ public class WindowDialog : Window, IFrameTickable
         _bodyScroll = null;
         _messageContent = null;
         if (Content is not null)
-            return Content; // padding comes from _root; the body fills the padded region
+            return Content; // padding comes from the body host; Content fills the padded region
 
         // DockLayout body: the semantic glyph docks Left at its natural width; the message Label FILLS the
         // remaining BOUNDED width so it wraps. (The old horizontal StackLayout offered the label
@@ -350,7 +403,7 @@ public class WindowDialog : Window, IFrameTickable
         var scroll = new ScrollViewer();
         scroll.Add(row);
         _bodyScroll = scroll;
-        return scroll; // padding comes from _root
+        return scroll; // padding comes from the body host
     }
 
     private Control? BuildPresetFooter()
@@ -380,8 +433,7 @@ public class WindowDialog : Window, IFrameTickable
                 row.Add(MakeButton("Yes", DialogResult.Yes, ButtonVariant.Primary));
                 break;
         }
-        row.Padding = FooterTopGap; // gap above the buttons; horizontal padding from _root
-        return row;
+        return row; // spacing/padding come from the footer band in BuildContent
     }
 
     private Button MakeButton(string text, DialogResult result, ButtonVariant variant)
@@ -487,15 +539,21 @@ public class WindowDialog : Window, IFrameTickable
     // content isn't throttled to the 640 preset cap; still bounded so it can't exceed a screen.
     private const int LargeContentMax = 1200;
 
-    // The preset body is a ScrollViewer (a fill-type control that would report the whole offered size);
-    // measure its INNER content so Auto width and content height stay content-driven, and cap the HEIGHT
-    // so a very long message scrolls rather than growing the dialog past MaxBodyHeight.
+    // The preset body is a ScrollViewer (a fill-type control that would report the whole offered size)
+    // wrapped in the body host Panel; measure the message row itself so Auto width and content height
+    // stay content-driven, and cap the HEIGHT so a very long message scrolls rather than growing the
+    // dialog past MaxBodyHeight. The body host's own Padding is folded back in here (subtracted from the
+    // column offered to the message row, re-added to the result) since the generic child.Measure(...)
+    // path this bypasses would otherwise apply it automatically.
     private Size MeasureBodyChild(Control child, Size available)
     {
-        if (child == _bodyScroll && _messageContent is not null)
+        if (child == _bodyHost && _bodyScroll is not null && _messageContent is not null)
         {
-            var inner = _messageContent.Measure(available);
-            return new Size(inner.Width, Math.Min(inner.Height, MaxBodyHeight));
+            var pad = _bodyHost!.Padding;
+            var inner = _messageContent.Measure(
+                new Size(Math.Max(available.Width - pad.Horizontal, 0), Math.Max(available.Height - pad.Vertical, 0))
+            );
+            return new Size(inner.Width + pad.Horizontal, Math.Min(inner.Height, MaxBodyHeight) + pad.Vertical);
         }
         return child.Measure(available);
     }
@@ -528,7 +586,9 @@ public class WindowDialog : Window, IFrameTickable
         if (Size != DialogSize.Auto)
             width = PresetWidth;
         else if (explicitContent)
-            width = Math.Min(Content!.Width, LargeContentMax) + padH;
+            // Content is measured raw here (not through MeasureBodyChild/the body host), so the inset
+            // added back is the body host's own — _root no longer carries a horizontal one (padH is 0).
+            width = Math.Min(Content!.Width, LargeContentMax) + _contentPadding.Horizontal;
         else
         {
             int probe = 640 - padH;
