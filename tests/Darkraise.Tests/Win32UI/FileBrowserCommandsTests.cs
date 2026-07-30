@@ -35,6 +35,27 @@ public class FileBrowserCommandsTests : IDisposable
         return path;
     }
 
+    /// <summary>Creates a real NTFS directory junction at <paramref name="link"/> pointing at
+    /// <paramref name="target"/> — junctions (unlike symbolic links) need no elevation or Developer
+    /// Mode, so this runs unattended in any environment. <c>mklink /J</c> is cmd's own builtin; there
+    /// is no .NET API for junctions specifically (<see cref="Directory.CreateSymbolicLink(string, string)"/>
+    /// creates a different reparse point kind).</summary>
+    private static void CreateJunction(string link, string target)
+    {
+        using var proc = Process.Start(
+            new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            }
+        )!;
+        proc.WaitForExit();
+        if (proc.ExitCode != 0 || !Directory.Exists(link))
+            throw new InvalidOperationException($"mklink /J failed (exit {proc.ExitCode}): {proc.StandardError.ReadToEnd()}");
+    }
+
     [Fact]
     public void Rename_MovesTheFileToTheNewName()
     {
@@ -199,6 +220,50 @@ public class FileBrowserCommandsTests : IDisposable
         Assert.False(result.Success);
         Assert.True(Directory.Exists(parent));
         Assert.Empty(Directory.GetFileSystemEntries(child));
+    }
+
+    /// <summary>
+    /// Regression test for a defect where <c>CopyDirectory</c> followed reparse points with no check
+    /// and no depth limit: a directory junction inside the source that points back at an ancestor
+    /// makes the lexical <c>IsSameOrDescendant</c> guard above blind, causing unbounded recursion —
+    /// verified elsewhere to produce a tree .NET's own recursive delete could not remove. This test
+    /// uses a junction that points at an unrelated, non-cyclic sibling folder instead: finite either
+    /// way, so it is safe to run even against the pre-fix code, while still proving the skip — before
+    /// the fix, the buggy copy walks through the junction and recreates the sibling's file on the far
+    /// side; after the fix, the junction itself is never recreated in the copy at all.
+    /// </summary>
+    [Fact]
+    public void Paste_CopyingADirectoryContainingAJunction_SkipsTheJunctionInsteadOfFollowingIt()
+    {
+        var source = Path.Combine(_dir, "source");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "file.txt"), "x");
+
+        var elsewhere = Path.Combine(_dir, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        File.WriteAllText(Path.Combine(elsewhere, "other.txt"), "y");
+
+        var junction = Path.Combine(source, "link");
+        CreateJunction(junction, elsewhere);
+
+        try
+        {
+            var destParent = Path.Combine(_dir, "dest");
+            Directory.CreateDirectory(destParent);
+
+            var result = FileBrowserCommands.Paste(destParent, [source], move: false);
+
+            Assert.True(result.Success);
+            var copiedRoot = Path.Combine(destParent, "source");
+            Assert.True(File.Exists(Path.Combine(copiedRoot, "file.txt"))); // the real file still copies
+            Assert.False(Directory.Exists(Path.Combine(copiedRoot, "link"))); // the junction is not recreated
+        }
+        finally
+        {
+            // Non-recursive: removes only the junction/reparse-point entry, never touching `elsewhere`'s
+            // real contents on the far side — verified separately against the real filesystem.
+            Directory.Delete(junction, recursive: false);
+        }
     }
 
     [Fact]
