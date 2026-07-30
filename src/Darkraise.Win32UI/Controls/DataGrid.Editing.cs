@@ -426,9 +426,9 @@ public partial class DataGrid
     /// host's composite path (a NumberInput is a composite Panel — it needs the grid's paint pass and
     /// mouse routing, not the native-EDIT arrange). Wires <see cref="DataGridColumn.NumberStep"/> /
     /// <see cref="DataGridColumn.NumberMin"/> / <see cref="DataGridColumn.NumberMax"/> into the
-    /// control, per data.md's Number recipe: stepper hidden — Up/Down arrow keys step (the control's
-    /// own key handling, reached through the inner field's EDIT subclass while it holds OS focus).
-    /// The commit reads the clamped <see cref="NumberInput.Value"/>, never text parsing.
+    /// control, per data.md's Number recipe — Up/Down arrow keys step (the control's own key
+    /// handling, reached through the inner field's EDIT subclass while it holds OS focus). The commit
+    /// reads the clamped <see cref="NumberInput.Value"/>, never text parsing.
     /// </summary>
     private void BeginNumberEdit(DataGridColumn column)
     {
@@ -445,7 +445,7 @@ public partial class DataGrid
         // the composite's plate is local, declared intent instead of a borrowed default.
         _editNumber = new NumberInput
         {
-            ShowStepper = false, // data.md: stepper hidden in the dense cell — arrow keys step
+            ShowStepper = true, // data.md: the stepper is visible so the cell reads as a number field
             Step1 = column.NumberStep,
             Min = column.NumberMin,
             Max = column.NumberMax,
