@@ -1,0 +1,233 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphEdgeRenderingTests
+{
+    public NodeGraphEdgeRenderingTests() => ThemeManager.Initialize();
+
+    private static NodeGraph TwoConnectedNodes()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 0f,
+                Y = 0f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Y = 200f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
+        return graph;
+    }
+
+    [Fact]
+    public void RightHandle_AnchorsAtTheRightEdgeMidHeight()
+    {
+        var graph = TwoConnectedNodes();
+        var node = graph.Nodes["a"]!;
+        var handle = node.Handles.First(h => h.Side == HandleSide.Right);
+
+        var p = graph.HandlePosition(node, handle);
+
+        Assert.Equal(100f, p.X, 3);
+        Assert.Equal(25f, p.Y, 3);
+    }
+
+    [Fact]
+    public void LeftHandle_AnchorsAtTheLeftEdgeMidHeight()
+    {
+        var graph = TwoConnectedNodes();
+        var node = graph.Nodes["b"]!;
+        var handle = node.Handles.First(h => h.Side == HandleSide.Left);
+
+        var p = graph.HandlePosition(node, handle);
+
+        Assert.Equal(300f, p.X, 3);
+        Assert.Equal(225f, p.Y, 3);
+    }
+
+    [Fact]
+    public void AlignmentAndOffset_ShiftTheAnchor()
+    {
+        var graph = TwoConnectedNodes();
+        var node = graph.Nodes["a"]!;
+        var handle = new GraphHandle
+        {
+            Side = HandleSide.Top,
+            Alignment = 0.25f,
+            Offset = new GraphPoint(3f, -2f),
+        };
+
+        var p = graph.HandlePosition(node, handle);
+
+        Assert.Equal(0f + 100f * 0.25f + 3f, p.X, 3);
+        Assert.Equal(0f - 2f, p.Y, 3);
+    }
+
+    [Fact]
+    public void PathFor_ConnectsTheResolvedHandles()
+    {
+        var graph = TwoConnectedNodes();
+
+        var path = graph.PathFor(graph.Edges["e"]!);
+
+        Assert.NotNull(path);
+        Assert.Equal(new GraphPoint(100f, 25f), path!.Segments[0].To);
+        Assert.Equal(new GraphPoint(300f, 225f), path.Segments[^1].To);
+    }
+
+    [Fact]
+    public void PathFor_IsCachedAcrossRepeatedCalls()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+
+        graph.PathFor(edge);
+        int after = graph.EdgeGeometryRebuildCountForTests;
+        graph.PathFor(edge);
+
+        Assert.Equal(after, graph.EdgeGeometryRebuildCountForTests);
+    }
+
+    [Fact]
+    public void PanningAndZooming_DoNotRebuildEdgeGeometry()
+    {
+        var graph = TwoConnectedNodes();
+        graph.PathFor(graph.Edges["e"]!);
+        int before = graph.EdgeGeometryRebuildCountForTests;
+
+        graph.SetViewport(new GraphViewport(50f, 60f, 2.5f));
+        graph.PathFor(graph.Edges["e"]!);
+
+        Assert.Equal(before, graph.EdgeGeometryRebuildCountForTests);
+    }
+
+    [Fact]
+    public void MovingANode_RebuildsOnlyItsIncidentEdges()
+    {
+        var graph = TwoConnectedNodes();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "c",
+                X = 600f,
+                Y = 400f,
+                Width = 50f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "d",
+                X = 700f,
+                Y = 500f,
+                Width = 50f,
+                Height = 50f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e2",
+                SourceId = "c",
+                TargetId = "d",
+            }
+        );
+        graph.PathFor(graph.Edges["e"]!);
+        graph.PathFor(graph.Edges["e2"]!);
+        int before = graph.EdgeGeometryRebuildCountForTests;
+
+        graph.Nodes["a"]!.SetPosition(10f, 10f);
+        graph.PathFor(graph.Edges["e"]!);
+        graph.PathFor(graph.Edges["e2"]!);
+
+        Assert.Equal(before + 1, graph.EdgeGeometryRebuildCountForTests);
+    }
+
+    [Fact]
+    public void DanglingEdge_IsSkippedRatherThanThrowing()
+    {
+        var graph = TwoConnectedNodes();
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "dangling",
+                SourceId = "a",
+                TargetId = "nope",
+            }
+        );
+
+        Assert.Null(graph.PathFor(graph.Edges["dangling"]!));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+    }
+
+    [Fact]
+    public void Polyline_IsFlattenedAndStartsAndEndsAtTheHandles()
+    {
+        var graph = TwoConnectedNodes();
+
+        var polyline = graph.PolylineFor(graph.Edges["e"]!);
+
+        Assert.True(polyline.Count > 2);
+        Assert.Equal(new GraphPoint(100f, 25f), polyline[0]);
+        Assert.Equal(new GraphPoint(300f, 225f), polyline[^1]);
+    }
+
+    [Fact]
+    public void CustomRouter_OverridesTheRoutingEnum()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Routing = GraphEdgeRouting.Bezier;
+        edge.CustomRouter = StraightEdgeRouter.Instance;
+
+        var path = graph.PathFor(edge)!;
+
+        Assert.Equal(2, path.Segments.Count);
+        Assert.Equal(EdgeSegmentKind.LineTo, path.Segments[1].Kind);
+    }
+
+    [Fact]
+    public void Rendering_DrawsTheEdgeLayer()
+    {
+        var graph = TwoConnectedNodes();
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.True(graph.EdgePaintCountForTests > 0);
+    }
+}

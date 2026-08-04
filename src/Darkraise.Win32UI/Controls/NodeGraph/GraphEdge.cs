@@ -42,7 +42,7 @@ public sealed class GraphEdge
         get => _customRouter;
         set
         {
-            if (_customRouter == value)
+            if (ReferenceEquals(_customRouter, value))
                 return;
             _customRouter = value;
             Owner?.OnEdgeChanged(this);
