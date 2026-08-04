@@ -35,7 +35,14 @@ public partial class NodeGraph
 
     private bool _pressClearedSelection;
 
-    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    protected internal override void OnMouseDown(MouseButton button, int x, int y) =>
+        PressCanvas(button, x, y, IsShiftDown(), IsControlDown());
+
+    /// <summary>Test seam: headless callers have no real keyboard state to synthesise modifiers from.</summary>
+    internal void OnMouseDownForTests(MouseButton button, int x, int y, bool shift = false, bool control = false) =>
+        PressCanvas(button, x, y, shift, control);
+
+    private void PressCanvas(MouseButton button, int x, int y, bool shift, bool control)
     {
         // A gesture already in progress owns the pointer. Without this guard, a second button
         // going down mid-drag (e.g. a middle-button tap during a left-button node drag, which
@@ -60,12 +67,12 @@ public partial class NodeGraph
 
         if (button == MouseButton.Left && EdgeAt(x, y) is { } edge)
         {
-            SelectEdge(edge);
+            SelectEdge(edge, additive: control);
             _mode = InteractionMode.None;
             return;
         }
 
-        if (button == MouseButton.Left && IsShiftDown())
+        if (button == MouseButton.Left && shift)
         {
             BeginMarquee(x, y);
             return;
@@ -78,7 +85,14 @@ public partial class NodeGraph
         CaptureMouse();
     }
 
-    internal void OnHostPressed(GraphNodeHost host, MouseButton button, int hostX, int hostY)
+    internal void OnHostPressed(GraphNodeHost host, MouseButton button, int hostX, int hostY) =>
+        PressHost(host, button, hostX, hostY, IsControlDown());
+
+    /// <summary>Test seam: headless callers have no real keyboard state to synthesise modifiers from.</summary>
+    internal void OnHostPressedForTests(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control = false) =>
+        PressHost(host, button, hostX, hostY, control);
+
+    private void PressHost(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control)
     {
         if (button != MouseButton.Left)
             return;
@@ -97,6 +111,14 @@ public partial class NodeGraph
         if (HandleAt(screenX, screenY) is { } handleHit)
         {
             BeginConnection(handleHit.Node, handleHit.Handle, screenX, screenY);
+            return;
+        }
+
+        // Ctrl+click toggles membership and must never start a drag — a toggle that also armed
+        // a drag would move the very node the user is trying to deselect.
+        if (control)
+        {
+            SelectNode(host.Node, additive: true);
             return;
         }
 
