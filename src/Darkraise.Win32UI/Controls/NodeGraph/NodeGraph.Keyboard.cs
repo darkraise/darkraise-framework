@@ -1,0 +1,116 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Core;
+
+public partial class NodeGraph
+{
+    private const int VkBack = 0x08;
+    private const int VkEscape = 0x1B;
+    private const int VkLeft = 0x25;
+    private const int VkUp = 0x26;
+    private const int VkRight = 0x27;
+    private const int VkDown = 0x28;
+    private const int VkA = 0x41;
+    private const int VkDelete = 0x2E;
+
+    public event EventHandler<GraphDeletionEventArgs>? Deleting;
+
+    public event EventHandler<GraphDeletionEventArgs>? Deleted;
+
+    internal bool HandleKeyForTests(int keyCode, bool shift) => HandleKey(keyCode, shift, control: false);
+
+    protected internal override bool OnKeyDown(int keyCode) =>
+        HandleKey(keyCode, IsShiftDown(), IsControlDown()) || base.OnKeyDown(keyCode);
+
+    private bool HandleKey(int keyCode, bool shift, bool control)
+    {
+        switch (keyCode)
+        {
+            case VkDelete:
+            case VkBack:
+                DeleteSelection();
+                return true;
+
+            case VkEscape:
+                if (_mode == InteractionMode.DraggingNodes)
+                    CancelNodeDrag();
+                else if (_mode == InteractionMode.Connecting)
+                    CancelConnection();
+                else
+                    ClearSelection();
+                return true;
+
+            case VkA when control:
+                SelectAll();
+                return true;
+
+            case VkLeft:
+                Nudge(-1, 0, shift);
+                return true;
+            case VkRight:
+                Nudge(1, 0, shift);
+                return true;
+            case VkUp:
+                Nudge(0, -1, shift);
+                return true;
+            case VkDown:
+                Nudge(0, 1, shift);
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Move the selection one step. A snapped step is exactly one grid cell, and Shift adds
+    /// nothing further — a snapped graph has no meaningful sub-cell position to jump to.
+    /// </summary>
+    private void Nudge(int dx, int dy, bool shift)
+    {
+        if (_selectedNodes.Count == 0)
+            return;
+
+        float stepX,
+            stepY;
+        if (SnapToGrid && SnapGrid.Width > 0 && SnapGrid.Height > 0)
+        {
+            stepX = SnapGrid.Width;
+            stepY = SnapGrid.Height;
+        }
+        else
+        {
+            stepX = stepY = shift ? 10f : 1f;
+        }
+
+        foreach (var node in _selectedNodes)
+            if (node.Draggable)
+                node.SetPosition(node.X + dx * stepX, node.Y + dy * stepY);
+    }
+
+    /// <summary>Delete every deletable selected node and edge, subject to the cancelable <see cref="Deleting"/> event.</summary>
+    public void DeleteSelection()
+    {
+        var nodes = _selectedNodes.Where(n => n.Deletable).ToArray();
+        var edges = _selectedEdges.Where(e => e.Deletable).ToArray();
+        if (nodes.Length == 0 && edges.Length == 0)
+            return;
+
+        var args = new GraphDeletionEventArgs(nodes, edges);
+        Deleting?.Invoke(this, args);
+        if (args.Cancel)
+            return;
+
+        foreach (var edge in edges)
+            Edges.Remove(edge);
+        foreach (var node in nodes)
+            Nodes.Remove(node);
+
+        ClearSelection();
+        Deleted?.Invoke(this, new GraphDeletionEventArgs(nodes, edges));
+    }
+
+    private void CancelConnection() { }
+
+    private static bool IsControlDown() => (NativeMethods.GetKeyState(0x11) & 0x8000) != 0;
+}

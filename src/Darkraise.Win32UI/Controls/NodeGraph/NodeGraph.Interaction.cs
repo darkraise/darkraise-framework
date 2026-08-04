@@ -77,6 +77,11 @@ public partial class NodeGraph
         if (button != MouseButton.Left)
             return;
 
+        // GraphNodeHost is deliberately not Focusable — it hosts real controls (a TextBox, a
+        // Button) that must keep their own focus — so InputRouter's normal "focus the mouse-down
+        // target" path never lands on the graph here. Claim focus explicitly instead.
+        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: false);
+
         if (!host.Node.Selected)
             SelectNode(host.Node);
 
