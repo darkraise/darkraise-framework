@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Builder;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
@@ -191,4 +192,18 @@ public partial class NodeGraph : ContainerControl
     private void InvalidateEdgeGeometry() { }
 
     private void InvalidateEdgeGeometryFor(GraphNode node) { }
+
+    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceSunken, ClipChildren = true };
+
+    private bool _fitViewApplied;
+
+    public override void ArrangeOverride(Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        if (FitViewOnLoad && !_fitViewApplied && Nodes.Count > 0 && Width > 0 && Height > 0)
+        {
+            _fitViewApplied = true;
+            FitView();
+        }
+    }
 }
