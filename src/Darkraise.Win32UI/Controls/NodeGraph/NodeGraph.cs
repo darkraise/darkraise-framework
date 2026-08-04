@@ -130,6 +130,7 @@ public partial class NodeGraph : ContainerControl
         Add(host);
         MaterialiseContent(node, host);
         host.SyncBounds(this);
+        TryFitViewOnLoad();
         Invalidate();
     }
 
@@ -200,10 +201,21 @@ public partial class NodeGraph : ContainerControl
     public override void ArrangeOverride(Rectangle bounds)
     {
         base.ArrangeOverride(bounds);
-        if (FitViewOnLoad && !_fitViewApplied && Nodes.Count > 0 && Width > 0 && Height > 0)
-        {
+        TryFitViewOnLoad();
+    }
+
+    /// <summary>
+    /// Both the initial arrange and every subsequent <see cref="OnNodeAdded"/> reach this — nodes
+    /// populated asynchronously, after the canvas already has a size, must still get their fit.
+    /// The latch is only consumed when <see cref="FitView"/> actually adjusted the viewport, so a
+    /// canvas whose only nodes are hidden keeps waiting for one that is visible.
+    /// </summary>
+    private void TryFitViewOnLoad()
+    {
+        if (!FitViewOnLoad || _fitViewApplied || Nodes.Count == 0 || Width <= 0 || Height <= 0)
+            return;
+
+        if (FitView())
             _fitViewApplied = true;
-            FitView();
-        }
     }
 }

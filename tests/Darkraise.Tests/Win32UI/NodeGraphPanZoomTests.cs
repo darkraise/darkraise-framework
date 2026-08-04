@@ -134,4 +134,51 @@ public class NodeGraphPanZoomTests
         Assert.Equal(125, graph.HostFor(node)!.X);
         Assert.Equal(135, graph.HostFor(node)!.Y);
     }
+
+    [Fact]
+    public void WheelDuringPan_RebaselinesTheGesture()
+    {
+        var graph = Canvas();
+
+        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseWheelForTests(delta: 120, x: 100, y: 100);
+        var afterWheel = graph.Viewport;
+
+        graph.OnMouseMove(110, 130);
+        graph.OnMouseUp(MouseButton.Left, 110, 130);
+
+        // The zoom from the mid-pan wheel notch must survive the following move, and the pan
+        // delta must be measured from the post-wheel viewport, not from the press-time one.
+        Assert.Equal(afterWheel.Zoom, graph.Viewport.Zoom, 3);
+        Assert.Equal(afterWheel.X + 10f, graph.Viewport.X, 3);
+        Assert.Equal(afterWheel.Y + 30f, graph.Viewport.Y, 3);
+    }
+
+    [Fact]
+    public void FitViewOnLoad_FitsWhenNodesArriveAfterTheFirstArrange()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+            FitViewOnLoad = true,
+        };
+
+        // Empty graph at first arrange: FitView has nothing to fit, so the latch must stay open
+        // for the async-load path that adds nodes afterwards.
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        var node = new GraphNode
+        {
+            Id = "a",
+            X = 0f,
+            Y = 0f,
+            Width = 10f,
+            Height = 10f,
+        };
+        graph.Nodes.Add(node);
+
+        Assert.Equal(graph.MaxZoom, graph.Viewport.Zoom, 3);
+    }
 }
