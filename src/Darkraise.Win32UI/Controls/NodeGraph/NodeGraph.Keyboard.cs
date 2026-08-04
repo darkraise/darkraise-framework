@@ -118,7 +118,5 @@ public partial class NodeGraph
         Deleted?.Invoke(this, new GraphDeletionEventArgs(nodes, edges));
     }
 
-    private void CancelConnection() { }
-
     private static bool IsControlDown() => (NativeMethods.GetKeyState(0x11) & 0x8000) != 0;
 }

@@ -1,0 +1,231 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphConnectionTests
+{
+    public NodeGraphConnectionTests() => ThemeManager.Initialize();
+
+    private static NodeGraph TwoNodes()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 400f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        return graph;
+    }
+
+    private static (GraphNode Node, GraphHandle Handle) SourceOf(NodeGraph graph, string id)
+    {
+        var node = graph.Nodes[id]!;
+        return (node, node.Handles.First(h => h.Kind == HandleKind.Source));
+    }
+
+    private static void Connect(NodeGraph graph, int toX, int toY)
+    {
+        var (node, handle) = SourceOf(graph, "a");
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(toX, toY);
+        graph.OnMouseUp(MouseButton.Left, toX, toY);
+    }
+
+    [Fact]
+    public void DraggingFromASourceToATargetCreatesAnEdge()
+    {
+        var graph = TwoNodes();
+
+        // Node b's target handle sits at graph (400, 125).
+        Connect(graph, 400, 125);
+
+        Assert.Single(graph.Edges);
+        Assert.Equal("a", graph.Edges[0].SourceId);
+        Assert.Equal("b", graph.Edges[0].TargetId);
+    }
+
+    [Fact]
+    public void TheNewEdgeRecordsBothHandleIds()
+    {
+        var graph = TwoNodes();
+
+        Connect(graph, 400, 125);
+
+        Assert.Equal("out", graph.Edges[0].SourceHandleId);
+        Assert.Equal("in", graph.Edges[0].TargetHandleId);
+    }
+
+    [Fact]
+    public void TheConnectionSnapsWithinTheConnectionRadius()
+    {
+        var graph = TwoNodes();
+
+        // 15 graph units short of the handle, inside the 20-unit radius.
+        Connect(graph, 385, 125);
+
+        Assert.Single(graph.Edges);
+    }
+
+    [Fact]
+    public void ReleasingBeyondTheRadiusCreatesNothing()
+    {
+        var graph = TwoNodes();
+
+        Connect(graph, 300, 125);
+
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void SelfLoopsAreRejected()
+    {
+        var graph = TwoNodes();
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(100, 125); // node a's own target handle
+        graph.OnMouseUp(MouseButton.Left, 100, 125);
+
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void SourceToSourceIsRejected()
+    {
+        var graph = TwoNodes();
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        // Node b's source handle is at graph (500, 125).
+        graph.OnMouseMove(500, 125);
+        graph.OnMouseUp(MouseButton.Left, 500, 125);
+
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void IsValidConnectionCanVeto()
+    {
+        var graph = TwoNodes();
+        graph.IsValidConnection = _ => false;
+
+        Connect(graph, 400, 125);
+
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void IsValidConnectionSeesTheProposedLink()
+    {
+        var graph = TwoNodes();
+        GraphConnection? seen = null;
+        graph.IsValidConnection = c =>
+        {
+            seen = c;
+            return true;
+        };
+
+        Connect(graph, 400, 125);
+
+        Assert.Equal(new GraphConnection("a", "out", "b", "in"), seen);
+    }
+
+    [Fact]
+    public void ConnectionCreatingCanCancel()
+    {
+        var graph = TwoNodes();
+        graph.ConnectionCreating += (_, e) => e.Cancel = true;
+
+        Connect(graph, 400, 125);
+
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void ConnectionCreatedCarriesTheNewEdge()
+    {
+        var graph = TwoNodes();
+        GraphConnectionEventArgs? captured = null;
+        graph.ConnectionCreated += (_, e) => captured = e;
+
+        Connect(graph, 400, 125);
+
+        Assert.NotNull(captured);
+        Assert.NotNull(captured!.Edge);
+        Assert.Same(graph.Edges[0], captured.Edge);
+    }
+
+    [Fact]
+    public void AnUnconnectableTargetIsRejected()
+    {
+        var graph = TwoNodes();
+        graph.Nodes["b"]!.Connectable = false;
+
+        Connect(graph, 400, 125);
+
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void TheSnapTargetIsTrackedDuringTheDrag()
+    {
+        var graph = TwoNodes();
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(395, 125);
+
+        Assert.True(graph.IsConnectingForTests);
+        Assert.Equal("b", graph.ConnectionSnapTargetForTests!.Value.Node.Id);
+    }
+
+    [Fact]
+    public void EscapeCancelsAConnectionInProgress()
+    {
+        var graph = TwoNodes();
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(395, 125);
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.False(graph.IsConnectingForTests);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void PressingAHandleOnTheCanvasStartsAConnectionRatherThanAPan()
+    {
+        var graph = TwoNodes();
+
+        graph.OnMouseDown(MouseButton.Left, 200, 125);
+        graph.OnMouseMove(220, 125);
+
+        Assert.True(graph.IsConnectingForTests);
+        Assert.Equal(0f, graph.Viewport.X, 3);
+    }
+}
