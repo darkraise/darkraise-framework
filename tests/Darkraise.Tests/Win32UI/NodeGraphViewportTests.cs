@@ -1,0 +1,193 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphViewportTests
+{
+    public NodeGraphViewportTests() => ThemeManager.Initialize();
+
+    private static NodeGraph Canvas(int w = 800, int h = 600)
+    {
+        var graph = new NodeGraph
+        {
+            Width = w,
+            Height = h,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, w, h));
+        return graph;
+    }
+
+    [Fact]
+    public void Viewport_StartsAtIdentity()
+    {
+        Assert.Equal(GraphViewport.Identity, Canvas().Viewport);
+    }
+
+    [Fact]
+    public void ScreenToGraph_AndBack_RoundTrips()
+    {
+        var graph = Canvas();
+        graph.SetViewport(new GraphViewport(30f, -40f, 2f));
+
+        var g = graph.ScreenToGraph(130f, 60f);
+        var s = graph.GraphToScreen(g.X, g.Y);
+
+        Assert.Equal(50f, g.X, 3);
+        Assert.Equal(50f, g.Y, 3);
+        Assert.Equal(130f, s.X, 3);
+        Assert.Equal(60f, s.Y, 3);
+    }
+
+    [Fact]
+    public void SetViewport_ClampsZoomToTheConfiguredRange()
+    {
+        var graph = Canvas();
+
+        graph.SetViewport(new GraphViewport(0f, 0f, 99f));
+        Assert.Equal(graph.MaxZoom, graph.Viewport.Zoom, 3);
+
+        graph.SetViewport(new GraphViewport(0f, 0f, 0.001f));
+        Assert.Equal(graph.MinZoom, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void ZoomAt_KeepsTheGraphPointUnderTheAnchorFixed()
+    {
+        var graph = Canvas();
+        var before = graph.ScreenToGraph(200f, 150f);
+
+        graph.ZoomAt(200f, 150f, 2.5f);
+        var after = graph.ScreenToGraph(200f, 150f);
+
+        Assert.Equal(2.5f, graph.Viewport.Zoom, 3);
+        Assert.Equal(before.X, after.X, 3);
+        Assert.Equal(before.Y, after.Y, 3);
+    }
+
+    [Fact]
+    public void ZoomIn_StepsTheLadderAndStopsAtMax()
+    {
+        var graph = Canvas();
+
+        graph.ZoomIn();
+        Assert.Equal(1.25f, graph.Viewport.Zoom, 3);
+
+        for (int i = 0; i < 20; i++)
+            graph.ZoomIn();
+
+        Assert.Equal(graph.MaxZoom, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void ZoomOut_StepsTheLadderAndStopsAtMin()
+    {
+        var graph = Canvas();
+
+        graph.ZoomOut();
+        Assert.Equal(0.75f, graph.Viewport.Zoom, 3);
+
+        for (int i = 0; i < 20; i++)
+            graph.ZoomOut();
+
+        Assert.Equal(graph.MinZoom, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void FitView_CentresTheGraphAndLeavesPadding()
+    {
+        var graph = Canvas(800, 600);
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 0f,
+                Y = 0f,
+                Width = 100f,
+                Height = 100f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Y = 100f,
+                Width = 100f,
+                Height = 100f,
+            }
+        );
+
+        graph.FitView();
+
+        // Graph bounds are 400 x 200. With 10% padding the usable viewport is 640 x 480,
+        // so the limiting axis is x: 640 / 400 = 1.6.
+        Assert.Equal(1.6f, graph.Viewport.Zoom, 2);
+
+        // The graph's centre (200, 100) must land at the viewport centre (400, 300).
+        var centre = graph.GraphToScreen(200f, 100f);
+        Assert.Equal(400f, centre.X, 1);
+        Assert.Equal(300f, centre.Y, 1);
+    }
+
+    [Fact]
+    public void FitView_WithNoNodes_IsANoOp()
+    {
+        var graph = Canvas();
+        graph.SetViewport(new GraphViewport(5f, 6f, 2f));
+
+        graph.FitView();
+
+        Assert.Equal(new GraphViewport(5f, 6f, 2f), graph.Viewport);
+    }
+
+    [Fact]
+    public void FitView_ClampsToMaxZoomForATinyGraph()
+    {
+        var graph = Canvas(800, 600);
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 0f,
+                Y = 0f,
+                Width = 10f,
+                Height = 10f,
+            }
+        );
+
+        graph.FitView();
+
+        Assert.Equal(graph.MaxZoom, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void MovingANode_NotifiesTheOwner()
+    {
+        var graph = Canvas();
+        var node = new GraphNode { Id = "a" };
+        graph.Nodes.Add(node);
+
+        node.SetPosition(40f, 50f);
+
+        Assert.Equal(1, graph.NodeMovedCountForTests);
+    }
+
+    [Fact]
+    public void Defaults_MatchTheSpecifiedValues()
+    {
+        var graph = Canvas();
+
+        Assert.Equal(0.25f, graph.MinZoom, 3);
+        Assert.Equal(4f, graph.MaxZoom, 3);
+        Assert.False(graph.SnapToGrid);
+        Assert.Equal(15, graph.SnapGrid.Width);
+        Assert.Equal(15, graph.SnapGrid.Height);
+        Assert.Equal(GraphEdgeRouting.Bezier, graph.ConnectionLineRouting);
+        Assert.False(graph.FitViewOnLoad);
+        Assert.Null(graph.IsValidConnection);
+    }
+}

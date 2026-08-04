@@ -34,7 +34,7 @@ public sealed class GraphNode
             return;
         _x = x;
         _y = y;
-        // Task 9 adds: Owner?.OnNodeMoved(this);
+        Owner?.OnNodeMoved(this);
     }
 
     /// <summary>Explicit width in graph units; null measures the content instead.</summary>

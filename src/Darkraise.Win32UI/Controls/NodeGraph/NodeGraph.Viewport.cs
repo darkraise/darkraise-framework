@@ -1,0 +1,128 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Layout;
+
+public partial class NodeGraph
+{
+    private static readonly float[] ZoomLadder = [0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f];
+
+    private GraphViewport _viewport = GraphViewport.Identity;
+
+    /// <summary>The pan and zoom transform: <c>screen = graph * Zoom + (X, Y)</c>.</summary>
+    public GraphViewport Viewport
+    {
+        get => _viewport;
+        set => SetViewport(value);
+    }
+
+    public float MinZoom { get; set; } = 0.25f;
+
+    public float MaxZoom { get; set; } = 4f;
+
+    public bool SnapToGrid { get; set; }
+
+    public Size SnapGrid { get; set; } = new(15, 15);
+
+    public GraphEdgeRouting ConnectionLineRouting { get; set; } = GraphEdgeRouting.Bezier;
+
+    /// <summary>Final say on whether a proposed link may be created. Runs after structural checks.</summary>
+    public Func<GraphConnection, bool>? IsValidConnection { get; set; }
+
+    public bool FitViewOnLoad { get; set; }
+
+    internal int NodeMovedCountForTests { get; private set; }
+
+    public GraphPoint ScreenToGraph(float screenX, float screenY) =>
+        new((screenX - _viewport.X) / _viewport.Zoom, (screenY - _viewport.Y) / _viewport.Zoom);
+
+    public GraphPoint GraphToScreen(float graphX, float graphY) =>
+        new(graphX * _viewport.Zoom + _viewport.X, graphY * _viewport.Zoom + _viewport.Y);
+
+    public void SetViewport(GraphViewport viewport)
+    {
+        float zoom = Math.Clamp(viewport.Zoom, MinZoom, MaxZoom);
+        var clamped = viewport with { Zoom = zoom };
+        if (clamped == _viewport)
+            return;
+
+        _viewport = clamped;
+        SyncNodeHostBounds();
+        InvalidateEdgeGeometry();
+        Invalidate();
+    }
+
+    /// <summary>Zoom about a screen anchor, keeping the graph point under it stationary.</summary>
+    public void ZoomAt(float screenX, float screenY, float newZoom)
+    {
+        float zoom = Math.Clamp(newZoom, MinZoom, MaxZoom);
+        var anchor = ScreenToGraph(screenX, screenY);
+        SetViewport(new GraphViewport(screenX - anchor.X * zoom, screenY - anchor.Y * zoom, zoom));
+    }
+
+    public void ZoomIn() => ZoomAt(Width / 2f, Height / 2f, NextLadderStep(_viewport.Zoom, up: true));
+
+    public void ZoomOut() => ZoomAt(Width / 2f, Height / 2f, NextLadderStep(_viewport.Zoom, up: false));
+
+    private static float NextLadderStep(float current, bool up)
+    {
+        const float epsilon = 0.001f;
+        if (up)
+        {
+            foreach (float step in ZoomLadder)
+                if (step > current + epsilon)
+                    return step;
+            return ZoomLadder[^1];
+        }
+
+        for (int i = ZoomLadder.Length - 1; i >= 0; i--)
+            if (ZoomLadder[i] < current - epsilon)
+                return ZoomLadder[i];
+        return ZoomLadder[0];
+    }
+
+    /// <summary>Frame the whole graph in the viewport, leaving <see cref="FitViewOptions.Padding"/> free.</summary>
+    public void FitView(FitViewOptions? options = null)
+    {
+        if (Nodes.Count == 0 || Width <= 0 || Height <= 0)
+            return;
+
+        float padding = options?.Padding ?? new FitViewOptions().Padding;
+        float minX = float.MaxValue,
+            minY = float.MaxValue,
+            maxX = float.MinValue,
+            maxY = float.MinValue;
+
+        foreach (var node in Nodes)
+        {
+            if (!node.Visible)
+                continue;
+            minX = Math.Min(minX, node.X);
+            minY = Math.Min(minY, node.Y);
+            maxX = Math.Max(maxX, node.X + node.EffectiveWidth);
+            maxY = Math.Max(maxY, node.Y + node.EffectiveHeight);
+        }
+
+        if (minX > maxX || minY > maxY)
+            return;
+
+        float boundsW = Math.Max(maxX - minX, 1f);
+        float boundsH = Math.Max(maxY - minY, 1f);
+        float availableW = Width * (1f - 2f * padding);
+        float availableH = Height * (1f - 2f * padding);
+        float zoom = Math.Clamp(Math.Min(availableW / boundsW, availableH / boundsH), MinZoom, MaxZoom);
+
+        float centreX = (minX + maxX) / 2f;
+        float centreY = (minY + maxY) / 2f;
+        SetViewport(new GraphViewport(Width / 2f - centreX * zoom, Height / 2f - centreY * zoom, zoom));
+    }
+
+    internal void OnNodeMoved(GraphNode node)
+    {
+        NodeMovedCountForTests++;
+        SyncNodeHostBounds(node);
+        InvalidateEdgeGeometryFor(node);
+        Invalidate();
+    }
+
+    internal void OnNodeInvalidated(GraphNode node) => Invalidate();
+}
