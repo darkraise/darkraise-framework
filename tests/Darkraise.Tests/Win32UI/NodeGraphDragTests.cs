@@ -1,0 +1,192 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphDragTests
+{
+    public NodeGraphDragTests() => ThemeManager.Initialize();
+
+    private static NodeGraph TwoNodes()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Y = 300f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        return graph;
+    }
+
+    [Fact]
+    public void DraggingANode_MovesItByTheScreenDelta()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 130);
+        graph.OnMouseUp(MouseButton.Left, 150, 130);
+
+        Assert.Equal(140f, node.X, 3);
+        Assert.Equal(120f, node.Y, 3);
+    }
+
+    [Fact]
+    public void DragDeltasAreDividedByZoom()
+    {
+        var graph = TwoNodes();
+        graph.SetViewport(new GraphViewport(0f, 0f, 2f));
+        var node = graph.Nodes["a"]!;
+
+        graph.BeginNodeDragForTests(node, 200, 200);
+        graph.OnMouseMove(240, 200);
+        graph.OnMouseUp(MouseButton.Left, 240, 200);
+
+        // 40 device pixels at 2x zoom is 20 graph units.
+        Assert.Equal(120f, node.X, 3);
+    }
+
+    [Fact]
+    public void DraggingMovesTheWholeSelection()
+    {
+        var graph = TwoNodes();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.SelectNode(graph.Nodes["b"]!, additive: true);
+
+        graph.BeginNodeDragForTests(graph.Nodes["a"]!, 110, 110);
+        graph.OnMouseMove(130, 110);
+        graph.OnMouseUp(MouseButton.Left, 130, 110);
+
+        Assert.Equal(120f, graph.Nodes["a"]!.X, 3);
+        Assert.Equal(320f, graph.Nodes["b"]!.X, 3);
+    }
+
+    [Fact]
+    public void UndraggableNodesDoNotMove()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Draggable = false;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(200, 200);
+        graph.OnMouseUp(MouseButton.Left, 200, 200);
+
+        Assert.Equal(100f, node.X, 3);
+    }
+
+    [Fact]
+    public void SnapToGrid_QuantisesThePrimaryNode()
+    {
+        var graph = TwoNodes();
+        graph.SnapToGrid = true;
+        var node = graph.Nodes["a"]!;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(118, 110);
+        graph.OnMouseUp(MouseButton.Left, 118, 110);
+
+        // 100 + 8 = 108 snaps to the nearest multiple of 15, which is 105.
+        Assert.Equal(105f, node.X, 3);
+    }
+
+    [Fact]
+    public void SnapToGrid_PreservesRelativeLayoutOfTheSelection()
+    {
+        var graph = TwoNodes();
+        graph.SnapToGrid = true;
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.SelectNode(graph.Nodes["b"]!, additive: true);
+        float before = graph.Nodes["b"]!.X - graph.Nodes["a"]!.X;
+
+        graph.BeginNodeDragForTests(graph.Nodes["a"]!, 110, 110);
+        graph.OnMouseMove(118, 110);
+        graph.OnMouseUp(MouseButton.Left, 118, 110);
+
+        Assert.Equal(before, graph.Nodes["b"]!.X - graph.Nodes["a"]!.X, 3);
+    }
+
+    [Fact]
+    public void EscapeCancelsTheDragAndRestoresPositions()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(300, 300);
+        graph.CancelDragForTests();
+
+        Assert.Equal(100f, node.X, 3);
+        Assert.Equal(100f, node.Y, 3);
+    }
+
+    [Fact]
+    public void NodeDragCompleted_ReportsBothPositions()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        GraphNodeDragEventArgs? captured = null;
+        graph.NodeDragCompleted += (_, e) => captured = e;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 110);
+        graph.OnMouseUp(MouseButton.Left, 150, 110);
+
+        Assert.NotNull(captured);
+        Assert.Single(captured!.Nodes);
+        Assert.Equal(new GraphPoint(100f, 100f), captured.From[0]);
+        Assert.Equal(new GraphPoint(140f, 100f), captured.To[0]);
+    }
+
+    [Fact]
+    public void ACancelledDragRaisesNoCompletionEvent()
+    {
+        var graph = TwoNodes();
+        int fired = 0;
+        graph.NodeDragCompleted += (_, _) => fired++;
+
+        graph.BeginNodeDragForTests(graph.Nodes["a"]!, 110, 110);
+        graph.OnMouseMove(200, 200);
+        graph.CancelDragForTests();
+
+        Assert.Equal(0, fired);
+    }
+
+    [Fact]
+    public void DraggingMovesTheHostedControlToo()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 130);
+        graph.OnMouseUp(MouseButton.Left, 150, 130);
+
+        Assert.Equal(140, graph.HostFor(node)!.X);
+        Assert.Equal(120, graph.HostFor(node)!.Y);
+    }
+}
