@@ -20,9 +20,34 @@ public sealed class GraphEdge
     /// <summary>Which target handle to arrive at; null uses the node's first target handle.</summary>
     public string? TargetHandleId { get; init; }
 
-    public GraphEdgeRouting Routing { get; set; } = GraphEdgeRouting.Bezier;
+    private GraphEdgeRouting _routing = GraphEdgeRouting.Bezier;
 
-    // Task 13 adds: public IEdgeRouter? CustomRouter { get; set; }
+    public GraphEdgeRouting Routing
+    {
+        get => _routing;
+        set
+        {
+            if (_routing == value)
+                return;
+            _routing = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    private IEdgeRouter? _customRouter;
+
+    /// <summary>Overrides <see cref="Routing"/> when set.</summary>
+    public IEdgeRouter? CustomRouter
+    {
+        get => _customRouter;
+        set
+        {
+            if (_customRouter == value)
+                return;
+            _customRouter = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
 
     public bool Selected { get; set; }
 
