@@ -66,10 +66,10 @@ All verified by reading the source, cited `file:line`.
   visible text, selection and caret are D2D-painted. `InlineHost` (`Controls/TextBox.cs:463`)
   is the sole mode that shows the raw native field. Real child controls therefore render
   correctly under a render scale.
-- `Graphics/IDrawingContext.cs:331,335` expose `Translate`/`Scale` on the world transform.
+- `Graphics/IDrawingContext.cs:332,335` expose `Translate`/`Scale` on the world transform.
 - `Graphics/VisualTreeRenderer.cs:363` provides a foreground overlay pass, painted after
   children and after `ClipChildren` is released (the scrollbar-thumb slot).
-- `Graphics/FrameScheduler.cs:150` defines `IFrameTickable` for continuous frame ticks.
+- `Graphics/FrameScheduler.cs:151` defines `IFrameTickable` for continuous frame ticks.
 - `Graphics/Direct2D/D2D1Interfaces.cs:116` exposes `StrokeContainsPoint`, but it requires a
   live D2D factory and is unavailable in headless tests.
 - `Control.X/Y/Width/Height` are `int`. `Layout/CanvasLayout.cs` provides absolute
@@ -195,6 +195,13 @@ graph. Double would force casts at every draw call for no benefit.
 string TargetId, string? TargetHandleId)` — the proposed link passed to validation and to
 `ConnectionCreating` before any `GraphEdge` exists. This is xyflow's `Connection` type.
 
+**`GraphPoint`**: `readonly record struct (float X, float Y)`. An edge whose `SourceId` or
+`TargetId` does not resolve to a present node is skipped at render and hit-test time — not an
+error, so population order is free; removing a node still removes its incident edges.
+
+**`FitViewOptions`**: `Padding` (a fraction of the viewport, default 0.1); the resulting zoom
+is clamped to `MinZoom` and `MaxZoom`.
+
 **`NodeGraph` properties** beyond the collections: `Viewport`, `MinZoom` (0.25), `MaxZoom` (4),
 `SnapToGrid` (false), `SnapGrid` (15 by 15), `ConnectionLineRouting` (default `Bezier`),
 `IsValidConnection`, `FitViewOnLoad` (false).
@@ -245,10 +252,16 @@ by design, and this contract is documented.
 
 ## 9. Handles and connection
 
-Handles are **not controls**. They are model objects painted by `GraphNodeHost` as 8 logical
-pixel circles overhanging the border, and hit-tested geometrically. The host's bounds are
-inflated by a roughly 6 logical pixel **handle gutter** so overhanging handles stay inside its
-hit rectangle; `HitTestEngine` needs no changes for this.
+Handles are **not controls**. They are painted by `GraphNodeHost` itself as circles of 4 graph
+units radius, centred on the node border, scaled by zoom (the host paints in its own
+coordinate space — the child render transform does not apply to it — so handle geometry
+multiplies by zoom explicitly). Handles may draw outside the host's bounds; a control's own
+painting is not clipped to its bounds, the same mechanism the focus-ring halo uses
+(`Graphics/FocusRing.cs:33`). The host's bounds remain exactly the node's rounded screen
+rectangle — there is no bounds inflation. Hit geometry: a press within 6 graph units (scaled by
+zoom) of a handle centre is a handle press. Presses on the in-bounds part reach the host;
+presses on the overhang fall through to the canvas, which runs the same handle-proximity test
+the connection state machine uses for snapping. Both paths enter the same state machine.
 
 Handle positions resolve from side, alignment fraction and offset against the node's measured
 or explicit rectangle. Content controls never define handle positions in Spec 1. Multiple
@@ -291,6 +304,10 @@ Output is **not** an SVG string. Each router returns an `EdgePath` — a segment
 label anchor point that xyflow returns as `labelX`/`labelY` — which is written into an
 `IPathBuilder`. `MoveTo`, `LineTo`, `BezierTo` and `ArcTo` cover all five routers.
 
+`EdgePath` is an ordered list of segment records (`MoveTo`, `LineTo`, `CubicTo`, `ArcTo`) plus
+a `GraphPoint LabelAnchor` — replayable into both an `IPathBuilder` and the flattened
+hit-test polyline from one source.
+
 **Extensibility:** `IEdgeRouter { EdgePath Route(in EdgeRouteContext context); }`, where
 `EdgeRouteContext` carries source and target points, sides, and options (curvature 0.25,
 border radius 5, offset 20 — xyflow's defaults). Built-ins implement the same interface, and
@@ -315,14 +332,16 @@ with correctly mapped coordinates.
 1. Deepest interactive child control inside node content — routed normally, no drag. This is
    automatic: `HitTestEngine` returns the deepest hit and `GraphNodeHost` starts a drag only
    when it is itself the target.
-2. Handle-gutter hit on a host → connection state machine.
+2. Handle hit on a host (within the 6-graph-unit hit radius) → connection state machine.
 3. Host chrome → click-select, or node drag past the `SM_CXDRAG` threshold (typically 4 device
    pixels); below the threshold, release counts as a click.
 4. Edge polyline hit, when the canvas is the target → edge select.
 5. Blank canvas: plain left-drag **pans**, Shift plus left-drag draws a **marquee**, and a
    plain click with no movement clears the selection.
 
-Middle-button drag always pans, including over nodes and edges.
+Middle-button drag pans from node chrome, edges and blank canvas. It does not pan from over an
+interactive child control inside a node: input routing is single-target with no preview or
+tunneling, so the child receives the press. Documented limitation.
 
 **Zoom:** a plain wheel zooms about the cursor (xyflow's default), consumed by returning true
 from `OnMouseWheel`. Wheel args bubble innermost-first
@@ -339,12 +358,13 @@ snaps with a common multi-drag offset, a port of `calculateSnapOffset`
 **Selection:** click selects and Ctrl toggles membership. The marquee selects **intersecting**
 nodes rather than fully-contained ones — this is a deliberate departure from xyflow's default,
 matching the friendlier Figma and Blender behaviour — plus edges whose endpoints both end up
-selected.
+selected. Edge marquee membership is evaluated once, on marquee completion.
 
 **Keyboard**, with `NodeGraph` focusable: Delete and Backspace delete the selection respecting
-`Deletable` and raising the cancelable `Deleting`; arrows nudge by one unit, or one grid cell
-when snapping, and by ten with Shift; Ctrl+A selects all; Escape cancels an active drag or
-connection, otherwise clears the selection.
+`Deletable` and raising the cancelable `Deleting`. Arrows nudge the selection by 1 graph unit,
+or by 10 with Shift; when `SnapToGrid` is on, an arrow moves exactly one grid cell and Shift
+has no further effect. Ctrl+A selects all; Escape cancels an active drag or connection,
+otherwise clears the selection.
 
 `FitView()` is public and `FitViewOnLoad` (default false) is a property. Viewport changes are
 instant; animated viewport transitions are cut from Spec 1.
@@ -373,8 +393,13 @@ Direct2D path geometries are device-independent resources — is rebuilt only wh
 handles or routing change, and **never on pan or zoom**, because the viewport is applied as a
 context transform at paint time. Stroke width scales with zoom, which is correct since
 everything zooms together. The flattened hit-test polyline shares the same invalidation.
-`Animated` edges tick a dash offset through `IFrameTickable` (`Graphics/FrameScheduler.cs:150`),
+`Animated` edges tick a dash offset through `IFrameTickable` (`Graphics/FrameScheduler.cs:151`),
 active only while at least one animated edge exists.
+
+**Clipping:** `NodeGraph` sets `ClipChildren` on itself so node hosts never paint outside the
+canvas, and explicitly sets a clip to its own bounds around the edge-layer and overlay
+painting (the renderer does not clip a control's own `OnPaint`). Each `GraphNodeHost` sets
+`ClipChildren`, which is what absorbs the sub-pixel rounding mismatch of section 5.4.
 
 ## 13. File layout
 
@@ -395,7 +420,7 @@ Under `src/Darkraise.Win32UI/Controls/NodeGraph/`, following the `DataGrid.*` an
 | `HandleKind.cs`, `HandleSide.cs`, `GraphEdgeRouting.cs` | Enums, one per file per repo convention (`DockEdge.cs`, `CursorType.cs`) |
 | `GraphNodeCollection.cs`, `GraphEdgeCollection.cs` | Owned collections: id uniqueness, cascade edge removal |
 | `GraphPoint.cs`, `GraphViewport.cs`, `GraphConnection.cs` | Structs plus `FitViewOptions` |
-| `GraphNodeHost.cs` | Internal host: chrome `BoxStyle`, child render transform, logical-size arrange, handle paint and gutter |
+| `GraphNodeHost.cs` | Internal host: chrome `BoxStyle`, child render transform, logical-size arrange, handle paint and proximity hit-test |
 | `NodeTypeRegistry.cs` | Registration table and built-in default/input/output templates |
 | `IEdgeRouter.cs` | Router interface, `EdgeRouteContext`, `EdgePath` |
 | `BezierEdgeRouter.cs`, `SmoothStepEdgeRouter.cs`, `StraightEdgeRouter.cs` | The five routers; step shares with smooth-step, simple-bezier with bezier |
@@ -451,9 +476,13 @@ Nothing in Spec 1 requires a live-HWND harness. Visual confirmation happens in t
 5. **Fractional-zoom text softness.** Mitigated by the preset zoom ladder; accepted as the
    industry norm.
 6. **Scope.** Spec 1 is large but coherent, and the four-spec split already removed the
-   deferrable surface, so no further features are cut. Instead the work lands in three
+   deferrable surface, so no further features are cut. Instead the work lands in four
    milestones: **(A)** Phase 0 alone; **(B)** model, viewport, node hosting, pan, zoom and
-   fit-view; **(C)** edges, handles, connection, selection, drag, delete, builder and demo.
+   fit-view; **(C1)** edge rendering, edge/marquee/click selection, node drag with snap,
+   deletion and keyboard — a fully demoable static-graph editor with no connection machinery;
+   **(C2)** handles, drag-to-connect, validation, connection line, builder and demo page. C1
+   gives the connection state machine a stable selection, drag and capture substrate to land
+   on, and every milestone stays independently green and demoable.
 
 ## 16. Explicitly cut from Spec 1
 
