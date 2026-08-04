@@ -17,6 +17,8 @@ public partial class NodeGraph
 
     private (GraphNode Node, GraphHandle Handle)? _connectionSnap;
 
+    private bool _connectionSnapIsValid;
+
     public event EventHandler<GraphConnectionEventArgs>? ConnectionCreating;
 
     public event EventHandler<GraphConnectionEventArgs>? ConnectionCreated;
@@ -24,6 +26,8 @@ public partial class NodeGraph
     internal bool IsConnectingForTests => _mode == InteractionMode.Connecting;
 
     internal (GraphNode Node, GraphHandle Handle)? ConnectionSnapTargetForTests => _connectionSnap;
+
+    internal bool ConnectionSnapIsValidForTests => _connectionSnapIsValid;
 
     internal void BeginConnectionForTests(GraphNode node, GraphHandle handle, int screenX, int screenY) =>
         BeginConnection(node, handle, screenX, screenY);
@@ -48,10 +52,40 @@ public partial class NodeGraph
     {
         _connectionFreeEnd = ScreenToGraph(screenX, screenY);
         _connectionSnap = FindSnapTarget(_connectionFreeEnd);
+        _connectionSnapIsValid = _connectionSnap is { } candidate && UserHookAccepts(candidate);
         if (_connectionSnap is { } snap)
             _connectionFreeEnd = HandlePosition(snap.Node, snap.Handle);
 
         Invalidate();
+    }
+
+    /// <summary>
+    /// Run the user's <see cref="IsValidConnection"/> against a structurally valid snap target,
+    /// per move, so the pending line can tint invalid targets before the drop silently fails.
+    /// </summary>
+    private bool UserHookAccepts((GraphNode Node, GraphHandle Handle) candidate)
+    {
+        if (IsValidConnection is not { } predicate)
+            return true;
+        if (_connectionSourceNode is null || _connectionSourceHandle is null)
+            return false;
+
+        return predicate(Normalise(_connectionSourceNode, _connectionSourceHandle, candidate.Node, candidate.Handle));
+    }
+
+    /// <summary>An edge always runs source -> target regardless of which end the drag started from.</summary>
+    private static GraphConnection Normalise(
+        GraphNode grabbed,
+        GraphHandle grabbedHandle,
+        GraphNode other,
+        GraphHandle otherHandle
+    )
+    {
+        var (fromNode, fromHandle, toNode, toHandle) =
+            grabbedHandle.Kind == HandleKind.Source
+                ? (grabbed, grabbedHandle, other, otherHandle)
+                : (other, otherHandle, grabbed, grabbedHandle);
+        return new GraphConnection(fromNode.Id, fromHandle.Id, toNode.Id, toHandle.Id);
     }
 
     /// <summary>The nearest valid counter-handle within the connection radius.</summary>
@@ -105,13 +139,7 @@ public partial class NodeGraph
         if (source is null || sourceHandle is null || snap is null)
             return;
 
-        // Normalise so the edge always runs source -> target regardless of drag direction.
-        var (fromNode, fromHandle, toNode, toHandle) =
-            sourceHandle.Kind == HandleKind.Source
-                ? (source, sourceHandle, snap.Value.Node, snap.Value.Handle)
-                : (snap.Value.Node, snap.Value.Handle, source, sourceHandle);
-
-        var connection = new GraphConnection(fromNode.Id, fromHandle.Id, toNode.Id, toHandle.Id);
+        var connection = Normalise(source, sourceHandle, snap.Value.Node, snap.Value.Handle);
         if (IsValidConnection is { } predicate && !predicate(connection))
             return;
 
@@ -145,6 +173,7 @@ public partial class NodeGraph
         _connectionSourceNode = null;
         _connectionSourceHandle = null;
         _connectionSnap = null;
+        _connectionSnapIsValid = false;
         _mode = InteractionMode.None;
         ReleaseMouseCapture();
         Invalidate();
