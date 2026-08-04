@@ -19,6 +19,8 @@ internal sealed class GraphNodeHost : ContainerControl
 
     internal GraphNode Node { get; }
 
+    internal int HandlePaintCountForTests { get; private set; }
+
     private float _zoom = 1f;
 
     private float _logicalWidth;
@@ -64,6 +66,34 @@ internal sealed class GraphNodeHost : ContainerControl
         int h = (int)MathF.Round(_logicalHeight);
         foreach (var child in Children)
             child.ArrangeOverride(new Rectangle(0, 0, w, h));
+    }
+
+    /// <summary>
+    /// Paints in the foreground pass, after children, so a handle's inner half is not hidden behind
+    /// the node's own content. This is the host's own painting, not its children's, so it runs in the
+    /// host's local space and needs the zoom applied explicitly — <see cref="GetChildRenderTransform"/>
+    /// only scales children. Handles overhang the border on purpose; that is safe because
+    /// <see cref="BoxStyle.ClipContent"/> defaults to false, so this painting is never clipped to bounds.
+    /// </summary>
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (Parent is not NodeGraph graph)
+            return;
+
+        HandlePaintCountForTests = 0;
+        float radius = NodeGraph.HandleVisualRadius * _zoom;
+
+        foreach (var handle in Node.Handles)
+        {
+            var centre = graph.HandlePosition(Node, handle);
+            float cx = (centre.X - Node.X) * _zoom;
+            float cy = (centre.Y - Node.Y) * _zoom;
+
+            // FillEllipse/DrawEllipse take a bounding box, not a centre and radius (IDrawingContext.cs:46,145).
+            ctx.FillEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f, Tokens.SurfaceRaised);
+            ctx.DrawEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f, Tokens.Border, 1f);
+            HandlePaintCountForTests++;
+        }
     }
 
     protected override BoxStyle ComputeBoxStyle() =>
