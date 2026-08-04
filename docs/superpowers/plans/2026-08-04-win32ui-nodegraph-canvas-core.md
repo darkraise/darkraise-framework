@@ -1518,16 +1518,31 @@ public sealed class GraphNodeCollection(NodeGraph owner) : Collection<GraphNode>
     {
         ArgumentNullException.ThrowIfNull(item);
         var existing = this[index];
-        if (!string.Equals(existing.Id, item.Id, StringComparison.Ordinal) && _byId.ContainsKey(item.Id))
+        if (ReferenceEquals(existing, item))
+            return;
+
+        bool sameId = string.Equals(existing.Id, item.Id, StringComparison.Ordinal);
+        if (!sameId && _byId.ContainsKey(item.Id))
             throw new ArgumentException($"A node with id '{item.Id}' is already in the graph.", nameof(item));
 
         _byId.Remove(existing.Id);
         base.SetItem(index, item);
         existing.Owner = null;
-        owner.OnNodeRemoved(existing);
         _byId[item.Id] = item;
         item.Owner = owner;
-        owner.OnNodeAdded(item);
+
+        // Identity in this model is the id string — edges reference SourceId/TargetId, never
+        // object references. A same-id replacement leaves every incident edge resolvable, so
+        // cascading would delete edges on a false premise.
+        if (sameId)
+        {
+            owner.OnNodeReplaced(existing, item);
+        }
+        else
+        {
+            owner.OnNodeRemoved(existing);
+            owner.OnNodeAdded(item);
+        }
     }
 
     protected override void ClearItems()
@@ -1592,6 +1607,8 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
         existing.Owner = null;
         _byId[item.Id] = item;
         item.Owner = owner;
+        // Both ids must be announced: the replaced edge's cached geometry is keyed by its own id.
+        owner.OnEdgeChanged(existing);
         owner.OnEdgeChanged(item);
     }
 
@@ -1647,6 +1664,9 @@ public partial class NodeGraph : ContainerControl
     }
 
     internal void OnEdgeChanged(GraphEdge edge) => Invalidate();
+
+    /// <summary>A node object was swapped for another carrying the same id. Its edges survive.</summary>
+    internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode) => Invalidate();
 
     /// <summary>
     /// Node hosts are positioned from the model, not by a layout manager. The inherited
@@ -2330,6 +2350,27 @@ Then grow `OnNodeAdded` and `OnNodeRemoved`:
         Invalidate();
     }
 ```
+
+Also grow `OnNodeReplaced`, so a same-id replacement swaps its host rather than keeping the old object's:
+
+```csharp
+    internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode)
+    {
+        if (_hosts.Remove(oldNode.Id, out var oldHost))
+        {
+            Remove(oldHost);
+            oldHost.Dispose();
+        }
+
+        var host = new GraphNodeHost(newNode);
+        _hosts[newNode.Id] = host;
+        Add(host);
+        host.SyncBounds(this);
+        Invalidate();
+    }
+```
+
+This is `OnNodeRemoved`'s host block followed by `OnNodeAdded`'s, minus the edge cascade — the edges belong to the id, which did not change. Task 11's content materialisation then applies to the new object, and Tasks 16 and 18 add the geometry and selection lines.
 
 A node with neither an explicit size nor measured content has `EffectiveWidth` of 0, so the host collapses. Task 11 populates `MeasuredWidth` / `MeasuredHeight` when content is built; until then, tests supply explicit sizes.
 
@@ -4120,6 +4161,66 @@ Painting the flattened polyline rather than a retained `IPathBuilder` geometry k
 
 Finally, delete the two remaining `InvalidateEdgeGeometry` / `InvalidateEdgeGeometryFor` stubs from `NodeGraph.cs`. The two `SyncNodeHostBounds` methods were already made real in Task 10 and **must remain**.
 
+**Three cache-coherence corrections this task must also make** (each closes a stale-geometry path):
+
+1. Grow `OnEdgeChanged` in `NodeGraph.cs` to evict the edge's cached geometry, not just repaint. Without this a removed edge leaks its cache entry and a same-id replacement serves stale geometry:
+
+```csharp
+    internal void OnEdgeChanged(GraphEdge edge)
+    {
+        _edgePaths.Remove(edge.Id);
+        _edgePolylines.Remove(edge.Id);
+        Invalidate();
+    }
+```
+
+2. Because of (1), the test `CustomRouter_OverridesTheRoutingEnum` must DROP its `graph.InvalidateEdgeGeometryForTests();` line — assigning `CustomRouter` now invalidates on its own. A test that manually invalidates would paper over the very defect (1) fixes.
+
+3. Give `GraphEdge.Routing` and `GraphEdge.CustomRouter` backing-field setters that notify the owner, following the precedent `GraphNode.SetPosition` already sets. Without this, changing an edge's routing at runtime repaints only by accident:
+
+```csharp
+    private GraphEdgeRouting _routing = GraphEdgeRouting.Bezier;
+
+    public GraphEdgeRouting Routing
+    {
+        get => _routing;
+        set
+        {
+            if (_routing == value)
+                return;
+            _routing = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    private IEdgeRouter? _customRouter;
+
+    /// <summary>Overrides <see cref="Routing"/> when set.</summary>
+    public IEdgeRouter? CustomRouter
+    {
+        get => _customRouter;
+        set
+        {
+            if (ReferenceEquals(_customRouter, value))
+                return;
+            _customRouter = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+```
+
+This replaces the auto-property forms given in Tasks 7 and 13.
+
+Also grow `OnNodeReplaced` here so a replacement node's edges re-route from its position:
+
+```csharp
+    internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode)
+    {
+        InvalidateEdgeGeometryFor(newNode);
+        Invalidate();
+    }
+```
+
 Also verify whether `RestoreState` restores the clip set by `SetClip`. If it does not, call `ResetClip` before `RestoreState`.
 
 - [ ] **Step 4: Run to verify it passes**
@@ -4657,8 +4758,41 @@ public partial class NodeGraph
         foreach (var host in _hosts.Values)
             host.InvalidateBoxStyleForSelection();
     }
+
+    /// <summary>
+    /// Drop anything no longer in the graph from the selection. Removal happens through several
+    /// paths — direct, cascade, replace — and a stale entry would keep a detached object alive
+    /// and let Delete act on something already gone.
+    /// </summary>
+    private void PruneSelection()
+    {
+        int removed = _selectedNodes.RemoveAll(n => Nodes[n.Id] is null || !ReferenceEquals(Nodes[n.Id], n));
+        removed += _selectedEdges.RemoveAll(e => Edges[e.Id] is null || !ReferenceEquals(Edges[e.Id], e));
+        if (removed > 0)
+            RaiseSelectionChanged();
+    }
 }
 ```
+
+**Wire `PruneSelection` into the removal paths.** In `NodeGraph.cs`, call it at the end of `OnNodeRemoved` and `OnEdgeChanged`, and at the end of `OnNodeReplaced` — a same-id replacement must carry the selection across to the new object rather than dropping it, so `OnNodeReplaced` first swaps the object in place:
+
+```csharp
+    internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode)
+    {
+        int index = _selectedNodes.IndexOf(oldNode);
+        if (index >= 0)
+        {
+            oldNode.Selected = false;
+            newNode.Selected = true;
+            _selectedNodes[index] = newNode;
+        }
+
+        InvalidateEdgeGeometryFor(newNode);
+        Invalidate();
+    }
+```
+
+Selection follows the id, matching how edges resolve their endpoints.
 
 Add to `GraphNodeHost`:
 
