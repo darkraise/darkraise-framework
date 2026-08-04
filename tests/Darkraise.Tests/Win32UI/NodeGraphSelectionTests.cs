@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -184,5 +185,74 @@ public class NodeGraphSelectionTests
 
         Assert.Single(graph.SelectedNodes);
         Assert.Equal("b", graph.SelectedNodes[0].Id);
+    }
+
+    [Fact]
+    public void RealHitTesting_ClickOnADefaultNodesBody_ReachesTheHostAndSelectsIt()
+    {
+        var graph = ThreeNodes();
+        var host = graph.HostFor(graph.Nodes["b"]!)!;
+
+        // Node b's screen rectangle is (200, 0)-(300, 50) at the default 1:1 viewport; (250, 25) is
+        // its centre, squarely over the built-in label card the "default" template materialises.
+        var target = HitTestEngine.HitTest(graph, 250, 25);
+        Assert.Same(host, target);
+
+        target!.OnMouseDown(MouseButton.Left, 50, 25);
+        target.OnMouseUp(MouseButton.Left, 50, 25);
+
+        Assert.Single(graph.SelectedNodes);
+        Assert.Equal("b", graph.SelectedNodes[0].Id);
+    }
+
+    [Fact]
+    public void PruningARemovedNode_ClearsItsSelectedFlagSoAReAddDoesNotPaintSelected()
+    {
+        var graph = ThreeNodes();
+        var node = graph.Nodes["a"]!;
+        graph.SelectNode(node);
+
+        graph.Nodes.Remove(node);
+        // GraphDeletionEventArgs deliberately keeps the removed instance alive for a future undo
+        // stack, so re-adding the SAME object is an expected flow, not a contrived edge case.
+        graph.Nodes.Add(node);
+
+        Assert.False(node.Selected);
+        Assert.Empty(graph.SelectedNodes);
+        Assert.Equal(1f, graph.HostFor(node)!.CurrentBoxStyle.BorderWidth);
+    }
+
+    [Fact]
+    public void SelectAll_DoesNotFireASecondTimeWhenAlreadyComplete()
+    {
+        var graph = ThreeNodes();
+        graph.SelectAll();
+        int fired = 0;
+        graph.SelectionChanged += (_, _) => fired++;
+
+        graph.SelectAll();
+
+        Assert.Equal(0, fired);
+    }
+
+    [Fact]
+    public void ReplacingASelectedNodeWithAnUnselectableOne_DropsItFromSelection()
+    {
+        var graph = ThreeNodes();
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        var replacement = new GraphNode
+        {
+            Id = "a",
+            X = 0f,
+            Y = 0f,
+            Width = 100f,
+            Height = 50f,
+            Selectable = false,
+        };
+        graph.Nodes[0] = replacement;
+
+        Assert.False(replacement.Selected);
+        Assert.Empty(graph.SelectedNodes);
     }
 }

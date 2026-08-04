@@ -82,7 +82,17 @@ public partial class NodeGraph : ContainerControl
         );
     }
 
-    private Control BuildLabelCard(GraphNode node) => View.Label(node.Label ?? node.Id).Padding(Tokens.ContainerPadding).Build();
+    /// <summary>
+    /// Built-in card content must be passive: <see cref="GraphNodeHost"/> arranges it to fill the
+    /// whole node body, so without this a click anywhere on a default node hits the label — which
+    /// has no click handling of its own — and never reaches the host that selects the node.
+    /// </summary>
+    private Control BuildLabelCard(GraphNode node)
+    {
+        var label = View.Label(node.Label ?? node.Id).Padding(Tokens.ContainerPadding).Build();
+        label.IsHitTestVisible = false;
+        return label;
+    }
 
     /// <summary>
     /// Builds and hosts a node's content on first materialisation. <see cref="GraphNode.Type"/> is
@@ -164,6 +174,8 @@ public partial class NodeGraph : ContainerControl
     /// <summary>
     /// A node object was swapped for another carrying the same id. Its edges survive, and so does
     /// its selection — selection follows the id, exactly as edges resolve their endpoints by id.
+    /// Unless the replacement opted out of selection entirely, in which case carrying the flag
+    /// over would put an unselectable node in <see cref="SelectedNodes"/>.
     /// </summary>
     internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode)
     {
@@ -171,8 +183,15 @@ public partial class NodeGraph : ContainerControl
         if (index >= 0)
         {
             oldNode.Selected = false;
-            newNode.Selected = true;
-            _selectedNodes[index] = newNode;
+            if (newNode.Selectable)
+            {
+                newNode.Selected = true;
+                _selectedNodes[index] = newNode;
+            }
+            else
+            {
+                _selectedNodes.RemoveAt(index);
+            }
         }
 
         if (_hosts.Remove(oldNode.Id, out var oldHost))
