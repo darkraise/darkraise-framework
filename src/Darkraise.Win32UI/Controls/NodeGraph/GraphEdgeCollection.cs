@@ -35,6 +35,9 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
     {
         ArgumentNullException.ThrowIfNull(item);
         var existing = this[index];
+        if (ReferenceEquals(existing, item))
+            return;
+
         if (!string.Equals(existing.Id, item.Id, StringComparison.Ordinal) && _byId.ContainsKey(item.Id))
             throw new ArgumentException($"An edge with id '{item.Id}' is already in the graph.", nameof(item));
 

@@ -152,7 +152,12 @@ public partial class NodeGraph : ContainerControl
         Invalidate();
     }
 
-    internal void OnEdgeChanged(GraphEdge edge) => Invalidate();
+    internal void OnEdgeChanged(GraphEdge edge)
+    {
+        _edgePaths.Remove(edge.Id);
+        _edgePolylines.Remove(edge.Id);
+        Invalidate();
+    }
 
     /// <summary>A node object was swapped for another carrying the same id. Its edges survive.</summary>
     internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode)
@@ -168,6 +173,7 @@ public partial class NodeGraph : ContainerControl
         Add(host);
         MaterialiseContent(newNode, host);
         host.SyncBounds(this);
+        InvalidateEdgeGeometryFor(newNode);
         Invalidate();
     }
 
@@ -189,10 +195,6 @@ public partial class NodeGraph : ContainerControl
         if (_hosts.TryGetValue(node.Id, out var host))
             host.SyncBounds(this);
     }
-
-    private void InvalidateEdgeGeometry() { }
-
-    private void InvalidateEdgeGeometryFor(GraphNode node) { }
 
     protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceSunken, ClipChildren = true };
 

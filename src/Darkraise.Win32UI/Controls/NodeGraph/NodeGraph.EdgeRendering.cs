@@ -1,0 +1,208 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Graphics;
+
+public partial class NodeGraph
+{
+    private const int BezierFlattenSteps = 24;
+
+    private readonly Dictionary<string, EdgePath> _edgePaths = [];
+
+    private readonly Dictionary<string, IReadOnlyList<GraphPoint>> _edgePolylines = [];
+
+    internal int EdgeGeometryRebuildCountForTests { get; private set; }
+
+    internal int EdgePaintCountForTests { get; private set; }
+
+    internal void InvalidateEdgeGeometryForTests() => InvalidateEdgeGeometry();
+
+    /// <summary>The graph-space centre of a handle on a node.</summary>
+    internal GraphPoint HandlePosition(GraphNode node, GraphHandle handle)
+    {
+        float w = node.EffectiveWidth;
+        float h = node.EffectiveHeight;
+        return handle.Side switch
+        {
+            HandleSide.Left => new GraphPoint(node.X + handle.Offset.X, node.Y + h * handle.Alignment + handle.Offset.Y),
+            HandleSide.Right => new GraphPoint(node.X + w + handle.Offset.X, node.Y + h * handle.Alignment + handle.Offset.Y),
+            HandleSide.Top => new GraphPoint(node.X + w * handle.Alignment + handle.Offset.X, node.Y + handle.Offset.Y),
+            _ => new GraphPoint(node.X + w * handle.Alignment + handle.Offset.X, node.Y + h + handle.Offset.Y),
+        };
+    }
+
+    internal GraphHandle? ResolveSourceHandle(GraphEdge edge)
+    {
+        var node = Nodes[edge.SourceId];
+        if (node is null)
+            return null;
+        return edge.SourceHandleId is { } id
+            ? node.Handles.FirstOrDefault(h => h.Id == id)
+            : node.Handles.FirstOrDefault(h => h.Kind == HandleKind.Source);
+    }
+
+    internal GraphHandle? ResolveTargetHandle(GraphEdge edge)
+    {
+        var node = Nodes[edge.TargetId];
+        if (node is null)
+            return null;
+        return edge.TargetHandleId is { } id
+            ? node.Handles.FirstOrDefault(h => h.Id == id)
+            : node.Handles.FirstOrDefault(h => h.Kind == HandleKind.Target);
+    }
+
+    /// <summary>The edge's path in graph space. Cached; pan and zoom never invalidate it.</summary>
+    internal EdgePath? PathFor(GraphEdge edge)
+    {
+        if (_edgePaths.TryGetValue(edge.Id, out var cached))
+            return cached;
+
+        var source = Nodes[edge.SourceId];
+        var target = Nodes[edge.TargetId];
+        if (source is null || target is null)
+            return null;
+
+        var sourceHandle = ResolveSourceHandle(edge);
+        var targetHandle = ResolveTargetHandle(edge);
+        if (sourceHandle is null || targetHandle is null)
+            return null;
+
+        var context = new EdgeRouteContext(
+            HandlePosition(source, sourceHandle),
+            sourceHandle.Side,
+            HandlePosition(target, targetHandle),
+            targetHandle.Side
+        );
+
+        var router = edge.CustomRouter ?? RouterFor(edge.Routing);
+        var path = router.Route(context);
+        _edgePaths[edge.Id] = path;
+        _edgePolylines[edge.Id] = Flatten(path);
+        EdgeGeometryRebuildCountForTests++;
+        return path;
+    }
+
+    internal IReadOnlyList<GraphPoint> PolylineFor(GraphEdge edge)
+    {
+        PathFor(edge);
+        return _edgePolylines.GetValueOrDefault(edge.Id, []);
+    }
+
+    private static IEdgeRouter RouterFor(GraphEdgeRouting routing) =>
+        routing switch
+        {
+            GraphEdgeRouting.Straight => StraightEdgeRouter.Instance,
+            GraphEdgeRouting.SimpleBezier => SimpleBezierEdgeRouter.Instance,
+            GraphEdgeRouting.Step => StepEdgeRouter.Instance,
+            GraphEdgeRouting.SmoothStep => SmoothStepEdgeRouter.Instance,
+            _ => BezierEdgeRouter.Instance,
+        };
+
+    /// <summary>
+    /// Approximate the path as a polyline for distance-based hit-testing. An <see cref="EdgeSegmentKind.ArcTo"/>
+    /// contributes only its endpoint, chording across the fillet rather than subdividing the sweep. At the
+    /// routers' default 5-unit corner radius the chord's sagitta is well under two graph units — invisible
+    /// at the stroke widths this framework paints edges at, and inconsequential for hit-testing tolerance.
+    /// A router configured with a much larger radius would show a visibly cut corner; the fix then is the
+    /// same one this method already applies to CubicTo, not a change here.
+    /// </summary>
+    private static IReadOnlyList<GraphPoint> Flatten(EdgePath path)
+    {
+        List<GraphPoint> points = [];
+        var current = new GraphPoint(0f, 0f);
+
+        foreach (var segment in path.Segments)
+        {
+            switch (segment.Kind)
+            {
+                case EdgeSegmentKind.MoveTo:
+                    points.Add(segment.To);
+                    break;
+                case EdgeSegmentKind.LineTo:
+                case EdgeSegmentKind.ArcTo:
+                    points.Add(segment.To);
+                    break;
+                case EdgeSegmentKind.CubicTo:
+                    for (int i = 1; i <= BezierFlattenSteps; i++)
+                        points.Add(
+                            CubicAt(current, segment.Control1, segment.Control2, segment.To, i / (float)BezierFlattenSteps)
+                        );
+                    break;
+            }
+
+            current = segment.To;
+        }
+
+        return points;
+    }
+
+    private static GraphPoint CubicAt(GraphPoint p0, GraphPoint p1, GraphPoint p2, GraphPoint p3, float t)
+    {
+        float u = 1f - t;
+        float a = u * u * u,
+            b = 3f * u * u * t,
+            c = 3f * u * t * t,
+            d = t * t * t;
+        return new GraphPoint(a * p0.X + b * p1.X + c * p2.X + d * p3.X, a * p0.Y + b * p1.Y + c * p2.Y + d * p3.Y);
+    }
+
+    private void InvalidateEdgeGeometry()
+    {
+        _edgePaths.Clear();
+        _edgePolylines.Clear();
+    }
+
+    private void InvalidateEdgeGeometryFor(GraphNode node)
+    {
+        foreach (var edge in Edges)
+            if (edge.SourceId == node.Id || edge.TargetId == node.Id)
+            {
+                _edgePaths.Remove(edge.Id);
+                _edgePolylines.Remove(edge.Id);
+            }
+    }
+
+    /// <summary>
+    /// Paint the edge layer beneath the node hosts, under the viewport transform so cached
+    /// graph-space geometry needs no rebuild when panning or zooming.
+    /// </summary>
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        // Save and restore rather than applying an inverse transform: the inverse of a
+        // fractional scale does not round-trip exactly.
+        uint state = ctx.SaveState();
+        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+
+        // Scale before Translate: this context's ops post-multiply (world space), so a
+        // translate applied first would itself be scaled by the zoom that follows (the same
+        // reason ApplyPopupMotion in CodeDisplay.Rendering.cs re-adds its pivot AFTER scaling).
+        // GraphViewport's contract is `screen = graph * Zoom + (X, Y)` with the pan term
+        // escaping the zoom, which this order reproduces exactly.
+        ctx.Scale(Viewport.Zoom, Viewport.Zoom);
+        ctx.Translate(Viewport.X, Viewport.Y);
+
+        foreach (var edge in Edges)
+            if (!edge.Selected)
+                PaintEdge(ctx, edge);
+
+        foreach (var edge in Edges)
+            if (edge.Selected)
+                PaintEdge(ctx, edge);
+
+        ctx.RestoreState(state);
+    }
+
+    private void PaintEdge(IDrawingContext ctx, GraphEdge edge)
+    {
+        var polyline = PolylineFor(edge);
+        if (polyline.Count < 2)
+            return;
+
+        var color = edge.Stroke ?? (edge.Selected ? Tokens.Primary.Base : Tokens.Border);
+        float width = edge.Selected ? edge.StrokeWidth * 1.25f : edge.StrokeWidth;
+
+        for (int i = 1; i < polyline.Count; i++)
+            ctx.DrawLine(polyline[i - 1].X, polyline[i - 1].Y, polyline[i].X, polyline[i].Y, color, width);
+
+        EdgePaintCountForTests++;
+    }
+}

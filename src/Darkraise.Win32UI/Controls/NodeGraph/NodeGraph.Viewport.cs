@@ -45,9 +45,11 @@ public partial class NodeGraph
         if (clamped == _viewport)
             return;
 
+        // Edge geometry lives in graph space; only SyncNodeHostBounds (screen positions) needs
+        // recomputing here. Invalidating it on pan/zoom would rebuild every edge every frame of
+        // a drag — see EdgeGeometryRebuildCountForTests in NodeGraphEdgeRenderingTests.
         _viewport = clamped;
         SyncNodeHostBounds();
-        InvalidateEdgeGeometry();
         Invalidate();
     }
 
