@@ -35,6 +35,12 @@ public partial class NodeGraph
         _connectionSnap = null;
         _connectionFreeEnd = ScreenToGraph(screenX, screenY);
         _mode = InteractionMode.Connecting;
+
+        // Every entry path (canvas press, host press) starts a connection on the left button only,
+        // but OnHostPressed reaches here before it assigns _gestureButton itself — so without this,
+        // a stale value from an earlier gesture (e.g. Middle from a prior pan) would make the
+        // OnMouseUp guard reject the legitimate left release.
+        _gestureButton = MouseButton.Left;
         CaptureMouse();
     }
 
@@ -125,12 +131,15 @@ public partial class NodeGraph
         ConnectionCreated?.Invoke(this, new GraphConnectionEventArgs(connection) { Edge = edge });
     }
 
-    private void CancelConnection()
-    {
-        ResetConnectionState();
-        Invalidate();
-    }
+    private void CancelConnection() => ResetConnectionState();
 
+    /// <summary>
+    /// Every exit path — a valid drop, a rejected drop (no snap, veto, cancel), or Escape — routes
+    /// through here, so every one of them also repaints to clear whatever pending line the last
+    /// <see cref="UpdateConnection"/> painted. The valid-drop path additionally repaints via
+    /// <see cref="GraphEdgeCollection"/>'s own <c>Invalidate</c> once the edge is added, which is
+    /// harmless: painting twice on that one path costs nothing a rejected drop doesn't already need.
+    /// </summary>
     private void ResetConnectionState()
     {
         _connectionSourceNode = null;
@@ -138,5 +147,6 @@ public partial class NodeGraph
         _connectionSnap = null;
         _mode = InteractionMode.None;
         ReleaseMouseCapture();
+        Invalidate();
     }
 }
