@@ -219,11 +219,18 @@ public partial class NodeGraph
     /// </summary>
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        if (
-            _mode == InteractionMode.Connecting
-            && _connectionSourceNode is { } sourceNode
-            && _connectionSourceHandle is { } sourceHandle
-        )
+        bool connecting =
+            _mode == InteractionMode.Connecting && _connectionSourceNode is not null && _connectionSourceHandle is not null;
+        if (!connecting && !_marqueeActive)
+            return;
+
+        // The renderer releases the ClipChildren bracket before this pass, so without an
+        // explicit clip a connection line or marquee dragged past the canvas edge would paint
+        // over sibling controls.
+        uint state = ctx.SaveState();
+        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+
+        if (connecting && _connectionSourceNode is { } sourceNode && _connectionSourceHandle is { } sourceHandle)
         {
             var start = HandlePosition(sourceNode, sourceHandle);
             var context = new EdgeRouteContext(start, sourceHandle.Side, _connectionFreeEnd, Opposite(sourceHandle.Side));
@@ -239,12 +246,14 @@ public partial class NodeGraph
             }
         }
 
-        if (!_marqueeActive)
-            return;
+        if (_marqueeActive)
+        {
+            var (x, y, w, h) = MarqueeScreenRect();
+            ctx.FillRectangle(x, y, w, h, Tokens.SelectionFill);
+            ctx.DrawRectangle(x, y, w, h, Tokens.Primary.Base, 1f);
+        }
 
-        var (x, y, w, h) = MarqueeScreenRect();
-        ctx.FillRectangle(x, y, w, h, Tokens.SelectionFill);
-        ctx.DrawRectangle(x, y, w, h, Tokens.Primary.Base, 1f);
+        ctx.RestoreState(state);
     }
 
     private static HandleSide Opposite(HandleSide side) =>

@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -224,6 +225,23 @@ public class NodeGraphMarqueeTests
         var expected = graph.GraphToScreen(anchorBefore.X, anchorBefore.Y);
         Assert.Equal(expected.X, rect.X, 0);
         Assert.Equal(expected.Y, rect.Y, 0);
+    }
+
+    [Fact]
+    public void MarqueeOverlay_PaintsUnderACanvasClip()
+    {
+        var graph = ThreeNodes();
+        graph.BeginMarqueeForTests(700, 500);
+        graph.OnMouseMove(900, 700); // sweeps past the 800 x 600 canvas edge
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var fill = ctx.Rects.Single(r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.SelectionFill);
+        var clip = ctx.Clips.Last(c => c.Sequence < fill.Sequence);
+        Assert.DoesNotContain(ctx.ResetClipSequences, s => s > clip.Sequence && s < fill.Sequence);
+        Assert.Equal(800f, clip.W, 3);
+        Assert.Equal(600f, clip.H, 3);
     }
 
     [Fact]
