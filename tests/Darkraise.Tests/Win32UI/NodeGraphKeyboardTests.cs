@@ -222,6 +222,30 @@ public class NodeGraphKeyboardTests
     }
 
     [Fact]
+    public void DeleteDuringAConnection_CancelsTheGestureWithoutADanglingEdge()
+    {
+        var graph = TwoConnected();
+        var node = graph.Nodes["a"]!;
+        graph.SelectNode(node);
+        var handle = node.Handles.First(h => h.Kind == HandleKind.Source);
+
+        // Node a's "out" handle sits at graph (180, 120).
+        graph.BeginConnectionForTests(node, handle, 180, 120);
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.False(graph.IsConnectingForTests);
+        Assert.Single(graph.Nodes);
+
+        // A stranded gesture would complete here and add an edge whose SourceId names the
+        // deleted node.
+        graph.OnMouseMove(300, 120);
+        graph.OnMouseUp(MouseButton.Left, 300, 120);
+
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
     public void DeleteDuringADrag_RemovesNodesAndSuppressesTheDragCompletedEvent()
     {
         var graph = TwoConnected();
