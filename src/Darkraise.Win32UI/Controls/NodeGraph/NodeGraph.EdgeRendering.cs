@@ -205,4 +205,41 @@ public partial class NodeGraph
 
         EdgePaintCountForTests++;
     }
+
+    /// <summary>The topmost edge within the pick tolerance of a screen point, or null.</summary>
+    internal GraphEdge? EdgeAt(float screenX, float screenY)
+    {
+        var p = ScreenToGraph(screenX, screenY);
+
+        for (int i = Edges.Count - 1; i >= 0; i--)
+        {
+            var edge = Edges[i];
+            var polyline = PolylineFor(edge);
+            if (polyline.Count < 2)
+                continue;
+
+            // Keep the grab area a constant width on screen regardless of zoom.
+            float tolerance = MathF.Max(edge.StrokeWidth, 12f / Viewport.Zoom) / 2f;
+
+            for (int s = 1; s < polyline.Count; s++)
+                if (DistanceToSegment(p, polyline[s - 1], polyline[s]) <= tolerance)
+                    return edge;
+        }
+
+        return null;
+    }
+
+    private static float DistanceToSegment(GraphPoint p, GraphPoint a, GraphPoint b)
+    {
+        float dx = b.X - a.X;
+        float dy = b.Y - a.Y;
+        float lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared <= 0f)
+            return MathF.Sqrt((p.X - a.X) * (p.X - a.X) + (p.Y - a.Y) * (p.Y - a.Y));
+
+        float t = Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / lengthSquared, 0f, 1f);
+        float cx = a.X + t * dx;
+        float cy = a.Y + t * dy;
+        return MathF.Sqrt((p.X - cx) * (p.X - cx) + (p.Y - cy) * (p.Y - cy));
+    }
 }
