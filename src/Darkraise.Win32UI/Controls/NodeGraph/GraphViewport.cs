@@ -11,7 +11,7 @@ public readonly record struct GraphViewport(float X, float Y, float Zoom)
     public static GraphViewport Identity => new(0f, 0f, 1f);
 }
 
-/// <summary>Options for <c>NodeGraph.FitView</c>.</summary>
+/// <summary>Options for <see cref="NodeGraph.FitView"/>.</summary>
 public sealed class FitViewOptions
 {
     /// <summary>Free space left around the graph, as a fraction of the viewport. Defaults to 10%.</summary>
