@@ -18,6 +18,8 @@ internal static class DpiUtil
 
     internal static int ToPhysical(int logical, float scale) => (int)MathF.Round(logical * scale);
 
+    internal static int ToPhysical(float logical, float scale) => (int)MathF.Round(logical * scale);
+
     internal static int ToLogical(int physical, float scale) => (int)MathF.Round(physical / scale);
 
     /// <summary>
