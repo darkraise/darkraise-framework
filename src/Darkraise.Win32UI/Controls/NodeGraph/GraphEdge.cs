@@ -10,9 +10,9 @@ public sealed class GraphEdge
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
 
-    public string SourceId { get; init; } = string.Empty;
+    public required string SourceId { get; init; }
 
-    public string TargetId { get; init; } = string.Empty;
+    public required string TargetId { get; init; }
 
     /// <summary>Which source handle to leave from; null uses the node's first source handle.</summary>
     public string? SourceHandleId { get; init; }
