@@ -99,6 +99,12 @@ public partial class NodeGraph
         if (_mode == InteractionMode.DraggingNodes)
             CancelNodeDrag();
 
+        // Same for a connection: deleting its source node would strand the gesture holding a
+        // detached node, and the eventual release would add an edge whose SourceId names a node
+        // no longer in the graph.
+        if (_mode == InteractionMode.Connecting)
+            CancelConnection();
+
         var nodes = _selectedNodes.Where(n => n.Deletable).ToArray();
         var edges = _selectedEdges.Where(e => e.Deletable).ToArray();
         if (nodes.Length == 0 && edges.Length == 0)
