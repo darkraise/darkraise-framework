@@ -43,6 +43,9 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
         existing.Owner = null;
         _byId[item.Id] = item;
         item.Owner = owner;
+
+        // Both ids must be announced: the replaced edge's cached geometry is keyed by its own id.
+        owner.OnEdgeChanged(existing);
         owner.OnEdgeChanged(item);
     }
 
