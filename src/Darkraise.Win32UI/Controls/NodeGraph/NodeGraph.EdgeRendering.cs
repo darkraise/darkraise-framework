@@ -211,22 +211,33 @@ public partial class NodeGraph
     {
         var p = ScreenToGraph(screenX, screenY);
 
+        // OnPaintContent draws every selected edge over every unselected one regardless of list
+        // position, so the selected pass must be tested first to match what is visibly on top.
         for (int i = Edges.Count - 1; i >= 0; i--)
-        {
-            var edge = Edges[i];
-            var polyline = PolylineFor(edge);
-            if (polyline.Count < 2)
-                continue;
+            if (Edges[i].Selected && HitsEdge(Edges[i], p))
+                return Edges[i];
 
-            // Keep the grab area a constant width on screen regardless of zoom.
-            float tolerance = MathF.Max(edge.StrokeWidth, 12f / Viewport.Zoom) / 2f;
-
-            for (int s = 1; s < polyline.Count; s++)
-                if (DistanceToSegment(p, polyline[s - 1], polyline[s]) <= tolerance)
-                    return edge;
-        }
+        for (int i = Edges.Count - 1; i >= 0; i--)
+            if (!Edges[i].Selected && HitsEdge(Edges[i], p))
+                return Edges[i];
 
         return null;
+    }
+
+    private bool HitsEdge(GraphEdge edge, GraphPoint p)
+    {
+        var polyline = PolylineFor(edge);
+        if (polyline.Count < 2)
+            return false;
+
+        // Keep the grab area a constant width on screen regardless of zoom.
+        float tolerance = MathF.Max(edge.StrokeWidth, 12f / Viewport.Zoom) / 2f;
+
+        for (int s = 1; s < polyline.Count; s++)
+            if (DistanceToSegment(p, polyline[s - 1], polyline[s]) <= tolerance)
+                return true;
+
+        return false;
     }
 
     private static float DistanceToSegment(GraphPoint p, GraphPoint a, GraphPoint b)
