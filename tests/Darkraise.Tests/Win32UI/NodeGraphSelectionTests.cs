@@ -89,6 +89,54 @@ public class NodeGraphSelectionTests
     }
 
     [Fact]
+    public void CtrlClickOnANode_AddsItToTheSelectionWithoutStartingADrag()
+    {
+        var graph = ThreeNodes();
+        graph.SelectNode(graph.Nodes["a"]!);
+        var host = graph.HostFor(graph.Nodes["b"]!)!;
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 50, 10, control: true);
+
+        Assert.Equal(2, graph.SelectedNodes.Count);
+        Assert.True(graph.Nodes["a"]!.Selected);
+        Assert.True(graph.Nodes["b"]!.Selected);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void CtrlClickOnASelectedNode_RemovesItFromTheSelection()
+    {
+        var graph = ThreeNodes();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.SelectNode(graph.Nodes["b"]!, additive: true);
+        var host = graph.HostFor(graph.Nodes["b"]!)!;
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 50, 10, control: true);
+
+        Assert.Single(graph.SelectedNodes);
+        Assert.Equal("a", graph.SelectedNodes[0].Id);
+        Assert.False(graph.Nodes["b"]!.Selected);
+    }
+
+    [Fact]
+    public void CtrlClickOnAnEdge_TogglesItsMembership()
+    {
+        var graph = ThreeNodes();
+        graph.SelectNode(graph.Nodes["c"]!);
+
+        // Edge e runs straight from (100, 25) to (200, 25) in graph space.
+        graph.OnMouseDownForTests(MouseButton.Left, 150, 25, control: true);
+
+        Assert.Single(graph.SelectedEdges);
+        Assert.Single(graph.SelectedNodes);
+
+        graph.OnMouseDownForTests(MouseButton.Left, 150, 25, control: true);
+
+        Assert.Empty(graph.SelectedEdges);
+        Assert.Single(graph.SelectedNodes);
+    }
+
+    [Fact]
     public void UnselectableNodes_AreNeverSelected()
     {
         var graph = ThreeNodes();
