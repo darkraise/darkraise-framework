@@ -198,8 +198,19 @@ public partial class NodeGraph
         ctx.RestoreState(state);
     }
 
+    /// <summary>
+    /// Whether both endpoints exist and are visible. Handle hit-testing, snapping, FitView and
+    /// the marquee all skip hidden nodes; painting or hit-testing an edge into a hidden node
+    /// would let the two subsystems disagree about what is on the canvas.
+    /// </summary>
+    private bool EdgeEndpointsVisible(GraphEdge edge) =>
+        Nodes[edge.SourceId] is { Visible: true } && Nodes[edge.TargetId] is { Visible: true };
+
     private void PaintEdge(IDrawingContext ctx, GraphEdge edge)
     {
+        if (!EdgeEndpointsVisible(edge))
+            return;
+
         var polyline = PolylineFor(edge);
         if (polyline.Count < 2)
             return;
@@ -312,6 +323,9 @@ public partial class NodeGraph
 
     private bool HitsEdge(GraphEdge edge, GraphPoint p)
     {
+        if (!EdgeEndpointsVisible(edge))
+            return false;
+
         var polyline = PolylineFor(edge);
         if (polyline.Count < 2)
             return false;

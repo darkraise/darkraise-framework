@@ -60,6 +60,17 @@ public class NodeGraphEdgeHitTestTests
     }
 
     [Fact]
+    public void AnEdgeWithAHiddenEndpoint_IsNotPickable()
+    {
+        var graph = StraightAcross();
+        Assert.NotNull(graph.EdgeAt(200f, 50f));
+
+        graph.Nodes["b"]!.Visible = false;
+
+        Assert.Null(graph.EdgeAt(200f, 50f));
+    }
+
+    [Fact]
     public void APointFarFromTheEdge_PicksNothing()
     {
         var graph = StraightAcross();

@@ -131,5 +131,15 @@ public partial class NodeGraph
         Invalidate();
     }
 
+    /// <summary>
+    /// Visibility flips the host and the incident edges' painted/hit-testable state, but the
+    /// cached edge geometry is untouched — the endpoints have not moved.
+    /// </summary>
+    internal void OnNodeVisibilityChanged(GraphNode node)
+    {
+        SyncNodeHostBounds(node);
+        Invalidate();
+    }
+
     internal void OnNodeInvalidated(GraphNode node) => Invalidate();
 }
