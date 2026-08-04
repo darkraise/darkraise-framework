@@ -69,6 +69,18 @@ public partial class NodeGraph
         // One notch is 120; scale multiplicatively so zooming is symmetric in and out.
         float factor = MathF.Pow(1.0015f, delta);
         ZoomAt(x, y, Viewport.Zoom * factor);
+
+        // Wheel events reach here by hit test, not by capture, so they land mid-pan too. The
+        // invariant OnMouseMove relies on is that _panOrigin plus the delta from _pressX/_pressY
+        // to the current pointer always describes the intended viewport — a wheel changes the
+        // viewport out from under that invariant, so both halves must be re-baselined together.
+        if (_mode == InteractionMode.Panning)
+        {
+            _panOrigin = Viewport;
+            _pressX = x;
+            _pressY = y;
+        }
+
         return true;
     }
 }

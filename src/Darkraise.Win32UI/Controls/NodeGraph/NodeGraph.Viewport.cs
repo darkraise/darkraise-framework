@@ -80,11 +80,15 @@ public partial class NodeGraph
         return ZoomLadder[0];
     }
 
-    /// <summary>Frame the whole graph in the viewport, leaving <see cref="FitViewOptions.Padding"/> free.</summary>
-    public void FitView(FitViewOptions? options = null)
+    /// <summary>
+    /// Frame the whole graph in the viewport, leaving <see cref="FitViewOptions.Padding"/> free.
+    /// Returns whether it actually adjusted the viewport — <see langword="false"/> when there is
+    /// nothing to fit (no nodes, a zero-sized canvas, or every node hidden).
+    /// </summary>
+    public bool FitView(FitViewOptions? options = null)
     {
         if (Nodes.Count == 0 || Width <= 0 || Height <= 0)
-            return;
+            return false;
 
         float padding = options?.Padding ?? new FitViewOptions().Padding;
         float minX = float.MaxValue,
@@ -103,7 +107,7 @@ public partial class NodeGraph
         }
 
         if (minX > maxX || minY > maxY)
-            return;
+            return false;
 
         float boundsW = Math.Max(maxX - minX, 1f);
         float boundsH = Math.Max(maxY - minY, 1f);
@@ -114,6 +118,7 @@ public partial class NodeGraph
         float centreX = (minX + maxX) / 2f;
         float centreY = (minY + maxY) / 2f;
         SetViewport(new GraphViewport(Width / 2f - centreX * zoom, Height / 2f - centreY * zoom, zoom));
+        return true;
     }
 
     internal void OnNodeMoved(GraphNode node)
