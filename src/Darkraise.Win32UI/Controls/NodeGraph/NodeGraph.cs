@@ -18,7 +18,18 @@ public partial class NodeGraph : ContainerControl
 
     public GraphEdgeCollection Edges { get; }
 
-    internal void OnNodeAdded(GraphNode node) => Invalidate();
+    private readonly Dictionary<string, GraphNodeHost> _hosts = [];
+
+    internal GraphNodeHost? HostFor(GraphNode node) => _hosts.GetValueOrDefault(node.Id);
+
+    internal void OnNodeAdded(GraphNode node)
+    {
+        var host = new GraphNodeHost(node);
+        _hosts[node.Id] = host;
+        Add(host);
+        host.SyncBounds(this);
+        Invalidate();
+    }
 
     internal void OnNodeRemoved(GraphNode node)
     {
@@ -29,13 +40,32 @@ public partial class NodeGraph : ContainerControl
                 Edges.RemoveAt(i);
         }
 
+        if (_hosts.Remove(node.Id, out var host))
+        {
+            Remove(host);
+            host.Dispose();
+        }
+
         Invalidate();
     }
 
     internal void OnEdgeChanged(GraphEdge edge) => Invalidate();
 
     /// <summary>A node object was swapped for another carrying the same id. Its edges survive.</summary>
-    internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode) => Invalidate();
+    internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode)
+    {
+        if (_hosts.Remove(oldNode.Id, out var oldHost))
+        {
+            Remove(oldHost);
+            oldHost.Dispose();
+        }
+
+        var host = new GraphNodeHost(newNode);
+        _hosts[newNode.Id] = host;
+        Add(host);
+        host.SyncBounds(this);
+        Invalidate();
+    }
 
     /// <summary>
     /// Node hosts are positioned from the model, not by a layout manager. The inherited
@@ -44,9 +74,17 @@ public partial class NodeGraph : ContainerControl
     /// </summary>
     public override void PerformLayout() => SyncNodeHostBounds();
 
-    private void SyncNodeHostBounds() { }
+    private void SyncNodeHostBounds()
+    {
+        foreach (var host in _hosts.Values)
+            host.SyncBounds(this);
+    }
 
-    private void SyncNodeHostBounds(GraphNode node) { }
+    private void SyncNodeHostBounds(GraphNode node)
+    {
+        if (_hosts.TryGetValue(node.Id, out var host))
+            host.SyncBounds(this);
+    }
 
     private void InvalidateEdgeGeometry() { }
 
