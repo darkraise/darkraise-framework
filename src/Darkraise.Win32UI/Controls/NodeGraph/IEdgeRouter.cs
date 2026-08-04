@@ -39,7 +39,7 @@ public sealed class EdgePath
 
     public IReadOnlyList<EdgeSegment> Segments => _segments;
 
-    /// <summary>Where an edge label would sit. Spec 2 consumes this; Spec 1 only computes it.</summary>
+    /// <summary>Where an edge label would sit along the routed path.</summary>
     public GraphPoint LabelAnchor { get; set; }
 
     public void Add(EdgeSegment segment) => _segments.Add(segment);
