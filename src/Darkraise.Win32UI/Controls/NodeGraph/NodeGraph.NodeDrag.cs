@@ -87,7 +87,19 @@ public partial class NodeGraph
         _dragOrigins.Clear();
         _dragPrimary = null;
 
-        NodeDragCompleted?.Invoke(this, new GraphNodeDragEventArgs(nodes, from, to));
+        // A click with no movement (the brief deliberately skips the OS drag threshold) reaches
+        // here with from == to for every node. Firing in that case would let a plain click pollute
+        // an undo stack — see the NodeDragCompleted doc comment — with a no-op entry.
+        bool moved = false;
+        for (int i = 0; i < from.Length; i++)
+            if (from[i] != to[i])
+            {
+                moved = true;
+                break;
+            }
+
+        if (moved)
+            NodeDragCompleted?.Invoke(this, new GraphNodeDragEventArgs(nodes, from, to));
     }
 
     private void CancelNodeDrag()

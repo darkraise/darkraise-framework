@@ -23,6 +23,11 @@ public partial class NodeGraph
 
     private GraphViewport _panOrigin;
 
+    /// <summary>The button that armed the current gesture. A second button going down mid-gesture
+    /// is ignored by <see cref="OnMouseDown"/>; a mismatched button going up must not be able to
+    /// commit or cancel a gesture it did not start.</summary>
+    private MouseButton _gestureButton;
+
     internal InteractionMode CurrentModeForTests => _mode;
 
     /// <summary>Test seam: drive the wheel path without a live window to synthesise real wheel args.</summary>
@@ -32,12 +37,20 @@ public partial class NodeGraph
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
+        // A gesture already in progress owns the pointer. Without this guard, a second button
+        // going down mid-drag (e.g. a middle-button tap during a left-button node drag, which
+        // still reaches us because the drag holds capture) would hijack the state machine into
+        // Panning and strand whatever gesture was already running.
+        if (_mode != InteractionMode.None)
+            return;
+
         if (button is not (MouseButton.Left or MouseButton.Middle))
             return;
 
         _pressX = x;
         _pressY = y;
         _panOrigin = Viewport;
+        _gestureButton = button;
 
         if (button == MouseButton.Left && EdgeAt(x, y) is { } edge)
         {
@@ -67,6 +80,7 @@ public partial class NodeGraph
         if (!host.Node.Selected)
             SelectNode(host.Node);
 
+        _gestureButton = button;
         BeginNodeDrag(host.Node, host.X + hostX, host.Y + hostY);
     }
 
@@ -94,6 +108,12 @@ public partial class NodeGraph
     {
         if (_mode == InteractionMode.DraggingNodes)
         {
+            // Only the button that armed the drag may commit it — a right-button release landing
+            // here mid-left-drag (capture routes every button's up event to us) must not end the
+            // gesture early. The armed button is still down, so the drag simply continues.
+            if (button != _gestureButton)
+                return;
+
             EndNodeDrag();
             _mode = InteractionMode.None;
             ReleaseMouseCapture();
@@ -102,6 +122,9 @@ public partial class NodeGraph
 
         if (_mode == InteractionMode.Marquee)
         {
+            if (button != _gestureButton)
+                return;
+
             CommitMarquee();
             _mode = InteractionMode.None;
             ReleaseMouseCapture();

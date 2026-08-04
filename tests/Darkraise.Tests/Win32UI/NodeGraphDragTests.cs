@@ -189,4 +189,60 @@ public class NodeGraphDragTests
         Assert.Equal(140, graph.HostFor(node)!.X);
         Assert.Equal(120, graph.HostFor(node)!.Y);
     }
+
+    [Fact]
+    public void MiddlePressDuringNodeDrag_DoesNotHijackTheGesture()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        var viewportBefore = graph.Viewport;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseDown(MouseButton.Middle, 400, 400);
+
+        Assert.Equal(NodeGraph.InteractionMode.DraggingNodes, graph.CurrentModeForTests);
+        Assert.Equal(viewportBefore, graph.Viewport);
+
+        graph.OnMouseMove(150, 130);
+        graph.OnMouseUp(MouseButton.Left, 150, 130);
+
+        Assert.Equal(140f, node.X, 3);
+        Assert.Equal(120f, node.Y, 3);
+    }
+
+    [Fact]
+    public void ReleasingADifferentButton_DoesNotCommitTheDrag()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        int fired = 0;
+        graph.NodeDragCompleted += (_, _) => fired++;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 130);
+        graph.OnMouseUp(MouseButton.Right, 150, 130);
+
+        Assert.Equal(NodeGraph.InteractionMode.DraggingNodes, graph.CurrentModeForTests);
+        Assert.Equal(0, fired);
+
+        graph.OnMouseUp(MouseButton.Left, 150, 130);
+
+        Assert.Equal(140f, node.X, 3);
+        Assert.Equal(1, fired);
+    }
+
+    [Fact]
+    public void PressAndReleaseWithoutMoving_RaisesNoDragCompletedEvent()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        int fired = 0;
+        graph.NodeDragCompleted += (_, _) => fired++;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseUp(MouseButton.Left, 110, 110);
+
+        Assert.Equal(0, fired);
+        Assert.Equal(100f, node.X, 3);
+    }
 }
