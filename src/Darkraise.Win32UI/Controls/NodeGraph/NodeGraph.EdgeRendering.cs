@@ -206,6 +206,20 @@ public partial class NodeGraph
         EdgePaintCountForTests++;
     }
 
+    /// <summary>
+    /// The marquee overlay, painted after <see cref="OnPaintContent"/> restores its viewport transform
+    /// — the marquee is tracked in screen space and must not be scaled/panned like the graph content.
+    /// </summary>
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        if (!_marqueeActive)
+            return;
+
+        var (x, y, w, h) = MarqueeScreenRect();
+        ctx.FillRectangle(x, y, w, h, Tokens.SelectionFill);
+        ctx.DrawRectangle(x, y, w, h, Tokens.Primary.Base, 1f);
+    }
+
     /// <summary>The topmost edge within the pick tolerance of a screen point, or null.</summary>
     internal GraphEdge? EdgeAt(float screenX, float screenY)
     {

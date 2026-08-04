@@ -1,0 +1,177 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphMarqueeTests
+{
+    public NodeGraphMarqueeTests() => ThemeManager.Initialize();
+
+    private static NodeGraph ThreeNodes()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 0f,
+                Y = 0f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 200f,
+                Y = 0f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "c",
+                X = 500f,
+                Y = 400f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+                Routing = GraphEdgeRouting.Straight,
+            }
+        );
+        return graph;
+    }
+
+    private static void DragMarquee(NodeGraph graph, int x1, int y1, int x2, int y2)
+    {
+        graph.BeginMarqueeForTests(x1, y1);
+        graph.OnMouseMove(x2, y2);
+        graph.OnMouseUp(MouseButton.Left, x2, y2);
+    }
+
+    [Fact]
+    public void MarqueeSelectsEveryIntersectingNode()
+    {
+        var graph = ThreeNodes();
+
+        DragMarquee(graph, 0, 0, 350, 100);
+
+        Assert.Equal(2, graph.SelectedNodes.Count);
+        Assert.Contains(graph.SelectedNodes, n => n.Id == "a");
+        Assert.Contains(graph.SelectedNodes, n => n.Id == "b");
+    }
+
+    [Fact]
+    public void PartialOverlapCounts_ContainmentIsNotRequired()
+    {
+        var graph = ThreeNodes();
+
+        // Clips only the right sliver of node a.
+        DragMarquee(graph, 90, 20, 150, 40);
+
+        Assert.Single(graph.SelectedNodes);
+        Assert.Equal("a", graph.SelectedNodes[0].Id);
+    }
+
+    [Fact]
+    public void MarqueeDrawnRightToLeft_StillSelects()
+    {
+        var graph = ThreeNodes();
+
+        DragMarquee(graph, 350, 100, 0, 0);
+
+        Assert.Equal(2, graph.SelectedNodes.Count);
+    }
+
+    [Fact]
+    public void EdgesAreSelectedWhenBothEndpointsAre()
+    {
+        var graph = ThreeNodes();
+
+        DragMarquee(graph, 0, 0, 350, 100);
+
+        Assert.Single(graph.SelectedEdges);
+        Assert.Equal("e", graph.SelectedEdges[0].Id);
+    }
+
+    [Fact]
+    public void EdgesAreNotSelectedWhenOnlyOneEndpointIs()
+    {
+        var graph = ThreeNodes();
+
+        DragMarquee(graph, 0, 0, 150, 100);
+
+        Assert.Single(graph.SelectedNodes);
+        Assert.Empty(graph.SelectedEdges);
+    }
+
+    [Fact]
+    public void MarqueeRespectsTheViewportTransform()
+    {
+        var graph = ThreeNodes();
+        graph.SetViewport(new GraphViewport(0f, 0f, 0.5f));
+
+        // At half zoom, node a occupies screen 0..50 x 0..25.
+        DragMarquee(graph, 0, 0, 40, 20);
+
+        Assert.Single(graph.SelectedNodes);
+        Assert.Equal("a", graph.SelectedNodes[0].Id);
+    }
+
+    [Fact]
+    public void MarqueeEnds_OnMouseUp()
+    {
+        var graph = ThreeNodes();
+
+        graph.BeginMarqueeForTests(0, 0);
+        Assert.True(graph.IsMarqueeActiveForTests);
+
+        graph.OnMouseUp(MouseButton.Left, 100, 100);
+
+        Assert.False(graph.IsMarqueeActiveForTests);
+    }
+
+    [Fact]
+    public void EmptyMarquee_ClearsTheSelection()
+    {
+        var graph = ThreeNodes();
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        DragMarquee(graph, 700, 500, 780, 560);
+
+        Assert.Empty(graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void MarqueeRect_IsNormalisedRegardlessOfDragDirection()
+    {
+        var graph = ThreeNodes();
+
+        graph.BeginMarqueeForTests(300, 200);
+        graph.OnMouseMove(100, 50);
+
+        var rect = graph.MarqueeRectForTests;
+        Assert.Equal(100f, rect.X, 3);
+        Assert.Equal(50f, rect.Y, 3);
+        Assert.Equal(200f, rect.W, 3);
+        Assert.Equal(150f, rect.H, 3);
+    }
+}

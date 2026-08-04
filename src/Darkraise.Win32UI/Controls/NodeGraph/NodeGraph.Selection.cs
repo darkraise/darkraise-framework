@@ -164,4 +164,90 @@ public partial class NodeGraph
         if (removed > 0)
             RaiseSelectionChanged();
     }
+
+    private bool _marqueeActive;
+
+    private int _marqueeStartX;
+
+    private int _marqueeStartY;
+
+    private int _marqueeCurrentX;
+
+    private int _marqueeCurrentY;
+
+    internal bool IsMarqueeActiveForTests => _marqueeActive;
+
+    internal (float X, float Y, float W, float H) MarqueeRectForTests => MarqueeScreenRect();
+
+    internal void BeginMarqueeForTests(int x, int y) => BeginMarquee(x, y);
+
+    private void BeginMarquee(int x, int y)
+    {
+        _marqueeActive = true;
+        _marqueeStartX = _marqueeCurrentX = x;
+        _marqueeStartY = _marqueeCurrentY = y;
+        _mode = InteractionMode.Marquee;
+        CaptureMouse();
+    }
+
+    private void UpdateMarquee(int x, int y)
+    {
+        _marqueeCurrentX = x;
+        _marqueeCurrentY = y;
+        Invalidate();
+    }
+
+    private (float X, float Y, float W, float H) MarqueeScreenRect()
+    {
+        float x = Math.Min(_marqueeStartX, _marqueeCurrentX);
+        float y = Math.Min(_marqueeStartY, _marqueeCurrentY);
+        return (x, y, Math.Abs(_marqueeCurrentX - _marqueeStartX), Math.Abs(_marqueeCurrentY - _marqueeStartY));
+    }
+
+    /// <summary>
+    /// Commit the marquee: nodes selected by INTERSECTION with the rectangle (a node partly inside
+    /// counts), matching Figma/Blender rather than xyflow's default full-containment. Edge membership
+    /// is decided once here, after every node is settled, rather than incrementally per node — an edge
+    /// selects only when both its endpoints ended up selected.
+    /// </summary>
+    private void CommitMarquee()
+    {
+        _marqueeActive = false;
+        var (rx, ry, rw, rh) = MarqueeScreenRect();
+        var topLeft = ScreenToGraph(rx, ry);
+        var bottomRight = ScreenToGraph(rx + rw, ry + rh);
+
+        DeselectAllCore();
+
+        foreach (var node in Nodes)
+        {
+            if (!node.Selectable || !node.Visible)
+                continue;
+
+            bool intersects =
+                node.X < bottomRight.X
+                && node.X + node.EffectiveWidth > topLeft.X
+                && node.Y < bottomRight.Y
+                && node.Y + node.EffectiveHeight > topLeft.Y;
+
+            if (intersects)
+            {
+                node.Selected = true;
+                _selectedNodes.Add(node);
+            }
+        }
+
+        foreach (var edge in Edges)
+        {
+            var source = Nodes[edge.SourceId];
+            var target = Nodes[edge.TargetId];
+            if (source is not null && target is not null && source.Selected && target.Selected)
+            {
+                edge.Selected = true;
+                _selectedEdges.Add(edge);
+            }
+        }
+
+        RaiseSelectionChanged();
+    }
 }
