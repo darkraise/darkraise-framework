@@ -260,13 +260,14 @@ public partial class NodeGraph
         // Same invariant for a node drag: the accumulated screen delta from _dragStartX/Y is
         // divided by the CURRENT zoom, so a mid-drag zoom would reinterpret the whole delta at
         // the new scale and teleport the nodes. Restart the measurement from the wheel point
-        // against the nodes' current positions.
+        // against the nodes' current positions — touching only the measurement baseline, never
+        // _dragOrigins: cancel and NodeDragCompleted.From must keep reporting press time.
         if (_mode == InteractionMode.DraggingNodes)
         {
             _dragStartX = x;
             _dragStartY = y;
             for (int i = 0; i < _draggingNodes.Count; i++)
-                _dragOrigins[i] = new GraphPoint(_draggingNodes[i].X, _draggingNodes[i].Y);
+                _dragBaseline[i] = new GraphPoint(_draggingNodes[i].X, _draggingNodes[i].Y);
         }
 
         if (_mode == InteractionMode.Marquee)

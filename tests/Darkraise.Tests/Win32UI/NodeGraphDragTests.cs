@@ -253,6 +253,60 @@ public class NodeGraphDragTests
     }
 
     [Fact]
+    public void WheelZoomMidDrag_FromStillReportsThePressPosition()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        GraphNodeDragEventArgs? captured = null;
+        graph.NodeDragCompleted += (_, e) => captured = e;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 110);
+        graph.OnMouseWheelForTests(delta: 120, x: 150, y: 110);
+        graph.OnMouseMove(162, 110);
+        graph.OnMouseUp(MouseButton.Left, 162, 110);
+
+        Assert.NotNull(captured);
+        Assert.Equal(new GraphPoint(100f, 100f), captured!.From[0]);
+        Assert.Equal(new GraphPoint(node.X, node.Y), captured.To[0]);
+    }
+
+    [Fact]
+    public void WheelZoomThenReleaseWithoutMoving_StillReportsTheMove()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        GraphNodeDragEventArgs? captured = null;
+        graph.NodeDragCompleted += (_, e) => captured = e;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 110);
+        graph.OnMouseWheelForTests(delta: 120, x: 150, y: 110);
+        graph.OnMouseUp(MouseButton.Left, 150, 110);
+
+        // The pre-wheel move must not vanish from the event stream just because the release
+        // happened at the re-baselined measurement point.
+        Assert.NotNull(captured);
+        Assert.Equal(new GraphPoint(100f, 100f), captured!.From[0]);
+        Assert.Equal(new GraphPoint(140f, 100f), captured.To[0]);
+    }
+
+    [Fact]
+    public void EscapeAfterAMidDragZoom_RestoresThePressPositions()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 110);
+        graph.OnMouseWheelForTests(delta: 120, x: 150, y: 110);
+        graph.CancelDragForTests();
+
+        Assert.Equal(100f, node.X, 3);
+        Assert.Equal(100f, node.Y, 3);
+    }
+
+    [Fact]
     public void PressAndReleaseWithoutMoving_RaisesNoDragCompletedEvent()
     {
         var graph = TwoNodes();
