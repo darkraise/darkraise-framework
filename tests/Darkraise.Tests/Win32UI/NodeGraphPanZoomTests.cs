@@ -173,6 +173,32 @@ public class NodeGraphPanZoomTests
     }
 
     [Fact]
+    public void MiddleDragFromNodeChrome_PansTheViewport()
+    {
+        var graph = Canvas();
+        var node = new GraphNode
+        {
+            Id = "a",
+            X = 100f,
+            Y = 100f,
+            Width = 50f,
+            Height = 50f,
+        };
+        graph.Nodes.Add(node);
+        var host = graph.HostFor(node)!;
+
+        graph.OnHostPressed(host, MouseButton.Middle, 10, 10);
+        graph.OnMouseMove(140, 130);
+        graph.OnMouseUp(MouseButton.Middle, 140, 130);
+
+        // Press lands at screen (110, 110); the move to (140, 130) pans by (+30, +20).
+        Assert.Equal(30f, graph.Viewport.X, 3);
+        Assert.Equal(20f, graph.Viewport.Y, 3);
+        Assert.Equal(100f, node.X, 3);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
     public void FitViewOnLoad_FitsWhenNodesArriveAfterTheFirstArrange()
     {
         var graph = new NodeGraph
