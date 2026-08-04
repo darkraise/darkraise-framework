@@ -34,6 +34,8 @@ public partial class NodeGraph
             case VkEscape:
                 if (_mode == InteractionMode.DraggingNodes)
                     CancelNodeDrag();
+                else if (_mode == InteractionMode.Marquee)
+                    CancelMarquee();
                 else if (_mode == InteractionMode.Connecting)
                     CancelConnection();
                 else
@@ -91,6 +93,12 @@ public partial class NodeGraph
     /// <summary>Delete every deletable selected node and edge, subject to the cancelable <see cref="Deleting"/> event.</summary>
     public void DeleteSelection()
     {
+        // A drag only holds mouse capture, not keyboard focus, so Delete can land mid-drag. Cancel
+        // it first — otherwise the eventual mouse-up's EndNodeDrag would fire NodeDragCompleted for
+        // nodes this call is about to remove, polluting whatever undo stack consumes that event.
+        if (_mode == InteractionMode.DraggingNodes)
+            CancelNodeDrag();
+
         var nodes = _selectedNodes.Where(n => n.Deletable).ToArray();
         var edges = _selectedEdges.Where(e => e.Deletable).ToArray();
         if (nodes.Length == 0 && edges.Length == 0)

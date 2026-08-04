@@ -197,6 +197,15 @@ public partial class NodeGraph
         Invalidate();
     }
 
+    /// <summary>Abort the marquee without committing a selection — the prior selection is untouched.</summary>
+    private void CancelMarquee()
+    {
+        _marqueeActive = false;
+        _mode = InteractionMode.None;
+        ReleaseMouseCapture();
+        Invalidate();
+    }
+
     private (float X, float Y, float W, float H) MarqueeScreenRect()
     {
         float x = Math.Min(_marqueeStartX, _marqueeCurrentX);
