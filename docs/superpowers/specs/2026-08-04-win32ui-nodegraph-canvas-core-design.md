@@ -497,3 +497,19 @@ canvas until Spec 3 sub-flows. Animated viewport transitions. Node content re-te
 Kept despite scrutiny: `Animated` edges, which ride existing dash and `FrameScheduler`
 infrastructure, are opt-in, and are part of xyflow's identity; and simple-bezier, a roughly
 15-line router whose removal would break the five-router set for no meaningful saving.
+
+## 17. Deferred during implementation
+
+Two behaviours this document specified were not built, and are deferred to Spec 2 by explicit
+ruling at the final whole-branch review rather than by omission.
+
+**`Animated` edge dashes.** The `GraphEdge.Animated` flag ships, but nothing ticks it — there is
+no `IFrameTickable` registration and no dash painting. The property's documentation states
+plainly that the flag is not yet honoured, so the API does not lie about itself. Section 16
+argued for keeping `Animated` because it rides existing infrastructure; that remains true and
+the work is small, but it is visual polish and belongs with Spec 2's other add-ons.
+
+**Hover states.** Section 12 called for `BorderHover` on nodes and edges and a `Primary`
+highlight on hovered or connectable handles. None of it is implemented; handles paint a single
+static style. This needs hover tracking the control does not otherwise require, and it lands
+naturally alongside Spec 2's node toolbar and resizer, which need the same plumbing.
