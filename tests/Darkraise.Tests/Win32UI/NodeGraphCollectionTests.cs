@@ -124,4 +124,38 @@ public class NodeGraphCollectionTests
 
         Assert.Null(a.Owner);
     }
+
+    [Fact]
+    public void SameIdReplace_PreservesIncidentEdges()
+    {
+        var graph = TwoNodesOneEdge();
+        var oldA = graph.Nodes["a"]!;
+        var newA = new GraphNode { Id = "a" };
+
+        graph.Nodes[graph.Nodes.IndexOf(oldA)] = newA;
+
+        Assert.Single(graph.Edges);
+        Assert.Null(oldA.Owner);
+        Assert.Same(graph, newA.Owner);
+    }
+
+    [Fact]
+    public void DifferentIdReplace_CascadesTheOldNodesEdges()
+    {
+        var graph = TwoNodesOneEdge();
+        var oldA = graph.Nodes["a"]!;
+
+        graph.Nodes[graph.Nodes.IndexOf(oldA)] = new GraphNode { Id = "z" };
+
+        Assert.Empty(graph.Edges);
+        Assert.Equal(2, graph.Nodes.Count);
+    }
+
+    [Fact]
+    public void ReplaceWithAForeignDuplicateId_Throws()
+    {
+        var graph = TwoNodesOneEdge();
+
+        Assert.Throws<ArgumentException>(() => graph.Nodes[0] = new GraphNode { Id = "b" });
+    }
 }

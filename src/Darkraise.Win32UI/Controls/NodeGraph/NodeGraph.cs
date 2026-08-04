@@ -34,6 +34,9 @@ public partial class NodeGraph : ContainerControl
 
     internal void OnEdgeChanged(GraphEdge edge) => Invalidate();
 
+    /// <summary>A node object was swapped for another carrying the same id. Its edges survive.</summary>
+    internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode) => Invalidate();
+
     /// <summary>
     /// Node hosts are positioned from the model, not by a layout manager. The inherited
     /// container layout fills every child to the slot origin, which would pin every host to

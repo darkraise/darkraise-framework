@@ -38,16 +38,31 @@ public sealed class GraphNodeCollection(NodeGraph owner) : Collection<GraphNode>
     {
         ArgumentNullException.ThrowIfNull(item);
         var existing = this[index];
-        if (!string.Equals(existing.Id, item.Id, StringComparison.Ordinal) && _byId.ContainsKey(item.Id))
+        if (ReferenceEquals(existing, item))
+            return;
+
+        bool sameId = string.Equals(existing.Id, item.Id, StringComparison.Ordinal);
+        if (!sameId && _byId.ContainsKey(item.Id))
             throw new ArgumentException($"A node with id '{item.Id}' is already in the graph.", nameof(item));
 
         _byId.Remove(existing.Id);
         base.SetItem(index, item);
         existing.Owner = null;
-        owner.OnNodeRemoved(existing);
         _byId[item.Id] = item;
         item.Owner = owner;
-        owner.OnNodeAdded(item);
+
+        // Identity in this model is the id string — edges reference SourceId/TargetId, never
+        // object references. A same-id replacement leaves every incident edge resolvable, so
+        // cascading would delete edges on a false premise.
+        if (sameId)
+        {
+            owner.OnNodeReplaced(existing, item);
+        }
+        else
+        {
+            owner.OnNodeRemoved(existing);
+            owner.OnNodeAdded(item);
+        }
     }
 
     protected override void ClearItems()
