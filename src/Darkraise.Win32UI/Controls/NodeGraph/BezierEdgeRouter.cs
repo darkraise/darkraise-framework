@@ -53,23 +53,16 @@ public sealed class SimpleBezierEdgeRouter : IEdgeRouter
 
     public EdgePath Route(in EdgeRouteContext context)
     {
-        bool horizontal = context.SourceSide is HandleSide.Left or HandleSide.Right;
-        GraphPoint c1,
-            c2;
-
-        if (horizontal)
-        {
-            float midX = (context.Source.X + context.Target.X) / 2f;
-            c1 = new GraphPoint(midX, context.Source.Y);
-            c2 = new GraphPoint(midX, context.Target.Y);
-        }
-        else
-        {
-            float midY = (context.Source.Y + context.Target.Y) / 2f;
-            c1 = new GraphPoint(context.Source.X, midY);
-            c2 = new GraphPoint(context.Target.X, midY);
-        }
-
+        var c1 = Control(context.SourceSide, context.Source, context.Target);
+        var c2 = Control(context.TargetSide, context.Target, context.Source);
         return BezierEdgeRouter.BuildCubic(context.Source, c1, c2, context.Target);
     }
+
+    // Each control's axis comes from its OWN handle's side, not the source's — for an
+    // opposite-side pair (Right/Left, Bottom/Top) both handles agree and this collapses to a
+    // single shared axis, but a mixed pair (e.g. Right/Top) needs each control on its own axis.
+    private static GraphPoint Control(HandleSide side, GraphPoint from, GraphPoint to) =>
+        side is HandleSide.Left or HandleSide.Right
+            ? new GraphPoint((from.X + to.X) / 2f, from.Y)
+            : new GraphPoint(from.X, (from.Y + to.Y) / 2f);
 }

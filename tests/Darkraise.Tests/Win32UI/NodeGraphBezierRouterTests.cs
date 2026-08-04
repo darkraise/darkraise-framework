@@ -87,4 +87,18 @@ public class NodeGraphBezierRouterTests
         Assert.Equal(100f, cubic.Control2.X, 3);
         Assert.Equal(100f, cubic.Control2.Y, 3);
     }
+
+    [Fact]
+    public void SimpleBezier_MixedSides_EachControlUsesItsOwnAxis()
+    {
+        // Right->Top: the source control mirrors on X (its own side is horizontal), the target
+        // control mirrors on Y (its own side is vertical) — they must not share one axis.
+        var ctx = new EdgeRouteContext(new GraphPoint(0f, 0f), HandleSide.Right, new GraphPoint(200f, 100f), HandleSide.Top);
+        var cubic = SimpleBezierEdgeRouter.Instance.Route(ctx).Segments[1];
+
+        Assert.Equal(100f, cubic.Control1.X, 3);
+        Assert.Equal(0f, cubic.Control1.Y, 3);
+        Assert.Equal(200f, cubic.Control2.X, 3);
+        Assert.Equal(50f, cubic.Control2.Y, 3);
+    }
 }
