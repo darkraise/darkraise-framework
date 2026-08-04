@@ -236,6 +236,31 @@ public class NodeGraphSelectionTests
     }
 
     [Fact]
+    public void SelectAll_FiresWhenSelectableMembershipChangesButCountsCoincide()
+    {
+        var graph = ThreeNodes();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.SelectEdge(graph.Edges["e"]!, additive: true); // pins the edge count parity so only nodes vary below
+
+        // Selectable is a plain mutable property with no notification back into NodeGraph, so
+        // flipping it directly never prunes "a" from the selection. After this, the selectable
+        // count (b only = 1) coincidentally equals the current selection count (a only = 1), even
+        // though the two are now completely different nodes.
+        graph.Nodes["a"]!.Selectable = false;
+        graph.Nodes["c"]!.Selectable = false;
+
+        int fired = 0;
+        graph.SelectionChanged += (_, _) => fired++;
+
+        graph.SelectAll();
+
+        Assert.Equal(1, fired);
+        Assert.Single(graph.SelectedNodes);
+        Assert.Equal("b", graph.SelectedNodes[0].Id);
+        Assert.Single(graph.SelectedEdges);
+    }
+
+    [Fact]
     public void ReplacingASelectedNodeWithAnUnselectableOne_DropsItFromSelection()
     {
         var graph = ThreeNodes();

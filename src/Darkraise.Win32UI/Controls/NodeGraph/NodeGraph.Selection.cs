@@ -85,10 +85,14 @@ public partial class NodeGraph
 
     public void SelectAll()
     {
-        // Counts alone are enough to detect "no change": neither list can hold a duplicate or an
-        // ineligible entry (SelectNode/SelectEdge and this method both guard that), so matching the
-        // target count means the sets already match member-for-member.
-        bool changed = _selectedNodes.Count != Nodes.Count(static n => n.Selectable) || _selectedEdges.Count != Edges.Count;
+        // Compare actual membership, not counts: GraphNode.Selectable is a plain mutable property
+        // with no notification back into NodeGraph, so a node can be selected, then have Selectable
+        // flipped false from outside, without ever going through PruneSelection. That leaves a
+        // selection whose size can coincidentally match the new "everything selectable" count while
+        // covering a completely different set of nodes — count parity alone cannot tell the two
+        // apart, so membership has to be snapshotted before the rebuild and compared afterwards.
+        var previousNodes = new HashSet<GraphNode>(_selectedNodes);
+        var previousEdges = new HashSet<GraphEdge>(_selectedEdges);
 
         DeselectAllCore();
         foreach (var node in Nodes)
@@ -104,6 +108,7 @@ public partial class NodeGraph
             _selectedEdges.Add(edge);
         }
 
+        bool changed = !previousNodes.SetEquals(_selectedNodes) || !previousEdges.SetEquals(_selectedEdges);
         if (changed)
             RaiseSelectionChanged();
     }
