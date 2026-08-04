@@ -201,4 +201,43 @@ public class NodeGraphKeyboardTests
         Assert.Equal(2, graph.Nodes.Count);
         Assert.Single(graph.Edges);
     }
+
+    [Fact]
+    public void EscapeDuringAMarqueeCancelsItInsteadOfCommitting()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+        var selectionBefore = graph.SelectedNodes.ToArray();
+
+        graph.BeginMarqueeForTests(0, 0);
+        graph.OnMouseMove(800, 600); // would otherwise sweep up both nodes
+
+        graph.HandleKeyForTests(VkEscape, shift: false);
+
+        Assert.Equal(selectionBefore, graph.SelectedNodes);
+
+        graph.OnMouseUp(MouseButton.Left, 800, 600);
+
+        Assert.Equal(selectionBefore, graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void DeleteDuringADrag_RemovesNodesAndSuppressesTheDragCompletedEvent()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.BeginNodeDragForTests(graph.Nodes["a"]!, 110, 110);
+        graph.OnMouseMove(200, 200);
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.Single(graph.Nodes);
+        Assert.Equal("b", graph.Nodes[0].Id);
+
+        int dragCompletedCount = 0;
+        graph.NodeDragCompleted += (_, _) => dragCompletedCount++;
+        graph.OnMouseUp(MouseButton.Left, 200, 200);
+
+        Assert.Equal(0, dragCompletedCount);
+    }
 }
