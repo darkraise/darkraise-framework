@@ -37,11 +37,34 @@ public sealed class GraphNode
         Owner?.OnNodeMoved(this);
     }
 
+    private float? _width;
+    private float? _height;
+
     /// <summary>Explicit width in graph units; null measures the content instead.</summary>
-    public float? Width { get; set; }
+    public float? Width
+    {
+        get => _width;
+        set
+        {
+            if (_width == value)
+                return;
+            _width = value;
+            Owner?.OnNodeMoved(this);
+        }
+    }
 
     /// <summary>Explicit height in graph units; null measures the content instead.</summary>
-    public float? Height { get; set; }
+    public float? Height
+    {
+        get => _height;
+        set
+        {
+            if (_height == value)
+                return;
+            _height = value;
+            Owner?.OnNodeMoved(this);
+        }
+    }
 
     public string? Label { get; set; }
 

@@ -230,4 +230,92 @@ public class NodeGraphEdgeRenderingTests
 
         Assert.True(graph.EdgePaintCountForTests > 0);
     }
+
+    /// <summary>
+    /// Discriminates the OnEdgeChanged eviction from a test that would pass even if it were
+    /// broken: the cache is populated with the OLD shape BEFORE the routing changes, so a stale
+    /// serve would fail this on geometry, not just on the rebuild counter.
+    /// </summary>
+    [Fact]
+    public void ChangingRouting_AfterCaching_ReturnsFreshPath()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Routing = GraphEdgeRouting.Straight;
+        var straightPath = graph.PathFor(edge)!;
+        Assert.Equal(EdgeSegmentKind.LineTo, straightPath.Segments[1].Kind);
+
+        edge.Routing = GraphEdgeRouting.Bezier;
+        var bezierPath = graph.PathFor(edge)!;
+
+        Assert.Equal(EdgeSegmentKind.CubicTo, bezierPath.Segments[1].Kind);
+    }
+
+    [Fact]
+    public void SettingNodeWidth_ResyncsTheHostBounds()
+    {
+        var graph = TwoConnectedNodes();
+        var node = graph.Nodes["a"]!;
+
+        node.Width = 200f;
+
+        Assert.Equal(200, graph.HostFor(node)!.Width);
+    }
+
+    [Fact]
+    public void SettingNodeWidth_InvalidatesOnlyIncidentEdges()
+    {
+        var graph = TwoConnectedNodes();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "c",
+                X = 600f,
+                Y = 400f,
+                Width = 50f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "d",
+                X = 700f,
+                Y = 500f,
+                Width = 50f,
+                Height = 50f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e2",
+                SourceId = "c",
+                TargetId = "d",
+            }
+        );
+        graph.PathFor(graph.Edges["e"]!);
+        graph.PathFor(graph.Edges["e2"]!);
+        int before = graph.EdgeGeometryRebuildCountForTests;
+
+        graph.Nodes["a"]!.Width = 150f;
+        graph.PathFor(graph.Edges["e"]!);
+        graph.PathFor(graph.Edges["e2"]!);
+
+        Assert.Equal(before + 1, graph.EdgeGeometryRebuildCountForTests);
+    }
+
+    [Fact]
+    public void SettingNodeWidthToSameValue_IsANoOp()
+    {
+        var graph = TwoConnectedNodes();
+        var node = graph.Nodes["a"]!;
+        graph.PathFor(graph.Edges["e"]!);
+        int before = graph.EdgeGeometryRebuildCountForTests;
+
+        node.Width = 100f; // TwoConnectedNodes already constructs node "a" with Width = 100f.
+
+        graph.PathFor(graph.Edges["e"]!);
+        Assert.Equal(before, graph.EdgeGeometryRebuildCountForTests);
+    }
 }
