@@ -62,9 +62,10 @@ internal static class CoordinateMapper
     }
 
     /// <summary>
-    /// The nearest ancestor owning a native HWND, together with this control's origin in that
-    /// ancestor's client space and the render scale accumulated along the way. Popup placement
-    /// needs the scale so an anchor rect inside a scaled container is sized correctly.
+    /// The nearest HWND owner in <paramref name="control"/>'s own chain — <paramref name="control"/>
+    /// itself, or the nearest ancestor — together with its origin in that owner's client space and
+    /// the render scale accumulated along the way. Popup placement needs the scale so an anchor
+    /// rect inside a scaled container is sized correctly.
     /// </summary>
     internal static (IntPtr Host, float X, float Y, float ScaleX, float ScaleY) ToHwndClient(Control control)
     {
@@ -76,17 +77,18 @@ internal static class CoordinateMapper
 
         while (current is not null)
         {
-            var parent = current.Parent;
-            if (parent is null)
-            {
-                // The root's own origin still counts — the legacy walk accumulated it too.
-                x += current.X;
-                y += current.Y;
-                break;
-            }
+            // Match Popover.FindHwndAncestor: test the node itself — including the very first,
+            // the queried control — before folding in its own offset. A control that owns its
+            // own live HWND reports zero offset and unit scale, exactly as the legacy walk did.
+            if (!current.IsVisualNode && current.Handle != IntPtr.Zero)
+                return (current.Handle, x, y, sx, sy);
 
             x += current.X;
             y += current.Y;
+
+            var parent = current.Parent;
+            if (parent is null)
+                break;
 
             if (parent.GetChildRenderTransform() is { } xf)
             {
@@ -95,9 +97,6 @@ internal static class CoordinateMapper
                 sx *= xf.ScaleX;
                 sy *= xf.ScaleY;
             }
-
-            if (!parent.IsVisualNode && parent.Handle != IntPtr.Zero)
-                return (parent.Handle, x, y, sx, sy);
 
             current = parent;
         }
