@@ -4174,6 +4174,8 @@ Finally, delete the two remaining `InvalidateEdgeGeometry` / `InvalidateEdgeGeom
     }
 ```
 
+1b. Also add the `ReferenceEquals(existing, item)` early return to `GraphEdgeCollection.SetItem` that `GraphNodeCollection.SetItem` already has. Without it, `Edges[i] = Edges[i]` fires two `OnEdgeChanged` calls, which after (1) means evicting an edge's geometry and immediately rebuilding it for no reason.
+
 2. Because of (1), the test `CustomRouter_OverridesTheRoutingEnum` must DROP its `graph.InvalidateEdgeGeometryForTests();` line — assigning `CustomRouter` now invalidates on its own. A test that manually invalidates would paper over the very defect (1) fixes.
 
 3. Give `GraphEdge.Routing` and `GraphEdge.CustomRouter` backing-field setters that notify the owner, following the precedent `GraphNode.SetPosition` already sets. Without this, changing an edge's routing at runtime repaints only by accident:
