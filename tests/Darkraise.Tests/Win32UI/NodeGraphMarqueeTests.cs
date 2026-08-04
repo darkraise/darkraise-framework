@@ -195,4 +195,36 @@ public class NodeGraphMarqueeTests
         Assert.Equal(200f, rect.W, 3);
         Assert.Equal(150f, rect.H, 3);
     }
+
+    [Fact]
+    public void MiddlePressDuringMarquee_DoesNotHijackTheGesture()
+    {
+        var graph = ThreeNodes();
+        var viewportBefore = graph.Viewport;
+
+        graph.BeginMarqueeForTests(0, 0);
+        graph.OnMouseDown(MouseButton.Middle, 400, 400);
+
+        Assert.Equal(NodeGraph.InteractionMode.Marquee, graph.CurrentModeForTests);
+        Assert.True(graph.IsMarqueeActiveForTests);
+        Assert.Equal(viewportBefore, graph.Viewport);
+    }
+
+    [Fact]
+    public void ReleasingADifferentButton_DoesNotCommitTheMarquee()
+    {
+        var graph = ThreeNodes();
+
+        graph.BeginMarqueeForTests(0, 0);
+        graph.OnMouseMove(350, 100);
+        graph.OnMouseUp(MouseButton.Right, 350, 100);
+
+        Assert.True(graph.IsMarqueeActiveForTests);
+        Assert.Empty(graph.SelectedNodes);
+
+        graph.OnMouseUp(MouseButton.Left, 350, 100);
+
+        Assert.False(graph.IsMarqueeActiveForTests);
+        Assert.Equal(2, graph.SelectedNodes.Count);
+    }
 }
