@@ -85,6 +85,11 @@ public partial class NodeGraph
 
     public void SelectAll()
     {
+        // Counts alone are enough to detect "no change": neither list can hold a duplicate or an
+        // ineligible entry (SelectNode/SelectEdge and this method both guard that), so matching the
+        // target count means the sets already match member-for-member.
+        bool changed = _selectedNodes.Count != Nodes.Count(static n => n.Selectable) || _selectedEdges.Count != Edges.Count;
+
         DeselectAllCore();
         foreach (var node in Nodes)
             if (node.Selectable)
@@ -99,7 +104,8 @@ public partial class NodeGraph
             _selectedEdges.Add(edge);
         }
 
-        RaiseSelectionChanged();
+        if (changed)
+            RaiseSelectionChanged();
     }
 
     private void DeselectAllCore()
@@ -132,8 +138,24 @@ public partial class NodeGraph
     /// </summary>
     private void PruneSelection()
     {
-        int removed = _selectedNodes.RemoveAll(n => Nodes[n.Id] is null || !ReferenceEquals(Nodes[n.Id], n));
-        removed += _selectedEdges.RemoveAll(e => Edges[e.Id] is null || !ReferenceEquals(Edges[e.Id], e));
+        // Deletion keeps the removed object alive for a future undo stack, so it can come back
+        // through Nodes.Add/Edges.Add as the SAME instance. Clearing the flag here — not just
+        // dropping it from the list — is what keeps that re-added instance from painting as
+        // selected when nothing has re-selected it.
+        int removed = _selectedNodes.RemoveAll(n =>
+        {
+            if (Nodes[n.Id] is { } current && ReferenceEquals(current, n))
+                return false;
+            n.Selected = false;
+            return true;
+        });
+        removed += _selectedEdges.RemoveAll(e =>
+        {
+            if (Edges[e.Id] is { } current && ReferenceEquals(current, e))
+                return false;
+            e.Selected = false;
+            return true;
+        });
         if (removed > 0)
             RaiseSelectionChanged();
     }
