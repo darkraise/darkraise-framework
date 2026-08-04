@@ -1,5 +1,8 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Builder;
+using Darkraise.Win32UI.Layout;
+
 /// <summary>
 /// An interactive node-graph canvas. Nodes are hosted as real child controls positioned from
 /// float graph coordinates; edges are painted by the canvas itself.
@@ -12,6 +15,7 @@ public partial class NodeGraph : ContainerControl
         Focusable = true;
         Nodes = new GraphNodeCollection(this);
         Edges = new GraphEdgeCollection(this);
+        RegisterBuiltInNodeTypes();
     }
 
     public GraphNodeCollection Nodes { get; }
@@ -20,13 +24,110 @@ public partial class NodeGraph : ContainerControl
 
     private readonly Dictionary<string, GraphNodeHost> _hosts = [];
 
+    private readonly NodeTypeRegistry _nodeTypes = new();
+
     internal GraphNodeHost? HostFor(GraphNode node) => _hosts.GetValueOrDefault(node.Id);
+
+    /// <summary>Register a template that builds the content control for nodes of the given type.</summary>
+    public void RegisterNodeType(
+        string type,
+        Func<GraphNode, Control> contentFactory,
+        IReadOnlyList<GraphHandle>? defaultHandles = null
+    ) => _nodeTypes.Register(type, contentFactory, defaultHandles);
+
+    private void RegisterBuiltInNodeTypes()
+    {
+        RegisterNodeType(
+            "default",
+            BuildLabelCard,
+            [
+                new GraphHandle
+                {
+                    Id = "in",
+                    Kind = HandleKind.Target,
+                    Side = HandleSide.Left,
+                },
+                new GraphHandle
+                {
+                    Id = "out",
+                    Kind = HandleKind.Source,
+                    Side = HandleSide.Right,
+                },
+            ]
+        );
+        RegisterNodeType(
+            "input",
+            BuildLabelCard,
+            [
+                new GraphHandle
+                {
+                    Id = "out",
+                    Kind = HandleKind.Source,
+                    Side = HandleSide.Right,
+                },
+            ]
+        );
+        RegisterNodeType(
+            "output",
+            BuildLabelCard,
+            [
+                new GraphHandle
+                {
+                    Id = "in",
+                    Kind = HandleKind.Target,
+                    Side = HandleSide.Left,
+                },
+            ]
+        );
+    }
+
+    private Control BuildLabelCard(GraphNode node) => View.Label(node.Label ?? node.Id).Padding(Tokens.ContainerPadding).Build();
+
+    /// <summary>
+    /// Builds and hosts a node's content on first materialisation. <see cref="GraphNode.Type"/> is
+    /// init-only, so this runs exactly once per node — there is no re-templating path.
+    /// </summary>
+    private void MaterialiseContent(GraphNode node, GraphNodeHost host)
+    {
+        if (!_nodeTypes.TryGet(node.Type, out var registration) && !_nodeTypes.TryGet("default", out registration))
+            return;
+
+        // Clone rather than share: GraphHandle.Connectable is mutable, and sharing the
+        // registration's instances would alias that state across every node of the type.
+        if (node.Handles.Count == 0 && registration.DefaultHandles is { } defaults)
+            foreach (var handle in defaults)
+                node.Handles.Add(
+                    new GraphHandle
+                    {
+                        Id = handle.Id,
+                        Kind = handle.Kind,
+                        Side = handle.Side,
+                        Alignment = handle.Alignment,
+                        Offset = handle.Offset,
+                        Connectable = handle.Connectable,
+                    }
+                );
+
+        var content = registration.Factory(node);
+        content.IsVisualNode = true;
+
+        // Measure before adding: Add() triggers the host's PerformLayout while its
+        // logical size is still 0, which arranges content at 0 x 0 and, for a control
+        // whose MeasureOverride reads its own current Width/Height (e.g. Panel's
+        // explicit-size fast path), would stomp the size we're about to measure.
+        var measured = content.Measure(new Size(int.MaxValue, int.MaxValue));
+        node.MeasuredWidth = measured.Width;
+        node.MeasuredHeight = measured.Height;
+
+        host.Add(content);
+    }
 
     internal void OnNodeAdded(GraphNode node)
     {
         var host = new GraphNodeHost(node);
         _hosts[node.Id] = host;
         Add(host);
+        MaterialiseContent(node, host);
         host.SyncBounds(this);
         Invalidate();
     }
@@ -63,6 +164,7 @@ public partial class NodeGraph : ContainerControl
         var host = new GraphNodeHost(newNode);
         _hosts[newNode.Id] = host;
         Add(host);
+        MaterialiseContent(newNode, host);
         host.SyncBounds(this);
         Invalidate();
     }
