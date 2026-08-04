@@ -1,0 +1,204 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphKeyboardTests
+{
+    public NodeGraphKeyboardTests() => ThemeManager.Initialize();
+
+    private const int VkLeft = 0x25;
+    private const int VkRight = 0x27;
+    private const int VkDelete = 0x2E;
+    private const int VkEscape = 0x1B;
+
+    private static NodeGraph TwoConnected()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Y = 100f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
+        return graph;
+    }
+
+    [Fact]
+    public void Delete_RemovesSelectedNodesAndTheirEdges()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.Single(graph.Nodes);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void Delete_RemovesASelectedEdgeWithoutTouchingNodes()
+    {
+        var graph = TwoConnected();
+        graph.SelectEdge(graph.Edges["e"]!);
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.Equal(2, graph.Nodes.Count);
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void UndeletableItemsSurvive()
+    {
+        var graph = TwoConnected();
+        graph.Nodes["a"]!.Deletable = false;
+        graph.SelectAll();
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.Single(graph.Nodes);
+        Assert.Equal("a", graph.Nodes[0].Id);
+    }
+
+    [Fact]
+    public void Deleting_CanVetoTheDeletion()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.Deleting += (_, e) => e.Cancel = true;
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.Equal(2, graph.Nodes.Count);
+    }
+
+    [Fact]
+    public void Deleted_ReportsWhatWasRemoved()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+        GraphDeletionEventArgs? captured = null;
+        graph.Deleted += (_, e) => captured = e;
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.NotNull(captured);
+        Assert.Single(captured!.Nodes);
+        Assert.Equal("a", captured.Nodes[0].Id);
+    }
+
+    [Fact]
+    public void ArrowNudgesOneUnit()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        graph.HandleKeyForTests(VkRight, shift: false);
+
+        Assert.Equal(101f, graph.Nodes["a"]!.X, 3);
+    }
+
+    [Fact]
+    public void ShiftArrowNudgesTenUnits()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        graph.HandleKeyForTests(VkLeft, shift: true);
+
+        Assert.Equal(90f, graph.Nodes["a"]!.X, 3);
+    }
+
+    [Fact]
+    public void WithSnapping_ArrowMovesExactlyOneCellAndShiftChangesNothing()
+    {
+        var graph = TwoConnected();
+        graph.SnapToGrid = true;
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        graph.HandleKeyForTests(VkRight, shift: false);
+        Assert.Equal(115f, graph.Nodes["a"]!.X, 3);
+
+        graph.HandleKeyForTests(VkRight, shift: true);
+        Assert.Equal(130f, graph.Nodes["a"]!.X, 3);
+    }
+
+    [Fact]
+    public void NudgingSkipsUndraggableNodes()
+    {
+        var graph = TwoConnected();
+        graph.Nodes["a"]!.Draggable = false;
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        graph.HandleKeyForTests(VkRight, shift: false);
+
+        Assert.Equal(100f, graph.Nodes["a"]!.X, 3);
+    }
+
+    [Fact]
+    public void EscapeClearsTheSelection()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        graph.HandleKeyForTests(VkEscape, shift: false);
+
+        Assert.Empty(graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void EscapeDuringADragCancelsItInsteadOfClearing()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.BeginNodeDragForTests(graph.Nodes["a"]!, 110, 110);
+        graph.OnMouseMove(200, 200);
+
+        graph.HandleKeyForTests(VkEscape, shift: false);
+
+        Assert.Equal(100f, graph.Nodes["a"]!.X, 3);
+        Assert.Single(graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void DeleteWithAnEmptySelectionDoesNothing()
+    {
+        var graph = TwoConnected();
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.Equal(2, graph.Nodes.Count);
+        Assert.Single(graph.Edges);
+    }
+}
