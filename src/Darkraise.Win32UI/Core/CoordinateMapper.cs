@@ -37,28 +37,35 @@ internal static class CoordinateMapper
     /// <summary>Map a point in window client space down into <paramref name="control"/>'s local space.</summary>
     internal static (float X, float Y) FromWindow(Control control, float windowX, float windowY)
     {
-        var chain = BuildChain(control);
         float x = windowX,
             y = windowY;
+        DescendFromWindow(control, ref x, ref y);
+        return (x, y);
+    }
 
-        // Walk root-to-leaf: invert each container's child transform, then subtract the
-        // child's own origin — the order HitTestEngine uses.
-        for (int i = chain.Count - 1; i >= 0; i--)
+    /// <summary>
+    /// Recurse to the root first, then unwind root-to-leaf: invert each container's child
+    /// transform, then subtract the child's own origin — the order HitTestEngine uses.
+    /// Recursion rather than a collected chain keeps this path allocation-free; it runs on
+    /// every mouse move.
+    /// </summary>
+    private static void DescendFromWindow(Control? node, ref float x, ref float y)
+    {
+        if (node is null or Window)
+            return;
+
+        DescendFromWindow(node.Parent, ref x, ref y);
+
+        if (node.Parent?.GetChildRenderTransform() is { } xf)
         {
-            var node = chain[i];
-            if (node.Parent?.GetChildRenderTransform() is { } xf)
-            {
-                if (xf.ScaleX != 0f)
-                    x = (x - xf.OffsetX) / xf.ScaleX;
-                if (xf.ScaleY != 0f)
-                    y = (y - xf.OffsetY) / xf.ScaleY;
-            }
-
-            x -= node.X;
-            y -= node.Y;
+            if (xf.ScaleX != 0f)
+                x = (x - xf.OffsetX) / xf.ScaleX;
+            if (xf.ScaleY != 0f)
+                y = (y - xf.OffsetY) / xf.ScaleY;
         }
 
-        return (x, y);
+        x -= node.X;
+        y -= node.Y;
     }
 
     /// <summary>
@@ -102,18 +109,5 @@ internal static class CoordinateMapper
         }
 
         return (IntPtr.Zero, x, y, sx, sy);
-    }
-
-    private static List<Control> BuildChain(Control control)
-    {
-        var chain = new List<Control>();
-        var current = control;
-        while (current is not null and not Window)
-        {
-            chain.Add(current);
-            current = current.Parent;
-        }
-
-        return chain;
     }
 }

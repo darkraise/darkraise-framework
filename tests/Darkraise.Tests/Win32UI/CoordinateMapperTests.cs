@@ -143,6 +143,23 @@ public class CoordinateMapperTests
     }
 
     [Fact]
+    public void FromWindow_IsAllocationFree()
+    {
+        var (_, child) = ScaledTree(2f);
+
+        // Warm up so tiering and any lazy initialisation settle before measuring.
+        for (int i = 0; i < 1000; i++)
+            CoordinateMapper.FromWindow(child, 110f, 120f);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+            CoordinateMapper.FromWindow(child, 110f, 120f);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0L, allocated);
+    }
+
+    [Fact]
     public void ToHwndClient_AccumulatesScaleFromAncestors()
     {
         var (host, child) = ScaledTree(2f);
