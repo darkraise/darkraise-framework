@@ -252,6 +252,30 @@ public class NodeGraphEdgeRenderingTests
     }
 
     [Fact]
+    public void HidingANode_HidesItsHostImmediately()
+    {
+        var graph = TwoConnectedNodes();
+        var node = graph.Nodes["a"]!;
+        Assert.True(graph.HostFor(node)!.Visible);
+
+        node.Visible = false;
+
+        Assert.False(graph.HostFor(node)!.Visible);
+    }
+
+    [Fact]
+    public void EdgesWithAHiddenEndpoint_AreNotPainted()
+    {
+        var graph = TwoConnectedNodes();
+        graph.Nodes["b"]!.Visible = false;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Equal(0, graph.EdgePaintCountForTests);
+    }
+
+    [Fact]
     public void SettingNodeWidth_ResyncsTheHostBounds()
     {
         var graph = TwoConnectedNodes();

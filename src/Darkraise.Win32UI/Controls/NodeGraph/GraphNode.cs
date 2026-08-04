@@ -80,7 +80,19 @@ public sealed class GraphNode
 
     public bool Deletable { get; set; } = true;
 
-    public bool Visible { get; set; } = true;
+    private bool _visible = true;
+
+    public bool Visible
+    {
+        get => _visible;
+        set
+        {
+            if (_visible == value)
+                return;
+            _visible = value;
+            Owner?.OnNodeVisibilityChanged(this);
+        }
+    }
 
     public IList<GraphHandle> Handles { get; } = [];
 
