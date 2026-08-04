@@ -26,6 +26,8 @@ public partial class NodeGraph
     /// <summary>Test seam: drive the wheel path without a live window to synthesise real wheel args.</summary>
     internal bool OnMouseWheelForTests(int delta, int x, int y) => HandleWheel(delta, x, y);
 
+    private bool _pressClearedSelection;
+
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         if (button is not (MouseButton.Left or MouseButton.Middle))
@@ -34,8 +36,27 @@ public partial class NodeGraph
         _pressX = x;
         _pressY = y;
         _panOrigin = Viewport;
+
+        if (button == MouseButton.Left && EdgeAt(x, y) is { } edge)
+        {
+            SelectEdge(edge);
+            _mode = InteractionMode.None;
+            return;
+        }
+
+        if (button == MouseButton.Left)
+            _pressClearedSelection = true;
+
         _mode = InteractionMode.Panning;
         CaptureMouse();
+    }
+
+    internal void OnHostPressed(GraphNodeHost host, MouseButton button, int hostX, int hostY)
+    {
+        if (button != MouseButton.Left)
+            return;
+
+        SelectNode(host.Node);
     }
 
     protected internal override void OnMouseMove(int x, int y)
@@ -48,11 +69,19 @@ public partial class NodeGraph
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
-        if (_mode == InteractionMode.None)
-            return;
+        bool wasPan = _mode == InteractionMode.Panning;
+        bool moved = Math.Abs(x - _pressX) > 2 || Math.Abs(y - _pressY) > 2;
 
-        _mode = InteractionMode.None;
-        ReleaseMouseCapture();
+        if (_mode != InteractionMode.None)
+        {
+            _mode = InteractionMode.None;
+            ReleaseMouseCapture();
+        }
+
+        if (button == MouseButton.Left && wasPan && !moved && _pressClearedSelection)
+            ClearSelection();
+
+        _pressClearedSelection = false;
     }
 
     protected internal override bool OnMouseWheel(in MouseWheelEventArgs e)

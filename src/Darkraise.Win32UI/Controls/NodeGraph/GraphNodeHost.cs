@@ -27,6 +27,11 @@ internal sealed class GraphNodeHost : ContainerControl
 
     internal override ChildRenderTransform? GetChildRenderTransform() => new(_zoom, _zoom, 0f, 0f);
 
+    internal void InvalidateBoxStyleForSelection() => InvalidateBoxStyle(animate: false, StateChangeKind.Toggle);
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y) =>
+        (Parent as NodeGraph)?.OnHostPressed(this, button, x, y);
+
     /// <summary>Recompute this host's screen rectangle from the model. Rounds exactly once.</summary>
     internal void SyncBounds(NodeGraph graph)
     {

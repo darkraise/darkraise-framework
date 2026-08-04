@@ -1,0 +1,36 @@
+namespace Darkraise.Win32UI.Controls;
+
+/// <summary>Raised before and after a connection is made. Cancel the "creating" phase to veto it.</summary>
+public sealed class GraphConnectionEventArgs(GraphConnection connection) : EventArgs
+{
+    public GraphConnection Connection { get; } = connection;
+
+    /// <summary>The edge that was created. Null during the cancelable phase.</summary>
+    public GraphEdge? Edge { get; init; }
+
+    public bool Cancel { get; set; }
+}
+
+/// <summary>Raised before and after nodes and edges are deleted. Cancel the "deleting" phase to veto it.</summary>
+public sealed class GraphDeletionEventArgs(IReadOnlyList<GraphNode> nodes, IReadOnlyList<GraphEdge> edges) : EventArgs
+{
+    public IReadOnlyList<GraphNode> Nodes { get; } = nodes;
+
+    public IReadOnlyList<GraphEdge> Edges { get; } = edges;
+
+    public bool Cancel { get; set; }
+}
+
+/// <summary>Raised when a node drag completes, carrying enough to support an undo stack later.</summary>
+public sealed class GraphNodeDragEventArgs(
+    IReadOnlyList<GraphNode> nodes,
+    IReadOnlyList<GraphPoint> from,
+    IReadOnlyList<GraphPoint> to
+) : EventArgs
+{
+    public IReadOnlyList<GraphNode> Nodes { get; } = nodes;
+
+    public IReadOnlyList<GraphPoint> From { get; } = from;
+
+    public IReadOnlyList<GraphPoint> To { get; } = to;
+}

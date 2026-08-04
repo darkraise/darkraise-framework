@@ -150,6 +150,7 @@ public partial class NodeGraph : ContainerControl
         }
 
         Invalidate();
+        PruneSelection();
     }
 
     internal void OnEdgeChanged(GraphEdge edge)
@@ -157,11 +158,23 @@ public partial class NodeGraph : ContainerControl
         _edgePaths.Remove(edge.Id);
         _edgePolylines.Remove(edge.Id);
         Invalidate();
+        PruneSelection();
     }
 
-    /// <summary>A node object was swapped for another carrying the same id. Its edges survive.</summary>
+    /// <summary>
+    /// A node object was swapped for another carrying the same id. Its edges survive, and so does
+    /// its selection — selection follows the id, exactly as edges resolve their endpoints by id.
+    /// </summary>
     internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode)
     {
+        int index = _selectedNodes.IndexOf(oldNode);
+        if (index >= 0)
+        {
+            oldNode.Selected = false;
+            newNode.Selected = true;
+            _selectedNodes[index] = newNode;
+        }
+
         if (_hosts.Remove(oldNode.Id, out var oldHost))
         {
             Remove(oldHost);
@@ -175,6 +188,7 @@ public partial class NodeGraph : ContainerControl
         host.SyncBounds(this);
         InvalidateEdgeGeometryFor(newNode);
         Invalidate();
+        PruneSelection();
     }
 
     /// <summary>
