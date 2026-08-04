@@ -73,4 +73,6 @@ public sealed class GraphNode
     internal float EffectiveWidth => Width ?? MeasuredWidth;
 
     internal float EffectiveHeight => Height ?? MeasuredHeight;
+
+    internal float EffectiveWidthForTests => EffectiveWidth;
 }
