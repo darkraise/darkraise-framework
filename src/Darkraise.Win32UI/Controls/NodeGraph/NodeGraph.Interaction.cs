@@ -94,7 +94,7 @@ public partial class NodeGraph
 
     private void PressHost(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control)
     {
-        if (button != MouseButton.Left)
+        if (button is not (MouseButton.Left or MouseButton.Middle))
             return;
 
         // GraphNodeHost is deliberately not Focusable — it hosts real controls (a TextBox, a
@@ -104,6 +104,17 @@ public partial class NodeGraph
 
         int screenX = host.X + hostX;
         int screenY = host.Y + hostY;
+
+        if (button == MouseButton.Middle)
+        {
+            _pressX = screenX;
+            _pressY = screenY;
+            _panOrigin = Viewport;
+            _gestureButton = button;
+            _mode = InteractionMode.Panning;
+            CaptureMouse();
+            return;
+        }
 
         // A handle's in-bounds half sits inside the host's own bounds, so a press there arrives
         // here rather than at the canvas. Without this check, grabbing the inner half of a handle
