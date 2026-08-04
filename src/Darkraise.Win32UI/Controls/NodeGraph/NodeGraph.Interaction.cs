@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Core;
+
 public partial class NodeGraph
 {
     /// <summary>What the pointer is currently doing. One state machine owns every drag.</summary>
@@ -44,6 +46,12 @@ public partial class NodeGraph
             return;
         }
 
+        if (button == MouseButton.Left && IsShiftDown())
+        {
+            BeginMarquee(x, y);
+            return;
+        }
+
         if (button == MouseButton.Left)
             _pressClearedSelection = true;
 
@@ -61,6 +69,12 @@ public partial class NodeGraph
 
     protected internal override void OnMouseMove(int x, int y)
     {
+        if (_mode == InteractionMode.Marquee)
+        {
+            UpdateMarquee(x, y);
+            return;
+        }
+
         if (_mode != InteractionMode.Panning)
             return;
 
@@ -69,6 +83,14 @@ public partial class NodeGraph
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
+        if (_mode == InteractionMode.Marquee)
+        {
+            CommitMarquee();
+            _mode = InteractionMode.None;
+            ReleaseMouseCapture();
+            return;
+        }
+
         bool wasPan = _mode == InteractionMode.Panning;
         bool moved = Math.Abs(x - _pressX) > 2 || Math.Abs(y - _pressY) > 2;
 
@@ -112,4 +134,11 @@ public partial class NodeGraph
 
         return true;
     }
+
+    /// <summary>
+    /// Direct key-state read, not a synthesised modifier flag — Task 21 also wants an
+    /// <c>IsShiftDown</c>/<c>IsControlDown</c> pair on a future <c>NodeGraph.Keyboard.cs</c>; this is
+    /// the one to reuse rather than duplicate.
+    /// </summary>
+    private static bool IsShiftDown() => (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
 }
