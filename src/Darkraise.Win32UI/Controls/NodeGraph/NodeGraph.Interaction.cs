@@ -137,6 +137,12 @@ public partial class NodeGraph
     {
         if (_mode == InteractionMode.Connecting)
         {
+            // Only the button that armed the connection may commit it — a right-button release
+            // landing here mid-left-drag (capture routes every button's up event to us) must not
+            // silently end the gesture. The armed button is still down, so the drag continues.
+            if (button != _gestureButton)
+                return;
+
             CompleteConnection();
             return;
         }

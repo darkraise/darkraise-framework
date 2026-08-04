@@ -228,4 +228,59 @@ public class NodeGraphConnectionTests
         Assert.True(graph.IsConnectingForTests);
         Assert.Equal(0f, graph.Viewport.X, 3);
     }
+
+    [Fact]
+    public void AWrongButtonReleaseDoesNotEndAConnectionStartedOnTheCanvas()
+    {
+        var graph = TwoNodes();
+
+        graph.OnMouseDown(MouseButton.Left, 200, 125);
+        graph.OnMouseMove(400, 125);
+        graph.OnMouseUp(MouseButton.Right, 400, 125);
+
+        Assert.Empty(graph.Edges);
+        Assert.True(graph.IsConnectingForTests);
+
+        graph.OnMouseUp(MouseButton.Left, 400, 125);
+
+        Assert.Single(graph.Edges);
+    }
+
+    [Fact]
+    public void OnHostPressedStartsALeftButtonConnectionDespiteAStaleGestureButton()
+    {
+        var graph = TwoNodes();
+
+        // Leaves _gestureButton set to Middle from an earlier pan; nothing resets it until the
+        // next gesture assigns it again.
+        graph.OnMouseDown(MouseButton.Middle, 10, 10);
+        graph.OnMouseUp(MouseButton.Middle, 10, 10);
+
+        var node = graph.Nodes["a"]!;
+        var host = graph.HostFor(node)!;
+
+        // Node a's "out" handle sits at screen (200, 125); host.X/Y is (100, 100), so its
+        // host-local coordinates are (100, 25).
+        graph.OnHostPressed(host, MouseButton.Left, 100, 25);
+        graph.OnMouseMove(400, 125);
+        graph.OnMouseUp(MouseButton.Right, 400, 125);
+
+        Assert.Empty(graph.Edges);
+        Assert.True(graph.IsConnectingForTests);
+
+        graph.OnMouseUp(MouseButton.Left, 400, 125);
+
+        Assert.Single(graph.Edges);
+    }
+
+    [Fact]
+    public void AnUnconnectableHandleIsRejected()
+    {
+        var graph = TwoNodes();
+        graph.Nodes["b"]!.Handles.First(h => h.Id == "in").Connectable = false;
+
+        Connect(graph, 400, 125);
+
+        Assert.Empty(graph.Edges);
+    }
 }
