@@ -114,6 +114,26 @@ public class NodeGraphEdgeHitTestTests
     }
 
     [Fact]
+    public void SelectedEdgeWinsEvenWhenEarlierInTheList()
+    {
+        var graph = StraightAcross();
+        graph.Edges[0].Selected = true;
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e2",
+                SourceId = "a",
+                TargetId = "b",
+                Routing = GraphEdgeRouting.Straight,
+            }
+        );
+
+        // OnPaintContent draws all selected edges over all unselected ones regardless of list
+        // position, so picking must test the selected pass first to match what is visibly on top.
+        Assert.Equal("e", graph.EdgeAt(200f, 50f)!.Id);
+    }
+
+    [Fact]
     public void DanglingEdges_AreNotPickable()
     {
         var graph = StraightAcross();
