@@ -351,7 +351,12 @@ internal static class CoordinateMapper
         {
             var parent = current.Parent;
             if (parent is null)
+            {
+                // The root's own origin still counts — the legacy walk accumulated it too.
+                x += current.X;
+                y += current.Y;
                 break;
+            }
 
             x += current.X;
             y += current.Y;
@@ -631,12 +636,11 @@ In `src/Darkraise.Win32UI/Core/HitTestEngine.cs`, change `HitTestChildren` to ta
             }
         }
 
-        // Preserve the remainder of the existing method body verbatim.
         return null;
     }
 ```
 
-Keep every other branch of the original method exactly as it is — read the whole method first and change only the coordinate type and the two inversion lines. `ClaimsHitTestPoint` still takes `int`, so truncate at that boundary only.
+**This block shows only the shape of the changed lines.** Port the existing loop body in full — including the `ClaimsHitTestPoint` early return, the deeper-hit return, the `IsHitTestVisible` self-return and the pass-through comment branch — changing only `int` to `float` and the two inversion lines. Read the whole method before editing. `ClaimsHitTestPoint` still takes `int`, so truncate at that boundary only.
 
 - [ ] **Step 4: Run the full suite**
 
@@ -1643,6 +1647,13 @@ public partial class NodeGraph : ContainerControl
     }
 
     internal void OnEdgeChanged(GraphEdge edge) => Invalidate();
+
+    /// <summary>
+    /// Node hosts are positioned from the model, not by a layout manager. The inherited
+    /// container layout fills every child to the slot origin, which would pin every host to
+    /// (0, 0) on each Add or Remove.
+    /// </summary>
+    public override void PerformLayout() => SyncNodeHostBounds();
 }
 ```
 
@@ -2223,8 +2234,15 @@ internal sealed class GraphNodeHost : ContainerControl
     internal void SyncBounds(NodeGraph graph)
     {
         _zoom = graph.Viewport.Zoom;
+        float previousWidth = _logicalWidth;
+        float previousHeight = _logicalHeight;
         _logicalWidth = Node.EffectiveWidth;
         _logicalHeight = Node.EffectiveHeight;
+
+        // Content is added before its logical size is known, so it would otherwise stay
+        // arranged at 0 x 0 forever in production.
+        if (_logicalWidth != previousWidth || _logicalHeight != previousHeight)
+            PerformLayout();
 
         var origin = graph.GraphToScreen(Node.X, Node.Y);
         X = (int)MathF.Round(origin.X);
@@ -4100,7 +4118,9 @@ Painting the flattened polyline rather than a retained `IPathBuilder` geometry k
 
 `SaveState` / `RestoreState` are declared at `src/Darkraise.Win32UI/Graphics/IDrawingContext.cs:307,310` and are what the renderer itself uses around animation transforms.
 
-Finally, delete the four stub methods added in Task 9 from `NodeGraph.cs`, since real implementations now live here.
+Finally, delete the two remaining `InvalidateEdgeGeometry` / `InvalidateEdgeGeometryFor` stubs from `NodeGraph.cs`. The two `SyncNodeHostBounds` methods were already made real in Task 10 and **must remain**.
+
+Also verify whether `RestoreState` restores the clip set by `SetClip`. If it does not, call `ResetClip` before `RestoreState`.
 
 - [ ] **Step 4: Run to verify it passes**
 
@@ -4304,7 +4324,7 @@ git commit -m "feat(win32ui): pick graph edges by polyline distance"
   - `internal void OnHostPressed(GraphNodeHost host, MouseButton button, int hostX, int hostY)`
 - Produces in `NodeGraphEvents.cs`: `public sealed class GraphConnectionEventArgs`, `public sealed class GraphDeletionEventArgs`, `public sealed class GraphNodeDragEventArgs`. Tasks 21 and 23 raise them; declaring them here keeps event types in one file.
 
-**Modifier state.** Ctrl-toggle needs keyboard modifiers at press time. The framework exposes these through the existing key-state helpers used by other controls — read `src/Darkraise.Win32UI/Controls/CodeDisplay.Input.cs` for the idiom and reuse it rather than P/Invoking `GetKeyState` directly. Tests drive the additive path through the public `SelectNode(node, additive: true)` overload, so they do not depend on the modifier plumbing.
+**Modifier state.** Ctrl-toggle needs keyboard modifiers at press time. There is no shared helper for this; the framework's idiom is a direct key-state read, as in `src/Darkraise.Win32UI/Controls/CodeDisplay.Input.cs:288-289`. Task 21 adds `IsShiftDown()` and `IsControlDown()` to `NodeGraph.Keyboard.cs` using exactly that expression. Tests drive the additive path through the public `SelectNode(node, additive: true)` overload, so they never depend on the modifier plumbing.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -5007,7 +5027,7 @@ and at the top of `OnMouseUp`:
         }
 ```
 
-`IsShiftDown()` uses the same key-state helper other controls use; read `src/Darkraise.Win32UI/Controls/CodeDisplay.Input.cs` for the existing idiom and reuse it. The tests bypass it through `BeginMarqueeForTests`.
+`IsShiftDown()` is the direct key-state read added in Task 21 (`(NativeMethods.GetKeyState(0x10) & 0x8000) != 0`, the idiom at `src/Darkraise.Win32UI/Controls/CodeDisplay.Input.cs:289`). If Task 19 is implemented before Task 21, add the helper here instead. The tests bypass it through `BeginMarqueeForTests`.
 
 - [ ] **Step 4: Paint the marquee in the overlay pass**
 
@@ -5719,15 +5739,17 @@ public partial class NodeGraph
 }
 ```
 
-`ClearSelection` must tolerate items already detached — removing a node clears its `Selected` flag path through `DeselectAllCore`, which only touches the list, so this is safe. `CancelConnection()` does not exist until Task 23; add a temporary no-op private method here and replace it in Task 23:
+`ClearSelection` must tolerate items already detached — removing a node clears its `Selected` flag path through `DeselectAllCore`, which only touches the list, so this is safe. `CancelConnection()` does not exist until Task 23. Declare a normal private no-op method `private void CancelConnection() { }` in this file; Task 23 deletes this stub and defines the real one in `NodeGraph.Connection.cs`.
+
+Add the two modifier helpers to this file as well. There is **no** shared helper to reuse — the framework's idiom is a direct key-state read (`src/Darkraise.Win32UI/Controls/CodeDisplay.Input.cs:288-289`):
 
 ```csharp
-    private partial void CancelConnection();
+    private static bool IsShiftDown() => (Core.NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
+
+    private static bool IsControlDown() => (Core.NativeMethods.GetKeyState(0x11) & 0x8000) != 0;
 ```
 
-Since C# partial methods on a partial class require matching declarations, simply declare a normal private method `private void CancelConnection() { }` in this file and **move** its body into `NodeGraph.Connection.cs` in Task 23 by deleting this stub.
-
-`IsShiftDown()` and `IsControlDown()` come from the same key-state helper used by other controls.
+These are headless-safe: with no window, `GetKeyState` reports not-pressed, so tests stay deterministic and drive the modifier paths through the test seams instead.
 
 - [ ] **Step 4: Run to verify it passes**
 
@@ -5766,6 +5788,8 @@ Confirm 0 test failures and warnings at or below 394. The control is now a compl
 - Produces on `GraphNodeHost`: an override of `OnPaintContent` that paints the node's handles.
 
 **Geometry.** A handle is a circle of **4 graph units** radius centred on the node border, painted by the host in its own coordinate space and therefore multiplied by zoom explicitly — the child render transform applies to the host's *children*, not to its own painting. Handles may draw outside the host's bounds: `BoxStyle.ClipContent` defaults to `false` (`src/Darkraise.Win32UI/Graphics/BoxStyle.cs:80`), so a control's own painting is not clipped, the same mechanism the focus-ring halo uses (`src/Darkraise.Win32UI/Graphics/FocusRing.cs:33`). **The host's bounds are never inflated.**
+
+Handles paint in the host's **foreground** pass, not its content pass. The box-model order is background, border, `OnPaintContent`, children, `OnPaintForeground` (`src/Darkraise.Win32UI/Controls/Control.cs:1203`), so painting handles in the content pass would hide each handle's inner half behind the node's content.
 
 The press-hit radius is **6 graph units**, larger than the visual radius so handles are easy to grab. `HandleAt` runs on the graph and covers both the in-bounds part of a handle and its overhang, so it does not matter whether the press reached the host or fell through to the canvas.
 
@@ -5938,7 +5962,7 @@ Add to `GraphNodeHost`:
     /// is scaled by zoom explicitly; the child render transform applies only to children. Handles
     /// deliberately overhang the border, which is safe because BoxStyle.ClipContent is false.
     /// </summary>
-    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         if (Parent is not NodeGraph graph)
             return;
@@ -6560,7 +6584,8 @@ public class NodeGraphBuilderTests
     [Fact]
     public void Builder_RegistersNodeTypesBeforeAddingNodes()
     {
-        // Node order must not matter: a node added before its type registration still gets content.
+        // A node added before its type is registered falls back to the default template.
+        // This pins only that ordering does not throw.
         var graph = View.NodeGraph().Node(new GraphNode { Id = "a", Type = "late" }).NodeType("late", _ => View.Label("y").Build()).Build();
 
         Assert.NotNull(graph.Nodes["a"]);
@@ -6707,6 +6732,7 @@ Launch the demo (follow the sample's usual run command) and confirm each of thes
 4. Dragging from a source handle draws a connection line that snaps to a target handle and turns the accent colour.
 5. Marquee selection with Shift selects intersecting nodes; Delete removes them and their edges.
 6. Panning does not leave node hosts painted outside the canvas bounds.
+7. Clicking a node without deliberately moving the mouse, at both 1x and 4x zoom, does not shift its position. If it does, apply the `SM_CXDRAG` threshold as Task 20's note provides for.
 
 Record anything that fails as a bug and fix it before closing the milestone. Do not skip this step because the tests pass.
 
