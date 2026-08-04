@@ -5921,7 +5921,7 @@ Confirm 0 test failures and warnings at or below 394. The control is now a compl
 
 **Interfaces:**
 - Produces on `NodeGraph`: `internal (GraphNode Node, GraphHandle Handle)? HandleAt(float screenX, float screenY)`.
-- Produces on `GraphNodeHost`: an override of `OnPaintContent` that paints the node's handles.
+- Produces on `GraphNodeHost`: an override of `OnPaintForeground` that paints the node's handles.
 
 **Geometry.** A handle is a circle of **4 graph units** radius centred on the node border, painted by the host in its own coordinate space and therefore multiplied by zoom explicitly — the child render transform applies to the host's *children*, not to its own painting. Handles may draw outside the host's bounds: `BoxStyle.ClipContent` defaults to `false` (`src/Darkraise.Win32UI/Graphics/BoxStyle.cs:80`), so a control's own painting is not clipped, the same mechanism the focus-ring halo uses (`src/Darkraise.Win32UI/Graphics/FocusRing.cs:33`). **The host's bounds are never inflated.**
 
