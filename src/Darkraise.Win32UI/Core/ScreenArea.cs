@@ -7,7 +7,7 @@ namespace Darkraise.Win32UI.Core;
 /// taskbar or app bar — for placing top-level windows that must clear the taskbar (screen-scoped
 /// notification banners, dialogs centered without an owner). Bounds are in physical screen pixels,
 /// the same space <see cref="NativeMethods.GetMonitorInfo"/> and <c>SM_CXSCREEN</c>/<c>SM_CYSCREEN</c>
-/// already use — callers must not run the result through <see cref="DpiUtil.ToPhysical"/>.
+/// already use — callers must not run the result through <see cref="DpiUtil.ToPhysical(int, float)"/>.
 /// </summary>
 internal static class ScreenArea
 {

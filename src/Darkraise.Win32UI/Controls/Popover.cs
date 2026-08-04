@@ -989,7 +989,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             };
         }
 
-        var (hostHandle, ax, ay) = FindHwndAncestor(_target);
+        var (hostHandle, ax, ay, sx, sy) = FindHwndAncestor(_target);
         if (hostHandle == IntPtr.Zero)
             return new RECT
             {
@@ -1000,15 +1000,15 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             };
 
         float hs = DpiUtil.ScaleFor(hostHandle);
-        var pt = new POINT { X = DpiUtil.ToPhysical(ax + localX, hs), Y = DpiUtil.ToPhysical(ay + localY, hs) };
+        var pt = new POINT { X = DpiUtil.ToPhysical(ax + localX * sx, hs), Y = DpiUtil.ToPhysical(ay + localY * sy, hs) };
         NativeMethods.ClientToScreen(hostHandle, ref pt);
 
         return new RECT
         {
             Left = pt.X,
             Top = pt.Y,
-            Right = pt.X + DpiUtil.ToPhysical(w, hs),
-            Bottom = pt.Y + DpiUtil.ToPhysical(h, hs),
+            Right = pt.X + DpiUtil.ToPhysical(w * sx, hs),
+            Bottom = pt.Y + DpiUtil.ToPhysical(h * sy, hs),
         };
     }
 
@@ -1027,31 +1027,11 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     internal (int Width, int Height) MeasurePopupContentForTest() => MeasurePopupContent();
 
     /// <summary>
-    /// Walk <paramref name="control"/>'s parent chain accumulating local
-    /// X/Y offsets until we find the nearest ancestor that owns its own
-    /// native HWND (a <see cref="Window"/> or an open <see cref="Popover"/>).
-    /// Returns the ancestor's <see cref="Control.Handle"/> together with the
-    /// accumulated offset, which is the control's position in that
-    /// ancestor's client coordinate space.
+    /// The nearest ancestor that owns its own native HWND, this control's position in that
+    /// ancestor's client space, and the render scale accumulated along the way.
     /// </summary>
-    private static (IntPtr Host, int X, int Y) FindHwndAncestor(Control control)
-    {
-        int ax = 0,
-            ay = 0;
-        Control? c = control;
-        while (c is not null)
-        {
-            // Reached an ancestor that owns its own HWND — return its handle
-            // and the accumulated offset of the original control within it.
-            if ((c is Window || c is Popover) && c.Handle != IntPtr.Zero)
-                return (c.Handle, ax, ay);
-
-            ax += c.X;
-            ay += c.Y;
-            c = c.Parent;
-        }
-        return (IntPtr.Zero, ax, ay);
-    }
+    private static (IntPtr Host, float X, float Y, float ScaleX, float ScaleY) FindHwndAncestor(Control control) =>
+        CoordinateMapper.ToHwndClient(control);
 
     // ── Message handling ──
 
@@ -1637,7 +1617,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
 
     private static RECT GetControlScreenRect(Control control)
     {
-        var (hostHandle, ax, ay) = FindHwndAncestor(control);
+        var (hostHandle, ax, ay, sx, sy) = FindHwndAncestor(control);
         if (hostHandle == IntPtr.Zero)
             return new RECT
             {
@@ -1654,8 +1634,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         {
             Left = pt.X,
             Top = pt.Y,
-            Right = pt.X + DpiUtil.ToPhysical(control.Width, hs),
-            Bottom = pt.Y + DpiUtil.ToPhysical(control.Height, hs),
+            Right = pt.X + DpiUtil.ToPhysical(control.Width * sx, hs),
+            Bottom = pt.Y + DpiUtil.ToPhysical(control.Height * sy, hs),
         };
     }
 
