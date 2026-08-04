@@ -53,7 +53,8 @@ public sealed class GraphEdge
 
     public bool Deletable { get; set; } = true;
 
-    /// <summary>Marching-dash animation, ticked by the graph's frame scheduler registration.</summary>
+    /// <summary>Not yet honoured: edges paint identically whether this is set or not. Reserved
+    /// for a future marching-dash animation.</summary>
     public bool Animated { get; set; }
 
     /// <summary>Overrides the themed stroke colour when set.</summary>
