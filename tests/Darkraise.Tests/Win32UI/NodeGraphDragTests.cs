@@ -232,6 +232,27 @@ public class NodeGraphDragTests
     }
 
     [Fact]
+    public void WheelZoomMidDrag_RebaselinesInsteadOfTeleporting()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 110);
+        Assert.Equal(140f, node.X, 3);
+
+        graph.OnMouseWheelForTests(delta: 120, x: 150, y: 110);
+        float zoom = graph.Viewport.Zoom;
+
+        graph.OnMouseMove(162, 110);
+        graph.OnMouseUp(MouseButton.Left, 162, 110);
+
+        // Only the 12 post-wheel device pixels are divided by the new zoom; the 40 pixels
+        // accumulated before the wheel stay interpreted at the zoom they happened under.
+        Assert.Equal(140f + 12f / zoom, node.X, 3);
+    }
+
+    [Fact]
     public void PressAndReleaseWithoutMoving_RaisesNoDragCompletedEvent()
     {
         var graph = TwoNodes();

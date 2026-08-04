@@ -201,6 +201,14 @@ public partial class NodeGraph
         if (delta == 0)
             return false;
 
+        // A mid-marquee zoom moves the graph content under the screen-space anchor, so the
+        // anchor must be converted to graph space BEFORE the viewport changes and restored
+        // after — otherwise the rectangle silently covers different content than the user
+        // swept out.
+        GraphPoint marqueeAnchor = default;
+        if (_mode == InteractionMode.Marquee)
+            marqueeAnchor = ScreenToGraph(_marqueeStartX, _marqueeStartY);
+
         // One notch is 120; scale multiplicatively so zooming is symmetric in and out.
         float factor = MathF.Pow(1.0015f, delta);
         ZoomAt(x, y, Viewport.Zoom * factor);
@@ -214,6 +222,25 @@ public partial class NodeGraph
             _panOrigin = Viewport;
             _pressX = x;
             _pressY = y;
+        }
+
+        // Same invariant for a node drag: the accumulated screen delta from _dragStartX/Y is
+        // divided by the CURRENT zoom, so a mid-drag zoom would reinterpret the whole delta at
+        // the new scale and teleport the nodes. Restart the measurement from the wheel point
+        // against the nodes' current positions.
+        if (_mode == InteractionMode.DraggingNodes)
+        {
+            _dragStartX = x;
+            _dragStartY = y;
+            for (int i = 0; i < _draggingNodes.Count; i++)
+                _dragOrigins[i] = new GraphPoint(_draggingNodes[i].X, _draggingNodes[i].Y);
+        }
+
+        if (_mode == InteractionMode.Marquee)
+        {
+            var anchor = GraphToScreen(marqueeAnchor.X, marqueeAnchor.Y);
+            _marqueeStartX = (int)MathF.Round(anchor.X);
+            _marqueeStartY = (int)MathF.Round(anchor.Y);
         }
 
         return true;
