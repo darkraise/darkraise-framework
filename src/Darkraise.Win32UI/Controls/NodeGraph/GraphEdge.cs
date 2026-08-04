@@ -1,0 +1,40 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Graphics;
+
+/// <summary>
+/// A directed link between two nodes. Edges are not controls — the canvas paints them beneath
+/// the node children under the viewport transform.
+/// </summary>
+public sealed class GraphEdge
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+
+    public string SourceId { get; init; } = string.Empty;
+
+    public string TargetId { get; init; } = string.Empty;
+
+    /// <summary>Which source handle to leave from; null uses the node's first source handle.</summary>
+    public string? SourceHandleId { get; init; }
+
+    /// <summary>Which target handle to arrive at; null uses the node's first target handle.</summary>
+    public string? TargetHandleId { get; init; }
+
+    public GraphEdgeRouting Routing { get; set; } = GraphEdgeRouting.Bezier;
+
+    // Task 13 adds: public IEdgeRouter? CustomRouter { get; set; }
+
+    public bool Selected { get; set; }
+
+    public bool Deletable { get; set; } = true;
+
+    /// <summary>Marching-dash animation, ticked by the graph's frame scheduler registration.</summary>
+    public bool Animated { get; set; }
+
+    /// <summary>Overrides the themed stroke colour when set.</summary>
+    public Color? Stroke { get; set; }
+
+    public float StrokeWidth { get; set; } = 2f;
+
+    internal NodeGraph? Owner { get; set; }
+}
