@@ -749,16 +749,7 @@ internal sealed class InputRouter
     /// <summary>Convert window coordinates to control-local coordinates.</summary>
     private static (int X, int Y) ToLocal(Control control, int windowX, int windowY)
     {
-        int x = windowX,
-            y = windowY;
-        var current = control;
-        while (current is not null && current is not Window)
-        {
-            x -= current.X;
-            y -= current.Y;
-            current = current.Parent;
-        }
-
-        return (x, y);
+        var (x, y) = CoordinateMapper.FromWindow(control, windowX, windowY);
+        return ((int)x, (int)y);
     }
 }
