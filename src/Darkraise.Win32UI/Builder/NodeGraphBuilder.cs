@@ -34,6 +34,7 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
         return this;
     }
 
+    /// <summary>Enables snapping node positions to a grid, in graph units; the default cell size is 15 by 15.</summary>
     public NodeGraphBuilder Snap(bool enabled = true, int cellWidth = 15, int cellHeight = 15)
     {
         Control.SnapToGrid = enabled;
@@ -41,6 +42,7 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
         return this;
     }
 
+    /// <summary>Sets the minimum and maximum zoom, as multipliers of 1:1 scale.</summary>
     public NodeGraphBuilder ZoomRange(float min, float max)
     {
         Control.MinZoom = min;
@@ -48,21 +50,66 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
         return this;
     }
 
+    /// <summary>Frames the whole graph in the viewport once it first has both a size and nodes.</summary>
     public NodeGraphBuilder FitOnLoad(bool fit = true)
     {
         Control.FitViewOnLoad = fit;
         return this;
     }
 
+    /// <summary>Sets the path shape used to route edges.</summary>
     public NodeGraphBuilder ConnectionLine(GraphEdgeRouting routing)
     {
         Control.ConnectionLineRouting = routing;
         return this;
     }
 
+    /// <summary>Sets the final veto over whether a proposed link may be created, run after structural checks.</summary>
     public NodeGraphBuilder ValidateConnection(Func<GraphConnection, bool> predicate)
     {
         Control.IsValidConnection = predicate;
+        return this;
+    }
+
+    /// <summary>Invokes the handler when the selected nodes or edges change.</summary>
+    public NodeGraphBuilder OnSelectionChanged(EventHandler<EventArgs> handler)
+    {
+        Control.SelectionChanged += handler;
+        return this;
+    }
+
+    /// <summary>Handles the cancelable pre-creation event for a proposed connection; set <c>e.Cancel</c> to veto it.</summary>
+    public NodeGraphBuilder OnConnectionCreating(EventHandler<GraphConnectionEventArgs> handler)
+    {
+        Control.ConnectionCreating += handler;
+        return this;
+    }
+
+    /// <summary>Invokes the handler with the new edge after a connection is created.</summary>
+    public NodeGraphBuilder OnConnectionCreated(EventHandler<GraphConnectionEventArgs> handler)
+    {
+        Control.ConnectionCreated += handler;
+        return this;
+    }
+
+    /// <summary>Handles the cancelable pre-deletion event; set <c>e.Cancel</c> to veto the deletion.</summary>
+    public NodeGraphBuilder OnDeleting(EventHandler<GraphDeletionEventArgs> handler)
+    {
+        Control.Deleting += handler;
+        return this;
+    }
+
+    /// <summary>Invokes the handler with what was removed after nodes and edges are deleted.</summary>
+    public NodeGraphBuilder OnDeleted(EventHandler<GraphDeletionEventArgs> handler)
+    {
+        Control.Deleted += handler;
+        return this;
+    }
+
+    /// <summary>Invokes the handler with the before/after positions once a node drag completes.</summary>
+    public NodeGraphBuilder OnNodeDragCompleted(EventHandler<GraphNodeDragEventArgs> handler)
+    {
+        Control.NodeDragCompleted += handler;
         return this;
     }
 }
