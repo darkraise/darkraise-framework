@@ -155,6 +155,24 @@ public class NodeGraphPanZoomTests
     }
 
     [Fact]
+    public void ReleasingADifferentButton_DoesNotEndThePan()
+    {
+        var graph = Canvas();
+
+        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseMove(120, 100);
+        graph.OnMouseUp(MouseButton.Middle, 120, 100);
+
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+
+        graph.OnMouseMove(140, 100);
+        graph.OnMouseUp(MouseButton.Left, 140, 100);
+
+        Assert.Equal(40f, graph.Viewport.X, 3);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
     public void FitViewOnLoad_FitsWhenNodesArriveAfterTheFirstArrange()
     {
         var graph = new NodeGraph

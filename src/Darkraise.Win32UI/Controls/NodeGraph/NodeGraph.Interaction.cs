@@ -172,6 +172,9 @@ public partial class NodeGraph
             return;
         }
 
+        if (_mode == InteractionMode.Panning && button != _gestureButton)
+            return;
+
         bool wasPan = _mode == InteractionMode.Panning;
         bool moved = Math.Abs(x - _pressX) > 2 || Math.Abs(y - _pressY) > 2;
 
