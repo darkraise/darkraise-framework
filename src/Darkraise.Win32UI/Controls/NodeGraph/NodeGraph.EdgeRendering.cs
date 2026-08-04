@@ -219,6 +219,26 @@ public partial class NodeGraph
     /// </summary>
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        if (
+            _mode == InteractionMode.Connecting
+            && _connectionSourceNode is { } sourceNode
+            && _connectionSourceHandle is { } sourceHandle
+        )
+        {
+            var start = HandlePosition(sourceNode, sourceHandle);
+            var context = new EdgeRouteContext(start, sourceHandle.Side, _connectionFreeEnd, Opposite(sourceHandle.Side));
+            var path = RouterFor(ConnectionLineRouting).Route(context);
+            var color = _connectionSnap is null ? Tokens.Border : Tokens.Primary.Base;
+
+            var points = Flatten(path);
+            for (int i = 1; i < points.Count; i++)
+            {
+                var a = GraphToScreen(points[i - 1].X, points[i - 1].Y);
+                var b = GraphToScreen(points[i].X, points[i].Y);
+                ctx.DrawLine(a.X, a.Y, b.X, b.Y, color, 2f);
+            }
+        }
+
         if (!_marqueeActive)
             return;
 
@@ -226,6 +246,15 @@ public partial class NodeGraph
         ctx.FillRectangle(x, y, w, h, Tokens.SelectionFill);
         ctx.DrawRectangle(x, y, w, h, Tokens.Primary.Base, 1f);
     }
+
+    private static HandleSide Opposite(HandleSide side) =>
+        side switch
+        {
+            HandleSide.Left => HandleSide.Right,
+            HandleSide.Right => HandleSide.Left,
+            HandleSide.Top => HandleSide.Bottom,
+            _ => HandleSide.Top,
+        };
 
     /// <summary>The connectable handle within the press radius of a screen point, or null.</summary>
     internal (GraphNode Node, GraphHandle Handle)? HandleAt(float screenX, float screenY)

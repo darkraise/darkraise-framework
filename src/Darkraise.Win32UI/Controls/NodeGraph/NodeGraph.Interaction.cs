@@ -52,6 +52,12 @@ public partial class NodeGraph
         _panOrigin = Viewport;
         _gestureButton = button;
 
+        if (button == MouseButton.Left && HandleAt(x, y) is { } handleHit)
+        {
+            BeginConnection(handleHit.Node, handleHit.Handle, x, y);
+            return;
+        }
+
         if (button == MouseButton.Left && EdgeAt(x, y) is { } edge)
         {
             SelectEdge(edge);
@@ -82,15 +88,33 @@ public partial class NodeGraph
         // target" path never lands on the graph here. Claim focus explicitly instead.
         (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: false);
 
+        int screenX = host.X + hostX;
+        int screenY = host.Y + hostY;
+
+        // A handle's in-bounds half sits inside the host's own bounds, so a press there arrives
+        // here rather than at the canvas. Without this check, grabbing the inner half of a handle
+        // would start a node drag instead of a connection.
+        if (HandleAt(screenX, screenY) is { } handleHit)
+        {
+            BeginConnection(handleHit.Node, handleHit.Handle, screenX, screenY);
+            return;
+        }
+
         if (!host.Node.Selected)
             SelectNode(host.Node);
 
         _gestureButton = button;
-        BeginNodeDrag(host.Node, host.X + hostX, host.Y + hostY);
+        BeginNodeDrag(host.Node, screenX, screenY);
     }
 
     protected internal override void OnMouseMove(int x, int y)
     {
+        if (_mode == InteractionMode.Connecting)
+        {
+            UpdateConnection(x, y);
+            return;
+        }
+
         if (_mode == InteractionMode.DraggingNodes)
         {
             UpdateNodeDrag(x, y);
@@ -111,6 +135,12 @@ public partial class NodeGraph
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
+        if (_mode == InteractionMode.Connecting)
+        {
+            CompleteConnection();
+            return;
+        }
+
         if (_mode == InteractionMode.DraggingNodes)
         {
             // Only the button that armed the drag may commit it — a right-button release landing
