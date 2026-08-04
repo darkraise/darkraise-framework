@@ -211,6 +211,22 @@ public class NodeGraphMarqueeTests
     }
 
     [Fact]
+    public void WheelZoomMidMarquee_KeepsTheAnchorOnItsGraphPoint()
+    {
+        var graph = ThreeNodes();
+        graph.BeginMarqueeForTests(100, 100);
+        graph.OnMouseMove(200, 200);
+        var anchorBefore = graph.ScreenToGraph(100f, 100f);
+
+        graph.OnMouseWheelForTests(delta: 120, x: 200, y: 200);
+
+        var rect = graph.MarqueeRectForTests;
+        var expected = graph.GraphToScreen(anchorBefore.X, anchorBefore.Y);
+        Assert.Equal(expected.X, rect.X, 0);
+        Assert.Equal(expected.Y, rect.Y, 0);
+    }
+
+    [Fact]
     public void ReleasingADifferentButton_DoesNotCommitTheMarquee()
     {
         var graph = ThreeNodes();
