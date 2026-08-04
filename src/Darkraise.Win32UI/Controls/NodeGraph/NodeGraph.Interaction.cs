@@ -136,9 +136,9 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// Direct key-state read, not a synthesised modifier flag — Task 21 also wants an
-    /// <c>IsShiftDown</c>/<c>IsControlDown</c> pair on a future <c>NodeGraph.Keyboard.cs</c>; this is
-    /// the one to reuse rather than duplicate.
+    /// Direct key-state read rather than a synthesised modifier flag: headless callers (tests) never
+    /// have a real keyboard state to synthesise, so they drive the marquee through <c>BeginMarqueeForTests</c>
+    /// instead of going through this check.
     /// </summary>
     private static bool IsShiftDown() => (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
 }

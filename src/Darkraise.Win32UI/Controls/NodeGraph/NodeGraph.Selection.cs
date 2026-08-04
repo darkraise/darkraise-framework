@@ -217,6 +217,12 @@ public partial class NodeGraph
         var topLeft = ScreenToGraph(rx, ry);
         var bottomRight = ScreenToGraph(rx + rw, ry + rh);
 
+        // Compare actual membership, not counts — see the same reasoning in SelectAll: a coincidental
+        // count match across a full replace would otherwise mask a real change in which items ended up
+        // selected.
+        var previousNodes = new HashSet<GraphNode>(_selectedNodes);
+        var previousEdges = new HashSet<GraphEdge>(_selectedEdges);
+
         DeselectAllCore();
 
         foreach (var node in Nodes)
@@ -248,6 +254,10 @@ public partial class NodeGraph
             }
         }
 
-        RaiseSelectionChanged();
+        bool changed = !previousNodes.SetEquals(_selectedNodes) || !previousEdges.SetEquals(_selectedEdges);
+        if (changed)
+            RaiseSelectionChanged();
+        else
+            Invalidate();
     }
 }

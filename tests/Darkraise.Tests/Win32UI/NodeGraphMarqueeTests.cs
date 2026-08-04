@@ -129,11 +129,32 @@ public class NodeGraphMarqueeTests
         var graph = ThreeNodes();
         graph.SetViewport(new GraphViewport(0f, 0f, 0.5f));
 
-        // At half zoom, node a occupies screen 0..50 x 0..25.
-        DragMarquee(graph, 0, 0, 40, 20);
+        // At half zoom, node b (graph X 200..300) sits at screen X 100..150. A screen drag to
+        // x=110 only reaches it once correctly scaled to graph space (-> graph x=220, past b's
+        // left edge at 200); read as raw graph units instead, it would stop at x=110 and miss b
+        // entirely, leaving only node a selected. The two interpretations disagree, unlike a
+        // drag that stays within node a's bounds under both readings.
+        DragMarquee(graph, 0, 0, 110, 20);
 
-        Assert.Single(graph.SelectedNodes);
-        Assert.Equal("a", graph.SelectedNodes[0].Id);
+        Assert.Equal(2, graph.SelectedNodes.Count);
+        Assert.Contains(graph.SelectedNodes, n => n.Id == "a");
+        Assert.Contains(graph.SelectedNodes, n => n.Id == "b");
+    }
+
+    [Fact]
+    public void RepeatedEmptyMarquee_DoesNotRefireSelectionChanged()
+    {
+        var graph = ThreeNodes();
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        int fireCount = 0;
+        graph.SelectionChanged += (_, _) => fireCount++;
+
+        DragMarquee(graph, 700, 500, 780, 560); // clears the pre-existing selection: a real change
+        DragMarquee(graph, 700, 500, 780, 560); // already empty: no membership change this time
+
+        Assert.Empty(graph.SelectedNodes);
+        Assert.Equal(1, fireCount);
     }
 
     [Fact]
