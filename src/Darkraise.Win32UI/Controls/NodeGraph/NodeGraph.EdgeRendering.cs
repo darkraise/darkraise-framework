@@ -1,10 +1,17 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
 
 public partial class NodeGraph
 {
     private const int BezierFlattenSteps = 24;
+
+    [ThemeExempt("edge-geometry constant, not themed UI chrome — the on-screen visual radius of a handle circle")]
+    internal const float HandleVisualRadius = 4f;
+
+    [ThemeExempt("edge-geometry constant, not themed UI chrome — deliberately larger than the visual radius")]
+    internal const float HandleHitRadius = 6f;
 
     private readonly Dictionary<string, EdgePath> _edgePaths = [];
 
@@ -218,6 +225,33 @@ public partial class NodeGraph
         var (x, y, w, h) = MarqueeScreenRect();
         ctx.FillRectangle(x, y, w, h, Tokens.SelectionFill);
         ctx.DrawRectangle(x, y, w, h, Tokens.Primary.Base, 1f);
+    }
+
+    /// <summary>The connectable handle within the press radius of a screen point, or null.</summary>
+    internal (GraphNode Node, GraphHandle Handle)? HandleAt(float screenX, float screenY)
+    {
+        var p = ScreenToGraph(screenX, screenY);
+
+        for (int i = Nodes.Count - 1; i >= 0; i--)
+        {
+            var node = Nodes[i];
+            if (!node.Visible || !node.Connectable)
+                continue;
+
+            foreach (var handle in node.Handles)
+            {
+                if (!handle.Connectable)
+                    continue;
+
+                var centre = HandlePosition(node, handle);
+                float dx = p.X - centre.X;
+                float dy = p.Y - centre.Y;
+                if (dx * dx + dy * dy <= HandleHitRadius * HandleHitRadius)
+                    return (node, handle);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The topmost edge within the pick tolerance of a screen point, or null.</summary>
