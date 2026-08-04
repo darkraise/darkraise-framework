@@ -1,0 +1,60 @@
+namespace Darkraise.Win32UI.Controls;
+
+using System.Collections.ObjectModel;
+
+/// <summary>The edges owned by a <see cref="NodeGraph"/>. Ids are unique.</summary>
+public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
+{
+    private readonly Dictionary<string, GraphEdge> _byId = [];
+
+    public GraphEdge? this[string id] => _byId.GetValueOrDefault(id);
+
+    public bool TryGet(string id, out GraphEdge edge) => _byId.TryGetValue(id, out edge!);
+
+    protected override void InsertItem(int index, GraphEdge item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (!_byId.TryAdd(item.Id, item))
+            throw new ArgumentException($"An edge with id '{item.Id}' is already in the graph.", nameof(item));
+
+        base.InsertItem(index, item);
+        item.Owner = owner;
+        owner.OnEdgeChanged(item);
+    }
+
+    protected override void RemoveItem(int index)
+    {
+        var item = this[index];
+        _byId.Remove(item.Id);
+        base.RemoveItem(index);
+        item.Owner = null;
+        owner.OnEdgeChanged(item);
+    }
+
+    protected override void SetItem(int index, GraphEdge item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var existing = this[index];
+        if (!string.Equals(existing.Id, item.Id, StringComparison.Ordinal) && _byId.ContainsKey(item.Id))
+            throw new ArgumentException($"An edge with id '{item.Id}' is already in the graph.", nameof(item));
+
+        _byId.Remove(existing.Id);
+        base.SetItem(index, item);
+        existing.Owner = null;
+        _byId[item.Id] = item;
+        item.Owner = owner;
+        owner.OnEdgeChanged(item);
+    }
+
+    protected override void ClearItems()
+    {
+        var removed = this.ToArray();
+        _byId.Clear();
+        base.ClearItems();
+        foreach (var edge in removed)
+        {
+            edge.Owner = null;
+            owner.OnEdgeChanged(edge);
+        }
+    }
+}
