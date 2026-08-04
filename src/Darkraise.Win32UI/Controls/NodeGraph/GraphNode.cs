@@ -1,0 +1,76 @@
+namespace Darkraise.Win32UI.Controls;
+
+/// <summary>
+/// A node in a <see cref="NodeGraph"/>. Positions are floats in graph space and are the single
+/// source of truth — the hosted control's integer bounds are derived from them, never the
+/// other way round.
+/// </summary>
+public sealed class GraphNode
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>Selects the registered template that builds this node's content.</summary>
+    public string Type { get; init; } = "default";
+
+    private float _x;
+    private float _y;
+
+    public float X
+    {
+        get => _x;
+        set => SetPosition(value, _y);
+    }
+
+    public float Y
+    {
+        get => _y;
+        set => SetPosition(_x, value);
+    }
+
+    /// <summary>Move both axes at once, so a diagonal move produces a single notification.</summary>
+    public void SetPosition(float x, float y)
+    {
+        if (_x == x && _y == y)
+            return;
+        _x = x;
+        _y = y;
+        // Task 9 adds: Owner?.OnNodeMoved(this);
+    }
+
+    /// <summary>Explicit width in graph units; null measures the content instead.</summary>
+    public float? Width { get; set; }
+
+    /// <summary>Explicit height in graph units; null measures the content instead.</summary>
+    public float? Height { get; set; }
+
+    public string? Label { get; set; }
+
+    public object? Tag { get; set; }
+
+    public bool Selected { get; set; }
+
+    public bool Draggable { get; set; } = true;
+
+    public bool Selectable { get; set; } = true;
+
+    public bool Connectable { get; set; } = true;
+
+    public bool Deletable { get; set; } = true;
+
+    public bool Visible { get; set; } = true;
+
+    public IList<GraphHandle> Handles { get; } = [];
+
+    /// <summary>Content-measured width in graph units, populated by the host once materialised.</summary>
+    public float MeasuredWidth { get; internal set; }
+
+    /// <summary>Content-measured height in graph units, populated by the host once materialised.</summary>
+    public float MeasuredHeight { get; internal set; }
+
+    internal NodeGraph? Owner { get; set; }
+
+    /// <summary>Effective size in graph units: the explicit size when set, otherwise the measured size.</summary>
+    internal float EffectiveWidth => Width ?? MeasuredWidth;
+
+    internal float EffectiveHeight => Height ?? MeasuredHeight;
+}
