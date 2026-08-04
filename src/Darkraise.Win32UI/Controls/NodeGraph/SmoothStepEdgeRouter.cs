@@ -148,8 +148,13 @@ public sealed class SmoothStepEdgeRouter : IEdgeRouter
         return path;
     }
 
+    // The standard 2D cross-product sign test for turn direction assumes a y-up axis, where a
+    // positive cross product is a counter-clockwise turn. This framework's device space is
+    // y-down, which mirrors the plane and flips that sense: here a positive cross product is the
+    // clockwise turn (matching D2D1_SWEEP_DIRECTION_CLOCKWISE), and a negative one is
+    // counter-clockwise.
     private static bool IsClockwise(GraphPoint a, GraphPoint b, GraphPoint c) =>
-        (b.X - a.X) * (c.Y - b.Y) - (b.Y - a.Y) * (c.X - b.X) < 0f;
+        (b.X - a.X) * (c.Y - b.Y) - (b.Y - a.Y) * (c.X - b.X) > 0f;
 
     private static float Distance(GraphPoint a, GraphPoint b) =>
         MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));

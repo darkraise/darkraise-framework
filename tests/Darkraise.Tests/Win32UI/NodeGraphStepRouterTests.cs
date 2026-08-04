@@ -110,4 +110,36 @@ public class NodeGraphStepRouterTests
         Assert.Equal(100f, path.LabelAnchor.X, 1);
         Assert.Equal(0f, path.LabelAnchor.Y, 1);
     }
+
+    [Fact]
+    public void SmoothStep_CornersClockwiseFlagMatchesDeviceSpaceSweep()
+    {
+        var path = SmoothStepEdgeRouter.Instance.Route(LeftToRight(0f, 0f, 200f, 100f));
+        var arcs = path.Segments.Where(s => s.Kind == EdgeSegmentKind.ArcTo).ToList();
+
+        Assert.Equal(2, arcs.Count);
+        // Corner 1 turns right (+X) then down (+Y) — a clockwise sweep in this y-down space.
+        Assert.True(arcs[0].Clockwise);
+        // Corner 2 turns down (+Y) then right (+X) — a counter-clockwise sweep.
+        Assert.False(arcs[1].Clockwise);
+    }
+
+    [Fact]
+    public void SmoothStep_RightThenUpCorner_IsCounterClockwise()
+    {
+        var ctx = new EdgeRouteContext(
+            new GraphPoint(0f, 100f),
+            HandleSide.Right,
+            new GraphPoint(200f, 0f),
+            HandleSide.Left,
+            0.25f,
+            5f,
+            20f
+        );
+        var arcs = SmoothStepEdgeRouter.Instance.Route(ctx).Segments.Where(s => s.Kind == EdgeSegmentKind.ArcTo).ToList();
+
+        // The path turns right (+X) then up (-Y) — a counter-clockwise sweep in this y-down space.
+        Assert.NotEmpty(arcs);
+        Assert.False(arcs[0].Clockwise);
+    }
 }
