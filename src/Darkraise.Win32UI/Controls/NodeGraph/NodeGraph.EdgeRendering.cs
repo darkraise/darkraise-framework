@@ -246,7 +246,10 @@ public partial class NodeGraph
             var start = HandlePosition(sourceNode, sourceHandle);
             var context = new EdgeRouteContext(start, sourceHandle.Side, _connectionFreeEnd, Opposite(sourceHandle.Side));
             var path = RouterFor(ConnectionLineRouting).Route(context);
-            var color = _connectionSnap is null ? Tokens.Border : Tokens.Primary.Base;
+            var color =
+                _connectionSnap is null ? Tokens.Border
+                : _connectionSnapIsValid ? Tokens.Primary.Base
+                : Tokens.Destructive.Base;
 
             var points = Flatten(path);
             for (int i = 1; i < points.Count; i++)

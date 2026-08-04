@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -201,6 +202,83 @@ public class NodeGraphConnectionTests
 
         Assert.True(graph.IsConnectingForTests);
         Assert.Equal("b", graph.ConnectionSnapTargetForTests!.Value.Node.Id);
+    }
+
+    [Fact]
+    public void TheValidationHookRunsPerMove_NotOnlyAtCompletion()
+    {
+        var graph = TwoNodes();
+        GraphConnection? seen = null;
+        graph.IsValidConnection = c =>
+        {
+            seen = c;
+            return false;
+        };
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(395, 125);
+
+        Assert.Equal(new GraphConnection("a", "out", "b", "in"), seen);
+        Assert.NotNull(graph.ConnectionSnapTargetForTests);
+        Assert.False(graph.ConnectionSnapIsValidForTests);
+    }
+
+    [Fact]
+    public void AnAcceptedSnapTarget_IsMarkedValidDuringTheDrag()
+    {
+        var graph = TwoNodes();
+        graph.IsValidConnection = _ => true;
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(395, 125);
+
+        Assert.True(graph.ConnectionSnapIsValidForTests);
+    }
+
+    [Fact]
+    public void WithoutAHook_ASnappedTargetCountsAsValid()
+    {
+        var graph = TwoNodes();
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(395, 125);
+
+        Assert.True(graph.ConnectionSnapIsValidForTests);
+    }
+
+    [Fact]
+    public void AHookRejectedTarget_TintsTheConnectionLineDestructive()
+    {
+        var graph = TwoNodes();
+        graph.IsValidConnection = _ => false;
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(400, 125);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Destructive.Base);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Primary.Base);
+    }
+
+    [Fact]
+    public void AnAcceptedTarget_TintsTheConnectionLinePrimary()
+    {
+        var graph = TwoNodes();
+        var (node, handle) = SourceOf(graph, "a");
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        graph.OnMouseMove(400, 125);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Primary.Base);
     }
 
     [Fact]
