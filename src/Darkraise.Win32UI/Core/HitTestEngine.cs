@@ -20,18 +20,20 @@ internal static class HitTestEngine
         return HitTestChildren(root, x, y);
     }
 
-    private static Control? HitTestChildren(Control node, int x, int y)
+    private static Control? HitTestChildren(Control node, float x, float y)
     {
         if (node is ContainerControl container)
         {
             // Invert any child render transform (Viewbox scaling) so the point is
             // expressed in the children's own coordinate space before bounds tests.
+            // Accumulating in float — rather than truncating at every level — keeps this
+            // in step with CoordinateMapper.FromWindow, which truncates once at the end.
             if (node.GetChildRenderTransform() is { } xf)
             {
-                if (xf.ScaleX != 0)
-                    x = (int)((x - xf.OffsetX) / xf.ScaleX);
-                if (xf.ScaleY != 0)
-                    y = (int)((y - xf.OffsetY) / xf.ScaleY);
+                if (xf.ScaleX != 0f)
+                    x = (x - xf.OffsetX) / xf.ScaleX;
+                if (xf.ScaleY != 0f)
+                    y = (y - xf.OffsetY) / xf.ScaleY;
             }
 
             // Walk children in REVERSE order (last child = topmost in Z-order)
@@ -44,16 +46,16 @@ internal static class HitTestEngine
                     continue;
 
                 // Check if point is within child's bounds
-                int localX = x - child.X;
-                int localY = y - child.Y;
+                float localX = x - child.X;
+                float localY = y - child.Y;
 
-                if (localX >= 0 && localX < child.Width && localY >= 0 && localY < child.Height)
+                if (localX >= 0f && localX < child.Width && localY >= 0f && localY < child.Height)
                 {
                     // A container can claim a sub-region of itself ahead of its
                     // children — an overlay scrollbar strip floats ABOVE content,
                     // so input there must reach the scrolling host, not the
                     // child painted underneath it.
-                    if (child.IsHitTestVisible && child.ClaimsHitTestPoint(localX, localY))
+                    if (child.IsHitTestVisible && child.ClaimsHitTestPoint((int)localX, (int)localY))
                         return child;
 
                     var deeper = HitTestChildren(child, localX, localY);
