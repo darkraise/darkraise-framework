@@ -150,6 +150,9 @@ public class CoordinateMapperTests
 
         var mapped = CoordinateMapper.ToHwndClient(child);
 
+        // host.Handle stays IntPtr.Zero here (no real HWND created in this suite — see
+        // HwndGuardTests.cs), so the walk reaches the root without terminating early.
+        Assert.Equal(IntPtr.Zero, mapped.Host);
         Assert.Equal(2f, mapped.ScaleX, 3);
         Assert.Equal(2f, mapped.ScaleY, 3);
         // child origin in host space is 2 * (5,7) = (10,14), plus the host's own (10,20)
@@ -180,9 +183,51 @@ public class CoordinateMapperTests
 
         var mapped = CoordinateMapper.ToHwndClient(inner);
 
+        Assert.Equal(IntPtr.Zero, mapped.Host);
         Assert.Equal(1f, mapped.ScaleX, 3);
         Assert.Equal(1f, mapped.ScaleY, 3);
         Assert.Equal(15f, mapped.X, 3);
         Assert.Equal(27f, mapped.Y, 3);
+    }
+
+    [Fact]
+    public void ToHwndClient_SelfCheckRequiresALiveHandle_NotJustNonVisualNode()
+    {
+        // NativeWindow.DisallowHandleCreation is armed for the whole assembly (HwndGuardTests.cs),
+        // so no Control here can ever report a non-zero Handle — CreateHandle throws under the
+        // guard. That makes the actual "self/ancestor owns a live HWND" return path added by this
+        // fix structurally unreachable in this headless suite; it mirrors the same limitation
+        // already documented for Popover.FindHwndAncestor's live-Handle branches (see
+        // PopoverAncestorScrollTests, which defers to the GUI harness). What IS verifiable here:
+        // the self-check keys off BOTH "!IsVisualNode" AND "Handle != IntPtr.Zero" — a control
+        // with IsVisualNode=false but no real Handle must NOT short-circuit with a zero offset; it
+        // has to keep accumulating through its ancestors exactly as a visual-node control would.
+        // Parent is wired directly (bypassing Add) so IsVisualNode=false survives — ContainerControl.Add
+        // forces every child of a visual-node parent to IsVisualNode=true.
+        var host = new ScalingHost(2f)
+        {
+            X = 10,
+            Y = 20,
+            Width = 400,
+            Height = 300,
+            IsVisualNode = true,
+        };
+        var query = new Panel
+        {
+            X = 5,
+            Y = 7,
+            Width = 100,
+            Height = 50,
+            IsVisualNode = false,
+        };
+        query.Parent = host;
+
+        var mapped = CoordinateMapper.ToHwndClient(query);
+
+        Assert.Equal(IntPtr.Zero, mapped.Host);
+        Assert.Equal(2f, mapped.ScaleX, 3);
+        Assert.Equal(2f, mapped.ScaleY, 3);
+        Assert.Equal(20f, mapped.X, 3);
+        Assert.Equal(34f, mapped.Y, 3);
     }
 }
