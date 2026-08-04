@@ -62,6 +62,9 @@ public static class View
     /// <summary>Creates a data grid with columns, sorting, selection, and inline cell editing.</summary>
     public static DataGridBuilder DataGrid() => new();
 
+    /// <summary>Creates an interactive node-graph canvas (pan/zoom, select, drag, connect).</summary>
+    public static NodeGraphBuilder NodeGraph() => new();
+
     /// <summary>Creates a hierarchical tree view (multi-select, rename, lazy loading, drag &amp; drop).</summary>
     public static TreeViewBuilder TreeView() => new();
 
