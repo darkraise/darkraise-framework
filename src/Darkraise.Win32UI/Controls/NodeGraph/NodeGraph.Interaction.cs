@@ -64,11 +64,20 @@ public partial class NodeGraph
         if (button != MouseButton.Left)
             return;
 
-        SelectNode(host.Node);
+        if (!host.Node.Selected)
+            SelectNode(host.Node);
+
+        BeginNodeDrag(host.Node, host.X + hostX, host.Y + hostY);
     }
 
     protected internal override void OnMouseMove(int x, int y)
     {
+        if (_mode == InteractionMode.DraggingNodes)
+        {
+            UpdateNodeDrag(x, y);
+            return;
+        }
+
         if (_mode == InteractionMode.Marquee)
         {
             UpdateMarquee(x, y);
@@ -83,6 +92,14 @@ public partial class NodeGraph
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
+        if (_mode == InteractionMode.DraggingNodes)
+        {
+            EndNodeDrag();
+            _mode = InteractionMode.None;
+            ReleaseMouseCapture();
+            return;
+        }
+
         if (_mode == InteractionMode.Marquee)
         {
             CommitMarquee();
