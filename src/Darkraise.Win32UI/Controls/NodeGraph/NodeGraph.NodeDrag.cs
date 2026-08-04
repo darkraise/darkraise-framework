@@ -4,7 +4,15 @@ public partial class NodeGraph
 {
     private readonly List<GraphNode> _draggingNodes = [];
 
+    /// <summary>Positions at PRESS time, immutable for the drag's lifetime: cancel restores to
+    /// these and <see cref="NodeDragCompleted"/> reports them as From, no matter how often the
+    /// measurement is re-baselined mid-drag.</summary>
     private readonly List<GraphPoint> _dragOrigins = [];
+
+    /// <summary>Positions the current screen delta is measured against. Starts equal to
+    /// <see cref="_dragOrigins"/> and moves forward whenever a mid-drag wheel re-baselines the
+    /// gesture — keeping measurement and provenance apart.</summary>
+    private readonly List<GraphPoint> _dragBaseline = [];
 
     private GraphNode? _dragPrimary;
 
@@ -22,6 +30,7 @@ public partial class NodeGraph
     {
         _draggingNodes.Clear();
         _dragOrigins.Clear();
+        _dragBaseline.Clear();
 
         // Dragging a node that is part of the selection moves the whole selection.
         if (node.Selected && _selectedNodes.Count > 0)
@@ -38,7 +47,10 @@ public partial class NodeGraph
 
         _dragPrimary = _draggingNodes.Contains(node) ? node : _draggingNodes[0];
         foreach (var dragged in _draggingNodes)
+        {
             _dragOrigins.Add(new GraphPoint(dragged.X, dragged.Y));
+            _dragBaseline.Add(new GraphPoint(dragged.X, dragged.Y));
+        }
 
         _dragStartX = screenX;
         _dragStartY = screenY;
@@ -55,9 +67,9 @@ public partial class NodeGraph
         float dy = (screenY - _dragStartY) / Viewport.Zoom;
 
         int primaryIndex = _draggingNodes.IndexOf(_dragPrimary);
-        var primaryOrigin = _dragOrigins[primaryIndex];
-        float targetX = primaryOrigin.X + dx;
-        float targetY = primaryOrigin.Y + dy;
+        var primaryBaseline = _dragBaseline[primaryIndex];
+        float targetX = primaryBaseline.X + dx;
+        float targetY = primaryBaseline.Y + dy;
 
         // Snap the primary node, then shift the rest by the same offset so the
         // selection keeps its relative layout.
@@ -67,11 +79,11 @@ public partial class NodeGraph
             targetY = MathF.Round(targetY / SnapGrid.Height) * SnapGrid.Height;
         }
 
-        float offsetX = targetX - primaryOrigin.X;
-        float offsetY = targetY - primaryOrigin.Y;
+        float offsetX = targetX - primaryBaseline.X;
+        float offsetY = targetY - primaryBaseline.Y;
 
         for (int i = 0; i < _draggingNodes.Count; i++)
-            _draggingNodes[i].SetPosition(_dragOrigins[i].X + offsetX, _dragOrigins[i].Y + offsetY);
+            _draggingNodes[i].SetPosition(_dragBaseline[i].X + offsetX, _dragBaseline[i].Y + offsetY);
     }
 
     private void EndNodeDrag()
@@ -85,6 +97,7 @@ public partial class NodeGraph
 
         _draggingNodes.Clear();
         _dragOrigins.Clear();
+        _dragBaseline.Clear();
         _dragPrimary = null;
 
         // A click with no movement (the brief deliberately skips the OS drag threshold) reaches
@@ -109,6 +122,7 @@ public partial class NodeGraph
 
         _draggingNodes.Clear();
         _dragOrigins.Clear();
+        _dragBaseline.Clear();
         _dragPrimary = null;
         _mode = InteractionMode.None;
         ReleaseMouseCapture();
