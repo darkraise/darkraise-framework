@@ -130,4 +130,12 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
         Control.ShowZoomControls = show;
         return this;
     }
+
+    /// <summary>Shows the graph overview minimap.</summary>
+    public NodeGraphBuilder Minimap(bool show = true, GraphPanelPosition position = GraphPanelPosition.BottomRight)
+    {
+        Control.MinimapPosition = position;
+        Control.ShowMinimap = show;
+        return this;
+    }
 }

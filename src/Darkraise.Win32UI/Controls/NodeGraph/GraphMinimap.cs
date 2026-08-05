@@ -1,0 +1,142 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// A scaled overview of the graph with the current viewport outlined. Paints one rectangle per
+/// visible node and no edges, matching xyflow — which is what keeps a repaint cheap enough to run
+/// on every pan frame.
+/// </summary>
+internal sealed class GraphMinimap : Control
+{
+    [ThemeExempt("minimap panel size in logical units - chrome geometry, not a themed spacing step")]
+    private const int DefaultWidth = 180;
+
+    [ThemeExempt("minimap panel size in logical units")]
+    private const int DefaultHeight = 120;
+
+    // Named FitPadding, not Padding — Control already declares a public Padding property (the box
+    // model's inner spacing), and a same-named private const here would silently hide it (CS0108).
+    [ThemeExempt("free space around the fitted graph inside the minimap, as a fraction")]
+    private const float FitPadding = 0.1f;
+
+    private readonly NodeGraph _graph;
+    private float _scale = 1f;
+    private float _offsetX;
+    private float _offsetY;
+
+    internal GraphMinimap(NodeGraph graph)
+    {
+        _graph = graph;
+        IsVisualNode = true;
+        UsesBoxModel = true;
+        Width = DefaultWidth;
+        Height = DefaultHeight;
+    }
+
+    internal int NodeRectCountForTests { get; private set; }
+
+    internal int ViewportRectCountForTests { get; private set; }
+
+    internal int EdgeDrawCountForTests => 0;
+
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Tokens.SurfaceSunken,
+            BorderColor = Tokens.Border,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+        };
+
+    /// <summary>Recompute the fit. Mirrors FitView's bounds maths rather than duplicating intent.</summary>
+    private void RecomputeScale()
+    {
+        float minX = float.MaxValue,
+            minY = float.MaxValue,
+            maxX = float.MinValue,
+            maxY = float.MinValue;
+
+        foreach (var node in _graph.Nodes)
+        {
+            if (!node.Visible)
+                continue;
+            minX = MathF.Min(minX, node.X);
+            minY = MathF.Min(minY, node.Y);
+            maxX = MathF.Max(maxX, node.X + node.EffectiveWidth);
+            maxY = MathF.Max(maxY, node.Y + node.EffectiveHeight);
+        }
+
+        if (minX > maxX)
+        {
+            _scale = 1f;
+            _offsetX = _offsetY = 0f;
+            return;
+        }
+
+        float boundsW = MathF.Max(maxX - minX, 1f);
+        float boundsH = MathF.Max(maxY - minY, 1f);
+        float availableW = Width * (1f - 2f * FitPadding);
+        float availableH = Height * (1f - 2f * FitPadding);
+        _scale = MathF.Min(availableW / boundsW, availableH / boundsH);
+        _offsetX = Width / 2f - (minX + maxX) / 2f * _scale;
+        _offsetY = Height / 2f - (minY + maxY) / 2f * _scale;
+    }
+
+    /// <summary>
+    /// Maps using whatever <see cref="_scale"/>/<see cref="_offsetX"/>/<see cref="_offsetY"/> are
+    /// currently in effect, without recomputing them. <see cref="OnPaintContent"/> calls
+    /// <see cref="RecomputeScale"/> exactly once per frame and then reuses this for every node plus
+    /// the viewport rectangle — recomputing per call would make a repaint of N nodes redo the
+    /// O(N) bounds scan N times over, an O(N²) cost that runs on every pan.
+    /// </summary>
+    private GraphPoint MapToMinimap(GraphPoint p) => new(p.X * _scale + _offsetX, p.Y * _scale + _offsetY);
+
+    /// <summary>
+    /// Recomputes the scale before mapping. Safe for the low call-rate, possibly-stale-scale
+    /// callers outside a paint — external consumers and the drag handler — but never call this
+    /// from inside <see cref="OnPaintContent"/>'s per-node loop; use <see cref="MapToMinimap"/> there.
+    /// </summary>
+    internal GraphPoint GraphToMinimap(GraphPoint p)
+    {
+        RecomputeScale();
+        return MapToMinimap(p);
+    }
+
+    internal GraphPoint MinimapToGraph(float x, float y)
+    {
+        RecomputeScale();
+        return new GraphPoint((x - _offsetX) / _scale, (y - _offsetY) / _scale);
+    }
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        RecomputeScale();
+        NodeRectCountForTests = 0;
+        ViewportRectCountForTests = 0;
+
+        foreach (var node in _graph.Nodes)
+        {
+            if (!node.Visible)
+                continue;
+            var topLeft = MapToMinimap(new GraphPoint(node.X, node.Y));
+            ctx.FillRectangle(
+                contentArea.X + topLeft.X,
+                contentArea.Y + topLeft.Y,
+                node.EffectiveWidth * _scale,
+                node.EffectiveHeight * _scale,
+                node.Selected ? Tokens.Primary.Base : Tokens.Border
+            );
+            NodeRectCountForTests++;
+        }
+
+        var viewTopLeft = _graph.ScreenToGraph(0f, 0f);
+        var viewBottomRight = _graph.ScreenToGraph(_graph.Width, _graph.Height);
+        var a = MapToMinimap(viewTopLeft);
+        var b = MapToMinimap(viewBottomRight);
+        ctx.DrawRectangle(contentArea.X + a.X, contentArea.Y + a.Y, b.X - a.X, b.Y - a.Y, Tokens.Primary.Base, 1f);
+        ViewportRectCountForTests++;
+    }
+}
