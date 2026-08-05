@@ -183,11 +183,14 @@ public class NodeGraphMinimapTests
         minimap.OnMouseMove((int)second.X, (int)second.Y);
 
         var centre = graph.ScreenToGraph(graph.Width / 2f, graph.Height / 2f);
-        // Mouse coordinates are ints; truncating `second` to pixels loses a sub-pixel fraction that
-        // the minimap's scale (graph units per minimap pixel) then magnifies back up, so an exact
-        // integer comparison is not achievable here. Assert.Equal's precision-based overload can't
-        // express a tolerance looser than +/-0.5, which this quantization exceeds.
-        Assert.True(MathF.Abs(400f - centre.X) < 1f, $"expected centre.X near 400, got {centre.X}");
+        // The press aims at graph (400, 50), but OnMouseMove only ever receives truncated integer
+        // pixels: ThreeNodes()'s fit gives scale = 0.288 graph units per minimap pixel (offsetX = 18,
+        // offsetY = 52.8), so GraphToMinimap(400, 50) = (133.2, 67.2) truncates to (133, 67) before
+        // CentreOn sees it. Mapping (133, 67) back loses the discarded 0.2 minimap pixels, i.e.
+        // 0.2 / 0.288 ~= 0.694 graph units, off of both 400 and 50. Do not "fix" this back to
+        // (400, 50) — the loss is inherent to truncating mouse pixels, not a bug in CentreOn.
+        Assert.Equal(399.30557f, centre.X, 2);
+        Assert.Equal(49.305557f, centre.Y, 2);
     }
 
     [Fact]
