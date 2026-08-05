@@ -26,6 +26,7 @@ internal sealed class GraphMinimap : Control
     private float _scale = 1f;
     private float _offsetX;
     private float _offsetY;
+    private bool _dragging;
 
     internal GraphMinimap(NodeGraph graph)
     {
@@ -138,5 +139,36 @@ internal sealed class GraphMinimap : Control
         var b = MapToMinimap(viewBottomRight);
         ctx.DrawRectangle(contentArea.X + a.X, contentArea.Y + a.Y, b.X - a.X, b.Y - a.Y, Tokens.Primary.Base, 1f);
         ViewportRectCountForTests++;
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        if (button != MouseButton.Left)
+            return;
+        _dragging = true;
+        CaptureMouse();
+        CentreOn(x, y);
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        if (_dragging)
+            CentreOn(x, y);
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        if (button != MouseButton.Left || !_dragging)
+            return;
+        _dragging = false;
+        ReleaseMouseCapture();
+    }
+
+    /// <summary>Put the graph point under the minimap cursor at the centre of the canvas.</summary>
+    private void CentreOn(int x, int y)
+    {
+        var target = MinimapToGraph(x, y);
+        float zoom = _graph.Viewport.Zoom;
+        _graph.SetViewport(new GraphViewport(_graph.Width / 2f - target.X * zoom, _graph.Height / 2f - target.Y * zoom, zoom));
     }
 }
