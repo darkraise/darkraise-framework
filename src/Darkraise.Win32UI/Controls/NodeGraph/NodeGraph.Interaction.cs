@@ -13,6 +13,7 @@ public partial class NodeGraph
         DraggingNodes,
         Marquee,
         Connecting,
+        Resizing,
     }
 
     private InteractionMode _mode = InteractionMode.None;
@@ -62,6 +63,12 @@ public partial class NodeGraph
         if (Interactive && button == MouseButton.Left && HandleAt(x, y) is { } handleHit)
         {
             BeginConnection(handleHit.Node, handleHit.Handle, x, y);
+            return;
+        }
+
+        if (Interactive && button == MouseButton.Left && ResizeHandleAt(x, y) is { } resizeHit)
+        {
+            BeginResize(resizeHit.Node, resizeHit.Handle, x, y);
             return;
         }
 
@@ -132,6 +139,14 @@ public partial class NodeGraph
             return;
         }
 
+        // A grip's inner half sits inside the host's own bounds too, for the same reason the
+        // connection handle check above does — grabbing it here must start a resize, not a drag.
+        if (ResizeHandleAt(screenX, screenY) is { } resizeHit)
+        {
+            BeginResize(resizeHit.Node, resizeHit.Handle, screenX, screenY);
+            return;
+        }
+
         // Ctrl+click toggles membership and must never start a drag — a toggle that also armed
         // a drag would move the very node the user is trying to deselect.
         if (control)
@@ -183,6 +198,12 @@ public partial class NodeGraph
             return;
         }
 
+        if (_mode == InteractionMode.Resizing)
+        {
+            UpdateResize(x, y);
+            return;
+        }
+
         if (_mode == InteractionMode.Marquee)
         {
             UpdateMarquee(x, y);
@@ -231,6 +252,19 @@ public partial class NodeGraph
                 return;
 
             EndNodeDrag();
+            _mode = InteractionMode.None;
+            ReleaseMouseCapture();
+            return;
+        }
+
+        if (_mode == InteractionMode.Resizing)
+        {
+            // Only the button that armed the resize may commit it — same reasoning as the node
+            // drag guard just above.
+            if (button != _gestureButton)
+                return;
+
+            EndResize();
             _mode = InteractionMode.None;
             ReleaseMouseCapture();
             return;

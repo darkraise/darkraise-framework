@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -29,6 +30,17 @@ public class NodeGraphResizeTests
                 Height = 50f,
             }
         );
+        return graph;
+    }
+
+    /// <summary>"a" at (100,100) 100x50, selected, resizable — the fixture the drag tests grab
+    /// their grip presses against.</summary>
+    private static NodeGraph SelectedResizableNode()
+    {
+        var graph = OneNode();
+        var node = graph.Nodes["a"]!;
+        node.Resizable = true;
+        graph.SelectNode(node);
         return graph;
     }
 
@@ -134,5 +146,148 @@ public class NodeGraphResizeTests
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
 
         Assert.Equal(0, graph.HostFor(node)!.ResizeHandlePaintCountForTests);
+    }
+
+    [Fact]
+    public void DraggingTheBottomRightGripGrowsTheNode()
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+
+        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseMove(240, 180);
+        graph.OnMouseUp(MouseButton.Left, 240, 180);
+
+        Assert.Equal(140f, node.Width);
+        Assert.Equal(80f, node.Height);
+        Assert.Equal(100f, node.X, 3); // origin unmoved for a bottom-right grip
+    }
+
+    [Fact]
+    public void DraggingTheTopLeftGripMovesTheOriginToo()
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+
+        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseMove(120, 110);
+        graph.OnMouseUp(MouseButton.Left, 120, 110);
+
+        Assert.Equal(120f, node.X, 3);
+        Assert.Equal(110f, node.Y, 3);
+        Assert.Equal(80f, node.Width);
+        Assert.Equal(40f, node.Height);
+    }
+
+    [Fact]
+    public void ResizingStopsAtTheMinimumSize()
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+        node.MinWidth = 60f;
+
+        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseMove(100, 150);
+        graph.OnMouseUp(MouseButton.Left, 100, 150);
+
+        Assert.Equal(60f, node.Width);
+    }
+
+    [Fact]
+    public void EscapeRestoresTheOriginalSize()
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+
+        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseMove(300, 250);
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.Equal(100f, node.Width);
+        Assert.Equal(50f, node.Height);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void AResizeThatChangedNothingRaisesNoEvent()
+    {
+        var graph = SelectedResizableNode();
+        int fired = 0;
+        graph.NodeResized += (_, _) => fired++;
+
+        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseUp(MouseButton.Left, 200, 150);
+
+        Assert.Equal(0, fired);
+    }
+
+    [Fact]
+    public void ACompletedResizeReportsBeforeAndAfter()
+    {
+        var graph = SelectedResizableNode();
+        GraphNodeResizeEventArgs? seen = null;
+        graph.NodeResized += (_, e) => seen = e;
+
+        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseMove(240, 180);
+        graph.OnMouseUp(MouseButton.Left, 240, 180);
+
+        Assert.NotNull(seen);
+        Assert.Equal(100f, seen!.FromWidth);
+        Assert.Equal(140f, seen.ToWidth);
+    }
+
+    /// <summary>A locked graph is read-only: grabbing a grip must not start a resize any more than
+    /// a press starts a drag or a connection.</summary>
+    [Fact]
+    public void ALockedGraphDoesNotStartAResize()
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+        graph.Interactive = false;
+
+        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseMove(240, 180);
+        graph.OnMouseUp(MouseButton.Left, 240, 180);
+
+        Assert.Equal(100f, node.Width);
+        Assert.Equal(50f, node.Height);
+        Assert.NotEqual(NodeGraph.InteractionMode.Resizing, graph.CurrentModeForTests);
+    }
+
+    /// <summary>A press-release on a grip with no move in between must not fire the completion
+    /// event — the click-does-not-pollute-undo rule the plain node drag already honours.</summary>
+    [Fact]
+    public void AResizeThatEndsWhereItStartedRaisesNoEvent()
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+        int fired = 0;
+        graph.NodeResized += (_, _) => fired++;
+
+        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseMove(240, 180);
+        graph.OnMouseMove(200, 150); // back to the press point
+        graph.OnMouseUp(MouseButton.Left, 200, 150);
+
+        Assert.Equal(0, fired);
+        Assert.Equal(100f, node.Width);
+        Assert.Equal(50f, node.Height);
+    }
+
+    [Fact]
+    public void SnapToGridQuantisesAResize()
+    {
+        var graph = SelectedResizableNode();
+        graph.SnapToGrid = true;
+        var node = graph.Nodes["a"]!;
+
+        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseMove(208, 150);
+        graph.OnMouseUp(MouseButton.Left, 208, 150);
+
+        // Right edge moves from 200 to 208, which snaps to the nearest multiple of 15: 210.
+        // Width becomes 210 - 100 = 110.
+        Assert.Equal(110f, node.Width!.Value, 3);
     }
 }
