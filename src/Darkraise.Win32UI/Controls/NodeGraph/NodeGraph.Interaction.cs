@@ -371,6 +371,41 @@ public partial class NodeGraph
     }
 
     /// <summary>
+    /// Cancel an in-flight gesture whose subject has left the graph. Removal reaches the model
+    /// through several paths — direct, cascade, replace — and an application refreshing itself from
+    /// async data while the user is mid-drag is ordinary. Only the press-pending promotion checked
+    /// for this, so every other gesture went on mutating a detached object and then reported
+    /// success: a drag completing against nodes no longer in the graph, poisoning the very undo
+    /// stream the event exists to feed; a connection release manufacturing a dangling edge naming a
+    /// node the application had just deleted; a reconnect repointing an edge that is gone.
+    /// Cancelling restores the press-time state, which is the only account of the gesture still true.
+    /// </summary>
+    private void PruneGesture()
+    {
+        bool stale = _mode switch
+        {
+            InteractionMode.PressPending => _pendingDragNode is { } pending && !IsStillInGraph(pending),
+            InteractionMode.DraggingNodes => _draggingNodes.Any(node => !IsStillInGraph(node)),
+            InteractionMode.Resizing => _resizeNode is { } resizing && !IsStillInGraph(resizing),
+            InteractionMode.Connecting => _connectionSourceNode is { } source && !IsStillInGraph(source),
+            InteractionMode.Reconnecting => _reconnectingEdge is { } edge && !IsStillInGraph(edge),
+            _ => false,
+        };
+
+        if (stale)
+            CancelActiveGesture();
+    }
+
+    /// <summary>
+    /// Reference equality against the by-id lookup, the same test the selection and hover prunes
+    /// use: it tells a removed object apart from one merely replaced by a new instance under the
+    /// same id, and both leave the gesture holding something detached.
+    /// </summary>
+    private bool IsStillInGraph(GraphNode node) => ReferenceEquals(Nodes[node.Id], node);
+
+    private bool IsStillInGraph(GraphEdge edge) => ReferenceEquals(Edges[edge.Id], edge);
+
+    /// <summary>
     /// Whether the control hover is moving to is this canvas or something nested inside it. Valid
     /// only while a leave callback is running, which is the only place it is asked.
     /// </summary>

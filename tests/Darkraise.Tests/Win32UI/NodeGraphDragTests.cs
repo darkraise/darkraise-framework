@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
@@ -487,5 +487,28 @@ public class NodeGraphDragTests
     {
         Assert.True(SystemDragThreshold.X >= 1, $"X was {SystemDragThreshold.X}");
         Assert.True(SystemDragThreshold.Y >= 1, $"Y was {SystemDragThreshold.Y}");
+    }
+
+    /// <summary>
+    /// An application refreshing its model from async data while the user drags is ordinary, and
+    /// only the press-pending promotion checked for it. An active drag went on placing a detached
+    /// node and then announced the move, putting an object that is not in the graph into the very
+    /// undo stream this event exists to feed.
+    /// </summary>
+    [Fact]
+    public void RemovingADraggedNodeMidDrag_CancelsInsteadOfReportingTheMove()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        GraphNodeDragEventArgs? reported = null;
+        graph.NodeDragCompleted += (_, e) => reported = e;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 110);
+        graph.Nodes.Remove(node);
+        graph.OnMouseUp(MouseButton.Left, 150, 110);
+
+        Assert.Null(reported);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
 }

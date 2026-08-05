@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -360,5 +360,29 @@ public class NodeGraphConnectionTests
         Connect(graph, 400, 125);
 
         Assert.Empty(graph.Edges);
+    }
+
+    /// <summary>
+    /// Edge ids are not checked for presence, so a release over a live counter-handle happily added
+    /// an edge naming the node the application had just deleted — a dangling edge manufactured by a
+    /// live gesture, announced through ConnectionCreated as a success.
+    /// </summary>
+    [Fact]
+    public void RemovingTheConnectionSourceMidGesture_CreatesNoDanglingEdge()
+    {
+        var graph = TwoNodes();
+        var source = graph.Nodes["a"]!;
+        int created = 0;
+        graph.ConnectionCreated += (_, _) => created++;
+        var from = graph.HandlePosition(source, source.Handles.First(h => h.Kind == HandleKind.Source));
+        var to = graph.HandlePosition(graph.Nodes["b"]!, graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target));
+
+        graph.OnMouseDown(MouseButton.Left, (int)from.X, (int)from.Y);
+        graph.OnMouseMove((int)to.X, (int)to.Y);
+        graph.Nodes.Remove(source);
+        graph.OnMouseUp(MouseButton.Left, (int)to.X, (int)to.Y);
+
+        Assert.Empty(graph.Edges);
+        Assert.Equal(0, created);
     }
 }

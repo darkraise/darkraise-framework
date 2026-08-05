@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Graphics;
@@ -162,6 +162,7 @@ public partial class NodeGraph : ContainerControl
                 Remove(host);
 
             Invalidate();
+            PruneGesture();
             PruneSelection();
             PruneHover();
         }
@@ -176,6 +177,7 @@ public partial class NodeGraph : ContainerControl
         _edgePaths.Remove(edge.Id);
         _edgePolylines.Remove(edge.Id);
         Invalidate();
+        PruneGesture();
         PruneSelection();
         PruneHover();
     }
@@ -250,6 +252,7 @@ public partial class NodeGraph : ContainerControl
             host.SyncBounds(this);
             InvalidateEdgeGeometryFor(newNode);
             Invalidate();
+            PruneGesture();
             PruneSelection();
             PruneHover();
             SyncNodeToolbars();
