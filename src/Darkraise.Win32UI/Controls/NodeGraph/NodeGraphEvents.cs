@@ -37,3 +37,18 @@ public sealed class GraphNodeDragEventArgs(
 
     public IReadOnlyList<GraphPoint> To { get; } = to;
 }
+
+/// <summary>Raised once an interactive resize settles, carrying enough for an undo stack.</summary>
+public sealed class GraphNodeResizeEventArgs(GraphNode node, float fromWidth, float fromHeight, float toWidth, float toHeight)
+    : EventArgs
+{
+    public GraphNode Node { get; } = node;
+
+    public float FromWidth { get; } = fromWidth;
+
+    public float FromHeight { get; } = fromHeight;
+
+    public float ToWidth { get; } = toWidth;
+
+    public float ToHeight { get; } = toHeight;
+}

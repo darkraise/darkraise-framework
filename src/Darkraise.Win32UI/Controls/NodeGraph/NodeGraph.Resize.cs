@@ -67,4 +67,143 @@ public partial class NodeGraph
 
         return null;
     }
+
+    public event EventHandler<GraphNodeResizeEventArgs>? NodeResized;
+
+    private GraphNode? _resizeNode;
+
+    private GraphResizeHandle _resizeHandle;
+
+    private int _resizeStartX;
+
+    private int _resizeStartY;
+
+    /// <summary>Bounds at PRESS time, immutable for the gesture's lifetime: <see cref="CancelResize"/>
+    /// restores exactly these, and <see cref="EndResize"/> reports them as From no matter how the
+    /// drag got where it ended up — mirrors <see cref="_dragOrigins"/> on the plain node drag.</summary>
+    private float _resizeOrigX;
+
+    private float _resizeOrigY;
+
+    private float _resizeOrigWidth;
+
+    private float _resizeOrigHeight;
+
+    private void BeginResize(GraphNode node, GraphResizeHandle handle, int screenX, int screenY)
+    {
+        _resizeNode = node;
+        _resizeHandle = handle;
+        _resizeStartX = screenX;
+        _resizeStartY = screenY;
+        _resizeOrigX = node.X;
+        _resizeOrigY = node.Y;
+        _resizeOrigWidth = node.EffectiveWidth;
+        _resizeOrigHeight = node.EffectiveHeight;
+        _mode = InteractionMode.Resizing;
+
+        // Mirrors BeginConnection: PressHost reaches here before it assigns _gestureButton itself,
+        // so without this a stale value from an earlier gesture (e.g. Middle from a prior pan)
+        // would make the OnMouseUp guard reject the legitimate left release.
+        _gestureButton = MouseButton.Left;
+        CaptureMouse();
+    }
+
+    /// <summary>
+    /// Recomputes the node's four edges from the ORIGINAL bounds captured at press, moves only the
+    /// edges the grabbed grip owns by the zoom-adjusted screen delta, snaps those same edges to the
+    /// grid, clamps each moving edge against the one it does not own so the minimum size can never
+    /// push the anchor edge, then derives X/Y/Width/Height back out of the resulting rectangle.
+    /// Measuring from the original bounds rather than the node's current (already-mutated) ones
+    /// keeps every move an absolute placement against the press point, the same reasoning
+    /// <see cref="UpdateNodeDrag"/> follows for a plain drag.
+    /// </summary>
+    private void UpdateResize(int screenX, int screenY)
+    {
+        if (_resizeNode is null)
+            return;
+
+        float dx = (screenX - _resizeStartX) / Viewport.Zoom;
+        float dy = (screenY - _resizeStartY) / Viewport.Zoom;
+
+        float left = _resizeOrigX;
+        float top = _resizeOrigY;
+        float right = _resizeOrigX + _resizeOrigWidth;
+        float bottom = _resizeOrigY + _resizeOrigHeight;
+
+        bool movesLeft = _resizeHandle is GraphResizeHandle.TopLeft or GraphResizeHandle.BottomLeft;
+        bool movesTop = _resizeHandle is GraphResizeHandle.TopLeft or GraphResizeHandle.Top or GraphResizeHandle.TopRight;
+        bool movesRight = _resizeHandle is GraphResizeHandle.TopRight or GraphResizeHandle.BottomRight;
+        bool movesBottom =
+            _resizeHandle is GraphResizeHandle.BottomRight or GraphResizeHandle.Bottom or GraphResizeHandle.BottomLeft;
+
+        if (movesLeft)
+            left += dx;
+        if (movesTop)
+            top += dy;
+        if (movesRight)
+            right += dx;
+        if (movesBottom)
+            bottom += dy;
+
+        if (SnapToGrid && SnapGrid.Width > 0 && SnapGrid.Height > 0)
+        {
+            if (movesLeft)
+                left = MathF.Round(left / SnapGrid.Width) * SnapGrid.Width;
+            if (movesRight)
+                right = MathF.Round(right / SnapGrid.Width) * SnapGrid.Width;
+            if (movesTop)
+                top = MathF.Round(top / SnapGrid.Height) * SnapGrid.Height;
+            if (movesBottom)
+                bottom = MathF.Round(bottom / SnapGrid.Height) * SnapGrid.Height;
+        }
+
+        // The opposite edge is the anchor: clamp the edge the grip owns against it, never the
+        // reverse, or the minimum size would drag the anchor along with the grip.
+        if (movesLeft)
+            left = MathF.Min(left, right - _resizeNode.MinWidth);
+        if (movesRight)
+            right = MathF.Max(right, left + _resizeNode.MinWidth);
+        if (movesTop)
+            top = MathF.Min(top, bottom - _resizeNode.MinHeight);
+        if (movesBottom)
+            bottom = MathF.Max(bottom, top + _resizeNode.MinHeight);
+
+        _resizeNode.SetPosition(left, top);
+        _resizeNode.Width = right - left;
+        _resizeNode.Height = bottom - top;
+    }
+
+    /// <summary>
+    /// Fires <see cref="NodeResized"/> only when a dimension actually changed — a grip pressed and
+    /// released without a move must not put a no-op entry on whatever undo stack consumes the
+    /// event, mirroring <see cref="EndNodeDrag"/>.
+    /// </summary>
+    private void EndResize()
+    {
+        var node = _resizeNode;
+        _resizeNode = null;
+        if (node is null)
+            return;
+
+        float toWidth = node.EffectiveWidth;
+        float toHeight = node.EffectiveHeight;
+        if (toWidth == _resizeOrigWidth && toHeight == _resizeOrigHeight)
+            return;
+
+        NodeResized?.Invoke(this, new GraphNodeResizeEventArgs(node, _resizeOrigWidth, _resizeOrigHeight, toWidth, toHeight));
+    }
+
+    private void CancelResize()
+    {
+        if (_resizeNode is { } node)
+        {
+            node.SetPosition(_resizeOrigX, _resizeOrigY);
+            node.Width = _resizeOrigWidth;
+            node.Height = _resizeOrigHeight;
+        }
+
+        _resizeNode = null;
+        _mode = InteractionMode.None;
+        ReleaseMouseCapture();
+    }
 }

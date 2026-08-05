@@ -54,6 +54,8 @@ public partial class NodeGraph
                     CancelMarquee();
                 else if (_mode == InteractionMode.Connecting)
                     CancelConnection();
+                else if (_mode == InteractionMode.Resizing)
+                    CancelResize();
                 else
                     ClearSelection();
                 return true;
@@ -128,6 +130,11 @@ public partial class NodeGraph
         // no longer in the graph.
         if (_mode == InteractionMode.Connecting)
             CancelConnection();
+
+        // And a resize: deleting the grabbed node mid-gesture would strand it holding a detached
+        // node, and the eventual release would fire NodeResized against a node no longer in the graph.
+        if (_mode == InteractionMode.Resizing)
+            CancelResize();
 
         // And the marquee, for the same reason the other two go: its eventual release would commit
         // a rectangle swept over nodes this call is about to remove.
