@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-05
 **Branch:** `feat/win32ui-framework`
-**Status:** Delivered (all 24 tasks complete, 2026-08-05)
+**Status:** Delivered, then corrected after a whole-control review (see §15).
 **Project:** `src/Darkraise.Win32UI`
 **Builds on:** Spec 1 (canvas core), complete at `c9ac0b15`
 
@@ -416,3 +416,66 @@ is a plausible follow-up and none has a consumer asking for it.
 Everything already assigned elsewhere stays there: sub-flows, z-order elevation, connection
 modes, auto-pan, helper lines and viewport virtualization are Spec 3; binding, Draml markup,
 JSON serialization and undo/redo are Spec 4.
+
+## 15. Post-review corrections
+
+A five-part adversarial review of the whole NodeGraph control (Specs 1 and 2 together) ran after
+delivery. Everything it raised was fixed; this section records the outcomes that change what this
+document promised, and the judgement calls, so neither has to be rediscovered from the diff.
+
+### 15.1 Two defects the test suite could not see
+
+Both were invisible for structural reasons, and both now have tests that fail without their fix.
+
+- **The viewport transform was composed about the window origin, not the canvas origin.** Context
+  operations post-multiply, so the ancestor translation already in the matrix was multiplied by the
+  zoom: the edge layer and background landed at `origin * Zoom` while node hosts, positioned as
+  ordinary children, sat at `origin`. The two drifted apart by `origin * (Zoom - 1)`, so any canvas
+  not mounted at (0, 0) detached its edges from its nodes at every zoom other than 1. Every render
+  test mounted the graph as the root at (0, 0), where that term is identically zero.
+- **Hover never fired under real input routing.** The router delivers a move to the single deepest
+  hit target, and a node host is a target in its own right, so no node could report itself hovered
+  in a live window and no hover-shown node toolbar could appear. Arriving at a node also fired the
+  canvas's own leave, clearing hover exactly as the pointer got there. Hosts now forward moves and
+  leaves; `InputRouter` publishes the incoming target for the duration of a leave callback so a
+  container can tell "the pointer left me" from "the pointer moved onto something of mine". Every
+  hover test drove the `UpdateHover` seam and so was blind to all of it.
+
+### 15.2 Corrections to text in these specs
+
+- **Spec 1 §8** says content is materialised once the node is in the collection *and* the graph is
+  attached to a window. It is materialised eagerly on `Nodes.Add`. The code is what ships; the
+  spec text was aspirational.
+- **Spec 1 §9** specifies a 1-pixel `connectionDragThreshold` before entering `Connecting`. There is
+  no such intermediate state, and no observable difference: a press-and-release without movement
+  creates nothing either way. The requirement is withdrawn rather than implemented.
+- **Spec 1 §10** gives the edge hit tolerance as `max(StrokeWidth, 12 / zoom) / 2` "plus slop". No
+  slop term exists. The implemented tolerance is at least the painted half-width at every zoom, so
+  the phrase is withdrawn.
+- **Spec 2 §6.1** promised the background gap defaults to `SnapGrid`. It now genuinely does, per
+  axis: a single scalar tiled a 20x10 grid as 20x20, putting half the marks where nothing could snap.
+
+### 15.3 Judgement calls
+
+- **A non-draggable node no longer starts a drag at all**, matching xyflow. Previously a grab on a
+  pinned node that was part of a selection moved every other selected node while the pinned one
+  stayed put — grabbing one thing and moving another.
+- **Cascade removal still ignores `GraphEdge.Deletable`.** An edge cannot outlive its endpoint, so a
+  node deletion takes its incident edges regardless. This is deliberate and now stated; the related
+  debt that those edges stay invisible to `Deleting`/`Deleted` remains Spec 4's first item.
+- **The lock glyph still reports the action, not the state** — a closed padlock on an interactive
+  graph, meaning "click to lock". xyflow inverts this and shows current state. The existing
+  behaviour is tested and deliberate, so it stands, but it is a genuine legibility question worth
+  revisiting if the control gains other stateful toggles.
+- **`EdgeSegment.Clockwise` is now consumed.** It resolves the corner of a fillet whose middle run is
+  exactly consumed by its two radii, where the incoming direction vanishes and the arc used to be
+  painted as a chord. `EdgeSegment.Radius` remains metadata for custom consumers only.
+
+### 15.4 Carried framework debt, unchanged
+
+- `HitTestEngine` still ignores `PaintOnTop`, so paint order and pick order disagree framework-wide.
+  NodeGraph continues to route around it locally by re-raising the overlay, and hover now resolves
+  through host child order so that hover and press agree about what is on top.
+- `InputRouter` still never tells a captured control that native capture was taken away, so a popup
+  opening mid-gesture strands the interaction mode until the next mouse-up. This affects every
+  dragging control, not just this one, and is out of scope here.

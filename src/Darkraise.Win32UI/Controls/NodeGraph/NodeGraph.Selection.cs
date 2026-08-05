@@ -223,7 +223,16 @@ public partial class NodeGraph
 
     internal (float X, float Y, float W, float H) MarqueeRectForTests => MarqueeScreenRect();
 
-    internal void BeginMarqueeForTests(int x, int y) => BeginMarquee(x, y);
+    /// <summary>
+    /// Arms the gesture button the way a real press does. Without it the seam relied on
+    /// MouseButton.Left happening to be the field's default, so the commit path worked by accident
+    /// and would break on any reordering of the enum.
+    /// </summary>
+    internal void BeginMarqueeForTests(int x, int y)
+    {
+        _gestureButton = MouseButton.Left;
+        BeginMarquee(x, y);
+    }
 
     private void BeginMarquee(int x, int y)
     {

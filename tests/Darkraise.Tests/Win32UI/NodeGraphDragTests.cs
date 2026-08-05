@@ -511,4 +511,28 @@ public class NodeGraphDragTests
         Assert.Null(reported);
         Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
+
+    /// <summary>
+    /// The pressed node is the one under the hand. Treating a non-draggable one as a mere member of
+    /// the selection let a grab on a pinned node move everything around it while the node itself
+    /// stayed put — grabbing one thing and moving another. xyflow does not start the drag at all.
+    /// </summary>
+    [Fact]
+    public void DraggingFromANonDraggableNodeInASelection_MovesNothing()
+    {
+        var graph = TwoNodes();
+        var pinned = graph.Nodes["a"]!;
+        var other = graph.Nodes["b"]!;
+        pinned.Draggable = false;
+        graph.SelectNode(pinned);
+        graph.SelectNode(other, additive: true);
+        float pinnedX = pinned.X;
+        float otherX = other.X;
+
+        graph.BeginNodeDragForTests(pinned, 110, 110);
+        graph.OnMouseMove(220, 110);
+
+        Assert.Equal(pinnedX, pinned.X, 3);
+        Assert.Equal(otherX, other.X, 3);
+    }
 }
