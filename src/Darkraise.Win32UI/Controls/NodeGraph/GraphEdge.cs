@@ -114,5 +114,11 @@ public sealed class GraphEdge
     /// <summary>Draw a filled chip behind the label so it stays legible over its own edge.</summary>
     public bool LabelBackground { get; set; } = true;
 
+    /// <summary>
+    /// Items for the toolbar shown while this edge is selected or hovered. The graph supplies this
+    /// edge as each command's parameter, so a single shared array can serve every edge.
+    /// </summary>
+    public IReadOnlyList<MenuItem>? Toolbar { get; set; }
+
     internal NodeGraph? Owner { get; set; }
 }

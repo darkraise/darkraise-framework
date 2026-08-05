@@ -69,6 +69,7 @@ public partial class NodeGraph
         _hoveredHandle = handle;
         RestyleHoverHosts(previousNode, node);
         SyncNodeToolbars();
+        SyncEdgeToolbars();
         Invalidate();
         HoverChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -153,16 +154,21 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// True when <paramref name="control"/> is a node toolbar whose node has left the graph.
-    /// <see cref="SyncNodeToolbars"/> only prunes such orphans when it next runs (a selection change
-    /// or a real mouse move) — this keeps <see cref="HoveredOverlayControl"/> from pointing at that
-    /// stale toolbar in the meantime, the same way the node/edge/handle checks above do for theirs.
+    /// True when <paramref name="control"/> is a node or edge toolbar whose object has left the
+    /// graph. <see cref="SyncNodeToolbars"/> and <see cref="SyncEdgeToolbars"/> only prune such
+    /// orphans when they next run (a selection change or a real mouse move) — this keeps
+    /// <see cref="HoveredOverlayControl"/> from pointing at that stale toolbar in the meantime, the
+    /// same way the node/edge/handle checks above do for theirs.
     /// </summary>
     private bool IsOrphanedToolbar(Control control)
     {
         foreach (var (nodeId, toolbar) in _nodeToolbars)
             if (ReferenceEquals(toolbar, control))
                 return Nodes[nodeId] is null;
+
+        foreach (var (edgeId, toolbar) in _edgeToolbars)
+            if (ReferenceEquals(toolbar, control))
+                return Edges[edgeId] is null;
 
         return false;
     }

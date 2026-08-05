@@ -154,6 +154,7 @@ public partial class NodeGraph
 
         SyncNodeHostStyles();
         SyncNodeToolbars();
+        SyncEdgeToolbars();
         Invalidate();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
