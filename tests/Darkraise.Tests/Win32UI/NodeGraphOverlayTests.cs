@@ -95,4 +95,52 @@ public class NodeGraphOverlayTests
 
         Assert.Same(graph, router.FocusedControl);
     }
+
+    /// <summary>
+    /// Discriminates the BringToFront call in OnNodeAdded. PaintOnTop fixes painting only;
+    /// HitTestEngine walks Children in reverse insertion order, so a node added after the overlay
+    /// would be picked in front of chrome that visibly sits on top of it.
+    /// </summary>
+    [Fact]
+    public void ChromeOverANodeIsPickedBeforeTheNode()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        window.Add(graph);
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        // Node first would be the easy case; add it AFTER the overlay exists, which is the real one.
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 0f,
+                Y = 0f,
+                Width = 200f,
+                Height = 200f,
+            }
+        );
+
+        var probe = new Panel
+        {
+            X = 20,
+            Y = 20,
+            Width = 60,
+            Height = 30,
+            IsVisualNode = true,
+        };
+        graph.OverlayForTests.Add(probe);
+
+        var hit = HitTestEngine.HitTest(graph, 40, 30);
+
+        Assert.Same(probe, hit);
+    }
 }
