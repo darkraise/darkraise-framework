@@ -92,7 +92,55 @@ public partial class NodeGraph : ContainerControl
     {
         var label = View.Label(node.Label ?? node.Id).Padding(Tokens.ContainerPadding).Build();
         label.IsHitTestVisible = false;
+
+        // Remembered so a later rename can reach it. Only labels THIS template made are tracked: a
+        // custom template's content may well be a Label too, showing something that is not the
+        // node's name, and rewriting that would be worse than not updating it at all.
+        _builtInLabels[node.Id] = label;
         return label;
+    }
+
+    private readonly Dictionary<string, Label> _builtInLabels = [];
+
+    /// <summary>
+    /// Re-measure a node's content and re-derive the host's bounds from it. Only auto-sized nodes
+    /// need this: an explicit size is the author's answer and content must not overrule it.
+    /// </summary>
+    private void RemeasureContent(GraphNode node)
+    {
+        if (HostFor(node) is not { } host || host.Children.Count == 0)
+            return;
+
+        var measured = host.Children[0].Measure(new Size(int.MaxValue, int.MaxValue));
+        node.MeasuredWidth = measured.Width;
+        node.MeasuredHeight = measured.Height;
+        host.SyncBounds(this);
+        InvalidateEdgeGeometryFor(node);
+    }
+
+    /// <summary>
+    /// Raised after <see cref="GraphNode.Label"/> changes. The built-in template is updated by the
+    /// graph itself; a custom template renders the name however it likes, so it gets told instead —
+    /// content is built once per node and never re-templated.
+    /// </summary>
+    public event EventHandler<GraphNodeEventArgs>? NodeLabelChanged;
+
+    internal void OnNodeLabelChanged(GraphNode node)
+    {
+        if (_builtInLabels.TryGetValue(node.Id, out var label))
+        {
+            label.Text = node.Label ?? node.Id;
+            label.Invalidate();
+
+            // An auto-sized node takes its size from its content, so a longer name has to be able to
+            // make the node bigger. Left alone, the new name would be clipped by a box measured for
+            // the old one.
+            if (node.Width is null || node.Height is null)
+                RemeasureContent(node);
+        }
+
+        NodeLabelChanged?.Invoke(this, new GraphNodeEventArgs(node));
+        Invalidate();
     }
 
     /// <summary>
@@ -158,6 +206,7 @@ public partial class NodeGraph : ContainerControl
             }
 
             // Remove already disposes the whole subtree; disposing again here only implied it did not.
+            _builtInLabels.Remove(node.Id);
             if (_hosts.Remove(node.Id, out var host))
                 Remove(host);
 
@@ -242,6 +291,7 @@ public partial class NodeGraph : ContainerControl
 
             DiscardNodeToolbar(oldNode.Id);
 
+            _builtInLabels.Remove(oldNode.Id);
             if (_hosts.Remove(oldNode.Id, out var oldHost))
                 Remove(oldHost);
 

@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 /// <summary>
 /// A node in a <see cref="NodeGraph"/>. Positions are floats in graph space and are the single
@@ -68,7 +68,24 @@ public sealed class GraphNode
         }
     }
 
-    public string? Label { get; set; }
+    private string? _label;
+
+    /// <summary>
+    /// The node's display name. Notifies because the built-in node template renders it: content is
+    /// built once per node and there is no re-templating path, so without this a rename would change
+    /// the model while the node on screen kept its old name forever.
+    /// </summary>
+    public string? Label
+    {
+        get => _label;
+        set
+        {
+            if (_label == value)
+                return;
+            _label = value;
+            Owner?.OnNodeLabelChanged(this);
+        }
+    }
 
     public object? Tag { get; set; }
 
