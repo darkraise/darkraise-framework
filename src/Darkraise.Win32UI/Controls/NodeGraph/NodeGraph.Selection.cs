@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
 {
@@ -12,9 +12,22 @@ public partial class NodeGraph
 
     public event EventHandler<EventArgs>? SelectionChanged;
 
+    /// <summary>
+    /// Whether the graph actually holds this object, by the same reference-equality-by-id test the
+    /// prunes use. Selecting something the graph does not hold puts an object into SelectedNodes
+    /// that is painted nowhere, reachable by no ClearSelection the user can perform, and deleted by
+    /// nothing — it lingers until some unrelated mutation happens to run a prune.
+    /// </summary>
+    private bool IsInGraph(GraphNode node) => ReferenceEquals(Nodes[node.Id], node);
+
+    private bool IsInGraph(GraphEdge edge) => ReferenceEquals(Edges[edge.Id], edge);
+
     public void SelectNode(GraphNode node, bool additive = false)
     {
         ArgumentNullException.ThrowIfNull(node);
+        if (!IsInGraph(node))
+            return;
+
         if (!node.Selectable)
         {
             if (!additive)
@@ -49,6 +62,8 @@ public partial class NodeGraph
     public void SelectEdge(GraphEdge edge, bool additive = false)
     {
         ArgumentNullException.ThrowIfNull(edge);
+        if (!IsInGraph(edge))
+            return;
 
         bool changed;
         if (additive)
@@ -133,9 +148,9 @@ public partial class NodeGraph
     /// prunes the selection on its own — without this, deleting one node with five selected incident
     /// edges would raise the event six times and re-style every host each time.
     /// </summary>
-    private void BeginSelectionBatch() => _selectionBatchDepth++;
+    internal void BeginSelectionBatch() => _selectionBatchDepth++;
 
-    private void EndSelectionBatch()
+    internal void EndSelectionBatch()
     {
         if (--_selectionBatchDepth > 0 || !_selectionChangePending)
             return;

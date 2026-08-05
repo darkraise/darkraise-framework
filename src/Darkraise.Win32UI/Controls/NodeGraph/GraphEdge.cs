@@ -50,6 +50,17 @@ public sealed class GraphEdge
     private string? _targetHandleId;
 
     /// <summary>
+    /// Null means "the node's first handle of the right kind"; empty means nothing at all. An empty
+    /// id matches no handle, so the edge silently disappears from both render and hit-test — the
+    /// same "silently resolve to nothing" failure the endpoint id guards exist to prevent.
+    /// </summary>
+    private static void RejectEmptyHandleId(string? value)
+    {
+        if (value is { Length: 0 })
+            throw new ArgumentException("A handle id must be null or non-empty.", nameof(value));
+    }
+
+    /// <summary>
     /// Which source handle to leave from; null uses the node's first source handle. Settable for
     /// the same reason <see cref="SourceId"/> is: reconnection can snap onto a different handle on
     /// the same node, which changes only this, not <see cref="SourceId"/>.
@@ -59,6 +70,7 @@ public sealed class GraphEdge
         get => _sourceHandleId;
         set
         {
+            RejectEmptyHandleId(value);
             if (_sourceHandleId == value)
                 return;
             _sourceHandleId = value;
@@ -73,6 +85,7 @@ public sealed class GraphEdge
         get => _targetHandleId;
         set
         {
+            RejectEmptyHandleId(value);
             if (_targetHandleId == value)
                 return;
             _targetHandleId = value;

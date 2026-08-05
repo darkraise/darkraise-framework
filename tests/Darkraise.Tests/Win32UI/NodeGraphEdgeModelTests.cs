@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -267,5 +267,19 @@ public class NodeGraphEdgeModelTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => edge.StrokeWidth = 0f);
         Assert.Throws<ArgumentOutOfRangeException>(() => edge.StrokeWidth = -1f);
+    }
+
+    /// <summary>Null means "the node's first handle of this kind"; empty matches nothing at all,
+    /// so the edge vanishes from render and hit-test — the failure the endpoint id guards prevent.</summary>
+    [Fact]
+    public void SettingAnEmptyHandleId_Throws()
+    {
+        var edge = new GraphEdge { SourceId = "a", TargetId = "b" };
+
+        Assert.Throws<ArgumentException>(() => edge.SourceHandleId = "");
+        Assert.Throws<ArgumentException>(() => edge.TargetHandleId = "");
+
+        edge.SourceHandleId = null;
+        Assert.Null(edge.SourceHandleId);
     }
 }

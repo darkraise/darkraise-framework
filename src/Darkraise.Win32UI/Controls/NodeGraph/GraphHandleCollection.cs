@@ -8,9 +8,23 @@ using System.Collections.ObjectModel;
 /// </summary>
 public sealed class GraphHandleCollection(GraphNode node) : Collection<GraphHandle>
 {
+    /// <summary>
+    /// Handle ids are what <see cref="GraphEdge.SourceHandleId"/> and
+    /// <see cref="GraphEdge.TargetHandleId"/> resolve against, so a duplicate would silently bind
+    /// every edge naming it to whichever copy happens to come first. The node and edge collections
+    /// guard their ids for exactly this reason; this one did not.
+    /// </summary>
+    private void RejectDuplicateId(GraphHandle item, GraphHandle? replacing)
+    {
+        foreach (var existing in this)
+            if (!ReferenceEquals(existing, replacing) && string.Equals(existing.Id, item.Id, StringComparison.Ordinal))
+                throw new ArgumentException($"A handle with id '{item.Id}' is already on this node.", nameof(item));
+    }
+
     protected override void InsertItem(int index, GraphHandle item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        RejectDuplicateId(item, replacing: null);
         base.InsertItem(index, item);
         item.Owner = node;
         node.OnHandlesChanged();
@@ -26,6 +40,7 @@ public sealed class GraphHandleCollection(GraphNode node) : Collection<GraphHand
     protected override void SetItem(int index, GraphHandle item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        RejectDuplicateId(item, replacing: this[index]);
         this[index].Owner = null;
         base.SetItem(index, item);
         item.Owner = node;
