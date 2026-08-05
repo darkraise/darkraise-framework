@@ -341,6 +341,7 @@ public partial class NodeGraph
 
         PaintMarker(ctx, edge, atEnd: false, color);
         PaintMarker(ctx, edge, atEnd: true, color);
+        PaintEdgeLabel(ctx, edge);
 
         EdgePaintCountForTests++;
     }
