@@ -44,6 +44,14 @@ These were confirmed by reading the source during planning. Do not re-derive the
 | `NodeGraph` carries no render transform, so a plain child is already immune to zoom | Spec 1 §5.2 |
 | `RecordedRect(Op, X, Y, W, H, Color, Thickness, Radius, BorderColor, Sequence, Corners)`; context exposes `Rects`, `PathPoints`, `PathPointCounts` | `tests/.../RecordingDrawingContext.cs:12-24` |
 | Test entry point: `VisualTreeRenderer.Render(control, ctx, width, height)` | used throughout `NodeGraph*Tests.cs` |
+| `Control.Measure(Size available)` returns `Size` | `Controls/Control.cs:1394` |
+| **The enabled flag is `Control.Enabled`, not `IsEnabled`** — `MenuItem.IsEnabled` is the one that reads that way, so the two are easy to conflate | `Controls/Control.cs:366` |
+| **`Stack` is VERTICAL and its orientation is not assignable** — `StackOrientation` is `private protected virtual`. The horizontal primitive is the separate `public class Inline : Stack` | `Controls/LayoutPrimitives/Stack.cs:85`, `Inline.cs:21` |
+| `Stack`/`Inline` live under the folder `Controls/LayoutPrimitives/`, namespace `Darkraise.Win32UI.Controls.LayoutPrimitives`; `StackGap.Xs` and `.Sm` exist; `Inline` defaults to `Gap = Sm`, `Align = Center` | `Controls/LayoutPrimitives/Stack.cs:12-28`, `Inline.cs:12-19` |
+| `Tokens.BorderHover` exists | `Theming/ThemeTokens.cs:54` |
+| `Divider.Orientation` exists, defaults `Horizontal` | `Controls/Divider.cs:15` |
+| `RecordingDrawingContext` already records text: `List<RecordedText> Texts`, fields `Text, FontFamily, FontSize, FontStyle, Color, X, Y, W, H, HAlign, VAlign, Trim` | `tests/.../RecordingDrawingContext.cs:53,109,290` |
+| `IconKind.Plus`, `Minus`, `Maximize`, `Lock`, `LockOpen` all exist | `Controls/IconKind.cs` |
 
 ## File Structure
 
@@ -878,10 +886,9 @@ In `NodeGraph.PaintEdge`, replace the unselected colour:
         var color = edge.Stroke ?? (edge.Selected ? Tokens.Primary.Base : hovered ? Tokens.BorderHover : Tokens.Border);
 ```
 
-- [ ] **Step 5: Verify `Tokens.BorderHover` exists**
+- [ ] **Step 5: `Tokens.BorderHover` is confirmed to exist**
 
-Run: `rg -n "BorderHover" src/Darkraise.Win32UI/Theming/ThemeTokens.cs`
-Expected: a match. If absent, stop and read the file for the correct hover token name — Spec 2 §7.5 names `BorderHover` from Spec 1 §12, but confirm before using it.
+Verified in the 2026-08-05 pre-flight (`Theming/ThemeTokens.cs:54`). Use it as written.
 
 - [ ] **Step 6: Run to verify it passes**
 
@@ -1473,10 +1480,12 @@ public void NoLabelMeansNoText()
 }
 ```
 
-- [ ] **Step 2: Confirm the recording context exposes text**
+- [ ] **Step 2: The recording context already records text — nothing to add**
 
-Run: `rg -n "Texts|RecordedText|DrawText" tests/Darkraise.Tests/Win32UI/RecordingDrawingContext.cs`
-If there is no `Texts` collection, add one following the existing `Rects` pattern — a `RecordedText(string Text, float X, float Y, float W, float H, Color Color, int Sequence)` record and a `List<RecordedText> Texts` appended from `DrawText`. Commit that as its own step before continuing.
+Verified in the 2026-08-05 pre-flight: `RecordingDrawingContext` already exposes
+`List<RecordedText> Texts`, appended from its `DrawText`. `RecordedText` carries
+`Text, FontFamily, FontSize, FontStyle, Color, X, Y, W, H, HAlign, VAlign, Trim` — so the
+`t.Text`, `t.X`, `t.Y`, `t.W`, `t.H` the tests above use are all valid. Do not add a new record.
 
 - [ ] **Step 3: Run to verify the tests fail**
 
@@ -1781,7 +1790,8 @@ internal sealed class GraphZoomControls : Stack
     internal GraphZoomControls(NodeGraph graph)
     {
         _graph = graph;
-        Orientation = Orientation.Vertical;
+        // Stack is vertical by default. StackOrientation is `private protected virtual`, NOT an
+        // assignable property — horizontal stacking is the separate `Inline` subclass.
         Gap = StackGap.Xs;
 
         Add(IconButton(IconKind.Plus, () => _graph.ZoomIn()));
@@ -1812,16 +1822,12 @@ internal sealed class GraphZoomControls : Stack
 }
 ```
 
-- [ ] **Step 4: Verify every referenced name**
+- [ ] **Step 4: Names already verified — no lookup needed**
 
-Run each and fix the code above to match reality before proceeding — do not assume:
-
-```bash
-rg -n "class Stack|StackGap|Orientation" src/Darkraise.Win32UI/Controls/LayoutPrimitives.cs | head
-rg -n "Plus|Minus|Maximize|LockOpen|Lock," src/Darkraise.Win32UI/Controls/IconKind.cs | head
-```
-
-If `IconKind.LockOpen` does not exist, pick the closest existing unlock glyph and use it consistently.
+A pre-flight pass on 2026-08-05 confirmed all of these against the source, so use them as written:
+`Darkraise.Win32UI.Controls.LayoutPrimitives.Stack` lives at `Controls/LayoutPrimitives/Stack.cs`
+(a folder, not a single file); `Stack : Panel` is public and subclassable; `StackGap.Xs` exists;
+and `IconKind.Plus`, `Minus`, `Maximize`, `Lock` and `LockOpen` all exist.
 
 - [ ] **Step 5: Wire it in `NodeGraph.Overlay.cs`**
 
@@ -2245,7 +2251,7 @@ Depends on M1.
 - Test: `tests/Darkraise.Tests/Win32UI/NodeGraphToolbarTests.cs`
 
 **Interfaces:**
-- Produces: `internal sealed class GraphObjectToolbar : Stack` with `GraphObjectToolbar(IReadOnlyList<MenuItem> items, object commandParameter)`.
+- Produces: `internal sealed class GraphObjectToolbar : Inline` with `GraphObjectToolbar(IReadOnlyList<MenuItem> items, object commandParameter)`.
 
 **Critical:** `Button.Variant` is `ButtonVariant`; `MenuItem.Variant` is `SemanticVariant`. They are different enums and `ButtonVariant` has no `Success`. Map explicitly.
 
@@ -2297,7 +2303,7 @@ public void DisabledItemsProduceDisabledButtons()
 
     var toolbar = new GraphObjectToolbar(items, new GraphNode { Id = "a" });
 
-    Assert.False(((Button)toolbar.Children[0]).IsEnabled);
+    Assert.False(((Button)toolbar.Children[0]).Enabled);
 }
 ```
 
@@ -2317,18 +2323,20 @@ Expected: compile error, `GraphObjectToolbar` does not exist.
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Layout;
 
 /// <summary>
 /// A horizontal strip of buttons built from the MenuItem array a node or edge carries. The graph
 /// object is supplied as every button's CommandParameter, so one shared item array serves every
 /// object in the graph and a RelayCommand&lt;GraphNode&gt; still knows what it acted on.
 /// </summary>
-internal sealed class GraphObjectToolbar : Stack
+internal sealed class GraphObjectToolbar : Inline
 {
     internal GraphObjectToolbar(IReadOnlyList<MenuItem> items, object commandParameter)
     {
         ArgumentNullException.ThrowIfNull(items);
-        Orientation = Orientation.Horizontal;
+        // Inline is the HORIZONTAL layout primitive (Stack is vertical, and its orientation is not
+        // an assignable property). Inline defaults to Gap = Sm; tighten it for a toolbar.
         Gap = StackGap.Xs;
         IsVisualNode = true;
 
@@ -2345,7 +2353,8 @@ internal sealed class GraphObjectToolbar : Stack
                 {
                     Text = item.Text,
                     Icon = item.Icon,
-                    IsEnabled = item.IsEnabled,
+                    // MenuItem calls it IsEnabled; Control calls it Enabled. Easy to conflate.
+                    Enabled = item.IsEnabled,
                     Variant = ToButtonVariant(item.Variant),
                     Command = item.Command,
                     CommandParameter = commandParameter,
@@ -2370,10 +2379,10 @@ internal sealed class GraphObjectToolbar : Stack
 }
 ```
 
-- [ ] **Step 5: Verify `Divider.Orientation` exists**
+- [ ] **Step 5: `Divider.Orientation` is confirmed to exist**
 
-Run: `rg -n "Orientation" src/Darkraise.Win32UI/Controls/Divider.cs`
-If it has no orientation, drop the initializer and use the default.
+Verified in the 2026-08-05 pre-flight (`Controls/Divider.cs:15`, default `Horizontal`). Use the
+initializer as written.
 
 - [ ] **Step 6: Run to verify it passes**
 
