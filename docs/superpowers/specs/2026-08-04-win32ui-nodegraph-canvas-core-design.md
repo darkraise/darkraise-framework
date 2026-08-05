@@ -179,11 +179,13 @@ graph. Double would force casts at every draw call for no benefit.
 (init, default `"default"`), `X`, `Y`, `SetPosition(float, float)` for atomic moves,
 `Width`/`Height` (nullable graph units; null means auto-size from content measure), `Label`,
 `Tag`, `Selected`, `Draggable`/`Selectable`/`Connectable`/`Deletable` (all default true),
-`Visible`, `Handles`, and read-only `MeasuredWidth`/`MeasuredHeight`.
+`Visible`, `Handles`, and read-only `MeasuredWidth`/`MeasuredHeight`. `Selected` is read-only
+to consumers — see section 18 — and `Handles` is a `GraphHandleCollection`, not a bare list.
 
 **`GraphEdge`** (mutable class): `Id`, `SourceId`, `TargetId`, `SourceHandleId`,
 `TargetHandleId`, `Routing` (enum, default `Bezier`), `CustomRouter` (wins when set),
-`Selected`, `Deletable`, `Animated`, `Stroke`, `StrokeWidth` (default 2).
+`Selected` (read-only to consumers, as on `GraphNode`), `Deletable`, `Animated`, `Stroke`,
+`StrokeWidth` (default 2).
 
 **`GraphHandle`** (class): `Id`, `Kind` (Source or Target), `Side` (Left, Top, Right, Bottom),
 `Alignment` (0 to 1 along the side, default 0.5), `Offset`, `Connectable`.
@@ -204,11 +206,14 @@ is clamped to `MinZoom` and `MaxZoom`.
 
 **`NodeGraph` properties** beyond the collections: `Viewport`, `MinZoom` (0.25), `MaxZoom` (4),
 `SnapToGrid` (false), `SnapGrid` (15 by 15), `ConnectionLineRouting` (default `Bezier`),
-`IsValidConnection`, `FitViewOnLoad` (false).
+`IsValidConnection`, `FitViewOnLoad` (false). The two zoom bounds are validated and are also
+settable together through `SetZoomRange(min, max)` — see section 18.
 
 **Collections**: `GraphNodeCollection` and `GraphEdgeCollection` derive from `Collection<T>`,
 enforce id uniqueness, expose `this[string id]`, wire the owner back-reference, and **removing
-a node removes its incident edges** (xyflow semantics).
+a node removes its incident edges** (xyflow semantics). `GraphHandleCollection` derives from
+`Collection<T>` too, and exists only to notify its node so cached edge geometry cannot outlive
+the handles it was routed between.
 
 **Change notification** uses `TreeNode`-style owner callbacks
 (`_owner?.OnNodeChanged(node, change)`), not `INotifyPropertyChanged`. In retained mode
@@ -217,7 +222,9 @@ adapts at the collection-callback seam.
 
 **Public events**, kept deliberately small: `SelectionChanged`, `ConnectionCreating`
 (cancelable), `ConnectionCreated`, `NodeDragCompleted` (carries old and new positions, as undo
-preparation for Spec 4), `Deleting` (cancelable), `Deleted`.
+preparation for Spec 4, and covers keyboard nudges as well as pointer drags), `Deleting`
+(cancelable), `Deleted`. `SelectionChanged` is raised once per user-level operation: a delete
+that cascades through several edges coalesces into a single notification.
 
 ## 8. Node type registry
 
@@ -333,8 +340,9 @@ with correctly mapped coordinates.
    automatic: `HitTestEngine` returns the deepest hit and `GraphNodeHost` starts a drag only
    when it is itself the target.
 2. Handle hit on a host (within the 6-graph-unit hit radius) → connection state machine.
-3. Host chrome → click-select, or node drag past the `SM_CXDRAG` threshold (typically 4 device
-   pixels); below the threshold, release counts as a click.
+3. Host chrome → click-select, or node drag. **Not as built:** the `SM_CXDRAG` threshold
+   described here was never implemented — a press arms the drag immediately and a release with
+   no movement simply reports no move. See section 18.
 4. Edge polyline hit, when the canvas is the target → edge select.
 5. Blank canvas: plain left-drag **pans**, Shift plus left-drag draws a **marquee**, and a
    plain click with no movement clears the selection.
@@ -344,7 +352,8 @@ interactive child control inside a node: input routing is single-target with no 
 tunneling, so the child receives the press. Documented limitation.
 
 **Zoom:** a plain wheel zooms about the cursor (xyflow's default), consumed by returning true
-from `OnMouseWheel`. Wheel args bubble innermost-first
+from `OnMouseWheel` — except at `MinZoom` and `MaxZoom`, where the notch changes nothing and is
+reported unconsumed so it bubbles (section 18). Wheel args bubble innermost-first
 (`Controls/MouseWheelEventArgs.cs:13-21`), so `NodeGraph` wins over an enclosing
 `ScrollViewer`. Ctrl plus wheel also zooms, which is exactly what Windows precision touchpads
 emit for a pinch, so pinch works with no extra code. Range is 0.25 to 4; buttons step the
@@ -360,11 +369,13 @@ nodes rather than fully-contained ones — this is a deliberate departure from x
 matching the friendlier Figma and Blender behaviour — plus edges whose endpoints both end up
 selected. Edge marquee membership is evaluated once, on marquee completion.
 
-**Keyboard**, with `NodeGraph` focusable: Delete and Backspace delete the selection respecting
-`Deletable` and raising the cancelable `Deleting`. Arrows nudge the selection by 1 graph unit,
-or by 10 with Shift; when `SnapToGrid` is on, an arrow moves exactly one grid cell and Shift
-has no further effect. Ctrl+A selects all; Escape cancels an active drag or connection,
-otherwise clears the selection.
+**Keyboard**, with `NodeGraph` focusable **and holding focus itself**: Delete and Backspace
+delete the selection respecting `Deletable` and raising the cancelable `Deleting`, first
+cancelling any drag, connection or marquee in flight. Arrows nudge the selection by 1 graph
+unit, or by 10 with Shift; when `SnapToGrid` is on, an arrow moves exactly one grid cell and
+Shift has no further effect. Ctrl+A selects all; Escape cancels an active drag, marquee or
+connection, otherwise clears the selection. Keys reaching the canvas by bubbling out of a
+control hosted inside a node are ignored — section 18.
 
 `FitView()` is public and `FitViewOnLoad` (default false) is a property. Viewport changes are
 instant; animated viewport transitions are cut from Spec 1.
@@ -384,15 +395,18 @@ instant; animated viewport transitions are cut from Spec 1.
 `Primary.Base` with width stepping from 2 to 2.5. Node chrome uses `SurfaceRaised` with
 `Border`, `BorderHover` on hover, and a `Primary.Base` border when selected, all through the
 `BoxStyle` pipeline so transitions are free. Handles fill `SurfaceRaised` with a `Border`
-stroke, switching to `Primary.Base` when hovered or highlighted as connectable. The marquee
+stroke, switching to `Primary.Base` when hovered or highlighted as connectable; a handle that
+cannot be connected — because either it or its node has `Connectable` false — is not painted at
+all, so what is visible always matches what hit-testing will return. The marquee
 uses `SelectionFill` with a 1 pixel `Primary.Base` border, and an invalid connection uses
 `Destructive`. No hardcoded colours.
 
-**Edge geometry is retained, cached in graph space.** Per-edge `IPathBuilder` geometry —
-Direct2D path geometries are device-independent resources — is rebuilt only when endpoints,
-handles or routing change, and **never on pan or zoom**, because the viewport is applied as a
-context transform at paint time. Stroke width scales with zoom, which is correct since
-everything zooms together. The flattened hit-test polyline shares the same invalidation.
+**Edge geometry is retained, cached in graph space.** What is cached per edge is the resolved
+`EdgePath` and its flattened polyline, not an `IPathBuilder` — the builder is created and
+replayed at paint time, so no device resource is held between frames. Both caches are rebuilt
+only when endpoints, handles or routing change, and **never on pan or zoom**, because the
+viewport is applied as a context transform at paint time. Stroke width scales with zoom, which
+is correct since everything zooms together.
 `Animated` edges tick a dash offset through `IFrameTickable` (`Graphics/FrameScheduler.cs:151`),
 active only while at least one animated edge exists.
 
@@ -419,6 +433,7 @@ Under `src/Darkraise.Win32UI/Controls/NodeGraph/`, following the `DataGrid.*` an
 | `GraphNode.cs`, `GraphEdge.cs`, `GraphHandle.cs` | Model classes |
 | `HandleKind.cs`, `HandleSide.cs`, `GraphEdgeRouting.cs` | Enums, one per file per repo convention (`DockEdge.cs`, `CursorType.cs`) |
 | `GraphNodeCollection.cs`, `GraphEdgeCollection.cs` | Owned collections: id uniqueness, cascade edge removal |
+| `GraphHandleCollection.cs` | A node's handles; notifies the node so edge-geometry caches are evicted on mutation |
 | `GraphPoint.cs`, `GraphViewport.cs`, `GraphConnection.cs` | Structs plus `FitViewOptions` |
 | `GraphNodeHost.cs` | Internal host: chrome `BoxStyle`, child render transform, logical-size arrange, handle paint and proximity hit-test |
 | `NodeTypeRegistry.cs` | Registration table and built-in default/input/output templates |
@@ -513,3 +528,83 @@ the work is small, but it is visual polish and belongs with Spec 2's other add-o
 highlight on hovered or connectable handles. None of it is implemented; handles paint a single
 static style. This needs hover tracking the control does not otherwise require, and it lands
 naturally alongside Spec 2's node toolbar and resizer, which need the same plumbing.
+
+## 18. Post-review corrections
+
+A full read of the shipped control after Spec 1 closed found ten defects. All ten are fixed on
+the branch with regression tests; the notes below record what changed and, where this document
+described something the code did not do, which side moved.
+
+**Selection could be forged from outside.** `GraphNode.Selected` and `GraphEdge.Selected` had
+public setters, so the natural way to preselect a node while building a graph — assigning the
+flag — painted nothing, left `SelectedNodes` empty, and created a phantom that `ClearSelection`
+could never reach (it returns early on an empty list) and `DeleteSelection` ignored. Both
+setters are now `internal`, making `SelectNode`/`SelectEdge`/`ClearSelection`/`SelectAll` the
+only way in. Section 7's own note about `Selectable` being an unwatched mutable flag is the
+same hazard one property over, and stands.
+
+**A transposed zoom range turned the next pan into an exception.** Every viewport change clamps
+through `Math.Clamp(zoom, MinZoom, MaxZoom)`, which throws on an inverted range, and a zero
+minimum would have made `ScreenToGraph` divide by zero. Neither bound was validated. Both now
+route through a new public `SetZoomRange(min, max)` that rejects a non-positive minimum and an
+inverted pair, and re-clamps the live viewport when the range narrows. `NodeGraphBuilder.ZoomRange`
+uses it.
+
+**Canvas key commands fired for keys bubbling out of node content.** `InputRouter` walks
+`Parent` from the focused control, and neither `Button` nor `CheckBox` consumes Delete or the
+arrows — so pressing Delete while a button inside a node had focus deleted that node.
+`TextBox` hid the problem in the demo, because its native EDIT keeps those keys and forwards
+only Escape. `OnKeyDown` now acts only when `InputRouter.FocusedControl` is the canvas itself.
+
+**Edges were painted as chords, not curves.** Section 10 specified an `EdgePath` "written into
+an `IPathBuilder`", and section 12 specified retained per-edge geometry. The implementation had
+instead stroked the flattened hit-test polyline with a run of `DrawLine` calls, so every
+smooth-step fillet reached the screen as a straight cut and every bezier as 24 chords. Painting
+now replays the `EdgePath` into an `IPathBuilder` and issues one `StrokePath` per edge, which
+also gives the corners a real join. Fillets are emitted as quarter-circle Béziers rather than
+through `IPathBuilder.ArcTo`: `EdgeSegment` stores an arc as an endpoint plus a radius, so the
+tangent corner is recovered from the direction the path arrives in, and the standard circular
+constant costs about 0.02% of the radius against the bounding-rect-and-angles form. `Flatten`
+survives for hit-testing only and now subdivides arcs too, so the grab area follows the stroke.
+The code moved to meet the specification here; section 12's claim that an `IPathBuilder` is
+what gets *cached* moved the other way, to match the `EdgePath` the control actually retains.
+
+**Deleting one node raised `SelectionChanged` repeatedly.** Removal cascades through the
+incident edges, and each of those removals pruned the selection on its own, re-styling every
+host each time. `OnNodeRemoved` and `DeleteSelection` now bracket the cascade so one user-level
+operation raises one notification.
+
+**Keyboard nudges were invisible to undo.** `Nudge` moved nodes without raising
+`NodeDragCompleted`, whose stated purpose is undo preparation, so an undo stack built on that
+event lost every arrow-key move. It now reports before and after positions like a pointer drag.
+
+**Handles were painted on nodes that could not be connected.** `HandleAt` and `FindSnapTarget`
+both skip a handle whose own `Connectable` is false or whose node's is, but the host painted
+every handle unconditionally — offering targets the user could see and never grab. Painting now
+applies the same two tests.
+
+**`DeleteSelection` cancelled a drag and a connection but not a marquee.** The third gesture now
+goes with the other two, for the same reason: its eventual release would otherwise commit a
+rectangle swept over nodes the call had already removed.
+
+**Mutating a node's handles left stale edge geometry.** An edge with no explicit
+`SourceHandleId` resolves to the node's *first* source handle, so inserting one ahead of it
+moves where the edge starts — but nothing evicted the cache, because `Handles` was a bare list.
+It is now `GraphHandleCollection`, which notifies its node on every mutation. This is what makes
+section 12's "rebuilt when endpoints, handles or routing change" true rather than aspirational.
+
+**The wheel was swallowed at the zoom limits.** `OnMouseWheel` returned true for any non-zero
+delta, so a canvas parked in a scrolling page trapped the wheel for good once the user reached
+`MinZoom` or `MaxZoom`. A notch that leaves the viewport untouched is now reported unconsumed.
+
+Also removed: `GraphNode.EffectiveWidthForTests`, which duplicated an already-`internal`
+member, and `NodeGraph.OnNodeInvalidated`, which nothing called.
+
+### Divergence found but not changed
+
+**No drag threshold.** Section 11's mouse-down precedence specified a drag arming only past the
+`SM_CXDRAG` threshold. Nothing in `Darkraise.Win32UI` reads that metric, and a press on node
+chrome arms the drag immediately; a release with no movement is caught downstream instead, where
+`EndNodeDrag` compares start and end positions and stays silent when they match. The observable
+outcome — a click does not pollute the undo stream — is what section 11 was protecting, so the
+behaviour is left as built and this document is corrected rather than the code.
