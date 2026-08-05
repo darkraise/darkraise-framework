@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -68,5 +68,39 @@ public class NodeGraphPanelTests
         var expectedInset = ThemeManager.Current.SpacingMd;
         Assert.Equal(expectedInset, panel.X);
         Assert.Equal(expectedInset, panel.Y);
+    }
+
+    /// <summary>
+    /// The corner was read only while the chrome was being created, so writing it on a graph
+    /// already showing that chrome did nothing until the feature was toggled off and on — while
+    /// GraphPanel.Position, the same setting one level down, has always applied on the next layout.
+    /// </summary>
+    [Fact]
+    public void MovingTheMinimapWhileItIsShowing_RepositionsItImmediately()
+    {
+        var graph = Canvas();
+        graph.ShowMinimap = true;
+        graph.PerformLayout();
+        var panel = graph.OverlayForTests!.Children.OfType<GraphPanel>().Single();
+        int before = panel.X;
+
+        graph.MinimapPosition = GraphPanelPosition.TopLeft;
+
+        Assert.NotEqual(before, panel.X);
+        Assert.Equal(GraphPanelPosition.TopLeft, panel.Position);
+    }
+
+    /// <summary>AddPanel handed back a panel with no way to retire it, so consumer chrome lived for
+    /// the graph's lifetime.</summary>
+    [Fact]
+    public void RemovePanel_RetiresAConsumerPanel()
+    {
+        var graph = Canvas();
+        var panel = graph.AddPanel(GraphPanelPosition.TopRight, new Button { Text = "Go" });
+        graph.PerformLayout();
+
+        graph.RemovePanel(panel);
+
+        Assert.DoesNotContain(panel, graph.OverlayForTests!.Children);
     }
 }

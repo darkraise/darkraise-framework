@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -46,6 +46,44 @@ internal sealed class GraphObjectToolbar : Inline
             button.CommandParameter = item.HasChildren ? null : commandParameter;
 
             Add(button);
+        }
+
+        _items = items;
+    }
+
+    private readonly IReadOnlyList<MenuItem> _items;
+
+    /// <summary>
+    /// Re-read the presentation state of the items this toolbar was built from. A selected object's
+    /// toolbar can live for as long as the selection does, so a consumer toggling IsEnabled on the
+    /// shared array would otherwise see nothing until the toolbar happened to be rebuilt — while the
+    /// ContextMenu path, fed by per-open copies, picked the change up immediately. Only the four
+    /// display properties are refreshed: the commands and their parameters are wired once, and
+    /// rebuilding them here would drop the child-menu closures.
+    /// </summary>
+    internal void RefreshItemState()
+    {
+        int index = 0;
+        foreach (var item in _items)
+        {
+            if (index >= Children.Count)
+                break;
+
+            if (item.IsSeparator)
+            {
+                index++;
+                continue;
+            }
+
+            if (Children[index] is Button button)
+            {
+                button.Text = item.Text;
+                button.Icon = item.Icon;
+                button.Enabled = item.IsEnabled;
+                button.Variant = ToButtonVariant(item.Variant);
+            }
+
+            index++;
         }
     }
 
