@@ -190,4 +190,62 @@ public class NodeGraphViewportTests
         Assert.False(graph.FitViewOnLoad);
         Assert.Null(graph.IsValidConnection);
     }
+
+    /// <summary>
+    /// The zoom ladder is fixed but the range is not, and wheel zoom reaches values past either
+    /// end of it. Falling back to the ladder's own end there made the buttons run backwards:
+    /// zooming in at 5 landed on 4. Every existing ladder test uses the default range, where the
+    /// ladder ends and the limits coincide and the bug cannot show.
+    /// </summary>
+    [Fact]
+    public void ZoomIn_AboveTheLadder_MovesTowardTheMaximumNotBackToIt()
+    {
+        var graph = Canvas();
+        graph.SetZoomRange(0.25f, 8f);
+        graph.SetViewport(new GraphViewport(0f, 0f, 5f));
+
+        graph.ZoomIn();
+
+        Assert.Equal(8f, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void ZoomOut_BelowTheLadder_MovesTowardTheMinimumNotBackToIt()
+    {
+        var graph = Canvas();
+        graph.SetZoomRange(0.05f, 4f);
+        graph.SetViewport(new GraphViewport(0f, 0f, 0.1f));
+
+        graph.ZoomOut();
+
+        Assert.Equal(0.05f, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void ZoomIn_AtTheMaximum_StaysPut()
+    {
+        var graph = Canvas();
+        graph.SetViewport(new GraphViewport(0f, 0f, 4f));
+
+        graph.ZoomIn();
+
+        Assert.Equal(4f, graph.Viewport.Zoom, 3);
+    }
+
+    /// <summary>
+    /// Math.Clamp passes NaN through and the record's equality stores it, after which every
+    /// coordinate conversion returns NaN and no gesture can bring the canvas back.
+    /// </summary>
+    [Theory]
+    [InlineData(float.NaN, 0f, 1f)]
+    [InlineData(0f, float.NaN, 1f)]
+    [InlineData(0f, 0f, float.NaN)]
+    [InlineData(float.PositiveInfinity, 0f, 1f)]
+    public void SettingANonFiniteViewport_Throws(float x, float y, float zoom)
+    {
+        var graph = Canvas();
+
+        Assert.Throws<ArgumentException>(() => graph.SetViewport(new GraphViewport(x, y, zoom)));
+        Assert.Equal(1f, graph.Viewport.Zoom, 3);
+    }
 }

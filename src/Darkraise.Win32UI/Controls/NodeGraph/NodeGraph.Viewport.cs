@@ -103,6 +103,13 @@ public partial class NodeGraph
 
     public void SetViewport(GraphViewport viewport)
     {
+        // Math.Clamp passes NaN straight through, and the record's own equality — which counts NaN
+        // as equal to itself — would then store it. From there every ScreenToGraph returns NaN,
+        // every host lands at (0, 0) through the saturating cast, and no relative gesture can
+        // recover, because NaN survives all of them.
+        if (!float.IsFinite(viewport.X) || !float.IsFinite(viewport.Y) || !float.IsFinite(viewport.Zoom))
+            throw new ArgumentException("Viewport pan and zoom must be finite.", nameof(viewport));
+
         float zoom = Math.Clamp(viewport.Zoom, MinZoom, MaxZoom);
         var clamped = viewport with { Zoom = zoom };
         if (clamped == _viewport)
@@ -129,7 +136,14 @@ public partial class NodeGraph
 
     public void ZoomOut() => ZoomAt(Width / 2f, Height / 2f, NextLadderStep(_viewport.Zoom, up: false));
 
-    private static float NextLadderStep(float current, bool up)
+    /// <summary>
+    /// The next ladder stop in the requested direction. The ladder is fixed, but the zoom range is
+    /// not: <see cref="SetZoomRange"/> can widen it past either end, and wheel zoom then reaches
+    /// values no ladder entry covers. Falling back to the ladder's own end there sent the zoom
+    /// BACKWARDS — zooming in at 5 landed on 4 — so past the ladder the step runs to the range
+    /// limit instead, and stops only once there is genuinely no headroom left.
+    /// </summary>
+    private float NextLadderStep(float current, bool up)
     {
         const float epsilon = 0.001f;
         if (up)
@@ -137,13 +151,13 @@ public partial class NodeGraph
             foreach (float step in ZoomLadder)
                 if (step > current + epsilon)
                     return step;
-            return ZoomLadder[^1];
+            return MaxZoom > current + epsilon ? MaxZoom : current;
         }
 
         for (int i = ZoomLadder.Length - 1; i >= 0; i--)
             if (ZoomLadder[i] < current - epsilon)
                 return ZoomLadder[i];
-        return ZoomLadder[0];
+        return MinZoom < current - epsilon ? MinZoom : current;
     }
 
     /// <summary>
