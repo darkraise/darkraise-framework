@@ -97,9 +97,15 @@ public class NodeGraphOverlayTests
     }
 
     /// <summary>
-    /// Discriminates the BringToFront call in OnNodeAdded. PaintOnTop fixes painting only;
-    /// HitTestEngine walks Children in reverse insertion order, so a node added after the overlay
+    /// Pins the collective invariant that the overlay stays re-raised above node hosts added after
+    /// it, so an overlay child wins the pick. PaintOnTop fixes painting only; HitTestEngine walks
+    /// Children in reverse insertion order, so without re-raising, a node added after the overlay
     /// would be picked in front of chrome that visibly sits on top of it.
+    ///
+    /// This does NOT pin any single call site: both OnNodeAdded and SyncOverlayBounds call
+    /// BringToFront(Overlay), and removing either one alone leaves the other to re-raise the
+    /// overlay, so this test still passes. It only fails when overlay re-raising is absent
+    /// altogether (verified by removing both call sites together).
     /// </summary>
     [Fact]
     public void ChromeOverANodeIsPickedBeforeTheNode()
