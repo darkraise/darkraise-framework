@@ -523,4 +523,31 @@ public class NodeGraphReconnectTests
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
         Assert.True(graph.EdgePaintCountForTests > afterStart);
     }
+
+    /// <summary>
+    /// The same staleness on the reconnect path: the gesture repointed an edge that had left the
+    /// graph and announced the repoint as done.
+    /// </summary>
+    [Fact]
+    public void RemovingTheEdgeMidReconnect_ReportsNoRepoint()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
+        int reconnected = 0;
+        graph.EdgeReconnected += (_, _) => reconnected++;
+        var targetHandle = graph.HandlePosition(
+            graph.Nodes["b"]!,
+            graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
+        );
+        var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
+
+        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
+        graph.Edges.Remove(edge);
+        graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
+
+        Assert.Equal(0, reconnected);
+        Assert.Equal("b", edge.TargetId);
+    }
 }
