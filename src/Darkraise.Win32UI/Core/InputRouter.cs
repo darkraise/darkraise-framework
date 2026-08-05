@@ -108,6 +108,15 @@ internal sealed class InputRouter
     /// <summary>True when <paramref name="control"/> currently owns the mouse capture.</summary>
     internal bool IsCapturedBy(Control control) => _capturedControl == control;
 
+    /// <summary>
+    /// The control hover is moving TO, readable only from inside an <see cref="Control.OnMouseLeave"/>
+    /// callback and null at every other moment. Hover tracks a single deepest target, so a container
+    /// is told it was left even when the pointer merely moved onto one of its own children. A
+    /// container whose hover drives chrome spanning its subtree needs to tell those two cases apart,
+    /// and only the router knows where hover is headed next.
+    /// </summary>
+    internal Control? IncomingHoverTarget { get; private set; }
+
     public void HandleMouseMove(int windowX, int windowY)
     {
         var hit = HitTestEngine.HitTest(_window, windowX, windowY);
@@ -125,8 +134,10 @@ internal sealed class InputRouter
             // control never does (below), so it must not get a spurious OnMouseLeave either.
             if (_hoveredControl is { IsHovered: true })
             {
+                IncomingHoverTarget = target;
                 _hoveredControl.IsHovered = false;
                 _hoveredControl.OnMouseLeave();
+                IncomingHoverTarget = null;
             }
 
             _hoveredControl = target;

@@ -105,4 +105,146 @@ public class NodeGraphFocusRoutingTests
         Assert.NotNull(graph.Nodes["b"]);
         Assert.Equal(300f, graph.Nodes["b"]!.X, 3);
     }
+
+    /// <summary>
+    /// Every other hover test drives the UpdateHover seam, which cannot see how a move actually
+    /// reaches the canvas. A real move over a node is delivered to that node's host and stops
+    /// there, so before the host forwarded them no node could ever report itself hovered in a
+    /// live window, however green the seam tests were.
+    /// </summary>
+    [Fact]
+    public void MovingOverANode_HoversItThroughRealRouting()
+    {
+        var (graph, router) = Arrange();
+
+        router.HandleMouseMove(110, 110); // inside node "a"
+
+        Assert.Same(graph.Nodes["a"], graph.HoveredNode);
+    }
+
+    /// <summary>
+    /// Leaving a node for something outside the canvas entirely reports the leave to the host, and
+    /// the canvas gets no move of its own to recompute from — so without the host passing that on,
+    /// the node would stay hovered after the pointer had gone. The sibling button is what makes
+    /// this distinguishable from moving onto blank canvas, which the canvas would notice by itself.
+    /// </summary>
+    [Fact]
+    public void MovingOffANodeOntoAControlOutsideTheCanvas_ClearsTheHover()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+
+        var graph = new NodeGraph
+        {
+            Width = 400,
+            Height = 300,
+            IsVisualNode = true,
+        };
+        window.Add(graph);
+        graph.ArrangeOverride(new Rectangle(0, 0, 400, 300));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+
+        var outside = new Button
+        {
+            Text = "Elsewhere",
+            X = 500,
+            Y = 400,
+            Width = 100,
+            Height = 30,
+        };
+        window.Add(outside);
+
+        router.HandleMouseMove(110, 110); // inside node "a"
+        Assert.Same(graph.Nodes["a"], graph.HoveredNode);
+
+        router.HandleMouseMove(550, 410); // onto the button, outside the canvas
+
+        Assert.Null(graph.HoveredNode);
+    }
+
+    /// <summary>
+    /// Spec 2 §7.4's central rule: a hover-shown toolbar has to outlive the pointer leaving its
+    /// node, or the button is destroyed as the user reaches for it and never sees its mouse-up.
+    /// Routing makes the toolbar's own button the hover target, which reports the canvas as left —
+    /// so the rule only holds if the canvas can tell that hover moved onto something of its own.
+    /// </summary>
+    [Fact]
+    public void ReachingAHoverToolbarThroughRealRouting_KeepsItAlive()
+    {
+        var (graph, router) = Arrange();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        router.HandleMouseMove(110, 110);
+        var toolbar = graph.ToolbarForTests(node)!;
+
+        router.HandleMouseMove(toolbar.X + 2, toolbar.Y + 2);
+
+        Assert.NotNull(graph.ToolbarForTests(node));
+    }
+
+    /// <summary>
+    /// The edge counterpart, and the one that exercises the canvas's own leave: an edge is painted
+    /// by the canvas rather than hosted, so the canvas itself is the hover target while the pointer
+    /// is on the edge, and moving onto the toolbar leaves the canvas rather than a host.
+    /// </summary>
+    [Fact]
+    public void ReachingAHoveredEdgesToolbarThroughRealRouting_KeepsItAlive()
+    {
+        var (graph, router) = Arrange();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Y = 100f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        var edge = new GraphEdge
+        {
+            Id = "e",
+            SourceId = "a",
+            TargetId = "b",
+            Toolbar = [new MenuItem { Text = "Go" }],
+        };
+        graph.Edges.Add(edge);
+        router.HandleMouseMove(240, 120); // on the edge, between the two nodes
+        var toolbar = graph.EdgeToolbarForTests(edge)!;
+
+        router.HandleMouseMove(toolbar.X + 2, toolbar.Y + 2);
+
+        Assert.NotNull(graph.EdgeToolbarForTests(edge));
+    }
+
+    /// <summary>
+    /// The toolbar floats a gap above its node, so a pointer travelling between them crosses a
+    /// strip over neither. Moves arrive every couple of pixels at a normal pointer speed, so that
+    /// strip is sampled on almost every reach — and resolving it to "nothing hovered" disposed the
+    /// toolbar before the pointer arrived. The seam is used deliberately here: the point under
+    /// test is what a canvas-local coordinate in the gap resolves to.
+    /// </summary>
+    [Fact]
+    public void AMoveSampledInTheGapBelowAToolbar_KeepsItAlive()
+    {
+        var (graph, _) = Arrange();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        graph.UpdateHover(110, 110);
+        var toolbar = graph.ToolbarForTests(node)!;
+
+        graph.UpdateHover(toolbar.X + 2, toolbar.Y + toolbar.Height + 2);
+
+        Assert.NotNull(graph.ToolbarForTests(node));
+    }
 }
