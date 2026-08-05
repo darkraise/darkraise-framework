@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -10,6 +11,95 @@ public class NodeGraphToolbarTests
     public NodeGraphToolbarTests() => ThemeManager.Initialize();
 
     private static void Click(Button button) => button.Command!.Execute(button.CommandParameter);
+
+    private static NodeGraph TwoNodes()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 400f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        return graph;
+    }
+
+    [Fact]
+    public void SelectingANodeWithAToolbarMaterialisesIt()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+
+        graph.SelectNode(node);
+
+        Assert.NotNull(graph.ToolbarForTests(node));
+    }
+
+    [Fact]
+    public void DeselectingTearsTheToolbarDown()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        graph.SelectNode(node);
+
+        graph.ClearSelection();
+
+        Assert.Null(graph.ToolbarForTests(node));
+    }
+
+    /// <summary>
+    /// The trap: tearing down when the pointer leaves the node would destroy the toolbar as the user
+    /// reaches for it, and the button would never see its mouse-up. Hovering the toolbar itself keeps
+    /// it alive.
+    /// </summary>
+    [Fact]
+    public void HoveringTheToolbarKeepsItAliveAfterLeavingTheNode()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        graph.UpdateHover(140, 120); // over the node
+        var toolbar = graph.ToolbarForTests(node)!;
+
+        graph.UpdateHover(toolbar.X + 2, toolbar.Y + 2);
+
+        Assert.NotNull(graph.ToolbarForTests(node));
+    }
+
+    [Fact]
+    public void ASelectedNodeKeepsItsToolbarRegardlessOfHover()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        graph.SelectNode(node);
+
+        graph.UpdateHover(700, 500); // blank canvas
+
+        Assert.NotNull(graph.ToolbarForTests(node));
+    }
 
     [Fact]
     public void EachItemBecomesAButtonCarryingTheGraphObjectAsItsParameter()

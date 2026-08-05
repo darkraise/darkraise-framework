@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public partial class NodeGraph
 {
@@ -163,5 +164,82 @@ public partial class NodeGraph
         var screen = GraphToScreen(graphPoint.X, graphPoint.Y);
         chrome.X = (int)MathF.Round(screen.X - chrome.Width / 2f);
         chrome.Y = (int)MathF.Round(screen.Y) - chrome.Height - gap;
+    }
+
+    [ThemeExempt("gap between a node's top edge and its toolbar, in logical units - chrome geometry")]
+    private const int ToolbarGap = 8;
+
+    private readonly Dictionary<string, GraphObjectToolbar> _nodeToolbars = [];
+
+    internal GraphObjectToolbar? ToolbarForTests(GraphNode node) => _nodeToolbars.GetValueOrDefault(node.Id);
+
+    /// <summary>
+    /// A selected node keeps its toolbar until deselected. An unselected one shows it only while
+    /// the pointer is over the node OR over the toolbar itself — leaving the node alone would tear
+    /// the toolbar down as the user reached for it.
+    /// </summary>
+    internal void SyncNodeToolbars()
+    {
+        PruneOrphanedToolbars();
+
+        foreach (var node in Nodes)
+        {
+            bool wanted = node.Toolbar is { Count: > 0 } && (node.Selected || IsToolbarPointerTarget(node));
+            bool present = _nodeToolbars.ContainsKey(node.Id);
+
+            if (wanted && !present)
+            {
+                var toolbar = new GraphObjectToolbar(node.Toolbar!, node);
+                _nodeToolbars[node.Id] = toolbar;
+                Overlay.Add(toolbar);
+
+                // Stack/Inline arrange within an already-set size rather than sizing themselves —
+                // the same reason GraphPanel.PerformLayout measures its Content before arranging it.
+                // Without this the toolbar stays 0x0: invisible, and never hit by OverlayChildAt.
+                var measured = toolbar.Measure(new Size(int.MaxValue, int.MaxValue));
+                toolbar.Width = measured.Width;
+                toolbar.Height = measured.Height;
+                toolbar.PerformLayout();
+            }
+            else if (!wanted && present)
+            {
+                Overlay.Remove(_nodeToolbars[node.Id]);
+                _nodeToolbars.Remove(node.Id);
+            }
+
+            if (_nodeToolbars.TryGetValue(node.Id, out var live))
+                AnchorToNode(live, node, ToolbarGap);
+        }
+
+        BringToFront(Overlay);
+    }
+
+    private bool IsToolbarPointerTarget(GraphNode node) =>
+        ReferenceEquals(HoveredNode, node)
+        || (_nodeToolbars.TryGetValue(node.Id, out var toolbar) && ReferenceEquals(HoveredOverlayControl, toolbar));
+
+    /// <summary>
+    /// Drop toolbars whose node left the graph. <see cref="SyncNodeToolbars"/> otherwise only
+    /// visits live <see cref="Nodes"/>, so a node removed while its toolbar was up (selected or
+    /// hovered) would leave that toolbar as a permanent, un-anchored orphan in the overlay.
+    /// </summary>
+    private void PruneOrphanedToolbars()
+    {
+        if (_nodeToolbars.Count == 0)
+            return;
+
+        List<string>? orphaned = null;
+        foreach (var id in _nodeToolbars.Keys)
+            if (Nodes[id] is null)
+                (orphaned ??= []).Add(id);
+
+        if (orphaned is null)
+            return;
+
+        foreach (var id in orphaned)
+        {
+            Overlay.Remove(_nodeToolbars[id]);
+            _nodeToolbars.Remove(id);
+        }
     }
 }

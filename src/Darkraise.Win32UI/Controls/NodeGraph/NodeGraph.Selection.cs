@@ -153,6 +153,7 @@ public partial class NodeGraph
         }
 
         SyncNodeHostStyles();
+        SyncNodeToolbars();
         Invalidate();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
