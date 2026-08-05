@@ -141,7 +141,6 @@ public partial class NodeGraph : ContainerControl
         Add(host);
         MaterialiseContent(node, host);
         host.SyncBounds(this);
-        BringToFront(Overlay);
         TryFitViewOnLoad();
         Invalidate();
     }
