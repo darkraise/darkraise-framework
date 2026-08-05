@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
@@ -109,14 +109,19 @@ public class NodeGraphBuilderTests
     public void Builder_RegistersNodeTypesBeforeAddingNodes()
     {
         // Nodes.Add materialises content synchronously (GraphNodeCollection.InsertItem -> OnNodeAdded),
-        // before the later NodeType call runs, so this node falls back to the "default" template.
-        // This pins only that the ordering does not throw.
+        // before the later NodeType call runs, so a node declared first falls back to the "default"
+        // template while one declared after the registration picks it up. Asserting the fallback and
+        // the registered template land differently is what makes this more than a smoke test: the
+        // old version asserted only that the node existed, which no templating change could break.
         var graph = View.NodeGraph()
-            .Node(new GraphNode { Id = "a", Type = "late" })
-            .NodeType("late", _ => View.Label("y").Build())
+            .Node(new GraphNode { Id = "early", Type = "late" })
+            .NodeType("late", _ => new Button { Text = "y" })
+            .Node(new GraphNode { Id = "after", Type = "late" })
             .Build();
 
-        Assert.NotNull(graph.Nodes["a"]);
+        Assert.NotNull(graph.Nodes["early"]);
+        Assert.IsNotType<Button>(graph.HostFor(graph.Nodes["early"]!)!.Children[0]);
+        Assert.IsType<Button>(graph.HostFor(graph.Nodes["after"]!)!.Children[0]);
     }
 
     [Fact]

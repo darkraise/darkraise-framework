@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 
@@ -79,6 +79,17 @@ public partial class NodeGraph
         _draggingNodes.Clear();
         _dragOrigins.Clear();
         _dragBaseline.Clear();
+
+        // A node the user cannot drag does not start a drag at all, matching xyflow. The pressed
+        // node is the one under the hand, so treating it as a mere member of the selection let a
+        // grab on a pinned node move everything around it while the node itself stayed put —
+        // grabbing one thing and moving another.
+        if (!node.Draggable)
+        {
+            _dragPrimary = null;
+            _mode = InteractionMode.None;
+            return;
+        }
 
         // Dragging a node that is part of the selection moves the whole selection.
         if (node.Selected && _selectedNodes.Count > 0)
