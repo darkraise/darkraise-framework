@@ -237,6 +237,31 @@ public class NodeGraphResizeTests
         Assert.Equal(140f, seen.ToWidth);
     }
 
+    /// <summary>
+    /// A top-left grip writes X and Y as well as the size, so an undo consumer replaying only the
+    /// dimensions would restore the size and leave the node displaced. The event has to carry both
+    /// corners of the before and after rectangle, the way GraphNodeDragEventArgs carries positions.
+    /// </summary>
+    [Fact]
+    public void ATopLeftResizeReportsTheBeforeAndAfterPositionToo()
+    {
+        var graph = SelectedResizableNode();
+        GraphNodeResizeEventArgs? seen = null;
+        graph.NodeResized += (_, e) => seen = e;
+
+        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseMove(120, 110);
+        graph.OnMouseUp(MouseButton.Left, 120, 110);
+
+        Assert.NotNull(seen);
+        Assert.Equal(100f, seen!.FromPosition.X, 3);
+        Assert.Equal(100f, seen.FromPosition.Y, 3);
+        Assert.Equal(120f, seen.ToPosition.X, 3);
+        Assert.Equal(110f, seen.ToPosition.Y, 3);
+        Assert.Equal(80f, seen.ToWidth);
+        Assert.Equal(40f, seen.ToHeight);
+    }
+
     /// <summary>A locked graph is read-only: grabbing a grip must not start a resize any more than
     /// a press starts a drag or a connection.</summary>
     [Fact]

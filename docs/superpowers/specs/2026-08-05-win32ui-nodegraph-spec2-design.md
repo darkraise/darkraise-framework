@@ -292,8 +292,8 @@ handle writes `X`/`Y` as well as size, all through the existing `OnNodeMoved` no
 | `GraphNode` | `Resizable`, `MinWidth`, `MinHeight`, `Toolbar` |
 | `GraphEdge` | `Label`, `LabelBackground`, `MarkerStart`, `MarkerEnd`, `Toolbar`, `Reconnectable`; `SourceId`/`TargetId` become settable |
 | `NodeGraph` | `Background`, `BackgroundGap`, `ShowZoomControls`, `ShowMinimap`, `Interactive`, `Panels` |
-| Events | `NodeResized`, `EdgeReconnecting` (cancelable), `EdgeReconnected` |
-| New types | `GraphOverlayLayer`, `GraphPanel`, `GraphPanelPosition`, `GraphBackground`, `GraphMarker`, `NodeResizeEventArgs`, `EdgeReconnectEventArgs` |
+| Events | `NodeResized` (before/after position *and* size), `EdgeReconnecting` (cancelable), `EdgeReconnected` |
+| New types | `GraphOverlayLayer`, `GraphPanel`, `GraphPanelPosition`, `GraphBackground`, `GraphMarker`, `GraphNodeResizeEventArgs`, `GraphEdgeReconnectEventArgs` |
 | Framework | `ContainerControl.BringToFront` |
 
 ## 10. File layout
