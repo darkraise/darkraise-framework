@@ -87,4 +87,67 @@ public class NodeGraphToolbarTests
 
         Assert.Equal(ButtonVariant.Ghost, ((Button)toolbar.Children[0]).Variant);
     }
+
+    /// <summary>
+    /// A child-bearing item's own Command is typically null (spec 7.4: it opens its Children in a
+    /// ContextMenu instead of acting itself), so the button must not be built from item.Command
+    /// directly — otherwise a submenu-parent item becomes an inert button with no way to reach its
+    /// children.
+    /// </summary>
+    [Fact]
+    public void ChildBearingItemsProduceANonInertButton()
+    {
+        var parent = new MenuItem { Text = "Parent" };
+        parent.Children.Add(new MenuItem { Text = "Child" });
+        var items = new MenuItem[] { parent };
+
+        var toolbar = new GraphObjectToolbar(items, new GraphNode { Id = "a" });
+
+        Assert.NotNull(((Button)toolbar.Children[0]).Command);
+    }
+
+    /// <summary>
+    /// The invariant that matters most: the children living on a shared MenuItem[] must never be
+    /// mutated to carry a per-node CommandParameter, or one node's identity leaks into every other
+    /// node's menu. Exercising the same shared children through two different toolbars (two
+    /// different graph objects) and asserting the originals are still untouched afterward is what
+    /// actually proves the array stays shared-safe, not just that invoking it once doesn't throw.
+    /// </summary>
+    [Fact]
+    public void ExecutingAChildMenuButtonDoesNotMutateTheSharedChildren()
+    {
+        var child = new MenuItem { Text = "Child", Command = new RelayCommand<GraphNode>(_ => { }) };
+        var parent = new MenuItem { Text = "Parent" };
+        parent.Children.Add(child);
+        var items = new MenuItem[] { parent };
+
+        var toolbarA = new GraphObjectToolbar(items, new GraphNode { Id = "a" });
+        var exceptionA = Record.Exception(() => Click((Button)toolbarA.Children[0]));
+
+        var toolbarB = new GraphObjectToolbar(items, new GraphNode { Id = "b" });
+        var exceptionB = Record.Exception(() => Click((Button)toolbarB.Children[0]));
+
+        Assert.Null(exceptionA);
+        Assert.Null(exceptionB);
+        Assert.Null(child.CommandParameter);
+    }
+
+    /// <summary>Regression guard: an item with no Children must still take the plain path — its own
+    /// Command and the shared graph object as CommandParameter — exactly as before this fix.</summary>
+    [Fact]
+    public void ItemsWithoutChildrenStillGetTheSharedCommandAndParameter()
+    {
+        var command = new RelayCommand<GraphNode>(_ => { });
+        var items = new MenuItem[]
+        {
+            new() { Text = "Solo", Command = command },
+        };
+        var node = new GraphNode { Id = "a" };
+
+        var toolbar = new GraphObjectToolbar(items, node);
+        var button = (Button)toolbar.Children[0];
+
+        Assert.Same(command, button.Command);
+        Assert.Same(node, button.CommandParameter);
+    }
 }
