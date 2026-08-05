@@ -183,6 +183,31 @@ public partial class NodeGraph : ContainerControl
     }
 
     /// <summary>
+    /// A paint-only change on an edge. Colour, width and the label chip move no point of the route,
+    /// so the cached geometry stands — evicting it would make restyling an edge cost as much as
+    /// rerouting it, on a path consumers drive from validation passes and hover effects.
+    /// </summary>
+    internal void OnEdgeRestyled()
+    {
+        RestyleCountForTests++;
+        Invalidate();
+    }
+
+    internal int RestyleCountForTests { get; private set; }
+
+    /// <summary>
+    /// A paint-only change on a node: the flags deciding whether the host paints connection handles
+    /// or resize grips. The host owns that chrome, so its box style has to be recomputed rather than
+    /// merely repainted.
+    /// </summary>
+    internal void OnNodeRestyled(GraphNode node)
+    {
+        RestyleCountForTests++;
+        HostFor(node)?.InvalidateBoxStyleForSelection();
+        Invalidate();
+    }
+
+    /// <summary>
     /// A node object was swapped for another carrying the same id. Its edges survive, and so does
     /// its selection — selection follows the id, exactly as edges resolve their endpoints by id.
     /// Unless the replacement opted out of selection entirely, in which case carrying the flag

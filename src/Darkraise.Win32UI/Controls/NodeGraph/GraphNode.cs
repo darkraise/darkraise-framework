@@ -90,12 +90,42 @@ public sealed class GraphNode
 
     public bool Selectable { get; set; } = true;
 
-    public bool Connectable { get; set; } = true;
+    private bool _connectable = true;
+
+    /// <summary>
+    /// Whether this node's handles may be connected from or to. The host paints handles only when
+    /// it is set, so it notifies: leaving a handle painted after it stopped being connectable is
+    /// exactly the "target the user can see and cannot grab" state handles are painted to avoid.
+    /// </summary>
+    public bool Connectable
+    {
+        get => _connectable;
+        set
+        {
+            if (_connectable == value)
+                return;
+            _connectable = value;
+            Owner?.OnNodeRestyled(this);
+        }
+    }
 
     public bool Deletable { get; set; } = true;
 
-    /// <summary>Allow interactive resizing while this node is selected.</summary>
-    public bool Resizable { get; set; }
+    private bool _resizable;
+
+    /// <summary>Allow interactive resizing while this node is selected. Notifies for the same
+    /// reason <see cref="Connectable"/> does — it decides whether the host paints resize grips.</summary>
+    public bool Resizable
+    {
+        get => _resizable;
+        set
+        {
+            if (_resizable == value)
+                return;
+            _resizable = value;
+            Owner?.OnNodeRestyled(this);
+        }
+    }
 
     /// <summary>Lower bound for interactive resizing, in graph units.</summary>
     public float MinWidth { get; set; } = 20f;
@@ -125,6 +155,12 @@ public sealed class GraphNode
     /// edge geometry has to go.
     /// </summary>
     internal void OnHandlesChanged() => Owner?.OnNodeHandlesChanged(this);
+
+    /// <summary>
+    /// A handle changed something the host paints but nothing the route depends on, so unlike
+    /// <see cref="OnHandlesChanged"/> this keeps the cached edge geometry.
+    /// </summary>
+    internal void OnHandleRestyled() => Owner?.OnNodeRestyled(this);
 
     /// <summary>Content-measured width in graph units, populated by the host once materialised.</summary>
     public float MeasuredWidth { get; internal set; }
