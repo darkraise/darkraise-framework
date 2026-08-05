@@ -1,12 +1,12 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 public partial class TreeView
 {
-    private const int DragThreshold = 4;
     private const long AutoExpandMs = 700;
     private const int EdgeZone = 16;
 
@@ -49,7 +49,7 @@ public partial class TreeView
 
         if (!_dragging)
         {
-            if (Math.Abs(x - _dragStartX) < DragThreshold && Math.Abs(y - _dragStartY) < DragThreshold)
+            if (!SystemDragThreshold.Exceeds(x - _dragStartX, y - _dragStartY))
                 return true; // armed but still within the click slop
             BeginDrag();
         }

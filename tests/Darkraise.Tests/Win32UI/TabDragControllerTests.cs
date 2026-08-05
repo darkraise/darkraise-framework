@@ -16,12 +16,17 @@ public class TabDragControllerTests
         Assert.Equal(TabDragPhase.Pressed, d.Phase);
     }
 
+    /// <summary>
+    /// One pixel, not three: the tolerance is the system's <c>SM_CXDRAG</c> halved, which a user
+    /// can configure, and <c>SystemDragThreshold</c> only guarantees it is at least 1. A move of 1
+    /// is inside any threshold the helper can produce, so this does not depend on the host machine.
+    /// </summary>
     [Fact]
     public void SmallMouseMove_DoesNotStartDrag()
     {
         var d = new TabDragController(enabled: true);
         d.HandleMouseDown(1, 150, 20, ThreeEqualTabs());
-        d.HandleMouseMove(153, 20, ThreeEqualTabs());
+        d.HandleMouseMove(151, 20, ThreeEqualTabs());
         Assert.Equal(TabDragPhase.Pressed, d.Phase);
     }
 

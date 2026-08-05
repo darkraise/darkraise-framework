@@ -630,6 +630,15 @@ Three details worth keeping:
 The blank-canvas click that clears the selection now shares this tolerance instead of its own
 hardcoded 2, which is the same number on default settings and the right one otherwise.
 
-Not changed: `TreeView.DragDrop` and `Controls/Tabs/Input/TabDragController` each still carry a
-private `const int DragThreshold = 4`, unhalved and DPI-blind. They predate this and are outside
-what the NodeGraph work touches, but `SystemDragThreshold` is where they belong.
+`TreeView.DragDrop` and `Controls/Tabs/Input/TabDragController` each carried their own private
+`const int DragThreshold = 4` — unhalved and DPI-blind, so roughly double the real tolerance —
+and both now go through `SystemDragThreshold.Exceeds` as well. That is a deliberate sensitivity
+change: a 3-pixel move used to sit inside their slop and now correctly starts a drag, which is
+what the system metric says it is. The one test that pinned the old boundary moved to a 1-pixel
+move, since the threshold is now a user-configurable system value and only its floor of 1 is
+guaranteed — pinning an exact boundary would make the suite depend on the host machine's mouse
+settings.
+
+The comparison itself lives in one place, `SystemDragThreshold.Exceeds`. NodeGraph passes its own
+bounds through the same predicate so a test can pin the threshold per instance without the
+comparison drifting from the two callers that use the system value.

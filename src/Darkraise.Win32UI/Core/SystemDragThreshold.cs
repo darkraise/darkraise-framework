@@ -28,6 +28,16 @@ internal static class SystemDragThreshold
     /// <summary>Vertical tolerance in logical units. Typically 2.</summary>
     internal static int Y => _y;
 
+    /// <summary>Whether a press-to-pointer delta has left the tolerance rectangle.</summary>
+    internal static bool Exceeds(int dx, int dy) => Exceeds(dx, dy, X, Y);
+
+    /// <summary>
+    /// The same test against caller-supplied bounds, so a control that lets a test pin its
+    /// threshold still compares the same way the system-valued callers do.
+    /// </summary>
+    internal static bool Exceeds(int dx, int dy, int toleranceX, int toleranceY) =>
+        Math.Abs(dx) > toleranceX || Math.Abs(dy) > toleranceY;
+
     private static int HalfOf(int metric)
     {
         int value = NativeMethods.GetSystemMetricsForDpi(metric, LogicalDpi);
