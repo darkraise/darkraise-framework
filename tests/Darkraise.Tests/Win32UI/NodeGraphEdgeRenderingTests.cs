@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -480,4 +480,68 @@ public class NodeGraphEdgeRenderingTests
 
         Assert.Single(ctx.Rects, r => r.Op == "StrokePath" && r.Color == ThemeManager.Current.Border && r.Thickness == 2f);
     }
+
+    /// <summary>
+    /// When a middle run is exactly consumed by the two radii clamped to it, the second fillet's
+    /// lead-in lands precisely on the first one's arc end. That left a zero-length segment with no
+    /// direction to read, and the corner reconstruction gave up and chorded the fillet — painting a
+    /// visible diagonal where an arc belonged, in exactly the regime the radius clamp exists for.
+    /// The handles here are 4 graph units apart vertically, so the clamp gives r = 2 and the run is
+    /// consumed exactly.
+    /// </summary>
+    [Fact]
+    public void AFilletWhoseRunIsExactlyConsumedByItsRadii_StaysCurved()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 0f,
+                Y = 0f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 200f,
+                Y = 4f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+                Routing = GraphEdgeRouting.SmoothStep,
+            }
+        );
+
+        var polyline = graph.PolylineFor(graph.Edges["e"]!);
+
+        // The second fillet runs between these two points; a quarter arc of radius 2 bulges about
+        // 0.58 units off the chord at its midpoint, a chord bulges by nothing at all.
+        var arcStart = new GraphPoint(150f, 27f);
+        var arcEnd = new GraphPoint(152f, 29f);
+        float deviation = polyline
+            .Where(p => p.X >= arcStart.X - 0.01f && p.X <= arcEnd.X + 0.01f && p.Y >= arcStart.Y - 0.01f && p.Y <= arcEnd.Y + 0.01f)
+            .Select(p => DistanceToLine(p, arcStart, arcEnd))
+            .DefaultIfEmpty(0f)
+            .Max();
+
+        Assert.True(deviation > 0.2f, $"the fillet flattened to a chord (max deviation {deviation:0.###})");
+    }
+
 }

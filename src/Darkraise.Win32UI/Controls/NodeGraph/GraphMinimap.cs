@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -51,6 +51,13 @@ internal sealed class GraphMinimap : Control
             Radius = new CornerRadius(Tokens.RadiusMd),
         };
 
+    /// <summary>
+    /// The border the box model draws. Content is painted inside it, so the fit and the input
+    /// mapping have to agree about it — folding it into the offsets here rather than adding it at
+    /// paint time is what keeps a click landing on what it looks like it hits.
+    /// </summary>
+    private const float ContentInset = 1f;
+
     /// <summary>Recompute the fit. Mirrors FitView's bounds maths rather than duplicating intent.</summary>
     private void RecomputeScale()
     {
@@ -72,17 +79,19 @@ internal sealed class GraphMinimap : Control
         if (minX > maxX)
         {
             _scale = 1f;
-            _offsetX = _offsetY = 0f;
+            _offsetX = _offsetY = ContentInset;
             return;
         }
 
         float boundsW = MathF.Max(maxX - minX, 1f);
         float boundsH = MathF.Max(maxY - minY, 1f);
-        float availableW = Width * (1f - 2f * FitPadding);
-        float availableH = Height * (1f - 2f * FitPadding);
+        float contentW = MathF.Max(Width - 2f * ContentInset, 1f);
+        float contentH = MathF.Max(Height - 2f * ContentInset, 1f);
+        float availableW = contentW * (1f - 2f * FitPadding);
+        float availableH = contentH * (1f - 2f * FitPadding);
         _scale = MathF.Min(availableW / boundsW, availableH / boundsH);
-        _offsetX = Width / 2f - (minX + maxX) / 2f * _scale;
-        _offsetY = Height / 2f - (minY + maxY) / 2f * _scale;
+        _offsetX = ContentInset + contentW / 2f - (minX + maxX) / 2f * _scale;
+        _offsetY = ContentInset + contentH / 2f - (minY + maxY) / 2f * _scale;
     }
 
     /// <summary>
@@ -123,8 +132,8 @@ internal sealed class GraphMinimap : Control
                 continue;
             var topLeft = MapToMinimap(new GraphPoint(node.X, node.Y));
             ctx.FillRectangle(
-                contentArea.X + topLeft.X,
-                contentArea.Y + topLeft.Y,
+                topLeft.X,
+                topLeft.Y,
                 node.EffectiveWidth * _scale,
                 node.EffectiveHeight * _scale,
                 node.Selected ? Tokens.Primary.Base : Tokens.Border
@@ -136,7 +145,7 @@ internal sealed class GraphMinimap : Control
         var viewBottomRight = _graph.ScreenToGraph(_graph.Width, _graph.Height);
         var a = MapToMinimap(viewTopLeft);
         var b = MapToMinimap(viewBottomRight);
-        ctx.DrawRectangle(contentArea.X + a.X, contentArea.Y + a.Y, b.X - a.X, b.Y - a.Y, Tokens.Primary.Base, 1f);
+        ctx.DrawRectangle(a.X, a.Y, b.X - a.X, b.Y - a.Y, Tokens.Primary.Base, 1f);
         ViewportRectCountForTests++;
     }
 

@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -200,14 +200,17 @@ public class NodeGraphMinimapTests
         minimap.OnMouseMove((int)second.X, (int)second.Y);
 
         var centre = graph.ScreenToGraph(graph.Width / 2f, graph.Height / 2f);
-        // The press aims at graph (400, 50), but OnMouseMove only ever receives truncated integer
-        // pixels: ThreeNodes()'s fit gives scale = 0.288 graph units per minimap pixel (offsetX = 18,
-        // offsetY = 52.8), so GraphToMinimap(400, 50) = (133.2, 67.2) truncates to (133, 67) before
-        // CentreOn sees it. Mapping (133, 67) back loses the discarded 0.2 minimap pixels, i.e.
-        // 0.2 / 0.288 ~= 0.694 graph units, off of both 400 and 50. Do not "fix" this back to
-        // (400, 50) — the loss is inherent to truncating mouse pixels, not a bug in CentreOn.
-        Assert.Equal(399.30557f, centre.X, 2);
-        Assert.Equal(49.305557f, centre.Y, 2);
+
+        // The contract is that the drag centres the viewport on whatever graph point the pixel it
+        // actually received maps to — not on the point the press aimed at. OnMouseMove only ever
+        // gets truncated integer pixels, so aiming at graph (400, 50) delivers a pixel that maps
+        // back slightly short of it. That loss is inherent to truncating mouse coordinates, so the
+        // expectation is derived from the delivered pixel rather than pinned to one fixture's
+        // arithmetic, which would otherwise have to be recomputed whenever the fit changes.
+        var expected = minimap.MinimapToGraph((int)second.X, (int)second.Y);
+        Assert.Equal(expected.X, centre.X, 2);
+        Assert.Equal(expected.Y, centre.Y, 2);
+        Assert.NotEqual(400f, centre.X, 2);
     }
 
     [Fact]

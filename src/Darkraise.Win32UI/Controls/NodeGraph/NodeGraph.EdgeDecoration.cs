@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
@@ -77,7 +77,7 @@ public partial class NodeGraph
         return dx * dx + dy * dy;
     }
 
-    private void PaintMarker(IDrawingContext ctx, GraphEdge edge, bool atEnd, Color color)
+    private void PaintMarker(IDrawingContext ctx, GraphEdge edge, bool atEnd, Color color, float thickness)
     {
         if (MarkerPlacement(edge, atEnd) is not { } placement)
             return;
@@ -95,8 +95,8 @@ public partial class NodeGraph
         var marker = atEnd ? edge.MarkerEnd : edge.MarkerStart;
         if (marker == GraphMarker.Arrow)
         {
-            ctx.DrawLine(left.X, left.Y, tip.X, tip.Y, color, edge.StrokeWidth);
-            ctx.DrawLine(right.X, right.Y, tip.X, tip.Y, color, edge.StrokeWidth);
+            ctx.DrawLine(left.X, left.Y, tip.X, tip.Y, color, thickness);
+            ctx.DrawLine(right.X, right.Y, tip.X, tip.Y, color, thickness);
             return;
         }
 
@@ -121,12 +121,15 @@ public partial class NodeGraph
         float x = anchor.X - textW / 2f;
         float y = anchor.Y - textH / 2f;
 
+        // Spec 2 6.3 asks for a rounded chip, and a square one reads as a different component
+        // beside every other rounded surface in the theme.
         if (edge.LabelBackground)
-            ctx.FillRectangle(
+            ctx.FillRoundedRect(
                 x - LabelPadding,
                 y - LabelPadding,
                 textW + LabelPadding * 2f,
                 textH + LabelPadding * 2f,
+                Tokens.RadiusSm,
                 Tokens.SurfaceRaised
             );
 

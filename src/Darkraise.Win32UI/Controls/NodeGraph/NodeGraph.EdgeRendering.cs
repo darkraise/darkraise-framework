@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
@@ -131,7 +131,7 @@ public partial class NodeGraph
                     AppendCubic(points, current, segment.Control1, segment.Control2, segment.To, BezierFlattenSteps);
                     break;
                 case EdgeSegmentKind.ArcTo:
-                    if (ArcCorner(previous, current, segment.To) is { } corner)
+                    if (ArcCorner(previous, current, segment.To, segment.Clockwise) is { } corner)
                     {
                         var (c1, c2) = ArcControls(current, segment.To, corner);
                         AppendCubic(points, current, c1, c2, segment.To, ArcFlattenSteps);
@@ -178,18 +178,40 @@ public partial class NodeGraph
     /// Where the two runs a fillet joins would have met. <see cref="EdgeSegment"/> stores an arc as an
     /// endpoint plus a radius, so the tangent intersection has to be recovered from the direction the
     /// path arrives in: an arc always follows the line segment feeding it, and the routers only ever
-    /// fillet a turn between axis-aligned runs. Null when the incoming run is not axis-aligned — a
-    /// custom router's arc this reconstruction cannot describe, which the callers chord instead.
+    /// fillet a turn between axis-aligned runs.
+    /// <para/>
+    /// The incoming direction vanishes when a run is exactly consumed by the two radii clamped to
+    /// it: the second fillet's lead-in then lands precisely on the first one's arc end, leaving a
+    /// zero-length segment and no direction to read. That is the very regime the radius clamp
+    /// exists for, so rather than chording it — which painted a visible diagonal where an arc
+    /// belonged — the corner is recovered from the arc's own stored sweep. Both candidates are
+    /// tangent-consistent; only one turns the way the router recorded.
+    /// <para/>
+    /// Still null when the incoming run is not axis-aligned and no sweep resolves it: a custom
+    /// router's arc this reconstruction cannot describe, which the callers chord instead.
     /// </summary>
-    private static GraphPoint? ArcCorner(GraphPoint previous, GraphPoint from, GraphPoint to)
+    private static GraphPoint? ArcCorner(GraphPoint previous, GraphPoint from, GraphPoint to, bool clockwise)
     {
         const float epsilon = 0.001f;
         if (MathF.Abs(from.Y - previous.Y) < epsilon && MathF.Abs(from.X - previous.X) > epsilon)
             return new GraphPoint(to.X, from.Y);
         if (MathF.Abs(from.X - previous.X) < epsilon && MathF.Abs(from.Y - previous.Y) > epsilon)
             return new GraphPoint(from.X, to.Y);
-        return null;
+
+        if (MathF.Abs(to.X - from.X) < epsilon || MathF.Abs(to.Y - from.Y) < epsilon)
+            return null;
+
+        var horizontalFirst = new GraphPoint(to.X, from.Y);
+        return TurnsClockwise(from, horizontalFirst, to) == clockwise ? horizontalFirst : new GraphPoint(from.X, to.Y);
     }
+
+    /// <summary>
+    /// Sign of the 2D cross product at a corner. Device space is y-down, which mirrors the plane, so
+    /// a positive cross product is the CLOCKWISE turn here — the same convention
+    /// <see cref="SmoothStepEdgeRouter"/> records the flag under.
+    /// </summary>
+    private static bool TurnsClockwise(GraphPoint from, GraphPoint corner, GraphPoint to) =>
+        (corner.X - from.X) * (to.Y - corner.Y) - (corner.Y - from.Y) * (to.X - corner.X) > 0f;
 
     /// <summary>
     /// The cubic control points that reproduce a quarter-circle fillet, using the standard circular-arc
@@ -240,7 +262,7 @@ public partial class NodeGraph
                     );
                     break;
                 case EdgeSegmentKind.ArcTo:
-                    if (ArcCorner(previous, current, segment.To) is { } corner)
+                    if (ArcCorner(previous, current, segment.To, segment.Clockwise) is { } corner)
                     {
                         var (c1, c2) = ArcControls(current, segment.To, corner);
                         builder.BezierTo(MapX(c1.X), MapY(c1.Y), MapX(c2.X), MapY(c2.Y), MapX(segment.To.X), MapY(segment.To.Y));
@@ -355,8 +377,10 @@ public partial class NodeGraph
         Replay(path, geometry, 1f, 0f, 0f);
         ctx.StrokePath(geometry, color, width);
 
-        PaintMarker(ctx, edge, atEnd: false, color);
-        PaintMarker(ctx, edge, atEnd: true, color);
+        // Same resolved width the line was stroked with: a selected edge thickens by 1.25x, and
+        // arrowheads left at the plain width read as thinner tips on a heavier line.
+        PaintMarker(ctx, edge, atEnd: false, color, width);
+        PaintMarker(ctx, edge, atEnd: true, color, width);
         PaintEdgeLabel(ctx, edge);
 
         EdgePaintCountForTests++;
