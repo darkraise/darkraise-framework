@@ -48,6 +48,17 @@ internal static class NodeGraphDemos
 
         var box = new LPC.Box { Spacing = LPC.Box.BoxPadding.Sm };
         box.Add(stack);
+
+        // Everything that is not itself interactive has to let the press through to the host, or it
+        // is swallowed where it lands and the node can never be selected or dragged — the node would
+        // only be grabbable on the sliver of border its content does not cover. IsHitTestVisible
+        // stops each of these claiming the point but still descends into its children, so the text
+        // box and the two dropdowns keep receiving their own input. The framework's default node
+        // template does exactly this to its label for the same reason.
+        box.IsHitTestVisible = false;
+        stack.IsHitTestVisible = false;
+        title.IsHitTestVisible = false;
+
         return box;
     }
 
