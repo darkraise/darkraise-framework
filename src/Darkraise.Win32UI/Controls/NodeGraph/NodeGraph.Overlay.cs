@@ -82,11 +82,15 @@ public partial class NodeGraph
         chrome.Y = (int)MathF.Round(topLeft.Y) - chrome.Height - gap;
     }
 
-    /// <summary>Centre chrome on a graph-space point — used by the edge toolbar at a label anchor.</summary>
+    /// <summary>
+    /// Centre chrome on a graph-space point — used by the edge toolbar at a label anchor. The
+    /// horizontal centring is computed in float and rounded once at the final pixel, consistent
+    /// with <see cref="AnchorToNode"/>.
+    /// </summary>
     internal void AnchorToPoint(Control chrome, GraphPoint graphPoint, int gap)
     {
         var screen = GraphToScreen(graphPoint.X, graphPoint.Y);
-        chrome.X = (int)MathF.Round(screen.X) - chrome.Width / 2;
+        chrome.X = (int)MathF.Round(screen.X - chrome.Width / 2f);
         chrome.Y = (int)MathF.Round(screen.Y) - chrome.Height - gap;
     }
 }

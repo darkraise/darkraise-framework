@@ -188,4 +188,63 @@ public class NodeGraphOverlayTests
         Assert.Equal(60, chrome.Width);
         Assert.Equal(20, chrome.Height);
     }
+
+    /// <summary>
+    /// Point-anchored chrome tracks an arbitrary graph-space point (e.g. an edge label anchor)
+    /// through pan and zoom, using the same screen = graph * Zoom + viewport formula as
+    /// <see cref="NodeGraph.GraphToScreen"/>.
+    /// </summary>
+    [Fact]
+    public void AnchorToPointTracksAGraphSpacePointThroughViewportChange()
+    {
+        var graph = Canvas();
+        graph.SetViewport(new GraphViewport(10f, 20f, 3f));
+        var point = new GraphPoint(50f, 40f);
+        var chrome = new Panel
+        {
+            Width = 40,
+            Height = 20,
+            IsVisualNode = true,
+        };
+        graph.OverlayForTests.Add(chrome);
+
+        graph.AnchorToPoint(chrome, point, gap: 6);
+
+        // screen = graph * Zoom + viewport: X = 50*3+10 = 160, Y = 40*3+20 = 140.
+        // Centred X = 160 - chrome.Width/2 = 160 - 20 = 140 (exact, no rounding involved).
+        // Y sits gap above the point: 140 - chrome.Height - gap = 140 - 20 - 6 = 114.
+        Assert.Equal(140, chrome.X);
+        Assert.Equal(114, chrome.Y);
+    }
+
+    /// <summary>
+    /// Pins the fix for a previously inconsistent rounding rule: centring must happen in float and
+    /// round once at the final pixel, the same shape <see cref="NodeGraph.AnchorToNode"/> uses. An
+    /// odd chrome width is the case that exposes it — halving it in integer arithmetic always
+    /// truncates toward the point instead of rounding to the nearest pixel.
+    /// </summary>
+    [Fact]
+    public void AnchorToPointRoundsToNearestPixelOnOddWidth()
+    {
+        var graph = Canvas();
+        graph.SetViewport(new GraphViewport(0f, 0f, 1f));
+        var point = new GraphPoint(77.6f, 50f);
+        var chrome = new Panel
+        {
+            Width = 61,
+            Height = 20,
+            IsVisualNode = true,
+        };
+        graph.OverlayForTests.Add(chrome);
+
+        graph.AnchorToPoint(chrome, point, gap: 8);
+
+        // screen = graph * Zoom + viewport: X = 77.6*1+0 = 77.6, Y = 50*1+0 = 50.
+        // Centred X in float: 77.6 - 61/2f = 77.6 - 30.5 = 47.1, rounds once to 47.
+        // (The old round-then-subtract shape would have rounded 77.6 to 78 first, then
+        // truncated 61/2 to 30, giving 48 — one pixel further from the point than correct.)
+        // Y: round(50) - chrome.Height - gap = 50 - 20 - 8 = 22.
+        Assert.Equal(47, chrome.X);
+        Assert.Equal(22, chrome.Y);
+    }
 }
