@@ -38,6 +38,18 @@ public sealed class GraphNodeDragEventArgs(
     public IReadOnlyList<GraphPoint> To { get; } = to;
 }
 
+/// <summary>Raised before and after an edge is repointed. Cancel the "reconnecting" phase to veto it.</summary>
+public sealed class GraphEdgeReconnectEventArgs(GraphEdge edge, GraphConnection from, GraphConnection to) : EventArgs
+{
+    public GraphEdge Edge { get; } = edge;
+
+    public GraphConnection From { get; } = from;
+
+    public GraphConnection To { get; } = to;
+
+    public bool Cancel { get; set; }
+}
+
 /// <summary>Raised once an interactive resize settles, carrying enough for an undo stack.</summary>
 public sealed class GraphNodeResizeEventArgs(GraphNode node, float fromWidth, float fromHeight, float toWidth, float toHeight)
     : EventArgs
