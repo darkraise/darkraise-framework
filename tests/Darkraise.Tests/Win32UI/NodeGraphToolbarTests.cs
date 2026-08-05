@@ -130,6 +130,58 @@ public class NodeGraphToolbarTests
         Assert.NotNull(graph.ToolbarForTests(node));
     }
 
+    /// <summary>
+    /// Spec 7.4: an unselected object shows a toolbar only while hovered. The pointer leaving the
+    /// canvas ends the hover, so the toolbar must go with it — and it has to be ClearHover that
+    /// tears it down, because re-entering over blank canvas goes all-null to all-null, which
+    /// UpdateHover reads as "no change" and never syncs.
+    /// </summary>
+    [Fact]
+    public void LeavingTheCanvasTearsDownAHoverOnlyNodeToolbar()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        graph.UpdateHover(140, 120); // over the node
+        Assert.NotNull(graph.ToolbarForTests(node));
+
+        graph.OnMouseLeave();
+
+        Assert.Null(graph.ToolbarForTests(node));
+    }
+
+    [Fact]
+    public void LeavingTheCanvasTearsDownAHoverOnlyEdgeToolbar()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Toolbar = [new MenuItem { Text = "Cut" }];
+        var pointOnPath = graph.PolylineFor(edge)[graph.PolylineFor(edge).Count / 2];
+        var screen = graph.GraphToScreen(pointOnPath.X, pointOnPath.Y);
+        graph.UpdateHover((int)screen.X, (int)screen.Y);
+        Assert.NotNull(graph.EdgeToolbarForTests(edge));
+
+        graph.OnMouseLeave();
+
+        Assert.Null(graph.EdgeToolbarForTests(edge));
+    }
+
+    /// <summary>A selected object's toolbar is not hover-owned, so leaving the canvas must not
+    /// take it down — the teardown above must key on hover, not fire indiscriminately.</summary>
+    [Fact]
+    public void LeavingTheCanvasKeepsASelectedNodesToolbar()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        graph.SelectNode(node);
+        graph.UpdateHover(140, 120);
+
+        graph.OnMouseLeave();
+
+        Assert.NotNull(graph.ToolbarForTests(node));
+    }
+
     [Fact]
     public void ASelectedNodeKeepsItsToolbarRegardlessOfHover()
     {
