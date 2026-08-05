@@ -94,6 +94,15 @@ public sealed class GraphNode
 
     public bool Deletable { get; set; } = true;
 
+    /// <summary>Allow interactive resizing while this node is selected.</summary>
+    public bool Resizable { get; set; }
+
+    /// <summary>Lower bound for interactive resizing, in graph units.</summary>
+    public float MinWidth { get; set; } = 20f;
+
+    /// <summary>Lower bound for interactive resizing, in graph units.</summary>
+    public float MinHeight { get; set; } = 20f;
+
     private bool _visible = true;
 
     public bool Visible
