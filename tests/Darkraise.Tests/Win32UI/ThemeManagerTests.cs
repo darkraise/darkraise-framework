@@ -1,4 +1,4 @@
-using Darkraise.Win32UI.Graphics;
+﻿using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Tests.Win32UI;
@@ -375,5 +375,41 @@ public class ThemeManagerTests
         Assert.True(dark.Background.R < 50, $"Dark {palette} background should be dark");
         Assert.True(light.Background.R > 200, $"Light {palette} background should be light");
         Assert.NotEqual(dark.Background, light.Background);
+    }
+
+    /// <summary>
+    /// Text selection is a different job from item selection and needs far more weight: a thin band
+    /// behind individual glyphs, not a large tinted row. At the item token's 14% it was close to
+    /// invisible over a dark surface, which is what this pins — the two must not drift back together.
+    /// </summary>
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void TextSelectionFill_IsSubstantiallyStrongerThanTheItemFill(AppTheme theme)
+    {
+        ThemeManager.SetTheme(theme);
+        var tokens = ThemeManager.Current;
+
+        Assert.Equal(tokens.Primary.Base.R, tokens.TextSelectionFill.R);
+        Assert.Equal(tokens.Primary.Base.G, tokens.TextSelectionFill.G);
+        Assert.Equal(tokens.Primary.Base.B, tokens.TextSelectionFill.B);
+        Assert.True(
+            tokens.TextSelectionFill.A >= tokens.SelectionFill.A * 2,
+            $"text selection ({tokens.TextSelectionFill.A}) must clearly outweigh the item fill ({tokens.SelectionFill.A})"
+        );
+    }
+
+    /// <summary>
+    /// The band is composited under the glyphs rather than replacing them, so it must stay clear of
+    /// opaque — a solid accent would swallow the text painted on top.
+    /// </summary>
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void TextSelectionFill_StaysTranslucent(AppTheme theme)
+    {
+        ThemeManager.SetTheme(theme);
+
+        Assert.InRange(ThemeManager.Current.TextSelectionFill.A, (byte)72, (byte)140);
     }
 }

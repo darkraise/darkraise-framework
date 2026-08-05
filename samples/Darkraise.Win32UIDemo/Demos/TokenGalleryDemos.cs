@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UIDemo.Demos;
+﻿namespace Darkraise.Win32UIDemo.Demos;
 
 using System;
 using Darkraise.Win32UI.Controls;
@@ -136,6 +136,7 @@ internal static class TokenGalleryDemos
         Section(
             "§3.6 Derived state tokens",
             new TokenRow("SelectionFill", t => t.SelectionFill, Specimen.Overlay, "Selected / current / open"),
+            new TokenRow("TextSelectionFill", t => t.TextSelectionFill, Specimen.Overlay, "Band behind selected text"),
             new TokenRow("SubtleHoverFill", t => t.SubtleHoverFill, Specimen.Overlay, "Ghost / close-button hover"),
             new TokenRow("HighlightFill", t => t.HighlightFill, Specimen.Overlay, "Highlight, find matches"),
             // The on-color washes composite over a solid accent fill (caption strip, active-tab
