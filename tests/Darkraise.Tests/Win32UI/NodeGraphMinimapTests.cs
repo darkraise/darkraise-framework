@@ -152,4 +152,72 @@ public class NodeGraphMinimapTests
         Assert.Equal(b.X - a.X, recordedSpacingAB, 2);
         Assert.Equal(c.X - b.X, recordedSpacingBC, 2);
     }
+
+    [Fact]
+    public void PressingInsideTheMinimapCentresTheViewportThere()
+    {
+        var graph = ThreeNodes();
+        graph.ShowMinimap = true;
+        graph.PerformLayout();
+        var minimap = graph.MinimapForTests!;
+        var target = minimap.GraphToMinimap(new GraphPoint(250f, 25f));
+
+        minimap.OnMouseDown(MouseButton.Left, (int)target.X, (int)target.Y);
+
+        var centre = graph.ScreenToGraph(graph.Width / 2f, graph.Height / 2f);
+        Assert.Equal(250f, centre.X, 0);
+        Assert.Equal(25f, centre.Y, 0);
+    }
+
+    [Fact]
+    public void DraggingKeepsRecentring()
+    {
+        var graph = ThreeNodes();
+        graph.ShowMinimap = true;
+        graph.PerformLayout();
+        var minimap = graph.MinimapForTests!;
+        var first = minimap.GraphToMinimap(new GraphPoint(0f, 0f));
+        var second = minimap.GraphToMinimap(new GraphPoint(400f, 50f));
+
+        minimap.OnMouseDown(MouseButton.Left, (int)first.X, (int)first.Y);
+        minimap.OnMouseMove((int)second.X, (int)second.Y);
+
+        var centre = graph.ScreenToGraph(graph.Width / 2f, graph.Height / 2f);
+        // Mouse coordinates are ints; truncating `second` to pixels loses a sub-pixel fraction that
+        // the minimap's scale (graph units per minimap pixel) then magnifies back up, so an exact
+        // integer comparison is not achievable here. Assert.Equal's precision-based overload can't
+        // express a tolerance looser than +/-0.5, which this quantization exceeds.
+        Assert.True(MathF.Abs(400f - centre.X) < 1f, $"expected centre.X near 400, got {centre.X}");
+    }
+
+    [Fact]
+    public void ReleasingEndsTheDrag()
+    {
+        var graph = ThreeNodes();
+        graph.ShowMinimap = true;
+        graph.PerformLayout();
+        var minimap = graph.MinimapForTests!;
+
+        minimap.OnMouseDown(MouseButton.Left, 10, 10);
+        minimap.OnMouseUp(MouseButton.Left, 10, 10);
+        var before = graph.Viewport;
+        minimap.OnMouseMove(150, 100);
+
+        Assert.Equal(before, graph.Viewport);
+    }
+
+    [Fact]
+    public void PressingInsideTheMinimapDoesNotChangeTheZoom()
+    {
+        var graph = ThreeNodes();
+        graph.ShowMinimap = true;
+        graph.PerformLayout();
+        var minimap = graph.MinimapForTests!;
+        float zoomBefore = graph.Viewport.Zoom;
+        var target = minimap.GraphToMinimap(new GraphPoint(250f, 25f));
+
+        minimap.OnMouseDown(MouseButton.Left, (int)target.X, (int)target.Y);
+
+        Assert.Equal(zoomBefore, graph.Viewport.Zoom, 5);
+    }
 }
