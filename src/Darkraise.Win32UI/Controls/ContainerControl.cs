@@ -90,6 +90,24 @@ public class ContainerControl : Control
         PerformLayout();
     }
 
+    /// <summary>
+    /// Move an existing child to the end of <see cref="Children"/>. Needed because
+    /// <c>HitTestEngine</c> picks in plain reverse insertion order and never consults
+    /// <see cref="Control.PaintOnTop"/>, so a control that must be picked first has to be
+    /// last in the list as well as painted last.
+    /// </summary>
+    public void BringToFront(Control child)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        int index = _children.IndexOf(child);
+        if (index < 0 || index == _children.Count - 1)
+            return;
+
+        _children.RemoveAt(index);
+        _children.Add(child);
+        Invalidate();
+    }
+
     /// <summary>Remove child from the tree without disposing it (for re-parenting scenarios like Popover).</summary>
     internal void Detach(Control child)
     {
