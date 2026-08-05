@@ -36,7 +36,7 @@ public partial class NodeGraph
     private void SyncPanelBounds(GraphPanel panel)
     {
         panel.PerformLayout();
-        int inset = panel.Inset;
+        int inset = panel.EffectiveInset;
         panel.X = panel.Position switch
         {
             GraphPanelPosition.TopLeft or GraphPanelPosition.BottomLeft => inset,
