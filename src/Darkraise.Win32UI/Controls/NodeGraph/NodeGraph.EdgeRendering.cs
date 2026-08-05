@@ -285,13 +285,19 @@ public partial class NodeGraph
         uint state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
 
-        // Scale before Translate: this context's ops post-multiply (world space), so a
-        // translate applied first would itself be scaled by the zoom that follows (the same
-        // reason ApplyPopupMotion in CodeDisplay.Rendering.cs re-adds its pivot AFTER scaling).
-        // GraphViewport's contract is `screen = graph * Zoom + (X, Y)` with the pan term
-        // escaping the zoom, which this order reproduces exactly.
+        // Compose about THIS canvas's origin, not the window's. Ops post-multiply (world space),
+        // so the ancestor translation already in the matrix is applied to a point before our
+        // scale and would be multiplied by the zoom — putting the edge layer at
+        // `origin * Zoom` while the node hosts, positioned as ordinary children, sit at `origin`.
+        // The two would drift apart by `origin * (Zoom - 1)`: invisible only at zoom 1 or at a
+        // canvas mounted at (0, 0). Translating to the origin first and re-adding it after the
+        // scale is the same pivot dance VisualTreeRenderer does for a child render transform and
+        // ApplyPopupMotion does for its pivot. Within that bracket, Scale precedes Translate so
+        // the pan term escapes the zoom, matching GraphViewport's `screen = graph * Zoom + (X, Y)`.
+        var (originX, originY) = ctx.TransformPoint(0f, 0f);
+        ctx.Translate(-originX, -originY);
         ctx.Scale(Viewport.Zoom, Viewport.Zoom);
-        ctx.Translate(Viewport.X, Viewport.Y);
+        ctx.Translate(originX + Viewport.X, originY + Viewport.Y);
 
         PaintBackground(ctx);
 
