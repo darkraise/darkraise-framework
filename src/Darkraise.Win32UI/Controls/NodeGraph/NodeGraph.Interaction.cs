@@ -59,26 +59,28 @@ public partial class NodeGraph
         _panOrigin = Viewport;
         _gestureButton = button;
 
-        if (button == MouseButton.Left && HandleAt(x, y) is { } handleHit)
+        if (Interactive && button == MouseButton.Left && HandleAt(x, y) is { } handleHit)
         {
             BeginConnection(handleHit.Node, handleHit.Handle, x, y);
             return;
         }
 
-        if (button == MouseButton.Left && EdgeAt(x, y) is { } edge)
+        if (Interactive && button == MouseButton.Left && EdgeAt(x, y) is { } edge)
         {
             SelectEdge(edge, additive: control);
             _mode = InteractionMode.None;
             return;
         }
 
-        if (button == MouseButton.Left && shift)
+        if (Interactive && button == MouseButton.Left && shift)
         {
             BeginMarquee(x, y);
             return;
         }
 
-        if (button == MouseButton.Left)
+        // Arming click-to-clear is itself a selection change (it clears on release), so it must
+        // stay gated on Interactive even though the pan below it does not.
+        if (Interactive && button == MouseButton.Left)
             _pressClearedSelection = true;
 
         _mode = InteractionMode.Panning;
@@ -115,6 +117,11 @@ public partial class NodeGraph
             CaptureMouse();
             return;
         }
+
+        // Locked graphs stay navigable (middle-drag pan above still works) but must not connect,
+        // select or arm a drag — those all change the model or the selection.
+        if (!Interactive)
+            return;
 
         // A handle's in-bounds half sits inside the host's own bounds, so a press there arrives
         // here rather than at the canvas. Without this check, grabbing the inner half of a handle
