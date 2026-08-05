@@ -68,4 +68,25 @@ public partial class NodeGraph
         foreach (var panel in _panels)
             SyncPanelBounds(panel);
     }
+
+    /// <summary>
+    /// Centre chrome horizontally over a node and sit it <paramref name="gap"/> units above the
+    /// node's top edge, in canvas-local coordinates. The chrome's own size is never touched, so it
+    /// stays legible at every zoom while the node it points at does not.
+    /// </summary>
+    internal void AnchorToNode(Control chrome, GraphNode node, int gap)
+    {
+        var topLeft = GraphToScreen(node.X, node.Y);
+        float screenWidth = node.EffectiveWidth * Viewport.Zoom;
+        chrome.X = (int)MathF.Round(topLeft.X + (screenWidth - chrome.Width) / 2f);
+        chrome.Y = (int)MathF.Round(topLeft.Y) - chrome.Height - gap;
+    }
+
+    /// <summary>Centre chrome on a graph-space point — used by the edge toolbar at a label anchor.</summary>
+    internal void AnchorToPoint(Control chrome, GraphPoint graphPoint, int gap)
+    {
+        var screen = GraphToScreen(graphPoint.X, graphPoint.Y);
+        chrome.X = (int)MathF.Round(screen.X) - chrome.Width / 2;
+        chrome.Y = (int)MathF.Round(screen.Y) - chrome.Height - gap;
+    }
 }
