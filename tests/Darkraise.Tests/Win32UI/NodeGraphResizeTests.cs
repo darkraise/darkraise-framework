@@ -44,6 +44,106 @@ public class NodeGraphResizeTests
         return graph;
     }
 
+    /// <summary>
+    /// A node with no explicit size: Width and Height stay null and the effective bounds come from
+    /// the measured content. The other fixtures all set explicit sizes, which is exactly why the
+    /// auto-size conversion bug went unnoticed.
+    /// </summary>
+    private static NodeGraph AutoSizedResizableNode()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        var node = new GraphNode
+        {
+            Id = "a",
+            X = 100f,
+            Y = 100f,
+            Label = "Auto",
+        };
+        graph.Nodes.Add(node);
+        node.Resizable = true;
+        graph.SelectNode(node);
+        return graph;
+    }
+
+    private static void PressGrip(NodeGraph graph, GraphNode node, GraphResizeHandle handle)
+    {
+        var grip = NodeGraph.ResizeHandlePosition(node, handle);
+        var screen = graph.GraphToScreen(grip.X, grip.Y);
+        graph.OnMouseDown(MouseButton.Left, (int)MathF.Round(screen.X), (int)MathF.Round(screen.Y));
+    }
+
+    /// <summary>
+    /// Width/Height are `float?` where null means "measure the content". Capturing through the
+    /// Effective* accessors erases that null, so a CANCELLED resize — a gesture the user explicitly
+    /// abandoned — would leave the node permanently fixed at its old measured size and no longer
+    /// growing with its content.
+    /// </summary>
+    [Fact]
+    public void CancellingAResizeLeavesAnAutoSizedNodeAutoSized()
+    {
+        var graph = AutoSizedResizableNode();
+        var node = graph.Nodes["a"]!;
+        Assert.Null(node.Width);
+        Assert.Null(node.Height);
+
+        PressGrip(graph, node, GraphResizeHandle.BottomRight);
+        graph.OnMouseMove(300, 300);
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.Null(node.Width);
+        Assert.Null(node.Height);
+        Assert.Equal(100f, node.X, 3);
+        Assert.Equal(100f, node.Y, 3);
+    }
+
+    /// <summary>Each axis restores its OWN raw capture, so a node auto on one axis and explicit on
+    /// the other round-trips both halves rather than being forced into one mode.</summary>
+    [Fact]
+    public void CancellingAResizeRestoresEachAxisToItsOwnSizingMode()
+    {
+        var graph = AutoSizedResizableNode();
+        var node = graph.Nodes["a"]!;
+        node.Height = 60f;
+
+        PressGrip(graph, node, GraphResizeHandle.BottomRight);
+        graph.OnMouseMove(400, 400);
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.Null(node.Width);
+        Assert.Equal(60f, node.Height);
+    }
+
+    /// <summary>
+    /// A grip that owns only the vertical axis must not write Width. Doing so fixes an axis the
+    /// user never dragged, and on an auto-sized node that is a silent, permanent conversion — on a
+    /// COMPLETED gesture, so no cancel is even involved.
+    /// </summary>
+    [Fact]
+    public void ABottomGripResizeLeavesTheWidthAxisAuto()
+    {
+        var graph = AutoSizedResizableNode();
+        var node = graph.Nodes["a"]!;
+        float measuredWidth = node.EffectiveWidth;
+
+        PressGrip(graph, node, GraphResizeHandle.Bottom);
+        var start = graph.GraphToScreen(
+            NodeGraph.ResizeHandlePosition(node, GraphResizeHandle.Bottom).X,
+            NodeGraph.ResizeHandlePosition(node, GraphResizeHandle.Bottom).Y
+        );
+        graph.OnMouseMove((int)MathF.Round(start.X), (int)MathF.Round(start.Y) + 30);
+        graph.OnMouseUp(MouseButton.Left, (int)MathF.Round(start.X), (int)MathF.Round(start.Y) + 30);
+
+        Assert.Null(node.Width);
+        Assert.NotNull(node.Height);
+        Assert.Equal(measuredWidth, node.EffectiveWidth, 3);
+    }
+
     [Fact]
     public void ResizeHandlesAreFoundOnlyOnSelectedResizableNodes()
     {
