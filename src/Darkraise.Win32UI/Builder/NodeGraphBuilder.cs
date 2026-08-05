@@ -122,4 +122,12 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
         Control.NodeDragCompleted += handler;
         return this;
     }
+
+    /// <summary>Shows the zoom in/out, fit-view and lock cluster.</summary>
+    public NodeGraphBuilder ZoomControls(bool show = true, GraphPanelPosition position = GraphPanelPosition.BottomLeft)
+    {
+        Control.ZoomControlsPosition = position;
+        Control.ShowZoomControls = show;
+        return this;
+    }
 }
