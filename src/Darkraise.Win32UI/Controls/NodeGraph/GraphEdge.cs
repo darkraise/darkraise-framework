@@ -67,5 +67,34 @@ public sealed class GraphEdge
 
     public float StrokeWidth { get; set; } = 2f;
 
+    private GraphMarker _markerStart;
+    private GraphMarker _markerEnd;
+
+    /// <summary>Arrowhead at the source end. Painting only; routing is unaffected.</summary>
+    public GraphMarker MarkerStart
+    {
+        get => _markerStart;
+        set
+        {
+            if (_markerStart == value)
+                return;
+            _markerStart = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    /// <summary>Arrowhead at the target end.</summary>
+    public GraphMarker MarkerEnd
+    {
+        get => _markerEnd;
+        set
+        {
+            if (_markerEnd == value)
+                return;
+            _markerEnd = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
     internal NodeGraph? Owner { get; set; }
 }
