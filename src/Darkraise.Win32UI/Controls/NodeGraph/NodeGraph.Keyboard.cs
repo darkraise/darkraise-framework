@@ -124,12 +124,23 @@ public partial class NodeGraph
         if (args.Cancel)
             return;
 
-        foreach (var edge in edges)
-            Edges.Remove(edge);
-        foreach (var node in nodes)
-            Nodes.Remove(node);
+        // One removal per node and edge, each pruning the selection — coalesce them into the single
+        // SelectionChanged a consumer expects from one delete.
+        BeginSelectionBatch();
+        try
+        {
+            foreach (var edge in edges)
+                Edges.Remove(edge);
+            foreach (var node in nodes)
+                Nodes.Remove(node);
 
-        ClearSelection();
+            ClearSelection();
+        }
+        finally
+        {
+            EndSelectionBatch();
+        }
+
         Deleted?.Invoke(this, new GraphDeletionEventArgs(nodes, edges));
     }
 

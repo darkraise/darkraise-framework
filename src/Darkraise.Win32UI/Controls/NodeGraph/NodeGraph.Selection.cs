@@ -123,8 +123,35 @@ public partial class NodeGraph
         _selectedEdges.Clear();
     }
 
+    private int _selectionBatchDepth;
+
+    private bool _selectionChangePending;
+
+    /// <summary>
+    /// Hold every <see cref="SelectionChanged"/> raised until the matching <see cref="EndSelectionBatch"/>,
+    /// then raise at most one. Removing a node cascades through its edges, and each of those removals
+    /// prunes the selection on its own — without this, deleting one node with five selected incident
+    /// edges would raise the event six times and re-style every host each time.
+    /// </summary>
+    private void BeginSelectionBatch() => _selectionBatchDepth++;
+
+    private void EndSelectionBatch()
+    {
+        if (--_selectionBatchDepth > 0 || !_selectionChangePending)
+            return;
+
+        _selectionChangePending = false;
+        RaiseSelectionChanged();
+    }
+
     private void RaiseSelectionChanged()
     {
+        if (_selectionBatchDepth > 0)
+        {
+            _selectionChangePending = true;
+            return;
+        }
+
         SyncNodeHostStyles();
         Invalidate();
         SelectionChanged?.Invoke(this, EventArgs.Empty);

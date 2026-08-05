@@ -328,4 +328,50 @@ public class NodeGraphSelectionTests
         Assert.False(replacement.Selected);
         Assert.Empty(graph.SelectedNodes);
     }
+
+    /// <summary>
+    /// Removing a node cascades through its incident edges, and every one of those removals prunes
+    /// the selection on its own. A consumer performed one delete and must be told once.
+    /// </summary>
+    [Fact]
+    public void RemovingANode_RaisesSelectionChangedOnceDespiteTheEdgeCascade()
+    {
+        var graph = ThreeNodes();
+
+        // Two incident edges, not one: the cascade removes them one at a time and each removal
+        // prunes the selection, so a single edge cannot tell a coalesced run from an uncoalesced one.
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e2",
+                SourceId = "a",
+                TargetId = "c",
+                Routing = GraphEdgeRouting.Straight,
+            }
+        );
+        graph.SelectAll();
+        int raised = 0;
+        graph.SelectionChanged += (_, _) => raised++;
+
+        graph.Nodes.Remove(graph.Nodes["a"]!);
+
+        Assert.Equal(1, raised);
+        Assert.Empty(graph.SelectedEdges);
+        Assert.DoesNotContain(graph.SelectedNodes, n => n.Id == "a");
+    }
+
+    [Fact]
+    public void DeleteSelection_RaisesSelectionChangedOnce()
+    {
+        var graph = ThreeNodes();
+        graph.SelectAll();
+        int raised = 0;
+        graph.SelectionChanged += (_, _) => raised++;
+
+        graph.DeleteSelection();
+
+        Assert.Equal(1, raised);
+        Assert.Empty(graph.Nodes);
+        Assert.Empty(graph.SelectedNodes);
+    }
 }
