@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -462,5 +462,65 @@ public class NodeGraphReconnectTests
 
         Assert.True(graph.IsConnectingForTests);
         Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+    }
+
+    /// <summary>
+    /// An edge endpoint sits exactly on its node's connection handle, and the inner half of that
+    /// hit disc lies inside the node's host — so half of every endpoint press arrives through the
+    /// host rather than the canvas. Every other reconnect test presses the canvas directly, so the
+    /// suite only ever exercised the outer half; through the host the identical gesture used to
+    /// start a brand-new edge instead of repointing this one.
+    /// </summary>
+    [Fact]
+    public void PressingAnEndpointThroughTheHost_ReconnectsRatherThanStartingANewEdge()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
+        var host = graph.HostFor(graph.Nodes["b"]!)!;
+        var targetHandle = graph.HandlePosition(
+            graph.Nodes["b"]!,
+            graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
+        );
+        var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
+
+        // One pixel inside the host's own bounds: the half of the endpoint the canvas never sees.
+        graph.OnHostPressedForTests(host, MouseButton.Left, (int)targetHandle.X - host.X + 1, (int)targetHandle.Y - host.Y);
+        graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
+        graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
+
+        Assert.Single(graph.Edges);
+        Assert.Equal("c", edge.TargetId);
+    }
+
+    /// <summary>
+    /// Spec 2 8.1 calls the gesture a detach. The model deliberately stays untouched until the
+    /// drop, so the detachment exists only if painting shows it — left drawn, the original stayed
+    /// attached to its old endpoint while the pending line followed the cursor, and a reconnect
+    /// looked exactly like drawing a new edge right up to release.
+    /// </summary>
+    [Fact]
+    public void AnEdgeBeingReconnected_IsNotPaintedAtItsOldEndpoint()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
+        var targetHandle = graph.HandlePosition(
+            graph.Nodes["b"]!,
+            graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
+        );
+
+        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseMove(600, 300);
+
+        int duringStart = graph.EdgePaintCountForTests;
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+        Assert.Equal(duringStart, graph.EdgePaintCountForTests);
+
+        // And it comes back the moment the gesture ends, so the skip is scoped to the gesture.
+        graph.OnMouseUp(MouseButton.Left, 600, 300);
+        int afterStart = graph.EdgePaintCountForTests;
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+        Assert.True(graph.EdgePaintCountForTests > afterStart);
     }
 }

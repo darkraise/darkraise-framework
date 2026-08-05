@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
@@ -435,5 +435,68 @@ public class NodeGraphResizeTests
         // Right edge moves from 200 to 208, which snaps to the nearest multiple of 15: 210.
         // Width becomes 210 - 100 = 110.
         Assert.Equal(110f, node.Width!.Value, 3);
+    }
+
+    /// <summary>
+    /// A resize divides its accumulated screen delta by the CURRENT zoom, so a wheel notch
+    /// mid-gesture reinterpreted the whole delta at the new scale and the grabbed edge jumped.
+    /// The node drag has had this covered since Spec 1 and resizing was specified to mirror it;
+    /// resizing simply was not on the re-baseline list.
+    /// </summary>
+    [Fact]
+    public void WheelZoomMidResize_RebaselinesInsteadOfTeleporting()
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+        PressGrip(graph, node, GraphResizeHandle.BottomRight);
+
+        graph.OnMouseMove(300, 150);
+        Assert.Equal(200f, node.EffectiveWidth, 3);
+
+        graph.OnMouseWheelForTests(delta: 120, x: 300, y: 150);
+        float zoom = graph.Viewport.Zoom;
+
+        graph.OnMouseMove(312, 150);
+        graph.OnMouseUp(MouseButton.Left, 312, 150);
+
+        // Only the 12 post-wheel device pixels are divided by the new zoom; the 100 accumulated
+        // before it stay interpreted at the zoom they happened under.
+        Assert.Equal(200f + 12f / zoom, node.EffectiveWidth, 3);
+    }
+
+    /// <summary>Re-baselining must move only the measurement, never the press-time provenance the
+    /// reported From and a cancel both restore from.</summary>
+    [Fact]
+    public void WheelZoomMidResize_FromStillReportsThePressSize()
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+        GraphNodeResizeEventArgs? reported = null;
+        graph.NodeResized += (_, e) => reported = e;
+        PressGrip(graph, node, GraphResizeHandle.BottomRight);
+
+        graph.OnMouseMove(300, 150);
+        graph.OnMouseWheelForTests(delta: 120, x: 300, y: 150);
+        graph.OnMouseMove(312, 150);
+        graph.OnMouseUp(MouseButton.Left, 312, 150);
+
+        Assert.NotNull(reported);
+        Assert.Equal(100f, reported!.FromWidth, 3);
+    }
+
+    [Fact]
+    public void WheelZoomMidResize_ThenEscape_RestoresThePressSize()
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+        PressGrip(graph, node, GraphResizeHandle.BottomRight);
+
+        graph.OnMouseMove(300, 150);
+        graph.OnMouseWheelForTests(delta: 120, x: 300, y: 150);
+        graph.OnMouseMove(312, 150);
+        graph.HandleKeyForTests(0x1B, shift: false); // VK_ESCAPE
+
+        Assert.Equal(100f, node.EffectiveWidth, 3);
+        Assert.Equal(50f, node.EffectiveHeight, 3);
     }
 }

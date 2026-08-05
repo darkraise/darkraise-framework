@@ -140,6 +140,16 @@ public partial class NodeGraph
         if (!Interactive)
             return;
 
+        // Ordered ahead of HandleAt for the same reason the canvas path orders it first: an edge
+        // endpoint sits exactly on its node's handle, and the inner half of that hit disc lies
+        // inside the host, so those presses arrive here. Without this the outer half of an endpoint
+        // reconnected while the inner half started a brand-new edge from the same pixel-neighbourhood.
+        if (ReconnectTargetAt(screenX, screenY) is { } detach)
+        {
+            BeginReconnect(detach.Edge, detach.AtEnd, screenX, screenY);
+            return;
+        }
+
         // A handle's in-bounds half sits inside the host's own bounds, so a press there arrives
         // here rather than at the canvas. Without this check, grabbing the inner half of a handle
         // would start a node drag instead of a connection.
@@ -433,6 +443,20 @@ public partial class NodeGraph
             var anchor = GraphToScreen(marqueeAnchor.X, marqueeAnchor.Y);
             _marqueeStartX = (int)MathF.Round(anchor.X);
             _marqueeStartY = (int)MathF.Round(anchor.Y);
+        }
+
+        // A resize divides its accumulated screen delta by the current zoom just as a drag does, so
+        // it needs the same treatment and for the same reason: without it the whole delta is
+        // reinterpreted at the new scale and the grabbed edge jumps. Only the measurement baseline
+        // moves — the press-time origins still have to report From and restore on cancel.
+        if (_mode == InteractionMode.Resizing && _resizeNode is { } resizing)
+        {
+            _resizeStartX = x;
+            _resizeStartY = y;
+            _resizeBaseX = resizing.X;
+            _resizeBaseY = resizing.Y;
+            _resizeBaseWidth = resizing.EffectiveWidth;
+            _resizeBaseHeight = resizing.EffectiveHeight;
         }
 
         return true;

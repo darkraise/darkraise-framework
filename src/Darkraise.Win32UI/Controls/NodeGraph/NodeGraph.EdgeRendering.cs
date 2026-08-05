@@ -302,15 +302,25 @@ public partial class NodeGraph
         PaintBackground(ctx);
 
         foreach (var edge in Edges)
-            if (!edge.Selected)
+            if (!edge.Selected && !IsDetachedForReconnect(edge))
                 PaintEdge(ctx, edge);
 
         foreach (var edge in Edges)
-            if (edge.Selected)
+            if (edge.Selected && !IsDetachedForReconnect(edge))
                 PaintEdge(ctx, edge);
 
         ctx.RestoreState(state);
     }
+
+    /// <summary>
+    /// The edge whose end is currently being dragged elsewhere. Spec 2 §8.1 calls the gesture a
+    /// detach, and the model deliberately stays untouched until the drop — so the detachment only
+    /// exists if painting shows it. Left drawn, the original stayed attached to its old endpoint
+    /// while the pending line followed the cursor, making a reconnect look exactly like drawing a
+    /// new edge right up until release.
+    /// </summary>
+    private bool IsDetachedForReconnect(GraphEdge edge) =>
+        _mode == InteractionMode.Reconnecting && ReferenceEquals(_reconnectingEdge, edge);
 
     /// <summary>
     /// Whether both endpoints exist and are visible. Handle hit-testing, snapping, FitView and
