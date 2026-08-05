@@ -262,8 +262,8 @@ public class NodeGraphConnectionTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
 
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Destructive.Base);
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Primary.Base);
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && r.Color == ThemeManager.Current.Destructive.Base);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "StrokePath" && r.Color == ThemeManager.Current.Primary.Base);
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public class NodeGraphConnectionTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
 
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Primary.Base);
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && r.Color == ThemeManager.Current.Primary.Base);
     }
 
     [Fact]

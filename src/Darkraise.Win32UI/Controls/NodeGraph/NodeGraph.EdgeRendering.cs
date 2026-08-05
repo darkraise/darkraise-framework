@@ -7,6 +7,9 @@ public partial class NodeGraph
 {
     private const int BezierFlattenSteps = 24;
 
+    /// <summary>Fewer steps than a full bezier: a fillet spans a quarter turn of a small radius.</summary>
+    private const int ArcFlattenSteps = 6;
+
     [ThemeExempt("edge-geometry constant, not themed UI chrome — the on-screen visual radius of a handle circle")]
     internal const float HandleVisualRadius = 4f;
 
@@ -105,16 +108,15 @@ public partial class NodeGraph
         };
 
     /// <summary>
-    /// Approximate the path as a polyline for distance-based hit-testing. An <see cref="EdgeSegmentKind.ArcTo"/>
-    /// contributes only its endpoint, chording across the fillet rather than subdividing the sweep. At the
-    /// routers' default 5-unit corner radius the chord's sagitta is well under two graph units — invisible
-    /// at the stroke widths this framework paints edges at, and inconsequential for hit-testing tolerance.
-    /// A router configured with a much larger radius would show a visibly cut corner; the fix then is the
-    /// same one this method already applies to CubicTo, not a change here.
+    /// Approximate the path as a polyline for distance-based hit-testing only — painting replays the
+    /// real curves through <see cref="Replay"/>. Curved segments are subdivided rather than chorded so
+    /// the grab area follows what is actually on screen; a chord across a fillet would leave the pick
+    /// region cutting a corner the stroke does not.
     /// </summary>
     private static IReadOnlyList<GraphPoint> Flatten(EdgePath path)
     {
         List<GraphPoint> points = [];
+        var previous = new GraphPoint(0f, 0f);
         var current = new GraphPoint(0f, 0f);
 
         foreach (var segment in path.Segments)
@@ -122,24 +124,44 @@ public partial class NodeGraph
             switch (segment.Kind)
             {
                 case EdgeSegmentKind.MoveTo:
-                    points.Add(segment.To);
-                    break;
                 case EdgeSegmentKind.LineTo:
-                case EdgeSegmentKind.ArcTo:
                     points.Add(segment.To);
                     break;
                 case EdgeSegmentKind.CubicTo:
-                    for (int i = 1; i <= BezierFlattenSteps; i++)
-                        points.Add(
-                            CubicAt(current, segment.Control1, segment.Control2, segment.To, i / (float)BezierFlattenSteps)
-                        );
+                    AppendCubic(points, current, segment.Control1, segment.Control2, segment.To, BezierFlattenSteps);
+                    break;
+                case EdgeSegmentKind.ArcTo:
+                    if (ArcCorner(previous, current, segment.To) is { } corner)
+                    {
+                        var (c1, c2) = ArcControls(current, segment.To, corner);
+                        AppendCubic(points, current, c1, c2, segment.To, ArcFlattenSteps);
+                    }
+                    else
+                    {
+                        points.Add(segment.To);
+                    }
+
                     break;
             }
 
+            previous = current;
             current = segment.To;
         }
 
         return points;
+    }
+
+    private static void AppendCubic(
+        List<GraphPoint> points,
+        GraphPoint p0,
+        GraphPoint c1,
+        GraphPoint c2,
+        GraphPoint p3,
+        int steps
+    )
+    {
+        for (int i = 1; i <= steps; i++)
+            points.Add(CubicAt(p0, c1, c2, p3, i / (float)steps));
     }
 
     private static GraphPoint CubicAt(GraphPoint p0, GraphPoint p1, GraphPoint p2, GraphPoint p3, float t)
@@ -150,6 +172,90 @@ public partial class NodeGraph
             c = 3f * u * t * t,
             d = t * t * t;
         return new GraphPoint(a * p0.X + b * p1.X + c * p2.X + d * p3.X, a * p0.Y + b * p1.Y + c * p2.Y + d * p3.Y);
+    }
+
+    /// <summary>
+    /// Where the two runs a fillet joins would have met. <see cref="EdgeSegment"/> stores an arc as an
+    /// endpoint plus a radius, so the tangent intersection has to be recovered from the direction the
+    /// path arrives in: an arc always follows the line segment feeding it, and the routers only ever
+    /// fillet a turn between axis-aligned runs. Null when the incoming run is not axis-aligned — a
+    /// custom router's arc this reconstruction cannot describe, which the callers chord instead.
+    /// </summary>
+    private static GraphPoint? ArcCorner(GraphPoint previous, GraphPoint from, GraphPoint to)
+    {
+        const float epsilon = 0.001f;
+        if (MathF.Abs(from.Y - previous.Y) < epsilon && MathF.Abs(from.X - previous.X) > epsilon)
+            return new GraphPoint(to.X, from.Y);
+        if (MathF.Abs(from.X - previous.X) < epsilon && MathF.Abs(from.Y - previous.Y) > epsilon)
+            return new GraphPoint(from.X, to.Y);
+        return null;
+    }
+
+    /// <summary>
+    /// The cubic control points that reproduce a quarter-circle fillet, using the standard circular-arc
+    /// constant. Emitting the fillet as a Bézier rather than through <see cref="IPathBuilder.ArcTo"/>
+    /// keeps one representation for every curved segment, and costs about 0.02% of the radius in
+    /// deviation — orders of magnitude below the chord it replaces.
+    /// </summary>
+    private static (GraphPoint C1, GraphPoint C2) ArcControls(GraphPoint from, GraphPoint to, GraphPoint corner)
+    {
+        const float kappa = 0.5522847498f;
+        return (
+            new GraphPoint(from.X + (corner.X - from.X) * kappa, from.Y + (corner.Y - from.Y) * kappa),
+            new GraphPoint(to.X + (corner.X - to.X) * kappa, to.Y + (corner.Y - to.Y) * kappa)
+        );
+    }
+
+    /// <summary>
+    /// Replay a routed path into a geometry builder, mapping graph space onto the target space with
+    /// <c>p * scale + (offsetX, offsetY)</c>. The edge layer paints under the viewport transform and
+    /// passes the identity; the connection overlay paints untransformed and passes the viewport.
+    /// </summary>
+    private static void Replay(EdgePath path, IPathBuilder builder, float scale, float offsetX, float offsetY)
+    {
+        var previous = new GraphPoint(0f, 0f);
+        var current = new GraphPoint(0f, 0f);
+
+        float MapX(float x) => x * scale + offsetX;
+        float MapY(float y) => y * scale + offsetY;
+
+        foreach (var segment in path.Segments)
+        {
+            switch (segment.Kind)
+            {
+                case EdgeSegmentKind.MoveTo:
+                    builder.MoveTo(MapX(segment.To.X), MapY(segment.To.Y));
+                    break;
+                case EdgeSegmentKind.LineTo:
+                    builder.LineTo(MapX(segment.To.X), MapY(segment.To.Y));
+                    break;
+                case EdgeSegmentKind.CubicTo:
+                    builder.BezierTo(
+                        MapX(segment.Control1.X),
+                        MapY(segment.Control1.Y),
+                        MapX(segment.Control2.X),
+                        MapY(segment.Control2.Y),
+                        MapX(segment.To.X),
+                        MapY(segment.To.Y)
+                    );
+                    break;
+                case EdgeSegmentKind.ArcTo:
+                    if (ArcCorner(previous, current, segment.To) is { } corner)
+                    {
+                        var (c1, c2) = ArcControls(current, segment.To, corner);
+                        builder.BezierTo(MapX(c1.X), MapY(c1.Y), MapX(c2.X), MapY(c2.Y), MapX(segment.To.X), MapY(segment.To.Y));
+                    }
+                    else
+                    {
+                        builder.LineTo(MapX(segment.To.X), MapY(segment.To.Y));
+                    }
+
+                    break;
+            }
+
+            previous = current;
+            current = segment.To;
+        }
     }
 
     private void InvalidateEdgeGeometry()
@@ -211,15 +317,18 @@ public partial class NodeGraph
         if (!EdgeEndpointsVisible(edge))
             return;
 
-        var polyline = PolylineFor(edge);
-        if (polyline.Count < 2)
+        if (PathFor(edge) is not { } path || path.Segments.Count < 2)
             return;
 
         var color = edge.Stroke ?? (edge.Selected ? Tokens.Primary.Base : Tokens.Border);
         float width = edge.Selected ? edge.StrokeWidth * 1.25f : edge.StrokeWidth;
 
-        for (int i = 1; i < polyline.Count; i++)
-            ctx.DrawLine(polyline[i - 1].X, polyline[i - 1].Y, polyline[i].X, polyline[i].Y, color, width);
+        // The context already carries the viewport transform here, so the path is built in graph
+        // space unmapped. Stroking one geometry rather than a run of separate lines is what gives
+        // the curves their real shape and the corners a proper join.
+        using var geometry = ctx.CreatePath();
+        Replay(path, geometry, 1f, 0f, 0f);
+        ctx.StrokePath(geometry, color, width);
 
         EdgePaintCountForTests++;
     }
@@ -251,13 +360,11 @@ public partial class NodeGraph
                 : _connectionSnapIsValid ? Tokens.Primary.Base
                 : Tokens.Destructive.Base;
 
-            var points = Flatten(path);
-            for (int i = 1; i < points.Count; i++)
-            {
-                var a = GraphToScreen(points[i - 1].X, points[i - 1].Y);
-                var b = GraphToScreen(points[i].X, points[i].Y);
-                ctx.DrawLine(a.X, a.Y, b.X, b.Y, color, 2f);
-            }
+            // This pass paints untransformed, so the replay carries the viewport itself. GraphToScreen
+            // is a uniform scale plus a translation, so mapping the control points maps the curve.
+            using var geometry = ctx.CreatePath();
+            Replay(path, geometry, Viewport.Zoom, Viewport.X, Viewport.Y);
+            ctx.StrokePath(geometry, color, 2f);
         }
 
         if (_marqueeActive)
