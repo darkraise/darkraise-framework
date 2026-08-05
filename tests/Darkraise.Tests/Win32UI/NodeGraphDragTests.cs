@@ -56,6 +56,31 @@ public class NodeGraphDragTests
         Assert.Equal(120f, node.Y, 3);
     }
 
+    /// <summary>
+    /// Locking a graph mid-gesture must abandon the gesture, not merely stop new ones. The
+    /// mouse-up handlers never consult Interactive, so an armed drag would otherwise still commit
+    /// its move on release — and the keyboard guard swallows Escape, so the user could not abandon
+    /// it by hand either.
+    /// </summary>
+    [Fact]
+    public void LockingMidDragRestoresTheNodeAndTheReleaseCommitsNothing()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        int completed = 0;
+        graph.NodeDragCompleted += (_, _) => completed++;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 130);
+        graph.Interactive = false;
+        graph.OnMouseUp(MouseButton.Left, 150, 130);
+
+        Assert.Equal(100f, node.X, 3);
+        Assert.Equal(100f, node.Y, 3);
+        Assert.Equal(0, completed);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
     [Fact]
     public void DragDeltasAreDividedByZoom()
     {

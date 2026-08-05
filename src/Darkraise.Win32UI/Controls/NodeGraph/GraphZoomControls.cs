@@ -26,12 +26,17 @@ internal sealed class GraphZoomControls : Stack
         Add(_lock);
     }
 
-    private void ToggleLock()
+    /// <summary>
+    /// Called by <see cref="NodeGraph.Interactive"/>'s setter, not only from this button, so a
+    /// programmatic lock cannot leave the icon showing the opposite state.
+    /// </summary>
+    internal void SyncLockIcon()
     {
-        _graph.Interactive = !_graph.Interactive;
         _lock.Icon = _graph.Interactive ? IconKind.Lock : IconKind.LockOpen;
         _lock.Invalidate();
     }
+
+    private void ToggleLock() => _graph.Interactive = !_graph.Interactive;
 
     private static Button IconButton(IconKind icon, Action onClick) =>
         new()

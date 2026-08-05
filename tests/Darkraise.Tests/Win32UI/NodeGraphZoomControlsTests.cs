@@ -262,4 +262,23 @@ public class NodeGraphZoomControlsTests
         Assert.False(graph.Interactive);
         Assert.Equal(IconKind.LockOpen, lockButton.Icon);
     }
+
+    /// <summary>The lock state can be set from code — a collaboration lock, a busy state, a timer —
+    /// and the button is the only visible signal of it. Updating the icon inside the button's own
+    /// click handler would leave every programmatic write showing the opposite state.</summary>
+    [Fact]
+    public void SettingInteractiveFromCodeSwapsTheLockIconToo()
+    {
+        var graph = Canvas();
+        graph.ShowZoomControls = true;
+        var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Lock);
+
+        graph.Interactive = false;
+
+        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
+
+        graph.Interactive = true;
+
+        Assert.Equal(IconKind.Lock, lockButton.Icon);
+    }
 }

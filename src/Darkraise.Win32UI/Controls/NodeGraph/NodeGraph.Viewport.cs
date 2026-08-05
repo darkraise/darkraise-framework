@@ -69,8 +69,29 @@ public partial class NodeGraph
     /// interaction, not the API surface. Per-object Draggable/Connectable/Selectable flags are not
     /// written, so restoring this restores the consumer's configuration exactly. Interaction
     /// features added later are expected to honour this flag as they land.
+    /// <para/>
+    /// Locking cancels whatever gesture is in flight. Without that the read-only promise is only
+    /// half kept: the mouse-up handlers do not consult this flag, so a drag, resize or reconnect
+    /// armed before the lock would still commit on release — while the keyboard guard swallows
+    /// Escape, leaving the user no way to abandon it either.
     /// </summary>
-    public bool Interactive { get; set; } = true;
+    public bool Interactive
+    {
+        get => _interactive;
+        set
+        {
+            if (_interactive == value)
+                return;
+            _interactive = value;
+            if (!value)
+                CancelActiveGesture();
+
+            // A programmatic write must not leave the lock button painting the opposite state.
+            _zoomControls?.SyncLockIcon();
+        }
+    }
+
+    private bool _interactive = true;
 
     internal int NodeMovedCountForTests { get; private set; }
 
