@@ -26,10 +26,6 @@ internal sealed class GraphZoomControls : Stack
         Add(_lock);
     }
 
-    internal void ZoomInForTests() => _graph.ZoomIn();
-
-    internal void ToggleLockForTests() => ToggleLock();
-
     private void ToggleLock()
     {
         _graph.Interactive = !_graph.Interactive;
