@@ -309,4 +309,74 @@ public class NodeGraphFocusRoutingTests
         Assert.NotNull(hovered);
         Assert.Same(Assert.Single(graph.SelectedNodes), hovered);
     }
+
+    /// <summary>
+    /// The canvas reports the gesture rather than acting on it: what "open" means differs between a
+    /// graph editor, an inspector and a drill-down, so the control has no business choosing.
+    /// </summary>
+    [Fact]
+    public void DoubleClickingANode_RaisesNodeActivated()
+    {
+        var (graph, router) = Arrange();
+        GraphNode? activated = null;
+        graph.NodeActivated += (_, e) => activated = e.Node;
+
+        router.HandleMouseDoubleClick(MouseButton.Left, 110, 110); // inside node "a"
+
+        Assert.Same(graph.Nodes["a"], activated);
+    }
+
+    /// <summary>
+    /// The position is reported in GRAPH space so a consumer placing a node where the user asked
+    /// does not have to undo the viewport transform — and stays correct at any pan or zoom, which a
+    /// screen-space report would not be. The viewport here is deliberately not the identity.
+    /// </summary>
+    [Fact]
+    public void RightPressingBlankCanvas_ReportsTheGraphSpacePoint()
+    {
+        var (graph, _) = Arrange();
+        graph.SetViewport(new GraphViewport(100f, 50f, 2f));
+        GraphContextEventArgs? context = null;
+        graph.ContextRequested += (_, e) => context = e;
+
+        // Screen (600, 450) is graph (250, 200) under this viewport, and well clear of node "a",
+        // which spans graph (100, 100) to (180, 140).
+        graph.OnMouseDownForTests(MouseButton.Right, 600, 450);
+
+        Assert.NotNull(context);
+        Assert.Equal(250f, context!.Position.X, 3);
+        Assert.Equal(200f, context.Position.Y, 3);
+        Assert.Null(context.Node);
+        Assert.Null(context.Edge);
+    }
+
+    [Fact]
+    public void RightPressingANode_ReportsThatNode()
+    {
+        var (graph, _) = Arrange();
+        var node = graph.Nodes["a"]!;
+        var host = graph.HostFor(node)!;
+        GraphContextEventArgs? context = null;
+        graph.ContextRequested += (_, e) => context = e;
+
+        graph.OnHostPressedForTests(host, MouseButton.Right, 10, 10);
+
+        Assert.NotNull(context);
+        Assert.Same(node, context!.Node);
+    }
+
+    /// <summary>A context request is not a selection gesture: it must not clear what is selected,
+    /// nor arm a drag that the next move would run.</summary>
+    [Fact]
+    public void RightPressing_StartsNoGestureAndKeepsTheSelection()
+    {
+        var (graph, _) = Arrange();
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        graph.OnMouseDownForTests(MouseButton.Right, 600, 500);
+        graph.OnMouseUp(MouseButton.Right, 600, 500);
+
+        Assert.Single(graph.SelectedNodes);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
 }

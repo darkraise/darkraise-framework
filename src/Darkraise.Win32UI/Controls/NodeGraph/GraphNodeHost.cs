@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -42,6 +42,10 @@ internal sealed class GraphNodeHost : ContainerControl
     /// canvas only ever sees moves over blank space and no node could report itself hovered.
     /// </summary>
     protected internal override void OnMouseMove(int x, int y) => (Parent as NodeGraph)?.OnHostHovered(this, x, y);
+
+    /// <summary>Double-clicks land on the host as presses do, and mean "open this node".</summary>
+    protected internal override void OnMouseDoubleClick(MouseButton button, int x, int y) =>
+        (Parent as NodeGraph)?.OnHostDoubleClicked(this, button);
 
     /// <summary>Leaving a node is reported to the host, not the canvas, so pass it along too.</summary>
     protected internal override void OnMouseLeave()
