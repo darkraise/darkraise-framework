@@ -379,4 +379,58 @@ public class NodeGraphFocusRoutingTests
         Assert.Single(graph.SelectedNodes);
         Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
+
+    /// <summary>
+    /// A node's content covers the host that selects and drags it, and the router delivers a press
+    /// to the deepest target with no bubbling — so content that claims the point swallows it and the
+    /// node becomes ungrabbable except on whatever sliver of border the content leaves. Marking the
+    /// non-interactive parts hit-test-invisible is what lets the press through, and it is why the
+    /// framework's own default template does that to its label. This pins the contract every custom
+    /// node template depends on.
+    /// </summary>
+    [Fact]
+    public void PressingHitTestInvisibleNodeContent_ReachesTheHostAndSelectsTheNode()
+    {
+        var (graph, router) = Arrange();
+        graph.RegisterNodeType("card", _ => new Label { Text = "Body", IsHitTestVisible = false });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "c",
+                Type = "card",
+                X = 300f,
+                Y = 100f,
+                Width = 120f,
+                Height = 60f,
+            }
+        );
+
+        router.HandleMouseDown(MouseButton.Left, 340, 130); // over the content, not the border
+
+        Assert.Same(graph.Nodes["c"], Assert.Single(graph.SelectedNodes));
+    }
+
+    /// <summary>The other half of the same contract, so the trap is documented rather than
+    /// rediscovered: content that does claim the point keeps it, and the node is not selected.</summary>
+    [Fact]
+    public void PressingHitTestVisibleNodeContent_DoesNotReachTheHost()
+    {
+        var (graph, router) = Arrange();
+        graph.RegisterNodeType("solid", _ => new Label { Text = "Body" });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "s",
+                Type = "solid",
+                X = 300f,
+                Y = 100f,
+                Width = 120f,
+                Height = 60f,
+            }
+        );
+
+        router.HandleMouseDown(MouseButton.Left, 340, 130);
+
+        Assert.Empty(graph.SelectedNodes);
+    }
 }
