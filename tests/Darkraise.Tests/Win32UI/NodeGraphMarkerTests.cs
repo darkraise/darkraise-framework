@@ -92,4 +92,69 @@ public class NodeGraphMarkerTests
 
         Assert.Contains(ctx.Rects, r => r.Op == "FillPath");
     }
+
+    /// <summary>
+    /// A degenerate router — every one of its points sits on top of the tip, standing in for a
+    /// zero-length edge (source and target handles landing on the same graph point) or a fully
+    /// collapsed Bezier control hull. There is no direction to point in, so no marker should paint.
+    /// </summary>
+    private sealed class CollapsedRouter : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, new GraphPoint(150f, 100f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(150f, 100f)));
+            return path;
+        }
+    }
+
+    [Fact]
+    public void CollapsedEdgeProducesNoMarker()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.CustomRouter = new CollapsedRouter();
+        edge.MarkerEnd = GraphMarker.ArrowClosed;
+
+        Assert.Null(graph.MarkerPlacementForTests(edge, atEnd: true));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillPath");
+    }
+
+    /// <summary>
+    /// A router whose polyline repeats its final point once before the real corner, standing in for
+    /// a router that emits a duplicate sample at the endpoint. The correct tangent comes from the
+    /// point before the duplicate (100,25)-to-(300,225), the same 45-degree angle the straight-router
+    /// test pins — proving the walk-inward skips the duplicate rather than reading atan2(0, 0) off it.
+    /// </summary>
+    private sealed class DuplicateFinalPointRouter : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, new GraphPoint(0f, 0f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(100f, 25f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(300f, 225f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(300f, 225f)));
+            return path;
+        }
+    }
+
+    [Fact]
+    public void DuplicatedFinalPolylinePointDoesNotZeroTheAngle()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.CustomRouter = new DuplicateFinalPointRouter();
+        edge.MarkerEnd = GraphMarker.ArrowClosed;
+
+        var placement = graph.MarkerPlacementForTests(edge, atEnd: true);
+
+        Assert.NotNull(placement);
+        Assert.Equal(MathF.PI / 4f, placement!.Value.AngleRadians, 3);
+    }
 }
