@@ -78,4 +78,42 @@ public class NodeGraphBackgroundTests
         // 800/40 + 1 = 21 columns, 600/40 + 1 = 16 rows
         Assert.Equal(21 * 16, graph.BackgroundDrawCountForTests);
     }
+
+    /// <summary>
+    /// Reaching the final assertion at all is the regression check. The old loop accumulated
+    /// `x += gap` in floating point; once the starting coordinate's magnitude pushed gap below its
+    /// own ULP, that addition became a no-op and the outer loop never advanced or terminated. An
+    /// extreme pan (viewport.X far from the origin) with a small gap reproduces that magnitude.
+    /// </summary>
+    [Fact]
+    public void PaintingTerminatesAtAnExtremePan()
+    {
+        var graph = Canvas();
+        graph.Background = GraphBackground.Dots;
+        graph.BackgroundGap = 4f;
+        graph.SetViewport(new GraphViewport(-100_000_000f, 0f, 1f));
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        // The legibility guard already implies a ceiling of roughly Width/MinOnScreenGap columns
+        // and Height/MinOnScreenGap rows (201 x 151 for an 800x600 canvas with the 4-unit floor),
+        // so the draw count must fall within that bound regardless of how far the pan shifted the
+        // starting coordinate.
+        const int maxColumns = 201; // ceil(800 / 4) + 1
+        const int maxRows = 151; // ceil(600 / 4) + 1
+        Assert.InRange(graph.BackgroundDrawCountForTests, 0, maxColumns * maxRows);
+    }
+
+    [Fact]
+    public void SettingBackgroundGapAloneInvalidates()
+    {
+        var graph = Canvas();
+        graph.Background = GraphBackground.Dots;
+        int before = graph.BackgroundInvalidateCountForTests;
+
+        graph.BackgroundGap = 50f;
+
+        Assert.True(graph.BackgroundInvalidateCountForTests > before);
+    }
 }
