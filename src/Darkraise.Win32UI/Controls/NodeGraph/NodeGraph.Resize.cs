@@ -174,9 +174,11 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// Fires <see cref="NodeResized"/> only when a dimension actually changed — a grip pressed and
+    /// Fires <see cref="NodeResized"/> only when the bounds actually changed — a grip pressed and
     /// released without a move must not put a no-op entry on whatever undo stack consumes the
-    /// event, mirroring <see cref="EndNodeDrag"/>.
+    /// event, mirroring <see cref="EndNodeDrag"/>. All four components count, not just the two
+    /// dimensions: position is part of the payload, so a move without a size change is still a
+    /// change the consumer has to see.
     /// </summary>
     private void EndResize()
     {
@@ -187,10 +189,21 @@ public partial class NodeGraph
 
         float toWidth = node.EffectiveWidth;
         float toHeight = node.EffectiveHeight;
-        if (toWidth == _resizeOrigWidth && toHeight == _resizeOrigHeight)
+        if (toWidth == _resizeOrigWidth && toHeight == _resizeOrigHeight && node.X == _resizeOrigX && node.Y == _resizeOrigY)
             return;
 
-        NodeResized?.Invoke(this, new GraphNodeResizeEventArgs(node, _resizeOrigWidth, _resizeOrigHeight, toWidth, toHeight));
+        NodeResized?.Invoke(
+            this,
+            new GraphNodeResizeEventArgs(
+                node,
+                new GraphPoint(_resizeOrigX, _resizeOrigY),
+                _resizeOrigWidth,
+                _resizeOrigHeight,
+                new GraphPoint(node.X, node.Y),
+                toWidth,
+                toHeight
+            )
+        );
     }
 
     private void CancelResize()

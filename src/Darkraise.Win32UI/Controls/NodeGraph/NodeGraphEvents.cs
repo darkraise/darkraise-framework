@@ -50,15 +50,30 @@ public sealed class GraphEdgeReconnectEventArgs(GraphEdge edge, GraphConnection 
     public bool Cancel { get; set; }
 }
 
-/// <summary>Raised once an interactive resize settles, carrying enough for an undo stack.</summary>
-public sealed class GraphNodeResizeEventArgs(GraphNode node, float fromWidth, float fromHeight, float toWidth, float toHeight)
-    : EventArgs
+/// <summary>
+/// Raised once an interactive resize settles, carrying enough for an undo stack. Position travels
+/// with the size because a top or left grip writes X/Y as well: replaying the dimensions alone
+/// would restore the size and leave the node displaced.
+/// </summary>
+public sealed class GraphNodeResizeEventArgs(
+    GraphNode node,
+    GraphPoint fromPosition,
+    float fromWidth,
+    float fromHeight,
+    GraphPoint toPosition,
+    float toWidth,
+    float toHeight
+) : EventArgs
 {
     public GraphNode Node { get; } = node;
+
+    public GraphPoint FromPosition { get; } = fromPosition;
 
     public float FromWidth { get; } = fromWidth;
 
     public float FromHeight { get; } = fromHeight;
+
+    public GraphPoint ToPosition { get; } = toPosition;
 
     public float ToWidth { get; } = toWidth;
 
