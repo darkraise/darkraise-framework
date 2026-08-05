@@ -4,34 +4,34 @@ public partial class NodeGraph
 {
     private GraphEdge? _reconnectingEdge;
 
-    /// <summary>True when the drag detached the edge's target end (the source end is pinned);
-    /// false when it detached the source end.</summary>
-    private bool _reconnectingDetachesTarget;
-
-    private string _reconnectOriginalId = "";
+    private GraphConnection _reconnectOriginal;
 
     public event EventHandler<GraphEdgeReconnectEventArgs>? EdgeReconnecting;
 
     public event EventHandler<GraphEdgeReconnectEventArgs>? EdgeReconnected;
 
     /// <summary>
-    /// The reconnectable edge whose source or target endpoint sits under a screen point, or null.
-    /// Must be tested before <see cref="HandleAt"/> in <see cref="PressCanvas"/>: an edge endpoint
-    /// sits at the same point as its node's connection handle, so this has to win the race or a
-    /// grab on an edge end silently starts a fresh connection instead.
+    /// The reconnectable, SELECTED edge whose source or target endpoint sits under a screen point,
+    /// or null. Must be tested before <see cref="HandleAt"/> in <see cref="PressCanvas"/>: an edge
+    /// endpoint sits at the same point as its node's connection handle, so this has to win the race
+    /// or a grab on an edge end silently starts a fresh connection instead.
+    /// <para/>
+    /// Restricted to selected edges deliberately: an already-connected handle sits at the exact
+    /// same point as that edge's endpoint, and <see cref="IsStructurallyValid"/> places no cap on
+    /// fan-out, so without this restriction it would become impossible to start a SECOND connection
+    /// from a handle that already has one. Selecting the edge first is the signal that the user
+    /// means to grab it rather than start something new; an unselected edge's endpoint behaves
+    /// exactly like any other point on the handle.
     /// </summary>
     internal (GraphEdge Edge, bool AtEnd)? ReconnectTargetAt(float screenX, float screenY)
     {
         var p = ScreenToGraph(screenX, screenY);
 
-        // Same ordering as EdgeAt: the selected pass first, since OnPaintContent draws every
-        // selected edge over every unselected one regardless of list position.
+        // Selected edges paint on top regardless of list position (see OnPaintContent), and only
+        // a selected edge is eligible at all, so this single pass covers both "topmost" and
+        // "eligible" in one sweep.
         for (int i = Edges.Count - 1; i >= 0; i--)
             if (Edges[i].Selected && ReconnectHit(Edges[i], p) is { } hit)
-                return hit;
-
-        for (int i = Edges.Count - 1; i >= 0; i--)
-            if (!Edges[i].Selected && ReconnectHit(Edges[i], p) is { } hit)
                 return hit;
 
         return null;
@@ -74,8 +74,7 @@ public partial class NodeGraph
     private void BeginReconnect(GraphEdge edge, bool atEnd, int screenX, int screenY)
     {
         _reconnectingEdge = edge;
-        _reconnectingDetachesTarget = atEnd;
-        _reconnectOriginalId = atEnd ? edge.TargetId : edge.SourceId;
+        _reconnectOriginal = new GraphConnection(edge.SourceId, edge.SourceHandleId, edge.TargetId, edge.TargetHandleId);
 
         // ReconnectTargetAt only returns a hit once PathFor(edge) has proved both endpoints
         // resolve, so the pinned end is guaranteed to resolve here too.
@@ -94,37 +93,40 @@ public partial class NodeGraph
     private void CompleteReconnect()
     {
         var edge = _reconnectingEdge;
-        bool atEnd = _reconnectingDetachesTarget;
-        string originalId = _reconnectOriginalId;
+        var original = _reconnectOriginal;
+        var pinnedNode = _connectionSourceNode;
+        var pinnedHandle = _connectionSourceHandle;
         var snap = _connectionSnap;
         _reconnectingEdge = null;
         ResetConnectionState();
 
-        if (edge is null)
+        if (edge is null || pinnedNode is null || pinnedHandle is null)
             return;
 
         if (snap is null)
         {
-            RevertEndpoint(edge, atEnd, originalId);
+            ApplyConnection(edge, original);
             return;
         }
 
-        var from = atEnd
-            ? new GraphConnection(edge.SourceId, edge.SourceHandleId, originalId, edge.TargetHandleId)
-            : new GraphConnection(originalId, edge.SourceHandleId, edge.TargetId, edge.TargetHandleId);
+        // Same shape as CompleteConnection: normalise so source/target and their handle ids stay
+        // consistent regardless of which end this drag actually grabbed, then gate the mutation on
+        // the same validation hook a brand-new connection is subject to — it is honoured for
+        // line-tinting during the drag, but the commit must not silently skip it.
+        var proposed = Normalise(pinnedNode, pinnedHandle, snap.Value.Node, snap.Value.Handle);
+        if (IsValidConnection is { } predicate && !predicate(proposed))
+        {
+            ApplyConnection(edge, original);
+            return;
+        }
 
-        if (atEnd)
-            edge.TargetId = snap.Value.Node.Id;
-        else
-            edge.SourceId = snap.Value.Node.Id;
+        ApplyConnection(edge, proposed);
 
-        var to = new GraphConnection(edge.SourceId, edge.SourceHandleId, edge.TargetId, edge.TargetHandleId);
-
-        var args = new GraphEdgeReconnectEventArgs(edge, from, to);
+        var args = new GraphEdgeReconnectEventArgs(edge, original, proposed);
         EdgeReconnecting?.Invoke(this, args);
         if (args.Cancel)
         {
-            RevertEndpoint(edge, atEnd, originalId);
+            ApplyConnection(edge, original);
             return;
         }
 
@@ -134,17 +136,24 @@ public partial class NodeGraph
     private void CancelReconnect()
     {
         if (_reconnectingEdge is { } edge)
-            RevertEndpoint(edge, _reconnectingDetachesTarget, _reconnectOriginalId);
+            ApplyConnection(edge, _reconnectOriginal);
 
         _reconnectingEdge = null;
         ResetConnectionState();
     }
 
-    private static void RevertEndpoint(GraphEdge edge, bool atEnd, string originalId)
+    /// <summary>
+    /// Writes all four fields from a resolved connection, not just the loose end — the pinned end's
+    /// values already match what the edge carries, so re-writing them is a no-op under each
+    /// setter's own equality guard. Handle ids come from the actual resolved <see cref="GraphHandle"/>
+    /// objects via <see cref="Normalise"/>, never from a possibly-stale id string, so a repoint
+    /// never leaves a handle id pointing at a handle the new node doesn't have.
+    /// </summary>
+    private static void ApplyConnection(GraphEdge edge, GraphConnection connection)
     {
-        if (atEnd)
-            edge.TargetId = originalId;
-        else
-            edge.SourceId = originalId;
+        edge.SourceId = connection.SourceId;
+        edge.SourceHandleId = connection.SourceHandleId;
+        edge.TargetId = connection.TargetId;
+        edge.TargetHandleId = connection.TargetHandleId;
     }
 }

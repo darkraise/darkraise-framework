@@ -46,11 +46,39 @@ public sealed class GraphEdge
         }
     }
 
-    /// <summary>Which source handle to leave from; null uses the node's first source handle.</summary>
-    public string? SourceHandleId { get; init; }
+    private string? _sourceHandleId;
+    private string? _targetHandleId;
 
-    /// <summary>Which target handle to arrive at; null uses the node's first target handle.</summary>
-    public string? TargetHandleId { get; init; }
+    /// <summary>
+    /// Which source handle to leave from; null uses the node's first source handle. Settable for
+    /// the same reason <see cref="SourceId"/> is: reconnection can snap onto a different handle on
+    /// the same node, which changes only this, not <see cref="SourceId"/>.
+    /// </summary>
+    public string? SourceHandleId
+    {
+        get => _sourceHandleId;
+        set
+        {
+            if (_sourceHandleId == value)
+                return;
+            _sourceHandleId = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    /// <summary>Which target handle to arrive at; null uses the node's first target handle. See
+    /// <see cref="SourceHandleId"/> for why this is settable.</summary>
+    public string? TargetHandleId
+    {
+        get => _targetHandleId;
+        set
+        {
+            if (_targetHandleId == value)
+                return;
+            _targetHandleId = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
 
     private GraphEdgeRouting _routing = GraphEdgeRouting.Bezier;
 
