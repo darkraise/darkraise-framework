@@ -73,6 +73,71 @@ public class NodeGraphHoverTests
         return graph;
     }
 
+    /// <summary>
+    /// The host's box style is opaque and rounded, so <c>VisualTreeRenderer.PaintBoxChrome</c> renders
+    /// the border via its concentric-fill trick (outer <c>FillRoundedRect</c> in the border colour,
+    /// inner one in the background) rather than <c>FillRoundedRectWithBorder</c> — so the border colour
+    /// lands in a plain fill's <c>Color</c> field, not in any recorded rect's <c>BorderColor</c> field.
+    /// </summary>
+    [Fact]
+    public void AHoveredNodeUsesTheHoverBorder()
+    {
+        var graph = OneNode();
+        graph.UpdateHover(150, 125); // inside node "a", not on a handle
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.BorderHover);
+    }
+
+    [Fact]
+    public void AHoveredHandleUsesThePrimaryFill()
+    {
+        var graph = OneNode();
+        graph.UpdateHover(200, 125); // the right handle
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillEllipse" && r.Color == ThemeManager.Current.Primary.Base);
+    }
+
+    /// <summary>
+    /// Moving the pointer from a node's body onto that SAME node's handle changes
+    /// <see cref="NodeGraph.HoveredHandle"/> while <see cref="NodeGraph.HoveredNode"/> stays the same
+    /// node — so <c>RestyleHoverHosts</c> short-circuits on its own reference-equality check and never
+    /// touches the host's box style again. An intermediate render is required to actually exercise that:
+    /// without it, the box style invalidated by the body hover would still be pending and get lazily
+    /// recomputed against whatever is current by the time the test finally renders — which would hide a
+    /// bug where the handle fill was (wrongly) driven off the box style instead of being read fresh in
+    /// <see cref="GraphNodeHost.OnPaintForeground"/> on every repaint. Calling <c>UpdateHover</c> for the
+    /// body first (unlike <see cref="AHoveredHandleUsesThePrimaryFill"/>, which jumps straight to the
+    /// handle from no hover at all) is what actually sets up the short-circuit.
+    /// </summary>
+    [Fact]
+    public void MovingFromBodyToOwnHandleStillPaintsTheHandleFill()
+    {
+        var graph = OneNode();
+        graph.UpdateHover(150, 125); // node "a"'s body — establishes HoveredNode
+        Assert.Same(graph.Nodes["a"], graph.HoveredNode);
+        Assert.Null(graph.HoveredHandle);
+
+        // Consume the box style invalidated by the body hover before the handle-only move, so that
+        // move's short-circuited restyle is the only thing left standing between this render and the
+        // fill it must show.
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+
+        graph.UpdateHover(200, 125); // same node's right handle — HoveredNode is unchanged
+        Assert.Same(graph.Nodes["a"], graph.HoveredNode);
+        Assert.NotNull(graph.HoveredHandle);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillEllipse" && r.Color == ThemeManager.Current.Primary.Base);
+    }
+
     [Fact]
     public void MovingOverAHandleSetsTheHoveredHandle()
     {

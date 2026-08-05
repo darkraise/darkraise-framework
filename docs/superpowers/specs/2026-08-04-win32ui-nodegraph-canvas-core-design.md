@@ -525,10 +525,10 @@ plainly that the flag is not yet honoured, so the API does not lie about itself.
 argued for keeping `Animated` because it rides existing infrastructure; that remains true and
 the work is small, but it is visual polish and belongs with Spec 2's other add-ons.
 
-**Hover states.** Section 12 called for `BorderHover` on nodes and edges and a `Primary`
-highlight on hovered or connectable handles. None of it is implemented; handles paint a single
-static style. This needs hover tracking the control does not otherwise require, and it lands
-naturally alongside Spec 2's node toolbar and resizer, which need the same plumbing.
+**Hover states — closed.** Section 12 called for `BorderHover` on nodes and edges and a `Primary`
+highlight on hovered or connectable handles. Spec 2's first milestone closed this: hover tracking
+now drives `BorderHover` on the hovered node and edge, and a `Primary.Base` fill on the hovered
+handle. `Animated` edge dashes remain the only deferral still open from this section.
 
 ## 18. Post-review corrections
 
