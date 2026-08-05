@@ -40,7 +40,7 @@ public partial class NodeGraph
 
     /// <summary>Whether the pointer has left the click-tolerance rectangle centred on the press point.</summary>
     private bool ExceedsDragThreshold(int x, int y) =>
-        Math.Abs(x - _pressX) > _dragThresholdX || Math.Abs(y - _pressY) > _dragThresholdY;
+        SystemDragThreshold.Exceeds(x - _pressX, y - _pressY, _dragThresholdX, _dragThresholdY);
 
     /// <summary>
     /// Turn a pending press into a real drag once the pointer has travelled far enough. The drag is

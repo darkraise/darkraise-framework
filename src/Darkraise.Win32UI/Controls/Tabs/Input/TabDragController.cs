@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls.Tabs.Input;
 
 using System.Collections.Generic;
 using Darkraise.Win32UI.Controls.Tabs.Rendering;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 
 internal enum TabDragPhase
@@ -19,8 +20,6 @@ internal readonly struct TabDragResult
 
 internal sealed class TabDragController
 {
-    private const int DragThreshold = 4;
-
     private readonly bool _enabled;
     private bool _isVertical;
     private int _pressedIndex = -1;
@@ -74,15 +73,10 @@ internal sealed class TabDragController
         _currentX = mouseX;
         _currentY = mouseY;
 
-        if (Phase == TabDragPhase.Pressed)
+        if (Phase == TabDragPhase.Pressed && SystemDragThreshold.Exceeds(mouseX - _pressedX, mouseY - _pressedY))
         {
-            int dx = Math.Abs(mouseX - _pressedX);
-            int dy = Math.Abs(mouseY - _pressedY);
-            if (dx >= DragThreshold || dy >= DragThreshold)
-            {
-                _originalBounds ??= bounds.ToArray();
-                Phase = TabDragPhase.Dragging;
-            }
+            _originalBounds ??= bounds.ToArray();
+            Phase = TabDragPhase.Dragging;
         }
     }
 

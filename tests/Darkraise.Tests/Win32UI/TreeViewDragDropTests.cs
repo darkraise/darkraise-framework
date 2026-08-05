@@ -32,12 +32,18 @@ public class TreeViewDragDropTests
         return tree;
     }
 
+    /// <summary>
+    /// One pixel on each axis: the tolerance is the system's <c>SM_CXDRAG</c>/<c>SM_CYDRAG</c>
+    /// halved, which a user can configure, and <c>SystemDragThreshold</c> only guarantees it is at
+    /// least 1. A move of 1 is inside any threshold the helper can produce, so this does not depend
+    /// on the host machine.
+    /// </summary>
     [Fact]
     public void Drag_BelowThreshold_DoesNotStart()
     {
         var tree = DragTree(out _);
         tree.OnMouseDown(MouseButton.Left, 50, 13);
-        tree.OnMouseMove(52, 15);
+        tree.OnMouseMove(51, 14);
         Assert.False(tree.IsDraggingForTest);
     }
 
