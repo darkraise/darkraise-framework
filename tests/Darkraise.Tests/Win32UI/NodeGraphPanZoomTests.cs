@@ -225,4 +225,50 @@ public class NodeGraphPanZoomTests
 
         Assert.Equal(graph.MaxZoom, graph.Viewport.Zoom, 3);
     }
+
+    [Fact]
+    public void SetZoomRange_RejectsATransposedPair()
+    {
+        var graph = Canvas();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.SetZoomRange(4f, 0.25f));
+    }
+
+    [Fact]
+    public void SetZoomRange_RejectsANonPositiveMinimum()
+    {
+        var graph = Canvas();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.SetZoomRange(0f, 4f));
+    }
+
+    /// <summary>
+    /// Every viewport change runs the zoom through Math.Clamp, which throws outright on an inverted
+    /// range. Rejecting the assignment is what keeps that failure at the line that caused it rather
+    /// than at the next innocent pan.
+    /// </summary>
+    [Fact]
+    public void MinZoom_SetAboveMaxZoom_ThrowsAndLeavesTheCanvasUsable()
+    {
+        var graph = Canvas();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.MinZoom = 8f);
+
+        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseMove(140, 130);
+        graph.OnMouseUp(MouseButton.Left, 140, 130);
+        Assert.Equal(40f, graph.Viewport.X, 3);
+    }
+
+    [Fact]
+    public void NarrowingTheZoomRange_ReclampsTheCurrentZoom()
+    {
+        var graph = Canvas();
+        graph.ZoomAt(400f, 300f, 4f);
+
+        graph.SetZoomRange(0.5f, 2f);
+
+        Assert.Equal(2f, graph.Viewport.Zoom, 3);
+    }
+
 }
