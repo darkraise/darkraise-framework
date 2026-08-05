@@ -67,6 +67,15 @@ public class NodeGraphBuilderTests
     }
 
     [Fact]
+    public void BackgroundBuilderSetsTheVariantAndGap()
+    {
+        var graph = View.NodeGraph().Background(GraphBackground.Cross, gap: 25f).Build();
+
+        Assert.Equal(GraphBackground.Cross, graph.Background);
+        Assert.Equal(25f, graph.BackgroundGap);
+    }
+
+    [Fact]
     public void Builder_ConfiguresZoomRangeAndFitOnLoad()
     {
         var graph = View.NodeGraph().ZoomRange(0.5f, 3f).FitOnLoad().Build();

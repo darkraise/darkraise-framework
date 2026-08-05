@@ -59,6 +59,14 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
         return this;
     }
 
+    /// <summary>Sets the canvas backdrop pattern; a null gap tracks the snap grid.</summary>
+    public NodeGraphBuilder Background(GraphBackground background, float? gap = null)
+    {
+        Control.Background = background;
+        Control.BackgroundGap = gap;
+        return this;
+    }
+
     /// <summary>Sets the path shape used to route edges.</summary>
     public NodeGraphBuilder ConnectionLine(GraphEdgeRouting routing)
     {
