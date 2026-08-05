@@ -293,6 +293,8 @@ public partial class NodeGraph
         ctx.Scale(Viewport.Zoom, Viewport.Zoom);
         ctx.Translate(Viewport.X, Viewport.Y);
 
+        PaintBackground(ctx);
+
         foreach (var edge in Edges)
             if (!edge.Selected)
                 PaintEdge(ctx, edge);
