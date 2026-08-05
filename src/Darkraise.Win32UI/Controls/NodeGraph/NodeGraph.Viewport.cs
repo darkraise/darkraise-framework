@@ -62,9 +62,13 @@ public partial class NodeGraph
     public bool FitViewOnLoad { get; set; }
 
     /// <summary>
-    /// When false the graph is read-only: no dragging, connecting, resizing, reconnection or
-    /// selection. Pan, zoom and fit-view keep working. Per-object Draggable/Connectable/Selectable
-    /// flags are not written, so restoring this restores the consumer's configuration exactly.
+    /// When false the graph is read-only: no dragging, connecting, marquee selection, node/edge
+    /// selection or keyboard commands (delete, select-all, nudge). Pan, zoom and fit-view keep
+    /// working, and every programmatic API (including <see cref="DeleteSelection"/>,
+    /// <see cref="SelectAll"/>, <see cref="ClearSelection"/>) is unaffected — this gates user
+    /// interaction, not the API surface. Per-object Draggable/Connectable/Selectable flags are not
+    /// written, so restoring this restores the consumer's configuration exactly. Interaction
+    /// features added later are expected to honour this flag as they land.
     /// </summary>
     public bool Interactive { get; set; } = true;
 
