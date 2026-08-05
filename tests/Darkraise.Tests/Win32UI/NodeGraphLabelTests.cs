@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -88,7 +88,7 @@ public class NodeGraphLabelTests
         Assert.Contains(
             ctx.Rects,
             r =>
-                (r.Op == "FillRoundedRect" || r.Op == "FillRectangle")
+                r.Op == "FillRoundedRect"
                 && r.X <= text.X
                 && r.Y <= text.Y
                 && r.X + r.W >= text.X + text.W
