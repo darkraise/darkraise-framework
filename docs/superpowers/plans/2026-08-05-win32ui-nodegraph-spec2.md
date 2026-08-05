@@ -2524,11 +2524,68 @@ In `GraphNode.cs`:
         || (_nodeToolbars.TryGetValue(node.Id, out var toolbar) && ReferenceEquals(HoveredOverlayControl, toolbar));
 ```
 
-Add a `HoveredOverlayControl` field to `NodeGraph.Hover.cs`, set in `UpdateHover` by testing the overlay's children rectangles before falling through to graph objects:
+- [ ] **Step 4b: Add overlay hit-testing to `NodeGraph.Hover.cs`**
+
+Chrome sits above the graph, so the pointer being over chrome must not read as being over whatever graph object lies beneath it. Resolve the overlay first and short-circuit.
 
 ```csharp
+    /// <summary>
+    /// The overlay child under the pointer, if any. Resolved before graph objects because chrome
+    /// paints above them: a pointer over a toolbar is over the toolbar, not over the node behind
+    /// it. This is what lets a toolbar survive the pointer leaving its node — see SyncNodeToolbars.
+    /// </summary>
     internal Control? HoveredOverlayControl { get; private set; }
+
+    /// <summary>
+    /// Topmost visible overlay child containing a canvas-local point. Walks in reverse so the
+    /// last-added child wins, matching how HitTestEngine picks among siblings.
+    /// </summary>
+    private Control? OverlayChildAt(int x, int y)
+    {
+        var children = Overlay.Children;
+        for (int i = children.Count - 1; i >= 0; i--)
+        {
+            var child = children[i];
+            if (!child.Visible)
+                continue;
+            if (x >= child.X && x < child.X + child.Width && y >= child.Y && y < child.Y + child.Height)
+                return child;
+        }
+
+        return null;
+    }
 ```
+
+Then change the opening of `UpdateHover` to resolve the overlay first and treat a hit there as "over no graph object":
+
+```csharp
+    internal void UpdateHover(int x, int y)
+    {
+        var overlayChild = OverlayChildAt(x, y);
+        var handle = overlayChild is null ? HandleAt(x, y) : null;
+        var edge = overlayChild is null && handle is null ? EdgeAt(x, y) : null;
+        var node = overlayChild is null && handle is null && edge is null ? NodeAt(x, y) : handle?.Node;
+
+        bool changed =
+            !ReferenceEquals(overlayChild, HoveredOverlayControl)
+            || !ReferenceEquals(node, _hoveredNode)
+            || !ReferenceEquals(edge, _hoveredEdge)
+            || !ReferenceEquals(handle?.Handle, _hoveredHandle?.Handle);
+
+        if (!changed)
+            return;
+
+        HoveredOverlayControl = overlayChild;
+        _hoveredNode = node;
+        _hoveredEdge = edge;
+        _hoveredHandle = handle;
+        SyncNodeHostStyles();
+        Invalidate();
+        HoverChanged?.Invoke(this, EventArgs.Empty);
+    }
+```
+
+`ClearHover` must clear `HoveredOverlayControl` alongside the other three.
 
 - [ ] **Step 5: Call `SyncNodeToolbars` from both triggers**
 
@@ -2623,7 +2680,9 @@ git commit -m "feat(win32ui): add the edge toolbar"
 - Test: `tests/Darkraise.Tests/Win32UI/NodeGraphResizeTests.cs`
 
 **Interfaces:**
-- Produces: `public enum GraphResizeHandle { TopLeft, Top, TopRight, Right, BottomRight, Bottom, BottomLeft, Left }`; `GraphNode.Resizable`, `MinWidth`, `MinHeight`; `internal (GraphNode Node, GraphResizeHandle Handle)? ResizeHandleAt(float screenX, float screenY)`.
+- Produces: `public enum GraphResizeHandle { TopLeft, Top, TopRight, BottomRight, Bottom, BottomLeft }`; `GraphNode.Resizable`, `MinWidth`, `MinHeight`; `internal (GraphNode Node, GraphResizeHandle Handle)? ResizeHandleAt(float screenX, float screenY)`.
+
+**Six grips, not eight.** Mid-edge `Left` and `Right` grips would sit at exactly the coordinates of a node's default connection handles — `(node.X, cy)` and `(node.X + w, cy)` — and since the press path checks connection handles first, they could never start a resize. Ruled 2026-08-05: drop them. The corners already resize both axes, so nothing is lost, and no press is ambiguous.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -2645,7 +2704,7 @@ public void ResizeHandlesAreFoundOnlyOnSelectedResizableNodes()
 }
 
 [Fact]
-public void EachOfTheEightHandlesIsPickable()
+public void EachOfTheSixHandlesIsPickable()
 {
     var graph = OneNode();
     var node = graph.Nodes["a"]!;
@@ -2655,26 +2714,26 @@ public void EachOfTheEightHandlesIsPickable()
     Assert.Equal(GraphResizeHandle.TopLeft, graph.ResizeHandleAt(100f, 100f)!.Value.Handle);
     Assert.Equal(GraphResizeHandle.Top, graph.ResizeHandleAt(150f, 100f)!.Value.Handle);
     Assert.Equal(GraphResizeHandle.TopRight, graph.ResizeHandleAt(200f, 100f)!.Value.Handle);
-    Assert.Equal(GraphResizeHandle.Right, graph.ResizeHandleAt(200f, 125f)!.Value.Handle);
     Assert.Equal(GraphResizeHandle.BottomRight, graph.ResizeHandleAt(200f, 150f)!.Value.Handle);
     Assert.Equal(GraphResizeHandle.Bottom, graph.ResizeHandleAt(150f, 150f)!.Value.Handle);
     Assert.Equal(GraphResizeHandle.BottomLeft, graph.ResizeHandleAt(100f, 150f)!.Value.Handle);
-    Assert.Equal(GraphResizeHandle.Left, graph.ResizeHandleAt(100f, 125f)!.Value.Handle);
 }
-```
 
-Note the `Right` handle at (200, 125) collides with the node's connection handle. Resize handles must be tested **after** connection handles in the press path so connecting still wins — assert that separately:
-
-```csharp
+/// <summary>
+/// The mid-edge points are where the default connection handles live. No resize grip may claim
+/// them, or dragging a node's connector would start a resize instead of a connection.
+/// </summary>
 [Fact]
-public void AConnectionHandleStillWinsOverAResizeHandle()
+public void TheConnectionHandlePointsCarryNoResizeGrip()
 {
     var graph = OneNode();
     var node = graph.Nodes["a"]!;
     node.Resizable = true;
     graph.SelectNode(node);
 
-    Assert.NotNull(graph.HandleAt(200f, 125f));   // Spec 1 connection handle unchanged
+    Assert.Null(graph.ResizeHandleAt(200f, 125f));   // "out" handle
+    Assert.Null(graph.ResizeHandleAt(100f, 125f));   // "in" handle
+    Assert.NotNull(graph.HandleAt(200f, 125f));      // Spec 1 connection handle unchanged
 }
 ```
 
@@ -2702,17 +2761,20 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Theming;
 
-/// <summary>Which of a node's eight resize grips a gesture has hold of.</summary>
+/// <summary>
+/// Which of a node's six resize grips a gesture has hold of. There are deliberately no mid-edge
+/// Left/Right grips: those points are where the default connection handles sit, and the press
+/// path gives connections precedence, so such grips could never be grabbed. The corners resize
+/// both axes anyway.
+/// </summary>
 public enum GraphResizeHandle
 {
     TopLeft,
     Top,
     TopRight,
-    Right,
     BottomRight,
     Bottom,
     BottomLeft,
-    Left,
 }
 
 public partial class NodeGraph
@@ -2727,18 +2789,15 @@ public partial class NodeGraph
             t = node.Y;
         float r = node.X + node.EffectiveWidth,
             b = node.Y + node.EffectiveHeight;
-        float cx = (l + r) / 2f,
-            cy = (t + b) / 2f;
+        float cx = (l + r) / 2f;
         return handle switch
         {
             GraphResizeHandle.TopLeft => new GraphPoint(l, t),
             GraphResizeHandle.Top => new GraphPoint(cx, t),
             GraphResizeHandle.TopRight => new GraphPoint(r, t),
-            GraphResizeHandle.Right => new GraphPoint(r, cy),
             GraphResizeHandle.BottomRight => new GraphPoint(r, b),
             GraphResizeHandle.Bottom => new GraphPoint(cx, b),
-            GraphResizeHandle.BottomLeft => new GraphPoint(l, b),
-            _ => new GraphPoint(l, cy),
+            _ => new GraphPoint(l, b),
         };
     }
 
