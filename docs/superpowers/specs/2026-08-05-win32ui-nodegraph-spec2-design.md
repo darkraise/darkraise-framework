@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-05
 **Branch:** `feat/win32ui-framework`
-**Status:** Approved (brainstormed with the user, 2026-08-05)
+**Status:** Delivered (all 24 tasks complete, 2026-08-05)
 **Project:** `src/Darkraise.Win32UI`
 **Builds on:** Spec 1 (canvas core), complete at `c9ac0b15`
 
@@ -368,6 +368,15 @@ Headless-first in `tests/Darkraise.Tests/Win32UI/`, matching the existing idiom 
 5. **The 60fps budget.** Spec 1 committed to 200 nodes and 300 edges at 60fps. That budget now
    has to absorb a background pattern and a minimap repaint on every pan frame. This needs
    re-validating against the target, not assuming.
+   **Re-validated in Task 24.** `NodeGraphPerformanceTests.FullSceneStaysUnderTheDrawCallCeiling`
+   renders 200 nodes (grid-laid-out) and 300 edges (default Bezier routing) with
+   `Background = GraphBackground.Dots` (default 15-unit gap) and `ShowMinimap = true` through
+   `RecordingDrawingContext` at 800x600, zoom 1. Measured: **4,118** recorded draw calls (rects +
+   text + images + shadows). Ceiling pinned at **5,400** (~1.3x measured, ~1,300 calls of
+   headroom) — tight enough to catch a real regression such as an unbounded background loop (the
+   category of bug `NodeGraphBackgroundTests.PaintingTerminatesAtAnExtremePan` already guards
+   against, which historically inflated counts 10x-plus), loose enough that per-run float/router
+   jitter cannot flake it.
 
 Inherited from Spec 1 and **not** addressed here: cascade-removed edges are invisible to
 `Deleting`/`Deleted` (Spec 4's undo work must fix it first); drag-snap quantises to grid

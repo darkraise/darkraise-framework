@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Mvvm;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -181,10 +182,123 @@ internal static class NodeGraphDemos
                     Routing = GraphEdgeRouting.SmoothStep,
                 }
             )
+            .ZoomControls()
+            .Minimap()
             .FitOnLoad()
             .Build();
 
+        // Wired after Build() rather than through the initializers above: the command handlers close
+        // over this graph instance (Delete/Duplicate act through graph.Nodes/graph.Edges, since
+        // GraphNode.Owner is internal), so they need a live reference that only exists post-Build.
+        var taskNode = graph.Nodes["task"]!;
+        taskNode.Resizable = true;
+        taskNode.Toolbar = BuildNodeToolbar(graph);
+
+        var startTaskEdge = graph.Edges["start-task"]!;
+        startTaskEdge.Toolbar = BuildEdgeToolbar(graph);
+
+        var legend = new Card { Width = 190 };
+        legend.Add(new Label { Text = "Release pipeline", FontWeight = 600 });
+        legend.Add(
+            new Label
+            {
+                Text = "Select or hover the \"Prepare release\" node and its first edge for their toolbars.",
+                TextColor = ThemeColor.Muted,
+                Wrap = true,
+                Width = 150,
+            }
+        );
+        graph.AddPanel(GraphPanelPosition.TopRight, legend);
+
         return graph;
+    }
+
+    /// <summary>
+    /// Duplicate/Mark/Delete for a node. The array is shared across every node that opts into it, so
+    /// each command reads the node from its RelayCommand&lt;GraphNode&gt; parameter rather than from a
+    /// captured local — the graph itself is the only thing safe to capture, since every node shares it.
+    /// </summary>
+    private static MenuItem[] BuildNodeToolbar(NodeGraph graph) =>
+        [
+            new()
+            {
+                Icon = IconKind.Copy,
+                Text = "Duplicate",
+                Command = new RelayCommand<GraphNode>(node => DuplicateNode(graph, node)),
+            },
+            new()
+            {
+                Icon = IconKind.Flag,
+                Text = "Mark",
+                Children =
+                {
+                    new() { Text = "Reviewed", Command = new RelayCommand<GraphNode>(node => SetStatus(node, "Reviewed")) },
+                    new() { Text = "Blocked", Command = new RelayCommand<GraphNode>(node => SetStatus(node, "Blocked")) },
+                },
+            },
+            MenuItem.Separator(),
+            new()
+            {
+                Icon = IconKind.Trash,
+                Text = "Delete",
+                Variant = SemanticVariant.Destructive,
+                Command = new RelayCommand<GraphNode>(node => graph.Nodes.Remove(node)),
+            },
+        ];
+
+    /// <summary>Duplicate/Delete for an edge, mirroring <see cref="BuildNodeToolbar"/>.</summary>
+    private static MenuItem[] BuildEdgeToolbar(NodeGraph graph) =>
+        [
+            new()
+            {
+                Icon = IconKind.Copy,
+                Text = "Duplicate",
+                Command = new RelayCommand<GraphEdge>(edge => DuplicateEdge(graph, edge)),
+            },
+            MenuItem.Separator(),
+            new()
+            {
+                Icon = IconKind.Trash,
+                Text = "Delete",
+                Variant = SemanticVariant.Destructive,
+                Command = new RelayCommand<GraphEdge>(edge => graph.Edges.Remove(edge)),
+            },
+        ];
+
+    private static void DuplicateNode(NodeGraph graph, GraphNode node) =>
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Type = node.Type,
+                Label = node.Label,
+                X = node.X + 24f,
+                Y = node.Y + 24f,
+                Width = node.Width,
+                Height = node.Height,
+                Resizable = node.Resizable,
+                Toolbar = node.Toolbar,
+            }
+        );
+
+    private static void DuplicateEdge(NodeGraph graph, GraphEdge edge) =>
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                SourceId = edge.SourceId,
+                TargetId = edge.TargetId,
+                Routing = edge.Routing,
+                Label = edge.Label,
+                MarkerStart = edge.MarkerStart,
+                MarkerEnd = edge.MarkerEnd,
+                Toolbar = edge.Toolbar,
+            }
+        );
+
+    /// <summary>Replaces a previously-applied status suffix rather than appending endlessly on repeat clicks.</summary>
+    private static void SetStatus(GraphNode node, string status)
+    {
+        var baseLabel = node.Label?.Split(" — ", 2)[0] ?? "Node";
+        node.Label = $"{baseLabel} — {status}";
     }
 
     private static Control BuildNodeGraph()
@@ -252,7 +366,10 @@ internal static class NodeGraphDemos
             Text =
                 "The \"Prepare release\" node hosts a real TextBox and two ComboBoxes — try zooming to 4x and typing "
                 + "in the text field, or opening a dropdown. Drag from a node's edge dot to draw a new connection; "
-                + "Shift-drag an empty area for marquee selection; Delete removes the current selection.",
+                + "Shift-drag an empty area for marquee selection; Delete removes the current selection. Select or "
+                + "hover \"Prepare release\" for its Duplicate/Mark/Delete toolbar and its resize handles (drag a "
+                + "corner or edge); select or hover the \"begin\" edge for its own toolbar. Drag either end of any "
+                + "edge onto a different handle to reconnect it in place.",
             TextColor = ThemeColor.Muted,
             Wrap = true,
         };
