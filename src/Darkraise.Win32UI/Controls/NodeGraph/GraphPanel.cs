@@ -21,8 +21,11 @@ public sealed class GraphPanel : ContainerControl
 
     public GraphPanelPosition Position { get; set; }
 
-    /// <summary>Distance from the canvas edge, in logical units.</summary>
-    public int Inset { get; set; } = 10;
+    /// <summary>Distance from the canvas edge, in logical units. Null tracks the theme.</summary>
+    public int? Inset { get; set; }
+
+    /// <summary>Null <see cref="Inset"/> tracks the theme's medium spacing step so panels follow density changes.</summary>
+    internal int EffectiveInset => Inset ?? Tokens.SpacingMd;
 
     public Control Content { get; }
 

@@ -33,6 +33,7 @@ public class NodeGraphPanelTests
         var graph = Canvas(); // 800 x 600
         var content = new Panel { Width = 100, Height = 50 };
         var panel = graph.AddPanel(position, content);
+        panel.Inset = 10; // pin the inset so this test exercises the positioning math, not the themed default
 
         graph.PerformLayout();
 
@@ -46,11 +47,26 @@ public class NodeGraphPanelTests
     {
         var graph = Canvas();
         var panel = graph.AddPanel(GraphPanelPosition.TopLeft, new Panel { Width = 100, Height = 50 });
+        panel.Inset = 10;
         graph.PerformLayout();
 
         graph.SetViewport(new GraphViewport(250f, 175f, 3f));
 
         Assert.Equal(10, panel.X);
         Assert.Equal(10, panel.Y);
+    }
+
+    /// <summary>A null <see cref="GraphPanel.Inset"/> tracks the theme's medium spacing step.</summary>
+    [Fact]
+    public void PanelUsesThemedInsetByDefault()
+    {
+        var graph = Canvas();
+        var panel = graph.AddPanel(GraphPanelPosition.TopLeft, new Panel { Width = 100, Height = 50 });
+
+        graph.PerformLayout();
+
+        var expectedInset = ThemeManager.Current.SpacingMd;
+        Assert.Equal(expectedInset, panel.X);
+        Assert.Equal(expectedInset, panel.Y);
     }
 }
