@@ -340,9 +340,10 @@ with correctly mapped coordinates.
    automatic: `HitTestEngine` returns the deepest hit and `GraphNodeHost` starts a drag only
    when it is itself the target.
 2. Handle hit on a host (within the 6-graph-unit hit radius) → connection state machine.
-3. Host chrome → click-select, or node drag. **Not as built:** the `SM_CXDRAG` threshold
-   described here was never implemented — a press arms the drag immediately and a release with
-   no movement simply reports no move. See section 18.
+3. Host chrome → click-select, then node drag once the pointer leaves the click-tolerance
+   rectangle `SM_CXDRAG` by `SM_CYDRAG` centred on the press point (so half of each metric per
+   axis, typically 2 logical units). Below that, release counts as a click. Selection happens on
+   the way down regardless; only the drag waits.
 4. Edge polyline hit, when the canvas is the target → edge select.
 5. Blank canvas: plain left-drag **pans**, Shift plus left-drag draws a **marquee**, and a
    plain click with no movement clears the selection.
@@ -600,11 +601,35 @@ delta, so a canvas parked in a scrolling page trapped the wheel for good once th
 Also removed: `GraphNode.EffectiveWidthForTests`, which duplicated an already-`internal`
 member, and `NodeGraph.OnNodeInvalidated`, which nothing called.
 
-### Divergence found but not changed
+### Divergence closed afterwards
 
-**No drag threshold.** Section 11's mouse-down precedence specified a drag arming only past the
-`SM_CXDRAG` threshold. Nothing in `Darkraise.Win32UI` reads that metric, and a press on node
-chrome arms the drag immediately; a release with no movement is caught downstream instead, where
-`EndNodeDrag` compares start and end positions and stays silent when they match. The observable
-outcome — a click does not pollute the undo stream — is what section 11 was protecting, so the
-behaviour is left as built and this document is corrected rather than the code.
+**The drag threshold, built.** Section 11's mouse-down precedence had always specified a drag
+arming only past `SM_CXDRAG`, and nothing implemented it: a press on node chrome armed the drag
+immediately, so any jitter during a click moved the node by a pixel or so. `EndNodeDrag`'s
+start-versus-end comparison kept that out of the undo stream, which is why it read as harmless,
+but the node still visibly shifted under a click.
+
+Now built, and section 11 above is restored to describing it. The `PressPending` state the
+`InteractionMode` enum had reserved from the start is finally the one wired: a press selects the
+node, records the press point and captures, and only a move outside the tolerance rectangle
+promotes it to a real drag.
+
+Three details worth keeping:
+
+- **The threshold is a rectangle centred on the press point**, `SM_CXDRAG` wide by `SM_CYDRAG`
+  tall, so the usable per-axis tolerance is *half* each metric — the same reading WinForms'
+  `SystemInformation.DragSize` gets. `Core/SystemDragThreshold.cs` does that halving once.
+- **It is read at 96 DPI**, via `GetSystemMetricsForDpi`, because controls receive mouse
+  coordinates that `Window.ToLogical` has already converted, and a logical unit *is* a 96-DPI
+  pixel. Plain `GetSystemMetrics` would answer in whatever space the process's DPI-awareness
+  context resolves to, which is not the one the comparison happens in.
+- **Promotion measures from the press point, not the crossing point**, so the grab point stays
+  under the cursor and the node covers the whole distance the pointer did. The catch-up move is
+  applied on the same message that crosses, so the node never lags a frame behind.
+
+The blank-canvas click that clears the selection now shares this tolerance instead of its own
+hardcoded 2, which is the same number on default settings and the right one otherwise.
+
+Not changed: `TreeView.DragDrop` and `Controls/Tabs/Input/TabDragController` each still carry a
+private `const int DragThreshold = 4`, unhalved and DPI-blind. They predate this and are outside
+what the NodeGraph work touches, but `SystemDragThreshold` is where they belong.
