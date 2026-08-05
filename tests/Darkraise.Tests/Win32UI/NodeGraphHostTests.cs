@@ -151,7 +151,7 @@ public class NodeGraphHostTests
         graph.Nodes.Remove(node);
 
         Assert.Null(graph.HostFor(node));
-        Assert.Empty(graph.Children);
+        Assert.Same(graph.OverlayForTests, Assert.Single(graph.Children));
     }
 
     [Fact]
