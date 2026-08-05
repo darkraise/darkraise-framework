@@ -484,4 +484,22 @@ public class NodeGraphSelectionTests
         Assert.Empty(graph.SelectedNodes);
         Assert.Empty(graph.SelectedEdges);
     }
+
+    /// <summary>
+    /// Locking is meant to freeze the selection as it stands. Panning is deliberately not cancelled
+    /// so a locked graph stays navigable, but the click-to-clear armed at press time is a selection
+    /// change, and the release consulted no lock — so a lock applied mid-press still cleared.
+    /// </summary>
+    [Fact]
+    public void LockingBetweenPressAndRelease_DoesNotClearTheSelection()
+    {
+        var graph = ThreeNodes();
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        graph.OnMouseDown(MouseButton.Left, 700, 500); // blank canvas
+        graph.Interactive = false;
+        graph.OnMouseUp(MouseButton.Left, 700, 500);
+
+        Assert.Single(graph.SelectedNodes);
+    }
 }

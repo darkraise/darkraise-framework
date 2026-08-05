@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 
@@ -116,16 +116,14 @@ public partial class NodeGraph
         if (button is not (MouseButton.Left or MouseButton.Middle))
             return;
 
-        // GraphNodeHost is deliberately not Focusable — it hosts real controls (a TextBox, a
-        // Button) that must keep their own focus — so InputRouter's normal "focus the mouse-down
-        // target" path never lands on the graph here. Claim focus explicitly instead.
-        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: false);
-
         int screenX = host.X + hostX;
         int screenY = host.Y + hostY;
 
         if (button == MouseButton.Middle)
         {
+            // Claimed below, not here: InputRouter's own rule is that a middle press must not steal
+            // keyboard focus, and a middle-drag pan starting over blank canvas takes none. Starting
+            // the same pan over a node should not yank focus off a TextBox in another one.
             _pressX = screenX;
             _pressY = screenY;
             _panOrigin = Viewport;
@@ -134,6 +132,11 @@ public partial class NodeGraph
             CaptureMouse();
             return;
         }
+
+        // GraphNodeHost is deliberately not Focusable — it hosts real controls (a TextBox, a
+        // Button) that must keep their own focus — so InputRouter's normal "focus the mouse-down
+        // target" path never lands on the graph here. Claim focus explicitly instead.
+        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: false);
 
         // Locked graphs stay navigable (middle-drag pan above still works) but must not connect,
         // select or arm a drag — those all change the model or the selection.
@@ -281,9 +284,12 @@ public partial class NodeGraph
             if (button != _gestureButton)
                 return;
 
-            EndNodeDrag();
+            // Teardown before the event, matching CompleteConnection and CompleteReconnect: a
+            // handler that throws would otherwise leave the mode stuck and the capture held, and
+            // one that re-enters the graph would observe a gesture that has already ended.
             _mode = InteractionMode.None;
             ReleaseMouseCapture();
+            EndNodeDrag();
             return;
         }
 
@@ -294,9 +300,9 @@ public partial class NodeGraph
             if (button != _gestureButton)
                 return;
 
-            EndResize();
             _mode = InteractionMode.None;
             ReleaseMouseCapture();
+            EndResize();
             return;
         }
 
@@ -305,9 +311,9 @@ public partial class NodeGraph
             if (button != _gestureButton)
                 return;
 
-            CommitMarquee();
             _mode = InteractionMode.None;
             ReleaseMouseCapture();
+            CommitMarquee();
             return;
         }
 
@@ -472,6 +478,12 @@ public partial class NodeGraph
             for (int i = 0; i < _draggingNodes.Count; i++)
                 _dragBaseline[i] = new GraphPoint(_draggingNodes[i].X, _draggingNodes[i].Y);
         }
+
+        // The pending line's free end is graph-space, so after a zoom it sits on the wrong screen
+        // point until the next move recomputes it. Cosmetic and self-healing, but the neighbouring
+        // modes each get an explicit re-baseline and this one was simply missed.
+        if (_mode is InteractionMode.Connecting or InteractionMode.Reconnecting)
+            UpdateConnection(x, y);
 
         if (_mode == InteractionMode.Marquee)
         {
