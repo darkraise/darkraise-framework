@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -64,5 +65,34 @@ public class NodeGraphOverlayTests
         Assert.Equal(0, overlay.Y);
         Assert.Equal(graph.Width, overlay.Width);
         Assert.Equal(graph.Height, overlay.Height);
+    }
+
+    /// <summary>
+    /// The overlay covers the whole canvas and is picked first (last in Children), so without
+    /// <c>IsHitTestVisible = false</c> on the empty layer it would claim every blank-canvas click
+    /// itself — and since it is not <see cref="Control.Focusable"/>, that click would never move
+    /// keyboard focus onto the graph the way a real click on blank canvas must (mirrors
+    /// NodeGraphFocusRoutingTests.PressingBlankCanvas_FocusesTheGraph, but pins it to the overlay's
+    /// pass-through specifically rather than relying on that suite catching a regression here).
+    /// </summary>
+    [Fact]
+    public void PressingBlankOverlayAreaReachesTheGraph()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        window.Add(graph);
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        router.HandleMouseDown(MouseButton.Left, 400, 300); // blank canvas, over the empty overlay
+
+        Assert.Same(graph, router.FocusedControl);
     }
 }
