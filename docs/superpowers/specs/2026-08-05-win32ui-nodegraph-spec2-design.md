@@ -194,10 +194,15 @@ own edge. The anchor needs no new computation — every router has been producin
 
 ### 6.4 Node resize handles
 
-A node with `Resizable` true and currently selected paints eight handles — four corners, four
-edge midpoints — from `GraphNodeHost.OnPaintForeground`, next to the connection handles it
-already draws there, and hit-tested geometrically exactly as `HandleAt` does. They are painted
-rather than hosted because they are geometry, not widgets.
+A node with `Resizable` true and currently selected paints six handles — four corners plus the
+top and bottom edge midpoints — from `GraphNodeHost.OnPaintForeground`, next to the connection
+handles it already draws there, and hit-tested geometrically exactly as `HandleAt` does. They are
+painted rather than hosted because they are geometry, not widgets.
+
+**Six, not eight (ruled 2026-08-05).** Mid-edge `Left` and `Right` grips would sit at exactly the
+coordinates of a node's default connection handles, and the press path checks connection handles
+first, so they could never start a resize. They are dropped. The corners already resize both axes,
+so nothing is lost and no press is ambiguous.
 
 ## 7. Hosted chrome
 
@@ -216,7 +221,8 @@ xyflow's separate draggable, connectable and selectable flags into one switch, s
 already put per-object versions of all three on `GraphNode`.
 
 `Interactive = false` suppresses node dragging, connecting, resizing, reconnection and selection
-graph-wide. **Pan, zoom and fit-view keep working** — locking the graph makes it read-only, not
+graph-wide, and cancels any gesture already in flight — the mouse-up handlers do not consult the
+flag, so an armed drag would otherwise still commit on release. **Pan, zoom and fit-view keep working** — locking the graph makes it read-only, not
 inert, which is what xyflow's lock does. It gates behaviour without writing to the per-object
 `Draggable`/`Connectable`/`Selectable` flags, so unlocking restores exactly what the consumer
 configured.
@@ -263,14 +269,22 @@ deferral closes as a consequence of this work rather than needing a pass of its 
 
 ### 8.1 Edge reconnection
 
-A new `InteractionMode.Reconnecting`. Pressing an edge within a radius of one endpoint detaches
-that end and enters the mode with the opposite end pinned as the connection source, which lets
+A new `InteractionMode.Reconnecting`. Pressing a **selected** edge within a radius of one
+endpoint detaches that end and enters the mode with the opposite end pinned as the connection
+source, which lets
 the whole Spec 1 connection machinery apply unchanged: `FindSnapTarget`, `IsStructurallyValid`,
 the `IsValidConnection` hook and the pending-line painting.
 
 Dropping on a valid counter-handle repoints the edge. Dropping on nothing reverts. A cancelable
-`EdgeReconnecting` and a final `EdgeReconnected` mirror the connection events. Opt out per edge
-with `GraphEdge.Reconnectable` (default true).
+`EdgeReconnecting` and a final `EdgeReconnected` mirror the connection events — `EdgeReconnecting`
+is raised *before* the repoint, so cancelling vetoes the mutation rather than reverting it. Opt out
+per edge with `GraphEdge.Reconnectable` (default true).
+
+**Selection first (ruled 2026-08-05).** Only a selected edge may be reconnected: an already-
+connected handle sits at the exact same point as that edge's endpoint, and `IsStructurallyValid`
+places no cap on fan-out, so without the restriction it would be impossible to start a second
+connection from a handle that already has one. Clicking the edge is the signal that the user means
+to grab it rather than start something new.
 
 **Model change this forces.** `GraphEdge.SourceId`/`TargetId` become `required set` with
 notification through the existing `OnEdgeChanged` path. `required` still guarantees they are
@@ -279,11 +293,18 @@ only incidentally blocking reconnection.
 
 ### 8.2 Node resizing
 
-A new `InteractionMode.Resizing`, mirroring the node-drag machine: the same `SystemDragThreshold`
-before a resize arms, snap-to-grid honoured, Escape restores the original size, and a
-`NodeResized` event carrying before and after bounds so an undo stack sees resizes exactly as it
-now sees drags and nudges. `MinWidth`/`MinHeight` on the node bound it; dragging a top or left
-handle writes `X`/`Y` as well as size, all through the existing `OnNodeMoved` notification.
+A new `InteractionMode.Resizing`, mirroring the node-drag machine: snap-to-grid honoured, Escape
+restores the original bounds, and a `NodeResized` event carrying before and after position *and*
+size so an undo stack sees resizes exactly as it now sees drags and nudges. `MinWidth`/`MinHeight`
+on the node bound it; dragging a top or left handle writes `X`/`Y` as well as size, all through the
+existing `OnNodeMoved` notification. A grip writes only the axes it owns, so a node auto-sized on
+one axis (`Width`/`Height` null, meaning "measure the content") stays auto-sized on that axis, and
+Escape restores each axis to the sizing mode it had at press.
+
+**No drag threshold (ruled 2026-08-05).** Unlike a node-body press, a grip press is unambiguous —
+`ResizeHandleAt` already required the pointer to be within the grip's hit radius — so there is no
+click-versus-drag question to resolve. `BeginResize` enters `Resizing` immediately on press,
+following `BeginConnection`'s precedent rather than routing through `PressPending`.
 
 ## 9. Model surface added
 
@@ -311,7 +332,7 @@ Continuing the `NodeGraph.*` partial convention under
 | `NodeGraph.Hover.cs` | Hover tracking for nodes, edges and handles |
 | `GraphOverlayLayer.cs`, `GraphPanel.cs` | Overlay container and panel |
 | `GraphMinimap.cs`, `GraphZoomControls.cs` | The two built-in panel instances |
-| `GraphNodeToolbar.cs`, `GraphEdgeToolbar.cs` | Object-anchored toolbars built from `MenuItem` |
+| `GraphObjectToolbar.cs` | Object-anchored toolbar built from `MenuItem`, shared by nodes and edges |
 | `GraphBackground.cs`, `GraphMarker.cs`, `GraphPanelPosition.cs` | Enums, one per file per repo convention |
 
 Plus `Builder/NodeGraphBuilder.cs` additions and demo-page coverage in
