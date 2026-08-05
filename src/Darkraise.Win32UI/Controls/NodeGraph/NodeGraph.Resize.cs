@@ -98,6 +98,20 @@ public partial class NodeGraph
 
     private float? _resizeOrigExplicitHeight;
 
+    /// <summary>
+    /// The bounds the CURRENT measurement runs from. Identical to the press-time origins until a
+    /// mid-gesture wheel re-baselines them, exactly as <see cref="_dragBaseline"/> stands apart from
+    /// <see cref="_dragOrigins"/> on a plain node drag: the origins have to keep meaning press time
+    /// for cancel and for the reported From, while the measurement has to follow the new scale.
+    /// </summary>
+    private float _resizeBaseX;
+
+    private float _resizeBaseY;
+
+    private float _resizeBaseWidth;
+
+    private float _resizeBaseHeight;
+
     private void BeginResize(GraphNode node, GraphResizeHandle handle, int screenX, int screenY)
     {
         _resizeNode = node;
@@ -110,6 +124,10 @@ public partial class NodeGraph
         _resizeOrigHeight = node.EffectiveHeight;
         _resizeOrigExplicitWidth = node.Width;
         _resizeOrigExplicitHeight = node.Height;
+        _resizeBaseX = node.X;
+        _resizeBaseY = node.Y;
+        _resizeBaseWidth = node.EffectiveWidth;
+        _resizeBaseHeight = node.EffectiveHeight;
         _mode = InteractionMode.Resizing;
 
         // Mirrors BeginConnection: PressHost reaches here before it assigns _gestureButton itself,
@@ -136,10 +154,10 @@ public partial class NodeGraph
         float dx = (screenX - _resizeStartX) / Viewport.Zoom;
         float dy = (screenY - _resizeStartY) / Viewport.Zoom;
 
-        float left = _resizeOrigX;
-        float top = _resizeOrigY;
-        float right = _resizeOrigX + _resizeOrigWidth;
-        float bottom = _resizeOrigY + _resizeOrigHeight;
+        float left = _resizeBaseX;
+        float top = _resizeBaseY;
+        float right = _resizeBaseX + _resizeBaseWidth;
+        float bottom = _resizeBaseY + _resizeBaseHeight;
 
         bool movesLeft = _resizeHandle is GraphResizeHandle.TopLeft or GraphResizeHandle.BottomLeft;
         bool movesTop = _resizeHandle is GraphResizeHandle.TopLeft or GraphResizeHandle.Top or GraphResizeHandle.TopRight;
