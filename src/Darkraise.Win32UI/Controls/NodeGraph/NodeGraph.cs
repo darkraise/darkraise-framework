@@ -166,6 +166,7 @@ public partial class NodeGraph : ContainerControl
 
             Invalidate();
             PruneSelection();
+            PruneHover();
         }
         finally
         {
@@ -179,6 +180,7 @@ public partial class NodeGraph : ContainerControl
         _edgePolylines.Remove(edge.Id);
         Invalidate();
         PruneSelection();
+        PruneHover();
     }
 
     /// <summary>
@@ -218,6 +220,7 @@ public partial class NodeGraph : ContainerControl
         InvalidateEdgeGeometryFor(newNode);
         Invalidate();
         PruneSelection();
+        PruneHover();
     }
 
     /// <summary>
