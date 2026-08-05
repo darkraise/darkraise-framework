@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -319,5 +320,147 @@ public class NodeGraphDragTests
 
         Assert.Equal(0, fired);
         Assert.Equal(100f, node.X, 3);
+    }
+
+    /// <summary>
+    /// Presses arrive through the host, which is the only path the threshold sits on -
+    /// BeginNodeDragForTests deliberately bypasses it, so the older drag tests are unaffected.
+    /// The threshold is pinned rather than read from the host machine's mouse settings.
+    /// </summary>
+    private static (NodeGraph Graph, GraphNode Node, GraphNodeHost Host) PressableNode()
+    {
+        var graph = TwoNodes();
+        graph.SetDragThresholdForTests(2, 2);
+        var node = graph.Nodes["a"]!;
+        return (graph, node, graph.HostFor(node)!);
+    }
+
+    [Fact]
+    public void PressingANode_ArmsADragWithoutStartingIt()
+    {
+        var (graph, node, host) = PressableNode();
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 10, 10);
+
+        Assert.Equal(NodeGraph.InteractionMode.PressPending, graph.CurrentModeForTests);
+        Assert.True(node.Selected);
+        Assert.Equal(100f, node.X, 3);
+    }
+
+    [Fact]
+    public void MovingInsideTheThreshold_LeavesTheNodeWhereItWas()
+    {
+        var (graph, node, host) = PressableNode();
+        int fired = 0;
+        graph.NodeDragCompleted += (_, _) => fired++;
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 10, 10); // screen (110, 110)
+        graph.OnMouseMove(112, 112);
+        graph.OnMouseUp(MouseButton.Left, 112, 112);
+
+        Assert.Equal(100f, node.X, 3);
+        Assert.Equal(100f, node.Y, 3);
+        Assert.Equal(0, fired);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    /// <summary>
+    /// Crossing the threshold measures from the PRESS point, not from the crossing point, so the
+    /// grab point stays under the cursor and the node covers the whole 3 units the pointer did -
+    /// not 3 minus the 2 it spent inside the rectangle.
+    /// </summary>
+    [Fact]
+    public void CrossingTheThreshold_StartsTheDragMeasuredFromThePressPoint()
+    {
+        var (graph, node, host) = PressableNode();
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 10, 10); // screen (110, 110)
+        graph.OnMouseMove(113, 110);
+
+        Assert.Equal(NodeGraph.InteractionMode.DraggingNodes, graph.CurrentModeForTests);
+        Assert.Equal(103f, node.X, 3);
+    }
+
+    [Fact]
+    public void CrossingTheThreshold_ThenReleasing_ReportsTheDrag()
+    {
+        var (graph, node, host) = PressableNode();
+        GraphNodeDragEventArgs? seen = null;
+        graph.NodeDragCompleted += (_, e) => seen = e;
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 10, 10);
+        graph.OnMouseMove(140, 130);
+        graph.OnMouseUp(MouseButton.Left, 140, 130);
+
+        Assert.NotNull(seen);
+        Assert.Equal(100f, seen!.From[0].X, 3);
+        Assert.Equal(130f, seen.To[0].X, 3);
+        Assert.Equal(130f, node.X, 3);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void EscapeDuringAPendingPress_EndsTheGesture()
+    {
+        var (graph, node, host) = PressableNode();
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 10, 10);
+        graph.HandleKeyForTests(0x1B, shift: false); // VK_ESCAPE
+
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Equal(100f, node.X, 3);
+    }
+
+    [Fact]
+    public void DeletingDuringAPendingPress_RemovesTheNodeAndEndsTheGesture()
+    {
+        var (graph, _, host) = PressableNode();
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 10, 10);
+        graph.HandleKeyForTests(0x2E, shift: false); // VK_DELETE
+
+        Assert.Null(graph.Nodes["a"]);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    /// <summary>
+    /// The press holds only a reference, so a node removed between press and threshold must not be
+    /// dragged - it is detached, and nothing paints it any more.
+    /// </summary>
+    [Fact]
+    public void ANodeRemovedBeforeTheThreshold_IsNotDragged()
+    {
+        var (graph, node, host) = PressableNode();
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 10, 10);
+        graph.Nodes.Remove(node);
+        graph.OnMouseMove(140, 130);
+
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Equal(100f, node.X, 3);
+    }
+
+    [Fact]
+    public void PressingANonDraggableNode_EndsTheGestureAtTheThreshold()
+    {
+        var (graph, node, host) = PressableNode();
+        node.Draggable = false;
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 10, 10);
+        graph.OnMouseMove(140, 130);
+
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Equal(100f, node.X, 3);
+    }
+
+    /// <summary>
+    /// Guards the metric read itself: a zero tolerance would make the faintest jitter a drag, which
+    /// is the entire thing the threshold exists to prevent.
+    /// </summary>
+    [Fact]
+    public void TheSystemThresholdIsAtLeastOneLogicalUnit()
+    {
+        Assert.True(SystemDragThreshold.X >= 1, $"X was {SystemDragThreshold.X}");
+        Assert.True(SystemDragThreshold.Y >= 1, $"Y was {SystemDragThreshold.Y}");
     }
 }
