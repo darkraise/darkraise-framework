@@ -44,6 +44,40 @@ public partial class NodeGraph
     internal void OnMouseDownForTests(MouseButton button, int x, int y, bool shift = false, bool control = false) =>
         PressCanvas(button, x, y, shift, control);
 
+    /// <summary>
+    /// Raised when a node is double-clicked. The canvas has no opinion on what "open" means — a
+    /// consumer might rename in place, show an inspector, or drill into a sub-graph — so it reports
+    /// the gesture rather than acting on it.
+    /// </summary>
+    public event EventHandler<GraphNodeEventArgs>? NodeActivated;
+
+    /// <summary>
+    /// Raised on a right-press anywhere on the canvas, carrying the graph-space point and whatever
+    /// was under it. The canvas shows no menu of its own: what belongs on one is the consumer's
+    /// question, and a graph editor's answer differs from a read-only viewer's.
+    /// </summary>
+    public event EventHandler<GraphContextEventArgs>? ContextRequested;
+
+    internal void OnHostDoubleClicked(GraphNodeHost host, MouseButton button)
+    {
+        if (button == MouseButton.Left)
+            NodeActivated?.Invoke(this, new GraphNodeEventArgs(host.Node));
+    }
+
+    /// <summary>
+    /// Resolve what a context request landed on, in the precedence the rest of the control uses:
+    /// a node claims the point before an edge does.
+    /// </summary>
+    private void RaiseContextRequested(int screenX, int screenY)
+    {
+        if (ContextRequested is null)
+            return;
+
+        var node = NodeAt(screenX, screenY);
+        var edge = node is null ? EdgeAt(screenX, screenY) : null;
+        ContextRequested.Invoke(this, new GraphContextEventArgs(ScreenToGraph(screenX, screenY), node, edge));
+    }
+
     private void PressCanvas(MouseButton button, int x, int y, bool shift, bool control)
     {
         // A gesture already in progress owns the pointer. Without this guard, a second button
@@ -52,6 +86,12 @@ public partial class NodeGraph
         // Panning and strand whatever gesture was already running.
         if (_mode != InteractionMode.None)
             return;
+
+        if (button == MouseButton.Right)
+        {
+            RaiseContextRequested(x, y);
+            return;
+        }
 
         if (button is not (MouseButton.Left or MouseButton.Middle))
             return;
@@ -113,6 +153,12 @@ public partial class NodeGraph
 
     private void PressHost(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control)
     {
+        if (button == MouseButton.Right)
+        {
+            RaiseContextRequested(host.X + hostX, host.Y + hostY);
+            return;
+        }
+
         if (button is not (MouseButton.Left or MouseButton.Middle))
             return;
 

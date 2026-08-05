@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 /// <summary>Raised before and after a connection is made. Cancel the "creating" phase to veto it.</summary>
 public sealed class GraphConnectionEventArgs(GraphConnection connection) : EventArgs
@@ -78,4 +78,26 @@ public sealed class GraphNodeResizeEventArgs(
     public float ToWidth { get; } = toWidth;
 
     public float ToHeight { get; } = toHeight;
+}
+
+/// <summary>A node the user acted on directly, rather than one the graph moved or selected itself.</summary>
+public sealed class GraphNodeEventArgs(GraphNode node) : EventArgs
+{
+    public GraphNode Node { get; } = node;
+}
+
+/// <summary>
+/// Where a context request landed and what was under it. The position is in GRAPH space, not
+/// screen space, so a consumer placing something at the point the user asked for does not have to
+/// undo the viewport transform itself — and the placement stays correct at any pan or zoom.
+/// </summary>
+public sealed class GraphContextEventArgs(GraphPoint position, GraphNode? node, GraphEdge? edge) : EventArgs
+{
+    public GraphPoint Position { get; } = position;
+
+    /// <summary>The node under the pointer, or null over an edge or blank canvas.</summary>
+    public GraphNode? Node { get; } = node;
+
+    /// <summary>The edge under the pointer, or null when a node claimed the point or it was blank.</summary>
+    public GraphEdge? Edge { get; } = edge;
 }
