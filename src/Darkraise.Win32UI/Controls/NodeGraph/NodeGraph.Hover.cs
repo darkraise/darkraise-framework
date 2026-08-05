@@ -16,18 +16,46 @@ public partial class NodeGraph
     internal (GraphNode Node, GraphHandle Handle)? HoveredHandle => _hoveredHandle;
 
     /// <summary>
-    /// Resolve what the pointer is over, in the same precedence the press path uses: a handle
-    /// beats an edge, which beats a node. Raises at most once per real change, because it drives
-    /// both repaints and toolbar lifetime and a per-move event would thrash both.
+    /// The overlay child under the pointer, if any. Resolved before graph objects because chrome
+    /// paints above them: a pointer over a toolbar is over the toolbar, not over the node behind
+    /// it. This is what lets a toolbar survive the pointer leaving its node — see SyncNodeToolbars.
+    /// </summary>
+    internal Control? HoveredOverlayControl { get; private set; }
+
+    /// <summary>
+    /// Topmost visible overlay child containing a canvas-local point. Walks in reverse so the
+    /// last-added child wins, matching how HitTestEngine picks among siblings.
+    /// </summary>
+    private Control? OverlayChildAt(int x, int y)
+    {
+        var children = Overlay.Children;
+        for (int i = children.Count - 1; i >= 0; i--)
+        {
+            var child = children[i];
+            if (!child.Visible)
+                continue;
+            if (x >= child.X && x < child.X + child.Width && y >= child.Y && y < child.Y + child.Height)
+                return child;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Resolve what the pointer is over, in the same precedence the press path uses: overlay chrome
+    /// beats a handle, which beats an edge, which beats a node. Raises at most once per real change,
+    /// because it drives both repaints and toolbar lifetime and a per-move event would thrash both.
     /// </summary>
     internal void UpdateHover(int x, int y)
     {
-        var handle = HandleAt(x, y);
-        var edge = handle is null ? EdgeAt(x, y) : null;
-        var node = handle?.Node ?? (edge is null ? NodeAt(x, y) : null);
+        var overlayChild = OverlayChildAt(x, y);
+        var handle = overlayChild is null ? HandleAt(x, y) : null;
+        var edge = overlayChild is null && handle is null ? EdgeAt(x, y) : null;
+        var node = overlayChild is null && handle is null && edge is null ? NodeAt(x, y) : handle?.Node;
 
         bool changed =
-            !ReferenceEquals(node, _hoveredNode)
+            !ReferenceEquals(overlayChild, HoveredOverlayControl)
+            || !ReferenceEquals(node, _hoveredNode)
             || !ReferenceEquals(edge, _hoveredEdge)
             || !ReferenceEquals(handle?.Handle, _hoveredHandle?.Handle);
 
@@ -35,10 +63,12 @@ public partial class NodeGraph
             return;
 
         var previousNode = _hoveredNode;
+        HoveredOverlayControl = overlayChild;
         _hoveredNode = node;
         _hoveredEdge = edge;
         _hoveredHandle = handle;
         RestyleHoverHosts(previousNode, node);
+        SyncNodeToolbars();
         Invalidate();
         HoverChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -61,10 +91,11 @@ public partial class NodeGraph
 
     private void ClearHover()
     {
-        if (_hoveredNode is null && _hoveredEdge is null && _hoveredHandle is null)
+        if (_hoveredNode is null && _hoveredEdge is null && _hoveredHandle is null && HoveredOverlayControl is null)
             return;
 
         var previousNode = _hoveredNode;
+        HoveredOverlayControl = null;
         _hoveredNode = null;
         _hoveredEdge = null;
         _hoveredHandle = null;
@@ -107,12 +138,33 @@ public partial class NodeGraph
             changed = true;
         }
 
+        if (HoveredOverlayControl is { } overlayControl && IsOrphanedToolbar(overlayControl))
+        {
+            HoveredOverlayControl = null;
+            changed = true;
+        }
+
         if (!changed)
             return;
 
         RestyleHoverHosts(previousNode, _hoveredNode);
         Invalidate();
         HoverChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// True when <paramref name="control"/> is a node toolbar whose node has left the graph.
+    /// <see cref="SyncNodeToolbars"/> only prunes such orphans when it next runs (a selection change
+    /// or a real mouse move) — this keeps <see cref="HoveredOverlayControl"/> from pointing at that
+    /// stale toolbar in the meantime, the same way the node/edge/handle checks above do for theirs.
+    /// </summary>
+    private bool IsOrphanedToolbar(Control control)
+    {
+        foreach (var (nodeId, toolbar) in _nodeToolbars)
+            if (ReferenceEquals(toolbar, control))
+                return Nodes[nodeId] is null;
+
+        return false;
     }
 
     /// <summary>

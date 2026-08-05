@@ -73,6 +73,12 @@ public sealed class GraphNode
     public object? Tag { get; set; }
 
     /// <summary>
+    /// Items for the toolbar shown while this node is selected or hovered. The graph supplies this
+    /// node as each command's parameter, so a single shared array can serve every node.
+    /// </summary>
+    public IReadOnlyList<MenuItem>? Toolbar { get; set; }
+
+    /// <summary>
     /// Whether this node is in <see cref="NodeGraph.SelectedNodes"/>. Set only through
     /// <see cref="NodeGraph.SelectNode"/> and its siblings: a flag set from outside would paint a
     /// node the graph does not consider selected, and no <see cref="NodeGraph.ClearSelection"/> or
