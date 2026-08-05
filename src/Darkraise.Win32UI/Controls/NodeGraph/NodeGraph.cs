@@ -146,21 +146,29 @@ public partial class NodeGraph : ContainerControl
 
     internal void OnNodeRemoved(GraphNode node)
     {
-        for (int i = Edges.Count - 1; i >= 0; i--)
+        BeginSelectionBatch();
+        try
         {
-            var edge = Edges[i];
-            if (edge.SourceId == node.Id || edge.TargetId == node.Id)
-                Edges.RemoveAt(i);
-        }
+            for (int i = Edges.Count - 1; i >= 0; i--)
+            {
+                var edge = Edges[i];
+                if (edge.SourceId == node.Id || edge.TargetId == node.Id)
+                    Edges.RemoveAt(i);
+            }
 
-        if (_hosts.Remove(node.Id, out var host))
+            if (_hosts.Remove(node.Id, out var host))
+            {
+                Remove(host);
+                host.Dispose();
+            }
+
+            Invalidate();
+            PruneSelection();
+        }
+        finally
         {
-            Remove(host);
-            host.Dispose();
+            EndSelectionBatch();
         }
-
-        Invalidate();
-        PruneSelection();
     }
 
     internal void OnEdgeChanged(GraphEdge edge)
