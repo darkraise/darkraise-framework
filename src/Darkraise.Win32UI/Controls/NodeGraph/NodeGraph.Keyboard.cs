@@ -84,8 +84,12 @@ public partial class NodeGraph
                     return false;
 
                 Nudge(
-                    keyCode == VkLeft ? -1 : keyCode == VkRight ? 1 : 0,
-                    keyCode == VkUp ? -1 : keyCode == VkDown ? 1 : 0,
+                    keyCode == VkLeft ? -1
+                        : keyCode == VkRight ? 1
+                        : 0,
+                    keyCode == VkUp ? -1
+                        : keyCode == VkDown ? 1
+                        : 0,
                     shift
                 );
                 return true;

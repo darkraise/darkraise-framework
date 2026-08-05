@@ -85,9 +85,9 @@ public partial class NodeGraph
     /// <summary>
     /// The topmost visible node containing a screen point, or null. Resolved through the HOSTS in
     /// reverse child order rather than the model list, because that is the order both the renderer
-    /// and HitTestEngine use: hosts are appended as they are materialised, so after an
-    /// <see cref="GraphNodeCollection.Insert"/> or a same-id replace the model order and the child
-    /// order disagree, and reading the model here made hover highlight one node while a click
+    /// and HitTestEngine use: hosts are appended as they are materialised, so after an insert into
+    /// <see cref="Nodes"/> at any position but the end, or a same-id replace, the model order and
+    /// the child order disagree, and reading the model here made hover highlight one node while a click
     /// selected the one visibly on top of it. <see cref="EdgeAt"/> keeps the edge side honest the
     /// same way, by testing the pass that paints last first.
     /// </summary>

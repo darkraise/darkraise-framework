@@ -389,11 +389,7 @@ public class NodeGraphSelectionTests
         int raised = 0;
         graph.SelectionChanged += (_, _) => raised++;
 
-        graph.Nodes[0] = new GraphNode
-        {
-            Id = "a",
-            Selectable = false,
-        };
+        graph.Nodes[0] = new GraphNode { Id = "a", Selectable = false };
 
         Assert.Equal(1, raised);
         Assert.Empty(graph.SelectedNodes);
@@ -434,7 +430,14 @@ public class NodeGraphSelectionTests
     {
         var graph = ThreeNodes();
 
-        graph.SelectEdge(new GraphEdge { Id = "stranger", SourceId = "a", TargetId = "b" });
+        graph.SelectEdge(
+            new GraphEdge
+            {
+                Id = "stranger",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
 
         Assert.Empty(graph.SelectedEdges);
     }
