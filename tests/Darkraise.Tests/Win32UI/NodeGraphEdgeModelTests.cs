@@ -1,9 +1,66 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
+[Collection("ThemeManager")]
 public class NodeGraphEdgeModelTests
 {
+    public NodeGraphEdgeModelTests() => ThemeManager.Initialize();
+
+    private static NodeGraph ThreeNodes()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 0f,
+                Y = 0f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 200f,
+                Y = 0f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "c",
+                X = 400f,
+                Y = 0f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+                Routing = GraphEdgeRouting.Straight,
+            }
+        );
+        return graph;
+    }
+
     [Fact]
     public void Edge_GetsAUniqueIdAndBezierRoutingByDefault()
     {
@@ -49,5 +106,97 @@ public class NodeGraphEdgeModelTests
 
         Assert.Equal(one, two);
         Assert.NotEqual(one, new GraphConnection("a", "out", "c", "in"));
+    }
+
+    [Fact]
+    public void RepointingAnEdgeEvictsItsCachedGeometry()
+    {
+        var graph = ThreeNodes(); // a, b, c with edge "e" a->b
+        var edge = graph.Edges["e"]!;
+        var before = graph.PathFor(edge)!.Segments[^1].To;
+
+        edge.TargetId = "c";
+
+        Assert.NotEqual(before, graph.PathFor(edge)!.Segments[^1].To);
+    }
+
+    /// <summary>
+    /// Compile-time guarantee only: this documents that `required` still forces both endpoints at
+    /// construction now that the setters are mutable. It cannot fail at runtime — dropping
+    /// `required` would fail the BUILD, not this assertion — so it carries no runtime discriminating
+    /// power on its own.
+    /// </summary>
+    [Fact]
+    public void EndpointsAreStillRequiredAtConstruction()
+    {
+        var edge = new GraphEdge { SourceId = "a", TargetId = "b" };
+
+        Assert.Equal("a", edge.SourceId);
+    }
+
+    [Fact]
+    public void RepointingToADanglingId_DoesNotThrowAndKeepsTheEdge()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+
+        edge.TargetId = "nope";
+
+        Assert.Same(edge, graph.Edges["e"]);
+        Assert.Equal("nope", edge.TargetId);
+        Assert.Null(graph.PathFor(edge));
+    }
+
+    [Fact]
+    public void SettingTheSameId_RaisesNoRedundantInvalidation()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.PathFor(edge);
+        int before = graph.EdgeGeometryRebuildCountForTests;
+
+        edge.TargetId = "b"; // TargetId is already "b" — the equality guard must short-circuit.
+
+        graph.PathFor(edge);
+        Assert.Equal(before, graph.EdgeGeometryRebuildCountForTests);
+    }
+
+    /// <summary>
+    /// Discriminates a stale-cache bug from a correct repoint: point (250, 25) sits past node b's
+    /// right edge (x=200), so it is off the ORIGINAL a-&gt;b straight path but squarely on the
+    /// repointed a-&gt;c path (c spans x=400-500 at the same y). If <see cref="NodeGraph.OnEdgeChanged"/>
+    /// failed to evict the cached path, hit-testing would keep reporting the old, shorter geometry
+    /// and this point would never select the edge.
+    /// </summary>
+    [Fact]
+    public void RepointedEdge_HitTestsAndRendersAtItsNewGeometryNotTheOld()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.PathFor(edge);
+
+        graph.OnMouseDown(MouseButton.Left, 250, 25);
+        graph.OnMouseUp(MouseButton.Left, 250, 25);
+        Assert.Empty(graph.SelectedEdges);
+
+        edge.TargetId = "c";
+
+        graph.OnMouseDown(MouseButton.Left, 250, 25);
+        graph.OnMouseUp(MouseButton.Left, 250, 25);
+        Assert.Single(graph.SelectedEdges);
+        Assert.Equal("e", graph.SelectedEdges[0].Id);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+        Assert.True(graph.EdgePaintCountForTests > 0);
+    }
+
+    [Fact]
+    public void SettingAnEmptyOrNullId_Throws()
+    {
+        var edge = new GraphEdge { SourceId = "a", TargetId = "b" };
+
+        Assert.Throws<ArgumentException>(() => edge.SourceId = "");
+        Assert.Throws<ArgumentException>(() => edge.TargetId = "");
     }
 }

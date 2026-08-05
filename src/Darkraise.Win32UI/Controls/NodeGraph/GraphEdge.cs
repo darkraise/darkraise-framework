@@ -10,9 +10,41 @@ public sealed class GraphEdge
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
 
-    public required string SourceId { get; init; }
+    private string _sourceId = "";
+    private string _targetId = "";
 
-    public required string TargetId { get; init; }
+    /// <summary>
+    /// The source node's id. Settable so edge reconnection can repoint an edge in place; `required`
+    /// still guarantees it is supplied at construction, which is what this property was protecting.
+    /// An empty id is never valid — ids key <see cref="GraphNodeCollection"/>/<see cref="GraphEdgeCollection"/>
+    /// lookups — so it is rejected here rather than left to silently resolve to nothing.
+    /// </summary>
+    public required string SourceId
+    {
+        get => _sourceId;
+        set
+        {
+            ArgumentException.ThrowIfNullOrEmpty(value);
+            if (_sourceId == value)
+                return;
+            _sourceId = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    /// <summary>The target node's id. See <see cref="SourceId"/> for why this is settable and guarded.</summary>
+    public required string TargetId
+    {
+        get => _targetId;
+        set
+        {
+            ArgumentException.ThrowIfNullOrEmpty(value);
+            if (_targetId == value)
+                return;
+            _targetId = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
 
     /// <summary>Which source handle to leave from; null uses the node's first source handle.</summary>
     public string? SourceHandleId { get; init; }
