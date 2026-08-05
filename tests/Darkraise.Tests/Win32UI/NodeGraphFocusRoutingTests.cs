@@ -73,4 +73,36 @@ public class NodeGraphFocusRoutingTests
 
         Assert.Empty(graph.Nodes);
     }
+
+    /// <summary>
+    /// Keys bubble from the focused control through every ancestor, and a Button consumes neither
+    /// Delete nor the arrows. Without the canvas checking that it actually holds focus, pressing
+    /// Delete while a button inside a node has focus would delete the node hosting it.
+    /// </summary>
+    [Fact]
+    public void KeysFromAControlInsideANode_DoNotReachTheCanvas()
+    {
+        var (graph, router) = Arrange();
+        graph.RegisterNodeType("with-button", _ => new Button { Text = "Go" });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                Type = "with-button",
+                X = 300f,
+                Y = 100f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        graph.SelectNode(graph.Nodes["b"]!);
+        var button = graph.HostFor(graph.Nodes["b"]!)!.Children[0];
+        router.SetFocus(button, focusVisible: true);
+
+        router.HandleKeyDown(0x2E); // VK_DELETE
+        router.HandleKeyDown(0x27); // VK_RIGHT
+
+        Assert.NotNull(graph.Nodes["b"]);
+        Assert.Equal(300f, graph.Nodes["b"]!.X, 3);
+    }
 }

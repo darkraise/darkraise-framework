@@ -20,7 +20,16 @@ public partial class NodeGraph
     internal bool HandleKeyForTests(int keyCode, bool shift) => HandleKey(keyCode, shift, control: false);
 
     protected internal override bool OnKeyDown(int keyCode) =>
-        HandleKey(keyCode, IsShiftDown(), IsControlDown()) || base.OnKeyDown(keyCode);
+        (IsCanvasFocused() && HandleKey(keyCode, IsShiftDown(), IsControlDown())) || base.OnKeyDown(keyCode);
+
+    /// <summary>
+    /// Canvas commands act only when the canvas itself holds focus. Keys bubble up from the focused
+    /// control through every ancestor, and a control hosted inside a node — a Button, a CheckBox —
+    /// consumes neither Delete nor the arrows, so without this check interacting with one of those
+    /// would delete or nudge the very node it sits in. (A TextBox never showed the problem: its
+    /// native EDIT keeps those keys and forwards only Escape.)
+    /// </summary>
+    private bool IsCanvasFocused() => ReferenceEquals((OwnerWindow ?? FindOwnerWindow())?.InputRouter?.FocusedControl, this);
 
     private bool HandleKey(int keyCode, bool shift, bool control)
     {
