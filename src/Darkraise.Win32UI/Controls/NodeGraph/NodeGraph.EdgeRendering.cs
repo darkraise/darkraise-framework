@@ -339,6 +339,9 @@ public partial class NodeGraph
         Replay(path, geometry, 1f, 0f, 0f);
         ctx.StrokePath(geometry, color, width);
 
+        PaintMarker(ctx, edge, atEnd: false, color);
+        PaintMarker(ctx, edge, atEnd: true, color);
+
         EdgePaintCountForTests++;
     }
 
