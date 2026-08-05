@@ -89,6 +89,15 @@ public partial class NodeGraph
 
     private float _resizeOrigHeight;
 
+    /// <summary>The RAW nullable sizes at press, per axis. Null on <see cref="GraphNode.Width"/>
+    /// means "measure the content", and the effective values above have already resolved that away
+    /// — restoring from them would silently convert a cancelled gesture into a permanent switch
+    /// from auto-sized to fixed. <see cref="CancelResize"/> restores these instead, so an axis that
+    /// was auto goes back to auto and an axis that was explicit goes back to its own number.</summary>
+    private float? _resizeOrigExplicitWidth;
+
+    private float? _resizeOrigExplicitHeight;
+
     private void BeginResize(GraphNode node, GraphResizeHandle handle, int screenX, int screenY)
     {
         _resizeNode = node;
@@ -99,6 +108,8 @@ public partial class NodeGraph
         _resizeOrigY = node.Y;
         _resizeOrigWidth = node.EffectiveWidth;
         _resizeOrigHeight = node.EffectiveHeight;
+        _resizeOrigExplicitWidth = node.Width;
+        _resizeOrigExplicitHeight = node.Height;
         _mode = InteractionMode.Resizing;
 
         // Mirrors BeginConnection: PressHost reaches here before it assigns _gestureButton itself,
@@ -168,9 +179,15 @@ public partial class NodeGraph
         if (movesBottom)
             bottom = MathF.Max(bottom, top + _resizeNode.MinHeight);
 
+        // Only the axes the grip owns get written. A Top or Bottom grip that also wrote Width would
+        // fix an auto-sized width the user never touched, permanently detaching that axis from the
+        // node's content. SetPosition stays unconditional — its equality guard no-ops when the
+        // origin did not move.
         _resizeNode.SetPosition(left, top);
-        _resizeNode.Width = right - left;
-        _resizeNode.Height = bottom - top;
+        if (movesLeft || movesRight)
+            _resizeNode.Width = right - left;
+        if (movesTop || movesBottom)
+            _resizeNode.Height = bottom - top;
     }
 
     /// <summary>
@@ -211,8 +228,8 @@ public partial class NodeGraph
         if (_resizeNode is { } node)
         {
             node.SetPosition(_resizeOrigX, _resizeOrigY);
-            node.Width = _resizeOrigWidth;
-            node.Height = _resizeOrigHeight;
+            node.Width = _resizeOrigExplicitWidth;
+            node.Height = _resizeOrigExplicitHeight;
         }
 
         _resizeNode = null;
