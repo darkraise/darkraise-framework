@@ -242,4 +242,75 @@ public partial class NodeGraph
             _nodeToolbars.Remove(id);
         }
     }
+
+    private readonly Dictionary<string, GraphObjectToolbar> _edgeToolbars = [];
+
+    internal GraphObjectToolbar? EdgeToolbarForTests(GraphEdge edge) => _edgeToolbars.GetValueOrDefault(edge.Id);
+
+    /// <summary>
+    /// Same lifecycle as <see cref="SyncNodeToolbars"/>, anchored at the edge's label anchor instead
+    /// of above a node. A dangling edge — one whose <see cref="PathFor"/> resolves to null because an
+    /// endpoint or handle no longer resolves — has nowhere to anchor, so it can never want a toolbar;
+    /// an edge that already had one torn down the moment it goes dangling, the same as any other
+    /// !wanted transition.
+    /// </summary>
+    internal void SyncEdgeToolbars()
+    {
+        PruneOrphanedEdgeToolbars();
+
+        foreach (var edge in Edges)
+        {
+            var path = PathFor(edge);
+            bool wanted = path is not null && edge.Toolbar is { Count: > 0 } && (edge.Selected || IsToolbarPointerTarget(edge));
+            bool present = _edgeToolbars.ContainsKey(edge.Id);
+
+            if (wanted && !present)
+            {
+                var toolbar = new GraphObjectToolbar(edge.Toolbar!, edge);
+                _edgeToolbars[edge.Id] = toolbar;
+                Overlay.Add(toolbar);
+
+                var measured = toolbar.Measure(new Size(int.MaxValue, int.MaxValue));
+                toolbar.Width = measured.Width;
+                toolbar.Height = measured.Height;
+                toolbar.PerformLayout();
+            }
+            else if (!wanted && present)
+            {
+                Overlay.Remove(_edgeToolbars[edge.Id]);
+                _edgeToolbars.Remove(edge.Id);
+            }
+
+            if (path is not null && _edgeToolbars.TryGetValue(edge.Id, out var live))
+                AnchorToPoint(live, path.LabelAnchor, ToolbarGap);
+        }
+
+        BringToFront(Overlay);
+    }
+
+    private bool IsToolbarPointerTarget(GraphEdge edge) =>
+        ReferenceEquals(HoveredEdge, edge)
+        || (_edgeToolbars.TryGetValue(edge.Id, out var toolbar) && ReferenceEquals(HoveredOverlayControl, toolbar));
+
+    /// <summary>Drop toolbars whose edge left the graph — edges are removed by cascade whenever an
+    /// incident node goes, so this orphan window opens at least as often as the node one.</summary>
+    private void PruneOrphanedEdgeToolbars()
+    {
+        if (_edgeToolbars.Count == 0)
+            return;
+
+        List<string>? orphaned = null;
+        foreach (var id in _edgeToolbars.Keys)
+            if (Edges[id] is null)
+                (orphaned ??= []).Add(id);
+
+        if (orphaned is null)
+            return;
+
+        foreach (var id in orphaned)
+        {
+            Overlay.Remove(_edgeToolbars[id]);
+            _edgeToolbars.Remove(id);
+        }
+    }
 }

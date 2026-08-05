@@ -44,6 +44,48 @@ public class NodeGraphToolbarTests
         return graph;
     }
 
+    // Copied from NodeGraphEdgeRenderingTests.TwoConnectedNodes: the edge toolbar tests need
+    // connected nodes with a routable edge, which TwoNodes() above does not provide.
+    private static NodeGraph TwoConnectedNodes()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 0f,
+                Y = 0f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Y = 200f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
+        return graph;
+    }
+
     [Fact]
     public void SelectingANodeWithAToolbarMaterialisesIt()
     {
@@ -99,6 +141,112 @@ public class NodeGraphToolbarTests
         graph.UpdateHover(700, 500); // blank canvas
 
         Assert.NotNull(graph.ToolbarForTests(node));
+    }
+
+    [Fact]
+    public void SelectingAnEdgeWithAToolbarMaterialisesItAtTheLabelAnchor()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Toolbar = [new MenuItem { Text = "Cut" }];
+
+        graph.SelectEdge(edge);
+
+        var toolbar = graph.EdgeToolbarForTests(edge);
+        Assert.NotNull(toolbar);
+        var anchor = graph.GraphToScreen(graph.PathFor(edge)!.LabelAnchor.X, graph.PathFor(edge)!.LabelAnchor.Y);
+        Assert.Equal((int)MathF.Round(anchor.X) - toolbar!.Width / 2, toolbar.X);
+    }
+
+    [Fact]
+    public void DeselectingTheEdgeTearsItsToolbarDown()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Toolbar = [new MenuItem { Text = "Cut" }];
+        graph.SelectEdge(edge);
+
+        graph.ClearSelection();
+
+        Assert.Null(graph.EdgeToolbarForTests(edge));
+    }
+
+    /// <summary>A dangling edge — endpoint that never resolves — has no anchor, so PathFor returns
+    /// null. SyncEdgeToolbars must not throw trying to dereference it, and must never materialise
+    /// a toolbar with nowhere to sit.</summary>
+    [Fact]
+    public void ADanglingEdgeWithAToolbarNeverMaterialisesOne()
+    {
+        var graph = TwoConnectedNodes();
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "dangling",
+                SourceId = "a",
+                TargetId = "nope",
+            }
+        );
+        var edge = graph.Edges["dangling"]!;
+        edge.Toolbar = [new MenuItem { Text = "Cut" }];
+
+        var exception = Record.Exception(() => graph.SelectEdge(edge));
+
+        Assert.Null(exception);
+        Assert.Null(graph.EdgeToolbarForTests(edge));
+    }
+
+    /// <summary>
+    /// Same trap as HoveringTheToolbarKeepsItAliveAfterLeavingTheNode: tearing down the moment the
+    /// pointer leaves the edge would destroy the toolbar as the user reaches for it. The toolbar's
+    /// centre — not an arbitrary "+2" offset — is used for the second hover, because an unmeasured
+    /// (0x0) toolbar is a degenerate rectangle that OverlayChildAt can never contain: any offset would
+    /// vacuously "miss" it and this test would pass for the wrong reason. Asserting nonzero size
+    /// first is the direct check that the measure step ran at all.
+    /// </summary>
+    [Fact]
+    public void HoveringTheEdgeToolbarKeepsItAliveAfterLeavingTheEdge()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Toolbar = [new MenuItem { Text = "Cut" }];
+        var pointOnPath = graph.PolylineFor(edge)[graph.PolylineFor(edge).Count / 2];
+        var screen = graph.GraphToScreen(pointOnPath.X, pointOnPath.Y);
+        graph.UpdateHover((int)screen.X, (int)screen.Y);
+        var toolbar = graph.EdgeToolbarForTests(edge)!;
+        Assert.True(toolbar.Width > 0 && toolbar.Height > 0);
+
+        graph.UpdateHover(toolbar.X + toolbar.Width / 2, toolbar.Y + toolbar.Height / 2);
+
+        Assert.NotNull(graph.EdgeToolbarForTests(edge));
+    }
+
+    /// <summary>
+    /// Edges are removed by cascade whenever an incident node goes — unlike a node's own removal,
+    /// nothing here selects or hovers the edge again to trigger SyncEdgeToolbars, so the toolbar
+    /// would otherwise survive as a permanent orphan in the overlay. PruneOrphanedEdgeToolbars must
+    /// catch it the next time anything actually changes the hover state. The follow-up hover has to
+    /// land on a still-live node ("a"), not blank canvas: PruneHover already nulls _hoveredEdge as
+    /// part of the cascade, so a blank-canvas hover would resolve to the same all-null state and
+    /// never register as a change, never invoking SyncEdgeToolbars at all — that would make this
+    /// test pass without ever exercising the prune.
+    /// </summary>
+    [Fact]
+    public void DeletingANodeCascadesTheEdgeAwayAndPrunesItsOrphanedToolbar()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Toolbar = [new MenuItem { Text = "Cut" }];
+        var pointOnPath = graph.PolylineFor(edge)[graph.PolylineFor(edge).Count / 2];
+        var screen = graph.GraphToScreen(pointOnPath.X, pointOnPath.Y);
+        graph.UpdateHover((int)screen.X, (int)screen.Y);
+        Assert.NotNull(graph.EdgeToolbarForTests(edge));
+
+        var exception = Record.Exception(() => graph.Nodes.Remove(graph.Nodes["b"]!));
+        var overNodeA = graph.GraphToScreen(50f, 25f); // centre of node "a", which survives the cascade
+        graph.UpdateHover((int)overNodeA.X, (int)overNodeA.Y);
+
+        Assert.Null(exception);
+        Assert.Null(graph.EdgeToolbarForTests(edge));
     }
 
     [Fact]
