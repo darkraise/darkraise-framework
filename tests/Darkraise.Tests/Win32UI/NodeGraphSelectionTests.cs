@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
@@ -373,5 +373,44 @@ public class NodeGraphSelectionTests
         Assert.Equal(1, raised);
         Assert.Empty(graph.Nodes);
         Assert.Empty(graph.SelectedNodes);
+    }
+
+    /// <summary>
+    /// Replacing a node with another carrying the same id rewrites the selection in place, but the
+    /// old path did it by hand and never announced it, so a consumer tracking SelectedNodes kept
+    /// showing an object that was no longer in the graph. PruneSelection cannot cover for it: the
+    /// entry has already been dealt with by the time it runs, so it finds nothing stale to re-raise.
+    /// </summary>
+    [Fact]
+    public void ReplacingASelectedNodeWithAnUnselectableOne_AnnouncesTheChange()
+    {
+        var graph = ThreeNodes();
+        graph.SelectNode(graph.Nodes["a"]!);
+        int raised = 0;
+        graph.SelectionChanged += (_, _) => raised++;
+
+        graph.Nodes[0] = new GraphNode
+        {
+            Id = "a",
+            Selectable = false,
+        };
+
+        Assert.Equal(1, raised);
+        Assert.Empty(graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void ReplacingASelectedNodeSameId_CarriesTheSelectionAndAnnouncesIt()
+    {
+        var graph = ThreeNodes();
+        graph.SelectNode(graph.Nodes["a"]!);
+        int raised = 0;
+        graph.SelectionChanged += (_, _) => raised++;
+
+        var replacement = new GraphNode { Id = "a" };
+        graph.Nodes[0] = replacement;
+
+        Assert.Equal(1, raised);
+        Assert.Same(replacement, Assert.Single(graph.SelectedNodes));
     }
 }

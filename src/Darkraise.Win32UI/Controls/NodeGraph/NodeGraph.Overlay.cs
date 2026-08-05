@@ -195,6 +195,36 @@ public partial class NodeGraph
     internal GraphObjectToolbar? ToolbarForTests(GraphNode node) => _nodeToolbars.GetValueOrDefault(node.Id);
 
     /// <summary>
+    /// Throw away a node's toolbar so the next sync builds a fresh one. A toolbar captures its
+    /// object at construction but is stored under the object's id, so after a same-id replacement
+    /// every later sync sees it as present and wanted and keeps it — while each of its commands
+    /// still carries the detached instance, acting on an object no longer in the graph.
+    /// </summary>
+    private void DiscardNodeToolbar(string nodeId)
+    {
+        if (_nodeToolbars.Remove(nodeId, out var toolbar))
+            Overlay.Remove(toolbar);
+    }
+
+    /// <summary>The edge counterpart of <see cref="DiscardNodeToolbar"/>.</summary>
+    private void DiscardEdgeToolbar(string edgeId)
+    {
+        if (_edgeToolbars.Remove(edgeId, out var toolbar))
+            Overlay.Remove(toolbar);
+    }
+
+    /// <summary>
+    /// An edge object was swapped out. Its toolbar was built against the old object, so drop both
+    /// ids' toolbars and let the next sync rebuild against whatever is in the graph now.
+    /// </summary>
+    internal void OnEdgeReplaced(string oldEdgeId, string newEdgeId)
+    {
+        DiscardEdgeToolbar(oldEdgeId);
+        DiscardEdgeToolbar(newEdgeId);
+        SyncEdgeToolbars();
+    }
+
+    /// <summary>
     /// A selected node keeps its toolbar until deselected. An unselected one shows it only while
     /// the pointer is over the node OR over the toolbar itself — leaving the node alone would tear
     /// the toolbar down as the user reached for it.
