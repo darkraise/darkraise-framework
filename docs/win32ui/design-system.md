@@ -1,4 +1,4 @@
-# Darkraise Win32UI Design System
+﻿# Darkraise Win32UI Design System
 
 This document is the design baseline for every control in `Darkraise.Win32UI`. It defines the visual identity, the token
 vocabulary, the interaction-state contract, the motion system, and the Direct2D feasibility rules. Control-level design
@@ -145,6 +145,8 @@ rows, or *instead of* it on top tabs) and a 1px `Primary` bordered disc to the c
 **CTAs** (actions spec) are the action primitive, not a selection. Also distinct: **disclosure-open**
 (Accordion/Collapsible) and a trigger while its own popover/dropdown is open use neutral `Surface3`, not `SelectionFill`.
 
+**Text selection is a separate token.** `SelectionFill` tints an item — a row, a day, a menu entry — and 14% is enough because the shape is large and only has to read as "this one is current". The band behind selected *text* is a few pixels tall and sits behind individual glyphs, where 14% is close to invisible over a dark surface. `TextSelectionFill` carries that job at 40%, still translucent so the glyphs painted over it stay legible. Do not use the item token for text, or the text token for items.
+
 ### 3.5 Chart colors
 
 `ChartColors[0..4]`: teal `#14B8A6` (equals `Primary` by design — slot 0 tracks the active accent preset), indigo
@@ -164,6 +166,7 @@ are identical in every theme but still resolve by name — no control writes the
 | Token | Definition | Applies to |
 |-------|------------|------------|
 | `SelectionFill` | `Primary.Base` @ 14%, source-over (see §3.4) | selected / current / open non-solid items |
+| `TextSelectionFill` | `Primary.Base` @ 40%, source-over | the band behind selected **text** (TextBox, CodeDisplay) |
 | `SubtleHoverFill` | `Foreground` @ 10% (α ≈ 26), paired with `RadiusSm` | ghost / close-button hover chips |
 | `AccentBorder` (code: `AccentBorderFor(ColorSet)`) | `lerp(Border, variant.Base, 0.5)`, taking the variant `ColorSet` | accent-tinted dialog / window borders |
 | `OnColorHoverOverlay` | `Foreground` @ 19% (α ≈ 48) | hover wash on on-color surfaces (caption strip, active-tab labels) |

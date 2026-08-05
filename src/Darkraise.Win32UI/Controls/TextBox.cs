@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
@@ -903,7 +903,7 @@ public class TextBox : Control, IFrameTickable
                 float beforeW = before.Length > 0 ? ctx.MeasureText(before, Tokens.FontFamily, fontSize, 0, textW).Width : 0;
                 float selectedW = ctx.MeasureText(selected, Tokens.FontFamily, fontSize, 0, textW).Width;
 
-                ctx.FillRectangle(drawX + beforeW, textY, selectedW, lineH, Tokens.SelectionFill);
+                ctx.FillRectangle(drawX + beforeW, textY, selectedW, lineH, Tokens.TextSelectionFill);
             }
 
             // Render the full string once in the foreground color, on top of any selection fill.

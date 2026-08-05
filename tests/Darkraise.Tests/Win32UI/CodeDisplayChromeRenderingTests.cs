@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using System.Linq;
 using Darkraise.Win32UI.Controls;
@@ -73,14 +73,16 @@ public class CodeDisplayChromeRenderingTests
     // ── Selection: Primary @ 25% (α = 64), accent-reactive, translucent ──
 
     [Fact]
-    public void Selection_UsesPrimaryAt25Percent()
+    public void Selection_UsesTheTextSelectionToken()
     {
         var cd = Editor("abcdef");
         cd.HandleKey(Right, false, true); // shift+Right selects one character
         var ctx = Render(cd);
         var tokens = ThemeManager.Current;
-        var expected = tokens.Primary.Base.WithAlpha(64);
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == expected);
+
+        // Was a hardcoded Primary @ 25%. Text selection is the same job here as in a TextBox, so it
+        // is the same token, and raising it raises both together instead of leaving them to drift.
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.TextSelectionFill);
     }
 
     [Fact]
@@ -100,8 +102,12 @@ public class CodeDisplayChromeRenderingTests
         var cd = Editor("abcdef");
         cd.HandleKey(Right, false, true);
         var ctx = Render(cd);
-        var expected = ThemeManager.Current.Primary.Base.WithAlpha(64);
+
+        // The point is that the selection follows the accent, not the literal alpha it happens to
+        // carry: TextSelectionFill is derived from Primary.Base, so a Rose accent moves it.
+        var expected = ThemeManager.Current.TextSelectionFill;
         Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == expected);
+        Assert.Equal(ThemeManager.Current.Primary.Base.R, expected.R);
     }
 
     // ── Indent guides: BorderSubtle ──
@@ -404,7 +410,8 @@ public class CodeDisplayChromeRenderingTests
         cd.HandleKey(Right, false, true); // shift+Right selects one character
         var ctx = Render(cd);
         var tokens = ThemeManager.Current;
-        var expected = tokens.Primary.Base.WithAlpha(64);
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == expected);
+
+        // A named syntax scheme colours the code, never the selection band behind it.
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.TextSelectionFill);
     }
 }

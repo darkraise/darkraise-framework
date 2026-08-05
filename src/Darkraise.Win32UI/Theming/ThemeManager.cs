@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Theming;
+﻿namespace Darkraise.Win32UI.Theming;
 
 using Darkraise.Win32UI.Graphics;
 
@@ -352,6 +352,7 @@ public static class ThemeManager
             // Derived state tokens (design-system.md §3.6) — computed once here from the
             // primary/surface locals already built above.
             SelectionFill = primary.Base.WithAlpha(36),
+            TextSelectionFill = primary.Base.WithAlpha(102),
             SubtleHoverFill = surface.Foreground.WithAlpha(26),
             OnColorHoverOverlay = surface.Foreground.WithAlpha(48),
             OnColorPressedOverlay = surface.Foreground.WithAlpha(72),

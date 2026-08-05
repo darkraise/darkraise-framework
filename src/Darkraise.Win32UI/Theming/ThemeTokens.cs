@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Theming;
+﻿namespace Darkraise.Win32UI.Theming;
 
 using Darkraise.Win32UI.Graphics;
 
@@ -87,6 +87,18 @@ public record ThemeTokens
 
     /// <summary><c>Primary.Base</c> @ 14% (α = 36), source-over the host surface. Selected / current / open non-solid items.</summary>
     public Color SelectionFill { get; init; }
+
+    /// <summary>
+    /// <c>Primary.Base</c> @ 40% (α = 102), source-over the host surface. The band behind SELECTED
+    /// TEXT, in a text box or a code editor — not the same job as <see cref="SelectionFill"/>, which
+    /// tints a whole row or item.
+    /// <para/>
+    /// It has to be far stronger. An item fill covers a large rectangle and only has to read as
+    /// "this one is current"; a text selection is a thin band a few pixels tall behind individual
+    /// characters, and at 14% over a dark surface it is close to invisible. 40% still leaves the
+    /// foreground legible on top, because the text is painted over the band rather than replaced.
+    /// </summary>
+    public Color TextSelectionFill { get; init; }
 
     /// <summary><c>Foreground</c> @ 10% (α ≈ 26), paired with <see cref="RadiusSm"/>. Ghost / close-button hover chips.</summary>
     public Color SubtleHoverFill { get; init; }

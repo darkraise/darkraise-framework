@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
@@ -120,7 +120,7 @@ public class TextBoxSeamTests
         }
     }
 
-    // ── TI-5: selection paints SelectionFill behind a single text-run (no substring redraw) ──
+    // ── TI-5: selection paints TextSelectionFill behind a single text-run (no substring redraw) ──
 
     private static TextBox MakeFocusedSelection(string text, int start, int end)
     {
@@ -135,8 +135,14 @@ public class TextBoxSeamTests
         return box;
     }
 
+    /// <summary>
+    /// The band behind selected TEXT uses TextSelectionFill, not the SelectionFill that tints a whole
+    /// row. A thin band a few pixels tall behind individual characters needs far more weight than a
+    /// large item rectangle does, and at the item token's 14% it was close to invisible on a dark
+    /// surface. Still not a solid Primary, which would swallow the glyphs painted over it.
+    /// </summary>
     [Fact]
-    public void Selection_PaintsSelectionFill_NotSolidPrimary()
+    public void Selection_PaintsTextSelectionFill_NotSolidPrimaryOrTheItemFill()
     {
         var box = MakeFocusedSelection("Hello World", 2, 5);
 
@@ -144,7 +150,8 @@ public class TextBoxSeamTests
         box.OnPaintContent(ctx, new Rectangle(0, 0, 200, 32));
 
         var tokens = ThemeManager.Current;
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.SelectionFill);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.TextSelectionFill);
+        Assert.DoesNotContain(ctx.Rects, r => r.Color == tokens.SelectionFill);
         Assert.DoesNotContain(ctx.Rects, r => r.Color == tokens.Primary.Base);
     }
 

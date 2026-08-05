@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -374,7 +374,7 @@ public partial class CodeDisplay
             w += _charWidth * 0.4f; // hint that the trailing newline is part of the selection
         // code.md: selection is Primary @ 25% (α = 64) — translucent and accent-reactive, replacing
         // the old opaque VS Code blue.
-        ctx.FillRectangle(x, y, w, _lineHeight, Tokens.Primary.Base.WithAlpha(64));
+        ctx.FillRectangle(x, y, w, _lineHeight, Tokens.TextSelectionFill);
     }
 
     /// <summary>
