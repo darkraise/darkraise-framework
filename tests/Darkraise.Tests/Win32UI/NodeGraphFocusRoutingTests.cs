@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
@@ -246,5 +246,67 @@ public class NodeGraphFocusRoutingTests
         graph.UpdateHover(toolbar.X + 2, toolbar.Y + toolbar.Height + 2);
 
         Assert.NotNull(graph.ToolbarForTests(node));
+    }
+
+    /// <summary>
+    /// Hover resolved through the model list while painting and hit-testing both use the child
+    /// list, and hosts are appended as they are materialised — so a node inserted at the front of
+    /// the model painted on top while hover still reported whatever the model happened to visit
+    /// first. Hovering one node and clicking another at the same pixel is the visible result.
+    /// </summary>
+    [Fact]
+    public void AfterAnInsert_HoverAndPressAgreeOnTheTopmostNode()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        window.Add(graph);
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 100f,
+                Height = 60f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 110f,
+                Y = 110f,
+                Width = 100f,
+                Height = 60f,
+            }
+        );
+        graph.Nodes.Insert(
+            0,
+            new GraphNode
+            {
+                Id = "c",
+                X = 120f,
+                Y = 115f,
+                Width = 100f,
+                Height = 60f,
+            }
+        );
+
+        graph.UpdateHover(150, 130); // inside all three
+        var hovered = graph.HoveredNode;
+
+        router.HandleMouseDown(MouseButton.Left, 150, 130);
+
+        Assert.NotNull(hovered);
+        Assert.Same(Assert.Single(graph.SelectedNodes), hovered);
     }
 }
