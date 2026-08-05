@@ -149,4 +149,43 @@ public class NodeGraphOverlayTests
 
         Assert.Same(probe, hit);
     }
+
+    /// <summary>
+    /// Object-anchored chrome tracks its node through pan and zoom but never scales: the node's
+    /// on-screen box doubles at 2x, the toolbar's does not.
+    /// </summary>
+    [Fact]
+    public void ObjectAnchoredChromeTracksTheNodeWithoutScaling()
+    {
+        var graph = Canvas();
+        var node = new GraphNode
+        {
+            Id = "a",
+            X = 100f,
+            Y = 100f,
+            Width = 80f,
+            Height = 40f,
+        };
+        graph.Nodes.Add(node);
+        var chrome = new Panel
+        {
+            Width = 60,
+            Height = 20,
+            IsVisualNode = true,
+        };
+        graph.OverlayForTests.Add(chrome);
+
+        graph.AnchorToNode(chrome, node, gap: 8);
+        // Node spans screen x 100..180, centre 140; top edge y = 100. Chrome is 60 wide, 20 tall.
+        Assert.Equal(110, chrome.X);
+        Assert.Equal(72, chrome.Y);
+
+        graph.SetViewport(new GraphViewport(0f, 0f, 2f));
+        graph.AnchorToNode(chrome, node, gap: 8);
+        // Node now spans 200..360, centre 280; top edge 200. Chrome size is unchanged.
+        Assert.Equal(250, chrome.X);
+        Assert.Equal(172, chrome.Y);
+        Assert.Equal(60, chrome.Width);
+        Assert.Equal(20, chrome.Height);
+    }
 }
