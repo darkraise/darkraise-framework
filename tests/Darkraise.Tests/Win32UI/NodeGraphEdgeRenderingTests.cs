@@ -536,12 +536,13 @@ public class NodeGraphEdgeRenderingTests
         var arcStart = new GraphPoint(150f, 27f);
         var arcEnd = new GraphPoint(152f, 29f);
         float deviation = polyline
-            .Where(p => p.X >= arcStart.X - 0.01f && p.X <= arcEnd.X + 0.01f && p.Y >= arcStart.Y - 0.01f && p.Y <= arcEnd.Y + 0.01f)
+            .Where(p =>
+                p.X >= arcStart.X - 0.01f && p.X <= arcEnd.X + 0.01f && p.Y >= arcStart.Y - 0.01f && p.Y <= arcEnd.Y + 0.01f
+            )
             .Select(p => DistanceToLine(p, arcStart, arcEnd))
             .DefaultIfEmpty(0f)
             .Max();
 
         Assert.True(deviation > 0.2f, $"the fillet flattened to a chord (max deviation {deviation:0.###})");
     }
-
 }
