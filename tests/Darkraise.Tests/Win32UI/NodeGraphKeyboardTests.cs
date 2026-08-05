@@ -299,4 +299,20 @@ public class NodeGraphKeyboardTests
         Assert.False(raised);
     }
 
+    /// <summary>
+    /// Delete cancels a marquee for the same reason it cancels a drag: the eventual release would
+    /// otherwise commit a rectangle swept over nodes this call already removed.
+    /// </summary>
+    [Fact]
+    public void DeletingMidMarquee_CancelsTheMarquee()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.BeginMarqueeForTests(600, 500);
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.False(graph.IsMarqueeActiveForTests);
+        Assert.Null(graph.Nodes["a"]);
+    }
 }

@@ -120,6 +120,11 @@ public partial class NodeGraph
         if (_mode == InteractionMode.Connecting)
             CancelConnection();
 
+        // And the marquee, for the same reason the other two go: its eventual release would commit
+        // a rectangle swept over nodes this call is about to remove.
+        if (_mode == InteractionMode.Marquee)
+            CancelMarquee();
+
         var nodes = _selectedNodes.Where(n => n.Deletable).ToArray();
         var edges = _selectedEdges.Where(e => e.Deletable).ToArray();
         if (nodes.Length == 0 && edges.Length == 0)
