@@ -191,25 +191,75 @@ public class NodeGraphZoomControlsTests
         Assert.Equal(GraphPanelPosition.BottomLeft, panel.Position);
     }
 
+    /// <summary>
+    /// Buttons are looked up by <see cref="Button.Icon"/> rather than by their position in
+    /// <see cref="Panel.Children"/>: a positional index would silently keep passing if the
+    /// construction order in <see cref="GraphZoomControls"/> ever changed, while an icon-keyed
+    /// lookup documents which button the test means to press and breaks if that button stops
+    /// existing under that icon.
+    /// </summary>
+    private static Button ButtonWithIcon(GraphZoomControls controls, IconKind icon) =>
+        controls.Children.OfType<Button>().Single(b => b.Icon == icon);
+
+    private static void Click(Button button) => button.Command!.Execute(button.CommandParameter);
+
+    [Fact]
+    public void TheClusterContainsExactlyTheFourExpectedButtons()
+    {
+        var graph = Canvas();
+        graph.ShowZoomControls = true;
+
+        var icons = graph.ZoomControlsForTests!.Children.OfType<Button>().Select(b => b.Icon).ToList();
+
+        Assert.Equal([IconKind.Plus, IconKind.Minus, IconKind.Maximize, IconKind.Lock], icons);
+    }
+
     [Fact]
     public void ZoomInButtonStepsTheZoomLadder()
     {
         var graph = Canvas();
         graph.ShowZoomControls = true;
 
-        graph.ZoomControlsForTests!.ZoomInForTests();
+        Click(ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Plus));
 
         Assert.Equal(1.25f, graph.Viewport.Zoom, 3);
     }
 
     [Fact]
-    public void TheLockButtonTogglesInteractive()
+    public void ZoomOutButtonStepsTheZoomLadderDown()
     {
         var graph = Canvas();
         graph.ShowZoomControls = true;
+        graph.SetViewport(new GraphViewport(0f, 0f, 1f));
 
-        graph.ZoomControlsForTests!.ToggleLockForTests();
+        Click(ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Minus));
+
+        Assert.Equal(0.75f, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void FitViewButtonFramesTheGraph()
+    {
+        var graph = TwoNodes();
+        graph.ShowZoomControls = true;
+        var awayFromFit = new GraphViewport(0f, 0f, 1f);
+        graph.SetViewport(awayFromFit);
+
+        Click(ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Maximize));
+
+        Assert.NotEqual(awayFromFit, graph.Viewport);
+    }
+
+    [Fact]
+    public void TheLockButtonTogglesInteractiveAndSwapsItsOwnIcon()
+    {
+        var graph = Canvas();
+        graph.ShowZoomControls = true;
+        var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Lock);
+
+        Click(lockButton);
 
         Assert.False(graph.Interactive);
+        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
     }
 }
