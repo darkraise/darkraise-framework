@@ -64,6 +64,37 @@ public partial class NodeGraph
 
     public GraphPanelPosition ZoomControlsPosition { get; set; } = GraphPanelPosition.BottomLeft;
 
+    private GraphMinimap? _minimap;
+    private bool _showMinimap;
+
+    internal GraphMinimap? MinimapForTests => _minimap;
+
+    /// <summary>Show the graph overview minimap. Default false.</summary>
+    public bool ShowMinimap
+    {
+        get => _showMinimap;
+        set
+        {
+            if (_showMinimap == value)
+                return;
+            _showMinimap = value;
+            if (value)
+            {
+                _minimap = new GraphMinimap(this);
+                AddPanel(MinimapPosition, _minimap);
+            }
+            else if (_minimap is not null)
+            {
+                RemovePanelHosting(_minimap);
+                _minimap = null;
+            }
+
+            Invalidate();
+        }
+    }
+
+    public GraphPanelPosition MinimapPosition { get; set; } = GraphPanelPosition.BottomRight;
+
     private void RemovePanelHosting(Control content)
     {
         var panel = _panels.FirstOrDefault(p => ReferenceEquals(p.Content, content));
