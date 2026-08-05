@@ -264,4 +264,39 @@ public class NodeGraphKeyboardTests
 
         Assert.Equal(0, dragCompletedCount);
     }
+
+    /// <summary>
+    /// A nudge reports through the same event a pointer drag does; an undo stack built on
+    /// NodeDragCompleted would otherwise silently lose every keyboard move.
+    /// </summary>
+    [Fact]
+    public void Nudging_RaisesNodeDragCompletedWithBeforeAndAfterPositions()
+    {
+        var graph = TwoConnected();
+        graph.SelectNode(graph.Nodes["a"]!);
+        GraphNodeDragEventArgs? seen = null;
+        graph.NodeDragCompleted += (_, e) => seen = e;
+
+        graph.HandleKeyForTests(VkRight, shift: false);
+
+        Assert.NotNull(seen);
+        Assert.Same(graph.Nodes["a"], Assert.Single(seen!.Nodes));
+        Assert.Equal(100f, seen.From[0].X, 3);
+        Assert.Equal(101f, seen.To[0].X, 3);
+    }
+
+    [Fact]
+    public void Nudging_WithNothingDraggable_RaisesNothing()
+    {
+        var graph = TwoConnected();
+        graph.Nodes["a"]!.Draggable = false;
+        graph.SelectNode(graph.Nodes["a"]!);
+        bool raised = false;
+        graph.NodeDragCompleted += (_, _) => raised = true;
+
+        graph.HandleKeyForTests(VkRight, shift: false);
+
+        Assert.False(raised);
+    }
+
 }

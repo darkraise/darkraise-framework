@@ -21,7 +21,10 @@ public sealed class GraphDeletionEventArgs(IReadOnlyList<GraphNode> nodes, IRead
     public bool Cancel { get; set; }
 }
 
-/// <summary>Raised when a node drag completes, carrying enough to support an undo stack later.</summary>
+/// <summary>
+/// Raised once a move settles — a completed pointer drag or a keyboard nudge — carrying enough to
+/// support an undo stack later. A drag that ended where it started raises nothing.
+/// </summary>
 public sealed class GraphNodeDragEventArgs(
     IReadOnlyList<GraphNode> nodes,
     IReadOnlyList<GraphPoint> from,
