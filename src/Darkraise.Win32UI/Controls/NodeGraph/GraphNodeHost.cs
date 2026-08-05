@@ -21,6 +21,8 @@ internal sealed class GraphNodeHost : ContainerControl
 
     internal int HandlePaintCountForTests { get; private set; }
 
+    internal int ResizeHandlePaintCountForTests { get; private set; }
+
     private float _zoom = 1f;
 
     private float _logicalWidth;
@@ -81,29 +83,45 @@ internal sealed class GraphNodeHost : ContainerControl
             return;
 
         HandlePaintCountForTests = 0;
+        ResizeHandlePaintCountForTests = 0;
         float radius = NodeGraph.HandleVisualRadius * _zoom;
 
         // A node that cannot be connected has no grabbable handles at all — painting them anyway
         // would offer the user targets that NodeGraph.HandleAt and FindSnapTarget both refuse.
-        if (!Node.Connectable)
+        if (Node.Connectable)
+            foreach (var handle in Node.Handles)
+            {
+                if (!handle.Connectable)
+                    continue;
+
+                var centre = graph.HandlePosition(Node, handle);
+                float cx = (centre.X - Node.X) * _zoom;
+                float cy = (centre.Y - Node.Y) * _zoom;
+
+                bool handleHovered = graph.HoveredHandle is { } h && ReferenceEquals(h.Handle, handle);
+                var fill = handleHovered ? Tokens.Primary.Base : Tokens.SurfaceRaised;
+
+                // FillEllipse/DrawEllipse take a bounding box, not a centre and radius (IDrawingContext.cs:46,145).
+                ctx.FillEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f, fill);
+                ctx.DrawEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f, Tokens.Border, 1f);
+                HandlePaintCountForTests++;
+            }
+
+        // Gated on Resizable && Selected, not Connectable — a node can be resizable without being
+        // connectable, and a grip painted on an unselected node would be invisible but grabbable.
+        if (!Node.Resizable || !Node.Selected)
             return;
 
-        foreach (var handle in Node.Handles)
+        float gripRadius = NodeGraph.ResizeHandleVisualRadius * _zoom;
+        foreach (var handle in Enum.GetValues<GraphResizeHandle>())
         {
-            if (!handle.Connectable)
-                continue;
-
-            var centre = graph.HandlePosition(Node, handle);
+            var centre = NodeGraph.ResizeHandlePosition(Node, handle);
             float cx = (centre.X - Node.X) * _zoom;
             float cy = (centre.Y - Node.Y) * _zoom;
 
-            bool handleHovered = graph.HoveredHandle is { } h && ReferenceEquals(h.Handle, handle);
-            var fill = handleHovered ? Tokens.Primary.Base : Tokens.SurfaceRaised;
-
-            // FillEllipse/DrawEllipse take a bounding box, not a centre and radius (IDrawingContext.cs:46,145).
-            ctx.FillEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f, fill);
-            ctx.DrawEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f, Tokens.Border, 1f);
-            HandlePaintCountForTests++;
+            ctx.FillRectangle(cx - gripRadius, cy - gripRadius, gripRadius * 2f, gripRadius * 2f, Tokens.Primary.Base);
+            ctx.DrawRectangle(cx - gripRadius, cy - gripRadius, gripRadius * 2f, gripRadius * 2f, Tokens.Border, 1f);
+            ResizeHandlePaintCountForTests++;
         }
     }
 
