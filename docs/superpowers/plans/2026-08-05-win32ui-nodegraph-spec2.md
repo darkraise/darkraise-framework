@@ -1561,7 +1561,7 @@ Run: same filter. Expected: PASS, 3 tests.
 ```bash
 csharpier format .
 git add src/Darkraise.Win32UI/Controls/NodeGraph/ tests/Darkraise.Tests/Win32UI/
-git commit -m "feat(win32ui): paint edge labels at the router anchor"
+git commit -m "feat(win32ui): paint edge labels at their anchor"
 ```
 
 ---
@@ -2235,7 +2235,7 @@ Run: same filter. Expected: PASS, 6 tests.
 ```bash
 csharpier format .
 git add src/Darkraise.Win32UI/Controls/NodeGraph/GraphMinimap.cs tests/Darkraise.Tests/Win32UI/NodeGraphMinimapTests.cs
-git commit -m "feat(win32ui): recentre the viewport from the minimap"
+git commit -m "feat(win32ui): recentre the viewport via minimap"
 ```
 
 ---
@@ -2393,7 +2393,7 @@ Run: same filter. Expected: PASS, 4 tests.
 ```bash
 csharpier format .
 git add src/Darkraise.Win32UI/Controls/NodeGraph/GraphObjectToolbar.cs tests/Darkraise.Tests/Win32UI/NodeGraphToolbarTests.cs
-git commit -m "feat(win32ui): build graph toolbars from menu items"
+git commit -m "feat(win32ui): build graph toolbars from MenuItem"
 ```
 
 ---
@@ -2609,7 +2609,7 @@ Run: same filter. Expected: PASS, 8 tests.
 ```bash
 csharpier format .
 git add src/Darkraise.Win32UI/Controls/NodeGraph/ tests/Darkraise.Tests/Win32UI/NodeGraphToolbarTests.cs
-git commit -m "feat(win32ui): show node toolbars on select and hover"
+git commit -m "feat(win32ui): show node toolbars on select/hover"
 ```
 
 ---
@@ -3100,7 +3100,7 @@ Expected: PASS. This changes a widely-used model property, so a regression here 
 ```bash
 csharpier format .
 git add src/Darkraise.Win32UI/Controls/NodeGraph/GraphEdge.cs tests/Darkraise.Tests/Win32UI/NodeGraphEdgeModelTests.cs
-git commit -m "feat(win32ui): allow repointing graph edge endpoints"
+git commit -m "feat(win32ui): make graph edge endpoints settable"
 ```
 
 ---
