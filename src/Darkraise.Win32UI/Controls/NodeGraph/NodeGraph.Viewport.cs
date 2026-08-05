@@ -172,5 +172,9 @@ public partial class NodeGraph
         Invalidate();
     }
 
-    internal void OnNodeInvalidated(GraphNode node) => Invalidate();
+    internal void OnNodeHandlesChanged(GraphNode node)
+    {
+        InvalidateEdgeGeometryFor(node);
+        Invalidate();
+    }
 }

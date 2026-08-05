@@ -344,6 +344,31 @@ public class NodeGraphEdgeRenderingTests
     }
 
     /// <summary>
+    /// An edge with no explicit SourceHandleId leaves from the node's FIRST source handle, so
+    /// inserting one ahead of it moves where the edge starts. Geometry cached against the old
+    /// handle must not survive the insert.
+    /// </summary>
+    [Fact]
+    public void AddingAHandle_EvictsTheCachedEdgeGeometry()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        var before = graph.PathFor(edge)!.Segments[0].To;
+
+        graph.Nodes["a"]!.Handles.Insert(
+            0,
+            new GraphHandle
+            {
+                Id = "bottom-out",
+                Kind = HandleKind.Source,
+                Side = HandleSide.Bottom,
+            }
+        );
+
+        Assert.NotEqual(before, graph.PathFor(edge)!.Segments[0].To);
+    }
+
+    /// <summary>
     /// Hit-testing follows the painted fillet instead of chording it. For this graph the first
     /// fillet runs from (195, 25) to (200, 30) around the corner at (200, 25); a chord would leave
     /// every polyline point on that straight line, where the real 5-unit arc bulges off it by its
