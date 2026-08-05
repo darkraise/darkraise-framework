@@ -27,9 +27,10 @@ internal static class NodeGraphDemos
 
     // The one custom node type: a real TextBox + ComboBox hosted inside a graph node, proving
     // that interactive controls — not just painted labels — work at any zoom level.
-    private static Control BuildTaskNodeContent(GraphNode node)
+    private static Control BuildTaskNodeContent(GraphNode node, Dictionary<string, Label> titles)
     {
         var title = new Label { Text = node.Label ?? "Task", FontWeight = 600 };
+        titles[node.Id] = title;
 
         var nameBox = new TextBox { Placeholder = "Task name", Width = 190 };
 
@@ -64,13 +65,17 @@ internal static class NodeGraphDemos
 
     internal static NodeGraph BuildGraph()
     {
+        // The custom template renders the name itself, so the graph cannot update it — the built-in
+        // template is the only one it owns. Keeping each title by node id lets a rename reach it.
+        var taskTitles = new Dictionary<string, Label>();
+
         // No explicit size: the editor docks the canvas into the remaining area and the layout
         // gives it its bounds.
         var graph = View.NodeGraph()
             .Background(GraphBackground.Dots)
             .NodeType(
                 "task",
-                BuildTaskNodeContent,
+                node => BuildTaskNodeContent(node, taskTitles),
                 [
                     new GraphHandle
                     {
@@ -222,6 +227,15 @@ internal static class NodeGraphDemos
             }
         );
         graph.AddPanel(GraphPanelPosition.TopRight, legend);
+
+        graph.NodeLabelChanged += (_, e) =>
+        {
+            if (taskTitles.TryGetValue(e.Node.Id, out var title))
+            {
+                title.Text = e.Node.Label ?? "Task";
+                title.Invalidate();
+            }
+        };
 
         return graph;
     }
