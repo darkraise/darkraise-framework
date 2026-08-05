@@ -199,4 +199,73 @@ public class NodeGraphEdgeModelTests
         Assert.Throws<ArgumentException>(() => edge.SourceId = "");
         Assert.Throws<ArgumentException>(() => edge.TargetId = "");
     }
+
+    /// <summary>
+    /// Nothing repaints on its own in a retained tree. These three were the only visual edge
+    /// properties that never told the graph, so a consumer restyling an edge — a validation pass
+    /// marking it red, say — saw nothing until an unrelated interaction happened to invalidate.
+    /// </summary>
+    [Theory]
+    [InlineData("stroke")]
+    [InlineData("width")]
+    [InlineData("chip")]
+    public void ChangingAPaintOnlyEdgeProperty_NotifiesTheGraph(string property)
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        int before = graph.RestyleCountForTests;
+
+        switch (property)
+        {
+            case "stroke":
+                edge.Stroke = new Color(255, 0, 0);
+                break;
+            case "width":
+                edge.StrokeWidth = 6f;
+                break;
+            default:
+                edge.LabelBackground = false;
+                break;
+        }
+
+        Assert.Equal(before + 1, graph.RestyleCountForTests);
+    }
+
+    [Fact]
+    public void RestylingAnEdgeKeepsItsCachedGeometry()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.PathFor(edge);
+        int before = graph.EdgeGeometryRebuildCountForTests;
+
+        edge.Stroke = new Color(255, 0, 0);
+        graph.PathFor(edge);
+
+        Assert.Equal(before, graph.EdgeGeometryRebuildCountForTests);
+    }
+
+    [Fact]
+    public void SettingTheSameStroke_NotifiesNothing()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Stroke = new Color(255, 0, 0);
+        int before = graph.RestyleCountForTests;
+
+        edge.Stroke = new Color(255, 0, 0);
+
+        Assert.Equal(before, graph.RestyleCountForTests);
+    }
+
+    /// <summary>Stroke width also sets the pick tolerance, so a non-positive one would paint an
+    /// invisible edge that nothing could select.</summary>
+    [Fact]
+    public void SettingANonPositiveStrokeWidth_Throws()
+    {
+        var edge = new GraphEdge { SourceId = "a", TargetId = "b" };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => edge.StrokeWidth = 0f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => edge.StrokeWidth = -1f);
+    }
 }

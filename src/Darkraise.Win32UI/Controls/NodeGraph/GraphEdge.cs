@@ -125,10 +125,43 @@ public sealed class GraphEdge
     /// for a future marching-dash animation.</summary>
     public bool Animated { get; set; }
 
-    /// <summary>Overrides the themed stroke colour when set.</summary>
-    public Color? Stroke { get; set; }
+    private Color? _stroke;
 
-    public float StrokeWidth { get; set; } = 2f;
+    /// <summary>
+    /// Overrides the themed stroke colour when set. Notifies like every other visual property:
+    /// nothing repaints on its own in a retained tree, so a restyle that stayed silent would only
+    /// appear when some unrelated interaction happened to invalidate the canvas.
+    /// </summary>
+    public Color? Stroke
+    {
+        get => _stroke;
+        set
+        {
+            if (Nullable.Equals(_stroke, value))
+                return;
+            _stroke = value;
+            Owner?.OnEdgeRestyled();
+        }
+    }
+
+    private float _strokeWidth = 2f;
+
+    /// <summary>
+    /// Stroke thickness in graph units. Must be positive — it also drives the pick tolerance, so a
+    /// zero or negative width would paint nothing and leave the edge unselectable.
+    /// </summary>
+    public float StrokeWidth
+    {
+        get => _strokeWidth;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            if (_strokeWidth == value)
+                return;
+            _strokeWidth = value;
+            Owner?.OnEdgeRestyled();
+        }
+    }
 
     private GraphMarker _markerStart;
     private GraphMarker _markerEnd;
@@ -174,8 +207,20 @@ public sealed class GraphEdge
         }
     }
 
+    private bool _labelBackground = true;
+
     /// <summary>Draw a filled chip behind the label so it stays legible over its own edge.</summary>
-    public bool LabelBackground { get; set; } = true;
+    public bool LabelBackground
+    {
+        get => _labelBackground;
+        set
+        {
+            if (_labelBackground == value)
+                return;
+            _labelBackground = value;
+            Owner?.OnEdgeRestyled();
+        }
+    }
 
     /// <summary>
     /// Items for the toolbar shown while this edge is selected or hovered. The graph supplies this

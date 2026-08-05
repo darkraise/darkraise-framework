@@ -12,11 +12,13 @@ public sealed class GraphHandleCollection(GraphNode node) : Collection<GraphHand
     {
         ArgumentNullException.ThrowIfNull(item);
         base.InsertItem(index, item);
+        item.Owner = node;
         node.OnHandlesChanged();
     }
 
     protected override void RemoveItem(int index)
     {
+        this[index].Owner = null;
         base.RemoveItem(index);
         node.OnHandlesChanged();
     }
@@ -24,12 +26,16 @@ public sealed class GraphHandleCollection(GraphNode node) : Collection<GraphHand
     protected override void SetItem(int index, GraphHandle item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        this[index].Owner = null;
         base.SetItem(index, item);
+        item.Owner = node;
         node.OnHandlesChanged();
     }
 
     protected override void ClearItems()
     {
+        foreach (var handle in this)
+            handle.Owner = null;
         base.ClearItems();
         node.OnHandlesChanged();
     }

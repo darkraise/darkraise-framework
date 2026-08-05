@@ -150,4 +150,58 @@ public class NodeGraphHandleTests
 
         Assert.Equal(0, graph.HostFor(graph.Nodes["a"]!)!.HandlePaintCountForTests);
     }
+
+    /// <summary>
+    /// The connectable flags decide whether the host paints a handle at all, so a silent change
+    /// leaves a handle on screen that nothing can grab — the state painting them is meant to rule
+    /// out. The existing paint tests render explicitly after mutating and so never needed the
+    /// notification the live canvas depends on.
+    /// </summary>
+    [Fact]
+    public void MakingANodeUnconnectable_NotifiesTheGraph()
+    {
+        var graph = OneNode();
+        int before = graph.RestyleCountForTests;
+
+        graph.Nodes["a"]!.Connectable = false;
+
+        Assert.Equal(before + 1, graph.RestyleCountForTests);
+    }
+
+    [Fact]
+    public void MakingAHandleUnconnectable_NotifiesTheGraph()
+    {
+        var graph = OneNode();
+        int before = graph.RestyleCountForTests;
+
+        graph.Nodes["a"]!.Handles[0].Connectable = false;
+
+        Assert.Equal(before + 1, graph.RestyleCountForTests);
+    }
+
+    [Fact]
+    public void MakingANodeResizable_NotifiesTheGraph()
+    {
+        var graph = OneNode();
+        int before = graph.RestyleCountForTests;
+
+        graph.Nodes["a"]!.Resizable = true;
+
+        Assert.Equal(before + 1, graph.RestyleCountForTests);
+    }
+
+    /// <summary>A handle taken out of its node must stop reporting through it.</summary>
+    [Fact]
+    public void ARemovedHandle_NoLongerNotifiesItsFormerNode()
+    {
+        var graph = OneNode();
+        var node = graph.Nodes["a"]!;
+        var handle = node.Handles[0];
+        node.Handles.RemoveAt(0);
+        int before = graph.RestyleCountForTests;
+
+        handle.Connectable = false;
+
+        Assert.Equal(before, graph.RestyleCountForTests);
+    }
 }
