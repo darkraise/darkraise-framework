@@ -11,6 +11,9 @@ public partial class NodeGraph
     [ThemeExempt("arrowhead half-width in graph units - edge geometry")]
     private const float MarkerHalfWidth = 5f;
 
+    [ThemeExempt("padding around edge-label text in graph units - label geometry")]
+    private const float LabelPadding = 4f;
+
     internal (GraphPoint Tip, float AngleRadians)? MarkerPlacementForTests(GraphEdge edge, bool atEnd) =>
         MarkerPlacement(edge, atEnd);
 
@@ -103,5 +106,30 @@ public partial class NodeGraph
         path.LineTo(right.X, right.Y);
         path.CloseFigure();
         ctx.FillPath(path, color);
+    }
+
+    /// <summary>Paint an edge's label text centred on its router-computed anchor, over an optional
+    /// filled chip so it stays legible where the label crosses its own line.</summary>
+    private void PaintEdgeLabel(IDrawingContext ctx, GraphEdge edge)
+    {
+        if (string.IsNullOrEmpty(edge.Label) || PathFor(edge) is not { } path)
+            return;
+
+        float fontSize = Tokens.FontSizeCaption;
+        var (textW, textH) = ctx.MeasureText(edge.Label, Tokens.FontFamily, fontSize, 0);
+        var anchor = path.LabelAnchor;
+        float x = anchor.X - textW / 2f;
+        float y = anchor.Y - textH / 2f;
+
+        if (edge.LabelBackground)
+            ctx.FillRectangle(
+                x - LabelPadding,
+                y - LabelPadding,
+                textW + LabelPadding * 2f,
+                textH + LabelPadding * 2f,
+                Tokens.SurfaceRaised
+            );
+
+        ctx.DrawText(edge.Label ?? "", Tokens.FontFamily, fontSize, 0, Tokens.ForegroundMuted, x, y, textW, textH);
     }
 }

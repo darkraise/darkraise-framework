@@ -96,5 +96,23 @@ public sealed class GraphEdge
         }
     }
 
+    private string? _label;
+
+    /// <summary>Text drawn at the router's label anchor. Null paints nothing.</summary>
+    public string? Label
+    {
+        get => _label;
+        set
+        {
+            if (_label == value)
+                return;
+            _label = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    /// <summary>Draw a filled chip behind the label so it stays legible over its own edge.</summary>
+    public bool LabelBackground { get; set; } = true;
+
     internal NodeGraph? Owner { get; set; }
 }
