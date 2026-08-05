@@ -208,6 +208,29 @@ public class NodeGraphReconnectTests
         Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
     }
 
+    /// <summary>Same read-only invariant as the mid-drag and mid-resize locks: the release must not
+    /// repoint an edge on a graph that was locked while the gesture was in flight.</summary>
+    [Fact]
+    public void LockingMidReconnectRevertsTheEdge()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
+        var targetHandle = graph.HandlePosition(
+            graph.Nodes["b"]!,
+            graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
+        );
+        var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
+
+        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
+        graph.Interactive = false;
+        graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
+
+        Assert.Equal("b", edge.TargetId);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
     [Fact]
     public void EscapeMidReconnectRevertsTheEdge()
     {

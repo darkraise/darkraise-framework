@@ -119,35 +119,12 @@ public partial class NodeGraph
     /// <summary>Delete every deletable selected node and edge, subject to the cancelable <see cref="Deleting"/> event.</summary>
     public void DeleteSelection()
     {
-        // A drag only holds mouse capture, not keyboard focus, so Delete can land mid-drag. Cancel
-        // it first — otherwise the eventual mouse-up's EndNodeDrag would fire NodeDragCompleted for
-        // nodes this call is about to remove, polluting whatever undo stack consumes that event.
-        // A press still short of the drag threshold goes the same way: it holds a capture and a
-        // reference to a node this call may remove.
-        if (_mode is InteractionMode.DraggingNodes or InteractionMode.PressPending)
-            CancelNodeDrag();
-
-        // Same for a connection: deleting its source node would strand the gesture holding a
-        // detached node, and the eventual release would add an edge whose SourceId names a node
-        // no longer in the graph.
-        if (_mode == InteractionMode.Connecting)
-            CancelConnection();
-
-        // And a reconnect: deleting either endpoint node mid-gesture would strand the gesture
-        // holding a pinned end that no longer exists, and the eventual release would write a snap
-        // id (or revert) against an edge whose model may itself be about to be removed.
-        if (_mode == InteractionMode.Reconnecting)
-            CancelReconnect();
-
-        // And a resize: deleting the grabbed node mid-gesture would strand it holding a detached
-        // node, and the eventual release would fire NodeResized against a node no longer in the graph.
-        if (_mode == InteractionMode.Resizing)
-            CancelResize();
-
-        // And the marquee, for the same reason the other two go: its eventual release would commit
-        // a rectangle swept over nodes this call is about to remove.
-        if (_mode == InteractionMode.Marquee)
-            CancelMarquee();
+        // A gesture only holds mouse capture, not keyboard focus, so Delete can land mid-drag.
+        // Cancel it first — otherwise the eventual mouse-up would commit it against nodes this
+        // call is about to remove: EndNodeDrag firing NodeDragCompleted, a connection release
+        // naming a node no longer in the graph, EndResize reporting a detached node, or a marquee
+        // committing a rectangle swept over the removed nodes.
+        CancelActiveGesture();
 
         var nodes = _selectedNodes.Where(n => n.Deletable).ToArray();
         var edges = _selectedEdges.Where(e => e.Deletable).ToArray();
@@ -177,6 +154,34 @@ public partial class NodeGraph
         }
 
         Deleted?.Invoke(this, new GraphDeletionEventArgs(nodes, edges));
+    }
+
+    /// <summary>
+    /// Abandon whatever gesture is in flight, leaving the model exactly as it was at press. Panning
+    /// is deliberately absent: a locked graph stays navigable, and no delete can strand a pan
+    /// because it holds no reference to a node or edge.
+    /// </summary>
+    private void CancelActiveGesture()
+    {
+        switch (_mode)
+        {
+            case InteractionMode.DraggingNodes:
+            case InteractionMode.PressPending:
+                CancelNodeDrag();
+                break;
+            case InteractionMode.Connecting:
+                CancelConnection();
+                break;
+            case InteractionMode.Reconnecting:
+                CancelReconnect();
+                break;
+            case InteractionMode.Resizing:
+                CancelResize();
+                break;
+            case InteractionMode.Marquee:
+                CancelMarquee();
+                break;
+        }
     }
 
     private static bool IsControlDown() => (NativeMethods.GetKeyState(0x11) & 0x8000) != 0;

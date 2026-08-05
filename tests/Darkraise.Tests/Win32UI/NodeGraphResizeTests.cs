@@ -280,6 +280,27 @@ public class NodeGraphResizeTests
         Assert.NotEqual(NodeGraph.InteractionMode.Resizing, graph.CurrentModeForTests);
     }
 
+    /// <summary>Same read-only invariant as the mid-drag lock: a resize armed before the lock must
+    /// not survive it, or releasing the mouse resizes a graph documented as read-only.</summary>
+    [Fact]
+    public void LockingMidResizeRestoresTheOriginalBounds()
+    {
+        var graph = SelectedResizableNode();
+        var node = graph.Nodes["a"]!;
+        int fired = 0;
+        graph.NodeResized += (_, _) => fired++;
+
+        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseMove(240, 180);
+        graph.Interactive = false;
+        graph.OnMouseUp(MouseButton.Left, 240, 180);
+
+        Assert.Equal(100f, node.Width);
+        Assert.Equal(50f, node.Height);
+        Assert.Equal(0, fired);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
     /// <summary>A press-release on a grip with no move in between must not fire the completion
     /// event — the click-does-not-pollute-undo rule the plain node drag already honours.</summary>
     [Fact]
