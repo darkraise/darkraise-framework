@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
@@ -280,5 +280,22 @@ public class NodeGraphZoomControlsTests
         graph.Interactive = true;
 
         Assert.Equal(IconKind.Lock, lockButton.Icon);
+    }
+
+    /// <summary>
+    /// The cluster can be switched on long after the graph was locked, and the Interactive setter's
+    /// own sync ran while the cluster did not exist. Both existing icon tests enable the cluster
+    /// first, so neither could see the constructor's hardcoded glyph being wrong from the start.
+    /// </summary>
+    [Fact]
+    public void ZoomControlsAddedToAnAlreadyLockedGraph_ShowTheLockedIcon()
+    {
+        var graph = Canvas();
+        graph.Interactive = false;
+
+        graph.ShowZoomControls = true;
+
+        var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.LockOpen);
+        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
     }
 }

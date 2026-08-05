@@ -41,7 +41,6 @@ internal sealed class GraphMinimap : Control
 
     internal int ViewportRectCountForTests { get; private set; }
 
-    internal int EdgeDrawCountForTests => 0;
 
     protected override BoxStyle ComputeBoxStyle() =>
         new()

@@ -77,17 +77,34 @@ public class NodeGraphMinimapTests
         Assert.Equal(1, graph.MinimapForTests.ViewportRectCountForTests);
     }
 
+    /// <summary>
+    /// Spec 2 §7.3: the minimap draws nodes and the viewport rectangle, never edges, which is what
+    /// keeps a repaint down to a couple of hundred rectangles. This used to assert a counter that
+    /// was the literal expression `=> 0`, so adding edge painting to the minimap would not have
+    /// broken it. Asserting on what was actually recorded inside the minimap's own bounds can.
+    /// </summary>
     [Fact]
     public void MinimapDoesNotPaintEdges()
     {
         var graph = ThreeNodes(); // has edge "e"
         graph.ShowMinimap = true;
         graph.PerformLayout();
+        var minimap = graph.MinimapForTests!;
         var ctx = new RecordingDrawingContext();
 
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
 
-        Assert.Equal(0, graph.MinimapForTests!.EdgeDrawCountForTests);
+        bool Inside(RecordingDrawingContext.RecordedRect r) =>
+            r.X >= minimap.X
+            && r.Y >= minimap.Y
+            && r.X + r.W <= minimap.X + minimap.Width
+            && r.Y + r.H <= minimap.Y + minimap.Height;
+
+        // Without this the emptiness below would also hold if the region were simply wrong, which
+        // is how the counter this replaced managed to be green for the wrong reason.
+        Assert.Contains(ctx.Rects, r => Inside(r) && r.Op is "FillRectangle" or "FillRoundedRect");
+
+        Assert.DoesNotContain(ctx.Rects, r => Inside(r) && r.Op is "StrokePath" or "DrawLine");
     }
 
     [Fact]

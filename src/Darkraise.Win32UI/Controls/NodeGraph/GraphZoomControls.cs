@@ -24,6 +24,11 @@ internal sealed class GraphZoomControls : Stack
         Add(IconButton(IconKind.Maximize, () => _graph.FitView()));
         _lock = IconButton(IconKind.Lock, ToggleLock);
         Add(_lock);
+
+        // The cluster can be switched on long after the graph was locked, and the Interactive
+        // setter's own sync call found nothing to talk to back then. Read the current state rather
+        // than trusting the glyph the button was built with.
+        SyncLockIcon();
     }
 
     /// <summary>
