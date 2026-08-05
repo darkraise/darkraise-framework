@@ -1,0 +1,568 @@
+﻿namespace Darkraise.Win32UIDemo.Demos;
+
+using Darkraise.Mvvm;
+using Darkraise.Win32UI.Builder;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.CodeHighlighting;
+using Darkraise.Win32UI.Dialogs;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
+
+/// <summary>
+/// The NodeGraph page, built as an editor rather than a specimen: a palette to add nodes, an
+/// inspector for whatever is selected, a context menu on the canvas, and JSON round-tripping to
+/// disk. It fills the whole page area instead of sitting inside the scrolling <c>Page</c> helper —
+/// a canvas that can pan and zoom wants every pixel, and nesting one inside a scroll region leaves
+/// the user with two competing ways to move the same content.
+/// </summary>
+internal static class NodeGraphEditor
+{
+    // The node types the demo graph registers. "task" is its own custom template; the other three
+    // are the registry's built-ins.
+    private static readonly (string Type, string Label)[] PaletteTypes =
+    [
+        ("default", "Step"),
+        ("input", "Input"),
+        ("output", "Output"),
+        ("task", "Task"),
+    ];
+
+    private const string JsonFilter = "JSON files (*.json)|*.json|All files (*.*)|*.*";
+
+    public static Control Build()
+    {
+        var graph = NodeGraphDemos.BuildGraph();
+        var nodeToolbar = NodeGraphDemos.BuildNodeToolbar(graph);
+        int sequence = 0;
+
+        GraphNode AddNode(string type, GraphPoint at)
+        {
+            var node = new GraphNode
+            {
+                Id = $"{type}-{++sequence}",
+                Type = type,
+                Label = $"{PaletteTypes.First(p => p.Type == type).Label} {sequence}",
+                X = at.X,
+                Y = at.Y,
+                Width = type == "task" ? 230f : 150f,
+                Height = type == "task" ? 190f : 56f,
+                Resizable = true,
+                Toolbar = nodeToolbar,
+            };
+            graph.Nodes.Add(node);
+            graph.SelectNode(node);
+            return node;
+        }
+
+        // Drop a palette-added node into the middle of what the user is currently looking at, not
+        // at the graph origin, which may be nowhere near the viewport after panning.
+        GraphPoint ViewportCentre() => graph.ScreenToGraph(graph.Width / 2f, graph.Height / 2f);
+
+        var inspector = new Inspector(graph);
+        var palette = BuildPalette(AddNode, ViewportCentre);
+        Action refreshZoom = () => { };
+        Action showJson = () => { };
+        var toolbar = BuildToolbar(graph, inspector, () => showJson(), r => refreshZoom = r);
+        showJson = BuildJsonPanel(graph, inspector, () => refreshZoom(), graph);
+
+        graph.SelectionChanged += (_, _) => inspector.Refresh();
+
+        // Double-click means "edit this": select the node and put the caret in its name field,
+        // which is where a rename actually happens.
+        graph.NodeActivated += (_, e) =>
+        {
+            graph.SelectNode(e.Node);
+            inspector.FocusName();
+        };
+
+        graph.CanvasContextMenu = context => BuildContextMenu(graph, context, AddNode, inspector);
+
+        var canvasArea = View.DockPanel()
+            .Dock(palette, DockPosition.Left)
+            .Dock(inspector.View, DockPosition.Right)
+            .Fill(graph)
+            .Build();
+
+        return View.DockPanel().Dock(toolbar, DockPosition.Top).Fill(canvasArea).Build();
+    }
+
+    private static Control BuildPalette(Func<string, GraphPoint, GraphNode> addNode, Func<GraphPoint> centre)
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        stack.Add(new Label { Text = "Add node", FontWeight = 600 });
+
+        foreach (var (type, label) in PaletteTypes)
+        {
+            string captured = type;
+            var button = new Button
+            {
+                Text = label,
+                Icon = IconKind.Plus,
+                Variant = ButtonVariant.Outline,
+                Width = 150,
+            };
+            button.Click += () => addNode(captured, centre());
+            stack.Add(button);
+        }
+
+        stack.Add(new Divider());
+        stack.Add(
+            new Label
+            {
+                Text = "Right-click the canvas to add a node exactly where you click.",
+                TextColor = ThemeColor.Muted,
+                Wrap = true,
+                Width = 150,
+            }
+        );
+
+        var card = new Card { Width = 182 };
+        card.Add(stack);
+        return card;
+    }
+
+    private static Control BuildToolbar(NodeGraph graph, Inspector inspector, Action showJson, Action<Action> publishRefresh)
+    {
+        var zoomStatus = new Label { Text = NodeGraphDemos.FormatZoom(graph.Viewport.Zoom), TextColor = ThemeColor.Muted };
+        void RefreshZoom() => zoomStatus.Text = NodeGraphDemos.FormatZoom(graph.Viewport.Zoom);
+
+        Button IconButton(IconKind icon, string tooltip, Action onClick)
+        {
+            var button = new Button
+            {
+                Icon = icon,
+                Variant = ButtonVariant.Outline,
+                Width = 36,
+                Height = 32,
+            };
+            button.Click += () => onClick();
+            View.Tooltip(button, tooltip);
+            return button;
+        }
+
+        var zoomIn = IconButton(
+            IconKind.ZoomIn,
+            "Zoom in",
+            () =>
+            {
+                graph.ZoomIn();
+                RefreshZoom();
+            }
+        );
+        var zoomOut = IconButton(
+            IconKind.ZoomOut,
+            "Zoom out",
+            () =>
+            {
+                graph.ZoomOut();
+                RefreshZoom();
+            }
+        );
+        var fit = IconButton(
+            IconKind.Maximize,
+            "Fit view",
+            () =>
+            {
+                graph.FitView();
+                RefreshZoom();
+            }
+        );
+
+        var snap = new CheckBox { Text = "Snap to grid" };
+        snap.CheckedChanged += on => graph.SnapToGrid = on;
+
+        var import = new Button { Text = "Import", Icon = IconKind.FolderOpen };
+        publishRefresh(RefreshZoom);
+        import.Click += () => Import(graph, inspector, RefreshZoom);
+
+        var export = new Button { Text = "Export", Icon = IconKind.Save };
+        export.Click += () => Export(graph);
+
+        var json = new Button
+        {
+            Text = "JSON",
+            Icon = IconKind.Code,
+            Variant = ButtonVariant.Outline,
+        };
+        json.Click += () => showJson();
+
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        row.Add(
+            new Label
+            {
+                Text = "NodeGraph",
+                FontSizeKind = FontSize.Lg,
+                FontWeight = 700,
+            }
+        );
+        row.Add(new Divider { Orientation = Orientation.Vertical });
+        row.Add(zoomIn);
+        row.Add(zoomOut);
+        row.Add(fit);
+        row.Add(snap);
+        row.Add(zoomStatus);
+        row.Add(new Divider { Orientation = Orientation.Vertical });
+        row.Add(import);
+        row.Add(export);
+        row.Add(json);
+
+        var box = new LPC.Box { Spacing = LPC.Box.BoxPadding.Sm };
+        box.Add(row);
+        return box;
+    }
+
+    private static ContextMenu? BuildContextMenu(
+        NodeGraph graph,
+        GraphContextEventArgs context,
+        Func<string, GraphPoint, GraphNode> addNode,
+        Inspector inspector
+    )
+    {
+        var menu = new ContextMenu();
+
+        if (context.Node is { } node)
+        {
+            menu.Items.Add(
+                new MenuItem
+                {
+                    Text = "Rename",
+                    Icon = IconKind.PenLine,
+                    Command = new RelayCommand(() =>
+                    {
+                        graph.SelectNode(node);
+                        inspector.FocusName();
+                    }),
+                }
+            );
+            menu.Items.Add(
+                new MenuItem
+                {
+                    Text = "Duplicate",
+                    Icon = IconKind.Copy,
+                    Command = new RelayCommand(() =>
+                    {
+                        var copy = addNode(node.Type, new GraphPoint(node.X + 40f, node.Y + 40f));
+                        copy.Label = $"{node.Label} copy";
+                    }),
+                }
+            );
+            menu.Items.Add(MenuItem.Separator());
+            menu.Items.Add(
+                new MenuItem
+                {
+                    Text = "Delete",
+                    Icon = IconKind.Trash2,
+                    Variant = SemanticVariant.Destructive,
+                    Command = new RelayCommand(() => graph.Nodes.Remove(node)),
+                }
+            );
+            return menu;
+        }
+
+        if (context.Edge is { } edge)
+        {
+            menu.Items.Add(
+                new MenuItem
+                {
+                    Text = "Delete edge",
+                    Icon = IconKind.Trash2,
+                    Variant = SemanticVariant.Destructive,
+                    Command = new RelayCommand(() => graph.Edges.Remove(edge)),
+                }
+            );
+            return menu;
+        }
+
+        // Blank canvas: the point the user clicked is the point the node lands on, which is the
+        // whole reason ContextRequested reports in graph space.
+        foreach (var (type, label) in PaletteTypes)
+        {
+            string capturedType = type;
+            var position = context.Position;
+            menu.Items.Add(
+                new MenuItem
+                {
+                    Text = $"Add {label}",
+                    Icon = IconKind.Plus,
+                    Command = new RelayCommand(() => addNode(capturedType, position)),
+                }
+            );
+        }
+
+        return menu;
+    }
+
+    private static void Import(NodeGraph graph, Inspector inspector, Action refreshZoom)
+    {
+        string? path = ThemedDialogs.OpenFile("Import graph", JsonFilter);
+        if (path is null)
+            return;
+
+        Apply(graph, inspector, refreshZoom, () => File.ReadAllText(path));
+    }
+
+    private static void Export(NodeGraph graph)
+    {
+        string? path = ThemedDialogs.SaveFile("Export graph", JsonFilter, defaultName: "graph.json");
+        if (path is null)
+            return;
+
+        try
+        {
+            File.WriteAllText(path, graph.ToJson(indented: true));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ThemedDialogs.Error(ex.Message, "Export failed");
+        }
+    }
+
+    /// <summary>
+    /// The document itself, on screen and editable — the point of a demo is that the format is
+    /// visible, not merely round-trippable. Applying goes through the same LoadJson the file import
+    /// uses, so a hand-edited document is validated exactly as a loaded one is.
+    /// <para/>
+    /// The dialog is attached to the window rather than to the page, because a modal paints over
+    /// the whole window and docking it into the editor's own layout would give it a slot in it.
+    /// </summary>
+    private static Action BuildJsonPanel(NodeGraph graph, Inspector inspector, Action refreshZoom, Control anchor)
+    {
+        var editor = new CodeDisplay
+        {
+            Language = CodeLanguage.Json,
+            ReadOnly = false,
+            Width = 640,
+            Height = 420,
+        };
+
+        var dialog = new ModalDialog { Title = "Graph JSON", TitleIcon = IconKind.Code };
+        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        content.Add(new Label { Text = "Edit the document and apply it, or copy it elsewhere.", TextColor = ThemeColor.Muted });
+        content.Add(editor);
+        dialog.Content = content;
+
+        var cancel = new Button { Text = "Close", Variant = ButtonVariant.Outline };
+        cancel.Click += () => dialog.IsOpen = false;
+        var apply = new Button { Text = "Apply", Variant = ButtonVariant.Primary };
+        apply.Click += () =>
+        {
+            if (Apply(graph, inspector, refreshZoom, () => editor.Code))
+                dialog.IsOpen = false;
+        };
+
+        var footer = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
+        footer.Add(cancel);
+        footer.Add(apply);
+        dialog.Footer = footer;
+
+        bool attached = false;
+        return () =>
+        {
+            if (!attached)
+            {
+                for (Control? cursor = anchor; cursor is not null; cursor = cursor.Parent)
+                    if (cursor is Window window)
+                    {
+                        window.Add(dialog);
+                        attached = true;
+                        break;
+                    }
+
+                if (!attached)
+                    return;
+            }
+
+            editor.Code = graph.ToJson(indented: true);
+            dialog.IsOpen = true;
+        };
+    }
+
+    /// <summary>
+    /// One place where a document becomes the graph, so the file and the panel report failures the
+    /// same way. LoadJson leaves the canvas untouched when it throws, so there is nothing to undo.
+    /// </summary>
+    private static bool Apply(NodeGraph graph, Inspector inspector, Action refreshZoom, Func<string> read)
+    {
+        try
+        {
+            graph.LoadJson(read());
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            ThemedDialogs.Error(ex.Message, "That document could not be loaded");
+            return false;
+        }
+
+        inspector.Refresh();
+        refreshZoom();
+        return true;
+    }
+
+    /// <summary>
+    /// Properties of whatever is selected. Writes flow straight into the model, and the model's own
+    /// change notifications repaint the canvas — the inspector never touches the canvas itself.
+    /// </summary>
+    private sealed class Inspector
+    {
+        private readonly NodeGraph _graph;
+        private readonly TextBox _name = new() { Placeholder = "Name", Width = 200 };
+        private readonly TextBox _x = new() { Placeholder = "X", Width = 94 };
+        private readonly TextBox _y = new() { Placeholder = "Y", Width = 94 };
+        private readonly TextBox _width = new() { Placeholder = "Width", Width = 94 };
+        private readonly TextBox _height = new() { Placeholder = "Height", Width = 94 };
+        private readonly CheckBox _resizable = new() { Text = "Resizable" };
+        private readonly CheckBox _draggable = new() { Text = "Draggable" };
+        private readonly ComboBox _routing = new() { Width = 200 };
+        private readonly Label _empty = new()
+        {
+            Text = "Select a node or an edge.",
+            TextColor = ThemeColor.Muted,
+            Wrap = true,
+        };
+        private readonly LPC.Stack _nodeFields = new() { Gap = LPC.StackGap.Xs };
+        private readonly LPC.Stack _edgeFields = new() { Gap = LPC.StackGap.Xs };
+        private readonly Label _heading = new() { Text = "Inspector", FontWeight = 600 };
+
+        // Refresh writes the model's values into the controls, which raises their change events.
+        // Without this the write-back would immediately re-apply what was just read, and rounding a
+        // float through its own text would drift a node a fraction on every selection change.
+        private bool _loading;
+
+        public Inspector(NodeGraph graph)
+        {
+            _graph = graph;
+
+            _name.TextChanged += text => Write(node => node.Label = text, edge => edge.Label = text);
+            _x.TextChanged += text => WriteNode(node => node.SetPosition(Parse(text, node.X), node.Y));
+            _y.TextChanged += text => WriteNode(node => node.SetPosition(node.X, Parse(text, node.Y)));
+            _width.TextChanged += text => WriteNode(node => node.Width = Parse(text, (node.Width ?? node.MeasuredWidth)));
+            _height.TextChanged += text => WriteNode(node => node.Height = Parse(text, (node.Height ?? node.MeasuredHeight)));
+            _resizable.CheckedChanged += on => WriteNode(node => node.Resizable = on);
+            _draggable.CheckedChanged += on => WriteNode(node => node.Draggable = on);
+
+            _routing.Items.AddRange(Enum.GetNames<GraphEdgeRouting>());
+            _routing.SelectionChanged += index =>
+                WriteEdge(edge => edge.Routing = Enum.GetValues<GraphEdgeRouting>()[Math.Max(index, 0)]);
+
+            _nodeFields.Add(new Label { Text = "Name", TextColor = ThemeColor.Muted });
+            _nodeFields.Add(_name);
+            _nodeFields.Add(new Label { Text = "Position", TextColor = ThemeColor.Muted });
+            _nodeFields.Add(Row(_x, _y));
+            _nodeFields.Add(new Label { Text = "Size", TextColor = ThemeColor.Muted });
+            _nodeFields.Add(Row(_width, _height));
+            _nodeFields.Add(_resizable);
+            _nodeFields.Add(_draggable);
+
+            var deleteNode = new Button
+            {
+                Text = "Delete node",
+                Icon = IconKind.Trash2,
+                Variant = ButtonVariant.Destructive,
+            };
+            deleteNode.Click += () => WriteNode(node => _graph.Nodes.Remove(node));
+            _nodeFields.Add(deleteNode);
+
+            _edgeFields.Add(new Label { Text = "Label", TextColor = ThemeColor.Muted });
+            _edgeFields.Add(_name);
+            _edgeFields.Add(new Label { Text = "Routing", TextColor = ThemeColor.Muted });
+            _edgeFields.Add(_routing);
+
+            var deleteEdge = new Button
+            {
+                Text = "Delete edge",
+                Icon = IconKind.Trash2,
+                Variant = ButtonVariant.Destructive,
+            };
+            deleteEdge.Click += () => WriteEdge(edge => _graph.Edges.Remove(edge));
+            _edgeFields.Add(deleteEdge);
+
+            var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+            stack.Add(_heading);
+            stack.Add(_empty);
+            stack.Add(_nodeFields);
+            stack.Add(_edgeFields);
+
+            var card = new Card { Width = 236 };
+            card.Add(stack);
+            View = card;
+            Refresh();
+        }
+
+        public Control View { get; }
+
+        public void FocusName() => _name.Focus();
+
+        public void Refresh()
+        {
+            var node = _graph.SelectedNodes.Count == 1 ? _graph.SelectedNodes[0] : null;
+            var edge = node is null && _graph.SelectedEdges.Count == 1 ? _graph.SelectedEdges[0] : null;
+
+            _loading = true;
+            try
+            {
+                _nodeFields.Visible = node is not null;
+                _edgeFields.Visible = edge is not null;
+                _empty.Visible = node is null && edge is null;
+                _heading.Text =
+                    node is not null ? "Node"
+                    : edge is not null ? "Edge"
+                    : "Inspector";
+
+                if (node is not null)
+                {
+                    _name.Text = node.Label ?? "";
+                    _x.Text = Format(node.X);
+                    _y.Text = Format(node.Y);
+                    _width.Text = Format((node.Width ?? node.MeasuredWidth));
+                    _height.Text = Format((node.Height ?? node.MeasuredHeight));
+                    _resizable.IsChecked = node.Resizable;
+                    _draggable.IsChecked = node.Draggable;
+                }
+                else if (edge is not null)
+                {
+                    _name.Text = edge.Label ?? "";
+                    _routing.SelectedIndex = Array.IndexOf(Enum.GetValues<GraphEdgeRouting>(), edge.Routing);
+                }
+            }
+            finally
+            {
+                _loading = false;
+            }
+        }
+
+        private static Control Row(Control left, Control right)
+        {
+            var row = new LPC.Inline { Gap = LPC.StackGap.Xs };
+            row.Add(left);
+            row.Add(right);
+            return row;
+        }
+
+        private static string Format(float value) => value.ToString("0.##");
+
+        private static float Parse(string text, float fallback) => float.TryParse(text, out float parsed) ? parsed : fallback;
+
+        private void Write(Action<GraphNode> onNode, Action<GraphEdge> onEdge)
+        {
+            if (_graph.SelectedNodes.Count == 1)
+                WriteNode(onNode);
+            else
+                WriteEdge(onEdge);
+        }
+
+        private void WriteNode(Action<GraphNode> write)
+        {
+            if (_loading || _graph.SelectedNodes.Count != 1)
+                return;
+            write(_graph.SelectedNodes[0]);
+        }
+
+        private void WriteEdge(Action<GraphEdge> write)
+        {
+            if (_loading || _graph.SelectedEdges.Count != 1)
+                return;
+            write(_graph.SelectedEdges[0]);
+        }
+    }
+}
