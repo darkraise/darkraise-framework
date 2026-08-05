@@ -60,11 +60,26 @@ public class NodeGraphReconnectTests
         return graph;
     }
 
+    /// <summary>Bare graph (no default node types) so tests can wire up custom handles precisely,
+    /// without the built-in "default" type's auto-injected "in"/"out" handles masking a bug.</summary>
+    private static NodeGraph EmptyGraph()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        return graph;
+    }
+
     [Fact]
     public void DraggingAnEdgeEndOntoAnotherHandleRepointsIt()
     {
         var graph = ThreeNodes(); // a(0,0) b(200,0) c(400,0), edge "e" a->b
         var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
         var targetHandle = graph.HandlePosition(
             graph.Nodes["b"]!,
             graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
@@ -84,6 +99,7 @@ public class NodeGraphReconnectTests
     {
         var graph = ThreeNodes();
         var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
         var targetHandle = graph.HandlePosition(
             graph.Nodes["b"]!,
             graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
@@ -102,6 +118,7 @@ public class NodeGraphReconnectTests
     {
         var graph = ThreeNodes();
         var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
         graph.EdgeReconnecting += (_, e) => e.Cancel = true;
         var targetHandle = graph.HandlePosition(
             graph.Nodes["b"]!,
@@ -121,6 +138,7 @@ public class NodeGraphReconnectTests
     {
         var graph = ThreeNodes();
         var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
         edge.Reconnectable = false;
         var targetHandle = graph.HandlePosition(
             graph.Nodes["b"]!,
@@ -137,6 +155,7 @@ public class NodeGraphReconnectTests
     {
         var graph = ThreeNodes();
         var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
         var targetHandle = graph.HandlePosition(
             graph.Nodes["b"]!,
             graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
@@ -148,5 +167,219 @@ public class NodeGraphReconnectTests
 
         Assert.Equal("b", edge.TargetId);
         Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    /// <summary>
+    /// Fix round 1, finding 1's regression test. Node b exposes two distinct target handles; the
+    /// edge starts pinned to "in1". Dragging that same end onto "in2" — still node b — must repoint
+    /// the HANDLE id even though the NODE id never changes. Against the pre-fix code (which wrote
+    /// only <c>edge.TargetId</c>) this fails: TargetId's setter no-ops on an unchanged value, so
+    /// nothing about the edge would move at all.
+    /// </summary>
+    [Fact]
+    public void ReconnectingOntoADifferentHandleOfTheSameNodeRepointsTheHandleId()
+    {
+        var graph = EmptyGraph();
+        var a = new GraphNode
+        {
+            Id = "a",
+            X = 0f,
+            Y = 0f,
+            Width = 100f,
+            Height = 50f,
+        };
+        a.Handles.Add(
+            new GraphHandle
+            {
+                Id = "out",
+                Kind = HandleKind.Source,
+                Side = HandleSide.Right,
+            }
+        );
+        graph.Nodes.Add(a);
+
+        var b = new GraphNode
+        {
+            Id = "b",
+            X = 200f,
+            Y = 0f,
+            Width = 100f,
+            Height = 100f,
+        };
+        b.Handles.Add(
+            new GraphHandle
+            {
+                Id = "in1",
+                Kind = HandleKind.Target,
+                Side = HandleSide.Left,
+                Alignment = 0.25f,
+            }
+        );
+        b.Handles.Add(
+            new GraphHandle
+            {
+                Id = "in2",
+                Kind = HandleKind.Target,
+                Side = HandleSide.Left,
+                Alignment = 0.75f,
+            }
+        );
+        graph.Nodes.Add(b);
+
+        var edge = new GraphEdge
+        {
+            Id = "e",
+            SourceId = "a",
+            SourceHandleId = "out",
+            TargetId = "b",
+            TargetHandleId = "in1",
+            Routing = GraphEdgeRouting.Straight,
+        };
+        graph.Edges.Add(edge);
+        graph.SelectEdge(edge);
+
+        var in1 = graph.HandlePosition(b, b.Handles.First(h => h.Id == "in1"));
+        var in2 = graph.HandlePosition(b, b.Handles.First(h => h.Id == "in2"));
+
+        graph.OnMouseDown(MouseButton.Left, (int)in1.X, (int)in1.Y);
+        graph.OnMouseMove((int)in2.X, (int)in2.Y);
+        graph.OnMouseUp(MouseButton.Left, (int)in2.X, (int)in2.Y);
+
+        Assert.Equal("b", edge.TargetId);
+        Assert.Equal("in2", edge.TargetHandleId);
+    }
+
+    /// <summary>
+    /// Fix round 1, finding 1's other half: the new node's matching-kind handle uses a DIFFERENT id
+    /// than the one the edge was pinned to ("target" vs. the original "in"). If the handle id were
+    /// left unwritten (or written null), <see cref="NodeGraph.ResolveTargetHandle"/> would fail to
+    /// find "in" on node c and <see cref="NodeGraph.PathFor"/> would return null — the edge would
+    /// silently stop rendering despite carrying a valid-looking TargetId.
+    /// </summary>
+    [Fact]
+    public void ReconnectingOntoANodeWithDifferentHandleIdsLeavesTheEdgeRendering()
+    {
+        var graph = EmptyGraph();
+        var a = new GraphNode
+        {
+            Id = "a",
+            X = 0f,
+            Y = 0f,
+            Width = 100f,
+            Height = 50f,
+        };
+        a.Handles.Add(
+            new GraphHandle
+            {
+                Id = "out",
+                Kind = HandleKind.Source,
+                Side = HandleSide.Right,
+            }
+        );
+        graph.Nodes.Add(a);
+
+        var b = new GraphNode
+        {
+            Id = "b",
+            X = 200f,
+            Y = 0f,
+            Width = 100f,
+            Height = 50f,
+        };
+        b.Handles.Add(
+            new GraphHandle
+            {
+                Id = "in",
+                Kind = HandleKind.Target,
+                Side = HandleSide.Left,
+            }
+        );
+        graph.Nodes.Add(b);
+
+        var c = new GraphNode
+        {
+            Id = "c",
+            X = 400f,
+            Y = 0f,
+            Width = 100f,
+            Height = 50f,
+        };
+        c.Handles.Add(
+            new GraphHandle
+            {
+                Id = "target",
+                Kind = HandleKind.Target,
+                Side = HandleSide.Left,
+            }
+        );
+        graph.Nodes.Add(c);
+
+        var edge = new GraphEdge
+        {
+            Id = "e",
+            SourceId = "a",
+            SourceHandleId = "out",
+            TargetId = "b",
+            TargetHandleId = "in",
+            Routing = GraphEdgeRouting.Straight,
+        };
+        graph.Edges.Add(edge);
+        graph.SelectEdge(edge);
+
+        var bHandle = graph.HandlePosition(b, b.Handles[0]);
+        var cHandle = graph.HandlePosition(c, c.Handles[0]);
+
+        graph.OnMouseDown(MouseButton.Left, (int)bHandle.X, (int)bHandle.Y);
+        graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
+        graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
+
+        Assert.Equal("c", edge.TargetId);
+        Assert.Equal("target", edge.TargetHandleId);
+        Assert.NotNull(graph.PathFor(edge));
+    }
+
+    /// <summary>Fix round 1, finding 2. IsValidConnection is honoured for line-tinting during the
+    /// drag but must also gate the commit, exactly like CompleteConnection gates a brand-new edge.</summary>
+    [Fact]
+    public void IsValidConnectionRejectingTheTargetRevertsTheEdge()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
+        graph.IsValidConnection = _ => false;
+        var targetHandle = graph.HandlePosition(
+            graph.Nodes["b"]!,
+            graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
+        );
+        var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
+
+        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
+        graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
+
+        Assert.Equal("b", edge.TargetId);
+    }
+
+    /// <summary>
+    /// Fix round 1, finding 3's regression test (human ruling: only a SELECTED edge may be
+    /// reconnected). Edge "e" is left unselected here, so pressing its target endpoint — which
+    /// coincides exactly with node b's connection handle — must start a brand-new connection
+    /// rather than grabbing the existing edge. Without the Selected gate in ReconnectTargetAt, this
+    /// press would always be swallowed as a reconnect, making it impossible to ever fan a second
+    /// edge out of an already-connected handle.
+    /// </summary>
+    [Fact]
+    public void PressingAConnectedButUnselectedHandleStartsANewConnection()
+    {
+        var graph = ThreeNodes(); // edge "e" a->b, not selected
+        var targetHandle = graph.HandlePosition(
+            graph.Nodes["b"]!,
+            graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
+        );
+
+        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+
+        Assert.True(graph.IsConnectingForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
     }
 }
