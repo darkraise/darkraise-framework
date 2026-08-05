@@ -232,6 +232,73 @@ public class NodeGraphEdgeRenderingTests
     }
 
     /// <summary>
+    /// The edge layer has to land on its node hosts wherever the canvas sits in its window. A
+    /// viewport transform composed about the WINDOW origin instead of the canvas origin displaces
+    /// the edges by <c>origin * (Zoom - 1)</c> — identically zero at the (0, 0) every other render
+    /// test mounts at, and zero again at zoom 1, so only an offset canvas at a zoom other than 1
+    /// discriminates. The pre-translate reproduces exactly what an ancestor chain contributes to
+    /// the matrix before OnPaintContent runs. A straight router is used so the stroke's recorded
+    /// bounds are precisely its two endpoints, with no curve bulge to account for.
+    /// </summary>
+    [Fact]
+    public void EdgeLayer_LandsOnItsHandles_WhenTheCanvasIsNotAtTheWindowOrigin()
+    {
+        const float originX = 200f;
+        const float originY = 100f;
+
+        var graph = new NodeGraph
+        {
+            Width = 400,
+            Height = 300,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 400, 300));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 10f,
+                Y = 10f,
+                Width = 20f,
+                Height = 10f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 60f,
+                Y = 40f,
+                Width = 20f,
+                Height = 10f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+                CustomRouter = StraightEdgeRouter.Instance,
+            }
+        );
+        graph.SetViewport(new GraphViewport(0f, 0f, 2f));
+
+        var ctx = new RecordingDrawingContext();
+        ctx.Translate(originX, originY);
+        VisualTreeRenderer.Render(graph, ctx, 400, 300);
+
+        var source = graph.GraphToScreen(30f, 15f);
+        var target = graph.GraphToScreen(60f, 45f);
+        var stroke = Assert.Single(ctx.Rects, r => r.Op == "StrokePath");
+
+        Assert.Equal(originX + source.X, stroke.X, 2);
+        Assert.Equal(originY + source.Y, stroke.Y, 2);
+        Assert.Equal(target.X - source.X, stroke.W, 2);
+        Assert.Equal(target.Y - source.Y, stroke.H, 2);
+    }
+
+    /// <summary>
     /// Discriminates the OnEdgeChanged eviction from a test that would pass even if it were
     /// broken: the cache is populated with the OLD shape BEFORE the routing changes, so a stale
     /// serve would fail this on geometry, not just on the rebuild counter.
