@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Layout;
 
@@ -84,7 +84,14 @@ public partial class NodeGraph
                 return;
             _interactive = value;
             if (!value)
+            {
                 CancelActiveGesture();
+
+                // Panning is deliberately not cancelled — a locked graph stays navigable — but the
+                // click-to-clear it armed at press time is a selection change, and locking is meant
+                // to freeze the selection as it stands. Disarm it or the release still clears.
+                _pressClearedSelection = false;
+            }
 
             // A programmatic write must not leave the lock button painting the opposite state.
             _zoomControls?.SyncLockIcon();

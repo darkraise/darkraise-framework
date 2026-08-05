@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 
@@ -59,7 +59,14 @@ public partial class NodeGraph
                 else if (_mode == InteractionMode.Resizing)
                     CancelResize();
                 else
+                {
+                    // Report the key as handled only if it actually did something. With no gesture
+                    // and an empty selection Escape means nothing here, and swallowing it would
+                    // stop it reaching an ancestor that does have something to close.
+                    if (_selectedNodes.Count == 0 && _selectedEdges.Count == 0)
+                        return false;
                     ClearSelection();
+                }
                 return true;
 
             case VkA when control:
@@ -67,16 +74,20 @@ public partial class NodeGraph
                 return true;
 
             case VkLeft:
-                Nudge(-1, 0, shift);
-                return true;
             case VkRight:
-                Nudge(1, 0, shift);
-                return true;
             case VkUp:
-                Nudge(0, -1, shift);
-                return true;
             case VkDown:
-                Nudge(0, 1, shift);
+                // A nudge mid-gesture is undone visually by the very next mouse move, which
+                // recomputes from the drag baseline — but NodeDragCompleted has already reported it,
+                // putting a move the graph immediately reverses into the undo stream.
+                if (_mode != InteractionMode.None)
+                    return false;
+
+                Nudge(
+                    keyCode == VkLeft ? -1 : keyCode == VkRight ? 1 : 0,
+                    keyCode == VkUp ? -1 : keyCode == VkDown ? 1 : 0,
+                    shift
+                );
                 return true;
 
             default:

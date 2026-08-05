@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -314,5 +314,40 @@ public class NodeGraphKeyboardTests
 
         Assert.False(graph.IsMarqueeActiveForTests);
         Assert.Null(graph.Nodes["a"]);
+    }
+
+    /// <summary>
+    /// The next mouse move recomputes from the drag baseline and visually undoes a mid-drag nudge,
+    /// but NodeDragCompleted has already announced it — an undo entry for a move the graph reverses
+    /// on the spot. Delete and Escape both consult the mode; the arrows did not.
+    /// </summary>
+    [Fact]
+    public void ArrowKeysDuringADrag_AreIgnored()
+    {
+        var graph = TwoConnected();
+        var node = graph.Nodes["a"]!;
+        graph.SelectNode(node);
+        int completed = 0;
+        graph.NodeDragCompleted += (_, _) => completed++;
+
+        graph.BeginNodeDragForTests(node, 110, 110);
+        graph.OnMouseMove(150, 110);
+        bool handled = graph.HandleKeyForTests(0x27, shift: false); // VK_RIGHT
+
+        Assert.False(handled);
+        Assert.Equal(0, completed);
+    }
+
+    /// <summary>With no gesture and an empty selection Escape means nothing here, and swallowing it
+    /// would stop it reaching an ancestor that does have something to close.</summary>
+    [Fact]
+    public void EscapeWithNothingToCancelOrClear_IsReportedUnhandled()
+    {
+        var graph = TwoConnected();
+
+        Assert.False(graph.HandleKeyForTests(0x1B, shift: false));
+
+        graph.SelectNode(graph.Nodes["a"]!);
+        Assert.True(graph.HandleKeyForTests(0x1B, shift: false));
     }
 }
