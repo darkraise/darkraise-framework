@@ -17,7 +17,7 @@ public partial class NodeGraph
 
     public event EventHandler<GraphDeletionEventArgs>? Deleted;
 
-    internal bool HandleKeyForTests(int keyCode, bool shift) => HandleKey(keyCode, shift, control: false);
+    internal bool HandleKeyForTests(int keyCode, bool shift, bool control = false) => HandleKey(keyCode, shift, control);
 
     protected internal override bool OnKeyDown(int keyCode) =>
         (IsCanvasFocused() && HandleKey(keyCode, IsShiftDown(), IsControlDown())) || base.OnKeyDown(keyCode);
@@ -33,6 +33,13 @@ public partial class NodeGraph
 
     private bool HandleKey(int keyCode, bool shift, bool control)
     {
+        // A locked graph is read-only: it must not delete, select or nudge from the keyboard any
+        // more than it does from a press. Reporting the key as unhandled (rather than swallowing
+        // it) lets it bubble to an ancestor instead of vanishing into a control that refuses to
+        // act on it.
+        if (!Interactive)
+            return false;
+
         switch (keyCode)
         {
             case VkDelete:

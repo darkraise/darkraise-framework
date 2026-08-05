@@ -101,4 +101,69 @@ public class NodeGraphZoomControlsTests
 
         Assert.Contains(node, graph.SelectedNodes);
     }
+
+    private const int VkDelete = 0x2E;
+    private const int VkRight = 0x27;
+    private const int VkA = 0x41;
+
+    /// <summary>
+    /// A locked graph must not swallow Delete: it reports the key unhandled so it bubbles to an
+    /// ancestor, and it must not touch the selection or the model while doing so.
+    /// </summary>
+    [Fact]
+    public void LockedGraph_LeavesDeleteUnhandledAndDoesNotDelete()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        graph.SelectNode(node);
+        graph.Interactive = false;
+
+        bool handled = graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.False(handled);
+        Assert.Contains(node, graph.SelectedNodes);
+        Assert.Equal(2, graph.Nodes.Count);
+    }
+
+    [Fact]
+    public void LockedGraph_ArrowKeyDoesNotMoveTheSelectedNode()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        graph.SelectNode(node);
+        graph.Interactive = false;
+
+        graph.HandleKeyForTests(VkRight, shift: false);
+
+        Assert.Equal(100f, node.X, 3);
+    }
+
+    [Fact]
+    public void LockedGraph_CtrlA_SelectsNothing()
+    {
+        var graph = TwoNodes();
+        graph.Interactive = false;
+
+        graph.HandleKeyForTests(VkA, shift: false, control: true);
+
+        Assert.Empty(graph.SelectedNodes);
+    }
+
+    /// <summary>
+    /// Locking gates user interaction, not the API surface — a consumer calling DeleteSelection
+    /// directly from code must still see it take effect while the graph is locked.
+    /// </summary>
+    [Fact]
+    public void LockedGraph_ProgrammaticDeleteSelectionStillWorks()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        graph.SelectNode(node);
+        graph.Interactive = false;
+
+        graph.DeleteSelection();
+
+        Assert.Single(graph.Nodes);
+        Assert.Null(graph.Nodes["a"]);
+    }
 }
