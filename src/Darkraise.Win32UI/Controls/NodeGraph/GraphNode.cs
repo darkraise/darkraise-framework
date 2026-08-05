@@ -7,6 +7,8 @@ namespace Darkraise.Win32UI.Controls;
 /// </summary>
 public sealed class GraphNode
 {
+    public GraphNode() => Handles = new GraphHandleCollection(this);
+
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
 
     /// <summary>Selects the registered template that builds this node's content.</summary>
@@ -100,7 +102,14 @@ public sealed class GraphNode
         }
     }
 
-    public IList<GraphHandle> Handles { get; } = [];
+    public GraphHandleCollection Handles { get; }
+
+    /// <summary>
+    /// Adding, removing or reordering a handle changes where the incident edges start and end —
+    /// and which handle a null <see cref="GraphEdge.SourceHandleId"/> resolves to — so the cached
+    /// edge geometry has to go.
+    /// </summary>
+    internal void OnHandlesChanged() => Owner?.OnNodeHandlesChanged(this);
 
     /// <summary>Content-measured width in graph units, populated by the host once materialised.</summary>
     public float MeasuredWidth { get; internal set; }
