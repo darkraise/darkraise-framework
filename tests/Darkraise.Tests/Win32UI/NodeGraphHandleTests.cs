@@ -121,4 +121,33 @@ public class NodeGraphHandleTests
 
         Assert.True(graph.HostFor(graph.Nodes["a"]!)!.HandlePaintCountForTests >= 2);
     }
+
+    /// <summary>
+    /// Painting has to agree with HandleAt and FindSnapTarget about what exists: a circle those two
+    /// refuse to return is a target the user can see and never grab.
+    /// </summary>
+    [Fact]
+    public void NonConnectableHandlesAreNotPainted()
+    {
+        var graph = OneNode();
+        foreach (var handle in graph.Nodes["a"]!.Handles)
+            handle.Connectable = false;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Equal(0, graph.HostFor(graph.Nodes["a"]!)!.HandlePaintCountForTests);
+    }
+
+    [Fact]
+    public void NonConnectableNodesPaintNoHandles()
+    {
+        var graph = OneNode();
+        graph.Nodes["a"]!.Connectable = false;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Equal(0, graph.HostFor(graph.Nodes["a"]!)!.HandlePaintCountForTests);
+    }
 }
