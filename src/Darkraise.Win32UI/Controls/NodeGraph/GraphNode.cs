@@ -70,7 +70,13 @@ public sealed class GraphNode
 
     public object? Tag { get; set; }
 
-    public bool Selected { get; set; }
+    /// <summary>
+    /// Whether this node is in <see cref="NodeGraph.SelectedNodes"/>. Set only through
+    /// <see cref="NodeGraph.SelectNode"/> and its siblings: a flag set from outside would paint a
+    /// node the graph does not consider selected, and no <see cref="NodeGraph.ClearSelection"/> or
+    /// <see cref="NodeGraph.DeleteSelection"/> could ever reach it.
+    /// </summary>
+    public bool Selected { get; internal set; }
 
     public bool Draggable { get; set; } = true;
 
