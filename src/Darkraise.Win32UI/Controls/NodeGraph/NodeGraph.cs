@@ -17,6 +17,7 @@ public partial class NodeGraph : ContainerControl
         Nodes = new GraphNodeCollection(this);
         Edges = new GraphEdgeCollection(this);
         RegisterBuiltInNodeTypes();
+        _ = Overlay;
     }
 
     public GraphNodeCollection Nodes { get; }
@@ -140,6 +141,7 @@ public partial class NodeGraph : ContainerControl
         Add(host);
         MaterialiseContent(node, host);
         host.SyncBounds(this);
+        BringToFront(Overlay);
         TryFitViewOnLoad();
         Invalidate();
     }
@@ -223,7 +225,11 @@ public partial class NodeGraph : ContainerControl
     /// container layout fills every child to the slot origin, which would pin every host to
     /// (0, 0) on each Add or Remove.
     /// </summary>
-    public override void PerformLayout() => SyncNodeHostBounds();
+    public override void PerformLayout()
+    {
+        SyncNodeHostBounds();
+        SyncOverlayBounds();
+    }
 
     private void SyncNodeHostBounds()
     {
