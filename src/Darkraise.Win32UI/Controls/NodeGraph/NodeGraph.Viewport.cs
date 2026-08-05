@@ -61,6 +61,13 @@ public partial class NodeGraph
 
     public bool FitViewOnLoad { get; set; }
 
+    /// <summary>
+    /// When false the graph is read-only: no dragging, connecting, resizing, reconnection or
+    /// selection. Pan, zoom and fit-view keep working. Per-object Draggable/Connectable/Selectable
+    /// flags are not written, so restoring this restores the consumer's configuration exactly.
+    /// </summary>
+    public bool Interactive { get; set; } = true;
+
     internal int NodeMovedCountForTests { get; private set; }
 
     public GraphPoint ScreenToGraph(float screenX, float screenY) =>
