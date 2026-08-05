@@ -101,6 +101,12 @@ public partial class NodeGraph
         _hoveredEdge = null;
         _hoveredHandle = null;
         RestyleHoverHosts(previousNode, null);
+
+        // The same two calls UpdateHover makes on every real change. Without them a toolbar shown
+        // for a hovered-but-unselected object outlives the pointer leaving the canvas, and re-entry
+        // over blank canvas resolves all-null to all-null — no change, no sync, permanent ghost.
+        SyncNodeToolbars();
+        SyncEdgeToolbars();
         Invalidate();
         HoverChanged?.Invoke(this, EventArgs.Empty);
     }
