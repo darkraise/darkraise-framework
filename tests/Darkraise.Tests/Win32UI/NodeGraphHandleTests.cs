@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -203,5 +203,32 @@ public class NodeGraphHandleTests
         handle.Connectable = false;
 
         Assert.Equal(before, graph.RestyleCountForTests);
+    }
+
+    /// <summary>
+    /// Handle ids are what an edge's SourceHandleId and TargetHandleId resolve against, so a
+    /// duplicate silently bound every edge naming it to whichever copy came first. The node and
+    /// edge collections have always guarded their ids; this one did not.
+    /// </summary>
+    [Fact]
+    public void AddingASecondHandleWithAnExistingId_Throws()
+    {
+        var graph = OneNode();
+        var node = graph.Nodes["a"]!;
+        string existing = node.Handles[0].Id;
+
+        Assert.Throws<ArgumentException>(() => node.Handles.Add(new GraphHandle { Id = existing }));
+    }
+
+    [Fact]
+    public void ReplacingAHandleWithItsOwnIdIsAllowed()
+    {
+        var graph = OneNode();
+        var node = graph.Nodes["a"]!;
+        string existing = node.Handles[0].Id;
+
+        node.Handles[0] = new GraphHandle { Id = existing };
+
+        Assert.Equal(existing, node.Handles[0].Id);
     }
 }

@@ -413,4 +413,75 @@ public class NodeGraphSelectionTests
         Assert.Equal(1, raised);
         Assert.Same(replacement, Assert.Single(graph.SelectedNodes));
     }
+
+    /// <summary>
+    /// Selecting an object the graph does not hold put it into SelectedNodes painted nowhere,
+    /// reachable by no ClearSelection the user can perform and deleted by nothing, until some
+    /// unrelated mutation happened to run a prune.
+    /// </summary>
+    [Fact]
+    public void SelectingANodeThatIsNotInTheGraph_DoesNothing()
+    {
+        var graph = ThreeNodes();
+
+        graph.SelectNode(new GraphNode { Id = "stranger" });
+
+        Assert.Empty(graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void SelectingAnEdgeThatIsNotInTheGraph_DoesNothing()
+    {
+        var graph = ThreeNodes();
+
+        graph.SelectEdge(new GraphEdge { Id = "stranger", SourceId = "a", TargetId = "b" });
+
+        Assert.Empty(graph.SelectedEdges);
+    }
+
+    /// <summary>
+    /// Spec 1 §7: SelectionChanged is raised once per user-level operation. Each node removal opens
+    /// and closes a batch of its own, so clearing a graph whose selected edges hang off different
+    /// nodes announced one event per cascade instead of one for the clear.
+    /// </summary>
+    [Fact]
+    public void ClearingTheNodes_RaisesSelectionChangedOnce()
+    {
+        var graph = ThreeNodes();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "d",
+                X = 600f,
+                Y = 0f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e1",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e2",
+                SourceId = "c",
+                TargetId = "d",
+            }
+        );
+        graph.SelectAll();
+        int raised = 0;
+        graph.SelectionChanged += (_, _) => raised++;
+
+        graph.Nodes.Clear();
+
+        Assert.Equal(1, raised);
+        Assert.Empty(graph.SelectedNodes);
+        Assert.Empty(graph.SelectedEdges);
+    }
 }

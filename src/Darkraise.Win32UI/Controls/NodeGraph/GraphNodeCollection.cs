@@ -65,15 +65,30 @@ public sealed class GraphNodeCollection(NodeGraph owner) : Collection<GraphNode>
         }
     }
 
+    /// <summary>
+    /// One clear is one user-level operation, so it raises one SelectionChanged. Each
+    /// <see cref="NodeGraph.OnNodeRemoved"/> opens a batch of its own and closes it again, so with
+    /// selected edges hanging off different nodes the per-node cascades pruned them on separate
+    /// passes and announced each one separately — Spec 1 §7 asks for exactly one.
+    /// </summary>
     protected override void ClearItems()
     {
         var removed = this.ToArray();
         _byId.Clear();
         base.ClearItems();
-        foreach (var node in removed)
+
+        owner.BeginSelectionBatch();
+        try
         {
-            node.Owner = null;
-            owner.OnNodeRemoved(node);
+            foreach (var node in removed)
+            {
+                node.Owner = null;
+                owner.OnNodeRemoved(node);
+            }
+        }
+        finally
+        {
+            owner.EndSelectionBatch();
         }
     }
 }
