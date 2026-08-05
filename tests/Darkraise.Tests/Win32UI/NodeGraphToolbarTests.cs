@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
@@ -518,5 +518,36 @@ public class NodeGraphToolbarTests
 
         Assert.Same(command, button.Command);
         Assert.Same(node, button.CommandParameter);
+    }
+
+    /// <summary>
+    /// A toolbar captures its object at construction but is stored under that object's id, so a
+    /// same-id replacement kept the old toolbar looking correct while every command still carried
+    /// the detached node — a Delete button whose Nodes.Remove is a silent no-op, because the
+    /// collection compares by reference and the object it holds is gone.
+    /// </summary>
+    [Fact]
+    public void ReplacingANodeSameId_RebuildsItsToolbarAgainstTheNewInstance()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        graph.SelectNode(node);
+        var before = graph.ToolbarForTests(node)!;
+
+        var replacement = new GraphNode
+        {
+            Id = "a",
+            X = 100f,
+            Y = 100f,
+            Width = 100f,
+            Height = 60f,
+            Toolbar = [new MenuItem { Text = "Go" }],
+        };
+        graph.Nodes[0] = replacement;
+
+        var after = graph.ToolbarForTests(replacement)!;
+        Assert.NotSame(before, after);
+        Assert.Same(replacement, ((Button)after.Children[0]).CommandParameter);
     }
 }

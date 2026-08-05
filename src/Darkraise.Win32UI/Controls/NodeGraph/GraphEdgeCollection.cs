@@ -50,6 +50,7 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
         // Both ids must be announced: the replaced edge's cached geometry is keyed by its own id.
         owner.OnEdgeChanged(existing);
         owner.OnEdgeChanged(item);
+        owner.OnEdgeReplaced(existing.Id, item.Id);
     }
 
     protected override void ClearItems()

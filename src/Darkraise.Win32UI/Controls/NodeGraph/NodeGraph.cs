@@ -157,11 +157,9 @@ public partial class NodeGraph : ContainerControl
                     Edges.RemoveAt(i);
             }
 
+            // Remove already disposes the whole subtree; disposing again here only implied it did not.
             if (_hosts.Remove(node.Id, out var host))
-            {
                 Remove(host);
-                host.Dispose();
-            }
 
             Invalidate();
             PruneSelection();
@@ -215,36 +213,51 @@ public partial class NodeGraph : ContainerControl
     /// </summary>
     internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode)
     {
-        int index = _selectedNodes.IndexOf(oldNode);
-        if (index >= 0)
+        BeginSelectionBatch();
+        try
         {
-            oldNode.Selected = false;
-            if (newNode.Selectable)
+            int index = _selectedNodes.IndexOf(oldNode);
+            if (index >= 0)
             {
-                newNode.Selected = true;
-                _selectedNodes[index] = newNode;
-            }
-            else
-            {
-                _selectedNodes.RemoveAt(index);
-            }
-        }
+                oldNode.Selected = false;
+                if (newNode.Selectable)
+                {
+                    newNode.Selected = true;
+                    _selectedNodes[index] = newNode;
+                }
+                else
+                {
+                    _selectedNodes.RemoveAt(index);
+                }
 
-        if (_hosts.Remove(oldNode.Id, out var oldHost))
+                // Announce it either way. The membership either shrank outright or swapped one
+                // object for another, and a consumer tracking SelectedNodes — a properties panel,
+                // say — otherwise keeps showing the detached instance with nothing to tell it
+                // otherwise: PruneSelection finds nothing stale to re-raise for, because the entry
+                // was already dealt with here.
+                RaiseSelectionChanged();
+            }
+
+            DiscardNodeToolbar(oldNode.Id);
+
+            if (_hosts.Remove(oldNode.Id, out var oldHost))
+                Remove(oldHost);
+
+            var host = new GraphNodeHost(newNode);
+            _hosts[newNode.Id] = host;
+            Add(host);
+            MaterialiseContent(newNode, host);
+            host.SyncBounds(this);
+            InvalidateEdgeGeometryFor(newNode);
+            Invalidate();
+            PruneSelection();
+            PruneHover();
+            SyncNodeToolbars();
+        }
+        finally
         {
-            Remove(oldHost);
-            oldHost.Dispose();
+            EndSelectionBatch();
         }
-
-        var host = new GraphNodeHost(newNode);
-        _hosts[newNode.Id] = host;
-        Add(host);
-        MaterialiseContent(newNode, host);
-        host.SyncBounds(this);
-        InvalidateEdgeGeometryFor(newNode);
-        Invalidate();
-        PruneSelection();
-        PruneHover();
     }
 
     /// <summary>
