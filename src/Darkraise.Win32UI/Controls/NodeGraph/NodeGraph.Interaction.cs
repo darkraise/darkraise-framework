@@ -65,17 +65,35 @@ public partial class NodeGraph
     }
 
     /// <summary>
+    /// Supplies the menu for a right-press, built against what the pointer landed on. The canvas
+    /// shows whatever comes back, the way DataGrid does for a cell: a consumer has no supported way
+    /// to reach the owning window handle, so leaving it to raise the popup itself would make the
+    /// notification unusable for the one thing it exists for.
+    /// </summary>
+    public Func<GraphContextEventArgs, ContextMenu?>? CanvasContextMenu { get; set; }
+
+    /// <summary>
     /// Resolve what a context request landed on, in the precedence the rest of the control uses:
     /// a node claims the point before an edge does.
     /// </summary>
     private void RaiseContextRequested(int screenX, int screenY)
     {
-        if (ContextRequested is null)
+        if (ContextRequested is null && CanvasContextMenu is null)
             return;
 
         var node = NodeAt(screenX, screenY);
         var edge = node is null ? EdgeAt(screenX, screenY) : null;
-        ContextRequested.Invoke(this, new GraphContextEventArgs(ScreenToGraph(screenX, screenY), node, edge));
+        var args = new GraphContextEventArgs(ScreenToGraph(screenX, screenY), node, edge);
+
+        ContextRequested?.Invoke(this, args);
+
+        var menu = CanvasContextMenu?.Invoke(args);
+        if (menu is not { Items.Count: > 0 })
+            return;
+
+        Core.NativeMethods.GetCursorPos(out var cursor);
+        if ((OwnerWindow ?? FindOwnerWindow())?.Handle is { } host && host != IntPtr.Zero)
+            menu.Show(host, cursor.X, cursor.Y, this);
     }
 
     private void PressCanvas(MouseButton button, int x, int y, bool shift, bool control)

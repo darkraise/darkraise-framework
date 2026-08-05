@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UIDemo.Demos;
+﻿namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Builder;
@@ -15,7 +15,9 @@ internal static class NodeGraphDemos
         yield return new Entry(
             "NodeGraph",
             IconKind.Waypoints,
-            () => Page("NodeGraph", "Pan, zoom, connect and edit nodes on a canvas.", BuildNodeGraph())
+            // Not wrapped in Page(): that scrolls and sizes to content, and an editor wants the
+            // whole area. NodeGraphEditor builds its own header instead.
+            NodeGraphEditor.Build
         );
     }
 
@@ -49,11 +51,11 @@ internal static class NodeGraphDemos
         return box;
     }
 
-    private static NodeGraph BuildGraph()
+    internal static NodeGraph BuildGraph()
     {
+        // No explicit size: the editor docks the canvas into the remaining area and the layout
+        // gives it its bounds.
         var graph = View.NodeGraph()
-            .Width(900)
-            .Height(560)
             .Background(GraphBackground.Dots)
             .NodeType(
                 "task",
@@ -218,7 +220,7 @@ internal static class NodeGraphDemos
     /// each command reads the node from its RelayCommand&lt;GraphNode&gt; parameter rather than from a
     /// captured local — the graph itself is the only thing safe to capture, since every node shares it.
     /// </summary>
-    private static MenuItem[] BuildNodeToolbar(NodeGraph graph) =>
+    internal static MenuItem[] BuildNodeToolbar(NodeGraph graph) =>
         [
             new()
             {
@@ -301,86 +303,5 @@ internal static class NodeGraphDemos
         node.Label = $"{baseLabel} — {status}";
     }
 
-    private static Control BuildNodeGraph()
-    {
-        var graph = BuildGraph();
-
-        var zoomStatus = new Label { Text = FormatZoom(graph.Viewport.Zoom), TextColor = ThemeColor.Muted };
-
-        void RefreshZoomStatus() => zoomStatus.Text = FormatZoom(graph.Viewport.Zoom);
-
-        var zoomIn = new Button
-        {
-            Icon = IconKind.ZoomIn,
-            Variant = ButtonVariant.Outline,
-            Width = 36,
-            Height = 32,
-        };
-        zoomIn.Click += () =>
-        {
-            graph.ZoomIn();
-            RefreshZoomStatus();
-        };
-
-        var zoomOut = new Button
-        {
-            Icon = IconKind.ZoomOut,
-            Variant = ButtonVariant.Outline,
-            Width = 36,
-            Height = 32,
-        };
-        zoomOut.Click += () =>
-        {
-            graph.ZoomOut();
-            RefreshZoomStatus();
-        };
-
-        var fitView = new Button
-        {
-            Icon = IconKind.Maximize,
-            Variant = ButtonVariant.Outline,
-            Width = 36,
-            Height = 32,
-        };
-        fitView.Click += () =>
-        {
-            graph.FitView();
-            RefreshZoomStatus();
-        };
-        View.Tooltip(zoomIn, "Zoom in");
-        View.Tooltip(zoomOut, "Zoom out");
-        View.Tooltip(fitView, "Fit view");
-
-        var snap = new CheckBox { Text = "Snap to grid" };
-        snap.CheckedChanged += on => graph.SnapToGrid = on;
-
-        var toolbar = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
-        toolbar.Add(zoomIn);
-        toolbar.Add(zoomOut);
-        toolbar.Add(fitView);
-        toolbar.Add(snap);
-        toolbar.Add(zoomStatus);
-
-        var note = new Label
-        {
-            Text =
-                "The \"Prepare release\" node hosts a real TextBox and two ComboBoxes — try zooming to 4x and typing "
-                + "in the text field, or opening a dropdown. Drag from a node's edge dot to draw a new connection; "
-                + "Shift-drag an empty area for marquee selection; Delete removes the current selection. Select or "
-                + "hover \"Prepare release\" for its Duplicate/Mark/Delete toolbar and its resize handles (drag a "
-                + "corner or edge); select or hover the \"begin\" edge for its own toolbar. Drag either end of any "
-                + "edge onto a different handle to reconnect it in place.",
-            TextColor = ThemeColor.Muted,
-            Wrap = true,
-        };
-
-        var column = new LPC.Stack { Gap = LPC.StackGap.Sm };
-        column.Add(toolbar);
-        column.Add(note);
-        column.Add(graph);
-
-        return column;
-    }
-
-    private static string FormatZoom(float zoom) => $"Zoom: {zoom * 100f:0}%";
+    internal static string FormatZoom(float zoom) => $"Zoom: {zoom * 100f:0}%";
 }
