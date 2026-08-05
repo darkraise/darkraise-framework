@@ -97,20 +97,29 @@ internal sealed class GraphNodeHost : ContainerControl
             float cx = (centre.X - Node.X) * _zoom;
             float cy = (centre.Y - Node.Y) * _zoom;
 
+            bool handleHovered = graph.HoveredHandle is { } h && ReferenceEquals(h.Handle, handle);
+            var fill = handleHovered ? Tokens.Primary.Base : Tokens.SurfaceRaised;
+
             // FillEllipse/DrawEllipse take a bounding box, not a centre and radius (IDrawingContext.cs:46,145).
-            ctx.FillEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f, Tokens.SurfaceRaised);
+            ctx.FillEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f, fill);
             ctx.DrawEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f, Tokens.Border, 1f);
             HandlePaintCountForTests++;
         }
     }
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new()
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        bool hovered = Parent is NodeGraph graph && ReferenceEquals(graph.HoveredNode, Node);
+        return new()
         {
             Background = Tokens.SurfaceRaised,
-            BorderColor = Node.Selected ? Tokens.Primary.Base : Tokens.Border,
+            BorderColor =
+                Node.Selected ? Tokens.Primary.Base
+                : hovered ? Tokens.BorderHover
+                : Tokens.Border,
             BorderWidth = Node.Selected ? 2f : 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
             ClipChildren = true,
         };
+    }
 }

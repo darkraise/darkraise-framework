@@ -320,7 +320,14 @@ public partial class NodeGraph
         if (PathFor(edge) is not { } path || path.Segments.Count < 2)
             return;
 
-        var color = edge.Stroke ?? (edge.Selected ? Tokens.Primary.Base : Tokens.Border);
+        bool hovered = ReferenceEquals(_hoveredEdge, edge);
+        var color =
+            edge.Stroke
+            ?? (
+                edge.Selected ? Tokens.Primary.Base
+                : hovered ? Tokens.BorderHover
+                : Tokens.Border
+            );
         float width = edge.Selected ? edge.StrokeWidth * 1.25f : edge.StrokeWidth;
 
         // The context already carries the viewport transform here, so the path is built in graph
