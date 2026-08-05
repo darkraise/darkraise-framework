@@ -15,6 +15,12 @@ public partial class NodeGraph
     [ThemeExempt("radius of a backdrop dot in logical units - pattern geometry, not themed chrome")]
     private const float DotRadius = 1f;
 
+    [ThemeExempt("backdrop stroke width in logical units - pattern geometry, not themed chrome")]
+    private const float LineWidth = 1f;
+
+    [ThemeExempt("half-length of a cross tick in logical units - pattern geometry")]
+    private const float CrossArm = 3f;
+
     private GraphBackground _background = GraphBackground.None;
 
     private float? _backgroundGap;
@@ -91,15 +97,49 @@ public partial class NodeGraph
         int columns = Math.Clamp((int)MathF.Floor((bottomRight.X - startX) / gap + epsilon) + 1, 0, maxColumns);
         int rows = Math.Clamp((int)MathF.Floor((bottomRight.Y - startY) / gap + epsilon) + 1, 0, maxRows);
 
-        for (int i = 0; i < columns; i++)
+        switch (Background)
         {
-            float x = startX + i * gap;
-            for (int j = 0; j < rows; j++)
-            {
-                float y = startY + j * gap;
-                ctx.FillEllipse(x - DotRadius, y - DotRadius, DotRadius * 2f, DotRadius * 2f, color);
-                BackgroundDrawCountForTests++;
-            }
+            case GraphBackground.Dots:
+                for (int i = 0; i < columns; i++)
+                {
+                    float x = startX + i * gap;
+                    for (int j = 0; j < rows; j++)
+                    {
+                        float y = startY + j * gap;
+                        ctx.FillEllipse(x - DotRadius, y - DotRadius, DotRadius * 2f, DotRadius * 2f, color);
+                        BackgroundDrawCountForTests++;
+                    }
+                }
+                break;
+
+            case GraphBackground.Lines:
+                for (int i = 0; i < columns; i++)
+                {
+                    float x = startX + i * gap;
+                    ctx.DrawLine(x, topLeft.Y, x, bottomRight.Y, color, LineWidth);
+                    BackgroundDrawCountForTests++;
+                }
+                for (int j = 0; j < rows; j++)
+                {
+                    float y = startY + j * gap;
+                    ctx.DrawLine(topLeft.X, y, bottomRight.X, y, color, LineWidth);
+                    BackgroundDrawCountForTests++;
+                }
+                break;
+
+            case GraphBackground.Cross:
+                for (int i = 0; i < columns; i++)
+                {
+                    float x = startX + i * gap;
+                    for (int j = 0; j < rows; j++)
+                    {
+                        float y = startY + j * gap;
+                        ctx.DrawLine(x - CrossArm, y, x + CrossArm, y, color, LineWidth);
+                        ctx.DrawLine(x, y - CrossArm, x, y + CrossArm, color, LineWidth);
+                        BackgroundDrawCountForTests += 2;
+                    }
+                }
+                break;
         }
     }
 }

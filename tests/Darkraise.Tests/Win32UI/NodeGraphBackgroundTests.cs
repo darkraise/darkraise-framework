@@ -116,4 +116,48 @@ public class NodeGraphBackgroundTests
 
         Assert.True(graph.BackgroundInvalidateCountForTests > before);
     }
+
+    [Fact]
+    public void LinesPaintOneStrokePerRowAndColumn()
+    {
+        var graph = Canvas();
+        graph.Background = GraphBackground.Lines;
+        graph.BackgroundGap = 100f;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Equal(9 + 7, graph.BackgroundDrawCountForTests);
+    }
+
+    [Fact]
+    public void CrossPaintsTwoTicksPerIntersection()
+    {
+        var graph = Canvas();
+        graph.Background = GraphBackground.Cross;
+        graph.BackgroundGap = 100f;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Equal(63 * 2, graph.BackgroundDrawCountForTests);
+    }
+
+    [Fact]
+    public void EveryVariantRespectsTheLegibilityBound()
+    {
+        foreach (var variant in new[] { GraphBackground.Dots, GraphBackground.Lines, GraphBackground.Cross })
+        {
+            var graph = Canvas();
+            graph.Background = variant;
+            graph.BackgroundGap = 10f;
+            graph.SetZoomRange(0.05f, 4f);
+            graph.SetViewport(new GraphViewport(0f, 0f, 0.3f));
+            var ctx = new RecordingDrawingContext();
+
+            VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+            Assert.Equal(0, graph.BackgroundDrawCountForTests);
+        }
+    }
 }
