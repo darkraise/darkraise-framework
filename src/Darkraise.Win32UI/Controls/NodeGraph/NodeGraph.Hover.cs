@@ -163,6 +163,14 @@ public partial class NodeGraph
             return;
 
         RestyleHoverHosts(previousNode, _hoveredNode);
+
+        // The same syncs UpdateHover and ClearHover run. Without them a toolbar shown for a
+        // hovered-but-unselected object outlives the object itself: ClearHover early-returns now
+        // that hover is already null, a move over blank canvas resolves all-null to all-null and
+        // reports no change, and re-anchoring skips ids that no longer resolve — so the ghost
+        // never even moves with the viewport.
+        SyncNodeToolbars();
+        SyncEdgeToolbars();
         Invalidate();
         HoverChanged?.Invoke(this, EventArgs.Empty);
     }

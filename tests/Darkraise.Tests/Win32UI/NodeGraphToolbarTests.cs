@@ -550,4 +550,25 @@ public class NodeGraphToolbarTests
         Assert.NotSame(before, after);
         Assert.Same(replacement, ((Button)after.Children[0]).CommandParameter);
     }
+
+    /// <summary>
+    /// A hover-only toolbar for an object that is then removed from code used to hang around as a
+    /// ghost: pruning the hover cleared the fields without syncing, after which ClearHover
+    /// early-returned on already-null hover, a move over blank canvas resolved all-null to all-null
+    /// and reported no change, and re-anchoring skipped ids that no longer resolve — so the toolbar
+    /// stayed on screen, at a stale position, for an object that no longer existed.
+    /// </summary>
+    [Fact]
+    public void RemovingAHoveredUnselectedNode_TearsDownItsToolbar()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        graph.UpdateHover(140, 120); // over the node, which is not selected
+        Assert.NotNull(graph.ToolbarForTests(node));
+
+        graph.Nodes.Remove(node);
+
+        Assert.Null(graph.ToolbarForTests(node));
+    }
 }
