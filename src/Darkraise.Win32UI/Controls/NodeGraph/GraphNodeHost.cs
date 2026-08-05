@@ -36,6 +36,20 @@ internal sealed class GraphNodeHost : ContainerControl
     protected internal override void OnMouseDown(MouseButton button, int x, int y) =>
         (Parent as NodeGraph)?.OnHostPressed(this, button, x, y);
 
+    /// <summary>
+    /// A host is a hit-test target in its own right, so the router delivers every move over a node
+    /// here and never to the canvas. Forward them the way presses are forwarded — otherwise the
+    /// canvas only ever sees moves over blank space and no node could report itself hovered.
+    /// </summary>
+    protected internal override void OnMouseMove(int x, int y) => (Parent as NodeGraph)?.OnHostHovered(this, x, y);
+
+    /// <summary>Leaving a node is reported to the host, not the canvas, so pass it along too.</summary>
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        (Parent as NodeGraph)?.OnHostUnhovered();
+    }
+
     /// <summary>Recompute this host's screen rectangle from the model. Rounds exactly once.</summary>
     internal void SyncBounds(NodeGraph graph)
     {

@@ -322,11 +322,56 @@ public partial class NodeGraph
         _pressClearedSelection = false;
     }
 
-    /// <summary>The pointer left the canvas entirely, so nothing on it can still be hovered.</summary>
+    /// <summary>
+    /// Hover chrome for this canvas spans its whole subtree — the node hosts and the overlay's
+    /// toolbars — but the router hovers one deepest control, so it reports the canvas as left the
+    /// moment the pointer moves onto any of them. Clearing hover there would dispose a hover-shown
+    /// toolbar exactly as the user reaches for it, the trap Spec 2 §7.4 exists to avoid. Only a
+    /// pointer heading outside this subtree has really left.
+    /// </summary>
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+
+        if (HoverMovedWithinSubtree())
+            return;
+
         ClearHover();
+    }
+
+    /// <summary>
+    /// Moves over a node arrive at its host, so the canvas learns about them only by forwarding.
+    /// Hover still means an idle pointer: during a gesture the pointer means something else.
+    /// </summary>
+    internal void OnHostHovered(GraphNodeHost host, int hostX, int hostY)
+    {
+        if (_mode == InteractionMode.None)
+            UpdateHover(host.X + hostX, host.Y + hostY);
+    }
+
+    /// <summary>
+    /// The host counterpart of <see cref="OnMouseLeave"/>. When the pointer moves off a node the
+    /// router leaves the host rather than the canvas, so without this the node would stay hovered
+    /// after the pointer had gone somewhere else entirely.
+    /// </summary>
+    internal void OnHostUnhovered()
+    {
+        if (!HoverMovedWithinSubtree())
+            ClearHover();
+    }
+
+    /// <summary>
+    /// Whether the control hover is moving to is this canvas or something nested inside it. Valid
+    /// only while a leave callback is running, which is the only place it is asked.
+    /// </summary>
+    private bool HoverMovedWithinSubtree()
+    {
+        var incoming = (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.IncomingHoverTarget;
+        for (Control? control = incoming; control is not null; control = control.Parent)
+            if (ReferenceEquals(control, this))
+                return true;
+
+        return false;
     }
 
     protected internal override bool OnMouseWheel(in MouseWheelEventArgs e)

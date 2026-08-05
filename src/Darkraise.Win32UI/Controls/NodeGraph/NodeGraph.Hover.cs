@@ -34,7 +34,15 @@ public partial class NodeGraph
             var child = children[i];
             if (!child.Visible)
                 continue;
-            if (x >= child.X && x < child.X + child.Width && y >= child.Y && y < child.Y + child.Height)
+
+            // An object toolbar floats ToolbarGap above the thing it belongs to, so a pointer
+            // travelling from the object to the toolbar must cross a strip that is over neither.
+            // A move sampled there would resolve to nothing and dispose the toolbar mid-reach —
+            // and at a normal pointer speed moves land every couple of pixels, so the strip is
+            // hit almost every time. Counting it as part of the toolbar is what makes the spec's
+            // "over the object or its toolbar" rule survive the reach it exists to protect.
+            int reach = child is GraphObjectToolbar ? ToolbarGap : 0;
+            if (x >= child.X && x < child.X + child.Width && y >= child.Y && y < child.Y + child.Height + reach)
                 return child;
         }
 
