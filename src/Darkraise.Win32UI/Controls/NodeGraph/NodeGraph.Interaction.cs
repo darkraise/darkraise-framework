@@ -149,6 +149,10 @@ public partial class NodeGraph
 
     protected internal override void OnMouseMove(int x, int y)
     {
+        // Hover only tracks an idle pointer; during a gesture the pointer means something else.
+        if (_mode == InteractionMode.None)
+            UpdateHover(x, y);
+
         if (_mode == InteractionMode.Connecting)
         {
             UpdateConnection(x, y);
@@ -255,6 +259,13 @@ public partial class NodeGraph
             ClearSelection();
 
         _pressClearedSelection = false;
+    }
+
+    /// <summary>The pointer left the canvas entirely, so nothing on it can still be hovered.</summary>
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        ClearHover();
     }
 
     protected internal override bool OnMouseWheel(in MouseWheelEventArgs e)
