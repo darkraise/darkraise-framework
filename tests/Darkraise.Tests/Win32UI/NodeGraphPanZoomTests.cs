@@ -271,4 +271,17 @@ public class NodeGraphPanZoomTests
         Assert.Equal(2f, graph.Viewport.Zoom, 3);
     }
 
+    /// <summary>
+    /// Pinned at a zoom limit the notch changes nothing, so it must bubble — a canvas parked in a
+    /// scrolling page would otherwise swallow the wheel for good once the user reached the limit.
+    /// </summary>
+    [Fact]
+    public void WheelAtTheZoomLimit_IsNotConsumed()
+    {
+        var graph = Canvas();
+        graph.ZoomAt(400f, 300f, graph.MaxZoom);
+
+        Assert.False(graph.OnMouseWheelForTests(120, 400, 300));
+        Assert.True(graph.OnMouseWheelForTests(-120, 400, 300));
+    }
 }

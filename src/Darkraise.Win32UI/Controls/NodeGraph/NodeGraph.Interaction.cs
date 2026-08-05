@@ -243,8 +243,15 @@ public partial class NodeGraph
             marqueeAnchor = ScreenToGraph(_marqueeStartX, _marqueeStartY);
 
         // One notch is 120; scale multiplicatively so zooming is symmetric in and out.
+        var before = Viewport;
         float factor = MathF.Pow(1.0015f, delta);
         ZoomAt(x, y, Viewport.Zoom * factor);
+
+        // Pinned at MinZoom or MaxZoom, ZoomAt is an exact no-op. Report the notch as unconsumed so
+        // it bubbles — a canvas parked in a scrolling page must not swallow the wheel forever once
+        // the user reaches a zoom limit. Nothing below needs re-baselining either: nothing moved.
+        if (Viewport == before)
+            return false;
 
         // Wheel events reach here by hit test, not by capture, so they land mid-pan too. The
         // invariant OnMouseMove relies on is that _panOrigin plus the delta from _pressX/_pressY
