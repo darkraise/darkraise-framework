@@ -187,7 +187,7 @@ public class NodeGraphRegistryTests
 
         Assert.True(node.MeasuredWidth > 0f);
         Assert.True(node.MeasuredHeight > 0f);
-        Assert.Equal(node.MeasuredWidth, node.EffectiveWidthForTests, 3);
+        Assert.Equal(node.MeasuredWidth, node.EffectiveWidth, 3);
     }
 
     /// <summary>
