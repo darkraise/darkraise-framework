@@ -83,8 +83,16 @@ internal sealed class GraphNodeHost : ContainerControl
         HandlePaintCountForTests = 0;
         float radius = NodeGraph.HandleVisualRadius * _zoom;
 
+        // A node that cannot be connected has no grabbable handles at all — painting them anyway
+        // would offer the user targets that NodeGraph.HandleAt and FindSnapTarget both refuse.
+        if (!Node.Connectable)
+            return;
+
         foreach (var handle in Node.Handles)
         {
+            if (!handle.Connectable)
+                continue;
+
             var centre = graph.HandlePosition(Node, handle);
             float cx = (centre.X - Node.X) * _zoom;
             float cy = (centre.Y - Node.Y) * _zoom;
