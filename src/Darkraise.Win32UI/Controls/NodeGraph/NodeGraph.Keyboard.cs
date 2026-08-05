@@ -76,10 +76,13 @@ public partial class NodeGraph
     /// <summary>
     /// Move the selection one step. A snapped step is exactly one grid cell, and Shift adds
     /// nothing further — a snapped graph has no meaningful sub-cell position to jump to.
+    /// Reports through <see cref="NodeDragCompleted"/> like any other move: an undo stack built on
+    /// that event would otherwise lose every keyboard nudge.
     /// </summary>
     private void Nudge(int dx, int dy, bool shift)
     {
-        if (_selectedNodes.Count == 0)
+        var moving = _selectedNodes.Where(n => n.Draggable).ToArray();
+        if (moving.Length == 0)
             return;
 
         float stepX,
@@ -94,9 +97,12 @@ public partial class NodeGraph
             stepX = stepY = shift ? 10f : 1f;
         }
 
-        foreach (var node in _selectedNodes)
-            if (node.Draggable)
-                node.SetPosition(node.X + dx * stepX, node.Y + dy * stepY);
+        var from = moving.Select(n => new GraphPoint(n.X, n.Y)).ToArray();
+        foreach (var node in moving)
+            node.SetPosition(node.X + dx * stepX, node.Y + dy * stepY);
+        var to = moving.Select(n => new GraphPoint(n.X, n.Y)).ToArray();
+
+        NodeDragCompleted?.Invoke(this, new GraphNodeDragEventArgs(moving, from, to));
     }
 
     /// <summary>Delete every deletable selected node and edge, subject to the cancelable <see cref="Deleting"/> event.</summary>
