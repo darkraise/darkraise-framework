@@ -342,4 +342,50 @@ public class NodeGraphEdgeRenderingTests
         graph.PathFor(graph.Edges["e"]!);
         Assert.Equal(before, graph.EdgeGeometryRebuildCountForTests);
     }
+
+    /// <summary>
+    /// Hit-testing follows the painted fillet instead of chording it. For this graph the first
+    /// fillet runs from (195, 25) to (200, 30) around the corner at (200, 25); a chord would leave
+    /// every polyline point on that straight line, where the real 5-unit arc bulges off it by its
+    /// sagitta, 5 * (1 - 1/sqrt(2)) = 1.46. Counting points would not discriminate — a chorded arc
+    /// already contributes one.
+    /// </summary>
+    [Fact]
+    public void SmoothStepPolyline_FollowsTheFilletRatherThanChordingIt()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Routing = GraphEdgeRouting.SmoothStep;
+        var chordStart = new GraphPoint(195f, 25f);
+        var chordEnd = new GraphPoint(200f, 30f);
+
+        float bulge = graph
+            .PolylineFor(edge)
+            .Where(p => p.X is >= 195f and <= 200f && p.Y is >= 25f and <= 30f)
+            .Max(p => DistanceToLine(p, chordStart, chordEnd));
+
+        Assert.InRange(bulge, 1.3f, 1.5f);
+    }
+
+    private static float DistanceToLine(GraphPoint p, GraphPoint a, GraphPoint b)
+    {
+        float dx = b.X - a.X;
+        float dy = b.Y - a.Y;
+        return MathF.Abs(dx * (a.Y - p.Y) - dy * (a.X - p.X)) / MathF.Sqrt(dx * dx + dy * dy);
+    }
+
+    /// <summary>
+    /// One stroked geometry per edge, not a run of separate lines — that is what gives the curves
+    /// their real shape and the corners a proper join at any zoom.
+    /// </summary>
+    [Fact]
+    public void Rendering_StrokesEachEdgeAsASingleGeometry()
+    {
+        var graph = TwoConnectedNodes();
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Single(ctx.Rects, r => r.Op == "StrokePath" && r.Color == ThemeManager.Current.Border && r.Thickness == 2f);
+    }
 }
