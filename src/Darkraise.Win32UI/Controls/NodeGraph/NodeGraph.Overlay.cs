@@ -169,6 +169,27 @@ public partial class NodeGraph
     [ThemeExempt("gap between a node's top edge and its toolbar, in logical units - chrome geometry")]
     private const int ToolbarGap = 8;
 
+    /// <summary>
+    /// Re-place the toolbars that are already up, after the viewport or a node moved. Deliberately
+    /// NOT <see cref="SyncNodeToolbars"/>: that walks every node and edge deciding lifetime, which
+    /// would put an O(nodes+edges) pass on every frame of a pan or a drag. Nothing here can change
+    /// which toolbars exist, so iterating the two dictionaries — normally empty, at most a handful
+    /// of entries — is the whole cost, and the count check makes the common case free.
+    /// </summary>
+    private void ReanchorToolbars()
+    {
+        if (_nodeToolbars.Count == 0 && _edgeToolbars.Count == 0)
+            return;
+
+        foreach (var (id, toolbar) in _nodeToolbars)
+            if (Nodes[id] is { } node)
+                AnchorToNode(toolbar, node, ToolbarGap);
+
+        foreach (var (id, toolbar) in _edgeToolbars)
+            if (Edges[id] is { } edge && PathFor(edge) is { } path)
+                AnchorToPoint(toolbar, path.LabelAnchor, ToolbarGap);
+    }
+
     private readonly Dictionary<string, GraphObjectToolbar> _nodeToolbars = [];
 
     internal GraphObjectToolbar? ToolbarForTests(GraphNode node) => _nodeToolbars.GetValueOrDefault(node.Id);

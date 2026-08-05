@@ -92,6 +92,7 @@ public partial class NodeGraph
         // a drag — see EdgeGeometryRebuildCountForTests in NodeGraphEdgeRenderingTests.
         _viewport = clamped;
         SyncNodeHostBounds();
+        ReanchorToolbars();
         Invalidate();
     }
 
@@ -170,6 +171,10 @@ public partial class NodeGraph
         NodeMovedCountForTests++;
         SyncNodeHostBounds(node);
         InvalidateEdgeGeometryFor(node);
+
+        // After the eviction, never before: a moved node also moves the label anchors of its
+        // incident edges, so an edge toolbar must re-anchor against the re-routed path.
+        ReanchorToolbars();
         Invalidate();
     }
 

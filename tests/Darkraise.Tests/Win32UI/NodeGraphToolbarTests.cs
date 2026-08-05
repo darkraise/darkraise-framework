@@ -143,6 +143,85 @@ public class NodeGraphToolbarTests
         Assert.NotNull(graph.ToolbarForTests(node));
     }
 
+    /// <summary>
+    /// Spec 4: object-anchored chrome tracks its object through pan and zoom. Nothing else in the
+    /// graph re-runs the toolbar sync during a pan — UpdateHover short-circuits when the pointer is
+    /// over the same thing before and after — so without a re-anchor from SetViewport the toolbar
+    /// detaches and stays at stale canvas pixels for the rest of the session.
+    /// </summary>
+    [Fact]
+    public void PanningTheViewportCarriesALiveNodeToolbarWithIt()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        graph.SelectNode(node);
+        var toolbar = graph.ToolbarForTests(node)!;
+        int x = toolbar.X;
+        int y = toolbar.Y;
+
+        graph.SetViewport(new GraphViewport(40f, 25f, 1f));
+
+        Assert.Equal(x + 40, toolbar.X);
+        Assert.Equal(y + 25, toolbar.Y);
+    }
+
+    [Fact]
+    public void MovingANodeCarriesItsLiveToolbarWithIt()
+    {
+        var graph = TwoNodes();
+        var node = graph.Nodes["a"]!;
+        node.Toolbar = [new MenuItem { Text = "Go" }];
+        graph.SelectNode(node);
+        var toolbar = graph.ToolbarForTests(node)!;
+        int x = toolbar.X;
+        int y = toolbar.Y;
+
+        node.SetPosition(node.X + 60f, node.Y + 30f);
+
+        Assert.Equal(x + 60, toolbar.X);
+        Assert.Equal(y + 30, toolbar.Y);
+    }
+
+    /// <summary>
+    /// The edge toolbar sits at the label anchor, which lives in graph space — so a pan moves it
+    /// by exactly the pan delta, and a node move re-routes the path under it. Asserting against a
+    /// freshly resolved anchor rather than a hardcoded delta covers both.
+    /// </summary>
+    [Fact]
+    public void PanningTheViewportCarriesALiveEdgeToolbarWithIt()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Toolbar = [new MenuItem { Text = "Cut" }];
+        graph.SelectEdge(edge);
+        var toolbar = graph.EdgeToolbarForTests(edge)!;
+        int x = toolbar.X;
+
+        graph.SetViewport(new GraphViewport(40f, 25f, 1f));
+
+        Assert.Equal(x + 40, toolbar.X);
+        var anchor = graph.GraphToScreen(graph.PathFor(edge)!.LabelAnchor.X, graph.PathFor(edge)!.LabelAnchor.Y);
+        Assert.Equal((int)MathF.Round(anchor.X) - toolbar.Width / 2, toolbar.X);
+    }
+
+    [Fact]
+    public void MovingAnEndpointNodeReanchorsTheEdgeToolbarOnTheReroutedPath()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Toolbar = [new MenuItem { Text = "Cut" }];
+        graph.SelectEdge(edge);
+        var toolbar = graph.EdgeToolbarForTests(edge)!;
+        int x = toolbar.X;
+
+        graph.Nodes["b"]!.SetPosition(500f, 200f);
+
+        var anchor = graph.GraphToScreen(graph.PathFor(edge)!.LabelAnchor.X, graph.PathFor(edge)!.LabelAnchor.Y);
+        Assert.NotEqual(x, toolbar.X);
+        Assert.Equal((int)MathF.Round(anchor.X) - toolbar.Width / 2, toolbar.X);
+    }
+
     [Fact]
     public void SelectingAnEdgeWithAToolbarMaterialisesItAtTheLabelAnchor()
     {
