@@ -5,10 +5,13 @@ using Darkraise.Win32UI.Layout;
 public partial class NodeGraph
 {
     private GraphOverlayLayer? _overlay;
+    private readonly List<GraphPanel> _panels = [];
 
     internal GraphOverlayLayer Overlay => _overlay ??= CreateOverlay();
 
     internal GraphOverlayLayer OverlayForTests => Overlay;
+
+    public IReadOnlyList<GraphPanel> Panels => _panels;
 
     private GraphOverlayLayer CreateOverlay()
     {
@@ -16,6 +19,35 @@ public partial class NodeGraph
         _overlay = layer;
         Add(layer);
         return layer;
+    }
+
+    /// <summary>Pin a control to a canvas corner. Returns the panel so callers can set its inset.</summary>
+    public GraphPanel AddPanel(GraphPanelPosition position, Control content)
+    {
+        var panel = new GraphPanel(position, content);
+        _panels.Add(panel);
+        Overlay.Add(panel);
+        panel.PerformLayout();
+        SyncPanelBounds(panel);
+        Invalidate();
+        return panel;
+    }
+
+    private void SyncPanelBounds(GraphPanel panel)
+    {
+        panel.PerformLayout();
+        int inset = panel.Inset;
+        panel.X = panel.Position switch
+        {
+            GraphPanelPosition.TopLeft or GraphPanelPosition.BottomLeft => inset,
+            GraphPanelPosition.TopRight or GraphPanelPosition.BottomRight => Width - panel.Width - inset,
+            _ => (Width - panel.Width) / 2,
+        };
+        panel.Y = panel.Position switch
+        {
+            GraphPanelPosition.TopLeft or GraphPanelPosition.TopCenter or GraphPanelPosition.TopRight => inset,
+            _ => Height - panel.Height - inset,
+        };
     }
 
     /// <summary>
@@ -32,5 +64,8 @@ public partial class NodeGraph
         overlay.Width = Width;
         overlay.Height = Height;
         BringToFront(overlay);
+
+        foreach (var panel in _panels)
+            SyncPanelBounds(panel);
     }
 }
