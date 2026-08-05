@@ -49,7 +49,12 @@ public sealed class GraphEdge
         }
     }
 
-    public bool Selected { get; set; }
+    /// <summary>
+    /// Whether this edge is in <see cref="NodeGraph.SelectedEdges"/>. Set only through
+    /// <see cref="NodeGraph.SelectEdge"/> and its siblings — see <see cref="GraphNode.Selected"/>
+    /// for why an externally set flag would strand itself.
+    /// </summary>
+    public bool Selected { get; internal set; }
 
     public bool Deletable { get; set; } = true;
 
