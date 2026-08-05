@@ -10,6 +10,19 @@ public class NodeGraphZoomControlsTests
 {
     public NodeGraphZoomControlsTests() => ThemeManager.Initialize();
 
+    // Copied from NodeGraphOverlayTests.cs.
+    private static NodeGraph Canvas(int w = 800, int h = 600)
+    {
+        var graph = new NodeGraph
+        {
+            Width = w,
+            Height = h,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, w, h));
+        return graph;
+    }
+
     // Copied from NodeGraphDragTests.cs — the assertions below depend on these exact coordinates.
     private static NodeGraph TwoNodes()
     {
@@ -165,5 +178,38 @@ public class NodeGraphZoomControlsTests
 
         Assert.Single(graph.Nodes);
         Assert.Null(graph.Nodes["a"]);
+    }
+
+    [Fact]
+    public void ZoomControlsAppearBottomLeftWhenEnabled()
+    {
+        var graph = Canvas();
+        graph.ShowZoomControls = true;
+        graph.PerformLayout();
+
+        var panel = Assert.Single(graph.Panels);
+        Assert.Equal(GraphPanelPosition.BottomLeft, panel.Position);
+    }
+
+    [Fact]
+    public void ZoomInButtonStepsTheZoomLadder()
+    {
+        var graph = Canvas();
+        graph.ShowZoomControls = true;
+
+        graph.ZoomControlsForTests!.ZoomInForTests();
+
+        Assert.Equal(1.25f, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void TheLockButtonTogglesInteractive()
+    {
+        var graph = Canvas();
+        graph.ShowZoomControls = true;
+
+        graph.ZoomControlsForTests!.ToggleLockForTests();
+
+        Assert.False(graph.Interactive);
     }
 }

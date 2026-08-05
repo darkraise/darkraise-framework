@@ -33,6 +33,46 @@ public partial class NodeGraph
         return panel;
     }
 
+    private GraphZoomControls? _zoomControls;
+    private bool _showZoomControls;
+
+    internal GraphZoomControls? ZoomControlsForTests => _zoomControls;
+
+    /// <summary>Show the zoom in/out, fit-view and lock cluster. Default false.</summary>
+    public bool ShowZoomControls
+    {
+        get => _showZoomControls;
+        set
+        {
+            if (_showZoomControls == value)
+                return;
+            _showZoomControls = value;
+            if (value)
+            {
+                _zoomControls = new GraphZoomControls(this);
+                AddPanel(ZoomControlsPosition, _zoomControls);
+            }
+            else if (_zoomControls is not null)
+            {
+                RemovePanelHosting(_zoomControls);
+                _zoomControls = null;
+            }
+
+            Invalidate();
+        }
+    }
+
+    public GraphPanelPosition ZoomControlsPosition { get; set; } = GraphPanelPosition.BottomLeft;
+
+    private void RemovePanelHosting(Control content)
+    {
+        var panel = _panels.FirstOrDefault(p => ReferenceEquals(p.Content, content));
+        if (panel is null)
+            return;
+        _panels.Remove(panel);
+        Overlay.Remove(panel);
+    }
+
     private void SyncPanelBounds(GraphPanel panel)
     {
         panel.PerformLayout();
