@@ -41,7 +41,7 @@ public partial class NodeGraph
                 return true;
 
             case VkEscape:
-                if (_mode == InteractionMode.DraggingNodes)
+                if (_mode is InteractionMode.DraggingNodes or InteractionMode.PressPending)
                     CancelNodeDrag();
                 else if (_mode == InteractionMode.Marquee)
                     CancelMarquee();
@@ -111,7 +111,9 @@ public partial class NodeGraph
         // A drag only holds mouse capture, not keyboard focus, so Delete can land mid-drag. Cancel
         // it first — otherwise the eventual mouse-up's EndNodeDrag would fire NodeDragCompleted for
         // nodes this call is about to remove, polluting whatever undo stack consumes that event.
-        if (_mode == InteractionMode.DraggingNodes)
+        // A press still short of the drag threshold goes the same way: it holds a capture and a
+        // reference to a node this call may remove.
+        if (_mode is InteractionMode.DraggingNodes or InteractionMode.PressPending)
             CancelNodeDrag();
 
         // Same for a connection: deleting its source node would strand the gesture holding a

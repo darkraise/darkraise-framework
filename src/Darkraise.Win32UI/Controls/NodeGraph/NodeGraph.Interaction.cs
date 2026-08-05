@@ -136,8 +136,15 @@ public partial class NodeGraph
         if (!host.Node.Selected)
             SelectNode(host.Node);
 
+        // Selection is immediate, the drag is not: arm it and wait for the pointer to leave the
+        // click-tolerance rectangle. Starting the drag here instead would let the hand-shake of a
+        // plain click nudge the node by a pixel and report it as a move.
         _gestureButton = button;
-        BeginNodeDrag(host.Node, screenX, screenY);
+        _pressX = screenX;
+        _pressY = screenY;
+        _pendingDragNode = host.Node;
+        _mode = InteractionMode.PressPending;
+        CaptureMouse();
     }
 
     protected internal override void OnMouseMove(int x, int y)
@@ -145,6 +152,17 @@ public partial class NodeGraph
         if (_mode == InteractionMode.Connecting)
         {
             UpdateConnection(x, y);
+            return;
+        }
+
+        if (_mode == InteractionMode.PressPending)
+        {
+            if (!ExceedsDragThreshold(x, y) || !PromoteToNodeDrag())
+                return;
+
+            // Apply this same move rather than waiting for the next one, so the node starts
+            // following the pointer on the very message that crossed the threshold.
+            UpdateNodeDrag(x, y);
             return;
         }
 
@@ -180,6 +198,19 @@ public partial class NodeGraph
             return;
         }
 
+        if (_mode == InteractionMode.PressPending)
+        {
+            // Released inside the tolerance rectangle, so this was a click. The node was already
+            // selected on the way down and nothing moved, so there is nothing to report.
+            if (button != _gestureButton)
+                return;
+
+            _pendingDragNode = null;
+            _mode = InteractionMode.None;
+            ReleaseMouseCapture();
+            return;
+        }
+
         if (_mode == InteractionMode.DraggingNodes)
         {
             // Only the button that armed the drag may commit it — a right-button release landing
@@ -209,7 +240,10 @@ public partial class NodeGraph
             return;
 
         bool wasPan = _mode == InteractionMode.Panning;
-        bool moved = Math.Abs(x - _pressX) > 2 || Math.Abs(y - _pressY) > 2;
+
+        // The same tolerance a node press uses to tell a click from a drag — a pan that never left
+        // the rectangle was a click on blank canvas, and clicking blank canvas clears the selection.
+        bool moved = ExceedsDragThreshold(x, y);
 
         if (_mode != InteractionMode.None)
         {

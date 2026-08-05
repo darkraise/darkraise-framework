@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Core;
+
 public partial class NodeGraph
 {
     private readonly List<GraphNode> _draggingNodes = [];
@@ -20,7 +22,53 @@ public partial class NodeGraph
 
     private int _dragStartY;
 
+    /// <summary>The node a press has claimed but not yet started dragging — see <see cref="PromoteToNodeDrag"/>.</summary>
+    private GraphNode? _pendingDragNode;
+
+    private int _dragThresholdX = SystemDragThreshold.X;
+
+    private int _dragThresholdY = SystemDragThreshold.Y;
+
     public event EventHandler<GraphNodeDragEventArgs>? NodeDragCompleted;
+
+    /// <summary>
+    /// Test seam: pin the threshold rather than inheriting the host machine's mouse settings, which
+    /// a headless run has no business depending on. Per-instance on purpose — a static would race
+    /// across the parallel suite.
+    /// </summary>
+    internal void SetDragThresholdForTests(int x, int y) => (_dragThresholdX, _dragThresholdY) = (x, y);
+
+    /// <summary>Whether the pointer has left the click-tolerance rectangle centred on the press point.</summary>
+    private bool ExceedsDragThreshold(int x, int y) =>
+        Math.Abs(x - _pressX) > _dragThresholdX || Math.Abs(y - _pressY) > _dragThresholdY;
+
+    /// <summary>
+    /// Turn a pending press into a real drag once the pointer has travelled far enough. The drag is
+    /// measured from the PRESS point, not from here, so the grab point stays under the cursor —
+    /// the node catches up by the threshold distance in the same move, which is what every Windows
+    /// drag does. Returns false when there was nothing draggable after all, having already given
+    /// the capture back.
+    /// </summary>
+    private bool PromoteToNodeDrag()
+    {
+        var node = _pendingDragNode;
+        _pendingDragNode = null;
+
+        // The press only holds a reference, so the node can have left the graph in the meantime —
+        // removed outright, or swapped for another instance carrying the same id. Dragging the
+        // detached object would move something nothing paints.
+        if (node is not null && ReferenceEquals(Nodes[node.Id], node))
+            BeginNodeDrag(node, _pressX, _pressY);
+
+        if (_mode == InteractionMode.DraggingNodes)
+            return true;
+
+        // BeginNodeDrag bails to None when nothing in the selection is draggable. It took no
+        // capture on that path, but the press did, so releasing here is ours to do.
+        _mode = InteractionMode.None;
+        ReleaseMouseCapture();
+        return false;
+    }
 
     internal void BeginNodeDragForTests(GraphNode node, int screenX, int screenY) => BeginNodeDrag(node, screenX, screenY);
 
@@ -100,9 +148,10 @@ public partial class NodeGraph
         _dragBaseline.Clear();
         _dragPrimary = null;
 
-        // A click with no movement (the brief deliberately skips the OS drag threshold) reaches
-        // here with from == to for every node. Firing in that case would let a plain click pollute
-        // an undo stack — see the NodeDragCompleted doc comment — with a no-op entry.
+        // The drag threshold keeps a plain click from ever reaching here, but a drag that wandered
+        // out and back, or one snapped to the same grid cell it started in, still arrives with
+        // from == to. Firing then would put a no-op entry on whatever undo stack consumes the
+        // event — see the NodeDragCompleted doc comment.
         bool moved = false;
         for (int i = 0; i < from.Length; i++)
             if (from[i] != to[i])
@@ -115,11 +164,16 @@ public partial class NodeGraph
             NodeDragCompleted?.Invoke(this, new GraphNodeDragEventArgs(nodes, from, to));
     }
 
+    /// <summary>
+    /// Also the exit for a press that never crossed the threshold: there is nothing to restore in
+    /// that case, but the pending node and the capture the press took still have to go.
+    /// </summary>
     private void CancelNodeDrag()
     {
         for (int i = 0; i < _draggingNodes.Count; i++)
             _draggingNodes[i].SetPosition(_dragOrigins[i].X, _dragOrigins[i].Y);
 
+        _pendingDragNode = null;
         _draggingNodes.Clear();
         _dragOrigins.Clear();
         _dragBaseline.Clear();

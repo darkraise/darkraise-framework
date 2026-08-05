@@ -301,6 +301,8 @@ internal static class NativeConstants
     internal const int SM_CYSIZE = 31;
     internal const int SM_CXPADDEDBORDER = 92; // Vista+ padded resize-border
     internal const int SM_CMONITORS = 80;
+    internal const int SM_CXDRAG = 68; // width of the click-tolerance rectangle around a press
+    internal const int SM_CYDRAG = 69; // height of the click-tolerance rectangle around a press
 
     // GetWindowLong / SetWindowLong indices
     internal const int GWL_STYLE = -16;
