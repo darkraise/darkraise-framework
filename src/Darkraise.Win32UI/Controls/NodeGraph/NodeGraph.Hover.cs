@@ -82,13 +82,24 @@ public partial class NodeGraph
         HoverChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>The topmost visible node containing a screen point, or null.</summary>
+    /// <summary>
+    /// The topmost visible node containing a screen point, or null. Resolved through the HOSTS in
+    /// reverse child order rather than the model list, because that is the order both the renderer
+    /// and HitTestEngine use: hosts are appended as they are materialised, so after an
+    /// <see cref="GraphNodeCollection.Insert"/> or a same-id replace the model order and the child
+    /// order disagree, and reading the model here made hover highlight one node while a click
+    /// selected the one visibly on top of it. <see cref="EdgeAt"/> keeps the edge side honest the
+    /// same way, by testing the pass that paints last first.
+    /// </summary>
     private GraphNode? NodeAt(float screenX, float screenY)
     {
         var p = ScreenToGraph(screenX, screenY);
-        for (int i = Nodes.Count - 1; i >= 0; i--)
+        for (int i = Children.Count - 1; i >= 0; i--)
         {
-            var node = Nodes[i];
+            if (Children[i] is not GraphNodeHost host)
+                continue;
+
+            var node = host.Node;
             if (!node.Visible)
                 continue;
             if (p.X >= node.X && p.X <= node.X + node.EffectiveWidth && p.Y >= node.Y && p.Y <= node.Y + node.EffectiveHeight)
