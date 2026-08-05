@@ -42,11 +42,13 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
         return this;
     }
 
-    /// <summary>Sets the minimum and maximum zoom, as multipliers of 1:1 scale.</summary>
+    /// <summary>
+    /// Sets the minimum and maximum zoom, as multipliers of 1:1 scale. Throws if
+    /// <paramref name="min"/> is not positive or the pair is transposed.
+    /// </summary>
     public NodeGraphBuilder ZoomRange(float min, float max)
     {
-        Control.MinZoom = min;
-        Control.MaxZoom = max;
+        Control.SetZoomRange(min, max);
         return this;
     }
 

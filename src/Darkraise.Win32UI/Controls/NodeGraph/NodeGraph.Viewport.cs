@@ -15,9 +15,40 @@ public partial class NodeGraph
         set => SetViewport(value);
     }
 
-    public float MinZoom { get; set; } = 0.25f;
+    private float _minZoom = 0.25f;
 
-    public float MaxZoom { get; set; } = 4f;
+    private float _maxZoom = 4f;
+
+    /// <summary>Setting this above <see cref="MaxZoom"/> throws; use <see cref="SetZoomRange"/> to move both at once.</summary>
+    public float MinZoom
+    {
+        get => _minZoom;
+        set => SetZoomRange(value, _maxZoom);
+    }
+
+    /// <summary>Setting this below <see cref="MinZoom"/> throws; use <see cref="SetZoomRange"/> to move both at once.</summary>
+    public float MaxZoom
+    {
+        get => _maxZoom;
+        set => SetZoomRange(_minZoom, value);
+    }
+
+    /// <summary>
+    /// Set both zoom bounds together, re-clamping the current viewport into the new range. The
+    /// bounds are validated because every viewport change runs them through
+    /// <see cref="Math.Clamp(float, float, float)"/>, which throws outright on an inverted range —
+    /// a transposed pair would otherwise turn the next pan into an exception — and because a zero
+    /// minimum would make <see cref="ScreenToGraph"/> divide by zero.
+    /// </summary>
+    public void SetZoomRange(float min, float max)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(min);
+        ArgumentOutOfRangeException.ThrowIfLessThan(max, min);
+
+        _minZoom = min;
+        _maxZoom = max;
+        SetViewport(_viewport);
+    }
 
     public bool SnapToGrid { get; set; }
 
