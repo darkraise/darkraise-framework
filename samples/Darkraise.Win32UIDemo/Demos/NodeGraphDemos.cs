@@ -53,6 +53,7 @@ internal static class NodeGraphDemos
         var graph = View.NodeGraph()
             .Width(900)
             .Height(560)
+            .Background(GraphBackground.Dots)
             .NodeType(
                 "task",
                 BuildTaskNodeContent,
@@ -139,6 +140,8 @@ internal static class NodeGraphDemos
                     SourceId = "start",
                     TargetId = "task",
                     Routing = GraphEdgeRouting.Bezier,
+                    Label = "begin",
+                    MarkerEnd = GraphMarker.ArrowClosed,
                 }
             )
             .Edge(
@@ -148,6 +151,7 @@ internal static class NodeGraphDemos
                     SourceId = "start",
                     TargetId = "decision",
                     Routing = GraphEdgeRouting.SimpleBezier,
+                    MarkerEnd = GraphMarker.Arrow,
                 }
             )
             .Edge(
