@@ -352,8 +352,12 @@ public partial class NodeGraph
     /// </summary>
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        // Reconnecting pins the opposite end as the connection source (see NodeGraph.Reconnect.cs),
+        // so the same pending line that a fresh connection paints applies unchanged to a reconnect.
         bool connecting =
-            _mode == InteractionMode.Connecting && _connectionSourceNode is not null && _connectionSourceHandle is not null;
+            _mode is InteractionMode.Connecting or InteractionMode.Reconnecting
+            && _connectionSourceNode is not null
+            && _connectionSourceHandle is not null;
         if (!connecting && !_marqueeActive)
             return;
 

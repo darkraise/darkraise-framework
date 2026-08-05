@@ -90,6 +90,9 @@ public sealed class GraphEdge
 
     public bool Deletable { get; set; } = true;
 
+    /// <summary>Whether either end of this edge can be dragged onto a different handle.</summary>
+    public bool Reconnectable { get; set; } = true;
+
     /// <summary>Not yet honoured: edges paint identically whether this is set or not. Reserved
     /// for a future marching-dash animation.</summary>
     public bool Animated { get; set; }

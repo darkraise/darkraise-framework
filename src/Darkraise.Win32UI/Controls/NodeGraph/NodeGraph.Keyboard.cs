@@ -54,6 +54,8 @@ public partial class NodeGraph
                     CancelMarquee();
                 else if (_mode == InteractionMode.Connecting)
                     CancelConnection();
+                else if (_mode == InteractionMode.Reconnecting)
+                    CancelReconnect();
                 else if (_mode == InteractionMode.Resizing)
                     CancelResize();
                 else
@@ -130,6 +132,12 @@ public partial class NodeGraph
         // no longer in the graph.
         if (_mode == InteractionMode.Connecting)
             CancelConnection();
+
+        // And a reconnect: deleting either endpoint node mid-gesture would strand the gesture
+        // holding a pinned end that no longer exists, and the eventual release would write a snap
+        // id (or revert) against an edge whose model may itself be about to be removed.
+        if (_mode == InteractionMode.Reconnecting)
+            CancelReconnect();
 
         // And a resize: deleting the grabbed node mid-gesture would strand it holding a detached
         // node, and the eventual release would fire NodeResized against a node no longer in the graph.

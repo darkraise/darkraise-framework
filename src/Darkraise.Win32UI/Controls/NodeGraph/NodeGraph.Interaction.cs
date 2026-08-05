@@ -13,6 +13,7 @@ public partial class NodeGraph
         DraggingNodes,
         Marquee,
         Connecting,
+        Reconnecting,
         Resizing,
     }
 
@@ -59,6 +60,15 @@ public partial class NodeGraph
         _pressY = y;
         _panOrigin = Viewport;
         _gestureButton = button;
+
+        // Checked before HandleAt: an edge endpoint sits at the same point as its node's connection
+        // handle, so without this ordering a drag on an edge end would always be swallowed by the
+        // handle check below and start a fresh connection instead of repointing the edge.
+        if (Interactive && button == MouseButton.Left && ReconnectTargetAt(x, y) is { } detach)
+        {
+            BeginReconnect(detach.Edge, detach.AtEnd, x, y);
+            return;
+        }
 
         if (Interactive && button == MouseButton.Left && HandleAt(x, y) is { } handleHit)
         {
@@ -175,7 +185,7 @@ public partial class NodeGraph
         if (_mode == InteractionMode.None)
             UpdateHover(x, y);
 
-        if (_mode == InteractionMode.Connecting)
+        if (_mode is InteractionMode.Connecting or InteractionMode.Reconnecting)
         {
             UpdateConnection(x, y);
             return;
@@ -227,6 +237,16 @@ public partial class NodeGraph
                 return;
 
             CompleteConnection();
+            return;
+        }
+
+        if (_mode == InteractionMode.Reconnecting)
+        {
+            // Same guard as Connecting above: only the button that armed the reconnect may commit it.
+            if (button != _gestureButton)
+                return;
+
+            CompleteReconnect();
             return;
         }
 
