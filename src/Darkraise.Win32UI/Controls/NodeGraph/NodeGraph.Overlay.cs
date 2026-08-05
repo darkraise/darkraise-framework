@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -63,7 +63,25 @@ public partial class NodeGraph
         }
     }
 
-    public GraphPanelPosition ZoomControlsPosition { get; set; } = GraphPanelPosition.BottomLeft;
+    private GraphPanelPosition _zoomControlsPosition = GraphPanelPosition.BottomLeft;
+
+    /// <summary>
+    /// Which corner the zoom cluster pins to. Applies immediately: the position used to be read
+    /// only while the cluster was being created, so writing it on a graph already showing one did
+    /// nothing until the feature was toggled off and on again — while GraphPanel.Position, the same
+    /// setting one level down, has always taken effect on the next layout.
+    /// </summary>
+    public GraphPanelPosition ZoomControlsPosition
+    {
+        get => _zoomControlsPosition;
+        set
+        {
+            if (_zoomControlsPosition == value)
+                return;
+            _zoomControlsPosition = value;
+            RepositionPanelHosting(_zoomControls, value);
+        }
+    }
 
     private GraphMinimap? _minimap;
     private bool _showMinimap;
@@ -94,7 +112,50 @@ public partial class NodeGraph
         }
     }
 
-    public GraphPanelPosition MinimapPosition { get; set; } = GraphPanelPosition.BottomRight;
+    private GraphPanelPosition _minimapPosition = GraphPanelPosition.BottomRight;
+
+    /// <summary>Which corner the minimap pins to. Applies immediately, as
+    /// <see cref="ZoomControlsPosition"/> does.</summary>
+    public GraphPanelPosition MinimapPosition
+    {
+        get => _minimapPosition;
+        set
+        {
+            if (_minimapPosition == value)
+                return;
+            _minimapPosition = value;
+            RepositionPanelHosting(_minimap, value);
+        }
+    }
+
+    private void RepositionPanelHosting(Control? content, GraphPanelPosition position)
+    {
+        if (content is null)
+            return;
+
+        var panel = _panels.FirstOrDefault(p => ReferenceEquals(p.Content, content));
+        if (panel is null)
+            return;
+
+        panel.Position = position;
+        SyncPanelBounds(panel);
+        Invalidate();
+    }
+
+    /// <summary>
+    /// Retire a panel returned by <see cref="AddPanel"/>. Disposes the panel and, with it, the
+    /// content that was handed in — the same semantics every other removal in this control has,
+    /// since they all go through ContainerControl.Remove.
+    /// </summary>
+    public void RemovePanel(GraphPanel panel)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        if (!_panels.Remove(panel))
+            return;
+
+        Overlay.Remove(panel);
+        Invalidate();
+    }
 
     private void RemovePanelHosting(Control content)
     {
@@ -259,7 +320,10 @@ public partial class NodeGraph
             }
 
             if (_nodeToolbars.TryGetValue(node.Id, out var live))
+            {
+                live.RefreshItemState();
                 AnchorToNode(live, node, ToolbarGap);
+            }
         }
 
         BringToFront(Overlay);

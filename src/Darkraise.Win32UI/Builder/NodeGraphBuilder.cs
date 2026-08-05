@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Builder;
+﻿namespace Darkraise.Win32UI.Builder;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -136,6 +136,41 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     {
         Control.MinimapPosition = position;
         Control.ShowMinimap = show;
+        return this;
+    }
+
+    /// <summary>Invokes the handler with the before/after bounds once a node resize completes.</summary>
+    public NodeGraphBuilder OnNodeResized(EventHandler<GraphNodeResizeEventArgs> handler)
+    {
+        Control.NodeResized += handler;
+        return this;
+    }
+
+    /// <summary>Invokes the handler before an edge endpoint is repointed; the handler may veto it.</summary>
+    public NodeGraphBuilder OnEdgeReconnecting(EventHandler<GraphEdgeReconnectEventArgs> handler)
+    {
+        Control.EdgeReconnecting += handler;
+        return this;
+    }
+
+    /// <summary>Invokes the handler once an edge endpoint has been repointed.</summary>
+    public NodeGraphBuilder OnEdgeReconnected(EventHandler<GraphEdgeReconnectEventArgs> handler)
+    {
+        Control.EdgeReconnected += handler;
+        return this;
+    }
+
+    /// <summary>Invokes the handler whenever the hovered node, edge or handle changes.</summary>
+    public NodeGraphBuilder OnHoverChanged(EventHandler<EventArgs> handler)
+    {
+        Control.HoverChanged += handler;
+        return this;
+    }
+
+    /// <summary>Makes the canvas read-only: pan, zoom and the programmatic API keep working.</summary>
+    public NodeGraphBuilder Interactive(bool interactive = true)
+    {
+        Control.Interactive = interactive;
         return this;
     }
 }

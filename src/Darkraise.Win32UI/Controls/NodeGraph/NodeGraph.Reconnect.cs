@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
 {
@@ -132,7 +132,11 @@ public partial class NodeGraph
             return;
 
         ApplyConnection(edge, proposed);
-        EdgeReconnected?.Invoke(this, args);
+
+        // A fresh instance for the post-phase, as Deleted gets: handing back the args the veto ran
+        // on lets a Reconnected handler set Cancel on a mutation that has already happened, where it
+        // means nothing and reads as though it might.
+        EdgeReconnected?.Invoke(this, new GraphEdgeReconnectEventArgs(edge, original, proposed));
     }
 
     private void CancelReconnect()
