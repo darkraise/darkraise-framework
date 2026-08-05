@@ -120,16 +120,18 @@ public partial class NodeGraph
             return;
         }
 
-        ApplyConnection(edge, proposed);
-
+        // Raised BEFORE the mutation, mirroring ConnectionCreating: a handler reading
+        // args.Edge.TargetId to decide its veto must see the value the edge still has, and a veto
+        // must prevent the repoint outright rather than mutate and revert — which would fire
+        // OnEdgeChanged twice (cache eviction, PruneSelection, PruneHover) for a gesture that
+        // officially never happened. Nothing mutates the edge during the gesture, so there is
+        // nothing to revert here.
         var args = new GraphEdgeReconnectEventArgs(edge, original, proposed);
         EdgeReconnecting?.Invoke(this, args);
         if (args.Cancel)
-        {
-            ApplyConnection(edge, original);
             return;
-        }
 
+        ApplyConnection(edge, proposed);
         EdgeReconnected?.Invoke(this, args);
     }
 

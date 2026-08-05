@@ -133,6 +133,64 @@ public class NodeGraphReconnectTests
         Assert.Equal("b", edge.TargetId);
     }
 
+    /// <summary>
+    /// Spec 8.1: the reconnect events mirror the connection events, where the cancelable phase is
+    /// raised BEFORE the mutation. A handler reading the edge to decide its veto must see the
+    /// endpoint the edge still has ("b"), not the one it is about to get ("c"), and the veto must
+    /// prevent the repoint rather than mutate and revert.
+    /// </summary>
+    [Fact]
+    public void EdgeReconnectingSeesTheOriginalEndpointBeforeAnyMutation()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
+        string? seenDuringVeto = null;
+        int reconnected = 0;
+        graph.EdgeReconnecting += (_, e) =>
+        {
+            seenDuringVeto = e.Edge.TargetId;
+            e.Cancel = true;
+        };
+        graph.EdgeReconnected += (_, _) => reconnected++;
+        var targetHandle = graph.HandlePosition(
+            graph.Nodes["b"]!,
+            graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
+        );
+        var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
+
+        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
+        graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
+
+        Assert.Equal("b", seenDuringVeto);
+        Assert.Equal("b", edge.TargetId);
+        Assert.Equal(0, reconnected);
+    }
+
+    /// <summary>The other half of the ordering contract: on a successful repoint the "ed" event
+    /// still fires, and by then the edge carries the new endpoint.</summary>
+    [Fact]
+    public void EdgeReconnectedFiresAfterTheMutationOnSuccess()
+    {
+        var graph = ThreeNodes();
+        var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
+        string? seenAfter = null;
+        graph.EdgeReconnected += (_, e) => seenAfter = e.Edge.TargetId;
+        var targetHandle = graph.HandlePosition(
+            graph.Nodes["b"]!,
+            graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
+        );
+        var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
+
+        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
+        graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
+
+        Assert.Equal("c", seenAfter);
+    }
+
     [Fact]
     public void ANonReconnectableEdgeIsSelectedInsteadOfDetached()
     {
