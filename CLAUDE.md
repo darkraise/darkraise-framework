@@ -8,7 +8,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 dotnet build "Darkraise Framework.slnx"          # Build entire solution
 dotnet build src/Darkraise/Darkraise.csproj       # Build specific project
 dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj  # Run tests
-dotnet csharpier .                                # Format code (printWidth: 130)
+csharpier format .                                # Format code (printWidth: 130)
+# NOT `dotnet csharpier` — there is no tool manifest in this repo, so that fails with
+# "Could not execute because the specified command or file was not found." Use the global
+# tool (csharpier 1.2.6), same as the darkfoto repo.
 ```
 
 ## Key Design Principles
