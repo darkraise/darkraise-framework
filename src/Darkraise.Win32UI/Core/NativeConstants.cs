@@ -85,6 +85,11 @@ internal static class NativeConstants
     internal const uint WM_MOUSEWHEEL = 0x020A;
     internal const uint WM_MOUSEHWHEEL = 0x020E;
     internal const int MK_SHIFT = 0x0004;
+    internal const int MK_CONTROL = 0x0008;
+
+    // MK_ALT is not a winuser.h mouse-message bit; it is defined by oleidl.h for the grfKeyState
+    // passed to IDropTarget, where Alt means "create a shortcut".
+    internal const int MK_ALT = 0x0020;
     internal const int GWLP_WNDPROC = -4;
     internal const uint WM_CAPTURECHANGED = 0x0215;
     internal const uint WM_MOUSELEAVE = 0x02A3;
