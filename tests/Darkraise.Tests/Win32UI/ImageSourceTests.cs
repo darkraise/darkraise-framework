@@ -328,7 +328,7 @@ public class ImageSourceTests
     {
         using var manager = new D2DRenderTargetManager(IntPtr.Zero);
         using var scope = D2DOffscreenHarness.CreateStandaloneRenderTarget(8);
-        using var ctx = new Direct2DDrawingContext(scope.RenderTarget, renderTargetManager: manager);
+        using var ctx = new Direct2DDrawingContext(scope.RenderTarget, deviceContext: null, renderTargetManager: manager);
         using var source = ImageSource.FromBytes(TwoTonePng())!;
 
         RetainedBitmap bmp = source.GetBitmap(ctx);
@@ -373,7 +373,7 @@ public class ImageSourceTests
         using var manager = new D2DRenderTargetManager(IntPtr.Zero);
         using var rt1 = D2DOffscreenHarness.CreateStandaloneRenderTarget(8);
         using var rt2 = D2DOffscreenHarness.CreateStandaloneRenderTarget(8);
-        using var ctx1 = new Direct2DDrawingContext(rt1.RenderTarget, renderTargetManager: manager);
+        using var ctx1 = new Direct2DDrawingContext(rt1.RenderTarget, deviceContext: null, renderTargetManager: manager);
         using var source = ImageSource.FromBytes(TwoTonePng())!;
 
         RetainedBitmap bmp = source.GetBitmap(ctx1);
@@ -426,7 +426,7 @@ public class ImageSourceTests
         // must then restore the content itself rather than hand out a blank bitmap.
         using var manager = new D2DRenderTargetManager(IntPtr.Zero);
         using var scope = D2DOffscreenHarness.CreateStandaloneRenderTarget(8);
-        using var ctx = new Direct2DDrawingContext(scope.RenderTarget, renderTargetManager: manager);
+        using var ctx = new Direct2DDrawingContext(scope.RenderTarget, deviceContext: null, renderTargetManager: manager);
         using var source = ImageSource.FromBytes(TwoTonePng())!;
 
         RetainedBitmap bmp = source.GetBitmap(ctx);
@@ -446,7 +446,7 @@ public class ImageSourceTests
     {
         using var manager = new D2DRenderTargetManager(IntPtr.Zero);
         using var scope = D2DOffscreenHarness.CreateStandaloneRenderTarget(8);
-        using var ctx = new Direct2DDrawingContext(scope.RenderTarget, renderTargetManager: manager);
+        using var ctx = new Direct2DDrawingContext(scope.RenderTarget, deviceContext: null, renderTargetManager: manager);
         var source = ImageSource.FromBytes(TwoTonePng())!;
         RetainedBitmap bmp = source.GetBitmap(ctx);
 
@@ -472,7 +472,7 @@ public class ImageSourceTests
         using var manager = new D2DRenderTargetManager(IntPtr.Zero);
         using var rt1 = D2DOffscreenHarness.CreateStandaloneRenderTarget(8);
         using var rt2 = D2DOffscreenHarness.CreateStandaloneRenderTarget(8);
-        using var ctx1 = new Direct2DDrawingContext(rt1.RenderTarget, renderTargetManager: manager);
+        using var ctx1 = new Direct2DDrawingContext(rt1.RenderTarget, deviceContext: null, renderTargetManager: manager);
         var source = ImageSource.FromBytes(TwoTonePng())!;
         source.GetBitmap(ctx1);
 

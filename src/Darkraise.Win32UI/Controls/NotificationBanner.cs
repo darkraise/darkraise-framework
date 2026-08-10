@@ -253,7 +253,7 @@ public class NotificationBanner : ContainerControl
             {
                 _d2dContext.Dispose();
                 _d2dManager.Recreate();
-                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
                 NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
             }
         }
@@ -482,7 +482,7 @@ public class NotificationBanner : ContainerControl
 
         _d2dManager = new D2DRenderTargetManager(Handle);
         _d2dManager.Create();
-        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
 
         // Slide in from the anchored horizontal edge: start one slide-distance past target, ease back.
         NativeMethods.SetWindowPos(

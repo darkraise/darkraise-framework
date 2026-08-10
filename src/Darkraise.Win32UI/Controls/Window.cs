@@ -471,7 +471,7 @@ public class Window : ContainerControl
         D2DFactoryManager.Initialize();
         _d2dManager = new D2DRenderTargetManager(Handle);
         _d2dManager.Create();
-        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
 
         OwnerWindow = this;
         PropagateRetainedMode();
@@ -1692,7 +1692,7 @@ public class Window : ContainerControl
             {
                 _d2dContext.Dispose();
                 _d2dManager.Recreate();
-                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
                 InvalidateVisual();
             }
         }
@@ -1767,7 +1767,10 @@ public class Window : ContainerControl
             dcRt.BindDC(memDc, in bindRect);
 
             dcDeviceContext = Graphics.Direct2D.D2DDeviceContextHelper.TryCreate(dcRt);
-            ctx = new Direct2DDrawingContext(dcRt, dcDeviceContext);
+            // Registry-only manager: this offscreen path has no HWND, and CreateRetainedBitmap takes its
+            // render target explicitly, so retained-bitmap allocation works through a manager never Create()d.
+            var registry = new D2DRenderTargetManager(IntPtr.Zero);
+            ctx = new Direct2DDrawingContext(dcRt, dcDeviceContext, registry);
             dcRt.BeginDraw();
             var bg = D2D1_COLOR_F.FromColor(_chrome.ResolveBackground(Tokens));
             unsafe
