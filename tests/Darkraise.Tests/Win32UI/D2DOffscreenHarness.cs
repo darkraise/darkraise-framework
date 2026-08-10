@@ -82,7 +82,7 @@ internal static class D2DOffscreenHarness
             };
             Assert.Equal(0, dcRt!.BindDC(memDc, in bindRect));
 
-            ctx = new Direct2DDrawingContext(dcRt, renderTargetManager: renderTargetManager);
+            ctx = new Direct2DDrawingContext(dcRt, deviceContext: null, renderTargetManager: renderTargetManager);
             dcRt.BeginDraw();
             dcRt.Clear(IntPtr.Zero); // transparent black
             ctx.BeginFrame();
@@ -182,7 +182,7 @@ internal static class D2DOffscreenHarness
         /// </summary>
         internal Surface Capture(Action<Direct2DDrawingContext> draw)
         {
-            using var ctx = new Direct2DDrawingContext(RenderTarget);
+            using var ctx = new Direct2DDrawingContext(RenderTarget, deviceContext: null, renderTargetManager: null);
             RenderTarget.BeginDraw();
             ctx.BeginFrame();
             draw(ctx);

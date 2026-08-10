@@ -68,8 +68,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public Direct2DDrawingContext(
         ID2D1RenderTarget renderTarget,
-        D2DDeviceContextHelper? deviceContext = null,
-        D2DRenderTargetManager? renderTargetManager = null
+        D2DDeviceContextHelper? deviceContext,
+        D2DRenderTargetManager? renderTargetManager
     )
     {
         _rt = renderTarget;
