@@ -1457,6 +1457,20 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     }
 
     /// <summary>
+    /// Whether this context may draw <paramref name="bitmap"/> (FX-01). Ownership is the allocating
+    /// <see cref="D2DRenderTargetManager"/>, not the render target — device-loss recovery re-allocates
+    /// every live bitmap against a fresh target while keeping the manager, so keying on the target would
+    /// make every bitmap foreign to its own owner right after a GPU reset. A context with no manager (the
+    /// offscreen capture path: <c>ControlRasterizer</c>, <c>Window</c>'s DC render target) can never draw
+    /// a retained bitmap, which is exactly the cross-device case this guard exists to stop.
+    /// </summary>
+    public bool CanDrawRetainedBitmap(RetainedBitmap bitmap)
+    {
+        ArgumentNullException.ThrowIfNull(bitmap);
+        return _renderTargetManager is not null && ReferenceEquals(bitmap.Owner, _renderTargetManager);
+    }
+
+    /// <summary>
     /// Draws a raw native <c>ID2D1Bitmap</c> onto this context's render target at (0,0), stretched to
     /// <paramref name="width"/>×<paramref name="height"/>, with nearest-neighbor sampling for
     /// pixel-exact read-back. Test-only hook (FX-01 part 2): lets D2DOffscreenHarness-based tests read
@@ -1501,6 +1515,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         ArgumentNullException.ThrowIfNull(bitmap);
         if (Core.MessageLoop.IsRunning && !Core.MessageLoop.CheckAccess())
             throw new InvalidOperationException("DrawRetainedBitmap must be called from the UI thread.");
+        if (!CanDrawRetainedBitmap(bitmap))
+            return;
         if (dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0)
             return;
         if (sx < 0 || sy < 0 || sx + sw > bitmap.Width || sy + sh > bitmap.Height)

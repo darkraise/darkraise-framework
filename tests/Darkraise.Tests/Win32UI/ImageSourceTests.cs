@@ -340,8 +340,21 @@ public class ImageSourceTests
         Assert.Same(bmp, source.GetBitmap(ctx));
         Assert.Equal(afterFirst, bmp.UploadedByteCount);
 
-        D2DOffscreenHarness.Surface surface = scope.Capture(c =>
-            c.DrawRetainedBitmap(bmp, dx: 0, dy: 0, dw: 8, dh: 8, sx: 0, sy: 0, sw: 8, sh: 8, BitmapInterpolation.NearestNeighbor)
+        D2DOffscreenHarness.Surface surface = scope.Capture(
+            c =>
+                c.DrawRetainedBitmap(
+                    bmp,
+                    dx: 0,
+                    dy: 0,
+                    dw: 8,
+                    dh: 8,
+                    sx: 0,
+                    sy: 0,
+                    sw: 8,
+                    sh: 8,
+                    BitmapInterpolation.NearestNeighbor
+                ),
+            manager
         );
         Assert.Equal(((byte)50, (byte)100, (byte)200, (byte)255), surface.At(1, 1)); // decoded top tone
         Assert.Equal(((byte)30, (byte)20, (byte)10, (byte)255), surface.At(6, 6)); // decoded bottom tone
@@ -386,8 +399,21 @@ public class ImageSourceTests
         Assert.False(bmp.IsContentLost);
         Assert.Equal(2 * afterFirst, bmp.UploadedByteCount);
 
-        D2DOffscreenHarness.Surface surface = rt2.Capture(c =>
-            c.DrawRetainedBitmap(bmp, dx: 0, dy: 0, dw: 8, dh: 8, sx: 0, sy: 0, sw: 8, sh: 8, BitmapInterpolation.NearestNeighbor)
+        D2DOffscreenHarness.Surface surface = rt2.Capture(
+            c =>
+                c.DrawRetainedBitmap(
+                    bmp,
+                    dx: 0,
+                    dy: 0,
+                    dw: 8,
+                    dh: 8,
+                    sx: 0,
+                    sy: 0,
+                    sw: 8,
+                    sh: 8,
+                    BitmapInterpolation.NearestNeighbor
+                ),
+            manager
         );
         Assert.Equal(((byte)50, (byte)100, (byte)200, (byte)255), surface.At(1, 1)); // pixels restored, not blank
         Assert.Equal(((byte)30, (byte)20, (byte)10, (byte)255), surface.At(6, 6));
