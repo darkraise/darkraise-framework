@@ -64,10 +64,10 @@ internal static class ControlRasterizer
             dcRt.BindDC(memDc, in bindRect);
 
             dcDeviceContext = D2DDeviceContextHelper.TryCreate(dcRt);
-            // Registry-only manager: this offscreen path has no HWND, and CreateRetainedBitmap takes its
-            // render target explicitly, so retained-bitmap allocation works through a manager never Create()d.
-            var registry = new D2DRenderTargetManager(IntPtr.Zero);
-            ctx = new Direct2DDrawingContext(dcRt, dcDeviceContext, registry);
+            // No manager: this render target is released when the call returns, so a retained bitmap
+            // allocated against it would outlive its device — ImageSource caches the first one it gets
+            // for the source's whole lifetime. Refusing to allocate is what keeps that from happening.
+            ctx = new Direct2DDrawingContext(dcRt, dcDeviceContext, renderTargetManager: null);
             dcRt.BeginDraw();
             var transparent = default(D2D1_COLOR_F); // (0,0,0,0)
             unsafe
