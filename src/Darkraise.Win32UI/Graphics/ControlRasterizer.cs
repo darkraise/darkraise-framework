@@ -76,7 +76,9 @@ internal static class ControlRasterizer
             }
             ctx.BeginFrame();
             VisualTreeRenderer.Render(control, ctx, size, size);
-            dcRt.EndDraw(out _, out _);
+            int endHr = dcRt.EndDraw(out _, out _);
+            if (D2DErrors.RenderFailed(endHr))
+                return null;
 
             pixels = new byte[size * size * 4];
             Marshal.Copy(bits, pixels, 0, pixels.Length);
