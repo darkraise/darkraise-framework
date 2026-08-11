@@ -177,13 +177,14 @@ internal static class D2DOffscreenHarness
         /// <see cref="Direct2DDrawingContext"/>, then read the DIB back as a <see cref="Surface"/>.
         /// Lets a standalone target be drawn into and captured for FX-01 paint-contract goldens — e.g.
         /// drawing a retained bitmap whose content was uploaded outside any frame, or one recreated
-        /// against this target after simulated device loss. Asserts the EndDraw hr is 0, so a bitmap
-        /// drawn from the wrong resource domain (D2DERR_WRONG_RESOURCE_DOMAIN) surfaces as a failure.
+        /// against this target after simulated device loss. Asserts the EndDraw hr is 0.
         ///
-        /// Pass <paramref name="renderTargetManager"/> whenever the callback draws a retained bitmap: the
+        /// Pass <paramref name="renderTargetManager"/> whenever the callback draws a retained bitmap. The
         /// cross-domain guard permits a draw only from the context of the manager that allocated the
-        /// bitmap, so a manager-less capture context silently paints nothing — matching production, where
-        /// a window's paint context always carries its manager.
+        /// bitmap, so a foreign bitmap is skipped before it ever reaches D2D: EndDraw still returns 0 and
+        /// the capture comes back unpainted rather than failing. That is why a mismatch shows up as blank
+        /// pixels, and why a manager-less capture context silently paints nothing — matching production,
+        /// where a window's paint context always carries its manager.
         /// </summary>
         internal Surface Capture(Action<Direct2DDrawingContext> draw, D2DRenderTargetManager? renderTargetManager = null)
         {
