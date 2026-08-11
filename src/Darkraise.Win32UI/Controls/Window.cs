@@ -1781,7 +1781,9 @@ public class Window : ContainerControl
             if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
                 PaintGradientBackdrop(ctx, w, h);
             VisualTreeRenderer.Render(this, ctx, w, h);
-            dcRt.EndDraw(out _, out _);
+            int endHr = dcRt.EndDraw(out _, out _);
+            if (D2DErrors.RenderFailed(endHr))
+                return null;
 
             pixels = new byte[w * h * 4];
             System.Runtime.InteropServices.Marshal.Copy(bits, pixels, 0, pixels.Length);

@@ -417,4 +417,12 @@ internal static class DxgiFormat
 internal static class D2DErrors
 {
     public const int D2DERR_RECREATE_TARGET = unchecked((int)0x8899000C);
+
+    /// <summary>
+    /// Whether an <c>EndDraw</c> HRESULT means the render failed. Negative is the only failure range —
+    /// <c>S_FALSE</c> is a success and must not discard a good render. Direct2D drops the whole batch,
+    /// including the clear, when a draw fails, so an unchecked HRESULT turns a failed render into a
+    /// plausible-looking blank image instead of an error.
+    /// </summary>
+    internal static bool RenderFailed(int hr) => hr < 0;
 }
