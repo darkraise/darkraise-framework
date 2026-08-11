@@ -9,10 +9,10 @@ public class RetainedBitmapProductionWiringTests
     [Fact]
     public void Constructor_HasNoDefaultForTheRenderTargetManager()
     {
-        // The structural guarantee this task exists to create. FX-01's retained bitmap was dead code in
-        // every real window for one reason: the manager argument had a default, so ten of eleven call
-        // sites silently inherited "no manager" and CreateRetainedBitmap threw at runtime. Restoring the
-        // default would restore the bug invisibly, so it is asserted rather than merely intended.
+        // Every construction site must state whether it has a render-target manager. While the argument
+        // carried a default, nearly all of them silently inherited "no manager" and CreateRetainedBitmap
+        // threw at runtime in every real window, which left the retained bitmap dead code. Reintroducing
+        // the default would bring that back invisibly, so its absence is asserted, not merely intended.
         ConstructorInfo ctor = typeof(Direct2DDrawingContext).GetConstructors(
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
         )[0];
