@@ -179,10 +179,15 @@ internal static class D2DOffscreenHarness
         /// drawing a retained bitmap whose content was uploaded outside any frame, or one recreated
         /// against this target after simulated device loss. Asserts the EndDraw hr is 0, so a bitmap
         /// drawn from the wrong resource domain (D2DERR_WRONG_RESOURCE_DOMAIN) surfaces as a failure.
+        ///
+        /// Pass <paramref name="renderTargetManager"/> whenever the callback draws a retained bitmap: the
+        /// cross-domain guard permits a draw only from the context of the manager that allocated the
+        /// bitmap, so a manager-less capture context silently paints nothing — matching production, where
+        /// a window's paint context always carries its manager.
         /// </summary>
-        internal Surface Capture(Action<Direct2DDrawingContext> draw)
+        internal Surface Capture(Action<Direct2DDrawingContext> draw, D2DRenderTargetManager? renderTargetManager = null)
         {
-            using var ctx = new Direct2DDrawingContext(RenderTarget, deviceContext: null, renderTargetManager: null);
+            using var ctx = new Direct2DDrawingContext(RenderTarget, deviceContext: null, renderTargetManager);
             RenderTarget.BeginDraw();
             ctx.BeginFrame();
             draw(ctx);
