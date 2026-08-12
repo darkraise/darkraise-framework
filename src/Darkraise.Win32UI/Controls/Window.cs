@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
@@ -86,6 +88,14 @@ public class Window : ContainerControl
 
     internal IntPtr AppIconBigHandle => _appIconBig;
     internal IntPtr AppIconSmallHandle => _appIconSmall;
+
+    /// <summary>
+    /// The drop target's managed object and its COM pointer, held together. Releasing the pointer
+    /// without keeping the object alive is a crash rather than a leak: the CCW does not root its
+    /// target. Both are cleared by DisableFileDrop and by TeardownWindowResources.
+    /// </summary>
+    private OleDropTarget? _dropTarget;
+    private IntPtr _dropTargetPtr;
 
     // True while the window is disabled (e.g. blocked by a modal WindowDialog over it).
     // Drives a dim scrim painted over the whole window so it reads as inactive.
@@ -721,6 +731,78 @@ public class Window : ContainerControl
             NativeMethods.DestroyIcon(_appIconSmall);
             _appIconSmall = IntPtr.Zero;
         }
+    }
+
+    /// <summary>
+    /// Accept files dropped onto this window, routing them to <paramref name="machine"/>. The window
+    /// owns the COM plumbing: it wraps the machine in a drop target, registers it against its own HWND,
+    /// and revokes on <see cref="DisableFileDrop"/> or destruction.
+    ///
+    /// <para>
+    /// One target per window. Hit-testing which part of the window a drop landed on is the caller's
+    /// job — the state machine reports coordinates and the caller decides what is under them.
+    /// </para>
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The window has not been realized, or a target is already registered.
+    /// </exception>
+    public void EnableFileDrop(DropTargetStateMachine machine)
+    {
+        ArgumentNullException.ThrowIfNull(machine);
+        if (Handle == IntPtr.Zero)
+            throw new InvalidOperationException(
+                "The window must be realized before file drop can be enabled; call this after Show()."
+            );
+        if (_dropTarget is not null)
+            throw new InvalidOperationException("This window already accepts file drops; call DisableFileDrop first.");
+
+        // S_FALSE (1) means this thread was already initialized, which is a success. Only a negative
+        // HRESULT is a failure.
+        int hr = NativeMethods.OleInitialize(IntPtr.Zero);
+        if (hr < 0)
+            Marshal.ThrowExceptionForHR(hr);
+
+        var target = new OleDropTarget(machine);
+        IntPtr ptr;
+        unsafe
+        {
+            ptr = (IntPtr)ComInterfaceMarshaller<IDropTarget>.ConvertToUnmanaged(target);
+        }
+        if (ptr == IntPtr.Zero)
+            throw new InvalidOperationException("Could not create a COM wrapper for the drop target.");
+
+        hr = NativeMethods.RegisterDragDrop(Handle, ptr);
+        if (hr < 0)
+        {
+            // Release before throwing: a pointer nobody holds is a leak that no later call can find.
+            unsafe
+            {
+                ComInterfaceMarshaller<IDropTarget>.Free((void*)ptr);
+            }
+            Marshal.ThrowExceptionForHR(hr);
+        }
+
+        _dropTarget = target;
+        _dropTargetPtr = ptr;
+    }
+
+    /// <summary>Stop accepting dropped files. Idempotent, and safe on a window that never enabled them.</summary>
+    public void DisableFileDrop()
+    {
+        if (_dropTarget is null)
+            return;
+        RevokeFileDropCore();
+    }
+
+    /// <summary>
+    /// Clears the drop-target state. Task 2 replaces this body with the real revoke-and-release; it
+    /// exists here only so this task compiles and its own tests run. No test in this task can reach it,
+    /// because nothing in this suite can register a target.
+    /// </summary>
+    private void RevokeFileDropCore()
+    {
+        _dropTargetPtr = IntPtr.Zero;
+        _dropTarget = null;
     }
 
     /// <summary>
