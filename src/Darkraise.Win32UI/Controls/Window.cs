@@ -92,11 +92,16 @@ public class Window : ContainerControl
     /// <summary>
     /// The drop target's managed object and its COM pointer, held together. Releasing the pointer
     /// without keeping the object alive is a crash rather than a leak: the CCW does not root its
-    /// target. Today only DisableFileDrop clears them; TeardownWindowResources does not yet, so a
-    /// window destroyed with a target still registered leaks the wrapper. Task 2 wires the teardown.
+    /// target. Both DisableFileDrop and TeardownWindowResources clear them through
+    /// <see cref="RevokeFileDropCore"/>, so a destroyed window leaves nothing registered.
     /// </summary>
     private OleDropTarget? _dropTarget;
     private IntPtr _dropTargetPtr;
+
+    /// <summary>
+    /// Test-only: whether a drop target is currently registered. There is no public reason to ask.
+    /// </summary>
+    internal bool HasFileDropForTest => _dropTarget is not null;
 
     // True while the window is disabled (e.g. blocked by a modal WindowDialog over it).
     // Drives a dim scrim painted over the whole window so it reads as inactive.
@@ -740,9 +745,8 @@ public class Window : ContainerControl
     /// and keeps both alive for as long as the drop target is enabled.
     ///
     /// <para>
-    /// Revocation is not yet implemented: <see cref="DisableFileDrop"/> currently only forgets the
-    /// target, and window destruction does not revoke at all. Until that lands, treat an enabled drop
-    /// target as living for the rest of the window's life.
+    /// The target lives until <see cref="DisableFileDrop"/> or until the window is destroyed, whichever
+    /// comes first; destruction revokes it while the HWND is still valid, so nothing outlives the window.
     /// </para>
     ///
     /// <para>
@@ -796,12 +800,8 @@ public class Window : ContainerControl
     }
 
     /// <summary>
-    /// Stop accepting dropped files. Idempotent, and safe on a window that never enabled them.
-    ///
-    /// <para>
-    /// INCOMPLETE within this branch: on a window that really did register a target this only forgets
-    /// it — the OLE registration stays live and the COM wrapper is leaked. Task 2 completes it.
-    /// </para>
+    /// Stop accepting dropped files: revokes the OLE registration and releases the COM wrapper.
+    /// Idempotent, and safe on a window that never enabled them.
     /// </summary>
     public void DisableFileDrop()
     {
@@ -811,23 +811,49 @@ public class Window : ContainerControl
     }
 
     /// <summary>
-    /// Clears the drop-target state. Task 2 replaces this body with the real revoke-and-release; it
-    /// exists here only so this task compiles and its own tests run. No test in this task can reach it,
-    /// because nothing in this suite can register a target.
+    /// Revoke and release, in that order. Called by <see cref="DisableFileDrop"/> and by
+    /// TeardownWindowResources — which runs on WM_CLOSE and again on WM_DESTROY, so this must be
+    /// idempotent, and which runs BEFORE DestroyHandle, because RevokeDragDrop needs a live HWND
+    /// exactly as KillTimer does.
+    ///
+    /// <para>
+    /// After a successful RegisterDragDrop the pointer carries two references: the one ConvertToUnmanaged
+    /// took, and the one OLE took when it accepted the registration. RevokeDragDrop releases OLE's; the
+    /// Free below releases ours. Exactly one of each, and Free must stay the mirror of the marshaller
+    /// call in EnableFileDrop rather than a raw Marshal.Release.
+    /// </para>
     /// </summary>
     private void RevokeFileDropCore()
     {
-        _dropTargetPtr = IntPtr.Zero;
+        // Guarded because teardown also runs for a window that was never realized; the release below
+        // is not guarded, or a failed realization would leak the pointer it did manage to take.
+        if (Handle != IntPtr.Zero)
+            NativeMethods.RevokeDragDrop(Handle);
+
+        if (_dropTargetPtr != IntPtr.Zero)
+        {
+            unsafe
+            {
+                ComInterfaceMarshaller<IDropTarget>.Free((void*)_dropTargetPtr);
+            }
+            _dropTargetPtr = IntPtr.Zero;
+        }
+
+        // Cleared last: the managed object must outlive the pointer that wraps it.
         _dropTarget = null;
     }
 
     /// <summary>
-    /// Releases the window's native/render resources: frame timer, Direct2D targets, and app
-    /// icons. Idempotent — runs on WM_CLOSE and again on WM_DESTROY so owner-cascade
+    /// Releases the window's native/render resources: drop target, frame timer, Direct2D targets,
+    /// and app icons. Idempotent — runs on WM_CLOSE and again on WM_DESTROY so owner-cascade
     /// destruction (which never sees WM_CLOSE) is covered too.
     /// </summary>
     private void TeardownWindowResources()
     {
+        // Before FrameScheduler for no ordering reason of its own, but for the same reason: both need
+        // the HWND to still be valid, and this method runs before DestroyHandle.
+        RevokeFileDropCore();
+
         // Release the frame timer (and its multimedia-timer period) while the HWND is still
         // valid — KillTimer/timeEndPeriod would no-op after DestroyHandle, leaking the period.
         FrameScheduler?.ForceStop();

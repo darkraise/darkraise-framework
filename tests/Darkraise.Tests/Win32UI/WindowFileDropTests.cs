@@ -52,4 +52,29 @@ public class WindowFileDropTests
         // pointer to release.
         window.DisableFileDrop();
     }
+
+    [Fact]
+    public void TeardownRevokesFileDrop_AndIsIdempotentAcrossCloseAndDestroy()
+    {
+        using var window = new Window();
+
+        // No HWND in this suite, so nothing was registered — what is under test is that the teardown
+        // path runs the revocation branch without throwing and leaves no state behind, twice, which is
+        // the invariant every teardown here demands (see TeardownWindowResources).
+        window.HandleMessage(NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+        window.HandleMessage(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+
+        Assert.False(window.HasFileDropForTest);
+    }
+
+    [Fact]
+    public void DisableFileDrop_AfterTeardown_IsANoOp()
+    {
+        using var window = new Window();
+        window.HandleMessage(NativeConstants.WM_DESTROY, IntPtr.Zero, IntPtr.Zero);
+
+        window.DisableFileDrop();
+
+        Assert.False(window.HasFileDropForTest);
+    }
 }
