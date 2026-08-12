@@ -92,7 +92,8 @@ public class Window : ContainerControl
     /// <summary>
     /// The drop target's managed object and its COM pointer, held together. Releasing the pointer
     /// without keeping the object alive is a crash rather than a leak: the CCW does not root its
-    /// target. Both are cleared by DisableFileDrop and by TeardownWindowResources.
+    /// target. Today only DisableFileDrop clears them; TeardownWindowResources does not yet, so a
+    /// window destroyed with a target still registered leaks the wrapper. Task 2 wires the teardown.
     /// </summary>
     private OleDropTarget? _dropTarget;
     private IntPtr _dropTargetPtr;
@@ -736,7 +737,13 @@ public class Window : ContainerControl
     /// <summary>
     /// Accept files dropped onto this window, routing them to <paramref name="machine"/>. The window
     /// owns the COM plumbing: it wraps the machine in a drop target, registers it against its own HWND,
-    /// and revokes on <see cref="DisableFileDrop"/> or destruction.
+    /// and keeps both alive for as long as the drop target is enabled.
+    ///
+    /// <para>
+    /// Revocation is not yet implemented: <see cref="DisableFileDrop"/> currently only forgets the
+    /// target, and window destruction does not revoke at all. Until that lands, treat an enabled drop
+    /// target as living for the rest of the window's life.
+    /// </para>
     ///
     /// <para>
     /// One target per window. Hit-testing which part of the window a drop landed on is the caller's
@@ -760,7 +767,7 @@ public class Window : ContainerControl
         // HRESULT is a failure.
         int hr = NativeMethods.OleInitialize(IntPtr.Zero);
         if (hr < 0)
-            Marshal.ThrowExceptionForHR(hr);
+            throw Marshal.GetExceptionForHR(hr)!;
 
         var target = new OleDropTarget(machine);
         IntPtr ptr;
@@ -779,14 +786,23 @@ public class Window : ContainerControl
             {
                 ComInterfaceMarshaller<IDropTarget>.Free((void*)ptr);
             }
-            Marshal.ThrowExceptionForHR(hr);
+            // Thrown rather than delegated so the compiler sees this branch diverge: the field
+            // assignments below must be structurally unreachable with a pointer already freed.
+            throw Marshal.GetExceptionForHR(hr)!;
         }
 
         _dropTarget = target;
         _dropTargetPtr = ptr;
     }
 
-    /// <summary>Stop accepting dropped files. Idempotent, and safe on a window that never enabled them.</summary>
+    /// <summary>
+    /// Stop accepting dropped files. Idempotent, and safe on a window that never enabled them.
+    ///
+    /// <para>
+    /// INCOMPLETE within this branch: on a window that really did register a target this only forgets
+    /// it — the OLE registration stays live and the COM wrapper is leaked. Task 2 completes it.
+    /// </para>
+    /// </summary>
     public void DisableFileDrop()
     {
         if (_dropTarget is null)
