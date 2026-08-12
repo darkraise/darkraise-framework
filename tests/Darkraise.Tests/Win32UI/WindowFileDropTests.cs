@@ -6,8 +6,9 @@ using Darkraise.Win32UI.Core;
 /// <summary>
 /// The guard half of the file-drop API. Every test here is headless: this repository's convention is
 /// that a window under test never calls Show()/CreateHandle (WindowMotionSettingsTests.cs:10), so no
-/// HWND exists and RegisterDragDrop is never reached. The registration itself is proven against a real
-/// window in darkfoto's Darkfoto.GuiVerify harness, which is the only place a real HWND exists.
+/// HWND exists and RegisterDragDrop is never reached. Proving the registration itself against a real
+/// window is out of scope for this suite; that is darkfoto's Darkfoto.GuiVerify harness's job, once it
+/// exists, since it is the only place a real HWND is available.
 /// </summary>
 public class WindowFileDropTests
 {

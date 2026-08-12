@@ -94,3 +94,20 @@ system. Highlights, in consumer terms:
   operability walk, and variant/state rows for every control including busy and
   invalid states — with all example copy conforming to the design system's writing
   rules.
+
+### Darkraise.Win32UI — OS file drop
+
+- Added `Window.EnableFileDrop(DropTargetStateMachine)` and `Window.DisableFileDrop()`.
+  One drop target per window. The window owns `OleInitialize`, `RegisterDragDrop`, the
+  COM wrapper's lifetime, and revokes registration on destruction while the HWND is
+  still valid.
+- The window must be **realized** (have a live HWND) before calling
+  `EnableFileDrop`; calling it earlier throws `InvalidOperationException`.
+- Hit-testing which part of the window received the drop is the caller's job — the
+  state machine reports coordinates, and the caller decides what is under them.
+- `IDropTarget` and `OleDropTarget` remain **internal**, deliberately: they are
+  implementation plumbing for the registration, not part of the public surface.
+- `OleUninitialize` is deliberately **never** called. The thread that calls
+  `OleInitialize` is the UI thread and lives for the process; uninitializing OLE while
+  any OLE object (including a still-registered drop target) may be alive is a
+  use-after-free.
