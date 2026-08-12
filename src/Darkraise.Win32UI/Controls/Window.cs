@@ -90,10 +90,12 @@ public class Window : ContainerControl
     internal IntPtr AppIconSmallHandle => _appIconSmall;
 
     /// <summary>
-    /// The drop target's managed object and its COM pointer, held together. Releasing the pointer
-    /// without keeping the object alive is a crash rather than a leak: the CCW does not root its
-    /// target. Both DisableFileDrop and TeardownWindowResources clear them through
-    /// <see cref="RevokeFileDropCore"/>, so a destroyed window leaves nothing registered.
+    /// The drop target's managed object and its COM pointer, held together. The CCW itself keeps
+    /// <c>_dropTarget</c> alive for as long as the native refcount behind <c>_dropTargetPtr</c> is
+    /// non-zero, so this pairing isn't a lifetime requirement — it's what lets <c>_dropTarget</c>
+    /// double as the "is a target registered" guard in EnableFileDrop and the <see
+    /// cref="HasFileDropForTest"/> seam. Both DisableFileDrop and TeardownWindowResources clear them
+    /// through <see cref="RevokeFileDropCore"/>, so a destroyed window leaves nothing registered.
     /// </summary>
     private OleDropTarget? _dropTarget;
     private IntPtr _dropTargetPtr;
@@ -753,6 +755,11 @@ public class Window : ContainerControl
     /// One target per window. Hit-testing which part of the window a drop landed on is the caller's
     /// job — the state machine reports coordinates and the caller decides what is under them.
     /// </para>
+    ///
+    /// <para>
+    /// Call this from the thread that owns the window: it initializes OLE for the calling thread's
+    /// apartment, and calling from another thread will either throw or misroute drop callbacks.
+    /// </para>
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The window has not been realized, or a target is already registered.
@@ -825,8 +832,10 @@ public class Window : ContainerControl
     /// </summary>
     private void RevokeFileDropCore()
     {
-        // Guarded because teardown also runs for a window that was never realized; the release below
-        // is not guarded, or a failed realization would leak the pointer it did manage to take.
+        // Guarded because teardown also runs for a window that was never realized. The release below
+        // is guarded by the pointer itself, not the handle: _dropTargetPtr is what records whether a
+        // reference is still outstanding, so checking it is what makes this safe to call twice
+        // (WM_CLOSE then WM_DESTROY) without a double-free.
         if (Handle != IntPtr.Zero)
             NativeMethods.RevokeDragDrop(Handle);
 

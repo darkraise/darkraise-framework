@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Core;
 /// that a window under test never calls Show()/CreateHandle (WindowMotionSettingsTests.cs:10), so no
 /// HWND exists and RegisterDragDrop is never reached. Proving the registration itself against a real
 /// window is out of scope for this suite; that is a check darkfoto's Darkfoto.GuiVerify harness would
-/// still need to add, since it is the only place a real HWND is available.
+/// still need to add, since it is the only place this registration will be proven against darkfoto's window.
 /// </summary>
 public class WindowFileDropTests
 {
