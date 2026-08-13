@@ -341,6 +341,27 @@ public class Window : ContainerControl
     public event Action<WindowState>? StateChanged;
 
     /// <summary>
+    /// Raised before the window is torn down, giving a handler the chance to veto the close by setting
+    /// <see cref="WindowClosingEventArgs.Cancel"/>. Raised for every close the user asks for — the
+    /// caption X, Alt+F4, the taskbar, and <see cref="RequestClose"/> — and NOT for
+    /// <see cref="Close"/>, which is the unconditional close (the pair
+    /// <see cref="Tabs.TabControl.RemoveTabAt"/> and <see cref="Tabs.TabControl.RequestCloseTab"/>
+    /// already draw in this framework).
+    ///
+    /// <para>A handler that throws is treated as a veto, matching
+    /// <see cref="Tabs.TabControl.RequestCloseTab"/>: a bug in consumer code must not become a silent
+    /// discard of the user's work. Handlers run inside the window procedure, so a handler that blocks
+    /// — a modal confirmation, say — blocks the close until it answers, which is the intended shape.</para>
+    /// </summary>
+    public event Action<WindowClosingEventArgs>? Closing;
+
+    // Set once a close has been approved (asked about, or asked for unconditionally through Close),
+    // and consumed by the WM_CLOSE that carries it out, so one close is never put to Closing twice.
+    // Cleared when a handle is realized: an approval on a window with no HWND posts nothing, and must
+    // not survive to let the first X the user ever clicks skip the gate.
+    private bool _closeApproved;
+
+    /// <summary>
     /// Whether this window blurs its own content, in addition to the flat
     /// <see cref="ThemeTokens.ScrimOwnerDim"/> tint, while blocked by a modal <c>WindowDialog</c>
     /// (default <c>true</c>). The dialog's own backdrop blur is same-window Direct2D and cannot
@@ -448,6 +469,7 @@ public class Window : ContainerControl
     /// </summary>
     protected override void OnHandleCreated()
     {
+        _closeApproved = false;
         OwnerWindow = this;
         PropagateRetainedMode();
         base.OnHandleCreated();
@@ -481,8 +503,7 @@ public class Window : ContainerControl
         FrameScheduler = new FrameScheduler(this);
 
         ApplyWindowTheme();
-        ThemeManager.TokensChanged += ApplyWindowTheme;
-        MotionSettings.Changed += OnMotionSettingsChanged;
+        SubscribeToAmbientChanges();
 
         _inputRouter = new InputRouter(this);
 
@@ -519,6 +540,28 @@ public class Window : ContainerControl
 
     /// <summary>Repaints so a frozen reduced-motion indicator gets a paint pass to re-arm on.</summary>
     private void OnMotionSettingsChanged() => InvalidateVisual();
+
+    private void SubscribeToAmbientChanges()
+    {
+        ThemeManager.TokensChanged += ApplyWindowTheme;
+        MotionSettings.Changed += OnMotionSettingsChanged;
+    }
+
+    /// <summary>
+    /// Drop the static-event subscriptions taken at <see cref="Show"/>. Runs on WM_CLOSE and again on
+    /// WM_DESTROY (which some destructions reach without WM_CLOSE), so it must stay idempotent — it is,
+    /// because removing a handler that is not subscribed is a no-op.
+    ///
+    /// <para>Deliberately NOT run from <see cref="Close"/>: that only posts WM_CLOSE, and the window is
+    /// live and on screen until the message is dispatched. Unsubscribing there left the window deaf to
+    /// theme and motion changes for that whole interval, and permanently deaf when there was no HWND to
+    /// post to at all.</para>
+    /// </summary>
+    private void UnsubscribeFromAmbientChanges()
+    {
+        ThemeManager.TokensChanged -= ApplyWindowTheme;
+        MotionSettings.Changed -= OnMotionSettingsChanged;
+    }
 
     /// <summary>
     /// Apply DWM attributes from the current theme + chrome. Used both at
@@ -696,12 +739,48 @@ public class Window : ContainerControl
     /// <see cref="Show"/> has ever run.</summary>
     internal FrameScheduler EnsureFrameScheduler() => FrameScheduler ??= new FrameScheduler(this);
 
+    /// <summary>
+    /// Close the window unconditionally, without raising <see cref="Closing"/>. Use
+    /// <see cref="RequestClose"/> for a close the user asked for and a handler may veto.
+    /// </summary>
     public void Close()
     {
-        ThemeManager.TokensChanged -= ApplyWindowTheme;
-        MotionSettings.Changed -= OnMotionSettingsChanged;
+        // The theme and motion subscriptions are NOT dropped here — see UnsubscribeFromAmbientChanges.
+        _closeApproved = true;
         if (Handle != IntPtr.Zero)
             NativeMethods.PostMessage(Handle, NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    /// <summary>
+    /// Ask to close: raises <see cref="Closing"/> and closes only if no handler vetoed. Returns whether
+    /// the close went ahead. This is the programmatic twin of the caption X — route an application's own
+    /// Exit/Quit through it so one gate answers for every close gesture instead of each growing its own.
+    /// </summary>
+    public bool RequestClose()
+    {
+        if (!RaiseClosing())
+            return false;
+        Close();
+        return true;
+    }
+
+    /// <summary>Returns whether the close may proceed. A throwing handler vetoes — see <see cref="Closing"/>.</summary>
+    private bool RaiseClosing()
+    {
+        var handler = Closing;
+        if (handler is null)
+            return true;
+
+        var args = new WindowClosingEventArgs();
+        try
+        {
+            handler(args);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        return !args.Cancel;
     }
 
     /// <summary>
@@ -1211,10 +1290,16 @@ public class Window : ContainerControl
 
         if (msg == NativeConstants.WM_CLOSE)
         {
-            // Also unsubscribed by Close(); the native close path (Alt+F4, taskbar) reaches only
-            // here, and without this the static event keeps the whole window graph alive.
-            ThemeManager.TokensChanged -= ApplyWindowTheme;
-            MotionSettings.Changed -= OnMotionSettingsChanged;
+            // The only place the caption X, Alt+F4 and the taskbar's close reach, so it is where the
+            // veto has to be offered — and it has to be offered BEFORE the unsubscribes below, or a
+            // vetoed window stays open having permanently stopped restyling.
+            if (!_closeApproved && !RaiseClosing())
+                return IntPtr.Zero;
+            _closeApproved = false;
+
+            // The native close path reaches only here, and without this the static event keeps the
+            // whole window graph alive.
+            UnsubscribeFromAmbientChanges();
             TeardownWindowResources();
             DestroyHandle();
             return IntPtr.Zero;
@@ -1223,9 +1308,9 @@ public class Window : ContainerControl
         if (msg == NativeConstants.WM_DESTROY)
         {
             // Covers destruction that bypasses WM_CLOSE (e.g. an owner destroying owned windows),
-            // so the teardown here must be idempotent with the WM_CLOSE path above.
-            ThemeManager.TokensChanged -= ApplyWindowTheme;
-            MotionSettings.Changed -= OnMotionSettingsChanged;
+            // so the teardown here must be idempotent with the WM_CLOSE path above. Not a veto point:
+            // by WM_DESTROY the window is already going and nothing can call it back.
+            UnsubscribeFromAmbientChanges();
             TeardownWindowResources();
             DisposeContentTree();
             if (NotifyWindowDestroyed(this))
@@ -1776,6 +1861,11 @@ public class Window : ContainerControl
     /// <summary>Test seam — runs the handle-created walk without a real HWND, so the retained-mode
     /// marking that keeps pre-<c>Show()</c> children from acquiring their own HWNDs can be verified.</summary>
     internal void SimulateHandleCreatedForTest() => OnHandleCreated();
+
+    /// <summary>Test seam — <c>Show()</c> is the only thing that takes the theme and motion
+    /// subscriptions, and the suite never realizes an HWND, so nothing else can put a window into the
+    /// subscribed state a vetoed close has to leave intact.</summary>
+    internal void SubscribeToAmbientChangesForTest() => SubscribeToAmbientChanges();
 
     /// <summary>The DWM corner-preference value last resolved from <see cref="ThemeTokens.RadiusAxis"/> and pushed at <c>Handle</c>.</summary>
     internal int PushedCornerPreferenceForTest => _pushedCornerPreference;
