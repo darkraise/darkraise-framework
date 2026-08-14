@@ -73,6 +73,7 @@ public class ContainerControl : Control
         }
 
         PerformLayout();
+        RequestHostLayoutIfUnmeasured();
     }
 
     public void Remove(Control child)
@@ -88,6 +89,22 @@ public class ContainerControl : Control
         DisposeTree(child);
 
         PerformLayout();
+        RequestHostLayoutIfUnmeasured();
+    }
+
+    /// <summary>
+    /// <see cref="PerformLayout"/> arranges children inside bounds this container already has, and
+    /// returns without doing anything at all when it has none. A visual node only ever receives
+    /// bounds from an ancestor's measure pass, so a child added to a not-yet-measured container is
+    /// attached, painted correctly and given zero space for as long as the container lives — nothing
+    /// downstream of the arrange re-measures anyone. Walking up restarts the measure that will size
+    /// it. Restricted to the unmeasured case so the common path (building out an already-laid-out
+    /// tree) still costs exactly one local arrange per <see cref="Add"/>.
+    /// </summary>
+    private void RequestHostLayoutIfUnmeasured()
+    {
+        if (IsVisualNode && (Width <= 0 || Height <= 0))
+            RequestHostLayout();
     }
 
     /// <summary>

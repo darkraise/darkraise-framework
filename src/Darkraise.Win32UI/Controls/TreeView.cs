@@ -792,11 +792,12 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         // content height just changed — ask the container to re-measure so its scroll range and
         // scrollbar track the new size. Without this, expanding a node grows the list but the
         // viewport can't scroll.
-        if (Parent is ContainerControl parent)
-        {
-            parent.PerformLayout();
-            parent.Invalidate();
-        }
+        //
+        // The walk has to go past the immediate parent: arranging a parent that is itself an
+        // unmeasured visual node does nothing, so a tree whose nodes grow inside a collapsed or
+        // freshly-attached pane would keep the height it was first measured at forever.
+        RequestHostLayout();
+        Parent?.Invalidate();
 
         Invalidate();
     }

@@ -95,6 +95,20 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     public List<string> Items => _items;
     public HashSet<int> SelectedIndices => _selectedIndices;
 
+    /// <summary>
+    /// Call after mutating <see cref="Items"/>, the way <see cref="TreeView.RefreshNodes"/> is called
+    /// after mutating its nodes. <see cref="Items"/> is a plain list that raises nothing, so a bare
+    /// <c>Invalidate()</c> only repaints the bounds the list already has: the taller (or shorter)
+    /// content this list now reports from <see cref="MeasureOverride"/> never reaches the host, which
+    /// commonly measured it while it was still empty and would otherwise never measure it again.
+    /// </summary>
+    public void RefreshItems()
+    {
+        ScrollClampToRange();
+        RequestHostLayout();
+        Invalidate();
+    }
+
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
     internal int HoveredIndexForTest => _hoveredIndex;

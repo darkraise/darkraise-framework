@@ -378,7 +378,7 @@ internal sealed class FileBrowserView : ContainerControl
             _list.SelectedIndex = -1; // a different entry occupies that index now
         }
         UpdateEmptyOverlay();
-        _list.Invalidate();
+        _list.RefreshItems();
     }
 
     private void OnNewFolderBlur()
@@ -1317,7 +1317,7 @@ internal sealed class FileBrowserView : ContainerControl
         _list.ClearMultiSelection();
         _list.SelectedIndex = -1;
         _list.ScrollToTop();
-        _list.Invalidate();
+        _list.RefreshItems();
 
         // Status bar + empty-state overlay (count excludes the "..": parent entry).
         int count = _entries.Count(e => !e.IsParent);

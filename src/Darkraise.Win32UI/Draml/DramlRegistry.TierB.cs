@@ -54,7 +54,7 @@ public static partial class DramlRegistry
                             return;
                         foreach (var item in items)
                             list.Items.Add(item?.ToString() ?? "");
-                        list.Invalidate();
+                        list.RefreshItems();
                     }
                 ),
             },
