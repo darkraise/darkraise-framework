@@ -113,7 +113,9 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          dotnet nuget push "packages/*.nupkg" --source "https://nuget.pkg.github.com/$env:OWNER/index.json" --api-key $env:NUGET_API_KEY --skip-duplicate --no-symbols
+          $packages = Get-ChildItem packages/*.nupkg | ForEach-Object { $_.FullName }
+          if (-not $packages) { throw "No packages found to push." }
+          dotnet nuget push $packages --source "https://nuget.pkg.github.com/$env:OWNER/index.json" --api-key $env:NUGET_API_KEY --skip-duplicate --no-symbols
           if ($LASTEXITCODE -ne 0) { throw "nuget push to GitHub Packages failed" }
           "Published version $env:VERSION to GitHub Packages:" >> $env:GITHUB_STEP_SUMMARY
           Get-ChildItem packages/*.nupkg | ForEach-Object { "- $($_.Name)" >> $env:GITHUB_STEP_SUMMARY }
@@ -137,6 +139,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
         run: |
-          dotnet nuget push "packages/*.nupkg" --source "https://api.nuget.org/v3/index.json" --api-key $env:NUGET_API_KEY --skip-duplicate
+          $packages = Get-ChildItem packages/*.nupkg | ForEach-Object { $_.FullName }
+          if (-not $packages) { throw "No packages found to push." }
+          dotnet nuget push $packages --source "https://api.nuget.org/v3/index.json" --api-key $env:NUGET_API_KEY --skip-duplicate
           if ($LASTEXITCODE -ne 0) { throw "nuget push to nuget.org failed" }
           "Published version $env:VERSION to nuget.org." >> $env:GITHUB_STEP_SUMMARY
