@@ -19,7 +19,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write # create the GitHub release for a tag
   packages: write
   id-token: write # OIDC token for nuget.org trusted publishing
 
@@ -144,3 +144,55 @@ jobs:
           dotnet nuget push $packages --source "https://api.nuget.org/v3/index.json" --api-key $env:NUGET_API_KEY --skip-duplicate
           if ($LASTEXITCODE -ne 0) { throw "nuget push to nuget.org failed" }
           "Published version $env:VERSION to nuget.org." >> $env:GITHUB_STEP_SUMMARY
+
+      # A pushed tag is only a ref; the release is a separate object. Notes come from the
+      # matching CHANGELOG section when the version has one, otherwise GitHub writes them
+      # from the commit range.
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $assets = (Get-ChildItem packages -File | Where-Object { $_.Extension -in '.nupkg', '.snupkg' }).FullName
+          if (-not $assets) { throw "No packages found to attach to the release." }
+
+          $notes = $null
+          if (Test-Path CHANGELOG.md) {
+            $lines = Get-Content CHANGELOG.md
+            $heading = "^## \[" + [regex]::Escape($env:VERSION) + "\]"
+            $start = ($lines | Select-String -Pattern $heading | Select-Object -First 1).LineNumber
+            if ($start) {
+              $rest = $lines[$start..($lines.Count - 1)]
+              $next = ($rest | Select-String -Pattern '^## ' | Select-Object -First 1).LineNumber
+              $body = if ($next -gt 1) { $rest[0..($next - 2)] } elseif ($next) { @() } else { $rest }
+              $notes = ($body -join "`n").Trim()
+            }
+          }
+
+          $noteArgs = @('--generate-notes')
+          if ($notes) {
+            Set-Content -Path release-notes.md -Value $notes
+            $noteArgs = @('--notes-file', 'release-notes.md')
+          }
+          if ($env:VERSION -like '*-*') { $noteArgs += '--prerelease' }
+
+          $exists = $false
+          try {
+            gh release view $env:TAG *> $null
+            $exists = $LASTEXITCODE -eq 0
+          } catch {
+            $exists = $false
+          }
+
+          if ($exists) {
+            Write-Host "Release $env:TAG already exists - refreshing its assets."
+            gh release upload $env:TAG $assets --clobber
+          } else {
+            $ghArgs = @('release', 'create', $env:TAG, '--title', "v$env:VERSION") + $noteArgs + $assets
+            gh @ghArgs
+          }
+          if ($LASTEXITCODE -ne 0) { throw "GitHub release step failed" }
+          "Release: https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG" >> $env:GITHUB_STEP_SUMMARY
