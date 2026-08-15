@@ -12,6 +12,11 @@ on:
         description: "Version to publish (e.g. 1.2.0 or 1.2.0-rc.1). Empty = <VersionPrefix>-preview.<run number>."
         required: false
         type: string
+      publish_to_nuget_org:
+        description: "Also push to nuget.org. Tags always do; master previews never do."
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -96,7 +101,8 @@ jobs:
           name: packages-${{ steps.version.outputs.version }}
           path: packages
 
-      # GitHub Packages rejects .snupkg symbol packages, so only *.nupkg is pushed.
+      # --no-symbols: GitHub Packages has no symbol server, so the .snupkg files stay
+      # behind as build artifacts instead of being pushed alongside each .nupkg.
       - name: Push to GitHub Packages
         shell: pwsh
         env:
@@ -104,7 +110,24 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          dotnet nuget push "packages/*.nupkg" --source "https://nuget.pkg.github.com/$env:OWNER/index.json" --api-key $env:NUGET_API_KEY --skip-duplicate
-          if ($LASTEXITCODE -ne 0) { throw "nuget push failed" }
+          dotnet nuget push "packages/*.nupkg" --source "https://nuget.pkg.github.com/$env:OWNER/index.json" --api-key $env:NUGET_API_KEY --skip-duplicate --no-symbols
+          if ($LASTEXITCODE -ne 0) { throw "nuget push to GitHub Packages failed" }
           "Published version $env:VERSION to GitHub Packages:" >> $env:GITHUB_STEP_SUMMARY
           Get-ChildItem packages/*.nupkg | ForEach-Object { "- $($_.Name)" >> $env:GITHUB_STEP_SUMMARY }
+
+      # nuget.org is public and permanent: a version can be unlisted but never replaced or
+      # reused. Only tags and an explicit manual opt-in reach it; master previews never do.
+      # Symbols are pushed automatically from the matching .snupkg next to each .nupkg.
+      - name: Push to nuget.org
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_to_nuget_org
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NUGET_ORG_API_KEY: ${{ secrets.NUGET_ORG_API_KEY }}
+        run: |
+          if (-not $env:NUGET_ORG_API_KEY) {
+            throw "Secret NUGET_ORG_API_KEY is not set. Add a nuget.org API key to the repository secrets, then re-run this workflow."
+          }
+          dotnet nuget push "packages/*.nupkg" --source "https://api.nuget.org/v3/index.json" --api-key $env:NUGET_ORG_API_KEY --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { throw "nuget push to nuget.org failed" }
+          "Published version $env:VERSION to nuget.org." >> $env:GITHUB_STEP_SUMMARY
