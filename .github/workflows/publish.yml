@@ -1,0 +1,110 @@
+name: Publish packages
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (e.g. 1.2.0 or 1.2.0-rc.1). Empty = <VersionPrefix>-preview.<run number>."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        env:
+          REF: ${{ github.ref }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if ($env:REF.StartsWith('refs/tags/v')) {
+            $version = $env:REF.Substring('refs/tags/v'.Length)
+          } elseif ($env:INPUT_VERSION) {
+            $version = $env:INPUT_VERSION.Trim()
+          } else {
+            $prefix = (Select-Xml -Path 'Directory.Build.props' -XPath '//VersionPrefix' | Select-Object -First 1).Node.InnerText
+            $version = "$prefix-preview.$env:RUN_NUMBER"
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Resolved version '$version' is not a valid semantic version."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Publishing version $version"
+
+      - name: Restore
+        run: dotnet restore "Darkraise Framework.slnx"
+
+      - name: Build
+        run: dotnet build "Darkraise Framework.slnx" --no-restore -c Release -p:Version=${{ steps.version.outputs.version }}
+
+      - name: Test
+        run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release -p:Version=${{ steps.version.outputs.version }} --logger "trx"
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: tests/Darkraise.Tests/TestResults
+          if-no-files-found: ignore
+
+      - name: Pack
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $projects = @(
+            'src/Darkraise/Darkraise.csproj',
+            'src/Darkraise.Win32UI/Darkraise.Win32UI.csproj',
+            'src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj',
+            'src/Darkraise.WpfEx/Darkraise.WpfEx.csproj'
+          )
+          foreach ($project in $projects) {
+            dotnet pack $project --no-build -c Release -o packages -p:Version=$env:VERSION
+            if ($LASTEXITCODE -ne 0) { throw "pack failed for $project" }
+          }
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ steps.version.outputs.version }}
+          path: packages
+
+      # GitHub Packages rejects .snupkg symbol packages, so only *.nupkg is pushed.
+      - name: Push to GitHub Packages
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          OWNER: ${{ github.repository_owner }}
+          NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet nuget push "packages/*.nupkg" --source "https://nuget.pkg.github.com/$env:OWNER/index.json" --api-key $env:NUGET_API_KEY --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { throw "nuget push failed" }
+          "Published version $env:VERSION to GitHub Packages:" >> $env:GITHUB_STEP_SUMMARY
+          Get-ChildItem packages/*.nupkg | ForEach-Object { "- $($_.Name)" >> $env:GITHUB_STEP_SUMMARY }
