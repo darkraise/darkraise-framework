@@ -6,12 +6,21 @@
     <Product>Darkraise Framework</Product>
     <Copyright>Copyright (c) 2026 Darkraise</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/darkraise/darkraise-framework</PackageProjectUrl>
     <RepositoryUrl>https://github.com/darkraise/darkraise-framework</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- Packable projects opt in explicitly; everything else (samples, tests, legacy) must never pack. -->
     <IsPackable>false</IsPackable>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)assets\icon.png" Pack="true" PackagePath="\" Visible="false" />
+    <None Condition="Exists('$(MSBuildProjectDirectory)\README.md')" Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 </Project>
