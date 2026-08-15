@@ -16,21 +16,30 @@ provider packages.
 
 ## Referencing the framework
 
-Consumer projects currently reference the framework by `ProjectReference`. Referencing `Darkraise.Win32UI` pulls in the
-core `Darkraise` library transitively:
+Four projects ship as NuGet packages — MIT-licensed, with XML documentation and symbol packages. Referencing
+`Darkraise.Win32UI` or `Darkraise.WpfEx` pulls in the core `Darkraise` library transitively:
+
+```bash
+dotnet add package Darkraise
+dotnet add package Darkraise.Win32UI
+dotnet add package Darkraise.Win32UI.Generators   # compiles .drui/.draml markup views
+dotnet add package Darkraise.WpfEx
+```
+
+Releases publish to GitHub Packages on every push to `master` (as `1.0.0-preview.<run>`) and to both GitHub Packages and
+nuget.org on a `v*` tag — see [.github/workflows/publish.yml](.github/workflows/publish.yml). To build a package
+locally:
+
+```bash
+dotnet pack src/Darkraise/Darkraise.csproj -c Release
+```
+
+Consumer projects can also reference the framework by `ProjectReference`:
 
 ```xml
 <ItemGroup>
   <ProjectReference Include="path/to/darkraise-framework/src/Darkraise.Win32UI/Darkraise.Win32UI.csproj" />
 </ItemGroup>
-```
-
-NuGet packaging is supported — the core and UI projects are packable (MIT-licensed, XML docs and symbol packages
-included):
-
-```bash
-dotnet pack src/Darkraise/Darkraise.csproj -c Release
-dotnet pack src/Darkraise.Win32UI/Darkraise.Win32UI.csproj -c Release
 ```
 
 `Darkraise.Win32UI` targets `net10.0-windows`; the core `Darkraise` library targets `net10.0`.
