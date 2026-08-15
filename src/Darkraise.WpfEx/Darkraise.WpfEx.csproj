@@ -7,7 +7,9 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>Darkraise.WpfEx</RootNamespace>
     <IsPackable>true</IsPackable>
+    <Title>Darkraise WpfEx</Title>
     <Description>WPF application framework: custom MVVM (screens, conductors, view locator), light/dark theming with 15 accents, themed control styles, dialogs, ~1900 Lucide icons, and animation helpers.</Description>
+    <PackageTags>wpf;mvvm;theming;dark-mode;icons;lucide;dialogs;controls;desktop;windows;xaml</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>

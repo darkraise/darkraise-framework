@@ -6,7 +6,9 @@
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsRoslynComponent>true</IsRoslynComponent>
     <IsPackable>true</IsPackable>
-    <Description>Roslyn source generator that compiles .drui XML markup into Darkraise.Win32UI control trees.</Description>
+    <Title>Darkraise Win32UI Generators</Title>
+    <Description>Roslyn source generator that compiles .drui and .draml XML markup into Darkraise.Win32UI control trees at build time, with compile-time checked bindings and commands.</Description>
+    <PackageTags>roslyn;source-generator;analyzer;codegen;markup;xml;drui;draml;win32ui;ui;mvvm</PackageTags>
     <!-- Source generators ship as analyzers, not as a lib/ assembly. -->
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
