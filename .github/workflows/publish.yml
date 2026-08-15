@@ -21,6 +21,7 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write # OIDC token for nuget.org trusted publishing
 
 concurrency:
   group: publish-${{ github.ref }}
@@ -33,6 +34,8 @@ env:
 jobs:
   publish:
     runs-on: windows-latest
+    env:
+      PUBLISH_TO_NUGET_ORG: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish_to_nuget_org }}
     steps:
       - uses: actions/checkout@v4
 
@@ -115,19 +118,25 @@ jobs:
           "Published version $env:VERSION to GitHub Packages:" >> $env:GITHUB_STEP_SUMMARY
           Get-ChildItem packages/*.nupkg | ForEach-Object { "- $($_.Name)" >> $env:GITHUB_STEP_SUMMARY }
 
+      # Trusted publishing: the OIDC token buys a temporary key that expires after an hour,
+      # so the exchange happens here rather than at the top of an hour-long build.
+      - name: Log in to nuget.org
+        id: nuget_login
+        if: env.PUBLISH_TO_NUGET_ORG == 'true'
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
       # nuget.org is public and permanent: a version can be unlisted but never replaced or
       # reused. Only tags and an explicit manual opt-in reach it; master previews never do.
       # Symbols are pushed automatically from the matching .snupkg next to each .nupkg.
       - name: Push to nuget.org
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_to_nuget_org
+        if: env.PUBLISH_TO_NUGET_ORG == 'true'
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          NUGET_ORG_API_KEY: ${{ secrets.NUGET_ORG_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
         run: |
-          if (-not $env:NUGET_ORG_API_KEY) {
-            throw "Secret NUGET_ORG_API_KEY is not set. Add a nuget.org API key to the repository secrets, then re-run this workflow."
-          }
-          dotnet nuget push "packages/*.nupkg" --source "https://api.nuget.org/v3/index.json" --api-key $env:NUGET_ORG_API_KEY --skip-duplicate
+          dotnet nuget push "packages/*.nupkg" --source "https://api.nuget.org/v3/index.json" --api-key $env:NUGET_API_KEY --skip-duplicate
           if ($LASTEXITCODE -ne 0) { throw "nuget push to nuget.org failed" }
           "Published version $env:VERSION to nuget.org." >> $env:GITHUB_STEP_SUMMARY
