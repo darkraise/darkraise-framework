@@ -102,6 +102,9 @@ public class ImageView : Control
         }
     }
 
+    // Test seam: expose pan offset for verifying drag behaviour.
+    internal (float X, float Y) TestGetPanOffset() => (_panX, _panY);
+
     /// <summary>Multiply the current zoom (e.g. 1.25 to zoom in, 0.8 to zoom out).</summary>
     public void ZoomBy(float factor) => Zoom = _zoom * factor;
 
