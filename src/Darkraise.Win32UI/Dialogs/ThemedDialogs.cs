@@ -46,6 +46,10 @@ public static class ThemedDialogs
             null
         );
 
+    /// <summary>Pick one or more existing files to open. Returns null if cancelled.</summary>
+    public static IReadOnlyList<string>? OpenFiles(string? title = null, string? filter = null, string? initialDir = null) =>
+        new FileBrowserDialog().ShowMany(DialogModalHost.ActiveOwner(), title ?? "Open files", filter, initialDir);
+
     /// <summary>Pick a destination path to save to. Returns null if cancelled.</summary>
     public static string? SaveFile(
         string? title = null,
