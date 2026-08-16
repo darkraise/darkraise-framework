@@ -27,6 +27,8 @@ public class SegmentedControl : Control
 
     private readonly List<string> _items = [];
     private readonly List<IconKind?> _icons = [];
+    private readonly List<string?> _tooltips = [];
+    private Tooltip? _tooltip;
     private int _selectedIndex = -1;
     private int _hoveredIndex = -1;
 
@@ -72,11 +74,41 @@ public class SegmentedControl : Control
 
     public event Action<int>? SelectionChanged;
 
-    public void AddItem(string text, IconKind? icon = null)
+    /// <summary>
+    /// Appends a segment. <paramref name="tooltip"/> is what an icon-only segment needs to be
+    /// readable at all — with no <paramref name="text"/> the tip IS the segment's label — but any
+    /// segment may carry one.
+    /// </summary>
+    public void AddItem(string text, IconKind? icon = null, string? tooltip = null)
     {
         _items.Add(text);
         _icons.Add(icon);
+        _tooltips.Add(tooltip);
     }
+
+    /// <summary>
+    /// Points the shared tooltip at whichever segment the cursor is over. ONE tip anchored to the
+    /// control, re-texted per segment: re-assigning <see cref="Popover.Target"/> runs a full
+    /// detach/attach that cancels the hover and closes the tip, so crossing between segments must
+    /// touch the text only (the rule <c>SidebarItem</c> documents).
+    /// </summary>
+    private void SyncTooltip()
+    {
+        string? text = _hoveredIndex >= 0 && _hoveredIndex < _tooltips.Count ? _tooltips[_hoveredIndex] : null;
+        if (string.IsNullOrEmpty(text))
+        {
+            if (_tooltip is not null)
+                _tooltip.Target = null;
+            return;
+        }
+
+        _tooltip ??= new Tooltip();
+        _tooltip.Text = text;
+        if (!ReferenceEquals(_tooltip.Target, this))
+            _tooltip.Target = this;
+    }
+
+    internal Tooltip? TooltipForTest => _tooltip;
 
     private int GetSegmentHeight() =>
         SizeVariant switch
@@ -468,6 +500,7 @@ public class SegmentedControl : Control
         if (newHover != _hoveredIndex)
         {
             _hoveredIndex = newHover;
+            SyncTooltip();
             Invalidate();
         }
     }
@@ -476,6 +509,7 @@ public class SegmentedControl : Control
     {
         base.OnMouseLeave();
         _hoveredIndex = -1;
+        SyncTooltip();
         Invalidate();
     }
 
