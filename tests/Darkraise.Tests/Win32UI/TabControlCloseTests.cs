@@ -215,4 +215,43 @@ public class TabControlCloseTests
         Assert.Equal(0, tc.ActiveTabIndex);
         Assert.Equal("A", tc.ActiveTab?.Header);
     }
+
+    [Fact]
+    public void MouseMoveAfterClose_BeforeRepaint_DoesNotThrow()
+    {
+        var tabs = new TabControl();
+        tabs.AddTab(new TabItem { Header = "One", IsClosable = true });
+        tabs.AddTab(new TabItem { Header = "Two", IsClosable = true });
+        tabs.AddTab(new TabItem { Header = "Three", IsClosable = true });
+
+        // Seed the layout cache the way a paint would, so hit-testing has N bounds to walk.
+        tabs.ForceStripLayoutForTest();
+        var lastBounds = tabs.TabBoundsForTest[^1];
+        int x = lastBounds.X + lastBounds.Width / 2;
+        int y = lastBounds.Y + lastBounds.Height / 2;
+
+        // Close the LAST tab, then move the mouse over where it used to be, with no repaint between.
+        Assert.True(tabs.RequestCloseTab(2));
+
+        var ex = Record.Exception(() => tabs.OnMouseMoveForTest(x, y));
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public void MouseUpAfterClose_BeforeRepaint_DoesNotThrow()
+    {
+        var tabs = new TabControl();
+        tabs.AddTab(new TabItem { Header = "One", IsClosable = true });
+        tabs.AddTab(new TabItem { Header = "Two", IsClosable = true });
+
+        tabs.ForceStripLayoutForTest();
+        var lastBounds = tabs.TabBoundsForTest[^1];
+        int x = lastBounds.X + lastBounds.Width / 2;
+        int y = lastBounds.Y + lastBounds.Height / 2;
+
+        Assert.True(tabs.RequestCloseTab(1));
+
+        var ex = Record.Exception(() => tabs.OnMouseUpForTest(MouseButton.Left, x, y));
+        Assert.Null(ex);
+    }
 }
