@@ -75,13 +75,30 @@ public class ImageView : Control
             if (Math.Abs(z - _zoom) < 0.0001f)
                 return;
             _zoom = z;
-            // At or below fit, pan is meaningless (and can't be dragged back), so recentre.
-            if (_zoom <= 1f)
+            // When the rendered image no longer overflows the control, pan is unreachable, so recentre.
+            if (!CanPan)
             {
                 _panX = 0f;
                 _panY = 0f;
             }
             Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Whether the rendered image overflows this control on either axis, and therefore has somewhere to
+    /// pan to. Gating drag on this rather than on <see cref="Zoom"/> is what makes
+    /// <see cref="ImageSizeMode.None"/> usable: at native size the zoom is 1, but an image larger than
+    /// the box still needs panning to be reachable.
+    /// </summary>
+    public bool CanPan
+    {
+        get
+        {
+            if (!HasImage || Width <= 0 || Height <= 0)
+                return false;
+            var (dest, _) = ImageFit.Compute(SizeMode, _imgW, _imgH, Width, Height);
+            return dest.Width * _zoom > Width + 0.5f || dest.Height * _zoom > Height + 0.5f;
         }
     }
 
@@ -184,7 +201,7 @@ public class ImageView : Control
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (button == MouseButton.Left && _zoom > 1f)
+        if (button == MouseButton.Left && CanPan)
         {
             _dragging = true;
             _dragX = x;
