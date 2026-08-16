@@ -95,6 +95,23 @@ public class Slider : Control
 
     public event Action<double>? ValueChanged;
 
+    /// <summary>
+    /// A drag ended with a release, carrying the final value. Callers driving an interactive session —
+    /// an adjustment scrub, a transform — commit here, so one drag is one history entry.
+    ///
+    /// <para>Deliberately silent on a release that ended no drag, and on the Escape path: see
+    /// <see cref="DragCancelled"/>.</para>
+    /// </summary>
+    public event Action<double>? DragCompleted;
+
+    /// <summary>
+    /// A drag ended with Escape. <see cref="Value"/> has already been restored to its pre-drag value and
+    /// <see cref="ValueChanged"/> has already fired with it. A caller driving an interactive session must
+    /// roll back here rather than commit — without this event it could not tell an abandoned drag from a
+    /// finished one, and would hold its session open indefinitely.
+    /// </summary>
+    public event Action? DragCancelled;
+
     private bool _showValueTooltip;
 
     /// <summary>
@@ -645,11 +662,16 @@ public class Slider : Control
         base.OnMouseUp(button, x, y);
         if (button == MouseButton.Left)
         {
+            // Read before clearing: _preDragValue being non-null is the only record that a drag began,
+            // and a release that ended no drag must not look like a completed gesture.
+            bool wasDragging = _preDragValue is not null;
             _preDragValue = null;
             if (IsVisualNode)
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
             else
                 NativeMethods.ReleaseCapture();
+            if (wasDragging)
+                DragCompleted?.Invoke(_value);
         }
         InvalidateBoxStyle();
     }
@@ -705,6 +727,7 @@ public class Slider : Control
             else
                 NativeMethods.ReleaseCapture();
             InvalidateBoxStyle();
+            DragCancelled?.Invoke();
             return true;
         }
 
