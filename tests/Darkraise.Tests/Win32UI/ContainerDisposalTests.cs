@@ -203,6 +203,44 @@ public class ContainerDisposalTests
         return weakRefs;
     }
 
+    [Fact]
+    public void Detach_ThenReAdd_PreservesSubtree()
+    {
+        var host = new Panel();
+        var room = new Panel();
+        var leaf = new Label { Text = "kept" };
+        room.Add(leaf);
+        host.Add(room);
+
+        host.Detach(room);
+
+        Assert.DoesNotContain(room, host.Children);
+        Assert.Contains(leaf, room.Children);
+        Assert.Equal("kept", leaf.Text);
+        Assert.False(leaf.IsDisposed);
+
+        host.Add(room);
+        Assert.Contains(room, host.Children);
+        Assert.Contains(leaf, room.Children);
+    }
+
+    [Fact]
+    public void Remove_DisposesSubtree_UnlikeDetach()
+    {
+        var host = new Panel();
+        var room = new Panel();
+        var leaf = new Label { Text = "gone" };
+        room.Add(leaf);
+        host.Add(room);
+
+        host.Remove(room);
+
+        Assert.DoesNotContain(room, host.Children);
+        // Remove disposes the whole subtree. DisposeTree recurses and disposes but deliberately does
+        // NOT clear _children, so the child list is not the thing to assert on — disposal is.
+        Assert.True(leaf.IsDisposed);
+    }
+
     private sealed class NotifyingSource : System.ComponentModel.INotifyPropertyChanged
     {
         private string _text = "initial";
