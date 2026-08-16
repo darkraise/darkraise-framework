@@ -374,4 +374,70 @@ public class SegmentedControlTests
         double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(guaranteed), ColorHelper.GetLuminance(t.Surface2));
         Assert.True(ratio >= 4.5, $"{mode}/{palette}/{accent}: selected label vs Surface2 = {ratio:F4}:1 < 4.5:1 floor");
     }
+
+    // ── Per-segment tooltips ──
+    // Icon-only segments carry no visible label, so the tooltip IS the label. One tooltip instance
+    // re-targeted per hover would cancel its own dwell (SidebarItem's rule), so the control keeps a
+    // single tip anchored to itself and swaps only the text as the pointer crosses segments.
+
+    private static SegmentedControl IconOnlyPair()
+    {
+        var seg = new SegmentedControl { Width = 200 };
+        seg.AddItem("", IconKind.LayoutGrid, "Grid view");
+        seg.AddItem("", IconKind.LayoutList, "List view");
+        seg.IsVisualNode = true;
+        seg.ArrangeOverride(new Rectangle(0, 0, 200, 36));
+        return seg;
+    }
+
+    [Fact]
+    public void HoveringASegment_ShowsThatSegmentsTooltip()
+    {
+        var seg = IconOnlyPair();
+
+        seg.OnMouseMove(50, 18); // first segment
+        Assert.Equal("Grid view", seg.TooltipForTest?.Text);
+
+        seg.OnMouseMove(150, 18); // second segment
+        Assert.Equal("List view", seg.TooltipForTest?.Text);
+    }
+
+    [Fact]
+    public void HoveringKeepsOneTooltipAnchoredToTheControl()
+    {
+        var seg = IconOnlyPair();
+
+        seg.OnMouseMove(50, 18);
+        var first = seg.TooltipForTest;
+        seg.OnMouseMove(150, 18);
+
+        Assert.Same(first, seg.TooltipForTest); // not rebuilt per segment
+        Assert.Same(seg, seg.TooltipForTest!.Target); // and never re-targeted mid-hover
+    }
+
+    [Fact]
+    public void LeavingTheControl_DetachesTheTooltip()
+    {
+        var seg = IconOnlyPair();
+        seg.OnMouseMove(50, 18);
+
+        seg.OnMouseLeave();
+
+        Assert.Null(seg.TooltipForTest?.Target);
+    }
+
+    [Fact]
+    public void SegmentsWithoutATooltip_ShowNone()
+    {
+        var seg = new SegmentedControl { Width = 200 };
+        seg.AddItem("Day");
+        seg.AddItem("Week");
+        seg.IsVisualNode = true;
+        seg.ArrangeOverride(new Rectangle(0, 0, 200, 36));
+
+        seg.OnMouseMove(50, 18);
+
+        Assert.Null(seg.TooltipForTest?.Target);
+    }
+
 }
