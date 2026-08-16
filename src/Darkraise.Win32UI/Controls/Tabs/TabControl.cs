@@ -383,6 +383,10 @@ public class TabControl : ContainerControl, IScrollable
         _hoverIndex = -1;
         _pressedCloseIndex = -1;
         _closeHoverIndex = -1;
+        // Tab geometry is only recomputed during paint, so between this removal and the next
+        // repaint the cached bounds still describe the OLD tab count. Hit-testing walks those
+        // bounds and then indexes the collection, so a stale entry is an out-of-range read.
+        _lastLayout = new TabStripLayoutResult();
         _layoutDirty = true;
 
         int previousActive = _activeTabIndex; // for the content slide direction
@@ -1021,7 +1025,8 @@ public class TabControl : ContainerControl, IScrollable
 
     private int HitTestTab(int x, int y)
     {
-        for (int i = 0; i < _lastLayout.TabBounds.Count; i++)
+        int n = Math.Min(_lastLayout.TabBounds.Count, _tabs.Count);
+        for (int i = 0; i < n; i++)
         {
             var b = _lastLayout.TabBounds[i];
             if (x >= b.X && x < b.X + b.Width && y >= b.Y && y < b.Y + b.Height)
@@ -1489,4 +1494,23 @@ public class TabControl : ContainerControl, IScrollable
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle area) => OnPaintContent(ctx, area);
 
     internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle area) => OnPaintForeground(ctx, area);
+
+    // The real strip layout is computed inline in OnPaintContent and needs a live IDrawingContext
+    // to measure headers, which unit tests don't have. This seeds equal-width bounds for the
+    // current tabs instead — enough for hit-testing tests that only need N bounds to walk.
+    internal void ForceStripLayoutForTest()
+    {
+        const int tabWidth = 100;
+        const int tabHeight = 32;
+        var bounds = new Rectangle[_tabs.Count];
+        for (int i = 0; i < bounds.Length; i++)
+            bounds[i] = new Rectangle(i * tabWidth, 0, tabWidth, tabHeight);
+        SimulateLayoutForTests(new Rectangle(0, 0, bounds.Length * tabWidth, tabHeight), bounds);
+    }
+
+    internal IReadOnlyList<Rectangle> TabBoundsForTest => _lastLayout.TabBounds;
+
+    internal void OnMouseMoveForTest(int x, int y) => OnMouseMove(x, y);
+
+    internal void OnMouseUpForTest(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
 }
