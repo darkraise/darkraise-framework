@@ -260,4 +260,47 @@ public class ImageViewTests
 
         Assert.True(view.CanPan);
     }
+
+    // ── Input-driven drag tests (T-9 review) ──
+
+    [Fact]
+    public void Drag_PannableImage_UpdatesPanOffset()
+    {
+        // Native size larger than box (the case this task enables): drag must move the image.
+        var view = new ImageView { Width = 100, Height = 100, SizeMode = ImageSizeMode.None };
+        view.SetImage(new byte[400 * 400 * 4], 400, 400);
+
+        var (panXBefore, panYBefore) = view.TestGetPanOffset();
+        Assert.Equal(0f, panXBefore);
+        Assert.Equal(0f, panYBefore);
+
+        // Simulate a drag from (50, 50) to (80, 70) — a 30 right, 20 down movement.
+        view.OnMouseDown(MouseButton.Left, 50, 50);
+        view.OnMouseMove(80, 70);
+
+        var (panXAfter, panYAfter) = view.TestGetPanOffset();
+        Assert.Equal(30f, panXAfter);
+        Assert.Equal(20f, panYAfter);
+    }
+
+    [Fact]
+    public void Drag_NonPannableImage_DoesNotUpdatePanOffset()
+    {
+        // Small image in a large box: drag must be ignored.
+        var view = new ImageView { Width = 400, Height = 400, SizeMode = ImageSizeMode.None };
+        view.SetImage(new byte[50 * 50 * 4], 50, 50);
+
+        var (panXBefore, panYBefore) = view.TestGetPanOffset();
+        Assert.Equal(0f, panXBefore);
+        Assert.Equal(0f, panYBefore);
+
+        // Simulate a drag from (200, 200) to (250, 250).
+        view.OnMouseDown(MouseButton.Left, 200, 200);
+        view.OnMouseMove(250, 250);
+
+        var (panXAfter, panYAfter) = view.TestGetPanOffset();
+        // Pan should not have changed.
+        Assert.Equal(0f, panXAfter);
+        Assert.Equal(0f, panYAfter);
+    }
 }
