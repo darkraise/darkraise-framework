@@ -1829,4 +1829,101 @@ public class SliderTests
 
         Assert.Equal(2, ctx.MeasureTextCallsByText.GetValueOrDefault("0"));
     }
+
+    // ── v0.7b: the drag boundary, published for interactive-session callers ──
+
+    [Fact]
+    public void DragCompleted_FiresOnceWithTheFinalValue()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        var completed = new List<double>();
+        slider.DragCompleted += v => completed.Add(v);
+
+        slider.OnMouseDown(MouseButton.Left, 100, 20);
+        slider.OnMouseMove(150, 20);
+        slider.OnMouseUp(MouseButton.Left, 150, 20);
+
+        Assert.Single(completed);
+        Assert.Equal(slider.Value, completed[0]);
+    }
+
+    /// <summary>
+    /// The distinction the adjustment panel depends on: Escape must NOT look like a release, because a
+    /// release commits a history entry and Escape must not write one.
+    /// </summary>
+    [Fact]
+    public void Escape_RaisesDragCancelled_AndNeverDragCompleted()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        int completed = 0,
+            cancelled = 0;
+        slider.DragCompleted += _ => completed++;
+        slider.DragCancelled += () => cancelled++;
+
+        slider.OnMouseDown(MouseButton.Left, 100, 20);
+        slider.OnMouseMove(150, 20);
+        Assert.True(slider.OnKeyDown(0x1B, shift: false)); // VK_ESCAPE
+
+        Assert.Equal(0, completed);
+        Assert.Equal(1, cancelled);
+    }
+
+    /// <summary>
+    /// A mouse-up that ends no drag must stay silent. Without this, a stray release over a slider would
+    /// commit a history entry for a gesture that never happened.
+    /// </summary>
+    [Fact]
+    public void MouseUp_WithoutADrag_RaisesNothing()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        int completed = 0,
+            cancelled = 0;
+        slider.DragCompleted += _ => completed++;
+        slider.DragCancelled += () => cancelled++;
+
+        slider.OnMouseUp(MouseButton.Left, 150, 20);
+
+        Assert.Equal(0, completed);
+        Assert.Equal(0, cancelled);
+    }
+
+    [Fact]
+    public void Escape_WithoutADrag_RaisesNothing()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        int cancelled = 0;
+        slider.DragCancelled += () => cancelled++;
+
+        slider.OnKeyDown(0x1B, shift: false);
+
+        Assert.Equal(0, cancelled);
+    }
 }
