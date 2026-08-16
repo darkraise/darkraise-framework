@@ -128,6 +128,23 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     }
 
     public int IndentSize { get; set; } = 20;
+
+    /// <summary>
+    /// Leading inset before a row's first glyph, on top of its depth indent. Unlike
+    /// <see cref="Control.Padding"/> — which the box model applies to PAINTING only, while this
+    /// control hit-tests against its own left edge — this shifts paint and hit-testing together, so
+    /// the chevron stays clickable where it is drawn. Row backgrounds are untouched: they still span
+    /// the full width, which is what a flush, edge-to-edge tree needs.
+    /// </summary>
+    public int ContentIndent { get; set; }
+
+    /// <summary>
+    /// Where a row at <paramref name="level"/> starts its column stack. The single origin every
+    /// painter and hit-test resolves through, so the two can never disagree about where the chevron,
+    /// the checkbox or the content begins.
+    /// </summary>
+    private int IndentFor(int level) => ContentIndent + level * IndentSize;
+
     public int NodeHeight { get; set; }
 
     /// <summary>The pixel height of one row: the explicit <see cref="NodeHeight"/>, else the theme control height.</summary>
@@ -333,7 +350,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         {
             var node = _flatNodes[i];
             int nodeY = contentArea.Y + i * itemHeight - _scroller.Offset;
-            int indent = node.Level * IndentSize;
+            int indent = IndentFor(node.Level);
             // Every member of the selected set paints the fill (multi-select shows them all), not just
             // the primary/current node — that additionally gets the focus outline in OnPaintForeground.
             bool isSelected = node.IsSelected;
@@ -361,7 +378,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             {
                 for (int d = 0; d < node.Level; d++)
                 {
-                    int gx = contentArea.X + d * IndentSize + ArrowAreaSize / 2;
+                    int gx = contentArea.X + IndentFor(d) + ArrowAreaSize / 2;
                     bool active = selIndex >= 0 && d < selLevel && AncestorAtDepth(i, d) == AncestorAtDepth(selIndex, d);
                     ctx.DrawLine(gx, nodeY, gx, nodeY + itemHeight, active ? Tokens.BorderHover : Tokens.Border, 1f);
                 }
@@ -972,7 +989,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (node is null)
             return;
 
-        int indent = node.Level * IndentSize;
+        int indent = IndentFor(node.Level);
 
         long now = Environment.TickCount64;
         bool isDoubleClick = ReferenceEquals(node, _lastClickNode) && (now - _lastClickTicks) <= DoubleClickMs;

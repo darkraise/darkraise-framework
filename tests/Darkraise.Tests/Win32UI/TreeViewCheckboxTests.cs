@@ -201,4 +201,118 @@ public class TreeViewCheckboxTests
         tree.ArrangeOverride(new Rectangle(0, 0, W, H));
         return tree;
     }
+
+    // ── Size ramp (ControlSize) ──
+    // Geometry reference, same as CheckboxClick_TogglesCheck_WithoutChangingSelection documents:
+    // a level-1 node indents 20, the arrow area is 16 and the lead gap 4, so the box column starts
+    // at x = 40. At Md it is 16 wide (40..56); a wider ramp step must widen that span.
+
+    [Fact]
+    public void CheckBoxSize_DefaultsToMd_ReproducingThePreRampColumn()
+    {
+        var tree = TreeWithChildren(2, out _, out var children);
+
+        Assert.Equal(ControlSize.Md, tree.CheckBoxSize);
+
+        tree.OnMouseDown(MouseButton.Left, 57, 36); // one past the 16px box's right edge
+        Assert.False(children[0].IsChecked);
+
+        tree.OnMouseDown(MouseButton.Left, 48, 36); // inside it
+        Assert.True(children[0].IsChecked);
+    }
+
+    [Fact]
+    public void CheckBoxSize_Lg_WidensTheBoxAndItsHitArea()
+    {
+        var tree = TreeWithChildren(2, out _, out var children);
+        tree.CheckBoxSize = ControlSize.Lg;
+
+        // Md's box ended at 56, so this x misses there and must hit once the ramp widens the box.
+        tree.OnMouseDown(MouseButton.Left, 57, 36);
+
+        Assert.True(children[0].IsChecked);
+    }
+
+    [Fact]
+    public void CheckBoxSize_Lg_ShiftsNodeContentRight()
+    {
+        var md = TreeWithChildren(1, out _, out _);
+        var lg = TreeWithChildren(1, out _, out _);
+        lg.CheckBoxSize = ControlSize.Lg;
+
+        float mdX = Assert.Single(Render(md).Texts, t => t.Text == "Child0").X;
+        float lgX = Assert.Single(Render(lg).Texts, t => t.Text == "Child0").X;
+
+        // A bigger box AND its bigger gap both push the content column right.
+        Assert.True(lgX > mdX, $"expected the Lg content column right of Md's, got {lgX} vs {mdX}");
+    }
+
+    [Fact]
+    public void CheckBoxSize_Sm_NarrowsTheBox()
+    {
+        var tree = TreeWithChildren(2, out _, out var children);
+        tree.CheckBoxSize = ControlSize.Sm;
+
+        tree.OnMouseDown(MouseButton.Left, 55, 36); // inside Md's box, past Sm's narrower one
+
+        Assert.False(children[0].IsChecked);
+    }
+
+
+    // ── ContentIndent ──
+    // A leading inset for the whole row column stack. Paint and hit-testing must move together: the
+    // row's background still spans the full width (so a flush, edge-to-edge tree keeps full-bleed
+    // hover), only the glyphs and label start further in.
+
+    [Fact]
+    public void ContentIndent_DefaultsToZero_LeavingGeometryUnchanged()
+    {
+        var tree = TreeWithChildren(2, out _, out var children);
+
+        Assert.Equal(0, tree.ContentIndent);
+
+        tree.OnMouseDown(MouseButton.Left, 48, 36); // child0's checkbox at the un-inset column
+        Assert.True(children[0].IsChecked);
+    }
+
+    [Fact]
+    public void ContentIndent_ShiftsTheCheckboxHitArea()
+    {
+        var tree = TreeWithChildren(2, out _, out var children);
+        tree.ContentIndent = 12;
+
+        tree.OnMouseDown(MouseButton.Left, 48, 36); // where the box used to be
+        Assert.False(children[0].IsChecked);
+
+        tree.OnMouseDown(MouseButton.Left, 60, 36); // where it is now
+        Assert.True(children[0].IsChecked);
+    }
+
+    [Fact]
+    public void ContentIndent_ShiftsTheExpanderHitArea()
+    {
+        var tree = TreeWithChildren(2, out var root, out _);
+        tree.ContentIndent = 12;
+        Assert.True(root.IsExpanded);
+
+        tree.OnMouseDown(MouseButton.Left, 4, 12); // the un-inset chevron column, now empty
+        Assert.True(root.IsExpanded);
+
+        tree.OnMouseDown(MouseButton.Left, 16, 12); // the chevron's new column
+        Assert.False(root.IsExpanded);
+    }
+
+    [Fact]
+    public void ContentIndent_ShiftsPaintedContentByTheSameAmount()
+    {
+        var plain = TreeWithChildren(1, out _, out _);
+        var inset = TreeWithChildren(1, out _, out _);
+        inset.ContentIndent = 12;
+
+        float plainX = Assert.Single(Render(plain).Texts, t => t.Text == "Child0").X;
+        float insetX = Assert.Single(Render(inset).Texts, t => t.Text == "Child0").X;
+
+        Assert.Equal(12f, insetX - plainX);
+    }
+
 }
