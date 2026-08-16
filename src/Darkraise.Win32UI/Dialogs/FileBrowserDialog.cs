@@ -54,9 +54,7 @@ internal sealed class FileBrowserDialog
 
     /// <summary>
     /// Multi-file counterpart of <see cref="Show"/> — always Open mode (Save/Folder pick exactly one
-    /// destination by construction). No public synchronous caller exists yet: <c>ThemedDialogs</c>,
-    /// this class's only current entry point, exposes no multi entry point, and is out of this
-    /// change's scope — this plumbing is exercised directly against the class pending that caller.
+    /// destination by construction). Public sync caller: <see cref="ThemedDialogs.OpenFiles"/>.
     /// </summary>
     public IReadOnlyList<string>? ShowMany(IntPtr owner, string title, string? filter, string? initialDir)
     {
