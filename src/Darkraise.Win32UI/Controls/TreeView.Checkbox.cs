@@ -6,14 +6,39 @@ using Darkraise.Win32UI.Theming;
 public partial class TreeView
 {
     // Checkbox column geometry. The box sits in its own column between the expander area and the
-    // node content: arrow[ArrowAreaSize] | lead-gap | checkbox[CheckBoxSize] | gap | icon + label.
-    private const int CheckBoxSize = 16;
+    // node content: arrow[ArrowAreaSize] | lead-gap | checkbox[box] | gap | icon + label.
+    // The Md rung of the ramp below; named for what it is so the ramp can step around it.
+    private const int BaseCheckBoxSize = 16;
 
-    // data.md TreeView row layout: the leading glyph column runs at the SpacingXs tempo
-    // (chevron -> 4px gap -> next glyph); the checkbox keeps the column's rhythm. Static
-    // because the hit-test helpers below are static.
-    private static int CheckBoxGap => ThemeManager.Current.SpacingXs;
     private static int CheckBoxLeadGap => ThemeManager.Current.SpacingXs;
+
+    /// <summary>
+    /// Size ramp for the checkbox column, mirroring <see cref="CheckBox.Size"/>'s pattern:
+    /// <see cref="ControlSize.Md"/> (the default) reproduces the pre-ramp tree checkbox exactly, and
+    /// Sm/Lg step the box by <c>SpacingXs</c>. Lg also widens the gap to the node content, since a
+    /// bigger box crowding the label is the thing a caller reaching for Lg is trying to fix.
+    /// </summary>
+    public ControlSize CheckBoxSize { get; set; } = ControlSize.Md;
+
+    /// <summary>
+    /// The resolved box footprint and its gap to the node content. The single lookup that paint,
+    /// hit-testing and the content column all read, so none of them can resolve a different box for
+    /// the same <see cref="CheckBoxSize"/> — the same invariant <c>CheckBox.SizeMetrics</c> keeps.
+    /// <para>
+    /// data.md TreeView row layout: the leading glyph column runs at the SpacingXs tempo
+    /// (chevron -> 4px gap -> next glyph); the Md rung keeps that rhythm.
+    /// </para>
+    /// </summary>
+    private (int Box, int Gap) CheckBoxMetrics()
+    {
+        var tokens = ThemeManager.Current;
+        return CheckBoxSize switch
+        {
+            ControlSize.Sm => (BaseCheckBoxSize - tokens.SpacingXs, tokens.SpacingXs),
+            ControlSize.Lg => (BaseCheckBoxSize + tokens.SpacingXs, tokens.SpacingSm),
+            _ => (BaseCheckBoxSize, tokens.SpacingXs),
+        };
+    }
 
     /// <summary>
     /// When true, every <see cref="TreeNode.IsCheckable"/> node renders a tri-state checkbox in its own
@@ -164,12 +189,13 @@ public partial class TreeView
     {
         if (!node.IsCheckable)
             return;
-        float cbY = nodeY + (itemHeight - CheckBoxSize) / 2f;
+        int box = CheckBoxMetrics().Box;
+        float cbY = nodeY + (itemHeight - box) / 2f;
         CheckGlyphPainter.Paint(
             ctx,
             columnX,
             cbY,
-            CheckBoxSize,
+            box,
             node.CheckState == TreeNodeCheckState.Checked,
             node.CheckState == TreeNodeCheckState.Indeterminate,
             Tokens,
@@ -185,15 +211,18 @@ public partial class TreeView
     /// origin. Every consumer of the content column must resolve it here: the checkbox column is reserved for
     /// every node when enabled — even one that paints no glyph — so labels stay aligned down the tree.
     /// </summary>
-    private int NodeContentX(TreeNode node) =>
-        CheckBoxX(node.Level * IndentSize) + (ShowCheckBoxes ? CheckBoxSize + CheckBoxGap : 0);
+    private int NodeContentX(TreeNode node)
+    {
+        var (box, gap) = CheckBoxMetrics();
+        return CheckBoxX(IndentFor(node.Level)) + (ShowCheckBoxes ? box + gap : 0);
+    }
 
     // True when a content-local x falls in the checkbox column for a node at the given indent.
     // Mirrors the arrow-area convention: x is relative to the content origin, ignoring the 1px border.
-    private static bool InCheckBox(int x, int indent)
+    private bool InCheckBox(int x, int indent)
     {
         int cbX = CheckBoxX(indent);
-        return x >= cbX && x < cbX + CheckBoxSize;
+        return x >= cbX && x < cbX + CheckBoxMetrics().Box;
     }
 
     // ── Test seams ──
