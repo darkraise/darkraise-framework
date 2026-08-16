@@ -189,8 +189,13 @@ public class ContainerControl : Control
         Invalidate();
     }
 
-    /// <summary>Remove child from the tree without disposing it (for re-parenting scenarios like Popover).</summary>
-    internal void Detach(Control child)
+    /// <summary>
+    /// Removes <paramref name="child"/> from the tree WITHOUT disposing it or its descendants — the
+    /// counterpart of <see cref="Remove"/>, which disposes the whole subtree. Use this whenever the
+    /// caller keeps the child and intends to <see cref="Add"/> it again (a cached page, a re-parented
+    /// popover): removing and re-adding such a child leaves it disposed and silently inert.
+    /// </summary>
+    public void Detach(Control child)
     {
         _children.Remove(child);
         child.IsVisualNode = false;
