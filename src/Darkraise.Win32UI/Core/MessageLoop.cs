@@ -93,7 +93,15 @@ public static class MessageLoop
                 break;
             }
 
-            HandleMessageInline(in msg);
+            UiThreadWatchdog.BeginDispatch(msg.message);
+            try
+            {
+                HandleMessageInline(in msg);
+            }
+            finally
+            {
+                UiThreadWatchdog.EndDispatch();
+            }
         }
 
         NotifyStopped();
