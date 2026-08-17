@@ -17,6 +17,9 @@ public static class GiBitmapConverter
             GiType.Uncompressed => format is PixelFormat.Bgra32 or PixelFormat.Rgb565,
             GiType.Encoded565 => format == PixelFormat.Rgb565,
             GiType.Encoded565WithShadow => format == PixelFormat.Rgb565 && image.Layers.Count >= 3,
+            GiType.IndexedEncoded => format == PixelFormat.Rgb565 && image.Layers.Count >= 2,
+            // Palette entries are literal BGRA, so this one does not depend on the header's bit masks.
+            GiType.Indexed8 => image.Layers.Count >= 2 && image.Layers[1].Data.Length >= 4,
             _ => false,
         };
     }
@@ -36,6 +39,8 @@ public static class GiBitmapConverter
             GiType.Uncompressed => ConvertRgb565(image),
             GiType.Encoded565 => ConvertEncoded565(image),
             GiType.Encoded565WithShadow => ConvertEncoded565WithShadow(image),
+            GiType.IndexedEncoded => ConvertIndexedEncoded(image),
+            GiType.Indexed8 => ConvertIndexed8(image),
             _ => throw new NotSupportedException($"GIType {image.Type} not implemented."),
         };
     }
@@ -146,6 +151,92 @@ public static class GiBitmapConverter
         }
 
         return new RawBitmap(width, height, PixelFormat.Bgra32, pixels);
+    }
+
+    /// <summary>
+    /// Two indexed layers (ResEditor's GIType 3): layer 0 is the body, its palette entries plain RGB565;
+    /// layer 1 is the outline, its 4-byte palette entries carrying a 6-bit alpha alongside the color.
+    /// Same body-then-outline order as <see cref="ConvertEncoded565WithShadow"/>, except the alpha rides
+    /// in the second layer's palette rather than arriving as a third layer.
+    /// </summary>
+    private static RawBitmap ConvertIndexedEncoded(GiImage image)
+    {
+        int width = image.Width;
+        int height = image.Height;
+        byte[] pixels = new byte[width * height * 4];
+
+        DecodeIndexedLayer(image, image.Layers[0], paletteEntryBytes: 2, width, height, pixels);
+        DecodeIndexedLayer(image, image.Layers[1], paletteEntryBytes: 4, width, height, pixels);
+
+        return new RawBitmap(width, height, PixelFormat.Bgra32, pixels);
+    }
+
+    /// <summary>
+    /// ResEditor's GIType 4: layer 0 is one plain 8-bit index per pixel (no run-length opcodes — the
+    /// original hands it to <c>OKGF_AlphaSimpleBufPalAlpha_Copy_32</c>, a straight indexed copy), layer 1
+    /// is a 32-bit BGRA palette. The image is sized from LAYER 0's rect, not the frame's, matching
+    /// ConvertGIFour; and unlike every other encoded type this one is not vertically flipped.
+    /// </summary>
+    private static RawBitmap ConvertIndexed8(GiImage image)
+    {
+        GiLayer indices = image.Layers[0];
+        GiLayer palette = image.Layers[1];
+
+        int width = indices.FinishX - indices.StartX;
+        int height = indices.FinishY - indices.StartY;
+        if (width <= 0 || height <= 0)
+        {
+            width = image.Width;
+            height = image.Height;
+        }
+
+        byte[] pixels = new byte[width * height * 4];
+        int entries = palette.Data.Length / 4;
+
+        for (int i = 0; i < width * height; i++)
+        {
+            if (i >= indices.Data.Length)
+            {
+                break;
+            }
+            int entry = indices.Data[i];
+            if (entry >= entries)
+            {
+                continue; // out-of-range index: leave the pixel transparent rather than reading past the palette
+            }
+            int src = entry * 4;
+            int dst = i * 4;
+            pixels[dst] = palette.Data[src];
+            pixels[dst + 1] = palette.Data[src + 1];
+            pixels[dst + 2] = palette.Data[src + 2];
+            pixels[dst + 3] = palette.Data[src + 3];
+        }
+
+        return new RawBitmap(width, height, PixelFormat.Bgra32, pixels);
+    }
+
+    private static void DecodeIndexedLayer(
+        GiImage image,
+        GiLayer layer,
+        int paletteEntryBytes,
+        int width,
+        int height,
+        byte[] pixels
+    )
+    {
+        if (layer.Data.Length == 0)
+        {
+            return;
+        }
+        GiEncodedStreamDecoder.DecodeIndexedLayer(
+            layer.Data,
+            width,
+            height,
+            layer.StartX - image.StartX,
+            layer.StartY - image.StartY,
+            paletteEntryBytes,
+            pixels
+        );
     }
 
     private static void DecodeColorLayer(GiImage image, GiLayer layer, int width, int height, byte[] pixels)
