@@ -143,6 +143,23 @@ public sealed class ComparersTests
         );
     }
 
+    [Fact]
+    public void ModFileRelativePath_IgnoresCase_ForCyrillic()
+    {
+        var mod = new Mod("/test");
+
+        // Space Rangers mods routinely carry Cyrillic paths under CFG\Rus\; a hash that only
+        // agrees with OrdinalIgnoreCase equality on ASCII would silently break Except/Intersect.
+        var upper = new ModFile(ModFileType.RusLangDat, mod, @"CFG\Рус\Ланг.dat");
+        var lower = new ModFile(ModFileType.RusLangDat, mod, @"cfg\рус\ланг.dat");
+
+        Assert.True(ModFileRelativePathEqualityComparer.Instance.Equals(upper, lower));
+        Assert.Equal(
+            ModFileRelativePathEqualityComparer.Instance.GetHashCode(upper),
+            ModFileRelativePathEqualityComparer.Instance.GetHashCode(lower)
+        );
+    }
+
     // =========== 3. DatPairPathEqualityComparer ===========
 
     [Fact]
