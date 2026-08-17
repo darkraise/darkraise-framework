@@ -17,32 +17,60 @@ public static class GiEncodedStreamDecoder
     /// leave the destination unchanged. Opaque pixels write B, G, R from the RGB565 component
     /// scaling formula and A = 255.
     /// </summary>
-    public static unsafe void DecodeLayer565(ReadOnlySpan<byte> stream, int dstWidth, int dstHeight, Span<byte> destination)
-    {
-        WalkStream(stream, dstWidth, dstHeight, bits: 2, &Write565Pixel, destination);
-    }
+    public static unsafe void DecodeLayer565(ReadOnlySpan<byte> stream, int dstWidth, int dstHeight, Span<byte> destination) =>
+        DecodeLayer565(stream, dstWidth, dstHeight, originX: 0, originY: 0, destination);
 
-    /// <summary>
-    /// Decode a bits=2 trans-alpha (pre-multiplied) color layer. Functionally identical to
-    /// DecodeLayer565 in this implementation: the source pixels were stored as already-alpha-
-    /// multiplied 565 values, so we paint them as opaque BGRA. The companion alpha-shadow
-    /// layer (decoded earlier) supplies the actual alpha gradient. Named separately so
-    /// future refinement can diverge if visual cross-check reveals OKGR-specific blending.
-    /// </summary>
-    public static unsafe void DecodeTransAlphaLayer(
+    /// <inheritdoc cref="DecodeLayer565(ReadOnlySpan{byte}, int, int, Span{byte})"/>
+    /// <remarks><paramref name="originX"/>/<paramref name="originY"/> place the layer within the image:
+    /// a layer carries its own rect, which is frequently inset from the frame's.</remarks>
+    public static unsafe void DecodeLayer565(
         ReadOnlySpan<byte> stream,
         int dstWidth,
         int dstHeight,
+        int originX,
+        int originY,
         Span<byte> destination
     )
     {
-        DecodeLayer565(stream, dstWidth, dstHeight, destination);
+        WalkStream(stream, dstWidth, dstHeight, originX, originY, bits: 2, &Write565Pixel, destination);
     }
 
+    /// <summary>
+    /// Decode a bits=1 alpha/shadow layer at the layer's own origin. Runs LAST for GIType 2 — it both
+    /// sets the alpha and un-premultiplies the color the earlier layers laid down.
+    /// </summary>
+    public static unsafe void DecodeAlphaLayer(
+        ReadOnlySpan<byte> stream,
+        int dstWidth,
+        int dstHeight,
+        int originX,
+        int originY,
+        Span<byte> destination
+    )
+    {
+        WalkStream(stream, dstWidth, dstHeight, originX, originY, bits: 1, &WriteAlphaPixel, destination);
+    }
+
+    /// <summary>
+    /// Walks one encoded layer payload, writing pixels through <paramref name="writePixel"/>.
+    /// <para>
+    /// The cursor is a per-row (x, y) pair, NOT a linear pixel counter: opcode 0x00/0x80 means "start
+    /// the next scanline", which resets x to 0 wherever the row happened to stop, and a short opcode
+    /// skips forward WITHIN the current row. A linear counter gets those two cases wrong the moment a
+    /// row does not encode exactly its full width, sliding the rest of the layer diagonally.
+    /// </para>
+    /// <para>
+    /// <paramref name="originX"/>/<paramref name="originY"/> offset the layer inside the image. GI
+    /// layers carry their own rect and are routinely inset from the frame's, so ignoring it draws the
+    /// layer in the wrong place.
+    /// </para>
+    /// </summary>
     private static unsafe void WalkStream(
         ReadOnlySpan<byte> stream,
         int dstWidth,
         int dstHeight,
+        int originX,
+        int originY,
         int bits,
         delegate* <ReadOnlySpan<byte>, Span<byte>, void> writePixel,
         Span<byte> destination
@@ -53,7 +81,6 @@ public static class GiEncodedStreamDecoder
             return;
         }
 
-        uint dataSize = BinaryPrimitives.ReadUInt32LittleEndian(stream[..4]);
         int layerWidth = (int)BinaryPrimitives.ReadUInt32LittleEndian(stream.Slice(4, 4));
         int layerHeight = (int)BinaryPrimitives.ReadUInt32LittleEndian(stream.Slice(8, 4));
 
@@ -62,72 +89,67 @@ public static class GiEncodedStreamDecoder
             return;
         }
 
-        int dat = 0;
-        long sz = 0;
-        long msz = 0;
-        long totalPixels = (long)layerWidth * layerHeight;
-        long expectedDestPixels = (long)dstWidth * dstHeight;
-
         ReadOnlySpan<byte> payload = stream[LayerHeaderSize..];
+        int dat = 0;
+        int x = 0,
+            y = 0;
 
-        while (sz < dataSize && dat < payload.Length && msz < totalPixels && msz < expectedDestPixels)
+        while (dat < payload.Length && y < layerHeight)
         {
             byte c = payload[dat];
             dat++;
-            sz++;
 
-            if (c == 0)
+            if (c == 0 || c == 0x80)
             {
+                x = 0;
+                y++;
                 continue;
             }
-            if (c == 0x80)
-            {
-                msz += layerWidth;
-                continue;
-            }
+
             if ((c & 0x80) != 0)
             {
                 int count = c & 0x7F;
                 for (int n = 0; n < count; n++)
                 {
-                    if (sz >= dataSize || dat + bits > payload.Length || msz >= totalPixels || msz >= expectedDestPixels)
+                    if (dat + bits > payload.Length)
                     {
                         return;
                     }
 
-                    int x = (int)(msz % layerWidth);
-                    int y = (int)(msz / layerWidth);
-                    if (x < dstWidth && y < dstHeight)
+                    int destX = originX + x;
+                    int destY = originY + y;
+                    if (destX >= 0 && destY >= 0 && destX < dstWidth && destY < dstHeight)
                     {
-                        int dstOffset = (y * dstWidth + x) * 4;
+                        int dstOffset = (destY * dstWidth + destX) * 4;
                         writePixel(payload.Slice(dat, bits), destination.Slice(dstOffset, 4));
                     }
 
-                    msz++;
+                    x++;
                     dat += bits;
-                    sz += bits;
                 }
             }
             else
             {
-                msz += c;
+                x += c;
             }
         }
     }
 
     /// <summary>
-    /// Decode a bits=1 alpha-shadow layer onto a BGRA32 destination. Each opaque byte is an
-    /// alpha index in 0..63; the destination pixel's alpha becomes (63 - input) * 4 and its
-    /// existing BGR channels are unshaded via UnShadeChannel.
+    /// Each opaque byte is an alpha index in 0..63, so the pixel's alpha becomes (63 - input) * 4.
+    /// The color layers that ran before this one stored their pixels ALREADY MULTIPLIED by that alpha,
+    /// so a partially transparent pixel also has its BGR divided back out here — which is why the
+    /// alpha layer must be decoded last, with the color already in place.
     /// </summary>
-    public static unsafe void DecodeAlphaLayer(ReadOnlySpan<byte> stream, int dstWidth, int dstHeight, Span<byte> destination)
-    {
-        WalkStream(stream, dstWidth, dstHeight, bits: 1, &WriteAlphaPixel, destination);
-    }
+    private static void WriteAlphaPixel(ReadOnlySpan<byte> input, Span<byte> destination) =>
+        ApplyAlphaSample(input[0], destination);
 
-    private static void WriteAlphaPixel(ReadOnlySpan<byte> input, Span<byte> destination)
+    /// <summary>Applies one 6-bit alpha sample to a pixel whose color is already in place, undoing that
+    /// color's premultiplication. Shared by the standalone shadow layer (GIType 2) and the alpha carried
+    /// inside an indexed palette entry (GIType 3).</summary>
+    private static void ApplyAlphaSample(byte sample, Span<byte> destination)
     {
-        int alpha = (63 - input[0]) * 4;
+        int alpha = (63 - sample) << 2;
         if (alpha < 0)
         {
             alpha = 0;
@@ -136,37 +158,35 @@ public static class GiEncodedStreamDecoder
         {
             alpha = 255;
         }
-        destination[0] = UnShadeChannel(destination[0], alpha);
-        destination[1] = UnShadeChannel(destination[1], alpha);
-        destination[2] = UnShadeChannel(destination[2], alpha);
+
+        // Fully clear and fully opaque pixels carry no premultiplication to undo: at 255 the stored
+        // color IS the color, and at 0 nothing is visible either way.
+        if (alpha != 0 && alpha != 255)
+        {
+            destination[0] = UnPremultiplyChannel(destination[0], alpha);
+            destination[1] = UnPremultiplyChannel(destination[1], alpha);
+            destination[2] = UnPremultiplyChannel(destination[2], alpha);
+        }
         destination[3] = (byte)alpha;
     }
 
-    private static byte UnShadeChannel(byte source, int alpha)
+    /// <summary>
+    /// Divides a premultiplied channel back out, in the source's own 6-bit alpha space:
+    /// <c>round(source * 63 / alpha) &lt;&lt; 2</c>. Half-to-even matches the rounding the
+    /// ranger-tools reference decoder uses, so output stays comparable against it byte for byte.
+    /// </summary>
+    private static byte UnPremultiplyChannel(byte source, int alpha)
     {
-        if (alpha == 0)
+        int scaled = (int)System.Math.Round(source * 63.0 / alpha, System.MidpointRounding.ToEven) << 2;
+        if (scaled > 255)
         {
-            return 0;
+            scaled = 255;
         }
-        if (source == 0)
+        if (scaled < 0)
         {
-            return 0;
+            scaled = 0;
         }
-        if (alpha >= 255)
-        {
-            return 255;
-        }
-        double n = (source * 255.0 + 1.0) / alpha;
-        int rounded = (int)System.Math.Round(n, System.MidpointRounding.ToEven);
-        if (rounded > 255)
-        {
-            rounded = 255;
-        }
-        if (rounded < 0)
-        {
-            rounded = 0;
-        }
-        return (byte)rounded;
+        return (byte)scaled;
     }
 
     private static void Write565Pixel(ReadOnlySpan<byte> input, Span<byte> destination)
