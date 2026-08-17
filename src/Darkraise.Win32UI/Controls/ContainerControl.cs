@@ -101,18 +101,30 @@ public class ContainerControl : Control
     /// it.
     ///
     /// <para>
-    /// An already-measured container needs the exact same walk-up when its own content outgrows the
+    /// An already-measured container needs the exact same walk-up when its content no longer fits the
     /// bounds it was last given — e.g. a taller field swapping into an already-laid-out panel (v0.7b's
     /// Properties-panel finding, deferred to framework level until this task: the panel kept its
     /// placeholder height while real fields grew past it, so a click on the overflow hit-tested into
     /// whichever control happened to sit underneath instead). Re-running <see cref="Control.Measure"/>
     /// locally first — the exact call <see cref="Layout"/>'s own Arrange already makes while sizing
-    /// children, so this adds one more like-for-like local Measure, not a new order of cost — tells us
-    /// whether a walk-up would actually change anything: a container pinned by an explicit Width AND
-    /// Height, or one whose content still fits what it already has, costs nothing beyond that one
-    /// probe, keeping the original one-local-arrange-per-<see cref="Add"/> promise for the common
-    /// case. Only a container whose content now measures bigger than its current bounds pays for the
-    /// walk-up.
+    /// children, so this adds one more like-for-like local Measure for any container whose Layout
+    /// arranges by measuring (every <see cref="Layout.ILayoutManager"/> this project ships does) —
+    /// tells us whether a walk-up is worth trying: a container pinned by an explicit Width AND Height,
+    /// or one whose content still fits what it already has, costs nothing beyond that one probe,
+    /// keeping the original one-local-arrange-per-<see cref="Add"/> promise for the common case.
+    /// </para>
+    ///
+    /// <para>
+    /// The condition below tests "content does not fit the bounds this container currently has" —
+    /// <i>not</i> "content just grew". That state persists for as long as the container remains
+    /// under-provisioned, whether or not anything about its content changed since the last check, so
+    /// on its own this would walk up on every single Add/Remove of a container an ancestor
+    /// permanently under-sizes relative to its content (a content-hugging panel in a fixed-height dock
+    /// slot, say) — one whole host relayout per Add that can never change the outcome, since nothing
+    /// about that ancestor's own arrangement depends on what this container measures.
+    /// <see cref="_futileWalkUpSize"/> remembers the exact size a walk-up already tried and failed to
+    /// grow past, so a repeat of that same failure is skipped until this container's OWN size moves
+    /// for any reason — at which point trying again might succeed, so it is given a real chance to.
     /// </para>
     ///
     /// <para>
@@ -132,6 +144,7 @@ public class ContainerControl : Control
 
         if (Width <= 0 || Height <= 0)
         {
+            _futileWalkUpSize = null;
             RequestHostLayout();
             return;
         }
@@ -139,10 +152,24 @@ public class ContainerControl : Control
         if (HasExplicitWidth && HasExplicitHeight)
             return;
 
-        var natural = Measure(new Size(Width, Height));
-        if (natural.Width > Width || natural.Height > Height)
-            RequestHostLayout();
+        var current = new Size(Width, Height);
+        var natural = Measure(current);
+        if (natural.Width <= current.Width && natural.Height <= current.Height)
+        {
+            _futileWalkUpSize = null;
+            return;
+        }
+
+        if (_futileWalkUpSize == current)
+            return;
+
+        RequestHostLayout();
+
+        _futileWalkUpSize = Width == current.Width && Height == current.Height ? current : null;
     }
+
+    /// <summary>See the last <c>&lt;para&gt;</c> on <see cref="RequestHostLayoutIfNeeded"/>.</summary>
+    private Size? _futileWalkUpSize;
 
     /// <summary>
     /// Move an existing child to the end of <see cref="Children"/>. Needed because

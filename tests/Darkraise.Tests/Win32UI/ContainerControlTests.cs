@@ -44,13 +44,28 @@ public class ContainerControlTests
     private sealed class FakeHost : Panel
     {
         public Rectangle ClientBounds { get; set; }
+
+        /// <summary>
+        /// When set, every relayout pins each child to exactly this rectangle instead of delegating
+        /// to <see cref="Control.Layout"/> — standing in for an ancestor (a fixed-height dock slot, a
+        /// splitter region) that clamps a child regardless of what that child measures.
+        /// </summary>
+        public Rectangle? FixedChildSlot { get; set; }
+
         public int LayoutCount { get; private set; }
 
         public override void PerformLayout()
         {
             LayoutCount++;
-            if (Layout is not null)
+            if (FixedChildSlot is { } slot)
+            {
+                foreach (var child in Children)
+                    child.ArrangeOverride(slot);
+            }
+            else if (Layout is not null)
+            {
                 Layout.Arrange(Children, ClientBounds, Padding);
+            }
         }
     }
 
@@ -87,7 +102,7 @@ public class ContainerControlTests
         };
         pane.Add(tallChild);
 
-        Assert.True(pane.Height >= 90, $"expected pane to grow to fit its taller content, but stayed at {pane.Height}");
+        Assert.Equal(90, pane.Height);
     }
 
     /// <summary>
@@ -126,9 +141,83 @@ public class ContainerControlTests
         };
         formHost.Add(tallChild);
 
-        Assert.True(
-            wrapper.Height >= 90,
-            $"expected the wrapping container to grow along with its inner content, but stayed at {wrapper.Height}"
-        );
+        Assert.Equal(90, wrapper.Height);
+    }
+
+    /// <summary>
+    /// The negative case the original comment's cost promise depends on: a child that still fits
+    /// inside bounds the container already has must not trigger a walk-up. Pins exactly the
+    /// regression a future edit loosening the growth check (e.g. <c>&gt;</c> to <c>!=</c>) would
+    /// cause silently — a cross-axis Stretch child's own measured width is ordinarily smaller than
+    /// the container's current (stretched) width, so an any-difference check would misfire on this
+    /// exact shape even though nothing has overflowed.
+    /// </summary>
+    [Fact]
+    public void AddingAChildThatStillFitsDoesNotWalkUp()
+    {
+        var host = new FakeHost { ClientBounds = new Rectangle(0, 0, 200, 300), Layout = new StackLayout(Orientation.Vertical) };
+        var pane = new Panel { IsVisualNode = true, Layout = new StackLayout(Orientation.Vertical) };
+        host.Add(pane);
+
+        // Grow pane to 50px via a tall child, then remove it. Removal only checks for shrinkage
+        // (deliberately not attempted - see RequestHostLayoutIfNeeded's remarks), so pane keeps its
+        // 50px of headroom with nothing in it.
+        var tallChild = new Panel
+        {
+            IsVisualNode = true,
+            Width = 100,
+            Height = 50,
+        };
+        pane.Add(tallChild);
+        Assert.Equal(50, pane.Height);
+        pane.Remove(tallChild);
+        Assert.Equal(50, pane.Height);
+
+        var before = host.LayoutCount;
+
+        // A short child comfortably within that 50px of headroom: pane's content still fits.
+        var shortChild = new Panel
+        {
+            IsVisualNode = true,
+            Width = 100,
+            Height = 10,
+        };
+        pane.Add(shortChild);
+
+        Assert.Equal(50, pane.Height);
+        Assert.Equal(before, host.LayoutCount);
+    }
+
+    /// <summary>
+    /// v0.7c review finding: the probe compares natural size against the bounds this container was
+    /// last GIVEN, not against what it asked for - so a container an ancestor permanently clamps
+    /// below its content's natural size (a content-hugging panel in a fixed-height dock slot, say)
+    /// would otherwise re-fail the exact same walk-up on every single Add, since nothing about that
+    /// comparison ever stops being true. <see cref="FakeHost.FixedChildSlot"/> reproduces the clamp
+    /// directly: every relayout pins the child to that rectangle no matter what it measures.
+    /// </summary>
+    [Fact]
+    public void PersistentlyOverflowingContentWalksUpOnlyOnce()
+    {
+        var host = new FakeHost { FixedChildSlot = new Rectangle(0, 0, 200, 50) };
+        var pane = new Panel { IsVisualNode = true, Layout = new StackLayout(Orientation.Vertical) };
+        host.Add(pane);
+        Assert.Equal(50, pane.Height); // the host clamps pane to its fixed slot regardless of content
+        var before = host.LayoutCount;
+
+        for (int i = 0; i < 5; i++)
+            pane.Add(
+                new Panel
+                {
+                    IsVisualNode = true,
+                    Width = 100,
+                    Height = 30,
+                }
+            );
+
+        // 5 * 30px = 150px, well past the clamped 50px slot after the second Add - every Add from
+        // there on re-discovers the exact same overflow the walk-up already tried and failed to fix.
+        Assert.Equal(50, pane.Height);
+        Assert.Equal(before + 1, host.LayoutCount);
     }
 }
