@@ -13,6 +13,115 @@ public static class GiEncodedStreamDecoder
     internal const int LayerHeaderSize = 16;
 
     /// <summary>
+    /// Decode an INDEXED encoded layer (GIType 3). The stream carries one palette-index byte per pixel
+    /// instead of the pixel itself, and the palette sits between the header and the opcodes.
+    /// <para>
+    /// Layout, from the disabled <c>DecodeGI</c> reference in ResEditor's <c>modGI_Decode.bas</c>: the
+    /// header byte at offset 12 is the palette's ENTRY COUNT, where 0 means 256; the palette follows the
+    /// 16-byte header and occupies <c>count * <paramref name="paletteEntryBytes"/></c> bytes; the opcode
+    /// stream starts after it. (Verified against real files: for a layer declaring dataSize 924 with a
+    /// 256-entry 2-byte palette, 16 + 512 + 924 is exactly the payload length.)
+    /// </para>
+    /// <para>
+    /// A 2-byte entry is RGB565 alone, so the layer is opaque. A 4-byte entry is RGB565 plus a 6-bit
+    /// alpha at offset +2 — that layer both sets alpha and un-premultiplies the color it writes, the
+    /// same relationship the separate shadow layer has in GIType 2.
+    /// </para>
+    /// </summary>
+    public static void DecodeIndexedLayer(
+        ReadOnlySpan<byte> stream,
+        int dstWidth,
+        int dstHeight,
+        int originX,
+        int originY,
+        int paletteEntryBytes,
+        Span<byte> destination
+    )
+    {
+        if (stream.Length < LayerHeaderSize || (paletteEntryBytes != 2 && paletteEntryBytes != 4))
+        {
+            return;
+        }
+
+        int layerWidth = (int)BinaryPrimitives.ReadUInt32LittleEndian(stream.Slice(4, 4));
+        int layerHeight = (int)BinaryPrimitives.ReadUInt32LittleEndian(stream.Slice(8, 4));
+        if (layerWidth <= 0 || layerHeight <= 0)
+        {
+            return;
+        }
+
+        int paletteCount = stream[12];
+        if (paletteCount == 0)
+        {
+            paletteCount = 256;
+        }
+
+        int paletteBytes = paletteCount * paletteEntryBytes;
+        if (LayerHeaderSize + paletteBytes > stream.Length)
+        {
+            return;
+        }
+
+        ReadOnlySpan<byte> palette = stream.Slice(LayerHeaderSize, paletteBytes);
+        ReadOnlySpan<byte> payload = stream[(LayerHeaderSize + paletteBytes)..];
+
+        int dat = 0;
+        int x = 0,
+            y = 0;
+
+        while (dat < payload.Length && y < layerHeight)
+        {
+            byte c = payload[dat];
+            dat++;
+
+            if (c == 0 || c == 0x80)
+            {
+                x = 0;
+                y++;
+                continue;
+            }
+
+            if ((c & 0x80) != 0)
+            {
+                int count = c & 0x7F;
+                for (int n = 0; n < count; n++)
+                {
+                    if (dat >= payload.Length)
+                    {
+                        return;
+                    }
+
+                    int entry = payload[dat] * paletteEntryBytes;
+                    int destX = originX + x;
+                    int destY = originY + y;
+                    if (
+                        entry + paletteEntryBytes <= palette.Length
+                        && destX >= 0
+                        && destY >= 0
+                        && destX < dstWidth
+                        && destY < dstHeight
+                    )
+                    {
+                        Span<byte> pixel = destination.Slice((destY * dstWidth + destX) * 4, 4);
+                        Write565Pixel(palette.Slice(entry, 2), pixel);
+                        if (paletteEntryBytes == 4)
+                        {
+                            ApplyAlphaSample(palette[entry + 2], pixel);
+                        }
+                    }
+
+                    x++;
+                    dat++;
+                }
+            }
+            else
+            {
+                x += c;
+            }
+        }
+    }
+
+    /// <summary>
     /// Decode a bits=2 RGB565 layer onto a BGRA32 destination. Transparent pixels in the stream
     /// leave the destination unchanged. Opaque pixels write B, G, R from the RGB565 component
     /// scaling formula and A = 255.

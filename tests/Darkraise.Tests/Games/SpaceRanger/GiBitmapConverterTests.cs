@@ -197,6 +197,132 @@ public class GiBitmapConverterTests
         Assert.True(pixel.R > 100, $"expected the premultiplied red to be divided back out, got {pixel.R}");
     }
 
+    /// <summary>
+    /// An indexed layer stream (GIType 3): header, then the palette, then the opcodes. The header byte at
+    /// offset 12 is the palette's entry count, with 0 meaning 256.
+    /// </summary>
+    private static byte[] IndexedStream(int width, int height, int paletteCountByte, byte[] palette, params byte[] opcodes)
+    {
+        var stream = new byte[16 + palette.Length + opcodes.Length];
+        BinaryPrimitives.WriteUInt32LittleEndian(stream.AsSpan(0, 4), (uint)opcodes.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(stream.AsSpan(4, 4), (uint)width);
+        BinaryPrimitives.WriteUInt32LittleEndian(stream.AsSpan(8, 4), (uint)height);
+        stream[12] = (byte)paletteCountByte;
+        palette.CopyTo(stream, 16);
+        opcodes.CopyTo(stream, 16 + palette.Length);
+        return stream;
+    }
+
+    /// <summary>A literal run of palette indices — one byte per pixel, whatever the entry width.</summary>
+    private static byte[] IndexRun(params byte[] indices)
+    {
+        var bytes = new List<byte> { (byte)(0x80 | indices.Length) };
+        bytes.AddRange(indices);
+        return [.. bytes];
+    }
+
+    private static GiImage IndexedImage(int width, int height, GiLayer body, GiLayer outline) =>
+        new(1, 0, 0, width, height, Rgb565, GiType.IndexedEncoded, 0, 0, 0, 0, [body, outline]);
+
+    /// <summary>
+    /// GIType 3's body layer: one index byte per pixel into a 2-byte RGB565 palette. This is the type
+    /// that used to throw outright, leaving whole animations (ShuBombs' nbomb.gai) undecodable.
+    /// </summary>
+    [Fact]
+    public void IndexedEncoded_ResolvesColorThroughThePalette()
+    {
+        // Entry 0 = black, entry 1 = white.
+        byte[] palette = [0x00, 0x00, 0xFF, 0xFF];
+        var image = IndexedImage(
+            2,
+            1,
+            body: new GiLayer(0, 0, 2, 1, IndexedStream(2, 1, 2, palette, IndexRun(1, 0))),
+            outline: new GiLayer(0, 0, 2, 1, Array.Empty<byte>())
+        );
+
+        RawBitmap bitmap = GiBitmapConverter.ToRawBitmap(image);
+
+        Assert.Equal((byte)255, Pixel(bitmap, 0, 0).R);
+        Assert.Equal((byte)255, Pixel(bitmap, 0, 0).A);
+        Assert.Equal((byte)0, Pixel(bitmap, 1, 0).R);
+        Assert.Equal((byte)255, Pixel(bitmap, 1, 0).A);
+    }
+
+    /// <summary>
+    /// GIType 3's outline layer uses 4-byte palette entries: RGB565 plus a 6-bit alpha at offset +2,
+    /// which both sets the pixel's alpha and un-premultiplies its colour.
+    /// </summary>
+    [Fact]
+    public void IndexedEncoded_ReadsAlphaFromFourBytePaletteEntries()
+    {
+        // Entry 0 unused; entry 1 = white with alpha sample 63 (fully clear) and entry 2 = white opaque.
+        byte[] palette = [0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 63, 0x00, 0xFF, 0xFF, 0, 0x00];
+        var image = IndexedImage(
+            2,
+            1,
+            body: new GiLayer(0, 0, 2, 1, Array.Empty<byte>()),
+            outline: new GiLayer(0, 0, 2, 1, IndexedStream(2, 1, 3, palette, IndexRun(1, 2)))
+        );
+
+        RawBitmap bitmap = GiBitmapConverter.ToRawBitmap(image);
+
+        Assert.Equal((byte)0, Pixel(bitmap, 0, 0).A); // sample 63 -> clear
+        Assert.Equal((byte)252, Pixel(bitmap, 1, 0).A); // sample 0 -> 252
+    }
+
+    /// <summary>A palette count byte of 0 means 256 entries, not an empty palette.</summary>
+    [Fact]
+    public void IndexedEncoded_ZeroPaletteCountMeans256()
+    {
+        var palette = new byte[256 * 2];
+        palette[2] = 0xFF; // entry 1 = white
+        palette[3] = 0xFF;
+        var image = IndexedImage(
+            1,
+            1,
+            body: new GiLayer(0, 0, 1, 1, IndexedStream(1, 1, 0, palette, IndexRun(1))),
+            outline: new GiLayer(0, 0, 1, 1, Array.Empty<byte>())
+        );
+
+        RawBitmap bitmap = GiBitmapConverter.ToRawBitmap(image);
+
+        Assert.Equal((byte)255, Pixel(bitmap, 0, 0).R);
+    }
+
+    /// <summary>
+    /// GIType 4: one plain 8-bit index per pixel (no opcodes) into a 32-bit BGRA palette, sized from the
+    /// index layer's own rect.
+    /// </summary>
+    [Fact]
+    public void Indexed8_CopiesThroughA32BitPalette()
+    {
+        byte[] indices = [0, 1, 1, 0];
+        byte[] palette = [0, 0, 0, 0, 0x10, 0x20, 0x30, 0xFF];
+        var image = new GiImage(
+            1,
+            0,
+            0,
+            2,
+            2,
+            Rgb565,
+            GiType.Indexed8,
+            0,
+            0,
+            0,
+            0,
+            [new GiLayer(0, 0, 2, 2, indices), new GiLayer(0, 0, 0, 0, palette)]
+        );
+
+        RawBitmap bitmap = GiBitmapConverter.ToRawBitmap(image);
+
+        Assert.Equal(2, bitmap.Width);
+        Assert.Equal(2, bitmap.Height);
+        Assert.Equal((byte)0, Pixel(bitmap, 0, 0).A);
+        Assert.Equal((byte)0xFF, Pixel(bitmap, 1, 0).A);
+        Assert.Equal((byte)0x10, Pixel(bitmap, 1, 0).B);
+        Assert.Equal((byte)0x30, Pixel(bitmap, 1, 0).R);
+    }
+
     /// <summary>A fully opaque pixel carries no premultiplication, so its colour passes through intact.</summary>
     [Fact]
     public void FullAlpha_LeavesColorAlone()
