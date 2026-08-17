@@ -336,12 +336,20 @@ public class ModComparator(IModScanner scanner) : IModComparator
                     );
                 }
 
+                // Indexed rather than scanned: updatedPairs is the intersection, so for two copies of
+                // one mod this loop runs over nearly every key and a linear lookup per key is O(N^2).
+                // First-wins matches the previous First(...) behaviour for repeated paths.
+                var oldByPath = new Dictionary<string, DatItem>(oldPairs.Count);
+                foreach (var p in oldPairs)
+                    oldByPath.TryAdd(p.Path, p);
+
                 foreach (var pair in updatedPairs)
                 {
-                    var oldPair = oldPairs.First(p => p.Path == pair.Path);
-                    var newPair = newPairs.First(p => p.Path == pair.Path);
+                    // `pair` IS the new-side element: Intersect yields elements of the first sequence.
+                    if (!oldByPath.TryGetValue(pair.Path, out var oldPair))
+                        continue;
 
-                    if (oldPair.Value != newPair.Value)
+                    if (oldPair.Value != pair.Value)
                     {
                         if (!getChangeDetails)
                         {
@@ -354,7 +362,7 @@ public class ModComparator(IModScanner scanner) : IModComparator
                                 Key = pair.Path,
                                 DiffType = DiffType.Modified,
                                 OldValue = oldPair.Value,
-                                NewValue = newPair.Value,
+                                NewValue = pair.Value,
                             }
                         );
                     }
