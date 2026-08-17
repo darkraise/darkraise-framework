@@ -101,37 +101,66 @@ public static class GiBitmapConverter
         GiLayer layer = image.Layers[0];
         if (layer.Data.Length > 0)
         {
-            GiEncodedStreamDecoder.DecodeLayer565(layer.Data, dstWidth: width, dstHeight: height, destination: pixels);
+            GiEncodedStreamDecoder.DecodeLayer565(
+                layer.Data,
+                width,
+                height,
+                layer.StartX - image.StartX,
+                layer.StartY - image.StartY,
+                pixels
+            );
         }
 
         return new RawBitmap(width, height, PixelFormat.Bgra32, pixels);
     }
 
+    /// <summary>
+    /// Three layers, painted in file order: 0 = body color, 1 = outline color, 2 = 6-bit alpha.
+    /// <para>
+    /// The alpha layer MUST come last. Both color layers store premultiplied 565 values, and the alpha
+    /// pass is what divides that multiplication back out — running it first (as this did) left the color
+    /// premultiplied and let the color layers' own <c>A = 255</c> overwrite the alpha, so a frame whose
+    /// color layers covered the whole image came out opaque with a black surround.
+    /// </para>
+    /// </summary>
     private static RawBitmap ConvertEncoded565WithShadow(GiImage image)
     {
         int width = image.Width;
         int height = image.Height;
         byte[] pixels = new byte[width * height * 4];
 
-        // Layer order from ConvertGIOneTwoThree in modGI_Decode.bas:
-        //   1. Layer 2 (alpha shadow, bits=1) — writes alpha and unshades existing RGB.
-        //   2. Layer 1 (trans-alpha color, bits=2) — premultiplied edge color overlay.
-        //   3. Layer 0 (plain color, bits=2) — opaque interior color.
-        DecodeIfPresent(image.Layers[2], GiEncodedStreamDecoder.DecodeAlphaLayer, width, height, pixels);
-        DecodeIfPresent(image.Layers[1], GiEncodedStreamDecoder.DecodeTransAlphaLayer, width, height, pixels);
-        DecodeIfPresent(image.Layers[0], GiEncodedStreamDecoder.DecodeLayer565, width, height, pixels);
+        DecodeColorLayer(image, image.Layers[0], width, height, pixels);
+        DecodeColorLayer(image, image.Layers[1], width, height, pixels);
+
+        GiLayer alpha = image.Layers[2];
+        if (alpha.Data.Length > 0)
+        {
+            GiEncodedStreamDecoder.DecodeAlphaLayer(
+                alpha.Data,
+                width,
+                height,
+                alpha.StartX - image.StartX,
+                alpha.StartY - image.StartY,
+                pixels
+            );
+        }
 
         return new RawBitmap(width, height, PixelFormat.Bgra32, pixels);
     }
 
-    private delegate void LayerDecoder(ReadOnlySpan<byte> data, int width, int height, Span<byte> destination);
-
-    private static void DecodeIfPresent(GiLayer layer, LayerDecoder decoder, int width, int height, byte[] pixels)
+    private static void DecodeColorLayer(GiImage image, GiLayer layer, int width, int height, byte[] pixels)
     {
         if (layer.Data.Length == 0)
         {
             return;
         }
-        decoder(layer.Data, width, height, pixels);
+        GiEncodedStreamDecoder.DecodeLayer565(
+            layer.Data,
+            width,
+            height,
+            layer.StartX - image.StartX,
+            layer.StartY - image.StartY,
+            pixels
+        );
     }
 }
