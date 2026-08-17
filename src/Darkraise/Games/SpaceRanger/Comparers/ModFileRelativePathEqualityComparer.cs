@@ -17,5 +17,5 @@ public class ModFileRelativePathEqualityComparer : IEqualityComparer<ModFile>
         return string.Equals(x.RelativePath, y.RelativePath, StringComparison.OrdinalIgnoreCase);
     }
 
-    public int GetHashCode([DisallowNull] ModFile obj) => obj.RelativePath.ToLowerInvariant().GetHashCode();
+    public int GetHashCode([DisallowNull] ModFile obj) => StringComparer.OrdinalIgnoreCase.GetHashCode(obj.RelativePath);
 }
