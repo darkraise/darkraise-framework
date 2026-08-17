@@ -126,6 +126,23 @@ public sealed class ComparersTests
         Assert.Same(ModFileRelativePathEqualityComparer.Instance, ModFileRelativePathEqualityComparer.Instance);
     }
 
+    [Fact]
+    public void ModFileRelativePath_IgnoresCase()
+    {
+        var mod = new Mod("/test");
+
+        // Windows and the game treat these as one file; comparing them ordinally made a real
+        // collision between two mods report as an unrelated add plus remove.
+        var upper = new ModFile(ModFileType.RusLangDat, mod, @"CFG\Rus\Lang.dat");
+        var lower = new ModFile(ModFileType.RusLangDat, mod, @"cfg\rus\lang.dat");
+
+        Assert.True(ModFileRelativePathEqualityComparer.Instance.Equals(upper, lower));
+        Assert.Equal(
+            ModFileRelativePathEqualityComparer.Instance.GetHashCode(upper),
+            ModFileRelativePathEqualityComparer.Instance.GetHashCode(lower)
+        );
+    }
+
     // =========== 3. DatPairPathEqualityComparer ===========
 
     [Fact]
