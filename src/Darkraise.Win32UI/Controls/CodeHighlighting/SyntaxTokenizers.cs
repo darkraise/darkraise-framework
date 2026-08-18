@@ -19,6 +19,7 @@ public static class SyntaxTokenizers
     private static readonly YamlTokenizer _yaml = new();
     private static readonly BashTokenizer _bash = new();
     private static readonly SrConfigTokenizer _srConfig = new();
+    private static readonly SrScriptTokenizer _srScript = new();
 
     private static readonly JavaTokenizer _java = new();
     private static readonly CTokenizer _c = new();
@@ -56,6 +57,7 @@ public static class SyntaxTokenizers
             CodeLanguage.Yaml => _yaml,
             CodeLanguage.Bash => _bash,
             CodeLanguage.SrConfig => _srConfig,
+            CodeLanguage.SrScript => _srScript,
             CodeLanguage.Java => _java,
             CodeLanguage.C => _c,
             CodeLanguage.Cpp => _cpp,
