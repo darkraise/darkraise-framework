@@ -155,6 +155,42 @@ public class TreeViewRenderTests
     }
 
     [Fact]
+    public void Unfocused_CueOptOut_DrawsNoOutline()
+    {
+        // ShowCurrentNodeCueUnfocused defaults to false — every existing TreeView consumer keeps
+        // today's behaviour (mirrors Unfocused_NoCursorOutline above; kept separate so the opt-in pair
+        // reads as one self-contained proof of the toggle).
+        var tree = Tree(focused: false, out _, t => t.ShowCurrentNodeCueUnfocused = false);
+        var ctx = Render(tree);
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Thickness == 1f);
+    }
+
+    [Fact]
+    public void Unfocused_CueOptIn_DrawsDeemphasisedOutline()
+    {
+        var tree = Tree(focused: false, out _, t => t.ShowCurrentNodeCueUnfocused = true);
+        var ctx = Render(tree);
+
+        var border = ThemeManager.Current.Border;
+        var focus = ThemeManager.Current.BorderFocus;
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, border) && r.Thickness == 1f);
+        // De-emphasised means Border, not the full-strength focus colour.
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, focus) && r.Thickness == 1f);
+    }
+
+    [Fact]
+    public void Focused_CueOptIn_StaysFullStrength()
+    {
+        // Opting in must not change the FOCUSED render — still BorderFocus, not the de-emphasised Border.
+        var tree = Tree(focused: true, out _, t => t.ShowCurrentNodeCueUnfocused = true);
+        var ctx = Render(tree);
+
+        var focus = ThemeManager.Current.BorderFocus;
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, focus) && r.Thickness == 1f);
+    }
+
+    [Fact]
     public void Border_RespectsThemeRadius_WhenShown()
     {
         var tree = new TreeView { Width = W, Height = H };
