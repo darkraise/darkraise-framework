@@ -404,8 +404,13 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     private float _resetElapsed;
     private float _resetFrom;
     private float _resetTo;
+    private bool _resetReportsCommit; // true for a double-click reset — see ResetHandle(reportCommit:)
 
-    internal void ResetHandle(int handleIndex)
+    /// <param name="reportCommit">True for a mouse-driven reset (double-click): fires
+    /// <see cref="LeftFractionCommitted"/> with the settled fraction once the reset finishes — the
+    /// value it lands on is never reported otherwise. False for the keyboard reset (Enter), which
+    /// stays silent like every other keyboard adjustment.</param>
+    internal void ResetHandle(int handleIndex, bool reportCommit = false)
     {
         if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
             return;
@@ -426,6 +431,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             ApplyResize(handleIndex, target);
             PerformLayout();
             Invalidate();
+            if (reportCommit)
+                OnHandleDragCompleted();
             return;
         }
 
@@ -433,6 +440,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         _resetElapsed = 0f;
         _resetFrom = a.Size;
         _resetTo = target;
+        _resetReportsCommit = reportCommit;
         TickScheduler = scheduler;
         scheduler.RegisterContinuous(this);
     }
@@ -442,6 +450,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         if (_resetHandle < 0)
             return;
         _resetHandle = -1;
+        _resetReportsCommit = false; // an interrupted reset never settled, so it never commits
         TickScheduler?.UnregisterContinuous(this);
         TickScheduler = null;
     }
@@ -460,7 +469,12 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         PerformLayout();
         Invalidate();
         if (progress >= 1f)
+        {
+            bool reportCommit = _resetReportsCommit; // read before CancelReset clears it
             CancelReset();
+            if (reportCommit)
+                OnHandleDragCompleted();
+        }
     }
 
     // Set panel[i] toward desiredLeft while keeping the pair (i, i+1) summing constant and both within
