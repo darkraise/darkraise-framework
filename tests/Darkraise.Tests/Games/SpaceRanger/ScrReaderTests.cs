@@ -164,4 +164,32 @@ public class ScrReaderTests
 
         Assert.Throws<ResFormatException>(() => ScrReader.Read(all.ToArray()));
     }
+
+    [Fact]
+    public void Round_trip_is_byte_identical()
+    {
+        var original = BuildScript("  GRun();\r", ("tdwd", ScrVarType.Integer, 16), ("s", ScrVarType.String, "hi"));
+        var rewritten = ScrWriter.Write(ScrReader.Read(original));
+        Assert.Equal(original, rewritten);
+    }
+
+    [Fact]
+    public void Editing_code_recomputes_the_offset_pointer()
+    {
+        var script = ScrReader.Read(BuildScript("x=1;"));
+        script.GlobalCode = "x=1; y=2; // a much longer body";
+
+        var rewritten = ScrWriter.Write(script);
+        var reread = ScrReader.Read(rewritten); // throws if the offset pointer is stale
+
+        Assert.Equal("x=1; y=2; // a much longer body", reread.GlobalCode);
+    }
+
+    [Fact]
+    public void Shrinking_code_also_recomputes_the_offset_pointer()
+    {
+        var script = ScrReader.Read(BuildScript("a much longer original body here"));
+        script.GlobalCode = "";
+        Assert.Equal("", ScrReader.Read(ScrWriter.Write(script)).GlobalCode);
+    }
 }
