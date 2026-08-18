@@ -1246,14 +1246,34 @@ public abstract class Control : IDisposable
     /// <summary>Wheel handler offered before the internal scroll walk; return true to consume. FX-03.</summary>
     protected internal virtual bool OnMouseWheel(in MouseWheelEventArgs e) => false;
 
+    /// <summary>
+    /// Fallback for <see cref="HasMouseCapture"/> when no router is reachable (no owner window yet, or
+    /// one without a real HWND), so a consumer that captures before this control is attached still reads
+    /// a consistent state back instead of the request silently vanishing.
+    /// </summary>
+    private bool _captureRequestedWithoutRouter;
+
     /// <summary>Capture all mouse input to this control (drag operations). FX-02.</summary>
-    public void CaptureMouse() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+    public void CaptureMouse()
+    {
+        if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is { } router)
+            router.Capture(this);
+        else
+            _captureRequestedWithoutRouter = true;
+    }
 
     /// <summary>Release a capture taken by <see cref="CaptureMouse"/>.</summary>
-    public void ReleaseMouseCapture() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+    public void ReleaseMouseCapture()
+    {
+        _captureRequestedWithoutRouter = false;
+        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+    }
 
     /// <summary>True while this control holds the mouse capture.</summary>
-    public bool HasMouseCapture => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.IsCapturedBy(this) ?? false;
+    public bool HasMouseCapture =>
+        (OwnerWindow ?? FindOwnerWindow())?.InputRouter is { } router
+            ? router.IsCapturedBy(this)
+            : _captureRequestedWithoutRouter;
 
     protected internal virtual void OnClick()
     {
