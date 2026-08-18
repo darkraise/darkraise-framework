@@ -279,6 +279,58 @@ public class ScrReaderTests
         Assert.Equal(dialogBefore, reread.GetCode(reread.CodeSpans.First(s => s.Kind == "DialogBeginCode")));
     }
 
+    [Fact]
+    public void Reusing_a_span_after_a_write_throws()
+    {
+        var files = ScrCorpus.FixtureFiles();
+        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+
+        var script = ScrReader.Read(File.ReadAllBytes(files.First()));
+        var initSpan = script.CodeSpans.First(s => s.Kind == "InitCode");
+        var turnSpanBeforeWrite = script.CodeSpans.First(s => s.Kind == "TurnCode");
+
+        // Growing InitCode shifts TurnCode's true position; turnSpanBeforeWrite is now stale even
+        // though nobody edited TurnCode directly.
+        script.SetCode(initSpan, new string('x', 5000));
+        ScrWriter.Write(script);
+
+        Assert.Throws<ArgumentException>(() => script.GetCode(turnSpanBeforeWrite));
+        Assert.Throws<ArgumentException>(() => script.SetCode(turnSpanBeforeWrite, "// stale"));
+    }
+
+    [Fact]
+    public void Code_containing_nul_is_rejected()
+    {
+        var files = ScrCorpus.FixtureFiles();
+        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+
+        var script = ScrReader.Read(File.ReadAllBytes(files.First()));
+        var span = script.CodeSpans.First(s => s.Kind == "TurnCode");
+
+        // A NUL is 0x0000 in UTF-16LE: it would terminate the spliced widestr early and desynchronise
+        // every field the tail scanner reads after it.
+        Assert.Throws<ArgumentException>(() => script.SetCode(span, "abc\0def"));
+    }
+
+    [Fact]
+    public void Assigning_tail_directly_clears_pending_edits()
+    {
+        var files = ScrCorpus.FixtureFiles();
+        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+
+        var path = files.First();
+        var original = File.ReadAllBytes(path);
+        var script = ScrReader.Read(original);
+        var span = script.CodeSpans.First(s => s.Kind == "TurnCode");
+        script.SetCode(span, "// should not survive\r\n");
+
+        // Reassigning Tail directly (bypassing ScrWriter.Write) must not let the pending edit above
+        // splice into bytes it was never recorded against on the next Write.
+        script.Tail = script.Tail;
+
+        Assert.Equal(original, ScrWriter.Write(script));
+    }
+
     /// <summary>
     /// The four real fixtures are versions 7 and 8 only, so the round-trip oracle above never
     /// exercises the "version &lt; 7" field branches on Star, StarLink, Ship and Group (is_subspace,

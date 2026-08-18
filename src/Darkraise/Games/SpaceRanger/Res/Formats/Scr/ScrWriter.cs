@@ -47,9 +47,9 @@ public static class ScrWriter
 
         // Commit the spliced tail into the live model: CodeSpans is scanned fresh from Tail on every
         // access, so this is what keeps it valid against the bytes just written without a separate
-        // rescan-and-cache step.
+        // rescan-and-cache step. Tail's setter clears pending code itself, so nothing here can leave a
+        // stale pending edit sitting against a tail it no longer describes.
         script.Tail = newTail;
-        script.ClearPendingCode();
 
         return output;
     }
