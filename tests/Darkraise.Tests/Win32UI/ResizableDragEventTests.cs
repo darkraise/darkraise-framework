@@ -1,9 +1,23 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Collections.Generic;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
+[Collection("ThemeManager")]
 public class ResizableDragEventTests
 {
+    public ResizableDragEventTests() => ThemeManager.Initialize();
+
+    private static Resizable TwoPane()
+    {
+        var r = new Resizable { Left = new Panel(), Right = new Panel() };
+        r.IsVisualNode = true;
+        r.ArrangeOverride(new Rectangle(0, 0, 520, 120));
+        return r;
+    }
+
     [Fact]
     public void Committed_event_reports_the_new_fraction()
     {
@@ -27,5 +41,70 @@ public class ResizableDragEventTests
         split.LeftFraction = 0.4f;
 
         Assert.False(raised);
+    }
+
+    // The tests below drive the real ResizableHandle mouse handlers directly (OnMouseDown /
+    // OnMouseMove / OnMouseUp) instead of the SimulateHandleDragForTest seam, because that seam never
+    // exercises the code that decides WHEN a drag ends — which is exactly where the bug lived.
+
+    [Fact]
+    public void Real_drag_fires_once_with_the_post_drag_fraction()
+    {
+        var split = TwoPane();
+        var h = split.HandleForTest(0);
+        var seen = new List<float>();
+        split.LeftFractionCommitted += f => seen.Add(f);
+
+        // The real message pump sets IsPressed before OnMouseDown and clears it before OnMouseUp
+        // (Control.HandleMouseDown/HandleMouseUp); OnMouseMove only acts while IsPressed, so a test
+        // driving the handlers directly has to reproduce that ordering itself.
+        h.IsPressed = true;
+        h.OnMouseDown(MouseButton.Left, 4, 60); // grab the band centre
+        h.OnMouseMove(4 - 130, 60); // drag 130px left
+        h.IsPressed = false;
+        h.OnMouseUp(MouseButton.Left, 4 - 130, 60);
+
+        Assert.Single(seen);
+        Assert.Equal(split.LeftFraction, seen[0], 3);
+        Assert.NotEqual(0.5f, seen[0], 2); // sanity: the drag actually moved it
+    }
+
+    [Fact]
+    public void Click_without_movement_fires_nothing()
+    {
+        var split = TwoPane();
+        var h = split.HandleForTest(0);
+        bool raised = false;
+        split.LeftFractionCommitted += _ => raised = true;
+
+        h.OnMouseDown(MouseButton.Left, 4, 60);
+        h.OnMouseUp(MouseButton.Left, 4, 60); // released without ever moving
+
+        Assert.False(raised);
+    }
+
+    [Fact]
+    public void DoubleClick_reset_reports_the_post_reset_fraction_not_the_stale_one()
+    {
+        var split = TwoPane(); // declared 50/50
+        var h = split.HandleForTest(0);
+
+        // Establish Initial and move off it WITHOUT touching OnMouseDown's click-timing state, so the
+        // double-click below is judged only against its own two presses.
+        split.ResizeFromHandleForTest(0, 130f);
+        float dragged = split.LeftFraction;
+        Assert.NotEqual(0.5f, dragged, 2);
+
+        var seen = new List<float>();
+        split.LeftFractionCommitted += f => seen.Add(f);
+
+        h.OnMouseDown(MouseButton.Left, 4, 60); // first press of the pair — not yet a double-click
+        h.OnMouseUp(MouseButton.Left, 4, 60);
+        h.OnMouseDown(MouseButton.Left, 4, 60); // within the system double-click window → resets
+        h.OnMouseUp(MouseButton.Left, 4, 60);
+
+        Assert.Single(seen); // the stale first-press value must not have been reported separately
+        Assert.Equal(0.5f, seen[0], 2); // reports where the reset actually settled...
+        Assert.Equal(0.5f, split.LeftFraction, 2); // ...which matches the control's real state
     }
 }
