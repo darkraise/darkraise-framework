@@ -23,6 +23,10 @@ public enum CodeLanguage
     /// <summary>Space Rangers config/data: the DAT/CFG tree (`Section ^{ Key=Value }`) and key=value text.</summary>
     SrConfig,
 
+    /// <summary>Space Rangers HD script: C-like syntax with nesting block comments, single- and
+    /// double-quoted strings, and hex/binary literals with H and B suffixes.</summary>
+    SrScript,
+
     /// <summary>Java: line/block/Javadoc comments, annotations, string/char literals, numbers, keywords and types.</summary>
     Java,
 
