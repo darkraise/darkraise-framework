@@ -1,0 +1,106 @@
+namespace Darkraise.Tests.Games.SpaceRanger;
+
+using System.Text;
+using Darkraise.Games.SpaceRanger.Res;
+using Darkraise.Games.SpaceRanger.Res.Formats.Scr;
+
+public class ScrReaderTests
+{
+    /// <summary>Builds a minimal but structurally real v8 script: two global vars and a code block.</summary>
+    private static byte[] BuildScript(string code, params (string Name, ScrVarType Type, object? Value)[] vars)
+    {
+        var body = new MemoryStream();
+        var w = new BinaryWriter(body);
+        w.Write(vars.Length);
+        foreach (var (name, type, value) in vars)
+        {
+            WriteWide(w, name);
+            w.Write((byte)type);
+            switch (type)
+            {
+                case ScrVarType.Integer: w.Write((int)value!); break;
+                case ScrVarType.Dword: w.Write((uint)value!); break;
+                case ScrVarType.Float: w.Write((double)value!); break;
+                case ScrVarType.String: WriteWide(w, (string)value!); break;
+            }
+        }
+        WriteWide(w, code);
+        var bodyBytes = body.ToArray();
+
+        var all = new MemoryStream();
+        var hw = new BinaryWriter(all);
+        hw.Write(8u);                                 // version
+        hw.Write((uint)(8 + bodyBytes.Length));       // offset: past header + body
+        hw.Write(bodyBytes);
+        hw.Write(0);                                  // localVarCount = 0 (start of the tail)
+        return all.ToArray();
+    }
+
+    private static void WriteWide(BinaryWriter w, string s)
+    {
+        w.Write(Encoding.Unicode.GetBytes(s));
+        w.Write((ushort)0);
+    }
+
+    [Fact]
+    public void Reads_version_and_global_code()
+    {
+        var bytes = BuildScript("  GRun();\r", ("tdwd", ScrVarType.Integer, 16));
+        var script = ScrReader.Read(bytes);
+
+        Assert.Equal(8u, script.Version);
+        Assert.Equal("  GRun();\r", script.GlobalCode);
+        Assert.Single(script.GlobalVars);
+        Assert.Equal("tdwd", script.GlobalVars[0].Name);
+        Assert.Equal(ScrVarType.Integer, script.GlobalVars[0].Type);
+    }
+
+    [Fact]
+    public void Array_variable_payload_is_consumed_whole()
+    {
+        // ARRAY is type tag 9, not 5. Getting this wrong desynchronises the whole parse.
+        var body = new MemoryStream();
+        var w = new BinaryWriter(body);
+        w.Write(1);
+        WriteWide(w, "arr");
+        w.Write((byte)ScrVarType.Array);
+        w.Write(2);
+        for (int i = 0; i < 2; i++) { WriteWide(w, ""); w.Write((byte)0); }
+        WriteWide(w, "x=1;");
+        var bodyBytes = body.ToArray();
+
+        var all = new MemoryStream();
+        var hw = new BinaryWriter(all);
+        hw.Write(7u);
+        hw.Write((uint)(8 + bodyBytes.Length));
+        hw.Write(bodyBytes);
+        hw.Write(0);
+
+        var script = ScrReader.Read(all.ToArray());
+        Assert.Equal("x=1;", script.GlobalCode);
+    }
+
+    [Fact]
+    public void Offset_mismatch_is_rejected()
+    {
+        var bytes = BuildScript("x=1;");
+        bytes[4] = 0xFF; // corrupt the offset pointer
+        Assert.Throws<ResFormatException>(() => ScrReader.Read(bytes));
+    }
+
+    [Fact]
+    public void Unsupported_version_is_rejected()
+    {
+        var bytes = BuildScript("x=1;");
+        bytes[0] = 99;
+        Assert.Throws<ResFormatException>(() => ScrReader.Read(bytes));
+    }
+
+    [Fact]
+    public void Odd_length_trailing_byte_is_preserved_in_tail()
+    {
+        var bytes = BuildScript("x=1;").Append((byte)0x42).ToArray();
+        var script = ScrReader.Read(bytes);
+        Assert.Equal(0x42, script.Tail[^1]);
+    }
+}
