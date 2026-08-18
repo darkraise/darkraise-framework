@@ -18,6 +18,7 @@ internal static class TokenizerSamples
             (CodeLanguage.Css, Css),
             (CodeLanguage.Yaml, Yaml),
             (CodeLanguage.Bash, Bash),
+            (CodeLanguage.SrScript, SrScript),
             (CodeLanguage.PlainText, "Just some plain text\nwith two lines."),
         ];
 
@@ -167,5 +168,17 @@ internal static class TokenizerSamples
         done
 
         exit 0
+        """;
+
+    public const string SrScript = """
+          // Создание оружия
+          tdwd = InventNewCustomWeapon('nova', t_Weapon9);
+          HardSkillsArr1 = newarray(6, 8);
+          for (i = 0; i < 7; i = i + 1) HardSkillsArr0[i] = 0;
+          if (!ShipIsTakeoff(Player())) {
+            /* nested /* comment */ still open */
+            DAnswer('exit~' + CT("Script.Mod.5"));
+          }
+          mask = 1AFh; flags = 1011b; ratio = 1.5e2;
         """;
 }
