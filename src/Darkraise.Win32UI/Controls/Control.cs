@@ -1607,6 +1607,12 @@ public abstract class Control : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        // Not left to OnDisposing(): three existing overrides (Animate, TextBox, Transition) don't
+        // call base.OnDisposing(), so a cleanup placed there wouldn't run for every control. This
+        // flag has no per-subclass state to release, so it belongs in the unconditional path instead
+        // of depending on every override remembering to chain up — ContainerControl.DisposeTree already
+        // nulls OwnerWindow/Parent before Dispose runs, so there is no router to delegate to here either.
+        _captureRequestedWithoutRouter = false;
         OnDisposing();
         Binding.BindingExtensions.DisposeBindings(this);
         DestroyHandle();
