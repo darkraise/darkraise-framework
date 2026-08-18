@@ -77,8 +77,16 @@ public static class ScrReader
                 arrayCount = reader.ReadInt32LE();
                 for (int i = 0; i < arrayCount; i++)
                 {
-                    ReadWideString(data, ref reader);
-                    reader.ReadByte();
+                    string elementName = ReadWideString(data, ref reader);
+                    byte elementType = reader.ReadByte();
+                    if (elementName.Length != 0 || elementType != 0)
+                    {
+                        // Every element across the real corpus is (empty string, 0). The model keeps
+                        // only a count, not the pairs themselves, so a non-trivial element here would be
+                        // silently dropped and the script quietly corrupted on the eventual rewrite.
+                        throw new ResFormatException(FormatName, reader.Position,
+                            $"Array variable '{name}' element {i} carries unsupported data (name '{elementName}', type {elementType}); refusing to silently discard it.");
+                    }
                 }
                 break;
         }

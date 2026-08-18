@@ -103,4 +103,30 @@ public class ScrReaderTests
         var script = ScrReader.Read(bytes);
         Assert.Equal(0x42, script.Tail[^1]);
     }
+
+    [Fact]
+    public void Array_element_with_nonempty_name_is_rejected()
+    {
+        // Every array element across the real corpus is (empty string, 0); a name here would be
+        // silently dropped by the count-only model. Refuse rather than quietly corrupt on rewrite.
+        var body = new MemoryStream();
+        var w = new BinaryWriter(body);
+        w.Write(1);
+        WriteWide(w, "arr");
+        w.Write((byte)ScrVarType.Array);
+        w.Write(1);
+        WriteWide(w, "unexpected");
+        w.Write((byte)0);
+        WriteWide(w, "x=1;");
+        var bodyBytes = body.ToArray();
+
+        var all = new MemoryStream();
+        var hw = new BinaryWriter(all);
+        hw.Write(7u);
+        hw.Write((uint)(8 + bodyBytes.Length));
+        hw.Write(bodyBytes);
+        hw.Write(0);
+
+        Assert.Throws<ResFormatException>(() => ScrReader.Read(all.ToArray()));
+    }
 }
