@@ -37,6 +37,8 @@ internal sealed class ResizableHandle : Control
     // press, which returns before arming this.
     private bool _dragging;
     private float _grabOffset; // pointer offset from the band centre at grab, so it stays pinned
+    private int _pressX; // press origin, handle-local — the SystemDragThreshold baseline
+    private int _pressY;
     private long _lastPressTick; // managed double-click detection (WM_LBUTTONDBLCLK is not routed)
 
     /// <summary>Fires once when a pointer drag ends (mouse-up after a real drag started). The
@@ -89,15 +91,16 @@ internal sealed class ResizableHandle : Control
         _lastPressTick = now;
         if (isDoubleClick)
         {
-            // reportCommit: true — a double-click reset is a mouse gesture that settles the split,
-            // same as a drag; Enter's reset (below) stays silent, matching the reviewed keyboard-nudge
-            // behaviour.
+            // reportCommit: true — a reset (this double-click, or Enter below) settles the split at a
+            // specific value, exactly like a drag ending, so it persists the same way.
             _owner.ResetHandle(Index, reportCommit: true);
             return;
         }
 
         bool horizontal = _owner.Orientation == Orientation.Horizontal;
         _grabOffset = (horizontal ? x : y) - (horizontal ? Width : Height) / 2f;
+        _pressX = x;
+        _pressY = y;
         if (IsVisualNode)
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
         Invalidate();
@@ -108,9 +111,15 @@ internal sealed class ResizableHandle : Control
         base.OnMouseMove(x, y);
         if (!IsPressed)
             return;
-        // Only a real move confirms a drag: arming this in OnMouseDown instead made a bare click
-        // (down/up, no move) commit spuriously, and made a double-click's first press commit the
-        // stale pre-reset fraction before the second press ever reset anything.
+        // Below the system's click/drag tolerance this is jitter, not a drag: gate the resize on
+        // the same condition as the commit flag, not just the flag, or a sub-threshold wobble would
+        // nudge the pane visibly without ever persisting it — worse than either bug this guards
+        // against. Only gates BEFORE the drag is confirmed (matching TabDragController's Pressed ->
+        // Dragging latch): once _dragging is true, later moves must still track the pointer even if
+        // it wanders back near the press point, or the resize would freeze there instead of following
+        // the hand back.
+        if (!_dragging && !SystemDragThreshold.Exceeds(x - _pressX, y - _pressY))
+            return;
         _dragging = true;
         // x/y are handle-local; add the handle's own arranged offset to get the pointer position in
         // the owner's content space (stable even as the handle is re-arranged mid-drag), then remove
@@ -154,8 +163,9 @@ internal sealed class ResizableHandle : Control
             case VkEnd: // snap the pair to its max
                 _owner.SnapHandle(Index, toMin: false);
                 return true;
-            case VkReturn: // reset to the initial split (150ms ease-in-out)
-                _owner.ResetHandle(Index);
+            case VkReturn: // reset to the initial split (150ms ease-in-out); settles the split
+                // the same as a drag ending does, so it commits too
+                _owner.ResetHandle(Index, reportCommit: true);
                 return true;
         }
 

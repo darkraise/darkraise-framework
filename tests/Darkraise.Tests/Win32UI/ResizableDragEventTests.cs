@@ -107,4 +107,70 @@ public class ResizableDragEventTests
         Assert.Equal(0.5f, seen[0], 2); // reports where the reset actually settled...
         Assert.Equal(0.5f, split.LeftFraction, 2); // ...which matches the control's real state
     }
+
+    [Fact]
+    public void SubThreshold_move_fires_nothing_and_does_not_resize()
+    {
+        var split = TwoPane();
+        var h = split.HandleForTest(0);
+        bool raised = false;
+        split.LeftFractionCommitted += _ => raised = true;
+
+        // 1px is inside any tolerance SystemDragThreshold can produce — it guarantees at least 1 and
+        // Exceeds compares with a strict '>' — so this is jitter on every host, not just this one.
+        // Same reasoning as TabDragControllerTests.SmallMouseMove_DoesNotStartDrag.
+        h.IsPressed = true;
+        h.OnMouseDown(MouseButton.Left, 4, 60);
+        h.OnMouseMove(5, 60); // 1px
+        h.IsPressed = false;
+        h.OnMouseUp(MouseButton.Left, 5, 60);
+
+        Assert.False(raised);
+        Assert.Equal(0.5f, split.LeftFraction, 2); // never resized either — not just uncommitted
+    }
+
+    [Fact]
+    public void Once_dragging_a_move_back_near_the_press_point_still_resizes()
+    {
+        // The threshold only decides whether the GESTURE counts as a drag, once — mirroring
+        // TabDragController's Pressed->Dragging latch. Comparing every move against the ORIGINAL
+        // press-time local coordinates would not just be overly strict — those coordinates stop
+        // being meaningful once the handle first re-arranges mid-drag (ResizeFromHandle moves it to
+        // stay pinned under the cursor, shifting its local origin too), so a later move landing back
+        // in that original numeric range must still be applied, not silently dropped as fresh jitter.
+        var split = TwoPane();
+        var h = split.HandleForTest(0);
+
+        h.IsPressed = true;
+        h.OnMouseDown(MouseButton.Left, 4, 60); // grab the band centre
+        h.OnMouseMove(4 - 130, 60); // confirm the drag, well past threshold
+        float afterFirstMove = split.LeftFraction;
+        Assert.NotEqual(0.5f, afterFirstMove, 2);
+
+        h.OnMouseMove(5, 60); // local x back within 1px of the original press-time coordinate (4)
+        h.IsPressed = false;
+        h.OnMouseUp(MouseButton.Left, 5, 60);
+
+        // Once dragging, this move must still be applied, not silently ignored just because its raw
+        // local coordinates happen to fall back within the original press-time tolerance.
+        Assert.NotEqual(afterFirstMove, split.LeftFraction, 3);
+    }
+
+    [Fact]
+    public void Enter_reset_reports_the_post_reset_fraction()
+    {
+        var split = TwoPane(); // declared 50/50
+        var h = split.HandleForTest(0);
+        split.ResizeFromHandleForTest(0, 130f); // establish Initial and move off it
+        Assert.NotEqual(0.5f, split.LeftFraction, 2);
+
+        var seen = new List<float>();
+        split.LeftFractionCommitted += f => seen.Add(f);
+
+        h.OnKeyDown(0x0D, shift: false); // VK_RETURN
+
+        Assert.Single(seen);
+        Assert.Equal(0.5f, seen[0], 2);
+        Assert.Equal(0.5f, split.LeftFraction, 2);
+    }
 }
