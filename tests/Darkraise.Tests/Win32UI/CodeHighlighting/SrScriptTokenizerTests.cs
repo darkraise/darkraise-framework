@@ -68,4 +68,42 @@ public class SrScriptTokenizerTests
     [Fact]
     public void Escaped_quote_does_not_end_the_string() =>
         Assert.Equal(TokenKind.String, Tok.KindOf(Lang, @"s = 'it\'s fine' ;", @"fine"));
+
+    [Theory]
+    [InlineData("->")]
+    [InlineData("==")]
+    [InlineData("!=")]
+    [InlineData("<=")]
+    [InlineData(">=")]
+    [InlineData("<<")]
+    [InlineData(">>")]
+    [InlineData("&&")]
+    [InlineData("||")]
+    public void Two_char_operators_are_operators(string op) =>
+        Assert.Equal(TokenKind.Operator, Tok.KindOf(Lang, $"x {op} y;", op));
+
+    [Theory]
+    [InlineData("+")]
+    [InlineData("*")]
+    [InlineData("=")]
+    [InlineData("<")]
+    [InlineData(">")]
+    public void Single_char_operators_are_operators(string op) =>
+        Assert.Equal(TokenKind.Operator, Tok.KindOf(Lang, $"x {op} y;", op));
+
+    [Theory]
+    [InlineData("(")]
+    [InlineData(")")]
+    [InlineData("{")]
+    [InlineData("}")]
+    [InlineData("[")]
+    [InlineData("]")]
+    [InlineData(",")]
+    [InlineData(";")]
+    public void Punctuation_characters_are_punctuation(string ch) =>
+        Assert.Equal(TokenKind.Punctuation, Tok.KindOf(Lang, $"x {ch} y", ch));
+
+    [Fact]
+    public void Whitespace_before_paren_is_still_a_call() =>
+        Assert.Equal(TokenKind.Function, Tok.KindOf(Lang, "Foo (x);", "Foo"));
 }
