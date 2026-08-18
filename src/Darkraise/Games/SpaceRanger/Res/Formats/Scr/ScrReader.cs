@@ -1,14 +1,12 @@
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.Text;
 using Darkraise.Games.SpaceRanger.Res.Io;
 
 namespace Darkraise.Games.SpaceRanger.Res.Formats.Scr;
 
 public static class ScrReader
 {
-    private const string FormatName = "scr";
+    private const string FormatName = ScrCursor.FormatName;
 
     /// <summary>Cheapest possible variable or array element: a bare terminator plus a type byte.</summary>
     private const int MinElementSize = 3;
@@ -30,14 +28,14 @@ public static class ScrReader
         uint offset = reader.ReadUInt32LE();
 
         int globalVarCount = reader.ReadInt32LE();
-        EnsureCountFits(globalVarCount, MinElementSize, reader.Remaining, reader.Position, "globalVarCount");
+        ScrCursor.EnsureCountFits(globalVarCount, MinElementSize, reader.Remaining, reader.Position, "globalVarCount");
         var globalVars = new List<ScrVar>(globalVarCount);
         for (int i = 0; i < globalVarCount; i++)
         {
             globalVars.Add(ReadVar(span, ref reader));
         }
 
-        string globalCode = ReadWideString(span, ref reader);
+        string globalCode = ScrCursor.ReadWideString(span, ref reader);
 
         if (reader.Position != offset)
         {
@@ -58,7 +56,7 @@ public static class ScrReader
 
     private static ScrVar ReadVar(ReadOnlySpan<byte> data, ref SpanReader reader)
     {
-        string name = ReadWideString(data, ref reader);
+        string name = ScrCursor.ReadWideString(data, ref reader);
         var type = (ScrVarType)reader.ReadByte();
         object? value = null;
         int arrayCount = 0;
@@ -72,18 +70,18 @@ public static class ScrReader
                 value = reader.ReadUInt32LE();
                 break;
             case ScrVarType.Float:
-                value = BinaryPrimitives.ReadDoubleLittleEndian(reader.ReadBytes(8));
+                value = ScrCursor.ReadFloat64(ref reader);
                 break;
             case ScrVarType.String:
-                value = ReadWideString(data, ref reader);
+                value = ScrCursor.ReadWideString(data, ref reader);
                 break;
             case ScrVarType.Array:
                 arrayCount = reader.ReadInt32LE();
-                EnsureCountFits(arrayCount, MinElementSize, reader.Remaining, reader.Position,
+                ScrCursor.EnsureCountFits(arrayCount, MinElementSize, reader.Remaining, reader.Position,
                     $"array variable '{name}' element count");
                 for (int i = 0; i < arrayCount; i++)
                 {
-                    string elementName = ReadWideString(data, ref reader);
+                    string elementName = ScrCursor.ReadWideString(data, ref reader);
                     byte elementType = reader.ReadByte();
                     if (elementName.Length != 0 || elementType != 0)
                     {
@@ -104,45 +102,5 @@ public static class ScrReader
             Value = value,
             ArrayCount = arrayCount,
         };
-    }
-
-    /// <summary>
-    /// Rejects a count the remaining buffer could not possibly satisfy before it is used to size an
-    /// allocation or drive a loop. Untrusted mod content can carry a corrupt count near int.MaxValue;
-    /// without this, that count reaches <see cref="List{T}"/>'s constructor or a read loop and fails
-    /// as <see cref="OutOfMemoryException"/> or <see cref="ArgumentOutOfRangeException"/> instead of
-    /// <see cref="ResFormatException"/> — the type callers actually catch to treat one bad file as
-    /// unparseable rather than fatal.
-    /// </summary>
-    private static void EnsureCountFits(int count, int minElementSize, int remaining, int position, string what)
-    {
-        if (count < 0 || (long)count * minElementSize > remaining)
-        {
-            throw new ResFormatException(FormatName, position,
-                $"{what} ({count}) is impossible: only {remaining} bytes remain and each element needs at least {minElementSize}.");
-        }
-    }
-
-    /// <summary>
-    /// Scans for the 0x0000 terminator and decodes only that span, rather than the whole buffer:
-    /// many real .scr files have an odd total length, and a whole-file UTF-16 decode would turn the
-    /// dangling trailing byte into a replacement character before it ever reaches the tail.
-    /// </summary>
-    private static string ReadWideString(ReadOnlySpan<byte> data, ref SpanReader reader)
-    {
-        int start = reader.Position;
-        int i = start;
-        while (i + 1 < data.Length && (data[i] != 0 || data[i + 1] != 0))
-        {
-            i += 2;
-        }
-        if (i + 1 >= data.Length)
-        {
-            throw new ResFormatException(FormatName, start, "Unterminated wide string.");
-        }
-
-        string value = Encoding.Unicode.GetString(data[start..i]);
-        reader.Seek(i + 2);
-        return value;
     }
 }

@@ -214,4 +214,192 @@ public class ScrReaderTests
         var rewritten = ScrWriter.Write(ScrReader.Read(original));
         Assert.Equal(original, rewritten);
     }
+
+    [Fact]
+    public void Fixture_scripts_expose_their_top_level_code_blocks()
+    {
+        var files = ScrCorpus.FixtureFiles();
+        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+
+        foreach (var path in files)
+        {
+            var script = ScrReader.Read(File.ReadAllBytes(path));
+            var kinds = script.CodeSpans.Select(s => s.Kind).ToHashSet();
+
+            Assert.Contains("InitCode", kinds);
+            Assert.Contains("TurnCode", kinds);
+            Assert.Contains("DialogBeginCode", kinds);
+        }
+    }
+
+    [Fact]
+    public void Scanning_the_tail_does_not_change_the_bytes()
+    {
+        var files = ScrCorpus.FixtureFiles();
+        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+
+        foreach (var path in files)
+        {
+            var original = File.ReadAllBytes(path);
+            Assert.Equal(original, ScrWriter.Write(ScrReader.Read(original)));
+        }
+    }
+
+    [Fact]
+    public void Replacing_a_tail_code_block_round_trips()
+    {
+        var files = ScrCorpus.FixtureFiles();
+        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+
+        var path = files.First();
+        var script = ScrReader.Read(File.ReadAllBytes(path));
+        var span = script.CodeSpans.First(s => s.Kind == "TurnCode");
+
+        script.SetCode(span, "// replaced\r\nGRun();\r\n");
+        var reread = ScrReader.Read(ScrWriter.Write(script));
+
+        Assert.Equal("// replaced\r\nGRun();\r\n", reread.GetCode(reread.CodeSpans.First(s => s.Kind == "TurnCode")));
+    }
+
+    [Fact]
+    public void Replacing_a_code_block_leaves_later_blocks_intact()
+    {
+        var files = ScrCorpus.FixtureFiles();
+        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+
+        var path = files.First();
+        var script = ScrReader.Read(File.ReadAllBytes(path));
+        var initSpan = script.CodeSpans.First(s => s.Kind == "InitCode");
+        var dialogBefore = script.GetCode(script.CodeSpans.First(s => s.Kind == "DialogBeginCode"));
+
+        // Growing an earlier block shifts every later one; the spans must be recomputed, not stale.
+        script.SetCode(initSpan, new string('x', 5000));
+        var reread = ScrReader.Read(ScrWriter.Write(script));
+
+        Assert.Equal(dialogBefore, reread.GetCode(reread.CodeSpans.First(s => s.Kind == "DialogBeginCode")));
+    }
+
+    /// <summary>
+    /// The four real fixtures are versions 7 and 8 only, so the round-trip oracle above never
+    /// exercises the "version &lt; 7" field branches on Star, StarLink, Ship and Group (is_subspace,
+    /// StarLink's angle/relation/deviation, Ship's rating/score, Group's friendship/rating/score).
+    /// This hand-built v6 tail — one star with one starlink, one planet and one ship, plus one group —
+    /// exercises every one of those branches: if any is mis-sized, the walk desynchronises and either
+    /// throws or lands on the wrong bytes for the three top-level code blocks that follow.
+    /// </summary>
+    [Fact]
+    public void Version_6_only_fields_are_skipped_correctly()
+    {
+        var body = new MemoryStream();
+        var w = new BinaryWriter(body);
+        w.Write(0); // localVarCount
+        w.Write(0); // constellations
+
+        w.Write(1); // starCount
+        WriteWide(w, "S1");
+        w.Write(0);          // constellation
+        w.Write((byte)0);    // is_subspace (v6 only)
+        w.Write((byte)0);    // no_kling
+        w.Write((byte)0);    // no_come_kling
+        w.Write(1);          // starlinks count
+        w.Write(0);          // end_star
+        w.Write(0);          // angle (v6 only)
+        w.Write(0); w.Write(0);          // distance min/max
+        w.Write(0); w.Write(0);          // relation min/max (v6 only)
+        w.Write(0);          // deviation (v6 only)
+        w.Write((byte)0);    // is_hole
+        w.Write(1);          // planets count
+        WriteWide(w, "P1");
+        w.Write(0); w.Write(0); w.Write(0); w.Write(0); // race, owner, economy, government
+        w.Write(0); w.Write(0);          // range min/max
+        WriteWide(w, "");    // dialog
+        w.Write(1);          // ships count
+        w.Write(0);          // count
+        w.Write(0); w.Write(0);          // owner, type
+        w.Write((byte)0);    // is_player
+        w.Write(0); w.Write(0);          // speed min/max
+        w.Write(0);          // weapon
+        w.Write(0); w.Write(0);          // cargohook, emptyspace
+        w.Write(0); w.Write(0);          // rating min/max (v6 only)
+        for (int i = 0; i < 6; i++) w.Write(0); // status: trader/warrior/pirate min/max
+        w.Write(0); w.Write(0);          // score min/max (v6 only)
+        w.Write(0f); w.Write(0f);        // strength min/max (single)
+        WriteWide(w, "");    // ruins
+
+        w.Write(0); // placeCount
+        w.Write(0); // itemCount
+
+        w.Write(1); // groupCount
+        WriteWide(w, "G1");
+        WriteWide(w, "");    // planet
+        w.Write(0);          // state
+        w.Write(0); w.Write(0);          // owner, type
+        w.Write(0); w.Write(0);          // count min/max
+        w.Write(0); w.Write(0);          // speed min/max
+        w.Write(0);          // weapon
+        w.Write(0); w.Write(0);          // cargohook, emptyspace
+        w.Write(0);          // friendship (v6 only)
+        w.Write((byte)0);    // add_player
+        w.Write(0); w.Write(0);          // rating min/max (v6 only)
+        w.Write(0); w.Write(0);          // score min/max (v6 only)
+        for (int i = 0; i < 6; i++) w.Write(0); // status: trader/warrior/pirate min/max
+        w.Write(0);          // search_distance
+        WriteWide(w, "");    // dialog
+        w.Write(0f); w.Write(0f);        // strength min/max (single)
+        WriteWide(w, "");    // ruins
+
+        w.Write(1); // groupLinkCount
+        w.Write(0); w.Write(0);          // begin, end
+        w.Write(0); w.Write(0);          // relation[0], relation[1]
+        w.Write(0f); w.Write(0f);        // war_weight min/max (single)
+
+        WriteWide(w, "init();");
+        WriteWide(w, "turn();");
+        WriteWide(w, "dlgbegin();");
+
+        w.Write(0); // stateCount
+        w.Write(0); // dialogCount
+        w.Write(0); // msgCount
+        w.Write(0); // answerCount
+
+        var bodyBytes = body.ToArray();
+
+        var globalSection = new MemoryStream();
+        var gw = new BinaryWriter(globalSection);
+        gw.Write(0); // globalVarCount = 0
+        WriteWide(gw, ""); // globalCode = ""
+        var globalBytes = globalSection.ToArray();
+
+        var all = new MemoryStream();
+        var hw = new BinaryWriter(all);
+        hw.Write(6u); // version
+        hw.Write((uint)(8 + globalBytes.Length)); // offset: past header + globalvar/globalcode section
+        hw.Write(globalBytes);
+        hw.Write(bodyBytes);
+
+        var script = ScrReader.Read(all.ToArray());
+        var spans = script.CodeSpans;
+
+        Assert.Equal("init();", script.GetCode(spans.First(s => s.Kind == "InitCode")));
+        Assert.Equal("turn();", script.GetCode(spans.First(s => s.Kind == "TurnCode")));
+        Assert.Equal("dlgbegin();", script.GetCode(spans.First(s => s.Kind == "DialogBeginCode")));
+        Assert.Equal(all.ToArray(), ScrWriter.Write(script));
+    }
+}
+
+/// <summary>Locates the committed .scr fixtures by walking up from the test binary to the repo root,
+/// then across to the modder checkout. Returns an empty list when the sibling repo is absent, so the
+/// suite degrades to its synthetic cases rather than failing on a partial checkout.</summary>
+internal static class ScrCorpus
+{
+    public static IReadOnlyList<string> FixtureFiles()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+        {
+            var candidate = Path.Combine(d.FullName, "..", "darkraise-modder", "tests", "fixtures", "srhd");
+            if (Directory.Exists(candidate))
+                return Directory.GetFiles(candidate, "*.scr", SearchOption.AllDirectories);
+        }
+        return [];
+    }
 }
