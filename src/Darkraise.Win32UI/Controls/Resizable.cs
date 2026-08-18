@@ -96,6 +96,15 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         }
     }
 
+    /// <summary>Raised once a handle drag ends, carrying the current <see cref="LeftFraction"/> (0..1).
+    /// Every handle re-raises this, not just the one adjacent to the left panel: with three or more
+    /// panels a middle/right handle's drag leaves <see cref="LeftFraction"/> unchanged (only the
+    /// dragged pair moves — see <see cref="ApplyResize"/>), so the value carried is simply whatever
+    /// <see cref="LeftFraction"/> is at that moment. Never raised by assigning <see cref="LeftFraction"/>
+    /// directly — only a completed pointer drag commits, so loading a persisted width doesn't echo
+    /// straight back into a save.</summary>
+    public event System.Action<float>? LeftFractionCommitted;
+
     /// <summary>Append a panel. <paramref name="size"/> is a percentage (0 = auto/even); min/max clamp it.</summary>
     public void AddPanel(Control content, float size = 0f, float minSize = 0f, float maxSize = 100f)
     {
@@ -155,6 +164,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         while (_handles.Count < needed)
         {
             var h = new ResizableHandle(this) { Index = _handles.Count, ShowGrip = _showGrip };
+            h.DragCompleted += OnHandleDragCompleted;
             _handles.Add(h);
             Add(h);
         }
@@ -479,6 +489,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         b.Auto = false;
     }
 
+    private void OnHandleDragCompleted() => LeftFractionCommitted?.Invoke(LeftFraction);
+
     internal int PanelCountForTest => _panels.Count;
     internal int HandleCountForTest => _handles.Count;
 
@@ -495,4 +507,12 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     internal void ResizeFromHandleForTest(int handleIndex, float pointer) => ResizeFromHandle(handleIndex, pointer);
 
     internal void NudgeHandleForTest(int handleIndex, float deltaPercent) => NudgeHandle(handleIndex, deltaPercent);
+
+    // Sets the state a real drag would leave behind, then commits through the same path a handle's
+    // mouse-up uses — not a shortcut that raises the event without touching the real state.
+    internal void SimulateHandleDragForTest(float fraction)
+    {
+        LeftFraction = fraction;
+        OnHandleDragCompleted();
+    }
 }
