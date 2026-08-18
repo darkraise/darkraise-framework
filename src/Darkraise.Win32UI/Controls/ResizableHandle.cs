@@ -33,8 +33,16 @@ internal sealed class ResizableHandle : Control
 
     private readonly Resizable _owner;
     private bool _hover;
+    // A real drag is in progress — distinguishes a drag-ending mouse-up from the double-click-reset
+    // press, which returns before arming this.
+    private bool _dragging;
     private float _grabOffset; // pointer offset from the band centre at grab, so it stays pinned
     private long _lastPressTick; // managed double-click detection (WM_LBUTTONDBLCLK is not routed)
+
+    /// <summary>Fires once when a pointer drag ends (mouse-up after a real drag started). The
+    /// double-click reset and keyboard nudges/snaps never touch this — only a completed pointer
+    /// drag commits.</summary>
+    internal event System.Action? DragCompleted;
 
     public ResizableHandle(Resizable owner)
     {
@@ -87,6 +95,7 @@ internal sealed class ResizableHandle : Control
 
         bool horizontal = _owner.Orientation == Orientation.Horizontal;
         _grabOffset = (horizontal ? x : y) - (horizontal ? Width : Height) / 2f;
+        _dragging = true;
         if (IsVisualNode)
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
         Invalidate();
@@ -108,8 +117,16 @@ internal sealed class ResizableHandle : Control
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
-        if (button == MouseButton.Left && IsVisualNode)
-            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+        if (button == MouseButton.Left)
+        {
+            if (IsVisualNode)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            if (_dragging)
+            {
+                _dragging = false;
+                DragCompleted?.Invoke();
+            }
+        }
         Invalidate();
     }
 
