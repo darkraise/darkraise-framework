@@ -22,6 +22,15 @@ public class ScrReaderTests
                 case ScrVarType.Dword: w.Write((uint)value!); break;
                 case ScrVarType.Float: w.Write((double)value!); break;
                 case ScrVarType.String: WriteWide(w, (string)value!); break;
+                case ScrVarType.Array:
+                    int elementCount = (int)value!;
+                    w.Write(elementCount);
+                    for (int i = 0; i < elementCount; i++)
+                    {
+                        WriteWide(w, "");
+                        w.Write((byte)0);
+                    }
+                    break;
             }
         }
         WriteWide(w, code);
@@ -191,5 +200,18 @@ public class ScrReaderTests
         var script = ScrReader.Read(BuildScript("a much longer original body here"));
         script.GlobalCode = "";
         Assert.Equal("", ScrReader.Read(ScrWriter.Write(script)).GlobalCode);
+    }
+
+    [Fact]
+    public void Array_variable_round_trips_at_element_count_boundaries()
+    {
+        // 4 + count * 3 sizing arithmetic in ScrWriter: exercise 0, 1, and 2+ elements.
+        var original = BuildScript(
+            "x=1;",
+            ("empty", ScrVarType.Array, 0),
+            ("one", ScrVarType.Array, 1),
+            ("many", ScrVarType.Array, 3));
+        var rewritten = ScrWriter.Write(ScrReader.Read(original));
+        Assert.Equal(original, rewritten);
     }
 }
