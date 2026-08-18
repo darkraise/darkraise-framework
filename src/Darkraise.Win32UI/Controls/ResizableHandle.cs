@@ -89,13 +89,15 @@ internal sealed class ResizableHandle : Control
         _lastPressTick = now;
         if (isDoubleClick)
         {
-            _owner.ResetHandle(Index);
+            // reportCommit: true — a double-click reset is a mouse gesture that settles the split,
+            // same as a drag; Enter's reset (below) stays silent, matching the reviewed keyboard-nudge
+            // behaviour.
+            _owner.ResetHandle(Index, reportCommit: true);
             return;
         }
 
         bool horizontal = _owner.Orientation == Orientation.Horizontal;
         _grabOffset = (horizontal ? x : y) - (horizontal ? Width : Height) / 2f;
-        _dragging = true;
         if (IsVisualNode)
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
         Invalidate();
@@ -106,6 +108,10 @@ internal sealed class ResizableHandle : Control
         base.OnMouseMove(x, y);
         if (!IsPressed)
             return;
+        // Only a real move confirms a drag: arming this in OnMouseDown instead made a bare click
+        // (down/up, no move) commit spuriously, and made a double-click's first press commit the
+        // stale pre-reset fraction before the second press ever reset anything.
+        _dragging = true;
         // x/y are handle-local; add the handle's own arranged offset to get the pointer position in
         // the owner's content space (stable even as the handle is re-arranged mid-drag), then remove
         // the grab offset so the band stays pinned under the original grab point (no first-move snap).
