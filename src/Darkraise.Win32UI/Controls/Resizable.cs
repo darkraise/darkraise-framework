@@ -404,12 +404,14 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     private float _resetElapsed;
     private float _resetFrom;
     private float _resetTo;
-    private bool _resetReportsCommit; // true for a double-click reset — see ResetHandle(reportCommit:)
+    private bool _resetReportsCommit; // see ResetHandle(reportCommit:)
 
-    /// <param name="reportCommit">True for a mouse-driven reset (double-click): fires
-    /// <see cref="LeftFractionCommitted"/> with the settled fraction once the reset finishes — the
-    /// value it lands on is never reported otherwise. False for the keyboard reset (Enter), which
-    /// stays silent like every other keyboard adjustment.</param>
+    /// <param name="reportCommit">True to fire <see cref="LeftFractionCommitted"/> with the settled
+    /// fraction once the reset finishes. Both callers — the double-click and the Enter-key paths —
+    /// pass true: a reset settles the split at a specific value exactly like a drag ending does, so
+    /// both persist it the same way. (Arrow-key nudge/snap change the fraction too without
+    /// reporting it — a separate, still-open gap in the "drag ends" contract, deliberately left
+    /// alone here.)</param>
     internal void ResetHandle(int handleIndex, bool reportCommit = false)
     {
         if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
