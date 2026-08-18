@@ -171,6 +171,21 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// </summary>
     public SemanticVariant SelectionVariant { get; set; } = SemanticVariant.Default;
 
+    /// <summary>
+    /// Keep the current-node cue (<see cref="SelectionStyle"/>'s outline/bar) drawn while the tree
+    /// lacks focus, instead of hiding it. The constant <see cref="ThemeTokens.SelectionFill"/> alone is
+    /// a translucent tint (Primary.Base at low alpha over the surface) that reads at roughly 1.16:1
+    /// contrast — well under the 3:1 guideline for a colour-only state cue — so a consumer whose
+    /// current selection must stay legible once focus moves elsewhere (e.g. a file tree tracking which
+    /// document is open in an editor pane) opts in here. The unfocused cue itself renders
+    /// de-emphasised — <see cref="ThemeTokens.Border"/> in place of <see cref="ThemeTokens.BorderFocus"/>
+    /// for the Outlined stroke, same for the LeftIndicator bar in place of <see cref="ThemeTokens.Primary"/>
+    /// — unless <see cref="SelectionVariant"/> resolves an explicit colour, which then applies regardless
+    /// of focus (an intentional semantic colour, not the neutral default this dims). Default false: every
+    /// other <see cref="TreeView"/> consumer keeps today's focus-gated behaviour unchanged.
+    /// </summary>
+    public bool ShowCurrentNodeCueUnfocused { get; set; }
+
     public Action<IDrawingContext, TreeViewItemContext>? ItemTemplate { get; set; }
 
     public event Action<TreeNode>? SelectionChanged;
@@ -444,6 +459,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     // the orthogonal colour axis — a resolved ColorSet tints whichever cue SelectionStyle chose (outline
     // or bar) to match the recoloured fill; Default leaves both neutral. Painted in the foreground pass
     // so it sits above the row fill and content. Mirrors DataGrid's focus outline.
+    // ShowCurrentNodeCueUnfocused widens the "shown only while focused" gate to include an opted-in
+    // unfocused draw, de-emphasised to the neutral Border/Primary fallback (see its own doc comment).
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         base.OnPaintForeground(ctx, contentArea);
@@ -454,7 +471,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         // The rename editor renders above the row content through the host's slot — the hosted
         // TextBox draws its own themed box; the host paints no chrome of its own.
         bool renameOpen = _renaming && _renameHost is { IsOpen: true };
-        bool currentNodeCue = IsFocused && _selectedNode is not null && SelectionStyle != TreeSelectionStyle.Filled;
+        bool currentNodeCue =
+            (IsFocused || ShowCurrentNodeCueUnfocused) && _selectedNode is not null && SelectionStyle != TreeSelectionStyle.Filled;
         if (!renameOpen && !currentNodeCue)
             return;
 
@@ -480,7 +498,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 {
                     // Follows SelectionVariant: a resolved ColorSet tints the outline to match the fill;
                     // Default/Custom keep the neutral focus ring.
-                    var strokeColor = SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base : Tokens.BorderFocus;
+                    var strokeColor = SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base
+                        : IsFocused ? Tokens.BorderFocus
+                        : Tokens.Border;
                     ctx.DrawRoundedRect(
                         contentArea.X,
                         nodeY,
@@ -507,11 +527,15 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     // The bar is inset vertically by SelectionRadius so its square top/bottom corners clear the
     // fill's own rounding instead of poking a nub past it. Follows SelectionVariant like the Outlined
     // stroke it replaces: a resolved ColorSet swaps the neutral Primary.Base for the variant's Base.
+    // De-emphasises to Border when the cue is showing unfocused (ShowCurrentNodeCueUnfocused), same as
+    // the Outlined stroke.
     private void DrawSelectionIndicatorBar(IDrawingContext ctx, int x, int nodeY, int itemHeight)
     {
         float barWidth = Tokens.SpacingXs;
         float inset = SelectionRadius;
-        var barColor = SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base : Tokens.Primary.Base;
+        var barColor = SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base
+            : IsFocused ? Tokens.Primary.Base
+            : Tokens.Border;
         ctx.FillRoundedRect(x, nodeY + inset, barWidth, itemHeight - inset * 2, barWidth / 2f, barColor);
     }
 
