@@ -10,6 +10,9 @@ public static class ScrReader
 {
     private const string FormatName = "scr";
 
+    /// <summary>Cheapest possible variable or array element: a bare terminator plus a type byte.</summary>
+    private const int MinElementSize = 3;
+
     public static ScrScript Read(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -27,7 +30,8 @@ public static class ScrReader
         uint offset = reader.ReadUInt32LE();
 
         int globalVarCount = reader.ReadInt32LE();
-        var globalVars = new List<ScrVar>(Math.Max(globalVarCount, 0));
+        EnsureCountFits(globalVarCount, MinElementSize, reader.Remaining, reader.Position, "globalVarCount");
+        var globalVars = new List<ScrVar>(globalVarCount);
         for (int i = 0; i < globalVarCount; i++)
         {
             globalVars.Add(ReadVar(span, ref reader));
@@ -75,6 +79,8 @@ public static class ScrReader
                 break;
             case ScrVarType.Array:
                 arrayCount = reader.ReadInt32LE();
+                EnsureCountFits(arrayCount, MinElementSize, reader.Remaining, reader.Position,
+                    $"array variable '{name}' element count");
                 for (int i = 0; i < arrayCount; i++)
                 {
                     string elementName = ReadWideString(data, ref reader);
@@ -98,6 +104,23 @@ public static class ScrReader
             Value = value,
             ArrayCount = arrayCount,
         };
+    }
+
+    /// <summary>
+    /// Rejects a count the remaining buffer could not possibly satisfy before it is used to size an
+    /// allocation or drive a loop. Untrusted mod content can carry a corrupt count near int.MaxValue;
+    /// without this, that count reaches <see cref="List{T}"/>'s constructor or a read loop and fails
+    /// as <see cref="OutOfMemoryException"/> or <see cref="ArgumentOutOfRangeException"/> instead of
+    /// <see cref="ResFormatException"/> — the type callers actually catch to treat one bad file as
+    /// unparseable rather than fatal.
+    /// </summary>
+    private static void EnsureCountFits(int count, int minElementSize, int remaining, int position, string what)
+    {
+        if (count < 0 || (long)count * minElementSize > remaining)
+        {
+            throw new ResFormatException(FormatName, position,
+                $"{what} ({count}) is impossible: only {remaining} bytes remain and each element needs at least {minElementSize}.");
+        }
     }
 
     /// <summary>
