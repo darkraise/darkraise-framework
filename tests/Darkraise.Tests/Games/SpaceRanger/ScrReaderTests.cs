@@ -129,4 +129,39 @@ public class ScrReaderTests
 
         Assert.Throws<ResFormatException>(() => ScrReader.Read(all.ToArray()));
     }
+
+    [Fact]
+    public void Absurd_global_var_count_is_rejected_as_format_error()
+    {
+        // A corrupt count near int.MaxValue must fail as a diagnosable format error, not escape as
+        // ArgumentOutOfRangeException from an unguarded List<T> allocation or read loop.
+        var bytes = BuildScript("x=1;");
+        BitConverter.GetBytes(int.MaxValue).CopyTo(bytes, 8); // globalVarCount field
+        Assert.Throws<ResFormatException>(() => ScrReader.Read(bytes));
+    }
+
+    [Fact]
+    public void Absurd_array_element_count_is_rejected_as_format_error()
+    {
+        // Immediately after the corrupt count sits a single trivial (already-terminated) widestr and
+        // nothing else: without an upfront bound check, the loop reads that one element, then the
+        // next read runs off the end of the buffer and would surface as ArgumentOutOfRangeException
+        // rather than a diagnosable ResFormatException.
+        var body = new MemoryStream();
+        var w = new BinaryWriter(body);
+        w.Write(1);
+        WriteWide(w, "arr");
+        w.Write((byte)ScrVarType.Array);
+        w.Write(int.MaxValue);
+        w.Write((ushort)0);
+        var bodyBytes = body.ToArray();
+
+        var all = new MemoryStream();
+        var hw = new BinaryWriter(all);
+        hw.Write(7u);
+        hw.Write((uint)(8 + bodyBytes.Length));
+        hw.Write(bodyBytes);
+
+        Assert.Throws<ResFormatException>(() => ScrReader.Read(all.ToArray()));
+    }
 }
