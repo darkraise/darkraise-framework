@@ -438,11 +438,21 @@ public class ScrReaderTests
         Assert.Equal(all.ToArray(), ScrWriter.Write(script));
     }
 
-    /// <summary>Builds a v8 script whose tail carries the caller's local-variable section verbatim,
-    /// followed by empty star/place/item/group tables and the three top-level code blocks. A local
-    /// var whose size the scanner gets wrong desynchronises the walk before it reaches those blocks,
-    /// so what the blocks decode to is a direct read-out of whether the var was sized correctly.</summary>
-    private static byte[] BuildScriptWithLocalVars(int localVarCount, Action<BinaryWriter> writeLocalVars)
+    /// <summary>Builds a v8 script whose tail carries the caller's local-variable and place sections
+    /// verbatim, followed by empty star/item/group tables and the three top-level code blocks. A
+    /// structure whose size the scanner gets wrong desynchronises the walk before it reaches those
+    /// blocks, so what they decode to is a direct read-out of whether it was sized correctly.</summary>
+    private static byte[] BuildScriptWithLocalVars(int localVarCount, Action<BinaryWriter> writeLocalVars) =>
+        BuildScriptWithTail(localVarCount, writeLocalVars, 0, _ => { });
+
+    private static byte[] BuildScriptWithPlaces(int placeCount, Action<BinaryWriter> writePlaces) =>
+        BuildScriptWithTail(0, _ => { }, placeCount, writePlaces);
+
+    private static byte[] BuildScriptWithTail(
+        int localVarCount,
+        Action<BinaryWriter> writeLocalVars,
+        int placeCount,
+        Action<BinaryWriter> writePlaces)
     {
         var tail = new MemoryStream();
         var w = new BinaryWriter(tail);
@@ -450,7 +460,8 @@ public class ScrReaderTests
         writeLocalVars(w);
         w.Write(0); // constellations
         w.Write(0); // starCount
-        w.Write(0); // placeCount
+        w.Write(placeCount);
+        writePlaces(w);
         w.Write(0); // itemCount
         w.Write(0); // groupCount
         w.Write(0); // groupLinkCount
@@ -551,6 +562,54 @@ public class ScrReaderTests
 
         var script = ScrReader.Read(bytes);
         Assert.Throws<ResFormatException>(() => _ = script.CodeSpans);
+    }
+
+    /// <summary>
+    /// Place type 6 sits outside the reference implementation's pt_ enum (0-5) and is shaped
+    /// differently from every type in it: two widestrs naming the variables that hold the
+    /// coordinates, then the radius. Mod_ShuMercsHQ.scr's "QuestPlace" is the corpus's only instance.
+    /// </summary>
+    [Fact]
+    public void Place_positioned_by_variables_is_sized_correctly()
+    {
+        var bytes = BuildScriptWithPlaces(2, w =>
+        {
+            WriteWide(w, "QuestPlace");
+            WriteWide(w, "InitStar");  // star
+            w.Write(6u);               // type
+            WriteWide(w, "QuestPlaceX");
+            WriteWide(w, "QuestPlaceY");
+            w.Write(150);              // radius
+
+            WriteWide(w, "NearHoloTablet");
+            WriteWide(w, "");          // star
+            w.Write(4u);               // type: NEAR_ITEM
+            WriteWide(w, "HoloTablet"); // object
+            w.Write(50);               // radius
+        });
+
+        AssertTopLevelCodeBlocksFound(bytes);
+    }
+
+    /// <summary>A place type decides which optional fields follow it, so an unrecognised one has no
+    /// safe default: the generic path mis-sizes the place and the walk fails later somewhere
+    /// unrelated, which is exactly how the type-6 place presented before it was modelled.</summary>
+    [Fact]
+    public void Unknown_place_type_is_rejected()
+    {
+        var bytes = BuildScriptWithPlaces(1, w =>
+        {
+            WriteWide(w, "P1");
+            WriteWide(w, "");
+            w.Write(7u);
+        });
+
+        var script = ScrReader.Read(bytes);
+
+        // Not merely "it throws": walking on with the generic field set throws too, several
+        // structures later and blaming whichever count it lands on.
+        var ex = Assert.Throws<ResFormatException>(() => _ = script.CodeSpans);
+        Assert.Contains("Unknown place type 7", ex.Message);
     }
 }
 
