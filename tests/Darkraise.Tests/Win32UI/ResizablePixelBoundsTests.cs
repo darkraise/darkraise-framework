@@ -1,0 +1,131 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class ResizablePixelBoundsTests
+{
+    public ResizablePixelBoundsTests() => ThemeManager.Initialize();
+
+    // HandleSize 0 keeps the usable extent equal to the arranged width, so the expected pixel
+    // widths below read as the extent they are stated against.
+    private static Resizable Split(int extent, int minPixelsA, int minPixelsB)
+    {
+        var r = new Resizable { HandleSize = 0 };
+        r.AddPanel(new Panel(), size: 50f, minPixels: minPixelsA);
+        r.AddPanel(new Panel(), size: 50f, minPixels: minPixelsB);
+        Arrange(r, extent, 120);
+        return r;
+    }
+
+    private static void Arrange(Resizable r, int w, int h)
+    {
+        r.IsVisualNode = true;
+        r.ArrangeOverride(new Rectangle(0, 0, w, h));
+    }
+
+    private static (int A, int B) Widths(Resizable r) => (r.PanelRectForTest(0).Width, r.PanelRectForTest(1).Width);
+
+    [Fact]
+    public void RoomForBothFloors_RaisesTheStarvedPanelAndShrinksTheOther()
+    {
+        Assert.Equal((560, 340), Widths(Split(900, 560, 180)));
+    }
+
+    [Fact]
+    public void TighterExtent_StillSatisfiesBothFloors()
+    {
+        Assert.Equal((560, 140), Widths(Split(700, 560, 180)));
+    }
+
+    [Fact]
+    public void FloorsExceedTheExtent_SplitInProportionToThem()
+    {
+        var (a, b) = Widths(Split(400, 560, 180));
+        Assert.InRange(a, 302, 304);
+        Assert.InRange(b, 96, 98);
+        Assert.Equal(400, a + b);
+    }
+
+    [Fact]
+    public void AmpleExtent_LeavesTheDeclaredPercentagesAlone()
+    {
+        Assert.Equal((1000, 1000), Widths(Split(2000, 560, 180)));
+    }
+
+    [Fact]
+    public void MaxPixels_CapsADragThatWouldOvergrowThePanel()
+    {
+        var r = new Resizable { HandleSize = 0 };
+        r.AddPanel(new Panel(), size: 50f, maxPixels: 300);
+        r.AddPanel(new Panel(), size: 50f);
+        Arrange(r, 900, 120);
+
+        r.ResizeFromHandleForTest(0, 600f);
+
+        Assert.Equal((300, 600), Widths(r));
+    }
+
+    [Fact]
+    public void MinPixels_StopsADragFromCrushingThePanel()
+    {
+        var r = Split(900, 560, 180);
+
+        r.ResizeFromHandleForTest(0, 200f);
+
+        Assert.Equal((560, 340), Widths(r));
+    }
+
+    // ── Panels that declare no pixel bounds must lay out exactly as they did before ──
+
+    private static Resizable Unbounded()
+    {
+        var r = new Resizable();
+        r.AddPanel(new Panel(), size: 30f);
+        r.AddPanel(new Panel(), size: 70f);
+        return r;
+    }
+
+    [Fact]
+    public void WithoutPixelBounds_ArrangesAtTheSamePixels()
+    {
+        var r = Unbounded();
+        Arrange(r, 900, 120);
+
+        var a = r.PanelRectForTest(0);
+        var handle = r.HandleForTest(0);
+        var b = r.PanelRectForTest(1);
+
+        Assert.Equal(new Rectangle(0, 0, 268, 120), a);
+        Assert.Equal(268, handle.X);
+        Assert.Equal(8, handle.Width);
+        Assert.Equal(new Rectangle(276, 0, 624, 120), b);
+    }
+
+    [Fact]
+    public void WithoutPixelBounds_LayoutDoesNotDisturbTheStoredPercentages()
+    {
+        var r = Unbounded();
+        Arrange(r, 900, 120);
+        Arrange(r, 431, 120);
+        Arrange(r, 1600, 120);
+
+        Assert.Equal(30f, r.SizeForTest(0));
+        Assert.Equal(70f, r.SizeForTest(1));
+    }
+
+    [Fact]
+    public void WithoutPixelBounds_DragStillClampsAtThePercentageCeiling()
+    {
+        var r = new Resizable { HandleSize = 0 };
+        r.AddPanel(new Panel(), size: 50f, maxSize: 60f);
+        r.AddPanel(new Panel(), size: 50f);
+        Arrange(r, 1000, 120);
+
+        r.ResizeFromHandleForTest(0, 800f);
+
+        Assert.Equal((600, 400), Widths(r));
+    }
+}
