@@ -639,7 +639,14 @@ public class TabControl : ContainerControl, IScrollable
     public override void PerformLayout()
     {
         _layoutDirty = true;
-        base.PerformLayout();
+        // Deliberately NOT calling base.PerformLayout(): this control has no Layout manager, so the
+        // base's fallback fill-arranged every child — the active content included — to the FULL
+        // control bounds, only for LayoutActiveContent to immediately re-arrange it at the real
+        // content rect. Content whose subtree cost depends on its arranged width (a virtualized
+        // grid that rebuilds its materialized tiles on a width change) paid that whole rebuild
+        // twice per layout pass, at two different widths — measured as the amplifier behind
+        // multi-second gallery stalls. Header controls don't need the base call either: they are
+        // arranged from the strip layout (LayoutHeaderControls) whenever the strip is computed.
         LayoutActiveContent();
         LayoutOutgoingContent();
     }
