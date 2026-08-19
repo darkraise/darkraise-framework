@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Collections.Generic;
+using System.Linq;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -22,6 +23,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         public bool Auto = true; // size is auto-distributed rather than user-fixed
         public float Min;
         public float Max = 100f;
+        public int MinPixels; // 0 = unset
+        public int MaxPixels; // 0 = unset
         public float? Initial; // first-normalized percent — the Enter/double-click reset target
     }
 
@@ -105,8 +108,18 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// straight back into a save.</summary>
     public event System.Action<float>? LeftFractionCommitted;
 
-    /// <summary>Append a panel. <paramref name="size"/> is a percentage (0 = auto/even); min/max clamp it.</summary>
-    public void AddPanel(Control content, float size = 0f, float minSize = 0f, float maxSize = 100f)
+    /// <summary>Append a panel. <paramref name="size"/> is a percentage (0 = auto/even); min/max clamp it.
+    /// <paramref name="minPixels"/>/<paramref name="maxPixels"/> add a bound in pixels (0 = unset) for a
+    /// panel whose content has a hard extent its percentage share cannot express — a minimum editor
+    /// width, say. Both bounds apply on top of the percentage ones, and the tighter of the two wins.</summary>
+    public void AddPanel(
+        Control content,
+        float size = 0f,
+        float minSize = 0f,
+        float maxSize = 100f,
+        int minPixels = 0,
+        int maxPixels = 0
+    )
     {
         System.ArgumentNullException.ThrowIfNull(content);
         Restructure(() =>
@@ -120,6 +133,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
                     Auto = size <= 0f,
                     Min = System.Math.Clamp(minSize, 0f, 100f),
                     Max = System.Math.Clamp(maxSize, 0f, 100f),
+                    MinPixels = System.Math.Max(minPixels, 0),
+                    MaxPixels = System.Math.Max(maxPixels, 0),
                 }
             );
             Add(content);
@@ -260,6 +275,109 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         }
     }
 
+    // Pixel bounds cannot be resolved once and stored: they are a percentage of an extent that
+    // changes on every resize, and Width is zero while the panels are being declared. So they are
+    // converted fresh against the extent actually available at the moment they are needed.
+    private (float Min, float Max) EffectiveBounds(PanelInfo panel, int usableExtent)
+    {
+        float min = panel.Min;
+        float max = panel.Max;
+        if (usableExtent <= 0 || (panel.MinPixels == 0 && panel.MaxPixels == 0))
+            return (min, max);
+
+        if (panel.MinPixels > 0)
+            min = System.Math.Max(min, panel.MinPixels * 100f / usableExtent);
+        if (panel.MaxPixels > 0)
+            max = System.Math.Min(max, panel.MaxPixels * 100f / usableExtent);
+        // A pixel floor above a percentage ceiling is a contradiction the caller can express; keeping
+        // the range from inverting stops the arrange arithmetic going negative.
+        return (min, System.Math.Max(min, max));
+    }
+
+    private int UsableExtent()
+    {
+        int total = Orientation == Orientation.Horizontal ? Width : Height;
+        return total - System.Math.Max(_panels.Count - 1, 0) * HandleSize;
+    }
+
+    /// <summary>
+    /// Resolves the panels' pixel floors against the extent actually available, then keeps the
+    /// percentages summing to 100. When every floor fits, each panel short of its floor is raised to
+    /// it and the panels the floor did not move absorb the difference in proportion to their own
+    /// share. When the floors together exceed the extent, they are granted largest first until one no
+    /// longer fits; that panel and every smaller one then split what is left in proportion to their
+    /// floors, so no panel is starved to nothing while a smaller neighbour is served in full. With a 560px panel beside a 180px one: 900px of extent gives 560/340, 700px
+    /// gives 560/140, and 400px gives 303/97.
+    /// </summary>
+    private void ApplyPixelFloors(int usableExtent)
+    {
+        if (usableExtent <= 0)
+            return;
+
+        int demanded = 0;
+        foreach (var p in _panels)
+            demanded += p.MinPixels;
+        if (demanded == 0)
+            return;
+
+        if (demanded <= usableExtent)
+        {
+            RaiseToFloors(usableExtent);
+            return;
+        }
+
+        int remaining = usableExtent;
+        var starved = new List<PanelInfo>();
+        foreach (var p in _panels.Where(p => p.MinPixels > 0).OrderByDescending(p => p.MinPixels).ThenBy(_panels.IndexOf))
+        {
+            if (starved.Count == 0 && p.MinPixels <= remaining)
+            {
+                p.Size = p.MinPixels * 100f / usableExtent;
+                remaining -= p.MinPixels;
+            }
+            else
+            {
+                starved.Add(p);
+            }
+        }
+
+        int share = starved.Sum(p => p.MinPixels);
+        foreach (var p in starved)
+            p.Size = share > 0 ? remaining * (p.MinPixels / (float)share) * 100f / usableExtent : 0f;
+
+        // The floors have claimed the whole extent, so a panel without one has no room left.
+        foreach (var p in _panels)
+            if (p.MinPixels == 0)
+                p.Size = 0f;
+    }
+
+    private void RaiseToFloors(int usableExtent)
+    {
+        var free = new List<PanelInfo>(_panels.Count);
+        float raised = 0f;
+        float freeSum = 0f;
+        foreach (var p in _panels)
+        {
+            float floor = p.MinPixels > 0 ? p.MinPixels * 100f / usableExtent : 0f;
+            if (floor > p.Size)
+            {
+                p.Size = floor;
+                raised += floor;
+            }
+            else
+            {
+                free.Add(p);
+                freeSum += p.Size;
+            }
+        }
+        if (raised <= 0f || freeSum <= 0f)
+            return;
+
+        float factor = System.Math.Max(0f, 100f - raised) / freeSum;
+        foreach (var p in free)
+            p.Size *= factor;
+    }
+
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
     public override Layout.Size MeasureOverride(Layout.Size available)
@@ -324,6 +442,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         float available = total - handleCount * HandleSize;
         if (available <= 0f)
             return;
+
+        ApplyPixelFloors((int)available);
 
         float accPercent = 0f;
         for (int i = 0; i < _panels.Count; i++)
@@ -492,8 +612,11 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         a.Initial ??= a.Size;
         b.Initial ??= b.Size;
         float pairTotal = a.Size + b.Size;
-        float lo = System.Math.Max(a.Min, pairTotal - b.Max);
-        float hi = System.Math.Min(a.Max, pairTotal - b.Min);
+        int usableExtent = UsableExtent();
+        var (aMin, aMax) = EffectiveBounds(a, usableExtent);
+        var (bMin, bMax) = EffectiveBounds(b, usableExtent);
+        float lo = System.Math.Max(aMin, pairTotal - bMax);
+        float hi = System.Math.Min(aMax, pairTotal - bMin);
         if (lo > hi)
             return;
         float newLeft = System.Math.Clamp(desiredLeft, lo, hi);
