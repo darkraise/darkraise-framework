@@ -246,6 +246,10 @@ public static class MessageLoop
         if (_drainYielded)
             return; // stale WM_INVOKE during a yield: the continuation timer owns the remainder
 
+        // Names this drain in stall reports: every freeze this queue has caused logged
+        // "activity=?", leaving the log unable to say WHAT was blocking the pump.
+        using var activity = UiThreadWatchdog.Activity("invoke-drain");
+
         long sliceStart = Stopwatch.GetTimestamp();
         while (_invokeQueue.TryDequeue(out var action))
         {
