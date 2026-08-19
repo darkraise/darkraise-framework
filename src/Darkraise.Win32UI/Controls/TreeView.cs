@@ -190,6 +190,13 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     public event Action<TreeNode>? SelectionChanged;
 
+    /// <summary>
+    /// Raised when the vertical scroll offset actually changes. A consumer that materializes per-row
+    /// resources from <see cref="FirstVisibleIndex"/>/<see cref="LastVisibleIndex"/> has no other way
+    /// to learn that its window moved — the tree owns its scroller and otherwise only invalidates.
+    /// </summary>
+    public event Action? ScrollChanged;
+
     /// <summary>Raised before a node expands, so a consumer can lazily populate its children.</summary>
     public event Action<TreeNode>? NodeExpanding;
     public event Action<TreeNode>? NodeExpanded;
@@ -233,6 +240,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
         if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
             return false;
+        RaiseScrollChangedIfMoved();
         CancelRename();
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         Invalidate();
@@ -259,6 +267,31 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// </summary>
     public int LastVisibleIndex =>
         _flatNodes.Count == 0 ? -1 : Math.Clamp((_scroller.Offset + ViewHeight) / ItemHeight, 0, _flatNodes.Count - 1);
+
+    /// <summary>How many rows the flattened (expansion-aware) list holds. The upper bound for
+    /// <see cref="FirstVisibleIndex"/>/<see cref="LastVisibleIndex"/>, which are meaningless to an
+    /// outside caller without it.</summary>
+    public int VisibleNodeCount => _flatNodes.Count;
+
+    /// <summary>The node at a flattened index, or null when the index is out of range. Lets a consumer
+    /// resolve the visible row window to the nodes it covers — the tree has no per-row release
+    /// callback, so a consumer holding per-row resources has to diff that window itself.</summary>
+    public TreeNode? VisibleNodeAt(int flatIndex) =>
+        flatIndex >= 0 && flatIndex < _flatNodes.Count ? _flatNodes[flatIndex] : null;
+
+    private int _lastRaisedOffset;
+
+    // The offset is an eased sample of the clock, so it keeps moving for as long as a gesture is in
+    // flight and this is reached on many frames per gesture. Raising only on a real change keeps a
+    // consumer's handler off the per-frame path.
+    private void RaiseScrollChangedIfMoved()
+    {
+        int offset = _scroller.Offset;
+        if (offset == _lastRaisedOffset)
+            return;
+        _lastRaisedOffset = offset;
+        ScrollChanged?.Invoke();
+    }
 
     /// <summary>
     /// Scroll the viewport the minimum distance needed to bring <paramref name="node"/> fully into
@@ -334,6 +367,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             return;
 
         _scroller.ClampTo(MaxScroll);
+        // Backstop for the offset moves that reach paint without a frame tick first — a keyboard
+        // scroll, a scrollbar stepper, or content shrinking under the current offset.
+        RaiseScrollChangedIfMoved();
 
         var w = contentArea.Width;
         var h = contentArea.Height;
@@ -904,6 +940,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (_scrollbar.IsDragging)
         {
             _scroller.SnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, _contentHeight, ViewHeight), 0, MaxScroll));
+            RaiseScrollChangedIfMoved();
             Invalidate();
             return;
         }
@@ -1171,6 +1208,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         bool scrolling = _scroller.Tick(deltaMs, MaxScroll);
+        RaiseScrollChangedIfMoved();
         bool arrow = _arrow.Tick(deltaMs);
         if (!arrow)
             _animNode = null;
