@@ -62,6 +62,19 @@ internal static class WindowClass
                 return IntPtr.Zero;
             }
 
+            // The dispatcher window's continuation timer: resumes an invoke drain that yielded
+            // its dispatch so input/paint could run. Scoped to that window and that timer id, so
+            // per-control timers (FrameScheduler, Animate, ...) route to their windows untouched.
+            if (
+                msg == NativeConstants.WM_TIMER
+                && hWnd == MessageLoop.DispatcherHwnd
+                && wParam == MessageLoop.DrainContinueTimerId
+            )
+            {
+                MessageLoop.ContinueDrain();
+                return IntPtr.Zero;
+            }
+
             // During WM_CREATE, extract the NativeWindow GCHandle from CREATESTRUCT.lpCreateParams
             if (msg == NativeConstants.WM_CREATE)
             {

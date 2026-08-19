@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 
 namespace Darkraise.Win32UI.Core;
@@ -16,6 +17,30 @@ public static class MessageLoop
     private static ExceptionDispatchInfo? _pendingDispatchException;
 
     internal const uint WM_INVOKE = NativeConstants.WM_APP + 1;
+
+    // One 60Hz frame. Small enough that a flood of marshaled callbacks can never hold paint and
+    // input hostage for longer than an animation frame per turn of the pump; large enough that the
+    // ordinary case — a handful of quick callbacks per drain — completes in one slice exactly as it
+    // did when the drain was unbounded.
+    private static readonly long _drainBudgetTicks = Stopwatch.Frequency / 60;
+
+    // Timer id on the dispatcher window used to resume a yielded drain. WM_TIMER is the
+    // lowest-priority queued message, which is the point: the remainder of the queue runs AFTER
+    // the input/paint the yield was taken for. Re-posting WM_INVOKE instead would not work —
+    // posted messages outrank input and WM_PAINT in GetMessage's retrieval order, so the pump
+    // would take the re-post straight back and never actually paint. 0x4452 is FrameScheduler's.
+    internal const int DrainContinueTimerId = 0x4451;
+
+    // True from "budget exhausted, continuation timer set" until that timer fires. While set,
+    // WM_INVOKE dispatches are no-ops: every BeginInvoke posts its own WM_INVOKE, so a burst
+    // leaves a tail of stale ones that would otherwise each start a new slice ahead of the very
+    // paint/input the yield exists to let through. Touched on the UI thread only.
+    private static bool _drainYielded;
+
+    // Test seam: replaces the "can a continuation actually be scheduled?" decision, which needs a
+    // live pump and a dispatcher window, so headless tests can drive the slicing loop by calling
+    // ProcessInvokeQueue/ContinueDrain directly. Null in production.
+    internal static Func<bool>? DrainYieldHookForTest;
 
     /// <summary>
     /// Raised when an exception escapes UI-thread dispatch (window message handlers, paint,
@@ -207,10 +232,21 @@ public static class MessageLoop
     public static bool CheckAccess() => Environment.CurrentManagedThreadId == _uiThreadId;
 
     /// <summary>
-    /// Drains and executes all queued invoke actions. Called by SharedWndProc on WM_INVOKE.
+    /// Executes queued invoke actions in FIFO order. Called by SharedWndProc on WM_INVOKE.
+    /// Bounded per dispatch: once a slice has spent its one-frame budget, the remainder is
+    /// deferred to a low-priority timer on the dispatcher window so the pump can service input
+    /// and paint in between — the previous unbounded drain froze the window for the length of
+    /// whatever burst was queued. Every action still runs exactly once, in order; a slice always
+    /// makes progress (the budget is checked after an action, never before the first). Without a
+    /// running pump (headless callers, tests) nothing would ever service a deferral, so the drain
+    /// stays fully synchronous: post-then-drain-once still runs everything.
     /// </summary>
     internal static void ProcessInvokeQueue()
     {
+        if (_drainYielded)
+            return; // stale WM_INVOKE during a yield: the continuation timer owns the remainder
+
+        long sliceStart = Stopwatch.GetTimestamp();
         while (_invokeQueue.TryDequeue(out var action))
         {
             try
@@ -222,8 +258,51 @@ public static class MessageLoop
                 if (!HandleDispatchException(ex))
                     return; // fatal: the loop is exiting, drop the rest of the queue
             }
+
+            if (!_invokeQueue.IsEmpty && Stopwatch.GetTimestamp() - sliceStart >= _drainBudgetTicks && TryYieldDrain())
+                return;
         }
     }
+
+    /// <summary>
+    /// Tries to hand the rest of the queue to a scheduled continuation so this dispatch can
+    /// return. False means "keep draining inline": there is no pump to service a continuation,
+    /// or the timer could not be created — a slow drain is recoverable, stranded work is not.
+    /// </summary>
+    private static bool TryYieldDrain()
+    {
+        if (DrainYieldHookForTest is { } hook)
+        {
+            if (!hook())
+                return false;
+            _drainYielded = true;
+            return true;
+        }
+
+        if (!IsRunning || _dispatcherHwnd == IntPtr.Zero)
+            return false;
+
+        if (NativeMethods.SetTimer(_dispatcherHwnd, DrainContinueTimerId, 0, IntPtr.Zero) == IntPtr.Zero)
+            return false;
+
+        _drainYielded = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Resumes a yielded drain. Called by SharedWndProc when the continuation timer fires (and
+    /// by tests standing in for it). Harmless when nothing was yielded.
+    /// </summary>
+    internal static void ContinueDrain()
+    {
+        if (_dispatcherHwnd != IntPtr.Zero)
+            NativeMethods.KillTimer(_dispatcherHwnd, DrainContinueTimerId);
+        _drainYielded = false;
+        ProcessInvokeQueue();
+    }
+
+    /// <summary>The dispatcher window, so SharedWndProc can scope its WM_TIMER handling to it.</summary>
+    internal static IntPtr DispatcherHwnd => _dispatcherHwnd;
 
     /// <summary>
     /// Routes an exception that escaped UI-thread dispatch through
@@ -270,6 +349,15 @@ public static class MessageLoop
     {
         _stopped = true;
         _pumping = false;
+        // A yield latched while the pump was alive would strand the queue for good now that its
+        // continuation timer has nobody to dispatch it; direct ProcessInvokeQueue callers (the
+        // re-initialize path, headless harnesses) must find the drain unlatched.
+        if (_drainYielded)
+        {
+            _drainYielded = false;
+            if (_dispatcherHwnd != IntPtr.Zero)
+                NativeMethods.KillTimer(_dispatcherHwnd, DrainContinueTimerId);
+        }
     }
 
     /// <summary>
