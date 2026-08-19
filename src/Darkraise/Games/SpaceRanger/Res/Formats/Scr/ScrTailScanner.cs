@@ -269,10 +269,31 @@ public static class ScrTailScanner
 
     // Place.load: star; type; then optional fields whose presence depends on the *value* of type
     // (pt_: FREE=0, NEAR_PLANET=1, IN_PLANET=2, TO_STAR=3, NEAR_ITEM=4, FROM_SHIP=5), not on version.
+    // Type 6 is beyond that enum: instead of naming an object it names two script variables holding
+    // the coordinates, so it carries two widestrs and then the radius. Mod_ShuMercsHQ.scr is the only
+    // file in the corpus that uses it, and the two names its one type-6 place carries — QuestPlaceX
+    // and QuestPlaceY — are Integer local variables declared earlier in that same file.
     private static void SkipPlace(ReadOnlySpan<byte> tail, ref SpanReader reader)
     {
         ScrCursor.ReadWideString(tail, ref reader); // star
         uint type = reader.ReadUInt32LE();
+
+        if (type == 6)
+        {
+            ScrCursor.ReadWideString(tail, ref reader); // x variable
+            ScrCursor.ReadWideString(tail, ref reader); // y variable
+            reader.Skip(4); // radius
+            return;
+        }
+
+        if (type > 6)
+        {
+            // Which optional fields follow is decided entirely by this value, so an unrecognised one
+            // leaves no safe default: taking the generic path silently mis-sizes the place and the
+            // walk fails later somewhere unrelated, which is how the type-6 place presented.
+            throw new ResFormatException(FormatName, reader.Position - 4,
+                $"Unknown place type {type}; refusing to guess which optional fields follow it.");
+        }
 
         if (type != 0) // not FREE
             ScrCursor.ReadWideString(tail, ref reader); // object
