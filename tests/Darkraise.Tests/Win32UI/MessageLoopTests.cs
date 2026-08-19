@@ -95,6 +95,104 @@ public class MessageLoopTests
         Assert.True(MessageLoop.CheckAccess());
     }
 
+    // The drain-slicing tests use DrainYieldHookForTest to stand in for "a pump is running and a
+    // continuation timer was scheduled" — the test host must not create a pump — and then call
+    // ContinueDrain() where production's WM_TIMER would. Every action sleeps past the one-frame
+    // budget so the yield decision is deterministic, not a race against the clock.
+    [Fact]
+    public void InvokeQueue_OverBudgetBatch_YieldsBetweenSlices_RunsAllExactlyOnceInOrder()
+    {
+        var ran = new List<int>();
+        try
+        {
+            MessageLoop.DrainYieldHookForTest = () => true;
+            for (int i = 0; i < 4; i++)
+            {
+                int idx = i;
+                MessageLoop.BeginInvoke(() =>
+                {
+                    ran.Add(idx);
+                    Thread.Sleep(25); // each action alone exceeds the ~16.7ms budget
+                });
+            }
+
+            MessageLoop.ProcessInvokeQueue();
+            int afterFirstSlice = ran.Count;
+            Assert.InRange(afterFirstSlice, 1, 3); // progress, but NOT the whole batch in one dispatch
+
+            // Stale WM_INVOKE messages arriving during the yield must not start another slice.
+            MessageLoop.ProcessInvokeQueue();
+            Assert.Equal(afterFirstSlice, ran.Count);
+
+            // The continuation (WM_TIMER in production) resumes until the queue is empty.
+            for (int guard = 0; guard < 10 && ran.Count < 4; guard++)
+                MessageLoop.ContinueDrain();
+
+            Assert.Equal(new[] { 0, 1, 2, 3 }, ran);
+        }
+        finally
+        {
+            MessageLoop.DrainYieldHookForTest = null;
+            MessageLoop.ContinueDrain(); // unlatch and flush, whatever the test left behind
+        }
+    }
+
+    [Fact]
+    public void InvokeQueue_PostsDuringSlicedDrain_AppendInOrder_AndAllEventuallyRun()
+    {
+        var ran = new List<string>();
+        try
+        {
+            MessageLoop.DrainYieldHookForTest = () => true;
+            MessageLoop.BeginInvoke(() =>
+            {
+                ran.Add("a");
+                MessageLoop.BeginInvoke(() => ran.Add("c")); // posted mid-drain: lands behind b
+                Thread.Sleep(25);
+            });
+            MessageLoop.BeginInvoke(() =>
+            {
+                ran.Add("b");
+                Thread.Sleep(25);
+            });
+
+            MessageLoop.ProcessInvokeQueue();
+            for (int guard = 0; guard < 10 && ran.Count < 3; guard++)
+                MessageLoop.ContinueDrain();
+
+            Assert.Equal(new[] { "a", "b", "c" }, ran);
+        }
+        finally
+        {
+            MessageLoop.DrainYieldHookForTest = null;
+            MessageLoop.ContinueDrain();
+        }
+    }
+
+    // Headless consumers (this suite above all) post work and call ProcessInvokeQueue once with no
+    // pump running. With nothing to service a continuation, the budget must not apply: one call
+    // still runs everything, no matter how slow the batch.
+    [Fact]
+    public void InvokeQueue_WithoutRunningPump_DrainsFullySynchronously()
+    {
+        MessageLoop.Initialize(); // dispatcher window may exist — only a running pump permits a yield
+        Assert.False(MessageLoop.IsRunning);
+        var ran = new List<int>();
+        for (int i = 0; i < 3; i++)
+        {
+            int idx = i;
+            MessageLoop.BeginInvoke(() =>
+            {
+                ran.Add(idx);
+                Thread.Sleep(25);
+            });
+        }
+
+        MessageLoop.ProcessInvokeQueue();
+
+        Assert.Equal(new[] { 0, 1, 2 }, ran);
+    }
+
     [Fact]
     public void InvokeQueue_HandledException_RoutesToHandler_AndKeepsDraining()
     {
