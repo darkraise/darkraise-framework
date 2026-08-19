@@ -35,6 +35,124 @@ public static class GaiMutations
         return src with { Header = src.Header with { FrameCount = frames.Count }, Frames = frames, WaitTable = waits };
     }
 
+    /// <summary>
+    /// Removes several frames in one pass. Equivalent to folding <see cref="RemoveFrame"/> over the
+    /// indices in descending order — the same surviving frames, the same renumbered wait table — but
+    /// as one mutation, so a caller that writes the file back does so once instead of once per frame.
+    /// The order the indices arrive in cannot matter: they are collected into a set first, which is
+    /// what makes an ascending selection safe to pass straight through.
+    /// </summary>
+    public static GaiAnimation RemoveFrames(GaiAnimation src, IEnumerable<int> indices)
+    {
+        ArgumentNullException.ThrowIfNull(indices);
+        var doomed = new SortedSet<int>();
+        foreach (int index in indices)
+        {
+            if (index < 0 || index >= src.Frames.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(indices), index, "Frame index is outside the animation.");
+            }
+            doomed.Add(index);
+        }
+        if (doomed.Count == 0)
+        {
+            return src;
+        }
+
+        var frames = new List<GaiFrame>(src.Frames.Count - doomed.Count);
+        for (int i = 0; i < src.Frames.Count; i++)
+        {
+            if (!doomed.Contains(i))
+            {
+                frames.Add(src.Frames[i]);
+            }
+        }
+
+        var waits = new List<GaiWaitEntry>(src.WaitTable.Count);
+        foreach (GaiWaitEntry entry in src.WaitTable)
+        {
+            if (doomed.Contains(entry.Num))
+            {
+                continue;
+            }
+            int shift = 0;
+            foreach (int gone in doomed)
+            {
+                if (gone >= entry.Num)
+                {
+                    break; // the set is sorted, so nothing further can precede this entry either
+                }
+                shift++;
+            }
+            waits.Add(shift == 0 ? entry : entry with { Num = entry.Num - shift });
+        }
+
+        return src with
+        {
+            Header = src.Header with { FrameCount = frames.Count },
+            Frames = frames,
+            WaitTable = waits,
+        };
+    }
+
+    /// <summary>
+    /// Moves several frames as one block, keeping their relative order. <paramref name="target"/> is an
+    /// index into the list that REMAINS once the block is lifted out — the same meaning
+    /// <see cref="MoveFrame"/>'s <c>to</c> already carries, since that one removes and then inserts at
+    /// the raw index. Consequences worth knowing: a block dragged rightwards lands AFTER the frame at
+    /// the drop position and one dragged leftwards lands BEFORE it, exactly as a single frame does.
+    /// The wait table is remapped through the resulting permutation so delays keep tracking their frames.
+    /// </summary>
+    public static GaiAnimation MoveFrames(GaiAnimation src, IReadOnlyList<int> indices, int target)
+    {
+        ArgumentNullException.ThrowIfNull(indices);
+        var block = new SortedSet<int>();
+        foreach (int index in indices)
+        {
+            if (index < 0 || index >= src.Frames.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(indices), index, "Frame index is outside the animation.");
+            }
+            block.Add(index);
+        }
+        if (block.Count == 0)
+        {
+            return src;
+        }
+
+        var remaining = new List<int>(src.Frames.Count - block.Count);
+        for (int i = 0; i < src.Frames.Count; i++)
+        {
+            if (!block.Contains(i))
+            {
+                remaining.Add(i);
+            }
+        }
+
+        int at = Math.Clamp(target, 0, remaining.Count);
+        var order = new List<int>(src.Frames.Count);
+        for (int i = 0; i < at; i++)
+        {
+            order.Add(remaining[i]);
+        }
+        order.AddRange(block);
+        for (int i = at; i < remaining.Count; i++)
+        {
+            order.Add(remaining[i]);
+        }
+
+        var frames = new List<GaiFrame>(order.Count);
+        var moved = new Dictionary<int, int>(order.Count);
+        for (int n = 0; n < order.Count; n++)
+        {
+            frames.Add(src.Frames[order[n]]);
+            moved[order[n]] = n;
+        }
+
+        var waits = src.WaitTable.Select(w => moved.TryGetValue(w.Num, out int to) ? w with { Num = to } : w).ToList();
+        return src with { Frames = frames, WaitTable = waits };
+    }
+
     public static GaiAnimation MoveFrame(GaiAnimation src, int from, int to)
     {
         if (from < 0 || from >= src.Frames.Count)
