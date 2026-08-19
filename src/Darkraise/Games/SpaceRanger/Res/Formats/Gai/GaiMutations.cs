@@ -105,40 +105,10 @@ public static class GaiMutations
     /// </summary>
     public static GaiAnimation MoveFrames(GaiAnimation src, IReadOnlyList<int> indices, int target)
     {
-        ArgumentNullException.ThrowIfNull(indices);
-        var block = new SortedSet<int>();
-        foreach (int index in indices)
-        {
-            if (index < 0 || index >= src.Frames.Count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(indices), index, "Frame index is outside the animation.");
-            }
-            block.Add(index);
-        }
-        if (block.Count == 0)
+        var order = FrameBlockOrder.Permutation(src.Frames.Count, indices, target, nameof(indices));
+        if (order is null)
         {
             return src;
-        }
-
-        var remaining = new List<int>(src.Frames.Count - block.Count);
-        for (int i = 0; i < src.Frames.Count; i++)
-        {
-            if (!block.Contains(i))
-            {
-                remaining.Add(i);
-            }
-        }
-
-        int at = Math.Clamp(target, 0, remaining.Count);
-        var order = new List<int>(src.Frames.Count);
-        for (int i = 0; i < at; i++)
-        {
-            order.Add(remaining[i]);
-        }
-        order.AddRange(block);
-        for (int i = at; i < remaining.Count; i++)
-        {
-            order.Add(remaining[i]);
         }
 
         var frames = new List<GaiFrame>(order.Count);
