@@ -88,6 +88,11 @@ public static class ScrReader
                         // Every element across the real corpus is (empty string, 0). The model keeps
                         // only a count, not the pairs themselves, so a non-trivial element here would be
                         // silently dropped and the script quietly corrupted on the eventual rewrite.
+                        //
+                        // ScrTailScanner.SkipVar does size such elements, because it only advances a
+                        // cursor and never has to reproduce them. Here the throw stays: ScrVar has
+                        // nowhere to put an element payload, so refusing the file is what keeps the
+                        // byte-identical-rewrite guarantee honest.
                         throw new ResFormatException(FormatName, reader.Position,
                             $"Array variable '{name}' element {i} carries unsupported data (name '{elementName}', type {elementType}); refusing to silently discard it.");
                     }
