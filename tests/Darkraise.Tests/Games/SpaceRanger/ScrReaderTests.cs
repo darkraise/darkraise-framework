@@ -437,6 +437,121 @@ public class ScrReaderTests
         Assert.Equal("dlgbegin();", script.GetCode(spans.First(s => s.Kind == "DialogBeginCode")));
         Assert.Equal(all.ToArray(), ScrWriter.Write(script));
     }
+
+    /// <summary>Builds a v8 script whose tail carries the caller's local-variable section verbatim,
+    /// followed by empty star/place/item/group tables and the three top-level code blocks. A local
+    /// var whose size the scanner gets wrong desynchronises the walk before it reaches those blocks,
+    /// so what the blocks decode to is a direct read-out of whether the var was sized correctly.</summary>
+    private static byte[] BuildScriptWithLocalVars(int localVarCount, Action<BinaryWriter> writeLocalVars)
+    {
+        var tail = new MemoryStream();
+        var w = new BinaryWriter(tail);
+        w.Write(localVarCount);
+        writeLocalVars(w);
+        w.Write(0); // constellations
+        w.Write(0); // starCount
+        w.Write(0); // placeCount
+        w.Write(0); // itemCount
+        w.Write(0); // groupCount
+        w.Write(0); // groupLinkCount
+        WriteWide(w, "init();");
+        WriteWide(w, "turn();");
+        WriteWide(w, "dlgbegin();");
+        w.Write(0); // stateCount
+        w.Write(0); // dialogCount
+        w.Write(0); // msgCount
+        w.Write(0); // answerCount
+        var tailBytes = tail.ToArray();
+
+        var globals = new MemoryStream();
+        var gw = new BinaryWriter(globals);
+        gw.Write(0);       // globalVarCount
+        WriteWide(gw, ""); // globalCode
+        var globalBytes = globals.ToArray();
+
+        var all = new MemoryStream();
+        var hw = new BinaryWriter(all);
+        hw.Write(8u);                              // version
+        hw.Write((uint)(8 + globalBytes.Length));  // offset: past header + global section
+        hw.Write(globalBytes);
+        hw.Write(tailBytes);
+        return all.ToArray();
+    }
+
+    private static void AssertTopLevelCodeBlocksFound(byte[] bytes)
+    {
+        var script = ScrReader.Read(bytes);
+        var spans = script.CodeSpans;
+
+        Assert.Equal("init();", script.GetCode(spans.First(s => s.Kind == "InitCode")));
+        Assert.Equal("turn();", script.GetCode(spans.First(s => s.Kind == "TurnCode")));
+        Assert.Equal("dlgbegin();", script.GetCode(spans.First(s => s.Kind == "DialogBeginCode")));
+    }
+
+    /// <summary>
+    /// Most files pad an array variable with (empty name, type 0) placeholders, but some carry
+    /// elements that are full variable records with a real payload — the shape here mirrors
+    /// DD_weapon_exist in Mod_ArtiDesignDepartment.scr, whose nine Integer elements are 7 bytes each,
+    /// not 3. Sizing those as name + tag alone under-reads 4 bytes per element and drops the rest of
+    /// the walk into the middle of a wide string.
+    /// </summary>
+    [Fact]
+    public void Array_elements_carrying_payloads_do_not_desynchronise_the_tail_scan()
+    {
+        var bytes = BuildScriptWithLocalVars(2, w =>
+        {
+            WriteWide(w, "DD_weapon_exist");
+            w.Write((byte)ScrVarType.Array);
+            w.Write(3);
+            WriteWide(w, ""); w.Write((byte)ScrVarType.Integer); w.Write(0);
+            WriteWide(w, ""); w.Write((byte)ScrVarType.Integer); w.Write(1);
+            WriteWide(w, ""); w.Write((byte)ScrVarType.Unknown); // the ordinary 3-byte placeholder
+
+            WriteWide(w, "arr");
+            w.Write((byte)ScrVarType.Array);
+            w.Write(1);
+            WriteWide(w, ""); w.Write((byte)ScrVarType.Unknown);
+        });
+
+        AssertTopLevelCodeBlocksFound(bytes);
+    }
+
+    /// <summary>An array element is a full variable record, so every payload shape a top-level
+    /// variable can take can appear inside one — including another array.</summary>
+    [Fact]
+    public void Array_elements_of_every_payload_type_are_sized_correctly()
+    {
+        var bytes = BuildScriptWithLocalVars(1, w =>
+        {
+            WriteWide(w, "mixed");
+            w.Write((byte)ScrVarType.Array);
+            w.Write(5);
+            WriteWide(w, "i"); w.Write((byte)ScrVarType.Integer); w.Write(-1);
+            WriteWide(w, "d"); w.Write((byte)ScrVarType.Dword); w.Write(uint.MaxValue);
+            WriteWide(w, "f"); w.Write((byte)ScrVarType.Float); w.Write(1.5d);
+            WriteWide(w, "s"); w.Write((byte)ScrVarType.String); WriteWide(w, "text");
+            WriteWide(w, "nested"); w.Write((byte)ScrVarType.Array); w.Write(1);
+            WriteWide(w, ""); w.Write((byte)ScrVarType.Integer); w.Write(42);
+        });
+
+        AssertTopLevelCodeBlocksFound(bytes);
+    }
+
+    /// <summary>A tag with no known payload size must fail loudly. Guessing at one is what made the
+    /// array-element bug silent: the walk carried on and surfaced hundreds of bytes later as an
+    /// impossible element count.</summary>
+    [Fact]
+    public void Unknown_local_var_type_tag_is_rejected()
+    {
+        var bytes = BuildScriptWithLocalVars(1, w =>
+        {
+            WriteWide(w, "v");
+            w.Write((byte)7);
+        });
+
+        var script = ScrReader.Read(bytes);
+        Assert.Throws<ResFormatException>(() => _ = script.CodeSpans);
+    }
 }
 
 /// <summary>Locates the committed .scr fixtures by walking up from the test binary to the repo root,
