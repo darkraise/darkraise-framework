@@ -78,6 +78,47 @@ public class ResizablePixelBoundsTests
         Assert.Equal((560, 340), Widths(r));
     }
 
+    [Fact]
+    public void ShrinkThenGrow_ReturnsToTheDeclaredSplit()
+    {
+        var r = Split(900, 560, 180);
+        Arrange(r, 700, 120);
+        Arrange(r, 900, 120);
+
+        Assert.Equal((560, 340), Widths(r));
+    }
+
+    [Fact]
+    public void ShrinkThenGrow_ReturnsAutoPanelsToTheirEvenShare()
+    {
+        var r = new Resizable { HandleSize = 0 };
+        r.AddPanel(new Panel(), minPixels: 560); // no size: an auto panel
+        r.AddPanel(new Panel(), minPixels: 180);
+        Arrange(r, 900, 120);
+        Arrange(r, 700, 120);
+        Arrange(r, 900, 120);
+
+        Assert.Equal((560, 340), Widths(r));
+    }
+
+    [Fact]
+    public void PercentageMinimum_SurvivesANeighboursPixelFloor()
+    {
+        var r = new Resizable { HandleSize = 0 };
+        r.AddPanel(new Panel(), size: 34f, minPixels: 560);
+        r.AddPanel(new Panel(), size: 33f, minSize: 30f);
+        r.AddPanel(new Panel(), size: 33f);
+        Arrange(r, 900, 120);
+
+        int a = r.PanelRectForTest(0).Width;
+        int b = r.PanelRectForTest(1).Width;
+        int c = r.PanelRectForTest(2).Width;
+
+        Assert.Equal(560, a); // the pixel floor is met
+        Assert.True(b >= 270, $"declared minSize 30% of 900 is 270px, got {b}"); // and so is the percentage minimum
+        Assert.Equal(900, a + b + c);
+    }
+
     // ── Panels that declare no pixel bounds must lay out exactly as they did before ──
 
     private static Resizable Unbounded()
