@@ -13,7 +13,27 @@ using Darkraise.Win32UI.Theming;
 /// stepper arrows at the ends and the thumb widens. Bars stay visible while
 /// content overflows.
 /// </summary>
-internal sealed class ScrollbarPainter(bool horizontal = false, bool showButtons = true)
+/// <remarks>
+/// <para><b>What a host must be.</b> Nothing in particular. The painter takes the whole scroll
+/// model as arguments — track rectangle, offset, contentSize, viewportSize — so it neither reads
+/// nor mutates host state. A plain <c>Control</c> that keeps its own offset can host it; no
+/// <c>IScrollable</c>, no <c>IFrameTickable</c>, no FrameScheduler registration.</para>
+/// <para><b>How to drive the hover fade.</b> The fade is wall-clock based and advances only when
+/// something repaints it, so the host is responsible for keeping repaints coming until it settles:
+/// after calling <see cref="Paint"/>, call <c>Invalidate()</c> while <see cref="IsAnimating"/> is
+/// true. That self-sustaining paint loop is the entire contract. <c>IFrameTickable</c> exists for
+/// smooth-scroll offset easing, not for this fade — a host that snaps its offset rather than
+/// easing it needs no frame ticks at all.</para>
+/// <para><b>What outside-the-assembly tests can assert.</b> The clock seam that makes mid-flight
+/// fade values reproducible is internal and stays internal, so external consumers cannot pin a
+/// partial fade. They do get determinism at both endpoints: a painter that was never hovered
+/// reports fade progress 0, and one left hovered or dragging past the fade duration reports 1.
+/// Assert on the fade-independent results — thumb position and length from
+/// <see cref="ThumbRect"/>, the offsets returned by <see cref="BeginDrag"/> and
+/// <see cref="DragTo"/>, and the <see cref="IsHovered"/> / <see cref="IsDragging"/> flags. Thumb
+/// thickness and chrome alpha interpolate through the fade and are only assertable at rest.</para>
+/// </remarks>
+public sealed class ScrollbarPainter(bool horizontal = false, bool showButtons = true)
 {
     /// <summary>Strip the bar occupies along the trailing edge — also the gutter
     /// width that space-reserving hosts subtract from content.</summary>
