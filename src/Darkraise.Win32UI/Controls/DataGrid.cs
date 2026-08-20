@@ -226,7 +226,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         // the edit on any wheel input once the grid is scrollable (even an at-edge no-op).
         CancelEditForLifecycle();
 
-        int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
+        // Scaled in floating point, not integer-divided: a sub-detent delta (every precision
+        // touchpad sends them) would floor to a zero-pixel step, and a zero step makes HandleScroll
+        // report the wheel unconsumed, so the Window routes past this control instead of scrolling it.
+        int scrollAmount = (int)((double)delta / NativeConstants.WHEEL_DELTA * 3 * 20);
         if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
             return false;
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);

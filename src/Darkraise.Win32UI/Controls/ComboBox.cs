@@ -708,7 +708,10 @@ public class ComboBox : Control, IFrameTickable
         {
             if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
                 return false;
-            int scrollAmount = delta / 120 * ItemHeight * 3;
+            // Scaled in floating point, not integer-divided: a sub-detent delta (every precision
+            // touchpad sends them) would floor to a zero-pixel step, and a zero step makes HandleScroll
+            // report the wheel unconsumed, so the Window routes past this control instead of scrolling it.
+            int scrollAmount = (int)((double)delta / NativeConstants.WHEEL_DELTA * ItemHeight * 3);
             if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
                 return false;
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);

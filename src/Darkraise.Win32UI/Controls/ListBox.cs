@@ -351,7 +351,10 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         if (_isBusy || horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
             return false;
 
-        int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
+        // Scaled in floating point, not integer-divided: a sub-detent delta (every precision
+        // touchpad sends them) would floor to a zero-pixel step, and a zero step makes HandleScroll
+        // report the wheel unconsumed, so the Window routes past this control instead of scrolling it.
+        int scrollAmount = (int)((double)delta / NativeConstants.WHEEL_DELTA * 3 * 20);
         if (!ScrollByWheel(scrollAmount))
             return false;
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
