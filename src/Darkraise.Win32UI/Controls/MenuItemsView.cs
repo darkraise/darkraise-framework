@@ -113,7 +113,10 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMen
     {
         if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
             return false;
-        int amount = delta / 120 * ItemHeight * 3; // three rows per wheel detent
+        // Scaled in floating point, not integer-divided: a sub-detent delta (every precision
+        // touchpad sends them) would floor to a zero-pixel step, and a zero step makes HandleScroll
+        // report the wheel unconsumed, so the Window routes past this control instead of scrolling it.
+        int amount = (int)((double)delta / NativeConstants.WHEEL_DELTA * ItemHeight * 3); // three rows per detent
         if (!_scroller.ScrollByPixels(amount, MaxScroll))
             return false;
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
