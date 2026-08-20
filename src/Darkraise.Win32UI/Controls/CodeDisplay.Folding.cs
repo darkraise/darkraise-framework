@@ -438,18 +438,27 @@ public partial class CodeDisplay
     /// <summary>The pinned scope-header lines if <paramref name="topLine"/> were the top visible line (test hook).</summary>
     internal IReadOnlyList<int> DebugStickyHeadersAt(int topLine) => StickyHeadersFor(topLine);
 
+    // Below the breadcrumb strip (when shown) but flush with it — unlike _textTop, this excludes TopPad so the
+    // band butts against the text area's top edge instead of floating below it.
+    private int StickyBandTop() => _contentRect.Y + (_showBreadcrumbs ? BreadcrumbHeight : 0);
+
+    internal int StickyBandTopForTest() => StickyBandTop();
+
+    internal int TextAreaTopForTest() => _textTop - TopPad;
+
     private void PaintStickyHeaders(IDrawingContext ctx, Rectangle contentArea, SyntaxTheme palette)
     {
         var headers = StickyHeaders();
         headers.RemoveAll(h => !IsLineVisible(h)); // never pin a line that a fold has hidden
         if (headers.Count == 0)
             return;
+        int bandTop = StickyBandTop();
         int bandH = headers.Count * _lineHeight;
         // Span the full content width; the v-scrollbar and minimap repaint over their own strips afterward.
         int bandW = contentArea.Width;
         for (int k = 0; k < headers.Count; k++)
         {
-            int y = _textTop + k * _lineHeight;
+            int y = bandTop + k * _lineHeight;
             ctx.FillRectangle(contentArea.X, y, bandW, _lineHeight, Tokens.Surface2);
             if (_showLineNumbers && _gutterW > 0)
                 ctx.DrawText(
@@ -466,13 +475,13 @@ public partial class CodeDisplay
                     1
                 );
         }
-        ctx.SetClip(_textX, _textTop, _viewTextW, bandH);
+        ctx.SetClip(_textX, bandTop, _viewTextW, bandH);
         for (int k = 0; k < headers.Count; k++)
-            PaintLine(ctx, headers[k], _textTop + k * _lineHeight, palette);
+            PaintLine(ctx, headers[k], bandTop + k * _lineHeight, palette);
         ctx.ResetClip();
         if (_showLineNumbers && _gutterW > 0) // keep the gutter separator visible through the band
-            ctx.FillRectangle(contentArea.X + _gutterW, _textTop, 1, bandH, Tokens.Border);
-        ctx.FillRectangle(contentArea.X, _textTop + bandH, bandW, 1, Tokens.BorderSubtle);
+            ctx.FillRectangle(contentArea.X + _gutterW, bandTop, 1, bandH, Tokens.Border);
+        ctx.FillRectangle(contentArea.X, bandTop + bandH, bandW, 1, Tokens.BorderSubtle);
     }
 
     // A faint "⋯" after a collapsed region's header line, marking the hidden content.
