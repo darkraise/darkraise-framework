@@ -237,7 +237,12 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
             return false;
 
-        int scrollAmount = delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
+        // A high-resolution wheel — every precision touchpad, and a free-spin mouse — reports
+        // fractions of a WHEEL_DELTA detent. Dividing in integers first floors those to zero pixels,
+        // which makes ScrollByPixels report nothing moved and this report the wheel unconsumed, so the
+        // Window walks straight past the tree to an ancestor and the list never scrolls at all.
+        // ScrollViewer already scales in floating point for the same reason.
+        int scrollAmount = (int)((double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount);
         if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
             return false;
         RaiseScrollChangedIfMoved();
@@ -1416,7 +1421,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     private IntPtr HandleMouseWheel(IntPtr wParam)
     {
         int delta = HighWord(wParam);
-        int scrollAmount = delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
+        // Floating point for the same reason as IScrollable.HandleScroll above.
+        int scrollAmount = (int)((double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount);
         if (_scroller.ScrollByPixels(scrollAmount, MaxScroll))
         {
             CancelRename();
