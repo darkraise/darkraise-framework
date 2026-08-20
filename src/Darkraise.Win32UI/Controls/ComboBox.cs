@@ -65,6 +65,76 @@ public class ComboBox : Control, IFrameTickable
 
     public event Action<int>? SelectionChanged;
 
+    private bool _searchable;
+    private string _filter = "";
+
+    // View row -> index into _items, built only while a search filter is active. A null map means
+    // identity, which keeps the non-searchable path allocation-free and byte-for-byte what it was.
+    private List<int>? _view;
+
+    /// <summary>
+    /// Opt-in type-to-filter: while the dropdown is open, printable characters narrow the visible
+    /// rows to a case-insensitive substring match, Backspace shortens the filter and Esc clears it
+    /// before it closes the popup. Off by default so existing dropdowns are untouched.
+    /// <see cref="Items"/> is never mutated and <see cref="SelectedIndex"/> keeps indexing it, so a
+    /// caller's parallel list stays aligned no matter what is on screen.
+    /// </summary>
+    public bool Searchable
+    {
+        get => _searchable;
+        set
+        {
+            if (_searchable == value)
+                return;
+            _searchable = value;
+            ApplyFilter("");
+        }
+    }
+
+    private bool IsFiltering => _searchable && _filter.Length > 0;
+
+    private List<int>? View => IsFiltering ? _view : null;
+
+    /// <summary>Maps a dropdown row to its index in <see cref="Items"/>; -1 when the row does not exist.</summary>
+    private int SourceIndex(int viewIndex) =>
+        View is { } v ? (viewIndex >= 0 && viewIndex < v.Count ? v[viewIndex] : -1) : viewIndex;
+
+    /// <summary>The inverse of <see cref="SourceIndex"/>; -1 when the item is filtered out.</summary>
+    private int ViewIndexOf(int sourceIndex) => View is { } v ? v.IndexOf(sourceIndex) : sourceIndex;
+
+    private int VisibleCount => View?.Count ?? _items.Count;
+
+    private string VisibleItem(int viewIndex) => _items[SourceIndex(viewIndex)];
+
+    private void ApplyFilter(string? text)
+    {
+        var next = text ?? "";
+        if (_filter == next)
+            return;
+
+        // Captured before the map changes so the highlight can follow the same ITEM across filters.
+        var highlightedSource = _list?.HighlightedSourceIndex ?? -1;
+
+        _filter = next;
+        if (!_searchable || _filter.Length == 0)
+        {
+            _view = null;
+        }
+        else
+        {
+            _view = [];
+            for (int i = 0; i < _items.Count; i++)
+            {
+                if (_items[i].Contains(_filter, StringComparison.OrdinalIgnoreCase))
+                    _view.Add(i);
+            }
+        }
+
+        _list?.OnFilterChanged(highlightedSource);
+        _popover?.SyncContentSize();
+        Invalidate();
+    }
+
     private bool _hasError;
 
     /// <summary>
@@ -215,7 +285,24 @@ public class ComboBox : Control, IFrameTickable
         var textX = contentArea.X + padding + 2;
         var textW = textRight - textX;
 
-        if (SelectedItem is { } text)
+        if (IsFiltering)
+        {
+            // While typing, the trigger shows what is being searched for, not the stale value.
+            Renderer.DrawText(
+                ctx,
+                _filter,
+                Tokens.Foreground,
+                textX,
+                contentArea.Y,
+                textW,
+                h,
+                Tokens.FontSizeMd,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
+        }
+        else if (SelectedItem is { } text)
         {
             Renderer.DrawText(
                 ctx,
@@ -285,6 +372,13 @@ public class ComboBox : Control, IFrameTickable
 
         switch (keyCode)
         {
+            case 0x08: // VK_BACK — shortens an active search filter, never the committed value
+                if (IsOpen && IsFiltering)
+                {
+                    ApplyFilter(_filter[..^1]);
+                    return true;
+                }
+                return false;
             case 0x28: // VK_DOWN
                 if (IsOpen)
                 {
@@ -334,6 +428,13 @@ public class ComboBox : Control, IFrameTickable
         return false;
     }
 
+    protected internal override void OnChar(char c)
+    {
+        if (!_searchable || !IsOpen || _isBusy || _isReadOnly || c < ' ')
+            return;
+        ApplyFilter(_filter + c);
+    }
+
     public override Size MeasureOverride(Size available)
     {
         var h = Height > 0 ? Height : Tokens.ControlHeight;
@@ -362,6 +463,15 @@ public class ComboBox : Control, IFrameTickable
             ContentPadding = Popover.NoContentPadding,
             DismissOnTriggerClick = false,
         };
+        // overlays.md gives Esc to the overlay, so a filtered list has to claim the first press here
+        // or the popup would vanish before the user could back out of a typo.
+        _popover.EscapeHandler = () =>
+        {
+            if (!IsFiltering)
+                return false;
+            ApplyFilter("");
+            return true;
+        };
         _popover.Opened += () =>
         {
             _list.ArmScrollToSelection(); // the list outlives each open, so re-arm it every time
@@ -371,6 +481,7 @@ public class ComboBox : Control, IFrameTickable
         };
         _popover.Closed += () =>
         {
+            ApplyFilter(""); // each open starts from the full list
             RotateChevron(0f);
             InvalidateBoxStyle();
             Invalidate();
@@ -416,16 +527,38 @@ public class ComboBox : Control, IFrameTickable
     {
         if (_list is null)
             return;
-        _list.HighlightedIndex = _selectedIndex;
+        _list.HighlightedIndex = ViewIndexOf(_selectedIndex);
     }
 
-    private void OnItemSelected(int index)
+    private void OnItemSelected(int sourceIndex)
     {
-        _popover!.IsOpen = false;
-        SelectedIndex = index;
+        if (sourceIndex < 0)
+            return;
+        if (_popover is not null)
+            _popover.IsOpen = false;
+        SelectedIndex = sourceIndex;
     }
 
     internal ComboBoxList CreateDropdownListForTest() => new(this);
+
+    // ── Search test seams ──
+    // A popup cannot be driven headlessly, so these stand in for typing into an open dropdown.
+
+    internal void ApplyFilterForTest(string? text) => ApplyFilter(text);
+
+    internal int VisibleCountForTest => VisibleCount;
+
+    internal string? VisibleItemForTest(int visibleIndex) =>
+        visibleIndex >= 0 && visibleIndex < VisibleCount ? VisibleItem(visibleIndex) : null;
+
+    internal int SourceIndexForTest(int visibleIndex) => SourceIndex(visibleIndex);
+
+    internal void CommitVisibleForTest(int visibleIndex)
+    {
+        if (visibleIndex < 0 || visibleIndex >= VisibleCount)
+            return;
+        OnItemSelected(SourceIndex(visibleIndex));
+    }
 
     /// <summary>The live dropdown list once the popover exists — the instance reused across opens.</summary>
     internal ComboBoxList? DropdownListForTest => _list;
@@ -453,6 +586,7 @@ public class ComboBox : Control, IFrameTickable
     internal class ComboBoxList : Control, IScrollable, IFrameTickable
     {
         private const int SkeletonRowCount = 3;
+        private const string NoMatchesText = "No matches";
 
         // 16px per design-system.md §8 (icon size inside controls); inset SpacingSm from the
         // row's right edge per selection.md's ComboBox option-row anatomy.
@@ -468,13 +602,20 @@ public class ComboBox : Control, IFrameTickable
         public ComboBoxList(ComboBox owner)
         {
             _owner = owner;
-            _highlightedIndex = owner._selectedIndex;
+            _highlightedIndex = owner.ViewIndexOf(owner._selectedIndex);
             Cursor = CursorType.Hand;
         }
 
         private int ItemHeight => Math.Max(1, _owner.Tokens.ControlHeight);
-        private int VisibleHeight => Math.Min(_owner._items.Count, _owner.MaxVisibleItems) * ItemHeight;
-        private int MaxScroll => Math.Max(0, _owner._items.Count * ItemHeight - VisibleHeight);
+
+        /// <summary>Rows on screen — the filtered view while searching, otherwise every item.</summary>
+        private int RowCount => _owner.VisibleCount;
+
+        // A filter that matches nothing still needs one row of height for the empty-state text.
+        private int MinRowCount => _owner.IsFiltering ? 1 : 0;
+
+        private int VisibleHeight => Math.Min(Math.Max(RowCount, MinRowCount), _owner.MaxVisibleItems) * ItemHeight;
+        private int MaxScroll => Math.Max(0, RowCount * ItemHeight - VisibleHeight);
 
         internal int ScrollOffsetForTest => _scroller.Offset;
         internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
@@ -482,6 +623,7 @@ public class ComboBox : Control, IFrameTickable
         /// <summary>Re-arm the scroll-to-selection the next paint performs.</summary>
         internal void ArmScrollToSelection() => _scrolledToSelection = false;
 
+        /// <summary>The highlighted ROW. Equals the item's index in <c>Items</c> unless a filter is active.</summary>
         public int HighlightedIndex
         {
             get => _highlightedIndex;
@@ -492,9 +634,21 @@ public class ComboBox : Control, IFrameTickable
             }
         }
 
+        internal int HighlightedSourceIndex => _owner.SourceIndex(_highlightedIndex);
+
+        /// <summary>Keep the highlight on the same ITEM across a filter change, or fall back to the first row.</summary>
+        internal void OnFilterChanged(int previousSourceIndex)
+        {
+            _highlightedIndex = RowCount == 0 ? -1 : Math.Max(0, _owner.ViewIndexOf(previousSourceIndex));
+            _scroller.SnapTo(0);
+            if (_highlightedIndex > 0)
+                EnsureVisible(_highlightedIndex);
+            Invalidate();
+        }
+
         public void MoveHighlight(int delta)
         {
-            var count = _owner._items.Count;
+            var count = RowCount;
             if (count == 0)
                 return;
 
@@ -542,8 +696,8 @@ public class ComboBox : Control, IFrameTickable
         {
             if (_owner._isBusy)
                 return; // skeleton rows are not options — nothing to commit
-            if (_highlightedIndex >= 0 && _highlightedIndex < _owner._items.Count)
-                _owner.OnItemSelected(_highlightedIndex);
+            if (_highlightedIndex >= 0 && _highlightedIndex < RowCount)
+                _owner.OnItemSelected(HighlightedSourceIndex);
         }
 
         protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
@@ -552,7 +706,7 @@ public class ComboBox : Control, IFrameTickable
             var w = contentArea.Width;
             var itemHeight = ItemHeight;
             var padding = tokens.SpacingSm + 2;
-            var items = _owner._items;
+            var rowCount = RowCount;
 
             if (_owner._isBusy)
             {
@@ -568,6 +722,25 @@ public class ComboBox : Control, IFrameTickable
                 return;
             }
 
+            if (rowCount == 0)
+            {
+                if (_owner.IsFiltering)
+                    ThemeRenderer.Instance.DrawText(
+                        ctx,
+                        NoMatchesText,
+                        tokens.ForegroundSubtle,
+                        contentArea.X + padding,
+                        contentArea.Y,
+                        w - padding * 2,
+                        itemHeight,
+                        tokens.FontSizeMd,
+                        tokens.FontWeightNormal,
+                        hAlign: 0,
+                        vAlign: 1
+                    );
+                return;
+            }
+
             // On the first paint of each open, scroll so the current selection is in view.
             if (!_scrolledToSelection)
             {
@@ -580,12 +753,12 @@ public class ComboBox : Control, IFrameTickable
             // Render only the visible window (the list scrolls when it exceeds MaxVisibleItems). RowWindow
             // returns an INCLUSIVE last; +1 converts to this loop's exclusive bound (Math.Min re-clamps to
             // count, since RowWindow itself never clamps against it — see RowWindow.Compute's doc comment).
-            (int first, int lastVisible) = RowWindow.Compute(_scroller.Offset, VisibleHeight, itemHeight, items.Count);
-            int last = Math.Min(items.Count, lastVisible + 1);
+            (int first, int lastVisible) = RowWindow.Compute(_scroller.Offset, VisibleHeight, itemHeight, rowCount);
+            int last = Math.Min(rowCount, lastVisible + 1);
             for (int i = first; i < last; i++)
             {
                 var itemY = contentArea.Y + i * itemHeight - _scroller.Offset;
-                var isSelected = i == _owner._selectedIndex;
+                var isSelected = _owner.SourceIndex(i) == _owner._selectedIndex;
                 var isHighlighted = i == _highlightedIndex;
 
                 if (isHighlighted)
@@ -601,7 +774,7 @@ public class ComboBox : Control, IFrameTickable
 
                 ThemeRenderer.Instance.DrawText(
                     ctx,
-                    items[i],
+                    _owner.VisibleItem(i),
                     tokens.Foreground,
                     contentArea.X + padding,
                     itemY,
@@ -631,7 +804,7 @@ public class ComboBox : Control, IFrameTickable
                     ScrollbarPainter.StripWidth,
                     contentArea.Height
                 );
-                _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, items.Count * itemHeight, VisibleHeight, tokens);
+                _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, rowCount * itemHeight, VisibleHeight, tokens);
                 if (_scrollbar.IsAnimating || _scroller.IsAnimating)
                     Invalidate();
             }
@@ -645,7 +818,7 @@ public class ComboBox : Control, IFrameTickable
                 return;
 
             if (
-                _scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, _owner._items.Count * ItemHeight, VisibleHeight)
+                _scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, RowCount * ItemHeight, VisibleHeight)
                 is int offset
             )
             {
@@ -665,7 +838,7 @@ public class ComboBox : Control, IFrameTickable
             {
                 _scroller.SnapTo(
                     Math.Clamp(
-                        _scrollbar.DragTo(_scrollbarTrack, x, y, _owner._items.Count * ItemHeight, VisibleHeight),
+                        _scrollbar.DragTo(_scrollbarTrack, x, y, RowCount * ItemHeight, VisibleHeight),
                         0,
                         MaxScroll
                     )
@@ -680,8 +853,12 @@ public class ComboBox : Control, IFrameTickable
             if (_scrollbar.IsHovered)
                 return;
 
+            var rowCount = RowCount;
+            if (rowCount == 0)
+                return; // Math.Clamp throws when min > max — an empty (or fully filtered out) list has no row to hover
+
             var itemHeight = ItemHeight;
-            var index = Math.Clamp((y + _scroller.Offset) / itemHeight, 0, _owner._items.Count - 1);
+            var index = Math.Clamp((y + _scroller.Offset) / itemHeight, 0, rowCount - 1);
 
             if (index != _highlightedIndex)
             {
@@ -720,8 +897,8 @@ public class ComboBox : Control, IFrameTickable
             }
 
             base.OnClick();
-            if (_highlightedIndex >= 0 && _highlightedIndex < _owner._items.Count)
-                _owner.OnItemSelected(_highlightedIndex);
+            if (_highlightedIndex >= 0 && _highlightedIndex < RowCount)
+                _owner.OnItemSelected(HighlightedSourceIndex);
         }
 
         public override Size MeasureOverride(Size available)
