@@ -84,6 +84,30 @@ public class TreeViewScrollChangedTests
         Assert.Equal(settled, raised);
     }
 
+    // A precision touchpad — and a free-spin mouse wheel — reports fractions of a WHEEL_DELTA detent
+    // rather than whole ones, so every delta here is a value real hardware sends.
+    [Theory]
+    [InlineData(-120, 60)] // one whole detent: WheelLinesPerDetent * LineScrollAmount
+    [InlineData(-40, 20)]
+    [InlineData(-8, 4)]
+    public void HandleScroll_ScalesASubDetentDeltaInsteadOfFlooringItToZero(int delta, int expectedOffset)
+    {
+        using var clock = new SmoothScrollerClock();
+        var tree = FlatTree(1000, out _);
+
+        // False here means the tree declined the wheel outright and the Window walks past it to an
+        // ancestor, which is why a floored delta reads to the user as a list that cannot scroll.
+        Assert.True(((IScrollable)tree).HandleScroll(delta, false));
+
+        for (int i = 0; i < 200 && tree.IsScrollAnimatingForTest; i++)
+        {
+            clock.Advance(16);
+            ((IFrameTickable)tree).OnFrameTick(16);
+        }
+
+        Assert.Equal(expectedOffset, tree.ScrollOffsetForTest);
+    }
+
     [Fact]
     public void VisibleNodeCount_CountsFlattenedRowsNotDeclaredOnes()
     {
