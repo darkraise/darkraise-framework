@@ -738,9 +738,18 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         Closed?.Invoke();
     }
 
+    /// <summary>
+    /// Lets the trigger consume the first Esc while a transient in-popup mode is active — a searchable
+    /// <see cref="ComboBox"/> clears its filter rather than losing the whole list to one keystroke.
+    /// Returning <c>true</c> keeps the popover open; a second press then dismisses it as usual.
+    /// </summary>
+    internal Func<bool>? EscapeHandler { get; set; }
+
     /// <summary>Esc closes the whole popover and returns focus to its trigger (overlays.md: "always, even mid-edit").</summary>
     Control? IDismissibleOverlay.DismissForEscape()
     {
+        if (EscapeHandler?.Invoke() == true)
+            return null;
         Close();
         return _target;
     }
@@ -792,6 +801,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     /// so a test cannot pass against bookkeeping the real open paths do not actually do.
     /// </summary>
     internal void MarkOpenForTest() => LogicalOpen();
+
+    /// <summary>Drives the Esc path <see cref="InputRouter.HandleEscape"/> takes against the overlay stack.</summary>
+    internal Control? DismissForEscapeForTest() => ((IDismissibleOverlay)this).DismissForEscape();
 
     // Destroy the window + D2D resources. Called either immediately (no
     // animation) or after the leave animation completes.
