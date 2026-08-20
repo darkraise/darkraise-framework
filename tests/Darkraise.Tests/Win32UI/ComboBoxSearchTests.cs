@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Theming;
 using Xunit;
 
 /// <summary>
-/// T-2: <see cref="ComboBox.Searchable"/> — opt-in type-to-filter over a VIEW of
+/// <see cref="ComboBox.Searchable"/> — opt-in type-to-filter over a VIEW of
 /// <see cref="ComboBox.Items"/>. The list is never mutated and <see cref="ComboBox.SelectedIndex"/>
 /// never leaks a view-row index, because every consumer indexes its own parallel list by it.
 /// Filters over the fixture below: "a" matches all four, "l" matches Alpha/Charlie/Delta,
@@ -510,6 +510,84 @@ public class ComboBoxSearchTests
 
         Assert.Contains(ctx.Texts, tx => tx.Text == "r");
         Assert.DoesNotContain(ctx.Texts, tx => tx.Text == "Alpha");
+    }
+
+    // -- Items mutated under a live filter --
+
+    [Fact]
+    public void ItemsShrinkingUnderALiveFilter_DoesNotThrowOnTheNextPaint()
+    {
+        var t = ThemeManager.Current;
+        var cb = MakeOpen();
+        var list = cb.DropdownListForTest!;
+        cb.OnChar('l'); // Alpha (0), Charlie (2), Delta (3)
+        Assert.Equal(3, cb.VisibleCountForTest);
+
+        cb.Items.RemoveRange(2, 2); // the map still points at rows 2 and 3, which are gone
+
+        var ctx = new RecordingDrawingContext();
+        Assert.Null(Record.Exception(() => list.OnPaintContent(ctx, new Rectangle(0, 0, 200, t.ControlHeight * 3))));
+        Assert.Equal(["Alpha"], ctx.Texts.Select(x => x.Text));
+    }
+
+    [Fact]
+    public void ItemsShrinkingUnderALiveFilter_ReDerivesTheMapping()
+    {
+        var cb = MakeOpen();
+        cb.OnChar('l'); // Alpha (0), Charlie (2), Delta (3)
+
+        cb.Items.RemoveRange(0, 2); // now Charlie (0), Delta (1)
+
+        Assert.Equal(2, cb.VisibleCountForTest);
+        Assert.Equal(0, cb.SourceIndexForTest(0));
+        Assert.Equal(1, cb.SourceIndexForTest(1));
+        Assert.Equal(["Charlie", "Delta"], Enumerable.Range(0, 2).Select(cb.VisibleItemForTest));
+    }
+
+    [Fact]
+    public void ItemsRefilledUnderALiveFilter_MatchesTheNewContents()
+    {
+        var cb = MakeOpen();
+        cb.OnChar('l'); // Alpha, Charlie, Delta
+
+        cb.Items.Clear();
+        cb.Items.AddRange(["Echo", "Lima", "Foxtrot"]); // the HangarTitleBar refresh shape
+
+        Assert.Equal(1, cb.VisibleCountForTest);
+        Assert.Equal("Lima", cb.VisibleItemForTest(0));
+        Assert.Equal(1, cb.SourceIndexForTest(0));
+    }
+
+    [Fact]
+    public void ItemsClearedUnderALiveFilter_PaintsTheEmptyStateWithoutThrowing()
+    {
+        var t = ThemeManager.Current;
+        var cb = MakeOpen();
+        var list = cb.DropdownListForTest!;
+        cb.OnChar('l');
+
+        cb.Items.Clear();
+
+        var ctx = new RecordingDrawingContext();
+        Assert.Null(Record.Exception(() => list.OnPaintContent(ctx, new Rectangle(0, 0, 200, t.ControlHeight))));
+        Assert.Equal(0, cb.VisibleCountForTest);
+        Assert.Single(ctx.Texts);
+    }
+
+    [Fact]
+    public void CommitAfterItemsShrank_StillReturnsASourceIndexThatExists()
+    {
+        var cb = MakeOpen();
+        var list = cb.DropdownListForTest!;
+        cb.OnChar('l'); // Alpha (0), Charlie (2), Delta (3)
+        list.HighlightedIndex = 2; // Delta
+
+        cb.Items.RemoveRange(2, 2); // only Alpha, Bravo remain — one matching row
+
+        list.CommitHighlight();
+
+        Assert.Equal(-1, cb.SelectedIndex); // the highlighted row no longer exists, so nothing commits
+        Assert.Equal(1, cb.VisibleCountForTest);
     }
 
     private static bool ColorEq(Color a, Color b) => a.R == b.R && a.G == b.G && a.B == b.B && a.A == b.A;

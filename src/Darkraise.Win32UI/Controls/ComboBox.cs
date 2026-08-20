@@ -72,6 +72,11 @@ public class ComboBox : Control, IFrameTickable
     // identity, which keeps the non-searchable path allocation-free and byte-for-byte what it was.
     private List<int>? _view;
 
+    // Items is a raw List the caller mutates directly, with no notification of any kind, so the map
+    // can go stale under an open dropdown. Its item count at build time is the only staleness signal
+    // available; see View.
+    private int _viewSourceCount;
+
     /// <summary>
     /// Opt-in type-to-filter: while the dropdown is open, printable characters narrow the visible
     /// rows to a case-insensitive substring match, Backspace shortens the filter and Esc clears it
@@ -93,18 +98,54 @@ public class ComboBox : Control, IFrameTickable
 
     private bool IsFiltering => _searchable && _filter.Length > 0;
 
-    private List<int>? View => IsFiltering ? _view : null;
+    /// <summary>
+    /// The live row map, re-derived when <see cref="Items"/> has changed size since it was built —
+    /// callers refill the list from background work while the dropdown is open, and a map still
+    /// pointing at removed items would index past the end on the next paint.
+    /// </summary>
+    private List<int>? View
+    {
+        get
+        {
+            if (!IsFiltering)
+                return null;
+            if (_view is null || _viewSourceCount != _items.Count)
+                RebuildView();
+            return _view;
+        }
+    }
 
     /// <summary>Maps a dropdown row to its index in <see cref="Items"/>; -1 when the row does not exist.</summary>
-    private int SourceIndex(int viewIndex) =>
-        View is { } v ? (viewIndex >= 0 && viewIndex < v.Count ? v[viewIndex] : -1) : viewIndex;
+    private int SourceIndex(int viewIndex)
+    {
+        if (View is not { } v)
+            return viewIndex;
+        if (viewIndex < 0 || viewIndex >= v.Count)
+            return -1;
+        // A same-size mutation slips past View's staleness check, so the map is still bounds-checked
+        // against the list it indexes.
+        var source = v[viewIndex];
+        return source >= 0 && source < _items.Count ? source : -1;
+    }
 
     /// <summary>The inverse of <see cref="SourceIndex"/>; -1 when the item is filtered out.</summary>
     private int ViewIndexOf(int sourceIndex) => View is { } v ? v.IndexOf(sourceIndex) : sourceIndex;
 
     private int VisibleCount => View?.Count ?? _items.Count;
 
-    private string VisibleItem(int viewIndex) => _items[SourceIndex(viewIndex)];
+    private string VisibleItem(int viewIndex) => SourceIndex(viewIndex) is var i && i >= 0 ? _items[i] : "";
+
+    private void RebuildView()
+    {
+        _view ??= [];
+        _view.Clear();
+        for (int i = 0; i < _items.Count; i++)
+        {
+            if (_items[i].Contains(_filter, StringComparison.OrdinalIgnoreCase))
+                _view.Add(i);
+        }
+        _viewSourceCount = _items.Count;
+    }
 
     private void ApplyFilter(string? text)
     {
@@ -117,18 +158,9 @@ public class ComboBox : Control, IFrameTickable
 
         _filter = next;
         if (!_searchable || _filter.Length == 0)
-        {
             _view = null;
-        }
         else
-        {
-            _view = [];
-            for (int i = 0; i < _items.Count; i++)
-            {
-                if (_items[i].Contains(_filter, StringComparison.OrdinalIgnoreCase))
-                    _view.Add(i);
-            }
-        }
+            RebuildView();
 
         _list?.OnFilterChanged(highlightedSource);
         _popover?.SyncContentSize();
