@@ -1346,6 +1346,24 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                     handled = false;
                 break;
 
+            // Guarded on MeasureToContent: such a tree is arranged at its full content height and
+            // defers scrolling to its host, so its own Height is the whole list rather than a
+            // viewport — a page computed from it would be the entire list. Declining lets
+            // InputRouter.BubbleKeyDown carry the key to the host ScrollViewer, which owns the
+            // viewport and already implements these keys.
+            case 0x21 when !MeasureToContent: // VK_PRIOR — PageUp jumps a viewport of rows (mirrors DataGrid, data.md:81)
+            case 0x22 when !MeasureToContent: // VK_NEXT — PageDown
+            {
+                int page = Math.Max(1, ViewHeight / Math.Max(ItemHeight, 1));
+                // No cursor yet means the press establishes one at the top rather than jumping a page
+                // from an imaginary position — the convention VK_DOWN and DataGrid.MoveFocus both use.
+                int target =
+                    currentIndex < 0 ? 0 : Math.Clamp(currentIndex + (keyCode == 0x21 ? -page : page), 0, _flatNodes.Count - 1);
+                MoveCursor(_flatNodes[target], shift);
+                handled = true;
+                break;
+            }
+
             case 0x24: // VK_HOME
                 MoveCursor(_flatNodes[0], shift);
                 handled = true;
