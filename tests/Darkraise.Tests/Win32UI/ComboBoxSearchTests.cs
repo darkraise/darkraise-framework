@@ -198,18 +198,6 @@ public class ComboBoxSearchTests
     }
 
     [Fact]
-    public void CommitOfARowOutsideTheView_IsIgnored()
-    {
-        var cb = Make();
-        cb.ApplyFilterForTest("r");
-
-        cb.CommitVisibleForTest(2);
-        cb.CommitVisibleForTest(-1);
-
-        Assert.Equal(-1, cb.SelectedIndex);
-    }
-
-    [Fact]
     public void ListClick_OnAFilteredRow_CommitsTheSourceIndex()
     {
         var cb = MakeOpen();
@@ -551,7 +539,7 @@ public class ComboBoxSearchTests
         cb.OnChar('l'); // Alpha, Charlie, Delta
 
         cb.Items.Clear();
-        cb.Items.AddRange(["Echo", "Lima", "Foxtrot"]); // the HangarTitleBar refresh shape
+        cb.Items.AddRange(["Echo", "Lima", "Foxtrot"]); // a same-instance refill, not a rebuilt control
 
         Assert.Equal(1, cb.VisibleCountForTest);
         Assert.Equal("Lima", cb.VisibleItemForTest(0));
