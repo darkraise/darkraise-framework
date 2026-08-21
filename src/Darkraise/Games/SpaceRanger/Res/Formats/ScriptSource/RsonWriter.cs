@@ -217,7 +217,13 @@ public static class RsonWriter
         WriteNumber(sb, padding, f, "Begin", link.Begin, last: false);
         WriteNumber(sb, padding, f, "End", link.End, last: false);
         WriteNumber(sb, padding, f, "Nom", link.Nom, last: false);
-        WriteBool(sb, padding, f, "Arrow", link.Arrow, last: true);
+        WriteBool(sb, padding, f, "Arrow", link.Arrow, last: link.Payload.Count == 0);
+
+        // Same Dictionary-insertion-order reliance as ScriptObject.Payload above.
+        int li = 0;
+        foreach (var field in link.Payload)
+            WriteJsonProperty(sb, padding, f, field.Key, field.Value, last: ++li == link.Payload.Count);
+
         WriteIndent(sb, indent);
         sb.Append('}');
         WriteTrailer(sb, indent, last);
