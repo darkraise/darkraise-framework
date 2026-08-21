@@ -24,6 +24,12 @@ public sealed class ScriptSourceDocument
 
     public string ScriptTextOut { get; set; } = "";
 
+    /// <summary>Which writer generation this document's scalar-value padding should match on write.
+    /// <see cref="RsonReader"/> infers this from the source file; a document not read from a file
+    /// defaults to <see cref="RsonNumberPadding.FlatTwo"/>, the majority convention across the mod
+    /// corpus (89 of 117 files) — see <see cref="RsonNumberPadding"/> for the full breakdown.</summary>
+    public RsonNumberPadding Padding { get; set; } = RsonNumberPadding.FlatTwo;
+
     public List<ScriptObject> Objects { get; } = [];
 
     public List<ScriptLink> Links { get; } = [];
