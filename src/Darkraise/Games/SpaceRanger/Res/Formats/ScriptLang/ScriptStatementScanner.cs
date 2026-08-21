@@ -20,6 +20,11 @@ using System.Text;
 /// <c>for(i=0;i&lt;n;i=i+1)</c>, whose internal semicolons sit at depth 1 inside the loop header's own
 /// parens and so never end the statement early), and a keyword allowlist would have to be kept in
 /// sync with the game's own keyword set, which is exactly what is not available here.
+///
+/// <see cref="ScriptStatementKind"/> labelling is a separate, purely cosmetic step layered on top
+/// of that boundary rule: it does look at the leading keyword (including <c>for</c>, about a tenth
+/// of non-empty spans in the corpus), but only after the statement's extent is already decided, so
+/// a misclassification can never affect segmentation or <see cref="Reprint"/>.
 /// </summary>
 public static class ScriptStatementScanner
 {
@@ -175,7 +180,10 @@ public static class ScriptStatementScanner
     /// <summary>Classifies from the first keyword of the statement, skipping leading whitespace AND
     /// leading comments first — real scripts routinely precede an <c>if</c>/<c>else</c>/<c>while</c>
     /// with an explanatory same-block comment (e.g. "//Прогресс сброшен\r\nelse{...}"), and a
-    /// whitespace-only trim would silently misclassify those as Simple.</summary>
+    /// whitespace-only trim would silently misclassify those as Simple. <c>for</c> is checked the
+    /// same way — the corpus's C-style <c>for(init;cond;incr){...}</c> loops are common enough
+    /// (about a tenth of non-empty spans) that leaving them as Simple would misrepresent control
+    /// flow to any later graph derivation.</summary>
     private static ScriptStatementKind Classify(string text)
     {
         int i = 0;
@@ -210,6 +218,8 @@ public static class ScriptStatementScanner
             return ScriptStatementKind.Else;
         if (StartsWithKeyword(text, i, "while"))
             return ScriptStatementKind.While;
+        if (StartsWithKeyword(text, i, "for"))
+            return ScriptStatementKind.For;
 
         return ScriptStatementKind.Simple;
     }

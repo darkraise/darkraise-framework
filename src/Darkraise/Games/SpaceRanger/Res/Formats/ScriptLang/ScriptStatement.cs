@@ -7,6 +7,7 @@ public enum ScriptStatementKind
     Else,
     While,
     Block,
+    For,
 }
 
 /// <summary>
