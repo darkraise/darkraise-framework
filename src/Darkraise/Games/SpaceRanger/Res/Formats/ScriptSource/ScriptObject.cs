@@ -16,6 +16,11 @@ public sealed class ScriptObject
 
     public string Name { get; set; } = "";
 
+    /// <summary>The "Visual.Objects" group this object was read from (e.g. "Stars", "Variables").
+    /// Needed to regroup objects into the right arrays and recompute the per-category counts on
+    /// write; the flat <c>Objects</c> list alone cannot recover it.</summary>
+    public string Category { get; set; } = "";
+
     /// <summary>Parent-relative offset, not a world coordinate. World position is the sum up the
     /// <see cref="Parent"/> chain; storing a resolved value would corrupt the file on write.</summary>
     public int PosX { get; set; }
