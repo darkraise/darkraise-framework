@@ -1,4 +1,4 @@
-namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
+﻿namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
 
 using System;
 using System.Buffers.Binary;
@@ -251,9 +251,16 @@ public static class ScriptCompiler
             }
         }
 
-        /// <summary>Writes each undirected star link once, from whichever end sits later in the
+        /// <summary>
+        /// Writes each undirected star link once, from whichever end sits later in the
         /// priority-sorted star list. Writing it from both ends doubles the count and desynchronises
-        /// the walk.</summary>
+        /// the walk.
+        ///
+        /// Which end emits is easy to read backwards, so, from Form_Build.pas:786, inside the loop
+        /// over star <c>i</c>: <c>if listar.IndexOf(ps2) &gt;= i then li.Delete(u)</c>. The link is
+        /// <em>deleted</em> when the other star is at or after <c>i</c>, so only links to strictly
+        /// earlier stars survive and the star holding them is the later of the two.
+        /// </summary>
         private void WriteStarLinks(ScrTailBuilder tail, ScriptObject star, int index)
         {
             var links = new List<(int EndStar, ScriptLink Link)>();
