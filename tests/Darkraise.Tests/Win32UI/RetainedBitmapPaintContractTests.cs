@@ -37,19 +37,21 @@ public class RetainedBitmapPaintContractTests
         using RetainedBitmap bmp = manager.CreateRetainedBitmap(scope.RenderTarget, 2, 2);
         bmp.CopyFromMemory(OpaqueRed(2, 2), 2 * 4, 0, 0, 2, 2); // resource op, outside any BeginDraw
 
-        D2DOffscreenHarness.Surface surface = scope.Capture(ctx =>
-            ctx.DrawRetainedBitmap(
-                bmp,
-                dx: 0,
-                dy: 0,
-                dw: 8,
-                dh: 8,
-                sx: 0,
-                sy: 0,
-                sw: 2,
-                sh: 2,
-                BitmapInterpolation.NearestNeighbor
-            )
+        D2DOffscreenHarness.Surface surface = scope.Capture(
+            ctx =>
+                ctx.DrawRetainedBitmap(
+                    bmp,
+                    dx: 0,
+                    dy: 0,
+                    dw: 8,
+                    dh: 8,
+                    sx: 0,
+                    sy: 0,
+                    sw: 2,
+                    sh: 2,
+                    BitmapInterpolation.NearestNeighbor
+                ),
+            manager
         );
 
         AssertPixel(surface, x: 4, y: 4, b: 0, g: 0, r: 255, a: 255);
@@ -165,19 +167,21 @@ public class RetainedBitmapPaintContractTests
         bmp.CopyFromMemory(OpaqueRed(2, 2), 2 * 4, 0, 0, 2, 2);
         Assert.False(bmp.IsContentLost);
 
-        D2DOffscreenHarness.Surface surface = rt2.Capture(ctx =>
-            ctx.DrawRetainedBitmap(
-                bmp,
-                dx: 0,
-                dy: 0,
-                dw: 8,
-                dh: 8,
-                sx: 0,
-                sy: 0,
-                sw: 2,
-                sh: 2,
-                BitmapInterpolation.NearestNeighbor
-            )
+        D2DOffscreenHarness.Surface surface = rt2.Capture(
+            ctx =>
+                ctx.DrawRetainedBitmap(
+                    bmp,
+                    dx: 0,
+                    dy: 0,
+                    dw: 8,
+                    dh: 8,
+                    sx: 0,
+                    sy: 0,
+                    sw: 2,
+                    sh: 2,
+                    BitmapInterpolation.NearestNeighbor
+                ),
+            manager
         );
 
         AssertPixel(surface, x: 4, y: 4, b: 0, g: 0, r: 255, a: 255);

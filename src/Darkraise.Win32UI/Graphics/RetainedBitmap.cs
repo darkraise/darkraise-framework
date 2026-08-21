@@ -19,13 +19,27 @@ public sealed class RetainedBitmap : IDisposable
     private int _deviceGeneration;
     private bool _disposed;
 
-    internal RetainedBitmap(IntPtr nativeBitmap, int width, int height, int deviceGeneration)
+    internal RetainedBitmap(
+        IntPtr nativeBitmap,
+        int width,
+        int height,
+        int deviceGeneration,
+        Direct2D.D2DRenderTargetManager owner
+    )
     {
         _nativeBitmap = nativeBitmap;
         Width = width;
         Height = height;
         _deviceGeneration = deviceGeneration;
+        Owner = owner;
     }
+
+    /// <summary>
+    /// The manager that allocated this bitmap. Identity is the MANAGER, not the render target: device-loss
+    /// recreation re-allocates against a fresh target while keeping the manager, so keying on the target
+    /// would make every bitmap foreign to its own owner after a GPU reset.
+    /// </summary>
+    internal Direct2D.D2DRenderTargetManager Owner { get; }
 
     public int Width { get; }
     public int Height { get; }

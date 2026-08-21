@@ -73,6 +73,7 @@ public class ContainerControl : Control
         }
 
         PerformLayout();
+        RequestHostLayoutIfNeeded();
     }
 
     public void Remove(Control child)
@@ -88,7 +89,87 @@ public class ContainerControl : Control
         DisposeTree(child);
 
         PerformLayout();
+        RequestHostLayoutIfNeeded();
     }
+
+    /// <summary>
+    /// <see cref="PerformLayout"/> arranges children inside bounds this container already has, and
+    /// returns without doing anything at all when it has none. A visual node only ever receives
+    /// bounds from an ancestor's measure pass, so a child added to a not-yet-measured container is
+    /// attached, painted correctly and given zero space for as long as the container lives — nothing
+    /// downstream of the arrange re-measures anyone. Walking up restarts the measure that will size
+    /// it.
+    ///
+    /// <para>
+    /// An already-measured container needs the exact same walk-up when its content no longer fits the
+    /// bounds it was last given — e.g. a taller field swapping into an already-laid-out panel (v0.7b's
+    /// Properties-panel finding, deferred to framework level until this task: the panel kept its
+    /// placeholder height while real fields grew past it, so a click on the overflow hit-tested into
+    /// whichever control happened to sit underneath instead). Re-running <see cref="Control.Measure"/>
+    /// locally first — the exact call <see cref="Layout"/>'s own Arrange already makes while sizing
+    /// children, so this adds one more like-for-like local Measure for any container whose Layout
+    /// arranges by measuring (every <see cref="Layout.ILayoutManager"/> this project ships does) —
+    /// tells us whether a walk-up is worth trying: a container pinned by an explicit Width AND Height,
+    /// or one whose content still fits what it already has, costs nothing beyond that one probe,
+    /// keeping the original one-local-arrange-per-<see cref="Add"/> promise for the common case.
+    /// </para>
+    ///
+    /// <para>
+    /// The condition below tests "content does not fit the bounds this container currently has" —
+    /// <i>not</i> "content just grew". That state persists for as long as the container remains
+    /// under-provisioned, whether or not anything about its content changed since the last check, so
+    /// on its own this would walk up on every single Add/Remove of a container an ancestor
+    /// permanently under-sizes relative to its content (a content-hugging panel in a fixed-height dock
+    /// slot, say) — one whole host relayout per Add that can never change the outcome, since nothing
+    /// about that ancestor's own arrangement depends on what this container measures.
+    /// <see cref="_futileWalkUpSize"/> remembers the exact size a walk-up already tried and failed to
+    /// grow past, so a repeat of that same failure is skipped until this container's OWN size moves
+    /// for any reason — at which point trying again might succeed, so it is given a real chance to.
+    /// </para>
+    ///
+    /// <para>
+    /// Only growth is checked, not shrinkage. A cross-axis Stretch child — the common case for a
+    /// vertical panel's width — always measures at or below the container's current width (Measure
+    /// never applies stretch; only Arrange does), so comparing for ANY difference rather than only a
+    /// bigger one would walk up on nearly every Add/Remove of a stretch-laid-out container, defeating
+    /// the point of probing first. Shrinking back down when content is removed stays exactly as it was
+    /// before this task (not attempted): the mis-hit-test this fixes is a container too SMALL for its
+    /// content, never one too big.
+    /// </para>
+    /// </summary>
+    private void RequestHostLayoutIfNeeded()
+    {
+        if (!IsVisualNode)
+            return;
+
+        if (Width <= 0 || Height <= 0)
+        {
+            _futileWalkUpSize = null;
+            RequestHostLayout();
+            return;
+        }
+
+        if (HasExplicitWidth && HasExplicitHeight)
+            return;
+
+        var current = new Size(Width, Height);
+        var natural = Measure(current);
+        if (natural.Width <= current.Width && natural.Height <= current.Height)
+        {
+            _futileWalkUpSize = null;
+            return;
+        }
+
+        if (_futileWalkUpSize == current)
+            return;
+
+        RequestHostLayout();
+
+        _futileWalkUpSize = Width == current.Width && Height == current.Height ? current : null;
+    }
+
+    /// <summary>See the last <c>&lt;para&gt;</c> on <see cref="RequestHostLayoutIfNeeded"/>.</summary>
+    private Size? _futileWalkUpSize;
 
     /// <summary>
     /// Move an existing child to the end of <see cref="Children"/>. Needed because

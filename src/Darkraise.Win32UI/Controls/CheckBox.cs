@@ -111,6 +111,11 @@ public class CheckBox : Control, IFrameTickable
         get => _isChecked;
         set
         {
+            // Unchanged AND not indeterminate: a genuine no-op. A box that IS indeterminate still
+            // has a real transition to make even when value == _isChecked already (indeterminate
+            // clears below), so the guard must not fire on that value equality alone.
+            if (value == _isChecked && !_isIndeterminate)
+                return;
             _isChecked = value;
             _isIndeterminate = false;
             if (value)

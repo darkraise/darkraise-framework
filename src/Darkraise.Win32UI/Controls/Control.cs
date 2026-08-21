@@ -381,8 +381,18 @@ public abstract class Control : IDisposable
                 InvalidateRenderHost();
             else if (Handle != IntPtr.Zero)
                 NativeMethods.EnableWindow(Handle, value);
+            if (!value)
+                OnDisabled();
         }
     }
+
+    /// <summary>
+    /// Called when <see cref="Enabled"/> transitions to <c>false</c>. A control mid-interaction (a
+    /// drag, a press) must end that interaction here rather than leave it dangling — going disabled
+    /// gives the user no other way to finish it, and a mouse capture left held by a now-disabled
+    /// control would keep swallowing every further mouse event in the window.
+    /// </summary>
+    protected virtual void OnDisabled() { }
 
     /// <summary>
     /// Opt-in flag: when true, the renderer dims this control's whole subtree through the shared opacity

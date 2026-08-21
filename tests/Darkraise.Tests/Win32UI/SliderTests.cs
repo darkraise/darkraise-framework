@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using System.Linq;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
@@ -1828,5 +1829,202 @@ public class SliderTests
         slider.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 260));
 
         Assert.Equal(2, ctx.MeasureTextCallsByText.GetValueOrDefault("0"));
+    }
+
+    // ── v0.7b: the drag boundary, published for interactive-session callers ──
+
+    [Fact]
+    public void DragCompleted_FiresOnceWithTheFinalValue()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        var completed = new List<double>();
+        slider.DragCompleted += v => completed.Add(v);
+
+        slider.OnMouseDown(MouseButton.Left, 100, 20);
+        slider.OnMouseMove(150, 20);
+        slider.OnMouseUp(MouseButton.Left, 150, 20);
+
+        Assert.Single(completed);
+        Assert.Equal(slider.Value, completed[0]);
+    }
+
+    /// <summary>
+    /// The distinction the adjustment panel depends on: Escape must NOT look like a release, because a
+    /// release commits a history entry and Escape must not write one.
+    /// </summary>
+    [Fact]
+    public void Escape_RaisesDragCancelled_AndNeverDragCompleted()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        int completed = 0,
+            cancelled = 0;
+        slider.DragCompleted += _ => completed++;
+        slider.DragCancelled += () => cancelled++;
+
+        slider.OnMouseDown(MouseButton.Left, 100, 20);
+        slider.OnMouseMove(150, 20);
+        Assert.True(slider.OnKeyDown(0x1B, shift: false)); // VK_ESCAPE
+
+        Assert.Equal(0, completed);
+        Assert.Equal(1, cancelled);
+    }
+
+    /// <summary>
+    /// A mouse-up that ends no drag must stay silent. Without this, a stray release over a slider would
+    /// commit a history entry for a gesture that never happened.
+    /// </summary>
+    [Fact]
+    public void MouseUp_WithoutADrag_RaisesNothing()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        int completed = 0,
+            cancelled = 0;
+        slider.DragCompleted += _ => completed++;
+        slider.DragCancelled += () => cancelled++;
+
+        slider.OnMouseUp(MouseButton.Left, 150, 20);
+
+        Assert.Equal(0, completed);
+        Assert.Equal(0, cancelled);
+    }
+
+    [Fact]
+    public void Escape_WithoutADrag_RaisesNothing()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        int cancelled = 0;
+        slider.DragCancelled += () => cancelled++;
+
+        slider.OnKeyDown(0x1B, shift: false);
+
+        Assert.Equal(0, cancelled);
+    }
+
+    // ── v0.7c Task 16: an interrupted drag must still complete — capture theft, Enabled = false,
+    // and disposal are all drag-ending paths that previously fired neither DragCompleted nor
+    // DragCancelled, leaking an open scrub session. ──
+
+    /// <summary>
+    /// Capture stolen mid-drag (alt-tab, a popup taking capture) delivers WM_CAPTURECHANGED to this
+    /// control's own HandleMessage. Also proves a real mouse-up delivered afterward — the OS still
+    /// owes this button press an up-event even though capture already moved elsewhere — cannot then
+    /// fire DragCompleted for a drag that was already cancelled.
+    /// </summary>
+    [Fact]
+    public void CaptureLost_MidDrag_RaisesDragCancelledOnce_NeverDragCompleted()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        int completed = 0,
+            cancelled = 0;
+        slider.DragCompleted += _ => completed++;
+        slider.DragCancelled += () => cancelled++;
+
+        slider.OnMouseDown(MouseButton.Left, 100, 20);
+        slider.OnMouseMove(150, 20);
+        slider.HandleMessage(NativeConstants.WM_CAPTURECHANGED, IntPtr.Zero, IntPtr.Zero);
+
+        Assert.Equal(1, cancelled);
+        Assert.Equal(0, completed);
+
+        slider.OnMouseUp(MouseButton.Left, 150, 20);
+        Assert.Equal(1, cancelled);
+        Assert.Equal(0, completed);
+    }
+
+    /// <summary>
+    /// Enabled flipping to false mid-drag must end the drag rather than leave capture (and
+    /// _preDragValue) dangling — OnMouseMove/OnMouseDown already gate on Enabled, so nothing else
+    /// would ever clear them. Also proves a subsequent real mouse-up cannot fire DragCompleted for
+    /// a drag already cancelled by the disable.
+    /// </summary>
+    [Fact]
+    public void EnabledSetFalse_MidDrag_RaisesDragCancelledOnce_NeverDragCompleted()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        int completed = 0,
+            cancelled = 0;
+        slider.DragCompleted += _ => completed++;
+        slider.DragCancelled += () => cancelled++;
+
+        slider.OnMouseDown(MouseButton.Left, 100, 20);
+        slider.OnMouseMove(150, 20);
+        slider.Enabled = false;
+
+        Assert.Equal(1, cancelled);
+        Assert.Equal(0, completed);
+
+        slider.OnMouseUp(MouseButton.Left, 150, 20);
+        Assert.Equal(1, cancelled);
+        Assert.Equal(0, completed);
+    }
+
+    /// <summary>
+    /// Disposal mid-drag must end the drag too — a caller driving an interactive session otherwise
+    /// holds its slot open forever once the slider that would have told it is gone.
+    /// </summary>
+    [Fact]
+    public void Disposed_MidDrag_RaisesDragCancelledOnce_NeverDragCompleted()
+    {
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = 100,
+            Step = 1,
+            Width = 200,
+        };
+        slider.MeasureOverride(new Size(200, 40));
+        int completed = 0,
+            cancelled = 0;
+        slider.DragCompleted += _ => completed++;
+        slider.DragCancelled += () => cancelled++;
+
+        slider.OnMouseDown(MouseButton.Left, 100, 20);
+        slider.OnMouseMove(150, 20);
+        slider.Dispose();
+
+        Assert.Equal(1, cancelled);
+        Assert.Equal(0, completed);
     }
 }

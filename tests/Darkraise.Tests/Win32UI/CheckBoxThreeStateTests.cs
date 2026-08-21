@@ -68,4 +68,32 @@ public class CheckBoxThreeStateTests
 
         Assert.Equal(new[] { true, false }, events);
     }
+
+    // ── v0.7c Task 17: a no-op IsChecked set must not raise CheckedChanged — asymmetric with
+    // Slider.Value, which already returns early on a no-op set, this fired unconditionally and
+    // caused a real stack overflow when a panel mirroring model state wrote it back on every
+    // CheckedChanged. ──
+
+    [Fact]
+    public void SettingIsChecked_ToTheValueItAlreadyHolds_RaisesNothing()
+    {
+        var box = new CheckBox { IsChecked = true };
+        int raised = 0;
+        box.CheckedChanged += _ => raised++;
+        box.IsChecked = true;
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void SettingIsChecked_FromIndeterminate_StillRaises()
+    {
+        // The guard must compare the CHECKED value only after indeterminate state is accounted for:
+        // a box that is indeterminate and is set to false has genuinely changed, even though
+        // _isChecked may already be false.
+        var box = new CheckBox { IsIndeterminate = true };
+        int raised = 0;
+        box.CheckedChanged += _ => raised++;
+        box.IsChecked = false;
+        Assert.Equal(1, raised);
+    }
 }
