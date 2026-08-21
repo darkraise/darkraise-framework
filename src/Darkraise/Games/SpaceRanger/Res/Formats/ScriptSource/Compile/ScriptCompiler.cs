@@ -375,7 +375,14 @@ public static class ScriptCompiler
 
                 if (type > 6)
                 {
-                    diagnostics.Add(Where(place) + $": unknown place type {type}; no field set is defined for it");
+                    // The generic path below would be a guess, and ScrTailScanner refuses to guess
+                    // here too: the emitted file would be one this build cannot read back. Refusing
+                    // outright is the only honest answer.
+                    throw new ResFormatException(
+                        "ScriptSource",
+                        0,
+                        Where(place) + $": unknown place type {type}; refusing to guess which optional fields follow it"
+                    );
                 }
 
                 if (type != 0)
