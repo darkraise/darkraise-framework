@@ -49,12 +49,15 @@ public static class RsonWriter
         "Loops",
     ];
 
+    private static readonly HashSet<string> KnownCategories = new(CategoryOrder, StringComparer.Ordinal);
+
     public static void WriteFile(ScriptSourceDocument doc, string path) =>
         File.WriteAllText(path, Write(doc), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
     public static string Write(ScriptSourceDocument doc)
     {
         ArgumentNullException.ThrowIfNull(doc);
+        EnsureCategoriesAreKnown(doc);
         var padding = doc.Padding;
 
         var sb = new StringBuilder();
@@ -158,6 +161,32 @@ public static class RsonWriter
 
         sb.Append('}');
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Rejects any object whose <see cref="ScriptObject.Category"/> is not one of the 15 in
+    /// <see cref="CategoryOrder"/>, before a single byte is written.
+    ///
+    /// <para>Written out, such an object would still get its own group under "Visual.Objects" while
+    /// the ".Count" header block — which iterates CategoryOrder — had no line for it, so the counts
+    /// and the content would disagree and nothing would say so. A default-constructed
+    /// <see cref="ScriptObject"/> has <c>Category = ""</c>, which makes an editor building a
+    /// document by hand the likeliest way to reach this, so it fails loudly rather than emitting a
+    /// file RScript would read wrong.</para>
+    /// </summary>
+    private static void EnsureCategoriesAreKnown(ScriptSourceDocument doc)
+    {
+        foreach (var obj in doc.Objects)
+        {
+            if (!KnownCategories.Contains(obj.Category))
+            {
+                throw new ArgumentException(
+                    $"Object #{obj.Id} ({obj.Type}) has category \"{obj.Category}\", which is not one of the {CategoryOrder.Length} "
+                        + $"the format defines: {string.Join(", ", CategoryOrder)}.",
+                    nameof(doc)
+                );
+            }
+        }
     }
 
     /// <summary>"Visual.Objects" is a single-element array wrapping one object whose own properties

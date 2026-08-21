@@ -22,6 +22,26 @@ using Darkraise.Games.SpaceRanger.Res.Io;
 /// file version 5 only. Versions 7 and 8 were recovered by decoding the real corpus and requiring
 /// the walk to end on the file's last byte — see <see cref="Read"/> for what that establishes and
 /// what it does not.</para>
+///
+/// <para><b>Payload shapes here are NOT the ones <see cref="RsonReader"/> produces.</b> Both readers
+/// fill the same <see cref="ScriptSourceDocument"/> and agree on every typed property — id, type,
+/// name, category, position, parent, links, rects, text table — but three
+/// <see cref="ScriptObject.Payload"/> entries differ, because each reader reproduces its own file
+/// format rather than converting to a common form:
+/// <list type="bullet">
+/// <item><c>Code</c> (on Tif/Twhile/Top) is a single JSON string here, holding the whole script body
+/// with its line breaks embedded. From .rson it is a JSON <em>array</em>, one element per line.</item>
+/// <item><c>Total.Lines</c> accompanies that array in .rson and is absent here, since the binary
+/// stores no line count.</item>
+/// <item><c>DMsg.Num</c> (TDialogMsg) and <c>AMsg.Num</c> (TDialogAnswer) are present in .rson as
+/// decimal strings and absent here, for the same reason: the binary does not store them. They are
+/// the ordinal of the message within its dialog, and an editor is expected to maintain them.</item>
+/// </list>
+/// Nothing in this assembly depends on the difference — the writer only ever round-trips documents
+/// that came from .rson, and the twin cross-check compares typed properties, not payloads. Any
+/// consumer that accepts documents from <em>both</em> readers must handle both shapes, or normalise
+/// on import; reading <c>Code</c> as an array will fail on every .svr-sourced document, and reading
+/// it as a string will fail on every .rson-sourced one.</para>
 /// </summary>
 public static class SvrReader
 {

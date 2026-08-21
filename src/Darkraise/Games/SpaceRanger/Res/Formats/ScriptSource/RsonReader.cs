@@ -2,6 +2,7 @@ namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -11,9 +12,15 @@ using System.Text.RegularExpressions;
 /// ("ViewPos.x"), objects arrive grouped by category under a single-element "Visual.Objects" array,
 /// and "#" is a number on objects but a string in the text table — so every integer read goes
 /// through <see cref="AsInt"/> rather than assuming a JSON kind.
+///
+/// <para>Every failure leaves this class as a <see cref="ResFormatException"/>, matching
+/// <see cref="SvrReader"/>: callers catch that one type to treat a single bad file as unreadable
+/// rather than fatal, and a raw <c>JsonException</c> escaping here would bypass them.</para>
 /// </summary>
 public static class RsonReader
 {
+    private const string FormatName = "rson";
+
     private static readonly HashSet<string> KnownHeaderKeys =
     [
         "FileID",
@@ -40,12 +47,45 @@ public static class RsonReader
     /// cannot false-match inside a code string.</summary>
     private static readonly Regex NumberPaddingProbe = new("^( {4,})\"[A-Za-z0-9_.#]+\":( +)[-0-9]", RegexOptions.Multiline);
 
+    /// <summary>Reading the file's bytes is the caller's own concern, so an <c>IOException</c> from
+    /// a missing or locked path travels as itself; only what the content turns out to be becomes a
+    /// <see cref="ResFormatException"/>. Same split as <see cref="SvrReader.ReadFile"/>.</summary>
     public static ScriptSourceDocument ReadFile(string path) => Read(File.ReadAllText(path));
 
+    /// <summary>
+    /// Parses one .rson document.
+    ///
+    /// <para>This is a thin wrapper over <see cref="ReadCore"/> purely so the failure contract has
+    /// one place to live. <c>JsonDocument.Parse</c>, <c>GetInt32</c> and <c>EnumerateObject</c> each
+    /// signal bad input with a different exception type, and none of them is the type a caller
+    /// sweeping a corpus is watching for.</para>
+    /// </summary>
     public static ScriptSourceDocument Read(string json)
+    {
+        try
+        {
+            return ReadCore(json);
+        }
+        catch (Exception ex) when (ex is not ResFormatException and not OutOfMemoryException)
+        {
+            // Deliberately broad: the point is that nothing content-shaped escapes as its own type.
+            // OutOfMemoryException is excluded because it says nothing about the document, and a
+            // ResFormatException raised below already carries a better message than this one.
+            throw new ResFormatException(FormatName, 0, $"Not a readable script source: {ex.Message}", ex);
+        }
+    }
+
+    private static ScriptSourceDocument ReadCore(string json)
     {
         using var jsonDoc = JsonDocument.Parse(json);
         var root = jsonDoc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new ResFormatException(
+                FormatName,
+                0,
+                $"The document's root is {root.ValueKind}, not the expected JSON object."
+            );
+
         var doc = new ScriptSourceDocument
         {
             FileId = AsInt(root, "FileID"),
@@ -143,16 +183,28 @@ public static class RsonReader
 
     /// <summary>"#" is a number on objects and a string in the text table, so neither JSON kind can
     /// be assumed anywhere. <paramref name="defaultValue"/> matters for fields with a non-zero
-    /// sentinel for "absent", such as <see cref="ScriptObject.Parent"/>'s -1.</summary>
+    /// sentinel for "absent", such as <see cref="ScriptObject.Parent"/>'s -1, and it applies to
+    /// every outcome that does not yield an integer — absent, wrong kind, unparseable, or out of
+    /// int range alike. Falling back to 0 for the latter three would silently reparent an object to
+    /// object 0, which is the same defect the absent case exists to avoid.</summary>
     private static int AsInt(JsonElement parent, string name, int defaultValue = 0)
     {
         if (!parent.TryGetProperty(name, out var value))
             return defaultValue;
         return value.ValueKind switch
         {
-            JsonValueKind.Number => value.GetInt32(),
-            JsonValueKind.String => int.TryParse(value.GetString(), out int parsed) ? parsed : 0,
-            _ => 0,
+            JsonValueKind.Number => value.TryGetInt32(out int number) ? number : defaultValue,
+            // Invariant, because the digits and the '-' in a generated file are invariant; a culture
+            // whose NegativeSign is not U+002D would otherwise fail to parse a real "-1".
+            JsonValueKind.String => int.TryParse(
+                value.GetString(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int parsed
+            )
+                ? parsed
+                : defaultValue,
+            _ => defaultValue,
         };
     }
 
@@ -161,9 +213,14 @@ public static class RsonReader
 
     /// <summary>Finds the first line that can tell the two writer generations apart and reads the
     /// convention off it directly, rather than guessing from FileVersion (both generations share
-    /// FileVersion 8) or any other field. A document with no such line (no object, link, rect, or
-    /// text-table field ever sits deeper than the header) defaults to <see cref="RsonNumberPadding.FlatTwo"/>,
-    /// matching <see cref="ScriptSourceDocument.Padding"/>'s own default.</summary>
+    /// FileVersion 8) or any other field. Only a NUMBER-valued field deeper than the header can tell
+    /// them apart here: the probe requires a digit or '-' where the value starts, so a string-valued
+    /// field never matches however deep it sits — which excludes the whole text table, whose "#" and
+    /// "String" are both strings. A document with no such line — no numeric field on any object,
+    /// link or rect — defaults to <see cref="RsonNumberPadding.FlatTwo"/>, matching
+    /// <see cref="ScriptSourceDocument.Padding"/>'s own default. In practice that fallback is only
+    /// reached by a document with no objects, links and rects at all, since every object carries
+    /// numeric "Pos.x"/"Pos.y"/"Parent"/"#" and every link numeric "Begin"/"End"/"Nom".</summary>
     private static RsonNumberPadding DetectPadding(string json)
     {
         var probe = NumberPaddingProbe.Match(json);
