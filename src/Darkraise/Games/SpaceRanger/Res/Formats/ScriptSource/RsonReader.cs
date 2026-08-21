@@ -49,8 +49,9 @@ public static class RsonReader
 
         foreach (var property in root.EnumerateObject())
         {
-            // Counts are derived from the collections on write, so they are not preserved here;
-            // anything else unrecognised is, because dropping it would fail fidelity.
+            // Counts are recomputed on write from the collections and each object's Category, so
+            // they are not preserved here; anything else unrecognised is, because dropping it would
+            // fail fidelity.
             if (!KnownHeaderKeys.Contains(property.Name) && !property.Name.EndsWith(".Count", StringComparison.Ordinal))
                 doc.UnknownHeaderFields[property.Name] = property.Value.Clone();
         }
@@ -60,7 +61,7 @@ public static class RsonReader
             foreach (var group in groups.EnumerateArray())
             foreach (var category in group.EnumerateObject())
             foreach (var item in category.Value.EnumerateArray())
-                doc.Objects.Add(ReadObject(item));
+                doc.Objects.Add(ReadObject(item, category.Name));
         }
 
         if (root.TryGetProperty("Visual.Links", out var links))
@@ -100,16 +101,17 @@ public static class RsonReader
         return doc;
     }
 
-    private static ScriptObject ReadObject(JsonElement item)
+    private static ScriptObject ReadObject(JsonElement item, string category)
     {
         var parsed = new ScriptObject
         {
             Id = AsInt(item, "#"),
             Type = AsString(item, "Type"),
             Name = AsString(item, "Name"),
+            Category = category,
             PosX = AsInt(item, "Pos.x"),
             PosY = AsInt(item, "Pos.y"),
-            Parent = AsInt(item, "Parent"),
+            Parent = AsInt(item, "Parent", -1),
         };
         foreach (var field in item.EnumerateObject())
         {
@@ -120,11 +122,12 @@ public static class RsonReader
     }
 
     /// <summary>"#" is a number on objects and a string in the text table, so neither JSON kind can
-    /// be assumed anywhere.</summary>
-    private static int AsInt(JsonElement parent, string name)
+    /// be assumed anywhere. <paramref name="defaultValue"/> matters for fields with a non-zero
+    /// sentinel for "absent", such as <see cref="ScriptObject.Parent"/>'s -1.</summary>
+    private static int AsInt(JsonElement parent, string name, int defaultValue = 0)
     {
         if (!parent.TryGetProperty(name, out var value))
-            return 0;
+            return defaultValue;
         return value.ValueKind switch
         {
             JsonValueKind.Number => value.GetInt32(),
