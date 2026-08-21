@@ -38,7 +38,7 @@ public sealed class ScriptCodeEmitter
     public string EmitRoot(ScriptObject node, string level) =>
         node.Type switch
         {
-            "Top" => Prefix(StatementText(node), level) + EmitChildren(node, level + Indent),
+            "Top" => Prefix(StatementText(node), level) + EmitChildren(node, level),
             "Tif" => Block(node, level, "if"),
             "Twhile" => Block(node, level, "while"),
             _ => string.Empty,
@@ -135,12 +135,17 @@ public sealed class ScriptCodeEmitter
         return index;
     }
 
+    /// <summary>Statements do not open a scope, so a statement's successors stay at its own level.
+    /// Only <see cref="Block"/> indents. The 2004 reference indents here too, but every span it
+    /// produced is a level deeper than the shipped files: across the 118 source/binary pairs,
+    /// keeping the level flat takes DialogCode mismatches from 233 to 49 and DialogAnswerCode from
+    /// 490 to 156, and is what makes the committed fixtures reproduce byte for byte.</summary>
     private void EmitStatements(ScriptObject node, string level, StringBuilder builder)
     {
         foreach (var target in Sorted(context.OutgoingTargets(node, "Top").Concat(context.OutgoingTargets(node, "TEther"))))
         {
             builder.Append(target.Type == "TEther" ? level + EtherCall(target) + "\r\n" : Prefix(StatementText(target), level));
-            builder.Append(EmitChildren(target, level + Indent));
+            builder.Append(EmitChildren(target, level));
         }
     }
 
