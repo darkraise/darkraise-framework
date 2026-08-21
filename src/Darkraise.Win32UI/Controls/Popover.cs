@@ -322,7 +322,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             {
                 _d2dContext.Dispose();
                 _d2dManager.Recreate();
-                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
                 NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
             }
         }
@@ -584,7 +584,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         // Create D2D render target for this popup HWND
         _d2dManager = new D2DRenderTargetManager(Handle);
         _d2dManager.Create();
-        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
 
         if (Content is not null)
         {

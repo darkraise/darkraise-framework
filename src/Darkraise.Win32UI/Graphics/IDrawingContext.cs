@@ -238,6 +238,14 @@ public interface IDrawingContext : IDisposable
         throw new NotSupportedException("This drawing backend does not support retained bitmaps.");
 
     /// <summary>
+    /// Whether this context is allowed to draw <paramref name="bitmap"/>. A retained bitmap belongs to the
+    /// device that allocated it; handing one to a context on a different device is not a degraded draw but
+    /// a failed one, and Direct2D discards the whole batch — including the clear — when it happens. The
+    /// default is false so a backend that cannot allocate retained bitmaps also never claims to draw them.
+    /// </summary>
+    bool CanDrawRetainedBitmap(RetainedBitmap bitmap) => false;
+
+    /// <summary>
     /// Draw a region of a <see cref="RetainedBitmap"/> into a destination rectangle, honoring the
     /// ambient transform (D28) — exactly the operation darkfoto's CanvasControl uses to paint its
     /// cached viewport each frame (nearest-neighbor above 400% zoom for crisp pixels, linear at/below).

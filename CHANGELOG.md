@@ -94,3 +94,41 @@ system. Highlights, in consumer terms:
   operability walk, and variant/state rows for every control including busy and
   invalid states — with all example copy conforming to the design system's writing
   rules.
+
+### Darkraise.Win32UI — OS file drop
+
+- Added `Window.EnableFileDrop(DropTargetStateMachine)` and `Window.DisableFileDrop()`.
+  One drop target per window. The window owns `OleInitialize`, `RegisterDragDrop`, the
+  COM wrapper's lifetime, and revokes registration on destruction while the HWND is
+  still valid.
+- The window must be **realized** (have a live HWND) before calling
+  `EnableFileDrop`; calling it earlier throws `InvalidOperationException`.
+- Hit-testing which part of the window received the drop is the caller's job — the
+  state machine reports coordinates, and the caller decides what is under them.
+- `IDropTarget` and `OleDropTarget` remain **internal**, deliberately: they are
+  implementation plumbing for the registration, not part of the public surface.
+- `OleUninitialize` is deliberately **never** called. The thread that calls
+  `OleInitialize` is the UI thread and lives for the process; uninitializing OLE while
+  any OLE object (including a still-registered drop target) may be alive is a
+  use-after-free.
+
+### Darkraise.Win32UI — cancellable window close
+
+- Added `Window.Closing` (`Action<WindowClosingEventArgs>`) and
+  `Window.RequestClose()`. Set `WindowClosingEventArgs.Cancel` to veto a close and
+  leave the window open — the seam an application needs to warn about unsaved work
+  before the window goes.
+- `Closing` is raised for every close the **user** asks for: the caption X, Alt+F4, and
+  closing from the taskbar (all of which arrive as `WM_CLOSE`), plus `RequestClose()`.
+- `Close()` is unchanged and stays the **unconditional** close: it does not raise
+  `Closing`. The pair mirrors `TabControl.RemoveTabAt` / `TabControl.RequestCloseTab` —
+  route an application's own Exit command through `RequestClose()` so one gate answers
+  for every close gesture.
+- A `Closing` handler that throws is treated as a veto, matching
+  `TabControl.RequestCloseTab`: a bug in consumer code must not become a silent discard
+  of the user's work.
+- `Close()` no longer drops the window's theme and motion subscriptions. It only posts
+  `WM_CLOSE`, and the window is live until that is dispatched; unsubscribing there left
+  it deaf to theme changes for that interval, and permanently deaf when there was no
+  HWND to post to. The `WM_CLOSE` and `WM_DESTROY` arms still unsubscribe, after the
+  veto has been consulted.

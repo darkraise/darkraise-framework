@@ -203,7 +203,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         // before ShowWindow so the first paint has a target.
         _d2dManager = new D2DRenderTargetManager(Handle);
         _d2dManager.Create();
-        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
 
         // Show WITHOUT activating (like Popover): the owner keeps focus so there is no activation
         // thrash. The ROOT popup takes mouse capture so every click is routed here — inside clicks
@@ -456,7 +456,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
             {
                 _d2dContext.Dispose();
                 _d2dManager.Recreate();
-                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
                 NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
             }
         }

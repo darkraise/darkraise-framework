@@ -64,7 +64,10 @@ internal static class ControlRasterizer
             dcRt.BindDC(memDc, in bindRect);
 
             dcDeviceContext = D2DDeviceContextHelper.TryCreate(dcRt);
-            ctx = new Direct2DDrawingContext(dcRt, dcDeviceContext);
+            // No manager: this render target is released when the call returns, so a retained bitmap
+            // allocated against it would outlive its device — ImageSource caches the first one it gets
+            // for the source's whole lifetime. Refusing to allocate is what keeps that from happening.
+            ctx = new Direct2DDrawingContext(dcRt, dcDeviceContext, renderTargetManager: null);
             dcRt.BeginDraw();
             var transparent = default(D2D1_COLOR_F); // (0,0,0,0)
             unsafe
@@ -73,7 +76,9 @@ internal static class ControlRasterizer
             }
             ctx.BeginFrame();
             VisualTreeRenderer.Render(control, ctx, size, size);
-            dcRt.EndDraw(out _, out _);
+            int endHr = dcRt.EndDraw(out _, out _);
+            if (D2DErrors.RenderFailed(endHr))
+                return null;
 
             pixels = new byte[size * size * 4];
             Marshal.Copy(bits, pixels, 0, pixels.Length);

@@ -95,6 +95,23 @@ public class Slider : Control
 
     public event Action<double>? ValueChanged;
 
+    /// <summary>
+    /// A drag ended with a release, carrying the final value. Callers driving an interactive session —
+    /// an adjustment scrub, a transform — commit here, so one drag is one history entry.
+    ///
+    /// <para>Deliberately silent on a release that ended no drag, and on the Escape path: see
+    /// <see cref="DragCancelled"/>.</para>
+    /// </summary>
+    public event Action<double>? DragCompleted;
+
+    /// <summary>
+    /// A drag ended with Escape. <see cref="Value"/> has already been restored to its pre-drag value and
+    /// <see cref="ValueChanged"/> has already fired with it. A caller driving an interactive session must
+    /// roll back here rather than commit — without this event it could not tell an abandoned drag from a
+    /// finished one, and would hold its session open indefinitely.
+    /// </summary>
+    public event Action? DragCancelled;
+
     private bool _showValueTooltip;
 
     /// <summary>
@@ -645,13 +662,91 @@ public class Slider : Control
         base.OnMouseUp(button, x, y);
         if (button == MouseButton.Left)
         {
+            // Read before clearing: _preDragValue being non-null is the only record that a drag began,
+            // and a release that ended no drag must not look like a completed gesture.
+            bool wasDragging = _preDragValue is not null;
             _preDragValue = null;
             if (IsVisualNode)
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
             else
                 NativeMethods.ReleaseCapture();
+            if (wasDragging)
+                DragCompleted?.Invoke(_value);
         }
         InvalidateBoxStyle();
+    }
+
+    /// <summary>
+    /// <c>WM_CAPTURECHANGED</c> — capture was taken by something else (alt-tab, a popup opening
+    /// over this slider) while a drag was in progress. Without this handler, an interrupted drag
+    /// left <see cref="_preDragValue"/> set forever: no further <see cref="OnMouseMove"/> or
+    /// <see cref="OnMouseUp"/> for that button press can ever reach a control that no longer holds
+    /// capture, so neither <see cref="DragCompleted"/> nor <see cref="DragCancelled"/> would
+    /// otherwise fire. Never releases capture itself — by the time this message arrives capture
+    /// already belongs to whoever just took it, and calling <c>ReleaseCapture</c> here would tear
+    /// that new capture away instead of the drag this control lost.
+    /// </summary>
+    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == NativeConstants.WM_CAPTURECHANGED)
+        {
+            CancelInterruptedDrag(releaseCapture: false);
+            return IntPtr.Zero;
+        }
+        return base.HandleMessage(msg, wParam, lParam);
+    }
+
+    /// <summary>
+    /// <see cref="Control.Enabled"/> flipping to <c>false</c> mid-drag: <see cref="OnMouseMove"/> already
+    /// gates on <see cref="Control.Enabled"/>, so this control can no longer update
+    /// <see cref="Value"/> from further pointer input, yet it still HOLDS capture — unlike the
+    /// <c>WM_CAPTURECHANGED</c> case above, nothing has taken it away, so every mouse event in the
+    /// window would otherwise keep routing to this now-disabled slider forever.
+    /// </summary>
+    protected override void OnDisabled()
+    {
+        base.OnDisabled();
+        CancelInterruptedDrag(releaseCapture: true);
+    }
+
+    /// <summary>
+    /// Disposal mid-drag — same reasoning as <see cref="OnDisabled"/>: this control still owns
+    /// capture and must give it up before it goes away, or every subsequent mouse event in the
+    /// window routes to a control that no longer exists.
+    /// </summary>
+    protected override void OnDisposing()
+    {
+        CancelInterruptedDrag(releaseCapture: true);
+        base.OnDisposing();
+    }
+
+    /// <summary>
+    /// Shared ending for a drag interrupted by something other than a normal release or Escape
+    /// (<see cref="OnMouseUp"/> and the Escape branch of <see cref="OnKeyDown(int,bool)"/> each stay
+    /// on their own separate, pre-existing paths). Mirrors Escape exactly: <see cref="Value"/> rolls
+    /// back to the pre-drag value and <see cref="DragCancelled"/> fires exactly once — both gated on
+    /// the same <c>_preDragValue is not null</c> record every drag-ending path already reads (see the
+    /// comment in <see cref="OnMouseUp"/>) — so calling this after the drag already ended by any path,
+    /// including a second time for the same interruption, is always a safe no-op, and a real mouse-up
+    /// delivered afterward finds <see cref="_preDragValue"/> already null and cannot fire
+    /// <see cref="DragCompleted"/> for a drag this method already cancelled.
+    /// </summary>
+    private void CancelInterruptedDrag(bool releaseCapture)
+    {
+        if (_preDragValue is not { } preDrag)
+            return;
+        _preDragValue = null;
+        if (releaseCapture)
+        {
+            if (IsVisualNode)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            else
+                NativeMethods.ReleaseCapture();
+        }
+        Value = preDrag;
+        IsPressed = false;
+        InvalidateBoxStyle();
+        DragCancelled?.Invoke();
     }
 
     protected internal override void OnMouseEnter()
@@ -705,6 +800,7 @@ public class Slider : Control
             else
                 NativeMethods.ReleaseCapture();
             InvalidateBoxStyle();
+            DragCancelled?.Invoke();
             return true;
         }
 

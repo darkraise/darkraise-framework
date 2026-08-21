@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Tests.Win32UI;
 
@@ -69,7 +70,8 @@ public class RecordingDrawingContextTests
     public void DrawRetainedBitmap_RecordsDestRectSourceRectPixelDimsInterpolationAndOpacity()
     {
         var ctx = new RecordingDrawingContext();
-        using var bitmap = new RetainedBitmap(IntPtr.Zero, 64, 32, 0);
+        using var manager = new D2DRenderTargetManager(IntPtr.Zero);
+        using var bitmap = new RetainedBitmap(IntPtr.Zero, 64, 32, 0, manager);
         ctx.Translate(5, 5);
         ctx.DrawRetainedBitmap(
             bitmap,
@@ -105,7 +107,8 @@ public class RecordingDrawingContextTests
     public void ImageDraws_ShareSequenceCounterWithOtherRecordedOps()
     {
         var ctx = new RecordingDrawingContext();
-        using var bitmap = new RetainedBitmap(IntPtr.Zero, 4, 4, 0);
+        using var manager = new D2DRenderTargetManager(IntPtr.Zero);
+        using var bitmap = new RetainedBitmap(IntPtr.Zero, 4, 4, 0, manager);
         ctx.FillRectangle(0, 0, 10, 10, new Color(1, 1, 1, 255));
         ctx.DrawImageData(new byte[4 * 4], 4, 4, 0, 0, 4, 4);
         ctx.DrawRetainedBitmap(bitmap, 0, 0, 4, 4, 0, 0, 4, 4, BitmapInterpolation.NearestNeighbor);
