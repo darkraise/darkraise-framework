@@ -1,0 +1,232 @@
+namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
+
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+
+/// <summary>
+/// Renders a graph of code nodes into the flat text a compiled section holds. The walk follows
+/// outgoing links from each root, so a node's children are its successors, not its <c>Parent</c>.
+/// </summary>
+public sealed class ScriptCodeEmitter
+{
+    public const string Indent = "  ";
+    public const string BaseLevel = "  ";
+
+    private static readonly Dictionary<string, JsonElement> NoPayload = [];
+
+    private readonly ScriptCompileContext context;
+
+    public ScriptCodeEmitter(ScriptCompileContext context) => this.context = context;
+
+    /// <summary>Applies the escapes a code string uses for characters the .scr text cannot hold.</summary>
+    public static string ToCodeText(string value) =>
+        value.Replace("\r\n", "<br>").Replace("\"", "~quot~").Replace("'", "~apostrophe~");
+
+    public string EmitSection(IEnumerable<ScriptObject> roots)
+    {
+        var builder = new StringBuilder();
+        foreach (var root in roots)
+        {
+            builder.Append(EmitRoot(root, BaseLevel));
+        }
+
+        return builder.ToString();
+    }
+
+    public string EmitRoot(ScriptObject node, string level) =>
+        node.Type switch
+        {
+            "Top" => Prefix(StatementText(node), level) + EmitChildren(node, level + Indent),
+            "Tif" => Block(node, level, "if"),
+            "Twhile" => Block(node, level, "while"),
+            _ => string.Empty,
+        };
+
+    public string EmitChildren(ScriptObject node, string level)
+    {
+        var builder = new StringBuilder();
+        EmitStatements(node, level, builder);
+        EmitBlocks(node, level, builder);
+        EmitStateChanges(node, level, builder);
+        EmitDialogChange(node, level, builder);
+        EmitDialogAnswers(node, level, builder);
+        return builder.ToString();
+    }
+
+    /// <summary>Prepends <paramref name="level"/> to every line, blank lines included.</summary>
+    private static string Prefix(string text, string level) =>
+        string.Join("\r\n", text.Split("\r\n").Select(line => level + line)) + "\r\n";
+
+    private static string JoinCode(ScriptObject node) =>
+        node.Payload.TryGetValue("Code", out var code) && code.ValueKind == JsonValueKind.Array
+            ? string.Join("\r\n", code.EnumerateArray().Select(line => line.GetString() ?? string.Empty))
+            : string.Empty;
+
+    private static string StatementText(ScriptObject node)
+    {
+        var text = JoinCode(node);
+        var trimmed = text.TrimEnd();
+
+        // The 2004 compiler terminates unconditionally; the shipped binaries carry no ";;" and no
+        // "};", so an already-terminated statement is left alone.
+        return trimmed.EndsWith(';') || trimmed.EndsWith('}') ? text : text + ";";
+    }
+
+    private static string Condition(ScriptObject node) => JoinCode(node);
+
+    private static string TextField(IReadOnlyDictionary<string, JsonElement> payload, string key) =>
+        payload.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
+
+    private static int IntField(IReadOnlyDictionary<string, JsonElement> payload, string key) =>
+        payload.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+            ? number
+            : 0;
+
+    private static string EtherCall(ScriptObject node)
+    {
+        var builder = new StringBuilder();
+        builder
+            .Append("Ether(")
+            .Append(IntField(node.Payload, "Ether.Type"))
+            .Append(",'")
+            .Append(TextField(node.Payload, "Unique"))
+            .Append("',\"")
+            .Append(ToCodeText(TextField(node.Payload, "Msg")))
+            .Append('"');
+
+        foreach (var key in new[] { "Ship1", "Ship2", "Ship3" })
+        {
+            // Ship fields are expressions, not literals, so they are spliced raw and never quoted.
+            var ship = TextField(node.Payload, key);
+            if (ship.Trim().Length != 0)
+            {
+                builder.Append(',').Append(ship);
+            }
+        }
+
+        return builder.Append(");").ToString();
+    }
+
+    private static List<ScriptObject> Sorted(IEnumerable<ScriptObject> nodes)
+    {
+        var list = nodes.ToList();
+        ScriptCompileContext.SortByPosition(list);
+        return list;
+    }
+
+    private string Block(ScriptObject node, string level, string keyword) =>
+        level + keyword + "(" + Condition(node) + ") {\r\n" + EmitChildren(node, level + Indent) + level + "}\r\n";
+
+    private int RequireIndex(int index, ScriptObject target)
+    {
+        if (index < 0)
+        {
+            throw new ResFormatException(
+                "ScriptSource",
+                0,
+                $"Link target #{target.Id} ({target.Type} '{target.Name}') is not in the compiled object list"
+            );
+        }
+
+        return index;
+    }
+
+    private void EmitStatements(ScriptObject node, string level, StringBuilder builder)
+    {
+        foreach (var target in Sorted(context.OutgoingTargets(node, "Top").Concat(context.OutgoingTargets(node, "TEther"))))
+        {
+            builder.Append(target.Type == "TEther" ? level + EtherCall(target) + "\r\n" : Prefix(StatementText(target), level));
+            builder.Append(EmitChildren(target, level + Indent));
+        }
+    }
+
+    private void EmitBlocks(ScriptObject node, string level, StringBuilder builder)
+    {
+        // One shared list: the 2004 source predates Twhile and the corpus never links one as a
+        // child, so no evidence separates the two into their own passes.
+        foreach (var target in Sorted(context.OutgoingTargets(node, "Tif").Concat(context.OutgoingTargets(node, "Twhile"))))
+        {
+            builder.Append(Block(target, level, target.Type == "Twhile" ? "while" : "if"));
+        }
+    }
+
+    private void EmitStateChanges(ScriptObject node, string level, StringBuilder builder)
+    {
+        var targets = context.OutgoingTargets(node, "TState");
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        if (node.Type != "TState")
+        {
+            // Only the first transition survives: a plain code node carries no per-link condition to
+            // branch on, so the reference compiler drops the rest (Form_Build.pas:283-305).
+            var first = Sorted(targets)[0];
+            builder
+                .Append(level)
+                .Append("ChangeState(")
+                .Append(RequireIndex(context.IndexOfState(first), first))
+                .Append(");\r\n")
+                .Append(level)
+                .Append("exit;\r\n");
+            return;
+        }
+
+        foreach (var target in targets.OrderBy(t => IntField(LinkPayload(node, t), "Priority")))
+        {
+            builder
+                .Append(level)
+                .Append("if(")
+                .Append(TextField(LinkPayload(node, target), "Expr"))
+                .Append(") {\r\n")
+                .Append(level)
+                .Append(Indent)
+                .Append("ChangeState(")
+                .Append(RequireIndex(context.IndexOfState(target), target))
+                .Append(");\r\n")
+                .Append(level)
+                .Append(Indent)
+                .Append("exit;\r\n")
+                .Append(level)
+                .Append("}\r\n");
+        }
+    }
+
+    private IReadOnlyDictionary<string, JsonElement> LinkPayload(ScriptObject source, ScriptObject target) =>
+        context.FindOutgoingLink(source, target)?.Payload ?? NoPayload;
+
+    private void EmitDialogChange(ScriptObject node, string level, StringBuilder builder)
+    {
+        var targets = context.OutgoingTargets(node, "TDialogMsg");
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var first = targets[0];
+        builder
+            .Append(level)
+            .Append("DChange(")
+            .Append(RequireIndex(context.IndexOfDialogMessage(first), first))
+            .Append(");\r\n")
+            .Append(level)
+            .Append("exit;\r\n");
+    }
+
+    private void EmitDialogAnswers(ScriptObject node, string level, StringBuilder builder)
+    {
+        foreach (var target in context.OutgoingTargets(node, "TDialogAnswer"))
+        {
+            builder
+                .Append(level)
+                .Append("DAdd(")
+                .Append(RequireIndex(context.IndexOfDialogAnswer(target), target))
+                .Append(");\r\n");
+        }
+    }
+}
