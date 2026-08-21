@@ -774,7 +774,7 @@ public static class ScriptCompiler
                     {
                         Name = variable.Name,
                         Type = ScrVarType.Array,
-                        ArrayCount = ArrayInit(init),
+                        ArrayCount = ArrayInit(variable, init),
                     };
                 default:
                     if (type != "Unknown")
@@ -789,8 +789,23 @@ public static class ScriptCompiler
         /// <summary>An array's Init holds its element count, and an absent or unparseable one means
         /// one element, not none: 92 corpus arrays declare "" and every one of them ships with a
         /// single placeholder element.</summary>
-        private static int ArrayInit(string init) =>
-            int.TryParse(init.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) ? count : 1;
+        private int ArrayInit(ScriptObject variable, string init)
+        {
+            if (!int.TryParse(init.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int count))
+            {
+                return 1;
+            }
+
+            if (count < 0)
+            {
+                // ScrVarIo sizes the record as 4 + count * 3, so a negative count under-sizes the
+                // buffer and the write runs off the end of it.
+                diagnostics.Add(Where(variable) + $": array element count '{init}' is negative");
+                return 1;
+            }
+
+            return count;
+        }
 
         private int IntegerInit(ScriptObject variable, string init)
         {
