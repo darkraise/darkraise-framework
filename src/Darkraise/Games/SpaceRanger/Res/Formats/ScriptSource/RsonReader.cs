@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 /// <summary>
 /// Reads the JSON form of an authored RScript project. Header keys are flat and dotted
@@ -30,6 +31,13 @@ public static class RsonReader
 
     private static readonly HashSet<string> ObjectBaseKeys = ["Type", "Name", "Pos.x", "Pos.y", "Parent", "#"];
 
+    /// <summary>Matches a scalar value's key and padding at any depth past the top-level header
+    /// (4+ spaces of indent, since header keys sit at exactly 2). At indent 2 both writer generations
+    /// pad numbers by 2, so they are indistinguishable there; only a deeper line can tell them apart.
+    /// The key charset excludes anything a "Code" line's free-form script text could produce, so this
+    /// cannot false-match inside a code string.</summary>
+    private static readonly Regex NumberPaddingProbe = new("^( {4,})\"[A-Za-z0-9_.#]+\":( +)[-0-9]", RegexOptions.Multiline);
+
     public static ScriptSourceDocument ReadFile(string path) => Read(File.ReadAllText(path));
 
     public static ScriptSourceDocument Read(string json)
@@ -45,6 +53,7 @@ public static class RsonReader
             ScriptName = AsString(root, "ScriptName"),
             ScriptFileOut = AsString(root, "ScriptFileOut"),
             ScriptTextOut = AsString(root, "ScriptTextOut"),
+            Padding = DetectPadding(json),
         };
 
         foreach (var property in root.EnumerateObject())
@@ -138,4 +147,20 @@ public static class RsonReader
 
     private static string AsString(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+
+    /// <summary>Finds the first line that can tell the two writer generations apart and reads the
+    /// convention off it directly, rather than guessing from FileVersion (both generations share
+    /// FileVersion 8) or any other field. A document with no such line (no object, link, rect, or
+    /// text-table field ever sits deeper than the header) defaults to <see cref="RsonNumberPadding.FlatTwo"/>,
+    /// matching <see cref="ScriptSourceDocument.Padding"/>'s own default.</summary>
+    private static RsonNumberPadding DetectPadding(string json)
+    {
+        var probe = NumberPaddingProbe.Match(json);
+        if (!probe.Success)
+            return RsonNumberPadding.FlatTwo;
+
+        int indent = probe.Groups[1].Length;
+        int pad = probe.Groups[2].Length;
+        return pad == indent ? RsonNumberPadding.IndentEqual : RsonNumberPadding.FlatTwo;
+    }
 }
