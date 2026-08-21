@@ -58,14 +58,19 @@ public static class RsonReader
             Padding = DetectPadding(json),
         };
 
+        bool sawCount = false;
         foreach (var property in root.EnumerateObject())
         {
             // Counts are recomputed on write from the collections and each object's Category, so
-            // they are not preserved here; anything else unrecognised is, because dropping it would
-            // fail fidelity.
-            if (!KnownHeaderKeys.Contains(property.Name) && !property.Name.EndsWith(".Count", StringComparison.Ordinal))
+            // their values are not preserved here; only whether the block was there at all, because
+            // one writer generation omits it entirely. Anything else unrecognised is preserved,
+            // because dropping it would fail fidelity.
+            if (property.Name.EndsWith(".Count", StringComparison.Ordinal))
+                sawCount = true;
+            else if (!KnownHeaderKeys.Contains(property.Name))
                 doc.UnknownHeaderFields[property.Name] = property.Value.Clone();
         }
+        doc.EmitHeaderCounts = sawCount;
 
         if (root.TryGetProperty("Visual.Objects", out var groups))
         {
