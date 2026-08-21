@@ -12,6 +12,9 @@ namespace Darkraise.Games.SpaceRanger.Res.Formats.Scr;
 /// of the format verified against the corpus: a boolean is one byte and a single-precision field is
 /// four. The 2004 reference documentation covers an older file version and disagrees in places, and
 /// a width that is wrong by even one byte desynchronises every field written after it.
+///
+/// Public, unlike <see cref="ScrVarIo"/>, because the headless suites that exercise it live in the
+/// modder assembly and the framework grants InternalsVisibleTo only to Darkraise.Tests.
 /// </summary>
 public sealed class ScrTailBuilder
 {
