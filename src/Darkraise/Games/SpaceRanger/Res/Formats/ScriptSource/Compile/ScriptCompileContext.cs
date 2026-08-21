@@ -16,6 +16,7 @@ public sealed class ScriptCompileContext
     private readonly Dictionary<int, int> stateIndex;
     private readonly Dictionary<int, int> dialogMessageIndex;
     private readonly Dictionary<int, int> dialogAnswerIndex;
+    private readonly Dictionary<int, int> dialogIndex;
     private readonly Dictionary<int, int> groupIndex;
     private readonly Dictionary<int, int> starIndex;
 
@@ -48,6 +49,7 @@ public sealed class ScriptCompileContext
         stateIndex = BuildIndex(States);
         dialogMessageIndex = BuildIndex(DialogMessages);
         dialogAnswerIndex = BuildIndex(DialogAnswers);
+        dialogIndex = BuildIndex(Dialogs);
         groupIndex = BuildIndex(Groups);
         starIndex = BuildIndex(Stars);
     }
@@ -95,6 +97,8 @@ public sealed class ScriptCompileContext
     public int IndexOfDialogMessage(ScriptObject message) => Lookup(dialogMessageIndex, message);
 
     public int IndexOfDialogAnswer(ScriptObject answer) => Lookup(dialogAnswerIndex, answer);
+
+    public int IndexOfDialog(ScriptObject dialog) => Lookup(dialogIndex, dialog);
 
     public int IndexOfGroup(ScriptObject group) => Lookup(groupIndex, group);
 
