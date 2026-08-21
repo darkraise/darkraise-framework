@@ -48,11 +48,12 @@ public class ApplicationConfiguration
     public bool SingleInstance { get; set; }
 
     /// <summary>
-    /// Whether showing the root window also gives it foreground activation. Set false for runs that
-    /// must not steal focus from whatever the user is doing (automated gates driving a real window);
-    /// the window is still shown and realized, it just never activates.
+    /// How the root window is put on screen at startup. The default activates it, as a launched app
+    /// should. Set <see cref="WindowShowMode.Inactive"/> for a run that must not steal focus but still
+    /// needs a window on screen, or <see cref="WindowShowMode.Hidden"/> for one that needs a live
+    /// window to dispatch against but must not be seen at all.
     /// </summary>
-    public bool ShowRootWindowActivated { get; set; } = true;
+    public WindowShowMode RootWindowShowMode { get; set; } = WindowShowMode.Activated;
 
     public Assembly[] Assemblies { get; set; } = [];
 

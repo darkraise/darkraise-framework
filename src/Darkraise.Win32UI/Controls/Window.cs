@@ -306,12 +306,12 @@ public class Window : ContainerControl
     public bool CanMaximize { get; set; } = true;
 
     /// <summary>
-    /// Whether <see cref="Show"/> also activates the window (mirrors WPF's property of the same name).
-    /// Set false to show the window without taking foreground — <c>WS_EX_NOACTIVATE</c> alone does NOT
-    /// stop <c>SW_SHOWNORMAL</c> from activating, so the show flag is the only thing that decides this.
+    /// How <see cref="Show"/> puts this window on screen: activated (the default), visible but never
+    /// focused, or realized-but-hidden. <c>WS_EX_NOACTIVATE</c> alone does NOT stop
+    /// <c>SW_SHOWNORMAL</c> from activating, so the show flag is the only thing that decides this.
     /// Must be set before <see cref="Show"/>; it is read once, there.
     /// </summary>
-    public bool ShowActivated { get; set; } = true;
+    public WindowShowMode ShowMode { get; set; } = WindowShowMode.Activated;
 
     /// <summary>True when the window currently has activation. Updated from <c>WM_ACTIVATE</c>.</summary>
     public bool IsActive => _isActive;
@@ -541,10 +541,20 @@ public class Window : ContainerControl
                     | NativeConstants.SWP_NOSIZE
                     | NativeConstants.SWP_NOZORDER
                     | NativeConstants.SWP_FRAMECHANGED
-                    | (ShowActivated ? 0u : NativeConstants.SWP_NOACTIVATE)
+                    | (ShowMode == WindowShowMode.Activated ? 0u : NativeConstants.SWP_NOACTIVATE)
             );
 
-        NativeMethods.ShowWindow(Handle, ShowActivated ? NativeConstants.SW_SHOWNORMAL : NativeConstants.SW_SHOWNOACTIVATE);
+        // SW_SHOWNOACTIVATE suppresses activation but NOT visibility — a window shown that way still
+        // appears over whatever the user is looking at, which is why Hidden exists as its own mode.
+        NativeMethods.ShowWindow(
+            Handle,
+            ShowMode switch
+            {
+                WindowShowMode.Hidden => NativeConstants.SW_HIDE,
+                WindowShowMode.Inactive => NativeConstants.SW_SHOWNOACTIVATE,
+                _ => NativeConstants.SW_SHOWNORMAL,
+            }
+        );
         NativeMethods.UpdateWindow(Handle);
 
         FillChildren();

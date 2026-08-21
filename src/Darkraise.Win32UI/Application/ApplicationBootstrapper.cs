@@ -84,7 +84,7 @@ internal class ApplicationBootstrapper
             Title = rootVm.DisplayName.Length > 0 ? rootVm.DisplayName : "Darkraise Win32UI",
             Width = _config.WindowWidth,
             Height = _config.WindowHeight,
-            ShowActivated = _config.ShowRootWindowActivated,
+            ShowMode = _config.RootWindowShowMode,
         };
 
         Control? rootControl = null;
