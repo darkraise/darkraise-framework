@@ -54,6 +54,50 @@ public static class ScriptStatementScanner
         return builder.ToString();
     }
 
+    /// <summary>Locates every string literal in <paramref name="code"/>, walking the same
+    /// string-and-comment state machine <see cref="ScanOneStatement"/> uses so a quote inside a
+    /// comment is never mistaken for a literal and vice versa. A rewriter (text extraction) needs
+    /// offsets, which <see cref="ScriptStatement"/> deliberately does not carry, and a second lexer
+    /// written for that purpose could disagree with this one about where a literal begins.</summary>
+    public static IReadOnlyList<ScriptStringLiteral> ScanStringLiterals(string code)
+    {
+        var literals = new List<ScriptStringLiteral>();
+        int length = code.Length;
+        int i = 0;
+
+        while (i < length)
+        {
+            char c = code[i];
+
+            if (c is '\'' or '"')
+            {
+                int end = SkipString(code, i, c);
+                bool closed = end - i >= 2 && code[end - 1] == c;
+                int innerStart = i + 1;
+                int innerEnd = closed ? end - 1 : end;
+                literals.Add(new ScriptStringLiteral(i, end - i, c, code.Substring(innerStart, innerEnd - innerStart)));
+                i = end;
+                continue;
+            }
+
+            if (c == '/' && Peek(code, i + 1) == '/')
+            {
+                i = SkipLineComment(code, i);
+                continue;
+            }
+
+            if (c == '/' && Peek(code, i + 1) == '*')
+            {
+                i = SkipBlockComment(code, i);
+                continue;
+            }
+
+            i++;
+        }
+
+        return literals;
+    }
+
     /// <summary>Scans forward from <paramref name="start"/> and returns the exclusive end of one
     /// statement, including any trailing whitespace folded into it (see the loop's tail below). Never
     /// throws on malformed input — an unterminated string/comment or an unbalanced bracket both just
