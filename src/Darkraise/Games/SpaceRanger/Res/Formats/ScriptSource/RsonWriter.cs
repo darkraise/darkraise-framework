@@ -67,15 +67,21 @@ public static class RsonWriter
         WriteString(sb, padding, 2, "ScriptName", doc.ScriptName, last: false);
         WriteString(sb, padding, 2, "ScriptFileOut", doc.ScriptFileOut, last: false);
         WriteString(sb, padding, 2, "ScriptTextOut", doc.ScriptTextOut, last: false);
-        WriteNumber(sb, padding, 2, "GraphPoint.Count", doc.Objects.Count, last: false);
-        WriteNumber(sb, padding, 2, "GraphLink.Count", doc.Links.Count, last: false);
-        WriteNumber(sb, padding, 2, "GraphRectText.Count", doc.Rects.Count, last: false);
+        // A writer generation represented by 12 of the 213 corpus files omits this whole block; for
+        // those files its absence is the only deviation from the values recomputed here, so the
+        // block is reproduced or dropped wholesale rather than per-line.
+        if (doc.EmitHeaderCounts)
+        {
+            WriteNumber(sb, padding, 2, "GraphPoint.Count", doc.Objects.Count, last: false);
+            WriteNumber(sb, padding, 2, "GraphLink.Count", doc.Links.Count, last: false);
+            WriteNumber(sb, padding, 2, "GraphRectText.Count", doc.Rects.Count, last: false);
 
-        var countByCategory = new Dictionary<string, int>();
-        foreach (var obj in doc.Objects)
-            countByCategory[obj.Category] = countByCategory.GetValueOrDefault(obj.Category) + 1;
-        foreach (var category in CategoryOrder)
-            WriteNumber(sb, padding, 2, category + ".Count", countByCategory.GetValueOrDefault(category), last: false);
+            var countByCategory = new Dictionary<string, int>();
+            foreach (var obj in doc.Objects)
+                countByCategory[obj.Category] = countByCategory.GetValueOrDefault(obj.Category) + 1;
+            foreach (var category in CategoryOrder)
+                WriteNumber(sb, padding, 2, category + ".Count", countByCategory.GetValueOrDefault(category), last: false);
+        }
 
         // Visual.Objects/Visual.Links/Rect.Text are omitted entirely when their collection is empty,
         // exactly like the zero-count object categories that never appear under Visual.Objects.

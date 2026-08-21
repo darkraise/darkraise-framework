@@ -30,6 +30,13 @@ public sealed class ScriptSourceDocument
     /// corpus (89 of 117 files) — see <see cref="RsonNumberPadding"/> for the full breakdown.</summary>
     public RsonNumberPadding Padding { get; set; } = RsonNumberPadding.FlatTwo;
 
+    /// <summary>Whether the header carries the ".Count" block (GraphPoint/GraphLink/GraphRectText
+    /// plus one line per object category). A third writer generation omits it outright: 12 of the
+    /// 213 corpus files have no such key, and that absence is their only deviation from the block's
+    /// recomputed values. The counts are still derived on write, so this only decides whether they
+    /// are emitted.</summary>
+    public bool EmitHeaderCounts { get; set; } = true;
+
     public List<ScriptObject> Objects { get; } = [];
 
     public List<ScriptLink> Links { get; } = [];
