@@ -31,6 +31,8 @@ public static class RsonReader
 
     private static readonly HashSet<string> ObjectBaseKeys = ["Type", "Name", "Pos.x", "Pos.y", "Parent", "#"];
 
+    private static readonly HashSet<string> LinkBaseKeys = ["Type", "Begin", "End", "Nom", "Arrow"];
+
     /// <summary>Matches a scalar value's key and padding at any depth past the top-level header
     /// (4+ spaces of indent, since header keys sit at exactly 2). At indent 2 both writer generations
     /// pad numbers by 2, so they are indistinguishable there; only a deeper line can tell them apart.
@@ -77,16 +79,20 @@ public static class RsonReader
         {
             foreach (var link in links.EnumerateArray())
             {
-                doc.Links.Add(
-                    new ScriptLink
-                    {
-                        Type = AsString(link, "Type"),
-                        Begin = AsInt(link, "Begin"),
-                        End = AsInt(link, "End"),
-                        Nom = AsInt(link, "Nom"),
-                        Arrow = link.TryGetProperty("Arrow", out var arrow) && arrow.ValueKind == JsonValueKind.True,
-                    }
-                );
+                var parsed = new ScriptLink
+                {
+                    Type = AsString(link, "Type"),
+                    Begin = AsInt(link, "Begin"),
+                    End = AsInt(link, "End"),
+                    Nom = AsInt(link, "Nom"),
+                    Arrow = link.TryGetProperty("Arrow", out var arrow) && arrow.ValueKind == JsonValueKind.True,
+                };
+                foreach (var field in link.EnumerateObject())
+                {
+                    if (!LinkBaseKeys.Contains(field.Name))
+                        parsed.Payload[field.Name] = field.Value.Clone();
+                }
+                doc.Links.Add(parsed);
             }
         }
 
