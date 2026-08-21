@@ -12,9 +12,12 @@ using Darkraise.Games.SpaceRanger.Res.Formats.ScriptLang;
 ///
 /// Identifiers are keyed by content and reused from the previous build's table, never renumbered:
 /// a translator's work is filed under the identifier, so renumbering on every rebuild would silently
-/// reassign every translated string. That is also why the search consults the previous table before
-/// the one being built, and why a freshly allocated identifier starts above the previous table's
-/// maximum rather than above the new table's — an identifier freed by deleted code is never reissued.
+/// reassign every translated string. Allocation is what carries that guarantee: a new identifier
+/// starts above the previous table's maximum rather than above the new table's, so one freed by
+/// deleted code is never reissued. A consequence is that a text present in the previous table can
+/// never hold a different number in the new one, which is why the order the two tables are probed in
+/// does not matter. What does matter is that re-encountering a text reuses its existing row instead
+/// of appending a second one, or the emitted text file would carry the same identifier twice.
 /// </summary>
 public sealed class ScriptTextExtractor
 {
