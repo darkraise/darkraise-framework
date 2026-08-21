@@ -106,6 +106,27 @@ public static class SvrReader
     {
         var reader = new SpanReader(data);
 
+        try
+        {
+            return Walk(data, ref reader);
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            // SpanReader signals a short read on a fixed-size field with its own bounds exception.
+            // Truncation inside a string or a count is already caught structurally, but truncation
+            // inside an int, byte or float reaches here, and callers catch ResFormatException to
+            // treat one bad file as unreadable rather than fatal.
+            throw new ResFormatException(
+                FormatName,
+                reader.Position,
+                "The field walk ran past the end of the buffer; the file is truncated or corrupt.",
+                ex
+            );
+        }
+    }
+
+    private static ScriptSourceDocument Walk(ReadOnlySpan<byte> data, ref SpanReader reader)
+    {
         uint magic = reader.ReadUInt32LE();
         if (magic != ScriptSourceMagic)
         {
@@ -170,12 +191,17 @@ public static class SvrReader
         var entries = ReadBlockPar(data, ref reader, 0);
         foreach (var entry in entries)
         {
-            if (entry.Block is not null)
-                continue;
-            if (entry.Name == "rus" && doc.ScriptTextOut.Length == 0)
+            if (entry.Name == "rus" && entry.Block is null && doc.ScriptTextOut.Length == 0)
+            {
                 doc.ScriptTextOut = entry.Value ?? "";
-            else
-                doc.UnknownHeaderFields[$"ScriptTextOut.{entry.Name}"] = JsonOf(entry.Value ?? "");
+                continue;
+            }
+            // Anything else this build does not model — a second language, or a nested block no
+            // corpus file currently uses — is kept verbatim rather than dropped, matching
+            // ReadTranslationBlock.
+            doc.UnknownHeaderFields[$"ScriptTextOut.{entry.Name}"] = entry.Block is null
+                ? JsonOf(entry.Value ?? "")
+                : BlockParToJson(entry.Block);
         }
     }
 
@@ -187,12 +213,17 @@ public static class SvrReader
         if (entries.Count == 0)
             return;
 
+        doc.UnknownHeaderFields["ScriptTranslate"] = BlockParToJson(entries);
+    }
+
+    private static JsonElement BlockParToJson(List<BlockParEntry> entries)
+    {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
         {
             WriteBlockPar(writer, entries);
         }
-        doc.UnknownHeaderFields["ScriptTranslate"] = ParseJson(buffer.WrittenSpan);
+        return ParseJson(buffer.WrittenSpan);
     }
 
     /// <summary>The build's string-extraction cache: a BlockPar whose every key is a decimal
