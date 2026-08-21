@@ -305,6 +305,14 @@ public class Window : ContainerControl
     /// <summary>Whether the user can maximize the window. Drives <c>WS_MAXIMIZEBOX</c>.</summary>
     public bool CanMaximize { get; set; } = true;
 
+    /// <summary>
+    /// Whether <see cref="Show"/> also activates the window (mirrors WPF's property of the same name).
+    /// Set false to show the window without taking foreground — <c>WS_EX_NOACTIVATE</c> alone does NOT
+    /// stop <c>SW_SHOWNORMAL</c> from activating, so the show flag is the only thing that decides this.
+    /// Must be set before <see cref="Show"/>; it is read once, there.
+    /// </summary>
+    public bool ShowActivated { get; set; } = true;
+
     /// <summary>True when the window currently has activation. Updated from <c>WM_ACTIVATE</c>.</summary>
     public bool IsActive => _isActive;
 
@@ -517,6 +525,10 @@ public class Window : ContainerControl
 
         // Force a non-client recompute so a TitleBar assigned before Show()
         // takes effect on the very first frame.
+        //
+        // The NOACTIVATE arm matters: SetWindowPos activates unless asked not to, and it does so even
+        // on a window that has not been shown yet — measured, this call alone took the foreground
+        // before ShowWindow ran, which would leave SW_SHOWNOACTIVATE below with nothing to prevent.
         if (_titleBar is not null)
             NativeMethods.SetWindowPos(
                 Handle,
@@ -529,9 +541,10 @@ public class Window : ContainerControl
                     | NativeConstants.SWP_NOSIZE
                     | NativeConstants.SWP_NOZORDER
                     | NativeConstants.SWP_FRAMECHANGED
+                    | (ShowActivated ? 0u : NativeConstants.SWP_NOACTIVATE)
             );
 
-        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
+        NativeMethods.ShowWindow(Handle, ShowActivated ? NativeConstants.SW_SHOWNORMAL : NativeConstants.SW_SHOWNOACTIVATE);
         NativeMethods.UpdateWindow(Handle);
 
         FillChildren();

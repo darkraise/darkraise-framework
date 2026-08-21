@@ -47,6 +47,13 @@ public class ApplicationConfiguration
     /// </summary>
     public bool SingleInstance { get; set; }
 
+    /// <summary>
+    /// Whether showing the root window also gives it foreground activation. Set false for runs that
+    /// must not steal focus from whatever the user is doing (automated gates driving a real window);
+    /// the window is still shown and realized, it just never activates.
+    /// </summary>
+    public bool ShowRootWindowActivated { get; set; } = true;
+
     public Assembly[] Assemblies { get; set; } = [];
 
     /// <summary>App icon used for both the title-bar brand and the native window icon (taskbar/alt-tab).</summary>
