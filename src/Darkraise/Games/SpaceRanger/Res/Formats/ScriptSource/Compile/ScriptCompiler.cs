@@ -32,6 +32,11 @@ public static class ScriptCompiler
 
     private const string DialogMsgKind = "DialogMsgCode";
 
+    /// <summary>The whole set of "Code.Type" values a code root can be emitted under. Must stay in
+    /// step with the four <c>EmitSection</c> calls: a value here with no call silences a root that
+    /// is still being dropped.</summary>
+    private static readonly string[] Sections = ["Global", "Init", "Turn", "DialogBegin"];
+
     public static ScriptCompileResult Compile(ScriptSourceDocument document, ScriptCompileOptions options)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -126,6 +131,7 @@ public static class ScriptCompiler
             byte[] header = WriteHeader();
             CollectDeclaredVariables();
             byte[] body = WriteBody();
+            ReportUnsectionedCodeRoots();
             byte[] localTable = WriteLocalTable();
 
             byte[] script = new byte[header.Length + localTable.Length + body.Length];
@@ -656,6 +662,27 @@ public static class ScriptCompiler
         {
             var roots = context.CodeRoots().Where(r => TextOf(r.Payload, "Code.Type") == codeType);
             return Finalized(emitter.EmitSection(roots), kind);
+        }
+
+        /// <summary>
+        /// A code root whose "Code.Type" matches none of the four sections is emitted by nothing, and
+        /// it takes its whole linked subtree with it. Losing authored code while every other verdict
+        /// stays clean is indistinguishable from a correct compile, so the four sections are followed
+        /// by a sweep for the roots none of them claimed.
+        /// </summary>
+        private void ReportUnsectionedCodeRoots()
+        {
+            foreach (var root in context.CodeRoots())
+            {
+                string codeType = TextOf(root.Payload, "Code.Type");
+                if (Array.IndexOf(Sections, codeType) < 0)
+                {
+                    diagnostics.Add(
+                        Where(root)
+                            + $": Code.Type '{codeType}' names no section, so this root and everything linked from it is not emitted"
+                    );
+                }
+            }
         }
 
         private string Finalized(string text, string kind) => extractor.Extract(FinalizeSpan(text, kind));
