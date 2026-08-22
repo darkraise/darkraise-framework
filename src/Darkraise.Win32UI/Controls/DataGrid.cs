@@ -886,18 +886,40 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             indices[i] = i;
 
         var getter = column.ValueGetter;
+        var keyGetter = column.SortKey;
         Array.Sort(
             indices,
             (a, b) =>
             {
-                var va = _itemsSource[a] is { } oa ? getter(oa) : "";
-                var vb = _itemsSource[b] is { } ob ? getter(ob) : "";
-                int cmp = string.Compare(va, vb, StringComparison.OrdinalIgnoreCase);
+                var oa = _itemsSource[a];
+                var ob = _itemsSource[b];
+                int cmp;
+                if (keyGetter is not null)
+                    cmp = CompareSortKeys(oa is null ? null : keyGetter(oa), ob is null ? null : keyGetter(ob));
+                else
+                {
+                    var va = oa is { } ia ? getter(ia) : "";
+                    var vb = ob is { } ib ? getter(ib) : "";
+                    cmp = string.Compare(va, vb, StringComparison.OrdinalIgnoreCase);
+                }
                 return direction == SortDirection.Descending ? -cmp : cmp;
             }
         );
 
         _sortedIndices = indices;
+    }
+
+    private static int CompareSortKeys(object? a, object? b)
+    {
+        if (a is null && b is null)
+            return 0;
+        if (a is null)
+            return -1;
+        if (b is null)
+            return 1;
+        if (a.GetType() == b.GetType() && a is IComparable comparable)
+            return comparable.CompareTo(b);
+        return string.Compare(a.ToString(), b.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
     // ── Alignment ──
@@ -1593,6 +1615,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             ExitHeaderFocus();
         }
 
+        // Columns is a public List the caller may mutate at any time; a focus index captured
+        // before a column was removed would index out of range below.
+        ClampFocusToColumns();
+
         switch (keyCode)
         {
             case 0x71: // VK_F2
@@ -1832,5 +1858,17 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         foreach (var byItem in _cellControls.Values)
         foreach (var control in byItem.Values)
             ContainerControl.RefreshThemeTree(control);
+    }
+
+    private void ClampFocusToColumns()
+    {
+        if (Columns.Count == 0)
+        {
+            _focusRow = _focusCol = -1;
+            return;
+        }
+
+        if (_focusCol >= Columns.Count)
+            _focusCol = Columns.Count - 1;
     }
 }

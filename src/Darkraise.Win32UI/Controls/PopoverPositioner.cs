@@ -144,14 +144,28 @@ internal static class PopoverPositioner
         if (isVertical)
         {
             int triggerCx = trigger.Left + trigger.Width / 2;
-            int arrowCenter = triggerCx - popX;
-            return Math.Clamp(arrowCenter, MinArrowPadding + ArrowWidth / 2, popW - MinArrowPadding - ArrowWidth / 2);
+            return ClampArrowCenter(triggerCx - popX, popW);
         }
         else
         {
             int triggerCy = trigger.Top + trigger.Height / 2;
-            int arrowCenter = triggerCy - popY;
-            return Math.Clamp(arrowCenter, MinArrowPadding + ArrowWidth / 2, popH - MinArrowPadding - ArrowWidth / 2);
+            return ClampArrowCenter(triggerCy - popY, popH);
         }
+    }
+
+    /// <summary>
+    /// Keeps the arrow inside the popover. Math.Clamp throws when min exceeds max, which is
+    /// exactly what happens on a popover narrower than the padding plus arrow width — a tiny
+    /// popup crashed instead of simply centring its arrow.
+    /// </summary>
+    private static int ClampArrowCenter(int arrowCenter, int extent)
+    {
+        int min = MinArrowPadding + ArrowWidth / 2;
+        int max = extent - MinArrowPadding - ArrowWidth / 2;
+
+        if (max <= min)
+            return extent / 2;
+
+        return Math.Clamp(arrowCenter, min, max);
     }
 }

@@ -102,7 +102,14 @@ public class DockLayout : ILayoutManager
                 continue;
 
             var dock = EffectiveDock(children, i);
+            // Children whose combined desired size exceeds the container leave `remaining`
+            // negative, and a negative width/height propagates into measure and arrange as
+            // inverted rectangles. Clamp so the overflow simply gets no space.
+            if (remaining.Width <= 0 || remaining.Height <= 0)
+                remaining = new Rectangle(remaining.X, remaining.Y, Math.Max(0, remaining.Width), Math.Max(0, remaining.Height));
+
             var desired = child.Measure(new Size(remaining.Width, remaining.Height));
+            desired = new Size(Math.Min(desired.Width, remaining.Width), Math.Min(desired.Height, remaining.Height));
 
             switch (dock)
             {
