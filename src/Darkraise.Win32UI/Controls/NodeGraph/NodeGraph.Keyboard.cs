@@ -63,7 +63,10 @@ public partial class NodeGraph
                     // Report the key as handled only if it actually did something. With no gesture
                     // and an empty selection Escape means nothing here, and swallowing it would
                     // stop it reaching an ancestor that does have something to close.
-                    if (_selectedNodes.Count == 0 && _selectedEdges.Count == 0)
+                    // The annotation clause matters: without it Escape reports the key as unhandled
+                    // and never reaches ClearSelection, so an annotation-only selection has no
+                    // keyboard route to being cleared at all.
+                    if (_selectedNodes.Count == 0 && _selectedEdges.Count == 0 && _selectedAnnotation is null)
                         return false;
                     ClearSelection();
                 }
@@ -148,7 +151,8 @@ public partial class NodeGraph
 
         var nodes = _selectedNodes.Where(n => n.Deletable).ToArray();
         var edges = _selectedEdges.Where(e => e.Deletable).ToArray();
-        if (nodes.Length == 0 && edges.Length == 0)
+        var annotation = DeletableSelectedAnnotation;
+        if (nodes.Length == 0 && edges.Length == 0 && annotation is null)
             return;
 
         var args = new GraphDeletionEventArgs(nodes, edges);
@@ -165,6 +169,13 @@ public partial class NodeGraph
                 Edges.Remove(edge);
             foreach (var node in nodes)
                 Nodes.Remove(node);
+
+            // GraphDeletionEventArgs carries nodes and edges only, so the cancelable Deleting/Deleted
+            // pipeline does not cover annotations. Removing it inside the same batch at least keeps
+            // one delete reporting one SelectionChanged; widening those args is the editor's call,
+            // as the first consumer that will care.
+            if (annotation is not null)
+                Annotations.Remove(annotation);
 
             ClearSelection();
         }

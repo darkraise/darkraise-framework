@@ -147,6 +147,15 @@ public partial class NodeGraph
             return;
         }
 
+        // After the edge branch: an annotation is painted behind everything, so everything painted
+        // over it wins the point.
+        if (Interactive && button == MouseButton.Left && AnnotationAt(x, y) is { Selectable: true } annotation)
+        {
+            SelectAnnotation(annotation);
+            _mode = InteractionMode.None;
+            return;
+        }
+
         if (Interactive && button == MouseButton.Left && shift)
         {
             BeginMarquee(x, y);
