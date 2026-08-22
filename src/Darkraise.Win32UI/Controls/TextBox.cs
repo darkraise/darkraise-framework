@@ -750,14 +750,36 @@ public class TextBox : Control, IFrameTickable
             return;
         }
 
-        unsafe
+        // A multiline EDIT can hold far more than the thread stack can take, and a stack
+        // overflow is not catchable — anything past a small buffer goes on the heap.
+        const int MaxStackChars = 512;
+
+        string raw;
+        if (len < MaxStackChars)
         {
-            var buffer = stackalloc char[len + 1];
-            NativeMethods.SendMessage(_editHandle, NativeConstants.WM_GETTEXT, (IntPtr)(len + 1), (IntPtr)buffer);
-            var raw = new string(buffer, 0, len);
-            // The EDIT stores CRLF; the public value uses bare LF. Single-line text has neither.
-            _text = IsMultiline ? raw.Replace("\r\n", "\n") : raw;
+            unsafe
+            {
+                var buffer = stackalloc char[len + 1];
+                NativeMethods.SendMessage(_editHandle, NativeConstants.WM_GETTEXT, (IntPtr)(len + 1), (IntPtr)buffer);
+                raw = new string(buffer, 0, len);
+            }
         }
+        else
+        {
+            var rented = new char[len + 1];
+            unsafe
+            {
+                fixed (char* pinned = rented)
+                {
+                    NativeMethods.SendMessage(_editHandle, NativeConstants.WM_GETTEXT, (IntPtr)(len + 1), (IntPtr)pinned);
+                }
+            }
+
+            raw = new string(rented, 0, len);
+        }
+
+        // The EDIT stores CRLF; the public value uses bare LF. Single-line text has neither.
+        _text = IsMultiline ? raw.Replace("\r\n", "\n") : raw;
 
         TextChanged?.Invoke(_text);
         Invalidate();
@@ -1092,6 +1114,7 @@ public class TextBox : Control, IFrameTickable
     private long _lastClickTime;
     private long _prevClickTime;
     private int _lastClickX;
+    private int _lastClickY;
     private int _dragAnchor = -1; // char index where drag started; -1 = not dragging
     private bool _isDragging;
 
@@ -1117,12 +1140,16 @@ public class TextBox : Control, IFrameTickable
         int charIndex = CharIndexFromPoint(x, y);
         long now = Environment.TickCount64;
 
-        bool isTriple = (now - _prevClickTime < 900) && Math.Abs(x - _lastClickX) < 4;
-        bool isDouble = !isTriple && (now - _lastClickTime < 500) && Math.Abs(x - _lastClickX) < 4;
+        // Both axes: on a multiline field, clicking the same column on a different line is a
+        // separate click, not a double click, and treating it as one word-selects the wrong row.
+        bool near = Math.Abs(x - _lastClickX) < 4 && Math.Abs(y - _lastClickY) < 4;
+        bool isTriple = (now - _prevClickTime < 900) && near;
+        bool isDouble = !isTriple && (now - _lastClickTime < 500) && near;
 
         _prevClickTime = _lastClickTime;
         _lastClickTime = now;
         _lastClickX = x;
+        _lastClickY = y;
 
         if (isTriple)
         {
