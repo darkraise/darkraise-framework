@@ -11,7 +11,7 @@ using Darkraise.Win32UI.Theming;
 /// (matching <see cref="ModalDialog"/>), with an optional close button in the
 /// sheet's top-right. Often used for narrow form sheets or filter panels.
 /// </summary>
-public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
+public class Drawer : ContainerControl, IFrameTickable, IVisualEffect, IOverlayHost
 {
     // A topmost child of whatever hosts it: nothing painted by a sibling subtree may composite over
     // it, so while this control is visible the renderer stops hoisting overlay decorations out of
@@ -236,6 +236,10 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             _animRegistered = false;
         }
     }
+
+    // _isOpen gates the whole test: both fields rest at progress 0 / target 1 from construction,
+    // so without it a dialog that has never been opened would claim to be mid-enter.
+    bool IOverlayHost.IsEnterInProgress => _isOpen && _animTarget > 0f && _animProgress < 1f;
 
     internal void SetAnimProgressForTests(float progress) => _animProgress = progress;
 

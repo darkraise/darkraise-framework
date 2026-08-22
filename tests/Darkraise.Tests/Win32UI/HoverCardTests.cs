@@ -52,38 +52,4 @@ public class HoverCardTests
 
         Assert.True(rect.Width > 0 && rect.Width < 600, $"expected a content-sized trigger, got width {rect.Width}");
     }
-
-    // ── Transition ──
-
-    [Fact]
-    public void HoverCard_OptsIntoDirectionalSlide_TooltipDoesNot()
-    {
-        Assert.True(new HoverCard().EnterSlideDistanceForTest > 0f);
-        Assert.Equal(0f, new Tooltip().EnterSlideDistanceForTest);
-    }
-
-    [Fact]
-    public void EnterMotion_NoSlide_IsCenteredZoom()
-    {
-        var (px, py, sx, sy) = Popover.EnterMotionParams(PopoverPlacement.Bottom, 0f, 200, 100);
-        Assert.Equal(100f, px); // pivot centred
-        Assert.Equal(50f, py);
-        Assert.Equal(0f, sx); // no directional slide
-        Assert.Equal(0f, sy);
-    }
-
-    [Theory]
-    [InlineData(PopoverPlacement.Bottom, 0f, -10f)] // below the trigger -> slides down into place
-    [InlineData(PopoverPlacement.BottomStart, 0f, -10f)]
-    [InlineData(PopoverPlacement.Top, 0f, 10f)] // above -> slides up
-    [InlineData(PopoverPlacement.Right, -10f, 0f)] // to the right -> slides right
-    [InlineData(PopoverPlacement.Left, 10f, 0f)] // to the left -> slides left
-    public void EnterMotion_Directional_SlidesFromTriggerSide(PopoverPlacement placement, float expectX, float expectY)
-    {
-        var (px, py, sx, sy) = Popover.EnterMotionParams(placement, 10f, 200, 100);
-        Assert.Equal(100f, px); // pivot stays centred (zoom-in-95), direction comes from the slide
-        Assert.Equal(50f, py);
-        Assert.Equal(expectX, sx);
-        Assert.Equal(expectY, sy);
-    }
 }

@@ -1164,7 +1164,20 @@ public class Chart : Control, IFrameTickable
             _hasAnimatedEnter = true;
             _durationMs = EnterDurationMs;
             _lerpFrom = null;
-            StartAnimation();
+
+            // Inside an opening overlay this first paint IS the overlay's enter, so the sweep would
+            // run underneath the container's own motion and read as the chart arriving separately.
+            // Snap to the settled shape and let the overlay do the animating; a chart on an ordinary
+            // page, or one whose data arrives later, still sweeps.
+            if (IsInsideEnteringOverlay())
+            {
+                _progress = 1f;
+                CaptureSnapshot();
+            }
+            else
+            {
+                StartAnimation();
+            }
         }
 
         if (_isBusy)

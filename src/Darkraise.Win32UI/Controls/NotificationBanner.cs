@@ -208,8 +208,15 @@ public class NotificationBanner : ContainerControl
 
     protected override uint GetWindowStyle() => NativeConstants.WS_POPUP | NativeConstants.WS_CLIPSIBLINGS;
 
+    // WS_EX_LAYERED: the fade has to be whole-window alpha. The panel fill is the rt.Clear in
+    // HandlePaint and the border/corners are DWM window attributes, so an in-target opacity layer
+    // could only fade the CARD — the panel arrived opaque and the content faded in inside it. Same
+    // conversion the Pop family had; the slide already moves the real window, so it needs no change.
     protected override uint GetWindowExStyle() =>
-        NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
+        NativeConstants.WS_EX_TOPMOST
+        | NativeConstants.WS_EX_TOOLWINDOW
+        | NativeConstants.WS_EX_NOACTIVATE
+        | NativeConstants.WS_EX_LAYERED;
 
     protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
 
@@ -235,18 +242,8 @@ public class NotificationBanner : ContainerControl
 
             _d2dContext.BeginFrame();
 
-            bool faded = _animProgress < 0.999f;
-            uint fxState = 0;
-            if (faded)
-            {
-                fxState = _d2dContext.SaveState();
-                _d2dContext.PushOpacity(OverlayMotion.Opacity(_animProgress, !_leaving));
-            }
-
+            // Nothing fades inside the render target — the whole window does (see GetWindowExStyle).
             VisualTreeRenderer.Render(this, _d2dContext, w, h);
-
-            if (faded)
-                _d2dContext.RestoreState(fxState);
 
             int hr = rt.EndDraw(out _, out _);
             if (_d2dManager.CheckDeviceLost(hr))
@@ -494,6 +491,9 @@ public class NotificationBanner : ContainerControl
             DpiUtil.ToPhysical(Height, _dpiScale),
             NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
         );
+        // Seed the layered alpha BEFORE showing, or the first composited frame is an opaque panel.
+        ApplyWindowAlpha(0f);
+
         // SW_SHOWNOACTIVATE (not SW_SHOWNORMAL) so showing the banner never steals focus/activation
         // from the main window — WS_EX_NOACTIVATE alone doesn't stop SW_SHOWNORMAL from activating.
         NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNOACTIVATE);
@@ -579,6 +579,19 @@ public class NotificationBanner : ContainerControl
         _animRunning = false;
     }
 
+    /// <summary>
+    /// Sets the whole-window alpha driving the enter/leave fade. Under LWA_ALPHA a fully transparent
+    /// window passes mouse input through, but every PARTIAL alpha still hit-tests — so the
+    /// <c>_leaving</c> guard stays load-bearing through the fade.
+    /// </summary>
+    private void ApplyWindowAlpha(float opacity)
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        byte alpha = (byte)MathF.Round(Math.Clamp(opacity, 0f, 1f) * 255f);
+        NativeMethods.SetLayeredWindowAttributes(Handle, 0, alpha, NativeConstants.LWA_ALPHA);
+    }
+
     private void AdvanceAnim()
     {
         long now = Environment.TickCount64;
@@ -605,6 +618,7 @@ public class NotificationBanner : ContainerControl
                 0,
                 NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
             );
+            ApplyWindowAlpha(OverlayMotion.Opacity(_animProgress, !_leaving));
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
         }
 

@@ -123,6 +123,10 @@ internal static class NativeConstants
     internal const uint WS_EX_NOACTIVATE = 0x08000000;
     internal const uint WS_EX_DROPSHADOW = 0x00020000;
 
+    // SetLayeredWindowAttributes flags
+    internal const uint LWA_COLORKEY = 0x00000001;
+    internal const uint LWA_ALPHA = 0x00000002;
+
     // Class styles
     internal const uint CS_HREDRAW = 0x0002;
     internal const uint CS_VREDRAW = 0x0001;

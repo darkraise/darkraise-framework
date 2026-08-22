@@ -224,7 +224,14 @@ internal sealed class TagChip : Control, IFrameTickable
         if (_enterArmed)
         {
             _enterArmed = false;
-            BeginEnter();
+
+            // Chips already present when an overlay opens arrange during the overlay's own enter.
+            // Fading each one in there stutters against the container's single fade, so they settle
+            // instead; a chip the user commits into an already-open overlay still pops in.
+            if (IsInsideEnteringOverlay())
+                Opacity = 1f;
+            else
+                BeginEnter();
         }
     }
 

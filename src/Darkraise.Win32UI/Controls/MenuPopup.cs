@@ -10,7 +10,7 @@ using Darkraise.Win32UI.Theming;
 /// Shared popup window used by both Menu (dropdown) and ContextMenu.
 /// Renders menu items vertically with icon area, text, shortcut, and sub-popup support.
 /// </summary>
-internal class MenuPopup : Control, IKeyboardNavigableOverlay
+internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
 {
     /// <summary>
     /// A self-painting leaf overlay: it clears its popup window to <c>SurfaceOverlay</c> and paints
@@ -94,6 +94,9 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
     internal bool IsAnimatingForTest => _animRunning;
 
+    /// <inheritdoc />
+    bool IOverlayHost.IsEnterInProgress => !_leaving && _animProgress < 1f;
+
     private MenuPopup Root => _parent is null ? this : _parent.Root;
 
     /// <summary>The DWM frame border colour last resolved from the tokens and pushed at <see cref="Handle"/>.</summary>
@@ -162,8 +165,14 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     // WS_EX_NOACTIVATE: the menu never takes activation — the owner window keeps focus. Dismiss is
     // driven by mouse capture (an outside click), NOT by WM_ACTIVATE: an activation-based dismiss
     // fired instantly because opening the menu re-focuses the owner inside its own input handling.
+    // WS_EX_LAYERED: same reason as Popover — the panel fill and DWM border live outside the
+    // render target, so an in-target opacity layer faded only the item rows while the panel
+    // arrived opaque. Whole-window alpha composites panel, border, and rows as one unit.
     protected override uint GetWindowExStyle() =>
-        NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
+        NativeConstants.WS_EX_TOPMOST
+        | NativeConstants.WS_EX_TOOLWINDOW
+        | NativeConstants.WS_EX_NOACTIVATE
+        | NativeConstants.WS_EX_LAYERED;
 
     protected override uint GetExtraClassStyle() => NativeConstants.CS_DROPSHADOW;
 
@@ -204,6 +213,9 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         _d2dManager = new D2DRenderTargetManager(Handle);
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
+
+        // Seed the layered alpha BEFORE showing, or the first composited frame is an opaque panel.
+        ApplyWindowAlpha(0f);
 
         // Show WITHOUT activating (like Popover): the owner keeps focus so there is no activation
         // thrash. The ROOT popup takes mouse capture so every click is routed here — inside clicks
@@ -392,6 +404,19 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         _animRunning = false;
     }
 
+    /// <summary>
+    /// Sets the whole-window alpha driving the enter/leave fade. Under LWA_ALPHA a fully
+    /// transparent window passes mouse input through, but every PARTIAL alpha still hit-tests —
+    /// so the <c>_dismissing</c> guard stays load-bearing through the leave.
+    /// </summary>
+    private void ApplyWindowAlpha(float opacity)
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        byte alpha = (byte)MathF.Round(Math.Clamp(opacity, 0f, 1f) * 255f);
+        NativeMethods.SetLayeredWindowAttributes(Handle, 0, alpha, NativeConstants.LWA_ALPHA);
+    }
+
     private void AdvanceAnim()
     {
         long now = Environment.TickCount64;
@@ -406,7 +431,10 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
             _animProgress = Math.Max(target, _animProgress - step);
 
         if (Handle != IntPtr.Zero)
+        {
+            ApplyWindowAlpha(OverlayMotion.Opacity(_animProgress, !_leaving));
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+        }
 
         if (_animProgress == target)
         {
@@ -436,20 +464,11 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
             _d2dContext.BeginFrame();
 
-            bool faded = _animProgress < 0.999f;
-            uint fxState = 0;
-            if (faded)
-            {
-                fxState = _d2dContext.SaveState();
-                _d2dContext.PushOpacity(OverlayMotion.Opacity(_animProgress, !_leaving));
-                OverlayMotion.Apply(_d2dContext, _animProgress, !_leaving, w / 2f, h / 2f, 0f, 0f);
-            }
-
+            // Nothing moves inside the render target — same reason as Popover: the panel fill is
+            // the rt.Clear above and the border is a DWM attribute, so a zoom here would scale the
+            // rows inside a stationary panel. The whole menu fades as one unit via window alpha.
             var paintArgs = new PaintEventArgs(_d2dContext, new Layout.Rectangle(0, 0, w, h));
             OnPaint(paintArgs);
-
-            if (faded)
-                _d2dContext.RestoreState(fxState);
 
             int hr = rt.EndDraw(out _, out _);
             if (_d2dManager.CheckDeviceLost(hr))
