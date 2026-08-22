@@ -350,4 +350,80 @@ public class NodeGraphKeyboardTests
         graph.SelectNode(graph.Nodes["a"]!);
         Assert.True(graph.HandleKeyForTests(0x1B, shift: false));
     }
+
+    private static GraphAnnotation AddAnnotation(NodeGraph graph)
+    {
+        var annotation = new GraphAnnotation
+        {
+            Id = "note",
+            X = 10f,
+            Y = 10f,
+            Width = 120f,
+            Height = 60f,
+            Text = "note",
+        };
+        graph.Annotations.Add(annotation);
+        return annotation;
+    }
+
+    [Fact]
+    public void Deleting_SeesTheSelectedAnnotation()
+    {
+        var graph = TwoConnected();
+        var annotation = AddAnnotation(graph);
+        graph.SelectAnnotation(annotation);
+        GraphDeletionEventArgs? captured = null;
+        graph.Deleting += (_, e) => captured = e;
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.NotNull(captured);
+        Assert.Single(captured!.Annotations);
+        Assert.Equal("note", captured.Annotations[0].Id);
+    }
+
+    [Fact]
+    public void Deleting_CanVetoAnAnnotationDeletion()
+    {
+        var graph = TwoConnected();
+        var annotation = AddAnnotation(graph);
+        graph.SelectAnnotation(annotation);
+        graph.Deleting += (_, e) => e.Cancel = true;
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.Single(graph.Annotations);
+    }
+
+    [Fact]
+    public void Deleted_ReportsTheRemovedAnnotation()
+    {
+        var graph = TwoConnected();
+        var annotation = AddAnnotation(graph);
+        graph.SelectAnnotation(annotation);
+        GraphDeletionEventArgs? captured = null;
+        graph.Deleted += (_, e) => captured = e;
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.Empty(graph.Annotations);
+        Assert.NotNull(captured);
+        Assert.Single(captured!.Annotations);
+    }
+
+    [Fact]
+    public void Deleting_ReportsNoAnnotationsWhenNoneAreSelected()
+    {
+        var graph = TwoConnected();
+        AddAnnotation(graph);
+        graph.SelectNode(graph.Nodes["a"]!);
+        GraphDeletionEventArgs? captured = null;
+        graph.Deleting += (_, e) => captured = e;
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.NotNull(captured);
+        Assert.Empty(captured!.Annotations);
+        Assert.Single(graph.Annotations);
+    }
 }
