@@ -45,6 +45,12 @@ public static class ScrTailScanner
         var stars = new List<ScrStar>();
         var places = new List<ScrPlace>();
         var items = new List<ScrItem>();
+        var groups = new List<ScrGroup>();
+        var groupLinks = new List<ScrGroupLink>();
+        var states = new List<ScrState>();
+        var dialogs = new List<ScrDialog>();
+        var messages = new List<ScrDialogMsg>();
+        var answers = new List<ScrDialogAnswer>();
         int constellations;
         var reader = new SpanReader(tail);
 
@@ -86,14 +92,14 @@ public static class ScrTailScanner
             int groupCount = ReadCount(ref reader, "groupCount");
             for (int i = 0; i < groupCount; i++)
             {
-                ScrCursor.ReadWideString(tail, ref reader); // name
-                SkipGroup(tail, ref reader, legacy);
+                string name = ScrCursor.ReadWideString(tail, ref reader);
+                groups.Add(ReadGroup(tail, ref reader, name, legacy));
             }
 
             int groupLinkCount = ReadCount(ref reader, "groupLinkCount");
             for (int i = 0; i < groupLinkCount; i++)
             {
-                SkipGroupLink(ref reader); // no per-element name in the stream
+                groupLinks.Add(ReadGroupLink(ref reader)); // no per-element name in the stream
             }
 
             spans.Add(ReadCodeSpan(tail, ref reader, "InitCode", ""));
@@ -104,30 +110,38 @@ public static class ScrTailScanner
             for (int i = 0; i < stateCount; i++)
             {
                 string name = ScrCursor.ReadWideString(tail, ref reader);
-                SkipStateHeader(tail, ref reader);
-                spans.Add(ReadCodeSpan(tail, ref reader, "StateCode", name));
+                var header = ReadStateHeader(tail, ref reader);
+                var span = ReadCodeSpan(tail, ref reader, "StateCode", name);
+                spans.Add(span);
+                states.Add(header with { Name = name, Code = span });
             }
 
             int dialogCount = ReadCount(ref reader, "dialogCount");
             for (int i = 0; i < dialogCount; i++)
             {
                 string name = ScrCursor.ReadWideString(tail, ref reader);
-                spans.Add(ReadCodeSpan(tail, ref reader, "DialogCode", name)); // Dialog has no fields but its code
+                var span = ReadCodeSpan(tail, ref reader, "DialogCode", name); // Dialog has no fields but its code
+                spans.Add(span);
+                dialogs.Add(new ScrDialog(name, span));
             }
 
             int msgCount = ReadCount(ref reader, "msgCount");
             for (int i = 0; i < msgCount; i++)
             {
-                ScrCursor.ReadWideString(tail, ref reader); // command — no per-element name in the stream
-                spans.Add(ReadCodeSpan(tail, ref reader, "DialogMsgCode", i.ToString(CultureInfo.InvariantCulture)));
+                string command = ScrCursor.ReadWideString(tail, ref reader); // no per-element name in the stream
+                var span = ReadCodeSpan(tail, ref reader, "DialogMsgCode", i.ToString(CultureInfo.InvariantCulture));
+                spans.Add(span);
+                messages.Add(new ScrDialogMsg(command, span));
             }
 
             int answerCount = ReadCount(ref reader, "answerCount");
             for (int i = 0; i < answerCount; i++)
             {
-                ScrCursor.ReadWideString(tail, ref reader); // command — no per-element name in the stream
-                ScrCursor.ReadWideString(tail, ref reader); // answer — never .Trim()'d; we only skip it
-                spans.Add(ReadCodeSpan(tail, ref reader, "DialogAnswerCode", i.ToString(CultureInfo.InvariantCulture)));
+                string command = ScrCursor.ReadWideString(tail, ref reader); // no per-element name in the stream
+                string line = ScrCursor.ReadWideString(tail, ref reader); // never .Trim()'d
+                var span = ReadCodeSpan(tail, ref reader, "DialogAnswerCode", i.ToString(CultureInfo.InvariantCulture));
+                spans.Add(span);
+                answers.Add(new ScrDialogAnswer(command, line, span));
             }
         }
         catch (ArgumentOutOfRangeException ex)
@@ -148,6 +162,12 @@ public static class ScrTailScanner
             Stars = stars,
             Places = places,
             Items = items,
+            Groups = groups,
+            GroupLinks = groupLinks,
+            States = states,
+            Dialogs = dialogs,
+            Messages = messages,
+            Answers = answers,
         };
     }
 
@@ -448,61 +468,108 @@ public static class ScrTailScanner
     // Group.load: planet; state; owner; type; count min/max; speed min/max; weapon; cargohook;
     // emptyspace; friendship (v6 only); add_player; rating+score min/max (v6 only); status
     // (trader/warrior/pirate min/max); search_distance; dialog; strength min/max (single); ruins.
-    private static void SkipGroup(ReadOnlySpan<byte> tail, ref SpanReader reader, bool legacy)
+    private static ScrGroup ReadGroup(ReadOnlySpan<byte> tail, ref SpanReader reader, string name, bool legacy)
     {
-        ScrCursor.ReadWideString(tail, ref reader); // planet
-        reader.Skip(4); // state
-        reader.Skip(4); // owner
-        reader.Skip(4); // type
-        reader.Skip(8); // count min/max
-        reader.Skip(8); // speed min/max
-        reader.Skip(4); // weapon
-        reader.Skip(4); // cargohook
-        reader.Skip(4); // emptyspace
+        string planet = ScrCursor.ReadWideString(tail, ref reader);
+        int state = reader.ReadInt32LE();
+        uint owner = reader.ReadUInt32LE();
+        uint type = reader.ReadUInt32LE();
+        int countMin = reader.ReadInt32LE();
+        int countMax = reader.ReadInt32LE();
+        int speedMin = reader.ReadInt32LE();
+        int speedMax = reader.ReadInt32LE();
+        int weapon = reader.ReadInt32LE();
+        int cargoHook = reader.ReadInt32LE();
+        int emptySpace = reader.ReadInt32LE();
         if (legacy)
             reader.Skip(4); // friendship
-        reader.Skip(1); // add_player
+        bool addPlayer = reader.ReadByte() != 0;
         if (legacy)
         {
             reader.Skip(8); // rating min/max
             reader.Skip(8); // score min/max
         }
-        reader.Skip(24); // status: trader/warrior/pirate min/max (3 * 2 * int)
-        reader.Skip(4); // search_distance
-        ScrCursor.ReadWideString(tail, ref reader); // dialog
-        reader.Skip(8); // strength min/max (single)
-        ScrCursor.ReadWideString(tail, ref reader); // ruins
+
+        var status = new int[6]; // trader/warrior/pirate min/max
+        for (int i = 0; i < status.Length; i++)
+            status[i] = reader.ReadInt32LE();
+
+        int searchDistance = reader.ReadInt32LE();
+        string dialog = ScrCursor.ReadWideString(tail, ref reader);
+        float strengthMin = ReadSingle(ref reader);
+        float strengthMax = ReadSingle(ref reader);
+
+        return new ScrGroup(
+            name,
+            planet,
+            state,
+            owner,
+            type,
+            countMin,
+            countMax,
+            speedMin,
+            speedMax,
+            weapon,
+            cargoHook,
+            emptySpace,
+            addPlayer,
+            status,
+            searchDistance,
+            dialog,
+            strengthMin,
+            strengthMax,
+            ScrCursor.ReadWideString(tail, ref reader)
+        );
     }
 
     // GroupLink.load: begin; end; relation[0]; relation[1]; war_weight min/max (single). No version
     // differences, and no per-element name in the stream.
-    private static void SkipGroupLink(ref SpanReader reader)
+    private static ScrGroupLink ReadGroupLink(ref SpanReader reader)
     {
-        reader.Skip(4); // begin
-        reader.Skip(4); // end
-        reader.Skip(4); // relation[0]
-        reader.Skip(4); // relation[1]
-        reader.Skip(8); // war_weight min/max (single)
+        int begin = reader.ReadInt32LE();
+        int end = reader.ReadInt32LE();
+        int relation1 = reader.ReadInt32LE();
+        int relation2 = reader.ReadInt32LE();
+
+        // Sequenced through a local: two ReadSingle calls feeding one constructor must not depend on
+        // argument evaluation order, or min and max swap silently.
+        float warWeightMin = ReadSingle(ref reader);
+
+        return new ScrGroupLink(begin, end, relation1, relation2, warWeightMin, ReadSingle(ref reader));
     }
 
     // State.load up to (not including) the trailing code widestr, which the caller captures as a span:
     // type; object (only when type is not NONE/FREE); attack list; take_item; take_all; out_msg;
-    // in_msg; ether.
-    private static void SkipStateHeader(ReadOnlySpan<byte> tail, ref SpanReader reader)
+    // in_msg; ether. Name and Code are filled by the caller, the only place both are known.
+    private static ScrState ReadStateHeader(ReadOnlySpan<byte> tail, ref SpanReader reader)
     {
-        uint type = reader.ReadUInt32LE();
+        uint move = reader.ReadUInt32LE();
+
         // mt_: NONE=0, MOVE=1, FOLLOW=2, JUMP=3, LANDING=4, FREE=5
-        if (type != 0 && type != 5)
-            ScrCursor.ReadWideString(tail, ref reader); // object
+        string moveObject = move is not (0 or 5) ? ScrCursor.ReadWideString(tail, ref reader) : string.Empty;
 
         int attackCount = ReadCount(ref reader, "State attack count");
+        var attacks = new List<string>(attackCount);
         for (int i = 0; i < attackCount; i++)
-            ScrCursor.ReadWideString(tail, ref reader);
+            attacks.Add(ScrCursor.ReadWideString(tail, ref reader));
 
-        ScrCursor.ReadWideString(tail, ref reader); // take_item
-        reader.Skip(1); // take_all
-        ScrCursor.ReadWideString(tail, ref reader); // out_msg
-        ScrCursor.ReadWideString(tail, ref reader); // in_msg
-        ScrCursor.ReadWideString(tail, ref reader); // ether
+        string takeItem = ScrCursor.ReadWideString(tail, ref reader);
+        bool takeAll = reader.ReadByte() != 0;
+        string outMessage = ScrCursor.ReadWideString(tail, ref reader);
+        string inMessage = ScrCursor.ReadWideString(tail, ref reader);
+        string ether = ScrCursor.ReadWideString(tail, ref reader);
+
+        return new ScrState(
+            string.Empty,
+            move,
+            moveObject,
+            attacks,
+            takeItem,
+            takeAll,
+            outMessage,
+            inMessage,
+            ether,
+            new ScrCodeSpan("StateCode", string.Empty, 0, 0)
+        );
     }
 }

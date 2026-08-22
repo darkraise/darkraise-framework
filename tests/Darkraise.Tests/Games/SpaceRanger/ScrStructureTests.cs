@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Darkraise.Games.SpaceRanger.Res.Formats.Scr;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
@@ -79,6 +80,56 @@ public sealed class ScrStructureTests
         var local = Add(document, ref id, "TVar", "counter");
         ScriptPayload.SetText(local.Payload, "Var.Type", "Int"); // the corpus spelling; not "Integer"
         ScriptPayload.SetText(local.Payload, "Init", "42");
+
+        return document;
+    }
+
+    /// <summary>One of every quest record, wired the way the compiler reads them: a group reaches its
+    /// planet and its state through LINKS, but its dialog through a payload id.</summary>
+    internal static ScriptSourceDocument Quest()
+    {
+        var document = new ScriptSourceDocument { ScriptName = "t" };
+        int id = 0;
+
+        var star = Add(document, ref id, "TStar", "Sol");
+        var planet = Add(document, ref id, "TPlanet", "Earth");
+        Link(document, star, planet);
+
+        var dialog = Add(document, ref id, "TDialog", "Greet");
+
+        var message = Add(document, ref id, "TDialogMsg", "");
+        ScriptPayload.SetText(message.Payload, "Msg", "hello there");
+        ScriptPayload.SetInt(message.Payload, "DMsg.Num", 0);
+        Link(document, dialog, message);
+
+        var answer = Add(document, ref id, "TDialogAnswer", "restart");
+        ScriptPayload.SetText(answer.Payload, "Msg", "again");
+        ScriptPayload.SetInt(answer.Payload, "AMsg.Num", 0);
+        Link(document, message, answer);
+
+        var state = Add(document, ref id, "TState", "Patrol");
+        ScriptPayload.SetInt(state.Payload, "Move", 0); // NONE: carries no object
+        ScriptPayload.SetBool(state.Payload, "TakeAllItem", true);
+        ScriptPayload.SetText(state.Payload, "OnTalk", "Greet"); // a dialog name, not a hook
+        ScriptPayload.SetText(state.Payload, "OnActCode", "");
+        ScriptPayload.SetText(state.Payload, "EUnique", "");
+        ScriptPayload.SetText(state.Payload, "EMsg", "");
+
+        var group = Add(document, ref id, "TGroup", "Raiders");
+        ScriptPayload.SetInt(group.Payload, "Owner", 2);
+        ScriptPayload.SetInt(group.Payload, "Group.Type", 3);
+        ScriptPayload.SetInt(group.Payload, "CntShipMin", 1);
+        ScriptPayload.SetInt(group.Payload, "CntShipMax", 4);
+        ScriptPayload.SetInt(group.Payload, "DistSearch", 900);
+        ScriptPayload.SetBool(group.Payload, "AddPlayer", true);
+        ScriptPayload.SetSingle(group.Payload, "StrengthMin", 0.5f);
+        ScriptPayload.SetSingle(group.Payload, "StrengthMax", 1.5f);
+        ScriptPayload.SetText(group.Payload, "Ruins", "hulk");
+        Link(document, group, planet);
+        Link(document, group, state);
+
+        // Dialog is an object id, NOT a link: WriteGroups resolves it through ReferencedName.
+        ScriptPayload.SetInt(group.Payload, "Dialog", dialog.Id);
 
         return document;
     }
@@ -185,6 +236,68 @@ public sealed class ScrStructureTests
         // 7 and 8 share one tail layout; only 6 carries the extra legacy fields.
         Assert.Equal(eight.Stars.Single().Planets.Single().Name, seven.Stars.Single().Planets.Single().Name);
         Assert.Equal(eight.Places.Single().Radius, seven.Places.Single().Radius);
+    }
+
+    [Fact]
+    public void ReadsAGroupWithItsNameKeyedAndIndexKeyedReferences()
+    {
+        var group = Assert.Single(ReadBack(Quest()).Groups);
+
+        Assert.Equal("Raiders", group.Name);
+        Assert.Equal("Earth", group.Planet); // name-keyed
+        Assert.Equal(0, group.State); // index-keyed: the only state in the document
+        Assert.Equal("Greet", group.Dialog);
+        Assert.Equal(4, group.CountMax);
+        Assert.Equal(900, group.SearchDistance);
+        Assert.True(group.AddPlayer);
+        Assert.Equal(1.5f, group.StrengthMax);
+        Assert.Equal("hulk", group.Ruins);
+    }
+
+    [Fact]
+    public void ReadsAStateHeaderAndItsDialogHook()
+    {
+        var state = Assert.Single(ReadBack(Quest()).States);
+
+        Assert.Equal("Patrol", state.Name);
+        Assert.Equal(0u, state.Move);
+        Assert.Equal(string.Empty, state.MoveObject); // mt_NONE carries no object
+        Assert.True(state.TakeAll);
+        Assert.Equal("Greet", state.OutMessage);
+        Assert.Equal("StateCode", state.Code.Kind);
+    }
+
+    [Fact]
+    public void ReadsTheAnswerLineSeparatelyFromTheAnswerCode()
+    {
+        var answer = Assert.Single(ReadBack(Quest()).Answers);
+
+        Assert.Equal("restart", answer.Command);
+        // The message half is extracted like any other double-quoted literal, so the stored line reads
+        // DAnswer('restart~'+CT("Script.t.N")) rather than carrying the text itself.
+        Assert.Contains("DAnswer('restart~'+", answer.Line, StringComparison.Ordinal);
+        Assert.Contains("CT(\"Script.t.", answer.Line, StringComparison.Ordinal);
+        Assert.Equal("DialogAnswerCode", answer.Code.Kind);
+    }
+
+    [Fact]
+    public void ReadsAMessageCommandAndPairsItWithItsSpan()
+    {
+        var message = Assert.Single(ReadBack(Quest()).Messages);
+
+        Assert.Equal(string.Empty, message.Command);
+        Assert.Equal("DialogMsgCode", message.Code.Kind);
+    }
+
+    [Fact]
+    public void EveryLocatedSpanBelongsToOneRecordOrOneSection()
+    {
+        var structure = ReadBack(Quest());
+
+        Assert.Equal(
+            structure.Spans.Count,
+            3 + structure.States.Count + structure.Dialogs.Count + structure.Messages.Count + structure.Answers.Count
+        );
     }
 
     [Fact]
