@@ -1,6 +1,7 @@
 using System.Reflection;
 using Darkraise.Business.Cqrs;
 using Darkraise.DependencyInjection;
+using Darkraise.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MsServiceLifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime;
@@ -46,7 +47,7 @@ public static class CqrsExtensions
         // Register handlers
         var handlerInterfaces = new[] { typeof(IQueryHandler<,>), typeof(ICommandHandler<>), typeof(ICommandHandler<,>) };
 
-        foreach (var type in assembly.GetTypes().Where(t => t is { IsAbstract: false, IsClass: true }))
+        foreach (var type in assembly.GetLoadableTypes().Where(t => t is { IsAbstract: false, IsClass: true }))
         {
             foreach (var handlerInterface in handlerInterfaces)
             {

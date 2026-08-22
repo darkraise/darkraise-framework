@@ -2,6 +2,7 @@ using System.Reflection;
 using Darkraise.Business;
 using Darkraise.Business.Actions;
 using Darkraise.DataProvider;
+using Darkraise.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -61,9 +62,9 @@ public static class BusinessExtensions
         var businessBaseType = typeof(Business<TContext>);
 
         var actionTypes = assembly
-            .GetTypes()
+            .GetLoadableTypes()
             .Where(t => t is { IsAbstract: false, IsClass: true })
-            .Where(t => IsSubclassOfGeneric(t, businessBaseType));
+            .Where(t => t.HasClosedGenericBase(businessBaseType));
 
         foreach (var actionType in actionTypes)
         {
@@ -80,22 +81,5 @@ public static class BusinessExtensions
         }
 
         return services;
-    }
-
-    private static bool IsSubclassOfGeneric(Type type, Type genericBase)
-    {
-        var current = type.BaseType;
-
-        while (current is not null && current != typeof(object))
-        {
-            if (current.IsGenericType && current.GetGenericTypeDefinition() == genericBase.GetGenericTypeDefinition())
-            {
-                return true;
-            }
-
-            current = current.BaseType;
-        }
-
-        return false;
     }
 }

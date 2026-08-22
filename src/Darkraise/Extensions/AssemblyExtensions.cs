@@ -27,4 +27,44 @@ public static class AssemblyExtensions
         }
         return location;
     }
+
+    /// <summary>
+    /// Returns the loadable types of the assembly, skipping types that failed to load
+    /// instead of letting <see cref="Assembly.GetTypes"/>'s partial failure kill startup.
+    /// </summary>
+    [RequiresUnreferencedCode("Scans assembly types via reflection.")]
+    public static Type[] GetLoadableTypes(this Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException e)
+        {
+            return e.Types.Where(t => t is not null).ToArray()!;
+        }
+    }
+
+    /// <summary>
+    /// Walks the base-type chain looking for an exact match of a CLOSED generic base
+    /// type. Definition-based comparisons would also match the same generic constructed
+    /// over different type arguments (e.g. <c>Business&lt;OtherContext&gt;</c> when scanning
+    /// for <c>Business&lt;TContext&gt;</c>), registering actions into the wrong context.
+    /// </summary>
+    public static bool HasClosedGenericBase(this Type type, Type closedGenericBase)
+    {
+        var current = type.BaseType;
+
+        while (current is not null && current != typeof(object))
+        {
+            if (current == closedGenericBase)
+            {
+                return true;
+            }
+
+            current = current.BaseType;
+        }
+
+        return false;
+    }
 }

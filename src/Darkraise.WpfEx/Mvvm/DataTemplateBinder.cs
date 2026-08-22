@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Windows;
+using Darkraise.Extensions;
 
 namespace Darkraise.WpfEx;
 
@@ -23,15 +24,7 @@ internal static class DataTemplateBinder
 
         foreach (var assembly in assemblies)
         {
-            Type[] types;
-            try
-            {
-                types = assembly.GetTypes();
-            }
-            catch (ReflectionTypeLoadException ex)
-            {
-                types = ex.Types.Where(t => t is not null).ToArray()!;
-            }
+            var types = assembly.GetLoadableTypes();
 
             foreach (var vmType in types)
             {
