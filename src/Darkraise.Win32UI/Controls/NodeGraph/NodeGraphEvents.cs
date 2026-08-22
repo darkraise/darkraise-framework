@@ -11,12 +11,20 @@ public sealed class GraphConnectionEventArgs(GraphConnection connection) : Event
     public bool Cancel { get; set; }
 }
 
-/// <summary>Raised before and after nodes and edges are deleted. Cancel the "deleting" phase to veto it.</summary>
-public sealed class GraphDeletionEventArgs(IReadOnlyList<GraphNode> nodes, IReadOnlyList<GraphEdge> edges) : EventArgs
+/// <summary>Raised before and after nodes, edges and annotations are deleted. Cancel the "deleting"
+/// phase to veto it. The annotation list is a third parameter with a default so every existing
+/// two-argument construction keeps compiling.</summary>
+public sealed class GraphDeletionEventArgs(
+    IReadOnlyList<GraphNode> nodes,
+    IReadOnlyList<GraphEdge> edges,
+    IReadOnlyList<GraphAnnotation>? annotations = null
+) : EventArgs
 {
     public IReadOnlyList<GraphNode> Nodes { get; } = nodes;
 
     public IReadOnlyList<GraphEdge> Edges { get; } = edges;
+
+    public IReadOnlyList<GraphAnnotation> Annotations { get; } = annotations ?? [];
 
     public bool Cancel { get; set; }
 }
