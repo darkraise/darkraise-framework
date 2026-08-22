@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Darkraise.Api.Extensions;
@@ -21,17 +22,39 @@ public static class AuthenticationExtensions
     public static DarkraiseApiBuilder WithJwtAuthentication(this DarkraiseApiBuilder builder)
     {
         var jwtSection = builder.Configuration.GetSection("Authentication:Jwt");
+        var authority = jwtSection["Authority"];
+        var audience = jwtSection["Audience"];
+
+        // Fail at startup rather than at request time. Without an Authority every token fails
+        // validation, so the API boots cleanly and then answers 401 to everything — a failure
+        // that looks like a client problem and takes far longer to diagnose than a bad start.
+        if (string.IsNullOrWhiteSpace(authority) || string.IsNullOrWhiteSpace(audience))
+        {
+            throw new InvalidOperationException(
+                "JWT authentication requires 'Authentication:Jwt:Authority' and 'Authentication:Jwt:Audience' "
+                    + "to be configured. Set both, or do not call WithJwtAuthentication()."
+            );
+        }
 
         builder
             .Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(opts =>
             {
-                opts.Authority = jwtSection["Authority"];
-                opts.Audience = jwtSection["Audience"];
+                opts.Authority = authority;
+                opts.Audience = audience;
 
-                if (bool.TryParse(jwtSection["RequireHttpsMetadata"], out var requireHttps))
+                if (bool.TryParse(jwtSection["RequireHttpsMetadata"], out var requireHttps) && !requireHttps)
                 {
-                    opts.RequireHttpsMetadata = requireHttps;
+                    // Disabling HTTPS metadata sends bearer tokens over plaintext. Allow it only
+                    // outside Production so a stray appsettings value cannot weaken a live API.
+                    if (builder.Environment.IsProduction())
+                    {
+                        throw new InvalidOperationException(
+                            "'Authentication:Jwt:RequireHttpsMetadata' cannot be disabled in the Production environment."
+                        );
+                    }
+
+                    opts.RequireHttpsMetadata = false;
                 }
 
                 opts.TokenValidationParameters = new TokenValidationParameters

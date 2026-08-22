@@ -23,9 +23,30 @@ public class PropertyEvent<TEntity>(Dictionary<string, Delegate> handlers) : IPr
         Action<PropertyChangeArgs<TEntity, TProp>> handler
     )
     {
-        var propertyName = ((MemberExpression)property.Body).Member.Name;
+        var propertyName = GetPropertyName(property);
         _handlers[propertyName] = handler;
 
         return this;
+    }
+
+    /// <summary>
+    /// Extracts the property name from a selector. A value-typed property selected as object is
+    /// wrapped in a Convert node, so the direct MemberExpression cast threw InvalidCastException
+    /// at configuration time; a non-member expression got an unhelpful cast failure too.
+    /// </summary>
+    private static string GetPropertyName<TProp>(Expression<Func<TEntity, TProp>> property)
+    {
+        var body = property.Body;
+
+        if (body is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unary)
+            body = unary.Operand;
+
+        if (body is MemberExpression member)
+            return member.Member.Name;
+
+        throw new ArgumentException(
+            $"Expected a property selector such as e => e.Name, but received '{property.Body}'.",
+            nameof(property)
+        );
     }
 }
