@@ -1,3 +1,5 @@
+using Darkraise.Extensions;
+
 namespace Darkraise.Win32UI.Mvvm;
 
 using System.Diagnostics.CodeAnalysis;
@@ -12,15 +14,7 @@ internal static class AppShellRegistration
 
         foreach (var assembly in appAssemblies)
         {
-            Type[] types;
-            try
-            {
-                types = assembly.GetTypes();
-            }
-            catch (ReflectionTypeLoadException ex)
-            {
-                types = ex.Types.Where(t => t is not null).ToArray()!;
-            }
+            var types = assembly.GetLoadableTypes();
 
             foreach (var t in types)
             {

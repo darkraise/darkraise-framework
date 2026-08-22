@@ -1,3 +1,5 @@
+using Darkraise.Extensions;
+
 namespace Darkraise.Win32UI.Mvvm;
 
 using System.Diagnostics.CodeAnalysis;
@@ -24,15 +26,7 @@ public static class DataTemplateBinder
     {
         foreach (var assembly in assemblies)
         {
-            Type[] types;
-            try
-            {
-                types = assembly.GetTypes();
-            }
-            catch (ReflectionTypeLoadException ex)
-            {
-                types = ex.Types.Where(t => t is not null).ToArray()!;
-            }
+            var types = assembly.GetLoadableTypes();
 
             foreach (var type in types)
             {

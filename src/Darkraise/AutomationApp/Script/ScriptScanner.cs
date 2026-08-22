@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Darkraise.AutomationApp.Attributes;
+using Darkraise.Extensions;
 
 namespace Darkraise.AutomationApp.Script;
 
@@ -17,7 +18,7 @@ public static class ScriptScanner
         var interfaceType = typeof(IScript);
         foreach (var assembly in assemblies)
         {
-            foreach (var type in assembly.GetTypes())
+            foreach (var type in assembly.GetLoadableTypes())
             {
                 if (type.IsClass && !type.IsAbstract && interfaceType.IsAssignableFrom(type))
                 {
