@@ -204,6 +204,10 @@ public partial class NodeGraph : ContainerControl
     {
         var host = new GraphNodeHost(node);
         _hosts[node.Id] = host;
+
+        // A node can arrive already attached — a document load sets ParentId before the node joins
+        // the graph, so the property setter's own notification never ran for it.
+        NoteAttachment(node);
         Add(host);
         MaterialiseContent(node, host);
         host.SyncBounds(this);
