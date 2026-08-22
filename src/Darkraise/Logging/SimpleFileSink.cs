@@ -212,19 +212,39 @@ public sealed class SimpleFileSink : ILogSink
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // rotation failed, but we still need a writer
+            System.Diagnostics.Trace.TraceWarning($"Log rotation: failed for {_filePath}: {ex.Message}");
         }
         finally
         {
             _writer = new StreamWriter(_filePath, append: true, _encoding) { AutoFlush = false };
-            _currentFileSize = 0;
+
+            // Read the size back rather than assuming zero: if the rotation move failed the
+            // file is still full, and a zeroed counter would suppress rotation until the sink
+            // had written a second full file's worth on top of it.
+            _currentFileSize = TryGetFileSize(_filePath);
         }
     }
 
     private string GetRotatedFilePath(int index)
     {
         return Path.Combine(_fileDirectory, $"{_fileNameWithoutExtension}.{index:D3}{_fileExtension}");
+    }
+
+    private static long TryGetFileSize(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? new FileInfo(path).Length : 0;
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return 0;
+        }
     }
 }
