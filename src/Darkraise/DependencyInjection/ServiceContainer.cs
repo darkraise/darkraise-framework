@@ -12,10 +12,17 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 {
     private readonly ConcurrentDictionary<ServiceKey, ServiceRegistration> _descriptors = new();
     private readonly ConcurrentDictionary<ServiceKey, object> _singletons = new();
-    private readonly List<IDisposable> _disposables = [];
-    private readonly List<IAsyncDisposable> _asyncDisposables = [];
+    private readonly DisposableTracker _tracked = new();
+    private readonly ConcurrentDictionary<ServiceKey, object> _singletonLocks = new();
     private readonly object _lock = new();
-    private static readonly AsyncLocal<HashSet<Type>?> t_resolutionStack = new();
+
+    // Resolution is synchronous, so the cycle-detection stack belongs to the resolving THREAD.
+    // An AsyncLocal holding a mutable set is shared by every parallel branch that inherits it,
+    // so concurrent resolutions corrupt each other's chain and report phantom cycles.
+    [ThreadStatic]
+    private static HashSet<object>? t_resolutionStack;
+
+    private static readonly ConcurrentDictionary<Type, ConstructorInfo> _constructorCache = new();
     private ISimpleLogger? _logger;
     private int _disposed;
 
@@ -101,6 +108,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         var key = new ServiceKey(serviceType, null);
         _descriptors[key] = ServiceRegistration.FromInstance(serviceType, instance);
         _singletons[key] = instance;
+        TrackDisposable(instance);
         _logger?.Trace($"Registered {serviceType.Name} with instance");
         return this;
     }
@@ -174,6 +182,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         var svcKey = new ServiceKey(serviceType, key);
         _descriptors[svcKey] = ServiceRegistration.FromInstance(serviceType, instance, key);
         _singletons[svcKey] = instance;
+        TrackDisposable(instance);
         _logger?.Trace($"Registered {svcKey} with instance");
         return this;
     }
@@ -274,7 +283,10 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
                 return cached;
             }
 
-            lock (_lock)
+            // Locking per service key rather than globally: a constructor runs user code, and
+            // holding one container-wide lock across it serializes every unrelated resolution
+            // and invites deadlocks.
+            lock (_singletonLocks.GetOrAdd(svcKey, static _ => new object()))
             {
                 if (_singletons.TryGetValue(svcKey, out cached))
                 {
@@ -282,7 +294,11 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
                 }
 
                 _logger?.Trace($"Creating singleton {svcKey}");
-                var instance = CreateInstance(descriptor, scope);
+
+                // Always build a singleton from the ROOT resolver. Creating it with whichever
+                // scope happened to ask first would capture that scope, so the singleton would
+                // outlive it and hand out disposed scoped dependencies.
+                var instance = CreateInstance(descriptor, scope: null);
                 _singletons[svcKey] = instance;
                 TrackDisposable(instance);
                 return instance;
@@ -327,12 +343,17 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     {
         IServiceResolver resolver = scope?.Resolver ?? this;
 
-        // Factory registration
+        // Factory registration. Guarded by the same cycle detection as constructor injection:
+        // a factory that resolves its own service would otherwise recurse to a StackOverflow,
+        // which cannot be caught.
         if (descriptor.Factory is not null)
         {
-            var instance = descriptor.Factory(resolver);
-            InitializeInstance(instance, resolver);
-            return instance;
+            using (EnterResolution(descriptor.ServiceKey, descriptor.ServiceKey.ToString()))
+            {
+                var instance = descriptor.Factory(resolver);
+                InitializeInstance(instance, resolver);
+                return instance;
+            }
         }
 
         // Type registration - use constructor injection
@@ -344,6 +365,30 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         }
 
         throw new InvalidOperationException($"Cannot create instance of {descriptor.ServiceKey}");
+    }
+
+    /// <summary>
+    /// Pushes a node onto the current thread's resolution chain, throwing if it is already
+    /// being resolved. Disposing the returned token pops it.
+    /// </summary>
+    private static ResolutionScope EnterResolution(object node, string displayName)
+    {
+        var stack = t_resolutionStack ??= [];
+
+        if (!stack.Add(node))
+        {
+            var chain = string.Join(" -> ", stack.Select(Describe)) + " -> " + displayName;
+            throw new InvalidOperationException($"Circular dependency detected: {chain}");
+        }
+
+        return new ResolutionScope(stack, node);
+    }
+
+    private static string Describe(object node) => node is Type type ? type.Name : node.ToString() ?? "?";
+
+    private readonly struct ResolutionScope(HashSet<object> stack, object node) : IDisposable
+    {
+        public void Dispose() => stack.Remove(node);
     }
 
     private void InitializeInstance(object instance, IServiceResolver resolver)
@@ -360,41 +405,10 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         IServiceResolver resolver
     )
     {
-        // Circular dependency detection
-        var stack = t_resolutionStack.Value ??= [];
-        if (!stack.Add(type))
+        using var resolution = EnterResolution(type, type.Name);
+
         {
-            var chain = string.Join(" -> ", stack.Select(t => t.Name)) + " -> " + type.Name;
-            throw new InvalidOperationException($"Circular dependency detected: {chain}");
-        }
-
-        try
-        {
-            var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
-
-            if (constructors.Length == 0)
-            {
-                _logger?.Error($"No public constructor found for {type.Name}");
-                throw new InvalidOperationException($"No public constructor found for {type.Name}");
-            }
-
-            // Find constructor with most parameters that can be satisfied
-            var constructor = constructors
-                .OrderByDescending(c => c.GetParameters().Length)
-                .FirstOrDefault(c => c.GetParameters().All(p => IsRegistered(p.ParameterType) || p.HasDefaultValue));
-
-            if (constructor is null)
-            {
-                // Try parameterless
-                constructor = constructors.FirstOrDefault(c => c.GetParameters().Length == 0);
-            }
-
-            if (constructor is null)
-            {
-                _logger?.Error($"No suitable constructor found for {type.Name}");
-                throw new InvalidOperationException($"No suitable constructor found for {type.Name}");
-            }
-
+            var constructor = SelectConstructor(type);
             var parameters = constructor.GetParameters();
             var args = new object?[parameters.Length];
 
@@ -427,25 +441,47 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
             return constructor.Invoke(args);
         }
-        finally
+    }
+
+    /// <summary>
+    /// Picks the greediest constructor whose parameters the container can satisfy. The choice
+    /// depends only on the type and the registration set, so it is cached — reflecting over
+    /// every constructor on each resolution shows up badly on transient-heavy graphs.
+    /// </summary>
+    private ConstructorInfo SelectConstructor(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type type
+    )
+    {
+        if (_constructorCache.TryGetValue(type, out var cached))
+            return cached;
+
+        var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+
+        if (constructors.Length == 0)
         {
-            stack.Remove(type);
+            _logger?.Error($"No public constructor found for {type.Name}");
+            throw new InvalidOperationException($"No public constructor found for {type.Name}");
         }
+
+        var constructor =
+            constructors
+                .OrderByDescending(c => c.GetParameters().Length)
+                .FirstOrDefault(c => c.GetParameters().All(p => IsRegistered(p.ParameterType) || p.HasDefaultValue))
+            ?? constructors.FirstOrDefault(c => c.GetParameters().Length == 0);
+
+        if (constructor is null)
+        {
+            _logger?.Error($"No suitable constructor found for {type.Name}");
+            throw new InvalidOperationException($"No suitable constructor found for {type.Name}");
+        }
+
+        _constructorCache[type] = constructor;
+        return constructor;
     }
 
     private void TrackDisposable(object instance)
     {
-        lock (_lock)
-        {
-            if (instance is IAsyncDisposable asyncDisposable)
-            {
-                _asyncDisposables.Add(asyncDisposable);
-            }
-            else if (instance is IDisposable disposable)
-            {
-                _disposables.Add(disposable);
-            }
-        }
+        _tracked.Track(instance);
     }
 
     private static void DisposeSafe(object instance)
@@ -472,39 +508,10 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         _logger?.Debug("Disposing service container");
 
-        lock (_lock)
-        {
-            foreach (var asyncDisposable in _asyncDisposables)
-            {
-                try
-                {
-                    if (asyncDisposable is IDisposable syncDisposable)
-                        syncDisposable.Dispose();
-                    else
-                        asyncDisposable.DisposeAsync().AsTask().GetAwaiter().GetResult();
-                }
-                catch (Exception ex)
-                {
-                    _logger?.Warning($"Error async-disposing service: {ex.Message}");
-                }
-            }
-            _asyncDisposables.Clear();
-
-            foreach (var disposable in _disposables)
-            {
-                try
-                {
-                    disposable.Dispose();
-                }
-                catch (Exception ex)
-                {
-                    _logger?.Warning($"Error disposing service: {ex.Message}");
-                }
-            }
-            _disposables.Clear();
-        }
+        _tracked.DisposeAll(ex => _logger?.Warning($"Error disposing service: {ex.Message}"));
 
         _singletons.Clear();
+        _singletonLocks.Clear();
         _descriptors.Clear();
     }
 
@@ -518,40 +525,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         _logger?.Debug("Async disposing service container");
 
-        List<IAsyncDisposable> asyncDisposables;
-        List<IDisposable> disposables;
-
-        lock (_lock)
-        {
-            asyncDisposables = [.. _asyncDisposables];
-            _asyncDisposables.Clear();
-            disposables = [.. _disposables];
-            _disposables.Clear();
-        }
-
-        foreach (var asyncDisposable in asyncDisposables)
-        {
-            try
-            {
-                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger?.Warning($"Error async-disposing service: {ex.Message}");
-            }
-        }
-
-        foreach (var disposable in disposables)
-        {
-            try
-            {
-                disposable.Dispose();
-            }
-            catch (Exception ex)
-            {
-                _logger?.Warning($"Error disposing service: {ex.Message}");
-            }
-        }
+        await _tracked.DisposeAllAsync(ex => _logger?.Warning($"Error disposing service: {ex.Message}"));
 
         _singletons.Clear();
         _descriptors.Clear();
@@ -577,8 +551,7 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
     private readonly ServiceContainer _container;
     private readonly ISimpleLogger? _logger;
     private readonly ConcurrentDictionary<ServiceKey, object> _scopedInstances = new();
-    private readonly List<IDisposable> _disposables = [];
-    private readonly List<IAsyncDisposable> _asyncDisposables = [];
+    private readonly DisposableTracker _tracked = new();
     private readonly object _lock = new();
     private int _disposed;
 
@@ -667,17 +640,7 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
 
     internal void TrackDisposable(object instance)
     {
-        lock (_lock)
-        {
-            if (instance is IAsyncDisposable asyncDisposable)
-            {
-                _asyncDisposables.Add(asyncDisposable);
-            }
-            else if (instance is IDisposable disposable)
-            {
-                _disposables.Add(disposable);
-            }
-        }
+        _tracked.Track(instance);
     }
 
     public void Dispose()
@@ -687,37 +650,7 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
 
         _logger?.Trace("Disposing service scope");
 
-        lock (_lock)
-        {
-            foreach (var asyncDisposable in _asyncDisposables)
-            {
-                try
-                {
-                    if (asyncDisposable is IDisposable syncDisposable)
-                        syncDisposable.Dispose();
-                    else
-                        asyncDisposable.DisposeAsync().AsTask().GetAwaiter().GetResult();
-                }
-                catch (Exception ex)
-                {
-                    _logger?.Warning($"Error async-disposing scoped service: {ex.Message}");
-                }
-            }
-            _asyncDisposables.Clear();
-
-            foreach (var disposable in _disposables)
-            {
-                try
-                {
-                    disposable.Dispose();
-                }
-                catch (Exception ex)
-                {
-                    _logger?.Warning($"Error disposing scoped service: {ex.Message}");
-                }
-            }
-            _disposables.Clear();
-        }
+        _tracked.DisposeAll(ex => _logger?.Warning($"Error disposing scoped service: {ex.Message}"));
 
         _scopedInstances.Clear();
     }
@@ -729,40 +662,7 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
 
         _logger?.Trace("Async disposing service scope");
 
-        List<IAsyncDisposable> asyncDisposables;
-        List<IDisposable> disposables;
-
-        lock (_lock)
-        {
-            asyncDisposables = [.. _asyncDisposables];
-            _asyncDisposables.Clear();
-            disposables = [.. _disposables];
-            _disposables.Clear();
-        }
-
-        foreach (var asyncDisposable in asyncDisposables)
-        {
-            try
-            {
-                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger?.Warning($"Error async-disposing scoped service: {ex.Message}");
-            }
-        }
-
-        foreach (var disposable in disposables)
-        {
-            try
-            {
-                disposable.Dispose();
-            }
-            catch (Exception ex)
-            {
-                _logger?.Warning($"Error disposing scoped service: {ex.Message}");
-            }
-        }
+        await _tracked.DisposeAllAsync(ex => _logger?.Warning($"Error disposing scoped service: {ex.Message}"));
 
         _scopedInstances.Clear();
     }
