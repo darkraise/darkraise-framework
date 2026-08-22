@@ -201,7 +201,7 @@ public class NodeGraphAnnotationTests
         // op with a sequence number precisely so ordering can be asserted, so assert it. Both the
         // annotation rectangle and the routed edges land in Rects — a stroked path is recorded there
         // as its bounding box under the op name "StrokePath" — so filter by op, not by shape.
-        var annotationRect = Assert.Single(ctx.Rects.Where(r => r.Op == "FillRoundedRectWithBorder"));
+        var annotationRect = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
         var edgeStrokes = ctx.Rects.Where(r => r.Op == "StrokePath").ToArray();
         Assert.NotEmpty(edgeStrokes);
         Assert.All(edgeStrokes, stroke => Assert.True(annotationRect.Sequence < stroke.Sequence));
@@ -245,5 +245,77 @@ public class NodeGraphAnnotationTests
         graph.OnPaintContent(ctx, new Rectangle(0, 0, 800, 600));
 
         Assert.DoesNotContain(ctx.Texts, t => t.Text == "group");
+    }
+
+    /// <summary>
+    /// The interior deliberately does not hit. A large annotation would otherwise swallow the pan
+    /// and marquee gestures that start on blank canvas — which, once a script is annotated, is most
+    /// of the canvas.
+    /// </summary>
+    [Fact]
+    public void TheInteriorOfAnAnnotationIsNotAHit()
+    {
+        var graph = EmptyGraph();
+        graph.Annotations.Add(Annotation("group", 0f, 0f, 400f, 300f));
+
+        Assert.Null(graph.AnnotationAt(200f, 200f));
+    }
+
+    [Fact]
+    public void TheBorderBandOfAnAnnotationIsAHit()
+    {
+        var graph = EmptyGraph();
+        graph.Annotations.Add(Annotation("group", 0f, 0f, 400f, 300f));
+
+        Assert.NotNull(graph.AnnotationAt(2f, 150f));
+        Assert.NotNull(graph.AnnotationAt(398f, 150f));
+        Assert.NotNull(graph.AnnotationAt(200f, 298f));
+    }
+
+    [Fact]
+    public void TheCaptionBandOfAnAnnotationIsAHit()
+    {
+        var graph = EmptyGraph();
+        graph.Annotations.Add(Annotation("group", 0f, 0f, 400f, 300f));
+
+        Assert.NotNull(graph.AnnotationAt(200f, 10f));
+    }
+
+    [Fact]
+    public void APointOutsideAnAnnotationIsNotAHit()
+    {
+        var graph = EmptyGraph();
+        graph.Annotations.Add(Annotation("group", 0f, 0f, 400f, 300f));
+
+        Assert.Null(graph.AnnotationAt(600f, 400f));
+    }
+
+    [Fact]
+    public void AHiddenAnnotationIsNotAHit()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        annotation.Visible = false;
+        graph.Annotations.Add(annotation);
+
+        Assert.Null(graph.AnnotationAt(2f, 150f));
+    }
+
+    /// <summary>
+    /// The band is a promise about SCREEN distance, exactly as EdgeAt's tolerance is. Zoomed out to
+    /// the scale a large graph is actually viewed at, a band fixed in graph units collapses to a
+    /// pixel or two and the annotation stops being grabbable — the failure this test exists to catch,
+    /// and one that every zoom-1 test above is blind to.
+    /// </summary>
+    [Fact]
+    public void TheGrabBandStaysConstantOnScreenWhenZoomedOut()
+    {
+        var graph = EmptyGraph();
+        graph.Annotations.Add(Annotation("group", 0f, 0f, 400f, 300f));
+        graph.SetViewport(new GraphViewport(0f, 0f, 0.2f));
+
+        // Six screen pixels outside the left border: inside the band at any zoom if the band is
+        // compensated, far outside it in graph units if it is not.
+        Assert.NotNull(graph.AnnotationAt(-6f, 30f));
     }
 }
