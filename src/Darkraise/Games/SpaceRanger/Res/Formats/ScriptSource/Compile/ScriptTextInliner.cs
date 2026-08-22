@@ -1,0 +1,207 @@
+namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+/// <summary>
+/// The exact inverse of <see cref="ScriptTextExtractor"/>: rewrites every
+/// <c>CT("Script.&lt;name&gt;.N")</c> reference in compiled code back into the double-quoted literal it
+/// replaced, so a derived source re-extracts to the identifiers, the table and the bytes it came from.
+/// <para/>
+/// Leaving the references in place is not an option. The extractor has no special case for a literal
+/// that is already a <c>CT</c> argument — pinned by the oracle, since Mod_ShuDomiks ships a paired
+/// binary built from a source containing a genuine double-quoted <c>CT()</c> — so a recompile would
+/// extract the identifier string itself.
+/// </summary>
+public sealed class ScriptTextInliner
+{
+    private const string Marker = "CT(\"";
+    private const string FormatOpen = "Format(";
+
+    private readonly Dictionary<int, string> rows = [];
+    private readonly string textPath;
+    private readonly List<string> diagnostics = [];
+    private readonly HashSet<int> referenced = [];
+
+    /// <param name="table">The localisation rows, as read from the mod's own table.</param>
+    /// <param name="textPath">The prefix the compiler built as <c>"Script." + name + "."</c>. A
+    /// reference carrying any other prefix belongs to another script and is left alone.</param>
+    public ScriptTextInliner(IReadOnlyList<ScriptTextEntry> table, string textPath)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentException.ThrowIfNullOrEmpty(textPath);
+
+        this.textPath = textPath;
+
+        // First row wins, matching ScriptTextExtractor.IdFor's first-match lookup over `previous`.
+        foreach (var entry in table)
+            rows.TryAdd(entry.Id, entry.Text);
+    }
+
+    /// <summary>Every reason a reference could not be inlined. A non-empty list means the derived
+    /// document cannot reproduce its original bytes, which is what makes it lossy.</summary>
+    public IReadOnlyList<string> Diagnostics => diagnostics;
+
+    /// <summary>The identifiers the code actually used, accumulated across every <see cref="Inline"/>
+    /// call.</summary>
+    public IReadOnlySet<int> Referenced => referenced;
+
+    public string Inline(string code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+
+        var builder = new StringBuilder();
+        int index = 0;
+
+        while (true)
+        {
+            int marker = code.IndexOf(Marker + textPath, index, StringComparison.Ordinal);
+            if (marker < 0)
+            {
+                builder.Append(code, index, code.Length - index);
+                return builder.ToString();
+            }
+
+            int idStart = marker + Marker.Length + textPath.Length;
+            int idEnd = idStart;
+            while (idEnd < code.Length && char.IsAsciiDigit(code[idEnd]))
+                idEnd++;
+
+            // A well-formed reference closes with a quote and a paren. Anything else is text that
+            // merely begins the same way, and copying past the marker keeps the scan moving.
+            if (idEnd == idStart || idEnd + 1 >= code.Length || code[idEnd] != '"' || code[idEnd + 1] != ')')
+            {
+                int skipTo = marker + Marker.Length;
+                builder.Append(code, index, skipTo - index);
+                index = skipTo;
+                continue;
+            }
+
+            int id = int.Parse(code.AsSpan(idStart, idEnd - idStart), CultureInfo.InvariantCulture);
+            int end = idEnd + 2;
+
+            // The extractor writes the wrapper immediately before the reference it wraps, so this is
+            // an exact adjacency test rather than a search.
+            bool wrapped =
+                marker >= FormatOpen.Length
+                && string.CompareOrdinal(code, marker - FormatOpen.Length, FormatOpen, 0, FormatOpen.Length) == 0;
+
+            var arguments = new List<string>();
+            if (wrapped)
+            {
+                end = ReadFormatArguments(code, end, arguments);
+                if (end < 0)
+                {
+                    diagnostics.Add($"{textPath}{id}: the Format(...) wrapping this reference is not closed");
+                    int skipTo = marker + Marker.Length;
+                    builder.Append(code, index, skipTo - index);
+                    index = skipTo;
+                    continue;
+                }
+            }
+
+            referenced.Add(id);
+            builder.Append(code, index, (wrapped ? marker - FormatOpen.Length : marker) - index);
+            builder.Append(Literal(id, arguments));
+            index = end;
+        }
+    }
+
+    /// <summary>
+    /// Reads the <c>,"&lt;N&gt;",expression</c> pairs the extractor appended, returning the index just
+    /// past the wrapper's closing paren, or -1 when the shape is not the one it writes.
+    /// </summary>
+    private static int ReadFormatArguments(string code, int index, List<string> arguments)
+    {
+        while (index < code.Length && code[index] == ',')
+        {
+            index++;
+
+            // The placeholder is always a double-quoted literal the extractor wrote itself.
+            if (index >= code.Length || code[index] != '"')
+                return -1;
+
+            int close = code.IndexOf('"', index + 1);
+            if (close < 0)
+                return -1;
+
+            string placeholder = code.Substring(index + 1, close - index - 1);
+            index = close + 1;
+
+            if (index >= code.Length || code[index] != ',')
+                return -1;
+
+            index++;
+            int expressionStart = index;
+            int depth = 0;
+
+            // The expression is arbitrary script code, so the scan has to be paren-, bracket- and
+            // quote-aware: Max(a,b) carries a comma that does not end the argument.
+            while (index < code.Length)
+            {
+                char c = code[index];
+                if (c is '(' or '[')
+                {
+                    depth++;
+                }
+                else if (c == ']')
+                {
+                    depth--;
+                }
+                else if (c == ')')
+                {
+                    if (depth == 0)
+                        break;
+
+                    depth--;
+                }
+                else if (c == ',' && depth == 0)
+                {
+                    break;
+                }
+                else if (c is '"' or '\'')
+                {
+                    int quoteEnd = code.IndexOf(c, index + 1);
+                    if (quoteEnd < 0)
+                        return -1;
+
+                    index = quoteEnd;
+                }
+
+                index++;
+            }
+
+            if (index >= code.Length)
+                return -1;
+
+            arguments.Add(placeholder);
+            arguments.Add(code[expressionStart..index]);
+        }
+
+        return index < code.Length && code[index] == ')' ? index + 1 : -1;
+    }
+
+    private string Literal(int id, IReadOnlyList<string> arguments)
+    {
+        if (!rows.TryGetValue(id, out string? text))
+        {
+            // Left verbatim rather than guessed at. The document is lossy from here on, and the
+            // diagnostic is what tells the caller so.
+            diagnostics.Add($"{textPath}{id} has no row in the localisation table");
+            return Marker + textPath + id.ToString(CultureInfo.InvariantCulture) + "\")";
+        }
+
+        // HoistRun stored the run without its angle brackets, so they go back on here.
+        for (int i = 0; i + 1 < arguments.Count; i += 2)
+            text = text.Replace(arguments[i], "<" + arguments[i + 1] + ">", StringComparison.Ordinal);
+
+        return "\"" + Escape(text) + "\"";
+    }
+
+    /// <summary>Puts back the two escapes <see cref="ScriptTextExtractor"/>'s <c>Unescape</c> removed.
+    /// A raw quote left in the literal would end the string early. The two replacements cannot
+    /// interfere: neither escape sequence contains a quote or an apostrophe.</summary>
+    private static string Escape(string text) => text.Replace("\"", "~quot~").Replace("'", "~apostrophe~");
+}
