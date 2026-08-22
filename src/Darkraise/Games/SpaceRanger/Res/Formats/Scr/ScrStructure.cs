@@ -90,6 +90,60 @@ public sealed record ScrItem(
 /// </summary>
 public sealed record ScrLocalVar(string Name, ScrVarType Type, string Init);
 
+/// <summary><see cref="State"/> is an INDEX into the script's state list; <see cref="Planet"/> and
+/// <see cref="Dialog"/> are names resolved first-match. Two reference forms in one record is why
+/// renumbering and renaming both corrupt a script while leaving it structurally valid.</summary>
+public sealed record ScrGroup(
+    string Name,
+    string Planet,
+    int State,
+    uint Owner,
+    uint Type,
+    int CountMin,
+    int CountMax,
+    int SpeedMin,
+    int SpeedMax,
+    int Weapon,
+    int CargoHook,
+    int EmptySpace,
+    bool AddPlayer,
+    IReadOnlyList<int> Status,
+    int SearchDistance,
+    string Dialog,
+    float StrengthMin,
+    float StrengthMax,
+    string Ruins
+);
+
+/// <summary>Both ends are INDEXES into the script's group list.</summary>
+public sealed record ScrGroupLink(int Begin, int End, int Relation1, int Relation2, float WarWeightMin, float WarWeightMax);
+
+/// <summary><see cref="OutMessage"/> and <see cref="InMessage"/> are overloaded: empty, the name of a
+/// dialog to open, or a raw engine hook. Nothing distinguishes the last two but a lookup against the
+/// script's dialog names, which is why they must not be promoted to a code editor uniformly.</summary>
+public sealed record ScrState(
+    string Name,
+    uint Move,
+    string MoveObject,
+    IReadOnlyList<string> Attacks,
+    string TakeItem,
+    bool TakeAll,
+    string OutMessage,
+    string InMessage,
+    string Ether,
+    ScrCodeSpan Code
+);
+
+public sealed record ScrDialog(string Name, ScrCodeSpan Code);
+
+/// <summary><see cref="Command"/> is the record's stored name. The message's own display text is not
+/// a field: it opens <see cref="Code"/> as a DText call.</summary>
+public sealed record ScrDialogMsg(string Command, ScrCodeSpan Code);
+
+/// <summary><see cref="Line"/> is the synthesized DAnswer statement, stored ahead of the code span
+/// and carrying no terminator of its own.</summary>
+public sealed record ScrDialogAnswer(string Command, string Line, ScrCodeSpan Code);
+
 /// <summary>
 /// Everything <see cref="ScrTailScanner"/>'s walk reads, rather than only the code spans it used to
 /// return. One walk produces both, so the record layout can never drift from the layout that locates
@@ -111,4 +165,16 @@ public sealed class ScrStructure
     public required IReadOnlyList<ScrPlace> Places { get; init; }
 
     public required IReadOnlyList<ScrItem> Items { get; init; }
+
+    public required IReadOnlyList<ScrGroup> Groups { get; init; }
+
+    public required IReadOnlyList<ScrGroupLink> GroupLinks { get; init; }
+
+    public required IReadOnlyList<ScrState> States { get; init; }
+
+    public required IReadOnlyList<ScrDialog> Dialogs { get; init; }
+
+    public required IReadOnlyList<ScrDialogMsg> Messages { get; init; }
+
+    public required IReadOnlyList<ScrDialogAnswer> Answers { get; init; }
 }
