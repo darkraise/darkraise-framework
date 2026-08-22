@@ -52,6 +52,109 @@ public sealed class ScriptTextInliner
     {
         ArgumentNullException.ThrowIfNull(code);
 
+        return Unhoist(References(code));
+    }
+
+    /// <summary>
+    /// Folds a hoisted SINGLE-quoted literal back together.
+    /// <para/>
+    /// <see cref="ScriptTextExtractor"/> is not idempotent, and this is where that bites. A single
+    /// quote is never extracted, so <c>Rewrite</c> keeps the literal and only hoists its embedded
+    /// expressions: <c>'a &lt;expr&gt; b'</c> becomes <c>Format('a &lt;0&gt; b',"&lt;0&gt;",expr)</c>,
+    /// and the <c>"&lt;0&gt;"</c> placeholder survives into the binary as a real double-quoted literal.
+    /// Leaving it in the derived source means the next compile extracts THAT, hoists its
+    /// <c>&lt;0&gt;</c> run in turn, and wraps the whole call in a second <c>Format</c> —
+    /// <c>Format(Format('a &lt;0&gt; b',"&lt;0&gt;",0),…)</c>. Measured on Mod_EvoAmmoBox.scr: the
+    /// recompile grew from 16,884 to 17,454 bytes.
+    /// <para/>
+    /// Only folded when every placeholder the arguments name actually appears in the head. A
+    /// hand-written <c>Format</c> whose first argument happens to be single-quoted carries no
+    /// placeholder, and folding it would drop a wrapper the author wrote.
+    /// </summary>
+    private string Unhoist(string code)
+    {
+        const string Open = "Format('";
+        var builder = new StringBuilder();
+        int index = 0;
+
+        while (true)
+        {
+            int start = code.IndexOf(Open, index, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                builder.Append(code, index, code.Length - index);
+                return builder.ToString();
+            }
+
+            int quoteStart = start + Open.Length - 1; // the opening quote itself
+            int quoteEnd = code.IndexOf('\'', quoteStart + 1);
+            var arguments = new List<string>();
+            int end = quoteEnd < 0 ? -1 : ReadFormatArguments(code, quoteEnd + 1, arguments);
+
+            if (end < 0 || arguments.Count == 0 || !Placeholders(code[(quoteStart + 1)..quoteEnd], arguments))
+            {
+                int skipTo = start + Open.Length;
+                builder.Append(code, index, skipTo - index);
+                index = skipTo;
+                continue;
+            }
+
+            string body = Substitute(code[(quoteStart + 1)..quoteEnd], arguments);
+
+            builder.Append(code, index, start - index);
+            builder.Append('\'').Append(body).Append('\'');
+            index = end;
+        }
+    }
+
+    /// <summary>
+    /// Puts each hoisted expression back where its placeholder stands, in ONE left-to-right pass.
+    /// <para/>
+    /// Sequential <c>String.Replace</c> calls are wrong here and the corpus proves it: in
+    /// Mod_ExpAcryn.scr one argument is the literal <c>1</c>, so replacing <c>&lt;0&gt;</c> with
+    /// <c>&lt;1&gt;</c> writes a placeholder the next replacement then clobbers. A single pass never
+    /// revisits what it has already written.
+    /// </summary>
+    private static string Substitute(string text, IReadOnlyList<string> arguments)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (int i = 0; i + 1 < arguments.Count; i += 2)
+            map[arguments[i]] = arguments[i + 1];
+
+        var builder = new StringBuilder();
+        int index = 0;
+
+        while (index < text.Length)
+        {
+            int open = text.IndexOf('<', index);
+            int close = open < 0 ? -1 : text.IndexOf('>', open + 1);
+            if (close < 0)
+                break;
+
+            builder.Append(text, index, open - index);
+            string run = text[open..(close + 1)];
+            builder.Append(map.TryGetValue(run, out string? expression) ? "<" + expression + ">" : run);
+            index = close + 1;
+        }
+
+        return builder.Append(text, index, text.Length - index).ToString();
+    }
+
+    /// <summary>Whether every placeholder the argument list names is actually in the head, which is
+    /// what separates a hoisted literal from a hand-written Format that merely looks like one.</summary>
+    private static bool Placeholders(string head, IReadOnlyList<string> arguments)
+    {
+        for (int i = 0; i + 1 < arguments.Count; i += 2)
+        {
+            if (!head.Contains(arguments[i], StringComparison.Ordinal))
+                return false;
+        }
+
+        return true;
+    }
+
+    private string References(string code)
+    {
         var builder = new StringBuilder();
         int index = 0;
 
@@ -194,10 +297,7 @@ public sealed class ScriptTextInliner
         }
 
         // HoistRun stored the run without its angle brackets, so they go back on here.
-        for (int i = 0; i + 1 < arguments.Count; i += 2)
-            text = text.Replace(arguments[i], "<" + arguments[i + 1] + ">", StringComparison.Ordinal);
-
-        return "\"" + Escape(text) + "\"";
+        return "\"" + Escape(Substitute(text, arguments)) + "\"";
     }
 
     /// <summary>Puts back the two escapes <see cref="ScriptTextExtractor"/>'s <c>Unescape</c> removed.
