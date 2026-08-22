@@ -442,8 +442,7 @@ internal static class OverlayDemos
                 TextColor = ThemeColor.Muted,
             }
         );
-        // OnOverlay: this card is always HoverCard.Content, an overlay host on SurfaceOverlay.
-        stack.Add(new Divider { OnOverlay = true });
+        stack.Add(new Divider());
         stack.Add(new Label { Text = "Updated 2 hours ago", TextColor = ThemeColor.Subtle });
         return stack;
     }

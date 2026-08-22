@@ -579,7 +579,6 @@
     <xs:attribute name="Size" type="ThemeSettingsSizeType" />
     <xs:attribute name="DiscreteEditor" type="AxisEditorType" />
     <xs:attribute name="SegmentedVariant" type="SegmentedVariantType" />
-    <xs:attribute name="OnOverlay" type="xs:boolean" />
     <xs:attribute name="Chromeless" type="xs:boolean" />
     <xs:attribute name="LabelWidth" type="xs:int" />
     <xs:attributeGroup ref="CommonAttributes" />

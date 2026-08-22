@@ -57,11 +57,4 @@ public class ThemeSettingsBuilder : ViewBuilder<ThemeSettings, ThemeSettingsBuil
         Control.SegmentedVariant = variant;
         return this;
     }
-
-    /// <summary>Explicitly opts the "Window" section's <see cref="Divider"/> in or out of the SurfaceOverlay-safe stroke. Unset, the form resolves this from its host surface (a popover-hosted form escalates automatically) — set it only for hosts the parent-chain walk cannot see.</summary>
-    public ThemeSettingsBuilder OnOverlay(bool value = true)
-    {
-        Control.OnOverlay = value;
-        return this;
-    }
 }

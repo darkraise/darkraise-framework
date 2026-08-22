@@ -654,7 +654,6 @@ public static partial class DramlRegistry
                 ["DiscreteEditor"] = DramlSetter.Enum<AxisEditor>((c, v) => ((ThemeSettings)c).DiscreteEditor = v),
                 ["SegmentedVariant"] = DramlSetter.Enum<SegmentedVariant>((c, v) => ((ThemeSettings)c).SegmentedVariant = v),
                 ["VisibleAxes"] = DramlSetter.Enum<ThemeAxis>((c, v) => ((ThemeSettings)c).VisibleAxes = v),
-                ["OnOverlay"] = DramlSetter.Bool((c, v) => ((ThemeSettings)c).OnOverlay = v),
                 ["Chromeless"] = DramlSetter.Bool((c, v) => ((ThemeSettings)c).Chromeless = v),
                 ["LabelWidth"] = DramlSetter.Int((c, v) => ((ThemeSettings)c).LabelWidth = v),
             }

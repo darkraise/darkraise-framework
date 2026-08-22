@@ -308,7 +308,6 @@ internal static class DramlEmitSchema
                 ["Size"] = new("Size", AttrKind.Enum, $"{C}.ThemeSettingsSize"),
                 ["DiscreteEditor"] = new("DiscreteEditor", AttrKind.Enum, $"{C}.AxisEditor"),
                 ["SegmentedVariant"] = new("SegmentedVariant", AttrKind.Enum, $"{C}.SegmentedVariant"),
-                ["OnOverlay"] = new("OnOverlay", AttrKind.Bool),
                 ["Chromeless"] = new("Chromeless", AttrKind.Bool),
                 ["LabelWidth"] = new("LabelWidth", AttrKind.Int),
             }
