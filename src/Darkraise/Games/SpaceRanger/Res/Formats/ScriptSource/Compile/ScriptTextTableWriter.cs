@@ -14,8 +14,10 @@ public static class ScriptTextTableWriter
     {
         var builder = new StringBuilder();
 
-        // Table order, not id order: the shipped files show ids out of sequence (0 then 60),
-        // which only survives if the writer follows the table as extraction produced it.
+        // Order-preserving, and deliberately not order-deciding: the shipped files show ids out of
+        // numeric sequence, and the ordering that produces is applied once, in
+        // ScriptCompiler.OrderedTable. Sorting here as well would put the same rule in two places
+        // and let them disagree.
         foreach (var entry in table)
         {
             builder.Append(entry.Id.ToString(CultureInfo.InvariantCulture)).Append('=').Append(entry.Text).Append("\r\n");
