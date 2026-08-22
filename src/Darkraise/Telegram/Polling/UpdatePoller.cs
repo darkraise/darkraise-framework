@@ -29,7 +29,16 @@ public sealed class UpdatePoller(ITelegramBotClient client, IUpdateHandler handl
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        await handler.HandleErrorAsync(client, ex, cancellationToken);
+                        // The offset below must advance regardless of this outcome,
+                        // otherwise a throwing error handler poisons the poll loop.
+                        try
+                        {
+                            await handler.HandleErrorAsync(client, ex, cancellationToken);
+                        }
+                        catch (Exception handlerEx) when (handlerEx is not OperationCanceledException)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Error handler failed: {handlerEx}");
+                        }
                     }
 
                     _offset = update.UpdateId + 1;
