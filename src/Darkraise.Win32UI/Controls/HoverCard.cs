@@ -28,12 +28,6 @@ public class HoverCard : Tooltip
         AnchorToCursor = false;
     }
 
-    // Richer motion than a plain tooltip: on top of the shared fade + zoom the card
-    // slides in from the resolved trigger side (web HoverCard parity — overlays.md:115:
-    // "8px translate from the anchor side"). Reversed on leave. Duration/curve are
-    // inherited from Popover — every Pop-family overlay reads as one family.
-    protected override float EnterSlideDistance => Tokens.SpacingSm;
-
     /// <summary>
     /// Leaving the trigger keeps the card open for 300ms, crossable by moving the pointer onto the
     /// card itself (overlays.md: "the <c>SpacingSm</c> gap is crossable") — a plain Tooltip is inert

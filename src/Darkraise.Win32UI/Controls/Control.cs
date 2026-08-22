@@ -883,6 +883,12 @@ public abstract class Control : IDisposable
     {
         if (!UsesBoxModel)
             return;
+
+        // Read the resting style BEFORE marking the cache initialized. Flipping the flag first makes
+        // the getter skip its lazy build, so a first-ever animated call would transition out of a
+        // never-populated BoxStyle.Default — the control's chrome fading up from transparent instead
+        // of from the style it is actually wearing.
+        var previous = CurrentBoxStyle;
         _boxStyleInitialized = true;
         var target = BuildBoxStyle();
         if (_currentBoxStyle == target)
@@ -894,7 +900,6 @@ public abstract class Control : IDisposable
         if (scheduler is not null)
         {
             // Animated path: transition from current visual state to target
-            var previous = CurrentBoxStyle;
             _currentBoxStyle = target;
 
             Transition ??= new TransitionEngine();
@@ -1503,6 +1508,24 @@ public abstract class Control : IDisposable
 
     protected ThemeTokens Tokens => ThemeManager.Current;
     protected ThemeRenderer Renderer => ThemeRenderer.Instance;
+
+    /// <summary>
+    /// True when an ancestor overlay is currently playing its enter transition. A control whose
+    /// entrance animation arms on first paint or first arrange should snap to its settled state
+    /// instead, so the overlay reads as one composited motion rather than several.
+    /// </summary>
+    internal bool IsInsideEnteringOverlay()
+    {
+        // Keep walking past a settled overlay rather than answering from the nearest one: a popover
+        // opened over a still-entering dialog is itself settled, but its content is inside the
+        // dialog's motion all the same.
+        for (var node = Parent; node is not null; node = node.Parent)
+        {
+            if (node is IOverlayHost { IsEnterInProgress: true })
+                return true;
+        }
+        return false;
+    }
 
     // ── Theme helpers ──
 

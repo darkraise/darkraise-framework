@@ -10,7 +10,7 @@ using Darkraise.Win32UI.Theming;
 /// Floating content popup anchored to a trigger control.
 /// Supports 12-position placement with auto-flip and BoxStyle theming.
 /// </summary>
-public class Popover : ContainerControl, IKeyboardNavigableOverlay
+public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
 {
     /// <summary>
     /// The popup paints <c>SurfaceOverlay</c>; content attached via <c>Add(Content)</c> resolves
@@ -56,7 +56,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     private bool _animRunning;
     private bool _leaving; // window kept alive (non-interactive) until the leave finishes
     private long _lastAnimTick;
-    private PopoverPlacement _resolvedPlacement = PopoverPlacement.Bottom; // side the positioner actually used; drives the directional enter slide
+    private PopoverPlacement _resolvedPlacement = PopoverPlacement.Bottom; // side the positioner actually used, after any auto-flip
 
     // The trigger's owner Window at the moment this popover registered on its Esc-dismissal stack —
     // cached rather than re-resolved from _target at close time, so a mid-open reparent of _target
@@ -74,9 +74,6 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     /// <summary>Whether to play the open/close transition. Subclasses may disable it.</summary>
     protected virtual bool AnimateTransitions => true;
 
-    /// <summary>Initial zoom scale on enter — web "zoom-in-95"; 1 keeps a pure fade.</summary>
-    protected virtual float EnterScale => 0.95f;
-
     /// <summary>Enter animation duration — §7 popover/menu/tooltip tempo.</summary>
     protected virtual float OpenDurationMs => Tokens.MotionOpenMs;
 
@@ -86,17 +83,6 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     internal float OpenDurationMsForTest => OpenDurationMs;
 
     internal float CloseDurationMsForTest => CloseDurationMs;
-
-    /// <summary>
-    /// Distance (DIPs) the content slides in from the resolved trigger side on enter
-    /// (and back out on leave), on top of the fade + zoom. 0 (default) keeps the plain
-    /// centred zoom that popovers/menus/tooltips use; <see cref="HoverCard"/> opts into a
-    /// directional slide for a web-parity "emerge from the trigger" motion.
-    /// </summary>
-    [ThemeExempt("0 is the 'no slide' identity default — zero disables the directional slide rather than sizing anything")]
-    protected virtual float EnterSlideDistance => 0f;
-
-    internal float EnterSlideDistanceForTest => EnterSlideDistance;
 
     /// <summary>The DWM corner-preference value last resolved from <see cref="ThemeTokens.RadiusAxis"/> and pushed at <c>Handle</c>.</summary>
     private int _pushedCornerPreference;
@@ -234,8 +220,15 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     protected override uint GetWindowStyle() =>
         NativeConstants.WS_POPUP | NativeConstants.WS_CLIPCHILDREN | NativeConstants.WS_CLIPSIBLINGS;
 
+    // WS_EX_LAYERED makes the enter/leave fade a whole-window alpha rather than an in-target
+    // opacity layer. The panel fill and the DWM border are outside the render target, so an
+    // in-target layer could only fade the CONTENT — the panel arrived opaque a frame early and
+    // the content faded in inside it. Layered alpha composites the entire popup as one unit.
     protected override uint GetWindowExStyle() =>
-        NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
+        NativeConstants.WS_EX_TOPMOST
+        | NativeConstants.WS_EX_TOOLWINDOW
+        | NativeConstants.WS_EX_NOACTIVATE
+        | NativeConstants.WS_EX_LAYERED;
 
     // ── BoxStyle ──
 
@@ -290,19 +283,11 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
 
             _d2dContext.BeginFrame();
 
-            // Wrap the content (and any text) in the enter/leave motion: fade +
-            // centre zoom, matching Dialog. RestoreState unwinds both the
-            // opacity layer and the transform.
-            float p = AnimateTransitions ? _animProgress : 1f;
-            bool faded = p < 0.999f;
-            uint fxState = 0;
-            if (faded)
-            {
-                fxState = _d2dContext.SaveState();
-                _d2dContext.PushOpacity(OverlayMotion.Opacity(p, !_leaving));
-                ApplyEnterMotion(_d2dContext, w, h);
-            }
-
+            // Nothing moves inside the render target. The panel fill is the rt.Clear above and the
+            // border/corners are DWM window attributes, so neither can ride a render-target
+            // transform — a zoom here would scale the CONTENT inside a stationary panel, which
+            // reads as every icon having its own scale animation. The whole popup fades as one
+            // unit via window alpha instead, the way native menus and tooltips do.
             var paintArgs = new PaintEventArgs(_d2dContext, new Layout.Rectangle(0, 0, w, h));
             OnPaint(paintArgs);
 
@@ -313,9 +298,6 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
                 VisualTreeRenderer.Render(Content, _d2dContext, Content.Width, Content.Height);
                 _d2dContext.RestoreState(cstate);
             }
-
-            if (faded)
-                _d2dContext.RestoreState(fxState);
 
             int hr = rt.EndDraw(out _, out _);
             if (_d2dManager.CheckDeviceLost(hr))
@@ -604,6 +586,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             );
         }
 
+        // Seed the layered alpha BEFORE the window is shown, or the first composited frame
+        // is a fully opaque panel — the flash this whole mechanism exists to remove.
+        ApplyWindowAlpha(AnimateTransitions ? 0f : 1f);
+
         // Show without activating — prevents parent window from losing focus
         NativeMethods.SetWindowPos(
             Handle,
@@ -629,8 +615,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             NativeMethods.SetCapture(Handle);
         }
 
-        // Start the enter transition (content fades + zooms in about its centre,
-        // like Dialog). The window chrome is already shown; the content animates.
+        // Start the enter transition. The window is visible but fully transparent, so the panel,
+        // its border, and the content all fade up together as one surface.
         if (AnimateTransitions)
         {
             _animProgress = 0f;
@@ -843,6 +829,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
     }
 
+    /// <inheritdoc />
+    bool IOverlayHost.IsEnterInProgress => !_leaving && _animProgress < 1f;
+
     private void StopAnim()
     {
         if (_animRunning && Handle != IntPtr.Zero)
@@ -864,7 +853,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             _animProgress = MathF.Max(target, _animProgress - step);
 
         if (Handle != IntPtr.Zero)
+        {
+            ApplyWindowAlpha(OverlayMotion.Opacity(_animProgress, !_leaving));
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+        }
 
         if (_animProgress == target)
         {
@@ -874,43 +866,17 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         }
     }
 
-    // Fade + zoom about the centre — the same motion Dialog uses, so dialogs,
-    // popovers, tooltips, and dropdowns all read as one overlay family. When a
-    // subclass sets EnterSlideDistance the content additionally slides in from the
-    // resolved trigger side (HoverCard), reversed symmetrically on leave.
-    private void ApplyEnterMotion(IDrawingContext ctx, float w, float h)
-    {
-        var (px, py, sx, sy) = EnterMotionParams(_resolvedPlacement, EnterSlideDistance, w, h);
-        OverlayMotion.Apply(ctx, _animProgress, !_leaving, px, py, sx, sy, EnterScale);
-    }
-
     /// <summary>
-    /// Pivot (always the centre, for web "zoom-in-95") plus the enter slide offset. With
-    /// <paramref name="slideDistance"/> &gt; 0 the content starts shifted toward the trigger
-    /// on the placement's primary axis and eases to zero, so it appears to emerge from the
-    /// trigger; 0 yields a pure centred zoom. Pure + static so the motion is unit-testable.
+    /// Sets the whole-window alpha driving the enter/leave fade. Under LWA_ALPHA a fully
+    /// transparent window passes mouse input through, but every PARTIAL alpha still hit-tests —
+    /// so the guards keyed on <c>_isOpen</c>/<c>_leaving</c> remain load-bearing through the fade.
     /// </summary>
-    internal static (float PivotX, float PivotY, float SlideX, float SlideY) EnterMotionParams(
-        PopoverPlacement placement,
-        float slideDistance,
-        float w,
-        float h
-    )
+    private void ApplyWindowAlpha(float opacity)
     {
-        float px = w / 2f,
-            py = h / 2f;
-        if (slideDistance <= 0f)
-            return (px, py, 0f, 0f);
-
-        // Start offset eases to 0 (OverlayMotion), so a negative Y starts the card above
-        // its final spot (nearer a below-trigger) and slides down into place, etc.
-        return placement switch
-        {
-            PopoverPlacement.Top or PopoverPlacement.TopStart or PopoverPlacement.TopEnd => (px, py, 0f, slideDistance),
-            PopoverPlacement.Left or PopoverPlacement.LeftStart or PopoverPlacement.LeftEnd => (px, py, slideDistance, 0f),
-            PopoverPlacement.Right or PopoverPlacement.RightStart or PopoverPlacement.RightEnd => (px, py, -slideDistance, 0f),
-            _ => (px, py, 0f, -slideDistance), // Bottom* (and fallback): slide down from the trigger
-        };
+        if (Handle == IntPtr.Zero)
+            return;
+        byte alpha = (byte)MathF.Round(System.Math.Clamp(opacity, 0f, 1f) * 255f);
+        NativeMethods.SetLayeredWindowAttributes(Handle, 0, alpha, NativeConstants.LWA_ALPHA);
     }
 
     // ── Positioning ──
