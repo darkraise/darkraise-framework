@@ -120,7 +120,11 @@ public static class ScriptCompiler
             context = ScriptCompileContext.Create(document);
             emitter = new ScriptCodeEmitter(context, diagnostics);
 
-            string name = options.ScriptNameOverride ?? document.ScriptName;
+            // The override wins so a deliberate rename can retarget the table; otherwise the document's
+            // own record wins, which is what keeps a cloned script pointing at the table it shipped
+            // naming instead of silently orphaning every translated string.
+            string name =
+                options.ScriptNameOverride ?? (document.TextTableName.Length > 0 ? document.TextTableName : document.ScriptName);
             extractor = new ScriptTextExtractor(document.Text, "Script." + name + ".");
 
             dialogNames = context.Dialogs.Select(d => d.Name).ToHashSet(StringComparer.Ordinal);
