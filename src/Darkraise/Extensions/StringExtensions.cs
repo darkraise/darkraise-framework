@@ -243,7 +243,7 @@ public static partial class StringExtensions
             {
                 return variables.TryGetValue(match.Groups[1].Value, out var replacement) && replacement != null
                     ? replacement.ToString() ?? ""
-                    : match?.Groups[1]?.Value ?? "";
+                    : match.Value;
             }
         );
     }
