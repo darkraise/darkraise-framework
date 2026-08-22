@@ -1,4 +1,4 @@
-namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
+﻿namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
 
 using System;
 using System.Buffers;
@@ -71,29 +71,6 @@ public static class SvrReader
     /// cannot recurse until the stack overflows, which no <c>catch</c> can turn back into a
     /// skipped file.</summary>
     private const int MaxBlockParDepth = 32;
-
-    /// <summary>Maps each object class to the "Visual.Objects" group the JSON form files it under.
-    /// The binary has no grouping — it stores one flat list — so without this a document read from
-    /// .svr could not be written back out as .rson. Taken from the JSON corpus, which covers every
-    /// class below.</summary>
-    private static readonly Dictionary<string, string> CategoryByType = new(StringComparer.Ordinal)
-    {
-        ["TStar"] = "Stars",
-        ["TStarShip"] = "Ships",
-        ["TPlanet"] = "Planets",
-        ["TGroup"] = "Groups",
-        ["TState"] = "States",
-        ["TPlace"] = "Places",
-        ["TItem"] = "Items",
-        ["Tif"] = "Statements",
-        ["Top"] = "Operations",
-        ["Twhile"] = "Loops",
-        ["TEther"] = "Ethers",
-        ["TVar"] = "Variables",
-        ["TDialog"] = "Dialogs",
-        ["TDialogMsg"] = "DialogMessages",
-        ["TDialogAnswer"] = "DialogAnswers",
-    };
 
     /// <summary>The code-kind byte, in the spelling the JSON form uses. <c>Form_If.pas:22</c>
     /// documents 0, 1 and 2 as Normal, Init and Global; the JSON form renames Normal to "Turn" and
@@ -279,7 +256,7 @@ public static class SvrReader
         {
             int tagAt = reader.Position;
             string type = ReadWideString(data, ref reader);
-            if (!CategoryByType.TryGetValue(type, out string? category))
+            if (!ScriptCategories.ByType.TryGetValue(type, out string? category))
             {
                 throw new ResFormatException(FormatName, tagAt, $"Object {id} has unknown class '{type}'.");
             }
