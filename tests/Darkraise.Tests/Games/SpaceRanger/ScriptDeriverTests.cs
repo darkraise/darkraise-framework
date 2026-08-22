@@ -110,6 +110,90 @@ public sealed class ScriptDeriverTests
         Assert.Equal(0, ScriptPayload.Int(Only(derived, "TDialogAnswer").Payload, "AMsg.Num"));
     }
 
+    /// <summary>
+    /// The derivation-faithfulness invariant, self-contained: compile, derive, compile again, and
+    /// require the same bytes. Non-circular in the direction that matters — the deriver is being
+    /// checked against a compiler pinned independently by 35 shipped binaries.
+    /// </summary>
+    private static void RoundTrips(ScriptSourceDocument source)
+    {
+        var first = ScriptCompiler.Compile(source, new ScriptCompileOptions { Version = 8 });
+        var script = ScrReader.Read(first.Script);
+        var result = ScriptDeriver.Derive(script, new ScriptDeriveOptions { ScriptName = source.ScriptName, Text = first.Text });
+
+        Assert.Empty(result.Diagnostics);
+
+        var second = ScriptCompiler.Compile(result.Document, new ScriptCompileOptions { Version = 8 });
+        Assert.Equal(first.Script, second.Script);
+        Assert.Equal(first.Text.Select(e => (e.Id, e.Text)), second.Text.Select(e => (e.Id, e.Text)));
+    }
+
+    [Fact]
+    public void AWorldOnlyScriptRoundTrips() => RoundTrips(ScrStructureTests.World());
+
+    [Fact]
+    public void AQuestScriptRoundTrips() => RoundTrips(ScrStructureTests.Quest());
+
+    [Fact]
+    public void ASectionOfCodeRoundTrips()
+    {
+        var document = ScrStructureTests.World();
+        ScrStructureTests.CodeRoot(document, "Turn", "GRun();\r\nb=1;");
+        RoundTrips(document);
+    }
+
+    [Fact]
+    public void ALocalisedSectionRoundTrips()
+    {
+        var document = ScrStructureTests.Quest();
+        ScrStructureTests.CodeRoot(document, "Init", "DText(\"a~quot~b\");");
+        RoundTrips(document);
+    }
+
+    [Fact]
+    public void AMessageTextIsRecoveredIntoItsOwnField()
+    {
+        var source = ScrStructureTests.Quest();
+        var first = ScriptCompiler.Compile(source, new ScriptCompileOptions { Version = 8 });
+        var derived = ScriptDeriver
+            .Derive(ScrReader.Read(first.Script), new ScriptDeriveOptions { ScriptName = source.ScriptName, Text = first.Text })
+            .Document;
+
+        Assert.Equal("hello there", ScriptPayload.Text(Only(derived, "TDialogMsg").Payload, "Msg"));
+        Assert.Equal("again", ScriptPayload.Text(Only(derived, "TDialogAnswer").Payload, "Msg"));
+        Assert.Equal("restart", Only(derived, "TDialogAnswer").Name);
+    }
+
+    [Fact]
+    public void AnEarlierRowStealingAReferencedTextIsDiagnosed()
+    {
+        var source = ScrStructureTests.World();
+        ScrStructureTests.CodeRoot(source, "Turn", "DText(\"same\");");
+        var first = ScriptCompiler.Compile(source, new ScriptCompileOptions { Version = 8 });
+
+        // A stale row left behind by an edit, sorted AHEAD of the referenced one. IdFor returns the
+        // first content match, so a recompile reissues the stale id in the live one's place.
+        var text = first.Text.Select(e => new ScriptTextEntry { Id = e.Id, Text = e.Text }).ToList();
+        text.Insert(0, new ScriptTextEntry { Id = 0, Text = text[0].Text });
+
+        var stolen = ScriptDeriver.Derive(
+            ScrReader.Read(first.Script),
+            new ScriptDeriveOptions { ScriptName = source.ScriptName, Text = text }
+        );
+        Assert.NotEmpty(stolen.Diagnostics);
+
+        // A duplicate sorted AFTER the referenced row cannot steal anything, and the 45 corpus tables
+        // that carry duplicates are all of that shape. It must stay silent.
+        var harmless = first.Text.Select(e => new ScriptTextEntry { Id = e.Id, Text = e.Text }).ToList();
+        harmless.Add(new ScriptTextEntry { Id = 900, Text = harmless[0].Text });
+
+        Assert.Empty(
+            ScriptDeriver
+                .Derive(ScrReader.Read(first.Script), new ScriptDeriveOptions { ScriptName = source.ScriptName, Text = harmless })
+                .Diagnostics
+        );
+    }
+
     [Fact]
     public void AnItemHeldByAGroupIsStillLinked()
     {
