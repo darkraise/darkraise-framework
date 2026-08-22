@@ -1,3 +1,5 @@
+using Darkraise.Extensions;
+
 namespace Darkraise.Win32UI.Mvvm;
 
 using System.Collections.Concurrent;
@@ -52,7 +54,12 @@ public static class ViewLocator
     /// </summary>
     public static void Register<
         TViewModel,
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TView
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors
+                | DynamicallyAccessedMemberTypes.NonPublicMethods
+                | DynamicallyAccessedMemberTypes.PublicProperties
+        )]
+            TView
     >()
         where TViewModel : DarkraiseScreen
         where TView : ViewBase<TViewModel>
@@ -106,7 +113,12 @@ public static class ViewLocator
                 return overrideType;
         }
 
-        var viewTypeName = TransformName(viewModelType);
+        // A generic ViewModel's FullName carries its type arguments ("Ns.FooViewModel`1[[...]]"),
+        // which no view type is ever named. Resolve the open definition and close it afterwards.
+        var isGeneric = viewModelType.IsGenericType && !viewModelType.IsGenericTypeDefinition;
+        var lookupType = isGeneric ? viewModelType.GetGenericTypeDefinition() : viewModelType;
+
+        var viewTypeName = TransformName(lookupType);
 
         Assembly[] assemblies;
         lock (_lock)
@@ -119,16 +131,16 @@ public static class ViewLocator
         {
             var viewType = assembly.GetType(viewTypeName);
             if (viewType is not null)
-                return viewType;
+                return Close(viewType, viewModelType, isGeneric);
         }
 
         // Fallback: search by simple name across all types
         var viewSimpleName = viewTypeName.Contains('.') ? viewTypeName[(viewTypeName.LastIndexOf('.') + 1)..] : viewTypeName;
         foreach (var assembly in assemblies)
         {
-            var viewType = Array.Find(assembly.GetTypes(), t => t.Name == viewSimpleName);
+            var viewType = Array.Find(assembly.GetLoadableTypes(), t => t.Name == viewSimpleName);
             if (viewType is not null)
-                return viewType;
+                return Close(viewType, viewModelType, isGeneric);
         }
 
         // Also check the ViewModel's own assembly if not already scanned
@@ -136,9 +148,9 @@ public static class ViewLocator
         {
             var viewType =
                 viewModelType.Assembly.GetType(viewTypeName)
-                ?? Array.Find(viewModelType.Assembly.GetTypes(), t => t.Name == viewSimpleName);
+                ?? Array.Find(viewModelType.Assembly.GetLoadableTypes(), t => t.Name == viewSimpleName);
             if (viewType is not null)
-                return viewType;
+                return Close(viewType, viewModelType, isGeneric);
         }
 
         return null;
@@ -153,5 +165,31 @@ public static class ViewLocator
             viewName = viewName[..^"Model".Length]; // FooViewModel → FooView
 
         return viewName;
+    }
+
+    /// <summary>
+    /// Closes an open generic view over the ViewModel's own type arguments, so
+    /// <c>FooViewModel&lt;TItem&gt;</c> resolves to <c>FooView&lt;TItem&gt;</c>.
+    /// </summary>
+    private static Type Close(Type viewType, Type viewModelType, bool isGeneric)
+    {
+        if (!isGeneric || !viewType.IsGenericTypeDefinition)
+            return viewType;
+
+        var arguments = viewModelType.GetGenericArguments();
+
+        if (viewType.GetGenericArguments().Length != arguments.Length)
+            return viewType;
+
+        try
+        {
+            return viewType.MakeGenericType(arguments);
+        }
+        catch (ArgumentException)
+        {
+            // The view's constraints do not accept these arguments; fall back to the open type
+            // so the caller reports a resolution failure rather than crashing here.
+            return viewType;
+        }
     }
 }
