@@ -56,13 +56,30 @@ internal class ApplicationBootstrapper
             );
         }
 
-        // Add default logging
-        _container.AddLogging(builder => builder.MinimumLevel(LogLevel.Debug).AddDebugSink());
+        if (config.UseSoftwareRendering)
+        {
+            // Opt out of GPU compositing — useful over remote desktop and on drivers whose
+            // hardware path misrenders. Previously this setting was documented but ignored.
+            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        }
+
+        if (config.UseDefaultLogConfiguration)
+        {
+            _container.AddLogging(builder => builder.MinimumLevel(LogLevel.Debug).AddDebugSink());
+        }
 
         _logger = _container.GetService<ISimpleLoggerFactory>()?.CreateLogger<ApplicationBootstrapper>();
 
-        AssemblySourceSelector ??= () => [GetType().Assembly, Assembly.GetExecutingAssembly()];
-        _assemblies = AssemblySourceSelector().ToArray();
+        // An explicit assembly list wins; the selector and then the defaults fill in. Before
+        // this, Configuration.Assemblies was documented as the way to control scanning and had
+        // no effect at all.
+        if (config.Assemblies.Length > 0)
+            _assemblies = config.Assemblies;
+        else
+        {
+            AssemblySourceSelector ??= () => [GetType().Assembly, Assembly.GetExecutingAssembly()];
+            _assemblies = AssemblySourceSelector().ToArray();
+        }
 
         // Register assemblies with ViewLocator
         ViewLocator.AddAssemblies(_assemblies);

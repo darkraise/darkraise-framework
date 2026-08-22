@@ -84,28 +84,28 @@ public class MessageDialogViewModel : DarkraiseScreen
         Icon = icon;
         Buttons = buttons;
 
-        OkCommand = new RelayCommand(async () =>
+        OkCommand = new AsyncRelayCommand(() =>
         {
             Result = DialogResult.OK;
-            await TryCloseAsync(true);
+            return TryCloseAsync(true);
         });
 
-        CancelCommand = new RelayCommand(async () =>
+        CancelCommand = new AsyncRelayCommand(() =>
         {
             Result = DialogResult.Cancel;
-            await TryCloseAsync(false);
+            return TryCloseAsync(false);
         });
 
-        YesCommand = new RelayCommand(async () =>
+        YesCommand = new AsyncRelayCommand(() =>
         {
             Result = DialogResult.Yes;
-            await TryCloseAsync(true);
+            return TryCloseAsync(true);
         });
 
-        NoCommand = new RelayCommand(async () =>
+        NoCommand = new AsyncRelayCommand(() =>
         {
             Result = DialogResult.No;
-            await TryCloseAsync(false);
+            return TryCloseAsync(false);
         });
     }
 }

@@ -32,8 +32,15 @@ internal sealed class WpfDispatcher : IUIDispatcher
     public async Task InvokeAsync(Func<Task> action)
     {
         if (Application.Current?.Dispatcher is { } disp)
-            await disp.InvokeAsync(async () => await action());
+        {
+            // Awaiting InvokeAsync alone completes as soon as the delegate RETURNS its task,
+            // not when that task finishes — so the caller resumed early and any later fault
+            // went unobserved. Unwrap to await the work itself.
+            await disp.InvokeAsync(action).Task.Unwrap();
+        }
         else
+        {
             await action();
+        }
     }
 }

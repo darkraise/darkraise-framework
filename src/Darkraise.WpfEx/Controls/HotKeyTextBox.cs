@@ -87,10 +87,18 @@ public class HotKeyTextBox : TextBox
     /// <inheritdoc />
     protected override void OnPreviewKeyDown(KeyEventArgs args)
     {
-        args.Handled = true;
-
         var modifiers = Keyboard.Modifiers;
         var key = args.Key;
+
+        // Tab with no modifier belongs to focus navigation. Marking it handled trapped keyboard
+        // users inside the field with no way out.
+        if (key == Key.Tab && modifiers == ModifierKeys.None)
+        {
+            base.OnPreviewKeyDown(args);
+            return;
+        }
+
+        args.Handled = true;
 
         if (key == Key.None)
         {

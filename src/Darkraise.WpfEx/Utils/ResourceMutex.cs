@@ -56,7 +56,10 @@ internal sealed class ResourceMutex : IDisposable
 
             if (!createdNew)
             {
-                IsLocked = _applicationMutex.WaitOne(2000, false);
+                // Zero timeout: another instance either holds the mutex right now or it does
+                // not. Waiting two seconds only delays telling the user, since a running
+                // instance is not going to release it.
+                IsLocked = _applicationMutex.WaitOne(TimeSpan.Zero, false);
                 if (!IsLocked)
                 {
                     _applicationMutex.Dispose();
