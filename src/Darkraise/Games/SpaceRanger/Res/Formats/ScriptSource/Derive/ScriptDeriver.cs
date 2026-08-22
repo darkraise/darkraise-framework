@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Games.SpaceRanger.Res.Formats.Scr;
+using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
 
 public sealed class ScriptDeriveOptions
 {
@@ -592,6 +593,173 @@ public static class ScriptDeriver
         private static ScriptObject? Find(List<ScriptObject> candidates, string name) =>
             candidates.FirstOrDefault(o => string.Equals(o.Name, name, StringComparison.Ordinal));
 
-        private void Code() { }
+        private void Code()
+        {
+            var inliner = new ScriptTextInliner(document.Text, "Script." + (options.TableName ?? options.ScriptName) + ".");
+
+            Section(inliner, script.GlobalCode, "Global", "GlobalCode");
+            foreach (string kind in new[] { "InitCode", "TurnCode", "DialogBeginCode" })
+            {
+                var span = structure.Spans.First(s => s.Kind == kind);
+                Section(inliner, script.GetCode(span), kind[..^4], kind);
+            }
+
+            for (int i = 0; i < structure.States.Count; i++)
+                Child(inliner, states[i], script.GetCode(structure.States[i].Code), "StateCode");
+
+            for (int i = 0; i < structure.Dialogs.Count; i++)
+                Child(inliner, dialogs[i], script.GetCode(structure.Dialogs[i].Code), "DialogCode");
+
+            for (int i = 0; i < structure.Messages.Count; i++)
+                Message(inliner, messages[i], script.GetCode(structure.Messages[i].Code));
+
+            for (int i = 0; i < structure.Answers.Count; i++)
+                Answer(inliner, answers[i], structure.Answers[i], script.GetCode(structure.Answers[i].Code));
+
+            foreach (string message in inliner.Diagnostics)
+                diagnostics.Add(message);
+
+            Collisions(inliner);
+        }
+
+        /// <summary>A whole-file section becomes one code root carrying the section name. The emitter
+        /// selects roots by "Code.Type" and lays them out at BaseLevel.</summary>
+        private void Section(ScriptTextInliner inliner, string stored, string section, string kind)
+        {
+            string emitted = ScriptBlockShape.Unfinalize(inliner.Inline(stored), kind);
+            if (emitted.Length == 0)
+                return;
+
+            var node = Opaque(emitted, ScriptCodeEmitter.BaseLevel, kind);
+            ScriptPayload.SetText(node.Payload, "Code.Type", section);
+        }
+
+        /// <summary>A record's span is EmitChildren over its linked children, at RecordLevel.</summary>
+        private void Child(ScriptTextInliner inliner, ScriptObject owner, string stored, string kind)
+        {
+            string emitted = ScriptBlockShape.Unfinalize(inliner.Inline(stored), kind);
+            if (emitted.Length == 0)
+                return;
+
+            Join(owner, Opaque(emitted, RecordLevel, kind));
+        }
+
+        private void Message(ScriptTextInliner inliner, ScriptObject node, string stored)
+        {
+            string emitted = ScriptBlockShape.Unfinalize(inliner.Inline(stored), "DialogMsgCode");
+
+            // The head is synthesized from the object's own Msg on every compile, so it has to come out
+            // of the span rather than staying inside an opaque block.
+            //
+            // Split on the head's OWN terminator, not on the first line break. WriteDialogMessages
+            // concatenates head + EmitChildren with nothing between them, and Prefix appends its CRLF
+            // at the END of each line it writes — so on a message that has any child, the first CRLF
+            // falls after the child's line, not after the DText call.
+            const string Open = RecordLevel + "DText(\"";
+            const string Close = "\");";
+
+            int close = emitted.Length < Open.Length ? -1 : emitted.IndexOf(Close, Open.Length, StringComparison.Ordinal);
+            string head = close < 0 ? emitted : emitted[..(close + Close.Length)];
+            string rest = close < 0 ? string.Empty : emitted[(close + Close.Length)..];
+
+            if (close >= 0 && emitted.StartsWith(Open, StringComparison.Ordinal))
+            {
+                ScriptPayload.SetText(node.Payload, "Msg", ScriptBlockShape.FromCodeText(head[Open.Length..^Close.Length]));
+            }
+            else
+            {
+                diagnostics.Add($"TDialogMsg #{node.Id}: the span does not open with the DText line the compiler writes");
+                ScriptPayload.SetText(node.Payload, "Msg", string.Empty);
+                rest = emitted;
+            }
+
+            if (rest.Length > 0)
+                Join(node, Opaque(rest, RecordLevel, "DialogMsgCode"));
+        }
+
+        private void Answer(ScriptTextInliner inliner, ScriptObject node, ScrDialogAnswer answer, string stored)
+        {
+            ScriptPayload.SetText(node.Payload, "Msg", AnswerMessage(inliner, node, answer));
+
+            string emitted = ScriptBlockShape.Unfinalize(inliner.Inline(stored), "DialogAnswerCode");
+            if (emitted.Length > 0)
+                Join(node, Opaque(emitted, RecordLevel, "DialogAnswerCode"));
+        }
+
+        /// <summary>
+        /// The four shapes <c>ScriptCompiler.BuildAnswerSpan</c> writes, inverted. The stored line has
+        /// already had its trailing CRLF trimmed by the writer.
+        /// </summary>
+        private string AnswerMessage(ScriptTextInliner inliner, ScriptObject node, ScrDialogAnswer answer)
+        {
+            string line = inliner.Inline(answer.Line).Trim();
+
+            if (line.StartsWith("DAnswer(\"", StringComparison.Ordinal) && line.EndsWith("\");", StringComparison.Ordinal))
+                return ScriptBlockShape.FromCodeText(line["DAnswer(\"".Length..^"\");".Length]);
+
+            int split = line.IndexOf("~'+\"", StringComparison.Ordinal);
+            if (split >= 0 && line.EndsWith("\");", StringComparison.Ordinal))
+                return ScriptBlockShape.FromCodeText(line[(split + 4)..^"\");".Length]);
+
+            // DAnswer('name'); and DAnswer('main'); both carry no message.
+            if (line.StartsWith("DAnswer('", StringComparison.Ordinal) && line.EndsWith("');", StringComparison.Ordinal))
+                return string.Empty;
+
+            if (line.Length > 0)
+                diagnostics.Add(
+                    $"TDialogAnswer '{answer.Command}' (#{node.Id}): the stored answer line is not a shape the compiler writes"
+                );
+
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// One Top node holding a whole emitted block. Verified rather than trusted: the inverse is run
+        /// forward again and compared, so a block that would not reproduce is reported here instead of
+        /// surfacing as a mismatch in the corpus sweep with no owner.
+        /// </summary>
+        private ScriptObject Opaque(string emitted, string level, string kind)
+        {
+            string? code = ScriptBlockShape.Deindent(emitted, level);
+            if (code is null || !string.Equals(ScriptBlockShape.Reindent(code, level), emitted, StringComparison.Ordinal))
+            {
+                diagnostics.Add($"{kind}: this block does not reproduce when re-emitted and is kept verbatim");
+                code ??= emitted;
+            }
+
+            var node = Add("Top", string.Empty);
+            ScriptPayload.SetLines(node.Payload, "Code", code.Split("\r\n"));
+            return node;
+        }
+
+        /// <summary>
+        /// Two identifiers holding one text collapse on recompilation, because the extractor reuses by
+        /// content. The direction that bites is an EARLIER row holding the same text as a referenced
+        /// one — referenced or not: <c>ScriptTextExtractor.IdFor</c> returns the FIRST match in
+        /// <c>previous</c>, and the table is seeded in ascending id order, so a stale row left behind by
+        /// an edit silently steals the identifier. Zero of the 145 exact-name resolved shipped scripts
+        /// have it.
+        /// </summary>
+        private void Collisions(ScriptTextInliner inliner)
+        {
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var entry in document.Text)
+            {
+                if (seen.TryGetValue(entry.Text, out int first))
+                {
+                    if (inliner.Referenced.Contains(entry.Id))
+                    {
+                        diagnostics.Add(
+                            $"identifier {entry.Id} holds the same text as {first.ToString(CultureInfo.InvariantCulture)}, "
+                                + "which comes first in the table, so recompiling would reissue it in this one's place"
+                        );
+                    }
+
+                    continue;
+                }
+
+                seen[entry.Text] = entry.Id;
+            }
+        }
     }
 }
