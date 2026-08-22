@@ -80,8 +80,8 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
         {
             if (!IsInitialized)
             {
-                IsInitialized = true;
                 await OnInitializedAsync(cancellationToken);
+                IsInitialized = true;
             }
 
             IsActive = true;
@@ -222,7 +222,8 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
     }
 
     /// <summary>
-    /// Runs a task while showing the busy indicator.
+    /// Runs a task while showing the busy indicator. Faults are logged; cancellation
+    /// propagates to the caller instead of being reported as an error.
     /// </summary>
     protected async Task RunBlockUITask(Task task)
     {
@@ -231,6 +232,10 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
         {
             await task;
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             Logger.Error("Error in RunBlockUITask", ex);
@@ -242,7 +247,8 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
     }
 
     /// <summary>
-    /// Runs an action while showing the busy indicator.
+    /// Runs an action while showing the busy indicator. Faults are logged; cancellation
+    /// propagates to the caller instead of being reported as an error.
     /// </summary>
     protected async Task RunBlockUITask(Action action)
     {
@@ -251,6 +257,10 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
         {
             await Task.Run(action);
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             Logger.Error("Error in RunBlockUITask", ex);
@@ -262,7 +272,8 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
     }
 
     /// <summary>
-    /// Runs a task factory while showing the busy indicator.
+    /// Runs a task factory while showing the busy indicator. Faults are logged; cancellation
+    /// propagates to the caller instead of being reported as an error.
     /// </summary>
     protected async Task RunBlockUITask(Func<Task> task)
     {
@@ -271,6 +282,10 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
         {
             await task();
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             Logger.Error("Error in RunBlockUITask", ex);
@@ -282,7 +297,8 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
     }
 
     /// <summary>
-    /// Runs a task with result while showing the busy indicator.
+    /// Runs a task with result while showing the busy indicator. Faults are logged;
+    /// cancellation propagates to the caller instead of being reported as an error.
     /// </summary>
     protected async Task<T?> RunBlockUITask<T>(Task<T> task)
     {
@@ -290,6 +306,10 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
         try
         {
             return await task;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -303,7 +323,8 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
     }
 
     /// <summary>
-    /// Runs a task factory with result while showing the busy indicator.
+    /// Runs a task factory with result while showing the busy indicator. Faults are logged;
+    /// cancellation propagates to the caller instead of being reported as an error.
     /// </summary>
     protected async Task<T?> RunBlockUITask<T>(Func<Task<T>> task)
     {
@@ -311,6 +332,10 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
         try
         {
             return await task();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
