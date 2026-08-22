@@ -155,7 +155,8 @@ public partial class NodeGraph
         if (nodes.Length == 0 && edges.Length == 0 && annotation is null)
             return;
 
-        var args = new GraphDeletionEventArgs(nodes, edges);
+        var annotations = annotation is null ? System.Array.Empty<GraphAnnotation>() : new[] { annotation };
+        var args = new GraphDeletionEventArgs(nodes, edges, annotations);
         Deleting?.Invoke(this, args);
         if (args.Cancel)
             return;
@@ -170,10 +171,8 @@ public partial class NodeGraph
             foreach (var node in nodes)
                 Nodes.Remove(node);
 
-            // GraphDeletionEventArgs carries nodes and edges only, so the cancelable Deleting/Deleted
-            // pipeline does not cover annotations. Removing it inside the same batch at least keeps
-            // one delete reporting one SelectionChanged; widening those args is the editor's call,
-            // as the first consumer that will care.
+            // Removed inside the same selection batch so one delete still reports one
+            // SelectionChanged.
             if (annotation is not null)
                 Annotations.Remove(annotation);
 
@@ -184,7 +183,7 @@ public partial class NodeGraph
             EndSelectionBatch();
         }
 
-        Deleted?.Invoke(this, new GraphDeletionEventArgs(nodes, edges));
+        Deleted?.Invoke(this, new GraphDeletionEventArgs(nodes, edges, annotations));
     }
 
     /// <summary>
