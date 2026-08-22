@@ -22,9 +22,16 @@ public interface ISimpleLoggerFactory
 
 /// <summary>
 /// Default implementation of ISimpleLoggerFactory.
+/// <para>
+/// Disposing the factory disposes the sinks it was built with. File sinks buffer by default,
+/// so without this the last entries before shutdown are lost. Registering the factory as a
+/// container singleton is enough for this to happen automatically.
+/// </para>
 /// </summary>
-public class SimpleLoggerFactory : ISimpleLoggerFactory
+public class SimpleLoggerFactory : ISimpleLoggerFactory, IDisposable
 {
+    private bool _disposed;
+
     // Immutable arrays after construction — no lock needed on read paths.
     private readonly ILogSink[] _sinks;
     private readonly ILogEnricher[] _enrichers;
@@ -102,6 +109,39 @@ public class SimpleLoggerFactory : ISimpleLoggerFactory
             logger.AddFilter(filter);
 
         return logger;
+    }
+
+    /// <summary>
+    /// Flushes and disposes every sink this factory owns.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+
+        foreach (var sink in _sinks)
+            DisposeSink(sink);
+
+        if (_defaultConsoleSink is not null)
+            DisposeSink(_defaultConsoleSink);
+
+        GC.SuppressFinalize(this);
+    }
+
+    private static void DisposeSink(ILogSink sink)
+    {
+        try
+        {
+            sink.Flush();
+            sink.Dispose();
+        }
+        catch (Exception ex)
+        {
+            // A failing sink must not stop the others from flushing.
+            System.Diagnostics.Trace.TraceWarning($"Error disposing log sink '{sink.Name}': {ex.Message}");
+        }
     }
 }
 
