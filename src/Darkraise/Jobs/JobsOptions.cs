@@ -66,4 +66,17 @@ public sealed class JobsOptions
     /// Gets or sets the interval for maintenance tasks (purging old jobs). Default is 1 hour.
     /// </summary>
     public TimeSpan MaintenanceInterval { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Gets or sets how long a job may stay in <see cref="JobState.Processing"/> before
+    /// maintenance treats it as abandoned and re-enqueues it. A server that crashes mid-job,
+    /// or one whose failure bookkeeping itself throws, would otherwise leave the job stuck
+    /// forever. Default is 1 hour.
+    /// </summary>
+    public TimeSpan AbandonedJobTimeout { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Gets or sets the ceiling for the exponential retry backoff. Default is 1 hour.
+    /// </summary>
+    public TimeSpan MaxRetryDelay { get; set; } = TimeSpan.FromHours(1);
 }
