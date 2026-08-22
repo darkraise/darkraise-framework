@@ -208,6 +208,7 @@ public partial class NodeGraph : ContainerControl
         // A node can arrive already attached — a document load sets ParentId before the node joins
         // the graph, so the property setter's own notification never ran for it.
         NoteAttachment(node);
+        IndexAttachment(node, null);
         Add(host);
         MaterialiseContent(node, host);
         host.SyncBounds(this);
@@ -218,6 +219,8 @@ public partial class NodeGraph : ContainerControl
 
     internal void OnNodeRemoved(GraphNode node)
     {
+        UnindexAttachment(node);
+
         BeginSelectionBatch();
         try
         {
@@ -265,9 +268,17 @@ public partial class NodeGraph : ContainerControl
 
     // Separate from OnEdgeChanged on purpose: that hook is geometry invalidation and runs for
     // property writes too, so a consumer listening to it could not tell a reroute from a delete.
-    internal void RaiseEdgeAdded(GraphEdge edge) => EdgeAdded?.Invoke(this, new GraphEdgeEventArgs(edge));
+    internal void RaiseEdgeAdded(GraphEdge edge)
+    {
+        IndexEdgeEndpoints(edge);
+        EdgeAdded?.Invoke(this, new GraphEdgeEventArgs(edge));
+    }
 
-    internal void RaiseEdgeRemoved(GraphEdge edge) => EdgeRemoved?.Invoke(this, new GraphEdgeEventArgs(edge));
+    internal void RaiseEdgeRemoved(GraphEdge edge)
+    {
+        UnindexEdgeEndpoints(edge);
+        EdgeRemoved?.Invoke(this, new GraphEdgeEventArgs(edge));
+    }
 
     internal void RaiseEdgeReplaced(GraphEdge previous, GraphEdge current) =>
         EdgeReplacedWith?.Invoke(this, new GraphEdgeReplacedEventArgs(previous, current));
@@ -339,6 +350,10 @@ public partial class NodeGraph : ContainerControl
                 // was already dealt with here.
                 RaiseSelectionChanged();
             }
+
+            UnindexAttachment(oldNode);
+            NoteAttachment(newNode);
+            IndexAttachment(newNode, null);
 
             DiscardNodeToolbar(oldNode.Id);
 

@@ -286,14 +286,73 @@ public partial class NodeGraph
         _edgePolylines.Clear();
     }
 
+    /// <summary>
+    /// Node id to the ids of every edge touching it. Maintained through edge add, remove, replace
+    /// and endpoint reconnection.
+    /// <para/>
+    /// Without it <see cref="InvalidateEdgeGeometryFor"/> scanned every edge in the graph, and it is
+    /// called once per node moved — so an attachment cascade over 199 children on a 1,176-edge script
+    /// cost about 234,000 comparisons per position write, which a drag performs on every mouse move.
+    /// The child index removed the same shape of cost from the traversal; this removes it from the
+    /// invalidation the traversal drives.
+    /// </summary>
+    private readonly Dictionary<string, List<string>> _edgeIdsByNode = [];
+
+    private void IndexEdgeEndpoints(GraphEdge edge)
+    {
+        AddEdgeToNodeIndex(edge.SourceId, edge.Id);
+
+        // A self-link names the same node twice; indexing it twice would evict its geometry twice
+        // and, worse, leave one entry behind when the edge is removed.
+        if (!string.Equals(edge.TargetId, edge.SourceId, StringComparison.Ordinal))
+            AddEdgeToNodeIndex(edge.TargetId, edge.Id);
+    }
+
+    private void UnindexEdgeEndpoints(GraphEdge edge)
+    {
+        RemoveEdgeFromNodeIndex(edge.SourceId, edge.Id);
+        RemoveEdgeFromNodeIndex(edge.TargetId, edge.Id);
+    }
+
+    /// <summary>
+    /// Re-file an edge after one endpoint was repointed. The old id is passed in because the edge
+    /// already holds the new one by the time this runs — the same reason the attachment event carries
+    /// its previous parent.
+    /// </summary>
+    internal void ReindexEdgeEndpoint(GraphEdge edge, string previousEndpointId)
+    {
+        RemoveEdgeFromNodeIndex(previousEndpointId, edge.Id);
+        IndexEdgeEndpoints(edge);
+    }
+
+    private void AddEdgeToNodeIndex(string nodeId, string edgeId)
+    {
+        if (!_edgeIdsByNode.TryGetValue(nodeId, out var edges))
+            _edgeIdsByNode[nodeId] = edges = [];
+        if (!edges.Contains(edgeId))
+            edges.Add(edgeId);
+    }
+
+    private void RemoveEdgeFromNodeIndex(string nodeId, string edgeId)
+    {
+        if (!_edgeIdsByNode.TryGetValue(nodeId, out var edges))
+            return;
+
+        edges.Remove(edgeId);
+        if (edges.Count == 0)
+            _edgeIdsByNode.Remove(nodeId);
+    }
+
     private void InvalidateEdgeGeometryFor(GraphNode node)
     {
-        foreach (var edge in Edges)
-            if (edge.SourceId == node.Id || edge.TargetId == node.Id)
-            {
-                _edgePaths.Remove(edge.Id);
-                _edgePolylines.Remove(edge.Id);
-            }
+        if (!_edgeIdsByNode.TryGetValue(node.Id, out var edgeIds))
+            return;
+
+        foreach (string id in edgeIds)
+        {
+            _edgePaths.Remove(id);
+            _edgePolylines.Remove(id);
+        }
     }
 
     /// <summary>
