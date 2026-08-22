@@ -18,6 +18,11 @@ public sealed class ScriptCodeEmitter
 
     private readonly ScriptCompileContext context;
 
+    /// <summary>The nodes on the current walk, by id. A path rather than a visited set, because a
+    /// node reachable from two siblings is legally emitted twice and only a node reachable from
+    /// itself is a cycle.</summary>
+    private readonly HashSet<int> walking = [];
+
     public ScriptCodeEmitter(ScriptCompileContext context) => this.context = context;
 
     /// <summary>Applies the escapes a code string uses for characters the .scr text cannot hold.</summary>
@@ -44,15 +49,37 @@ public sealed class ScriptCodeEmitter
             _ => string.Empty,
         };
 
+    /// <summary>
+    /// Nothing in the document model forbids a link cycle among code nodes, and an editor that lets
+    /// a user drag a link can author one. Following it exhausts the stack, and a
+    /// StackOverflowException cannot be caught, so the caller would get no failure at all — only a
+    /// vanished process. Refusing is the only outcome that can be reported.
+    /// </summary>
     public string EmitChildren(ScriptObject node, string level)
     {
-        var builder = new StringBuilder();
-        EmitStatements(node, level, builder);
-        EmitBlocks(node, level, builder);
-        EmitStateChanges(node, level, builder);
-        EmitDialogChange(node, level, builder);
-        EmitDialogAnswers(node, level, builder);
-        return builder.ToString();
+        if (!walking.Add(node.Id))
+        {
+            throw new ResFormatException(
+                "scr",
+                0,
+                $"{node.Type} '{node.Name}' (#{node.Id}) links back into itself; the code graph has a cycle and cannot be emitted"
+            );
+        }
+
+        try
+        {
+            var builder = new StringBuilder();
+            EmitStatements(node, level, builder);
+            EmitBlocks(node, level, builder);
+            EmitStateChanges(node, level, builder);
+            EmitDialogChange(node, level, builder);
+            EmitDialogAnswers(node, level, builder);
+            return builder.ToString();
+        }
+        finally
+        {
+            walking.Remove(node.Id);
+        }
     }
 
     /// <summary>Prepends <paramref name="level"/> to every line, blank lines included.</summary>
