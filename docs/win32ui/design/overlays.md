@@ -49,8 +49,14 @@ hit-test transparent so it never steals the pointer. The states that matter belo
   with no dwell — scrubbing along a toolbar reads each label without 500ms per button.
 
 ### Motion
-Pop, 180ms ease-out enter (fade + scale 0.98→1 from the anchor side). Exit on pointer-leave: 110ms fade, no scale.
+Pop, 180ms ease-out enter: a whole-surface fade, no scale. Exit on pointer-leave: 110ms fade.
 Exit on click or Esc: instant (0ms). Reduced motion: instant both ways.
+
+The fade is window alpha, not a render-target opacity, because the panel fill and the DWM border/corners
+live outside the render target: an in-target transform would move only the CONTENT, leaving icons and text
+scaling inside a stationary panel. That constraint is also why the Pop family carries no zoom or slide —
+expressing one would mean per-pixel layered presentation. In-tree overlays (Dialog, Drawer, Sheet) have no
+such split and keep their scale/slide.
 
 ### Content & copy
 Sentence case, no terminal period on fragments. Ideal length ≤ 8 words; hard cap 2 wrapped lines. Name the control's
@@ -112,8 +118,8 @@ touch or keyboard equivalent; the trigger must also navigate somewhere).
   than one text line taller.
 
 ### Motion
-Pop plus a directional slide: fade + scale 0.98→1 combined with a 8px translate from the anchor side, 180ms ease-out.
-Exit reverses at 110ms. Open dwell 700ms (longer than Tooltip so scans don't detonate cards). Reduced motion: instant.
+Pop: the same whole-surface fade every Pop-family overlay uses, 180ms ease-out, with no directional slide
+(see Tooltip §Motion for why the Pop family cannot translate its panel). Exit reverses at 110ms. Open dwell 700ms (longer than Tooltip so scans don't detonate cards). Reduced motion: instant.
 
 ### Content & copy
 Title is the entity's name verbatim (whatever casing the data has); every label the card adds is sentence case.
@@ -232,7 +238,11 @@ Select owns that), NOT for right-click (ContextMenu), NOT for two-control mini-f
   chevron (16px ChevronRight, `ForegroundMuted`) · `SpacingSm` inset.
 - Hover/highlight fill: `Surface3`, `RadiusSm` corners, inset `SpacingXs` from the panel's left/right edges and 2px
   from the row's top/bottom — the floating-pill highlight is the menu signature.
-- Separator: 1px `BorderSubtle` line, `SpacingSm` inset each side, `SpacingXs` margin above and below.
+- Separator: 1px `Border` line, `SpacingSm` inset each side, `SpacingXs` margin above and below — the same
+  stroke `Divider` draws on every other surface. Menus once escalated to `ForegroundSubtle` here so the
+  hairline cleared §10's 2:1 floor against `SurfaceOverlay` (`Border` measures 1.18:1 at worst), but a
+  text-grade token read as a visibly heavier rule than the hairline everywhere else; one colour framework-wide
+  won. Closing the contrast gap properly needs a divider-grade palette token, not a per-control override.
 - Optional group label row: Small (12px/600) `ForegroundSubtle`, same insets, non-interactive.
 - Default placement `BottomStart`, gap `SpacingXs` (menus sit tight to their trigger; the arrow is never used on
   menus). Flip to `TopStart` when out of room.
