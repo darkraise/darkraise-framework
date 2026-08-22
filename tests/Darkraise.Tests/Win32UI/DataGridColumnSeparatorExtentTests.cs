@@ -41,8 +41,10 @@ public class DataGridColumnSeparatorExtentTests
     }
 
     // Separator lines at both internal boundaries (after column 0 and column 1 — the last column has
-    // no trailing separator), matching the in-loop `x + cw` accumulation exactly.
-    private static (int First, int Second) BoundaryX(int originX) => (originX + 80, originX + 160);
+    // no trailing separator), matching the in-loop `x + cw` accumulation. The +0.5 is the pixel-centre
+    // snap ThemeRenderer.DrawDivider applies to every hairline so a 1px stroke lands on one pixel
+    // column instead of straddling two.
+    private static (float First, float Second) BoundaryX(int originX) => (originX + 80.5f, originX + 160.5f);
 
     [Fact]
     public void ShortGrid_ExtendsColumnSeparators_ToDataAreaBottom()

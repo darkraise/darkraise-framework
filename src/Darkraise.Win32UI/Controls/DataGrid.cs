@@ -521,12 +521,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 PaintHeaderFocusRing(ctx, x, originY, cw);
 
             if (c < Columns.Count - 1)
-                ctx.DrawLine(x + cw, originY, x + cw, originY + HeaderHeight, Tokens.Border);
+                Renderer.DrawDivider(ctx, x + cw, originY, x + cw, originY + HeaderHeight);
 
             x += cw;
         }
 
-        ctx.DrawLine(originX, originY + HeaderHeight, originX + totalWidth, originY + HeaderHeight, Tokens.Border);
+        Renderer.DrawDivider(ctx, originX, originY + HeaderHeight, originX + totalWidth, originY + HeaderHeight);
     }
 
     // §6 focus-visible ring (1px BorderFocus + Primary halo) scoped to the keyboard-focused header
@@ -739,7 +739,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 }
 
                 if (c < Columns.Count - 1)
-                    ctx.DrawLine(x + cw, rowY, x + cw, rowY + RowHeight, Tokens.Border);
+                    Renderer.DrawDivider(ctx, x + cw, rowY, x + cw, rowY + RowHeight);
 
                 x += cw;
             }
@@ -759,7 +759,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             {
                 int cw = colWidths[c];
                 if (c < Columns.Count - 1)
-                    ctx.DrawLine(ex + cw, extTop, ex + cw, extBottom, Tokens.Border);
+                    Renderer.DrawDivider(ctx, ex + cw, extTop, ex + cw, extBottom);
                 ex += cw;
             }
         }

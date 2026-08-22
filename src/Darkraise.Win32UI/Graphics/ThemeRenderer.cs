@@ -126,8 +126,36 @@ public sealed class ThemeRenderer
 
     // ── Dividers ──
 
-    // onOverlay: Border sinks below the §10 2:1 hairline floor against SurfaceOverlay in every
-    // palette/mode (measured, see ContrastFloorTests) — ForegroundSubtle clears it everywhere.
-    public void DrawDivider(IDrawingContext ctx, float x1, float y1, float x2, float y2, bool onOverlay = false) =>
-        ctx.DrawLine(x1, y1, x2, y2, onOverlay ? Tokens.ForegroundSubtle : Tokens.Border);
+    // Every structural hairline in the framework routes here so the colour recipe and the pixel snap
+    // below live in exactly one place. Callers pass the geometric centre of the divider and do NOT
+    // pre-snap.
+    //
+    // One colour on every surface, overlays included. Border measures below §10's 2:1 hairline floor
+    // against SurfaceOverlay (1.18:1 at worst, Olive/Light), and dividers on menus and popovers used to
+    // escalate to ForegroundSubtle to clear it — but that token is text-grade (up to 3.70:1 there) and
+    // read as a heavy rule next to the Border hairline every other surface uses. Matching the rest of
+    // the framework was chosen over the contrast floor: a divider is decorative, and the inconsistency
+    // was the more visible defect.
+    public void DrawDivider(IDrawingContext ctx, float x1, float y1, float x2, float y2)
+    {
+        var color = Tokens.Border;
+
+        // A 1px D2D stroke is centred on its coordinate, so an integer axis value splits the line
+        // across two pixel rows at half coverage each and reads as a soft 2px rule. Snapping the
+        // constant axis to a pixel centre keeps it a single crisp row. Only exact horizontals and
+        // verticals can be snapped; a diagonal is left alone.
+        if (y1 == y2)
+            y1 = y2 = SnapToPixelCentre(y1);
+        else if (x1 == x2)
+            x1 = x2 = SnapToPixelCentre(x1);
+
+        ctx.DrawLine(x1, y1, x2, y2, color);
+    }
+
+    /// <summary>
+    /// Moves a hairline's constant axis onto the nearest pixel centre. Logical units only — at
+    /// fractional display scaling the device grid no longer coincides with the logical one, so
+    /// this is a 100%-scale guarantee, not a universal one.
+    /// </summary>
+    private static float SnapToPixelCentre(float v) => MathF.Floor(v) + 0.5f;
 }

@@ -211,34 +211,18 @@ public class ContrastFloorTests
             Assert.Contains(exempt, SyntaxThemes.Names); // sanity: the exempt schemes really do exist to be exempt
     }
 
-    // ── §M #9: Divider.OnOverlay strokes ForegroundSubtle, not Border, on SurfaceOverlay-family
-    // hosts (popovers, menus). Measured floor: Border tops out at 1.91:1 and BorderHover at 2.26:1
-    // against SurfaceOverlay across the 12 palettes x 2 modes -- BOTH fail §10's 2:1 hairline floor in
-    // every light-mode combination (BorderHover's light ceiling is 1.80:1, Dark/Iron). ForegroundSubtle
-    // clears 2:1 everywhere (min 2.4295:1 at Light/Sand) -- the doc's own low-contrast "decorative
-    // mark" token (§10), pinned here so a future palette edit cannot silently reopen the gap. ──
-
-    [Theory]
-    [MemberData(nameof(AllPalettes))]
-    public void DividerOnOverlay_StrokeClearsHairlineFloor_Dark(SurfacePalette palette) =>
-        AssertDividerOverlayStroke(AppTheme.Dark, palette);
-
-    [Theory]
-    [MemberData(nameof(AllPalettes))]
-    public void DividerOnOverlay_StrokeClearsHairlineFloor_Light(SurfacePalette palette) =>
-        AssertDividerOverlayStroke(AppTheme.Light, palette);
-
-    private static void AssertDividerOverlayStroke(AppTheme mode, SurfacePalette palette)
-    {
-        ThemeManager.Initialize(mode, surface: palette);
-        var t = ThemeManager.Current;
-        AssertContrastAtLeast(
-            t.ForegroundSubtle,
-            t.SurfaceOverlay,
-            2.0,
-            $"{palette}/{mode}: Divider.OnOverlay stroke vs SurfaceOverlay"
-        );
-    }
+    // ── §M #9 (SUPERSEDED): dividers no longer escalate on SurfaceOverlay-family hosts. Divider used
+    // to stroke ForegroundSubtle there so the hairline cleared §10's 2:1 floor, which Border misses
+    // against SurfaceOverlay (measured 1.18:1 at worst, Olive/Light; Border tops out at 1.91:1 and
+    // BorderHover at 2.26:1). But ForegroundSubtle is a text-grade token — 2.43:1 to 3.70:1 there — and
+    // a menu separator drawn with it read as a visibly heavier rule than the Border hairline on every
+    // other surface. The framework now uses one divider colour everywhere: consistency was chosen over
+    // the floor for a decorative mark. The KNOWN, ACCEPTED residual is recorded here rather than
+    // asserted, so this file still documents the gap.
+    //
+    // Reinstating the floor would need a palette edit (a divider-grade token between Border and
+    // ForegroundSubtle), not a per-control override — no existing non-text token clears 2:1 against
+    // SurfaceOverlay. Same conclusion as §M #8 below. ──
 
     // ── §M #8: scrollbar hover-track fill (Surface2 -> Surface3) and hairline-vs-track pairs.
     // Measured: neither pair clears §10's 2:1 hairline floor against SurfaceOverlay in every palette

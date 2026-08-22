@@ -20,32 +20,12 @@ public class DividerTests
         Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Border);
     }
 
-    [Fact]
-    public void OnOverlay_StrokesForegroundSubtle_NotBorder()
-    {
-        var divider = new Divider { OnOverlay = true };
-        var ctx = new RecordingDrawingContext();
-        divider.OnPaintContent(ctx, new Rectangle(0, 0, 100, 1));
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.ForegroundSubtle);
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Border);
-    }
+    // ── One divider colour on every surface (the SurfaceOverlay escalation to ForegroundSubtle was
+    // removed: it read as a heavy rule next to the Border hairline every other surface uses) ──
 
     [Fact]
-    public void OnOverlay_AppliesToBothOrientations()
+    public void InsidePopover_StrokesBorder_SameAsOnAPage()
     {
-        var vertical = new Divider { Orientation = Orientation.Vertical, OnOverlay = true };
-        var ctx = new RecordingDrawingContext();
-        vertical.OnPaintContent(ctx, new Rectangle(0, 0, 1, 100));
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.ForegroundSubtle);
-    }
-
-    // ── OnOverlay fold (host-surface seam, Wave 1): the flag defers to HostSurface when unset ──
-
-    [Fact]
-    public void InsidePopover_EscalatesWithoutOptIn()
-    {
-        // "Divider has no ambient signal for its host surface" — the seam ends that premise: a
-        // popover-hosted divider escalates with no manual annotation.
         var divider = new Divider();
         var popover = new Popover();
         popover.Add(divider);
@@ -53,32 +33,20 @@ public class DividerTests
         var ctx = new RecordingDrawingContext();
         divider.OnPaintContent(ctx, new Rectangle(0, 0, 100, 1));
 
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.ForegroundSubtle);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Border);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.ForegroundSubtle);
     }
 
     [Fact]
-    public void ExplicitOptOut_WinsOverAnOverlayHost()
+    public void VerticalInsidePopover_StrokesBorderToo()
     {
-        var divider = new Divider { OnOverlay = false };
+        var divider = new Divider { Orientation = Orientation.Vertical };
         var popover = new Popover();
         popover.Add(divider);
 
         var ctx = new RecordingDrawingContext();
-        divider.OnPaintContent(ctx, new Rectangle(0, 0, 100, 1));
+        divider.OnPaintContent(ctx, new Rectangle(0, 0, 1, 100));
 
         Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Border);
-    }
-
-    [Fact]
-    public void ThemeSettings_ResolvesOnOverlay_FromItsHost()
-    {
-        // The ThemeSwitcher popover case that used to need the manual OnOverlay = true (now
-        // deleted): unset, ThemeSettings reads its resolved host.
-        var hosted = new ThemeSettings();
-        var popover = new Popover();
-        popover.Add(hosted);
-        Assert.True(hosted.OnOverlay);
-
-        Assert.False(new ThemeSettings().OnOverlay); // standalone on the page stays un-escalated
     }
 }
