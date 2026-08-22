@@ -32,6 +32,15 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     private readonly D2DRenderTargetManager? _renderTargetManager;
     private Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
     private Dictionary<int, ID2D1SolidColorBrush> _brushCachePrev = [];
+
+    // Gradient resources follow the same generational scheme as solid brushes. The stop
+    // collection holds the GPU-side colour ramp and is keyed on the stops alone, so a resize
+    // rebuilds only the cheap brush; the brush is keyed on the stops AND its endpoints, which
+    // are stable frame to frame for a control that is not being resized.
+    private Dictionary<GradientStopsKey, IntPtr> _gradientStopsCache = [];
+    private Dictionary<GradientStopsKey, IntPtr> _gradientStopsCachePrev = [];
+    private Dictionary<GradientBrushKey, IntPtr> _gradientBrushCache = [];
+    private Dictionary<GradientBrushKey, IntPtr> _gradientBrushCachePrev = [];
     private readonly Dictionary<
         (string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap, bool Trim),
         IDWriteTextFormat
@@ -106,6 +115,12 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         }
         _brushCachePrev.Clear();
         (_brushCache, _brushCachePrev) = (_brushCachePrev, _brushCache);
+
+        ReleaseAll(_gradientBrushCachePrev);
+        (_gradientBrushCache, _gradientBrushCachePrev) = (_gradientBrushCachePrev, _gradientBrushCache);
+
+        ReleaseAll(_gradientStopsCachePrev);
+        (_gradientStopsCache, _gradientStopsCachePrev) = (_gradientStopsCachePrev, _gradientStopsCache);
 
         // Grayscale AA works correctly inside opacity layers (PushLayer);
         // ClearType requires opaque background knowledge and breaks in composited layers.
@@ -246,41 +261,21 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             return;
         }
 
-        // Build the native gradient-stop array, paying for the COM call only
-        // once per fill. The marshalled D2D1_GRADIENT_STOP struct is blittable
-        // so a pinned array is enough — no copying through the COM marshaller.
-        var nativeStops = new D2D1_GRADIENT_STOP[stops.Length];
-        for (int i = 0; i < stops.Length; i++)
+        var startPoint = new D2D1_POINT_2F(x + gradient.Start.X * w, y + gradient.Start.Y * h);
+        var endPoint = new D2D1_POINT_2F(x + gradient.End.X * w, y + gradient.End.Y * h);
+
+        // Both the stop collection and the brush used to be created and released on every
+        // single fill, so a static gradient paid for two COM object constructions per frame.
+        var brushPtr = GetGradientBrush(stops, startPoint, endPoint);
+        if (brushPtr == IntPtr.Zero)
         {
-            nativeStops[i].Position = stops[i].Position;
-            nativeStops[i].Color = D2D1_COLOR_F.FromColor(stops[i].Color);
+            FillFallback(x, y, w, h, radius, gradient);
+            return;
         }
 
-        var pin = System.Runtime.InteropServices.GCHandle.Alloc(nativeStops, System.Runtime.InteropServices.GCHandleType.Pinned);
-        IntPtr stopsCol = IntPtr.Zero;
-        IntPtr brushPtr = IntPtr.Zero;
         IntPtr rtPtr = IntPtr.Zero;
         try
         {
-            int hr = _rt.CreateGradientStopCollection(pin.AddrOfPinnedObject(), (uint)nativeStops.Length, 0, 0, out stopsCol);
-            if (hr != 0)
-            {
-                FillFallback(x, y, w, h, radius, gradient);
-                return;
-            }
-
-            var brushProps = new D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES
-            {
-                StartPoint = new D2D1_POINT_2F(x + gradient.Start.X * w, y + gradient.Start.Y * h),
-                EndPoint = new D2D1_POINT_2F(x + gradient.End.X * w, y + gradient.End.Y * h),
-            };
-            hr = _rt.CreateLinearGradientBrush((IntPtr)(&brushProps), IntPtr.Zero, stopsCol, out brushPtr);
-            if (hr != 0 || brushPtr == IntPtr.Zero)
-            {
-                FillFallback(x, y, w, h, radius, gradient);
-                return;
-            }
-
             // FillRoundedRectangle is the 16th method of ID2D1RenderTarget;
             // vtable index = 3 (IUnknown) + 1 (Resource.GetFactory) + 16 - 1 = 19.
             rtPtr = (IntPtr)ComInterfaceMarshaller<ID2D1RenderTarget>.ConvertToUnmanaged(_rt);
@@ -309,14 +304,166 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         }
         finally
         {
-            if (brushPtr != IntPtr.Zero)
-                System.Runtime.InteropServices.Marshal.Release(brushPtr);
-            if (stopsCol != IntPtr.Zero)
-                System.Runtime.InteropServices.Marshal.Release(stopsCol);
+            // The brush and its stop collection stay in the cache; only the marshalled render
+            // target wrapper is per-call.
             if (rtPtr != IntPtr.Zero)
                 ComInterfaceMarshaller<ID2D1RenderTarget>.Free((void*)rtPtr);
+        }
+    }
+
+    /// <summary>
+    /// Returns a cached linear-gradient brush for these stops and endpoints, creating it (and
+    /// its stop collection) on first use. Returns <see cref="IntPtr.Zero"/> if D2D refuses, so
+    /// the caller can fall back. Ownership stays with the cache.
+    /// </summary>
+    private IntPtr GetGradientBrush(ReadOnlySpan<GradientStop> stops, D2D1_POINT_2F start, D2D1_POINT_2F end)
+    {
+        var brushKey = new GradientBrushKey(stops, start, end);
+
+        if (_gradientBrushCache.TryGetValue(brushKey, out var cached))
+            return cached;
+
+        if (_gradientBrushCachePrev.Remove(brushKey, out cached))
+        {
+            _gradientBrushCache[brushKey] = cached;
+            return cached;
+        }
+
+        var stopsCol = GetGradientStops(stops);
+        if (stopsCol == IntPtr.Zero)
+            return IntPtr.Zero;
+
+        var brushProps = new D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { StartPoint = start, EndPoint = end };
+
+        IntPtr brushPtr;
+        unsafe
+        {
+            int hr = _rt.CreateLinearGradientBrush((IntPtr)(&brushProps), IntPtr.Zero, stopsCol, out brushPtr);
+            if (hr != 0 || brushPtr == IntPtr.Zero)
+                return IntPtr.Zero;
+        }
+
+        _gradientBrushCache[brushKey] = brushPtr;
+        return brushPtr;
+    }
+
+    private IntPtr GetGradientStops(ReadOnlySpan<GradientStop> stops)
+    {
+        var key = new GradientStopsKey(stops);
+
+        if (_gradientStopsCache.TryGetValue(key, out var cached))
+            return cached;
+
+        if (_gradientStopsCachePrev.Remove(key, out cached))
+        {
+            _gradientStopsCache[key] = cached;
+            return cached;
+        }
+
+        // The marshalled D2D1_GRADIENT_STOP struct is blittable, so a pinned array is enough —
+        // no copying through the COM marshaller.
+        var nativeStops = new D2D1_GRADIENT_STOP[stops.Length];
+        for (int i = 0; i < stops.Length; i++)
+        {
+            nativeStops[i].Position = stops[i].Position;
+            nativeStops[i].Color = D2D1_COLOR_F.FromColor(stops[i].Color);
+        }
+
+        var pin = System.Runtime.InteropServices.GCHandle.Alloc(nativeStops, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try
+        {
+            int hr = _rt.CreateGradientStopCollection(pin.AddrOfPinnedObject(), (uint)nativeStops.Length, 0, 0, out var stopsCol);
+            if (hr != 0 || stopsCol == IntPtr.Zero)
+                return IntPtr.Zero;
+
+            _gradientStopsCache[key] = stopsCol;
+            return stopsCol;
+        }
+        finally
+        {
             pin.Free();
         }
+    }
+
+    private static void ReleaseAll<TKey>(Dictionary<TKey, IntPtr> cache)
+        where TKey : notnull
+    {
+        foreach (var ptr in cache.Values)
+        {
+            if (ptr != IntPtr.Zero)
+                System.Runtime.InteropServices.Marshal.Release(ptr);
+        }
+
+        cache.Clear();
+    }
+
+    /// <summary>Identity of a gradient ramp: the stop list, compared by value.</summary>
+    private readonly struct GradientStopsKey : IEquatable<GradientStopsKey>
+    {
+        private readonly GradientStop[] _stops;
+        private readonly int _hash;
+
+        public GradientStopsKey(ReadOnlySpan<GradientStop> stops)
+        {
+            _stops = stops.ToArray();
+
+            var hash = new HashCode();
+            foreach (var stop in _stops)
+            {
+                hash.Add(stop.Position);
+                hash.Add(stop.Color.ToArgb());
+            }
+
+            _hash = hash.ToHashCode();
+        }
+
+        public bool Equals(GradientStopsKey other)
+        {
+            if (_hash != other._hash || _stops.Length != other._stops.Length)
+                return false;
+
+            for (int i = 0; i < _stops.Length; i++)
+            {
+                if (_stops[i] != other._stops[i])
+                    return false;
+            }
+
+            return true;
+        }
+
+        public override bool Equals(object? obj) => obj is GradientStopsKey other && Equals(other);
+
+        public override int GetHashCode() => _hash;
+    }
+
+    /// <summary>Identity of a gradient brush: its ramp plus the endpoints it was built with.</summary>
+    private readonly struct GradientBrushKey : IEquatable<GradientBrushKey>
+    {
+        private readonly GradientStopsKey _stops;
+        private readonly float _startX;
+        private readonly float _startY;
+        private readonly float _endX;
+        private readonly float _endY;
+
+        public GradientBrushKey(ReadOnlySpan<GradientStop> stops, D2D1_POINT_2F start, D2D1_POINT_2F end)
+        {
+            _stops = new GradientStopsKey(stops);
+            _startX = start.X;
+            _startY = start.Y;
+            _endX = end.X;
+            _endY = end.Y;
+        }
+
+        public bool Equals(GradientBrushKey other) =>
+            _startX == other._startX
+            && _startY == other._startY
+            && _endX == other._endX
+            && _endY == other._endY
+            && _stops.Equals(other._stops);
+
+        public override bool Equals(object? obj) => obj is GradientBrushKey other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine(_stops, _startX, _startY, _endX, _endY);
     }
 
     private void FillFallback(float x, float y, float w, float h, CornerRadius radius, LinearGradient gradient)
@@ -1749,6 +1896,11 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref b);
         }
         _brushCachePrev.Clear();
+
+        ReleaseAll(_gradientBrushCache);
+        ReleaseAll(_gradientBrushCachePrev);
+        ReleaseAll(_gradientStopsCache);
+        ReleaseAll(_gradientStopsCachePrev);
 
         foreach (var format in _textFormatCache.Values)
         {
