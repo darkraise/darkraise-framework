@@ -159,4 +159,91 @@ public class NodeGraphAnnotationTests
         Assert.Null(graph.Annotations["group"]);
         Assert.Equal(999f, annotation.X, 3);
     }
+
+    [Fact]
+    public void AnAnnotationPaintsBeforeTheEdges()
+    {
+        var graph = EmptyGraph();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
+        graph.Annotations.Add(Annotation("group", 0f, 0f, 400f, 300f));
+
+        var ctx = new RecordingDrawingContext();
+        graph.OnPaintContent(ctx, new Rectangle(0, 0, 800, 600));
+
+        Assert.Equal(1, graph.AnnotationPaintCountForTests);
+
+        // The count alone would pass just as happily with the annotation painted AFTER the edges,
+        // which is the one thing this test exists to rule out. RecordingDrawingContext stamps every
+        // op with a sequence number precisely so ordering can be asserted, so assert it. Both the
+        // annotation rectangle and the routed edges land in Rects — a stroked path is recorded there
+        // as its bounding box under the op name "StrokePath" — so filter by op, not by shape.
+        var annotationRect = Assert.Single(ctx.Rects.Where(r => r.Op == "FillRoundedRectWithBorder"));
+        var edgeStrokes = ctx.Rects.Where(r => r.Op == "StrokePath").ToArray();
+        Assert.NotEmpty(edgeStrokes);
+        Assert.All(edgeStrokes, stroke => Assert.True(annotationRect.Sequence < stroke.Sequence));
+    }
+
+    [Fact]
+    public void AHiddenAnnotationPaintsNothing()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group");
+        annotation.Visible = false;
+        graph.Annotations.Add(annotation);
+
+        var ctx = new RecordingDrawingContext();
+        graph.OnPaintContent(ctx, new Rectangle(0, 0, 800, 600));
+
+        Assert.Equal(0, graph.AnnotationPaintCountForTests);
+    }
+
+    [Fact]
+    public void AnAnnotationWithTextDrawsIt()
+    {
+        var graph = EmptyGraph();
+        graph.Annotations.Add(Annotation("group", 10f, 20f));
+
+        var ctx = new RecordingDrawingContext();
+        graph.OnPaintContent(ctx, new Rectangle(0, 0, 800, 600));
+
+        Assert.Contains(ctx.Texts, t => t.Text == "group");
+    }
+
+    [Fact]
+    public void AnAnnotationWithoutTextDrawsNoText()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group");
+        annotation.Text = null;
+        graph.Annotations.Add(annotation);
+
+        var ctx = new RecordingDrawingContext();
+        graph.OnPaintContent(ctx, new Rectangle(0, 0, 800, 600));
+
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "group");
+    }
 }
