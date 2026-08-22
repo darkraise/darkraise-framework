@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Darkraise.Games.SpaceRanger.Res.Io;
 
 namespace Darkraise.Games.SpaceRanger.Res.Formats.Scr;
@@ -26,9 +27,31 @@ public static class ScrTailScanner
 {
     private const string FormatName = ScrCursor.FormatName;
 
-    public static IReadOnlyList<ScrCodeSpan> Scan(ReadOnlySpan<byte> tail, uint version)
+    /// <summary>Located code spans only. Kept as the surface most callers need, and as the signature
+    /// <see cref="ScrScript.CodeSpans"/> has always had.
+    /// <para/>
+    /// Note the cost this now carries: <see cref="ScrScript.CodeSpans"/> rescans on EVERY access and
+    /// <c>GetCode</c>/<c>SetCode</c> each call it, so a 43-span script performs 43 full walks that now
+    /// allocate every record rather than only the span list. Acceptable at corpus scale — the save
+    /// sweep already runs 213 files in 7.5 seconds — but if a sweep slows measurably, cache the
+    /// structure against the Tail assignment rather than reverting this.</summary>
+    public static IReadOnlyList<ScrCodeSpan> Scan(ReadOnlySpan<byte> tail, uint version) => Read(tail, version).Spans;
+
+    /// <summary>The same single walk, returning the records it reads as well as the spans it locates.</summary>
+    public static ScrStructure Read(ReadOnlySpan<byte> tail, uint version)
     {
         var spans = new List<ScrCodeSpan>();
+        var localVars = new List<ScrLocalVar>();
+        var stars = new List<ScrStar>();
+        var places = new List<ScrPlace>();
+        var items = new List<ScrItem>();
+        var groups = new List<ScrGroup>();
+        var groupLinks = new List<ScrGroupLink>();
+        var states = new List<ScrState>();
+        var dialogs = new List<ScrDialog>();
+        var messages = new List<ScrDialogMsg>();
+        var answers = new List<ScrDialogAnswer>();
+        int constellations;
         var reader = new SpanReader(tail);
 
         try
@@ -39,44 +62,44 @@ public static class ScrTailScanner
             int localVarCount = ReadCount(ref reader, "localVarCount");
             for (int i = 0; i < localVarCount; i++)
             {
-                ScrCursor.ReadWideString(tail, ref reader); // name
-                SkipVar(tail, ref reader);
+                string localName = ScrCursor.ReadWideString(tail, ref reader);
+                localVars.Add(ReadLocalVar(tail, ref reader, localName));
             }
 
-            reader.ReadInt32LE(); // constellations — scalar, not a count
+            constellations = reader.ReadInt32LE(); // scalar, not a count
 
             int starCount = ReadCount(ref reader, "starCount");
             for (int i = 0; i < starCount; i++)
             {
-                ScrCursor.ReadWideString(tail, ref reader); // name
-                SkipStar(tail, ref reader, legacy);
+                string name = ScrCursor.ReadWideString(tail, ref reader);
+                stars.Add(ReadStar(tail, ref reader, name, legacy));
             }
 
             int placeCount = ReadCount(ref reader, "placeCount");
             for (int i = 0; i < placeCount; i++)
             {
-                ScrCursor.ReadWideString(tail, ref reader); // name
-                SkipPlace(tail, ref reader);
+                string name = ScrCursor.ReadWideString(tail, ref reader);
+                places.Add(ReadPlace(tail, ref reader, name));
             }
 
             int itemCount = ReadCount(ref reader, "itemCount");
             for (int i = 0; i < itemCount; i++)
             {
-                ScrCursor.ReadWideString(tail, ref reader); // name
-                SkipItem(tail, ref reader);
+                string name = ScrCursor.ReadWideString(tail, ref reader);
+                items.Add(ReadItem(tail, ref reader, name));
             }
 
             int groupCount = ReadCount(ref reader, "groupCount");
             for (int i = 0; i < groupCount; i++)
             {
-                ScrCursor.ReadWideString(tail, ref reader); // name
-                SkipGroup(tail, ref reader, legacy);
+                string name = ScrCursor.ReadWideString(tail, ref reader);
+                groups.Add(ReadGroup(tail, ref reader, name, legacy));
             }
 
             int groupLinkCount = ReadCount(ref reader, "groupLinkCount");
             for (int i = 0; i < groupLinkCount; i++)
             {
-                SkipGroupLink(ref reader); // no per-element name in the stream
+                groupLinks.Add(ReadGroupLink(ref reader)); // no per-element name in the stream
             }
 
             spans.Add(ReadCodeSpan(tail, ref reader, "InitCode", ""));
@@ -87,39 +110,112 @@ public static class ScrTailScanner
             for (int i = 0; i < stateCount; i++)
             {
                 string name = ScrCursor.ReadWideString(tail, ref reader);
-                SkipStateHeader(tail, ref reader);
-                spans.Add(ReadCodeSpan(tail, ref reader, "StateCode", name));
+                var header = ReadStateHeader(tail, ref reader);
+                var span = ReadCodeSpan(tail, ref reader, "StateCode", name);
+                spans.Add(span);
+                states.Add(header with { Name = name, Code = span });
             }
 
             int dialogCount = ReadCount(ref reader, "dialogCount");
             for (int i = 0; i < dialogCount; i++)
             {
                 string name = ScrCursor.ReadWideString(tail, ref reader);
-                spans.Add(ReadCodeSpan(tail, ref reader, "DialogCode", name)); // Dialog has no fields but its code
+                var span = ReadCodeSpan(tail, ref reader, "DialogCode", name); // Dialog has no fields but its code
+                spans.Add(span);
+                dialogs.Add(new ScrDialog(name, span));
             }
 
             int msgCount = ReadCount(ref reader, "msgCount");
             for (int i = 0; i < msgCount; i++)
             {
-                ScrCursor.ReadWideString(tail, ref reader); // command — no per-element name in the stream
-                spans.Add(ReadCodeSpan(tail, ref reader, "DialogMsgCode", i.ToString()));
+                string command = ScrCursor.ReadWideString(tail, ref reader); // no per-element name in the stream
+                var span = ReadCodeSpan(tail, ref reader, "DialogMsgCode", i.ToString(CultureInfo.InvariantCulture));
+                spans.Add(span);
+                messages.Add(new ScrDialogMsg(command, span));
             }
 
             int answerCount = ReadCount(ref reader, "answerCount");
             for (int i = 0; i < answerCount; i++)
             {
-                ScrCursor.ReadWideString(tail, ref reader); // command — no per-element name in the stream
-                ScrCursor.ReadWideString(tail, ref reader); // answer — never .Trim()'d; we only skip it
-                spans.Add(ReadCodeSpan(tail, ref reader, "DialogAnswerCode", i.ToString()));
+                string command = ScrCursor.ReadWideString(tail, ref reader); // no per-element name in the stream
+                string line = ScrCursor.ReadWideString(tail, ref reader); // never .Trim()'d
+                var span = ReadCodeSpan(tail, ref reader, "DialogAnswerCode", i.ToString(CultureInfo.InvariantCulture));
+                spans.Add(span);
+                answers.Add(new ScrDialogAnswer(command, line, span));
             }
         }
         catch (ArgumentOutOfRangeException ex)
         {
-            throw new ResFormatException(FormatName, reader.Position,
-                "Tail scan ran past the end of the buffer; the file is truncated or corrupt.", ex);
+            throw new ResFormatException(
+                FormatName,
+                reader.Position,
+                "Tail scan ran past the end of the buffer; the file is truncated or corrupt.",
+                ex
+            );
         }
 
-        return spans;
+        return new ScrStructure
+        {
+            Spans = spans,
+            Constellations = constellations,
+            LocalVars = localVars,
+            Stars = stars,
+            Places = places,
+            Items = items,
+            Groups = groups,
+            GroupLinks = groupLinks,
+            States = states,
+            Dialogs = dialogs,
+            Messages = messages,
+            Answers = answers,
+        };
+    }
+
+    /// <summary>The four-byte fields the reference calls angle, distance and strength are IEEE
+    /// single-precision, which the compiler's own WriteSingle calls confirm.</summary>
+    private static float ReadSingle(ref SpanReader reader) => BitConverter.Int32BitsToSingle(reader.ReadInt32LE());
+
+    /// <summary>
+    /// <c>SkipVar</c>, keeping what it reads. The recursion, the depth ceiling and the tolerance of a
+    /// non-trivial array element all stay exactly as they were — only the count of an array's elements
+    /// is retained, which is all <c>ScriptCompiler.ArrayInit</c> needs to write it back.
+    /// </summary>
+    private static ScrLocalVar ReadLocalVar(ReadOnlySpan<byte> tail, ref SpanReader reader, string name)
+    {
+        var type = (ScrVarType)reader.ReadByte();
+        switch (type)
+        {
+            case ScrVarType.Unknown:
+                return new ScrLocalVar(name, type, string.Empty); // a bare tag with no payload
+            case ScrVarType.Integer:
+                return new ScrLocalVar(name, type, reader.ReadInt32LE().ToString(CultureInfo.InvariantCulture));
+            case ScrVarType.Dword:
+                // ScriptCompiler routes "Dword" through IntegerInit, which parses with int.TryParse, so
+                // a value above int.MaxValue would come back as a diagnostic and a zero. Stored as a
+                // signed round trip instead, which reproduces the same four bytes.
+                return new ScrLocalVar(name, type, ((int)reader.ReadUInt32LE()).ToString(CultureInfo.InvariantCulture));
+            case ScrVarType.Float:
+                return new ScrLocalVar(name, type, ScrCursor.ReadFloat64(ref reader).ToString("R", CultureInfo.InvariantCulture));
+            case ScrVarType.String:
+                return new ScrLocalVar(name, type, ScrCursor.ReadWideString(tail, ref reader));
+            case ScrVarType.Array:
+                int count = ReadCount(ref reader, "array variable element count");
+                for (int i = 0; i < count; i++)
+                {
+                    ScrCursor.ReadWideString(tail, ref reader); // element name
+                    SkipVar(tail, ref reader, 1);
+                }
+
+                return new ScrLocalVar(name, type, count.ToString(CultureInfo.InvariantCulture));
+            default:
+                // Falling through with no payload would be a guess at this tag's size, and a wrong
+                // guess desynchronises everything after it.
+                throw new ResFormatException(
+                    FormatName,
+                    reader.Position - 1,
+                    $"Unknown script variable type tag {(byte)type}; refusing to guess its payload size."
+                );
+        }
     }
 
     /// <summary>Reads a count field and rejects it outright if negative or clearly larger than the
@@ -158,8 +254,11 @@ public static class ScrTailScanner
     {
         if (depth > MaxVarDepth)
         {
-            throw new ResFormatException(FormatName, reader.Position,
-                $"Array variables nested more than {MaxVarDepth} deep; the file is corrupt.");
+            throw new ResFormatException(
+                FormatName,
+                reader.Position,
+                $"Array variables nested more than {MaxVarDepth} deep; the file is corrupt."
+            );
         }
 
         var type = (ScrVarType)reader.ReadByte();
@@ -189,82 +288,127 @@ public static class ScrTailScanner
                 // Falling through with no payload would be a guess at this tag's size, and a wrong
                 // guess desynchronises everything after it — silently, since the walk carries on and
                 // only fails much later somewhere unrelated. Refuse the file instead.
-                throw new ResFormatException(FormatName, reader.Position - 1,
-                    $"Unknown script variable type tag {(byte)type}; refusing to guess its payload size.");
+                throw new ResFormatException(
+                    FormatName,
+                    reader.Position - 1,
+                    $"Unknown script variable type tag {(byte)type}; refusing to guess its payload size."
+                );
         }
     }
 
     // Star.load: constellation; is_subspace (v6 only); no_kling; no_come_kling; starlinks; planets; ships.
-    private static void SkipStar(ReadOnlySpan<byte> tail, ref SpanReader reader, bool legacy)
+    private static ScrStar ReadStar(ReadOnlySpan<byte> tail, ref SpanReader reader, string name, bool legacy)
     {
-        reader.Skip(4); // constellation
+        int constellation = reader.ReadInt32LE();
         if (legacy)
-            reader.Skip(1); // is_subspace
-        reader.Skip(1); // no_kling
-        reader.Skip(1); // no_come_kling
+            reader.Skip(1); // is_subspace — v6 only, and a v6 file is never derived
+        bool noKling = reader.ReadByte() != 0;
+        bool noComeKling = reader.ReadByte() != 0;
 
         int starLinkCount = ReadCount(ref reader, "starLinkCount");
+        var links = new List<ScrStarLink>(starLinkCount);
         for (int i = 0; i < starLinkCount; i++)
-            SkipStarLink(ref reader, legacy);
+            links.Add(ReadStarLink(ref reader, legacy));
 
         int planetCount = ReadCount(ref reader, "planetCount");
+        var planets = new List<ScrPlanet>(planetCount);
         for (int i = 0; i < planetCount; i++)
         {
-            ScrCursor.ReadWideString(tail, ref reader); // name
-            SkipPlanet(tail, ref reader);
+            string planetName = ScrCursor.ReadWideString(tail, ref reader);
+            planets.Add(ReadPlanet(tail, ref reader, planetName));
         }
 
         int shipCount = ReadCount(ref reader, "shipCount");
+        var ships = new List<ScrShip>(shipCount);
         for (int i = 0; i < shipCount; i++)
-            SkipShip(tail, ref reader, legacy);
+            ships.Add(ReadShip(tail, ref reader, legacy));
+
+        return new ScrStar(name, constellation, noKling, noComeKling, links, planets, ships);
     }
 
     // StarLink.load: end_star; angle (v6 only); distance min/max; relation min/max + deviation (v6 only); is_hole.
-    private static void SkipStarLink(ref SpanReader reader, bool legacy)
+    private static ScrStarLink ReadStarLink(ref SpanReader reader, bool legacy)
     {
-        reader.Skip(4); // end_star
+        int endStar = (int)reader.ReadUInt32LE();
         if (legacy)
             reader.Skip(4); // angle
-        reader.Skip(8); // distance min/max
+        int distanceMin = reader.ReadInt32LE();
+        int distanceMax = reader.ReadInt32LE();
         if (legacy)
         {
             reader.Skip(8); // relation min/max
             reader.Skip(4); // deviation
         }
-        reader.Skip(1); // is_hole
+
+        return new ScrStarLink(endStar, distanceMin, distanceMax, reader.ReadByte() != 0);
     }
 
     // Planet.load: race; owner; economy; government; range min/max; dialog.
-    private static void SkipPlanet(ReadOnlySpan<byte> tail, ref SpanReader reader)
+    private static ScrPlanet ReadPlanet(ReadOnlySpan<byte> tail, ref SpanReader reader, string name)
     {
-        reader.Skip(4); // race
-        reader.Skip(4); // owner
-        reader.Skip(4); // economy
-        reader.Skip(4); // government
-        reader.Skip(8); // range min/max
-        ScrCursor.ReadWideString(tail, ref reader); // dialog
+        uint race = reader.ReadUInt32LE();
+        uint owner = reader.ReadUInt32LE();
+        uint economy = reader.ReadUInt32LE();
+        uint government = reader.ReadUInt32LE();
+        int rangeMin = reader.ReadInt32LE();
+        int rangeMax = reader.ReadInt32LE();
+
+        return new ScrPlanet(
+            name,
+            race,
+            owner,
+            economy,
+            government,
+            rangeMin,
+            rangeMax,
+            ScrCursor.ReadWideString(tail, ref reader)
+        );
     }
 
     // Ship.load: count; owner; type; is_player; speed min/max; weapon; cargohook; emptyspace;
     // rating min/max (v6 only); status (trader/warrior/pirate min/max); score min/max (v6 only);
     // strength min/max (single); ruins.
-    private static void SkipShip(ReadOnlySpan<byte> tail, ref SpanReader reader, bool legacy)
+    private static ScrShip ReadShip(ReadOnlySpan<byte> tail, ref SpanReader reader, bool legacy)
     {
-        reader.Skip(4); // count
-        reader.Skip(4); // owner
-        reader.Skip(4); // type
-        reader.Skip(1); // is_player
-        reader.Skip(8); // speed min/max
-        reader.Skip(4); // weapon
-        reader.Skip(4); // cargohook
-        reader.Skip(4); // emptyspace
+        int count = reader.ReadInt32LE();
+        uint owner = reader.ReadUInt32LE();
+        uint type = reader.ReadUInt32LE();
+        bool isPlayer = reader.ReadByte() != 0;
+        int speedMin = reader.ReadInt32LE();
+        int speedMax = reader.ReadInt32LE();
+        int weapon = reader.ReadInt32LE();
+        int cargoHook = reader.ReadInt32LE();
+        int emptySpace = reader.ReadInt32LE();
         if (legacy)
             reader.Skip(8); // rating min/max
-        reader.Skip(24); // status: trader/warrior/pirate min/max (3 * 2 * int)
+
+        var status = new int[6]; // trader/warrior/pirate min/max
+        for (int i = 0; i < status.Length; i++)
+            status[i] = reader.ReadInt32LE();
+
         if (legacy)
             reader.Skip(8); // score min/max
-        reader.Skip(8); // strength min/max (single)
-        ScrCursor.ReadWideString(tail, ref reader); // ruins
+
+        // Two reads feeding one constructor call: sequenced through locals, because argument
+        // evaluation order is not something this should quietly depend on.
+        float strengthMin = ReadSingle(ref reader);
+        float strengthMax = ReadSingle(ref reader);
+
+        return new ScrShip(
+            count,
+            owner,
+            type,
+            isPlayer,
+            speedMin,
+            speedMax,
+            weapon,
+            cargoHook,
+            emptySpace,
+            status,
+            strengthMin,
+            strengthMax,
+            ScrCursor.ReadWideString(tail, ref reader)
+        );
     }
 
     // Place.load: star; type; then optional fields whose presence depends on the *value* of type
@@ -273,17 +417,16 @@ public static class ScrTailScanner
     // the coordinates, so it carries two widestrs and then the radius. Mod_ShuMercsHQ.scr is the only
     // file in the corpus that uses it, and the two names its one type-6 place carries — QuestPlaceX
     // and QuestPlaceY — are Integer local variables declared earlier in that same file.
-    private static void SkipPlace(ReadOnlySpan<byte> tail, ref SpanReader reader)
+    private static ScrPlace ReadPlace(ReadOnlySpan<byte> tail, ref SpanReader reader, string name)
     {
-        ScrCursor.ReadWideString(tail, ref reader); // star
+        string star = ScrCursor.ReadWideString(tail, ref reader);
         uint type = reader.ReadUInt32LE();
 
         if (type == 6)
         {
-            ScrCursor.ReadWideString(tail, ref reader); // x variable
-            ScrCursor.ReadWideString(tail, ref reader); // y variable
-            reader.Skip(4); // radius
-            return;
+            string x = ScrCursor.ReadWideString(tail, ref reader);
+            string y = ScrCursor.ReadWideString(tail, ref reader);
+            return new ScrPlace(name, star, type, x, y, 0f, 0f, reader.ReadInt32LE());
         }
 
         if (type > 6)
@@ -291,93 +434,142 @@ public static class ScrTailScanner
             // Which optional fields follow is decided entirely by this value, so an unrecognised one
             // leaves no safe default: taking the generic path silently mis-sizes the place and the
             // walk fails later somewhere unrelated, which is how the type-6 place presented.
-            throw new ResFormatException(FormatName, reader.Position - 4,
-                $"Unknown place type {type}; refusing to guess which optional fields follow it.");
+            throw new ResFormatException(
+                FormatName,
+                reader.Position - 4,
+                $"Unknown place type {type}; refusing to guess which optional fields follow it."
+            );
         }
 
-        if (type != 0) // not FREE
-            ScrCursor.ReadWideString(tail, ref reader); // object
-        if (type == 0) // FREE
-            reader.Skip(4); // angle
-        if (type == 0 || type == 3 || type == 5) // FREE, TO_STAR, FROM_SHIP
-            reader.Skip(4); // distance
-        if (type != 2) // not IN_PLANET
-            reader.Skip(4); // radius
-        if (type == 3 || type == 5) // TO_STAR, FROM_SHIP
-            reader.Skip(4); // angle (second, mutually exclusive with the FREE-only angle above)
+        string obj = type != 0 ? ScrCursor.ReadWideString(tail, ref reader) : string.Empty; // not FREE
+        float angle = type == 0 ? ReadSingle(ref reader) : 0f; // FREE
+        float distance = type is 0 or 3 or 5 ? ReadSingle(ref reader) : 0f; // FREE, TO_STAR, FROM_SHIP
+        int radius = type != 2 ? reader.ReadInt32LE() : 0; // not IN_PLANET
+        if (type is 3 or 5) // TO_STAR, FROM_SHIP
+            angle = ReadSingle(ref reader); // second angle, mutually exclusive with the FREE-only one
+
+        return new ScrPlace(name, star, type, obj, string.Empty, angle, distance, radius);
     }
 
     // Item.load: place; kind; type; size; level; radius; owner; useless. No version differences.
-    private static void SkipItem(ReadOnlySpan<byte> tail, ref SpanReader reader)
+    private static ScrItem ReadItem(ReadOnlySpan<byte> tail, ref SpanReader reader, string name)
     {
-        ScrCursor.ReadWideString(tail, ref reader); // place
-        reader.Skip(4); // kind
-        reader.Skip(4); // type
-        reader.Skip(4); // size
-        reader.Skip(4); // level
-        reader.Skip(4); // radius
-        reader.Skip(4); // owner
-        ScrCursor.ReadWideString(tail, ref reader); // useless
+        string container = ScrCursor.ReadWideString(tail, ref reader);
+        int kind = reader.ReadInt32LE();
+        int type = reader.ReadInt32LE();
+        int size = reader.ReadInt32LE();
+        int level = reader.ReadInt32LE();
+        int radius = reader.ReadInt32LE();
+        int owner = reader.ReadInt32LE();
+
+        return new ScrItem(name, container, kind, type, size, level, radius, owner, ScrCursor.ReadWideString(tail, ref reader));
     }
 
     // Group.load: planet; state; owner; type; count min/max; speed min/max; weapon; cargohook;
     // emptyspace; friendship (v6 only); add_player; rating+score min/max (v6 only); status
     // (trader/warrior/pirate min/max); search_distance; dialog; strength min/max (single); ruins.
-    private static void SkipGroup(ReadOnlySpan<byte> tail, ref SpanReader reader, bool legacy)
+    private static ScrGroup ReadGroup(ReadOnlySpan<byte> tail, ref SpanReader reader, string name, bool legacy)
     {
-        ScrCursor.ReadWideString(tail, ref reader); // planet
-        reader.Skip(4); // state
-        reader.Skip(4); // owner
-        reader.Skip(4); // type
-        reader.Skip(8); // count min/max
-        reader.Skip(8); // speed min/max
-        reader.Skip(4); // weapon
-        reader.Skip(4); // cargohook
-        reader.Skip(4); // emptyspace
+        string planet = ScrCursor.ReadWideString(tail, ref reader);
+        int state = reader.ReadInt32LE();
+        uint owner = reader.ReadUInt32LE();
+        uint type = reader.ReadUInt32LE();
+        int countMin = reader.ReadInt32LE();
+        int countMax = reader.ReadInt32LE();
+        int speedMin = reader.ReadInt32LE();
+        int speedMax = reader.ReadInt32LE();
+        int weapon = reader.ReadInt32LE();
+        int cargoHook = reader.ReadInt32LE();
+        int emptySpace = reader.ReadInt32LE();
         if (legacy)
             reader.Skip(4); // friendship
-        reader.Skip(1); // add_player
+        bool addPlayer = reader.ReadByte() != 0;
         if (legacy)
         {
             reader.Skip(8); // rating min/max
             reader.Skip(8); // score min/max
         }
-        reader.Skip(24); // status: trader/warrior/pirate min/max (3 * 2 * int)
-        reader.Skip(4); // search_distance
-        ScrCursor.ReadWideString(tail, ref reader); // dialog
-        reader.Skip(8); // strength min/max (single)
-        ScrCursor.ReadWideString(tail, ref reader); // ruins
+
+        var status = new int[6]; // trader/warrior/pirate min/max
+        for (int i = 0; i < status.Length; i++)
+            status[i] = reader.ReadInt32LE();
+
+        int searchDistance = reader.ReadInt32LE();
+        string dialog = ScrCursor.ReadWideString(tail, ref reader);
+        float strengthMin = ReadSingle(ref reader);
+        float strengthMax = ReadSingle(ref reader);
+
+        return new ScrGroup(
+            name,
+            planet,
+            state,
+            owner,
+            type,
+            countMin,
+            countMax,
+            speedMin,
+            speedMax,
+            weapon,
+            cargoHook,
+            emptySpace,
+            addPlayer,
+            status,
+            searchDistance,
+            dialog,
+            strengthMin,
+            strengthMax,
+            ScrCursor.ReadWideString(tail, ref reader)
+        );
     }
 
     // GroupLink.load: begin; end; relation[0]; relation[1]; war_weight min/max (single). No version
     // differences, and no per-element name in the stream.
-    private static void SkipGroupLink(ref SpanReader reader)
+    private static ScrGroupLink ReadGroupLink(ref SpanReader reader)
     {
-        reader.Skip(4); // begin
-        reader.Skip(4); // end
-        reader.Skip(4); // relation[0]
-        reader.Skip(4); // relation[1]
-        reader.Skip(8); // war_weight min/max (single)
+        int begin = reader.ReadInt32LE();
+        int end = reader.ReadInt32LE();
+        int relation1 = reader.ReadInt32LE();
+        int relation2 = reader.ReadInt32LE();
+
+        // Sequenced through a local: two ReadSingle calls feeding one constructor must not depend on
+        // argument evaluation order, or min and max swap silently.
+        float warWeightMin = ReadSingle(ref reader);
+
+        return new ScrGroupLink(begin, end, relation1, relation2, warWeightMin, ReadSingle(ref reader));
     }
 
     // State.load up to (not including) the trailing code widestr, which the caller captures as a span:
     // type; object (only when type is not NONE/FREE); attack list; take_item; take_all; out_msg;
-    // in_msg; ether.
-    private static void SkipStateHeader(ReadOnlySpan<byte> tail, ref SpanReader reader)
+    // in_msg; ether. Name and Code are filled by the caller, the only place both are known.
+    private static ScrState ReadStateHeader(ReadOnlySpan<byte> tail, ref SpanReader reader)
     {
-        uint type = reader.ReadUInt32LE();
+        uint move = reader.ReadUInt32LE();
+
         // mt_: NONE=0, MOVE=1, FOLLOW=2, JUMP=3, LANDING=4, FREE=5
-        if (type != 0 && type != 5)
-            ScrCursor.ReadWideString(tail, ref reader); // object
+        string moveObject = move is not (0 or 5) ? ScrCursor.ReadWideString(tail, ref reader) : string.Empty;
 
         int attackCount = ReadCount(ref reader, "State attack count");
+        var attacks = new List<string>(attackCount);
         for (int i = 0; i < attackCount; i++)
-            ScrCursor.ReadWideString(tail, ref reader);
+            attacks.Add(ScrCursor.ReadWideString(tail, ref reader));
 
-        ScrCursor.ReadWideString(tail, ref reader); // take_item
-        reader.Skip(1); // take_all
-        ScrCursor.ReadWideString(tail, ref reader); // out_msg
-        ScrCursor.ReadWideString(tail, ref reader); // in_msg
-        ScrCursor.ReadWideString(tail, ref reader); // ether
+        string takeItem = ScrCursor.ReadWideString(tail, ref reader);
+        bool takeAll = reader.ReadByte() != 0;
+        string outMessage = ScrCursor.ReadWideString(tail, ref reader);
+        string inMessage = ScrCursor.ReadWideString(tail, ref reader);
+        string ether = ScrCursor.ReadWideString(tail, ref reader);
+
+        return new ScrState(
+            string.Empty,
+            move,
+            moveObject,
+            attacks,
+            takeItem,
+            takeAll,
+            outMessage,
+            inMessage,
+            ether,
+            new ScrCodeSpan("StateCode", string.Empty, 0, 0)
+        );
     }
 }
