@@ -157,9 +157,11 @@ public sealed class JobClient : IJobClient
         if (job is null)
             return false;
 
+        var expectedState = job.State;
         job.State = JobState.Deleted;
         job.CompletedAt = DateTime.UtcNow;
-        await _storage.UpdateJobAsync(job);
+        if (!await _storage.UpdateJobAsync(job, expectedState))
+            return false;
 
         await _storage.AddHistoryEntryAsync(
             jobId,
@@ -184,13 +186,15 @@ public sealed class JobClient : IJobClient
         if (job.State is not (JobState.Failed or JobState.Deleted))
             return false;
 
+        var expectedState = job.State;
         job.State = JobState.Enqueued;
         job.StartedAt = null;
         job.CompletedAt = null;
         job.LastError = null;
         job.LastErrorStackTrace = null;
         job.NextRetryAt = null;
-        await _storage.UpdateJobAsync(job);
+        if (!await _storage.UpdateJobAsync(job, expectedState))
+            return false;
 
         await _storage.AddHistoryEntryAsync(
             jobId,
@@ -227,7 +231,7 @@ public sealed class JobClient : IJobClient
 
         var id = JobIdGenerator.NewId();
         var now = DateTime.UtcNow;
-        var (maxRetries, timeoutSeconds) = ReadJobAttributes(jobType);
+        var (maxRetries, timeoutSeconds) = JobAttributeReader.Read(jobType, _options);
 
         var job = new JobRecord
         {
@@ -272,7 +276,7 @@ public sealed class JobClient : IJobClient
     {
         var id = JobIdGenerator.NewId();
         var now = DateTime.UtcNow;
-        var (maxRetries, timeoutSeconds) = ReadJobAttributes(typeof(TJob));
+        var (maxRetries, timeoutSeconds) = JobAttributeReader.Read(typeof(TJob), _options);
 
         var job = new JobRecord
         {
@@ -307,30 +311,5 @@ public sealed class JobClient : IJobClient
         );
 
         return id;
-    }
-
-    private (int maxRetries, int? timeoutSeconds) ReadJobAttributes(Type jobType)
-    {
-        var maxRetries = _options.MaxRetries;
-        int? timeoutSeconds = (int?)_options.JobTimeout.TotalSeconds;
-
-        var retryAttr = jobType.GetCustomAttributes(typeof(JobRetryAttribute), true).OfType<JobRetryAttribute>().FirstOrDefault();
-
-        if (retryAttr is not null)
-        {
-            maxRetries = retryAttr.MaxRetries;
-        }
-
-        var timeoutAttr = jobType
-            .GetCustomAttributes(typeof(JobTimeoutAttribute), true)
-            .OfType<JobTimeoutAttribute>()
-            .FirstOrDefault();
-
-        if (timeoutAttr is not null)
-        {
-            timeoutSeconds = timeoutAttr.TimeoutSeconds;
-        }
-
-        return (maxRetries, timeoutSeconds);
     }
 }

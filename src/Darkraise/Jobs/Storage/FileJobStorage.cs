@@ -5,7 +5,8 @@ namespace Darkraise.Jobs.Storage;
 
 /// <summary>
 /// File-based JSON implementation of <see cref="IJobStorage"/>.
-/// Stores jobs in separate JSON files with async locking for thread safety.
+/// Stores jobs in separate JSON files. Every operation runs under a lock that is exclusive
+/// both in-process and across processes, so multiple job servers may share one directory.
 /// </summary>
 public sealed class FileJobStorage : IJobStorage, IDisposable
 {
@@ -15,6 +16,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     private string JobsFilePath => Path.Combine(_options.Directory, "jobs.json");
     private string RecurringFilePath => Path.Combine(_options.Directory, "recurring.json");
     private string HistoryDirectory => Path.Combine(_options.Directory, "history");
+    private string LockFilePath => Path.Combine(_options.Directory, ".lock");
 
     /// <summary>
     /// Creates a new file-based job storage.
@@ -35,60 +37,66 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     // --- Job CRUD ---
 
     /// <inheritdoc />
-    public async Task CreateJobAsync(JobRecord job)
+    public async Task CreateJobAsync(JobRecord job, CancellationToken cancellationToken = default)
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
         jobs[job.Id] = job;
-        await WriteJobsAsync(jobs);
+        await WriteJobsAsync(jobs, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<JobRecord?> GetJobAsync(string jobId)
+    public async Task<JobRecord?> GetJobAsync(string jobId, CancellationToken cancellationToken = default)
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
         return jobs.GetValueOrDefault(jobId);
     }
 
     /// <inheritdoc />
-    public async Task UpdateJobAsync(JobRecord job)
+    public async Task<bool> UpdateJobAsync(JobRecord job, JobState expectedState, CancellationToken cancellationToken = default)
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
-        if (jobs.ContainsKey(job.Id))
-        {
-            jobs[job.Id] = job;
-            await WriteJobsAsync(jobs);
-        }
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
+        if (!jobs.TryGetValue(job.Id, out var persisted) || persisted.State != expectedState)
+            return false;
+
+        jobs[job.Id] = job;
+        await WriteJobsAsync(jobs, cancellationToken);
+        return true;
     }
 
     /// <inheritdoc />
-    public async Task DeleteJobAsync(string jobId)
+    public async Task DeleteJobAsync(string jobId, CancellationToken cancellationToken = default)
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
         if (jobs.Remove(jobId))
         {
-            await WriteJobsAsync(jobs);
+            await WriteJobsAsync(jobs, cancellationToken);
         }
     }
 
     // --- Querying ---
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(JobState state, int skip = 0, int take = 50)
+    public async Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(
+        JobState state,
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default
+    )
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
         return jobs.Values.Where(j => j.State == state).OrderByDescending(j => j.CreatedAt).Skip(skip).Take(take).ToList();
     }
 
     /// <inheritdoc />
-    public async Task<JobRecord?> FetchNextJobAsync(string serverName)
+    public async Task<JobRecord?> FetchNextJobAsync(string serverName, CancellationToken cancellationToken = default)
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
 
         var next = jobs.Values.Where(j => j.State == JobState.Enqueued).OrderBy(j => j.CreatedAt).FirstOrDefault();
 
@@ -98,16 +106,19 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         next.State = JobState.Processing;
         next.StartedAt = DateTime.UtcNow;
         next.ServerName = serverName;
-        await WriteJobsAsync(jobs);
+        await WriteJobsAsync(jobs, cancellationToken);
 
         return next;
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobRecord>> GetDueScheduledJobsAsync(DateTime now)
+    public async Task<IReadOnlyList<JobRecord>> GetDueScheduledJobsAsync(
+        DateTime now,
+        CancellationToken cancellationToken = default
+    )
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
         return jobs
             .Values.Where(j => j.State == JobState.Scheduled && j.ScheduledAt.HasValue && j.ScheduledAt.Value <= now)
             .OrderBy(j => j.ScheduledAt)
@@ -115,10 +126,13 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobRecord>> FetchAndEnqueueDueScheduledJobsAsync(DateTime now)
+    public async Task<IReadOnlyList<JobRecord>> FetchAndEnqueueDueScheduledJobsAsync(
+        DateTime now,
+        CancellationToken cancellationToken = default
+    )
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
 
         var due = jobs
             .Values.Where(j => j.State == JobState.Scheduled && j.ScheduledAt.HasValue && j.ScheduledAt.Value <= now)
@@ -133,15 +147,18 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
             job.State = JobState.Enqueued;
         }
 
-        await WriteJobsAsync(jobs);
+        await WriteJobsAsync(jobs, cancellationToken);
         return due;
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobRecord>> GetJobsReadyForRetryAsync(DateTime now)
+    public async Task<IReadOnlyList<JobRecord>> GetJobsReadyForRetryAsync(
+        DateTime now,
+        CancellationToken cancellationToken = default
+    )
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
         return jobs
             .Values.Where(j =>
                 j.State == JobState.Failed && j.NextRetryAt.HasValue && j.NextRetryAt.Value <= now && j.RetryCount < j.MaxRetries
@@ -151,19 +168,22 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobRecord>> GetContinuationsAsync(string parentJobId)
+    public async Task<IReadOnlyList<JobRecord>> GetContinuationsAsync(
+        string parentJobId,
+        CancellationToken cancellationToken = default
+    )
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
         return jobs.Values.Where(j => j.ParentJobId == parentJobId && j.State == JobState.AwaitingParent).ToList();
     }
 
     /// <inheritdoc />
-    public async Task<JobStatistics> GetStatisticsAsync()
+    public async Task<JobStatistics> GetStatisticsAsync(CancellationToken cancellationToken = default)
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
-        var recurring = await ReadRecurringAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
+        var recurring = await ReadRecurringAsync(cancellationToken);
 
         var stats = new JobStatistics { Recurring = recurring.Count };
 
@@ -201,48 +221,51 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     // --- Recurring Jobs ---
 
     /// <inheritdoc />
-    public async Task UpsertRecurringJobAsync(RecurringJobRecord recurringJob)
+    public async Task UpsertRecurringJobAsync(RecurringJobRecord recurringJob, CancellationToken cancellationToken = default)
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var recurring = await ReadRecurringAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var recurring = await ReadRecurringAsync(cancellationToken);
         recurring[recurringJob.Id] = recurringJob;
-        await WriteRecurringAsync(recurring);
+        await WriteRecurringAsync(recurring, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<RecurringJobRecord?> GetRecurringJobAsync(string recurringJobId)
+    public async Task<RecurringJobRecord?> GetRecurringJobAsync(
+        string recurringJobId,
+        CancellationToken cancellationToken = default
+    )
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var recurring = await ReadRecurringAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var recurring = await ReadRecurringAsync(cancellationToken);
         return recurring.GetValueOrDefault(recurringJobId);
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<RecurringJobRecord>> GetAllRecurringJobsAsync()
+    public async Task<IReadOnlyList<RecurringJobRecord>> GetAllRecurringJobsAsync(CancellationToken cancellationToken = default)
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var recurring = await ReadRecurringAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var recurring = await ReadRecurringAsync(cancellationToken);
         return recurring.Values.ToList();
     }
 
     /// <inheritdoc />
-    public async Task DeleteRecurringJobAsync(string recurringJobId)
+    public async Task DeleteRecurringJobAsync(string recurringJobId, CancellationToken cancellationToken = default)
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var recurring = await ReadRecurringAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var recurring = await ReadRecurringAsync(cancellationToken);
         if (recurring.Remove(recurringJobId))
         {
-            await WriteRecurringAsync(recurring);
+            await WriteRecurringAsync(recurring, cancellationToken);
         }
     }
 
     // --- History ---
 
     /// <inheritdoc />
-    public async Task AddHistoryEntryAsync(string jobId, JobHistoryEntry entry)
+    public async Task AddHistoryEntryAsync(string jobId, JobHistoryEntry entry, CancellationToken cancellationToken = default)
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var history = await ReadHistoryAsync(jobId);
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var history = await ReadHistoryAsync(jobId, cancellationToken);
         history.Add(entry);
 
         // Trim to max entries
@@ -251,23 +274,30 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
             history.RemoveRange(0, history.Count - _options.MaxHistoryEntriesPerJob);
         }
 
-        await WriteHistoryAsync(jobId, history);
+        await WriteHistoryAsync(jobId, history, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobHistoryEntry>> GetJobHistoryAsync(string jobId)
+    public async Task<IReadOnlyList<JobHistoryEntry>> GetJobHistoryAsync(
+        string jobId,
+        CancellationToken cancellationToken = default
+    )
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        return await ReadHistoryAsync(jobId);
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        return await ReadHistoryAsync(jobId, cancellationToken);
     }
 
     // --- Maintenance ---
 
     /// <inheritdoc />
-    public async Task<int> PurgeJobsAsync(DateTime completedBefore, DateTime failedBefore)
+    public async Task<int> PurgeJobsAsync(
+        DateTime completedBefore,
+        DateTime failedBefore,
+        CancellationToken cancellationToken = default
+    )
     {
-        using var lk = await StorageLock.AcquireAsync(_lock);
-        var jobs = await ReadJobsAsync();
+        using var lk = await StorageLock.AcquireAsync(_lock, LockFilePath, cancellationToken);
+        var jobs = await ReadJobsAsync(cancellationToken);
         var purged = 0;
 
         var toPurge = jobs
@@ -288,7 +318,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
 
         if (purged > 0)
         {
-            await WriteJobsAsync(jobs);
+            await WriteJobsAsync(jobs, cancellationToken);
         }
 
         return purged;
@@ -296,14 +326,14 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
 
     // --- Internal file I/O ---
 
-    private async Task<Dictionary<string, JobRecord>> ReadJobsAsync()
+    private async Task<Dictionary<string, JobRecord>> ReadJobsAsync(CancellationToken cancellationToken)
     {
         if (!File.Exists(JobsFilePath))
             return new Dictionary<string, JobRecord>();
 
         try
         {
-            var content = await File.ReadAllTextAsync(JobsFilePath, Encoding.UTF8);
+            var content = await File.ReadAllTextAsync(JobsFilePath, Encoding.UTF8, cancellationToken);
             var list = JsonSerializer.Deserialize(content, JobStorageJsonContext.Default.ListJobRecord);
             return list?.ToDictionary(j => j.Id) ?? new Dictionary<string, JobRecord>();
         }
@@ -321,22 +351,22 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         }
     }
 
-    private async Task WriteJobsAsync(Dictionary<string, JobRecord> jobs)
+    private async Task WriteJobsAsync(Dictionary<string, JobRecord> jobs, CancellationToken cancellationToken)
     {
         var content = JsonSerializer.Serialize(jobs.Values.ToList(), JobStorageJsonContext.Default.ListJobRecord);
         var tempPath = JobsFilePath + ".tmp";
-        await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8);
+        await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8, cancellationToken);
         File.Move(tempPath, JobsFilePath, overwrite: true);
     }
 
-    private async Task<Dictionary<string, RecurringJobRecord>> ReadRecurringAsync()
+    private async Task<Dictionary<string, RecurringJobRecord>> ReadRecurringAsync(CancellationToken cancellationToken)
     {
         if (!File.Exists(RecurringFilePath))
             return new Dictionary<string, RecurringJobRecord>();
 
         try
         {
-            var content = await File.ReadAllTextAsync(RecurringFilePath, Encoding.UTF8);
+            var content = await File.ReadAllTextAsync(RecurringFilePath, Encoding.UTF8, cancellationToken);
             var list = JsonSerializer.Deserialize(content, JobStorageJsonContext.Default.ListRecurringJobRecord);
             return list?.ToDictionary(r => r.Id) ?? new Dictionary<string, RecurringJobRecord>();
         }
@@ -354,11 +384,11 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         }
     }
 
-    private async Task WriteRecurringAsync(Dictionary<string, RecurringJobRecord> recurring)
+    private async Task WriteRecurringAsync(Dictionary<string, RecurringJobRecord> recurring, CancellationToken cancellationToken)
     {
         var content = JsonSerializer.Serialize(recurring.Values.ToList(), JobStorageJsonContext.Default.ListRecurringJobRecord);
         var tempPath = RecurringFilePath + ".tmp";
-        await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8);
+        await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8, cancellationToken);
         File.Move(tempPath, RecurringFilePath, overwrite: true);
     }
 
@@ -371,7 +401,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         return Path.Combine(HistoryDirectory, $"{safeId}.json");
     }
 
-    private async Task<List<JobHistoryEntry>> ReadHistoryAsync(string jobId)
+    private async Task<List<JobHistoryEntry>> ReadHistoryAsync(string jobId, CancellationToken cancellationToken)
     {
         var path = GetHistoryFilePath(jobId);
         if (!File.Exists(path))
@@ -379,7 +409,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
 
         try
         {
-            var content = await File.ReadAllTextAsync(path, Encoding.UTF8);
+            var content = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken);
             return JsonSerializer.Deserialize(content, JobStorageJsonContext.Default.ListJobHistoryEntry) ?? [];
         }
         catch (JsonException ex)
@@ -396,12 +426,12 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         }
     }
 
-    private async Task WriteHistoryAsync(string jobId, List<JobHistoryEntry> history)
+    private async Task WriteHistoryAsync(string jobId, List<JobHistoryEntry> history, CancellationToken cancellationToken)
     {
         var path = GetHistoryFilePath(jobId);
         var content = JsonSerializer.Serialize(history, JobStorageJsonContext.Default.ListJobHistoryEntry);
         var tempPath = path + ".tmp";
-        await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8);
+        await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8, cancellationToken);
         File.Move(tempPath, path, overwrite: true);
     }
 
