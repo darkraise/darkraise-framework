@@ -30,6 +30,7 @@ public static class RsonReader
         "ScriptName",
         "ScriptFileOut",
         "ScriptTextOut",
+        "ScriptTextName",
         "Visual.Objects",
         "Visual.Links",
         "Rect.Text",
@@ -95,6 +96,7 @@ public static class RsonReader
             ScriptName = AsString(root, "ScriptName"),
             ScriptFileOut = AsString(root, "ScriptFileOut"),
             ScriptTextOut = AsString(root, "ScriptTextOut"),
+            TextTableName = AsString(root, "ScriptTextName"),
             Padding = DetectPadding(json),
         };
 
