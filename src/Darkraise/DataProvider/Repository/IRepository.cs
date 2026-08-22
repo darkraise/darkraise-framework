@@ -17,7 +17,7 @@ public interface IRepository<TEntity> : IQueryable<TEntity>
     void AttachRange(params TEntity[] entities);
 
     TEntity? Find(params object[] keyValues);
-    Task<TEntity?> FindAsync(object[] keyValues, CancellationToken cancellationToken);
+    Task<TEntity?> FindAsync(object[] keyValues, CancellationToken cancellationToken = default);
     Task<TEntity?> FindAsync(params object[] keyValues);
 
     void Remove(TEntity entity);
