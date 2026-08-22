@@ -78,7 +78,10 @@ public sealed class RestRequestBuilder
     public RestRequestBuilder WithFormBody(IEnumerable<KeyValuePair<string, string>> formData)
     {
         using var content = new FormUrlEncodedContent(formData);
-        _bodyBytes = content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+
+        // CopyTo, not ReadAsByteArrayAsync().GetAwaiter().GetResult(): builders are routinely
+        // called from UI threads, where blocking on a task risks deadlock.
+        _bodyBytes = ReadSynchronously(content);
         _bodyContentType = ContentType.FormUrlEncoded;
         return this;
     }
@@ -92,13 +95,19 @@ public sealed class RestRequestBuilder
 
     public RestRequestBuilder WithMultipartBody(Action<MultipartFormDataContent> configure)
     {
-        var content = new MultipartFormDataContent();
+        using var content = new MultipartFormDataContent();
         configure(content);
         var boundary = content.Headers.ContentType?.Parameters.FirstOrDefault(p => p.Name == "boundary")?.Value ?? string.Empty;
-        _bodyBytes = content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+        _bodyBytes = ReadSynchronously(content);
         _bodyContentType = $"multipart/form-data; boundary={boundary}";
-        content.Dispose();
         return this;
+    }
+
+    private static byte[] ReadSynchronously(HttpContent content)
+    {
+        using var buffer = new MemoryStream();
+        content.CopyTo(buffer, context: null, CancellationToken.None);
+        return buffer.ToArray();
     }
 
     public RestRequestBuilder WithStringBody(string content, string contentType = ContentType.TextPlain)

@@ -441,8 +441,23 @@ public sealed class TelegramBotClient : ITelegramBotClient
         if (response.Content is null)
             throw new TelegramException(0, "Empty response from Telegram API.");
 
-        var apiResponse = (ApiResponse<T>?)
-            JsonSerializer.Deserialize(response.Content, typeof(ApiResponse<T>), TelegramJsonContext.Default);
+        ApiResponse<T>? apiResponse;
+        try
+        {
+            apiResponse = (ApiResponse<T>?)
+                JsonSerializer.Deserialize(response.Content, typeof(ApiResponse<T>), TelegramJsonContext.Default);
+        }
+        catch (JsonException ex)
+        {
+            // Proxies and gateways in front of the API answer with HTML error pages. Letting the
+            // raw JsonException out tells the caller nothing about the status code that caused it.
+            throw new TelegramException(
+                (int)response.StatusCode,
+                $"Telegram API returned a non-JSON response ({(int)response.StatusCode}): {Excerpt(response.Content)}",
+                ex
+            );
+        }
+
         if (apiResponse is null)
             throw new TelegramException(0, "Failed to deserialize Telegram API response.");
 
@@ -526,5 +541,13 @@ public sealed class TelegramBotClient : ITelegramBotClient
         _disposed = true;
         _client.Dispose();
         _fileClient.Dispose();
+    }
+
+    /// <summary>Trims a response body down to something safe to put in an exception message.</summary>
+    private static string Excerpt(string content)
+    {
+        const int MaxLength = 200;
+        var collapsed = content.Trim().ReplaceLineEndings(" ");
+        return collapsed.Length <= MaxLength ? collapsed : collapsed[..MaxLength] + "...";
     }
 }

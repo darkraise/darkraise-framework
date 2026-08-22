@@ -171,7 +171,24 @@ public sealed class RouteTracer : IDisposable
             );
         }
 
-        await Task.WhenAll(_probeTasks.Values);
+        // WhenAll rethrows the FIRST fault and leaves the rest unobserved. Await each probe
+        // individually so one failing hop neither hides the others nor escapes through
+        // StopAsync, which only expects cancellation.
+        foreach (var (hop, task) in _probeTasks.ToArray())
+        {
+            try
+            {
+                await task;
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected on stop.
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"Route probe for hop {hop} failed: {ex.Message}");
+            }
+        }
     }
 
     private async Task<int> ContinuousProbeAsync(int ttl, CancellationToken cancellationToken)

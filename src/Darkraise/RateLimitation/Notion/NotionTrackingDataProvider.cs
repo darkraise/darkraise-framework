@@ -8,27 +8,33 @@ public class NotionTrackingDataProvider(NotionApiClient apiClient, ITrackingCach
     public async Task<LimitTrackingObject> GetTrackingDataAsync(string serviceId, CancellationToken cancellationToken)
     {
         var cacheKey = $"tracking_data_{serviceId}";
-        return await cache.GetOrCreate(
-            cacheKey,
-            async () =>
-            {
-                var pageData = UuidHelpers.IsUuid(serviceId)
-                    ? await apiClient.GetPage(serviceId)
-                    : await apiClient.GetPageByTitle(serviceId);
 
-                var limit = pageData?.Properties["Limit"].Number;
-                var currentUsage = pageData?.Properties["Current Usage"].Number;
-                var resetDate = pageData?.Properties["Reset Date"].Date?.Start;
+        if (await cache.Exists(cacheKey))
+        {
+            var cached = await cache.Get<LimitTrackingObject>(cacheKey);
+            if (cached.ResetDate > DateTime.UtcNow)
+                return cached;
 
-                return new LimitTrackingObject
-                {
-                    ServiceId = serviceId,
-                    CurrentUsage = ((int?)currentUsage) ?? 0,
-                    Limit = ((int?)limit) ?? 0,
-                    ResetDate = resetDate ?? DateTime.UtcNow.AddDays(1),
-                };
-            }
-        );
+            // The tracking window has passed: the cached usage no longer applies.
+            // Drop it and refetch so the limiter cannot lock up permanently.
+            await cache.Remove(cacheKey);
+        }
+
+        var pageData = UuidHelpers.IsUuid(serviceId)
+            ? await apiClient.GetPage(serviceId)
+            : await apiClient.GetPageByTitle(serviceId);
+
+        var limit = pageData?.Properties["Limit"].Number;
+        var currentUsage = pageData?.Properties["Current Usage"].Number;
+        var resetDate = pageData?.Properties["Reset Date"].Date?.Start;
+
+        return new LimitTrackingObject
+        {
+            ServiceId = serviceId,
+            CurrentUsage = ((int?)currentUsage) ?? 0,
+            Limit = ((int?)limit) ?? 0,
+            ResetDate = resetDate ?? DateTime.UtcNow.AddDays(1),
+        };
     }
 
     public async Task InitializeAsync(IEnumerable<string> serviceIds, CancellationToken cancellationToken)

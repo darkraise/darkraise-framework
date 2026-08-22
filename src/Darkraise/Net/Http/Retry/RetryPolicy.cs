@@ -78,7 +78,7 @@ public sealed class RetryPolicy(RetryOptions options)
         {
             BackoffStrategy.Fixed => options.BaseDelay,
             BackoffStrategy.Linear => TimeSpan.FromTicks(options.BaseDelay.Ticks * attempt),
-            BackoffStrategy.Exponential => TimeSpan.FromTicks(options.BaseDelay.Ticks * (long)Math.Pow(2, attempt - 1)),
+            BackoffStrategy.Exponential => ExponentialDelay(options.BaseDelay, attempt, options.MaxDelay),
             _ => options.BaseDelay,
         };
 
@@ -124,5 +124,28 @@ public sealed class RetryPolicy(RetryOptions options)
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Doubles the base delay per attempt, saturating at <paramref name="maxDelay"/>. Computing
+    /// this as BaseDelay.Ticks * 2^(attempt-1) overflows Int64 from roughly the 64th attempt and
+    /// wraps to a negative delay, which Task.Delay rejects.
+    /// </summary>
+    private static TimeSpan ExponentialDelay(TimeSpan baseDelay, int attempt, TimeSpan maxDelay)
+    {
+        if (baseDelay <= TimeSpan.Zero)
+            return TimeSpan.Zero;
+
+        var delay = baseDelay;
+
+        for (var i = 1; i < attempt; i++)
+        {
+            if (delay >= maxDelay || delay.Ticks > long.MaxValue / 2)
+                return maxDelay;
+
+            delay = TimeSpan.FromTicks(delay.Ticks * 2);
+        }
+
+        return delay > maxDelay ? maxDelay : delay;
     }
 }
