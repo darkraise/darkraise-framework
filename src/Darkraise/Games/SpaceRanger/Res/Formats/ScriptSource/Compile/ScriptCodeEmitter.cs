@@ -1,4 +1,4 @@
-namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
+﻿namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
 
 using System.Collections.Generic;
 using System.Linq;
@@ -17,13 +17,29 @@ public sealed class ScriptCodeEmitter
     private static readonly Dictionary<string, JsonElement> NoPayload = [];
 
     private readonly ScriptCompileContext context;
+    private readonly IList<string>? diagnostics;
 
     /// <summary>The nodes on the current walk, by id. A path rather than a visited set, because a
     /// node reachable from two siblings is legally emitted twice and only a node reachable from
     /// itself is a cycle.</summary>
     private readonly HashSet<int> walking = [];
 
-    public ScriptCodeEmitter(ScriptCompileContext context) => this.context = context;
+    /// <summary>
+    /// The diagnostics list is optional because several call sites construct an emitter directly to
+    /// assert on emitted text and have nothing to collect into. A null sink drops the message rather
+    /// than forcing every one of them to pass a list they would then ignore.
+    /// </summary>
+    public ScriptCodeEmitter(ScriptCompileContext context, IList<string>? diagnostics = null)
+    {
+        this.context = context;
+        this.diagnostics = diagnostics;
+    }
+
+    /// <summary>Names an object exactly the way <c>ScriptCompiler.Compilation.Where</c> does, so one
+    /// message shape reaches the problems panel however it was produced.</summary>
+    private static string Where(ScriptObject obj) => $"{obj.Type} '{obj.Name}' (#{obj.Id})";
+
+    private void Report(string message) => diagnostics?.Add(message);
 
     /// <summary>Applies the escapes a code string uses for characters the .scr text cannot hold.</summary>
     public static string ToCodeText(string value) =>
@@ -213,7 +229,20 @@ public sealed class ScriptCodeEmitter
         {
             // Only the first transition survives: a plain code node carries no per-link condition to
             // branch on, so the reference compiler drops the rest (Form_Build.pas:283-305).
-            var first = Sorted(targets)[0];
+            var sorted = Sorted(targets);
+            var first = sorted[0];
+
+            // Reported from the place that actually drops them. The editor could compute this from
+            // the model, but then two implementations would have to agree about WHICH link survives,
+            // and this one is position-sorted while the dialog branch below is id-ordered.
+            if (sorted.Count > 1)
+            {
+                Report(
+                    Where(node)
+                        + $": {sorted.Count} outgoing state transitions, but a non-state source emits only the first — keeping '{first.Name}', dropping "
+                        + string.Join(", ", sorted.Skip(1).Select(t => $"'{t.Name}'"))
+                );
+            }
             builder
                 .Append(level)
                 .Append("ChangeState(")
@@ -256,6 +285,19 @@ public sealed class ScriptCodeEmitter
         }
 
         var first = targets[0];
+
+        // Object-id order, not position order: OutgoingTargets filters the id-ordered ByType list, so
+        // targets[0] is the lowest-numbered message. That is the reference's behaviour and not the
+        // same rule the state branch above uses, which is why each branch words its own message.
+        if (targets.Count > 1)
+        {
+            Report(
+                Where(node)
+                    + $": {targets.Count} outgoing dialog changes, but only the first is emitted — keeping #{first.Id}, dropping "
+                    + string.Join(", ", targets.Skip(1).Select(t => $"#{t.Id}"))
+            );
+        }
+
         builder
             .Append(level)
             .Append("DChange(")

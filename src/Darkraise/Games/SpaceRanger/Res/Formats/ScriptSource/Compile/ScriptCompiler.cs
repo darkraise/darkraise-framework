@@ -118,7 +118,7 @@ public static class ScriptCompiler
             this.document = document;
             this.options = options;
             context = ScriptCompileContext.Create(document);
-            emitter = new ScriptCodeEmitter(context);
+            emitter = new ScriptCodeEmitter(context, diagnostics);
 
             string name = options.ScriptNameOverride ?? document.ScriptName;
             extractor = new ScriptTextExtractor(document.Text, "Script." + name + ".");
