@@ -156,8 +156,13 @@ public class ModComparator(IModScanner scanner) : IModComparator
             if (file.FileType == ModFileType.ModuleInfo)
                 continue;
 
-            var oldFile = oldMod.Files.First(f => f.RelativePath == file.RelativePath);
-            var newFile = newMod.Files.First(f => f.RelativePath == file.RelativePath);
+            // The intersection above matched case-insensitively, so the lookup has to as well:
+            // an ordinal First() throws when the two mods spell the same path differently.
+            var oldFile = FindByRelativePath(oldMod.Files, file.RelativePath);
+            var newFile = FindByRelativePath(newMod.Files, file.RelativePath);
+
+            if (oldFile is null || newFile is null)
+                continue;
 
             FileDiff? diff = file.FileType switch
             {
@@ -413,27 +418,33 @@ public class ModComparator(IModScanner scanner) : IModComparator
         var newBuffer = new byte[StreamingBufferSize];
         var oldBuffer = new byte[StreamingBufferSize];
 
-        int newBytesRead,
-            oldBytesRead;
-        while ((newBytesRead = await newStream.ReadAsync(newBuffer, cancellationToken)) > 0)
+        while (true)
         {
-            oldBytesRead = await oldStream.ReadAsync(oldBuffer, cancellationToken);
+            // ReadAtLeastAsync, not ReadAsync: a stream may legally return a short read at any
+            // point, and comparing two independent short reads flagged identical files as
+            // modified purely on timing.
+            var newBytesRead = await newStream.ReadAtLeastAsync(
+                newBuffer,
+                newBuffer.Length,
+                throwOnEndOfStream: false,
+                cancellationToken
+            );
+            var oldBytesRead = await oldStream.ReadAtLeastAsync(
+                oldBuffer,
+                oldBuffer.Length,
+                throwOnEndOfStream: false,
+                cancellationToken
+            );
 
             if (newBytesRead != oldBytesRead)
-            {
                 return CreateModifiedFileDiff(newFile, oldFile);
-            }
 
-            for (var i = 0; i < newBytesRead; i++)
-            {
-                if (newBuffer[i] != oldBuffer[i])
-                {
-                    return CreateModifiedFileDiff(newFile, oldFile);
-                }
-            }
+            if (newBytesRead == 0)
+                return null;
+
+            if (!newBuffer.AsSpan(0, newBytesRead).SequenceEqual(oldBuffer.AsSpan(0, oldBytesRead)))
+                return CreateModifiedFileDiff(newFile, oldFile);
         }
-
-        return null;
     }
 
     private static FileDiff CreateModifiedFileDiff(ModFile newFile, ModFile oldFile) =>
@@ -444,4 +455,7 @@ public class ModComparator(IModScanner scanner) : IModComparator
             NewFilePath = newFile.FullPath,
             DiffType = DiffType.Modified,
         };
+
+    private static ModFile? FindByRelativePath(IEnumerable<ModFile> files, string relativePath) =>
+        files.FirstOrDefault(f => string.Equals(f.RelativePath, relativePath, StringComparison.OrdinalIgnoreCase));
 }
