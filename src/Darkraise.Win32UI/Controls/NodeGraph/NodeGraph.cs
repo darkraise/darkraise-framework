@@ -245,6 +245,29 @@ public partial class NodeGraph : ContainerControl
         }
     }
 
+    /// <summary>Raised after an edge joins the graph. See <see cref="NodeAdded"/> for why the
+    /// model events exist beside the gesture events.</summary>
+    public event EventHandler<GraphEdgeEventArgs>? EdgeAdded;
+
+    /// <summary>
+    /// Raised after an edge leaves the graph, including the cascade a node removal performs. Those
+    /// cascaded removals are announced BEFORE the <see cref="NodeRemoved"/> that caused them.
+    /// </summary>
+    public event EventHandler<GraphEdgeEventArgs>? EdgeRemoved;
+
+    /// <summary>Raised after a same-id edge replacement. Named to stay distinct from the internal
+    /// <c>OnEdgeReplaced</c> cache bookkeeping, which it does not pair with.</summary>
+    public event EventHandler<GraphEdgeReplacedEventArgs>? EdgeReplacedWith;
+
+    // Separate from OnEdgeChanged on purpose: that hook is geometry invalidation and runs for
+    // property writes too, so a consumer listening to it could not tell a reroute from a delete.
+    internal void RaiseEdgeAdded(GraphEdge edge) => EdgeAdded?.Invoke(this, new GraphEdgeEventArgs(edge));
+
+    internal void RaiseEdgeRemoved(GraphEdge edge) => EdgeRemoved?.Invoke(this, new GraphEdgeEventArgs(edge));
+
+    internal void RaiseEdgeReplaced(GraphEdge previous, GraphEdge current) =>
+        EdgeReplacedWith?.Invoke(this, new GraphEdgeReplacedEventArgs(previous, current));
+
     internal void OnEdgeChanged(GraphEdge edge)
     {
         _edgePaths.Remove(edge.Id);

@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Collections.ObjectModel;
 
@@ -20,6 +20,7 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
         base.InsertItem(index, item);
         item.Owner = owner;
         owner.OnEdgeChanged(item);
+        owner.RaiseEdgeAdded(item);
     }
 
     protected override void RemoveItem(int index)
@@ -29,6 +30,7 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
         base.RemoveItem(index);
         item.Owner = null;
         owner.OnEdgeChanged(item);
+        owner.RaiseEdgeRemoved(item);
     }
 
     protected override void SetItem(int index, GraphEdge item)
@@ -51,6 +53,21 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
         owner.OnEdgeChanged(existing);
         owner.OnEdgeChanged(item);
         owner.OnEdgeReplaced(existing.Id, item.Id);
+
+        // Branch on the id, mirroring GraphNodeCollection.SetItem. This collection does NOT branch
+        // for its own bookkeeping, so without this a swap under a DIFFERENT id would announce a
+        // "replacement" whose event args are documented as carrying the same id - and the node side
+        // would meanwhile announce the same operation as a removal plus an addition. An undo stack
+        // keyed by id cannot reconcile the two.
+        if (string.Equals(existing.Id, item.Id, StringComparison.Ordinal))
+        {
+            owner.RaiseEdgeReplaced(existing, item);
+        }
+        else
+        {
+            owner.RaiseEdgeRemoved(existing);
+            owner.RaiseEdgeAdded(item);
+        }
     }
 
     protected override void ClearItems()
@@ -62,6 +79,7 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
         {
             edge.Owner = null;
             owner.OnEdgeChanged(edge);
+            owner.RaiseEdgeRemoved(edge);
         }
     }
 }

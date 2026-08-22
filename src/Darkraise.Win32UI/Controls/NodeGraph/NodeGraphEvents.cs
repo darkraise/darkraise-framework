@@ -114,3 +114,20 @@ public sealed class GraphNodeReplacedEventArgs(GraphNode previous, GraphNode cur
 
     public GraphNode Current { get; } = current;
 }
+
+/// <summary>An edge the graph reports on. Mirrors <see cref="GraphNodeEventArgs"/>.</summary>
+public sealed class GraphEdgeEventArgs(GraphEdge edge) : EventArgs
+{
+    public GraphEdge Edge { get; } = edge;
+}
+
+/// <summary>
+/// One edge object swapped for another carrying the same id. See
+/// <see cref="GraphNodeReplacedEventArgs"/> for why this is not a remove followed by an add.
+/// </summary>
+public sealed class GraphEdgeReplacedEventArgs(GraphEdge previous, GraphEdge current) : EventArgs
+{
+    public GraphEdge Previous { get; } = previous;
+
+    public GraphEdge Current { get; } = current;
+}
