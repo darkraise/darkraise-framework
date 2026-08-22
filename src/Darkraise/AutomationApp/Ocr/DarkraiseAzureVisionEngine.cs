@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Darkraise.Automation;
 using Darkraise.Automation.Ocr;
@@ -23,7 +24,9 @@ public class DarkraiseAzureVisionEngine(
         var url =
             endpointUrl
             + "computervision/imageanalysis:analyze?features=read&model-version=2023-10-01&language=en&api-version=2024-02-01";
-        var json = "{\"url\": \"" + imageUrl + "\"}";
+        // Serialized, not concatenated: a URL containing a quote or backslash would otherwise
+        // produce malformed JSON (or smuggle extra fields into the request body).
+        var json = JsonSerializer.Serialize(new Dictionary<string, string> { ["url"] = imageUrl });
 
         var request = new HttpRequestMessage(HttpMethod.Post, url);
         request.Content = new StringContent(json, Encoding.UTF8, "application/json");

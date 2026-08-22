@@ -184,7 +184,27 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
             },
             _interruptionTokenSource.CancellationToken
         );
-        _innerTask.ContinueWith(t => ProcessStop(t.Result));
+        // Reading t.Result on a task that was cancelled before it ever ran throws
+        // TaskCanceledException inside the continuation, so ProcessStop never runs and the
+        // script stays reported as Running forever. Handle every completion state instead.
+        _innerTask.ContinueWith(
+            t =>
+                ProcessStop(
+                    t.Status switch
+                    {
+                        TaskStatus.RanToCompletion => t.Result,
+                        TaskStatus.Canceled => new ScriptRunResult { StopReason = StopReason.Cancelled },
+                        _ => new ScriptRunResult
+                        {
+                            StopReason = StopReason.Failed,
+                            Details = t.Exception?.GetBaseException().Message ?? "Script faulted.",
+                        },
+                    }
+                ),
+            CancellationToken.None,
+            TaskContinuationOptions.None,
+            TaskScheduler.Default
+        );
     }
 
     private void SetupTriggers()
@@ -289,7 +309,9 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
             {
                 try
                 {
-                    notifier.NotifyAsync(context).Wait();
+                    // Task.Run so the wait cannot deadlock against a captured synchronization
+                    // context; scripts are routinely driven from a UI thread.
+                    Task.Run(() => notifier.NotifyAsync(context)).GetAwaiter().GetResult();
                 }
                 catch (Exception ex)
                 {
