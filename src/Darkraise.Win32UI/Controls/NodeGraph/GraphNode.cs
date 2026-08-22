@@ -39,6 +39,42 @@ public sealed class GraphNode
         Owner?.OnNodeMoved(this);
     }
 
+    private string? _parentId;
+
+    /// <summary>
+    /// The node this one is visually attached to, or null. Attachment is NOT containment: an
+    /// attached node keeps its own world position, is not clipped by its parent, is not deleted
+    /// with it, and does not resize with it. Moving the parent moves it — that is the whole of the
+    /// relationship.
+    /// <para/>
+    /// An id naming a node that is not in the graph resolves to no parent rather than throwing, and
+    /// is deliberately left in place: re-adding that node restores the attachment, which is what
+    /// undoing its removal needs. Validation only runs while this node is in a graph, because a
+    /// detached node has nothing to validate against — the path a document load takes, where a
+    /// parent legitimately arrives after its child.
+    /// </summary>
+    public string? ParentId
+    {
+        get => _parentId;
+        set
+        {
+            if (_parentId == value)
+                return;
+
+            if (value is { Length: 0 })
+                throw new ArgumentException("A parent id must be null or non-empty.", nameof(value));
+
+            if (value is not null && Owner is { } owner && owner.WouldCycle(this, value))
+                throw new InvalidOperationException(
+                    $"Attaching node '{Id}' to '{value}' would form a cycle in the attachment chain."
+                );
+
+            string? previous = _parentId;
+            _parentId = value;
+            Owner?.OnNodeAttachmentChanged(this, previous);
+        }
+    }
+
     private float? _width;
     private float? _height;
 
