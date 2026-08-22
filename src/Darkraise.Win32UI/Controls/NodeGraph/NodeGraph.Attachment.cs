@@ -31,8 +31,58 @@ public partial class NodeGraph
 
     internal void OnNodeAttachmentChanged(GraphNode node, string? previousParentId)
     {
+        NoteAttachment(node);
         NodeAttachmentChanged?.Invoke(this, new GraphNodeAttachmentChangedEventArgs(node, previousParentId, node.ParentId));
         Invalidate();
+    }
+
+    /// <summary>
+    /// Set once any node in this graph has ever been attached to another. A graph that never uses
+    /// attachment — every graph in the framework's own demos — then pays nothing for the feature,
+    /// which matters because this runs on every position write, and an interactive drag writes a
+    /// position per mouse move per dragged node. Sticky rather than reference-counted: detaching
+    /// everything is not worth tracking to save one list walk.
+    /// </summary>
+    private bool _hasAttachments;
+
+    internal void NoteAttachment(GraphNode node)
+    {
+        if (node.ParentId is not null)
+            _hasAttachments = true;
+    }
+
+    /// <summary>
+    /// Move every descendant of <paramref name="node"/> by the same delta. This is the entirety of
+    /// what a parent does to its children — see <see cref="GraphNode.ParentId"/>.
+    /// </summary>
+    internal void ShiftDescendants(GraphNode node, float dx, float dy)
+    {
+        if (!_hasAttachments || (dx == 0f && dy == 0f))
+            return;
+
+        foreach (var descendant in DescendantsOf(node))
+            descendant.OffsetWithoutCascade(dx, dy);
+    }
+
+    /// <summary>
+    /// Whether any node in <paramref name="candidates"/> is an ancestor of <paramref name="node"/>.
+    /// Cycle-safe for the same reason <see cref="DescendantsOf"/> is.
+    /// </summary>
+    internal bool HasAncestorIn(GraphNode node, IReadOnlyList<GraphNode> candidates)
+    {
+        HashSet<string> visited = [];
+        var current = ParentOf(node);
+
+        while (current is not null && visited.Add(current.Id))
+        {
+            foreach (var candidate in candidates)
+                if (ReferenceEquals(candidate, current))
+                    return true;
+
+            current = ParentOf(current);
+        }
+
+        return false;
     }
 
     /// <summary>

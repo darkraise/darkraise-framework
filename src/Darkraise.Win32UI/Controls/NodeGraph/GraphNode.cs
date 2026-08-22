@@ -34,9 +34,49 @@ public sealed class GraphNode
     {
         if (_x == x && _y == y)
             return;
+
+        float dx = x - _x;
+        float dy = y - _y;
         _x = x;
         _y = y;
+
+        // Before OnNodeMoved: a consumer reacting to this node's move then already sees the
+        // descendants at their new positions rather than a frame behind.
+        Owner?.ShiftDescendants(this, dx, dy);
         Owner?.OnNodeMoved(this);
+    }
+
+    /// <summary>
+    /// Move by a delta WITHOUT cascading to descendants. Only <see cref="NodeGraph.ShiftDescendants"/>
+    /// may call this: it already walks the whole subtree, so a nested cascade would move a
+    /// grandchild once per level of depth between it and the node that actually moved.
+    /// </summary>
+    internal void OffsetWithoutCascade(float dx, float dy)
+    {
+        if (dx == 0f && dy == 0f)
+            return;
+
+        _x += dx;
+        _y += dy;
+        Owner?.OnNodeMoved(this);
+    }
+
+    /// <summary>
+    /// Position relative to the attached parent. Reading with no resolvable parent returns the world
+    /// position and writing sets it, so a caller that stores relative offsets can use these
+    /// unconditionally instead of branching on whether the node happens to be attached.
+    /// </summary>
+    public float LocalX
+    {
+        get => Owner?.ParentOf(this) is { } parent ? _x - parent.X : _x;
+        set => SetPosition((Owner?.ParentOf(this) is { } parent ? parent.X : 0f) + value, _y);
+    }
+
+    /// <summary>Position relative to the attached parent. See <see cref="LocalX"/>.</summary>
+    public float LocalY
+    {
+        get => Owner?.ParentOf(this) is { } parent ? _y - parent.Y : _y;
+        set => SetPosition(_x, (Owner?.ParentOf(this) is { } parent ? parent.Y : 0f) + value);
     }
 
     private string? _parentId;

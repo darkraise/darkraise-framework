@@ -146,4 +146,138 @@ public class NodeGraphAttachmentTests
 
         Assert.Equal("not-in-any-graph", node.ParentId);
     }
+
+    private const int VkRight = 0x27;
+
+    [Fact]
+    public void MovingAParentMovesEveryDescendantByTheSameDelta()
+    {
+        var graph = Graph("root", "child", "grandchild");
+        graph.Nodes["child"]!.ParentId = "root";
+        graph.Nodes["grandchild"]!.ParentId = "child";
+
+        graph.Nodes["root"]!.SetPosition(50f, 30f);
+
+        Assert.Equal(170f, graph.Nodes["child"]!.X, 3);
+        Assert.Equal(30f, graph.Nodes["child"]!.Y, 3);
+        Assert.Equal(290f, graph.Nodes["grandchild"]!.X, 3);
+        Assert.Equal(30f, graph.Nodes["grandchild"]!.Y, 3);
+    }
+
+    [Fact]
+    public void MovingAChildLeavesItsParentWhereItWas()
+    {
+        var graph = Graph("root", "child");
+        graph.Nodes["child"]!.ParentId = "root";
+
+        graph.Nodes["child"]!.SetPosition(500f, 500f);
+
+        Assert.Equal(0f, graph.Nodes["root"]!.X, 3);
+        Assert.Equal(0f, graph.Nodes["root"]!.Y, 3);
+    }
+
+    [Fact]
+    public void LocalPositionIsMeasuredFromTheParent()
+    {
+        var graph = Graph("root", "child");
+        graph.Nodes["root"]!.SetPosition(100f, 100f);
+        graph.Nodes["child"]!.ParentId = "root";
+        graph.Nodes["child"]!.SetPosition(140f, 160f);
+
+        Assert.Equal(40f, graph.Nodes["child"]!.LocalX, 3);
+        Assert.Equal(60f, graph.Nodes["child"]!.LocalY, 3);
+
+        graph.Nodes["child"]!.LocalX = 10f;
+        graph.Nodes["child"]!.LocalY = 20f;
+
+        Assert.Equal(110f, graph.Nodes["child"]!.X, 3);
+        Assert.Equal(120f, graph.Nodes["child"]!.Y, 3);
+    }
+
+    [Fact]
+    public void LocalPositionOfAnUnattachedNodeIsItsWorldPosition()
+    {
+        var graph = Graph("loose");
+        graph.Nodes["loose"]!.SetPosition(70f, 90f);
+
+        Assert.Equal(70f, graph.Nodes["loose"]!.LocalX, 3);
+        Assert.Equal(90f, graph.Nodes["loose"]!.LocalY, 3);
+    }
+
+    /// <summary>
+    /// A child selected together with its parent is moved by the parent's cascade. Left in the drag
+    /// list as well it would take the delta twice and race ahead of the parent by exactly the drag
+    /// distance — a bug that only appears when the user happens to select both.
+    /// </summary>
+    [Fact]
+    public void DraggingAParentWithTheChildSelectedMovesTheChildOnce()
+    {
+        var graph = Graph("root", "child");
+        graph.Nodes["child"]!.ParentId = "root";
+        graph.SelectNode(graph.Nodes["root"]!);
+        graph.SelectNode(graph.Nodes["child"]!, additive: true);
+
+        graph.BeginNodeDragForTests(graph.Nodes["root"]!, 10, 10);
+        graph.OnMouseMove(60, 40);
+        graph.OnMouseUp(MouseButton.Left, 60, 40);
+
+        Assert.Equal(50f, graph.Nodes["root"]!.X, 3);
+        Assert.Equal(170f, graph.Nodes["child"]!.X, 3);
+        Assert.Equal(30f, graph.Nodes["child"]!.Y, 3);
+    }
+
+    [Fact]
+    public void CancellingADragRestoresTheDescendantsToo()
+    {
+        var graph = Graph("root", "child");
+        graph.Nodes["child"]!.ParentId = "root";
+
+        graph.BeginNodeDragForTests(graph.Nodes["root"]!, 10, 10);
+        graph.OnMouseMove(200, 200);
+        graph.CancelDragForTests();
+
+        Assert.Equal(0f, graph.Nodes["root"]!.X, 3);
+        Assert.Equal(120f, graph.Nodes["child"]!.X, 3);
+        Assert.Equal(0f, graph.Nodes["child"]!.Y, 3);
+    }
+
+    /// <summary>
+    /// The keyboard path has the same double-move hazard as the drag path, and no existing keyboard
+    /// test has attachments — so without this the bug ships silently and only shows up as an undo
+    /// stack that overshoots.
+    /// </summary>
+    [Fact]
+    public void NudgingAParentWithTheChildSelectedMovesTheChildOnce()
+    {
+        var graph = Graph("root", "child");
+        graph.Nodes["child"]!.ParentId = "root";
+        graph.SelectNode(graph.Nodes["root"]!);
+        graph.SelectNode(graph.Nodes["child"]!, additive: true);
+        GraphNodeDragEventArgs? completed = null;
+        graph.NodeDragCompleted += (_, e) => completed = e;
+
+        graph.HandleKeyForTests(VkRight, shift: true);
+
+        Assert.Equal(10f, graph.Nodes["root"]!.X, 3);
+        Assert.Equal(130f, graph.Nodes["child"]!.X, 3);
+        Assert.NotNull(completed);
+        Assert.Single(completed!.Nodes);
+    }
+
+    /// <summary>
+    /// A top or left resize grip writes X/Y, so it moves the node's origin — and moving a parent
+    /// moves its children. Deliberate, and pinned here because nothing else would catch it changing.
+    /// </summary>
+    [Fact]
+    public void ResizingAParentFromTheTopLeftMovesItsChild()
+    {
+        var graph = Graph("root", "child");
+        graph.Nodes["root"]!.Resizable = true;
+        graph.Nodes["child"]!.ParentId = "root";
+        float childBefore = graph.Nodes["child"]!.X;
+
+        graph.Nodes["root"]!.SetPosition(graph.Nodes["root"]!.X - 20f, graph.Nodes["root"]!.Y);
+
+        Assert.Equal(childBefore - 20f, graph.Nodes["child"]!.X, 3);
+    }
 }

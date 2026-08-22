@@ -104,6 +104,19 @@ public partial class NodeGraph
             return;
         }
 
+        // A descendant of another dragged node is already moved by that node's cascade. Left in the
+        // list too it would take the delta twice and race ahead by exactly the drag distance. The
+        // topmost node of any chain always survives this, so the list cannot become empty.
+        //
+        // Snapshot first: RemoveAll compacts the list in place, and the BCL leaves predicate access
+        // to the list being compacted undefined. HasAncestorIn iterates the candidates it is given,
+        // so handing it the live list would be reading a collection mid-mutation.
+        if (_draggingNodes.Count > 1)
+        {
+            var candidates = _draggingNodes.ToArray();
+            _draggingNodes.RemoveAll(candidate => HasAncestorIn(candidate, candidates));
+        }
+
         _dragPrimary = _draggingNodes.Contains(node) ? node : _draggingNodes[0];
         foreach (var dragged in _draggingNodes)
         {

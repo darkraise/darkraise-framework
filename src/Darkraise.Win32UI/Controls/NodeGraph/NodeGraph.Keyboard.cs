@@ -107,7 +107,12 @@ public partial class NodeGraph
     /// </summary>
     private void Nudge(int dx, int dy, bool shift)
     {
-        var moving = _selectedNodes.Where(n => n.Draggable).ToArray();
+        var selected = _selectedNodes.Where(n => n.Draggable).ToArray();
+
+        // Same reason as BeginNodeDrag: a descendant of another moving node is already moved by that
+        // node's cascade, and leaving it here would step it twice — and report a To at twice the
+        // step in NodeDragCompleted, poisoning the undo stream the event exists to feed.
+        var moving = selected.Where(n => !HasAncestorIn(n, selected)).ToArray();
         if (moving.Length == 0)
             return;
 
