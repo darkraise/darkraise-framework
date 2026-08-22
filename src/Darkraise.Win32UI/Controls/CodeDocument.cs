@@ -36,7 +36,11 @@ public sealed class CodeDocument
     public void SetText(string? text)
     {
         text ??= "";
-        _text = text;
+
+        // Store the normalized form, not the input verbatim: every later edit rebuilds _text by
+        // joining lines with a bare LF, so keeping CRLF here made Text silently change line
+        // endings the first time the document was touched.
+        _text = text.Replace("\r\n", "\n").Replace('\r', '\n');
         _lines.Clear();
 
         int start = 0;
