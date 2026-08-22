@@ -86,10 +86,25 @@ public sealed class ScriptCodeEmitter
     private static string Prefix(string text, string level) =>
         string.Join("\r\n", text.Split("\r\n").Select(line => level + line)) + "\r\n";
 
-    private static string JoinCode(ScriptObject node) =>
-        node.Payload.TryGetValue("Code", out var code) && code.ValueKind == JsonValueKind.Array
-            ? string.Join("\r\n", code.EnumerateArray().Select(line => line.GetString() ?? string.Empty))
-            : string.Empty;
+    /// <summary>
+    /// The two readers store <c>Code</c> in different shapes and both reach here: <c>.rson</c> as one
+    /// array element per line, <c>.svr</c> as a single string with the breaks already embedded.
+    /// <see cref="SvrReader"/>'s remarks require any consumer of both readers to handle both, and the
+    /// compiler is one — accepting only the array form compiled every <c>.svr</c>-imported node to
+    /// empty code, with no diagnostic to say so.
+    /// </summary>
+    private static string JoinCode(ScriptObject node)
+    {
+        if (!node.Payload.TryGetValue("Code", out var code))
+            return string.Empty;
+
+        return code.ValueKind switch
+        {
+            JsonValueKind.Array => string.Join("\r\n", code.EnumerateArray().Select(line => line.GetString() ?? string.Empty)),
+            JsonValueKind.String => code.GetString() ?? string.Empty,
+            _ => string.Empty,
+        };
+    }
 
     private static string StatementText(ScriptObject node)
     {
