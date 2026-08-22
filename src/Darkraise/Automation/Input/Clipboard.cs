@@ -48,9 +48,11 @@ public static class Clipboard
         var opts = AutomationSettings.Keyboard;
         string? saved = opts.RestoreClipboard ? GetText() : null;
 
+        var sequenceBefore = NativeMethods.GetClipboardSequenceNumber();
+
         Clear();
         Keyboard.SendKeyCombo(ModifierKeys.Ctrl, cut ? KeyCode.X : KeyCode.C);
-        Thread.Sleep(50);
+        WaitForClipboardChange(sequenceBefore);
 
         var result = GetText();
 
@@ -74,10 +76,35 @@ public static class Clipboard
             return;
 
         Keyboard.SendKeyCombo(ModifierKeys.Ctrl, KeyCode.V);
-        Thread.Sleep(50);
+
+        // The paste itself does not change the clipboard, so there is no sequence number to
+        // watch here — give the target window a moment to consume the keystroke.
+        Thread.Sleep(ClipboardSettleMs);
 
         if (saved is not null && opts.RestoreClipboard)
             DeferRestore(saved);
+    }
+
+    private const int ClipboardSettleMs = 50;
+    private const int ClipboardWaitTimeoutMs = 1000;
+    private const int ClipboardPollMs = 5;
+
+    /// <summary>
+    /// Waits until the OS reports a new clipboard sequence number, meaning the copy actually
+    /// landed. A fixed sleep either wasted time on a fast machine or read a stale clipboard on
+    /// a slow one.
+    /// </summary>
+    private static void WaitForClipboardChange(uint sequenceBefore)
+    {
+        var deadline = Environment.TickCount64 + ClipboardWaitTimeoutMs;
+
+        while (Environment.TickCount64 < deadline)
+        {
+            if (NativeMethods.GetClipboardSequenceNumber() != sequenceBefore)
+                return;
+
+            Thread.Sleep(ClipboardPollMs);
+        }
     }
 
     static void DeferRestore(string text)
