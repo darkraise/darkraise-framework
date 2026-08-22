@@ -10,7 +10,7 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private bool _disposed;
 
-    public async Task<SendResult> SendAsync(EmailMessage message, CancellationToken cancellationToken)
+    public async Task<SendResult> SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
 
@@ -58,26 +58,44 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
             }
 
             reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
-            writer = new StreamWriter(stream, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
+            writer = new StreamWriter(stream, Encoding.UTF8, leaveOpen: true) { AutoFlush = true, NewLine = "\r\n" };
 
-            var greeting = await ReadResponseAsync(reader, cancellationToken);
+            var greeting = await ReadResponseAsync(reader, options.ReadWriteTimeout, cancellationToken);
             if (!IsSuccessResponse(greeting.Code))
                 return Failure($"Greeting failed: {greeting.Text}");
 
             var ehloHost = Environment.MachineName.All(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '.')
                 ? Environment.MachineName
                 : "localhost";
-            var ehloResp = await SendCommandAsync(writer, reader, $"EHLO {ehloHost}", cancellationToken);
+            var ehloResp = await SendCommandAsync(
+                writer,
+                reader,
+                $"EHLO {ehloHost}",
+                options.ReadWriteTimeout,
+                cancellationToken
+            );
             if (!IsSuccessResponse(ehloResp.Code))
             {
-                ehloResp = await SendCommandAsync(writer, reader, $"HELO {ehloHost}", cancellationToken);
+                ehloResp = await SendCommandAsync(
+                    writer,
+                    reader,
+                    $"HELO {ehloHost}",
+                    options.ReadWriteTimeout,
+                    cancellationToken
+                );
                 if (!IsSuccessResponse(ehloResp.Code))
                     return Failure($"EHLO/HELO failed: {ehloResp.Text}");
             }
 
             if (socketType == SmtpSocketType.StartTls)
             {
-                var startTlsResp = await SendCommandAsync(writer, reader, "STARTTLS", cancellationToken);
+                var startTlsResp = await SendCommandAsync(
+                    writer,
+                    reader,
+                    "STARTTLS",
+                    options.ReadWriteTimeout,
+                    cancellationToken
+                );
                 if (!IsSuccessResponse(startTlsResp.Code))
                     return Failure($"STARTTLS failed: {startTlsResp.Text}");
 
@@ -93,7 +111,7 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
                     // TLS upgrade failed — try to send a clean QUIT on the plain stream.
                     try
                     {
-                        await SendCommandAsync(writer, reader, "QUIT", cancellationToken);
+                        await SendCommandAsync(writer, reader, "QUIT", options.ReadWriteTimeout, cancellationToken);
                     }
                     catch
                     { /* best-effort */
@@ -107,9 +125,15 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
 
                 stream = tlsStream;
                 reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
-                writer = new StreamWriter(stream, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
+                writer = new StreamWriter(stream, Encoding.UTF8, leaveOpen: true) { AutoFlush = true, NewLine = "\r\n" };
 
-                ehloResp = await SendCommandAsync(writer, reader, $"EHLO {ehloHost}", cancellationToken);
+                ehloResp = await SendCommandAsync(
+                    writer,
+                    reader,
+                    $"EHLO {ehloHost}",
+                    options.ReadWriteTimeout,
+                    cancellationToken
+                );
                 if (!IsSuccessResponse(ehloResp.Code))
                     return Failure($"Post-STARTTLS EHLO failed: {ehloResp.Text}");
             }
@@ -127,7 +151,13 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
             // Fix #5: validate addresses before interpolating into SMTP commands.
             var fromAddr = message.From.Address;
             ValidateSmtpAddress(fromAddr);
-            var mailFromResp = await SendCommandAsync(writer, reader, $"MAIL FROM:<{fromAddr}>", cancellationToken);
+            var mailFromResp = await SendCommandAsync(
+                writer,
+                reader,
+                $"MAIL FROM:<{fromAddr}>",
+                options.ReadWriteTimeout,
+                cancellationToken
+            );
             if (!IsSuccessResponse(mailFromResp.Code))
                 return Failure($"MAIL FROM failed: {mailFromResp.Text}");
 
@@ -142,24 +172,39 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
             foreach (var rcpt in allRecipients)
             {
                 ValidateSmtpAddress(rcpt);
-                var rcptResp = await SendCommandAsync(writer, reader, $"RCPT TO:<{rcpt}>", cancellationToken);
+                var rcptResp = await SendCommandAsync(
+                    writer,
+                    reader,
+                    $"RCPT TO:<{rcpt}>",
+                    options.ReadWriteTimeout,
+                    cancellationToken
+                );
                 if (!IsSuccessResponse(rcptResp.Code))
                     return Failure($"RCPT TO <{rcpt}> failed: {rcptResp.Text}");
             }
 
-            var dataResp = await SendCommandAsync(writer, reader, "DATA", cancellationToken);
+            var dataResp = await SendCommandAsync(writer, reader, "DATA", options.ReadWriteTimeout, cancellationToken);
             if (dataResp.Code != 354)
                 return Failure($"DATA failed: {dataResp.Text}");
 
             var mimeBody = BuildMimeMessage(message);
-            await writer.WriteAsync(mimeBody.AsMemory(), cancellationToken);
-            await writer.FlushAsync(cancellationToken);
+            var bodyWriter = writer;
+            await WithTimeoutAsync<bool>(
+                async token =>
+                {
+                    await bodyWriter.WriteAsync(mimeBody.AsMemory(), token);
+                    await bodyWriter.FlushAsync(token);
+                    return true;
+                },
+                options.ReadWriteTimeout,
+                cancellationToken
+            );
 
-            var dotResp = await ReadResponseAsync(reader, cancellationToken);
+            var dotResp = await ReadResponseAsync(reader, options.ReadWriteTimeout, cancellationToken);
             if (!IsSuccessResponse(dotResp.Code))
                 return Failure($"Message delivery failed: {dotResp.Text}");
 
-            await SendCommandAsync(writer, reader, "QUIT", cancellationToken);
+            await SendCommandAsync(writer, reader, "QUIT", options.ReadWriteTimeout, cancellationToken);
 
             return new SendResult { Success = true, RawResponse = dotResp.Text };
         }
@@ -231,12 +276,18 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         {
             var credentials = $"\0{username}\0{password}";
             var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials));
-            var resp = await SendCommandAsync(writer, reader, $"AUTH PLAIN {encoded}", cancellationToken);
+            var resp = await SendCommandAsync(
+                writer,
+                reader,
+                $"AUTH PLAIN {encoded}",
+                options.ReadWriteTimeout,
+                cancellationToken
+            );
             if (resp.Code == 235)
                 return new SendResult { Success = true, RawResponse = resp.Text };
         }
 
-        var loginResp = await SendCommandAsync(writer, reader, "AUTH LOGIN", cancellationToken);
+        var loginResp = await SendCommandAsync(writer, reader, "AUTH LOGIN", options.ReadWriteTimeout, cancellationToken);
         if (loginResp.Code != 334)
             return Failure($"AUTH LOGIN failed: {loginResp.Text}");
 
@@ -244,6 +295,7 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
             writer,
             reader,
             Convert.ToBase64String(Encoding.UTF8.GetBytes(username)),
+            options.ReadWriteTimeout,
             cancellationToken
         );
         if (userResp.Code != 334)
@@ -253,6 +305,7 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
             writer,
             reader,
             Convert.ToBase64String(Encoding.UTF8.GetBytes(password)),
+            options.ReadWriteTimeout,
             cancellationToken
         );
         if (passResp.Code != 235)
@@ -261,19 +314,58 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         return new SendResult { Success = true, RawResponse = passResp.Text };
     }
 
-    private static async Task<SmtpResponse> SendCommandAsync(
+    private static Task<SmtpResponse> SendCommandAsync(
         StreamWriter writer,
         StreamReader reader,
         string command,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    ) =>
+        WithTimeoutAsync(
+            async token =>
+            {
+                await writer.WriteLineAsync(command.AsMemory(), token);
+                await writer.FlushAsync(token);
+                return await ReadResponseCoreAsync(reader, token);
+            },
+            timeout,
+            cancellationToken
+        );
+
+    internal static Task<SmtpResponse> ReadResponseAsync(
+        StreamReader reader,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default
+    ) => WithTimeoutAsync(token => ReadResponseCoreAsync(reader, token), timeout, cancellationToken);
+
+    /// <summary>
+    /// Applies a per-operation deadline. TcpClient's ReceiveTimeout/SendTimeout govern
+    /// synchronous socket calls only, so async protocol I/O would otherwise wait forever on
+    /// a server that stops responding mid-conversation.
+    /// </summary>
+    private static async Task<T> WithTimeoutAsync<T>(
+        Func<CancellationToken, Task<T>> operation,
+        TimeSpan timeout,
         CancellationToken cancellationToken
     )
     {
-        await writer.WriteLineAsync(command.AsMemory(), cancellationToken);
-        await writer.FlushAsync(cancellationToken);
-        return await ReadResponseAsync(reader, cancellationToken);
+        if (timeout <= TimeSpan.Zero)
+            return await operation(cancellationToken);
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(timeout);
+
+        try
+        {
+            return await operation(timeoutCts.Token);
+        }
+        catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"SMTP operation timed out after {timeout.TotalSeconds:F0}s.");
+        }
     }
 
-    internal static async Task<SmtpResponse> ReadResponseAsync(StreamReader reader, CancellationToken cancellationToken)
+    private static async Task<SmtpResponse> ReadResponseCoreAsync(StreamReader reader, CancellationToken cancellationToken)
     {
         var sb = new StringBuilder();
         int code = 0;
@@ -440,8 +532,43 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         if (!needsEncoding)
             return value;
 
-        var bytes = Encoding.UTF8.GetBytes(value);
-        return $"=?UTF-8?B?{Convert.ToBase64String(bytes)}?=";
+        // RFC 2047 caps an encoded word at 75 characters, so long values are split across
+        // several words joined by folding whitespace. Splitting happens on rune boundaries:
+        // a word whose base64 decodes to half a character is not valid UTF-8.
+        const int MaxEncodedWordLength = 75;
+        const int WordOverhead = 12; // "=?UTF-8?B?" plus "?="
+        const int MaxBytesPerWord = (MaxEncodedWordLength - WordOverhead) / 4 * 3;
+
+        var result = new StringBuilder();
+        var chunk = new List<byte>(MaxBytesPerWord);
+        Span<byte> runeBytes = stackalloc byte[4];
+
+        foreach (var rune in value.EnumerateRunes())
+        {
+            var written = rune.EncodeToUtf8(runeBytes);
+
+            if (chunk.Count + written > MaxBytesPerWord)
+            {
+                AppendEncodedWord(result, chunk);
+                chunk.Clear();
+            }
+
+            for (var i = 0; i < written; i++)
+                chunk.Add(runeBytes[i]);
+        }
+
+        if (chunk.Count > 0)
+            AppendEncodedWord(result, chunk);
+
+        return result.ToString();
+    }
+
+    private static void AppendEncodedWord(StringBuilder target, List<byte> bytes)
+    {
+        if (target.Length > 0)
+            target.Append("\r\n "); // folding whitespace between encoded words
+
+        target.Append("=?UTF-8?B?").Append(Convert.ToBase64String(bytes.ToArray())).Append("?=");
     }
 
     private static string ToBase64Wrapped(string text)
@@ -456,7 +583,8 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         for (int i = 0; i < base64.Length; i += 76)
         {
             int len = Math.Min(76, base64.Length - i);
-            sb.AppendLine(base64.Substring(i, len));
+            // RFC 5321/RFC 2045 require CRLF regardless of platform.
+            sb.Append(base64.Substring(i, len)).Append("\r\n");
         }
 
         return sb.ToString().TrimEnd();
@@ -496,6 +624,19 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         if (_disposed)
             return;
         _disposed = true;
+
+        // Wait for an in-flight send to finish before disposing the semaphore: disposing it
+        // underneath a sender makes that sender's Release throw ObjectDisposedException,
+        // masking the result it was about to return.
+        try
+        {
+            _sendLock.Wait(TimeSpan.FromSeconds(30));
+        }
+        catch (ObjectDisposedException)
+        {
+            // Raced with another Dispose; nothing left to wait for.
+        }
+
         _sendLock.Dispose();
         // Fix #10: GC.SuppressFinalize removed — this class has no finalizer.
         // Subclasses that add unmanaged resources should override Dispose and add their own finalizer.
