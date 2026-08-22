@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json;
 
 namespace Darkraise.Configurations;
 
@@ -63,8 +62,7 @@ public class AppConfig<T> : IAppConfig<T>
 
         if (File.Exists(_filePath))
         {
-            var json = File.ReadAllText(_filePath);
-            _value = System.Text.Json.JsonSerializer.Deserialize<T>(json, Constants.ConfigSerializerOptions) ?? new();
+            _value = ReadViaProvider();
         }
         else
         {
@@ -77,10 +75,17 @@ public class AppConfig<T> : IAppConfig<T>
         "AppConfig uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
     )]
     [RequiresDynamicCode("AppConfig uses reflection-based System.Text.Json which requires runtime code generation.")]
+    private T ReadViaProvider() => _fileProvider.ReadConfig<T>(_filePath);
+
+    [RequiresUnreferencedCode(
+        "AppConfig uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
+    )]
+    [RequiresDynamicCode("AppConfig uses reflection-based System.Text.Json which requires runtime code generation.")]
     public void Save()
     {
-        var json = System.Text.Json.JsonSerializer.Serialize(_value, Constants.ConfigSerializerOptions);
-        File.WriteAllText(_filePath, json);
+        // Route through the provider — writing JSON directly here would corrupt
+        // configs managed by a non-JSON provider.
+        _fileProvider.WriteConfig(_filePath, _value);
     }
 
     [RequiresUnreferencedCode(
