@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Darkraise.Git;
 
 /// <summary>
@@ -45,6 +47,9 @@ public static class GitArguments
     /// <param name="depth">Optional depth for shallow clone.</param>
     public static string Clone(string url, string? directory = null, string? branch = null, int? depth = null)
     {
+        ValidateNoControlChars(url, nameof(url));
+        ValidateNoLeadingDash(url, nameof(url));
+
         var parts = new List<string> { "clone" };
 
         if (!string.IsNullOrEmpty(branch))
@@ -69,6 +74,8 @@ public static class GitArguments
     /// <param name="name">The remote name (default: origin).</param>
     public static string RemoteAdd(string url, string name = "origin")
     {
+        ValidateNoControlChars(url, nameof(url));
+        ValidateNoLeadingDash(url, nameof(url));
         return $"remote add {SanitizeRefName(name, nameof(name))} {QuoteIfNeeded(url)}";
     }
 
@@ -210,7 +217,8 @@ public static class GitArguments
         if (files.Length == 0)
             return "add -A";
 
-        return "add " + string.Join(" ", files.Select(QuoteIfNeeded));
+        // The pathspec separator keeps leading-dash file names from being parsed as options.
+        return "add -- " + string.Join(" ", files.Select(QuoteIfNeeded));
     }
 
     /// <summary>
@@ -432,6 +440,7 @@ public static class GitArguments
     /// <param name="global">Use global config.</param>
     public static string Config(string key, string? value = null, bool global = false)
     {
+        ValidateConfigKey(key);
         var parts = new List<string> { "config" };
 
         if (global)
@@ -453,6 +462,7 @@ public static class GitArguments
     /// <param name="global">Use global config.</param>
     public static string ConfigAdd(string key, string value, bool global = false)
     {
+        ValidateConfigKey(key);
         var parts = new List<string> { "config" };
 
         if (global)
@@ -472,6 +482,7 @@ public static class GitArguments
     /// <param name="global">Use global config.</param>
     public static string ConfigGetAll(string key, bool global = false)
     {
+        ValidateConfigKey(key);
         var parts = new List<string> { "config" };
 
         if (global)
@@ -491,6 +502,7 @@ public static class GitArguments
     /// <param name="global">Use global config.</param>
     public static string ConfigUnset(string key, string? valueRegex = null, bool global = false)
     {
+        ValidateConfigKey(key);
         var parts = new List<string> { "config" };
 
         if (global)
@@ -554,6 +566,25 @@ public static class GitArguments
         }
     }
 
+    /// <summary>
+    /// Validates that a value does not start with '-', which would make git parse it as an option.
+    /// </summary>
+    private static void ValidateNoLeadingDash(string value, string paramName)
+    {
+        if (value.StartsWith('-'))
+            throw new ArgumentException($"Value cannot start with '-': {value}", paramName);
+    }
+
+    internal static void ValidateConfigKey(string key, string paramName = "key")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ValidateNoControlChars(key, paramName);
+        ValidateNoLeadingDash(key, paramName);
+
+        if (key.Contains(' '))
+            throw new ArgumentException($"Config key cannot contain whitespace: '{key}'", paramName);
+    }
+
     private static string QuoteIfNeeded(string value)
     {
         if (string.IsNullOrEmpty(value))
@@ -562,9 +593,40 @@ public static class GitArguments
         // Reject control characters that could enable injection
         ValidateNoControlChars(value, nameof(value));
 
-        if (value.Contains(' ') || value.Contains('"') || value.Contains('\'') || value.Contains('\\'))
-            return $"\"{value.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
+        // Any whitespace, not just a space: an unquoted tab would split the value into two
+        // arguments once the command line is re-parsed.
+        if (!value.Any(char.IsWhiteSpace) && !value.Contains('"') && !value.Contains('\''))
+            return value;
 
-        return value;
+        // Standard Windows command-line quoting: backslashes are escape characters only
+        // when they directly precede a double quote. Doubling every backslash corrupts
+        // Windows paths and URLs.
+        var sb = new StringBuilder(value.Length + 8);
+        sb.Append('"');
+        var backslashes = 0;
+        foreach (var c in value)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+                continue;
+            }
+
+            if (c == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                backslashes = 0;
+                sb.Append('"');
+                continue;
+            }
+
+            sb.Append('\\', backslashes);
+            backslashes = 0;
+            sb.Append(c);
+        }
+
+        sb.Append('\\', backslashes * 2);
+        sb.Append('"');
+        return sb.ToString();
     }
 }
