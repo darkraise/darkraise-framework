@@ -144,7 +144,10 @@ public sealed class JobServer : IJobServer
 
         try
         {
-            StopAsync().GetAwaiter().GetResult();
+            // Run the stop on the thread pool rather than blocking the caller's context:
+            // a UI thread waiting on a continuation scheduled back onto itself deadlocks.
+            // Prefer DisposeAsync where the caller can await it.
+            Task.Run(StopAsync).GetAwaiter().GetResult();
         }
         catch
         {

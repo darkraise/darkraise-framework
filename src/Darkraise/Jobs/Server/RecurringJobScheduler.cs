@@ -99,7 +99,7 @@ internal sealed class RecurringJobScheduler
         }
 
         var id = JobIdGenerator.NewId();
-        var (maxRetries, timeoutSeconds) = ReadJobAttributes(jobType);
+        var (maxRetries, timeoutSeconds) = JobAttributeReader.Read(jobType, _options);
 
         var job = new JobRecord
         {
@@ -116,9 +116,24 @@ internal sealed class RecurringJobScheduler
 
         // Update NextExecutionAt BEFORE enqueuing so that concurrent poll cycles
         // see the advanced timestamp and do not double-fire this recurring job.
-        if (CronExpression.TryParse(recurring.CronExpression, out var cron) && cron is not null)
+        var next =
+            CronExpression.TryParse(recurring.CronExpression, out var cron) && cron is not null
+                ? cron.GetNextOccurrence(now)
+                : null;
+
+        if (next is null)
         {
-            recurring.NextExecutionAt = cron.GetNextOccurrence(now);
+            // Leaving NextExecutionAt in the past would re-fire this job on every single poll
+            // for as long as the process runs. Park it instead and say why.
+            _logger?.Error(
+                $"Recurring job {recurring.Id} has an unusable cron expression "
+                    + $"'{recurring.CronExpression}' and has been suspended."
+            );
+            recurring.NextExecutionAt = null;
+        }
+        else
+        {
+            recurring.NextExecutionAt = next;
         }
 
         recurring.LastExecutedAt = now;
@@ -140,26 +155,5 @@ internal sealed class RecurringJobScheduler
         );
 
         _logger?.Debug($"Recurring job '{recurring.Id}' enqueued as job {id}, next at {recurring.NextExecutionAt:O}");
-    }
-
-    private (int maxRetries, int? timeoutSeconds) ReadJobAttributes(Type jobType)
-    {
-        var maxRetries = _options.MaxRetries;
-        int? timeoutSeconds = null;
-
-        var retryAttr = jobType.GetCustomAttributes(typeof(JobRetryAttribute), true).OfType<JobRetryAttribute>().FirstOrDefault();
-
-        if (retryAttr is not null)
-            maxRetries = retryAttr.MaxRetries;
-
-        var timeoutAttr = jobType
-            .GetCustomAttributes(typeof(JobTimeoutAttribute), true)
-            .OfType<JobTimeoutAttribute>()
-            .FirstOrDefault();
-
-        if (timeoutAttr is not null)
-            timeoutSeconds = timeoutAttr.TimeoutSeconds;
-
-        return (maxRetries, timeoutSeconds);
     }
 }
