@@ -149,6 +149,178 @@ public class NodeGraphAttachmentTests
 
     private const int VkRight = 0x27;
 
+    /// <summary>
+    /// The cascade runs on every position write, and a drag writes one per mouse move per node. A
+    /// full node-list scan per descendant found makes that quadratic in the wide-and-shallow shape
+    /// the corpus actually has, which is what the scale measurement caught.
+    /// </summary>
+    [Fact]
+    public void DescendantsAreFoundWithoutRescanningEveryNode()
+    {
+        var graph = Graph();
+        for (int i = 0; i < 400; i++)
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = $"n{i}",
+                    Width = 10f,
+                    Height = 10f,
+                }
+            );
+        for (int i = 1; i < 200; i++)
+            graph.Nodes[$"n{i}"]!.ParentId = "n0";
+
+        var root = graph.Nodes["n0"]!;
+        Assert.Equal(199, graph.DescendantsOf(root).Count);
+
+        int before = graph.NodeScansForTests;
+        graph.DescendantsOf(root);
+        int scanned = graph.NodeScansForTests - before;
+
+        // The index makes this proportional to the subtree, not to the graph. The old
+        // implementation scanned 400 nodes per node found: 200 * 400 = 80,000.
+        Assert.True(scanned <= 400, $"descendant lookup touched {scanned} nodes for a 199-node subtree");
+    }
+
+    /// <summary>
+    /// Removing a parent and adding it back is what undoing a deletion does, and the children never
+    /// left — their parent ids still name it. An index that dropped the parent's child list on
+    /// removal would bring it back childless: ChildrenOf would report none, and a drag would leave
+    /// them behind. Neither failure raises anything, and the existing dangling-id test does not
+    /// catch it because it asserts through ParentOf, which is an id lookup rather than the index.
+    /// </summary>
+    [Fact]
+    public void ReAddingARemovedParentRestoresItsChildren()
+    {
+        var graph = Graph("root", "child");
+        graph.Nodes["child"]!.ParentId = "root";
+
+        graph.Nodes.Remove(graph.Nodes["root"]!);
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "root",
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+
+        var restored = graph.Nodes["root"]!;
+        Assert.Equal(["child"], graph.ChildrenOf(restored).Select(n => n.Id));
+        Assert.Equal(["child"], graph.DescendantsOf(restored).Select(n => n.Id));
+
+        // And the cascade has to follow, or a drag of the restored parent strands its children.
+        restored.SetPosition(100f, 0f);
+        Assert.Equal(220f, graph.Nodes["child"]!.X, 3);
+    }
+
+    /// <summary>
+    /// A same-id replacement keeps every relationship, by the collection's own contract — identity
+    /// in this model is the id string. The children list is keyed by that id, so it must survive.
+    /// </summary>
+    [Fact]
+    public void ReplacingAParentWithTheSameIdKeepsItsChildren()
+    {
+        var graph = Graph("root", "child");
+        graph.Nodes["child"]!.ParentId = "root";
+
+        graph.Nodes[0] = new GraphNode
+        {
+            Id = "root",
+            Width = 80f,
+            Height = 40f,
+        };
+
+        Assert.Equal(["child"], graph.ChildrenOf(graph.Nodes["root"]!).Select(n => n.Id));
+    }
+
+    /// <summary>
+    /// The incident-edge index decides which cached geometry a move evicts. Too few and an edge
+    /// renders from a stale path — drawn to where its node used to be, with nothing to say so; the
+    /// failure is silent and visual, which no timing test would catch.
+    /// </summary>
+    [Fact]
+    public void MovingANodeInvalidatesEveryEdgeTouchingIt()
+    {
+        var graph = Graph("a", "b", "c");
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "ab",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "bc",
+                SourceId = "b",
+                TargetId = "c",
+            }
+        );
+
+        // Route everything once so there is cached geometry to evict.
+        graph.PolylineFor(graph.Edges["ab"]!);
+        graph.PolylineFor(graph.Edges["bc"]!);
+        int routed = graph.EdgeGeometryRebuildCountForTests;
+
+        graph.Nodes["b"]!.SetPosition(500f, 500f);
+        graph.PolylineFor(graph.Edges["ab"]!);
+        graph.PolylineFor(graph.Edges["bc"]!);
+
+        // Both edges touch b, so both had to be re-routed.
+        Assert.Equal(routed + 2, graph.EdgeGeometryRebuildCountForTests);
+    }
+
+    /// <summary>
+    /// Reconnection repoints an endpoint in place, which neither the add nor the remove path sees.
+    /// An index that missed it would keep evicting the old node's geometry and stop evicting the
+    /// new one's — stale exactly where the user just edited.
+    /// </summary>
+    [Fact]
+    public void ReconnectingAnEdgeMovesItInTheIndex()
+    {
+        var graph = Graph("a", "b", "c");
+        var edge = new GraphEdge
+        {
+            Id = "e",
+            SourceId = "a",
+            TargetId = "b",
+        };
+        graph.Edges.Add(edge);
+        graph.PolylineFor(edge);
+
+        edge.TargetId = "c";
+        graph.PolylineFor(edge);
+        int routed = graph.EdgeGeometryRebuildCountForTests;
+
+        // b no longer touches the edge, so moving it must evict nothing.
+        graph.Nodes["b"]!.SetPosition(700f, 700f);
+        graph.PolylineFor(edge);
+        Assert.Equal(routed, graph.EdgeGeometryRebuildCountForTests);
+
+        // c does, so moving it must.
+        graph.Nodes["c"]!.SetPosition(800f, 800f);
+        graph.PolylineFor(edge);
+        Assert.Equal(routed + 1, graph.EdgeGeometryRebuildCountForTests);
+    }
+
+    [Fact]
+    public void ReparentingIsReflectedImmediately()
+    {
+        var graph = Graph("a", "b", "c");
+        graph.Nodes["b"]!.ParentId = "a";
+        Assert.Equal(["b"], graph.ChildrenOf(graph.Nodes["a"]!).Select(n => n.Id));
+
+        graph.Nodes["b"]!.ParentId = "c";
+        Assert.Empty(graph.ChildrenOf(graph.Nodes["a"]!));
+        Assert.Equal(["b"], graph.ChildrenOf(graph.Nodes["c"]!).Select(n => n.Id));
+
+        graph.Nodes.Remove(graph.Nodes["b"]!);
+        Assert.Empty(graph.ChildrenOf(graph.Nodes["c"]!));
+    }
+
     [Fact]
     public void MovingAParentMovesEveryDescendantByTheSameDelta()
     {

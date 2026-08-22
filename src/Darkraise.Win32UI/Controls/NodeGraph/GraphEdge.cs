@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 
@@ -27,7 +27,10 @@ public sealed class GraphEdge
             ArgumentException.ThrowIfNullOrEmpty(value);
             if (_sourceId == value)
                 return;
+
+            string previous = _sourceId;
             _sourceId = value;
+            Owner?.ReindexEdgeEndpoint(this, previous);
             Owner?.OnEdgeChanged(this);
         }
     }
@@ -41,7 +44,10 @@ public sealed class GraphEdge
             ArgumentException.ThrowIfNullOrEmpty(value);
             if (_targetId == value)
                 return;
+
+            string previous = _targetId;
             _targetId = value;
+            Owner?.ReindexEdgeEndpoint(this, previous);
             Owner?.OnEdgeChanged(this);
         }
     }

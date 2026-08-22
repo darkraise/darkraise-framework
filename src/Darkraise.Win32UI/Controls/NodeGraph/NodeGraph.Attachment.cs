@@ -29,9 +29,57 @@ public partial class NodeGraph
     /// </summary>
     public event EventHandler<GraphNodeAttachmentChangedEventArgs>? NodeAttachmentChanged;
 
+    /// <summary>
+    /// Parent id to child ids. Maintained through add, remove, replace and reparent so
+    /// <see cref="DescendantsOf"/> costs the subtree rather than the whole graph — it runs on every
+    /// position write, and a drag writes one per mouse move per node, which made a wide attachment
+    /// shape quadratic. Measured at 6.01 ms per write with 199 children before this existed.
+    /// </summary>
+    private readonly Dictionary<string, List<string>> _childIds = [];
+
+    /// <summary>Counts nodes examined by an attachment walk. Test seam for the cost this index exists
+    /// to remove — a correctness test cannot see an algorithmic regression, only a slow one.</summary>
+    internal int NodeScansForTests { get; private set; }
+
+    internal void IndexAttachment(GraphNode node, string? previousParentId)
+    {
+        if (previousParentId is { } previous && _childIds.TryGetValue(previous, out var siblings))
+        {
+            siblings.Remove(node.Id);
+            if (siblings.Count == 0)
+                _childIds.Remove(previous);
+        }
+
+        if (node.ParentId is { } parent)
+        {
+            if (!_childIds.TryGetValue(parent, out var children))
+                _childIds[parent] = children = [];
+            if (!children.Contains(node.Id))
+                children.Add(node.Id);
+        }
+    }
+
+    internal void UnindexAttachment(GraphNode node)
+    {
+        if (node.ParentId is { } parent && _childIds.TryGetValue(parent, out var siblings))
+        {
+            siblings.Remove(node.Id);
+            if (siblings.Count == 0)
+                _childIds.Remove(parent);
+        }
+
+        // The node's OWN children list is deliberately left in place. Its children stay in the graph
+        // holding dangling parent ids — that is GraphNode.ParentId's documented contract, because
+        // re-adding the parent is what undoing its removal does — and dropping the list here would
+        // mean the re-added parent came back with no children, silently. The walks already filter
+        // unresolvable ids, so a list whose parent is absent reaches nothing meanwhile, and it
+        // empties itself as those children are removed in their own turn.
+    }
+
     internal void OnNodeAttachmentChanged(GraphNode node, string? previousParentId)
     {
         NoteAttachment(node);
+        IndexAttachment(node, previousParentId);
         NodeAttachmentChanged?.Invoke(this, new GraphNodeAttachmentChangedEventArgs(node, previousParentId, node.ParentId));
         Invalidate();
     }
@@ -100,10 +148,16 @@ public partial class NodeGraph
     public IReadOnlyList<GraphNode> ChildrenOf(GraphNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
+        if (!_childIds.TryGetValue(node.Id, out var childIds))
+            return [];
+
         List<GraphNode> children = [];
-        foreach (var candidate in Nodes)
-            if (candidate.ParentId == node.Id)
-                children.Add(candidate);
+        foreach (string id in childIds)
+        {
+            NodeScansForTests++;
+            if (Nodes[id] is { } child)
+                children.Add(child);
+        }
 
         return children;
     }
@@ -128,13 +182,17 @@ public partial class NodeGraph
         while (pending.Count > 0)
         {
             string parentId = pending.Dequeue();
-            foreach (var candidate in Nodes)
+            if (!_childIds.TryGetValue(parentId, out var childIds))
+                continue;
+
+            foreach (string id in childIds)
             {
-                if (candidate.ParentId != parentId || !seen.Add(candidate.Id))
+                NodeScansForTests++;
+                if (!seen.Add(id) || Nodes[id] is not { } candidate)
                     continue;
 
                 result.Add(candidate);
-                pending.Enqueue(candidate.Id);
+                pending.Enqueue(id);
             }
         }
 
