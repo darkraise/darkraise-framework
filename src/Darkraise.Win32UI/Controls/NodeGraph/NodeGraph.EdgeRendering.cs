@@ -323,6 +323,10 @@ public partial class NodeGraph
 
         PaintBackground(ctx);
 
+        // Behind the edges because an annotation is backdrop, in front of the background because
+        // the pattern must show around it rather than through it.
+        PaintAnnotations(ctx);
+
         foreach (var edge in Edges)
             if (!edge.Selected && !IsDetachedForReconnect(edge))
                 PaintEdge(ctx, edge);
