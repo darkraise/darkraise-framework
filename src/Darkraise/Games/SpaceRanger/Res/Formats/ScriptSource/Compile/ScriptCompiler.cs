@@ -548,8 +548,17 @@ public static class ScriptCompiler
 
                     foreach (var property in entry.EnumerateObject())
                     {
-                        if (!property.Value.TryGetInt32(out int id))
+                        // An entry is a bag of fields, only the "Target.N" ones of which name a
+                        // target, and TryGetInt32 throws rather than declining when the element is
+                        // not a number at all.
+                        if (!property.Name.StartsWith("Target.", StringComparison.Ordinal))
                         {
+                            continue;
+                        }
+
+                        if (property.Value.ValueKind != JsonValueKind.Number || !property.Value.TryGetInt32(out int id))
+                        {
+                            diagnostics.Add(Where(state) + $": attack target '{property.Name}' is not an integer");
                             continue;
                         }
 
