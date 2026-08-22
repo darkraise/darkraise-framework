@@ -42,43 +42,63 @@ public sealed class EfCoreJobStorage : IJobStorage
     // --- Job CRUD ---
 
     /// <inheritdoc />
-    public async Task CreateJobAsync(JobRecord job)
+    public async Task CreateJobAsync(JobRecord job, CancellationToken cancellationToken = default)
     {
         await using var ctx = CreateContext();
         ctx.Set<JobRecord>().Add(job);
-        await ctx.SaveChangesAsync();
+        await ctx.SaveChangesAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<JobRecord?> GetJobAsync(string jobId)
+    public async Task<JobRecord?> GetJobAsync(string jobId, CancellationToken cancellationToken = default)
     {
         await using var ctx = CreateContext();
-        return await ctx.Set<JobRecord>().AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId);
+        return await ctx.Set<JobRecord>().AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task UpdateJobAsync(JobRecord job)
+    public async Task<bool> UpdateJobAsync(JobRecord job, JobState expectedState, CancellationToken cancellationToken = default)
     {
         await using var ctx = CreateContext();
-        var existing = await ctx.Set<JobRecord>().FindAsync(job.Id);
-        if (existing is null)
-            return;
 
-        ctx.Entry(existing).CurrentValues.SetValues(job);
-        await ctx.SaveChangesAsync();
+        var entry = ctx.Entry(job);
+        entry.State = EntityState.Modified;
+
+        // Attaching a detached entity seeds EF's original values from its CURRENT values,
+        // but callers mutate State before updating, so the concurrency predicate would
+        // compare against the new state and never match. Restate the caller's observed
+        // state as the original so the UPDATE is guarded by what it actually read.
+        entry.Property(j => j.State).OriginalValue = expectedState;
+
+        try
+        {
+            await ctx.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Lost the race: another writer advanced this job (or it was deleted) since
+            // the caller last read it. The stale update must not overwrite that.
+            return false;
+        }
     }
 
     /// <inheritdoc />
-    public async Task DeleteJobAsync(string jobId)
+    public async Task DeleteJobAsync(string jobId, CancellationToken cancellationToken = default)
     {
         await using var ctx = CreateContext();
-        await ctx.Set<JobRecord>().Where(j => j.Id == jobId).ExecuteDeleteAsync();
+        await ctx.Set<JobRecord>().Where(j => j.Id == jobId).ExecuteDeleteAsync(cancellationToken);
     }
 
     // --- Querying ---
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(JobState state, int skip = 0, int take = 50)
+    public async Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(
+        JobState state,
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default
+    )
     {
         await using var ctx = CreateContext();
         return await ctx.Set<JobRecord>()
@@ -87,11 +107,11 @@ public sealed class EfCoreJobStorage : IJobStorage
             .OrderByDescending(j => j.CreatedAt)
             .Skip(skip)
             .Take(take)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<JobRecord?> FetchNextJobAsync(string serverName)
+    public async Task<JobRecord?> FetchNextJobAsync(string serverName, CancellationToken cancellationToken = default)
     {
         // Retry loop: optimistic concurrency on State column prevents double-claiming.
         // If another server claims the same job, DbUpdateConcurrencyException is thrown
@@ -103,7 +123,7 @@ public sealed class EfCoreJobStorage : IJobStorage
             var job = await ctx.Set<JobRecord>()
                 .Where(j => j.State == JobState.Enqueued)
                 .OrderBy(j => j.CreatedAt)
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
 
             if (job is null)
                 return null;
@@ -114,7 +134,7 @@ public sealed class EfCoreJobStorage : IJobStorage
 
             try
             {
-                await ctx.SaveChangesAsync();
+                await ctx.SaveChangesAsync(cancellationToken);
                 return job;
             }
             catch (DbUpdateConcurrencyException)
@@ -127,40 +147,55 @@ public sealed class EfCoreJobStorage : IJobStorage
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobRecord>> GetDueScheduledJobsAsync(DateTime now)
+    public async Task<IReadOnlyList<JobRecord>> GetDueScheduledJobsAsync(
+        DateTime now,
+        CancellationToken cancellationToken = default
+    )
     {
         await using var ctx = CreateContext();
         return await ctx.Set<JobRecord>()
             .AsNoTracking()
             .Where(j => j.State == JobState.Scheduled && j.ScheduledAt != null && j.ScheduledAt <= now)
             .OrderBy(j => j.ScheduledAt)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobRecord>> FetchAndEnqueueDueScheduledJobsAsync(DateTime now)
+    public async Task<IReadOnlyList<JobRecord>> FetchAndEnqueueDueScheduledJobsAsync(
+        DateTime now,
+        CancellationToken cancellationToken = default
+    )
     {
         await using var ctx = CreateContext();
 
         var due = await ctx.Set<JobRecord>()
+            .AsNoTracking()
             .Where(j => j.State == JobState.Scheduled && j.ScheduledAt != null && j.ScheduledAt <= now)
             .OrderBy(j => j.ScheduledAt)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         if (due.Count == 0)
             return [];
 
+        // Transition each job in its own save. A single batch save would let one row lost
+        // to a competing poller roll back every other job in the batch, so nothing gets
+        // enqueued for that cycle.
+        var enqueued = new List<JobRecord>(due.Count);
         foreach (var job in due)
         {
             job.State = JobState.Enqueued;
+            if (await UpdateJobAsync(job, JobState.Scheduled, cancellationToken))
+                enqueued.Add(job);
         }
 
-        await ctx.SaveChangesAsync();
-        return due;
+        return enqueued;
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobRecord>> GetJobsReadyForRetryAsync(DateTime now)
+    public async Task<IReadOnlyList<JobRecord>> GetJobsReadyForRetryAsync(
+        DateTime now,
+        CancellationToken cancellationToken = default
+    )
     {
         await using var ctx = CreateContext();
         return await ctx.Set<JobRecord>()
@@ -169,30 +204,33 @@ public sealed class EfCoreJobStorage : IJobStorage
                 j.State == JobState.Failed && j.NextRetryAt != null && j.NextRetryAt <= now && j.RetryCount < j.MaxRetries
             )
             .OrderBy(j => j.NextRetryAt)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobRecord>> GetContinuationsAsync(string parentJobId)
+    public async Task<IReadOnlyList<JobRecord>> GetContinuationsAsync(
+        string parentJobId,
+        CancellationToken cancellationToken = default
+    )
     {
         await using var ctx = CreateContext();
         return await ctx.Set<JobRecord>()
             .AsNoTracking()
             .Where(j => j.ParentJobId == parentJobId && j.State == JobState.AwaitingParent)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<JobStatistics> GetStatisticsAsync()
+    public async Task<JobStatistics> GetStatisticsAsync(CancellationToken cancellationToken = default)
     {
         await using var ctx = CreateContext();
 
         var jobCounts = await ctx.Set<JobRecord>()
             .GroupBy(j => j.State)
             .Select(g => new { State = g.Key, Count = g.LongCount() })
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
-        var recurringCount = await ctx.Set<RecurringJobRecord>().LongCountAsync();
+        var recurringCount = await ctx.Set<RecurringJobRecord>().LongCountAsync(cancellationToken);
 
         var stats = new JobStatistics { Recurring = recurringCount };
 
@@ -230,10 +268,10 @@ public sealed class EfCoreJobStorage : IJobStorage
     // --- Recurring Jobs ---
 
     /// <inheritdoc />
-    public async Task UpsertRecurringJobAsync(RecurringJobRecord recurringJob)
+    public async Task UpsertRecurringJobAsync(RecurringJobRecord recurringJob, CancellationToken cancellationToken = default)
     {
         await using var ctx = CreateContext();
-        var existing = await ctx.Set<RecurringJobRecord>().FindAsync(recurringJob.Id);
+        var existing = await ctx.Set<RecurringJobRecord>().FindAsync([recurringJob.Id], cancellationToken);
 
         if (existing is null)
         {
@@ -244,34 +282,39 @@ public sealed class EfCoreJobStorage : IJobStorage
             ctx.Entry(existing).CurrentValues.SetValues(recurringJob);
         }
 
-        await ctx.SaveChangesAsync();
+        await ctx.SaveChangesAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<RecurringJobRecord?> GetRecurringJobAsync(string recurringJobId)
+    public async Task<RecurringJobRecord?> GetRecurringJobAsync(
+        string recurringJobId,
+        CancellationToken cancellationToken = default
+    )
     {
         await using var ctx = CreateContext();
-        return await ctx.Set<RecurringJobRecord>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == recurringJobId);
+        return await ctx.Set<RecurringJobRecord>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == recurringJobId, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<RecurringJobRecord>> GetAllRecurringJobsAsync()
+    public async Task<IReadOnlyList<RecurringJobRecord>> GetAllRecurringJobsAsync(CancellationToken cancellationToken = default)
     {
         await using var ctx = CreateContext();
-        return await ctx.Set<RecurringJobRecord>().AsNoTracking().ToListAsync();
+        return await ctx.Set<RecurringJobRecord>().AsNoTracking().ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task DeleteRecurringJobAsync(string recurringJobId)
+    public async Task DeleteRecurringJobAsync(string recurringJobId, CancellationToken cancellationToken = default)
     {
         await using var ctx = CreateContext();
-        await ctx.Set<RecurringJobRecord>().Where(r => r.Id == recurringJobId).ExecuteDeleteAsync();
+        await ctx.Set<RecurringJobRecord>().Where(r => r.Id == recurringJobId).ExecuteDeleteAsync(cancellationToken);
     }
 
     // --- History ---
 
     /// <inheritdoc />
-    public async Task AddHistoryEntryAsync(string jobId, JobHistoryEntry entry)
+    public async Task AddHistoryEntryAsync(string jobId, JobHistoryEntry entry, CancellationToken cancellationToken = default)
     {
         await using var ctx = CreateContext();
 
@@ -286,11 +329,14 @@ public sealed class EfCoreJobStorage : IJobStorage
         };
 
         ctx.Set<JobHistoryEntity>().Add(entity);
-        await ctx.SaveChangesAsync();
+        await ctx.SaveChangesAsync(cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<JobHistoryEntry>> GetJobHistoryAsync(string jobId)
+    public async Task<IReadOnlyList<JobHistoryEntry>> GetJobHistoryAsync(
+        string jobId,
+        CancellationToken cancellationToken = default
+    )
     {
         await using var ctx = CreateContext();
 
@@ -298,7 +344,7 @@ public sealed class EfCoreJobStorage : IJobStorage
             .AsNoTracking()
             .Where(h => h.JobId == jobId)
             .OrderBy(h => h.Timestamp)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         return entities
             .Select(e => new JobHistoryEntry
@@ -315,7 +361,11 @@ public sealed class EfCoreJobStorage : IJobStorage
     // --- Maintenance ---
 
     /// <inheritdoc />
-    public async Task<int> PurgeJobsAsync(DateTime completedBefore, DateTime failedBefore)
+    public async Task<int> PurgeJobsAsync(
+        DateTime completedBefore,
+        DateTime failedBefore,
+        CancellationToken cancellationToken = default
+    )
     {
         await using var ctx = CreateContext();
 
@@ -327,16 +377,16 @@ public sealed class EfCoreJobStorage : IJobStorage
                 || (j.State == JobState.Deleted)
             )
             .Select(j => j.Id)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         if (jobIds.Count == 0)
             return 0;
 
         // Delete history entries for purged jobs
-        await ctx.Set<JobHistoryEntity>().Where(h => jobIds.Contains(h.JobId)).ExecuteDeleteAsync();
+        await ctx.Set<JobHistoryEntity>().Where(h => jobIds.Contains(h.JobId)).ExecuteDeleteAsync(cancellationToken);
 
         // Delete the jobs
-        var purged = await ctx.Set<JobRecord>().Where(j => jobIds.Contains(j.Id)).ExecuteDeleteAsync();
+        var purged = await ctx.Set<JobRecord>().Where(j => jobIds.Contains(j.Id)).ExecuteDeleteAsync(cancellationToken);
 
         return purged;
     }
