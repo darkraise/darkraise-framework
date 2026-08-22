@@ -80,7 +80,6 @@ public static class ScriptDeriver
         private readonly List<ScriptObject> messages = [];
         private readonly List<ScriptObject> answers = [];
 
-        private int nextId;
         private int nextRow;
 
         internal Derivation(ScrScript script, ScrStructure structure, ScriptDeriveOptions options)
@@ -542,7 +541,10 @@ public static class ScriptDeriver
         {
             var node = new ScriptObject
             {
-                Id = nextId++,
+                // Allocated from the document rather than a private counter, because the decomposer
+                // adds nodes of its own during Code() and a second counter would hand out an id it had
+                // already taken -- duplicate #, which breaks every index-keyed reference at once.
+                Id = document.Objects.Count == 0 ? 0 : document.Objects.Max(o => o.Id) + 1,
                 Type = type,
                 Name = name,
                 Category = ScriptCategories.CategoryFor(type) ?? string.Empty,
@@ -729,6 +731,11 @@ public static class ScriptDeriver
 
             var node = Add("Top", string.Empty);
             ScriptPayload.SetLines(node.Payload, "Code", code.Split("\r\n"));
+
+            // The return value is deliberately ignored: false means the block stayed opaque, which is a
+            // supported outcome rather than a fault. Reporting it would fill the problems panel on the
+            // first real script.
+            ScriptBlockDecomposer.TryDecompose(document, node, level, emitted);
             return node;
         }
 
