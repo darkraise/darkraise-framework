@@ -11,7 +11,11 @@ public partial class NodeGraph
     /// The schema version written by <see cref="ToJson"/>. <see cref="LoadJson"/> rejects anything
     /// newer than it understands rather than guessing at fields it has never seen.
     /// </summary>
-    public const int JsonSchemaVersion = 1;
+    /// <summary>
+    /// Version 2 added the optional node key <c>parentId</c> and the optional document key
+    /// <c>annotations</c>. Both being optional is what lets a version-1 document load unchanged.
+    /// </summary>
+    public const int JsonSchemaVersion = 2;
 
     /// <summary>
     /// Serialize the graph's model — nodes, their handles, edges and the viewport — to JSON.
@@ -50,6 +54,12 @@ public partial class NodeGraph
                 WriteEdge(writer, edge);
             writer.WriteEndArray();
 
+            writer.WriteStartArray("annotations");
+            if (_annotations is not null)
+                foreach (var annotation in _annotations)
+                    WriteAnnotation(writer, annotation);
+            writer.WriteEndArray();
+
             writer.WriteEndObject();
         }
 
@@ -63,6 +73,11 @@ public partial class NodeGraph
         writer.WriteString("type", node.Type);
         if (node.Label is { } label)
             writer.WriteString("label", label);
+
+        // Omitted rather than written as null when absent: an unattached node and one attached to
+        // nothing are the same node, and the key is what distinguishes "no value" from a value.
+        if (node.ParentId is { } parentId)
+            writer.WriteString("parentId", parentId);
         writer.WriteNumber("x", node.X);
         writer.WriteNumber("y", node.Y);
 
@@ -141,6 +156,7 @@ public partial class NodeGraph
 
         List<GraphNode> nodes;
         List<GraphEdge> edges;
+        List<GraphAnnotation> annotations;
         GraphViewport? viewport;
 
         try
@@ -159,6 +175,8 @@ public partial class NodeGraph
 
             nodes = ReadNodes(root);
             edges = ReadEdges(root);
+            annotations = ReadAnnotations(root);
+            ValidateDocument(nodes, edges, annotations);
             viewport = ReadViewport(root);
         }
         catch (JsonException ex)
@@ -183,6 +201,10 @@ public partial class NodeGraph
                 Nodes.Add(node);
             foreach (var edge in edges)
                 Edges.Add(edge);
+
+            Annotations.Clear();
+            foreach (var annotation in annotations)
+                Annotations.Add(annotation);
         }
         finally
         {
@@ -205,6 +227,10 @@ public partial class NodeGraph
             {
                 Id = RequiredString(element, "id"),
                 Type = OptionalString(element, "type") ?? "default",
+                // Set on the DETACHED node, in the initializer: a parent legitimately appears later
+                // in the array than its child, and the setter's cycle guard only runs once a node is
+                // in a graph. Setting it here is what makes document order irrelevant.
+                ParentId = OptionalString(element, "parentId"),
                 Label = OptionalString(element, "label"),
                 Width = OptionalSingle(element, "width"),
                 Height = OptionalSingle(element, "height"),
@@ -242,6 +268,96 @@ public partial class NodeGraph
             Offset = new GraphPoint(OptionalSingle(element, "offsetX") ?? 0f, OptionalSingle(element, "offsetY") ?? 0f),
             Connectable = OptionalBoolean(element, "connectable") ?? true,
         };
+
+    private static void WriteAnnotation(Utf8JsonWriter writer, GraphAnnotation annotation)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("id", annotation.Id);
+        if (annotation.Text is { } text)
+            writer.WriteString("text", text);
+        writer.WriteNumber("x", annotation.X);
+        writer.WriteNumber("y", annotation.Y);
+        writer.WriteNumber("width", annotation.Width);
+        writer.WriteNumber("height", annotation.Height);
+        if (annotation.Fill is { } fill)
+            writer.WriteString("fill", ToHex(fill));
+        if (annotation.Stroke is { } stroke)
+            writer.WriteString("stroke", ToHex(stroke));
+        writer.WriteBoolean("visible", annotation.Visible);
+        writer.WriteBoolean("selectable", annotation.Selectable);
+        writer.WriteBoolean("deletable", annotation.Deletable);
+        writer.WriteEndObject();
+    }
+
+    private static List<GraphAnnotation> ReadAnnotations(JsonElement root)
+    {
+        var annotations = new List<GraphAnnotation>();
+        if (!root.TryGetProperty("annotations", out var array) || array.ValueKind != JsonValueKind.Array)
+            return annotations;
+
+        foreach (var element in array.EnumerateArray())
+            annotations.Add(
+                new GraphAnnotation
+                {
+                    Id = RequiredString(element, "id"),
+                    Text = OptionalString(element, "text"),
+                    X = OptionalSingle(element, "x") ?? 0f,
+                    Y = OptionalSingle(element, "y") ?? 0f,
+                    Width = OptionalSingle(element, "width") ?? 200f,
+                    Height = OptionalSingle(element, "height") ?? 120f,
+                    Fill = ParseColor(OptionalString(element, "fill")),
+                    Stroke = ParseColor(OptionalString(element, "stroke")),
+                    Visible = OptionalBoolean(element, "visible") ?? true,
+                    Selectable = OptionalBoolean(element, "selectable") ?? true,
+                    Deletable = OptionalBoolean(element, "deletable") ?? true,
+                }
+            );
+
+        return annotations;
+    }
+
+    /// <summary>
+    /// Refuse a document that the mutation block would choke on, BEFORE anything is mutated -
+    /// <see cref="LoadJson"/> is all-or-nothing, and a failure once the nodes are added leaves the
+    /// canvas half-replaced. Two ways that happens: an attachment chain that closes a loop, and a
+    /// duplicate id, which the collections reject on insert. The annotations are added last, so a
+    /// duplicate there would fail at the worst possible moment.
+    /// <para/>
+    /// Runs on the detached lists, so it resolves ids against the document rather than the graph.
+    /// No param name is supplied: these are not the caller's parameters, and naming one would make
+    /// the exception point at something the caller never passed.
+    /// </summary>
+    private static void ValidateDocument(List<GraphNode> nodes, List<GraphEdge> edges, List<GraphAnnotation> annotations)
+    {
+        RejectDuplicateIds(nodes.Select(n => n.Id), "node");
+        RejectDuplicateIds(edges.Select(e => e.Id), "edge");
+        RejectDuplicateIds(annotations.Select(a => a.Id), "annotation");
+
+        var byId = new Dictionary<string, GraphNode>(nodes.Count);
+        foreach (var node in nodes)
+            byId[node.Id] = node;
+
+        foreach (var node in nodes)
+        {
+            HashSet<string> visited = [node.Id];
+            var current = node.ParentId is { } id ? byId.GetValueOrDefault(id) : null;
+            while (current is not null)
+            {
+                if (!visited.Add(current.Id))
+                    throw new ArgumentException($"The graph document attaches node '{node.Id}' in a cycle.");
+
+                current = current.ParentId is { } next ? byId.GetValueOrDefault(next) : null;
+            }
+        }
+    }
+
+    private static void RejectDuplicateIds(IEnumerable<string> ids, string kind)
+    {
+        HashSet<string> seen = [];
+        foreach (string id in ids)
+            if (!seen.Add(id))
+                throw new ArgumentException($"The graph document contains more than one {kind} with id '{id}'.");
+    }
 
     private static List<GraphEdge> ReadEdges(JsonElement root)
     {
