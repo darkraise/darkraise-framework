@@ -126,7 +126,7 @@ public sealed class ScriptCodeEmitter
         if (index < 0)
         {
             throw new ResFormatException(
-                "ScriptSource",
+                "scr",
                 0,
                 $"Link target #{target.Id} ({target.Type} '{target.Name}') is not in the compiled object list"
             );
