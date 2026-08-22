@@ -25,15 +25,24 @@ public sealed class LowLevelHook : IDisposable
         {
             if (nCode >= 0)
             {
-                var data = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
-                var hookData = new KeyboardHookData(
-                    (KeyCode)data.VkCode,
-                    data.ScanCode,
-                    (int)wParam == NativeConstants.WM_KEYUP || (int)wParam == NativeConstants.WM_SYSKEYUP,
-                    (data.Flags & 0x20) != 0
-                ); // LLKHF_ALTDOWN
-                if (callback(hookData))
-                    return 1;
+                // Never let an exception escape a hook proc: Windows may silently drop
+                // the hook or the process may crash.
+                try
+                {
+                    var data = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+                    var hookData = new KeyboardHookData(
+                        (KeyCode)data.VkCode,
+                        data.ScanCode,
+                        (int)wParam == NativeConstants.WM_KEYUP || (int)wParam == NativeConstants.WM_SYSKEYUP,
+                        (data.Flags & 0x20) != 0
+                    ); // LLKHF_ALTDOWN
+                    if (callback(hookData))
+                        return 1;
+                }
+                catch (Exception ex)
+                {
+                    AutomationFaults.Report("Keyboard hook callback", ex);
+                }
             }
             return NativeMethods.CallNextHookEx(hook._hookHandle, nCode, wParam, lParam);
         };
@@ -59,15 +68,22 @@ public sealed class LowLevelHook : IDisposable
         {
             if (nCode >= 0)
             {
-                var data = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
-                var hookData = new MouseHookData(
-                    new AutoPoint(data.Point.X, data.Point.Y),
-                    (uint)wParam,
-                    data.MouseData,
-                    data.Flags
-                );
-                if (callback(hookData))
-                    return 1;
+                try
+                {
+                    var data = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                    var hookData = new MouseHookData(
+                        new AutoPoint(data.Point.X, data.Point.Y),
+                        (uint)wParam,
+                        data.MouseData,
+                        data.Flags
+                    );
+                    if (callback(hookData))
+                        return 1;
+                }
+                catch (Exception ex)
+                {
+                    AutomationFaults.Report("Mouse hook callback", ex);
+                }
             }
             return NativeMethods.CallNextHookEx(hook._hookHandle, nCode, wParam, lParam);
         };

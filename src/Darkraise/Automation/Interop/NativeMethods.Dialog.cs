@@ -149,8 +149,8 @@ internal struct OPENFILENAME
     /// </summary>
     public string? Filter;
 
-    /// <summary>Custom filter (not commonly used). Set to null.</summary>
-    public string? CustomFilter;
+    /// <summary>Buffer receiving the user's custom filter. Can be zero.</summary>
+    public nint CustomFilter;
 
     /// <summary>Size in characters of <see cref="CustomFilter"/>. Set to 0.</summary>
     public uint MaxCustomFilter;
@@ -162,15 +162,16 @@ internal struct OPENFILENAME
     public uint FilterIndex;
 
     /// <summary>
-    /// Buffer that receives the selected file path. Must be pre-allocated.
+    /// Pinned buffer that receives the selected file path. Must stay pinned for
+    /// the duration of the call; the system writes the result here.
     /// </summary>
-    public string? File;
+    public nint File;
 
-    /// <summary>Size in characters of the <see cref="File"/> buffer.</summary>
+    /// <summary>Size in characters of <see cref="File"/> buffer.</summary>
     public uint MaxFile;
 
-    /// <summary>Buffer for the file name and extension only (without path). Can be null.</summary>
-    public string? FileTitle;
+    /// <summary>Buffer for the file name and extension only (without path). Can be zero.</summary>
+    public nint FileTitle;
 
     /// <summary>Size in characters of <see cref="FileTitle"/>.</summary>
     public uint MaxFileTitle;

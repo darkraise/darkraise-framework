@@ -111,7 +111,7 @@ public static class AutomationDialog
         var ofn = BuildOpenFileName(title, filter, initialDirectory, fileBuffer);
         ofn.Flags |= NativeMethods.OFN_FILEMUSTEXIST | NativeMethods.OFN_PATHMUSTEXIST;
 
-        if (!NativeMethods.GetOpenFileNameW(ref ofn))
+        if (!InvokeFileDialog(NativeMethods.GetOpenFileNameW, ref ofn, fileBuffer))
             return null;
 
         return new string(fileBuffer).TrimEnd('\0');
@@ -146,7 +146,7 @@ public static class AutomationDialog
         var ofn = BuildOpenFileName(title, filter, initialDirectory, fileBuffer);
         ofn.Flags |= NativeMethods.OFN_OVERWRITEPROMPT | NativeMethods.OFN_PATHMUSTEXIST;
 
-        if (!NativeMethods.GetSaveFileNameW(ref ofn))
+        if (!InvokeFileDialog(NativeMethods.GetSaveFileNameW, ref ofn, fileBuffer))
             return null;
 
         return new string(fileBuffer).TrimEnd('\0');
@@ -213,7 +213,7 @@ public static class AutomationDialog
         var ofn = BuildOpenFileName(title, filter, initialDirectory, fileBuffer);
         ofn.Flags |= NativeMethods.OFN_FILEMUSTEXIST | NativeMethods.OFN_PATHMUSTEXIST | NativeMethods.OFN_ALLOWMULTISELECT;
 
-        if (!NativeMethods.GetOpenFileNameW(ref ofn))
+        if (!InvokeFileDialog(NativeMethods.GetOpenFileNameW, ref ofn, fileBuffer))
             return null;
 
         var raw = new string(fileBuffer).TrimEnd('\0');
@@ -332,7 +332,6 @@ public static class AutomationDialog
             HwndOwner = nint.Zero,
             Filter = ConvertFilter(filter),
             FilterIndex = 1,
-            File = new string(fileBuffer),
             MaxFile = (uint)fileBuffer.Length,
             InitialDir = initialDirectory,
             Title = title,
@@ -342,6 +341,26 @@ public static class AutomationDialog
                 | NativeMethods.OFN_HIDEREADONLY
                 | NativeMethods.OFN_NOCHANGEDIR,
         };
+    }
+
+    private delegate bool FileDialogInvoker(ref OPENFILENAME lpofn);
+
+    /// <summary>
+    /// The system writes the selected path into the native buffer behind
+    /// <c>lpofn.File</c>, so the managed array must stay pinned for the whole call.
+    /// </summary>
+    private static bool InvokeFileDialog(FileDialogInvoker invoker, ref OPENFILENAME ofn, char[] fileBuffer)
+    {
+        var handle = GCHandle.Alloc(fileBuffer, GCHandleType.Pinned);
+        try
+        {
+            ofn.File = handle.AddrOfPinnedObject();
+            return invoker(ref ofn);
+        }
+        finally
+        {
+            handle.Free();
+        }
     }
 
     /// <summary>

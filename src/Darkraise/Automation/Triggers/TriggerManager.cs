@@ -182,14 +182,7 @@ public sealed class TriggerManager : IDisposable
                 // Process queued actions
                 while (_actionQueue.TryDequeue(out var action))
                 {
-                    try
-                    {
-                        ExecuteAction(action);
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"Trigger action failed: {ex}");
-                    }
+                    ExecuteAction(action);
                 }
 
                 Thread.Sleep(10);
@@ -226,6 +219,19 @@ public sealed class TriggerManager : IDisposable
                 0,
                 NativeConstants.WINEVENT_OUTOFCONTEXT | NativeConstants.WINEVENT_SKIPOWNPROCESS
             );
+
+            if (_winEventHook == IntPtr.Zero)
+            {
+                // Without this the window triggers are simply dead and nothing says why.
+                _winEventProcHandle.Free();
+                _winEventProc = null;
+                AutomationFaults.Report(
+                    "Window trigger hook",
+                    new AutomationException(
+                        $"SetWinEventHook failed (Win32 error {Marshal.GetLastWin32Error()}); window triggers are inactive."
+                    )
+                );
+            }
         }
     }
 
@@ -490,9 +496,22 @@ public sealed class TriggerManager : IDisposable
     void ExecuteAction(Action action)
     {
         if (_options.UseThreadPool)
-            ThreadPool.QueueUserWorkItem(_ => action());
+            ThreadPool.QueueUserWorkItem(_ => SafeExecute(action));
         else
+            SafeExecute(action);
+    }
+
+    // A user action throwing on a bare threadpool work item would terminate the process.
+    static void SafeExecute(Action action)
+    {
+        try
+        {
             action();
+        }
+        catch (Exception ex)
+        {
+            AutomationFaults.Report("Trigger action", ex);
+        }
     }
 
     /// <summary>
