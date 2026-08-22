@@ -99,6 +99,28 @@ public partial class PaginationViewModel : DarkraisePropertyChangedBase
         });
 
     /// <summary>
+    /// Updates the total page count and clamps the current page into the valid
+    /// range without raising <see cref="CurrentPageChanged"/>.
+    /// </summary>
+    /// <param name="totalPage">The new total number of pages.</param>
+    public void UpdateTotalPage(int totalPage)
+    {
+        var normalized = Math.Max(1, totalPage);
+        if (normalized != _totalPage)
+        {
+            _totalPage = normalized;
+            OnPropertyChanged(nameof(TotalPage));
+            OnAfterTotalPageChanged();
+        }
+
+        var clamped = Math.Clamp(_currentPage, 1, _totalPage);
+        if (clamped != _currentPage)
+        {
+            Set(ref _currentPage, clamped, nameof(CurrentPage));
+        }
+    }
+
+    /// <summary>
     /// Navigates to the next page.
     /// </summary>
     public void NextPage()

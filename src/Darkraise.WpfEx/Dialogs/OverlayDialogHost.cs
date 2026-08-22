@@ -292,10 +292,15 @@ public class OverlayDialogHost : ContentControl
             // Last dialog — animate overlay out, then complete
             AnimateClose(() =>
             {
-                _stack.Pop();
-                _contentPresenter!.Content = null;
-                _overlay!.Visibility = Visibility.Collapsed;
-                IsOpen = false;
+                // The host may have been unloaded mid-animation (flushing the stack);
+                // only mutate state if this entry is still the live top of the stack.
+                if (_stack.Count > 0 && ReferenceEquals(_stack.Peek(), entry))
+                {
+                    _stack.Pop();
+                    _contentPresenter!.Content = null;
+                    _overlay!.Visibility = Visibility.Collapsed;
+                    IsOpen = false;
+                }
                 entry.Tcs.TrySetResult(result);
             });
         }
@@ -304,7 +309,9 @@ public class OverlayDialogHost : ContentControl
             // Nested — animate card out, restore previous dialog
             AnimateCardOut(() =>
             {
-                _stack.Pop();
+                if (_stack.Count > 0 && ReferenceEquals(_stack.Peek(), entry))
+                    _stack.Pop();
+
                 entry.Tcs.TrySetResult(result);
 
                 if (_stack.TryPeek(out var previous))
@@ -430,6 +437,33 @@ public class OverlayDialogHost : ContentControl
     {
         if (Current == this)
             Current = null;
+
+        // A host leaving the visual tree can no longer run its close animations, so any
+        // dialog left open would hang its ShowAsync awaiter forever. Complete them here,
+        // running the same ViewModel teardown a normal close would.
+        while (_stack.Count > 0)
+        {
+            var entry = _stack.Pop();
+
+            if (entry.ViewModel is DarkraiseScreen screen)
+            {
+                screen.CloseAction = null;
+                _ = screen.DeactivateAsync(close: true);
+            }
+
+            entry.Tcs.TrySetResult(null);
+        }
+
+        if (_contentPresenter is not null)
+            _contentPresenter.Content = null;
+
+        if (_overlay is not null)
+        {
+            _overlay.Visibility = Visibility.Collapsed;
+            IsOpen = false;
+        }
+
+        _isAnimating = false;
     }
 
     private void OnCloseButtonClick(object sender, RoutedEventArgs e)

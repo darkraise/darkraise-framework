@@ -147,7 +147,12 @@ public static class DialogHostHelper
         var view = new MessageBoxView { DataContext = vm };
 
         var result = dialogIdentifier == null ? await DialogHost.Show(view) : await DialogHost.Show(view, dialogIdentifier);
-        return result != null && bool.TryParse(result.ToString(), out var confirmed) && confirmed;
+        return result switch
+        {
+            DialogResult dr => dr == DialogResult.OK,
+            true => true,
+            _ => false,
+        };
     }
 
     /// <summary>
