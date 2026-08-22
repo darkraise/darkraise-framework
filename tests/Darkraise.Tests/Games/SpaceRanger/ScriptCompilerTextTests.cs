@@ -1,0 +1,80 @@
+using System;
+using System.Linq;
+using Darkraise.Games.SpaceRanger.Res.Formats.Scr;
+using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
+using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
+
+namespace Darkraise.Tests.Games.SpaceRanger;
+
+public sealed class ScriptCompilerTextTests
+{
+    /// <summary>The message's text lives under "Msg" — WriteDialogMessages reads that key, so a
+    /// document built with any other one compiles to a script with no translatable text at all.</summary>
+    private static ScriptSourceDocument WithOneMessage(string scriptName, string textTableName)
+    {
+        var doc = new ScriptSourceDocument
+        {
+            FileId = 0x22334455,
+            FileVersion = 8,
+            ScriptName = scriptName,
+            TextTableName = textTableName,
+        };
+
+        var dialog = new ScriptObject
+        {
+            Id = 0,
+            Type = "TDialog",
+            Category = "TDialog",
+            Name = "d",
+        };
+        var message = new ScriptObject
+        {
+            Id = 1,
+            Type = "TDialogMsg",
+            Category = "TDialogMsg",
+            Name = "m",
+        };
+        ScriptPayload.SetText(message.Payload, "Msg", "hello");
+
+        doc.Objects.Add(dialog);
+        doc.Objects.Add(message);
+        return doc;
+    }
+
+    private static string AllCode(byte[] compiled)
+    {
+        var script = ScrReader.Read(compiled);
+        return string.Join("\n", script.CodeSpans.Select(script.GetCode));
+    }
+
+    [Fact]
+    public void ReferencesNameTheDocumentsTextTable()
+    {
+        var result = ScriptCompiler.Compile(
+            WithOneMessage("Mod_Clone", "Mod_Original"),
+            new ScriptCompileOptions { Version = 8 }
+        );
+
+        Assert.Contains(result.Text, e => e.Text == "hello");
+        Assert.Contains("Script.Mod_Original.", AllCode(result.Script), StringComparison.Ordinal);
+        Assert.DoesNotContain("Script.Mod_Clone.", AllCode(result.Script), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnOverrideStillWins()
+    {
+        var options = new ScriptCompileOptions { Version = 8, ScriptNameOverride = "Mod_Explicit" };
+        var result = ScriptCompiler.Compile(WithOneMessage("Mod_Clone", "Mod_Original"), options);
+
+        Assert.Contains("Script.Mod_Explicit.", AllCode(result.Script), StringComparison.Ordinal);
+    }
+
+    /// <summary>An ordinary authored source carries no table name, so nothing changes for it.</summary>
+    [Fact]
+    public void AnEmptyTableNameFallsBackToTheScriptName()
+    {
+        var result = ScriptCompiler.Compile(WithOneMessage("Mod_Plain", ""), new ScriptCompileOptions { Version = 8 });
+
+        Assert.Contains("Script.Mod_Plain.", AllCode(result.Script), StringComparison.Ordinal);
+    }
+}
