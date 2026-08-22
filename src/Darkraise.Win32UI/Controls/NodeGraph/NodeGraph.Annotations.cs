@@ -96,4 +96,60 @@ public partial class NodeGraph
             AnnotationPaintCountForTests++;
         }
     }
+
+    [ThemeExempt("hit geometry - the on-screen width of the band that counts as grabbing the border")]
+    private const float AnnotationGrabScreenBand = 8f;
+
+    /// <summary>
+    /// The height of the band along the top that a press hits, derived from where the caption is
+    /// actually drawn so the two cannot drift apart. Graph-space on purpose: it tracks drawn
+    /// geometry, which scales with the canvas, unlike the border band.
+    /// </summary>
+    private float AnnotationCaptionBand => AnnotationTextInset * 2f + Tokens.FontSizeCaption;
+
+    /// <summary>
+    /// The topmost annotation whose border band or caption band contains a screen point, or null.
+    /// <para/>
+    /// The INTERIOR deliberately does not hit. An annotation is usually large, and claiming its
+    /// whole area would swallow the pan and marquee gestures that start on blank canvas — which,
+    /// once a canvas is annotated, is most of it. Tested in reverse order so the annotation painted
+    /// last, and therefore visibly on top, wins the point, the same discipline
+    /// <see cref="EdgeAt"/> follows.
+    /// </summary>
+    internal GraphAnnotation? AnnotationAt(float screenX, float screenY)
+    {
+        if (_annotations is null)
+            return null;
+
+        var p = ScreenToGraph(screenX, screenY);
+
+        // Divided by the zoom for the same reason EdgeAt divides its tolerance: the band is a
+        // promise about how close the POINTER is on screen, and a band fixed in graph units shrinks
+        // to nothing exactly when the graph is zoomed out far enough to need it.
+        float band = AnnotationGrabScreenBand / Viewport.Zoom;
+
+        for (int i = _annotations.Count - 1; i >= 0; i--)
+        {
+            var annotation = _annotations[i];
+            if (!annotation.Visible)
+                continue;
+
+            float left = annotation.X;
+            float top = annotation.Y;
+            float right = left + annotation.Width;
+            float bottom = top + annotation.Height;
+
+            if (p.X < left - band || p.X > right + band)
+                continue;
+            if (p.Y < top - band || p.Y > bottom + band)
+                continue;
+
+            bool onBorder = p.X <= left + band || p.X >= right - band || p.Y <= top + band || p.Y >= bottom - band;
+
+            if (onBorder || p.Y <= top + AnnotationCaptionBand)
+                return annotation;
+        }
+
+        return null;
+    }
 }
