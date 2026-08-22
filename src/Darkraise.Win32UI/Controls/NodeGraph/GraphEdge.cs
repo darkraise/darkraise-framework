@@ -241,5 +241,13 @@ public sealed class GraphEdge
     /// </summary>
     public IReadOnlyList<MenuItem>? Toolbar { get; set; }
 
+    /// <summary>
+    /// Consumer state hung off this edge, mirroring <see cref="GraphNode.Tag"/>. Deliberately not
+    /// serialized: it holds a live object with no textual form, so a consumer re-attaches it after
+    /// a load, keyed by id. Assigning it moves no point of the route and repaints nothing, so
+    /// unlike every visual property here it does not notify.
+    /// </summary>
+    public object? Tag { get; set; }
+
     internal NodeGraph? Owner { get; set; }
 }
