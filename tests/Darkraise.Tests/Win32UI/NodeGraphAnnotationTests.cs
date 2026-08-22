@@ -318,4 +318,206 @@ public class NodeGraphAnnotationTests
         // compensated, far outside it in graph units if it is not.
         Assert.NotNull(graph.AnnotationAt(-6f, 30f));
     }
+
+    private const int VkDelete = 0x2E;
+    private const int VkEscape = 0x1B;
+
+    [Fact]
+    public void PressingAnAnnotationBorderSelectsIt()
+    {
+        var graph = EmptyGraph();
+        graph.Annotations.Add(Annotation("group", 0f, 0f, 400f, 300f));
+        int changes = 0;
+        graph.SelectionChanged += (_, _) => changes++;
+
+        graph.OnMouseDown(MouseButton.Left, 2, 150);
+
+        Assert.Same(graph.Annotations["group"], graph.SelectedAnnotation);
+        Assert.True(graph.Annotations["group"]!.Selected);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public void SelectingANodeDropsTheAnnotationSelection()
+    {
+        var graph = EmptyGraph();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        graph.Annotations.Add(annotation);
+        graph.SelectAnnotation(annotation);
+
+        graph.SelectNode(graph.Nodes["a"]!);
+
+        Assert.Null(graph.SelectedAnnotation);
+        Assert.False(annotation.Selected);
+    }
+
+    /// <summary>
+    /// The additive paths never reach DeselectAllCore, so folding the annotation in there alone
+    /// leaves Ctrl-click with both an annotation and a node selected — the state that makes "delete
+    /// the selection" ambiguous, which is the whole reason the invariant exists.
+    /// </summary>
+    [Fact]
+    public void AdditivelySelectingANodeAlsoDropsTheAnnotation()
+    {
+        var graph = EmptyGraph();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        graph.Annotations.Add(annotation);
+        graph.SelectAnnotation(annotation);
+
+        graph.SelectNode(graph.Nodes["a"]!, additive: true);
+
+        Assert.Null(graph.SelectedAnnotation);
+        Assert.Single(graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void SelectingAnAnnotationDropsTheNodeSelection()
+    {
+        var graph = EmptyGraph();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        graph.SelectNode(graph.Nodes["a"]!);
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        graph.Annotations.Add(annotation);
+
+        graph.SelectAnnotation(annotation);
+
+        Assert.Empty(graph.SelectedNodes);
+        Assert.Same(annotation, graph.SelectedAnnotation);
+    }
+
+    /// <summary>
+    /// SelectAll drops the annotation through DeselectAllCore but computes `changed` from node and
+    /// edge membership only. On an empty graph that membership does not change, so without the
+    /// annotation in the calculation the drop happens silently and a properties panel keeps showing
+    /// a deselected object.
+    /// </summary>
+    [Fact]
+    public void SelectAllOnAnEmptyGraphStillAnnouncesDroppingTheAnnotation()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        graph.Annotations.Add(annotation);
+        graph.SelectAnnotation(annotation);
+        int changes = 0;
+        graph.SelectionChanged += (_, _) => changes++;
+
+        graph.SelectAll();
+
+        Assert.Null(graph.SelectedAnnotation);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public void AnUnselectableAnnotationIsNeverSelected()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        annotation.Selectable = false;
+        graph.Annotations.Add(annotation);
+
+        graph.OnMouseDown(MouseButton.Left, 2, 150);
+
+        Assert.Null(graph.SelectedAnnotation);
+    }
+
+    [Fact]
+    public void RemovingTheSelectedAnnotationDropsTheSelection()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        graph.Annotations.Add(annotation);
+        graph.SelectAnnotation(annotation);
+
+        graph.Annotations.Remove(annotation);
+
+        Assert.Null(graph.SelectedAnnotation);
+        Assert.False(annotation.Selected);
+    }
+
+    [Fact]
+    public void ClearSelectionAlsoClearsTheAnnotation()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        graph.Annotations.Add(annotation);
+        graph.SelectAnnotation(annotation);
+
+        graph.ClearSelection();
+
+        Assert.Null(graph.SelectedAnnotation);
+    }
+
+    /// <summary>
+    /// Escape's fallback returns unhandled when the node and edge lists are both empty, so without
+    /// the annotation in that guard there is no keyboard route to clearing it at all.
+    /// </summary>
+    [Fact]
+    public void EscapeClearsAnAnnotationOnlySelection()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        graph.Annotations.Add(annotation);
+        graph.SelectAnnotation(annotation);
+
+        bool handled = graph.HandleKeyForTests(VkEscape, shift: false);
+
+        Assert.True(handled);
+        Assert.Null(graph.SelectedAnnotation);
+    }
+
+    /// <summary>
+    /// Without this, Delete on a selected annotation does nothing while the user watches a selected
+    /// object refuse to go — and GraphAnnotation.Deletable, added with the model and serialized with
+    /// the document, is read by no code path in the framework at all.
+    /// </summary>
+    [Fact]
+    public void DeleteRemovesTheSelectedAnnotation()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        graph.Annotations.Add(annotation);
+        graph.SelectAnnotation(annotation);
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.Empty(graph.Annotations);
+        Assert.Null(graph.SelectedAnnotation);
+    }
+
+    [Fact]
+    public void DeleteLeavesAnUndeletableAnnotationAlone()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        annotation.Deletable = false;
+        graph.Annotations.Add(annotation);
+        graph.SelectAnnotation(annotation);
+
+        graph.HandleKeyForTests(VkDelete, shift: false);
+
+        Assert.Single(graph.Annotations);
+    }
 }

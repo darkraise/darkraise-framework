@@ -39,6 +39,12 @@ public partial class NodeGraph
         if (additive)
         {
             changed = true;
+
+            // Additive selection still ends the annotation's turn: the exclusivity invariant is
+            // about what "the selection" means, not about how the user got there. This branch never
+            // reaches DeselectAllCore, so folding it in there alone would leave a Ctrl-click with
+            // both an annotation and a node selected.
+            DeselectAnnotationCore();
             if (_selectedNodes.Remove(node))
                 node.Selected = false;
             else
@@ -49,7 +55,13 @@ public partial class NodeGraph
         }
         else
         {
-            changed = _selectedNodes.Count != 1 || _selectedNodes[0] != node || _selectedEdges.Count > 0;
+            // The annotation term is evaluated BEFORE DeselectAllCore clears it. Without it, a
+            // re-select of the already-sole node would drop the annotation and report no change.
+            changed =
+                _selectedNodes.Count != 1
+                || _selectedNodes[0] != node
+                || _selectedEdges.Count > 0
+                || _selectedAnnotation is not null;
             DeselectAllCore();
             _selectedNodes.Add(node);
             node.Selected = true;
@@ -69,6 +81,7 @@ public partial class NodeGraph
         if (additive)
         {
             changed = true;
+            DeselectAnnotationCore();
             if (_selectedEdges.Remove(edge))
                 edge.Selected = false;
             else
@@ -79,7 +92,11 @@ public partial class NodeGraph
         }
         else
         {
-            changed = _selectedEdges.Count != 1 || _selectedEdges[0] != edge || _selectedNodes.Count > 0;
+            changed =
+                _selectedEdges.Count != 1
+                || _selectedEdges[0] != edge
+                || _selectedNodes.Count > 0
+                || _selectedAnnotation is not null;
             DeselectAllCore();
             _selectedEdges.Add(edge);
             edge.Selected = true;
@@ -91,7 +108,7 @@ public partial class NodeGraph
 
     public void ClearSelection()
     {
-        if (_selectedNodes.Count == 0 && _selectedEdges.Count == 0)
+        if (_selectedNodes.Count == 0 && _selectedEdges.Count == 0 && _selectedAnnotation is null)
             return;
 
         DeselectAllCore();
@@ -108,6 +125,7 @@ public partial class NodeGraph
         // apart, so membership has to be snapshotted before the rebuild and compared afterwards.
         var previousNodes = new HashSet<GraphNode>(_selectedNodes);
         var previousEdges = new HashSet<GraphEdge>(_selectedEdges);
+        bool hadAnnotation = _selectedAnnotation is not null;
 
         DeselectAllCore();
         foreach (var node in Nodes)
@@ -123,13 +141,17 @@ public partial class NodeGraph
             _selectedEdges.Add(edge);
         }
 
-        bool changed = !previousNodes.SetEquals(_selectedNodes) || !previousEdges.SetEquals(_selectedEdges);
+        // hadAnnotation is part of the comparison because DeselectAllCore dropped it and neither
+        // membership set can see that: SelectAll on an empty graph would otherwise deselect the
+        // annotation in total silence.
+        bool changed = hadAnnotation || !previousNodes.SetEquals(_selectedNodes) || !previousEdges.SetEquals(_selectedEdges);
         if (changed)
             RaiseSelectionChanged();
     }
 
     private void DeselectAllCore()
     {
+        DeselectAnnotationCore();
         foreach (var node in _selectedNodes)
             node.Selected = false;
         foreach (var edge in _selectedEdges)
@@ -205,6 +227,13 @@ public partial class NodeGraph
             e.Selected = false;
             return true;
         });
+        if (_selectedAnnotation is { } staleAnnotation && !ReferenceEquals(Annotations[staleAnnotation.Id], staleAnnotation))
+        {
+            staleAnnotation.Selected = false;
+            _selectedAnnotation = null;
+            removed++;
+        }
+
         if (removed > 0)
             RaiseSelectionChanged();
     }
@@ -284,6 +313,7 @@ public partial class NodeGraph
         // selected.
         var previousNodes = new HashSet<GraphNode>(_selectedNodes);
         var previousEdges = new HashSet<GraphEdge>(_selectedEdges);
+        bool hadAnnotation = _selectedAnnotation is not null;
 
         DeselectAllCore();
 
@@ -316,7 +346,7 @@ public partial class NodeGraph
             }
         }
 
-        bool changed = !previousNodes.SetEquals(_selectedNodes) || !previousEdges.SetEquals(_selectedEdges);
+        bool changed = hadAnnotation || !previousNodes.SetEquals(_selectedNodes) || !previousEdges.SetEquals(_selectedEdges);
         if (changed)
             RaiseSelectionChanged();
         else

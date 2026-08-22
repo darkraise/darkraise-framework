@@ -34,6 +34,13 @@ public partial class NodeGraph
 
     internal void OnAnnotationRemoved(GraphAnnotation annotation)
     {
+        if (ReferenceEquals(_selectedAnnotation, annotation))
+        {
+            annotation.Selected = false;
+            _selectedAnnotation = null;
+            RaiseSelectionChanged();
+        }
+
         Invalidate();
         AnnotationRemoved?.Invoke(this, new GraphAnnotationEventArgs(annotation));
     }
@@ -152,4 +159,70 @@ public partial class NodeGraph
 
         return null;
     }
+
+    private GraphAnnotation? _selectedAnnotation;
+
+    /// <summary>
+    /// The selected annotation, or null. Single rather than a list: nothing multi-selects
+    /// annotations, and a third membership list would have to be threaded through SelectAll, the
+    /// marquee, deletion and every prune for a use nobody has. It would also be actively wrong in
+    /// the marquee, which selects by intersection — a backdrop rectangle covers a large region, so
+    /// almost every marquee drawn inside a framed area would drag the frame in with it.
+    /// </summary>
+    public GraphAnnotation? SelectedAnnotation => _selectedAnnotation;
+
+    /// <summary>
+    /// Select an annotation, or pass null to select none. Selecting one clears the node and edge
+    /// selection: the properties panel a consumer builds on <see cref="SelectionChanged"/> shows one
+    /// thing at a time, and leaving both selected would make "delete the selection" ambiguous.
+    /// <para/>
+    /// Note what the rule is and is not: nodes and edges still co-select freely. The line drawn here
+    /// is that BACKDROP is never mixed with content, which is the same distinction
+    /// <see cref="GraphAnnotation"/> exists to draw.
+    /// </summary>
+    public void SelectAnnotation(GraphAnnotation? annotation)
+    {
+        if (annotation is not null && (!annotation.Selectable || !ReferenceEquals(Annotations[annotation.Id], annotation)))
+            return;
+
+        bool alreadySelected = ReferenceEquals(_selectedAnnotation, annotation);
+        bool hasNodesOrEdges = SelectedNodes.Count > 0 || SelectedEdges.Count > 0;
+        if (alreadySelected && !hasNodesOrEdges)
+            return;
+
+        // BEFORE the assignment, never after: DeselectAllCore clears the annotation selection as
+        // well as the node and edge lists, so assigning first and clearing second would wipe the
+        // annotation that was just selected.
+        DeselectAllCore();
+
+        if (annotation is not null)
+        {
+            annotation.Selected = true;
+            _selectedAnnotation = annotation;
+        }
+
+        Invalidate();
+        RaiseSelectionChanged();
+    }
+
+    /// <summary>
+    /// Drop the annotation selection without announcing it, reporting whether anything changed.
+    /// Every caller already raises <see cref="SelectionChanged"/> itself, and several decide whether
+    /// to raise it from a membership comparison that knows nothing about annotations — so the return
+    /// value is not optional bookkeeping, it is what keeps those paths from dropping the annotation
+    /// silently.
+    /// </summary>
+    internal bool DeselectAnnotationCore()
+    {
+        if (_selectedAnnotation is not { } annotation)
+            return false;
+
+        annotation.Selected = false;
+        _selectedAnnotation = null;
+        return true;
+    }
+
+    /// <summary>The selected annotation, if it may be deleted. Used by <see cref="DeleteSelection"/>.</summary>
+    private GraphAnnotation? DeletableSelectedAnnotation =>
+        _selectedAnnotation is { Deletable: true } annotation ? annotation : null;
 }
