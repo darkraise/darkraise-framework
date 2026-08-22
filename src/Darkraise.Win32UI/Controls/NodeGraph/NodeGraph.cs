@@ -182,6 +182,24 @@ public partial class NodeGraph : ContainerControl
         host.Add(content);
     }
 
+    /// <summary>
+    /// Raised after a node joins the graph, however it got there. The gesture events
+    /// (<see cref="NodeDragCompleted"/> and its siblings) report only what the user did with the
+    /// pointer; these report the model itself changing, which is what a command stack has to
+    /// observe to undo a programmatic edit.
+    /// </summary>
+    public event EventHandler<GraphNodeEventArgs>? NodeAdded;
+
+    /// <summary>
+    /// Raised after a node leaves the graph. Its incident edges are already gone and have already
+    /// been announced by the time this fires, so a consumer replaying these events in reverse
+    /// re-adds the node before the edges that need it to resolve.
+    /// </summary>
+    public event EventHandler<GraphNodeEventArgs>? NodeRemoved;
+
+    /// <summary>Raised after a same-id replacement. See <see cref="GraphNodeReplacedEventArgs"/>.</summary>
+    public event EventHandler<GraphNodeReplacedEventArgs>? NodeReplaced;
+
     internal void OnNodeAdded(GraphNode node)
     {
         var host = new GraphNodeHost(node);
@@ -191,6 +209,7 @@ public partial class NodeGraph : ContainerControl
         host.SyncBounds(this);
         TryFitViewOnLoad();
         Invalidate();
+        NodeAdded?.Invoke(this, new GraphNodeEventArgs(node));
     }
 
     internal void OnNodeRemoved(GraphNode node)
@@ -214,6 +233,11 @@ public partial class NodeGraph : ContainerControl
             PruneGesture();
             PruneSelection();
             PruneHover();
+
+            // After the edge cascade, never before: the edges are announced as they go, and this
+            // event closes the group. See the NodeRemoved doc comment for why that order is part
+            // of the contract.
+            NodeRemoved?.Invoke(this, new GraphNodeEventArgs(node));
         }
         finally
         {
@@ -306,6 +330,7 @@ public partial class NodeGraph : ContainerControl
             PruneSelection();
             PruneHover();
             SyncNodeToolbars();
+            NodeReplaced?.Invoke(this, new GraphNodeReplacedEventArgs(oldNode, newNode));
         }
         finally
         {

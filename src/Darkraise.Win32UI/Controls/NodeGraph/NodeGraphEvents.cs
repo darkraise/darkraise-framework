@@ -101,3 +101,16 @@ public sealed class GraphContextEventArgs(GraphPoint position, GraphNode? node, 
     /// <summary>The edge under the pointer, or null when a node claimed the point or it was blank.</summary>
     public GraphEdge? Edge { get; } = edge;
 }
+
+/// <summary>
+/// One node object swapped for another carrying the same id. Distinct from an add and a remove
+/// because identity in this model is the id string: the replaced node's incident edges and its
+/// selection both survive, so a consumer rebuilding state from a remove-then-add pair would tear
+/// down and restore things that never left the graph.
+/// </summary>
+public sealed class GraphNodeReplacedEventArgs(GraphNode previous, GraphNode current) : EventArgs
+{
+    public GraphNode Previous { get; } = previous;
+
+    public GraphNode Current { get; } = current;
+}
