@@ -130,6 +130,11 @@ public sealed class GitCommand : IDisposable
 
         using var process = CreateProcess(arguments);
 
+        // Recorded only after a successful Start(). Reading process.Id in the finally below
+        // throws when the process never started, which would replace the real failure with a
+        // confusing InvalidOperationException.
+        int? processId = null;
+
         try
         {
             process.OutputDataReceived += (_, e) =>
@@ -151,7 +156,8 @@ public sealed class GitCommand : IDisposable
             };
 
             process.Start();
-            _processes.TryAdd(process.Id, process);
+            processId = process.Id;
+            _processes.TryAdd(processId.Value, process);
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
@@ -188,7 +194,8 @@ public sealed class GitCommand : IDisposable
         }
         finally
         {
-            _processes.TryRemove(process.Id, out _);
+            if (processId.HasValue)
+                _processes.TryRemove(processId.Value, out _);
         }
     }
 
