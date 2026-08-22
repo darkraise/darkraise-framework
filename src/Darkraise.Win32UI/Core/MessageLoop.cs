@@ -206,10 +206,31 @@ public static class MessageLoop
             }
             finally
             {
-                done.Set();
+                try
+                {
+                    done.Set();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The waiter already gave up on a stopped pump and disposed the handle.
+                    // A later drain must not turn that into a fatal dispatch exception.
+                }
             }
         });
-        done.Wait();
+
+        // The pump can exit between the running-check above and this wait. Poll so that
+        // a shutdown in that window fails fast instead of blocking forever; nested/modal
+        // pumps still drain WM_INVOKE, so only an actual stop aborts here.
+        while (!done.Wait(250))
+        {
+            if (!IsRunning)
+            {
+                throw new InvalidOperationException(
+                    "MessageLoop stopped before the queued work could run: cross-thread Invoke would hang."
+                );
+            }
+        }
+
         if (captured is not null)
             throw new AggregateException(captured);
     }
