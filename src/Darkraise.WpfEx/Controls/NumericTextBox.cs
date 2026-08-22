@@ -32,23 +32,17 @@ public class NumericTextBox : TextBox
             return;
         }
 
-        // Allow digits (top row and numpad), Backspace, Delete, Tab,
-        // arrow keys, Home, End
-        var isAllowed =
-            e.Key
-            is (>= Key.D0 and <= Key.D9)
-                or (>= Key.NumPad0 and <= Key.NumPad9)
-                or Key.Back
-                or Key.Delete
-                or Key.Tab
-                or Key.Left
-                or Key.Right
-                or Key.Up
-                or Key.Down
-                or Key.Home
-                or Key.End;
+        var shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
 
-        e.Handled = !isAllowed;
+        // Shift+digit types a symbol, not a digit, so the top-row range only counts unshifted.
+        var isDigit = (!shift && e.Key is >= Key.D0 and <= Key.D9) || e.Key is >= Key.NumPad0 and <= Key.NumPad9;
+
+        var isNavigation =
+            e.Key is Key.Back or Key.Delete or Key.Tab or Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End;
+
+        var isSeparator = AllowDecimals && e.Key is Key.OemPeriod or Key.OemComma or Key.Decimal && !shift;
+
+        e.Handled = !(isDigit || isNavigation || isSeparator);
     }
 
     private void OnPaste(object sender, DataObjectPastingEventArgs e)
@@ -56,12 +50,32 @@ public class NumericTextBox : TextBox
         if (e.DataObject.GetDataPresent(typeof(string)))
         {
             var text = (string)e.DataObject.GetData(typeof(string))!;
-            if (!text.All(char.IsDigit))
+            if (!IsAcceptable(text))
                 e.CancelCommand();
         }
         else
         {
             e.CancelCommand();
         }
+    }
+
+    /// <summary>
+    /// Gets or sets whether a decimal separator is accepted. False keeps the original
+    /// digits-only behaviour.
+    /// </summary>
+    public bool AllowDecimals { get; set; }
+
+    private bool IsAcceptable(string text)
+    {
+        if (!AllowDecimals)
+            return text.All(char.IsDigit);
+
+        var separator = System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+        return decimal.TryParse(
+                text,
+                System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.CurrentCulture,
+                out _
+            ) || text.All(c => char.IsDigit(c) || separator.Contains(c));
     }
 }
