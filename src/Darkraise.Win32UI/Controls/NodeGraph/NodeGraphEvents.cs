@@ -131,3 +131,9 @@ public sealed class GraphEdgeReplacedEventArgs(GraphEdge previous, GraphEdge cur
 
     public GraphEdge Current { get; } = current;
 }
+
+/// <summary>An annotation the graph reports on. Mirrors <see cref="GraphNodeEventArgs"/>.</summary>
+public sealed class GraphAnnotationEventArgs(GraphAnnotation annotation) : EventArgs
+{
+    public GraphAnnotation Annotation { get; } = annotation;
+}

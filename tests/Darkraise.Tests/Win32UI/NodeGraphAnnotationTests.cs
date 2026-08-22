@@ -89,4 +89,74 @@ public class NodeGraphAnnotationTests
         Assert.Equal(5f, annotation.X, 3);
         Assert.Equal("renamed", annotation.Text);
     }
+
+    [Fact]
+    public void AddingAnAnnotationMakesItReachableById()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group");
+
+        graph.Annotations.Add(annotation);
+
+        Assert.Same(annotation, graph.Annotations["group"]);
+        Assert.Single(graph.Annotations);
+    }
+
+    [Fact]
+    public void DuplicateAnnotationIdsAreRefused()
+    {
+        var graph = EmptyGraph();
+        graph.Annotations.Add(Annotation("group"));
+
+        Assert.Throws<ArgumentException>(() => graph.Annotations.Add(Annotation("group")));
+    }
+
+    [Fact]
+    public void AddingAndRemovingAnAnnotationAnnouncesIt()
+    {
+        var graph = EmptyGraph();
+        List<string> added = [];
+        List<string> removed = [];
+        graph.AnnotationAdded += (_, e) => added.Add(e.Annotation.Id);
+        graph.AnnotationRemoved += (_, e) => removed.Add(e.Annotation.Id);
+
+        graph.Annotations.Add(Annotation("group"));
+        graph.Annotations.Remove(graph.Annotations["group"]!);
+
+        Assert.Equal(["group"], added);
+        Assert.Equal(["group"], removed);
+    }
+
+    [Fact]
+    public void ClearingAnnouncesEveryAnnotation()
+    {
+        var graph = EmptyGraph();
+        graph.Annotations.Add(Annotation("a"));
+        graph.Annotations.Add(Annotation("b", 400f));
+        List<string> removed = [];
+        graph.AnnotationRemoved += (_, e) => removed.Add(e.Annotation.Id);
+
+        graph.Annotations.Clear();
+
+        Assert.Equal(2, removed.Count);
+        Assert.Empty(graph.Annotations);
+    }
+
+    /// <summary>
+    /// A removed annotation must stop reaching the graph it was taken out of, or a later property
+    /// write would repaint a canvas that no longer shows it.
+    /// </summary>
+    [Fact]
+    public void ARemovedAnnotationIsDetachedFromTheGraph()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group");
+        graph.Annotations.Add(annotation);
+
+        graph.Annotations.Remove(annotation);
+        annotation.X = 999f;
+
+        Assert.Null(graph.Annotations["group"]);
+        Assert.Equal(999f, annotation.X, 3);
+    }
 }
