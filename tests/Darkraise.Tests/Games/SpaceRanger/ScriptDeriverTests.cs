@@ -223,4 +223,23 @@ public sealed class ScriptDeriverTests
                 (l.Begin == derivedItem.Id && l.End == derivedGroup.Id) || (l.Begin == derivedGroup.Id && l.End == derivedItem.Id)
         );
     }
+
+    /// <summary>The whole point, end to end: derive a compiled script without inlining, compile the result,
+    /// and require the bytes it came from — with no table supplied at all, which is the situation of the 19
+    /// scripts whose table cannot be resolved.</summary>
+    [Fact]
+    public void APreserveModeRoundTripNeedsNoTable()
+    {
+        var source = ScrStructureTests.Quest();
+        var first = ScriptCompiler.Compile(source, new ScriptCompileOptions { Version = 8 });
+
+        var derived = ScriptDeriver.Derive(
+            ScrReader.Read(first.Script),
+            new ScriptDeriveOptions { ScriptName = source.ScriptName, PreserveTextReferences = true }
+        );
+
+        Assert.Empty(derived.Diagnostics);
+        Assert.True(derived.Document.PreserveTextReferences);
+        Assert.Equal(first.Script, ScriptCompiler.Compile(derived.Document, new ScriptCompileOptions { Version = 8 }).Script);
+    }
 }
