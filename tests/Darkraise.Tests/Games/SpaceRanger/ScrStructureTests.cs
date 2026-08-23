@@ -3,6 +3,7 @@ using System.Linq;
 using Darkraise.Games.SpaceRanger.Res.Formats.Scr;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
+using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Derive;
 
 namespace Darkraise.Tests.Games.SpaceRanger;
 
@@ -387,6 +388,39 @@ public sealed class ScrStructureTests
         // byte, and its payload.
         Assert.Equal(expected, ScrVarIo.MeasureForTest(variable));
         Assert.Equal(expected, ScrVarIo.WriteForTest(variable).Length);
+    }
+
+    /// <summary>
+    /// The whole array path end to end: a tail holding an array whose element carries a value, derived
+    /// into a source document and compiled back. This is the round trip Mod_ShuWarriors and
+    /// Mod_ArtiDesignDepartment failed by four and 116 bytes.
+    /// </summary>
+    [Theory]
+    [InlineData(ScrVarType.Integer, 1)]
+    [InlineData(ScrVarType.Integer, -7)]
+    [InlineData(ScrVarType.Dword, 42)]
+    public void AnArrayElementSurvivesDeriveAndCompile(ScrVarType type, int value)
+    {
+        byte[] tail = TailWithArrayLocal(type, value);
+        var script = new ScrScript
+        {
+            Version = 8,
+            GlobalVars = [],
+            GlobalCode = "",
+            Tail = tail,
+        };
+
+        var derived = ScriptDeriver.Derive(script, new ScriptDeriveOptions { ScriptName = "t", TableName = "t" });
+        Assert.Empty(derived.Diagnostics);
+
+        var rebuilt = ScrTailScanner.Read(
+            ScrReader.Read(ScriptCompiler.Compile(derived.Document, new ScriptCompileOptions { Version = 8 }).Script).Tail,
+            8
+        );
+        var element = Assert.Single(Assert.Single(rebuilt.LocalVars, v => v.Type == ScrVarType.Array).Elements);
+
+        Assert.Equal(type, element.Type);
+        Assert.Equal(value.ToString(System.Globalization.CultureInfo.InvariantCulture), element.Value);
     }
 
     /// <summary>An array with no modelled elements still writes the placeholder it always did.</summary>
