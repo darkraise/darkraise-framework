@@ -28,6 +28,12 @@ public sealed class ScriptDeriveOptions
 
     /// <summary>The localisation rows, resolved by the caller. Empty when the script references none.</summary>
     public IReadOnlyList<ScriptTextEntry> Text { get; init; } = [];
+
+    /// <summary>Keep every <c>CT()</c> reference as a reference instead of inlining its text. Chosen by
+    /// the caller, which knows before derivation whether the table resolved and whether any referenced
+    /// row's text is duplicated — the deriver cannot decide it, because the duplicate test reads a set
+    /// the inliner only builds WHILE inlining.</summary>
+    public bool PreserveTextReferences { get; init; }
 }
 
 public sealed class ScriptDeriveResult
@@ -93,6 +99,7 @@ public static class ScriptDeriver
                 FileId = 0x22334455,
                 FileVersion = 8,
                 ScriptName = options.ScriptName,
+                PreserveTextReferences = options.PreserveTextReferences,
             };
 
             foreach (var entry in options.Text.OrderBy(e => e.Id))
@@ -628,7 +635,11 @@ public static class ScriptDeriver
 
         private void Code()
         {
-            var inliner = new ScriptTextInliner(document.Text, "Script." + (options.TableName ?? options.ScriptName) + ".");
+            var inliner = new ScriptTextInliner(
+                document.Text,
+                "Script." + (options.TableName ?? options.ScriptName) + ".",
+                options.PreserveTextReferences
+            );
 
             Section(inliner, script.GlobalCode, "Global", "GlobalCode");
             foreach (string kind in new[] { "InitCode", "TurnCode", "DialogBeginCode" })
