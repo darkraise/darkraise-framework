@@ -192,10 +192,11 @@ public sealed class ScriptTextInliner
                 && string.CompareOrdinal(code, marker - FormatOpen.Length, FormatOpen, 0, FormatOpen.Length) == 0;
 
             var arguments = new List<string>();
+            bool folded = false;
             if (wrapped)
             {
-                end = ReadFormatArguments(code, end, arguments);
-                if (end < 0)
+                int wrapperEnd = ReadFormatArguments(code, end, arguments);
+                if (wrapperEnd < 0)
                 {
                     diagnostics.Add($"{textPath}{id}: the Format(...) wrapping this reference is not closed");
                     int skipTo = marker + Marker.Length;
@@ -203,10 +204,23 @@ public sealed class ScriptTextInliner
                     index = skipTo;
                     continue;
                 }
+
+                // Fold only when every placeholder the arguments name actually appears in the row, the
+                // same test Unhoist applies. Otherwise the arguments have nowhere to substitute and
+                // folding would delete them, so the wrapper stays and only the reference is inlined.
+                if (rows.TryGetValue(id, out string? rowText) && Placeholders(rowText, arguments))
+                {
+                    folded = true;
+                    end = wrapperEnd;
+                }
+                else
+                {
+                    arguments.Clear();
+                }
             }
 
             referenced.Add(id);
-            builder.Append(code, index, (wrapped ? marker - FormatOpen.Length : marker) - index);
+            builder.Append(code, index, (folded ? marker - FormatOpen.Length : marker) - index);
             builder.Append(Literal(id, arguments));
             index = end;
         }

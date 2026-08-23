@@ -125,8 +125,79 @@ public sealed class ScriptTextExtractor
         return builder.Append(inner, index, inner.Length - index).ToString();
     }
 
+    /// <summary>A literal that is nothing but a positional placeholder is a marker this extractor
+    /// wrote itself and <see cref="ScriptTextInliner"/> preserved, not translatable text. Extracting it
+    /// would allocate a row for "&lt;0&gt;" and hoist its own run straight back out.</summary>
+    private static bool IsPlaceholderLiteral(string inner)
+    {
+        if (inner.Length < 3 || inner[0] != '<' || inner[^1] != '>')
+            return false;
+
+        for (int i = 1; i < inner.Length - 1; i++)
+        {
+            if (!char.IsAsciiDigit(inner[i]))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether any <c>&lt;N&gt;</c> run survives in the text, which marks it as a hoisted
+    /// template rather than a literal restored whole.</summary>
+    private static bool HasPositionalPlaceholder(string inner)
+    {
+        for (int open = inner.IndexOf('<'); open >= 0; open = inner.IndexOf('<', open + 1))
+        {
+            int close = inner.IndexOf('>', open + 1);
+            if (close < 0)
+                return false;
+
+            if (IsPlaceholderLiteral(inner[open..(close + 1)]))
+                return true;
+        }
+
+        return false;
+    }
+
     private string Rewrite(ScriptStringLiteral literal)
     {
+        // What the table already holds for this exact text, if anything. Both rules below turn on it,
+        // and mod_invaders proves why: its row 2 IS the text "<0>", used to synthesise a placeholder
+        // string at runtime, so no shape test alone can tell a marker from translatable text.
+        int matched = -1;
+        if (literal.Quote == '"')
+        {
+            string whole = Unescape(literal.Inner);
+            foreach (var entry in previous)
+            {
+                if (entry.Text == whole)
+                {
+                    matched = entry.Id;
+                    break;
+                }
+            }
+        }
+
+        // A bare <N> that no row claims is a marker this extractor wrote and ScriptTextInliner
+        // preserved around a wrapper it could not fold. Extracting it would allocate a row for "<0>"
+        // and hoist its own run straight back out.
+        if (matched < 0 && literal.Quote == '"' && IsPlaceholderLiteral(literal.Inner))
+            return "\"" + literal.Inner + "\"";
+
+        // A literal matching a row verbatim is one the inliner restored, and re-hoisting it would
+        // mutate the text out of its own row, renumber it, and swallow the Format arguments the
+        // original call carried.
+        //
+        // Not when a positional placeholder survives in it, though. Substitute puts a hoisted
+        // expression back INSIDE its angle brackets, so a row reading "a <0> b" whose expression is the
+        // literal 0 restores to "a <0> b" unchanged — indistinguishable from the row itself. That is a
+        // hoisted template, and it has to go through Hoist to get its Format wrapper back.
+        if (matched >= 0 && !HasPositionalPlaceholder(literal.Inner))
+        {
+            Record(matched, Unescape(literal.Inner));
+            return "CT(\"" + textPath + matched.ToString(CultureInfo.InvariantCulture) + "\")";
+        }
+
         var arguments = new List<string>();
         string body = Hoist(literal.Inner, arguments);
 

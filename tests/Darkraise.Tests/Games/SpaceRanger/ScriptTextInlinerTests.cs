@@ -133,4 +133,69 @@ public sealed class ScriptTextInlinerTests
         Assert.Contains("Format('a <0> b'", extracted, StringComparison.Ordinal);
         Assert.Equal(original, new ScriptTextInliner(extractor.Table, Path).Inline(extracted));
     }
+
+    /// <summary>
+    /// PC_part0: row 118 reads "…you have &lt;Money&gt; cr…" and carries no positional placeholder, so
+    /// the caller's Format argument has nowhere to substitute. Folding the wrapper deletes the
+    /// argument outright; the wrapper has to survive instead.
+    /// </summary>
+    [Fact]
+    public void AWrapperWhosePlaceholderIsAbsentFromTheRowSurvives()
+    {
+        var rows = new[]
+        {
+            new ScriptTextEntry { Id = 118, Text = "you have <Money> cr" },
+        };
+        const string original = "gInject('', Format(CT(\"Script.t.118\"),\"<0>\",SubCrackCost()), '', 8, 0);";
+
+        string inlined = new ScriptTextInliner(rows, Path).Inline(original);
+        Assert.Contains("SubCrackCost()", inlined, StringComparison.Ordinal);
+
+        Assert.Equal(original, new ScriptTextExtractor(rows, Path).Extract(inlined));
+    }
+
+    /// <summary>The normal case must keep folding: the placeholder IS in the row, so the argument goes
+    /// back into the text and no wrapper survives.</summary>
+    [Fact]
+    public void AWrapperWhosePlaceholderIsPresentStillFolds()
+    {
+        var rows = new[]
+        {
+            new ScriptTextEntry { Id = 5, Text = "a <0> b" },
+        };
+        const string original = "DText(Format(CT(\"Script.t.5\"),\"<0>\",expr));";
+
+        Assert.Equal("DText(\"a <expr> b\");", new ScriptTextInliner(rows, Path).Inline(original));
+        Assert.Equal(original, new ScriptTextExtractor(rows, Path).Extract("DText(\"a <expr> b\");"));
+    }
+
+    /// <summary>
+    /// Mod_ExpAcryn and mod_invaders: the hoisted expression is the literal <c>0</c> and its
+    /// placeholder is <c>&lt;0&gt;</c>, so Substitute — which puts an expression back INSIDE its angle
+    /// brackets — restores text byte-identical to the row. Matching that whole would drop the Format
+    /// wrapper, so a surviving positional placeholder has to send it through Hoist instead.
+    /// </summary>
+    [Fact]
+    public void ARestoredTemplateWhoseExpressionEqualsItsPlaceholderKeepsItsWrapper()
+    {
+        var rows = new[]
+        {
+            new ScriptTextEntry { Id = 642, Text = "hello <0> world" },
+        };
+        const string original = "Ether(0, '', Format(CT(\"Script.t.642\"),\"<0>\",0));";
+
+        string inlined = new ScriptTextInliner(rows, Path).Inline(original);
+        Assert.Equal("Ether(0, '', \"hello <0> world\");", inlined);
+
+        Assert.Equal(original, new ScriptTextExtractor(rows, Path).Extract(inlined));
+    }
+
+    /// <summary>A literal with no matching row must hoist exactly as it always did, so the pre-match
+    /// cannot quietly disable hoisting for genuinely new text.</summary>
+    [Fact]
+    public void AFreshLiteralWithNoMatchingRowStillHoists() =>
+        Assert.Equal(
+            "DText(Format(CT(\"Script.t.0\"),\"<0>\",Money));",
+            new ScriptTextExtractor([], Path).Extract("DText(\"you have <Money> cr\");")
+        );
 }
