@@ -1,4 +1,4 @@
-namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
+﻿namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
 
 using System;
 using System.Collections.Generic;
@@ -75,6 +75,15 @@ public static class RsonWriter
         // unconditionally would break the byte-identical round trip over all 213 of them.
         if (doc.TextTableName.Length > 0 && !string.Equals(doc.TextTableName, doc.ScriptName, StringComparison.Ordinal))
             WriteString(sb, padding, 2, "ScriptTextName", doc.TextTableName, last: false);
+
+        // Omitted at their defaults, which is every authored source: emitting either unconditionally
+        // would break the byte-identical round trip over all 213 of them. last: false is safe because
+        // the BlockPar.EC block always follows.
+        if (doc.PreserveTextReferences)
+            WriteBool(sb, padding, 2, "ScriptTextPreserve", true, last: false);
+        if (doc.LossyReason.Length > 0)
+            WriteString(sb, padding, 2, "ScriptLossyReason", doc.LossyReason, last: false);
+
         // A writer generation represented by 12 of the 213 corpus files omits this whole block; for
         // those files its absence is the only deviation from the values recomputed here, so the
         // block is reproduced or dropped wholesale rather than per-line.
