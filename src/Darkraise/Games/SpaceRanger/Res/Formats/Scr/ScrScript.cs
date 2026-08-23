@@ -13,6 +13,10 @@ public sealed class ScrVar
 
     /// <summary>Array variables carry count placeholder pairs the writer must reproduce exactly.</summary>
     public int ArrayCount { get; init; }
+
+    /// <summary>An array's stored elements, when they carry anything. Empty means every element is the
+    /// trivial (empty widestring, Unknown) placeholder, which is what most of the corpus writes.</summary>
+    public IReadOnlyList<ScrArrayElement> ArrayElements { get; init; } = [];
 }
 
 /// <summary>
@@ -66,9 +70,10 @@ public sealed class ScrScript
         if (!CodeSpans.Contains(span))
         {
             throw new ArgumentException(
-                "Span does not match the current tail; it is stale, most likely fetched before an " +
-                "earlier ScrWriter.Write shifted the tail's layout. Fetch a fresh span from CodeSpans.",
-                nameof(span));
+                "Span does not match the current tail; it is stale, most likely fetched before an "
+                    + "earlier ScrWriter.Write shifted the tail's layout. Fetch a fresh span from CodeSpans.",
+                nameof(span)
+            );
         }
 
         return _pendingCode.TryGetValue(span.Start, out var pending)
@@ -89,16 +94,18 @@ public sealed class ScrScript
         if (code.Contains('\0'))
         {
             throw new ArgumentException(
-                "Code must not contain a NUL character; it would terminate the widestr early and " +
-                "desynchronise every field read after it.",
-                nameof(code));
+                "Code must not contain a NUL character; it would terminate the widestr early and "
+                    + "desynchronise every field read after it.",
+                nameof(code)
+            );
         }
         if (!CodeSpans.Contains(span))
         {
             throw new ArgumentException(
-                "Span does not match the current tail; it is stale, most likely fetched before an " +
-                "earlier ScrWriter.Write shifted the tail's layout. Fetch a fresh span from CodeSpans.",
-                nameof(span));
+                "Span does not match the current tail; it is stale, most likely fetched before an "
+                    + "earlier ScrWriter.Write shifted the tail's layout. Fetch a fresh span from CodeSpans.",
+                nameof(span)
+            );
         }
 
         _pendingCode[span.Start] = (span.Length, code);

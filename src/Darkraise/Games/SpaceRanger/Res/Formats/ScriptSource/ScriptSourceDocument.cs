@@ -24,6 +24,12 @@ public sealed class ScriptSourceDocument
 
     public string ScriptTextOut { get; set; } = "";
 
+    /// <summary>The script name every <c>CT("Script.&lt;name&gt;.N")</c> reference in this document
+    /// points at. Empty means it matches <see cref="ScriptName"/>, which is the case for every
+    /// authored source; it differs only on a script cloned from another, whose binary still names the
+    /// table it was copied from. Renaming a script without carrying this orphans its translations.</summary>
+    public string TextTableName { get; set; } = "";
+
     /// <summary>Which writer generation this document's scalar-value padding should match on write.
     /// <see cref="RsonReader"/> infers this from the source file; a document not read from a file
     /// defaults to <see cref="RsonNumberPadding.FlatTwo"/>, the majority convention across the mod

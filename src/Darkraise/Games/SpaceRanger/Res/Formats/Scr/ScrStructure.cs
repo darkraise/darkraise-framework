@@ -83,12 +83,23 @@ public sealed record ScrItem(
 /// these exact bytes.
 /// <para/>
 /// Deliberately NOT <see cref="ScrVar"/>, and deliberately not read through <c>ScrReader.ReadVar</c>.
-/// That reader REFUSES an array whose elements carry data — it has nowhere to put them and will not
-/// silently drop them — while the tail walk has always tolerated one, because it only advances a
-/// cursor. Mod_ArtiDesignDepartment.scr ships such an array, so reusing the strict reader here would
-/// throw on a file whose spans currently locate perfectly.
+/// That reader REFUSES an array whose elements carry data outright. The tail walk used to tolerate one
+/// by skipping it, which silently dropped the payload on the eventual rewrite —
+/// Mod_ArtiDesignDepartment.scr and Mod_ShuWarriors.scr both ship such an array and both came back
+/// short. The elements are retained here instead.
 /// </summary>
-public sealed record ScrLocalVar(string Name, ScrVarType Type, string Init);
+/// <para/>
+/// <see cref="Value"/> is empty for <see cref="ScrVarType.Unknown"/> and, for a NESTED array, holds
+/// only the element count — its own elements are sized but not retained, so a document carrying one
+/// cannot be rewritten faithfully and the deriver says so rather than the walk refusing the file.
+public sealed record ScrArrayElement(string Name, ScrVarType Type, string Value);
+
+/// <summary>One local variable as the tail stores it.</summary>
+public sealed record ScrLocalVar(string Name, ScrVarType Type, string Init)
+{
+    /// <summary>An array's stored elements. Empty for every other variable class.</summary>
+    public IReadOnlyList<ScrArrayElement> Elements { get; init; } = [];
+}
 
 /// <summary><see cref="State"/> is an INDEX into the script's state list; <see cref="Planet"/> and
 /// <see cref="Dialog"/> are names resolved first-match. Two reference forms in one record is why
