@@ -822,6 +822,7 @@ public static class ScriptCompiler
                         Name = variable.Name,
                         Type = ScrVarType.Array,
                         ArrayCount = ArrayInit(variable, init),
+                        ArrayElements = DecodeArrayElements(TextOf(variable.Payload, "Array.Elements")),
                     };
                 default:
                     if (type != "Unknown")
@@ -831,6 +832,41 @@ public static class ScriptCompiler
 
                     return new ScrVar { Name = variable.Name, Type = ScrVarType.Unknown };
             }
+        }
+
+        /// <summary>
+        /// The inverse of <c>ScriptDeriver.Encode</c>: <c>name:type:value</c> per element, joined by
+        /// <c>;</c>. An absent or malformed value yields no elements, which reproduces the trivial
+        /// placeholder every other corpus array writes rather than guessing at a shape.
+        /// </summary>
+        private static IReadOnlyList<ScrArrayElement> DecodeArrayElements(string encoded)
+        {
+            if (encoded.Length == 0)
+                return [];
+
+            var elements = new List<ScrArrayElement>();
+            foreach (string part in encoded.Split(';'))
+            {
+                int name = part.IndexOf(':', StringComparison.Ordinal);
+                int type = name < 0 ? -1 : part.IndexOf(':', name + 1);
+                if (
+                    type < 0
+                    || !int.TryParse(
+                        part.AsSpan(name + 1, type - name - 1),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int tag
+                    )
+                    || !Enum.IsDefined(typeof(ScrVarType), (byte)tag)
+                )
+                {
+                    return [];
+                }
+
+                elements.Add(new ScrArrayElement(part[..name], (ScrVarType)tag, part[(type + 1)..]));
+            }
+
+            return elements;
         }
 
         /// <summary>An array's Init holds its element count, and an absent or unparseable one means

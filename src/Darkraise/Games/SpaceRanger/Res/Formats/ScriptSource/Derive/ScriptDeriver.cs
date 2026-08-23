@@ -146,18 +146,49 @@ public static class ScriptDeriver
             for (int i = 0; i < count; i++)
             {
                 var local = structure.LocalVars[i];
-                Variable(local.Name, TypeName(local.Type), local.Init, isGlobal: false);
+                Variable(local.Name, TypeName(local.Type), local.Init, isGlobal: false, local.Elements);
             }
         }
 
-        private void Variable(string name, string type, string init, bool isGlobal)
+        private void Variable(
+            string name,
+            string type,
+            string init,
+            bool isGlobal,
+            IReadOnlyList<ScrArrayElement>? elements = null
+        )
         {
             var node = Add("TVar", name);
             ScriptPayload.SetText(node.Payload, "Var.Type", type);
             ScriptPayload.SetText(node.Payload, "Init", init);
             ScriptPayload.SetBool(node.Payload, "Global", isGlobal);
+
+            // Only written when it carries something. An array of trivial placeholder elements is the
+            // corpus norm and the compiler reproduces it from the count alone.
+            if (elements is { Count: > 0 } && elements.Any(e => e.Type != ScrVarType.Unknown || e.Name.Length > 0))
+            {
+                if (elements.Any(e => e.Type == ScrVarType.Array))
+                {
+                    // ScrArrayElement keeps a nested array's count but not its elements, so nothing here
+                    // could reproduce them. No corpus file nests, and saying so beats writing an empty
+                    // array over whatever it held.
+                    diagnostics.Add($"TVar '{name}': a nested array element cannot be reproduced");
+                }
+
+                ScriptPayload.SetText(node.Payload, "Array.Elements", Encode(elements));
+            }
+
             variables.Add(node);
         }
+
+        /// <summary>
+        /// <c>name:type:value</c> per element, joined by <c>;</c>. Every corpus element is unnamed and
+        /// holds an integer, so neither separator can occur in the parts; a name or value that did
+        /// contain one would come back split, which is why <see cref="Decode"/>'s inverse is pinned by a
+        /// round-trip test rather than trusted.
+        /// </summary>
+        private static string Encode(IReadOnlyList<ScrArrayElement> elements) =>
+            string.Join(";", elements.Select(e => e.Name + ":" + (int)e.Type + ":" + e.Value));
 
         /// <summary>The corpus spelling of each variable class, as <c>ScriptCompiler.ToScrVar</c>
         /// switches on it. "Integer" and "String" are the enum's names and appear in no source file.</summary>
