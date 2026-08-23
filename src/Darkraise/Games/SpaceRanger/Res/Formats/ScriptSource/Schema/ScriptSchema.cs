@@ -110,13 +110,27 @@ public static class ScriptSchema
             ]
         ),
         new("TDialog", []),
+        // Msg.Code and Msg.Args are the message slot's two code payloads, and both are read-only:
+        // they are expressions the binary carries verbatim, not text this editor owns. Msg.Code in
+        // particular is emitted INSTEAD of the quoted literal, so describing it is what tells the
+        // modder why the Message box beside it is empty.
         new(
             "TDialogMsg",
-            [new("Msg", "Message", ScriptFieldKind.Text), new("DMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true }]
+            [
+                new("Msg", "Message", ScriptFieldKind.Text),
+                new("Msg.Code", "Message code", ScriptFieldKind.Text) { ReadOnly = true },
+                new("Msg.Args", "Message arguments", ScriptFieldKind.Text) { ReadOnly = true },
+                new("DMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true },
+            ]
         ),
         new(
             "TDialogAnswer",
-            [new("Msg", "Answer", ScriptFieldKind.Text), new("AMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true }]
+            [
+                new("Msg", "Answer", ScriptFieldKind.Text),
+                new("Msg.Code", "Answer code", ScriptFieldKind.Text) { ReadOnly = true },
+                new("Msg.Args", "Answer arguments", ScriptFieldKind.Text) { ReadOnly = true },
+                new("AMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true },
+            ]
         ),
         new(
             "TState",
