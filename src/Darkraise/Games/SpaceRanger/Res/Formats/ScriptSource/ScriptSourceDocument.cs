@@ -68,5 +68,21 @@ public sealed class ScriptSourceDocument
     /// <summary>Header keys this build does not model, kept so a write reproduces them.</summary>
     public Dictionary<string, JsonElement> UnknownHeaderFields { get; } = [];
 
+    /// <summary>Every BlockPar this document was read from, in the order the reader walked them
+    /// (a block before its own children), carrying only what the value tree itself cannot express:
+    /// whether the writer emitted its sort index and, when it did, the raw index bytes. Empty for a
+    /// document that did not come from a `.svr`.</summary>
+    public List<BlockParSorting> BlockParSorting { get; } = [];
+
     public ScriptObject? FindById(int id) => Objects.FirstOrDefault(o => o.Id == id);
+}
+
+/// <summary>One BlockPar's sort metadata, as stored in the binary. <see cref="EntrySortIndices"/>
+/// holds one 8-byte index per entry when <see cref="Sorted"/> is true and is empty otherwise; the
+/// bytes are kept verbatim because nothing in this build interprets them, only reproduces them.</summary>
+public sealed class BlockParSorting
+{
+    public bool Sorted { get; set; }
+
+    public List<byte[]> EntrySortIndices { get; } = [];
 }
