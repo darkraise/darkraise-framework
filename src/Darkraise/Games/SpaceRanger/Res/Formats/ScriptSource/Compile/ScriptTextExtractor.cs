@@ -159,6 +159,21 @@ public sealed class ScriptTextExtractor
         return false;
     }
 
+    /// <summary>Whether the table already holds the text this literal would hoist to. A bare
+    /// <c>&lt;N&gt;</c> always hoists to the body <c>&lt;0&gt;</c>, whatever N was, because Hoist
+    /// numbers placeholders from zero as it meets them.</summary>
+    private bool TableHoldsHoistOf(string inner)
+    {
+        string body = Hoist(inner, []);
+        foreach (var entry in previous)
+        {
+            if (entry.Text == body)
+                return true;
+        }
+
+        return false;
+    }
+
     private string Rewrite(ScriptStringLiteral literal)
     {
         // What the table already holds for this exact text, if anything. Both rules below turn on it,
@@ -178,10 +193,15 @@ public sealed class ScriptTextExtractor
             }
         }
 
-        // A bare <N> that no row claims is a marker this extractor wrote and ScriptTextInliner
-        // preserved around a wrapper it could not fold. Extracting it would allocate a row for "<0>"
-        // and hoist its own run straight back out.
-        if (matched < 0 && literal.Quote == '"' && IsPlaceholderLiteral(literal.Inner))
+        // A bare <N> is a marker this extractor wrote and ScriptTextInliner preserved around a wrapper
+        // it could not fold — UNLESS the table really holds the row hoisting it would land on.
+        //
+        // Both readings occur. In PC_part0 the "<0>" beside a preserved wrapper is a marker, and
+        // hoisting it would allocate a junk row for "<0>". In mod_invaders row 2 IS the text "<0>", so
+        // Format(CT(2),"<0>",1) folds to the literal "<1>" — a different index, but hoisting it yields
+        // body "<0>" and argument 1, which is exactly the call it came from. The row's existence is
+        // what separates the two, so the probe hoists first and asks whether the table knows the body.
+        if (literal.Quote == '"' && IsPlaceholderLiteral(literal.Inner) && !TableHoldsHoistOf(literal.Inner))
             return "\"" + literal.Inner + "\"";
 
         // A literal matching a row verbatim is one the inliner restored, and re-hoisting it would
