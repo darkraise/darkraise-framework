@@ -604,6 +604,13 @@ public static class ScriptDeriver
                 Type = type,
                 Begin = begin.Id,
                 End = end.Id,
+
+                // Arrow is a source-format visual field that never reaches the binary, so the binary
+                // cannot tell us what it was. 13,149 of the 13,188 links in authored sources set it,
+                // and ScriptLinkEdits sets it on every link a user draws — a decompiled document that
+                // left it false was the only thing on the canvas drawing flow with no direction.
+                // TStarLink is the documented exception the link rules already make.
+                Arrow = type != "TStarLink",
             };
             document.Links.Add(link);
             return link;
