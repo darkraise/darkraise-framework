@@ -100,6 +100,17 @@ public sealed class ScriptCompilerTextTests
     public void AnswerSpansMatchTheirCorpusShapes(string name, string message, string expected) =>
         Assert.Equal(expected, ScriptCompiler.BuildAnswerSpan(name, message, ""));
 
+    /// <summary>
+    /// MS_Begin stores <c>DAnswer(Format("Can I go fight now?","&lt;0&gt;",tstr1));</c>. The row carries
+    /// no placeholder, so the inliner cannot fold that wrapper and its arguments are code the answer has
+    /// to keep beside its text — exactly as a DText head does.
+    /// </summary>
+    [Theory]
+    [InlineData("", "hi", "DAnswer(Format(\"hi\",\"<0>\",tstr1));\r\n")]
+    [InlineData("restart", "hi", "DAnswer('restart~'+Format(\"hi\",\"<0>\",tstr1));\r\n")]
+    public void AnAnswerKeepsAFormatWrapperItCouldNotFold(string name, string message, string expected) =>
+        Assert.Equal(expected, ScriptCompiler.BuildAnswerSpan(name, message, "", "\"<0>\",tstr1"));
+
     /// <summary>An ordinary authored source carries no table name, so nothing changes for it.</summary>
     [Fact]
     public void AnEmptyTableNameFallsBackToTheScriptName()
