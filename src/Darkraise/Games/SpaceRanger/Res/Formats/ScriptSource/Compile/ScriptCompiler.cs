@@ -72,6 +72,15 @@ public static class ScriptCompiler
         // DAnswer(' '), so trimming before this test would move it to the wrong row.
         if (name.Length == 0)
         {
+            // An answer with neither name nor message ships as DAnswer(''): the double-quoted form
+            // would be extracted into a CT() reference to an empty string that no table holds.
+            // Zero-length, not blank-after-trimming — an empty name with a " " message ships as
+            // DAnswer(" ") and must keep it.
+            if (message.Length == 0)
+            {
+                return level + "DAnswer('');\r\n";
+            }
+
             return level + "DAnswer(\"" + ScriptCodeEmitter.ToCodeText(message) + "\");\r\n";
         }
 
