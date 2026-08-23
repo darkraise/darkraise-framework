@@ -87,6 +87,19 @@ public sealed class ScriptCompilerTextTests
         Assert.Contains("\"<0>\",counting));", code, StringComparison.Ordinal);
     }
 
+    /// <summary>The four shapes BuildAnswerSpan writes. Mod_ExpCB stores <c>DAnswer('');</c>, which the
+    /// empty-name branch used to emit double-quoted and the extractor then turned into a CT() reference
+    /// to an empty string no table holds.</summary>
+    [Theory]
+    [InlineData("", "", "DAnswer('');\r\n")]
+    [InlineData("", "hi", "DAnswer(\"hi\");\r\n")]
+    [InlineData("", " ", "DAnswer(\" \");\r\n")]
+    [InlineData("main", "hi", "DAnswer('main');\r\n")]
+    [InlineData(" ", "", "DAnswer(' ');\r\n")]
+    [InlineData("restart", "go", "DAnswer('restart~'+\"go\");\r\n")]
+    public void AnswerSpansMatchTheirCorpusShapes(string name, string message, string expected) =>
+        Assert.Equal(expected, ScriptCompiler.BuildAnswerSpan(name, message, ""));
+
     /// <summary>An ordinary authored source carries no table name, so nothing changes for it.</summary>
     [Fact]
     public void AnEmptyTableNameFallsBackToTheScriptName()
