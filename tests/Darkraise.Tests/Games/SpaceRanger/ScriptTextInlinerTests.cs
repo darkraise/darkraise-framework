@@ -233,6 +233,29 @@ public sealed class ScriptTextInlinerTests
         Assert.DoesNotContain("Script.t.119", back, StringComparison.Ordinal); // no row invented for "<0>"
     }
 
+    /// <summary>
+    /// PC_final row 149 carries a stray <c>&lt;1&gt;</c> the call never fills, so the inliner preserves
+    /// the wrapper — and the literal then sits as that wrapper's head. Hoisting it would invent a row
+    /// and nest a second Format around one the code already has, so a Format head keeps its row even
+    /// with a positional placeholder still in it.
+    /// </summary>
+    [Fact]
+    public void APreservedWrapperHeadKeepsItsRowDespiteAStrayPlaceholder()
+    {
+        var rows = new[]
+        {
+            new ScriptTextEntry { Id = 149, Text = "hello <1> world" },
+        };
+        const string original = "DText(Format(CT(\"Script.t.149\"),\"<0>\",ShipName(Player())));";
+
+        string inlined = new ScriptTextInliner(rows, Path).Inline(original);
+        Assert.Equal("DText(Format(\"hello <1> world\",\"<0>\",ShipName(Player())));", inlined);
+
+        string back = new ScriptTextExtractor(rows, Path).Extract(inlined);
+        Assert.Equal(original, back);
+        Assert.DoesNotContain("Format(Format(", back, StringComparison.Ordinal);
+    }
+
     /// <summary>A literal with no matching row must hoist exactly as it always did, so the pre-match
     /// cannot quietly disable hoisting for genuinely new text.</summary>
     [Fact]
