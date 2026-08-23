@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
@@ -287,4 +287,19 @@ public sealed class ScriptTextInlinerTests
             "DText(Format(CT(\"Script.t.0\"),\"<0>\",Money));",
             new ScriptTextExtractor([], Path).Extract("DText(\"you have <Money> cr\");")
         );
+
+    [Fact]
+    public void PreserveModeLeavesEveryReferenceExactlyAsItStands()
+    {
+        var rows = new[]
+        {
+            new ScriptTextEntry { Id = 5, Text = "hello" },
+        };
+        const string original = "DText(CT(\"Script.t.5\"));DText(Format(CT(\"Script.t.5\"),\"<0>\",x));";
+        var inliner = new ScriptTextInliner(rows, Path, preserve: true);
+
+        Assert.Equal(original, inliner.Inline(original));
+        Assert.Empty(inliner.Diagnostics);
+        Assert.Empty(inliner.Referenced);
+    }
 }
