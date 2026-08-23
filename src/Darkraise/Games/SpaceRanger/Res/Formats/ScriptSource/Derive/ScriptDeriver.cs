@@ -784,9 +784,34 @@ public static class ScriptDeriver
         {
             ScriptPayload.SetText(node.Payload, "Msg", AnswerMessage(inliner, node, answer));
 
+            // The node was named from the record's command, but BuildAnswerSpan re-emits the LINE from
+            // Name — so the line's own spelling has to win, and the record's is kept separately only
+            // when the two disagree. Mod_RevElection is the corpus's one case.
+            string lineName = AnswerName(inliner.Inline(answer.Line).Trim());
+            if (lineName.Length > 0)
+                node.Name = lineName;
+            if (!string.Equals(answer.Command, node.Name, StringComparison.Ordinal))
+                ScriptPayload.SetText(node.Payload, "Command", answer.Command);
+
             string emitted = ScriptBlockShape.Unfinalize(inliner.Inline(stored), "DialogAnswerCode");
             if (emitted.Length > 0)
                 Join(node, Opaque(emitted, RecordLevel, "DialogAnswerCode"));
+        }
+
+        /// <summary>The name inside a stored DAnswer line, or empty when the line carries none — the
+        /// double-quoted form is a message with no name at all.</summary>
+        private static string AnswerName(string line)
+        {
+            const string Open = "DAnswer('";
+            if (!line.StartsWith(Open, StringComparison.Ordinal))
+                return string.Empty;
+
+            int end = line.IndexOf('\'', Open.Length);
+            if (end < 0)
+                return string.Empty;
+
+            string name = line[Open.Length..end];
+            return name.EndsWith('~') ? name[..^1] : name;
         }
 
         /// <summary>

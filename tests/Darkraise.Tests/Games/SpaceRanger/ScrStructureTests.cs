@@ -423,6 +423,44 @@ public sealed class ScrStructureTests
         Assert.Equal(value.ToString(System.Globalization.CultureInfo.InvariantCulture), element.Value);
     }
 
+    /// <summary>
+    /// Mod_RevElection stores an answer whose record command is <c>Planet</c> while its own line reads
+    /// <c>'planet~'</c>. One name field cannot hold both spellings, so the payload carries the record's.
+    /// </summary>
+    [Fact]
+    public void AnAnswersRecordCommandCanDifferFromItsLine()
+    {
+        var document = new ScriptSourceDocument
+        {
+            FileId = 0x22334455,
+            FileVersion = 8,
+            ScriptName = "t",
+        };
+        var dialog = new ScriptObject
+        {
+            Id = 0,
+            Type = "TDialog",
+            Category = "TDialog",
+            Name = "d",
+        };
+        var answer = new ScriptObject
+        {
+            Id = 1,
+            Type = "TDialogAnswer",
+            Category = "TDialogAnswer",
+            Name = "planet",
+        };
+        ScriptPayload.SetText(answer.Payload, "Msg", "pick");
+        ScriptPayload.SetText(answer.Payload, "Command", "Planet");
+        document.Objects.Add(dialog);
+        document.Objects.Add(answer);
+
+        var stored = Assert.Single(ReadBack(document).Answers);
+
+        Assert.Equal("Planet", stored.Command);
+        Assert.Contains("DAnswer('planet~'", stored.Line, StringComparison.Ordinal);
+    }
+
     /// <summary>An array with no modelled elements still writes the placeholder it always did.</summary>
     [Fact]
     public void AnArrayWithNoModelledElementsWritesPlaceholders()
