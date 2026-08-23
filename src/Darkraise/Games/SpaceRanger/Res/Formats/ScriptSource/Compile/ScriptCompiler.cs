@@ -141,7 +141,9 @@ public static class ScriptCompiler
             // naming instead of silently orphaning every translated string.
             string name =
                 options.ScriptNameOverride ?? (document.TextTableName.Length > 0 ? document.TextTableName : document.ScriptName);
-            extractor = new ScriptTextExtractor(document.Text, "Script." + name + ".");
+            // The mode comes off the DOCUMENT, never off save-time options: a document reopened from
+            // .rson must compile the same way it did when it was derived.
+            extractor = new ScriptTextExtractor(document.Text, "Script." + name + ".", document.PreserveTextReferences);
 
             dialogNames = context.Dialogs.Select(d => d.Name).ToHashSet(StringComparer.Ordinal);
         }
