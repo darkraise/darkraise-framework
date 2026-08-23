@@ -62,12 +62,19 @@ public static class ScriptCompiler
     /// through to the plain form for anything else, but the corpus ships commands it never knew
     /// (<c>restart</c>, <c>block</c>), so the allowlist is gone.
     /// </summary>
-    public static string BuildAnswerSpan(string name, string message, string level, string arguments = "")
+    public static string BuildAnswerSpan(
+        string name,
+        string message,
+        string level,
+        string arguments = "",
+        string messageCode = ""
+    )
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(messageCode);
 
         // Zero-length, not blank-after-trimming: one corpus answer is named " " and ships as
         // DAnswer(' '), so trimming before this test would move it to the wrong row.
@@ -77,33 +84,43 @@ public static class ScriptCompiler
             // would be extracted into a CT() reference to an empty string that no table holds.
             // Zero-length, not blank-after-trimming — an empty name with a " " message ships as
             // DAnswer(" ") and must keep it.
-            if (message.Length == 0)
+            if (message.Length == 0 && messageCode.Length == 0)
             {
                 return level + "DAnswer('');\r\n";
             }
 
-            return level + "DAnswer(" + WrapMessage(ScriptCodeEmitter.ToCodeText(message), arguments) + ");\r\n";
+            return level + "DAnswer(" + WrapMessage(ScriptCodeEmitter.ToCodeText(message), arguments, messageCode) + ");\r\n";
         }
 
         // 'main' never carries a message: 25 bare 'main' and zero 'main~' across the corpus.
-        if (string.Equals(name, "main", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(name, "main", StringComparison.OrdinalIgnoreCase) && messageCode.Length == 0)
         {
             return level + "DAnswer('main');\r\n";
         }
 
-        if (message.Trim().Length == 0)
+        if (message.Trim().Length == 0 && messageCode.Length == 0)
         {
             return level + "DAnswer('" + name + "');\r\n";
         }
 
-        return level + "DAnswer('" + name + "~'+" + WrapMessage(ScriptCodeEmitter.ToCodeText(message), arguments) + ");\r\n";
+        return level
+            + "DAnswer('"
+            + name
+            + "~'+"
+            + WrapMessage(ScriptCodeEmitter.ToCodeText(message), arguments, messageCode)
+            + ");\r\n";
     }
 
     /// <summary>A message the inliner could not unwrap stays one argument of a Format, exactly as a
     /// DText head does. Empty arguments mean the ordinary bare literal, which is all but a handful of
-    /// the corpus.</summary>
-    private static string WrapMessage(string text, string arguments) =>
-        arguments.Length > 0 ? "Format(\"" + text + "\"," + arguments + ")" : "\"" + text + "\"";
+    /// the corpus.
+    /// <para/>
+    /// Raw code wins outright: a message left as a <c>CT()</c> reference is not text at all, and
+    /// quoting it would extract the identifier string as a fresh row.</summary>
+    private static string WrapMessage(string text, string arguments, string messageCode) =>
+        messageCode.Length > 0 ? messageCode
+        : arguments.Length > 0 ? "Format(\"" + text + "\"," + arguments + ")"
+        : "\"" + text + "\"";
 
     /// <summary>
     /// Trims a code span to the terminator the stored field actually carries. The emitter ends every
@@ -141,7 +158,9 @@ public static class ScriptCompiler
             // naming instead of silently orphaning every translated string.
             string name =
                 options.ScriptNameOverride ?? (document.TextTableName.Length > 0 ? document.TextTableName : document.ScriptName);
-            extractor = new ScriptTextExtractor(document.Text, "Script." + name + ".");
+            // The mode comes off the DOCUMENT, never off save-time options: a document reopened from
+            // .rson must compile the same way it did when it was derived.
+            extractor = new ScriptTextExtractor(document.Text, "Script." + name + ".", document.PreserveTextReferences);
 
             dialogNames = context.Dialogs.Select(d => d.Name).ToHashSet(StringComparer.Ordinal);
         }
@@ -641,12 +660,10 @@ public static class ScriptCompiler
                 // else.
                 // Msg.Args is set only for a message whose stored head kept a Format wrapper the inliner
                 // could not fold: the text is one argument of that call, and the rest are code.
+                string code = TextOf(message.Payload, "Msg.Code");
                 string arguments = TextOf(message.Payload, "Msg.Args");
                 string text = ScriptCodeEmitter.ToCodeText(TextOf(message.Payload, "Msg"));
-                string head =
-                    arguments.Length > 0
-                        ? RecordLevel + "DText(Format(\"" + text + "\"," + arguments + "));"
-                        : RecordLevel + "DText(\"" + text + "\");";
+                string head = RecordLevel + "DText(" + WrapMessage(text, arguments, code) + ");";
                 tail.WriteWideString(Finalized(head + emitter.EmitChildren(message, RecordLevel), DialogMsgKind));
             }
         }
@@ -668,7 +685,8 @@ public static class ScriptCompiler
                     answer.Name,
                     TextOf(answer.Payload, "Msg"),
                     RecordLevel,
-                    TextOf(answer.Payload, "Msg.Args")
+                    TextOf(answer.Payload, "Msg.Args"),
+                    TextOf(answer.Payload, "Msg.Code")
                 );
                 tail.WriteWideString(extractor.Extract(span.TrimEnd('\r', '\n')));
 

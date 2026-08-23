@@ -1,4 +1,4 @@
-namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
+﻿namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
 
 using System;
 using System.Collections.Generic;
@@ -24,16 +24,18 @@ public sealed class ScriptTextInliner
     private readonly string textPath;
     private readonly List<string> diagnostics = [];
     private readonly HashSet<int> referenced = [];
+    private readonly bool preserve;
 
     /// <param name="table">The localisation rows, as read from the mod's own table.</param>
     /// <param name="textPath">The prefix the compiler built as <c>"Script." + name + "."</c>. A
     /// reference carrying any other prefix belongs to another script and is left alone.</param>
-    public ScriptTextInliner(IReadOnlyList<ScriptTextEntry> table, string textPath)
+    public ScriptTextInliner(IReadOnlyList<ScriptTextEntry> table, string textPath, bool preserve = false)
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentException.ThrowIfNullOrEmpty(textPath);
 
         this.textPath = textPath;
+        this.preserve = preserve;
 
         // First row wins, matching ScriptTextExtractor.IdFor's first-match lookup over `previous`.
         foreach (var entry in table)
@@ -52,7 +54,10 @@ public sealed class ScriptTextInliner
     {
         ArgumentNullException.ThrowIfNull(code);
 
-        return Unhoist(References(code));
+        // Preserve mode: every reference stays exactly as the binary carries it, so this is the
+        // identity function. Unhoist must not run either — it and ScriptTextExtractor.Hoist are a
+        // matched pair, and a shipped binary already holds the post-hoist form.
+        return preserve ? code : Unhoist(References(code));
     }
 
     /// <summary>

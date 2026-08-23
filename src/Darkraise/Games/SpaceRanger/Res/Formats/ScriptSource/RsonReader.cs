@@ -1,4 +1,4 @@
-namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
+﻿namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
 
 using System;
 using System.Collections.Generic;
@@ -31,6 +31,8 @@ public static class RsonReader
         "ScriptFileOut",
         "ScriptTextOut",
         "ScriptTextName",
+        "ScriptTextPreserve",
+        "ScriptLossyReason",
         "Visual.Objects",
         "Visual.Links",
         "Rect.Text",
@@ -97,6 +99,8 @@ public static class RsonReader
             ScriptFileOut = AsString(root, "ScriptFileOut"),
             ScriptTextOut = AsString(root, "ScriptTextOut"),
             TextTableName = AsString(root, "ScriptTextName"),
+            PreserveTextReferences = AsBool(root, "ScriptTextPreserve"),
+            LossyReason = AsString(root, "ScriptLossyReason"),
             Padding = DetectPadding(json),
         };
 
@@ -209,6 +213,9 @@ public static class RsonReader
             _ => defaultValue,
         };
     }
+
+    private static bool AsBool(JsonElement parent, string name) =>
+        parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
     private static string AsString(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";

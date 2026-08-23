@@ -1,4 +1,4 @@
-namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
+﻿namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
 
 using System;
 using System.Collections.Generic;
@@ -28,12 +28,14 @@ public sealed class ScriptTextExtractor
     private readonly IReadOnlyList<ScriptTextEntry> previous;
     private readonly string textPath;
     private readonly List<ScriptTextEntry> table = [];
+    private readonly bool preserve;
     private int nextId;
 
-    public ScriptTextExtractor(IReadOnlyList<ScriptTextEntry> previous, string textPath)
+    public ScriptTextExtractor(IReadOnlyList<ScriptTextEntry> previous, string textPath, bool preserve = false)
     {
         this.previous = previous;
         this.textPath = textPath;
+        this.preserve = preserve;
 
         int max = -1;
         foreach (var entry in previous)
@@ -52,6 +54,12 @@ public sealed class ScriptTextExtractor
 
     public string Extract(string code)
     {
+        // Preserve mode: the document's references were never inlined, so there is nothing to put
+        // back and nothing to hoist. Returning the code untouched is what makes the round trip
+        // byte-exact by construction instead of by rule.
+        if (preserve)
+            return code;
+
         var literals = ScriptStatementScanner.ScanStringLiterals(code);
         var builder = new StringBuilder(code);
 

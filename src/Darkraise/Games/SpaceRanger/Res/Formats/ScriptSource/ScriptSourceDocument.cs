@@ -1,4 +1,4 @@
-namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
+﻿namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
 
 using System.Collections.Generic;
 using System.Linq;
@@ -29,6 +29,20 @@ public sealed class ScriptSourceDocument
     /// authored source; it differs only on a script cloned from another, whose binary still names the
     /// table it was copied from. Renaming a script without carrying this orphans its translations.</summary>
     public string TextTableName { get; set; } = "";
+
+    /// <summary>Whether this document's <c>CT()</c> references are kept as references rather than
+    /// inlined into text. Set when derivation could not inline safely — the table did not resolve, or a
+    /// referenced row's text is duplicated by an earlier row. False for every authored source.
+    /// <para/>
+    /// It lives HERE, not on the Modder's document wrapper, because it must survive a reopen: a mode
+    /// lost on reopen would let the next save extract the verbatim identifier strings as text.</summary>
+    public bool PreserveTextReferences { get; set; }
+
+    /// <summary>Why this document cannot reproduce the binary it was derived from, or empty when it
+    /// can. Persisted for the same reason as the mode: the Modder's own LossyReason is set only at
+    /// derive time, so a document saved and reopened would otherwise compile over the shipped script
+    /// with no gate at all.</summary>
+    public string LossyReason { get; set; } = "";
 
     /// <summary>Which writer generation this document's scalar-value padding should match on write.
     /// <see cref="RsonReader"/> infers this from the source file; a document not read from a file
