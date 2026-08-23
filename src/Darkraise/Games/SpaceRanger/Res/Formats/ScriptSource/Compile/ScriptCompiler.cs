@@ -640,7 +640,11 @@ public static class ScriptCompiler
             tail.WriteInt32(context.DialogAnswers.Count);
             foreach (var answer in context.DialogAnswers)
             {
-                tail.WriteWideString(answer.Name);
+                // The record's command and the DAnswer line disagree in case on at least one corpus
+                // script (Mod_RevElection stores Planet against a line reading 'planet~'), so the
+                // payload may override the record's spelling. The line always uses Name.
+                string command = TextOf(answer.Payload, "Command");
+                tail.WriteWideString(command.Length > 0 ? command : answer.Name);
 
                 // The answer line is a synthesized statement rather than a walked block, and the
                 // stored field drops its terminator entirely.
