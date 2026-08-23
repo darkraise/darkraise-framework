@@ -748,6 +748,62 @@ public static class ScriptDeriver
             return null;
         }
 
+        /// <summary>The index of the paren that closes a call whose opening paren sits just before
+        /// <paramref name="at"/>, or -1. Quote-aware, so a paren inside a literal does not count.</summary>
+        private static int CallEnd(string text, int at)
+        {
+            int depth = 1;
+            for (int i = at; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c is '"' or '\'')
+                {
+                    int close = text.IndexOf(c, i + 1);
+                    if (close < 0)
+                        return -1;
+
+                    i = close;
+                }
+                else if (c is '(' or '[')
+                {
+                    depth++;
+                }
+                else if (c is ')' or ']')
+                {
+                    depth--;
+                    if (depth == 0)
+                        return c == ')' ? i : -1;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// A <c>DText</c> head whose argument is a preserved <c>CT()</c> reference — bare, or wrapped in
+        /// an author's <c>Format</c> — and how much of the span it consumed.
+        /// <para/>
+        /// The two opening shapes are the whole test. Inline mode replaces a reference to THIS script's
+        /// table with its text before this runs, so what reaches here is either a preserve-mode span or
+        /// a reference to another table, and both belong in the payload verbatim.
+        /// </summary>
+        private static (string Code, int Length)? ReferenceHead(string emitted)
+        {
+            const string Open = RecordLevel + "DText(";
+            if (!emitted.StartsWith(Open, StringComparison.Ordinal))
+                return null;
+
+            var argument = emitted.AsSpan(Open.Length);
+            if (!argument.StartsWith("CT(\"") && !argument.StartsWith("Format(CT(\""))
+                return null;
+
+            int end = CallEnd(emitted, Open.Length);
+            if (end < 0 || end + 1 >= emitted.Length || emitted[end + 1] != ';')
+                return null;
+
+            return (emitted[Open.Length..end], end + 2);
+        }
+
         /// <summary>A <c>DText(Format("…",…));</c> head, and how much of the span it consumed.</summary>
         private static (string Text, string Arguments, int Length)? WrappedHead(string emitted)
         {
@@ -783,15 +839,13 @@ public static class ScriptDeriver
             // A head the inliner could not fold keeps its Format wrapper, so the message text is one
             // argument of a call rather than the whole of DText's. The text still belongs in Msg; the
             // arguments the wrapper carries are code and go beside it, for the compiler to put back.
-            // A message left as a CT() reference: code, not text. Msg.Code holds the reference ALONE —
+            // A message left as a CT() reference: code, not text. Msg.Code holds the expression ALONE —
             // the writer wraps it in DText(...) again.
-            const string Reference = RecordLevel + "DText(CT(\"";
-            int reference = emitted.IndexOf("\"));", StringComparison.Ordinal);
-            if (emitted.StartsWith(Reference, StringComparison.Ordinal) && reference > 0)
+            if (ReferenceHead(emitted) is { } reference)
             {
                 ScriptPayload.SetText(node.Payload, "Msg", string.Empty);
-                ScriptPayload.SetText(node.Payload, "Msg.Code", emitted[(RecordLevel.Length + "DText(".Length)..(reference + 2)]);
-                rest = emitted[(reference + "\"));".Length)..];
+                ScriptPayload.SetText(node.Payload, "Msg.Code", reference.Code);
+                rest = emitted[reference.Length..];
             }
             else if (WrappedHead(emitted) is { } wrapped)
             {
@@ -881,16 +935,23 @@ public static class ScriptDeriver
                 return ScriptBlockShape.FromCodeText(call.Text);
             }
 
-            int namedReference = line.IndexOf("~'+CT(\"", StringComparison.Ordinal);
-            int bareReference =
-                namedReference >= 0 ? namedReference + "~'+".Length
-                : line.StartsWith("DAnswer(CT(\"", StringComparison.Ordinal) ? "DAnswer(".Length
+            // The same two shapes a DText head can carry, named or bare. Requiring the reference to
+            // open the argument is what keeps this off every other answer: an inlined message is a
+            // quoted literal by the time it reaches here.
+            int namedAt = line.IndexOf("~'+", StringComparison.Ordinal);
+            int reference =
+                namedAt >= 0 ? namedAt + "~'+".Length
+                : line.StartsWith("DAnswer(", StringComparison.Ordinal) ? "DAnswer(".Length
                 : -1;
 
-            if (bareReference >= 0 && line.EndsWith(");", StringComparison.Ordinal))
+            if (
+                reference >= 0
+                && (line.AsSpan(reference).StartsWith("CT(\"") || line.AsSpan(reference).StartsWith("Format(CT(\""))
+                && line.EndsWith(");", StringComparison.Ordinal)
+            )
             {
                 // The trailing ");" closes DAnswer; the reference's own paren is inside it.
-                ScriptPayload.SetText(node.Payload, "Msg.Code", line[bareReference..^");".Length]);
+                ScriptPayload.SetText(node.Payload, "Msg.Code", line[reference..^");".Length]);
                 return string.Empty;
             }
 
