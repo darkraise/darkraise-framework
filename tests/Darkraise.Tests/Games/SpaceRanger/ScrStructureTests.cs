@@ -310,4 +310,71 @@ public sealed class ScrStructureTests
         Assert.Empty(structure.Items);
         Assert.Equal(3, structure.Spans.Count); // InitCode, TurnCode, DialogBeginCode always exist
     }
+
+    /// <summary>
+    /// A whole tail holding exactly one array local, hand-assembled. Every count after it has to be
+    /// written too — ScrTailScanner.Read walks the entire tail and throws before returning if the
+    /// stream ends early, so a partial tail proves nothing.
+    /// </summary>
+    private static byte[] TailWithArrayLocal(ScrVarType elementType, int elementValue)
+    {
+        var bytes = new List<byte>();
+
+        void Int32(int value) => bytes.AddRange(BitConverter.GetBytes(value));
+        void WideString(string value)
+        {
+            bytes.AddRange(System.Text.Encoding.Unicode.GetBytes(value));
+            bytes.AddRange([0, 0]);
+        }
+
+        Int32(1); // localVarCount
+        WideString("a");
+        bytes.Add((byte)ScrVarType.Array);
+        Int32(1); // element count
+        WideString(""); // every corpus element is unnamed
+        bytes.Add((byte)elementType);
+        if (elementType is ScrVarType.Integer or ScrVarType.Dword)
+            Int32(elementValue);
+
+        Int32(0); // constellations, a scalar rather than a count
+        Int32(0); // starCount
+        Int32(0); // placeCount
+        Int32(0); // itemCount
+        Int32(0); // groupCount
+        Int32(0); // groupLinkCount
+        WideString(""); // InitCode
+        WideString(""); // TurnCode
+        WideString(""); // DialogBeginCode
+        Int32(0); // stateCount
+        Int32(0); // dialogCount
+        Int32(0); // msgCount
+        Int32(0); // answerCount
+
+        return [.. bytes];
+    }
+
+    [Fact]
+    public void AnArrayElementKeepsItsTypeAndValue()
+    {
+        var structure = ScrTailScanner.Read(TailWithArrayLocal(ScrVarType.Integer, 1), version: 8);
+        var array = Assert.Single(structure.LocalVars, v => v.Type == ScrVarType.Array);
+
+        Assert.Equal("1", array.Init);
+        var element = Assert.Single(array.Elements);
+        Assert.Equal("", element.Name);
+        Assert.Equal(ScrVarType.Integer, element.Type);
+        Assert.Equal("1", element.Value);
+    }
+
+    /// <summary>The placeholder element most of the corpus writes carries nothing, and must stay
+    /// distinguishable from one that does.</summary>
+    [Fact]
+    public void ATrivialArrayElementCarriesNoValue()
+    {
+        var structure = ScrTailScanner.Read(TailWithArrayLocal(ScrVarType.Unknown, 0), version: 8);
+        var element = Assert.Single(Assert.Single(structure.LocalVars, v => v.Type == ScrVarType.Array).Elements);
+
+        Assert.Equal(ScrVarType.Unknown, element.Type);
+        Assert.Equal("", element.Value);
+    }
 }
