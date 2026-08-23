@@ -302,4 +302,18 @@ public sealed class ScriptTextInlinerTests
         Assert.Empty(inliner.Diagnostics);
         Assert.Empty(inliner.Referenced);
     }
+
+    [Fact]
+    public void PreserveModeExtractsNothingAndBuildsNoTable()
+    {
+        var rows = new[]
+        {
+            new ScriptTextEntry { Id = 5, Text = "hello" },
+        };
+        const string original = "DText(CT(\"Script.t.5\"));DText(\"fresh text\");DText('a <n(x)> b');";
+        var extractor = new ScriptTextExtractor(rows, Path, preserve: true);
+
+        Assert.Equal(original, extractor.Extract(original));
+        Assert.Empty(extractor.Table);
+    }
 }
