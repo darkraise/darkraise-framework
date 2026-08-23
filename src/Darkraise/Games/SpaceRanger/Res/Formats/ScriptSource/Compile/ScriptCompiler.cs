@@ -62,11 +62,12 @@ public static class ScriptCompiler
     /// through to the plain form for anything else, but the corpus ships commands it never knew
     /// (<c>restart</c>, <c>block</c>), so the allowlist is gone.
     /// </summary>
-    public static string BuildAnswerSpan(string name, string message, string level)
+    public static string BuildAnswerSpan(string name, string message, string level, string arguments = "")
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(arguments);
 
         // Zero-length, not blank-after-trimming: one corpus answer is named " " and ships as
         // DAnswer(' '), so trimming before this test would move it to the wrong row.
@@ -81,7 +82,7 @@ public static class ScriptCompiler
                 return level + "DAnswer('');\r\n";
             }
 
-            return level + "DAnswer(\"" + ScriptCodeEmitter.ToCodeText(message) + "\");\r\n";
+            return level + "DAnswer(" + WrapMessage(ScriptCodeEmitter.ToCodeText(message), arguments) + ");\r\n";
         }
 
         // 'main' never carries a message: 25 bare 'main' and zero 'main~' across the corpus.
@@ -95,8 +96,14 @@ public static class ScriptCompiler
             return level + "DAnswer('" + name + "');\r\n";
         }
 
-        return level + "DAnswer('" + name + "~'+\"" + ScriptCodeEmitter.ToCodeText(message) + "\");\r\n";
+        return level + "DAnswer('" + name + "~'+" + WrapMessage(ScriptCodeEmitter.ToCodeText(message), arguments) + ");\r\n";
     }
+
+    /// <summary>A message the inliner could not unwrap stays one argument of a Format, exactly as a
+    /// DText head does. Empty arguments mean the ordinary bare literal, which is all but a handful of
+    /// the corpus.</summary>
+    private static string WrapMessage(string text, string arguments) =>
+        arguments.Length > 0 ? "Format(\"" + text + "\"," + arguments + ")" : "\"" + text + "\"";
 
     /// <summary>
     /// Trims a code span to the terminator the stored field actually carries. The emitter ends every
@@ -657,7 +664,12 @@ public static class ScriptCompiler
 
                 // The answer line is a synthesized statement rather than a walked block, and the
                 // stored field drops its terminator entirely.
-                string span = BuildAnswerSpan(answer.Name, TextOf(answer.Payload, "Msg"), RecordLevel);
+                string span = BuildAnswerSpan(
+                    answer.Name,
+                    TextOf(answer.Payload, "Msg"),
+                    RecordLevel,
+                    TextOf(answer.Payload, "Msg.Args")
+                );
                 tail.WriteWideString(extractor.Extract(span.TrimEnd('\r', '\n')));
 
                 tail.WriteWideString(Finalized(emitter.EmitChildren(answer, RecordLevel), "DialogAnswerCode"));

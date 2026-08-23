@@ -685,30 +685,38 @@ public static class ScriptDeriver
         /// happens when the row carries none of the placeholders the call names — the arguments are
         /// then real code the model has to keep rather than text it can substitute.
         /// </summary>
-        private static (string Text, string Arguments, int Length)? WrappedHead(string emitted)
+        /// <summary>
+        /// A <c>Format("…",…)</c> call starting at <paramref name="at"/>, split into the literal's text
+        /// and the arguments after it, plus the index just past the call's closing paren. Null when the
+        /// text does not open with that shape.
+        /// <para/>
+        /// Such a wrapper survives only when <see cref="ScriptTextInliner"/> could not fold it, which
+        /// happens when the row carries none of the placeholders the call names — the arguments are then
+        /// real code the model has to keep rather than text it can substitute.
+        /// </summary>
+        private static (string Text, string Arguments, int End)? FormatCall(string text, int at)
         {
-            const string Open = RecordLevel + "DText(Format(\"";
-            if (!emitted.StartsWith(Open, StringComparison.Ordinal))
+            const string Open = "Format(\"";
+            if (at + Open.Length > text.Length || string.CompareOrdinal(text, at, Open, 0, Open.Length) != 0)
                 return null;
 
             // Escape() turns every quote into ~quot~, so the first quote after the opening one closes
             // the literal and cannot be an escaped quote inside it.
-            int quoteEnd = emitted.IndexOf('"', Open.Length);
-            if (quoteEnd < 0 || quoteEnd + 1 >= emitted.Length || emitted[quoteEnd + 1] != ',')
+            int quoteEnd = text.IndexOf('"', at + Open.Length);
+            if (quoteEnd < 0 || quoteEnd + 1 >= text.Length || text[quoteEnd + 1] != ',')
                 return null;
 
-            int depth = 2; // DText( and Format( are both open here.
-            int formatClose = -1;
-            for (int i = quoteEnd + 1; i < emitted.Length; i++)
+            int depth = 1; // Format( is open here.
+            for (int i = quoteEnd + 1; i < text.Length; i++)
             {
-                char c = emitted[i];
+                char c = text[i];
                 if (c is '"' or '\'')
                 {
-                    int end = emitted.IndexOf(c, i + 1);
-                    if (end < 0)
+                    int close = text.IndexOf(c, i + 1);
+                    if (close < 0)
                         return null;
 
-                    i = end;
+                    i = close;
                 }
                 else if (c is '(' or '[')
                 {
@@ -721,21 +729,26 @@ public static class ScriptDeriver
                 else if (c == ')')
                 {
                     depth--;
-                    if (depth == 1)
-                    {
-                        formatClose = i;
-                    }
-                    else if (depth == 0)
-                    {
-                        if (formatClose < 0 || i + 1 >= emitted.Length || emitted[i + 1] != ';')
-                            return null;
-
-                        return (emitted[Open.Length..quoteEnd], emitted[(quoteEnd + 2)..formatClose], i + 2);
-                    }
+                    if (depth == 0)
+                        return (text[(at + Open.Length)..quoteEnd], text[(quoteEnd + 2)..i], i + 1);
                 }
             }
 
             return null;
+        }
+
+        /// <summary>A <c>DText(Format("…",…));</c> head, and how much of the span it consumed.</summary>
+        private static (string Text, string Arguments, int Length)? WrappedHead(string emitted)
+        {
+            const string Open = RecordLevel + "DText(";
+            if (!emitted.StartsWith(Open, StringComparison.Ordinal) || FormatCall(emitted, Open.Length) is not { } call)
+                return null;
+
+            // The DText call's own closing paren and terminator have to follow the Format call's.
+            if (call.End + 1 >= emitted.Length || emitted[call.End] != ')' || emitted[call.End + 1] != ';')
+                return null;
+
+            return (call.Text, call.Arguments, call.End + 2);
         }
 
         private void Message(ScriptTextInliner inliner, ScriptObject node, string stored)
@@ -828,6 +841,24 @@ public static class ScriptDeriver
             int split = line.IndexOf("~'+\"", StringComparison.Ordinal);
             if (split >= 0 && line.EndsWith("\");", StringComparison.Ordinal))
                 return ScriptBlockShape.FromCodeText(line[(split + 4)..^"\");".Length]);
+
+            // The same wrapper a DText head can keep: the inliner could not fold this call, so the
+            // message is one argument of a Format and the rest are code. Both the named and the bare
+            // form can carry one.
+            int wrapped =
+                line.IndexOf("~'+Format(\"", StringComparison.Ordinal) is var named && named >= 0
+                    ? named + "~'+".Length
+                    : "DAnswer(".Length;
+            if (
+                line.EndsWith(");", StringComparison.Ordinal)
+                && FormatCall(line, wrapped) is { } call
+                && call.End + 2 == line.Length
+                && line[call.End] == ')'
+            )
+            {
+                ScriptPayload.SetText(node.Payload, "Msg.Args", call.Arguments);
+                return ScriptBlockShape.FromCodeText(call.Text);
+            }
 
             // DAnswer('name'); and DAnswer('main'); both carry no message.
             if (line.StartsWith("DAnswer('", StringComparison.Ordinal) && line.EndsWith("');", StringComparison.Ordinal))
