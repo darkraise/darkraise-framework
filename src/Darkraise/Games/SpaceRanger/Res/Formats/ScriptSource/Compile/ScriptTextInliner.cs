@@ -195,20 +195,18 @@ public sealed class ScriptTextInliner
             bool folded = false;
             if (wrapped)
             {
+                // A wrapper this cannot read is one the AUTHOR wrote, not one the extractor generated:
+                // Mod_RefKillingPBFix ships NewsAdd(Format(CT(...),'system',Name(...))), whose
+                // placeholder is single-quoted and named rather than the double-quoted "<N>" the
+                // extractor emits. Leaving such a call alone and inlining only the reference reproduces
+                // it exactly, so it is not a reason to give up on the file.
                 int wrapperEnd = ReadFormatArguments(code, end, arguments);
-                if (wrapperEnd < 0)
-                {
-                    diagnostics.Add($"{textPath}{id}: the Format(...) wrapping this reference is not closed");
-                    int skipTo = marker + Marker.Length;
-                    builder.Append(code, index, skipTo - index);
-                    index = skipTo;
-                    continue;
-                }
 
-                // Fold only when every placeholder the arguments name actually appears in the row, the
-                // same test Unhoist applies. Otherwise the arguments have nowhere to substitute and
-                // folding would delete them, so the wrapper stays and only the reference is inlined.
-                if (rows.TryGetValue(id, out string? rowText) && Placeholders(rowText, arguments))
+                // Fold only when the wrapper is the extractor's own AND every placeholder it names
+                // actually appears in the row, the same test Unhoist applies. Otherwise the arguments
+                // have nowhere to substitute and folding would delete them, so the wrapper stays and
+                // only the reference is inlined.
+                if (wrapperEnd >= 0 && rows.TryGetValue(id, out string? rowText) && Placeholders(rowText, arguments))
                 {
                     folded = true;
                     end = wrapperEnd;

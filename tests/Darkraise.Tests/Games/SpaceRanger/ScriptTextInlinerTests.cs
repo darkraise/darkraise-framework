@@ -256,6 +256,29 @@ public sealed class ScriptTextInlinerTests
         Assert.DoesNotContain("Format(Format(", back, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Mod_RefKillingPBFix ships <c>NewsAdd(Format(CT(...),'system',Name(...)));</c> — a wrapper the
+    /// AUTHOR wrote, whose placeholder is single-quoted and named rather than the double-quoted
+    /// <c>"&lt;N&gt;"</c> the extractor emits. It is not the extractor's own shape, so it is left alone
+    /// and only the reference is inlined; failing to read it is not a reason to give up on the file.
+    /// </summary>
+    [Fact]
+    public void AHandWrittenWrapperWithANamedPlaceholderIsLeftAlone()
+    {
+        var rows = new[]
+        {
+            new ScriptTextEntry { Id = 0, Text = "war in <system>" },
+        };
+        const string original = "NewsAdd(Format(CT(\"Script.t.0\"),'system',Name(GalaxyStar(tdwd-1))));";
+        var inliner = new ScriptTextInliner(rows, Path);
+
+        string inlined = inliner.Inline(original);
+        Assert.Equal("NewsAdd(Format(\"war in <system>\",'system',Name(GalaxyStar(tdwd-1))));", inlined);
+        Assert.Empty(inliner.Diagnostics);
+
+        Assert.Equal(original, new ScriptTextExtractor(rows, Path).Extract(inlined));
+    }
+
     /// <summary>A literal with no matching row must hoist exactly as it always did, so the pre-match
     /// cannot quietly disable hoisting for genuinely new text.</summary>
     [Fact]
