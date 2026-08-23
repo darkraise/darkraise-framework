@@ -366,6 +366,44 @@ public sealed class ScrStructureTests
         Assert.Equal("1", element.Value);
     }
 
+    /// <summary>Measure and Write must agree exactly: the buffer is sized from the former and filled by
+    /// the latter, so a disagreement leaves zero padding inside the file.</summary>
+    [Theory]
+    [InlineData(ScrVarType.Unknown, "", 2 + 2 + 1 + 4 + 2 + 1)]
+    [InlineData(ScrVarType.Integer, "1", 2 + 2 + 1 + 4 + 2 + 1 + 4)]
+    [InlineData(ScrVarType.Dword, "-1", 2 + 2 + 1 + 4 + 2 + 1 + 4)]
+    [InlineData(ScrVarType.Float, "1.5", 2 + 2 + 1 + 4 + 2 + 1 + 8)]
+    public void AnArrayVariableWritesItsElementPayloads(ScrVarType type, string value, int expected)
+    {
+        var variable = new ScrVar
+        {
+            Name = "a",
+            Type = ScrVarType.Array,
+            ArrayCount = 1,
+            ArrayElements = [new ScrArrayElement("", type, value)],
+        };
+
+        // name "a" + terminator + type byte + count, then the element: empty name terminator, its type
+        // byte, and its payload.
+        Assert.Equal(expected, ScrVarIo.MeasureForTest(variable));
+        Assert.Equal(expected, ScrVarIo.WriteForTest(variable).Length);
+    }
+
+    /// <summary>An array with no modelled elements still writes the placeholder it always did.</summary>
+    [Fact]
+    public void AnArrayWithNoModelledElementsWritesPlaceholders()
+    {
+        var variable = new ScrVar
+        {
+            Name = "a",
+            Type = ScrVarType.Array,
+            ArrayCount = 2,
+        };
+
+        Assert.Equal(2 + 2 + 1 + 4 + (2 + 1) * 2, ScrVarIo.MeasureForTest(variable));
+        Assert.Equal(ScrVarIo.MeasureForTest(variable), ScrVarIo.WriteForTest(variable).Length);
+    }
+
     /// <summary>The placeholder element most of the corpus writes carries nothing, and must stay
     /// distinguishable from one that does.</summary>
     [Fact]
