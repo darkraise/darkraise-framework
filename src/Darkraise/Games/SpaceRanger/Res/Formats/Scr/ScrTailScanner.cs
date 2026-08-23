@@ -176,9 +176,9 @@ public static class ScrTailScanner
     private static float ReadSingle(ref SpanReader reader) => BitConverter.Int32BitsToSingle(reader.ReadInt32LE());
 
     /// <summary>
-    /// <c>SkipVar</c>, keeping what it reads. The recursion, the depth ceiling and the tolerance of a
-    /// non-trivial array element all stay exactly as they were — only the count of an array's elements
-    /// is retained, which is all <c>ScriptCompiler.ArrayInit</c> needs to write it back.
+    /// A local variable's typed payload, kept rather than skipped. An array's elements are retained in
+    /// full: the walk always read them correctly, but only the count survived into the model, so a
+    /// rewrite re-emitted every element as the trivial placeholder and lost its value.
     /// </summary>
     private static ScrLocalVar ReadLocalVar(ReadOnlySpan<byte> tail, ref SpanReader reader, string name)
     {
@@ -200,16 +200,77 @@ public static class ScrTailScanner
                 return new ScrLocalVar(name, type, ScrCursor.ReadWideString(tail, ref reader));
             case ScrVarType.Array:
                 int count = ReadCount(ref reader, "array variable element count");
+                var elements = new List<ScrArrayElement>(count);
                 for (int i = 0; i < count; i++)
                 {
-                    ScrCursor.ReadWideString(tail, ref reader); // element name
-                    SkipVar(tail, ref reader, 1);
+                    string elementName = ScrCursor.ReadWideString(tail, ref reader);
+                    elements.Add(ReadArrayElement(tail, ref reader, elementName, 0));
                 }
 
-                return new ScrLocalVar(name, type, count.ToString(CultureInfo.InvariantCulture));
+                return new ScrLocalVar(name, type, count.ToString(CultureInfo.InvariantCulture)) { Elements = elements };
             default:
                 // Falling through with no payload would be a guess at this tag's size, and a wrong
                 // guess desynchronises everything after it.
+                throw new ResFormatException(
+                    FormatName,
+                    reader.Position - 1,
+                    $"Unknown script variable type tag {(byte)type}; refusing to guess its payload size."
+                );
+        }
+    }
+
+    /// <summary>Depth ceiling for nested array variables. No real file nests at all, but the recursion
+    /// below is driven by untrusted bytes and seven bytes of corrupt input buy one more frame. A cap
+    /// turns that into a <see cref="ResFormatException"/> instead of an uncatchable stack overflow.</summary>
+    private const int MaxVarDepth = 32;
+
+    /// <summary>
+    /// One array element: a full variable record of its own. EVERY shape is sized, because the walk
+    /// locates code spans and mis-sizing one desynchronises every span after it — the element bug this
+    /// replaced was silent for exactly that reason. What cannot be modelled is a nested array's own
+    /// elements, which are sized and dropped; the count is kept so the loss is visible downstream.
+    /// </summary>
+    private static ScrArrayElement ReadArrayElement(ReadOnlySpan<byte> tail, ref SpanReader reader, string name, int depth)
+    {
+        if (depth > MaxVarDepth)
+        {
+            throw new ResFormatException(
+                FormatName,
+                reader.Position,
+                $"Array variables nested more than {MaxVarDepth} deep; the file is corrupt."
+            );
+        }
+
+        var type = (ScrVarType)reader.ReadByte();
+        switch (type)
+        {
+            case ScrVarType.Unknown:
+                return new ScrArrayElement(name, type, string.Empty); // a bare tag: the usual padding element
+            case ScrVarType.Integer:
+                return new ScrArrayElement(name, type, reader.ReadInt32LE().ToString(CultureInfo.InvariantCulture));
+            case ScrVarType.Dword:
+                return new ScrArrayElement(name, type, ((int)reader.ReadUInt32LE()).ToString(CultureInfo.InvariantCulture));
+            case ScrVarType.Float:
+                return new ScrArrayElement(
+                    name,
+                    type,
+                    ScrCursor.ReadFloat64(ref reader).ToString("R", CultureInfo.InvariantCulture)
+                );
+            case ScrVarType.String:
+                return new ScrArrayElement(name, type, ScrCursor.ReadWideString(tail, ref reader));
+            case ScrVarType.Array:
+                int nested = ReadCount(ref reader, "array variable element count");
+                for (int i = 0; i < nested; i++)
+                {
+                    string nestedName = ScrCursor.ReadWideString(tail, ref reader);
+                    ReadArrayElement(tail, ref reader, nestedName, depth + 1);
+                }
+
+                return new ScrArrayElement(name, type, nested.ToString(CultureInfo.InvariantCulture));
+            default:
+                // Falling through with no payload would be a guess at this tag's size, and a wrong guess
+                // desynchronises everything after it — silently, since the walk carries on and only
+                // fails much later somewhere unrelated. Refuse the file instead.
                 throw new ResFormatException(
                     FormatName,
                     reader.Position - 1,
@@ -235,68 +296,6 @@ public static class ScrTailScanner
         return new ScrCodeSpan(kind, name, start, reader.Position - start);
     }
 
-    /// <summary>Depth ceiling for nested array variables. No real file nests at all — every array
-    /// element in the corpus is a scalar — but the recursion below is driven by untrusted bytes, and
-    /// seven bytes of corrupt input buy one more frame. A cap turns that into a
-    /// <see cref="ResFormatException"/> instead of an uncatchable stack overflow.</summary>
-    private const int MaxVarDepth = 32;
-
-    // Var.load: type byte, then a typed payload. Mirrors ScrReader.ReadVar's shape but only advances
-    // the cursor — local vars are never modelled, so an array element's content never needs
-    // validating here, unlike ScrReader's global vars which must be reproducible from ScrVar alone.
-    //
-    // An array's elements are themselves full variable records — widestr name, type byte, typed
-    // payload — so the element walk recurses. Most files carry only (empty name, type 0) placeholders,
-    // which is why sizing an element as name + tag alone survived contact with the corpus for so long;
-    // files that store real values in an array (Mod_ArtiDesignDepartment.scr's DD_weapon_exist holds
-    // nine Integer elements, 7 bytes each) then under-read 4 bytes per element and desynchronise.
-    private static void SkipVar(ReadOnlySpan<byte> tail, ref SpanReader reader, int depth = 0)
-    {
-        if (depth > MaxVarDepth)
-        {
-            throw new ResFormatException(
-                FormatName,
-                reader.Position,
-                $"Array variables nested more than {MaxVarDepth} deep; the file is corrupt."
-            );
-        }
-
-        var type = (ScrVarType)reader.ReadByte();
-        switch (type)
-        {
-            case ScrVarType.Unknown:
-                break; // A bare tag with no payload: the placeholder every padded array element uses.
-            case ScrVarType.Integer:
-            case ScrVarType.Dword:
-                reader.Skip(4);
-                break;
-            case ScrVarType.Float:
-                ScrCursor.ReadFloat64(ref reader);
-                break;
-            case ScrVarType.String:
-                ScrCursor.ReadWideString(tail, ref reader);
-                break;
-            case ScrVarType.Array:
-                int count = ReadCount(ref reader, "array variable element count");
-                for (int i = 0; i < count; i++)
-                {
-                    ScrCursor.ReadWideString(tail, ref reader); // element name
-                    SkipVar(tail, ref reader, depth + 1);
-                }
-                break;
-            default:
-                // Falling through with no payload would be a guess at this tag's size, and a wrong
-                // guess desynchronises everything after it — silently, since the walk carries on and
-                // only fails much later somewhere unrelated. Refuse the file instead.
-                throw new ResFormatException(
-                    FormatName,
-                    reader.Position - 1,
-                    $"Unknown script variable type tag {(byte)type}; refusing to guess its payload size."
-                );
-        }
-    }
-
-    // Star.load: constellation; is_subspace (v6 only); no_kling; no_come_kling; starlinks; planets; ships.
     private static ScrStar ReadStar(ReadOnlySpan<byte> tail, ref SpanReader reader, string name, bool legacy)
     {
         int constellation = reader.ReadInt32LE();
