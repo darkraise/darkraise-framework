@@ -227,5 +227,16 @@ public static class ScriptBlockDecomposer
     }
 
     private static void Join(ScriptSourceDocument document, ScriptObject begin, ScriptObject end) =>
-        document.Links.Add(new ScriptLink { Begin = begin.Id, End = end.Id });
+        document.Links.Add(
+            new ScriptLink
+            {
+                Begin = begin.Id,
+                End = end.Id,
+
+                // Statement chaining and if-block nesting: these ARE the execution flow, so they are
+                // the links that most need a head. See ScriptDeriver.Join for why the binary cannot
+                // tell us and why true is the corpus-supported default.
+                Arrow = true,
+            }
+        );
 }
