@@ -185,7 +185,7 @@ public static class SvrReader
     /// dropped.</summary>
     private static void ReadTextOutBlock(ReadOnlySpan<byte> data, ref SpanReader reader, ScriptSourceDocument doc)
     {
-        var entries = ReadBlockPar(data, ref reader, 0);
+        var entries = ReadBlockPar(data, ref reader, doc, 0);
         foreach (var entry in entries)
         {
             if (entry.Name == "rus" && entry.Block is null && doc.ScriptTextOut.Length == 0)
@@ -206,7 +206,7 @@ public static class SvrReader
     /// it is empty in every version-7 file, so it is preserved verbatim rather than interpreted.</summary>
     private static void ReadTranslationBlock(ReadOnlySpan<byte> data, ref SpanReader reader, ScriptSourceDocument doc)
     {
-        var entries = ReadBlockPar(data, ref reader, 0);
+        var entries = ReadBlockPar(data, ref reader, doc, 0);
         if (entries.Count == 0)
             return;
 
@@ -228,7 +228,7 @@ public static class SvrReader
     private static void ReadTextTable(ReadOnlySpan<byte> data, ref SpanReader reader, ScriptSourceDocument doc)
     {
         int start = reader.Position;
-        foreach (var entry in ReadBlockPar(data, ref reader, 0))
+        foreach (var entry in ReadBlockPar(data, ref reader, doc, 0))
         {
             if (
                 entry.Block is not null
@@ -536,8 +536,15 @@ public static class SvrReader
     private sealed record BlockParEntry(string Name, string? Value, List<BlockParEntry>? Block);
 
     /// <summary>Reads the editor's generic name/value tree (<c>EC_BlockPar.pas</c>). The leading
-    /// flag says whether the writer emitted its sort index, which adds two integers per entry.</summary>
-    private static List<BlockParEntry> ReadBlockPar(ReadOnlySpan<byte> data, ref SpanReader reader, int depth)
+    /// flag says whether the writer emitted its sort index, which adds two integers per entry. The
+    /// flag and those index bytes are the only part of a BlockPar the entry tree cannot express, so
+    /// they are recorded on the document in walk order for a writer to reproduce.</summary>
+    private static List<BlockParEntry> ReadBlockPar(
+        ReadOnlySpan<byte> data,
+        ref SpanReader reader,
+        ScriptSourceDocument doc,
+        int depth
+    )
     {
         if (depth > MaxBlockParDepth)
         {
@@ -549,12 +556,16 @@ public static class SvrReader
         // Cheapest entry: the sort index if present, the kind byte, and two empty-string terminators.
         EnsureCountFits(count, sorted ? 13 : 5, reader.Remaining, reader.Position, "BlockPar entry count");
 
+        // Reserved before the entry loop so a nested block lands after its parent, not before it.
+        var sorting = new BlockParSorting { Sorted = sorted };
+        doc.BlockParSorting.Add(sorting);
+
         var entries = new List<BlockParEntry>(count);
         for (int i = 0; i < count; i++)
         {
             if (sorted)
             {
-                reader.Skip(8);
+                sorting.EntrySortIndices.Add(reader.ReadBytes(8).ToArray());
             }
             int kindAt = reader.Position;
             byte kind = reader.ReadByte();
@@ -563,7 +574,7 @@ public static class SvrReader
                 kind switch
                 {
                     1 => new BlockParEntry(name, ReadWideString(data, ref reader), null),
-                    2 => new BlockParEntry(name, null, ReadBlockPar(data, ref reader, depth + 1)),
+                    2 => new BlockParEntry(name, null, ReadBlockPar(data, ref reader, doc, depth + 1)),
                     _ => throw new ResFormatException(
                         FormatName,
                         kindAt,
