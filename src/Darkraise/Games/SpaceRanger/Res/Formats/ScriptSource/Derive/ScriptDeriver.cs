@@ -146,18 +146,49 @@ public static class ScriptDeriver
             for (int i = 0; i < count; i++)
             {
                 var local = structure.LocalVars[i];
-                Variable(local.Name, TypeName(local.Type), local.Init, isGlobal: false);
+                Variable(local.Name, TypeName(local.Type), local.Init, isGlobal: false, local.Elements);
             }
         }
 
-        private void Variable(string name, string type, string init, bool isGlobal)
+        private void Variable(
+            string name,
+            string type,
+            string init,
+            bool isGlobal,
+            IReadOnlyList<ScrArrayElement>? elements = null
+        )
         {
             var node = Add("TVar", name);
             ScriptPayload.SetText(node.Payload, "Var.Type", type);
             ScriptPayload.SetText(node.Payload, "Init", init);
             ScriptPayload.SetBool(node.Payload, "Global", isGlobal);
+
+            // Only written when it carries something. An array of trivial placeholder elements is the
+            // corpus norm and the compiler reproduces it from the count alone.
+            if (elements is { Count: > 0 } && elements.Any(e => e.Type != ScrVarType.Unknown || e.Name.Length > 0))
+            {
+                if (elements.Any(e => e.Type == ScrVarType.Array))
+                {
+                    // ScrArrayElement keeps a nested array's count but not its elements, so nothing here
+                    // could reproduce them. No corpus file nests, and saying so beats writing an empty
+                    // array over whatever it held.
+                    diagnostics.Add($"TVar '{name}': a nested array element cannot be reproduced");
+                }
+
+                ScriptPayload.SetText(node.Payload, "Array.Elements", Encode(elements));
+            }
+
             variables.Add(node);
         }
+
+        /// <summary>
+        /// <c>name:type:value</c> per element, joined by <c>;</c>. Every corpus element is unnamed and
+        /// holds an integer, so neither separator can occur in the parts; a name or value that did
+        /// contain one would come back split, which is why <see cref="Decode"/>'s inverse is pinned by a
+        /// round-trip test rather than trusted.
+        /// </summary>
+        private static string Encode(IReadOnlyList<ScrArrayElement> elements) =>
+            string.Join(";", elements.Select(e => e.Name + ":" + (int)e.Type + ":" + e.Value));
 
         /// <summary>The corpus spelling of each variable class, as <c>ScriptCompiler.ToScrVar</c>
         /// switches on it. "Integer" and "String" are the enum's names and appear in no source file.</summary>
@@ -646,6 +677,80 @@ public static class ScriptDeriver
             Join(owner, Opaque(emitted, RecordLevel, kind));
         }
 
+        /// <summary>
+        /// A <c>DText(Format("…",…));</c> head, split into the message text and the wrapper's remaining
+        /// arguments. Null when the span does not open with that shape.
+        /// <para/>
+        /// The wrapper survives only when <see cref="ScriptTextInliner"/> could not fold it, which
+        /// happens when the row carries none of the placeholders the call names — the arguments are
+        /// then real code the model has to keep rather than text it can substitute.
+        /// </summary>
+        /// <summary>
+        /// A <c>Format("…",…)</c> call starting at <paramref name="at"/>, split into the literal's text
+        /// and the arguments after it, plus the index just past the call's closing paren. Null when the
+        /// text does not open with that shape.
+        /// <para/>
+        /// Such a wrapper survives only when <see cref="ScriptTextInliner"/> could not fold it, which
+        /// happens when the row carries none of the placeholders the call names — the arguments are then
+        /// real code the model has to keep rather than text it can substitute.
+        /// </summary>
+        private static (string Text, string Arguments, int End)? FormatCall(string text, int at)
+        {
+            const string Open = "Format(\"";
+            if (at + Open.Length > text.Length || string.CompareOrdinal(text, at, Open, 0, Open.Length) != 0)
+                return null;
+
+            // Escape() turns every quote into ~quot~, so the first quote after the opening one closes
+            // the literal and cannot be an escaped quote inside it.
+            int quoteEnd = text.IndexOf('"', at + Open.Length);
+            if (quoteEnd < 0 || quoteEnd + 1 >= text.Length || text[quoteEnd + 1] != ',')
+                return null;
+
+            int depth = 1; // Format( is open here.
+            for (int i = quoteEnd + 1; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c is '"' or '\'')
+                {
+                    int close = text.IndexOf(c, i + 1);
+                    if (close < 0)
+                        return null;
+
+                    i = close;
+                }
+                else if (c is '(' or '[')
+                {
+                    depth++;
+                }
+                else if (c == ']')
+                {
+                    depth--;
+                }
+                else if (c == ')')
+                {
+                    depth--;
+                    if (depth == 0)
+                        return (text[(at + Open.Length)..quoteEnd], text[(quoteEnd + 2)..i], i + 1);
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>A <c>DText(Format("…",…));</c> head, and how much of the span it consumed.</summary>
+        private static (string Text, string Arguments, int Length)? WrappedHead(string emitted)
+        {
+            const string Open = RecordLevel + "DText(";
+            if (!emitted.StartsWith(Open, StringComparison.Ordinal) || FormatCall(emitted, Open.Length) is not { } call)
+                return null;
+
+            // The DText call's own closing paren and terminator have to follow the Format call's.
+            if (call.End + 1 >= emitted.Length || emitted[call.End] != ')' || emitted[call.End + 1] != ';')
+                return null;
+
+            return (call.Text, call.Arguments, call.End + 2);
+        }
+
         private void Message(ScriptTextInliner inliner, ScriptObject node, string stored)
         {
             string emitted = ScriptBlockShape.Unfinalize(inliner.Inline(stored), "DialogMsgCode");
@@ -664,7 +769,16 @@ public static class ScriptDeriver
             string head = close < 0 ? emitted : emitted[..(close + Close.Length)];
             string rest = close < 0 ? string.Empty : emitted[(close + Close.Length)..];
 
-            if (close >= 0 && emitted.StartsWith(Open, StringComparison.Ordinal))
+            // A head the inliner could not fold keeps its Format wrapper, so the message text is one
+            // argument of a call rather than the whole of DText's. The text still belongs in Msg; the
+            // arguments the wrapper carries are code and go beside it, for the compiler to put back.
+            if (WrappedHead(emitted) is { } wrapped)
+            {
+                ScriptPayload.SetText(node.Payload, "Msg", ScriptBlockShape.FromCodeText(wrapped.Text));
+                ScriptPayload.SetText(node.Payload, "Msg.Args", wrapped.Arguments);
+                rest = emitted[wrapped.Length..];
+            }
+            else if (close >= 0 && emitted.StartsWith(Open, StringComparison.Ordinal))
             {
                 ScriptPayload.SetText(node.Payload, "Msg", ScriptBlockShape.FromCodeText(head[Open.Length..^Close.Length]));
             }
@@ -683,9 +797,34 @@ public static class ScriptDeriver
         {
             ScriptPayload.SetText(node.Payload, "Msg", AnswerMessage(inliner, node, answer));
 
+            // The node was named from the record's command, but BuildAnswerSpan re-emits the LINE from
+            // Name — so the line's own spelling has to win, and the record's is kept separately only
+            // when the two disagree. Mod_RevElection is the corpus's one case.
+            string lineName = AnswerName(inliner.Inline(answer.Line).Trim());
+            if (lineName.Length > 0)
+                node.Name = lineName;
+            if (!string.Equals(answer.Command, node.Name, StringComparison.Ordinal))
+                ScriptPayload.SetText(node.Payload, "Command", answer.Command);
+
             string emitted = ScriptBlockShape.Unfinalize(inliner.Inline(stored), "DialogAnswerCode");
             if (emitted.Length > 0)
                 Join(node, Opaque(emitted, RecordLevel, "DialogAnswerCode"));
+        }
+
+        /// <summary>The name inside a stored DAnswer line, or empty when the line carries none — the
+        /// double-quoted form is a message with no name at all.</summary>
+        private static string AnswerName(string line)
+        {
+            const string Open = "DAnswer('";
+            if (!line.StartsWith(Open, StringComparison.Ordinal))
+                return string.Empty;
+
+            int end = line.IndexOf('\'', Open.Length);
+            if (end < 0)
+                return string.Empty;
+
+            string name = line[Open.Length..end];
+            return name.EndsWith('~') ? name[..^1] : name;
         }
 
         /// <summary>
@@ -702,6 +841,24 @@ public static class ScriptDeriver
             int split = line.IndexOf("~'+\"", StringComparison.Ordinal);
             if (split >= 0 && line.EndsWith("\");", StringComparison.Ordinal))
                 return ScriptBlockShape.FromCodeText(line[(split + 4)..^"\");".Length]);
+
+            // The same wrapper a DText head can keep: the inliner could not fold this call, so the
+            // message is one argument of a Format and the rest are code. Both the named and the bare
+            // form can carry one.
+            int wrapped =
+                line.IndexOf("~'+Format(\"", StringComparison.Ordinal) is var named && named >= 0
+                    ? named + "~'+".Length
+                    : "DAnswer(".Length;
+            if (
+                line.EndsWith(");", StringComparison.Ordinal)
+                && FormatCall(line, wrapped) is { } call
+                && call.End + 2 == line.Length
+                && line[call.End] == ')'
+            )
+            {
+                ScriptPayload.SetText(node.Payload, "Msg.Args", call.Arguments);
+                return ScriptBlockShape.FromCodeText(call.Text);
+            }
 
             // DAnswer('name'); and DAnswer('main'); both carry no message.
             if (line.StartsWith("DAnswer('", StringComparison.Ordinal) && line.EndsWith("');", StringComparison.Ordinal))

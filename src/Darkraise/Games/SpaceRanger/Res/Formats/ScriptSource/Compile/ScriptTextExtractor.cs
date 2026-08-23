@@ -21,6 +21,8 @@ using Darkraise.Games.SpaceRanger.Res.Formats.ScriptLang;
 /// </summary>
 public sealed class ScriptTextExtractor
 {
+    private const string FormatOpen = "Format(";
+
     private static readonly string[] ExemptTags = ["<br>", "<player>", "<playerfull>", "<clr>", "<clrend>"];
 
     private readonly IReadOnlyList<ScriptTextEntry> previous;
@@ -59,8 +61,15 @@ public sealed class ScriptTextExtractor
         for (int i = literals.Count - 1; i >= 0; i--)
         {
             var literal = literals[i];
+            // Whether this literal is the head of a Format( call in the ORIGINAL code. When it is, the
+            // wrapper is already present — ScriptTextInliner preserved one it could not fold — so the
+            // literal must map straight back to its row instead of being hoisted into a second wrapper.
+            bool formatHead =
+                literal.Start >= FormatOpen.Length
+                && string.CompareOrdinal(code, literal.Start - FormatOpen.Length, FormatOpen, 0, FormatOpen.Length) == 0;
+
             builder.Remove(literal.Start, literal.Length);
-            builder.Insert(literal.Start, Rewrite(literal));
+            builder.Insert(literal.Start, Rewrite(literal, formatHead));
         }
 
         return builder.ToString();
@@ -125,8 +134,102 @@ public sealed class ScriptTextExtractor
         return builder.Append(inner, index, inner.Length - index).ToString();
     }
 
-    private string Rewrite(ScriptStringLiteral literal)
+    /// <summary>A literal that is nothing but a positional placeholder is a marker this extractor
+    /// wrote itself and <see cref="ScriptTextInliner"/> preserved, not translatable text. Extracting it
+    /// would allocate a row for "&lt;0&gt;" and hoist its own run straight back out.</summary>
+    private static bool IsPlaceholderLiteral(string inner)
     {
+        if (inner.Length < 3 || inner[0] != '<' || inner[^1] != '>')
+            return false;
+
+        for (int i = 1; i < inner.Length - 1; i++)
+        {
+            if (!char.IsAsciiDigit(inner[i]))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether any <c>&lt;N&gt;</c> run survives in the text, which marks it as a hoisted
+    /// template rather than a literal restored whole.</summary>
+    private static bool HasPositionalPlaceholder(string inner)
+    {
+        for (int open = inner.IndexOf('<'); open >= 0; open = inner.IndexOf('<', open + 1))
+        {
+            int close = inner.IndexOf('>', open + 1);
+            if (close < 0)
+                return false;
+
+            if (IsPlaceholderLiteral(inner[open..(close + 1)]))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the table already holds the text this literal would hoist to. A bare
+    /// <c>&lt;N&gt;</c> always hoists to the body <c>&lt;0&gt;</c>, whatever N was, because Hoist
+    /// numbers placeholders from zero as it meets them.</summary>
+    private bool TableHoldsHoistOf(string inner)
+    {
+        string body = Hoist(inner, []);
+        foreach (var entry in previous)
+        {
+            if (entry.Text == body)
+                return true;
+        }
+
+        return false;
+    }
+
+    private string Rewrite(ScriptStringLiteral literal, bool formatHead)
+    {
+        // What the table already holds for this exact text, if anything. Both rules below turn on it,
+        // and mod_invaders proves why: its row 2 IS the text "<0>", used to synthesise a placeholder
+        // string at runtime, so no shape test alone can tell a marker from translatable text.
+        int matched = -1;
+        if (literal.Quote == '"')
+        {
+            string whole = Unescape(literal.Inner);
+            foreach (var entry in previous)
+            {
+                if (entry.Text == whole)
+                {
+                    matched = entry.Id;
+                    break;
+                }
+            }
+        }
+
+        // A bare <N> is a marker this extractor wrote and ScriptTextInliner preserved around a wrapper
+        // it could not fold — UNLESS the table really holds the row hoisting it would land on.
+        //
+        // Both readings occur. In PC_part0 the "<0>" beside a preserved wrapper is a marker, and
+        // hoisting it would allocate a junk row for "<0>". In mod_invaders row 2 IS the text "<0>", so
+        // Format(CT(2),"<0>",1) folds to the literal "<1>" — a different index, but hoisting it yields
+        // body "<0>" and argument 1, which is exactly the call it came from. The row's existence is
+        // what separates the two, so the probe hoists first and asks whether the table knows the body.
+        if (literal.Quote == '"' && IsPlaceholderLiteral(literal.Inner) && !TableHoldsHoistOf(literal.Inner))
+            return "\"" + literal.Inner + "\"";
+
+        // A literal matching a row verbatim is one the inliner restored, and re-hoisting it would
+        // mutate the text out of its own row, renumber it, and swallow the Format arguments the
+        // original call carried.
+        //
+        // Not when a positional placeholder survives in it, though. Substitute puts a hoisted
+        // expression back INSIDE its angle brackets, so a row reading "a <0> b" whose expression is the
+        // literal 0 restores to "a <0> b" unchanged — indistinguishable from the row itself. That is a
+        // hoisted template, and it has to go through Hoist to get its Format wrapper back.
+        // A Format head keeps its row even with a placeholder still in it: PC_final row 149 carries a
+        // stray <1> the call never fills, and hoisting that would invent a row and nest a second
+        // wrapper around one the code already has.
+        if (matched >= 0 && (formatHead || !HasPositionalPlaceholder(literal.Inner)))
+        {
+            Record(matched, Unescape(literal.Inner));
+            return "CT(\"" + textPath + matched.ToString(CultureInfo.InvariantCulture) + "\")";
+        }
+
         var arguments = new List<string>();
         string body = Hoist(literal.Inner, arguments);
 

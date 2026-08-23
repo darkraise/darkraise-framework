@@ -70,6 +70,11 @@ public static class RsonWriter
         WriteString(sb, padding, 2, "ScriptName", doc.ScriptName, last: false);
         WriteString(sb, padding, 2, "ScriptFileOut", doc.ScriptFileOut, last: false);
         WriteString(sb, padding, 2, "ScriptTextOut", doc.ScriptTextOut, last: false);
+
+        // Omitted when it matches ScriptName: no authored source carries this key, and emitting it
+        // unconditionally would break the byte-identical round trip over all 213 of them.
+        if (doc.TextTableName.Length > 0 && !string.Equals(doc.TextTableName, doc.ScriptName, StringComparison.Ordinal))
+            WriteString(sb, padding, 2, "ScriptTextName", doc.TextTableName, last: false);
         // A writer generation represented by 12 of the 213 corpus files omits this whole block; for
         // those files its absence is the only deviation from the values recomputed here, so the
         // block is reproduced or dropped wholesale rather than per-line.

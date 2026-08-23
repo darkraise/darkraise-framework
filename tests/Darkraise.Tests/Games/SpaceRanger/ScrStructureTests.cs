@@ -3,6 +3,7 @@ using System.Linq;
 using Darkraise.Games.SpaceRanger.Res.Formats.Scr;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Compile;
+using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Derive;
 
 namespace Darkraise.Tests.Games.SpaceRanger;
 
@@ -309,5 +310,181 @@ public sealed class ScrStructureTests
         Assert.Empty(structure.Places);
         Assert.Empty(structure.Items);
         Assert.Equal(3, structure.Spans.Count); // InitCode, TurnCode, DialogBeginCode always exist
+    }
+
+    /// <summary>
+    /// A whole tail holding exactly one array local, hand-assembled. Every count after it has to be
+    /// written too — ScrTailScanner.Read walks the entire tail and throws before returning if the
+    /// stream ends early, so a partial tail proves nothing.
+    /// </summary>
+    private static byte[] TailWithArrayLocal(ScrVarType elementType, int elementValue)
+    {
+        var bytes = new List<byte>();
+
+        void Int32(int value) => bytes.AddRange(BitConverter.GetBytes(value));
+        void WideString(string value)
+        {
+            bytes.AddRange(System.Text.Encoding.Unicode.GetBytes(value));
+            bytes.AddRange([0, 0]);
+        }
+
+        Int32(1); // localVarCount
+        WideString("a");
+        bytes.Add((byte)ScrVarType.Array);
+        Int32(1); // element count
+        WideString(""); // every corpus element is unnamed
+        bytes.Add((byte)elementType);
+        if (elementType is ScrVarType.Integer or ScrVarType.Dword)
+            Int32(elementValue);
+
+        Int32(0); // constellations, a scalar rather than a count
+        Int32(0); // starCount
+        Int32(0); // placeCount
+        Int32(0); // itemCount
+        Int32(0); // groupCount
+        Int32(0); // groupLinkCount
+        WideString(""); // InitCode
+        WideString(""); // TurnCode
+        WideString(""); // DialogBeginCode
+        Int32(0); // stateCount
+        Int32(0); // dialogCount
+        Int32(0); // msgCount
+        Int32(0); // answerCount
+
+        return [.. bytes];
+    }
+
+    [Fact]
+    public void AnArrayElementKeepsItsTypeAndValue()
+    {
+        var structure = ScrTailScanner.Read(TailWithArrayLocal(ScrVarType.Integer, 1), version: 8);
+        var array = Assert.Single(structure.LocalVars, v => v.Type == ScrVarType.Array);
+
+        Assert.Equal("1", array.Init);
+        var element = Assert.Single(array.Elements);
+        Assert.Equal("", element.Name);
+        Assert.Equal(ScrVarType.Integer, element.Type);
+        Assert.Equal("1", element.Value);
+    }
+
+    /// <summary>Measure and Write must agree exactly: the buffer is sized from the former and filled by
+    /// the latter, so a disagreement leaves zero padding inside the file.</summary>
+    [Theory]
+    [InlineData(ScrVarType.Unknown, "", 2 + 2 + 1 + 4 + 2 + 1)]
+    [InlineData(ScrVarType.Integer, "1", 2 + 2 + 1 + 4 + 2 + 1 + 4)]
+    [InlineData(ScrVarType.Dword, "-1", 2 + 2 + 1 + 4 + 2 + 1 + 4)]
+    [InlineData(ScrVarType.Float, "1.5", 2 + 2 + 1 + 4 + 2 + 1 + 8)]
+    public void AnArrayVariableWritesItsElementPayloads(ScrVarType type, string value, int expected)
+    {
+        var variable = new ScrVar
+        {
+            Name = "a",
+            Type = ScrVarType.Array,
+            ArrayCount = 1,
+            ArrayElements = [new ScrArrayElement("", type, value)],
+        };
+
+        // name "a" + terminator + type byte + count, then the element: empty name terminator, its type
+        // byte, and its payload.
+        Assert.Equal(expected, ScrVarIo.MeasureForTest(variable));
+        Assert.Equal(expected, ScrVarIo.WriteForTest(variable).Length);
+    }
+
+    /// <summary>
+    /// The whole array path end to end: a tail holding an array whose element carries a value, derived
+    /// into a source document and compiled back. This is the round trip Mod_ShuWarriors and
+    /// Mod_ArtiDesignDepartment failed by four and 116 bytes.
+    /// </summary>
+    [Theory]
+    [InlineData(ScrVarType.Integer, 1)]
+    [InlineData(ScrVarType.Integer, -7)]
+    [InlineData(ScrVarType.Dword, 42)]
+    public void AnArrayElementSurvivesDeriveAndCompile(ScrVarType type, int value)
+    {
+        byte[] tail = TailWithArrayLocal(type, value);
+        var script = new ScrScript
+        {
+            Version = 8,
+            GlobalVars = [],
+            GlobalCode = "",
+            Tail = tail,
+        };
+
+        var derived = ScriptDeriver.Derive(script, new ScriptDeriveOptions { ScriptName = "t", TableName = "t" });
+        Assert.Empty(derived.Diagnostics);
+
+        var rebuilt = ScrTailScanner.Read(
+            ScrReader.Read(ScriptCompiler.Compile(derived.Document, new ScriptCompileOptions { Version = 8 }).Script).Tail,
+            8
+        );
+        var element = Assert.Single(Assert.Single(rebuilt.LocalVars, v => v.Type == ScrVarType.Array).Elements);
+
+        Assert.Equal(type, element.Type);
+        Assert.Equal(value.ToString(System.Globalization.CultureInfo.InvariantCulture), element.Value);
+    }
+
+    /// <summary>
+    /// Mod_RevElection stores an answer whose record command is <c>Planet</c> while its own line reads
+    /// <c>'planet~'</c>. One name field cannot hold both spellings, so the payload carries the record's.
+    /// </summary>
+    [Fact]
+    public void AnAnswersRecordCommandCanDifferFromItsLine()
+    {
+        var document = new ScriptSourceDocument
+        {
+            FileId = 0x22334455,
+            FileVersion = 8,
+            ScriptName = "t",
+        };
+        var dialog = new ScriptObject
+        {
+            Id = 0,
+            Type = "TDialog",
+            Category = "TDialog",
+            Name = "d",
+        };
+        var answer = new ScriptObject
+        {
+            Id = 1,
+            Type = "TDialogAnswer",
+            Category = "TDialogAnswer",
+            Name = "planet",
+        };
+        ScriptPayload.SetText(answer.Payload, "Msg", "pick");
+        ScriptPayload.SetText(answer.Payload, "Command", "Planet");
+        document.Objects.Add(dialog);
+        document.Objects.Add(answer);
+
+        var stored = Assert.Single(ReadBack(document).Answers);
+
+        Assert.Equal("Planet", stored.Command);
+        Assert.Contains("DAnswer('planet~'", stored.Line, StringComparison.Ordinal);
+    }
+
+    /// <summary>An array with no modelled elements still writes the placeholder it always did.</summary>
+    [Fact]
+    public void AnArrayWithNoModelledElementsWritesPlaceholders()
+    {
+        var variable = new ScrVar
+        {
+            Name = "a",
+            Type = ScrVarType.Array,
+            ArrayCount = 2,
+        };
+
+        Assert.Equal(2 + 2 + 1 + 4 + (2 + 1) * 2, ScrVarIo.MeasureForTest(variable));
+        Assert.Equal(ScrVarIo.MeasureForTest(variable), ScrVarIo.WriteForTest(variable).Length);
+    }
+
+    /// <summary>The placeholder element most of the corpus writes carries nothing, and must stay
+    /// distinguishable from one that does.</summary>
+    [Fact]
+    public void ATrivialArrayElementCarriesNoValue()
+    {
+        var structure = ScrTailScanner.Read(TailWithArrayLocal(ScrVarType.Unknown, 0), version: 8);
+        var element = Assert.Single(Assert.Single(structure.LocalVars, v => v.Type == ScrVarType.Array).Elements);
+
+        Assert.Equal(ScrVarType.Unknown, element.Type);
+        Assert.Equal("", element.Value);
     }
 }

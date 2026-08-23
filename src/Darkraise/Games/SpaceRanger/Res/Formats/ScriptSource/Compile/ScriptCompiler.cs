@@ -62,17 +62,27 @@ public static class ScriptCompiler
     /// through to the plain form for anything else, but the corpus ships commands it never knew
     /// (<c>restart</c>, <c>block</c>), so the allowlist is gone.
     /// </summary>
-    public static string BuildAnswerSpan(string name, string message, string level)
+    public static string BuildAnswerSpan(string name, string message, string level, string arguments = "")
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(arguments);
 
         // Zero-length, not blank-after-trimming: one corpus answer is named " " and ships as
         // DAnswer(' '), so trimming before this test would move it to the wrong row.
         if (name.Length == 0)
         {
-            return level + "DAnswer(\"" + ScriptCodeEmitter.ToCodeText(message) + "\");\r\n";
+            // An answer with neither name nor message ships as DAnswer(''): the double-quoted form
+            // would be extracted into a CT() reference to an empty string that no table holds.
+            // Zero-length, not blank-after-trimming — an empty name with a " " message ships as
+            // DAnswer(" ") and must keep it.
+            if (message.Length == 0)
+            {
+                return level + "DAnswer('');\r\n";
+            }
+
+            return level + "DAnswer(" + WrapMessage(ScriptCodeEmitter.ToCodeText(message), arguments) + ");\r\n";
         }
 
         // 'main' never carries a message: 25 bare 'main' and zero 'main~' across the corpus.
@@ -86,8 +96,14 @@ public static class ScriptCompiler
             return level + "DAnswer('" + name + "');\r\n";
         }
 
-        return level + "DAnswer('" + name + "~'+\"" + ScriptCodeEmitter.ToCodeText(message) + "\");\r\n";
+        return level + "DAnswer('" + name + "~'+" + WrapMessage(ScriptCodeEmitter.ToCodeText(message), arguments) + ");\r\n";
     }
+
+    /// <summary>A message the inliner could not unwrap stays one argument of a Format, exactly as a
+    /// DText head does. Empty arguments mean the ordinary bare literal, which is all but a handful of
+    /// the corpus.</summary>
+    private static string WrapMessage(string text, string arguments) =>
+        arguments.Length > 0 ? "Format(\"" + text + "\"," + arguments + ")" : "\"" + text + "\"";
 
     /// <summary>
     /// Trims a code span to the terminator the stored field actually carries. The emitter ends every
@@ -120,7 +136,11 @@ public static class ScriptCompiler
             context = ScriptCompileContext.Create(document);
             emitter = new ScriptCodeEmitter(context, diagnostics);
 
-            string name = options.ScriptNameOverride ?? document.ScriptName;
+            // The override wins so a deliberate rename can retarget the table; otherwise the document's
+            // own record wins, which is what keeps a cloned script pointing at the table it shipped
+            // naming instead of silently orphaning every translated string.
+            string name =
+                options.ScriptNameOverride ?? (document.TextTableName.Length > 0 ? document.TextTableName : document.ScriptName);
             extractor = new ScriptTextExtractor(document.Text, "Script." + name + ".");
 
             dialogNames = context.Dialogs.Select(d => d.Name).ToHashSet(StringComparer.Ordinal);
@@ -619,7 +639,14 @@ public static class ScriptCompiler
                 // produces — carries no terminator of its own. That is what leaves 8 corpus spans
                 // ending in a bare ';': a message with no linked children is this line and nothing
                 // else.
-                string head = RecordLevel + "DText(\"" + ScriptCodeEmitter.ToCodeText(TextOf(message.Payload, "Msg")) + "\");";
+                // Msg.Args is set only for a message whose stored head kept a Format wrapper the inliner
+                // could not fold: the text is one argument of that call, and the rest are code.
+                string arguments = TextOf(message.Payload, "Msg.Args");
+                string text = ScriptCodeEmitter.ToCodeText(TextOf(message.Payload, "Msg"));
+                string head =
+                    arguments.Length > 0
+                        ? RecordLevel + "DText(Format(\"" + text + "\"," + arguments + "));"
+                        : RecordLevel + "DText(\"" + text + "\");";
                 tail.WriteWideString(Finalized(head + emitter.EmitChildren(message, RecordLevel), DialogMsgKind));
             }
         }
@@ -629,11 +656,20 @@ public static class ScriptCompiler
             tail.WriteInt32(context.DialogAnswers.Count);
             foreach (var answer in context.DialogAnswers)
             {
-                tail.WriteWideString(answer.Name);
+                // The record's command and the DAnswer line disagree in case on at least one corpus
+                // script (Mod_RevElection stores Planet against a line reading 'planet~'), so the
+                // payload may override the record's spelling. The line always uses Name.
+                string command = TextOf(answer.Payload, "Command");
+                tail.WriteWideString(command.Length > 0 ? command : answer.Name);
 
                 // The answer line is a synthesized statement rather than a walked block, and the
                 // stored field drops its terminator entirely.
-                string span = BuildAnswerSpan(answer.Name, TextOf(answer.Payload, "Msg"), RecordLevel);
+                string span = BuildAnswerSpan(
+                    answer.Name,
+                    TextOf(answer.Payload, "Msg"),
+                    RecordLevel,
+                    TextOf(answer.Payload, "Msg.Args")
+                );
                 tail.WriteWideString(extractor.Extract(span.TrimEnd('\r', '\n')));
 
                 tail.WriteWideString(Finalized(emitter.EmitChildren(answer, RecordLevel), "DialogAnswerCode"));
@@ -811,6 +847,7 @@ public static class ScriptCompiler
                         Name = variable.Name,
                         Type = ScrVarType.Array,
                         ArrayCount = ArrayInit(variable, init),
+                        ArrayElements = DecodeArrayElements(TextOf(variable.Payload, "Array.Elements")),
                     };
                 default:
                     if (type != "Unknown")
@@ -820,6 +857,41 @@ public static class ScriptCompiler
 
                     return new ScrVar { Name = variable.Name, Type = ScrVarType.Unknown };
             }
+        }
+
+        /// <summary>
+        /// The inverse of <c>ScriptDeriver.Encode</c>: <c>name:type:value</c> per element, joined by
+        /// <c>;</c>. An absent or malformed value yields no elements, which reproduces the trivial
+        /// placeholder every other corpus array writes rather than guessing at a shape.
+        /// </summary>
+        private static IReadOnlyList<ScrArrayElement> DecodeArrayElements(string encoded)
+        {
+            if (encoded.Length == 0)
+                return [];
+
+            var elements = new List<ScrArrayElement>();
+            foreach (string part in encoded.Split(';'))
+            {
+                int name = part.IndexOf(':', StringComparison.Ordinal);
+                int type = name < 0 ? -1 : part.IndexOf(':', name + 1);
+                if (
+                    type < 0
+                    || !int.TryParse(
+                        part.AsSpan(name + 1, type - name - 1),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int tag
+                    )
+                    || !Enum.IsDefined(typeof(ScrVarType), (byte)tag)
+                )
+                {
+                    return [];
+                }
+
+                elements.Add(new ScrArrayElement(part[..name], (ScrVarType)tag, part[(type + 1)..]));
+            }
+
+            return elements;
         }
 
         /// <summary>An array's Init holds its element count, and an absent or unparseable one means
