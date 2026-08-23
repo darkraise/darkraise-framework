@@ -646,6 +646,67 @@ public static class ScriptDeriver
             Join(owner, Opaque(emitted, RecordLevel, kind));
         }
 
+        /// <summary>
+        /// A <c>DText(Format("…",…));</c> head, split into the message text and the wrapper's remaining
+        /// arguments. Null when the span does not open with that shape.
+        /// <para/>
+        /// The wrapper survives only when <see cref="ScriptTextInliner"/> could not fold it, which
+        /// happens when the row carries none of the placeholders the call names — the arguments are
+        /// then real code the model has to keep rather than text it can substitute.
+        /// </summary>
+        private static (string Text, string Arguments, int Length)? WrappedHead(string emitted)
+        {
+            const string Open = RecordLevel + "DText(Format(\"";
+            if (!emitted.StartsWith(Open, StringComparison.Ordinal))
+                return null;
+
+            // Escape() turns every quote into ~quot~, so the first quote after the opening one closes
+            // the literal and cannot be an escaped quote inside it.
+            int quoteEnd = emitted.IndexOf('"', Open.Length);
+            if (quoteEnd < 0 || quoteEnd + 1 >= emitted.Length || emitted[quoteEnd + 1] != ',')
+                return null;
+
+            int depth = 2; // DText( and Format( are both open here.
+            int formatClose = -1;
+            for (int i = quoteEnd + 1; i < emitted.Length; i++)
+            {
+                char c = emitted[i];
+                if (c is '"' or '\'')
+                {
+                    int end = emitted.IndexOf(c, i + 1);
+                    if (end < 0)
+                        return null;
+
+                    i = end;
+                }
+                else if (c is '(' or '[')
+                {
+                    depth++;
+                }
+                else if (c == ']')
+                {
+                    depth--;
+                }
+                else if (c == ')')
+                {
+                    depth--;
+                    if (depth == 1)
+                    {
+                        formatClose = i;
+                    }
+                    else if (depth == 0)
+                    {
+                        if (formatClose < 0 || i + 1 >= emitted.Length || emitted[i + 1] != ';')
+                            return null;
+
+                        return (emitted[Open.Length..quoteEnd], emitted[(quoteEnd + 2)..formatClose], i + 2);
+                    }
+                }
+            }
+
+            return null;
+        }
+
         private void Message(ScriptTextInliner inliner, ScriptObject node, string stored)
         {
             string emitted = ScriptBlockShape.Unfinalize(inliner.Inline(stored), "DialogMsgCode");
@@ -664,7 +725,16 @@ public static class ScriptDeriver
             string head = close < 0 ? emitted : emitted[..(close + Close.Length)];
             string rest = close < 0 ? string.Empty : emitted[(close + Close.Length)..];
 
-            if (close >= 0 && emitted.StartsWith(Open, StringComparison.Ordinal))
+            // A head the inliner could not fold keeps its Format wrapper, so the message text is one
+            // argument of a call rather than the whole of DText's. The text still belongs in Msg; the
+            // arguments the wrapper carries are code and go beside it, for the compiler to put back.
+            if (WrappedHead(emitted) is { } wrapped)
+            {
+                ScriptPayload.SetText(node.Payload, "Msg", ScriptBlockShape.FromCodeText(wrapped.Text));
+                ScriptPayload.SetText(node.Payload, "Msg.Args", wrapped.Arguments);
+                rest = emitted[wrapped.Length..];
+            }
+            else if (close >= 0 && emitted.StartsWith(Open, StringComparison.Ordinal))
             {
                 ScriptPayload.SetText(node.Payload, "Msg", ScriptBlockShape.FromCodeText(head[Open.Length..^Close.Length]));
             }

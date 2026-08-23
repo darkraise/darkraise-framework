@@ -623,7 +623,14 @@ public static class ScriptCompiler
                 // produces — carries no terminator of its own. That is what leaves 8 corpus spans
                 // ending in a bare ';': a message with no linked children is this line and nothing
                 // else.
-                string head = RecordLevel + "DText(\"" + ScriptCodeEmitter.ToCodeText(TextOf(message.Payload, "Msg")) + "\");";
+                // Msg.Args is set only for a message whose stored head kept a Format wrapper the inliner
+                // could not fold: the text is one argument of that call, and the rest are code.
+                string arguments = TextOf(message.Payload, "Msg.Args");
+                string text = ScriptCodeEmitter.ToCodeText(TextOf(message.Payload, "Msg"));
+                string head =
+                    arguments.Length > 0
+                        ? RecordLevel + "DText(Format(\"" + text + "\"," + arguments + "));"
+                        : RecordLevel + "DText(\"" + text + "\");";
                 tail.WriteWideString(Finalized(head + emitter.EmitChildren(message, RecordLevel), DialogMsgKind));
             }
         }

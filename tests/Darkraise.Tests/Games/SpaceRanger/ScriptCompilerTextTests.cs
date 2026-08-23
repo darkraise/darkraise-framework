@@ -69,6 +69,24 @@ public sealed class ScriptCompilerTextTests
         Assert.Contains("Script.Mod_Explicit.", AllCode(result.Script), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Mod_RefLandingCost stores its message as <c>DText(Format(CT(...),"&lt;0&gt;",counting));</c>.
+    /// The row carries no positional placeholder, so the inliner cannot fold that wrapper and the
+    /// arguments are real code the model has to keep beside the text and put back on compile.
+    /// </summary>
+    [Fact]
+    public void AMessageWithFormatArgumentsKeepsItsWrapper()
+    {
+        var doc = WithOneMessage("Mod_Plain", "");
+        var message = doc.Objects.First(o => o.Type == "TDialogMsg");
+        ScriptPayload.SetText(message.Payload, "Msg.Args", "\"<0>\",counting");
+
+        string code = AllCode(ScriptCompiler.Compile(doc, new ScriptCompileOptions { Version = 8 }).Script);
+
+        Assert.Contains("DText(Format(", code, StringComparison.Ordinal);
+        Assert.Contains("\"<0>\",counting));", code, StringComparison.Ordinal);
+    }
+
     /// <summary>An ordinary authored source carries no table name, so nothing changes for it.</summary>
     [Fact]
     public void AnEmptyTableNameFallsBackToTheScriptName()
