@@ -21,6 +21,8 @@ using Darkraise.Games.SpaceRanger.Res.Formats.ScriptLang;
 /// </summary>
 public sealed class ScriptTextExtractor
 {
+    private const string FormatOpen = "Format(";
+
     private static readonly string[] ExemptTags = ["<br>", "<player>", "<playerfull>", "<clr>", "<clrend>"];
 
     private readonly IReadOnlyList<ScriptTextEntry> previous;
@@ -59,8 +61,15 @@ public sealed class ScriptTextExtractor
         for (int i = literals.Count - 1; i >= 0; i--)
         {
             var literal = literals[i];
+            // Whether this literal is the head of a Format( call in the ORIGINAL code. When it is, the
+            // wrapper is already present — ScriptTextInliner preserved one it could not fold — so the
+            // literal must map straight back to its row instead of being hoisted into a second wrapper.
+            bool formatHead =
+                literal.Start >= FormatOpen.Length
+                && string.CompareOrdinal(code, literal.Start - FormatOpen.Length, FormatOpen, 0, FormatOpen.Length) == 0;
+
             builder.Remove(literal.Start, literal.Length);
-            builder.Insert(literal.Start, Rewrite(literal));
+            builder.Insert(literal.Start, Rewrite(literal, formatHead));
         }
 
         return builder.ToString();
@@ -174,7 +183,7 @@ public sealed class ScriptTextExtractor
         return false;
     }
 
-    private string Rewrite(ScriptStringLiteral literal)
+    private string Rewrite(ScriptStringLiteral literal, bool formatHead)
     {
         // What the table already holds for this exact text, if anything. Both rules below turn on it,
         // and mod_invaders proves why: its row 2 IS the text "<0>", used to synthesise a placeholder
@@ -212,7 +221,10 @@ public sealed class ScriptTextExtractor
         // expression back INSIDE its angle brackets, so a row reading "a <0> b" whose expression is the
         // literal 0 restores to "a <0> b" unchanged — indistinguishable from the row itself. That is a
         // hoisted template, and it has to go through Hoist to get its Format wrapper back.
-        if (matched >= 0 && !HasPositionalPlaceholder(literal.Inner))
+        // A Format head keeps its row even with a placeholder still in it: PC_final row 149 carries a
+        // stray <1> the call never fills, and hoisting that would invent a row and nest a second
+        // wrapper around one the code already has.
+        if (matched >= 0 && (formatHead || !HasPositionalPlaceholder(literal.Inner)))
         {
             Record(matched, Unescape(literal.Inner));
             return "CT(\"" + textPath + matched.ToString(CultureInfo.InvariantCulture) + "\")";
