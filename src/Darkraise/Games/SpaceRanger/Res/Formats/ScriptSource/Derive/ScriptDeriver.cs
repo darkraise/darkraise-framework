@@ -772,7 +772,17 @@ public static class ScriptDeriver
             // A head the inliner could not fold keeps its Format wrapper, so the message text is one
             // argument of a call rather than the whole of DText's. The text still belongs in Msg; the
             // arguments the wrapper carries are code and go beside it, for the compiler to put back.
-            if (WrappedHead(emitted) is { } wrapped)
+            // A message left as a CT() reference: code, not text. Msg.Code holds the reference ALONE —
+            // the writer wraps it in DText(...) again.
+            const string Reference = RecordLevel + "DText(CT(\"";
+            int reference = emitted.IndexOf("\"));", StringComparison.Ordinal);
+            if (emitted.StartsWith(Reference, StringComparison.Ordinal) && reference > 0)
+            {
+                ScriptPayload.SetText(node.Payload, "Msg", string.Empty);
+                ScriptPayload.SetText(node.Payload, "Msg.Code", emitted[(RecordLevel.Length + "DText(".Length)..(reference + 2)]);
+                rest = emitted[(reference + "\"));".Length)..];
+            }
+            else if (WrappedHead(emitted) is { } wrapped)
             {
                 ScriptPayload.SetText(node.Payload, "Msg", ScriptBlockShape.FromCodeText(wrapped.Text));
                 ScriptPayload.SetText(node.Payload, "Msg.Args", wrapped.Arguments);
@@ -858,6 +868,19 @@ public static class ScriptDeriver
             {
                 ScriptPayload.SetText(node.Payload, "Msg.Args", call.Arguments);
                 return ScriptBlockShape.FromCodeText(call.Text);
+            }
+
+            int namedReference = line.IndexOf("~'+CT(\"", StringComparison.Ordinal);
+            int bareReference =
+                namedReference >= 0 ? namedReference + "~'+".Length
+                : line.StartsWith("DAnswer(CT(\"", StringComparison.Ordinal) ? "DAnswer(".Length
+                : -1;
+
+            if (bareReference >= 0 && line.EndsWith(");", StringComparison.Ordinal))
+            {
+                // The trailing ");" closes DAnswer; the reference's own paren is inside it.
+                ScriptPayload.SetText(node.Payload, "Msg.Code", line[bareReference..^");".Length]);
+                return string.Empty;
             }
 
             // DAnswer('name'); and DAnswer('main'); both carry no message.

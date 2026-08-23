@@ -135,4 +135,28 @@ public sealed class ScriptCompilerTextTests
         Assert.Contains("DText(CT(\"Script.Mod_X.5\"));", AllCode(result.Script), StringComparison.Ordinal);
         Assert.Empty(result.Text);
     }
+
+    [Theory]
+    [InlineData("", "DAnswer(CT(\"Script.t.5\"));\r\n")]
+    [InlineData("restart", "DAnswer('restart~'+CT(\"Script.t.5\"));\r\n")]
+    public void AnAnswerWhoseMessageIsAReferenceEmitsItVerbatim(string name, string expected) =>
+        Assert.Equal(expected, ScriptCompiler.BuildAnswerSpan(name, "", "", "", "CT(\"Script.t.5\")"));
+
+    /// <summary>The document must be in preserve mode, or the extractor pulls the identifier string out of
+    /// the reference and the head comes back as CT(CT(...)).</summary>
+    [Fact]
+    public void AMessageWhoseTextIsAReferenceEmitsItVerbatim()
+    {
+        var doc = WithOneMessage("Mod_X", "");
+        doc.PreserveTextReferences = true;
+        var message = doc.Objects.First(o => o.Type == "TDialogMsg");
+        ScriptPayload.SetText(message.Payload, "Msg", "");
+        ScriptPayload.SetText(message.Payload, "Msg.Code", "CT(\"Script.Mod_X.5\")");
+
+        Assert.Contains(
+            "DText(CT(\"Script.Mod_X.5\"));",
+            AllCode(ScriptCompiler.Compile(doc, new ScriptCompileOptions { Version = 8 }).Script),
+            StringComparison.Ordinal
+        );
+    }
 }
