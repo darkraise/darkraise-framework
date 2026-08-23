@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using Darkraise.Games.SpaceRanger.Res.Io;
 
@@ -42,14 +43,62 @@ internal static class ScrVarIo
                 writer.WriteInt32LE(variable.ArrayCount);
                 for (int i = 0; i < variable.ArrayCount; i++)
                 {
-                    // Every array element in the real corpus is (empty widestr, 0); ScrReader now
-                    // rejects anything else, so ScrVar can never model a non-trivial element to write.
-                    writer.WriteUInt16LE(0);
-                    writer.WriteByte(0);
+                    // No modelled element means the trivial (empty widestr, Unknown) placeholder, which
+                    // is what most of the corpus writes and what this always emitted.
+                    if (i < variable.ArrayElements.Count)
+                    {
+                        WriteArrayElement(ref writer, variable.ArrayElements[i]);
+                    }
+                    else
+                    {
+                        writer.WriteUInt16LE(0);
+                        writer.WriteByte(0);
+                    }
                 }
                 break;
         }
     }
+
+    /// <summary>One array element: name, type tag, typed payload — the same shape a variable has. A
+    /// nested array is written as an empty one: <see cref="ScrArrayElement"/> keeps only its count, so
+    /// its elements cannot be reproduced and the deriver refuses the document rather than this
+    /// inventing them.</summary>
+    private static void WriteArrayElement(ref SpanWriter writer, ScrArrayElement element)
+    {
+        WriteWideString(ref writer, element.Name);
+        writer.WriteByte((byte)element.Type);
+
+        switch (element.Type)
+        {
+            case ScrVarType.Integer:
+            case ScrVarType.Dword:
+                writer.WriteInt32LE(int.Parse(element.Value, CultureInfo.InvariantCulture));
+                break;
+            case ScrVarType.Float:
+                byte[] bytes = new byte[8];
+                BinaryPrimitives.WriteDoubleLittleEndian(bytes, double.Parse(element.Value, CultureInfo.InvariantCulture));
+                writer.WriteBytes(bytes);
+                break;
+            case ScrVarType.String:
+                WriteWideString(ref writer, element.Value);
+                break;
+            case ScrVarType.Array:
+                writer.WriteInt32LE(0);
+                break;
+        }
+    }
+
+    private static int MeasureArrayElement(ScrArrayElement element) =>
+        MeasureWideString(element.Name)
+        + 1
+        + element.Type switch
+        {
+            ScrVarType.Integer or ScrVarType.Dword => 4,
+            ScrVarType.Float => 8,
+            ScrVarType.String => MeasureWideString(element.Value),
+            ScrVarType.Array => 4,
+            _ => 0,
+        };
 
     internal static void WriteWideString(ref SpanWriter writer, string value)
     {
@@ -58,6 +107,19 @@ internal static class ScrVarIo
     }
 
     internal static int MeasureWideString(string value) => Encoding.Unicode.GetByteCount(value) + 2;
+
+    /// <summary>Test seams. <see cref="Write"/> takes a ref SpanWriter, so a suite cannot call it
+    /// directly; these keep <see cref="Measure"/> and <see cref="Write"/> testable as the pair they
+    /// must remain, since a disagreement leaves zero padding inside the file.</summary>
+    internal static int MeasureForTest(ScrVar variable) => Measure(variable);
+
+    internal static byte[] WriteForTest(ScrVar variable)
+    {
+        byte[] buffer = new byte[Measure(variable)];
+        var writer = new SpanWriter(buffer);
+        Write(ref writer, variable);
+        return buffer;
+    }
 
     internal static int Measure(ScrVar variable)
     {
@@ -77,7 +139,13 @@ internal static class ScrVarIo
                 size += MeasureWideString((string)variable.Value!);
                 break;
             case ScrVarType.Array:
-                size += 4 + variable.ArrayCount * 3; // count + count * (empty widestr terminator + type byte)
+                size += 4; // element count
+                for (int i = 0; i < variable.ArrayCount; i++)
+                {
+                    // An unmodelled element is the trivial placeholder: empty widestr terminator plus
+                    // its type byte.
+                    size += i < variable.ArrayElements.Count ? MeasureArrayElement(variable.ArrayElements[i]) : 3;
+                }
                 break;
         }
         return size;
