@@ -190,6 +190,49 @@ public sealed class ScriptTextInlinerTests
         Assert.Equal(original, new ScriptTextExtractor(rows, Path).Extract(inlined));
     }
 
+    /// <summary>
+    /// mod_invaders: row 2 IS the text <c>&lt;0&gt;</c>, so <c>Format(CT(2),"&lt;0&gt;",1)</c> folds to
+    /// the literal <c>"&lt;1&gt;"</c> — a different index than the row, but hoisting it yields body
+    /// <c>&lt;0&gt;</c> and argument 1, which is the call it came from. A bare placeholder must not be
+    /// short-circuited as a marker when the table holds the row it would hoist to.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ABarePlaceholderRowRoundTripsAtAnyArgumentIndex(int argument)
+    {
+        // The wrapper only folds when Format( sits immediately before the reference, which is the
+        // shape mod_invaders ships: the call fills an outer argument slot.
+        var rows = new[]
+        {
+            new ScriptTextEntry { Id = 2, Text = "<0>" },
+        };
+        string original = $"Ether(0, Format(CT(\"Script.t.2\"),\"<0>\",{argument}), x);";
+
+        string inlined = new ScriptTextInliner(rows, Path).Inline(original);
+        Assert.Equal(original, new ScriptTextExtractor(rows, Path).Extract(inlined));
+    }
+
+    /// <summary>The other reading of the same shape: with no such row, a bare placeholder beside a
+    /// preserved wrapper is this extractor's own marker and must stay verbatim rather than allocating
+    /// a junk row for "&lt;0&gt;".</summary>
+    [Fact]
+    public void ABarePlaceholderStaysAMarkerWhenNoRowClaimsIt()
+    {
+        var rows = new[]
+        {
+            new ScriptTextEntry { Id = 118, Text = "you have <Money> cr" },
+        };
+        const string original = "gInject('', Format(CT(\"Script.t.118\"),\"<0>\",SubCrackCost()), '', 8, 0);";
+
+        string inlined = new ScriptTextInliner(rows, Path).Inline(original);
+        string back = new ScriptTextExtractor(rows, Path).Extract(inlined);
+
+        Assert.Equal(original, back);
+        Assert.DoesNotContain("Script.t.119", back, StringComparison.Ordinal); // no row invented for "<0>"
+    }
+
     /// <summary>A literal with no matching row must hoist exactly as it always did, so the pre-match
     /// cannot quietly disable hoisting for genuinely new text.</summary>
     [Fact]
