@@ -28,6 +28,12 @@ public sealed class ScriptDeriveOptions
 
     /// <summary>The localisation rows, resolved by the caller. Empty when the script references none.</summary>
     public IReadOnlyList<ScriptTextEntry> Text { get; init; } = [];
+
+    /// <summary>Keep every <c>CT()</c> reference as a reference instead of inlining its text. Chosen by
+    /// the caller, which knows before derivation whether the table resolved and whether any referenced
+    /// row's text is duplicated — the deriver cannot decide it, because the duplicate test reads a set
+    /// the inliner only builds WHILE inlining.</summary>
+    public bool PreserveTextReferences { get; init; }
 }
 
 public sealed class ScriptDeriveResult
@@ -93,6 +99,7 @@ public static class ScriptDeriver
                 FileId = 0x22334455,
                 FileVersion = 8,
                 ScriptName = options.ScriptName,
+                PreserveTextReferences = options.PreserveTextReferences,
             };
 
             foreach (var entry in options.Text.OrderBy(e => e.Id))
@@ -628,7 +635,11 @@ public static class ScriptDeriver
 
         private void Code()
         {
-            var inliner = new ScriptTextInliner(document.Text, "Script." + (options.TableName ?? options.ScriptName) + ".");
+            var inliner = new ScriptTextInliner(
+                document.Text,
+                "Script." + (options.TableName ?? options.ScriptName) + ".",
+                options.PreserveTextReferences
+            );
 
             Section(inliner, script.GlobalCode, "Global", "GlobalCode");
             foreach (string kind in new[] { "InitCode", "TurnCode", "DialogBeginCode" })
@@ -737,6 +748,62 @@ public static class ScriptDeriver
             return null;
         }
 
+        /// <summary>The index of the paren that closes a call whose opening paren sits just before
+        /// <paramref name="at"/>, or -1. Quote-aware, so a paren inside a literal does not count.</summary>
+        private static int CallEnd(string text, int at)
+        {
+            int depth = 1;
+            for (int i = at; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c is '"' or '\'')
+                {
+                    int close = text.IndexOf(c, i + 1);
+                    if (close < 0)
+                        return -1;
+
+                    i = close;
+                }
+                else if (c is '(' or '[')
+                {
+                    depth++;
+                }
+                else if (c is ')' or ']')
+                {
+                    depth--;
+                    if (depth == 0)
+                        return c == ')' ? i : -1;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// A <c>DText</c> head whose argument is a preserved <c>CT()</c> reference — bare, or wrapped in
+        /// an author's <c>Format</c> — and how much of the span it consumed.
+        /// <para/>
+        /// The two opening shapes are the whole test. Inline mode replaces a reference to THIS script's
+        /// table with its text before this runs, so what reaches here is either a preserve-mode span or
+        /// a reference to another table, and both belong in the payload verbatim.
+        /// </summary>
+        private static (string Code, int Length)? ReferenceHead(string emitted)
+        {
+            const string Open = RecordLevel + "DText(";
+            if (!emitted.StartsWith(Open, StringComparison.Ordinal))
+                return null;
+
+            var argument = emitted.AsSpan(Open.Length);
+            if (!argument.StartsWith("CT(\"") && !argument.StartsWith("Format(CT(\""))
+                return null;
+
+            int end = CallEnd(emitted, Open.Length);
+            if (end < 0 || end + 1 >= emitted.Length || emitted[end + 1] != ';')
+                return null;
+
+            return (emitted[Open.Length..end], end + 2);
+        }
+
         /// <summary>A <c>DText(Format("…",…));</c> head, and how much of the span it consumed.</summary>
         private static (string Text, string Arguments, int Length)? WrappedHead(string emitted)
         {
@@ -772,7 +839,15 @@ public static class ScriptDeriver
             // A head the inliner could not fold keeps its Format wrapper, so the message text is one
             // argument of a call rather than the whole of DText's. The text still belongs in Msg; the
             // arguments the wrapper carries are code and go beside it, for the compiler to put back.
-            if (WrappedHead(emitted) is { } wrapped)
+            // A message left as a CT() reference: code, not text. Msg.Code holds the expression ALONE —
+            // the writer wraps it in DText(...) again.
+            if (ReferenceHead(emitted) is { } reference)
+            {
+                ScriptPayload.SetText(node.Payload, "Msg", string.Empty);
+                ScriptPayload.SetText(node.Payload, "Msg.Code", reference.Code);
+                rest = emitted[reference.Length..];
+            }
+            else if (WrappedHead(emitted) is { } wrapped)
             {
                 ScriptPayload.SetText(node.Payload, "Msg", ScriptBlockShape.FromCodeText(wrapped.Text));
                 ScriptPayload.SetText(node.Payload, "Msg.Args", wrapped.Arguments);
@@ -858,6 +933,26 @@ public static class ScriptDeriver
             {
                 ScriptPayload.SetText(node.Payload, "Msg.Args", call.Arguments);
                 return ScriptBlockShape.FromCodeText(call.Text);
+            }
+
+            // The same two shapes a DText head can carry, named or bare. Requiring the reference to
+            // open the argument is what keeps this off every other answer: an inlined message is a
+            // quoted literal by the time it reaches here.
+            int namedAt = line.IndexOf("~'+", StringComparison.Ordinal);
+            int reference =
+                namedAt >= 0 ? namedAt + "~'+".Length
+                : line.StartsWith("DAnswer(", StringComparison.Ordinal) ? "DAnswer(".Length
+                : -1;
+
+            if (
+                reference >= 0
+                && (line.AsSpan(reference).StartsWith("CT(\"") || line.AsSpan(reference).StartsWith("Format(CT(\""))
+                && line.EndsWith(");", StringComparison.Ordinal)
+            )
+            {
+                // The trailing ");" closes DAnswer; the reference's own paren is inside it.
+                ScriptPayload.SetText(node.Payload, "Msg.Code", line[reference..^");".Length]);
+                return string.Empty;
             }
 
             // DAnswer('name'); and DAnswer('main'); both carry no message.

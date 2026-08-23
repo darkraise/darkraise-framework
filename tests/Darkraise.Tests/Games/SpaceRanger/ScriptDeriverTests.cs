@@ -223,4 +223,50 @@ public sealed class ScriptDeriverTests
                 (l.Begin == derivedItem.Id && l.End == derivedGroup.Id) || (l.Begin == derivedGroup.Id && l.End == derivedItem.Id)
         );
     }
+
+    /// <summary>The whole point, end to end: derive a compiled script without inlining, compile the result,
+    /// and require the bytes it came from — with no table supplied at all, which is the situation of the 19
+    /// scripts whose table cannot be resolved.</summary>
+    [Fact]
+    public void APreserveModeRoundTripNeedsNoTable()
+    {
+        var source = ScrStructureTests.Quest();
+        var first = ScriptCompiler.Compile(source, new ScriptCompileOptions { Version = 8 });
+
+        var derived = ScriptDeriver.Derive(
+            ScrReader.Read(first.Script),
+            new ScriptDeriveOptions { ScriptName = source.ScriptName, PreserveTextReferences = true }
+        );
+
+        Assert.Empty(derived.Diagnostics);
+        Assert.True(derived.Document.PreserveTextReferences);
+        Assert.Equal(first.Script, ScriptCompiler.Compile(derived.Document, new ScriptCompileOptions { Version = 8 }).Script);
+    }
+
+    /// <summary>An author's own Format wrapper around a reference is the second head the 28 preserve-mode
+    /// scripts carry, and Mod_GTLFacilitate is the fixture that ships it. It has to survive the round trip
+    /// whole, wrapper and all, rather than being read as text.</summary>
+    [Fact]
+    public void APreserveModeRoundTripKeepsAFormatWrappedReference()
+    {
+        var source = ScrStructureTests.Quest();
+        var message = source.Objects.First(o => o.Type == "TDialogMsg");
+        ScriptPayload.SetText(message.Payload, "Msg", "");
+        ScriptPayload.SetText(message.Payload, "Msg.Code", "Format(CT(\"Script.q.9\"),\"<0>\",count)");
+        source.PreserveTextReferences = true;
+
+        var first = ScriptCompiler.Compile(source, new ScriptCompileOptions { Version = 8 });
+
+        var derived = ScriptDeriver.Derive(
+            ScrReader.Read(first.Script),
+            new ScriptDeriveOptions { ScriptName = source.ScriptName, PreserveTextReferences = true }
+        );
+
+        Assert.Empty(derived.Diagnostics);
+        Assert.Equal(
+            "Format(CT(\"Script.q.9\"),\"<0>\",count)",
+            ScriptPayload.JoinedText(derived.Document.Objects.First(o => o.Type == "TDialogMsg").Payload, "Msg.Code")
+        );
+        Assert.Equal(first.Script, ScriptCompiler.Compile(derived.Document, new ScriptCompileOptions { Version = 8 }).Script);
+    }
 }
