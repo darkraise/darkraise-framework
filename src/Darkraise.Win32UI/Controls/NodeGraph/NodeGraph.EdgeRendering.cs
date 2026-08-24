@@ -20,11 +20,21 @@ public partial class NodeGraph
 
     private readonly Dictionary<string, IReadOnlyList<GraphPoint>> _edgePolylines = [];
 
+    // Direct2D path geometry belongs to the process-wide factory, not to one paint pass. Like Icon's
+    // cached glyph path, retaining it means panning and zooming can issue DrawGeometry directly rather
+    // than allocating a COM path and replaying every routed segment on every frame.
+    private readonly Dictionary<string, IPathBuilder> _edgeStrokePaths = [];
+
     internal int EdgeGeometryRebuildCountForTests { get; private set; }
 
     internal int EdgePaintCountForTests { get; private set; }
 
+    internal int EdgeStrokeGeometryBuildCountForTests { get; private set; }
+
     internal void InvalidateEdgeGeometryForTests() => InvalidateEdgeGeometry();
+
+    [ThemeExempt("screen-space safety gutter for conservative edge viewport culling")]
+    private const float EdgeCullMarginPixels = 96f;
 
     /// <summary>The graph-space centre of a handle on a node.</summary>
     internal GraphPoint HandlePosition(GraphNode node, GraphHandle handle)
@@ -280,8 +290,79 @@ public partial class NodeGraph
         }
     }
 
+    /// <summary>
+    /// Returns a retained stroke geometry for a routed edge. The geometry remains in graph space,
+    /// so the existing viewport transform continues to move and scale it without a rebuild.
+    /// </summary>
+    private IPathBuilder StrokeGeometryFor(IDrawingContext ctx, GraphEdge edge, EdgePath path)
+    {
+        if (_edgeStrokePaths.TryGetValue(edge.Id, out var cached))
+            return cached;
+
+        var geometry = ctx.CreatePath();
+        Replay(path, geometry, 1f, 0f, 0f);
+        _edgeStrokePaths.Add(edge.Id, geometry);
+        EdgeStrokeGeometryBuildCountForTests++;
+        return geometry;
+    }
+
+    /// <summary>
+    /// Tests a path's conservative control hull against the visible graph-space viewport. Cubic
+    /// Béziers never escape the hull of their endpoints and control points, making this safe for
+    /// the common routers. An arc that cannot be represented by that hull simply opts out of
+    /// culling: preserving a rare custom-router pixel is more important than skipping it.
+    /// </summary>
+    private bool PathIntersectsViewport(EdgePath path)
+    {
+        float minX = float.MaxValue,
+            minY = float.MaxValue,
+            maxX = float.MinValue,
+            maxY = float.MinValue;
+
+        void Include(GraphPoint point)
+        {
+            minX = Math.Min(minX, point.X);
+            minY = Math.Min(minY, point.Y);
+            maxX = Math.Max(maxX, point.X);
+            maxY = Math.Max(maxY, point.Y);
+        }
+
+        foreach (var segment in path.Segments)
+        {
+            if (segment.Kind == EdgeSegmentKind.ArcTo)
+                return true;
+
+            Include(segment.To);
+            if (segment.Kind == EdgeSegmentKind.CubicTo)
+            {
+                Include(segment.Control1);
+                Include(segment.Control2);
+            }
+        }
+
+        if (minX > maxX || minY > maxY)
+            return false;
+
+        float graphMargin = EdgeCullMarginPixels / Viewport.Zoom;
+        var topLeft = ScreenToGraph(-EdgeCullMarginPixels, -EdgeCullMarginPixels);
+        var bottomRight = ScreenToGraph(Width + EdgeCullMarginPixels, Height + EdgeCullMarginPixels);
+        return maxX + graphMargin >= topLeft.X
+            && minX - graphMargin <= bottomRight.X
+            && maxY + graphMargin >= topLeft.Y
+            && minY - graphMargin <= bottomRight.Y;
+    }
+
+    private void RemoveStrokeGeometry(string edgeId)
+    {
+        if (_edgeStrokePaths.Remove(edgeId, out var geometry))
+            geometry.Dispose();
+    }
+
     private void InvalidateEdgeGeometry()
     {
+        foreach (var geometry in _edgeStrokePaths.Values)
+            geometry.Dispose();
+        _edgeStrokePaths.Clear();
         _edgePaths.Clear();
         _edgePolylines.Clear();
     }
@@ -352,6 +433,7 @@ public partial class NodeGraph
         {
             _edgePaths.Remove(id);
             _edgePolylines.Remove(id);
+            RemoveStrokeGeometry(id);
         }
     }
 
@@ -420,7 +502,7 @@ public partial class NodeGraph
         if (!EdgeEndpointsVisible(edge))
             return;
 
-        if (PathFor(edge) is not { } path || path.Segments.Count < 2)
+        if (PathFor(edge) is not { } path || path.Segments.Count < 2 || !PathIntersectsViewport(path))
             return;
 
         bool hovered = ReferenceEquals(_hoveredEdge, edge);
@@ -433,11 +515,10 @@ public partial class NodeGraph
             );
         float width = edge.Selected ? edge.StrokeWidth * 1.25f : edge.StrokeWidth;
 
-        // The context already carries the viewport transform here, so the path is built in graph
-        // space unmapped. Stroking one geometry rather than a run of separate lines is what gives
-        // the curves their real shape and the corners a proper join.
-        using var geometry = ctx.CreatePath();
-        Replay(path, geometry, 1f, 0f, 0f);
+        // The context already carries the viewport transform here, so the retained path is built
+        // in graph space. Panning/zooming therefore only changes the transform; it does not create
+        // and replay a fresh Direct2D geometry per edge per frame.
+        var geometry = StrokeGeometryFor(ctx, edge, path);
         ctx.StrokePath(geometry, color, width);
 
         // Same resolved width the line was stroked with: a selected edge thickens by 1.25x, and
@@ -582,5 +663,11 @@ public partial class NodeGraph
         float cx = a.X + t * dx;
         float cy = a.Y + t * dy;
         return MathF.Sqrt((p.X - cx) * (p.X - cx) + (p.Y - cy) * (p.Y - cy));
+    }
+
+    protected override void OnDisposing()
+    {
+        InvalidateEdgeGeometry();
+        base.OnDisposing();
     }
 }

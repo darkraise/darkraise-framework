@@ -93,4 +93,21 @@ public class NodeGraphPerformanceTests
 
         Assert.InRange(totalDrawCalls, 1, ceiling);
     }
+
+    [Fact]
+    public void RepaintReusesTheVisibleEdgesRetainedStrokeGeometry()
+    {
+        var graph = BuildScaleGraph();
+
+        graph.OnPaintContent(new RecordingDrawingContext(), new Rectangle(0, 0, 800, 600));
+        int firstBuilds = graph.EdgeStrokeGeometryBuildCountForTests;
+
+        // Small pan stays within the same conservative culling band, so every visible edge should
+        // reuse the retained geometry built for the first frame.
+        graph.SetViewport(new GraphViewport(-1f, 0f, 1f));
+        graph.OnPaintContent(new RecordingDrawingContext(), new Rectangle(0, 0, 800, 600));
+
+        Assert.InRange(firstBuilds, 1, EdgeCount);
+        Assert.Equal(firstBuilds, graph.EdgeStrokeGeometryBuildCountForTests);
+    }
 }
