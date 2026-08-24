@@ -388,19 +388,16 @@ public sealed class ScriptTextInliner
         }
     }
 
-    /// <summary>A placeholder naming nothing but a number, in either the quoted or bare form.</summary>
+    /// <summary>A placeholder naming nothing but a number. Always bare: <see cref="ReadFormatArguments"/>
+    /// strips the surrounding quotes before storing the placeholder, so a quoted form never arrives.</summary>
     private static bool IsBareMarker(string argument)
     {
-        string inner = argument.Length >= 2 && argument[0] == '"' && argument[^1] == '"'
-            ? argument[1..^1]
-            : argument;
-
-        if (inner.Length < 3 || inner[0] != '<' || inner[^1] != '>')
+        if (argument.Length < 3 || argument[0] != '<' || argument[^1] != '>')
             return false;
 
-        for (int i = 1; i < inner.Length - 1; i++)
+        for (int i = 1; i < argument.Length - 1; i++)
         {
-            if (!char.IsAsciiDigit(inner[i]))
+            if (!char.IsAsciiDigit(argument[i]))
                 return false;
         }
 

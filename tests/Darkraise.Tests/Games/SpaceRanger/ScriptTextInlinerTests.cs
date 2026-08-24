@@ -433,6 +433,7 @@ public sealed class ScriptTextInlinerTests
         string code = "Format(CT(\"Script.T.14\"),\"<0>\",Name())";
         Assert.Equal([14], ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
     }
+
     [Fact]
     public void AnUnrecognisedRunOffTheFoldPathIsLeftAlone()
     {
