@@ -1,8 +1,28 @@
-namespace Darkraise.Win32UI.Graphics;
+﻿namespace Darkraise.Win32UI.Graphics;
 
 /// <summary>Dash pattern (lengths in DIPs) plus an animation offset. FX-05 (marching-ants selection).</summary>
-public readonly struct DashStyle
+public readonly struct DashStyle : IEquatable<DashStyle>
 {
+    /// <summary>Value equality over the pattern and offset, so a resolved dash can be compared to <see cref="Solid"/>.</summary>
+    public bool Equals(DashStyle other) =>
+        Offset == other.Offset && (_pattern is null ? other._pattern is null : other._pattern is not null && _pattern.AsSpan().SequenceEqual(other._pattern));
+
+    public override bool Equals(object? obj) => obj is DashStyle other && Equals(other);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Offset);
+        if (_pattern is not null)
+            foreach (float f in _pattern)
+                hash.Add(f);
+        return hash.ToHashCode();
+    }
+
+    public static bool operator ==(DashStyle left, DashStyle right) => left.Equals(right);
+
+    public static bool operator !=(DashStyle left, DashStyle right) => !left.Equals(right);
+
     private readonly float[]? _pattern; // null == solid
 
     private DashStyle(float[]? pattern, float offset)
