@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 /// <summary>The kind of a single step in an <see cref="EdgePath"/>.</summary>
 public enum EdgeSegmentKind
@@ -56,7 +56,8 @@ public readonly record struct EdgeRouteContext(
     HandleSide TargetSide,
     float Curvature = 0.25f,
     float BorderRadius = 5f,
-    float Offset = 20f
+    float Offset = 20f,
+    IReadOnlyList<GraphPoint>? Waypoints = null
 );
 #pragma warning restore DRUI020
 
