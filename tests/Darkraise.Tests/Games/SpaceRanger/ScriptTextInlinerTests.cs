@@ -455,4 +455,53 @@ public sealed class ScriptTextInlinerTests
         string code = "Format(CT(\"Script.T.193\"),\"<0>\",Name())";
         Assert.Equal([193], ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
     }
+
+    [Fact]
+    public void AnUnfoldedWrapperWithBareMarkerArgumentsIsReported()
+    {
+        // The Mod_ExpRepair / Mod_ShuMiniBoss shape: References leaves a CT-reference wrapper
+        // unfolded when the row text doesn't actually contain every placeholder its own argument
+        // list names, so Literal emits the row text double-quoted and raw, and the argument literals
+        // survive into the recompile untouched.
+        Assert.True(ScriptTextInliner.HasUnfoldedBareMarkerWrapper("Format(\"a b\",\"<9>\",0)"));
+    }
+
+    [Fact]
+    public void AFoldedWrapperIsNotReported()
+    {
+        // Paired positive: same shape, but the placeholder IS in the head, so References would have
+        // folded the whole CT(...) wrapper away before any Format(...) wrapper could ever reach here.
+        Assert.False(ScriptTextInliner.HasUnfoldedBareMarkerWrapper("Format(\"a <0> b\",\"<0>\",0)"));
+    }
+
+    [Fact]
+    public void AnUnfoldedWrapperWithNamedArgumentsIsNotReported()
+    {
+        // mod_invaders' protection: an argument list naming something other than a bare marker
+        // cannot defeat the guard, however un-folded its wrapper is.
+        Assert.False(ScriptTextInliner.HasUnfoldedBareMarkerWrapper("Format(\"a b\",\"system\",Name())"));
+    }
+
+    [Fact]
+    public void CodeWithNoWrapperIsNotReported() => Assert.False(ScriptTextInliner.HasUnfoldedBareMarkerWrapper("CT(\"Script.T.5\")"));
+
+    [Fact]
+    public void TheRealShuMiniBossFragmentIsReported()
+    {
+        // A verbatim fragment of Mod_ShuMiniBoss.scr's actual derived source (row 17's wrapper),
+        // captured via MODDER_SCRIPTDIFFPROBE against .../SRHD-Mods-Collection/Old_Translations/
+        // ShusRangers/ShuMiniBoss/DATA/Script/Mod_ShuMiniBoss.scr. The row's own text carries a
+        // malformed "< 2>" run (a stray space) rather than the "<2>" its own argument list names,
+        // which is exactly why References leaves this wrapper unfolded.
+        const string fragment =
+            "DText(Format(\"Neural communication network error.<br>Possible cause: failure of "
+            + "directive control channel of autonomous unit <0>.<br>Prior failure directive: "
+            + "extermination of <1>.<br>Troubleshooting service unavailable, possible cause: "
+            + "personality matrix corruption < 2>.<br>Logical Overwrite: Execution of a directive "
+            + "that preceded a malfunction, followed by self-destruction of an autonomous combat "
+            + "unit.\",\"<0>\",Name(GroupToShip(TrancGroup)),\"<1>\",Name(GroupToShip(PlayerGroup)),"
+            + "\"<2>\",Name(GroupToShip(TrancGroup))));";
+
+        Assert.True(ScriptTextInliner.HasUnfoldedBareMarkerWrapper(fragment));
+    }
 }

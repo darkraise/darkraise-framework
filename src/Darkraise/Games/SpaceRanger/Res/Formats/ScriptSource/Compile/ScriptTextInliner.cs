@@ -329,6 +329,85 @@ public sealed class ScriptTextInliner
     private static string Escape(string text) => text.Replace("\"", "~quot~").Replace("'", "~apostrophe~");
 
     /// <summary>
+    /// Whether inlined code still carries a double-quoted <c>Format("...")</c> wrapper that
+    /// <see cref="References"/> left un-folded because the row's own text did not actually contain
+    /// every placeholder its argument list named, whose own argument literals are bare markers.
+    /// <para/>
+    /// That is the shape which defeats <c>ScriptTextExtractor</c>'s bare-marker guard when the table
+    /// ALSO holds a row whose entire text is a bare marker: the literals fall through into
+    /// <c>IdFor</c>, which reuses that row's id for every one of them. Measured over three corpus
+    /// roots, the two conditions together select exactly Mod_ExpRepair and Mod_ShuMiniBoss out of a
+    /// 115-file population — see docs/superpowers/notes/2026-08-24-bare-marker-guard-defeat.md.
+    /// <para/>
+    /// Deliberately does NOT scan for <see cref="Unhoist"/>'s single-quoted <c>Format('...')</c>
+    /// shape. That belongs to a different, author-written construct — a single-quoted literal whose
+    /// embedded expression was hoisted, never table-backed — and was never observed to co-occur with
+    /// the guard defeat anywhere in the corpus; accepting it here would be validated by nothing. The
+    /// wrapper this method targets instead comes from <see cref="References"/>'s CT-reference
+    /// fold-failure branch: when a reference's own <c>Format(CT(...),...)</c> wrapper does not fold,
+    /// only the <c>CT("...")</c> call is replaced, by <see cref="Literal"/> — which always emits a
+    /// DOUBLE-quoted string, verified directly against both target files' derived source.
+    /// <para/>
+    /// A double-quoted head is safe to close on the first following <c>"</c>: <see cref="Literal"/>
+    /// runs <see cref="Escape"/> over the row text before quoting it, so no raw, unescaped <c>"</c>
+    /// can appear inside — the same guarantee <see cref="Unhoist"/> relies on for its own
+    /// single-quote scan.
+    /// </summary>
+    public static bool HasUnfoldedBareMarkerWrapper(string inlinedCode)
+    {
+        ArgumentNullException.ThrowIfNull(inlinedCode);
+
+        const string Open = "Format(\"";
+        int index = 0;
+
+        while (true)
+        {
+            int start = inlinedCode.IndexOf(Open, index, StringComparison.Ordinal);
+            if (start < 0)
+                return false;
+
+            int quoteStart = start + Open.Length - 1;
+            int quoteEnd = inlinedCode.IndexOf('"', quoteStart + 1);
+            var arguments = new List<string>();
+            int end = quoteEnd < 0 ? -1 : ReadFormatArguments(inlinedCode, quoteEnd + 1, arguments);
+
+            // Only an UNFOLDED wrapper matters. A folded one is rewritten before the extractor ever
+            // sees its argument literals, so they cannot reach the guard.
+            if (end >= 0
+                && arguments.Count > 0
+                && !Placeholders(inlinedCode[(quoteStart + 1)..quoteEnd], arguments))
+            {
+                for (int i = 0; i + 1 < arguments.Count; i += 2)
+                {
+                    if (IsBareMarker(arguments[i]))
+                        return true;
+                }
+            }
+
+            index = start + Open.Length;
+        }
+    }
+
+    /// <summary>A placeholder naming nothing but a number, in either the quoted or bare form.</summary>
+    private static bool IsBareMarker(string argument)
+    {
+        string inner = argument.Length >= 2 && argument[0] == '"' && argument[^1] == '"'
+            ? argument[1..^1]
+            : argument;
+
+        if (inner.Length < 3 || inner[0] != '<' || inner[^1] != '>')
+            return false;
+
+        for (int i = 1; i < inner.Length - 1; i++)
+        {
+            if (!char.IsAsciiDigit(inner[i]))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Referenced row ids whose text carries a bracket run this build cannot put back where it found
     /// it: neither a display tag the extractor leaves alone, nor a placeholder a FOLDING wrapper
     /// actually supplies. Recompiling such a row invents a table row the shipped binary never had.
