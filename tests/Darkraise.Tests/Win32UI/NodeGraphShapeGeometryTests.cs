@@ -103,6 +103,51 @@ public class NodeGraphShapeGeometryTests
         }
     }
 
+    private static readonly GraphShape[] Curved =
+    [
+        GraphShape.Cylinder,
+        GraphShape.Document,
+        GraphShape.Cloud,
+        GraphShape.Text,
+        GraphShape.StickyNote,
+    ];
+
+    [Fact]
+    public void EveryCurvedPerimeterPointLiesInsideTheBoundsAndOffCentre()
+    {
+        foreach (var shape in Curved)
+        {
+            var g = ShapeGeometryRegistry.For(shape);
+            foreach (var target in EightDirections(120f, 80f))
+            {
+                var p = g.PerimeterToward(120f, 80f, target);
+                Assert.InRange(p.X, -0.5f, 120.5f);
+                Assert.InRange(p.Y, -0.5f, 80.5f);
+                float dx = p.X - 60f, dy = p.Y - 40f;
+                Assert.True(dx * dx + dy * dy > 100f, $"{shape} returned the centre");
+            }
+        }
+    }
+
+    [Fact]
+    public void ACloudIsNarrowerThanItsBoxBetweenLobes()
+    {
+        var g = ShapeGeometryRegistry.For(GraphShape.Cloud);
+        var lobe = g.PerimeterToward(120f, 80f, new GraphPoint(1000f, 40f));
+        var between = g.PerimeterToward(120f, 80f, new GraphPoint(60f + 1000f * MathF.Cos(0.5f), 40f + 1000f * MathF.Sin(0.5f)));
+        float lobeR = MathF.Sqrt((lobe.X - 60f) * (lobe.X - 60f) + (lobe.Y - 40f) * (lobe.Y - 40f));
+        float betweenR = MathF.Sqrt((between.X - 60f) * (between.X - 60f) + (between.Y - 40f) * (between.Y - 40f));
+        Assert.True(betweenR < lobeR, "the cloud outline should dip between lobes");
+    }
+
+    [Fact]
+    public void CylinderTopIsCurvedButSidesAreStraight()
+    {
+        var g = ShapeGeometryRegistry.For(GraphShape.Cylinder);
+        Assert.Equal(120f, g.PerimeterToward(120f, 80f, new GraphPoint(1000f, 40f)).X, 1);
+        Assert.True(g.PerimeterToward(120f, 80f, new GraphPoint(60f, -1000f)).Y < 1f);
+    }
+
     internal sealed class CountingPath : Darkraise.Win32UI.Graphics.IPathBuilder
     {
         public int Points;

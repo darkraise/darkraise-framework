@@ -14,6 +14,11 @@ internal static class ShapeGeometryRegistry
             GraphShape.Parallelogram => ParallelogramGeometry.Instance,
             GraphShape.Hexagon => HexagonGeometry.Instance,
             GraphShape.Triangle => TriangleGeometry.Instance,
+            GraphShape.Cylinder => CylinderGeometry.Instance,
+            GraphShape.Document => DocumentGeometry.Instance,
+            GraphShape.Cloud => CloudGeometry.Instance,
+            GraphShape.Text => TextGeometry.Instance,
+            GraphShape.StickyNote => StickyNoteGeometry.Instance,
             _ => throw new NotSupportedException($"No geometry is registered for {shape}."),
         };
 }
