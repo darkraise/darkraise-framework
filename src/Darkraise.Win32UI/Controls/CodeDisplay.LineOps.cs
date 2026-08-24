@@ -202,7 +202,7 @@ public partial class CodeDisplay
     private static string? LineCommentPrefix(CodeLanguage language) =>
         language switch
         {
-            CodeLanguage.CSharp or CodeLanguage.JavaScript or CodeLanguage.TypeScript => "//",
+            CodeLanguage.CSharp or CodeLanguage.JavaScript or CodeLanguage.TypeScript or CodeLanguage.SrScript => "//",
             CodeLanguage.Python or CodeLanguage.Yaml or CodeLanguage.Bash => "#",
             CodeLanguage.Sql => "--",
             _ => null,
@@ -211,10 +211,12 @@ public partial class CodeDisplay
     private static (string Open, string Close)? BlockCommentDelimiters(CodeLanguage language) =>
         language switch
         {
-            CodeLanguage.CSharp or CodeLanguage.JavaScript or CodeLanguage.TypeScript or CodeLanguage.Css or CodeLanguage.Sql => (
-                "/*",
-                "*/"
-            ),
+            CodeLanguage.CSharp
+            or CodeLanguage.JavaScript
+            or CodeLanguage.TypeScript
+            or CodeLanguage.Css
+            or CodeLanguage.Sql
+            or CodeLanguage.SrScript => ("/*", "*/"),
             CodeLanguage.Xml => ("<!--", "-->"),
             _ => null,
         };
