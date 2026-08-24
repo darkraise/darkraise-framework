@@ -1,0 +1,19 @@
+namespace Darkraise.Win32UI.Controls;
+
+/// <summary>Maps every <see cref="GraphShape"/> to its stateless geometry. Later tasks add members;
+/// an unmapped one throws rather than silently painting a rectangle.</summary>
+internal static class ShapeGeometryRegistry
+{
+    internal static IShapeGeometry For(GraphShape shape) =>
+        shape switch
+        {
+            GraphShape.Rectangle => RectangleGeometry.Instance,
+            GraphShape.RoundedRectangle => RoundedRectangleGeometry.Instance,
+            GraphShape.Ellipse => EllipseGeometry.Instance,
+            GraphShape.Diamond => DiamondGeometry.Instance,
+            GraphShape.Parallelogram => ParallelogramGeometry.Instance,
+            GraphShape.Hexagon => HexagonGeometry.Instance,
+            GraphShape.Triangle => TriangleGeometry.Instance,
+            _ => throw new NotSupportedException($"No geometry is registered for {shape}."),
+        };
+}
