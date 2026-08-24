@@ -50,19 +50,30 @@ public sealed class Pinger : IPinger, IDisposable
     }
 
     /// <inheritdoc />
-    public async Task<int> PingAsync(string host, int attempts = 3, int timeout = NetConstants.PingDefaultTimeout)
+    public async Task<int> PingAsync(
+        string host,
+        int attempts = 3,
+        int timeout = NetConstants.PingDefaultTimeout,
+        CancellationToken cancellationToken = default
+    )
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        await _lock.WaitAsync();
+        await _lock.WaitAsync(cancellationToken);
         try
         {
             long totalTime = 0;
             for (int i = 0; i < attempts; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 try
                 {
-                    var reply = await _ping.SendPingAsync(host, timeout);
+                    var reply = await _ping.SendPingAsync(
+                        host,
+                        TimeSpan.FromMilliseconds(timeout),
+                        cancellationToken: cancellationToken
+                    );
                     if (reply.Status == IPStatus.Success)
                     {
                         totalTime += reply.RoundtripTime;
@@ -71,6 +82,10 @@ public sealed class Pinger : IPinger, IDisposable
                     {
                         return NetConstants.PingFailedValue;
                     }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception) // Fix #9: Use typed catch instead of bare catch.
                 {

@@ -132,7 +132,7 @@ public class SmtpClientTests
         using var stream = new MemoryStream("250 OK\r\n"u8.ToArray());
         using var reader = new StreamReader(stream);
 
-        var response = await DefaultSmtpClient.ReadResponseAsync(reader, CancellationToken.None);
+        var response = await DefaultSmtpClient.ReadResponseAsync(reader, TimeSpan.Zero, CancellationToken.None);
 
         Assert.Equal(250, response.Code);
         Assert.Equal("250 OK", response.Text);
@@ -145,7 +145,7 @@ public class SmtpClientTests
         using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(raw));
         using var reader = new StreamReader(stream);
 
-        var response = await DefaultSmtpClient.ReadResponseAsync(reader, CancellationToken.None);
+        var response = await DefaultSmtpClient.ReadResponseAsync(reader, TimeSpan.Zero, CancellationToken.None);
 
         Assert.Equal(250, response.Code);
         Assert.Contains("SIZE 35882577", response.Text);
@@ -159,7 +159,7 @@ public class SmtpClientTests
         using var stream = new MemoryStream("550 User not found\r\n"u8.ToArray());
         using var reader = new StreamReader(stream);
 
-        var response = await DefaultSmtpClient.ReadResponseAsync(reader, CancellationToken.None);
+        var response = await DefaultSmtpClient.ReadResponseAsync(reader, TimeSpan.Zero, CancellationToken.None);
 
         Assert.Equal(550, response.Code);
         Assert.Contains("User not found", response.Text);
@@ -171,7 +171,7 @@ public class SmtpClientTests
         using var stream = new MemoryStream("421 Service not available\r\n"u8.ToArray());
         using var reader = new StreamReader(stream);
 
-        var response = await DefaultSmtpClient.ReadResponseAsync(reader, CancellationToken.None);
+        var response = await DefaultSmtpClient.ReadResponseAsync(reader, TimeSpan.Zero, CancellationToken.None);
 
         Assert.Equal(421, response.Code);
     }

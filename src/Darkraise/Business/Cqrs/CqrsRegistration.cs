@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Darkraise.DependencyInjection;
+using Darkraise.Extensions;
 using Darkraise.Logging;
 
 namespace Darkraise.Business.Cqrs;
@@ -129,19 +130,6 @@ public static class CqrsRegistration
         }
     }
 
-    [RequiresUnreferencedCode("Scans assemblies via reflection.")]
-    private static Type[] GetLoadableTypes(Assembly assembly)
-    {
-        try
-        {
-            return assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException e)
-        {
-            return e.Types.Where(t => t is not null).ToArray()!;
-        }
-    }
-
     [RequiresUnreferencedCode("Scans assemblies via reflection to discover handler types.")]
     private static void RegisterHandlers(
         IServiceRegistry registry,
@@ -150,7 +138,8 @@ public static class CqrsRegistration
         ServiceLifetime lifetime
     )
     {
-        var handlerTypes = GetLoadableTypes(assembly)
+        var handlerTypes = assembly
+            .GetLoadableTypes()
             .Where(t => t is { IsAbstract: false, IsClass: true })
             .Where(t => t.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == handlerInterfaceType));
 

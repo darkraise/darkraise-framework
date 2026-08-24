@@ -35,9 +35,18 @@ public class ContainerControl : Control
     protected override BoxStyle ApplyOverflowOverride(BoxStyle s) =>
         _overflowOverride is { } o ? s with { ClipChildren = o == Overflow.Hidden } : s;
 
-    public void Add(Control child)
+    public void Add(Control child) => Insert(_children.Count, child);
+
+    /// <summary>
+    /// Inserts a child at a specific position so a bound collection can keep its child order
+    /// aligned with the source order.
+    /// </summary>
+    /// <param name="index">The position to insert at, clamped to the current child count.</param>
+    /// <param name="child">The child control to insert.</param>
+    public void Insert(int index, Control child)
     {
-        _children.Add(child);
+        index = Math.Clamp(index, 0, _children.Count);
+        _children.Insert(index, child);
         child.Parent = this; // Parent's setter bumps the host-surface generation
 
         if (child.IsVisualNode || IsVisualNode || OwnerWindow is not null)

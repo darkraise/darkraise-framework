@@ -72,7 +72,7 @@ public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
             }
 
             var content = JsonSerializer.Serialize(_settings, JsonOptions);
-            File.WriteAllText(_filePath, content, Encoding.UTF8);
+            WriteAtomically(content, Encoding.UTF8);
         }
         finally
         {
@@ -108,7 +108,7 @@ public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
             }
 
             var content = JsonSerializer.Serialize(_settings, JsonOptions);
-            await File.WriteAllTextAsync(_filePath, content, Encoding.UTF8, cancellationToken);
+            await WriteAtomicallyAsync(content, Encoding.UTF8, cancellationToken);
         }
         finally
         {
@@ -172,6 +172,60 @@ public class ApplicationSettings<TSettings> : IApplicationSettings<TSettings>
         }
 
         var content = JsonSerializer.Serialize(settings, JsonOptions);
-        File.WriteAllText(_filePath, content, Encoding.UTF8);
+        WriteAtomically(content, Encoding.UTF8);
+    }
+
+    // The temp name is unique per write so a concurrent writer cannot delete the file this
+    // one is still writing.
+    private string CreateTempPath() => $"{_filePath}.{Guid.NewGuid():N}.tmp";
+
+    private void WriteAtomically(string content, Encoding encoding)
+    {
+        var tempPath = CreateTempPath();
+        try
+        {
+            File.WriteAllText(tempPath, content, encoding);
+
+            // Serialize fully before touching the target: a crash mid-write leaves the
+            // previous settings intact instead of a truncated file.
+            File.Move(tempPath, _filePath, overwrite: true);
+        }
+        catch
+        {
+            DeleteIfExists(tempPath);
+            throw;
+        }
+    }
+
+    private async Task WriteAtomicallyAsync(string content, Encoding encoding, CancellationToken cancellationToken = default)
+    {
+        var tempPath = CreateTempPath();
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, content, encoding, cancellationToken);
+
+            File.Move(tempPath, _filePath, overwrite: true);
+        }
+        catch
+        {
+            DeleteIfExists(tempPath);
+            throw;
+        }
+    }
+
+    private static void DeleteIfExists(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+            // Best effort: a leftover temp file must not mask the original failure.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Same.
+        }
     }
 }

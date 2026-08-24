@@ -153,9 +153,9 @@ public static class GitCommandExtensions
     /// </summary>
     public static Task<GitResult> AddAsync(
         this GitCommand command,
+        string[] files,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default,
-        params string[] files
+        CancellationToken cancellationToken = default
     )
     {
         return command.ExecuteAsync(GitArguments.Add(files), progress, cancellationToken);

@@ -65,14 +65,33 @@ public class FileJobStorageTests : IDisposable
         var job = CreateJob();
         await _storage.CreateJobAsync(job);
 
+        var expectedState = job.State;
         job.State = JobState.Processing;
         job.StartedAt = DateTime.UtcNow;
-        await _storage.UpdateJobAsync(job);
+        Assert.True(await _storage.UpdateJobAsync(job, expectedState));
 
         var retrieved = await _storage.GetJobAsync(job.Id);
         Assert.NotNull(retrieved);
         Assert.Equal(JobState.Processing, retrieved.State);
         Assert.NotNull(retrieved.StartedAt);
+    }
+
+    [Fact]
+    public async Task UpdateJob_WithStaleExpectedState_IsRejected()
+    {
+        var job = CreateJob();
+        await _storage.CreateJobAsync(job);
+
+        var claimed = await _storage.FetchNextJobAsync("server-a");
+        Assert.NotNull(claimed);
+
+        // A second server still holding the pre-claim snapshot must not overwrite the claim.
+        job.State = JobState.Succeeded;
+        Assert.False(await _storage.UpdateJobAsync(job, JobState.Enqueued));
+
+        var retrieved = await _storage.GetJobAsync(job.Id);
+        Assert.NotNull(retrieved);
+        Assert.Equal(JobState.Processing, retrieved.State);
     }
 
     [Fact]

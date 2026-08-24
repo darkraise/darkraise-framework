@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 
 namespace Darkraise.Api;
 
@@ -19,6 +20,12 @@ internal static class HealthCheckResponseWriter
     {
         context.Response.ContentType = "application/json";
 
+        // The health endpoint is typically anonymous, and exception messages routinely name
+        // hosts, connection strings and file paths. Only expose them outside Production.
+        var includeErrorDetail =
+            context.RequestServices.GetService(typeof(IHostEnvironment)) is IHostEnvironment environment
+            && !environment.IsProduction();
+
         var response = new
         {
             Status = report.Status.ToString(),
@@ -29,7 +36,9 @@ internal static class HealthCheckResponseWriter
                 Status = e.Value.Status.ToString(),
                 Duration = e.Value.Duration.TotalMilliseconds,
                 Description = e.Value.Description,
-                Error = e.Value.Exception?.Message,
+                Error = includeErrorDetail ? e.Value.Exception?.Message
+                : e.Value.Exception is null ? null
+                : "unhealthy",
             }),
         };
 

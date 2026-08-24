@@ -114,10 +114,11 @@ internal sealed class JobExecutor
         {
             // Server is shutting down — re-enqueue for retry
             _logger?.Warning($"Job {job.Id} cancelled due to server shutdown, re-enqueuing");
+            var expectedState = job.State;
             job.State = JobState.Enqueued;
             job.StartedAt = null;
             job.ServerName = null;
-            await _storage.UpdateJobAsync(job);
+            await _storage.UpdateJobAsync(job, expectedState);
 
             await _storage.AddHistoryEntryAsync(
                 job.Id,
@@ -161,9 +162,10 @@ internal sealed class JobExecutor
     private async Task MarkSucceeded(JobRecord job, DateTime startedAt)
     {
         var now = DateTime.UtcNow;
+        var expectedState = job.State;
         job.State = JobState.Succeeded;
         job.CompletedAt = now;
-        await _storage.UpdateJobAsync(job);
+        await _storage.UpdateJobAsync(job, expectedState);
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -185,6 +187,7 @@ internal sealed class JobExecutor
     private async Task MarkFailed(JobRecord job, DateTime startedAt, Exception exception)
     {
         var now = DateTime.UtcNow;
+        var expectedState = job.State;
         job.RetryCount++;
         job.LastError = exception.Message;
         job.LastErrorStackTrace = exception.StackTrace;
@@ -195,8 +198,7 @@ internal sealed class JobExecutor
         if (!isPermanentFailure)
         {
             // Schedule for retry with exponential backoff
-            var delay = _options.RetryBaseDelay * Math.Pow(2, job.RetryCount - 1);
-            job.NextRetryAt = now + delay;
+            job.NextRetryAt = now + ComputeRetryDelay(job.RetryCount);
             job.State = JobState.Failed;
 
             _logger?.Information(
@@ -210,7 +212,7 @@ internal sealed class JobExecutor
             _logger?.Warning($"Job {job.Id} permanently failed after {job.RetryCount} retries");
         }
 
-        await _storage.UpdateJobAsync(job);
+        await _storage.UpdateJobAsync(job, expectedState);
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -236,8 +238,9 @@ internal sealed class JobExecutor
         var continuations = await _storage.GetContinuationsAsync(parentJobId);
         foreach (var continuation in continuations)
         {
+            var expectedState = continuation.State;
             continuation.State = JobState.Enqueued;
-            await _storage.UpdateJobAsync(continuation);
+            await _storage.UpdateJobAsync(continuation, expectedState);
 
             await _storage.AddHistoryEntryAsync(
                 continuation.Id,
@@ -263,10 +266,11 @@ internal sealed class JobExecutor
         var now = DateTime.UtcNow;
         foreach (var continuation in continuations)
         {
+            var expectedState = continuation.State;
             continuation.State = JobState.Failed;
             continuation.CompletedAt = now;
             continuation.LastError = $"Parent job '{parentJobId}' permanently failed";
-            await _storage.UpdateJobAsync(continuation);
+            await _storage.UpdateJobAsync(continuation, expectedState);
 
             await _storage.AddHistoryEntryAsync(
                 continuation.Id,
@@ -281,5 +285,30 @@ internal sealed class JobExecutor
 
             _logger?.Warning($"Continuation job {continuation.Id} failed because parent '{parentJobId}' permanently failed");
         }
+    }
+
+    /// <summary>
+    /// Doubles the base delay per retry, saturating at the configured maximum. Computing this
+    /// as RetryBaseDelay * 2^(retryCount-1) overflows TimeSpan once retryCount grows, and the
+    /// resulting OverflowException would escape the failure path that was meant to record the
+    /// failure in the first place.
+    /// </summary>
+    private TimeSpan ComputeRetryDelay(int retryCount)
+    {
+        var maxDelay = _options.MaxRetryDelay;
+        var delay = _options.RetryBaseDelay;
+
+        if (delay <= TimeSpan.Zero)
+            return TimeSpan.Zero;
+
+        for (var i = 1; i < retryCount; i++)
+        {
+            if (delay >= maxDelay || delay.Ticks > long.MaxValue / 2)
+                return maxDelay;
+
+            delay = TimeSpan.FromTicks(delay.Ticks * 2);
+        }
+
+        return delay > maxDelay ? maxDelay : delay;
     }
 }

@@ -20,6 +20,12 @@ public interface IPinger
     /// <param name="host">The host to ping.</param>
     /// <param name="attempts">The number of ping attempts.</param>
     /// <param name="timeout">The timeout in milliseconds.</param>
+    /// <param name="cancellationToken">Cancellation token checked between attempts.</param>
     /// <returns>The average round-trip time in milliseconds, or PingFailedValue if failed.</returns>
-    Task<int> PingAsync(string host, int attempts = 3, int timeout = NetConstants.PingDefaultTimeout);
+    Task<int> PingAsync(
+        string host,
+        int attempts = 3,
+        int timeout = NetConstants.PingDefaultTimeout,
+        CancellationToken cancellationToken = default
+    );
 }

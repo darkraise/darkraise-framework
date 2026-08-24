@@ -32,6 +32,14 @@ internal sealed class DialogService : IDialogService
         return Task.FromResult(result == DialogResult.Yes);
     }
 
+    /// <summary>
+    /// Shows a modal message dialog.
+    /// <para>
+    /// The returned task is already completed: the dialog runs a nested message pump and this
+    /// call blocks until the user answers. Awaiting it therefore does not yield, which matters
+    /// if the caller expected to keep processing while the dialog is open.
+    /// </para>
+    /// </summary>
     public Task<DialogResult> ShowDialogAsync(
         string message,
         string title,

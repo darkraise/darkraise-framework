@@ -54,7 +54,20 @@ public sealed class Timer : IDisposable
     /// <summary>Triggers the callback immediately (in addition to the scheduled firing).</summary>
     public void Now()
     {
-        ThreadPool.QueueUserWorkItem(_ => _callback());
+        ThreadPool.QueueUserWorkItem(_ => InvokeCallback());
+    }
+
+    // An exception escaping a timer callback or a bare threadpool work item terminates the process.
+    private void InvokeCallback()
+    {
+        try
+        {
+            _callback();
+        }
+        catch (Exception ex)
+        {
+            AutomationFaults.Report("Timer callback", ex);
+        }
     }
 
     /// <summary>Restarts the timer with the current interval.</summary>
@@ -95,7 +108,8 @@ public sealed class Timer : IDisposable
             {
                 if (_oneShot)
                     _isRunning = false;
-                _callback();
+
+                InvokeCallback();
             },
             null,
             _intervalMs,

@@ -11,26 +11,32 @@ public interface IJobStorage
     /// Creates a new job record.
     /// </summary>
     /// <param name="job">The job record to create.</param>
-    Task CreateJobAsync(JobRecord job);
+    Task CreateJobAsync(JobRecord job, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets a job by its identifier.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
     /// <returns>The job record, or null if not found.</returns>
-    Task<JobRecord?> GetJobAsync(string jobId);
+    Task<JobRecord?> GetJobAsync(string jobId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Updates an existing job record.
+    /// Updates an existing job record, but only if its persisted state still matches
+    /// <paramref name="expectedState"/>.
     /// </summary>
     /// <param name="job">The job record with updated values.</param>
-    Task UpdateJobAsync(JobRecord job);
+    /// <param name="expectedState">The state the caller observed when it read the job.</param>
+    /// <returns>
+    /// True if the update was applied; false if the job no longer exists or another writer
+    /// already moved it out of <paramref name="expectedState"/>.
+    /// </returns>
+    Task<bool> UpdateJobAsync(JobRecord job, JobState expectedState, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Deletes a job record.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
-    Task DeleteJobAsync(string jobId);
+    Task DeleteJobAsync(string jobId, CancellationToken cancellationToken = default);
 
     // --- Querying ---
 
@@ -41,21 +47,26 @@ public interface IJobStorage
     /// <param name="skip">Number of records to skip.</param>
     /// <param name="take">Number of records to take.</param>
     /// <returns>A list of matching job records.</returns>
-    Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(JobState state, int skip = 0, int take = 50);
+    Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(
+        JobState state,
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Atomically fetches and claims the next enqueued job for processing.
     /// </summary>
     /// <param name="serverName">The server name claiming the job.</param>
     /// <returns>The claimed job record, or null if no jobs are available.</returns>
-    Task<JobRecord?> FetchNextJobAsync(string serverName);
+    Task<JobRecord?> FetchNextJobAsync(string serverName, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets scheduled jobs that are due for execution.
     /// </summary>
     /// <param name="now">The current time.</param>
     /// <returns>A list of due scheduled jobs.</returns>
-    Task<IReadOnlyList<JobRecord>> GetDueScheduledJobsAsync(DateTime now);
+    Task<IReadOnlyList<JobRecord>> GetDueScheduledJobsAsync(DateTime now, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Atomically fetches all due scheduled jobs and transitions them to
@@ -63,27 +74,30 @@ public interface IJobStorage
     /// </summary>
     /// <param name="now">The current time used to determine which jobs are due.</param>
     /// <returns>The jobs that were transitioned, already updated in storage.</returns>
-    Task<IReadOnlyList<JobRecord>> FetchAndEnqueueDueScheduledJobsAsync(DateTime now);
+    Task<IReadOnlyList<JobRecord>> FetchAndEnqueueDueScheduledJobsAsync(
+        DateTime now,
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Gets failed jobs that are ready for retry.
     /// </summary>
     /// <param name="now">The current time.</param>
     /// <returns>A list of jobs ready for retry.</returns>
-    Task<IReadOnlyList<JobRecord>> GetJobsReadyForRetryAsync(DateTime now);
+    Task<IReadOnlyList<JobRecord>> GetJobsReadyForRetryAsync(DateTime now, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets continuation jobs awaiting the specified parent job.
     /// </summary>
     /// <param name="parentJobId">The parent job identifier.</param>
     /// <returns>A list of continuation job records.</returns>
-    Task<IReadOnlyList<JobRecord>> GetContinuationsAsync(string parentJobId);
+    Task<IReadOnlyList<JobRecord>> GetContinuationsAsync(string parentJobId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets aggregate statistics about all jobs.
     /// </summary>
     /// <returns>Job statistics.</returns>
-    Task<JobStatistics> GetStatisticsAsync();
+    Task<JobStatistics> GetStatisticsAsync(CancellationToken cancellationToken = default);
 
     // --- Recurring Jobs ---
 
@@ -91,26 +105,26 @@ public interface IJobStorage
     /// Creates or updates a recurring job definition.
     /// </summary>
     /// <param name="recurringJob">The recurring job record.</param>
-    Task UpsertRecurringJobAsync(RecurringJobRecord recurringJob);
+    Task UpsertRecurringJobAsync(RecurringJobRecord recurringJob, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets a recurring job by its identifier.
     /// </summary>
     /// <param name="recurringJobId">The recurring job identifier.</param>
     /// <returns>The recurring job record, or null if not found.</returns>
-    Task<RecurringJobRecord?> GetRecurringJobAsync(string recurringJobId);
+    Task<RecurringJobRecord?> GetRecurringJobAsync(string recurringJobId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets all recurring job definitions.
     /// </summary>
     /// <returns>A list of all recurring job records.</returns>
-    Task<IReadOnlyList<RecurringJobRecord>> GetAllRecurringJobsAsync();
+    Task<IReadOnlyList<RecurringJobRecord>> GetAllRecurringJobsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Deletes a recurring job definition.
     /// </summary>
     /// <param name="recurringJobId">The recurring job identifier.</param>
-    Task DeleteRecurringJobAsync(string recurringJobId);
+    Task DeleteRecurringJobAsync(string recurringJobId, CancellationToken cancellationToken = default);
 
     // --- History ---
 
@@ -119,14 +133,14 @@ public interface IJobStorage
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
     /// <param name="entry">The history entry to add.</param>
-    Task AddHistoryEntryAsync(string jobId, JobHistoryEntry entry);
+    Task AddHistoryEntryAsync(string jobId, JobHistoryEntry entry, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets the state transition history for a job.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
     /// <returns>A list of history entries.</returns>
-    Task<IReadOnlyList<JobHistoryEntry>> GetJobHistoryAsync(string jobId);
+    Task<IReadOnlyList<JobHistoryEntry>> GetJobHistoryAsync(string jobId, CancellationToken cancellationToken = default);
 
     // --- Maintenance ---
 
@@ -136,5 +150,5 @@ public interface IJobStorage
     /// <param name="completedBefore">Purge completed jobs older than this time.</param>
     /// <param name="failedBefore">Purge failed jobs older than this time.</param>
     /// <returns>The number of purged jobs.</returns>
-    Task<int> PurgeJobsAsync(DateTime completedBefore, DateTime failedBefore);
+    Task<int> PurgeJobsAsync(DateTime completedBefore, DateTime failedBefore, CancellationToken cancellationToken = default);
 }

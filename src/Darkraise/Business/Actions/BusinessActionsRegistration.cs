@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Darkraise.DataProvider;
 using Darkraise.DependencyInjection;
+using Darkraise.Extensions;
 
 namespace Darkraise.Business.Actions;
 
@@ -34,7 +35,7 @@ public static class BusinessActionsRegistration
 
         var actionTypes = GetLoadableTypes(assembly)
             .Where(t => t is { IsAbstract: false, IsClass: true })
-            .Where(t => IsSubclassOfGeneric(t, businessBaseType));
+            .Where(t => t.HasClosedGenericBase(businessBaseType));
 
         foreach (var actionType in actionTypes)
         {
@@ -119,32 +120,5 @@ public static class BusinessActionsRegistration
     }
 
     [RequiresUnreferencedCode("Scans assemblies via reflection.")]
-    private static Type[] GetLoadableTypes(Assembly assembly)
-    {
-        try
-        {
-            return assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException e)
-        {
-            return e.Types.Where(t => t is not null).ToArray()!;
-        }
-    }
-
-    private static bool IsSubclassOfGeneric(Type type, Type genericBase)
-    {
-        var current = type.BaseType;
-
-        while (current is not null && current != typeof(object))
-        {
-            if (current.IsGenericType && current.GetGenericTypeDefinition() == genericBase.GetGenericTypeDefinition())
-            {
-                return true;
-            }
-
-            current = current.BaseType;
-        }
-
-        return false;
-    }
+    private static Type[] GetLoadableTypes(Assembly assembly) => assembly.GetLoadableTypes();
 }

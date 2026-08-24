@@ -55,9 +55,44 @@ public sealed class CronExpression
             CronField.Parse(parts[1], 0, 23),
             CronField.Parse(parts[2], 1, 31),
             CronField.Parse(parts[3], 1, 12),
-            CronField.Parse(parts[4], 0, 6)
+            ParseDayOfWeek(parts[4])
         );
     }
+
+    private static CronField ParseDayOfWeek(string field)
+    {
+        var parsed = CronParser.ParseField(field, 0, 7);
+
+        // Vixie cron accepts 7 as an alias for Sunday; canonical form is 0.
+        if (parsed.Remove(7))
+        {
+            parsed.Add(0);
+        }
+
+        return CronField.FromValues(field, parsed);
+    }
+
+    /// <summary>
+    /// Checks whether <paramref name="time"/> satisfies both day fields using standard
+    /// (Vixie) cron semantics: when both day-of-month and day-of-week are restricted,
+    /// the day matches if EITHER matches; otherwise both must match.
+    /// </summary>
+    private bool DayMatches(DateTime time)
+    {
+        var domMatch = DayOfMonth.Matches(time.Day);
+        var dowMatch = DayOfWeek.Matches((int)time.DayOfWeek);
+
+        if (DaysCombineWithOr)
+            return domMatch || dowMatch;
+
+        return domMatch && dowMatch;
+    }
+
+    /// <summary>
+    /// Gets whether both day fields are restricted, in which case a day matching either one
+    /// fires.
+    /// </summary>
+    private bool DaysCombineWithOr => !DayOfMonth.IsUnrestricted && !DayOfWeek.IsUnrestricted;
 
     /// <summary>
     /// Tries to parse a cron expression string.
@@ -89,11 +124,7 @@ public sealed class CronExpression
     /// <returns>True if the time matches.</returns>
     public bool Matches(DateTime time)
     {
-        return Minute.Matches(time.Minute)
-            && Hour.Matches(time.Hour)
-            && DayOfMonth.Matches(time.Day)
-            && Month.Matches(time.Month)
-            && DayOfWeek.Matches((int)time.DayOfWeek);
+        return Minute.Matches(time.Minute) && Hour.Matches(time.Hour) && Month.Matches(time.Month) && DayMatches(time);
     }
 
     /// <summary>
@@ -116,13 +147,15 @@ public sealed class CronExpression
                 continue;
             }
 
-            if (!DayOfMonth.Matches(candidate.Day) || !DayOfWeek.Matches((int)candidate.DayOfWeek))
+            if (!DayMatches(candidate))
             {
                 // Skip to start of next day
                 candidate = candidate.Date.AddDays(1);
 
-                // If no allowed day-of-month value can occur in the current month, jump to the next month.
-                if (!DayOfMonth.IsWildcard)
+                // If no allowed day-of-month value can occur in the current month, jump to the
+                // next month. Only safe when day-of-week cannot independently produce a match,
+                // otherwise this would skip past days the OR semantics would have fired on.
+                if (!DayOfMonth.IsUnrestricted && !DaysCombineWithOr)
                 {
                     var daysInMonth = DateTime.DaysInMonth(candidate.Year, candidate.Month);
                     if (!DayOfMonth.AllowedValues.Any(d => d <= daysInMonth))

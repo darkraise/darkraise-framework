@@ -78,10 +78,22 @@ public static class DataProviderRegistration
             lifetime
         );
 
-        // Also register as IBoundedContext
+        // Also register as IBoundedContext — but only for the FIRST context. Registering
+        // unconditionally means a second bounded context silently steals the shared mapping,
+        // so anything resolving IBoundedContext quietly talks to the wrong database.
         if (typeof(TContext) != typeof(IBoundedContext) && typeof(IBoundedContext).IsAssignableFrom(typeof(TContext)))
         {
-            registry.Register(typeof(IBoundedContext), r => r.GetRequiredService<TContext>(), lifetime);
+            if (!registry.IsRegistered(typeof(IBoundedContext)))
+            {
+                registry.Register(typeof(IBoundedContext), r => r.GetRequiredService<TContext>(), lifetime);
+            }
+            else
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"IBoundedContext is already mapped; {typeof(TContext).Name} is registered under its own type only. "
+                        + "Resolve the concrete context type when using more than one bounded context."
+                );
+            }
         }
 
         return registry;
@@ -122,11 +134,17 @@ public static class DataProviderRegistration
             return (TContext)ctor.Invoke([optionsBuilder.Options, modelConfig, interceptors]);
         }
 
-        // Try parameterless constructor
+        // Try parameterless constructor. This path cannot receive the configured provider,
+        // connection string, model configuration or interceptors, so a context built this way
+        // silently ignores everything the caller configured — warn loudly rather than tracing.
         ctor = contextType.GetConstructor([]);
         if (ctor is not null)
         {
-            logger?.Trace($"Creating {contextType.Name} with parameterless constructor");
+            logger?.Warning(
+                $"{contextType.Name} has no (DbContextOptions, Action<ModelBuilder>, IInterceptor[]) constructor. "
+                    + "Falling back to its parameterless constructor, which DISCARDS the configured provider, "
+                    + "connection string, model configuration and interceptors."
+            );
             return (TContext)ctor.Invoke([]);
         }
 

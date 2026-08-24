@@ -109,15 +109,18 @@ public abstract class ListViewModelBase<TModel> : DarkraiseScreen
     }
 
     /// <summary>
-    /// Updates the pagination ViewModel.
+    /// Updates the pagination ViewModel, preserving the selected page.
     /// </summary>
     protected void UpdatePagination(int totalPage)
     {
-        if (Pagination is not null)
-            Pagination.CurrentPageChanged -= OnCurrentPageChanged;
+        if (Pagination is null)
+        {
+            Pagination = new PaginationViewModel(totalPage);
+            Pagination.CurrentPageChanged += OnCurrentPageChanged;
+            return;
+        }
 
-        Pagination = new PaginationViewModel(totalPage);
-        Pagination.CurrentPageChanged += OnCurrentPageChanged;
+        Pagination.UpdateTotalPage(totalPage);
     }
 
     /// <summary>
@@ -135,6 +138,11 @@ public abstract class ListViewModelBase<TModel> : DarkraiseScreen
             Pagination.CurrentPageChanged -= OnCurrentPageChanged;
         return base.OnDeactivatedAsync(close, cancellationToken);
     }
+
+    /// <summary>
+    /// Drops all cached pages so the next read refetches from the source.
+    /// </summary>
+    protected void InvalidateCache() => _cache?.Clear();
 
     /// <summary>
     /// Refreshes data for the specified page.
@@ -158,14 +166,16 @@ public abstract class ListViewModelBase<TModel> : DarkraiseScreen
             Data = new ObservableCollection<TModel>(result.Data);
             if (_useCache && _cache is not null)
             {
-                _cache.Add(page, Data);
+                _cache[page] = Data;
             }
         }
 
-        if ((result?.TotalPage ?? 0) <= 1)
-            return;
+        UpdatePagination(result?.TotalPage ?? 1);
 
-        UpdatePagination(result!.TotalPage);
+        if (Pagination is { } pagination && pagination.CurrentPage != page)
+        {
+            await RefreshData(pagination.CurrentPage);
+        }
     }
 
     /// <summary>
@@ -258,6 +268,7 @@ public abstract class ListViewModelBase<TModel, TEditor> : ListViewModelBase<TMo
     {
         try
         {
+            InvalidateCache();
             await RefreshData(Pagination?.CurrentPage ?? 1);
         }
         catch (Exception ex)
@@ -281,6 +292,7 @@ public abstract class ListViewModelBase<TModel, TEditor> : ListViewModelBase<TMo
         {
             if (await DeleteItem(item))
             {
+                InvalidateCache();
                 await RefreshData(Pagination?.CurrentPage ?? 1);
             }
         }

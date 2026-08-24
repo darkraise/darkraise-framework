@@ -626,11 +626,38 @@ public partial class CodeDisplay
     /// <summary>Invoke the real focus-gated blink tick (test hook — exercises the IsFocused/CaretBlink gate).</summary>
     internal void DebugRealBlinkTick() => BlinkTick();
 
+    // Holds a high surrogate between the two WM_CHAR messages that make up one non-BMP character.
+    private char? _pendingHighSurrogate;
+
     protected internal override void OnChar(char c)
     {
         // Printable text only; editing keys (backspace, delete, enter, tab) are handled in HandleKey.
         if (c < ' ' || c == (char)127)
             return;
+
+        // WM_CHAR delivers one UTF-16 code unit at a time, so a non-BMP character arrives as
+        // two messages. Hold the high surrogate back and edit once the pair is complete,
+        // otherwise the document gains lone surrogates and undo reverses half a character.
+        if (char.IsHighSurrogate(c))
+        {
+            _pendingHighSurrogate = c;
+            return;
+        }
+
+        if (_pendingHighSurrogate is { } high)
+        {
+            _pendingHighSurrogate = null;
+            if (char.IsLowSurrogate(c))
+            {
+                OnTextInput(new string([high, c]));
+                return;
+            }
+
+            // Unpaired high surrogate: drop it rather than writing it to the document.
+        }
+
+        if (char.IsLowSurrogate(c))
+            return; // orphaned low surrogate
         if (_symbolPickerActive)
         {
             _symbolPickerFilter += c; // type to filter the Go-to-Symbol list (not into the document)
@@ -661,6 +688,40 @@ public partial class CodeDisplay
             UpdateSignatureHelp(trigger: true); // typing into a call shows / advances signature help
         else if (c is ')')
             UpdateSignatureHelp(trigger: false); // closing a call re-evaluates (dismiss or outer signature)
+    }
+
+    /// <summary>
+    /// Inserts an already-complete piece of text (a recombined surrogate pair) as ONE edit, so
+    /// it is a single undo step and never lands in the document half-written.
+    /// </summary>
+    private void OnTextInput(string text)
+    {
+        if (_symbolPickerActive)
+        {
+            _symbolPickerFilter += text;
+            RefreshSymbolPicker();
+            Invalidate();
+            return;
+        }
+        if (_renameActive)
+        {
+            foreach (var unit in text)
+                RenameTypeChar(unit);
+            return;
+        }
+        if (ReadOnly)
+            return;
+        if (_snippetActive && !HasMultipleCarets)
+            EndSnippetSession();
+
+        if (HasMultipleCarets)
+        {
+            InsertAtAllCarets(text);
+            return;
+        }
+
+        var (sL, sC, eL, eC) = _hasSelection ? OrderedSelection() : (_caretLine, _caretCol, _caretLine, _caretCol);
+        ApplyEdit(sL, sC, eL, eC, text, EditKind.Typing);
     }
 
     protected internal override bool OnKeyDown(int keyCode)
@@ -1211,7 +1272,13 @@ public partial class CodeDisplay
     private (int Line, int Col) StepLeft(int line, int col)
     {
         if (col > 0)
-            return (line, col - 1);
+        {
+            // A non-BMP character occupies two UTF-16 code units; stepping one unit would
+            // leave the caret between them and split it on the next delete.
+            string s = _document.GetLine(line);
+            int step = col >= 2 && char.IsLowSurrogate(s[col - 1]) && char.IsHighSurrogate(s[col - 2]) ? 2 : 1;
+            return (line, col - step);
+        }
         if (line > 0)
             return (line - 1, _document.GetLine(line - 1).Length);
         return (0, 0);
@@ -1219,9 +1286,13 @@ public partial class CodeDisplay
 
     private (int Line, int Col) StepRight(int line, int col)
     {
-        int len = _document.GetLine(line).Length;
+        string s = _document.GetLine(line);
+        int len = s.Length;
         if (col < len)
-            return (line, col + 1);
+        {
+            int step = col + 1 < len && char.IsHighSurrogate(s[col]) && char.IsLowSurrogate(s[col + 1]) ? 2 : 1;
+            return (line, col + step);
+        }
         if (line < _document.LineCount - 1)
             return (line + 1, 0);
         return (line, len);

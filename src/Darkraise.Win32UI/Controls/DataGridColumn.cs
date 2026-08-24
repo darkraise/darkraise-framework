@@ -19,6 +19,13 @@ public class DataGridColumn
 
     public Func<object, string>? ValueGetter { get; set; }
 
+    /// <summary>
+    /// Optional typed sort key. When set, sorting compares this value (via
+    /// <see cref="IComparable"/>) instead of the rendered <see cref="ValueGetter"/> text,
+    /// so numeric and date columns order numerically/chronologically rather than lexically.
+    /// </summary>
+    public Func<object, object?>? SortKey { get; set; }
+
     /// <summary>Horizontal alignment of this column's cell content. Defaults to <see cref="DataGridColumnAlignment.Left"/>.</summary>
     public DataGridColumnAlignment Alignment { get; set; } = DataGridColumnAlignment.Left;
 
@@ -236,6 +243,7 @@ public class DataGridColumn
             Editor = EditorKind.Checkbox,
             IsReadOnly = false,
             ValueGetter = o => o is T t ? (get(t) ? "1" : "0") : "0", // sortable key; the glyph is drawn, not this text
+            SortKey = o => o is T t && get(t),
             GetEditValue = o => o is T t && get(t),
             SetValue = (o, v) =>
             {
@@ -273,6 +281,7 @@ public class DataGridColumn
             NumberMin = min,
             NumberMax = max,
             ValueGetter = o => o is T t ? get(t).ToString(format ?? "F" + decimals, CultureInfo.InvariantCulture) : "",
+            SortKey = o => o is T t ? get(t) : null,
             GetEditValue = o => o is T t ? (object?)get(t) : null,
             SetValue = (o, v) =>
             {
@@ -305,6 +314,7 @@ public class DataGridColumn
             MinDate = min,
             MaxDate = max,
             ValueGetter = o => o is T row ? get(row).ToString(format ?? "d", CultureInfo.InvariantCulture) : "",
+            SortKey = o => o is T row ? get(row) : null,
             GetEditValue = o => o is T row ? (object?)get(row) : null,
             SetValue = (o, v) =>
             {
@@ -382,6 +392,15 @@ public class DataGridColumn
         where T : class
     {
         string LabelOf(TOpt o) => label is not null ? label(o) : o?.ToString() ?? "";
+        int OptionIndex(TOpt value)
+        {
+            for (var i = 0; i < options.Count; i++)
+            {
+                if (EqualityComparer<TOpt>.Default.Equals(options[i], value))
+                    return i;
+            }
+            return -1;
+        }
         var column = new DataGridColumn
         {
             Header = header,
@@ -391,6 +410,7 @@ public class DataGridColumn
             ComboOptions = options.Cast<object>().ToList(),
             ComboLabel = o => o is TOpt t ? LabelOf(t) : o?.ToString() ?? "",
             ValueGetter = o => o is T row ? LabelOf(get(row)) : "",
+            SortKey = o => o is T row ? OptionIndex(get(row)) : -1,
             GetEditValue = o => o is T row ? (object?)get(row) : null,
             SetValue = (o, v) =>
             {

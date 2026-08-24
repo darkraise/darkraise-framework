@@ -173,6 +173,10 @@ internal sealed class D2DPathBuilder : IPathBuilder
             return;
         }
 
+        // A radius past half the shorter side makes the straight segments negative and the
+        // arcs fold back on themselves, drawing an inside-out shape.
+        radius = Math.Min(radius, Math.Min(w, h) / 2f);
+
         float d = radius * 2;
         MoveTo(x + radius, y);
         LineTo(x + w - radius, y);

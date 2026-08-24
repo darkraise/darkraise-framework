@@ -159,7 +159,19 @@ public partial class CodeDisplay
         int col = 0;
         int end = Math.Min(rawIndex, line.Length);
         for (int i = 0; i < end; i++)
-            col += line[i] == '\t' ? _tabSize - col % _tabSize : 1;
+        {
+            if (line[i] == '\t')
+            {
+                col += _tabSize - col % _tabSize;
+                continue;
+            }
+
+            // A surrogate pair is two code units but one glyph, so it advances one column.
+            if (i + 1 < line.Length && char.IsHighSurrogate(line[i]) && char.IsLowSurrogate(line[i + 1]))
+                i++;
+
+            col++;
+        }
         return col;
     }
 
@@ -170,7 +182,18 @@ public partial class CodeDisplay
         {
             if (col >= targetCol)
                 return i;
-            col += line[i] == '\t' ? _tabSize - col % _tabSize : 1;
+
+            if (line[i] == '\t')
+            {
+                col += _tabSize - col % _tabSize;
+                continue;
+            }
+
+            // Never return an index between the halves of a surrogate pair.
+            if (i + 1 < line.Length && char.IsHighSurrogate(line[i]) && char.IsLowSurrogate(line[i + 1]))
+                i++;
+
+            col++;
         }
         return line.Length;
     }

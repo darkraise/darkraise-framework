@@ -1,3 +1,5 @@
+using Darkraise.Extensions;
+
 namespace Darkraise.Win32UI.Application;
 
 using System.Diagnostics.CodeAnalysis;
@@ -40,7 +42,7 @@ internal class ApplicationBootstrapper
     [RequiresUnreferencedCode("Scans assembly types via reflection.")]
     private void ScanViewModels(Assembly assembly)
     {
-        foreach (var type in assembly.GetTypes())
+        foreach (var type in assembly.GetLoadableTypes())
         {
             var attr = type.GetCustomAttribute<ViewModelAttribute>();
             if (attr is null)

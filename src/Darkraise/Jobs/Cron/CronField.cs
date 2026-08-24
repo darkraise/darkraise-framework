@@ -16,6 +16,13 @@ public sealed class CronField
     public bool IsWildcard { get; }
 
     /// <summary>
+    /// Gets whether this field places no explicit restriction on the value, which is true
+    /// for "*" and for a plain step such as "*&#47;2". This mirrors Vixie cron's star flag and
+    /// decides whether the two day fields combine with OR or with AND.
+    /// </summary>
+    public bool IsUnrestricted { get; }
+
+    /// <summary>
     /// Gets the set of allowed values for this field.
     /// </summary>
     public IReadOnlySet<int> AllowedValues { get; }
@@ -23,9 +30,13 @@ public sealed class CronField
     private CronField(string rawValue, HashSet<int> allowedValues)
     {
         RawValue = rawValue;
-        IsWildcard = rawValue.Trim() == "*";
+        var trimmed = rawValue.Trim();
+        IsWildcard = trimmed == "*";
+        IsUnrestricted = trimmed.StartsWith('*');
         AllowedValues = allowedValues;
     }
+
+    internal static CronField FromValues(string rawValue, HashSet<int> allowedValues) => new(rawValue, allowedValues);
 
     /// <summary>
     /// Checks whether the given value matches this field.

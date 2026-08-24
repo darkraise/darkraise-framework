@@ -53,6 +53,16 @@ public sealed class WinEventHook : IDisposable
             NativeConstants.WINEVENT_OUTOFCONTEXT | NativeConstants.WINEVENT_SKIPOWNPROCESS
         );
 
+        if (hook == IntPtr.Zero)
+        {
+            // Silently handing back a dead hook means the caller waits forever for events that
+            // will never arrive.
+            throw new AutomationException(
+                $"SetWinEventHook failed for events {eventMin}-{eventMax} "
+                    + $"(Win32 error {System.Runtime.InteropServices.Marshal.GetLastWin32Error()})."
+            );
+        }
+
         return new WinEventHook(hook, proc);
     }
 

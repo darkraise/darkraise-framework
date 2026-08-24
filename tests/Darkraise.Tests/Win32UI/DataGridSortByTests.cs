@@ -197,4 +197,56 @@ public class DataGridSortByTests
 
         Assert.Throws<ArgumentException>(() => grid.SortBy(new DataGridColumn { Header = "Elsewhere" }, SortDirection.Ascending));
     }
+
+    private sealed record Measurement(int Size, DateTime Taken);
+
+    private static DataGrid MakeTypedGrid()
+    {
+        var grid = new DataGrid { Width = 400, Height = 300 };
+        grid.Columns.Add(DataGridColumn.Number<Measurement>("Size", m => m.Size, (_, _) => { }, decimals: 0));
+        grid.Columns.Add(DataGridColumn.Date<Measurement>("Taken", m => m.Taken, (_, _) => { }));
+        grid.ItemsSource = new List<object>
+        {
+            new Measurement(2, new DateTime(2026, 3, 1)),
+            new Measurement(10, new DateTime(2026, 1, 2)),
+            new Measurement(1, new DateTime(2026, 2, 3)),
+        };
+        return grid;
+    }
+
+    [Fact]
+    public void SortBy_NumberColumn_OrdersNumerically_NotLexicographically()
+    {
+        var grid = MakeTypedGrid();
+
+        grid.SortBy(0, SortDirection.Ascending);
+
+        // Lexicographic ordering of the formatted text would give 1, 10, 2.
+        Assert.Equal(2, grid.SourceIndexForTest(0)); // 1
+        Assert.Equal(0, grid.SourceIndexForTest(1)); // 2
+        Assert.Equal(1, grid.SourceIndexForTest(2)); // 10
+    }
+
+    [Fact]
+    public void SortBy_DateColumn_OrdersChronologically()
+    {
+        var grid = MakeTypedGrid();
+
+        grid.SortBy(1, SortDirection.Ascending);
+
+        Assert.Equal(1, grid.SourceIndexForTest(0)); // 2026-01-02
+        Assert.Equal(2, grid.SourceIndexForTest(1)); // 2026-02-03
+        Assert.Equal(0, grid.SourceIndexForTest(2)); // 2026-03-01
+    }
+
+    [Fact]
+    public void SortBy_ColumnWithoutSortKey_FallsBackToDisplayText()
+    {
+        var grid = MakeGrid();
+
+        grid.SortBy(0, SortDirection.Ascending);
+
+        Assert.Equal(0, grid.SourceIndexForTest(0)); // alpha
+        Assert.Equal(3, grid.SourceIndexForTest(3)); // delta sorts last
+    }
 }

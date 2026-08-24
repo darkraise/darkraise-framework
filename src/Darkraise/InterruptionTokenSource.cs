@@ -87,7 +87,9 @@ public sealed class InterruptionTokenSource : IDisposable
         {
             if (_cancellationTokenSource.IsCancellationRequested)
             {
-                _cancellationTokenSource.Dispose();
+                // Deliberately not disposing the old source: outstanding InterruptionTokens
+                // may still hold it, and a disposed source throws ObjectDisposedException
+                // when they check their token mid-wait.
                 _cancellationTokenSource = new CancellationTokenSource();
             }
         }
