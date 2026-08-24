@@ -115,6 +115,21 @@ public partial class NodeGraph
         return new GraphPoint(node.X + local.X, node.Y + local.Y);
     }
 
+    /// <summary>
+    /// The grips a node currently offers. The north and south grips sit exactly where the Top and
+    /// Bottom resize grips do, and a press tests connection handles before resize grips — so while
+    /// the node is selected and resizable they step aside, the way the resize set already omits
+    /// Left/Right for the default connection handles.
+    /// </summary>
+    internal IReadOnlyList<GraphHandle> ActiveGrips(GraphNode node)
+    {
+        var grips = PerimeterGrips(node);
+        if (grips.Count == 0 || !(node.Resizable && node.Selected))
+            return grips;
+
+        return grips.Where(g => g.Side is HandleSide.Left or HandleSide.Right).ToArray();
+    }
+
     private bool IsPerimeterGrip(GraphNode node, GraphHandle handle) =>
         _perimeterGrips.TryGetValue(node.Id, out var grips) && Array.IndexOf(grips, handle) >= 0;
 
