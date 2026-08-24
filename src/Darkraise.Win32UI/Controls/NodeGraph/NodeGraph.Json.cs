@@ -13,9 +13,11 @@ public partial class NodeGraph
     /// </summary>
     /// <summary>
     /// Version 2 added the optional node key <c>parentId</c> and the optional document key
-    /// <c>annotations</c>. Both being optional is what lets a version-1 document load unchanged.
+    /// <c>annotations</c>. Version 3 added shapes (<c>shape</c>, <c>style</c>, <c>shapeData</c>,
+    /// <c>edgeAttachment</c>) and edge styling (<c>dash</c>, <c>customDash</c>, <c>cornerRadius</c>,
+    /// <c>waypoints</c>). Every addition is optional, which is what lets an older document load unchanged.
     /// </summary>
-    public const int JsonSchemaVersion = 2;
+    public const int JsonSchemaVersion = 3;
 
     /// <summary>
     /// Serialize the graph's model — nodes, their handles, edges and the viewport — to JSON.
@@ -97,6 +99,14 @@ public partial class NodeGraph
         writer.WriteNumber("minWidth", node.MinWidth);
         writer.WriteNumber("minHeight", node.MinHeight);
 
+        if (node.Shape is { } shape)
+            writer.WriteString("shape", shape.ToString());
+        if (node.EdgeAttachment != EdgeAttachment.Fixed)
+            writer.WriteString("edgeAttachment", node.EdgeAttachment.ToString());
+        WriteStyle(writer, node.Style);
+        if (node.ShapeData is { } data)
+            WriteShapeData(writer, data);
+
         writer.WriteStartArray("handles");
         foreach (var handle in node.Handles)
         {
@@ -113,6 +123,77 @@ public partial class NodeGraph
         writer.WriteEndArray();
 
         writer.WriteEndObject();
+    }
+
+    private static bool IsDefault(GraphNodeStyle s) =>
+        s.Fill is null
+        && s.Stroke is null
+        && s.StrokeWidth is null
+        && s.Dash == GraphDash.Solid
+        && s.CustomDash is null
+        && s.CornerRadius is null
+        && s.TextColor is null
+        && s.FontSize is null
+        && s.LabelPlacement == LabelPlacement.Inside;
+
+    private static void WriteStyle(Utf8JsonWriter writer, GraphNodeStyle style)
+    {
+        if (IsDefault(style))
+            return;
+
+        writer.WriteStartObject("style");
+        if (style.Fill is { } fill)
+            writer.WriteString("fill", ToHex(fill));
+        if (style.Stroke is { } stroke)
+            writer.WriteString("stroke", ToHex(stroke));
+        if (style.StrokeWidth is { } strokeWidth)
+            writer.WriteNumber("strokeWidth", strokeWidth);
+        if (style.Dash != GraphDash.Solid)
+            writer.WriteString("dash", style.Dash.ToString());
+        if (style.CustomDash is { } custom)
+            WriteDash(writer, "customDash", custom);
+        if (style.CornerRadius is { } radius)
+            writer.WriteNumber("cornerRadius", radius);
+        if (style.TextColor is { } text)
+            writer.WriteString("textColor", ToHex(text));
+        if (style.FontSize is { } font)
+            writer.WriteNumber("fontSize", font);
+        if (style.LabelPlacement != LabelPlacement.Inside)
+            writer.WriteString("labelPlacement", style.LabelPlacement.ToString());
+        writer.WriteEndObject();
+    }
+
+    private static void WriteShapeData(Utf8JsonWriter writer, GraphShapeData data)
+    {
+        writer.WriteStartObject("shapeData");
+        writer.WriteStartArray("compartments");
+        foreach (var compartment in data.Compartments)
+        {
+            writer.WriteStartArray();
+            foreach (string line in compartment)
+                writer.WriteStringValue(line);
+            writer.WriteEndArray();
+        }
+        writer.WriteEndArray();
+        if (data.Stereotype is { } stereotype)
+            writer.WriteString("stereotype", stereotype);
+        if (data.EventIcon != BpmnEventIcon.None)
+            writer.WriteString("eventIcon", data.EventIcon.ToString());
+        if (data.TaskMarker != BpmnTaskMarker.None)
+            writer.WriteString("taskMarker", data.TaskMarker.ToString());
+        writer.WriteEndObject();
+    }
+
+    /// <summary>A dash travels as [dash, gap, offset] - the two-length form is the only one
+    /// GraphDashStyles and this writer produce.</summary>
+    private static void WriteDash(Utf8JsonWriter writer, string name, DashStyle dash)
+    {
+        var (length, gap, offset) = dash.Describe();
+        writer.WriteStartArray(name);
+        writer.WriteNumberValue(length);
+        writer.WriteNumberValue(gap);
+        writer.WriteNumberValue(offset);
+        writer.WriteEndArray();
     }
 
     private static void WriteEdge(Utf8JsonWriter writer, GraphEdge edge)
@@ -134,6 +215,24 @@ public partial class NodeGraph
         writer.WriteNumber("strokeWidth", edge.StrokeWidth);
         if (edge.Stroke is { } stroke)
             writer.WriteString("stroke", ToHex(stroke));
+        if (edge.Dash != GraphDash.Solid)
+            writer.WriteString("dash", edge.Dash.ToString());
+        if (edge.CustomDash is { } customDash)
+            WriteDash(writer, "customDash", customDash);
+        if (edge.CornerRadius != 5f)
+            writer.WriteNumber("cornerRadius", edge.CornerRadius);
+        if (edge.Waypoints.Count > 0)
+        {
+            writer.WriteStartArray("waypoints");
+            foreach (var point in edge.Waypoints)
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("x", point.X);
+                writer.WriteNumber("y", point.Y);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
         writer.WriteBoolean("deletable", edge.Deletable);
         writer.WriteBoolean("reconnectable", edge.Reconnectable);
         writer.WriteBoolean("animated", edge.Animated);
@@ -252,10 +351,59 @@ public partial class NodeGraph
                 foreach (var handleElement in handles.EnumerateArray())
                     node.Handles.Add(ReadHandle(handleElement));
 
+            node.Shape = OptionalString(element, "shape") is { } shapeName ? ParseEnum(shapeName, GraphShape.Rectangle) : null;
+            node.EdgeAttachment = ParseEnum(OptionalString(element, "edgeAttachment"), EdgeAttachment.Fixed);
+            if (element.TryGetProperty("style", out var style) && style.ValueKind == JsonValueKind.Object)
+                ReadStyle(style, node.Style);
+            if (element.TryGetProperty("shapeData", out var data) && data.ValueKind == JsonValueKind.Object)
+                node.ShapeData = ReadShapeData(data);
+
             nodes.Add(node);
         }
 
         return nodes;
+    }
+
+    private static void ReadStyle(JsonElement element, GraphNodeStyle style)
+    {
+        style.Fill = ParseColor(OptionalString(element, "fill"));
+        style.Stroke = ParseColor(OptionalString(element, "stroke"));
+        style.StrokeWidth = OptionalSingle(element, "strokeWidth");
+        style.Dash = ParseEnum(OptionalString(element, "dash"), GraphDash.Solid);
+        style.CustomDash = ReadDash(element, "customDash");
+        style.CornerRadius = OptionalSingle(element, "cornerRadius");
+        style.TextColor = ParseColor(OptionalString(element, "textColor"));
+        style.FontSize = OptionalSingle(element, "fontSize");
+        style.LabelPlacement = ParseEnum(OptionalString(element, "labelPlacement"), LabelPlacement.Inside);
+    }
+
+    private static GraphShapeData ReadShapeData(JsonElement element)
+    {
+        var data = new GraphShapeData
+        {
+            Stereotype = OptionalString(element, "stereotype"),
+            EventIcon = ParseEnum(OptionalString(element, "eventIcon"), BpmnEventIcon.None),
+            TaskMarker = ParseEnum(OptionalString(element, "taskMarker"), BpmnTaskMarker.None),
+        };
+
+        if (element.TryGetProperty("compartments", out var compartments) && compartments.ValueKind == JsonValueKind.Array)
+            data.Compartments = compartments
+                .EnumerateArray()
+                .Select(c => (IReadOnlyList<string>)c.EnumerateArray().Select(l => l.GetString() ?? "").ToArray())
+                .ToArray();
+
+        return data;
+    }
+
+    private static DashStyle? ReadDash(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var array) || array.ValueKind != JsonValueKind.Array || array.GetArrayLength() < 2)
+            return null;
+
+        float length = array[0].GetSingle();
+        float gap = array[1].GetSingle();
+        float offset = array.GetArrayLength() > 2 ? array[2].GetSingle() : 0f;
+        return DashStyle.Dash(length, gap, offset);
     }
 
     private static GraphHandle ReadHandle(JsonElement element) =>
@@ -366,26 +514,37 @@ public partial class NodeGraph
             return edges;
 
         foreach (var element in array.EnumerateArray())
-            edges.Add(
-                new GraphEdge
-                {
-                    Id = RequiredString(element, "id"),
-                    SourceId = RequiredString(element, "source"),
-                    TargetId = RequiredString(element, "target"),
-                    SourceHandleId = OptionalString(element, "sourceHandle"),
-                    TargetHandleId = OptionalString(element, "targetHandle"),
-                    Routing = ParseEnum(OptionalString(element, "routing"), GraphEdgeRouting.Bezier),
-                    Label = OptionalString(element, "label"),
-                    LabelBackground = OptionalBoolean(element, "labelBackground") ?? true,
-                    MarkerStart = ParseEnum(OptionalString(element, "markerStart"), GraphMarker.None),
-                    MarkerEnd = ParseEnum(OptionalString(element, "markerEnd"), GraphMarker.None),
-                    StrokeWidth = OptionalSingle(element, "strokeWidth") ?? 2f,
-                    Stroke = ParseColor(OptionalString(element, "stroke")),
-                    Deletable = OptionalBoolean(element, "deletable") ?? true,
-                    Reconnectable = OptionalBoolean(element, "reconnectable") ?? true,
-                    Animated = OptionalBoolean(element, "animated") ?? false,
-                }
-            );
+        {
+            var edge = new GraphEdge
+            {
+                Id = RequiredString(element, "id"),
+                SourceId = RequiredString(element, "source"),
+                TargetId = RequiredString(element, "target"),
+                SourceHandleId = OptionalString(element, "sourceHandle"),
+                TargetHandleId = OptionalString(element, "targetHandle"),
+                Routing = ParseEnum(OptionalString(element, "routing"), GraphEdgeRouting.Bezier),
+                Label = OptionalString(element, "label"),
+                LabelBackground = OptionalBoolean(element, "labelBackground") ?? true,
+                MarkerStart = ParseEnum(OptionalString(element, "markerStart"), GraphMarker.None),
+                MarkerEnd = ParseEnum(OptionalString(element, "markerEnd"), GraphMarker.None),
+                StrokeWidth = OptionalSingle(element, "strokeWidth") ?? 2f,
+                Stroke = ParseColor(OptionalString(element, "stroke")),
+                Deletable = OptionalBoolean(element, "deletable") ?? true,
+                Reconnectable = OptionalBoolean(element, "reconnectable") ?? true,
+                Animated = OptionalBoolean(element, "animated") ?? false,
+                Dash = ParseEnum(OptionalString(element, "dash"), GraphDash.Solid),
+                CustomDash = ReadDash(element, "customDash"),
+                CornerRadius = OptionalSingle(element, "cornerRadius") ?? 5f,
+            };
+
+            // A detached edge's collection finds no owner and notifies nothing, which is right
+            // before the edge joins a graph.
+            if (element.TryGetProperty("waypoints", out var waypoints) && waypoints.ValueKind == JsonValueKind.Array)
+                foreach (var point in waypoints.EnumerateArray())
+                    edge.Waypoints.Add(new GraphPoint(OptionalSingle(point, "x") ?? 0f, OptionalSingle(point, "y") ?? 0f));
+
+            edges.Add(edge);
+        }
 
         return edges;
     }
