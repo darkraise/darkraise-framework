@@ -400,6 +400,15 @@ public sealed class ScriptTextInliner
     /// <summary>Whether any bracket run in <paramref name="rowText"/> defeats the round trip.</summary>
     private static bool Unreproducible(string rowText, bool folded, IReadOnlyList<string> arguments)
     {
+        // Runs only matter on the fold path. Off it the row text is inlined verbatim inside whatever
+        // wrapper the binary shipped, and ScriptTextExtractor's `matched` shortcut maps the hoisted
+        // result straight back onto the same row with the same arguments, so even an unrecognised run
+        // round-trips byte-exactly. PC_final and PC_part0 ship <Money> and <Name> in their STORED row
+        // text and are byte-identical across every corpus root; reporting them would strip four
+        // working game-install scripts of their editable text for nothing.
+        if (!folded)
+            return false;
+
         for (int i = 0; i < rowText.Length; i++)
         {
             if (rowText[i] != '<')
@@ -421,17 +430,14 @@ public sealed class ScriptTextInliner
                 continue;
 
             // A digit-only run is the extractor's own placeholder marker. It is reproducible only
-            // when a folding wrapper actually supplies it; unfolded, the row is copied verbatim and
-            // the marker is nobody's business.
+            // when the folding wrapper actually supplies it. The unfolded case never reaches here,
+            // because an unfolded row is copied verbatim and returns above.
             bool marker = true;
             for (int d = 1; d < run.Length - 1 && marker; d++)
                 marker = char.IsAsciiDigit(run[d]);
 
             if (marker)
             {
-                if (!folded)
-                    continue;
-
                 bool supplied = false;
                 for (int a = 0; a + 1 < arguments.Count && !supplied; a += 2)
                     supplied = string.Equals(arguments[a], run, StringComparison.Ordinal);
