@@ -1,4 +1,4 @@
-using Darkraise.Win32UI.Graphics;
+﻿using Darkraise.Win32UI.Graphics;
 
 namespace Darkraise.Tests.Win32UI;
 
@@ -107,6 +107,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     /// </summary>
     public List<IReadOnlyList<(float X, float Y)>> PathPoints { get; } = [];
     public List<RecordedText> Texts { get; } = [];
+    public List<DashStyle> Dashes { get; } = [];
     public List<RecordedShadow> Shadows { get; } = [];
     public List<RecordedImage> Images { get; } = [];
 
@@ -305,6 +306,12 @@ internal sealed class RecordingDrawingContext : IDrawingContext
 
     public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) =>
         RecordPath("StrokePath", path, color, thickness);
+
+    public void StrokePath(IPathBuilder path, Color color, float thickness, in DashStyle dash, int lineCap = 0, int lineJoin = 0)
+    {
+        Dashes.Add(dash);
+        RecordPath("StrokePath", path, color, thickness);
+    }
 
     private void RecordPath(string op, IPathBuilder path, Color color, float thickness)
     {
