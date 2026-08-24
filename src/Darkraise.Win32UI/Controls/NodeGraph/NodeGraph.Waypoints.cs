@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
@@ -17,6 +17,10 @@ public partial class NodeGraph
 
     private GraphPoint[] _waypointsBefore = [];
 
+    /// <summary>A midpoint grip inserts its waypoint only once the pointer leaves the click
+    /// tolerance: a plain click on a hollow grip must not change the model.</summary>
+    private bool _waypointInsertPending;
+
     /// <summary>Raised once a grip gesture has finished editing an edge's waypoints, with both lists.</summary>
     public event EventHandler<GraphEdgeWaypointsEventArgs>? EdgeWaypointsChanged;
 
@@ -30,7 +34,11 @@ public partial class NodeGraph
     /// </summary>
     private List<GraphPoint>? ControlPoints(GraphEdge edge)
     {
-        if (!edge.Selected || edge.Routing is GraphEdgeRouting.Bezier or GraphEdgeRouting.SimpleBezier)
+        // Same gates as painting and hit-testing the edge itself: a locked graph offers no edit
+        // affordance, and an edge into a hidden node paints nothing to put grips on.
+        if (!Interactive || !edge.Selected || !EdgeEndpointsVisible(edge))
+            return null;
+        if (edge.Routing is GraphEdgeRouting.Bezier or GraphEdgeRouting.SimpleBezier)
             return null;
 
         var source = EndpointFor(edge, atEnd: false);
@@ -79,9 +87,10 @@ public partial class NodeGraph
     {
         _waypointEdge = edge;
         _waypointsBefore = edge.Waypoints.ToArray();
-        if (isMidpoint)
-            edge.Waypoints.Insert(index, ScreenToGraph(screenX, screenY));
         _waypointIndex = index;
+        _waypointInsertPending = isMidpoint;
+        _pressX = screenX;
+        _pressY = screenY;
 
         _gestureButton = MouseButton.Left;
         _mode = InteractionMode.DraggingWaypoint;
@@ -92,6 +101,15 @@ public partial class NodeGraph
     {
         if (_waypointEdge is null || _waypointIndex < 0)
             return;
+
+        if (_waypointInsertPending)
+        {
+            if (!ExceedsDragThreshold(screenX, screenY))
+                return;
+
+            _waypointEdge.Waypoints.Insert(_waypointIndex, ScreenToGraph(screenX, screenY));
+            _waypointInsertPending = false;
+        }
 
         var p = ScreenToGraph(screenX, screenY);
         if (SnapToGrid && SnapGrid.Width > 0 && SnapGrid.Height > 0)
@@ -106,7 +124,8 @@ public partial class NodeGraph
         var before = _waypointsBefore;
         ResetWaypointDrag();
 
-        if (edge is not null)
+        // A click that moved nothing is not an edit: reporting it would put a no-op on an undo stack.
+        if (edge is not null && !before.AsSpan().SequenceEqual(edge.Waypoints.ToArray()))
             EdgeWaypointsChanged?.Invoke(this, new GraphEdgeWaypointsEventArgs(edge, before, edge.Waypoints.ToArray()));
     }
 
@@ -122,6 +141,7 @@ public partial class NodeGraph
         _waypointEdge = null;
         _waypointIndex = -1;
         _waypointsBefore = [];
+        _waypointInsertPending = false;
         _mode = InteractionMode.None;
         ReleaseMouseCapture();
         Invalidate();
@@ -131,6 +151,12 @@ public partial class NodeGraph
     {
         if (WaypointGripAt(screenX, screenY) is not { IsMidpoint: false } grip)
             return false;
+
+        // Win32 delivers a double-click as a press followed by the double-click, so the press has
+        // already armed a drag on this very grip. Tear it down first, or the removal leaves the
+        // gesture pointing at a slot that no longer exists.
+        if (_mode == InteractionMode.DraggingWaypoint)
+            ResetWaypointDrag();
 
         var before = grip.Edge.Waypoints.ToArray();
         grip.Edge.Waypoints.RemoveAt(grip.Index);
