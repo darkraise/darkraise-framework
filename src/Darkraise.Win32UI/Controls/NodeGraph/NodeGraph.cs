@@ -246,6 +246,7 @@ public partial class NodeGraph : ContainerControl
 
             // Remove already disposes the whole subtree; disposing again here only implied it did not.
             _builtInLabels.Remove(node.Id);
+            _perimeterGrips.Remove(node.Id);
             if (_hosts.Remove(node.Id, out var host))
                 Remove(host);
 

@@ -1,6 +1,7 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -134,5 +135,61 @@ public class NodeGraphPerimeterTests
 
         Assert.NotNull(hit);
         Assert.True(hit.Value.AtEnd);
+    }
+
+    [Fact]
+    public void APerimeterNodeExposesFourGrips()
+    {
+        var graph = Graph();
+        var node = Shape("a", GraphShape.Ellipse, 0f, 0f);
+        graph.Nodes.Add(node);
+
+        var grips = graph.PerimeterGrips(node);
+
+        Assert.Equal(4, grips.Count);
+        Assert.All(grips, g => Assert.Equal(HandleKind.Source, g.Kind));
+        // East grip sits on the ellipse's right extreme.
+        var east = grips.Single(g => g.Id == "e");
+        Assert.Equal(100f, graph.HandlePosition(node, east).X, 1);
+        Assert.Equal(30f, graph.HandlePosition(node, east).Y, 1);
+    }
+
+    [Fact]
+    public void AGripStartsAConnectionThatSnapsOntoAnotherPerimeterNode()
+    {
+        var graph = Graph();
+        graph.Nodes.Add(Shape("a", GraphShape.Rectangle, 0f, 0f));
+        graph.Nodes.Add(Shape("b", GraphShape.Rectangle, 300f, 0f));
+        var east = graph.PerimeterGrips(graph.Nodes["a"]!).Single(g => g.Id == "e");
+
+        graph.BeginConnectionForTests(graph.Nodes["a"]!, east, 100, 30);
+        graph.OnMouseMoveForTests(340, 30);
+        Assert.NotNull(graph.ConnectionSnapTargetForTests);
+        graph.OnMouseUpForTests(Darkraise.Win32UI.Controls.MouseButton.Left, 340, 30);
+
+        var edge = Assert.Single(graph.Edges);
+        Assert.Equal("a", edge.SourceId);
+        Assert.Equal("b", edge.TargetId);
+        Assert.Null(edge.SourceHandleId);
+        Assert.Null(edge.TargetHandleId);
+    }
+
+    [Fact]
+    public void GripsPaintOnlyWhileHoveredOrSelected()
+    {
+        var graph = Graph();
+        var node = Shape("a", GraphShape.Rectangle, 100f, 100f);
+        graph.Nodes.Add(node);
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+        int idle = ctx.Rects.Count(r => r.Op == "FillEllipse");
+
+        graph.SelectNode(node);
+        ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+        int selected = ctx.Rects.Count(r => r.Op == "FillEllipse");
+
+        Assert.Equal(idle + 4, selected);
     }
 }
