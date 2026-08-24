@@ -1,7 +1,7 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
-/// <summary>Maps every <see cref="GraphShape"/> to its stateless geometry. Later tasks add members;
-/// an unmapped one throws rather than silently painting a rectangle.</summary>
+/// <summary>Maps every <see cref="GraphShape"/> to its stateless geometry. Every member is mapped;
+/// a future member falls back to the rectangle rather than crashing a canvas.</summary>
 internal static class ShapeGeometryRegistry
 {
     internal static IShapeGeometry For(GraphShape shape) =>
@@ -30,6 +30,10 @@ internal static class ShapeGeometryRegistry
             GraphShape.BpmnExclusiveGateway or GraphShape.BpmnParallelGateway or GraphShape.BpmnInclusiveGateway or GraphShape.BpmnEventGateway => BpmnGatewayGeometry.Instance,
             GraphShape.BpmnDataObject => BpmnDataObjectGeometry.Instance,
             GraphShape.BpmnDataStore => BpmnDataStoreGeometry.Instance,
-            _ => throw new NotSupportedException($"No geometry is registered for {shape}."),
+            GraphShape.BpmnTask => BpmnTaskGeometry.Instance,
+            GraphShape.BpmnSubProcess => BpmnSubProcessGeometry.Instance,
+            GraphShape.BpmnPool => BpmnPoolGeometry.Instance,
+            GraphShape.BpmnLane => BpmnLaneGeometry.Instance,
+            _ => RectangleGeometry.Instance,
         };
 }
