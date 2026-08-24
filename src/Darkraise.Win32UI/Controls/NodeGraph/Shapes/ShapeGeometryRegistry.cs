@@ -19,6 +19,13 @@ internal static class ShapeGeometryRegistry
             GraphShape.Cloud => CloudGeometry.Instance,
             GraphShape.Text => TextGeometry.Instance,
             GraphShape.StickyNote => StickyNoteGeometry.Instance,
+            GraphShape.UmlClass => UmlClassGeometry.Instance,
+            GraphShape.UmlInterface => UmlInterfaceGeometry.Instance,
+            GraphShape.UmlPackage => UmlPackageGeometry.Instance,
+            GraphShape.UmlComponent => UmlComponentGeometry.Instance,
+            GraphShape.UmlActor => UmlActorGeometry.Instance,
+            GraphShape.UmlUseCase => UmlUseCaseGeometry.Instance,
+            GraphShape.UmlNote => UmlNoteGeometry.Instance,
             _ => throw new NotSupportedException($"No geometry is registered for {shape}."),
         };
 }
