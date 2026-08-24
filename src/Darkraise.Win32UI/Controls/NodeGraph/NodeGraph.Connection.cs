@@ -85,7 +85,16 @@ public partial class NodeGraph
             grabbedHandle.Kind == HandleKind.Source
                 ? (grabbed, grabbedHandle, other, otherHandle)
                 : (other, otherHandle, grabbed, grabbedHandle);
-        return new GraphConnection(fromNode.Id, fromHandle.Id, toNode.Id, toHandle.Id);
+
+        // A perimeter end has no handle to record: its grips and synthetic handles are not in the
+        // node's collection, and the endpoint is recomputed from the outline on every route. Done
+        // here so the validation hook, a new connection and a reconnect all see the same shape.
+        return new GraphConnection(
+            fromNode.Id,
+            fromNode.EdgeAttachment == EdgeAttachment.Perimeter ? null : fromHandle.Id,
+            toNode.Id,
+            toNode.EdgeAttachment == EdgeAttachment.Perimeter ? null : toHandle.Id
+        );
     }
 
     /// <summary>The nearest valid counter-handle within the connection radius.</summary>
@@ -103,8 +112,10 @@ public partial class NodeGraph
             // wherever the source lies, so there is no single handle to aim for.
             if (node.EdgeAttachment == EdgeAttachment.Perimeter)
             {
-                if (InsideNode(node, p) && !ReferenceEquals(node, _connectionSourceNode) && _connectionSourceHandle?.Kind == HandleKind.Source)
-                    return (node, PerimeterGripFor(node, HandleKind.Target));
+                // Either kind of start can land here: the synthetic handle takes the opposite kind
+                // so Normalise orients the edge, exactly as a fixed counter-handle would.
+                if (InsideNode(node, p) && !ReferenceEquals(node, _connectionSourceNode) && _connectionSourceHandle is { } pinned)
+                    return (node, PerimeterGripFor(node, pinned.Kind == HandleKind.Source ? HandleKind.Target : HandleKind.Source));
                 continue;
             }
 
@@ -149,14 +160,6 @@ public partial class NodeGraph
             return;
 
         var connection = Normalise(source, sourceHandle, snap.Value.Node, snap.Value.Handle);
-
-        // A perimeter end has no handle to record: its grips and synthetic handles are not in the
-        // node's collection, and the endpoint is recomputed from the outline on every route.
-        if (Nodes[connection.SourceId] is { EdgeAttachment: EdgeAttachment.Perimeter })
-            connection = connection with { SourceHandleId = null };
-        if (Nodes[connection.TargetId] is { EdgeAttachment: EdgeAttachment.Perimeter })
-            connection = connection with { TargetHandleId = null };
-
         if (IsValidConnection is { } predicate && !predicate(connection))
             return;
 

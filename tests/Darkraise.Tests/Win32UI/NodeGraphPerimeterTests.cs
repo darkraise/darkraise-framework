@@ -165,7 +165,7 @@ public class NodeGraphPerimeterTests
         graph.BeginConnectionForTests(graph.Nodes["a"]!, east, 100, 30);
         graph.OnMouseMoveForTests(340, 30);
         Assert.NotNull(graph.ConnectionSnapTargetForTests);
-        graph.OnMouseUpForTests(Darkraise.Win32UI.Controls.MouseButton.Left, 340, 30);
+        graph.OnMouseUpForTests(MouseButton.Left, 340, 30);
 
         var edge = Assert.Single(graph.Edges);
         Assert.Equal("a", edge.SourceId);
@@ -191,5 +191,115 @@ public class NodeGraphPerimeterTests
         int selected = ctx.Rects.Count(r => r.Op == "FillEllipse");
 
         Assert.Equal(idle + 4, selected);
+    }
+
+    [Fact]
+    public void ATopResizeGripWinsOverTheNorthConnectionGrip()
+    {
+        var graph = Graph();
+        var node = Shape("a", GraphShape.Rectangle, 100f, 100f);
+        node.Resizable = true;
+        graph.Nodes.Add(node);
+        graph.SelectNode(node);
+
+        // Top-centre of the 100x60 box at (100,100) is (150,100): a resize grip and the north grip.
+        graph.OnMouseDownForTests(MouseButton.Left, 150, 100);
+
+        Assert.Equal(NodeGraph.InteractionMode.Resizing, graph.CurrentModeForTests);
+        Assert.Equal(2, graph.ActiveGrips(node).Count);
+    }
+
+    [Fact]
+    public void AReverseDragFromATargetHandleLandsOnAPerimeterNode()
+    {
+        var graph = Graph();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "card",
+                X = 300f,
+                Y = 0f,
+                Width = 100f,
+                Height = 60f,
+            }
+        );
+        graph.Nodes.Add(Shape("p", GraphShape.Ellipse, 0f, 0f));
+        var card = graph.Nodes["card"]!;
+        var inHandle = card.Handles.Single(h => h.Kind == HandleKind.Target);
+
+        graph.BeginConnectionForTests(card, inHandle, 300, 30);
+        graph.OnMouseMoveForTests(50, 30);
+        graph.OnMouseUpForTests(MouseButton.Left, 50, 30);
+
+        var edge = Assert.Single(graph.Edges);
+        Assert.Equal("p", edge.SourceId);
+        Assert.Equal("card", edge.TargetId);
+        Assert.Null(edge.SourceHandleId);
+        Assert.Equal(inHandle.Id, edge.TargetHandleId);
+    }
+
+    [Fact]
+    public void ReconnectingOntoAPerimeterNodeRecordsNoHandleId()
+    {
+        var graph = Graph();
+        graph.Nodes.Add(Shape("a", GraphShape.Rectangle, 0f, 0f));
+        graph.Nodes.Add(Shape("b", GraphShape.Rectangle, 300f, 0f));
+        graph.Nodes.Add(Shape("c", GraphShape.Rectangle, 300f, 300f));
+        var edge = new GraphEdge
+        {
+            Id = "e",
+            SourceId = "a",
+            TargetId = "b",
+            Routing = GraphEdgeRouting.Straight,
+        };
+        graph.Edges.Add(edge);
+        graph.SelectEdge(edge);
+
+        // Grab the target end on b's left side and drop it inside c.
+        graph.OnMouseDownForTests(MouseButton.Left, 300, 30);
+        graph.OnMouseMoveForTests(340, 330);
+        graph.OnMouseUpForTests(MouseButton.Left, 340, 330);
+
+        Assert.Equal("c", edge.TargetId);
+        Assert.Null(edge.SourceHandleId);
+        Assert.Null(edge.TargetHandleId);
+    }
+
+    [Fact]
+    public void TheValidationHookSeesTheSameConnectionDuringAndAfterTheDrag()
+    {
+        var graph = Graph();
+        graph.Nodes.Add(Shape("a", GraphShape.Rectangle, 0f, 0f));
+        graph.Nodes.Add(Shape("b", GraphShape.Rectangle, 300f, 0f));
+        var seen = new List<GraphConnection>();
+        graph.IsValidConnection = c =>
+        {
+            seen.Add(c);
+            return true;
+        };
+        var east = graph.PerimeterGrips(graph.Nodes["a"]!).Single(g => g.Id == "e");
+
+        graph.BeginConnectionForTests(graph.Nodes["a"]!, east, 100, 30);
+        graph.OnMouseMoveForTests(340, 30);
+        graph.OnMouseUpForTests(MouseButton.Left, 340, 30);
+
+        Assert.True(seen.Count >= 2);
+        Assert.All(seen, c => Assert.Null(c.SourceHandleId));
+        Assert.All(seen, c => Assert.Null(c.TargetHandleId));
+    }
+
+    [Fact]
+    public void ReplacingANodeDropsItsGripCache()
+    {
+        var graph = Graph();
+        var first = Shape("a", GraphShape.Rectangle, 0f, 0f);
+        graph.Nodes.Add(first);
+        var before = graph.PerimeterGrips(first)[0];
+
+        var second = Shape("a", GraphShape.Ellipse, 0f, 0f);
+        graph.Nodes[0] = second;
+
+        Assert.NotSame(before, graph.PerimeterGrips(second)[0]);
+        Assert.Same(second, graph.PerimeterGrips(second)[0].Owner);
     }
 }

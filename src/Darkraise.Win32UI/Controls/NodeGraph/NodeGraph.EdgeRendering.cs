@@ -598,7 +598,7 @@ public partial class NodeGraph
             if (!node.Visible || !node.Connectable)
                 continue;
 
-            foreach (var handle in node.EdgeAttachment == EdgeAttachment.Perimeter ? PerimeterGrips(node) : node.Handles)
+            foreach (var handle in node.EdgeAttachment == EdgeAttachment.Perimeter ? ActiveGrips(node) : node.Handles)
             {
                 if (!handle.Connectable)
                     continue;

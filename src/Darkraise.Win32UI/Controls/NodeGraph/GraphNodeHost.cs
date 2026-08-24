@@ -123,7 +123,7 @@ internal sealed class GraphNodeHost : ContainerControl
         // would offer the user targets that NodeGraph.HandleAt and FindSnapTarget both refuse.
         bool showGrips = Node.EdgeAttachment == EdgeAttachment.Perimeter && (Node.Selected || ReferenceEquals(graph.HoveredNode, Node));
         IReadOnlyList<GraphHandle> handles =
-            Node.EdgeAttachment == EdgeAttachment.Perimeter ? (showGrips ? graph.PerimeterGrips(Node) : []) : Node.Handles;
+            Node.EdgeAttachment == EdgeAttachment.Perimeter ? (showGrips ? graph.ActiveGrips(Node) : []) : Node.Handles;
         if (Node.Connectable)
             foreach (var handle in handles)
             {

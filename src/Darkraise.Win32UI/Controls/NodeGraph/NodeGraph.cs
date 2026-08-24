@@ -383,6 +383,7 @@ public partial class NodeGraph : ContainerControl
             DiscardNodeToolbar(oldNode.Id);
 
             _builtInLabels.Remove(oldNode.Id);
+            _perimeterGrips.Remove(oldNode.Id);
             if (_hosts.Remove(oldNode.Id, out var oldHost))
                 Remove(oldHost);
 
