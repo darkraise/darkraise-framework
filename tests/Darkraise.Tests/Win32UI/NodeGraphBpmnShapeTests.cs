@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -94,5 +94,78 @@ public class NodeGraphBpmnShapeTests
             Assert.InRange(p.X, -0.5f, 60.5f);
             Assert.InRange(p.Y, -0.5f, 60.5f);
         }
+    }
+
+    [Fact]
+    public void AUserTaskPaintsItsMarkerTopLeft()
+    {
+        var (graph, node) = Node(GraphShape.BpmnTask, 120f, 70f);
+        node.ShapeData = new GraphShapeData { TaskMarker = BpmnTaskMarker.User };
+        int withMarker = Paint(graph).Rects.Count;
+        node.ShapeData.TaskMarker = BpmnTaskMarker.None;
+        int without = Paint(graph).Rects.Count;
+        Assert.True(withMarker > without);
+    }
+
+    [Fact]
+    public void ASubProcessPaintsABoxedPlusAtTheBottomCentre()
+    {
+        var (graph, _) = Node(GraphShape.BpmnSubProcess, 120f, 70f);
+        var ctx = Paint(graph);
+        // The marker box is a DrawRectangle roughly 12x12 near the bottom centre (node at 50,50; centre x = 110).
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && r.W < 16f && r.H < 16f && MathF.Abs(r.X + r.W / 2f - 110f) < 2f && r.Y > 100f);
+    }
+
+    [Fact]
+    public void APoolDrawsItsTitleInTheSideBand()
+    {
+        var (graph, node) = Node(GraphShape.BpmnPool, 400f, 200f);
+        node.ShapeData = new GraphShapeData { Compartments = new[] { new[] { "Customer" } } };
+        var ctx = Paint(graph);
+
+        var title = Assert.Single(ctx.Texts, t => t.Text == "Customer");
+        Assert.True(title.X < 50f + BpmnPoolGeometry.BandWidth + 1f);
+        // The band divider runs the full height at x = 50 + BandWidth.
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.W < 1f && MathF.Abs(r.H - 200f) < 1f);
+    }
+
+    [Fact]
+    public void ALaneAttachedToAPoolMovesWithIt()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        var pool = new GraphNode
+        {
+            Id = "pool",
+            Type = "shape",
+            Shape = GraphShape.BpmnPool,
+            X = 0f,
+            Y = 0f,
+            Width = 400f,
+            Height = 200f,
+        };
+        var lane = new GraphNode
+        {
+            Id = "lane",
+            Type = "shape",
+            Shape = GraphShape.BpmnLane,
+            X = 30f,
+            Y = 0f,
+            Width = 370f,
+            Height = 100f,
+        };
+        graph.Nodes.Add(pool);
+        graph.Nodes.Add(lane);
+        lane.ParentId = "pool";
+
+        pool.SetPosition(50f, 20f);
+
+        Assert.Equal(80f, lane.X);
+        Assert.Equal(20f, lane.Y);
     }
 }
