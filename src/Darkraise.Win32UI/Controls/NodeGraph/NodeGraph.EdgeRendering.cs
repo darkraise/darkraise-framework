@@ -91,7 +91,13 @@ public partial class NodeGraph
         if (sourceEnd is null || targetEnd is null)
             return null;
 
-        var context = new EdgeRouteContext(sourceEnd.Value.Point, sourceEnd.Value.Side, targetEnd.Value.Point, targetEnd.Value.Side);
+        var context = new EdgeRouteContext(
+            sourceEnd.Value.Point,
+            sourceEnd.Value.Side,
+            targetEnd.Value.Point,
+            targetEnd.Value.Side,
+            BorderRadius: edge.CornerRadius
+        );
 
         var router = edge.CustomRouter ?? RouterFor(edge.Routing);
         var path = router.Route(context);
@@ -519,7 +525,11 @@ public partial class NodeGraph
         // in graph space. Panning/zooming therefore only changes the transform; it does not create
         // and replay a fresh Direct2D geometry per edge per frame.
         var geometry = StrokeGeometryFor(ctx, edge, path);
-        ctx.StrokePath(geometry, color, width);
+        var dash = GraphDashStyles.Resolve(edge.Dash, edge.CustomDash);
+        if (dash.Equals(DashStyle.Solid))
+            ctx.StrokePath(geometry, color, width);
+        else
+            ctx.StrokePath(geometry, color, width, dash);
 
         // Same resolved width the line was stroked with: a selected edge thickens by 1.25x, and
         // arrowheads left at the plain width read as thinner tips on a heavier line.

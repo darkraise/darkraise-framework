@@ -1,6 +1,7 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// A directed link between two nodes. Edges are not controls — the canvas paints them beneath
@@ -179,6 +180,56 @@ public sealed class GraphEdge
                 return;
             _strokeWidth = value;
             Owner?.OnEdgeRestyled();
+        }
+    }
+
+    private GraphDash _dash;
+
+    /// <summary>Dash pattern for the stroke. Paint-only, like <see cref="Stroke"/>.</summary>
+    public GraphDash Dash
+    {
+        get => _dash;
+        set
+        {
+            if (_dash == value)
+                return;
+            _dash = value;
+            Owner?.OnEdgeRestyled();
+        }
+    }
+
+    private DashStyle? _customDash;
+
+    /// <summary>Read only when <see cref="Dash"/> is <see cref="GraphDash.Custom"/>.</summary>
+    public DashStyle? CustomDash
+    {
+        get => _customDash;
+        set
+        {
+            if (Nullable.Equals(_customDash, value))
+                return;
+            _customDash = value;
+            Owner?.OnEdgeRestyled();
+        }
+    }
+
+    [ThemeExempt("xyflow's default smooth-step fillet radius in graph units - routing geometry, not themed chrome")]
+    private float _cornerRadius = 5f;
+
+    /// <summary>
+    /// Fillet radius for <see cref="GraphEdgeRouting.SmoothStep"/> and its waypoint bends, in graph
+    /// units; 0 gives square corners. Moves points of the route, so it reroutes rather than restyles.
+    /// </summary>
+    public float CornerRadius
+    {
+        get => _cornerRadius;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (_cornerRadius == value)
+                return;
+            _cornerRadius = value;
+            Owner?.OnEdgeChanged(this);
         }
     }
 
