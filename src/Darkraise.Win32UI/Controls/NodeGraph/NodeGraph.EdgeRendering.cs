@@ -553,7 +553,8 @@ public partial class NodeGraph
             _mode is InteractionMode.Connecting or InteractionMode.Reconnecting
             && _connectionSourceNode is not null
             && _connectionSourceHandle is not null;
-        if (!connecting && !_marqueeActive)
+        bool hasGrips = _selectedEdges.Count > 0;
+        if (!connecting && !_marqueeActive && !hasGrips)
             return;
 
         // The renderer releases the ClipChildren bracket before this pass, so without an
@@ -585,6 +586,9 @@ public partial class NodeGraph
             ctx.FillRectangle(x, y, w, h, Tokens.SelectionFill);
             ctx.DrawRectangle(x, y, w, h, Tokens.Primary.Base, 1f);
         }
+
+        if (hasGrips)
+            PaintWaypointGrips(ctx);
 
         ctx.RestoreState(state);
     }

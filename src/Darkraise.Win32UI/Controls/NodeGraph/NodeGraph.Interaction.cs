@@ -15,6 +15,7 @@ public partial class NodeGraph
         Connecting,
         Reconnecting,
         Resizing,
+        DraggingWaypoint,
     }
 
     private InteractionMode _mode = InteractionMode.None;
@@ -62,6 +63,17 @@ public partial class NodeGraph
     /// question, and a graph editor's answer differs from a read-only viewer's.
     /// </summary>
     public event EventHandler<GraphContextEventArgs>? ContextRequested;
+
+    /// <summary>A double-click on blank canvas: on a waypoint grip it removes the waypoint.</summary>
+    protected internal override void OnMouseDoubleClick(MouseButton button, int x, int y)
+    {
+        if (Interactive && button == MouseButton.Left && RemoveWaypointAt(x, y))
+            return;
+
+        base.OnMouseDoubleClick(button, x, y);
+    }
+
+    internal void OnMouseDoubleClickForTests(MouseButton button, int x, int y) => OnMouseDoubleClick(button, x, y);
 
     internal void OnHostDoubleClicked(GraphNodeHost host, MouseButton button)
     {
@@ -130,6 +142,15 @@ public partial class NodeGraph
         if (Interactive && button == MouseButton.Left && ReconnectTargetAt(x, y) is { } detach)
         {
             BeginReconnect(detach.Edge, detach.AtEnd, x, y);
+            return;
+        }
+
+        // Grips sit on the same selected edges the reconnect check just claimed the ends of, and
+        // must win over EdgeAt: a press on a grip is an edit, not a reselect. A modifier means the
+        // press is about selection (Ctrl toggles, Shift marquees), so it falls through untouched.
+        if (Interactive && button == MouseButton.Left && !shift && !control && WaypointGripAt(x, y) is { } grip)
+        {
+            BeginWaypointDrag(grip.Edge, grip.Index, grip.IsMidpoint, x, y);
             return;
         }
 
@@ -299,6 +320,12 @@ public partial class NodeGraph
             return;
         }
 
+        if (_mode == InteractionMode.DraggingWaypoint)
+        {
+            UpdateWaypointDrag(x, y);
+            return;
+        }
+
         if (_mode == InteractionMode.Resizing)
         {
             UpdateResize(x, y);
@@ -338,6 +365,15 @@ public partial class NodeGraph
                 return;
 
             CompleteReconnect();
+            return;
+        }
+
+        if (_mode == InteractionMode.DraggingWaypoint)
+        {
+            if (button != _gestureButton)
+                return;
+
+            CompleteWaypointDrag();
             return;
         }
 

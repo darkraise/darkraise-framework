@@ -145,3 +145,13 @@ public sealed class GraphAnnotationEventArgs(GraphAnnotation annotation) : Event
 {
     public GraphAnnotation Annotation { get; } = annotation;
 }
+
+/// <summary>An edge's waypoints were edited by a gesture. Carries both lists so a command stack can restore the previous one.</summary>
+public sealed class GraphEdgeWaypointsEventArgs(GraphEdge edge, IReadOnlyList<GraphPoint> from, IReadOnlyList<GraphPoint> to) : EventArgs
+{
+    public GraphEdge Edge { get; } = edge;
+
+    public IReadOnlyList<GraphPoint> From { get; } = from;
+
+    public IReadOnlyList<GraphPoint> To { get; } = to;
+}
