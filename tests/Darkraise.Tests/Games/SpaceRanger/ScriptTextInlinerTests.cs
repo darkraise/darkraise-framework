@@ -347,17 +347,21 @@ public sealed class ScriptTextInlinerTests
     [Fact]
     public void AMalformedRunMakesARowUnreproducible()
     {
-        var rows = new Dictionary<int, string> { [5] = "hello <crl>world" };
-        var found = ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.5\")", rows, "Script.T.");
-        Assert.Equal([5], found);
+        // Exercised on the FOLD path: off it the row is inlined verbatim and round-trips whatever it
+        // holds, so a non-folding reference here would pin nothing.
+        var rows = new Dictionary<int, string> { [5] = "hello <crl>world <0>" };
+        string code = "Format(CT(\"Script.T.5\"),\"<0>\",Name())";
+        Assert.Equal([5], ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
     }
 
     [Fact]
     public void ACleanRowIsReproducible()
     {
-        // Paired positive: proves the walk reaches the row at all and does not report everything.
-        var rows = new Dictionary<int, string> { [5] = "hello <br>world" };
-        Assert.Empty(ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.5\")", rows, "Script.T."));
+        // Paired negative: same fold path, same shape, a display tag instead of a misspelling. Proves
+        // the walk reaches the row at all and does not report everything that folds.
+        var rows = new Dictionary<int, string> { [5] = "hello <br>world <0>" };
+        string code = "Format(CT(\"Script.T.5\"),\"<0>\",Name())";
+        Assert.Empty(ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
     }
 
     [Fact]
@@ -392,8 +396,9 @@ public sealed class ScriptTextInlinerTests
         // Mirrors ScriptTextExtractor.HoistRun's own `run.Length < 3` short-circuit, which fires
         // BEFORE IsExempt: a bare "<>" is left in the row text untouched, never hoisted into a table
         // row, so it round-trips fine even though IsDisplayTag("<>") returns false.
-        var rows = new Dictionary<int, string> { [11] = "before <> after" };
-        Assert.Empty(ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.11\")", rows, "Script.T."));
+        var rows = new Dictionary<int, string> { [11] = "before <> after <0>" };
+        string code = "Format(CT(\"Script.T.11\"),\"<0>\",Name())";
+        Assert.Empty(ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
     }
 
     [Fact]
@@ -401,8 +406,9 @@ public sealed class ScriptTextInlinerTests
     {
         // Paired positive for the length guard above: one character longer, past HoistRun's
         // shortest-run exemption, an unrecognised run is still reported.
-        var rows = new Dictionary<int, string> { [12] = "before <z> after" };
-        Assert.Equal([12], ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.12\")", rows, "Script.T."));
+        var rows = new Dictionary<int, string> { [12] = "before <z> after <0>" };
+        string code = "Format(CT(\"Script.T.12\"),\"<0>\",Name())";
+        Assert.Equal([12], ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
     }
 
     [Fact]
@@ -411,8 +417,11 @@ public sealed class ScriptTextInlinerTests
         // Mirrors ScriptTextExtractor.Hoist, which breaks the scan at an unclosed '<' and copies
         // the tail verbatim on both the extract and inline paths - "HP < 100" round-trips
         // byte-exactly and must not flip the whole row into preserve mode.
-        var rows = new Dictionary<int, string> { [13] = "HP < 100" };
-        Assert.Empty(ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.13\")", rows, "Script.T."));
+        // The marker leads so the unclosed '<' has no '>' anywhere after it; trailing it would let
+        // the scan close the run on the marker's own bracket and test something else entirely.
+        var rows = new Dictionary<int, string> { [13] = "<0> HP < 100" };
+        string code = "Format(CT(\"Script.T.13\"),\"<0>\",Name())";
+        Assert.Empty(ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
     }
 
     [Fact]
@@ -420,7 +429,30 @@ public sealed class ScriptTextInlinerTests
     {
         // Paired positive: proves the fix stops reporting the specific unclosed shape rather than
         // suppressing everything - a genuinely malformed CLOSED run at the same position still fires.
-        var rows = new Dictionary<int, string> { [14] = "HP <bogus> 100" };
-        Assert.Equal([14], ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.14\")", rows, "Script.T."));
+        var rows = new Dictionary<int, string> { [14] = "<0> HP <bogus> 100" };
+        string code = "Format(CT(\"Script.T.14\"),\"<0>\",Name())";
+        Assert.Equal([14], ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
+    }
+    [Fact]
+    public void AnUnrecognisedRunOffTheFoldPathIsLeftAlone()
+    {
+        // The PC_final row 193 shape, measured across the corpus: the row really does ship with
+        // <Money> in its stored text, and the reference wrapping it does not fold. The inliner puts
+        // the row back verbatim inside that wrapper, and re-extraction's `matched` shortcut maps the
+        // hoisted result onto the same row with the same arguments, so the file round-trips exactly.
+        var rows = new Dictionary<int, string> { [193] = "you have <Money> cr in your account" };
+        Assert.Empty(ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.193\")", rows, "Script.T."));
+    }
+
+    [Fact]
+    public void TheSameUnrecognisedRunUnderAFoldingWrapperIsReported()
+    {
+        // Paired positive for the fold-path restriction: the identical run in the identical row is
+        // still reported once a wrapper folds, because folding substitutes only the digit markers and
+        // leaves the run to be renumbered on re-extraction. Without this pair, a fix that stopped
+        // reporting ENTIRELY would pass the negative above.
+        var rows = new Dictionary<int, string> { [193] = "you have <Money> cr in your account <0>" };
+        string code = "Format(CT(\"Script.T.193\"),\"<0>\",Name())";
+        Assert.Equal([193], ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
     }
 }
