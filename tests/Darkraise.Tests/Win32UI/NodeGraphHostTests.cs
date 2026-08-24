@@ -170,6 +170,25 @@ public class NodeGraphHostTests
         Assert.False(graph.HostFor(node)!.Visible);
     }
 
+    [Fact]
+    public void OffScreenNode_StaysLogicallyVisibleButIsCulledFromTheVisualTree()
+    {
+        var graph = Canvas();
+        var node = new GraphNode
+        {
+            Id = "far-away",
+            X = 10_000f,
+            Y = 10_000f,
+            Width = 120f,
+            Height = 60f,
+        };
+        graph.Nodes.Add(node);
+
+        var host = graph.HostFor(node)!;
+        Assert.True(host.Visible);
+        Assert.False(host.IsInViewport);
+    }
+
     private static GraphNode AddNode(NodeGraph graph, string id, string? label, float? width = 120f, float? height = 50f)
     {
         var node = new GraphNode

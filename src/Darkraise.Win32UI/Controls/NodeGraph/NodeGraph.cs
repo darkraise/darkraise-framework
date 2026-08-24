@@ -3,6 +3,7 @@
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// An interactive node-graph canvas. Nodes are hosted as real child controls positioned from
@@ -10,6 +11,14 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public partial class NodeGraph : ContainerControl
 {
+    [ThemeExempt("small screen-space overscan keeps node shadows and connection handles visible at a canvas edge")]
+    private const int ViewportCullOverscan = 24;
+
+    // NodeGraph chrome is hosted in GraphOverlayLayer and is not a window-level overlay. Modal
+    // UI belongs to the owning Window, so scanning every node-card template for a dialog during
+    // every pan frame is pure overhead on large documents.
+    protected internal override bool MayContainTopmostOverlays => false;
+
     public NodeGraph()
     {
         UsesBoxModel = true;
@@ -287,6 +296,7 @@ public partial class NodeGraph : ContainerControl
     {
         _edgePaths.Remove(edge.Id);
         _edgePolylines.Remove(edge.Id);
+        RemoveStrokeGeometry(edge.Id);
         Invalidate();
         PruneGesture();
         PruneSelection();
@@ -402,6 +412,17 @@ public partial class NodeGraph : ContainerControl
         if (_hosts.TryGetValue(node.Id, out var host))
             host.SyncBounds(this);
     }
+
+    /// <summary>
+    /// Tests a node host's already-rounded canvas-space rectangle against the visible canvas. The
+    /// overscan prevents a one-frame pop at the edge and leaves enough room for node chrome that
+    /// deliberately overhangs its card.
+    /// </summary>
+    internal bool IntersectsViewport(int x, int y, int width, int height) =>
+        x + width >= -ViewportCullOverscan
+        && x <= Width + ViewportCullOverscan
+        && y + height >= -ViewportCullOverscan
+        && y <= Height + ViewportCullOverscan;
 
     protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceSunken, ClipChildren = true };
 

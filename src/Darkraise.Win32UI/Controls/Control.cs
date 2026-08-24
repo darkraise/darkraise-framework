@@ -1448,6 +1448,27 @@ public abstract class Control : IDisposable
         _y = y;
     }
 
+    /// <summary>
+    /// Updates the arranged bounds of a retained visual node without asking the render host to
+    /// repaint for every individual axis. A parent that repositions a whole visual layer (such as
+    /// <c>NodeGraph</c> during a pan or zoom) calls this for each child and invalidates itself once
+    /// after the batch. HWND-backed controls keep the normal <see cref="ArrangeOverride"/> path,
+    /// since their bounds must be forwarded to Win32 immediately.
+    /// </summary>
+    internal void SetVisualBoundsSilently(int x, int y, int width, int height)
+    {
+        if (!IsVisualNode)
+        {
+            ArrangeOverride(new Rectangle(x, y, width, height));
+            return;
+        }
+
+        _x = x;
+        _y = y;
+        _width = width;
+        _height = height;
+    }
+
     public virtual void ArrangeOverride(Rectangle bounds)
     {
         _x = bounds.X;

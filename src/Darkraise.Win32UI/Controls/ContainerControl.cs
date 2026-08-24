@@ -13,6 +13,14 @@ public class ContainerControl : Control
     private Overflow? _overflowOverride;
 
     /// <summary>
+    /// Whether this subtree can host a window-level overlay (dialog, drawer, sheet, or toast).
+    /// The renderer consults the flag before walking descendants each frame to preserve overlay
+    /// z-order. Specialized high-cardinality containers may opt out when their documented child
+    /// model does not permit those overlays.
+    /// </summary>
+    protected internal virtual bool MayContainTopmostOverlays => true;
+
+    /// <summary>
     /// CSS-style <c>overflow</c> for this container's CHILD controls only (design-system.md §13.2):
     /// <see cref="Overflow.Hidden"/> clips descendants to the border-inset padding box; it never
     /// clips this control's own <see cref="OnPaintContent"/> drawing — an owner-draw host must clip its own

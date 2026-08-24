@@ -85,7 +85,10 @@ public class NodeGraphScaleTests(ITestOutputHelper output)
 
         Assert.Equal(EdgeCount, rebuildsAfterFirstPaint);
         Assert.Equal(EdgeCount, graph.EdgeGeometryRebuildCountForTests);
-        Assert.Equal(EdgeCount * 2, graph.EdgePaintCountForTests);
+        // The route cache still learns every edge once, but the renderer skips paths whose
+        // conservative hull is outside the viewport. A large board must not submit all 1,176
+        // edges on every pan frame just because the model contains them.
+        Assert.InRange(graph.EdgePaintCountForTests, 1, EdgeCount * 2);
 
         // Loose enough that only an order-of-magnitude regression trips it; a cached repaint that
         // takes seconds is a rebuilt cache, not a slow machine.

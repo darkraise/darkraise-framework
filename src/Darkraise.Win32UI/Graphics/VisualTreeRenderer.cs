@@ -47,6 +47,13 @@ internal static class VisualTreeRenderer
         if (!node.Visible || node.Width <= 0 || node.Height <= 0)
             return;
 
+        // NodeGraph clips its children to the canvas. Retained node hosts keep their logical
+        // visibility while panned off-screen so selection and reconnecting remain model-correct,
+        // but walking their full card/template subtree still consumed a frame's CPU and D2D calls.
+        // The host computes this cheap screen-space test while the viewport batch updates bounds.
+        if (node is GraphNodeHost { IsInViewport: false })
+            return;
+
         var state = ctx.SaveState();
         TranslateToNode(node, ctx, inEffectSpace);
 
@@ -123,6 +130,9 @@ internal static class VisualTreeRenderer
     /// </summary>
     private static bool ContainsVisibleTopmostOverlay(ContainerControl container)
     {
+        if (!container.MayContainTopmostOverlays)
+            return false;
+
         foreach (var child in container.Children)
         {
             if (!child.IsVisualNode || !child.Visible || child.Width <= 0 || child.Height <= 0)

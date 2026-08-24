@@ -23,6 +23,14 @@ internal sealed class GraphNodeHost : ContainerControl
 
     internal int ResizeHandlePaintCountForTests { get; private set; }
 
+    /// <summary>
+    /// Render-time visibility, separate from <see cref="Control.Visible"/>. An off-screen graph
+    /// node stays logically visible (so graph ownership, selection and hit-testing remain correct)
+    /// but the renderer can skip submitting its complete visual subtree until it intersects the
+    /// canvas again.
+    /// </summary>
+    internal bool IsInViewport { get; private set; } = true;
+
     private float _zoom = 1f;
 
     private float _logicalWidth;
@@ -69,10 +77,17 @@ internal sealed class GraphNodeHost : ContainerControl
             PerformLayout();
 
         var origin = graph.GraphToScreen(Node.X, Node.Y);
-        X = (int)MathF.Round(origin.X);
-        Y = (int)MathF.Round(origin.Y);
-        Width = (int)MathF.Round(_logicalWidth * _zoom);
-        Height = (int)MathF.Round(_logicalHeight * _zoom);
+        int x = (int)MathF.Round(origin.X);
+        int y = (int)MathF.Round(origin.Y);
+        int width = (int)MathF.Round(_logicalWidth * _zoom);
+        int height = (int)MathF.Round(_logicalHeight * _zoom);
+
+        // A pan/zoom moves every host. Going through four public geometry setters per host made
+        // each mouse move enqueue thousands of redundant host invalidations on large graphs; the
+        // graph invalidates once after the batch instead. Content still lays out above whenever its
+        // logical (rather than screen) size changes.
+        SetVisualBoundsSilently(x, y, width, height);
+        IsInViewport = Node.Visible && graph.IntersectsViewport(x, y, width, height);
         Visible = Node.Visible;
     }
 
