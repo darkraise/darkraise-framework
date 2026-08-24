@@ -37,6 +37,10 @@ public readonly struct DashStyle : IEquatable<DashStyle>
 
     public static DashStyle Custom(ReadOnlyMemory<float> pattern, float offset = 0f) => new(pattern.ToArray(), offset);
 
+    /// <summary>The two-length form and offset, for serialization. A solid style reads as (0, 0, 0).</summary>
+    public (float Dash, float Gap, float Offset) Describe() =>
+        (_pattern?[0] ?? 0f, _pattern is { Length: > 1 } ? _pattern[1] : 0f, Offset);
+
     internal bool IsSolid => _pattern is null;
 
     internal ReadOnlySpan<float> Pattern => _pattern;
