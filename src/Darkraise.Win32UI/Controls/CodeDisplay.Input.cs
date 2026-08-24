@@ -834,6 +834,22 @@ public partial class CodeDisplay
             case 0xBE when ctrl && !ReadOnly: // Ctrl+. — quick fixes / code actions
                 ShowCodeActions();
                 return true;
+            // Bookmark navigation shares F2 with rename, so it moves to the modified chords (the
+            // Notepad++ family's own scheme, with "next" displaced to Alt because plain F2 is rename
+            // here). These are placed BEFORE the plain-F2 rename case below so a modified press is
+            // claimed here first; an unmodified F2 still falls through to rename exactly as before.
+            // Navigation, not an edit, so — unlike rename — none of the three are gated on ReadOnly:
+            // this app opens files read-only whenever it cannot reproduce them, and bookmarks must
+            // still work there.
+            case 0x71 when ctrl && !shift && !alt: // Ctrl+F2 — toggle bookmark
+                ToggleBookmark();
+                return true;
+            case 0x71 when alt && !ctrl && !shift: // Alt+F2 — next bookmark
+                NextBookmark();
+                return true;
+            case 0x71 when shift && !ctrl && !alt: // Shift+F2 — previous bookmark
+                PreviousBookmark();
+                return true;
             case 0x71 when !ReadOnly: // F2 — rename the symbol under the caret
                 BeginRename();
                 return true;
