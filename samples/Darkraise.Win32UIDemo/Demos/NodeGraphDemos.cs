@@ -19,6 +19,12 @@ internal static class NodeGraphDemos
             // whole area. NodeGraphEditor builds its own header instead.
             NodeGraphEditor.Build
         );
+
+        // Each diagram is the canvas itself: like the editor, it wants the whole area rather than a
+        // scrolling Page().
+        yield return new Entry("Flowchart", IconKind.Waypoints, () => DiagramDemos.Flowchart());
+        yield return new Entry("UML class diagram", IconKind.Waypoints, () => DiagramDemos.UmlClasses());
+        yield return new Entry("BPMN process", IconKind.Waypoints, () => DiagramDemos.Bpmn());
     }
 
     private static readonly string[] AssigneeOptions = ["Ada", "Alan", "Grace", "Linus"];
