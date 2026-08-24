@@ -316,4 +316,31 @@ public sealed class ScriptTextInlinerTests
         Assert.Equal(original, extractor.Extract(original));
         Assert.Empty(extractor.Table);
     }
+
+    [Fact]
+    public void WhitespaceInsideAKnownTagStaysInTheText()
+    {
+        Assert.True(ScriptTextExtractor.IsDisplayTag("<br >"));
+        Assert.True(ScriptTextExtractor.IsDisplayTag("< br>"));
+        Assert.True(ScriptTextExtractor.IsDisplayTag("< clr >"));
+    }
+
+    [Fact]
+    public void AWellFormedKnownTagIsStillExempt()
+    {
+        // The paired positive: proves the rewrite did not simply return true for everything.
+        Assert.True(ScriptTextExtractor.IsDisplayTag("<br>"));
+        Assert.True(ScriptTextExtractor.IsDisplayTag("<PlayerFull>"));
+        Assert.False(ScriptTextExtractor.IsDisplayTag("<crl>"));
+        Assert.False(ScriptTextExtractor.IsDisplayTag("<Player <br>"));
+        Assert.False(ScriptTextExtractor.IsDisplayTag("<0>"));
+    }
+
+    [Fact]
+    public void TheColourRuleStillMatchesAMergedRun()
+    {
+        // Unchanged behaviour, pinned so the port cannot quietly swap Contains for StartsWith.
+        Assert.True(ScriptTextExtractor.IsDisplayTag("<color=FFFFFF>"));
+        Assert.True(ScriptTextExtractor.IsDisplayTag("<x </color>"));
+    }
 }

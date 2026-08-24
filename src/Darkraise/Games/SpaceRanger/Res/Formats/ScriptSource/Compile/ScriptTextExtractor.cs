@@ -85,14 +85,31 @@ public sealed class ScriptTextExtractor
 
     private static string Unescape(string text) => text.Replace("~quot~", "\"").Replace("~apostrophe~", "'");
 
+    /// <summary>
+    /// A bracketed display tag the extractor leaves in the text rather than hoisting into a row.
+    /// <para/>
+    /// Matched by NAME — brackets stripped, whitespace trimmed — so a typo'd-but-recognisable tag
+    /// such as <c>&lt;br &gt;</c> stays put instead of being hoisted into a table row the shipped
+    /// binary never had. Darkraise.RScript's IsFormattingTag reached the same rule independently;
+    /// only the trimming is borrowed, not its tag set (it hoists player names, we do not).
+    /// </summary>
+    public static bool IsDisplayTag(string run) => IsExempt(run);
+
     private static bool IsExempt(string run)
     {
-        foreach (var tag in ExemptTags)
+        if (run.Length >= 2 && run[0] == '<' && run[^1] == '>')
         {
-            if (run.Equals(tag, StringComparison.OrdinalIgnoreCase))
-                return true;
+            string name = run[1..^1].Trim();
+            foreach (var tag in ExemptTags)
+            {
+                // ExemptTags carries the bracketed form, so compare against its inner name.
+                if (name.Equals(tag[1..^1], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
         }
 
+        // Deliberately unchanged, and deliberately Contains rather than a name test: this also
+        // exempts MERGED runs such as "<x </color>" that a name comparison would miss.
         return run.Contains("<color", StringComparison.OrdinalIgnoreCase)
             || run.Contains("</color", StringComparison.OrdinalIgnoreCase);
     }
