@@ -7,7 +7,11 @@
 /// </summary>
 public sealed class GraphNode
 {
-    public GraphNode() => Handles = new GraphHandleCollection(this);
+    public GraphNode()
+    {
+        Handles = new GraphHandleCollection(this);
+        Style = new GraphNodeStyle { Changed = () => Owner?.OnNodeRestyled(this) };
+    }
 
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
 
@@ -160,6 +164,65 @@ public sealed class GraphNode
                 return;
             _label = value;
             Owner?.OnNodeLabelChanged(this);
+        }
+    }
+
+    private GraphShape? _shape;
+
+    /// <summary>
+    /// The outline a built-in <c>"shape"</c> node paints. Null on every other node type, which
+    /// ignore it. A change moves the perimeter, so incident edge geometry is evicted as well as
+    /// the host restyled.
+    /// </summary>
+    public GraphShape? Shape
+    {
+        get => _shape;
+        set
+        {
+            if (_shape == value)
+                return;
+            _shape = value;
+            Owner?.OnNodeShapeChanged(this);
+        }
+    }
+
+    /// <summary>Paint style for a <c>"shape"</c> node. Always present; every field nullable.</summary>
+    public GraphNodeStyle Style { get; }
+
+    private GraphShapeData? _shapeData;
+
+    /// <summary>Compartments, stereotype and BPMN glyph data. Null means none.</summary>
+    public GraphShapeData? ShapeData
+    {
+        get => _shapeData;
+        set
+        {
+            if (ReferenceEquals(_shapeData, value))
+                return;
+            if (_shapeData is not null)
+                _shapeData.Changed = null;
+            _shapeData = value;
+            if (_shapeData is not null)
+                _shapeData.Changed = () => Owner?.OnNodeRestyled(this);
+            Owner?.OnNodeRestyled(this);
+        }
+    }
+
+    private EdgeAttachment _edgeAttachment;
+
+    /// <summary>
+    /// Whether edges meet this node at its handles or on its outline. A change moves every incident
+    /// edge's endpoint, so it evicts their geometry the way a handle change does.
+    /// </summary>
+    public EdgeAttachment EdgeAttachment
+    {
+        get => _edgeAttachment;
+        set
+        {
+            if (_edgeAttachment == value)
+                return;
+            _edgeAttachment = value;
+            Owner?.OnNodeShapeChanged(this);
         }
     }
 
