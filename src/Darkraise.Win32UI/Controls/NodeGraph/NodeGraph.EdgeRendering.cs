@@ -81,17 +81,12 @@ public partial class NodeGraph
         if (source is null || target is null)
             return null;
 
-        var sourceHandle = ResolveSourceHandle(edge);
-        var targetHandle = ResolveTargetHandle(edge);
-        if (sourceHandle is null || targetHandle is null)
+        var sourceEnd = EndpointFor(edge, atEnd: false);
+        var targetEnd = EndpointFor(edge, atEnd: true);
+        if (sourceEnd is null || targetEnd is null)
             return null;
 
-        var context = new EdgeRouteContext(
-            HandlePosition(source, sourceHandle),
-            sourceHandle.Side,
-            HandlePosition(target, targetHandle),
-            targetHandle.Side
-        );
+        var context = new EdgeRouteContext(sourceEnd.Value.Point, sourceEnd.Value.Side, targetEnd.Value.Point, targetEnd.Value.Side);
 
         var router = edge.CustomRouter ?? RouterFor(edge.Routing);
         var path = router.Route(context);

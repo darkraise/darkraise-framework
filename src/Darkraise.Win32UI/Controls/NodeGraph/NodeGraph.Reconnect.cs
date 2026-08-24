@@ -42,16 +42,10 @@ public partial class NodeGraph
         if (!edge.Reconnectable || PathFor(edge) is null)
             return null;
 
-        var sourceHandle = ResolveSourceHandle(edge);
-        var targetHandle = ResolveTargetHandle(edge);
-        if (sourceHandle is null || targetHandle is null)
-            return null;
-
-        // PathFor already proved both endpoints resolve, so both nodes are guaranteed present.
-        if (WithinHandleRadius(p, HandlePosition(Nodes[edge.TargetId]!, targetHandle)))
+        if (EndpointFor(edge, atEnd: true) is { } target && WithinHandleRadius(p, target.Point))
             return (edge, true);
 
-        if (WithinHandleRadius(p, HandlePosition(Nodes[edge.SourceId]!, sourceHandle)))
+        if (EndpointFor(edge, atEnd: false) is { } source && WithinHandleRadius(p, source.Point))
             return (edge, false);
 
         return null;
@@ -79,7 +73,9 @@ public partial class NodeGraph
         // ReconnectTargetAt only returns a hit once PathFor(edge) has proved both endpoints
         // resolve, so the pinned end is guaranteed to resolve here too.
         _connectionSourceNode = Nodes[atEnd ? edge.SourceId : edge.TargetId]!;
-        _connectionSourceHandle = (atEnd ? ResolveSourceHandle(edge) : ResolveTargetHandle(edge))!;
+        _connectionSourceHandle =
+            (atEnd ? ResolveSourceHandle(edge) : ResolveTargetHandle(edge))
+            ?? PerimeterGripFor(_connectionSourceNode, atEnd ? HandleKind.Source : HandleKind.Target);
         _connectionSnap = null;
         _connectionFreeEnd = ScreenToGraph(screenX, screenY);
         _mode = InteractionMode.Reconnecting;
