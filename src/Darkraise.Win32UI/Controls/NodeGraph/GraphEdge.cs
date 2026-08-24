@@ -233,6 +233,14 @@ public sealed class GraphEdge
         }
     }
 
+    private GraphPointCollection? _waypoints;
+
+    /// <summary>
+    /// Bend points the polyline routers pass through, in graph coordinates. Absolute - they do not
+    /// follow either node - which is the choice draw.io makes. Bezier routing ignores them.
+    /// </summary>
+    public GraphPointCollection Waypoints => _waypoints ??= new GraphPointCollection(this);
+
     private GraphMarker _markerStart;
     private GraphMarker _markerEnd;
 

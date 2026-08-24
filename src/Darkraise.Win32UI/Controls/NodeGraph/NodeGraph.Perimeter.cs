@@ -49,6 +49,9 @@ public partial class NodeGraph
     /// centre — or, when the other end is fixed, its handle, so a mixed edge stays straight.</summary>
     private GraphPoint AimPointFor(GraphEdge edge, bool atEnd, GraphNode other)
     {
+        if (edge.Waypoints.Count > 0)
+            return atEnd ? edge.Waypoints[^1] : edge.Waypoints[0];
+
         if (other.EdgeAttachment == EdgeAttachment.Fixed)
         {
             var handle = atEnd ? ResolveSourceHandle(edge) : ResolveTargetHandle(edge);

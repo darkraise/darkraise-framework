@@ -96,7 +96,8 @@ public partial class NodeGraph
             sourceEnd.Value.Side,
             targetEnd.Value.Point,
             targetEnd.Value.Side,
-            BorderRadius: edge.CornerRadius
+            BorderRadius: edge.CornerRadius,
+            Waypoints: edge.Waypoints.Count > 0 ? edge.Waypoints : null
         );
 
         var router = edge.CustomRouter ?? RouterFor(edge.Routing);

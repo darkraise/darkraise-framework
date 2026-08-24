@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Theming;
 
@@ -26,9 +26,27 @@ public sealed class SmoothStepEdgeRouter : IEdgeRouter
         var sOff = Step(s, context.SourceSide, context.Offset);
         var tOff = Step(t, context.TargetSide, context.Offset);
 
-        bool horizontal = context.SourceSide is HandleSide.Left or HandleSide.Right;
         List<GraphPoint> points = [s, sOff];
 
+        if (context.Waypoints is { Count: > 0 } waypoints)
+        {
+            // Each leg between consecutive control points is an L: horizontal first, then vertical,
+            // so every waypoint is reached by axis-aligned runs and the fillet pass can round it.
+            var previous = sOff;
+            foreach (var waypoint in waypoints)
+            {
+                points.Add(new GraphPoint(waypoint.X, previous.Y));
+                points.Add(waypoint);
+                previous = waypoint;
+            }
+
+            points.Add(new GraphPoint(tOff.X, previous.Y));
+            points.Add(tOff);
+            points.Add(t);
+            return Simplify(points);
+        }
+
+        bool horizontal = context.SourceSide is HandleSide.Left or HandleSide.Right;
         if (horizontal)
         {
             bool forwards = context.SourceSide == HandleSide.Right ? sOff.X <= tOff.X : sOff.X >= tOff.X;
