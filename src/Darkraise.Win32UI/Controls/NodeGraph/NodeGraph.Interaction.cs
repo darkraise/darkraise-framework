@@ -44,6 +44,11 @@ public partial class NodeGraph
     internal void OnMouseDownForTests(MouseButton button, int x, int y, bool shift = false, bool control = false) =>
         PressCanvas(button, x, y, shift, control);
 
+    /// <summary>Test seams for the move and release halves of a gesture.</summary>
+    internal void OnMouseMoveForTests(int x, int y) => OnMouseMove(x, y);
+
+    internal void OnMouseUpForTests(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
+
     /// <summary>
     /// Raised when a node is double-clicked. The canvas has no opinion on what "open" means — a
     /// consumer might rename in place, show an inspector, or drill into a sub-graph — so it reports

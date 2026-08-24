@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Theming;
 
@@ -99,6 +99,15 @@ public partial class NodeGraph
             if (!node.Visible || !node.Connectable)
                 continue;
 
+            // A perimeter node is a drop target across its whole box: the edge will meet its outline
+            // wherever the source lies, so there is no single handle to aim for.
+            if (node.EdgeAttachment == EdgeAttachment.Perimeter)
+            {
+                if (InsideNode(node, p) && !ReferenceEquals(node, _connectionSourceNode) && _connectionSourceHandle?.Kind == HandleKind.Source)
+                    return (node, PerimeterGripFor(node, HandleKind.Target));
+                continue;
+            }
+
             foreach (var handle in node.Handles)
             {
                 if (!handle.Connectable || !IsStructurallyValid(node, handle))
@@ -140,6 +149,14 @@ public partial class NodeGraph
             return;
 
         var connection = Normalise(source, sourceHandle, snap.Value.Node, snap.Value.Handle);
+
+        // A perimeter end has no handle to record: its grips and synthetic handles are not in the
+        // node's collection, and the endpoint is recomputed from the outline on every route.
+        if (Nodes[connection.SourceId] is { EdgeAttachment: EdgeAttachment.Perimeter })
+            connection = connection with { SourceHandleId = null };
+        if (Nodes[connection.TargetId] is { EdgeAttachment: EdgeAttachment.Perimeter })
+            connection = connection with { TargetHandleId = null };
+
         if (IsValidConnection is { } predicate && !predicate(connection))
             return;
 

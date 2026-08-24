@@ -121,8 +121,11 @@ internal sealed class GraphNodeHost : ContainerControl
 
         // A node that cannot be connected has no grabbable handles at all — painting them anyway
         // would offer the user targets that NodeGraph.HandleAt and FindSnapTarget both refuse.
+        bool showGrips = Node.EdgeAttachment == EdgeAttachment.Perimeter && (Node.Selected || ReferenceEquals(graph.HoveredNode, Node));
+        IReadOnlyList<GraphHandle> handles =
+            Node.EdgeAttachment == EdgeAttachment.Perimeter ? (showGrips ? graph.PerimeterGrips(Node) : []) : Node.Handles;
         if (Node.Connectable)
-            foreach (var handle in Node.Handles)
+            foreach (var handle in handles)
             {
                 if (!handle.Connectable)
                     continue;

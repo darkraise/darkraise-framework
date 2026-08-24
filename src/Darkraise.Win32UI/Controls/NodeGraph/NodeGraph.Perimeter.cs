@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
 {
@@ -70,4 +70,57 @@ public partial class NodeGraph
             Side = HandleSide.Right,
             Owner = node,
         };
+
+    private readonly Dictionary<string, GraphHandle[]> _perimeterGrips = [];
+
+    /// <summary>
+    /// The four compass grips a perimeter node offers for starting a connection. Synthetic and
+    /// cached per node: they are not in <see cref="GraphNode.Handles"/>, so a document never
+    /// carries them and a fixed-attachment node never sees them.
+    /// </summary>
+    internal IReadOnlyList<GraphHandle> PerimeterGrips(GraphNode node)
+    {
+        if (node.EdgeAttachment != EdgeAttachment.Perimeter)
+            return [];
+
+        if (!_perimeterGrips.TryGetValue(node.Id, out var grips))
+        {
+            grips =
+            [
+                new GraphHandle { Id = "n", Kind = HandleKind.Source, Side = HandleSide.Top, Owner = node },
+                new GraphHandle { Id = "e", Kind = HandleKind.Source, Side = HandleSide.Right, Owner = node },
+                new GraphHandle { Id = "s", Kind = HandleKind.Source, Side = HandleSide.Bottom, Owner = node },
+                new GraphHandle { Id = "w", Kind = HandleKind.Source, Side = HandleSide.Left, Owner = node },
+            ];
+            _perimeterGrips[node.Id] = grips;
+        }
+
+        return grips;
+    }
+
+    /// <summary>Where a grip sits: the outline point in its compass direction.</summary>
+    [Darkraise.Win32UI.Theming.ThemeExempt("a far-away aim point along each compass axis - geometry, not themed chrome")]
+    internal GraphPoint GripPosition(GraphNode node, GraphHandle grip)
+    {
+        float w = node.EffectiveWidth;
+        float h = node.EffectiveHeight;
+        var toward = grip.Side switch
+        {
+            HandleSide.Top => new GraphPoint(w / 2f, -1000f),
+            HandleSide.Bottom => new GraphPoint(w / 2f, h + 1000f),
+            HandleSide.Left => new GraphPoint(-1000f, h / 2f),
+            _ => new GraphPoint(w + 1000f, h / 2f),
+        };
+        var local = ShapeGeometryRegistry.For(node.Shape ?? GraphShape.Rectangle).PerimeterToward(w, h, toward);
+        return new GraphPoint(node.X + local.X, node.Y + local.Y);
+    }
+
+    private bool IsPerimeterGrip(GraphNode node, GraphHandle handle) =>
+        _perimeterGrips.TryGetValue(node.Id, out var grips) && Array.IndexOf(grips, handle) >= 0;
+
+    private static bool IsSyntheticPerimeterHandle(GraphHandle handle) => handle.Id is "perimeter-out" or "perimeter-in";
+
+    /// <summary>Whether a graph point is inside a perimeter node's box - the whole node is a drop target.</summary>
+    private static bool InsideNode(GraphNode node, GraphPoint p) =>
+        p.X >= node.X && p.X <= node.X + node.EffectiveWidth && p.Y >= node.Y && p.Y <= node.Y + node.EffectiveHeight;
 }

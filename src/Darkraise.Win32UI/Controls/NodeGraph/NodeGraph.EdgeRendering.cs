@@ -39,6 +39,11 @@ public partial class NodeGraph
     /// <summary>The graph-space centre of a handle on a node.</summary>
     internal GraphPoint HandlePosition(GraphNode node, GraphHandle handle)
     {
+        if (IsSyntheticPerimeterHandle(handle))
+            return NodeCentre(node);
+        if (IsPerimeterGrip(node, handle))
+            return GripPosition(node, handle);
+
         float w = node.EffectiveWidth;
         float h = node.EffectiveHeight;
         return handle.Side switch
@@ -593,7 +598,7 @@ public partial class NodeGraph
             if (!node.Visible || !node.Connectable)
                 continue;
 
-            foreach (var handle in node.Handles)
+            foreach (var handle in node.EdgeAttachment == EdgeAttachment.Perimeter ? PerimeterGrips(node) : node.Handles)
             {
                 if (!handle.Connectable)
                     continue;
