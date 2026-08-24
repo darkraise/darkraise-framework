@@ -207,6 +207,9 @@ public partial class NodeGraph
             case InteractionMode.Reconnecting:
                 CancelReconnect();
                 break;
+            case InteractionMode.DraggingWaypoint:
+                CancelWaypointDrag();
+                break;
             case InteractionMode.Resizing:
                 CancelResize();
                 break;

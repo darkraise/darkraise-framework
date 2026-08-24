@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Collections.ObjectModel;
 
@@ -16,8 +16,11 @@ public sealed class GraphPointCollection : Collection<GraphPoint>
     public void Replace(IEnumerable<GraphPoint> points)
     {
         ArgumentNullException.ThrowIfNull(points);
+
+        // Snapshot first: a caller may pass this very collection, which Clear would empty.
+        var snapshot = points.ToArray();
         Items.Clear();
-        foreach (var point in points)
+        foreach (var point in snapshot)
             Items.Add(point);
         _owner.Owner?.OnEdgeChanged(_owner);
     }

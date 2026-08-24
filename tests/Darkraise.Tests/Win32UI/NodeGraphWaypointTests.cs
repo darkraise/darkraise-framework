@@ -219,4 +219,88 @@ public class NodeGraphWaypointTests
         // One filled waypoint grip plus two hollow midpoint grips = three more ellipse fills.
         Assert.Equal(idle.Rects.Count(r => r.Op == "FillEllipse") + 3, selected.Rects.Count(r => r.Op == "FillEllipse"));
     }
+
+    [Fact]
+    public void ARealDoubleClickRemovesOnceAndLeavesTheGestureClean()
+    {
+        var (graph, edge) = SelectedStraightEdge();
+        edge.Waypoints.Add(new GraphPoint(200f, 60f));
+        int raised = 0;
+        graph.EdgeWaypointsChanged += (_, _) => raised++;
+
+        // Win32 order: down, up, down (the double-click message also arrives as a press),
+        // double-click, a one-pixel jitter, up.
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 60);
+        graph.OnMouseUpForTests(MouseButton.Left, 200, 60);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 60);
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, 200, 60);
+        graph.OnMouseMoveForTests(201, 61);
+        graph.OnMouseUpForTests(MouseButton.Left, 201, 61);
+
+        Assert.Empty(edge.Waypoints);
+        Assert.Equal(1, raised);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void DeletingTheEdgeMidDragCancelsTheGesture()
+    {
+        var (graph, edge) = SelectedStraightEdge();
+        edge.Waypoints.Add(new GraphPoint(200f, 60f));
+        int raised = 0;
+        graph.EdgeWaypointsChanged += (_, _) => raised++;
+
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 60);
+        graph.OnMouseMoveForTests(230, 90);
+        graph.HandleKeyForTests(0x2E, shift: false);
+
+        Assert.Empty(graph.Edges);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void AClickOnAMidpointGripInsertsNothing()
+    {
+        var (graph, edge) = SelectedStraightEdge();
+        int raised = 0;
+        graph.EdgeWaypointsChanged += (_, _) => raised++;
+
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 125);
+        graph.OnMouseUpForTests(MouseButton.Left, 200, 125);
+
+        Assert.Empty(edge.Waypoints);
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void AWaypointOverANodeIsStillGrabbableFromTheHost()
+    {
+        var (graph, edge) = SelectedStraightEdge();
+        edge.Waypoints.Add(new GraphPoint(350f, 225f)); // inside node b (300..400, 200..250)
+        var host = graph.HostFor(graph.Nodes["b"]!)!;
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 50, 25);
+
+        Assert.Equal(NodeGraph.InteractionMode.DraggingWaypoint, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void AHiddenEndpointHidesTheGrips()
+    {
+        var (graph, _) = SelectedStraightEdge();
+        graph.Nodes["a"]!.Visible = false;
+
+        Assert.Null(graph.WaypointGripAtForTests(200f, 125f));
+    }
+
+    [Fact]
+    public void SmoothStepKeepsTheExitOffsetForAWaypointBehindTheSource()
+    {
+        // Step (no fillet) so the first LineTo lands exactly on the corner rather than 5 units short of it.
+        var path = StepEdgeRouter.Instance.Route(LeftToRight(new GraphPoint(-50f, 100f)));
+        // The first run after the source is the 20-unit exit to the right, never a reversal.
+        Assert.Equal(20f, path.Segments[1].To.X, 1);
+        Assert.Equal(0f, path.Segments[1].To.Y, 1);
+    }
 }

@@ -33,11 +33,23 @@ public sealed class SmoothStepEdgeRouter : IEdgeRouter
             // Each leg between consecutive control points is an L: horizontal first, then vertical,
             // so every waypoint is reached by axis-aligned runs and the fillet pass can round it.
             var previous = sOff;
+            bool first = true;
             foreach (var waypoint in waypoints)
             {
-                points.Add(new GraphPoint(waypoint.X, previous.Y));
+                // The first leg must not run back through the source: when the waypoint lies
+                // behind a Left/Right exit, go vertical first so the offset run survives Simplify.
+                bool behind =
+                    first
+                    && context.SourceSide switch
+                    {
+                        HandleSide.Right => waypoint.X < previous.X,
+                        HandleSide.Left => waypoint.X > previous.X,
+                        _ => false,
+                    };
+                points.Add(behind ? new GraphPoint(previous.X, waypoint.Y) : new GraphPoint(waypoint.X, previous.Y));
                 points.Add(waypoint);
                 previous = waypoint;
+                first = false;
             }
 
             points.Add(new GraphPoint(tOff.X, previous.Y));

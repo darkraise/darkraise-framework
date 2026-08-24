@@ -53,7 +53,7 @@ internal sealed class GraphNodeHost : ContainerControl
 
     /// <summary>Double-clicks land on the host as presses do, and mean "open this node".</summary>
     protected internal override void OnMouseDoubleClick(MouseButton button, int x, int y) =>
-        (Parent as NodeGraph)?.OnHostDoubleClicked(this, button);
+        (Parent as NodeGraph)?.OnHostDoubleClicked(this, button, x, y);
 
     /// <summary>Leaving a node is reported to the host, not the canvas, so pass it along too.</summary>
     protected internal override void OnMouseLeave()

@@ -75,10 +75,16 @@ public partial class NodeGraph
 
     internal void OnMouseDoubleClickForTests(MouseButton button, int x, int y) => OnMouseDoubleClick(button, x, y);
 
-    internal void OnHostDoubleClicked(GraphNodeHost host, MouseButton button)
+    internal void OnHostDoubleClicked(GraphNodeHost host, MouseButton button, int hostX, int hostY)
     {
-        if (button == MouseButton.Left)
-            NodeActivated?.Invoke(this, new GraphNodeEventArgs(host.Node));
+        if (button != MouseButton.Left)
+            return;
+
+        // A waypoint sitting over the node is removed the way it would be over blank canvas.
+        if (Interactive && RemoveWaypointAt(host.X + hostX, host.Y + hostY))
+            return;
+
+        NodeActivated?.Invoke(this, new GraphNodeEventArgs(host.Node));
     }
 
     /// <summary>
@@ -266,6 +272,14 @@ public partial class NodeGraph
         if (ResizeHandleAt(screenX, screenY) is { } resizeHit)
         {
             BeginResize(resizeHit.Node, resizeHit.Handle, screenX, screenY);
+            return;
+        }
+
+        // A waypoint dragged over a node is still the user's waypoint: it must stay grabbable from
+        // the host, or it could never be moved off again.
+        if (!control && WaypointGripAt(screenX, screenY) is { } waypointGrip)
+        {
+            BeginWaypointDrag(waypointGrip.Edge, waypointGrip.Index, waypointGrip.IsMidpoint, screenX, screenY);
             return;
         }
 
@@ -509,6 +523,7 @@ public partial class NodeGraph
             InteractionMode.Resizing => _resizeNode is { } resizing && !IsStillInGraph(resizing),
             InteractionMode.Connecting => _connectionSourceNode is { } source && !IsStillInGraph(source),
             InteractionMode.Reconnecting => _reconnectingEdge is { } edge && !IsStillInGraph(edge),
+            InteractionMode.DraggingWaypoint => _waypointEdge is { } waypointEdge && !IsStillInGraph(waypointEdge),
             _ => false,
         };
 
