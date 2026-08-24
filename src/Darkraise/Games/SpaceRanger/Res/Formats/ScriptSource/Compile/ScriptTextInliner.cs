@@ -158,6 +158,12 @@ public sealed class ScriptTextInliner
         return true;
     }
 
+    /// <summary>
+    /// <see cref="UnreproducibleRows"/> is a near-verbatim copy of this walk — same marker scan, same
+    /// wrapper adjacency test, same fold predicate — reading instead of rewriting. The two must stay
+    /// in step: an edit here that is not mirrored there measures a different reference set than this
+    /// method actually processes.
+    /// </summary>
     private string References(string code)
     {
         var builder = new StringBuilder();
@@ -401,7 +407,8 @@ public sealed class ScriptTextInliner
 
             int close = rowText.IndexOf('>', i + 1);
             if (close < 0)
-                return true; // an unclosed run cannot be reproduced
+                break; // ScriptTextExtractor.Hoist and Substitute both stop here too and copy the
+                       // rest of the text verbatim, so nothing past this point can be unreproducible.
 
             string run = rowText[i..(close + 1)];
             i = close;
@@ -416,7 +423,7 @@ public sealed class ScriptTextInliner
             // A digit-only run is the extractor's own placeholder marker. It is reproducible only
             // when a folding wrapper actually supplies it; unfolded, the row is copied verbatim and
             // the marker is nobody's business.
-            bool marker = run.Length > 2;
+            bool marker = true;
             for (int d = 1; d < run.Length - 1 && marker; d++)
                 marker = char.IsAsciiDigit(run[d]);
 

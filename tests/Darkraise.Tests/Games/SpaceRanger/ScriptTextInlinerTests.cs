@@ -404,4 +404,23 @@ public sealed class ScriptTextInlinerTests
         var rows = new Dictionary<int, string> { [12] = "before <z> after" };
         Assert.Equal([12], ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.12\")", rows, "Script.T."));
     }
+
+    [Fact]
+    public void AnUnclosedRunCopiesVerbatimAndIsReproducible()
+    {
+        // Mirrors ScriptTextExtractor.Hoist, which breaks the scan at an unclosed '<' and copies
+        // the tail verbatim on both the extract and inline paths - "HP < 100" round-trips
+        // byte-exactly and must not flip the whole row into preserve mode.
+        var rows = new Dictionary<int, string> { [13] = "HP < 100" };
+        Assert.Empty(ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.13\")", rows, "Script.T."));
+    }
+
+    [Fact]
+    public void AMalformedClosedRunInTheSamePositionIsStillUnreproducible()
+    {
+        // Paired positive: proves the fix stops reporting the specific unclosed shape rather than
+        // suppressing everything - a genuinely malformed CLOSED run at the same position still fires.
+        var rows = new Dictionary<int, string> { [14] = "HP <bogus> 100" };
+        Assert.Equal([14], ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.14\")", rows, "Script.T."));
+    }
 }
