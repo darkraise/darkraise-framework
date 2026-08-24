@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -122,5 +122,101 @@ public class NodeGraphWaypointTests
 
         Assert.Equal(50f, start.X, 1);
         Assert.Equal(100f, start.Y, 1); // a's bottom edge, not its right edge
+    }
+
+    private static (NodeGraph Graph, GraphEdge Edge) SelectedStraightEdge()
+    {
+        var graph = NodeGraphEdgeStyleTests.TwoNodes();
+        var edge = graph.Edges["e"]!;
+        graph.SelectEdge(edge);
+        return (graph, edge);
+    }
+
+    [Fact]
+    public void ASelectedEdgeOffersAMidpointGrip()
+    {
+        var (graph, edge) = SelectedStraightEdge();
+        // Straight edge from a's out handle (100,25) to b's in handle (300,225): midpoint (200,125).
+        var grip = graph.WaypointGripAtForTests(200f, 125f);
+        Assert.NotNull(grip);
+        Assert.True(grip.Value.IsMidpoint);
+        Assert.Same(edge, grip.Value.Edge);
+    }
+
+    [Fact]
+    public void DraggingAMidpointGripInsertsAWaypointAndRaisesTheEvent()
+    {
+        var (graph, edge) = SelectedStraightEdge();
+        GraphEdgeWaypointsEventArgs? raised = null;
+        graph.EdgeWaypointsChanged += (_, e) => raised = e;
+
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 125);
+        graph.OnMouseMoveForTests(200, 60);
+        graph.OnMouseUpForTests(MouseButton.Left, 200, 60);
+
+        var wp = Assert.Single(edge.Waypoints);
+        Assert.Equal(200f, wp.X, 1);
+        Assert.Equal(60f, wp.Y, 1);
+        Assert.NotNull(raised);
+        Assert.Empty(raised.From);
+        Assert.Single(raised.To);
+    }
+
+    [Fact]
+    public void DraggingAWaypointGripMovesIt()
+    {
+        var (graph, edge) = SelectedStraightEdge();
+        edge.Waypoints.Add(new GraphPoint(200f, 60f));
+
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 60);
+        graph.OnMouseMoveForTests(220, 80);
+        graph.OnMouseUpForTests(MouseButton.Left, 220, 80);
+
+        Assert.Equal(new GraphPoint(220f, 80f), edge.Waypoints[0]);
+    }
+
+    [Fact]
+    public void EscapeRestoresTheWaypointsAndRaisesNothing()
+    {
+        var (graph, edge) = SelectedStraightEdge();
+        edge.Waypoints.Add(new GraphPoint(200f, 60f));
+        int raised = 0;
+        graph.EdgeWaypointsChanged += (_, _) => raised++;
+
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 60);
+        graph.OnMouseMoveForTests(250, 90);
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.Equal(new GraphPoint(200f, 60f), edge.Waypoints[0]);
+        Assert.Equal(0, raised);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void DoubleClickingAWaypointRemovesIt()
+    {
+        var (graph, edge) = SelectedStraightEdge();
+        edge.Waypoints.Add(new GraphPoint(200f, 60f));
+
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, 200, 60);
+
+        Assert.Empty(edge.Waypoints);
+    }
+
+    [Fact]
+    public void GripsPaintOnlyForSelectedEdges()
+    {
+        var graph = NodeGraphEdgeStyleTests.TwoNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Waypoints.Add(new GraphPoint(200f, 60f));
+        var idle = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, idle, 800, 600);
+
+        graph.SelectEdge(edge);
+        var selected = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, selected, 800, 600);
+
+        // One filled waypoint grip plus two hollow midpoint grips = three more ellipse fills.
+        Assert.Equal(idle.Rects.Count(r => r.Op == "FillEllipse") + 3, selected.Rects.Count(r => r.Op == "FillEllipse"));
     }
 }
