@@ -343,4 +343,65 @@ public sealed class ScriptTextInlinerTests
         Assert.True(ScriptTextExtractor.IsDisplayTag("<color=FFFFFF>"));
         Assert.True(ScriptTextExtractor.IsDisplayTag("<x </color>"));
     }
+
+    [Fact]
+    public void AMalformedRunMakesARowUnreproducible()
+    {
+        var rows = new Dictionary<int, string> { [5] = "hello <crl>world" };
+        var found = ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.5\")", rows, "Script.T.");
+        Assert.Equal([5], found);
+    }
+
+    [Fact]
+    public void ACleanRowIsReproducible()
+    {
+        // Paired positive: proves the walk reaches the row at all and does not report everything.
+        var rows = new Dictionary<int, string> { [5] = "hello <br>world" };
+        Assert.Empty(ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.5\")", rows, "Script.T."));
+    }
+
+    [Fact]
+    public void AnUnbackedMarkerUnderAFoldingWrapperIsUnreproducible()
+    {
+        var rows = new Dictionary<int, string> { [7] = "a <0> b <1> c" };
+        string code = "Format(CT(\"Script.T.7\"),\"<0>\",Name())";
+        Assert.Equal([7], ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
+    }
+
+    [Fact]
+    public void AnUnbackedMarkerUnderANonFoldingWrapperIsLeftAlone()
+    {
+        // The PC_final row 149 shape. The wrapper supplies "<9>", which the row does not contain, so
+        // Placeholders fails, the wrapper does not fold, and the row survives the round trip untouched.
+        var rows = new Dictionary<int, string> { [149] = "a <1> b" };
+        string code = "Format(CT(\"Script.T.149\"),\"<9>\",Name())";
+        Assert.Empty(ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
+    }
+
+    [Fact]
+    public void EveryMarkerBackedByAFoldingWrapperIsReproducible()
+    {
+        var rows = new Dictionary<int, string> { [8] = "a <0> b" };
+        string code = "Format(CT(\"Script.T.8\"),\"<0>\",Name())";
+        Assert.Empty(ScriptTextInliner.UnreproducibleRows(code, rows, "Script.T."));
+    }
+
+    [Fact]
+    public void ATwoCharacterRunIsTooShortToHoistAndIsReproducible()
+    {
+        // Mirrors ScriptTextExtractor.HoistRun's own `run.Length < 3` short-circuit, which fires
+        // BEFORE IsExempt: a bare "<>" is left in the row text untouched, never hoisted into a table
+        // row, so it round-trips fine even though IsDisplayTag("<>") returns false.
+        var rows = new Dictionary<int, string> { [11] = "before <> after" };
+        Assert.Empty(ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.11\")", rows, "Script.T."));
+    }
+
+    [Fact]
+    public void AThreeCharacterMalformedRunIsUnreproducible()
+    {
+        // Paired positive for the length guard above: one character longer, past HoistRun's
+        // shortest-run exemption, an unrecognised run is still reported.
+        var rows = new Dictionary<int, string> { [12] = "before <z> after" };
+        Assert.Equal([12], ScriptTextInliner.UnreproducibleRows("CT(\"Script.T.12\")", rows, "Script.T."));
+    }
 }

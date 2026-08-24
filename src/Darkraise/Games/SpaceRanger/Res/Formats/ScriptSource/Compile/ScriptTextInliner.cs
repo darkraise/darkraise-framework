@@ -321,4 +321,123 @@ public sealed class ScriptTextInliner
     /// A raw quote left in the literal would end the string early. The two replacements cannot
     /// interfere: neither escape sequence contains a quote or an apostrophe.</summary>
     private static string Escape(string text) => text.Replace("\"", "~quot~").Replace("'", "~apostrophe~");
+
+    /// <summary>
+    /// Referenced row ids whose text carries a bracket run this build cannot put back where it found
+    /// it: neither a display tag the extractor leaves alone, nor a placeholder a FOLDING wrapper
+    /// actually supplies. Recompiling such a row invents a table row the shipped binary never had.
+    /// <para/>
+    /// The fold test is what keeps this from firing on a harmless stray marker. PC_final row 149
+    /// carries a &lt;1&gt; its call never fills, but that call does not fold — the formatHead branch
+    /// keeps the row — so it round-trips untouched and must not be reported here.
+    /// </summary>
+    public static IReadOnlyList<int> UnreproducibleRows(
+        string code,
+        IReadOnlyDictionary<int, string> rows,
+        string textPath
+    )
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(textPath);
+
+        var found = new List<int>();
+        int index = 0;
+
+        while (true)
+        {
+            int marker = code.IndexOf(Marker + textPath, index, StringComparison.Ordinal);
+            if (marker < 0)
+                return found;
+
+            int idStart = marker + Marker.Length + textPath.Length;
+            int idEnd = idStart;
+            while (idEnd < code.Length && char.IsAsciiDigit(code[idEnd]))
+                idEnd++;
+
+            if (idEnd == idStart || idEnd + 1 >= code.Length || code[idEnd] != '"' || code[idEnd + 1] != ')')
+            {
+                index = marker + Marker.Length;
+                continue;
+            }
+
+            int id = int.Parse(code.AsSpan(idStart, idEnd - idStart), CultureInfo.InvariantCulture);
+            int end = idEnd + 2;
+
+            bool wrapped =
+                marker >= FormatOpen.Length
+                && string.CompareOrdinal(code, marker - FormatOpen.Length, FormatOpen, 0, FormatOpen.Length) == 0;
+
+            var arguments = new List<string>();
+            bool folded = false;
+            if (wrapped && rows.TryGetValue(id, out string? head))
+            {
+                int wrapperEnd = ReadFormatArguments(code, end, arguments);
+                if (wrapperEnd >= 0 && Placeholders(head, arguments))
+                {
+                    folded = true;
+                    end = wrapperEnd;
+                }
+                else
+                {
+                    arguments.Clear();
+                }
+            }
+
+            if (rows.TryGetValue(id, out string? rowText) && !found.Contains(id) && Unreproducible(rowText, folded, arguments))
+                found.Add(id);
+
+            index = end;
+        }
+    }
+
+    /// <summary>Whether any bracket run in <paramref name="rowText"/> defeats the round trip.</summary>
+    private static bool Unreproducible(string rowText, bool folded, IReadOnlyList<string> arguments)
+    {
+        for (int i = 0; i < rowText.Length; i++)
+        {
+            if (rowText[i] != '<')
+                continue;
+
+            int close = rowText.IndexOf('>', i + 1);
+            if (close < 0)
+                return true; // an unclosed run cannot be reproduced
+
+            string run = rowText[i..(close + 1)];
+            i = close;
+
+            // ScriptTextExtractor.HoistRun short-circuits on `run.Length < 3` BEFORE it consults
+            // IsExempt, so a run too short to name anything (e.g. "<>") is never hoisted out of the
+            // row text and always round-trips untouched. Mirror that guard, or a two-character run
+            // that IsDisplayTag rejects would be reported even though the extractor leaves it alone.
+            if (run.Length < 3 || ScriptTextExtractor.IsDisplayTag(run))
+                continue;
+
+            // A digit-only run is the extractor's own placeholder marker. It is reproducible only
+            // when a folding wrapper actually supplies it; unfolded, the row is copied verbatim and
+            // the marker is nobody's business.
+            bool marker = run.Length > 2;
+            for (int d = 1; d < run.Length - 1 && marker; d++)
+                marker = char.IsAsciiDigit(run[d]);
+
+            if (marker)
+            {
+                if (!folded)
+                    continue;
+
+                bool supplied = false;
+                for (int a = 0; a + 1 < arguments.Count && !supplied; a += 2)
+                    supplied = string.Equals(arguments[a], run, StringComparison.Ordinal);
+
+                if (!supplied)
+                    return true;
+
+                continue;
+            }
+
+            return true; // an unrecognised run: a misspelled tag, or two tags merged by a lost bracket
+        }
+
+        return false;
+    }
 }
