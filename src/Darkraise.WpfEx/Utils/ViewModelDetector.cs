@@ -1,5 +1,6 @@
 using System.Reflection;
 using Darkraise.DependencyInjection;
+using Darkraise.Extensions;
 using Darkraise.Mvvm.Attributes;
 
 namespace Darkraise.WpfEx;
@@ -18,7 +19,9 @@ internal static class ViewModelDetector
     {
         var allViewModels = assemblies
             .SelectMany(assembly =>
-                assembly.GetTypes().Where(type => type.Name.EndsWith("ViewModel") && !type.IsAbstract && !type.IsInterface)
+                assembly
+                    .GetLoadableTypes()
+                    .Where(type => type.Name.EndsWith("ViewModel") && !type.IsAbstract && !type.IsInterface)
             )
             .Select(CreateRegistrationModel);
 

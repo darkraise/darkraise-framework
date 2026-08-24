@@ -223,8 +223,26 @@ public class CalendarTests
         var cal = Arrange(c => c.Culture = de);
         var ctx = Render(cal);
         var headers = ctx.Texts.Where(t => t.Y == DayHeaderTop).Select(t => t.Text).ToArray();
-        var expected = de.DateTimeFormat.AbbreviatedDayNames.Select(n => n.Length <= 2 ? n : n[..2]).ToArray();
+        // German weeks start on Monday, so the headers are rotated to match the grid.
+        var first = (int)de.DateTimeFormat.FirstDayOfWeek;
+        var expected = Enumerable
+            .Range(0, 7)
+            .Select(i => de.DateTimeFormat.AbbreviatedDayNames[(first + i) % 7])
+            .Select(n => n.Length <= 2 ? n : n[..2])
+            .ToArray();
         Assert.Equal(expected, headers);
+    }
+
+    [Fact]
+    public void FirstDayOfWeek_FollowsCulture_UnlessExplicitlySet()
+    {
+        var de = CultureInfo.GetCultureInfo("de-DE");
+        var cal = Arrange(c => c.Culture = de);
+
+        Assert.Equal(DayOfWeek.Monday, cal.FirstDayOfWeek);
+
+        cal.FirstDayOfWeek = DayOfWeek.Sunday;
+        Assert.Equal(DayOfWeek.Sunday, cal.FirstDayOfWeek);
     }
 
     [Fact]

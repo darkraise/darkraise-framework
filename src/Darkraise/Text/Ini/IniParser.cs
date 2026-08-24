@@ -10,13 +10,17 @@ public class IniParser(IniScheme scheme)
 {
     private readonly IniScheme _scheme = scheme;
 
-    #region Temps
-
-    List<IniComment> tempComments = [];
-    string? _tempSectionName;
-    string? _tempSectionValue;
-    int _tempBlankLines;
-    #endregion
+    /// <summary>
+    /// Per-call parse state. Held on the stack rather than on the parser so one instance can
+    /// be shared across threads and reused re-entrantly without one parse corrupting another.
+    /// </summary>
+    private sealed class ParseState
+    {
+        public List<IniComment> Comments { get; set; } = [];
+        public string? SectionName { get; set; }
+        public string? SectionValue { get; set; }
+        public int BlankLines { get; set; }
+    }
 
     public IniParser()
         : this(new IniScheme()) { }
@@ -35,61 +39,49 @@ public class IniParser(IniScheme scheme)
 
     public IniFile Parse(TextReader reader)
     {
-        tempComments = [];
-        _tempSectionName = null;
-        _tempSectionValue = null;
-        _tempBlankLines = 0;
-
-        string line;
-        long lineNumber = 0;
+        var state = new ParseState();
+        string? line;
         IniFile result = new(_scheme);
-        try
-        {
-            while ((line = reader.ReadLine()) != null)
-            {
-                lineNumber++;
-                if (IsBlankLine(line))
-                {
-                    _tempBlankLines++;
-                    continue;
-                }
 
-                ProcessLine(line.Trim(), result);
-            }
-        }
-        finally
+        while ((line = reader.ReadLine()) != null)
         {
-            tempComments = [];
-            _tempSectionName = null;
-            _tempSectionValue = null;
-            _tempBlankLines = 0;
+            if (IsBlankLine(line))
+            {
+                state.BlankLines++;
+                continue;
+            }
+
+            ProcessLine(line.Trim(), result, state);
         }
 
         return result;
     }
 
-    private void ProcessLine(string line, IniFile iniFile)
+    private void ProcessLine(string line, IniFile iniFile, ParseState state)
     {
-        if (ProcessCommentLine(line))
+        if (ProcessCommentLine(line, state))
         {
             return;
         }
 
-        if (ProcessSectionHeaderLine(line, iniFile))
+        // A line that opens a section header is never a property, even when the header is
+        // malformed — falling through would add a property literally named "[Section".
+        if (line.TrimStart().StartsWith(_scheme.SectionBegin))
         {
+            ProcessSectionHeaderLine(line, iniFile, state);
             return;
         }
 
-        if (ProcessPropertyLine(line, iniFile))
-        {
-            return;
-        }
+        ProcessPropertyLine(line, iniFile, state);
     }
 
-    private bool ProcessPropertyLine(string line, IniFile iniFile)
+    private bool ProcessPropertyLine(string line, IniFile iniFile, ParseState state)
     {
-        var (key, _, value) = line.Partition(_scheme.PropertyAssignment);
-        if (string.IsNullOrEmpty(key))
+        var (key, separator, value) = line.Partition(_scheme.PropertyAssignment);
+
+        // Partition hands back the whole line when the separator is absent. Without this
+        // guard any stray text becomes a property whose name is the entire line.
+        if (separator.Length == 0 || string.IsNullOrEmpty(key))
         {
             return false;
         }
@@ -119,27 +111,27 @@ public class IniParser(IniScheme scheme)
 
         var property = new IniProperty(key.Trim(), value?.Trim())
         {
-            Comments = new List<IniComment>(tempComments),
+            Comments = new List<IniComment>(state.Comments),
             InlineComment = comment,
-            NumberOfBlankLines = _tempBlankLines,
+            NumberOfBlankLines = state.BlankLines,
         };
 
-        if (string.IsNullOrEmpty(_tempSectionName))
+        if (string.IsNullOrEmpty(state.SectionName))
         {
             iniFile.Properties.Add(property);
         }
         else
         {
-            iniFile.Sections[_tempSectionName, _tempSectionValue].Properties.Add(property);
+            iniFile.Sections[state.SectionName, state.SectionValue].Properties.Add(property);
         }
 
-        tempComments = [];
-        _tempBlankLines = 0;
+        state.Comments = [];
+        state.BlankLines = 0;
 
         return true;
     }
 
-    private bool ProcessSectionHeaderLine(string line, IniFile iniFile)
+    private bool ProcessSectionHeaderLine(string line, IniFile iniFile, ParseState state)
     {
         if (!line.TrimStart().StartsWith(_scheme.SectionBegin))
         {
@@ -163,21 +155,21 @@ public class IniParser(IniScheme scheme)
         iniFile.Sections.Add(
             new IniSection(sectionName, sectionValue)
             {
-                Comments = new List<IniComment>(tempComments),
+                Comments = new List<IniComment>(state.Comments),
                 InlineComment = comment,
-                NumberOfBlankLines = _tempBlankLines,
+                NumberOfBlankLines = state.BlankLines,
             }
         );
 
-        _tempSectionName = sectionName;
-        _tempSectionValue = sectionValue;
-        tempComments = [];
-        _tempBlankLines = 0;
+        state.SectionName = sectionName;
+        state.SectionValue = sectionValue;
+        state.Comments = [];
+        state.BlankLines = 0;
 
         return true;
     }
 
-    private bool ProcessCommentLine(string line)
+    private bool ProcessCommentLine(string line, ParseState state)
     {
         if (!line.TrimStart().StartsWith(_scheme.Comment))
         {
@@ -190,8 +182,8 @@ public class IniParser(IniScheme scheme)
             return false;
         }
 
-        tempComments.Add(new IniComment(comment) { NumberOfBlankLines = _tempBlankLines });
-        _tempBlankLines = 0;
+        state.Comments.Add(new IniComment(comment) { NumberOfBlankLines = state.BlankLines });
+        state.BlankLines = 0;
         return true;
     }
 

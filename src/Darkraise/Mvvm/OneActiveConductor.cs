@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Darkraise.Logging;
 
 namespace Darkraise.Mvvm;
 
@@ -19,24 +20,55 @@ public abstract class OneActiveConductor<T> : DarkraiseScreen, IConductor
     public ObservableCollection<T> Items { get; } = [];
 
     /// <summary>
-    /// Gets or sets the currently active item. Setting this activates the item.
+    /// Gets or sets the currently active item. Setting this activates the item;
+    /// setting <see langword="null"/> deactivates the current one.
     /// </summary>
     public T? ActiveItem
     {
         get => _activeItem;
         set
         {
-            if (!ReferenceEquals(_activeItem, value) && value is not null)
-                ActivateItemAsync(value)
-                    .ContinueWith(
-                        t =>
-                            System.Diagnostics.Debug.WriteLine(
-                                $"ActiveItem activation failed: {t.Exception?.GetBaseException()}"
-                            ),
-                        System.Threading.CancellationToken.None,
-                        System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted,
-                        System.Threading.Tasks.TaskScheduler.Default
-                    );
+            if (ReferenceEquals(_activeItem, value))
+                return;
+
+            if (value is null)
+            {
+                var previous = _activeItem;
+                _activeItem = null;
+                OnPropertyChanged(nameof(ActiveItem));
+
+                if (previous is not null)
+                    _ = DeactivateItemSafeAsync(previous, close: false);
+                return;
+            }
+
+            // A setter cannot be awaited; run activation on the background and log
+            // any fault instead of losing it.
+            _ = ActivateItemSafeAsync(value);
+        }
+    }
+
+    private async Task ActivateItemSafeAsync(T item)
+    {
+        try
+        {
+            await ActivateItemAsync(item);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("ActiveItem activation failed", ex);
+        }
+    }
+
+    private async Task DeactivateItemSafeAsync(T item, bool close)
+    {
+        try
+        {
+            await DeactivateItemAsync(item, close);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("ActiveItem deactivation failed", ex);
         }
     }
 

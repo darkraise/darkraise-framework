@@ -35,37 +35,44 @@ public class DebounceDispatcher<T>
             _waitingTask = Task.Run(
                 async delegate
                 {
-                    do
-                    {
-                        DateTime lastInvokeTime;
-                        lock (_locker)
-                        {
-                            lastInvokeTime = _lastInvokeTime;
-                        }
-
-                        double remaining = _interval - (DateTime.UtcNow - lastInvokeTime).TotalMilliseconds;
-                        await Task.Delay((int)(remaining < 0.0 ? 0.0 : remaining), cancellationToken);
-                    } while (DelayCondition());
-
-                    Func<Task<T>> funcToCall;
-                    lock (_locker)
-                    {
-                        funcToCall = _functToInvoke!;
-                    }
-
                     try
                     {
+                        do
+                        {
+                            DateTime lastInvokeTime;
+                            lock (_locker)
+                            {
+                                lastInvokeTime = _lastInvokeTime;
+                            }
+
+                            double remaining = _interval - (DateTime.UtcNow - lastInvokeTime).TotalMilliseconds;
+                            await Task.Delay((int)(remaining < 0.0 ? 0.0 : remaining), cancellationToken);
+                        } while (DelayCondition());
+
+                        Func<Task<T>> funcToCall;
+                        lock (_locker)
+                        {
+                            funcToCall = _functToInvoke!;
+                        }
+
                         return await funcToCall();
                     }
                     finally
                     {
+                        // Must run even when the wait is cancelled mid-delay, otherwise the
+                        // completed task stays in _waitingTask forever and poisons every
+                        // future debounce.
                         lock (_locker)
                         {
                             _waitingTask = null;
                         }
                     }
                 },
-                cancellationToken
+                // Deliberately not the caller's token: a pre-cancelled token would make
+                // Task.Run skip the delegate entirely, so the finally below would never
+                // clear _waitingTask and every later debounce would return the dead task.
+                // Cancellation is observed by the Task.Delay inside instead.
+                CancellationToken.None
             );
             return _waitingTask;
         }

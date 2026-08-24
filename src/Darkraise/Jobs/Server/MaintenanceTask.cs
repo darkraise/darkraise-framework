@@ -63,6 +63,8 @@ internal sealed class MaintenanceTask
                 {
                     _logger?.Information($"Maintenance purged {purged} old jobs");
                 }
+
+                await RequeueAbandonedJobsAsync(now, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -75,5 +77,44 @@ internal sealed class MaintenanceTask
         }
 
         _logger?.Debug("Maintenance task stopped");
+    }
+
+    /// <summary>
+    /// Re-enqueues jobs left in <see cref="JobState.Processing"/> for longer than the
+    /// configured timeout. Nothing else recovers them: the owning server may have crashed, or
+    /// its own failure handling may have thrown, and the job would stay claimed forever.
+    /// </summary>
+    private async Task RequeueAbandonedJobsAsync(DateTime now, CancellationToken cancellationToken)
+    {
+        var abandonedBefore = now - _options.AbandonedJobTimeout;
+        var processing = await _storage.GetJobsByStateAsync(JobState.Processing, 0, int.MaxValue, cancellationToken);
+
+        foreach (var job in processing)
+        {
+            if (job.StartedAt is null || job.StartedAt > abandonedBefore)
+                continue;
+
+            var expectedState = job.State;
+            job.State = JobState.Enqueued;
+            job.StartedAt = null;
+            job.ServerName = null;
+
+            if (!await _storage.UpdateJobAsync(job, expectedState, cancellationToken))
+                continue;
+
+            _logger?.Warning($"Maintenance re-enqueued abandoned job {job.Id}");
+
+            await _storage.AddHistoryEntryAsync(
+                job.Id,
+                new JobHistoryEntry
+                {
+                    State = JobState.Enqueued,
+                    Timestamp = now,
+                    ServerName = _options.ServerName,
+                    Reason = "Re-enqueued after being abandoned in Processing",
+                },
+                cancellationToken
+            );
+        }
     }
 }

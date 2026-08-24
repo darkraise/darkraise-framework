@@ -161,9 +161,10 @@ public class JobClientTests : IDisposable
         var jobId = await _client.EnqueueAsync<SimpleTestJob>();
         var job = await _storage.GetJobAsync(jobId);
         Assert.NotNull(job);
+        var expectedState = job.State;
         job.State = JobState.Failed;
         job.LastError = "test error";
-        await _storage.UpdateJobAsync(job);
+        await _storage.UpdateJobAsync(job, expectedState);
 
         var requeued = await _client.RequeueAsync(jobId);
         Assert.True(requeued);

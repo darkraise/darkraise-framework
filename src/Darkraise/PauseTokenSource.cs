@@ -11,8 +11,7 @@ public class PauseTokenSource
     private SynchronizationContext? pauseResponseContext;
     private TaskCompletionSource<bool>? pauseResponseTcs;
 
-    private SynchronizationContext? resumeRequestContext;
-    private TaskCompletionSource<bool>? resumeRequestTcs;
+    private readonly Queue<ResumeWaiter> resumeWaiters = new();
 
     public PauseToken Token => new(this);
 
@@ -30,62 +29,49 @@ public class PauseTokenSource
     // resume
     public void Resume()
     {
-        TaskCompletionSource<bool>? resumeRequestTcs = null;
-        SynchronizationContext? resumeRequestContext = null;
+        ResumeWaiter[] waiters;
 
         lock (locker)
         {
-            resumeRequestTcs = this.resumeRequestTcs;
-            resumeRequestContext = this.resumeRequestContext;
-
-            this.resumeRequestTcs = null;
-            this.resumeRequestContext = null;
-
             if (!paused)
             {
                 return;
             }
 
             paused = false;
+            waiters = [.. resumeWaiters];
+            resumeWaiters.Clear();
         }
 
-        if (resumeRequestTcs != null)
+        foreach (var waiter in waiters)
         {
-            Reply(() => resumeRequestTcs.TrySetResult(true), resumeRequestContext!);
+            Reply(() => waiter.Tcs.TrySetResult(true), waiter.Context!);
         }
     }
 
     // pause with feedback
     public Task PauseAsync()
     {
-        Task? responseTask = null;
-
         lock (locker)
         {
-            if (paused)
+            if (!paused)
             {
-                return pauseResponseTcs!.Task;
+                paused = true;
+                pauseResponseContext = SynchronizationContext.Current;
+                pauseResponseTcs = new TaskCompletionSource<bool>();
             }
 
-            paused = true;
-
-            pauseResponseContext = SynchronizationContext.Current;
-            pauseResponseTcs = new TaskCompletionSource<bool>();
-            responseTask = pauseResponseTcs.Task;
-
-            resumeRequestTcs = null;
-            resumeRequestContext = null;
+            return pauseResponseTcs?.Task ?? CompletedTask;
         }
-
-        return responseTask;
     }
 
     // wait while paused
     internal Task WaitForResumeAsync()
     {
-        Task resumeTask = CompletedTask;
-        TaskCompletionSource<bool>? pauseResponseTcs = null;
-        SynchronizationContext? pauseResponseContext = null;
+        TaskCompletionSource<bool>? ackTcs = null;
+        SynchronizationContext? ackContext = null;
+
+        Task resumeTask;
 
         lock (locker)
         {
@@ -94,24 +80,26 @@ public class PauseTokenSource
                 return CompletedTask;
             }
 
-            resumeRequestContext = SynchronizationContext.Current;
-            resumeRequestTcs = new TaskCompletionSource<bool>();
-            resumeTask = resumeRequestTcs.Task;
+            var waiter = new ResumeWaiter(new TaskCompletionSource<bool>(), SynchronizationContext.Current);
+            resumeWaiters.Enqueue(waiter);
+            resumeTask = waiter.Tcs.Task;
 
-            pauseResponseTcs = this.pauseResponseTcs;
-            pauseResponseContext = this.pauseResponseContext;
+            ackTcs = pauseResponseTcs;
+            ackContext = pauseResponseContext;
 
-            this.pauseResponseTcs = null;
-            this.pauseResponseContext = null;
+            pauseResponseTcs = null;
+            pauseResponseContext = null;
         }
 
-        if (pauseResponseTcs != null)
+        if (ackTcs != null)
         {
-            Reply(() => pauseResponseTcs.TrySetResult(true), pauseResponseContext!);
+            Reply(() => ackTcs.TrySetResult(true), ackContext!);
         }
 
         return resumeTask;
     }
+
+    private readonly record struct ResumeWaiter(TaskCompletionSource<bool> Tcs, SynchronizationContext? Context);
 
     // reply helper
     private static void Reply(Action action, SynchronizationContext context)

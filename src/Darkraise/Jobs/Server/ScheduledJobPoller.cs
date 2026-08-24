@@ -75,17 +75,19 @@ internal sealed class ScheduledJobPoller
                     _logger?.Debug($"Scheduled job {job.Id} enqueued");
                 }
 
-                // Process failed jobs ready for retry — each update goes through a single
-                // storage call that reads, modifies, and writes atomically per job.
+                // Process failed jobs ready for retry. Each update is guarded by the state
+                // this poller read, so a job another server already re-claimed is skipped.
                 var retryJobs = await _storage.GetJobsReadyForRetryAsync(now);
                 foreach (var job in retryJobs)
                 {
+                    var expectedState = job.State;
                     job.State = JobState.Enqueued;
                     job.StartedAt = null;
                     job.CompletedAt = null;
                     job.NextRetryAt = null;
                     job.ServerName = null;
-                    await _storage.UpdateJobAsync(job);
+                    if (!await _storage.UpdateJobAsync(job, expectedState))
+                        continue;
 
                     await _storage.AddHistoryEntryAsync(
                         job.Id,

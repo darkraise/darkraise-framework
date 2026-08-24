@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Darkraise.DependencyInjection;
+using Darkraise.Extensions;
 using Darkraise.Jobs.Storage;
 
 namespace Darkraise.Jobs;
@@ -52,7 +53,7 @@ public sealed class JobsBuilder
     public JobsBuilder AddJobs(Assembly assembly)
     {
         var jobTypes = assembly
-            .GetTypes()
+            .GetLoadableTypes()
             .Where(t => t is { IsAbstract: false, IsClass: true })
             .Where(t =>
                 t.GetInterfaces()
@@ -83,16 +84,20 @@ public sealed class JobsBuilder
         configure(options);
         _registry.RegisterInstance(typeof(FileStorageOptions), options);
 
-        // Replace storage if not already using a custom one
-        _registry.Register(
-            typeof(IJobStorage),
-            r =>
-            {
-                var fileOptions = r.GetService<FileStorageOptions>() ?? new FileStorageOptions();
-                return new FileJobStorage(fileOptions);
-            },
-            ServiceLifetime.Singleton
-        );
+        // Only supply file storage when nothing else has claimed IJobStorage. Registering
+        // unconditionally silently discarded a UseStorage<T>() call made earlier in the chain.
+        if (!_registry.IsRegistered(typeof(IJobStorage)))
+        {
+            _registry.Register(
+                typeof(IJobStorage),
+                r =>
+                {
+                    var fileOptions = r.GetService<FileStorageOptions>() ?? new FileStorageOptions();
+                    return new FileJobStorage(fileOptions);
+                },
+                ServiceLifetime.Singleton
+            );
+        }
 
         return this;
     }

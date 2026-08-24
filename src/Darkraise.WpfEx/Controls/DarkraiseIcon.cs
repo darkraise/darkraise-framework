@@ -164,9 +164,19 @@ public class DarkraiseIcon : Control
                 if (pathData is null)
                     return Geometry.Empty;
 
-                var geometry = Geometry.Parse(pathData);
-                geometry.Freeze();
-                return geometry;
+                try
+                {
+                    var geometry = Geometry.Parse(pathData);
+                    geometry.Freeze();
+                    return geometry;
+                }
+                catch (FormatException ex)
+                {
+                    // An unparsable path is a data problem in one icon; letting it escape kills
+                    // the whole visual tree that happened to contain it.
+                    System.Diagnostics.Trace.TraceWarning($"Icon '{k}' has invalid path data: {ex.Message}");
+                    return Geometry.Empty;
+                }
             }
         );
 

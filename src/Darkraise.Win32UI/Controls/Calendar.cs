@@ -91,7 +91,7 @@ public class Calendar : Control, IFrameTickable
 
     private DateTime _minDate = DateTime.MinValue;
     private DateTime _maxDate = DateTime.MaxValue;
-    private DayOfWeek _firstDayOfWeek = DayOfWeek.Sunday;
+    private DayOfWeek? _firstDayOfWeek;
     private bool _showOutOfMonthDays = true;
 
     public DateTime MinDate
@@ -118,9 +118,13 @@ public class Calendar : Control, IFrameTickable
         }
     }
 
+    /// <summary>
+    /// Gets or sets the day the week grid starts on. Unset, it follows <see cref="Culture"/>
+    /// (Monday across most of Europe), matching the day headers rendered beside it.
+    /// </summary>
     public DayOfWeek FirstDayOfWeek
     {
-        get => _firstDayOfWeek;
+        get => _firstDayOfWeek ?? EffectiveCulture.DateTimeFormat.FirstDayOfWeek;
         set
         {
             if (_firstDayOfWeek == value)
@@ -193,6 +197,9 @@ public class Calendar : Control, IFrameTickable
             var format = EffectiveCulture.DateTimeFormat;
             _dayNames = DeriveDayHeaders(format);
             _monthNames = format.AbbreviatedMonthNames;
+            // A culture change can move the first day of the week, shifting the day→cell map.
+            _hoveredDay = -1;
+            _hoveredCell = -1;
             Invalidate();
         }
     }

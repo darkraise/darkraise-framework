@@ -248,26 +248,36 @@ public sealed class RestClient : IRestClient
 
     private Uri BuildUri(RestRequest request)
     {
-        var resource = request.Resource;
+        var resource = AppendQuery(request.Resource, request.QueryParameters);
 
-        if (request.QueryParameters.Count > 0)
-        {
-            var queryString = string.Join(
-                '&',
-                request.QueryParameters.Select(kvp => $"{Uri.EscapeDataString(kvp.Key)}={Uri.EscapeDataString(kvp.Value)}")
-            );
-
-            resource = resource.Contains('?') ? $"{resource}&{queryString}" : $"{resource}?{queryString}";
-        }
-
-        if (Options.BaseUrl is not null)
+        // An absolute resource wins over BaseUrl. Concatenating them would produce nonsense
+        // like "https://api.example.com/https://other.example.com/thing".
+        if (Options.BaseUrl is not null && !Uri.IsWellFormedUriString(resource, UriKind.Absolute))
         {
             var baseUrl = Options.BaseUrl.ToString().TrimEnd('/');
-            resource = resource.TrimStart('/');
-            return new Uri($"{baseUrl}/{resource}");
+            return new Uri($"{baseUrl}/{resource.TrimStart('/')}");
         }
 
         return new Uri(resource);
+    }
+
+    private static string AppendQuery(string resource, IReadOnlyCollection<KeyValuePair<string, string>> queryParameters)
+    {
+        if (queryParameters.Count == 0)
+            return resource;
+
+        var queryString = string.Join(
+            '&',
+            queryParameters.Select(kvp => $"{Uri.EscapeDataString(kvp.Key)}={Uri.EscapeDataString(kvp.Value)}")
+        );
+
+        // The query belongs before the fragment; appending blindly would bury it inside one.
+        var fragmentIndex = resource.IndexOf('#');
+        var head = fragmentIndex < 0 ? resource : resource[..fragmentIndex];
+        var fragment = fragmentIndex < 0 ? string.Empty : resource[fragmentIndex..];
+        var separator = head.Contains('?') ? '&' : '?';
+
+        return $"{head}{separator}{queryString}{fragment}";
     }
 
     private static async Task<RestResponse> BuildResponseAsync(HttpResponseMessage httpResponse)

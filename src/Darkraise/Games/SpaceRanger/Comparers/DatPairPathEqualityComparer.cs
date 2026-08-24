@@ -14,8 +14,11 @@ public class DatPairPathEqualityComparer : IEqualityComparer<DatItem>
     {
         if (x?.Path is null || y?.Path is null)
             return false;
-        return $"{x.Path} - {x.Name}" == $"{y.Path} - {y.Name}";
+
+        // Compare the two fields separately. Joining them with " - " made ("a - b", "c") and
+        // ("a", "b - c") collide, because both flatten to the same string.
+        return x.Path == y.Path && x.Name == y.Name;
     }
 
-    public int GetHashCode([DisallowNull] DatItem obj) => $"{obj.Path} - {obj.Name}".GetHashCode();
+    public int GetHashCode([DisallowNull] DatItem obj) => HashCode.Combine(obj.Path, obj.Name);
 }

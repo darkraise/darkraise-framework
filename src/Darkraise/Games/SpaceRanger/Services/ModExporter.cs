@@ -76,7 +76,11 @@ public class ModExporter(IModScanner scanner, IDatFileService datFileService) : 
 
                             if (fileDiff.DiffType == DiffType.Added)
                             {
-                                var destFile = fileDiff.NewFilePath.Replace(options.NewModsDirectory, options.OldModsDirectory);
+                                var destFile = RebasePath(
+                                    fileDiff.NewFilePath,
+                                    options.NewModsDirectory,
+                                    options.OldModsDirectory
+                                );
                                 if (File.Exists(fileDiff.NewFilePath))
                                 {
                                     var destDir = Path.GetDirectoryName(destFile);
@@ -109,9 +113,7 @@ public class ModExporter(IModScanner scanner, IDatFileService datFileService) : 
                             if (options.DecryptDestinationRusFiles)
                                 datFileService.DecryptDatFile(file);
 
-                            var rusRelative = file.Replace(options.NewModsDirectory, "");
-                            var engRelative = rusRelative.Replace("Rus", "Eng");
-                            var engFile = Path.Combine(options.NewModsDirectory, engRelative);
+                            var engFile = ToEnglishCounterpart(file);
 
                             if (File.Exists(file))
                             {
@@ -183,5 +185,42 @@ public class ModExporter(IModScanner scanner, IDatFileService datFileService) : 
             },
             cancellationToken
         );
+    }
+
+    /// <summary>
+    /// Moves a path from one root directory to another. Comparison is case-insensitive because
+    /// Windows paths are: an ordinal Replace left the path untouched whenever the recorded case
+    /// differed from the configured directory, and the copy then had the same source and
+    /// destination, which fails with an IOException.
+    /// </summary>
+    private static string RebasePath(string path, string fromRoot, string toRoot)
+    {
+        var normalizedPath = Path.GetFullPath(path);
+        var normalizedFrom = Path.GetFullPath(fromRoot);
+
+        if (!normalizedPath.StartsWith(normalizedFrom, StringComparison.OrdinalIgnoreCase))
+            return path;
+
+        var relative = normalizedPath[normalizedFrom.Length..]
+            .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return Path.Combine(toRoot, relative);
+    }
+
+    /// <summary>
+    /// Maps a Russian language file to its English counterpart by renaming the FILE only.
+    /// Replacing "Rus" across the whole path also rewrote directory names that merely contain
+    /// those letters, sending the copy somewhere else entirely.
+    /// </summary>
+    private static string ToEnglishCounterpart(string rusFilePath)
+    {
+        var directory = Path.GetDirectoryName(rusFilePath) ?? string.Empty;
+        var fileName = Path.GetFileName(rusFilePath);
+        var index = fileName.IndexOf("Rus", StringComparison.OrdinalIgnoreCase);
+
+        if (index < 0)
+            return rusFilePath;
+
+        var englishName = string.Concat(fileName.AsSpan(0, index), "Eng", fileName.AsSpan(index + 3));
+        return Path.Combine(directory, englishName);
     }
 }

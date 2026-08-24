@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using Darkraise.Automation;
 
 namespace Darkraise.AutomationApp.Ocr.Uploaders;
 
@@ -30,11 +31,22 @@ public class CloudinaryUploader(string apiKey, string apiSecret, string apiUrl, 
         request.Content = content;
 
         var response = await _httpClient.SendAsync(request);
-        var json = JsonNode.Parse(await response.Content.ReadAsByteArrayAsync());
-        if (json == null)
-            return string.Empty;
+        var body = await response.Content.ReadAsStringAsync();
 
-        return json["url"]?.ToString() ?? string.Empty;
+        if (!response.IsSuccessStatusCode)
+        {
+            // Returning an empty string here made the caller send a blank image URL to the OCR
+            // service, which then failed with an unrelated error.
+            throw new AutomationException($"Cloudinary upload failed: {(int)response.StatusCode} - {body}");
+        }
+
+        var json = JsonNode.Parse(body);
+        var url = json?["url"]?.ToString();
+
+        if (string.IsNullOrEmpty(url))
+            throw new AutomationException("Cloudinary upload succeeded but returned no URL.");
+
+        return url;
     }
 
     private static string GenerateSignature(string requestParams)

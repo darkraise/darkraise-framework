@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
@@ -148,53 +149,105 @@ public class DruiGenerator : IIncrementalGenerator
         ["DockPanel"] = new[] { "Dock" },
     };
 
+    /// <summary>Name of the markup-parsing pipeline step, so tests can assert it is cached.</summary>
+    internal const string ParseStepName = "DruiMarkupParse";
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var markupFiles = context.AdditionalTextsProvider.Where(static file =>
-            file.Path.EndsWith(".drui", StringComparison.OrdinalIgnoreCase)
-            || file.Path.EndsWith(".draml", StringComparison.OrdinalIgnoreCase)
-        );
+        // Reading and parsing the markup happens in its OWN pipeline step, keyed on the file
+        // alone. The output step below has to be combined with the compilation — it resolves
+        // ViewModel symbols — and that combination changes on every keystroke anywhere in the
+        // project. Doing the read and the XML parse there meant every .drui file in the
+        // solution was re-parsed on each edit; now an unchanged file returns its cached parse.
+        var parsedMarkup = context
+            .AdditionalTextsProvider.Where(static file =>
+                file.Path.EndsWith(".drui", StringComparison.OrdinalIgnoreCase)
+                || file.Path.EndsWith(".draml", StringComparison.OrdinalIgnoreCase)
+            )
+            .Select(static (file, ct) => ParsedMarkup.Read(file, ct))
+            .WithTrackingName(ParseStepName);
 
         context.RegisterSourceOutput(
-            markupFiles.Combine(context.CompilationProvider),
+            parsedMarkup.Combine(context.CompilationProvider),
             static (ctx, pair) =>
             {
-                var (file, compilation) = pair;
-                var text = file.GetText(ctx.CancellationToken);
-                if (text is null)
+                var (parsed, compilation) = pair;
+                if (parsed is null)
                     return;
 
-                var generated = GenerateViewCode(ctx, file.Path, text, compilation);
+                if (parsed.ParseError is { } error)
+                {
+                    ctx.ReportDiagnostic(
+                        Diagnostic.Create(
+                            XmlParseFailure,
+                            LocationAt(parsed.FilePath, parsed.Text, error.Line, error.Column),
+                            error.Message
+                        )
+                    );
+                    return;
+                }
+
+                var generated = GenerateViewCode(ctx, parsed, compilation);
                 if (generated is null)
                     return;
 
-                var fileName = Path.GetFileNameWithoutExtension(file.Path) + ".g.cs";
+                var fileName = Path.GetFileNameWithoutExtension(parsed.FilePath) + ".g.cs";
                 ctx.AddSource(fileName, SourceText.From(generated, Encoding.UTF8));
             }
         );
     }
 
-    private static string? GenerateViewCode(
-        SourceProductionContext ctx,
-        string filePath,
-        SourceText text,
-        Compilation compilation
-    )
+    /// <summary>
+    /// A markup file that has already been read and parsed. Produced by a pipeline step that
+    /// depends only on the file, so the parse survives edits elsewhere in the project.
+    /// </summary>
+    private sealed class ParsedMarkup
     {
-        XDocument doc;
-        try
+        private ParsedMarkup(string filePath, SourceText text, XDocument? document, MarkupError? parseError)
         {
-            doc = XDocument.Parse(text.ToString(), LoadOptions.SetLineInfo);
-        }
-        catch (XmlException ex)
-        {
-            ctx.ReportDiagnostic(
-                Diagnostic.Create(XmlParseFailure, LocationAt(filePath, text, ex.LineNumber, ex.LinePosition), ex.Message)
-            );
-            return null;
+            FilePath = filePath;
+            Text = text;
+            Document = document;
+            ParseError = parseError;
         }
 
-        var root = doc.Root;
+        public string FilePath { get; }
+        public SourceText Text { get; }
+        public XDocument? Document { get; }
+        public MarkupError? ParseError { get; }
+
+        public static ParsedMarkup? Read(AdditionalText file, CancellationToken cancellationToken)
+        {
+            var text = file.GetText(cancellationToken);
+            if (text is null)
+                return null;
+
+            try
+            {
+                var document = XDocument.Parse(text.ToString(), LoadOptions.SetLineInfo);
+                return new ParsedMarkup(file.Path, text, document, null);
+            }
+            catch (XmlException ex)
+            {
+                // The exception itself is not retained: holding it would keep parser state
+                // alive in the generator cache for the lifetime of the compilation.
+                return new ParsedMarkup(file.Path, text, null, new MarkupError(ex.LineNumber, ex.LinePosition, ex.Message));
+            }
+        }
+    }
+
+    private readonly struct MarkupError(int line, int column, string message)
+    {
+        public int Line { get; } = line;
+        public int Column { get; } = column;
+        public string Message { get; } = message;
+    }
+
+    private static string? GenerateViewCode(SourceProductionContext ctx, ParsedMarkup parsed, Compilation compilation)
+    {
+        var filePath = parsed.FilePath;
+        var text = parsed.Text;
+        var root = parsed.Document!.Root;
         if (root is null)
         {
             ctx.ReportDiagnostic(
@@ -242,7 +295,7 @@ public class DruiGenerator : IIncrementalGenerator
             return null;
         }
 
-        var viewName = Path.GetFileNameWithoutExtension(filePath);
+        var viewName = ToIdentifier(Path.GetFileNameWithoutExtension(filePath));
         var firstChild = root.Elements().FirstOrDefault();
         if (firstChild is null)
         {
@@ -1228,5 +1281,26 @@ public class DruiGenerator : IIncrementalGenerator
                 result = (byte)(result * 17);
             return true;
         }
+    }
+
+    /// <summary>
+    /// Turns a file name into a valid C# identifier. A .drui file named with a dash, a space or
+    /// a leading digit otherwise produced a class declaration that does not compile, and the
+    /// error surfaced in generated code the author never wrote.
+    /// </summary>
+    private static string ToIdentifier(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return "GeneratedView";
+
+        var builder = new StringBuilder(name.Length + 1);
+
+        foreach (var c in name)
+            builder.Append(char.IsLetterOrDigit(c) || c == '_' ? c : '_');
+
+        if (!char.IsLetter(builder[0]) && builder[0] != '_')
+            builder.Insert(0, '_');
+
+        return builder.ToString();
     }
 }
