@@ -90,6 +90,10 @@ public partial class NodeGraph : ContainerControl
                 },
             ]
         );
+
+        // No default handles: a shape node normally attaches edges on its perimeter, and a host
+        // that wants fixed ports adds them explicitly.
+        RegisterNodeType("shape", ShapeContent.For);
     }
 
     /// <summary>

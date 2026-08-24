@@ -160,6 +160,11 @@ internal sealed class GraphNodeHost : ContainerControl
 
     protected override BoxStyle ComputeBoxStyle()
     {
+        // A shape paints its own outline and its own selection ring; the card chrome would frame
+        // a circle with a rectangle. Children are left unclipped so a Below/Above label shows.
+        if (Node.Shape is not null)
+            return new() { ClipChildren = false };
+
         bool hovered = Parent is NodeGraph graph && ReferenceEquals(graph.HoveredNode, Node);
         return new()
         {
