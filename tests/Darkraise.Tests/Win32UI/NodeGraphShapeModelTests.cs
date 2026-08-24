@@ -2,9 +2,13 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
 
+[Collection("ThemeManager")]
 public class NodeGraphShapeModelTests
 {
+    public NodeGraphShapeModelTests() => ThemeManager.Initialize();
+
     [Fact]
     public void StyleNotifiesOnEveryFieldChange()
     {
@@ -80,5 +84,49 @@ public class NodeGraphShapeModelTests
         Assert.Contains("UmlClass", names);
         Assert.Contains("BpmnLane", names);
         Assert.Equal(32, names.Length);
+    }
+
+    [Fact]
+    public void ANodeStartsWithNoShapeAndAnEmptyStyle()
+    {
+        var node = new GraphNode();
+        Assert.Null(node.Shape);
+        Assert.NotNull(node.Style);
+        Assert.Null(node.ShapeData);
+        Assert.Equal(EdgeAttachment.Fixed, node.EdgeAttachment);
+    }
+
+    [Fact]
+    public void ShapeAndStyleChangesReachTheOwningGraph()
+    {
+        var graph = new NodeGraph();
+        var node = new GraphNode { Id = "a" };
+        graph.Nodes.Add(node);
+        int before = graph.RestyleCountForTests;
+
+        node.Shape = GraphShape.Ellipse;
+        node.Style.Fill = new Color(1, 2, 3);
+        node.ShapeData = new GraphShapeData();
+        node.ShapeData.Stereotype = "entity";
+        node.EdgeAttachment = EdgeAttachment.Perimeter;
+
+        Assert.Equal(before + 5, graph.RestyleCountForTests);
+    }
+
+    [Fact]
+    public void AShapeChangeEvictsIncidentEdgeGeometry()
+    {
+        var graph = new NodeGraph { Width = 800, Height = 600, IsVisualNode = true };
+        graph.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(new GraphNode { Id = "a", X = 0f, Y = 0f, Width = 100f, Height = 50f });
+        graph.Nodes.Add(new GraphNode { Id = "b", X = 300f, Y = 200f, Width = 100f, Height = 50f });
+        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "a", TargetId = "b" });
+        _ = graph.PathFor(graph.Edges["e"]!);
+        int rebuilds = graph.EdgeGeometryRebuildCountForTests;
+
+        graph.Nodes["a"]!.EdgeAttachment = EdgeAttachment.Perimeter;
+        _ = graph.PathFor(graph.Edges["e"]!);
+
+        Assert.Equal(rebuilds + 1, graph.EdgeGeometryRebuildCountForTests);
     }
 }

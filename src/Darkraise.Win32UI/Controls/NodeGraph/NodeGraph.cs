@@ -329,6 +329,16 @@ public partial class NodeGraph : ContainerControl
     }
 
     /// <summary>
+    /// A change that moves the node's perimeter or how edges meet it. Both the host's chrome and
+    /// every incident edge's cached route depend on it.
+    /// </summary>
+    internal void OnNodeShapeChanged(GraphNode node)
+    {
+        InvalidateEdgeGeometryFor(node);
+        OnNodeRestyled(node);
+    }
+
+    /// <summary>
     /// A node object was swapped for another carrying the same id. Its edges survive, and so does
     /// its selection — selection follows the id, exactly as edges resolve their endpoints by id.
     /// Unless the replacement opted out of selection entirely, in which case carrying the flag
