@@ -77,6 +77,10 @@ public partial class NodeGraph
         return dx * dx + dy * dy;
     }
 
+    [ThemeExempt("the stroke width the marker constants were drawn for; markers scale relative to it")]
+    private const float MarkerReferenceWidth = 2f;
+
+    [ThemeExempt("marker proportions relative to the base arrowhead - edge geometry, not themed chrome")]
     private void PaintMarker(IDrawingContext ctx, GraphEdge edge, bool atEnd, Color color, float thickness)
     {
         if (MarkerPlacement(edge, atEnd) is not { } placement)
@@ -86,26 +90,125 @@ public partial class NodeGraph
         float cos = MathF.Cos(angle);
         float sin = MathF.Sin(angle);
 
-        // Base centre sits MarkerLength back along the tangent; the two wings straddle it.
-        float baseX = tip.X - cos * MarkerLength;
-        float baseY = tip.Y - sin * MarkerLength;
-        var left = new GraphPoint(baseX - sin * MarkerHalfWidth, baseY + cos * MarkerHalfWidth);
-        var right = new GraphPoint(baseX + sin * MarkerHalfWidth, baseY - cos * MarkerHalfWidth);
+        // Every dimension scales with the stroke, so a heavier line gets a proportionally larger
+        // head instead of a thin tip on a fat line. The reference width keeps the default size.
+        float scale = thickness / MarkerReferenceWidth;
+        float length = MarkerLength * scale;
+        float half = MarkerHalfWidth * scale;
+
+        GraphPoint Back(float distance) => new(tip.X - cos * distance, tip.Y - sin * distance);
+        GraphPoint Across(GraphPoint at, float offset) => new(at.X - sin * offset, at.Y + cos * offset);
 
         var marker = atEnd ? edge.MarkerEnd : edge.MarkerStart;
-        if (marker == GraphMarker.Arrow)
-        {
-            ctx.DrawLine(left.X, left.Y, tip.X, tip.Y, color, thickness);
-            ctx.DrawLine(right.X, right.Y, tip.X, tip.Y, color, thickness);
-            return;
-        }
+        var baseCentre = Back(length);
+        var left = Across(baseCentre, half);
+        var right = Across(baseCentre, -half);
 
+        switch (marker)
+        {
+            case GraphMarker.Arrow:
+                ctx.DrawLine(left.X, left.Y, tip.X, tip.Y, color, thickness);
+                ctx.DrawLine(right.X, right.Y, tip.X, tip.Y, color, thickness);
+                return;
+
+            case GraphMarker.ArrowOpen:
+            {
+                var farBase = Back(length * 1.4f);
+                var l = Across(farBase, half);
+                var r = Across(farBase, -half);
+                ctx.DrawLine(l.X, l.Y, tip.X, tip.Y, color, thickness);
+                ctx.DrawLine(r.X, r.Y, tip.X, tip.Y, color, thickness);
+                return;
+            }
+
+            case GraphMarker.ArrowClosed:
+                FillPolygon(ctx, color, tip, left, right);
+                return;
+
+            case GraphMarker.TriangleHollow:
+                FillPolygon(ctx, Tokens.SurfaceSunken, tip, left, right);
+                StrokePolygon(ctx, color, thickness, tip, left, right);
+                return;
+
+            case GraphMarker.DiamondFilled:
+            case GraphMarker.DiamondHollow:
+            {
+                var back = Back(length * 2f);
+                if (marker == GraphMarker.DiamondFilled)
+                {
+                    FillPolygon(ctx, color, tip, left, back, right);
+                }
+                else
+                {
+                    FillPolygon(ctx, Tokens.SurfaceSunken, tip, left, back, right);
+                    StrokePolygon(ctx, color, thickness, tip, left, back, right);
+                }
+                return;
+            }
+
+            case GraphMarker.Circle:
+            case GraphMarker.CircleHollow:
+            {
+                var centre = Back(half);
+                if (marker == GraphMarker.Circle)
+                {
+                    ctx.FillEllipse(centre.X - half, centre.Y - half, half * 2f, half * 2f, color);
+                }
+                else
+                {
+                    ctx.FillEllipse(centre.X - half, centre.Y - half, half * 2f, half * 2f, Tokens.SurfaceSunken);
+                    ctx.DrawEllipse(centre.X - half, centre.Y - half, half * 2f, half * 2f, color, thickness);
+                }
+                return;
+            }
+
+            case GraphMarker.Bar:
+            {
+                var at = Back(thickness);
+                var l = Across(at, half);
+                var r = Across(at, -half);
+                ctx.DrawLine(l.X, l.Y, r.X, r.Y, color, thickness);
+                return;
+            }
+
+            case GraphMarker.CrowsFoot:
+            {
+                var l = Across(tip, half);
+                var r = Across(tip, -half);
+                ctx.DrawLine(baseCentre.X, baseCentre.Y, l.X, l.Y, color, thickness);
+                ctx.DrawLine(baseCentre.X, baseCentre.Y, r.X, r.Y, color, thickness);
+                ctx.DrawLine(baseCentre.X, baseCentre.Y, tip.X, tip.Y, color, thickness);
+                return;
+            }
+
+            case GraphMarker.Square:
+            {
+                var near = Back(0f);
+                var far = Back(half * 2f);
+                FillPolygon(ctx, color, Across(near, half), Across(near, -half), Across(far, -half), Across(far, half));
+                return;
+            }
+        }
+    }
+
+    private static void FillPolygon(IDrawingContext ctx, Color color, params GraphPoint[] points)
+    {
         using var path = ctx.CreatePath();
-        path.MoveTo(tip.X, tip.Y);
-        path.LineTo(left.X, left.Y);
-        path.LineTo(right.X, right.Y);
+        path.MoveTo(points[0].X, points[0].Y);
+        for (int i = 1; i < points.Length; i++)
+            path.LineTo(points[i].X, points[i].Y);
         path.CloseFigure();
         ctx.FillPath(path, color);
+    }
+
+    private static void StrokePolygon(IDrawingContext ctx, Color color, float thickness, params GraphPoint[] points)
+    {
+        using var path = ctx.CreatePath();
+        path.MoveTo(points[0].X, points[0].Y);
+        for (int i = 1; i < points.Length; i++)
+            path.LineTo(points[i].X, points[i].Y);
+        path.CloseFigure();
+        ctx.StrokePath(path, color, thickness);
     }
 
     /// <summary>Paint an edge's label text centred on its router-computed anchor, over an optional
