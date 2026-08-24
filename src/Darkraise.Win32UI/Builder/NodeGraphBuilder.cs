@@ -23,6 +23,26 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
         return this;
     }
 
+    /// <summary>Add a perimeter-attached shape node of the built-in <c>"shape"</c> type.</summary>
+    public NodeGraphBuilder ShapeNode(string id, GraphShape shape, string label, float x, float y, float? width = null, float? height = null)
+    {
+        Control.Nodes.Add(
+            new GraphNode
+            {
+                Id = id,
+                Type = "shape",
+                Shape = shape,
+                Label = label,
+                X = x,
+                Y = y,
+                Width = width,
+                Height = height,
+                EdgeAttachment = EdgeAttachment.Perimeter,
+            }
+        );
+        return this;
+    }
+
     /// <summary>Register a template that builds content for nodes of the given type.</summary>
     public NodeGraphBuilder NodeType(
         string type,
