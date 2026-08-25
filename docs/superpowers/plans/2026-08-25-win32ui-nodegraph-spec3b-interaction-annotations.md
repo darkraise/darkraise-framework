@@ -4501,3 +4501,48 @@ git commit -m "feat(nodegraph): builder helpers and demo interaction coverage"
 **Type consistency:** `GraphBounds` (Task 9) is used by Tasks 10–12 and 14 with the same four fields; `_annotation` / `_annotationOrigin` / `_annotationBase` / `_annotationStartX/Y` / `ResetAnnotationGesture` / `RebaselineAnnotationGesture` are defined in Task 10 and reused unchanged in Task 11; `ShiftGestureAnchors` / `ReapplyGesture` / `ModeAutoPans` (Task 5) are extended, not redefined, in Tasks 10–12; `OnMouseDownForTests` takes `(button, x, y, shift, control, space)` from Task 1 onward and `OnHostPressedForTests` takes `(host, button, hostX, hostY, control, space)`; `ReorderChildren` (Task 6) is the only child-order API Task 7 uses; `GraphLabelEditedEventArgs` (Task 13) matches Task 14's invocation; `OptionalInt32` (Task 15) mirrors `OptionalSingle`'s shape.
 
 **Rule S:** every task has `files + spec + coupling ≤ 3` and `spec ≤ 2`; totals range 2–5, none above 6.
+
+## Execution ledger (2026-08-25)
+
+Executed inline on `feat/nodegraph-spec3b`, 16 tasks in 24 commits (`b73b0dd9..6099c700`, plus the
+plan commit `41530045`). Four independent Fable review seats (Tasks 1-2, Task 5, Tasks 10-12,
+Task 14); every substantive finding was verified against the code and fixed with regression tests:
+
+- `9a7de81d fix(nodegraph): harden drag mode after review` - a locked graph marqueed on Shift+left;
+  Shift+Space marqueed; a wheel notch mid-pan re-baselined the press point, so a long right drag
+  followed by a wheel and a release opened the menu (sticky `_panMoved`); Ctrl-click cleared the
+  selection in Pan mode only; the interaction matrix now covers every (mode, button, modifier,
+  moved) cell with a pre-selected node and asserts the resulting selection.
+- Task 5 review (folded into `b166230e` and `e8c826da`) - a stray button release stalled the
+  auto-pan; a pending marquee or midpoint grip auto-panned its own threshold across; the move that
+  crosses the threshold now arms on that message; the sub-pixel accumulator resets; `IFrameTickable`
+  is implemented explicitly with `OnFrameTickForTests`.
+- `f82f26f6 fix(nodegraph): harden annotation gestures after review` - a wheel mid-draw drifted the
+  press anchor; a draw press inside the click tolerance auto-panned into a sweep; annotation removal
+  announced the selection before pruning the gesture; a pending annotation drag did not verify the
+  instance survived `SelectionChanged`; an annotation smaller than 40 jumped to 40 on the first
+  resize move. Adjacent regression from Task 1 fixed: in Pan mode a plain left press now reaches the
+  edge, grip, handle and annotation checks before falling back to the pan.
+- `98eb0672 fix(nodegraph): harden inline label editing after review` - the editor's native EDIT
+  was never created (a TextBox creates it only from `ArrangeOverride`, which the overlay never
+  runs), so nothing could be typed in a live window; keyboard focus stayed on the disposed editor
+  after commit; an edge without a visible route opened an invisible editor; a double-click that
+  began on a grip or handle, or with Ctrl, renamed.
+
+Deviations from the plan text: Ctrl + left on blank canvas toggles a marquee in Marquee mode and
+pans in Pan mode (Spec 3 §6.1 lists Ctrl under both, Task 2 records the resolution); Pan mode no
+longer decides the pan before the hit-test branches (Task 1 as written regressed edge/annotation
+presses for Pan-mode consumers); `RecordingDrawingContext` gained the dashed `DrawRectangle`
+overload; `ReanchorToolbars` places the label editor before its no-toolbar early return; the demo
+toolbar became two rows because one no longer fits the shell's page width; `GraphEdge` requires
+`SourceId`/`TargetId`, so the default-flag test constructs one.
+
+Gate at close: `dotnet test` **10,927 passed / 3 failed** (the pre-existing `CalendarRangeFocusTests`
+trio) **/ 1 skipped**, up from 10,707 at branch time; `Darkraise.Win32UI` non-incremental build
+**397 warnings**, the baseline (one unresolved cref was introduced and removed in `ffddebb9`).
+Demo page "NodeGraph" (index 61 in the label-sorted page list) captured through `DRUI_CAPTURE_DIR`
+and inspected: Select/Pan segmented control, Guides checkbox, note button and the four z-order
+buttons visible. Modder consumer check: `DarkraiseModder` builds (0 errors); `MODDER_SCRIPTVISUALSTEST`
+69 PASS / 0 FAIL, `MODDER_SCRIPTEDITTEST` 281 / 0, `MODDER_SCRIPTVIEWTEST` 107 / 0, all exit 0.
+The script editor sets no `CanvasDragMode`, so it now marquees on a plain drag and pans via Space,
+middle or right; its `CanvasContextMenu` opens on right-release.
