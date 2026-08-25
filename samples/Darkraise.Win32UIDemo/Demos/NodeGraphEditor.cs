@@ -463,8 +463,15 @@ internal static class NodeGraphEditor
         private readonly TextBox _y = new() { Placeholder = "Y", Width = 94 };
         private readonly TextBox _width = new() { Placeholder = "Width", Width = 94 };
         private readonly TextBox _height = new() { Placeholder = "Height", Width = 94 };
+        private readonly TextBox _zIndex = new() { Placeholder = "Z-order", Width = 94 };
         private readonly CheckBox _resizable = new() { Text = "Resizable" };
         private readonly CheckBox _draggable = new() { Text = "Draggable" };
+        private readonly Label _lastEdit = new()
+        {
+            Text = "No inline edit yet - double-click a node or an edge label.",
+            TextColor = ThemeColor.Muted,
+            Wrap = true,
+        };
         private readonly ComboBox _routing = new() { Width = 200 };
         private readonly Label _empty = new()
         {
@@ -490,8 +497,14 @@ internal static class NodeGraphEditor
             _y.TextChanged += text => WriteNode(node => node.SetPosition(node.X, Parse(text, node.Y)));
             _width.TextChanged += text => WriteNode(node => node.Width = Parse(text, (node.Width ?? node.MeasuredWidth)));
             _height.TextChanged += text => WriteNode(node => node.Height = Parse(text, (node.Height ?? node.MeasuredHeight)));
+            _zIndex.TextChanged += text => WriteNode(node => node.ZIndex = int.TryParse(text, out int z) ? z : node.ZIndex);
             _resizable.CheckedChanged += on => WriteNode(node => node.Resizable = on);
             _draggable.CheckedChanged += on => WriteNode(node => node.Draggable = on);
+
+            // The event carries both strings, which is what a consumer keying an undo step needs;
+            // shown here so the round trip through the inline editor is visible, not just felt.
+            graph.LabelEdited += (_, e) =>
+                _lastEdit.Text = $"Last inline edit on {(e.Node is not null ? "node " + e.Node.Id : "edge " + e.Edge!.Id)}: \"{e.Previous}\" -> \"{e.Current}\"";
 
             _routing.Items.AddRange(Enum.GetNames<GraphEdgeRouting>());
             _routing.SelectionChanged += index =>
@@ -503,6 +516,8 @@ internal static class NodeGraphEditor
             _nodeFields.Add(Row(_x, _y));
             _nodeFields.Add(new Label { Text = "Size", TextColor = ThemeColor.Muted });
             _nodeFields.Add(Row(_width, _height));
+            _nodeFields.Add(new Label { Text = "Z-order (higher paints on top)", TextColor = ThemeColor.Muted });
+            _nodeFields.Add(_zIndex);
             _nodeFields.Add(_resizable);
             _nodeFields.Add(_draggable);
 
@@ -534,6 +549,7 @@ internal static class NodeGraphEditor
             stack.Add(_empty);
             stack.Add(_nodeFields);
             stack.Add(_edgeFields);
+            stack.Add(_lastEdit);
 
             var card = new Card { Width = 236 };
             card.Add(stack);
@@ -568,6 +584,7 @@ internal static class NodeGraphEditor
                     _y.Text = Format(node.Y);
                     _width.Text = Format((node.Width ?? node.MeasuredWidth));
                     _height.Text = Format((node.Height ?? node.MeasuredHeight));
+                    _zIndex.Text = node.ZIndex.ToString();
                     _resizable.IsChecked = node.Resizable;
                     _draggable.IsChecked = node.Draggable;
                 }
