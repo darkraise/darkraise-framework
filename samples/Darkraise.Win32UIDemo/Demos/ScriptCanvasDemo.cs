@@ -1,9 +1,11 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 /// <summary>
 /// The configuration the modder's script canvas uses, shown on its own so the framework
@@ -23,9 +25,11 @@ internal static class ScriptCanvasDemo
     {
         private readonly Icon _icon;
         private readonly string _label;
+        private readonly GraphNode _node;
 
-        public SquareIconContent(IconKind kind, string label)
+        public SquareIconContent(GraphNode node, IconKind kind, string label)
         {
+            _node = node;
             _icon = new Icon { Kind = kind, IconSize = 16, StrokeThickness = 1.6f, IsHitTestVisible = false };
             _label = label;
             Add(_icon);
@@ -45,8 +49,15 @@ internal static class ScriptCanvasDemo
 
         protected override void OnPaintContent(IDrawingContext ctx, Rectangle area)
         {
-            ctx.FillRoundedRect(area.X, area.Y, area.Width, area.Height, Tokens.RadiusMd, Tokens.SurfaceRaised);
-            ctx.DrawRoundedRect(area.X, area.Y, area.Width, area.Height, Tokens.RadiusMd, Tokens.Primary.Base, 1.5f);
+            // Icon-only follows the same rule as the framework's own templates: no surface, and an
+            // outline only while the node is hovered or selected.
+            if (_node.ShowBackground)
+            {
+                ctx.FillRoundedRect(area.X, area.Y, area.Width, area.Height, Tokens.RadiusMd, Tokens.SurfaceRaised);
+                ctx.DrawRoundedRect(area.X, area.Y, area.Width, area.Height, Tokens.RadiusMd, Tokens.Primary.Base, 1.5f);
+            }
+            else if (_node.Selected || _node.Hovered)
+                ctx.DrawRoundedRect(area.X, area.Y, area.Width, area.Height, Tokens.RadiusMd, _node.Selected ? Tokens.Primary.Base : Tokens.BorderHover, 1.5f);
             var (w, h) = ctx.MeasureText(_label, Tokens.FontFamily, Tokens.FontSizeCaption, 0);
             ctx.DrawText(_label, Tokens.FontFamily, Tokens.FontSizeCaption, 0, Tokens.Foreground, area.X + ((area.Width - w) / 2f), area.Y + area.Height + 4f, w + 1, h + 1);
         }
@@ -62,7 +73,7 @@ internal static class ScriptCanvasDemo
             ShowZoomControls = true,
             FitViewOnLoad = true,
         };
-        graph.RegisterNodeType("script", node => new SquareIconContent((IconKind)node.Tag!, node.Label ?? node.Id));
+        graph.RegisterNodeType("script", node => new SquareIconContent(node, (IconKind)node.Tag!, node.Label ?? node.Id));
 
         (string Id, string Label, IconKind Icon, float X, float Y)[] nodes =
         [
@@ -100,7 +111,24 @@ internal static class ScriptCanvasDemo
         graph.Edges.Add(Edge("e3", "if", "state", "out-bottom", "in-top", GraphDash.Dotted));
         graph.Edges.Add(Edge("e4", "dialog", "msg", "out-right", "in-left", GraphDash.Dashed));
         graph.Edges.Add(Edge("e5", "var", "if", "out-right", "in-top", GraphDash.Solid));
-        return graph;
+
+        var background = new CheckBox { Text = "Background", IsChecked = true };
+        background.CheckedChanged += on =>
+        {
+            foreach (var node in graph.Nodes)
+                node.ShowBackground = on;
+        };
+
+        var ports = new CheckBox { Text = "Ports always" };
+        ports.CheckedChanged += on => graph.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
+
+        var header = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        header.Add(new Label { Text = "Script canvas", FontSizeKind = FontSize.Lg, FontWeight = 700 });
+        header.Add(new Divider { Orientation = Orientation.Vertical });
+        header.Add(background);
+        header.Add(ports);
+
+        return View.DockPanel().Dock(header, DockPosition.Top).Fill(graph).Build();
     }
 
     private static GraphEdge Edge(string id, string source, string target, string from, string to, GraphDash dash) =>

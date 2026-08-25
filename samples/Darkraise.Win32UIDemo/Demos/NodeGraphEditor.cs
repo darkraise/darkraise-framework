@@ -197,6 +197,9 @@ internal static class NodeGraphEditor
         var guides = new CheckBox { Text = "Guides", IsChecked = true };
         guides.CheckedChanged += on => graph.AlignmentGuides = on;
 
+        var ports = new CheckBox { Text = "Ports always", IsChecked = graph.HandleVisibility == GraphHandleVisibility.Always };
+        ports.CheckedChanged += on => graph.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
+
         var dragMode = new SegmentedControl { SizeVariant = FontSize.Sm };
         dragMode.AddItem("Select", IconKind.BoxSelect, "Drag selects; Space, middle or right drag pans");
         dragMode.AddItem("Pan", IconKind.Hand, "Drag pans; Shift drag selects");
@@ -239,6 +242,7 @@ internal static class NodeGraphEditor
         row.Add(fit);
         row.Add(snap);
         row.Add(guides);
+        row.Add(ports);
         row.Add(zoomStatus);
         row.Add(new Divider { Orientation = Orientation.Vertical });
         row.Add(import);
@@ -468,6 +472,7 @@ internal static class NodeGraphEditor
         private readonly CheckBox _resizable = new() { Text = "Resizable" };
         private readonly CheckBox _draggable = new() { Text = "Draggable" };
         private readonly CheckBox _labelEditable = new() { Text = "Label editable" };
+        private readonly CheckBox _showBackground = new() { Text = "Background", IsChecked = true };
         private readonly ComboBox _shape = new() { Width = 200 };
         private readonly TextBox _fill = new() { Placeholder = "#RRGGBB or empty", Width = 94 };
         private readonly TextBox _stroke = new() { Placeholder = "#RRGGBB or empty", Width = 94 };
@@ -518,6 +523,7 @@ internal static class NodeGraphEditor
             _resizable.CheckedChanged += on => WriteNode(node => node.Resizable = on);
             _draggable.CheckedChanged += on => WriteNode(node => node.Draggable = on);
             _labelEditable.CheckedChanged += on => WriteNode(node => node.LabelEditable = on);
+            _showBackground.CheckedChanged += on => WriteNode(node => node.ShowBackground = on);
 
             // Index 0 is "(card)": the node's own template with no shape outline.
             _shape.Items.Add("(card)");
@@ -567,6 +573,7 @@ internal static class NodeGraphEditor
             _nodeFields.Add(_resizable);
             _nodeFields.Add(_draggable);
             _nodeFields.Add(_labelEditable);
+            _nodeFields.Add(_showBackground);
             _nodeFields.Add(new Label { Text = "Shape", TextColor = ThemeColor.Muted });
             _nodeFields.Add(_shape);
             _nodeFields.Add(new Label { Text = "Fill / stroke", TextColor = ThemeColor.Muted });
@@ -652,6 +659,7 @@ internal static class NodeGraphEditor
                     _resizable.IsChecked = node.Resizable;
                     _draggable.IsChecked = node.Draggable;
                     _labelEditable.IsChecked = node.LabelEditable;
+                    _showBackground.IsChecked = node.ShowBackground;
                     _shape.SelectedIndex = node.Shape is { } shape ? Array.IndexOf(Enum.GetValues<GraphShape>(), shape) + 1 : 0;
                     _fill.Text = Hex(node.Style.Fill);
                     _stroke.Text = Hex(node.Style.Stroke);
