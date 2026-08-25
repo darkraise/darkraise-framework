@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 /// <summary>
 /// A node in a <see cref="NodeGraph"/>. Positions are floats in graph space and are the single
@@ -185,6 +185,9 @@ public sealed class GraphNode
             Owner?.OnNodeZIndexChanged(this);
         }
     }
+
+    /// <summary>Whether a double-click opens an inline editor over the label. Default false: a host that renders its own name decides.</summary>
+    public bool LabelEditable { get; set; }
 
     private GraphShape? _shape;
 

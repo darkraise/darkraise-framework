@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 /// <summary>Raised before and after a connection is made. Cancel the "creating" phase to veto it.</summary>
 public sealed class GraphConnectionEventArgs(GraphConnection connection) : EventArgs
@@ -160,6 +160,18 @@ public sealed class GraphAnnotationBoundsEventArgs(GraphAnnotation annotation, G
 public sealed class GraphAnnotationDrawnEventArgs(GraphBounds bounds) : EventArgs
 {
     public GraphBounds Bounds { get; } = bounds;
+}
+
+/// <summary>An inline label edit committed a different string. Exactly one of Node / Edge is set.</summary>
+public sealed class GraphLabelEditedEventArgs(GraphNode? node, GraphEdge? edge, string? previous, string? current) : EventArgs
+{
+    public GraphNode? Node { get; } = node;
+
+    public GraphEdge? Edge { get; } = edge;
+
+    public string? Previous { get; } = previous;
+
+    public string? Current { get; } = current;
 }
 
 /// <summary>A z-order command changed the ZIndex of the selection. Both lists align with <see cref="Nodes"/>.</summary>
