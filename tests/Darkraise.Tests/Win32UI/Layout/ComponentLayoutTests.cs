@@ -88,7 +88,39 @@ public class ComponentLayoutTests
         var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
         Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
         Assert.Equal(0, result.Metrics.Repaired);
-        Assert.Equal(new GraphPoint(152f, 1f), result.Positions["c"]);
+        Assert.Equal(new GraphPoint(152f, 0f), result.Positions["c"]);
+    }
+
+    [Fact]
+    public void LoneConstrainedNodesShareARow()
+    {
+        // Four isolated nodes chained by constraints: one row band, flowed with the flow gap.
+        var graph = new LayoutGraph(
+            [Node("a"), Node("b"), Node("c"), Node("d")],
+            [],
+            [new("a", "b"), new("b", "c"), new("c", "d")]);
+        var result = new ComponentLayout { Inner = new HierarchicalLayout() }.Compute(graph);
+        Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
+        Assert.All(new[] { "a", "b", "c", "d" }, id => Assert.Equal(0f, result.Positions[id].Y));
+        Assert.Equal([0f, 56f, 112f, 168f], new[] { "a", "b", "c", "d" }.Select(id => result.Positions[id].X));
+        Assert.Equal(0, result.Metrics.Repaired);
+    }
+
+    [Fact]
+    public void SingletonRunsBreakAtAWiderBand()
+    {
+        // a and d are lone constrained nodes; b→c is a band between them. Three bands, one shelf.
+        var graph = new LayoutGraph(
+            [Node("a"), Node("b"), Node("c"), Node("d")],
+            [new("b", "c")],
+            [new("a", "b"), new("c", "d")]);
+        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 600f } }.Compute(graph);
+        Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
+        Assert.Equal(new GraphPoint(0f, 0f), result.Positions["a"]);
+        Assert.Equal(new GraphPoint(72f, 0f), result.Positions["b"]);
+        Assert.Equal(new GraphPoint(152f, 0f), result.Positions["c"]);
+        Assert.Equal(new GraphPoint(224f, 0f), result.Positions["d"]);
+        Assert.Equal(0, result.Metrics.Repaired);
     }
 
     [Fact]

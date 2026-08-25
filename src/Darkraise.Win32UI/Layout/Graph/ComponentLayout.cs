@@ -7,9 +7,11 @@ using Darkraise.Win32UI.Controls;
 /// shelves. Isolated, unconstrained nodes flow in rows at the top in rank order. Components are
 /// ordered by their lowest-ranked member, and consecutive components whose constrained-node rank
 /// ranges overlap are merged into one band and laid out together — stacking those would put a
-/// later-ranked node above an earlier one. Bands go left to right on a shelf, each dropped just
-/// far enough that its constrained nodes sit strictly below the previous band's, and a new shelf
-/// starts below everything above; cross-band constraints therefore hold without repair. A final
+/// later-ranked node above an earlier one; a run of one-node constrained components becomes one
+/// row. Bands go left to right on a shelf, each dropped just far enough that its constrained
+/// nodes sit no higher than the previous band's (equal rows sort by X, and the band is to the
+/// right), and a new shelf starts below everything above; cross-band constraints therefore hold
+/// without repair. A final
 /// float-space repair is a safety net that reports through <see cref="LayoutMetrics.Repaired"/>.
 /// </summary>
 public sealed class ComponentLayout : IGraphLayout
@@ -64,9 +66,27 @@ public sealed class ComponentLayout : IGraphLayout
                 sources.Add(component);
         }
 
-        var bands = new List<Band>();
+        // A run of one-node constrained components — a script's lone code roots — is one row,
+        // not a column of one-node bands: X orders the row, so it is order-safe and far shorter.
+        var runs = new List<(List<int> Members, bool Row)>();
         foreach (var members in MergeBands(sources, constrained))
         {
+            bool singleton = members.Count == 1 && adjacent[members[0]].Count == 0 && constrained.Contains(members[0]);
+            if (singleton && runs.Count > 0 && runs[^1].Row)
+                runs[^1].Members.Add(members[0]);
+            else
+                runs.Add((new List<int>(members), singleton));
+        }
+
+        var bands = new List<Band>();
+        foreach (var (members, row) in runs)
+        {
+            if (row)
+            {
+                bands.Add(RowBand(graph, members.Select(i => anchors[i].Id).ToList()));
+                continue;
+            }
+
             var ids = members.Select(i => anchors[i].Id).ToHashSet();
             var result = Inner.Compute(Subgraph(graph, ids));
             if (!result.Applied)
@@ -208,9 +228,11 @@ public sealed class ComponentLayout : IGraphLayout
                 previousRootsBottom = null;
             }
 
+            // No higher than the previous band's lowest constrained node: equal is fine, because
+            // this band sits entirely to its right and the comparator falls through to X.
             float y = shelfTop;
             if (previousRootsBottom is float prior && band.Roots.Count > 0)
-                y = MathF.Max(y, prior + 1f - band.Roots.Min(id => band.Placed[id].Y));
+                y = MathF.Max(y, prior - band.Roots.Min(id => band.Placed[id].Y));
 
             foreach (var (id, p) in band.Placed)
                 positions[id] = new GraphPoint(p.X + shelfX, p.Y + y);
@@ -221,6 +243,22 @@ public sealed class ComponentLayout : IGraphLayout
         }
 
         return shelfWidth;
+    }
+
+    /// <summary>Anchors side by side from (0, 0) with the flow gap; every one is a root.</summary>
+    private Band RowBand(LayoutGraph graph, List<string> ids)
+    {
+        var placed = new Dictionary<string, GraphPoint>(ids.Count);
+        float x = 0f, height = 0f;
+        foreach (string id in ids)
+        {
+            var footprint = graph.Footprint(id);
+            placed[id] = new GraphPoint(x - footprint.X, -footprint.Y);
+            x += footprint.Width + Options.FlowGapX;
+            height = MathF.Max(height, footprint.Height);
+        }
+
+        return new Band(placed, x - Options.FlowGapX, height, ids.ToList());
     }
 
     private float Flow(LayoutGraph graph, List<string> ids, float shelfWidth, Dictionary<string, GraphPoint> positions)
