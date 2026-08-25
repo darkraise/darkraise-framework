@@ -29,6 +29,9 @@ internal static class NodeGraphDemos
         // The modder's script canvas configuration: square icon nodes, outside labels, four ports,
         // smooth-step edges in three dashes.
         yield return new Entry("Script canvas", IconKind.Waypoints, () => ScriptCanvasDemo.Build());
+
+        // The layout library on the same canvas: samples, styles, packing toggle and metrics.
+        yield return new Entry("Graph layout", IconKind.LayoutGrid, () => LayoutDemo.Build());
     }
 
     private static readonly string[] AssigneeOptions = ["Ada", "Alan", "Grace", "Linus"];
