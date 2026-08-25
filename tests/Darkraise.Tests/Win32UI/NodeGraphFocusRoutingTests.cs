@@ -370,15 +370,16 @@ public class NodeGraphFocusRoutingTests
         Assert.Same(node, context!.Node);
     }
 
-    /// <summary>A context request is not a selection gesture: it must not clear what is selected,
-    /// nor arm a drag that the next move would run.</summary>
+    /// <summary>A context request is not a selection gesture: it must not clear what is selected.
+    /// The press arms a pan (a right drag pans since Spec 3); the click leaves no gesture behind.</summary>
     [Fact]
-    public void RightPressing_StartsNoGestureAndKeepsTheSelection()
+    public void RightClick_LeavesNoGestureAndKeepsTheSelection()
     {
         var (graph, _) = Arrange();
         graph.SelectNode(graph.Nodes["a"]!);
 
         graph.OnMouseDownForTests(MouseButton.Right, 600, 500);
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
         graph.OnMouseUp(MouseButton.Right, 600, 500);
 
         Assert.Single(graph.SelectedNodes);

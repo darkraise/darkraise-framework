@@ -110,6 +110,67 @@ public class NodeGraphDragModeTests
         Assert.Equal(new GraphViewport(0f, 0f, 1f), graph.Viewport);
     }
 
+    [Theory]
+    [InlineData(504, true)] // inside the 4 px tolerance
+    [InlineData(505, false)] // one past it
+    public void TheMenuDecisionSitsExactlyOnTheDragThreshold(int releaseX, bool expectMenu)
+    {
+        var graph = Canvas();
+        int raised = 0;
+        graph.ContextRequested += (_, _) => raised++;
+        graph.OnMouseDownForTests(MouseButton.Right, 500, 400);
+        graph.OnMouseMoveForTests(releaseX, 400);
+        graph.OnMouseUpForTests(MouseButton.Right, releaseX, 400);
+        Assert.Equal(expectMenu ? 1 : 0, raised);
+    }
+
+    [Fact]
+    public void AWheelMidRightDragDoesNotTurnItBackIntoAClick()
+    {
+        var graph = Canvas();
+        int raised = 0;
+        graph.ContextRequested += (_, _) => raised++;
+        graph.OnMouseDownForTests(MouseButton.Right, 500, 400);
+        graph.OnMouseMoveForTests(600, 400);
+        graph.OnMouseWheelForTests(120, 600, 400); // re-baselines the pan's press point
+        graph.OnMouseUpForTests(MouseButton.Right, 600, 400);
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void AWheelMidLeftDragPanDoesNotClearTheSelection()
+    {
+        var graph = Canvas();
+        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
+        graph.OnMouseMoveForTests(600, 400);
+        graph.OnMouseWheelForTests(120, 600, 400);
+        graph.OnMouseUpForTests(MouseButton.Left, 600, 400);
+        Assert.Single(graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void ShiftSpaceLeftDragPans()
+    {
+        var graph = Canvas();
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400, shift: true, space: true);
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+        graph.OnMouseUpForTests(MouseButton.Left, 500, 400);
+    }
+
+    [Fact]
+    public void ALockedGraphNeverMarqueesEvenWithShift()
+    {
+        var graph = Canvas();
+        graph.Interactive = false;
+        graph.OnMouseDownForTests(MouseButton.Left, 50, 50, shift: true);
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(500, 400);
+        graph.OnMouseUpForTests(MouseButton.Left, 500, 400);
+        Assert.Empty(graph.SelectedNodes);
+    }
+
     [Fact]
     public void RightClickOnANodeReportsTheNodeOnRelease()
     {
