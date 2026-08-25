@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 
@@ -61,6 +61,8 @@ public partial class NodeGraph
                     CancelReconnect();
                 else if (_mode == InteractionMode.Resizing)
                     CancelResize();
+                else if (_mode is InteractionMode.AnnotationPressPending or InteractionMode.DraggingAnnotation)
+                    CancelAnnotationDrag();
                 else
                 {
                     // Report the key as handled only if it actually did something. With no gesture
@@ -217,6 +219,10 @@ public partial class NodeGraph
                 break;
             case InteractionMode.Marquee:
                 CancelMarquee();
+                break;
+            case InteractionMode.AnnotationPressPending:
+            case InteractionMode.DraggingAnnotation:
+                CancelAnnotationDrag();
                 break;
         }
     }

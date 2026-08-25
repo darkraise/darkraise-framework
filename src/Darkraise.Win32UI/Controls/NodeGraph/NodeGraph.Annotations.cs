@@ -42,6 +42,7 @@ public partial class NodeGraph
         }
 
         Invalidate();
+        PruneGesture();
         AnnotationRemoved?.Invoke(this, new GraphAnnotationEventArgs(annotation));
     }
 
