@@ -91,6 +91,8 @@ public partial class NodeGraph
     /// selected the one visibly on top of it. <see cref="EdgeAt"/> keeps the edge side honest the
     /// same way, by testing the pass that paints last first.
     /// </summary>
+    internal GraphNode? NodeAtForTests(float screenX, float screenY) => NodeAt(screenX, screenY);
+
     private GraphNode? NodeAt(float screenX, float screenY)
     {
         var p = ScreenToGraph(screenX, screenY);

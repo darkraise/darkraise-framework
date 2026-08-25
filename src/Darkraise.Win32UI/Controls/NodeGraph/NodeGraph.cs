@@ -225,6 +225,10 @@ public partial class NodeGraph : ContainerControl
         Add(host);
         MaterialiseContent(node, host);
         host.SyncBounds(this);
+        if (node.ZIndex != 0)
+            _hasZOrder = true;
+        if (NeedsSortOnAdd)
+            ResortHosts();
         TryFitViewOnLoad();
         Invalidate();
         NodeAdded?.Invoke(this, new GraphNodeEventArgs(node));
@@ -392,6 +396,10 @@ public partial class NodeGraph : ContainerControl
             Add(host);
             MaterialiseContent(newNode, host);
             host.SyncBounds(this);
+            if (newNode.ZIndex != 0)
+                _hasZOrder = true;
+            if (NeedsSortOnAdd)
+                ResortHosts();
             InvalidateEdgeGeometryFor(newNode);
             Invalidate();
             PruneGesture();

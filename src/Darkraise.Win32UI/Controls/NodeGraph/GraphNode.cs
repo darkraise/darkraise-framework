@@ -167,6 +167,25 @@ public sealed class GraphNode
         }
     }
 
+    private int _zIndex;
+
+    /// <summary>
+    /// Stacking order among nodes: higher paints later and hits first. Ties resolve parent before
+    /// child, then list order. The graph re-sorts its hosts on every change, so paint order and hit
+    /// order agree by construction — a sort key alone would change neither.
+    /// </summary>
+    public int ZIndex
+    {
+        get => _zIndex;
+        set
+        {
+            if (_zIndex == value)
+                return;
+            _zIndex = value;
+            Owner?.OnNodeZIndexChanged(this);
+        }
+    }
+
     private GraphShape? _shape;
 
     /// <summary>

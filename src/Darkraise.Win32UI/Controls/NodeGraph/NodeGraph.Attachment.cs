@@ -80,6 +80,7 @@ public partial class NodeGraph
     {
         NoteAttachment(node);
         IndexAttachment(node, previousParentId);
+        ResortHosts();
         NodeAttachmentChanged?.Invoke(this, new GraphNodeAttachmentChangedEventArgs(node, previousParentId, node.ParentId));
         Invalidate();
     }
