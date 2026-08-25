@@ -186,6 +186,17 @@ public partial class NodeGraph
                 bottom = MathF.Round(bottom / SnapGrid.Height) * SnapGrid.Height;
         }
 
+        _activeGuides.Clear();
+        GraphNode[] exclude = [_resizeNode];
+        if (movesLeft && SnapValueToGuides(left, vertical: true, exclude) is { } snappedLeft)
+            left = snappedLeft;
+        if (movesRight && SnapValueToGuides(right, vertical: true, exclude) is { } snappedRight)
+            right = snappedRight;
+        if (movesTop && SnapValueToGuides(top, vertical: false, exclude) is { } snappedTop)
+            top = snappedTop;
+        if (movesBottom && SnapValueToGuides(bottom, vertical: false, exclude) is { } snappedBottom)
+            bottom = snappedBottom;
+
         // The opposite edge is the anchor: clamp the edge the grip owns against it, never the
         // reverse, or the minimum size would drag the anchor along with the grip.
         if (movesLeft)
@@ -217,6 +228,7 @@ public partial class NodeGraph
     /// </summary>
     private void EndResize()
     {
+        ClearGuides();
         var node = _resizeNode;
         _resizeNode = null;
         if (node is null)
@@ -243,6 +255,7 @@ public partial class NodeGraph
 
     private void CancelResize()
     {
+        ClearGuides();
         if (_resizeNode is { } node)
         {
             node.SetPosition(_resizeOrigX, _resizeOrigY);

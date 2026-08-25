@@ -554,7 +554,8 @@ public partial class NodeGraph
             && _connectionSourceNode is not null
             && _connectionSourceHandle is not null;
         bool hasGrips = _selectedEdges.Count > 0;
-        if (!connecting && !_marqueeActive && !hasGrips)
+        bool hasGuides = _activeGuides.Count > 0;
+        if (!connecting && !_marqueeActive && !hasGrips && !hasGuides)
             return;
 
         // The renderer releases the ClipChildren bracket before this pass, so without an
@@ -586,6 +587,9 @@ public partial class NodeGraph
             ctx.FillRectangle(x, y, w, h, Tokens.SelectionFill);
             ctx.DrawRectangle(x, y, w, h, Tokens.Primary.Base, 1f);
         }
+
+        if (hasGuides)
+            PaintGuides(ctx);
 
         if (hasGrips)
             PaintWaypointGrips(ctx);
