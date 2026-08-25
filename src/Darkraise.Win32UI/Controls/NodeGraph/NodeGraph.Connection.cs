@@ -23,7 +23,11 @@ public partial class NodeGraph
 
     public event EventHandler<GraphConnectionEventArgs>? ConnectionCreated;
 
-    internal bool IsConnectingForTests => _mode == InteractionMode.Connecting;
+    internal bool IsConnecting => _mode == InteractionMode.Connecting;
+
+    internal bool IsConnectingForTests => IsConnecting;
+
+    internal void CancelConnectionForTests() => CancelConnection();
 
     internal GraphPoint ConnectionFreeEndForTests => _connectionFreeEnd;
 
@@ -48,6 +52,10 @@ public partial class NodeGraph
         // OnMouseUp guard reject the legitimate left release.
         _gestureButton = MouseButton.Left;
         CaptureMouse();
+
+        // Under OnHover visibility every host paints its handles for the length of the drag, so
+        // they all need a repaint now, not on the first move.
+        Invalidate();
     }
 
     private void UpdateConnection(int screenX, int screenY)

@@ -264,6 +264,31 @@ public sealed class GraphNode
     /// </summary>
     public bool Selected { get; internal set; }
 
+    /// <summary>
+    /// Whether the pointer is over this node (or one of its handles). Maintained by the graph's hover
+    /// tracking, so custom node content can follow the same hover rules the host uses for its chrome.
+    /// </summary>
+    public bool Hovered { get; internal set; }
+
+    private bool _showBackground = true;
+
+    /// <summary>
+    /// Whether the node paints its own surface. Off, a card template paints no fill and no border
+    /// and a shape paints neither fill nor outline — only its content, decorations and label —
+    /// until it is hovered or selected, when the border or ring returns so it stays discoverable.
+    /// </summary>
+    public bool ShowBackground
+    {
+        get => _showBackground;
+        set
+        {
+            if (_showBackground == value)
+                return;
+            _showBackground = value;
+            Owner?.OnNodeRestyled(this);
+        }
+    }
+
     public bool Draggable { get; set; } = true;
 
     public bool Selectable { get; set; } = true;

@@ -56,6 +56,21 @@ public partial class NodeGraph
 
     public GraphEdgeRouting ConnectionLineRouting { get; set; } = GraphEdgeRouting.Bezier;
 
+    private GraphHandleVisibility _handleVisibility;
+
+    /// <summary>When node handles are painted; see <see cref="GraphHandleVisibility"/>.</summary>
+    public GraphHandleVisibility HandleVisibility
+    {
+        get => _handleVisibility;
+        set
+        {
+            if (_handleVisibility == value)
+                return;
+            _handleVisibility = value;
+            Invalidate();
+        }
+    }
+
     /// <summary>Final say on whether a proposed link may be created. Runs after structural checks.</summary>
     public Func<GraphConnection, bool>? IsValidConnection { get; set; }
 

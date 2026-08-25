@@ -121,10 +121,15 @@ internal sealed class GraphNodeHost : ContainerControl
 
         // A node that cannot be connected has no grabbable handles at all — painting them anyway
         // would offer the user targets that NodeGraph.HandleAt and FindSnapTarget both refuse.
-        bool showGrips = Node.EdgeAttachment == EdgeAttachment.Perimeter && (Node.Selected || ReferenceEquals(graph.HoveredNode, Node));
+        bool active = Node.Selected || ReferenceEquals(graph.HoveredNode, Node);
+        bool showGrips = Node.EdgeAttachment == EdgeAttachment.Perimeter && active;
         IReadOnlyList<GraphHandle> handles =
             Node.EdgeAttachment == EdgeAttachment.Perimeter ? (showGrips ? graph.ActiveGrips(Node) : []) : Node.Handles;
-        if (Node.Connectable)
+
+        // A connection drag shows every node's handles whatever the visibility: they are the drop
+        // targets, and a target the user cannot see is one they cannot aim for.
+        bool showHandles = graph.HandleVisibility == GraphHandleVisibility.Always || active || graph.IsConnecting;
+        if (Node.Connectable && showHandles)
             foreach (var handle in handles)
             {
                 if (!handle.Connectable)
@@ -169,6 +174,18 @@ internal sealed class GraphNodeHost : ContainerControl
             return new() { ClipChildren = false };
 
         bool hovered = Parent is NodeGraph graph && ReferenceEquals(graph.HoveredNode, Node);
+        if (!Node.ShowBackground)
+            return new()
+            {
+                BorderColor =
+                    Node.Selected ? Tokens.Primary.Base
+                    : hovered ? Tokens.BorderHover
+                    : null,
+                BorderWidth = Node.Selected ? 2f : 1f,
+                Radius = new CornerRadius(Tokens.RadiusMd),
+                ClipChildren = true,
+            };
+
         return new()
         {
             Background = Tokens.SurfaceRaised,

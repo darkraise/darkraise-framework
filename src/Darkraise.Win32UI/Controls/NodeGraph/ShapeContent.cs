@@ -74,7 +74,7 @@ internal sealed partial class ShapeContent : Control
 
         // Edges paint beneath every node host, so a filled container would hide the flows drawn
         // across it. A pool or lane therefore fills only when the author asks for a colour.
-        bool paintsFill = _node.Shape is not (GraphShape.BpmnPool or GraphShape.BpmnLane) || _node.Style.Fill is not null;
+        bool paintsFill = _node.ShowBackground && (_node.Shape is not (GraphShape.BpmnPool or GraphShape.BpmnLane) || _node.Style.Fill is not null);
 
         if (paintsOutline)
         {
@@ -82,7 +82,12 @@ internal sealed partial class ShapeContent : Control
             geometry.Outline(outline, w, h, style.CornerRadius);
             if (paintsFill)
                 ctx.FillPath(outline, style.Fill);
-            if (style.Dash.Equals(DashStyle.Solid))
+            if (!_node.ShowBackground)
+            {
+                if (_node.Hovered && !_node.Selected)
+                    ctx.StrokePath(outline, Tokens.BorderHover, style.StrokeWidth);
+            }
+            else if (style.Dash.Equals(DashStyle.Solid))
                 ctx.StrokePath(outline, style.Stroke, style.StrokeWidth);
             else
                 ctx.StrokePath(outline, style.Stroke, style.StrokeWidth, style.Dash);
