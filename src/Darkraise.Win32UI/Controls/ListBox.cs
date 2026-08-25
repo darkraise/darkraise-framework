@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
@@ -744,7 +744,26 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         }
     }
 
-    protected internal override void OnClick()
+    protected internal override void OnClick() => ClickRow(ControlIsDown(), ShiftIsDown());
+
+    /// <summary>
+    /// The click path with its Ctrl/Shift state SUPPLIED rather than read from the Win32 key-state
+    /// table — the seam <see cref="TreeView.PressNode"/> carries, for the same reason.
+    ///
+    /// <para>
+    /// <see cref="SelectFromClickForTest"/> already takes explicit modifiers, but it enters past the
+    /// busy-row guard, the hover resolution and the double-click accounting, so a test that needs a real
+    /// click (<c>ListBoxActivateTests</c> drives <c>OnMouseMove</c> then <c>OnClick</c>) could not use
+    /// it and inherited whatever the MACHINE had latched — <c>GetKeyState</c> is process-wide and set by
+    /// real input from any process.
+    /// </para>
+    ///
+    /// <para>
+    /// Internal only, where <see cref="TreeView.PressNode"/> is protected as well: nothing derives from
+    /// this control across an assembly boundary, so widening it further would buy nothing.
+    /// </para>
+    /// </summary>
+    internal void ClickRow(bool ctrl, bool shift)
     {
         if (_suppressClick)
         {
@@ -767,8 +786,6 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
 
         if (SelectionMode == ListSelectionMode.Multiple)
         {
-            bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-            bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
             SelectFromClick(_hoveredIndex, ctrl, shift);
         }
         else
@@ -928,6 +945,15 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     }
 
     internal void SelectFromClickForTest(int index, bool ctrl, bool shift) => SelectFromClick(index, ctrl, shift);
+
+    /// <summary>
+    /// The live Ctrl/Shift state, for the paths a real person drives. Every OTHER path takes its
+    /// modifiers as arguments: this table is process-wide, so reading it anywhere a test can reach
+    /// makes that test depend on what the rest of the desktop is holding down.
+    /// </summary>
+    private static bool ControlIsDown() => (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+
+    private static bool ShiftIsDown() => (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
 
     private void EnsureVisible(int index)
     {

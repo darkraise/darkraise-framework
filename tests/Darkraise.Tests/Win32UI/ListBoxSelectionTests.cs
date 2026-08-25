@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
@@ -38,6 +38,39 @@ public class ListBoxSelectionTests
 
         Assert.Equal(new HashSet<int> { 2 }, lb.SelectedIndices);
         Assert.Equal(2, lb.SelectedIndex);
+    }
+
+    /// <summary>
+    /// The click path takes its modifiers from its ARGUMENTS, not from the process-wide Win32 key-state
+    /// table — the same seam <c>TreeView.PressNode</c> carries, for the same reason.
+    ///
+    /// <para>
+    /// <b>What the tests above cannot prove.</b> <see cref="ListBox.SelectFromClickForTest"/> enters
+    /// BELOW the key-state read, which this file's own summary describes as a virtue ("without needing
+    /// to fake live GetKeyState"). It is one for the selection ARITHMETIC and useless for the question
+    /// here, because it passes identically whether or not the real handler consults the keyboard.
+    /// <c>ListBoxActivateTests</c> does drive the real path, through <c>OnMouseMove</c> then
+    /// <c>OnClick</c> — and was therefore exposed to whatever Ctrl the machine had latched.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void Click_TakesItsModifiersFromTheCaller_NotTheKeyboard()
+    {
+        var lb = MakeMultiList();
+
+        // ItemStride = 22: item i spans y in [2 + i*22, 2 + (i+1)*22).
+        lb.OnMouseMove(10, 13); // item 0
+        lb.ClickRow(ctrl: false, shift: false);
+        lb.OnMouseMove(10, 57); // item 2
+        lb.ClickRow(ctrl: true, shift: false);
+
+        Assert.Equal(new HashSet<int> { 0, 2 }, lb.SelectedIndices);
+
+        // The arm that went red under a latched Ctrl: a plain click must REPLACE.
+        lb.OnMouseMove(10, 79); // item 3
+        lb.ClickRow(ctrl: false, shift: false);
+
+        Assert.Equal(new HashSet<int> { 3 }, lb.SelectedIndices);
     }
 
     [Fact]
