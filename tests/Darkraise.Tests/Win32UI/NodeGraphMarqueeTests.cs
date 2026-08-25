@@ -340,44 +340,106 @@ public class NodeGraphMarqueeTests
         Assert.False(graph.IsMarqueeActiveForTests);
     }
 
-    /// <summary>Spec 3 section 10: every (button, modifier, moved) cell against both drag modes.</summary>
+    /// <summary>
+    /// Spec 3 section 10: every (mode, button, modifier) cell, each run once moved and once as a
+    /// click, with node a pre-selected. Rows: mode, button, modifier, expected gesture, selected
+    /// count after a sweep over empty canvas, selected count after a click. The sweep from
+    /// (790,590) to (700,590) intersects no node, so a plain marquee replaces the selection with
+    /// nothing, an additive or toggle marquee leaves it alone, and a pan never touches it.
+    /// </summary>
+    public static IEnumerable<object[]> MatrixCells()
+    {
+        var rows = new (CanvasDragMode Mode, MouseButton Button, string Modifier, string Gesture, int AfterSweep, int AfterClick)[]
+        {
+            (CanvasDragMode.Marquee, MouseButton.Left, "", "Marquee", 0, 0),
+            (CanvasDragMode.Marquee, MouseButton.Left, "shift", "Marquee", 1, 1),
+            (CanvasDragMode.Marquee, MouseButton.Left, "control", "Marquee", 1, 1),
+            (CanvasDragMode.Marquee, MouseButton.Left, "space", "Panning", 1, 1),
+            (CanvasDragMode.Marquee, MouseButton.Middle, "", "Panning", 1, 1),
+            (CanvasDragMode.Marquee, MouseButton.Middle, "shift", "Panning", 1, 1),
+            (CanvasDragMode.Marquee, MouseButton.Middle, "control", "Panning", 1, 1),
+            (CanvasDragMode.Marquee, MouseButton.Middle, "space", "Panning", 1, 1),
+            (CanvasDragMode.Marquee, MouseButton.Right, "", "Panning", 1, 1),
+            (CanvasDragMode.Marquee, MouseButton.Right, "shift", "Panning", 1, 1),
+            (CanvasDragMode.Marquee, MouseButton.Right, "control", "Panning", 1, 1),
+            (CanvasDragMode.Marquee, MouseButton.Right, "space", "Panning", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Left, "", "Panning", 1, 0),
+            (CanvasDragMode.Pan, MouseButton.Left, "shift", "Marquee", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Left, "control", "Panning", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Left, "space", "Panning", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Middle, "", "Panning", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Middle, "shift", "Panning", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Middle, "control", "Panning", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Middle, "space", "Panning", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Right, "", "Panning", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Right, "shift", "Panning", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Right, "control", "Panning", 1, 1),
+            (CanvasDragMode.Pan, MouseButton.Right, "space", "Panning", 1, 1),
+        };
+        foreach (var row in rows)
+        {
+            yield return [row.Mode, row.Button, row.Modifier, true, row.Gesture, row.AfterSweep];
+            yield return [row.Mode, row.Button, row.Modifier, false, row.Gesture, row.AfterClick];
+        }
+    }
+
     [Theory]
-    [InlineData(CanvasDragMode.Marquee, MouseButton.Left, "", true, "Marquee", false)]
-    [InlineData(CanvasDragMode.Marquee, MouseButton.Left, "", false, "Marquee", false)]
-    [InlineData(CanvasDragMode.Marquee, MouseButton.Left, "shift", true, "Marquee", false)]
-    [InlineData(CanvasDragMode.Marquee, MouseButton.Left, "control", true, "Marquee", false)]
-    [InlineData(CanvasDragMode.Marquee, MouseButton.Left, "space", true, "Panning", false)]
-    [InlineData(CanvasDragMode.Marquee, MouseButton.Middle, "", true, "Panning", false)]
-    [InlineData(CanvasDragMode.Marquee, MouseButton.Middle, "shift", true, "Panning", false)]
-    [InlineData(CanvasDragMode.Marquee, MouseButton.Right, "", true, "Panning", false)]
-    [InlineData(CanvasDragMode.Marquee, MouseButton.Right, "", false, "Panning", true)]
-    [InlineData(CanvasDragMode.Marquee, MouseButton.Right, "control", false, "Panning", true)]
-    [InlineData(CanvasDragMode.Pan, MouseButton.Left, "", true, "Panning", false)]
-    [InlineData(CanvasDragMode.Pan, MouseButton.Left, "shift", true, "Marquee", false)]
-    [InlineData(CanvasDragMode.Pan, MouseButton.Left, "control", true, "Panning", false)]
-    [InlineData(CanvasDragMode.Pan, MouseButton.Left, "space", true, "Panning", false)]
-    [InlineData(CanvasDragMode.Pan, MouseButton.Middle, "", true, "Panning", false)]
-    [InlineData(CanvasDragMode.Pan, MouseButton.Right, "", true, "Panning", false)]
-    [InlineData(CanvasDragMode.Pan, MouseButton.Right, "", false, "Panning", true)]
-    public void InteractionMatrix(CanvasDragMode mode, MouseButton button, string modifier, bool moved, string expectedMode, bool menu)
+    [MemberData(nameof(MatrixCells))]
+    public void InteractionMatrix(CanvasDragMode mode, MouseButton button, string modifier, bool moved, string expectedGesture, int expectedSelected)
     {
         var graph = Fixture();
         graph.CanvasDragMode = mode;
+        graph.SelectNode(graph.Nodes["a"]!);
         int raised = 0;
         graph.ContextRequested += (_, _) => raised++;
 
         graph.OnMouseDownForTests(button, 790, 590, shift: modifier == "shift", control: modifier == "control", space: modifier == "space");
-        Assert.Equal(expectedMode, graph.CurrentModeForTests.ToString());
+        Assert.Equal(expectedGesture, graph.CurrentModeForTests.ToString());
 
         int end = moved ? 700 : 790;
         graph.OnMouseMoveForTests(end, 590);
         graph.OnMouseUpForTests(button, end, 590);
 
         Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
-        Assert.Equal(menu ? 1 : 0, raised);
-        if (expectedMode == "Panning" && moved)
-            Assert.Equal(-90f, graph.Viewport.X, 3);
-        else
-            Assert.Equal(0f, graph.Viewport.X, 3);
+        Assert.Equal(button == MouseButton.Right && !moved ? 1 : 0, raised);
+        Assert.Equal(expectedSelected, graph.SelectedNodes.Count);
+        Assert.Equal(expectedGesture == "Panning" && moved ? -90f : 0f, graph.Viewport.X, 3);
+    }
+
+    /// <summary>A locked graph pans on every left press: Shift has nothing to add to, and a click must not clear.</summary>
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("", false)]
+    [InlineData("shift", true)]
+    [InlineData("control", false)]
+    public void ALockedGraphAlwaysPansAndKeepsItsSelection(string modifier, bool moved)
+    {
+        var graph = Fixture();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.Interactive = false;
+
+        graph.OnMouseDownForTests(MouseButton.Left, 790, 590, shift: modifier == "shift", control: modifier == "control");
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+        int end = moved ? 700 : 790;
+        graph.OnMouseMoveForTests(end, 590);
+        graph.OnMouseUpForTests(MouseButton.Left, end, 590);
+
+        Assert.Single(graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void ThePendingMarqueePaintsNothingUntilItMoves()
+    {
+        var graph = Fixture();
+        graph.OnMouseDownForTests(MouseButton.Left, 790, 590);
+        var pending = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, pending, 800, 600);
+        Assert.DoesNotContain(pending.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.SelectionFill);
+
+        graph.OnMouseMoveForTests(700, 500);
+        var active = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, active, 800, 600);
+        Assert.Contains(active.Rects, r => r.Op == "FillRectangle" && r.Color == ThemeManager.Current.SelectionFill);
+        graph.OnMouseUpForTests(MouseButton.Left, 700, 500);
     }
 }

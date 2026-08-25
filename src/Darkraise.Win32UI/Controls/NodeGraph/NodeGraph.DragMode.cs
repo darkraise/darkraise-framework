@@ -30,19 +30,24 @@ public partial class NodeGraph
     /// </summary>
     private bool _rightMenuPending;
 
-    internal int ContextRequestCountForTests { get; private set; }
+    /// <summary>
+    /// Set once the pointer has left the click tolerance during a pan. Sticky on purpose: a wheel
+    /// notch mid-pan re-baselines the press point for the pan arithmetic, which would otherwise let
+    /// a long right drag followed by a wheel and a release read as a click and open the menu.
+    /// </summary>
+    private bool _panMoved;
 
     /// <summary>
     /// Whether this press is a pan. The right button always pans (menu decided at release), the
-    /// middle button always pans, and the left button pans under Space, when the graph is locked
-    /// (nothing to select), or when the mode says so.
+    /// middle button always pans, and the left button pans under Space, on a locked graph (nothing
+    /// to select, so Shift has nothing to add to), or in Pan mode without Shift.
     /// </summary>
-    private bool WantsPan(MouseButton button, bool space) =>
+    private bool WantsPan(MouseButton button, bool shift, bool space) =>
         button switch
         {
             MouseButton.Right => true,
             MouseButton.Middle => true,
-            MouseButton.Left => space || !Interactive || CanvasDragMode == CanvasDragMode.Pan,
+            MouseButton.Left => !Interactive || space || (CanvasDragMode == CanvasDragMode.Pan && !shift),
             _ => false,
         };
 
@@ -53,6 +58,7 @@ public partial class NodeGraph
         _panOrigin = Viewport;
         _gestureButton = button;
         _rightMenuPending = button == MouseButton.Right;
+        _panMoved = false;
         _mode = InteractionMode.Panning;
         CaptureMouse();
     }
@@ -64,12 +70,13 @@ public partial class NodeGraph
     /// </summary>
     private void EndPan(MouseButton button, int screenX, int screenY)
     {
-        bool moved = ExceedsDragThreshold(screenX, screenY);
+        bool moved = _panMoved || ExceedsDragThreshold(screenX, screenY);
         bool menu = _rightMenuPending && button == MouseButton.Right && !moved;
         bool clear = button == MouseButton.Left && !moved && _pressClearedSelection;
         int pressX = _pressX;
         int pressY = _pressY;
         _rightMenuPending = false;
+        _panMoved = false;
         _pressClearedSelection = false;
         _mode = InteractionMode.None;
         ReleaseMouseCapture();
@@ -78,7 +85,6 @@ public partial class NodeGraph
         // pixel or two away inside the click tolerance.
         if (menu)
         {
-            ContextRequestCountForTests++;
             RaiseContextRequested(pressX, pressY);
             return;
         }
