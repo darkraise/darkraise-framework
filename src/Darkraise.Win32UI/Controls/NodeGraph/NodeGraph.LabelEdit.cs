@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 public partial class NodeGraph
@@ -21,7 +22,11 @@ public partial class NodeGraph
 
     private string? _labelEditPrevious;
 
-    /// <summary>Raised when an inline edit commits a string different from the one it started with.</summary>
+    /// <summary>
+    /// Raised when an inline edit commits a string different from the one it started with. Raised
+    /// after the model's own <see cref="NodeLabelChanged"/> (or the edge's restyle), so a consumer
+    /// that replaces the object by id inside that event receives here the instance that was edited.
+    /// </summary>
     public event EventHandler<GraphLabelEditedEventArgs>? LabelEdited;
 
     public bool IsEditingLabel => _labelEditor is not null;
@@ -56,7 +61,10 @@ public partial class NodeGraph
     public void BeginLabelEdit(GraphEdge edge)
     {
         ArgumentNullException.ThrowIfNull(edge);
-        if (!Interactive || !edge.LabelEditable || !IsStillInGraph(edge))
+
+        // An edge with no route (a hidden or missing endpoint) has nowhere to put the editor;
+        // opening one would take focus into an invisible field.
+        if (!Interactive || !edge.LabelEditable || !IsStillInGraph(edge) || !EdgeEndpointsVisible(edge) || PathFor(edge) is null)
             return;
 
         OpenLabelEditor(null, edge, edge.Label);
@@ -88,7 +96,14 @@ public partial class NodeGraph
         Invalidate();
     }
 
-    /// <summary>Screen placement from the graph-space label rectangle; re-run on every viewport change and node move.</summary>
+    /// <summary>
+    /// Screen placement from the graph-space label rectangle; re-run on every viewport change and
+    /// node move. Ends with an explicit arrange: the overlay layer runs no layout of its own, and a
+    /// TextBox only creates its native EDIT — the thing that actually receives keystrokes — from
+    /// <see cref="Control.ArrangeOverride"/>. Setting the bounds through the properties alone would
+    /// leave a field that paints but cannot be typed into (the same creation trigger
+    /// InlineEditorHost and DataGrid use).
+    /// </summary>
     private void PlaceLabelEditor()
     {
         if (_labelEditor is not { } editor)
@@ -102,10 +117,8 @@ public partial class NodeGraph
             editor.Y = (int)MathF.Round(topLeft.Y);
             editor.Width = Math.Max(LabelEditorMinWidth, (int)MathF.Round(rect.Width * Viewport.Zoom));
             editor.Height = Math.Max(LabelEditorMinHeight, (int)MathF.Round(rect.Height * Viewport.Zoom));
-            return;
         }
-
-        if (_labelEditEdge is { } edge && PathFor(edge) is { } path)
+        else if (_labelEditEdge is { } edge && PathFor(edge) is { } path)
         {
             var anchor = GraphToScreen(path.LabelAnchor.X, path.LabelAnchor.Y);
             editor.Width = (int)EdgeLabelEditorWidth;
@@ -113,6 +126,12 @@ public partial class NodeGraph
             editor.X = (int)MathF.Round(anchor.X - EdgeLabelEditorWidth / 2f);
             editor.Y = (int)MathF.Round(anchor.Y - LabelEditorMinHeight / 2f);
         }
+        else
+        {
+            return;
+        }
+
+        editor.ArrangeOverride(new Rectangle(editor.X, editor.Y, editor.Width, editor.Height));
     }
 
     /// <summary>Apply the editor's text to the target and close. Safe to call with no editor open.</summary>
@@ -154,6 +173,13 @@ public partial class NodeGraph
         editor.Submitted -= CommitLabelEdit;
         editor.Cancelled -= CancelLabelEdit;
         editor.FocusLost -= CommitLabelEdit;
+
+        // Keyboard focus goes back to the canvas before the field is disposed, or the router keeps
+        // pointing at a dead control and Delete, the arrows and Escape are lost until the next click.
+        // The handlers are already detached, so the resulting focus-lost cannot re-enter here.
+        if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is { } router && ReferenceEquals(router.FocusedControl, editor))
+            router.SetFocus(this, focusVisible: false);
+
         Overlay.Remove(editor);
         Invalidate();
     }
