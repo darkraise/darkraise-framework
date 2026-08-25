@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Graphics;
 /// Three questions: what to fill and stroke, where an edge meets the outline when aimed at a
 /// point, and where the label goes. Implementations are stateless singletons.
 /// </summary>
-internal interface IShapeGeometry
+public interface IShapeGeometry
 {
     /// <summary>Append the closed outline. <paramref name="cornerRadius"/> is honoured only by shapes with corners.</summary>
     void Outline(IPathBuilder path, float w, float h, float cornerRadius);

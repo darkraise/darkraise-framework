@@ -2,9 +2,9 @@
 
 /// <summary>Maps every <see cref="GraphShape"/> to its stateless geometry. Every member is mapped;
 /// a future member falls back to the rectangle rather than crashing a canvas.</summary>
-internal static class ShapeGeometryRegistry
+public static class ShapeGeometryRegistry
 {
-    internal static IShapeGeometry For(GraphShape shape) =>
+    public static IShapeGeometry For(GraphShape shape) =>
         shape switch
         {
             GraphShape.Rectangle => RectangleGeometry.Instance,
