@@ -46,7 +46,7 @@ internal static class ComponentDemos
         .. DataDemos.Entries(),
         .. CodeDisplayDemos.Entries(),
         .. CodeEditorDemos.Entries(),
-        .. NodeGraphDemos.Entries(),
+        .. InCategory("Graph", NodeGraphDemos.Entries()),
         .. MediaDemos.Entries(),
         .. MvvmDemos.Entries(),
         .. DramlDemos.Entries(),
