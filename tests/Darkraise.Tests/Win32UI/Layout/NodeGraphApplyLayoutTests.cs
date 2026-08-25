@@ -1,0 +1,99 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout.Graph;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphApplyLayoutTests
+{
+    public NodeGraphApplyLayoutTests() => ThemeManager.Initialize();
+
+    private sealed class Refusing : IGraphLayout
+    {
+        public LayoutResult Compute(LayoutGraph graph) => LayoutResult.Refused("nope");
+    }
+
+    private sealed class Capturing : IGraphLayout
+    {
+        public LayoutGraph? Seen { get; private set; }
+
+        public LayoutResult Compute(LayoutGraph graph)
+        {
+            Seen = graph;
+            return new LayoutResult(new Dictionary<string, GraphPoint>(), LayoutMetrics.Empty);
+        }
+    }
+
+    private static NodeGraph Graph()
+    {
+        var graph = new NodeGraph();
+        graph.Nodes.Add(new GraphNode { Id = "a", X = 300f, Y = 300f, Width = 40f, Height = 20f });
+        graph.Nodes.Add(new GraphNode { Id = "b", X = 10f, Y = 10f, Width = 40f, Height = 20f });
+        graph.Nodes.Add(new GraphNode { Id = "x", X = 348f, Y = 300f, Width = 40f, Height = 20f, ParentId = "a" });
+        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "a", TargetId = "b" });
+        return graph;
+    }
+
+    [Fact]
+    public void MovesAnchorsAndChildrenRideAlong()
+    {
+        var graph = Graph();
+        var result = graph.ApplyLayout(new HierarchicalLayout());
+        Assert.True(result.Applied);
+        var a = graph.Nodes["a"]!;
+        var b = graph.Nodes["b"]!;
+        var x = graph.Nodes["x"]!;
+        Assert.Equal(new GraphPoint(0f, 0f), new GraphPoint(a.X, a.Y));
+        Assert.Equal(new GraphPoint(128f, 0f), new GraphPoint(b.X, b.Y));
+        Assert.Equal(48f, x.LocalX);
+        Assert.Equal(0f, x.LocalY);
+        Assert.Equal(48f, x.X);
+    }
+
+    [Fact]
+    public void BuildsTheModelFromSizesHandlesAndAttachment()
+    {
+        var graph = Graph();
+        var capturing = new Capturing();
+        graph.ApplyLayout(capturing);
+        var model = capturing.Seen!;
+        Assert.Equal(["a", "b", "x"], model.Nodes.Select(n => n.Id));
+        Assert.Equal(new GraphSize(40f, 20f), model["a"].Size);
+        Assert.Equal("a", model["x"].ParentId);
+        Assert.Equal(new GraphPoint(48f, 0f), model["x"].Offset);
+        var edge = Assert.Single(model.Edges);
+        Assert.Equal(HandleSide.Right, edge.SourceSide);
+        Assert.Equal(HandleSide.Left, edge.TargetSide);
+    }
+
+    [Fact]
+    public void DanglingParentIdIsAnAnchor()
+    {
+        var graph = new NodeGraph();
+        graph.Nodes.Add(new GraphNode { Id = "a", Width = 40f, Height = 20f, ParentId = "gone" });
+        var capturing = new Capturing();
+        graph.ApplyLayout(capturing);
+        Assert.Null(capturing.Seen!["a"].ParentId);
+    }
+
+    [Fact]
+    public void RefusalLeavesPositionsUntouched()
+    {
+        var graph = Graph();
+        var result = graph.ApplyLayout(new Refusing());
+        Assert.False(result.Applied);
+        Assert.Equal(300f, graph.Nodes["a"]!.X);
+        Assert.Equal(10f, graph.Nodes["b"]!.X);
+    }
+
+    [Fact]
+    public void MeasuredSizeIsUsedWhenNoExplicitSizeIsSet()
+    {
+        var graph = new NodeGraph();
+        graph.Nodes.Add(new GraphNode { Id = "a", Label = "Measured" });
+        var capturing = new Capturing();
+        graph.ApplyLayout(capturing);
+        Assert.True(capturing.Seen!["a"].Size.Width > 0f);
+    }
+}
