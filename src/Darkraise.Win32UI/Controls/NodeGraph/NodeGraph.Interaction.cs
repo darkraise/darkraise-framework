@@ -69,16 +69,25 @@ public partial class NodeGraph
     /// </summary>
     public event EventHandler<GraphContextEventArgs>? ContextRequested;
 
-    /// <summary>A double-click on blank canvas: on a waypoint grip it removes the waypoint.</summary>
+    /// <summary>A double-click on blank canvas: on a waypoint grip it removes the waypoint; on an editable edge it opens the label editor.</summary>
     protected internal override void OnMouseDoubleClick(MouseButton button, int x, int y)
     {
         if (Interactive && button == MouseButton.Left && RemoveWaypointAt(x, y))
             return;
 
+        if (Interactive && button == MouseButton.Left && EdgeAt(x, y) is { LabelEditable: true } editableEdge)
+        {
+            BeginLabelEdit(editableEdge);
+            return;
+        }
+
         base.OnMouseDoubleClick(button, x, y);
     }
 
     internal void OnMouseDoubleClickForTests(MouseButton button, int x, int y) => OnMouseDoubleClick(button, x, y);
+
+    internal void OnHostDoubleClickedForTests(GraphNodeHost host, MouseButton button, int hostX, int hostY) =>
+        OnHostDoubleClicked(host, button, hostX, hostY);
 
     internal void OnHostDoubleClicked(GraphNodeHost host, MouseButton button, int hostX, int hostY)
     {
@@ -88,6 +97,12 @@ public partial class NodeGraph
         // A waypoint sitting over the node is removed the way it would be over blank canvas.
         if (Interactive && RemoveWaypointAt(host.X + hostX, host.Y + hostY))
             return;
+
+        if (Interactive && host.Node.LabelEditable)
+        {
+            BeginLabelEdit(host.Node);
+            return;
+        }
 
         NodeActivated?.Invoke(this, new GraphNodeEventArgs(host.Node));
     }
@@ -616,6 +631,8 @@ public partial class NodeGraph
 
         if (stale)
             CancelActiveGesture();
+
+        PruneLabelEditor();
     }
 
     /// <summary>

@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -239,6 +239,10 @@ public partial class NodeGraph
     /// </summary>
     private void ReanchorToolbars()
     {
+        // The inline label editor is overlay chrome anchored to graph content too, and it can be
+        // up while no toolbar is.
+        PlaceLabelEditor();
+
         if (_nodeToolbars.Count == 0 && _edgeToolbars.Count == 0)
             return;
 
