@@ -57,6 +57,8 @@ public partial class NodeGraph
 
     internal int AnnotationPaintCountForTests { get; private set; }
 
+    internal int AnnotationHandlePaintCountForTests { get; private set; }
+
     /// <summary>
     /// Paint the annotation layer. Called from <see cref="OnPaintContent"/> between the background
     /// and the edges, inside the viewport transform that method has already established — so these
@@ -64,6 +66,7 @@ public partial class NodeGraph
     /// </summary>
     private void PaintAnnotations(IDrawingContext ctx)
     {
+        AnnotationHandlePaintCountForTests = 0;
         if (_annotations is null)
             return;
 
@@ -100,6 +103,18 @@ public partial class NodeGraph
                     MathF.Max(0f, annotation.Height - AnnotationTextInset * 2f),
                     wordWrap: true
                 );
+
+            // Graph space under the viewport transform, so the grips scale with zoom exactly as
+            // a node's resize grips do.
+            if (annotation.Selected && annotation.Resizable && Interactive)
+                foreach (var handle in Enum.GetValues<GraphAnnotationHandle>())
+                {
+                    var centre = AnnotationHandlePosition(annotation, handle);
+                    float r = ResizeHandleVisualRadius;
+                    ctx.FillRectangle(centre.X - r, centre.Y - r, r * 2f, r * 2f, Tokens.Primary.Base);
+                    ctx.DrawRectangle(centre.X - r, centre.Y - r, r * 2f, r * 2f, Tokens.Border, AnnotationBorderWidth);
+                    AnnotationHandlePaintCountForTests++;
+                }
 
             AnnotationPaintCountForTests++;
         }

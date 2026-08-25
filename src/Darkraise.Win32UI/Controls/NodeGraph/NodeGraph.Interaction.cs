@@ -18,6 +18,8 @@ public partial class NodeGraph
         DraggingWaypoint,
         AnnotationPressPending,
         DraggingAnnotation,
+        ResizingAnnotation,
+        DrawingAnnotation,
     }
 
     private InteractionMode _mode = InteractionMode.None;
@@ -135,6 +137,12 @@ public partial class NodeGraph
         if (button is not (MouseButton.Left or MouseButton.Middle or MouseButton.Right))
             return;
 
+        if (_drawAnnotationArmed && button == MouseButton.Left)
+        {
+            BeginAnnotationDraw(x, y);
+            return;
+        }
+
         // A pan press touches nothing under the pointer: no reconnect, grip, handle, edge or
         // annotation check. Right and middle always pan; left pans under Space, on a locked
         // graph, or in Pan mode without Shift (which asks for a marquee).
@@ -187,6 +195,14 @@ public partial class NodeGraph
         {
             SelectEdge(edge, additive: control);
             _mode = InteractionMode.None;
+            return;
+        }
+
+        // A corner grip of the selected annotation. After the edge branch, like the body press
+        // below: an edge drawn across a corner still wins.
+        if (Interactive && button == MouseButton.Left && !shift && !control && AnnotationHandleAt(x, y) is { } annotationGrip)
+        {
+            BeginAnnotationResize(annotationGrip.Annotation, annotationGrip.Handle, x, y);
             return;
         }
 
@@ -249,6 +265,14 @@ public partial class NodeGraph
         // select or arm a drag — those all change the model or the selection.
         if (!Interactive)
             return;
+
+        // An armed draw claims the press wherever it lands: arming is an explicit intent, and a
+        // note is most often drawn over the nodes it groups.
+        if (_drawAnnotationArmed)
+        {
+            BeginAnnotationDraw(screenX, screenY);
+            return;
+        }
 
         // Ordered ahead of HandleAt for the same reason the canvas path orders it first: an edge
         // endpoint sits exactly on its node's handle, and the inner half of that hit disc lies
@@ -327,8 +351,10 @@ public partial class NodeGraph
                 return;
 
             // Apply this same move rather than waiting for the next one, so the node starts
-            // following the pointer on the very message that crossed the threshold.
+            // following the pointer on the very message that crossed the threshold — and let the
+            // auto-pan see the promoted mode on that same message.
             UpdateNodeDrag(x, y);
+            TrackAutoPan(x, y);
             return;
         }
 
@@ -353,9 +379,22 @@ public partial class NodeGraph
             return;
         }
 
+        if (_mode == InteractionMode.ResizingAnnotation)
+        {
+            UpdateAnnotationResize(x, y);
+            return;
+        }
+
+        if (_mode == InteractionMode.DrawingAnnotation)
+        {
+            UpdateAnnotationDraw(x, y);
+            return;
+        }
+
         if (_mode == InteractionMode.DraggingWaypoint)
         {
             UpdateWaypointDrag(x, y);
+            TrackAutoPan(x, y);
             return;
         }
 
@@ -368,6 +407,7 @@ public partial class NodeGraph
         if (_mode == InteractionMode.Marquee)
         {
             UpdateMarquee(x, y);
+            TrackAutoPan(x, y);
             return;
         }
 
@@ -380,7 +420,10 @@ public partial class NodeGraph
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
-        StopAutoPan();
+        // A stray release of another button mid-gesture must not stall the auto-pan any more than
+        // it ends the gesture below.
+        if (_mode == InteractionMode.None || button == _gestureButton)
+            StopAutoPan();
 
         if (_mode == InteractionMode.Connecting)
         {
@@ -435,6 +478,24 @@ public partial class NodeGraph
                 ResetAnnotationGesture();
             else
                 EndAnnotationDrag();
+            return;
+        }
+
+        if (_mode == InteractionMode.ResizingAnnotation)
+        {
+            if (button != _gestureButton)
+                return;
+
+            EndAnnotationResize();
+            return;
+        }
+
+        if (_mode == InteractionMode.DrawingAnnotation)
+        {
+            if (button != _gestureButton)
+                return;
+
+            EndAnnotationDraw(x, y);
             return;
         }
 
@@ -548,7 +609,8 @@ public partial class NodeGraph
             InteractionMode.Connecting => _connectionSourceNode is { } source && !IsStillInGraph(source),
             InteractionMode.Reconnecting => _reconnectingEdge is { } edge && !IsStillInGraph(edge),
             InteractionMode.DraggingWaypoint => _waypointEdge is { } waypointEdge && !IsStillInGraph(waypointEdge),
-            InteractionMode.AnnotationPressPending or InteractionMode.DraggingAnnotation => _annotation is { } a && !IsStillInGraph(a),
+            InteractionMode.AnnotationPressPending or InteractionMode.DraggingAnnotation or InteractionMode.ResizingAnnotation =>
+                _annotation is { } a && !IsStillInGraph(a),
             _ => false,
         };
 
@@ -660,7 +722,7 @@ public partial class NodeGraph
             _resizeBaseHeight = resizing.EffectiveHeight;
         }
 
-        if (_mode == InteractionMode.DraggingAnnotation)
+        if (_mode is InteractionMode.DraggingAnnotation or InteractionMode.ResizingAnnotation)
             RebaselineAnnotationGesture(x, y);
 
         return true;

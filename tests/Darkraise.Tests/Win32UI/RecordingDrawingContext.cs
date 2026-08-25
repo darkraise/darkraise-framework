@@ -262,6 +262,12 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) =>
         Record("DrawRectangle", x, y, w, h, color, thickness);
 
+    public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness, in DashStyle dash)
+    {
+        Dashes.Add(dash);
+        Record("DrawRectangle", x, y, w, h, color, thickness);
+    }
+
     public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) =>
         Record("DrawRoundedRect", x, y, w, h, color, thickness, radius);
 

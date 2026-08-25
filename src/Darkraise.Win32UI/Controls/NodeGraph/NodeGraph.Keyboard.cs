@@ -63,6 +63,10 @@ public partial class NodeGraph
                     CancelResize();
                 else if (_mode is InteractionMode.AnnotationPressPending or InteractionMode.DraggingAnnotation)
                     CancelAnnotationDrag();
+                else if (_mode == InteractionMode.ResizingAnnotation)
+                    CancelAnnotationResize();
+                else if (_mode == InteractionMode.DrawingAnnotation || _drawAnnotationArmed)
+                    CancelDrawAnnotation();
                 else
                 {
                     // Report the key as handled only if it actually did something. With no gesture
@@ -223,6 +227,12 @@ public partial class NodeGraph
             case InteractionMode.AnnotationPressPending:
             case InteractionMode.DraggingAnnotation:
                 CancelAnnotationDrag();
+                break;
+            case InteractionMode.ResizingAnnotation:
+                CancelAnnotationResize();
+                break;
+            case InteractionMode.DrawingAnnotation:
+                CancelDrawAnnotation();
                 break;
         }
     }

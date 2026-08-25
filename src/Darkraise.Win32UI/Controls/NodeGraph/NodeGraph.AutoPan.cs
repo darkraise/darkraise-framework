@@ -29,16 +29,26 @@ public partial class NodeGraph : IFrameTickable
 
     internal (float X, float Y) AutoPanVelocityForTests => (_autoPanVx, _autoPanVy);
 
-    /// <summary>Only gestures anchored to graph content pan; a pan gesture is already moving the viewport.</summary>
+    /// <summary>
+    /// Only gestures anchored to graph content pan; a pan gesture is already moving the viewport.
+    /// A press still inside its click tolerance (a pending marquee, a midpoint grip that has not
+    /// yet inserted its waypoint) does not pan either: the viewport drift would cross the
+    /// threshold for the user and turn a click into a sweep or an insert.
+    /// </summary>
     private bool ModeAutoPans =>
-        _mode
-            is InteractionMode.DraggingNodes
-                or InteractionMode.Marquee
-                or InteractionMode.Connecting
-                or InteractionMode.Reconnecting
-                or InteractionMode.Resizing
-                or InteractionMode.DraggingWaypoint
-                or InteractionMode.DraggingAnnotation;
+        _mode switch
+        {
+            InteractionMode.Marquee => !_marqueePending,
+            InteractionMode.DraggingWaypoint => !_waypointInsertPending,
+            InteractionMode.DraggingNodes
+            or InteractionMode.Connecting
+            or InteractionMode.Reconnecting
+            or InteractionMode.Resizing
+            or InteractionMode.DraggingAnnotation
+            or InteractionMode.ResizingAnnotation
+            or InteractionMode.DrawingAnnotation => true,
+            _ => false,
+        };
 
     /// <summary>
     /// Speed rises linearly from zero at the inner edge of the margin to <see cref="AutoPanMaxSpeed"/>
@@ -73,6 +83,10 @@ public partial class NodeGraph : IFrameTickable
 
         if (vx == 0f && vy == 0f)
         {
+            // Drop the sub-pixel remainder too, or re-entering the opposite edge starts with a
+            // wrong-signed carry.
+            _autoPanAccX = 0f;
+            _autoPanAccY = 0f;
             if (wasMoving)
                 StopFrameTicks();
             return;
@@ -99,7 +113,11 @@ public partial class NodeGraph : IFrameTickable
     /// content moved, which is exactly the re-baselining the wheel handler does mid-gesture — the
     /// press point travels with the content, so the delta the update computes stays correct.
     /// </summary>
-    public void OnFrameTick(float deltaMs)
+    void IFrameTickable.OnFrameTick(float deltaMs) => OnFrameTick(deltaMs);
+
+    internal void OnFrameTickForTests(float deltaMs) => OnFrameTick(deltaMs);
+
+    private void OnFrameTick(float deltaMs)
     {
         if (!ModeAutoPans || (_autoPanVx == 0f && _autoPanVy == 0f))
         {
@@ -159,6 +177,12 @@ public partial class NodeGraph : IFrameTickable
                 break;
             case InteractionMode.DraggingAnnotation:
                 UpdateAnnotationDrag(x, y);
+                break;
+            case InteractionMode.ResizingAnnotation:
+                UpdateAnnotationResize(x, y);
+                break;
+            case InteractionMode.DrawingAnnotation:
+                UpdateAnnotationDraw(x, y);
                 break;
         }
     }

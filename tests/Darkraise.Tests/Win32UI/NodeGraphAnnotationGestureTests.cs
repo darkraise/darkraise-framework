@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -153,7 +154,103 @@ public class NodeGraphAnnotationGestureTests
         var (graph, annotation) = Selected();
         graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
         graph.OnMouseMoveForTests(800, 200);
-        graph.OnFrameTick(100f);
+        graph.OnFrameTickForTests(100f);
         Assert.Equal(graph.ScreenToGraph(800f, 200f).X - 150f, annotation.X, 1);
+    }
+
+    private static void PressHandle(NodeGraph graph, GraphAnnotation annotation, GraphAnnotationHandle handle)
+    {
+        var p = NodeGraph.AnnotationHandlePosition(annotation, handle);
+        var s = graph.GraphToScreen(p.X, p.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)MathF.Round(s.X), (int)MathF.Round(s.Y));
+    }
+
+    [Fact]
+    public void ASelectedResizableAnnotationPaintsFourHandles()
+    {
+        var (graph, _) = Selected();
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+        Assert.Equal(4, graph.AnnotationHandlePaintCountForTests);
+    }
+
+    [Fact]
+    public void AnUnselectedOrUnresizableAnnotationPaintsNoHandles()
+    {
+        var (graph, annotation) = Selected();
+        annotation.Resizable = false;
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+        Assert.Equal(0, graph.AnnotationHandlePaintCountForTests);
+
+        annotation.Resizable = true;
+        graph.SelectAnnotation(null);
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+        Assert.Equal(0, graph.AnnotationHandlePaintCountForTests);
+    }
+
+    [Fact]
+    public void DraggingTheBottomRightHandleGrowsTheAnnotation()
+    {
+        var (graph, annotation) = Selected();
+        GraphAnnotationBoundsEventArgs? raised = null;
+        graph.AnnotationResized += (_, e) => raised = e;
+
+        PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight); // (400,300)
+        Assert.Equal(NodeGraph.InteractionMode.ResizingAnnotation, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(450, 340);
+        graph.OnMouseUpForTests(MouseButton.Left, 450, 340);
+
+        Assert.Equal(new GraphBounds(100f, 100f, 350f, 240f), annotation.Bounds);
+        Assert.NotNull(raised);
+        Assert.Equal(new GraphBounds(100f, 100f, 300f, 200f), raised.From);
+    }
+
+    [Fact]
+    public void DraggingTheTopLeftHandleMovesTheOriginAndKeepsTheFarCorner()
+    {
+        var (graph, annotation) = Selected();
+        PressHandle(graph, annotation, GraphAnnotationHandle.TopLeft);
+        graph.OnMouseMoveForTests(130, 120);
+        Assert.Equal(new GraphBounds(130f, 120f, 270f, 180f), annotation.Bounds);
+    }
+
+    [Fact]
+    public void AHandleCannotCrossTheOppositeEdge()
+    {
+        var (graph, annotation) = Selected();
+        PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight);
+        graph.OnMouseMoveForTests(50, 50);
+        Assert.Equal(NodeGraph.AnnotationMinSize, annotation.Width);
+        Assert.Equal(NodeGraph.AnnotationMinSize, annotation.Height);
+        Assert.Equal(100f, annotation.X);
+    }
+
+    [Fact]
+    public void EscapeRestoresTheBoundsOfAResize()
+    {
+        var (graph, annotation) = Selected();
+        PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight);
+        graph.OnMouseMoveForTests(450, 340);
+        graph.HandleKeyForTests(0x1B, shift: false);
+        Assert.Equal(new GraphBounds(100f, 100f, 300f, 200f), annotation.Bounds);
+    }
+
+    [Fact]
+    public void HandlesWinOverTheBody()
+    {
+        var (graph, annotation) = Selected();
+        PressHandle(graph, annotation, GraphAnnotationHandle.TopLeft);
+        Assert.Equal(NodeGraph.InteractionMode.ResizingAnnotation, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void ResizeSnapsMovingEdgesToTheGrid()
+    {
+        var (graph, annotation) = Selected();
+        graph.SnapToGrid = true;
+        graph.SnapGrid = new Size(15, 15);
+        PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight);
+        graph.OnMouseMoveForTests(452, 300); // right 452 -> 450
+        Assert.Equal(350f, annotation.Width, 3);
     }
 }
