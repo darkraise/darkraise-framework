@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -72,11 +72,16 @@ internal sealed partial class ShapeContent : Control
         var style = Resolve();
         bool paintsOutline = _node.Shape != GraphShape.Text;
 
+        // Edges paint beneath every node host, so a filled container would hide the flows drawn
+        // across it. A pool or lane therefore fills only when the author asks for a colour.
+        bool paintsFill = _node.Shape is not (GraphShape.BpmnPool or GraphShape.BpmnLane) || _node.Style.Fill is not null;
+
         if (paintsOutline)
         {
             using var outline = ctx.CreatePath();
             geometry.Outline(outline, w, h, style.CornerRadius);
-            ctx.FillPath(outline, style.Fill);
+            if (paintsFill)
+                ctx.FillPath(outline, style.Fill);
             if (style.Dash.Equals(DashStyle.Solid))
                 ctx.StrokePath(outline, style.Stroke, style.StrokeWidth);
             else
