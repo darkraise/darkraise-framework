@@ -40,6 +40,20 @@ public class HierarchicalOrderingTests
     }
 
     [Fact]
+    public void PrecedenceIsAppliedEvenWhenNothingCrosses()
+    {
+        // Rank order puts s above t and nothing crosses, so no sweep would run; t must still end up first.
+        var g = Build([Node("r"), Node("s"), Node("t")], [new("r", "s"), new("r", "t")], new LayoutOrderConstraint("t", "s"));
+        HierarchicalOrdering.Run(g, 4);
+        Assert.True(g.Position[2] < g.Position[1]);
+        Assert.Equal([2, 1], g.Layers[1]);
+
+        var single = Build([Node("s"), Node("t")], [], new LayoutOrderConstraint("t", "s"));
+        HierarchicalOrdering.Run(single, 4);
+        Assert.Equal([1, 0], single.Layers[0]);
+    }
+
+    [Fact]
     public void PrecedenceIsTransitiveThroughOtherLayers()
     {
         // b1 before x (layer 0) and x before b2: b1 must precede b2 in layer 1 even though no pair says so directly.
