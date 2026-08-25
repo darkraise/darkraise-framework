@@ -24,6 +24,9 @@ public partial class NodeGraph
 
     private int _drawCurrentY;
 
+    /// <summary>Sticky once the sweep leaves the click tolerance: auto-pan may shift the press point afterwards.</summary>
+    private bool _drawMoved;
+
     /// <summary>Raised with the rectangle the user swept out (or the default size on a click). The host creates the annotation.</summary>
     public event EventHandler<GraphAnnotationDrawnEventArgs>? AnnotationDrawn;
 
@@ -58,6 +61,7 @@ public partial class NodeGraph
     private void BeginAnnotationDraw(int screenX, int screenY)
     {
         _drawAnnotationArmed = false;
+        _drawMoved = false;
         _pressX = _drawCurrentX = screenX;
         _pressY = _drawCurrentY = screenY;
         _gestureButton = MouseButton.Left;
@@ -69,12 +73,13 @@ public partial class NodeGraph
     {
         _drawCurrentX = screenX;
         _drawCurrentY = screenY;
+        _drawMoved |= ExceedsDragThreshold(screenX, screenY);
         Invalidate();
     }
 
     private void EndAnnotationDraw(int screenX, int screenY)
     {
-        bool moved = ExceedsDragThreshold(screenX, screenY);
+        bool moved = _drawMoved || ExceedsDragThreshold(screenX, screenY);
         var a = ScreenToGraph(_pressX, _pressY);
         _mode = InteractionMode.None;
         ReleaseMouseCapture();

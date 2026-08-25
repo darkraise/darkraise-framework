@@ -158,4 +158,112 @@ public class NodeGraphAnnotationDrawTests
         Assert.Equal(500f, drawn.Bounds.X, 1);
         Assert.Equal(graph.ScreenToGraph(800f, 400f).X - 500f, drawn.Bounds.Width, 1);
     }
+
+    [Fact]
+    public void AWheelMidDrawKeepsThePressAnchorInGraphSpace()
+    {
+        var graph = Fixture();
+        GraphAnnotationDrawnEventArgs? drawn = null;
+        graph.AnnotationDrawn += (_, e) => drawn = e;
+        graph.BeginDrawAnnotation();
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
+        graph.OnMouseMoveForTests(600, 500);
+        graph.OnMouseWheelForTests(120, 600, 500);
+        var expectedEnd = graph.ScreenToGraph(600f, 500f);
+        graph.OnMouseUpForTests(MouseButton.Left, 600, 500);
+
+        // The re-anchored press point is stored in whole screen pixels, so the graph anchor can
+        // drift by up to half a graph unit at this zoom; without the re-anchor it drifts by ~100.
+        Assert.NotNull(drawn);
+        Assert.Equal(500f, drawn.Bounds.X, 0);
+        Assert.Equal(400f, drawn.Bounds.Y, 0);
+        Assert.Equal(expectedEnd.X - 500f, drawn.Bounds.Width, 0);
+    }
+
+    [Fact]
+    public void ASubThresholdDrawPressNearTheEdgeStaysAClick()
+    {
+        var graph = Fixture();
+        GraphAnnotationDrawnEventArgs? drawn = null;
+        graph.AnnotationDrawn += (_, e) => drawn = e;
+        graph.BeginDrawAnnotation();
+        graph.OnMouseDownForTests(MouseButton.Left, 790, 300);
+        graph.OnMouseMoveForTests(791, 300);
+        Assert.Equal((0f, 0f), graph.AutoPanVelocityForTests);
+        graph.OnFrameTickForTests(100f);
+        graph.OnMouseUpForTests(MouseButton.Left, 791, 300);
+
+        Assert.NotNull(drawn);
+        Assert.Equal(NodeGraph.DefaultAnnotationWidth, drawn.Bounds.Width);
+        Assert.Equal(790f, drawn.Bounds.X, 1);
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void ModifiersDoNotStopAnArmedDraw(bool shift, bool control, bool space)
+    {
+        var graph = Fixture();
+        int drawn = 0;
+        graph.AnnotationDrawn += (_, _) => drawn++;
+        graph.BeginDrawAnnotation();
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400, shift, control, space);
+        Assert.Equal(NodeGraph.InteractionMode.DrawingAnnotation, graph.CurrentModeForTests);
+        graph.OnMouseUpForTests(MouseButton.Left, 500, 400);
+        Assert.Equal(1, drawn);
+    }
+
+    [Fact]
+    public void AMiddlePressWhileArmedPansAndStaysArmed()
+    {
+        var graph = Fixture();
+        graph.BeginDrawAnnotation();
+        graph.OnMouseDownForTests(MouseButton.Middle, 500, 400);
+        graph.OnMouseMoveForTests(520, 400);
+        graph.OnMouseUpForTests(MouseButton.Middle, 520, 400);
+        Assert.True(graph.IsDrawAnnotationArmed);
+        Assert.Equal(20f, graph.Viewport.X, 3);
+    }
+
+    [Fact]
+    public void EscapeReportsWhetherItDidAnything()
+    {
+        var graph = Fixture();
+        Assert.False(graph.HandleKeyForTests(0x1B, shift: false));
+        graph.BeginDrawAnnotation();
+        Assert.True(graph.HandleKeyForTests(0x1B, shift: false));
+        Assert.False(graph.IsDrawAnnotationArmed);
+    }
+
+    [Fact]
+    public void ThePendingRectanglePaintsInScreenSpaceAtAnyViewport()
+    {
+        var graph = Fixture();
+        graph.SetViewport(new GraphViewport(30f, 10f, 2f));
+        graph.BeginDrawAnnotation();
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
+        graph.OnMouseMoveForTests(300, 250);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.X == 300f && r.Y == 250f && r.W == 200f && r.H == 150f);
+    }
+
+    [Fact]
+    public void AMismatchedButtonReleaseDoesNotEndTheDraw()
+    {
+        var graph = Fixture();
+        int drawn = 0;
+        graph.AnnotationDrawn += (_, _) => drawn++;
+        graph.BeginDrawAnnotation();
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
+        graph.OnMouseMoveForTests(300, 250);
+        graph.OnMouseUpForTests(MouseButton.Right, 300, 250);
+        Assert.Equal(NodeGraph.InteractionMode.DrawingAnnotation, graph.CurrentModeForTests);
+        Assert.Equal(0, drawn);
+        graph.OnMouseUpForTests(MouseButton.Left, 300, 250);
+        Assert.Equal(1, drawn);
+    }
 }

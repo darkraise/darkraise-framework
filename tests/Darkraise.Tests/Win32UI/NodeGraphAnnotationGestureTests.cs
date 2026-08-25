@@ -253,4 +253,141 @@ public class NodeGraphAnnotationGestureTests
         graph.OnMouseMoveForTests(452, 300); // right 452 -> 450
         Assert.Equal(350f, annotation.Width, 3);
     }
+
+    [Fact]
+    public void AMismatchedButtonReleaseDoesNotEndTheDragOrTheResize()
+    {
+        var (graph, annotation) = Selected();
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseMoveForTests(300, 260);
+        graph.OnMouseUpForTests(MouseButton.Right, 300, 260);
+        Assert.Equal(NodeGraph.InteractionMode.DraggingAnnotation, graph.CurrentModeForTests);
+        graph.OnMouseUpForTests(MouseButton.Left, 300, 260);
+        Assert.Equal(150f, annotation.X, 3);
+
+        PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight);
+        graph.OnMouseMoveForTests(500, 400);
+        graph.OnMouseUpForTests(MouseButton.Middle, 500, 400);
+        Assert.Equal(NodeGraph.InteractionMode.ResizingAnnotation, graph.CurrentModeForTests);
+        graph.OnMouseUpForTests(MouseButton.Left, 500, 400);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Theory]
+    [InlineData(GraphAnnotationHandle.TopRight, 450, 120, 100f, 120f, 350f, 180f)]
+    [InlineData(GraphAnnotationHandle.BottomLeft, 130, 340, 130f, 100f, 270f, 240f)]
+    public void TheOtherTwoCornersMoveTheirOwnEdges(GraphAnnotationHandle handle, int toX, int toY, float x, float y, float w, float h)
+    {
+        var (graph, annotation) = Selected();
+        PressHandle(graph, annotation, handle);
+        graph.OnMouseMoveForTests(toX, toY);
+        Assert.Equal(new GraphBounds(x, y, w, h), annotation.Bounds);
+    }
+
+    [Fact]
+    public void AWheelMidResizeReBaselinesTheMeasurement()
+    {
+        var (graph, annotation) = Selected();
+        PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight);
+        graph.OnMouseMoveForTests(450, 300);
+        graph.OnMouseWheelForTests(120, 450, 300);
+        graph.OnMouseMoveForTests(450, 300);
+        Assert.Equal(350f, annotation.Width, 1);
+    }
+
+    [Fact]
+    public void LockingMidResizeRestoresTheBounds()
+    {
+        var (graph, annotation) = Selected();
+        int raised = 0;
+        graph.AnnotationResized += (_, _) => raised++;
+        PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight);
+        graph.OnMouseMoveForTests(450, 340);
+        graph.Interactive = false;
+        Assert.Equal(new GraphBounds(100f, 100f, 300f, 200f), annotation.Bounds);
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void ReturningToTheOriginRaisesNothing()
+    {
+        var (graph, annotation) = Selected();
+        int raised = 0;
+        graph.AnnotationResized += (_, _) => raised++;
+        graph.AnnotationMoved += (_, _) => raised++;
+        PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight);
+        graph.OnMouseMoveForTests(450, 340);
+        graph.OnMouseMoveForTests(400, 300);
+        graph.OnMouseUpForTests(MouseButton.Left, 400, 300);
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void CornerHandlesHitAtZoomTwo()
+    {
+        var (graph, annotation) = Selected();
+        graph.SetViewport(new GraphViewport(0f, 0f, 2f));
+        PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight); // screen (800,600)
+        Assert.Equal(NodeGraph.InteractionMode.ResizingAnnotation, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(820, 600);
+        Assert.Equal(310f, annotation.Width, 3);
+    }
+
+    [Fact]
+    public void ASmallAnnotationKeepsItsSizeUntilGrown()
+    {
+        var graph = NodeGraphAnnotationTests.EmptyGraph();
+        graph.SetDragThresholdForTests(4, 4);
+        var small = NodeGraphAnnotationTests.Annotation("s", 100f, 100f, 20f, 20f);
+        graph.Annotations.Add(small);
+        graph.SelectAnnotation(small);
+        PressHandle(graph, small, GraphAnnotationHandle.BottomRight);
+        graph.OnMouseMoveForTests(121, 121);
+        Assert.Equal(21f, small.Width, 3);
+        graph.OnMouseMoveForTests(110, 110);
+        Assert.Equal(20f, small.Width, 3); // clamped at its own size, not at 40
+    }
+
+    [Fact]
+    public void ReplacingTheAnnotationInASelectionHandlerDropsThePendingDrag()
+    {
+        var (graph, annotation) = Selected();
+        graph.SelectAnnotation(null);
+        graph.SelectionChanged += (_, _) =>
+        {
+            if (graph.SelectedAnnotation is { } a && ReferenceEquals(a, annotation))
+                graph.Annotations[0] = NodeGraphAnnotationTests.Annotation("g", 100f, 100f, 300f, 200f);
+        };
+
+        graph.OnMouseDownForTests(MouseButton.Left, 102, 200); // border: selects, handler swaps the instance
+        graph.OnMouseMoveForTests(140, 200);
+
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Equal(100f, graph.Annotations["g"]!.X, 3);
+    }
+
+    [Fact]
+    public void RemovalAnnouncesTheSelectionOnlyAfterTheGestureIsGone()
+    {
+        var (graph, annotation) = Selected();
+        NodeGraph.InteractionMode? seen = null;
+        graph.SelectionChanged += (_, _) => seen ??= graph.CurrentModeForTests;
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseMoveForTests(300, 260);
+        graph.Annotations.Remove(annotation);
+        Assert.Equal(NodeGraph.InteractionMode.None, seen);
+    }
+
+    [Fact]
+    public void InPanModeAPlainPressStillReachesTheAnnotation()
+    {
+        var (graph, annotation) = Selected();
+        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        Assert.Equal(NodeGraph.InteractionMode.AnnotationPressPending, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(270, 230);
+        graph.OnMouseUpForTests(MouseButton.Left, 270, 230);
+        Assert.Equal(120f, annotation.X, 3);
+        Assert.Equal(0f, graph.Viewport.X);
+    }
 }

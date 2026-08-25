@@ -159,14 +159,11 @@ public partial class NodeGraph
         }
 
         // A pan press touches nothing under the pointer: no reconnect, grip, handle, edge or
-        // annotation check. Right and middle always pan; left pans under Space, on a locked
-        // graph, or in Pan mode without Shift (which asks for a marquee).
-        if (WantsPan(button, shift, space))
+        // annotation check. Right and middle always pan; left pans under Space or on a locked
+        // graph. Space is a deliberate "just pan", so it never arms click-to-clear.
+        if (WantsPan(button, space))
         {
-            // Arming click-to-clear is itself a selection change (it clears on release), so it is
-            // gated on Interactive even though the pan is not. Space is a deliberate "just pan",
-            // and a modified click means "modify the selection", never "replace it with nothing".
-            _pressClearedSelection = Interactive && button == MouseButton.Left && !space && !control;
+            _pressClearedSelection = false;
             BeginPan(button, x, y);
             return;
         }
@@ -240,9 +237,17 @@ public partial class NodeGraph
             return;
         }
 
-        // Blank canvas with the left button: every pan case (Pan mode, Space, locked graph) left
-        // above, so what remains is a marquee — the Marquee-mode default, or Shift in Pan mode.
-        // Shift adds, Ctrl toggles; Shift wins when both are down.
+        // Blank canvas with the left button. Pan mode pans unless Shift asks for a marquee; a
+        // plain click then clears on release, while a Ctrl-click means "modify the selection" and
+        // never "replace it with nothing". Marquee mode marquees: Shift adds, Ctrl toggles, and
+        // Shift wins when both are down.
+        if (CanvasDragMode == CanvasDragMode.Pan && !shift)
+        {
+            _pressClearedSelection = !control;
+            BeginPan(button, x, y);
+            return;
+        }
+
         BeginMarquee(x, y, additive: shift, toggle: control && !shift);
     }
 
@@ -383,6 +388,15 @@ public partial class NodeGraph
         {
             if (!ExceedsDragThreshold(x, y))
                 return;
+
+            // The press only holds a reference: a SelectionChanged handler may have removed or
+            // replaced the annotation in the meantime, the same hazard PromoteToNodeDrag guards.
+            if (_annotation is not { } pending || !IsStillInGraph(pending))
+            {
+                ResetAnnotationGesture();
+                return;
+            }
+
             BeginAnnotationDrag();
             UpdateAnnotationDrag(x, y);
             return;
@@ -403,6 +417,7 @@ public partial class NodeGraph
         if (_mode == InteractionMode.DrawingAnnotation)
         {
             UpdateAnnotationDraw(x, y);
+            TrackAutoPan(x, y);
             return;
         }
 
@@ -677,6 +692,11 @@ public partial class NodeGraph
         if (_mode == InteractionMode.Marquee)
             marqueeAnchor = ScreenToGraph(_marqueeStartX, _marqueeStartY);
 
+        // The draw sweeps from the press point, which is screen-space like the marquee's start.
+        GraphPoint drawAnchor = default;
+        if (_mode == InteractionMode.DrawingAnnotation)
+            drawAnchor = ScreenToGraph(_pressX, _pressY);
+
         // One notch is 120; scale multiplicatively so zooming is symmetric in and out.
         var before = Viewport;
         float factor = MathF.Pow(1.0015f, delta);
@@ -741,6 +761,13 @@ public partial class NodeGraph
 
         if (_mode is InteractionMode.DraggingAnnotation or InteractionMode.ResizingAnnotation)
             RebaselineAnnotationGesture(x, y);
+
+        if (_mode == InteractionMode.DrawingAnnotation)
+        {
+            var anchor = GraphToScreen(drawAnchor.X, drawAnchor.Y);
+            _pressX = (int)MathF.Round(anchor.X);
+            _pressY = (int)MathF.Round(anchor.Y);
+        }
 
         return true;
     }

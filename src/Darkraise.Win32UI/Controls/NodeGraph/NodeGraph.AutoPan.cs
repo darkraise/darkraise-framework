@@ -40,13 +40,13 @@ public partial class NodeGraph : IFrameTickable
         {
             InteractionMode.Marquee => !_marqueePending,
             InteractionMode.DraggingWaypoint => !_waypointInsertPending,
+            InteractionMode.DrawingAnnotation => _drawMoved,
             InteractionMode.DraggingNodes
             or InteractionMode.Connecting
             or InteractionMode.Reconnecting
             or InteractionMode.Resizing
             or InteractionMode.DraggingAnnotation
-            or InteractionMode.ResizingAnnotation
-            or InteractionMode.DrawingAnnotation => true,
+            or InteractionMode.ResizingAnnotation => true,
             _ => false,
         };
 

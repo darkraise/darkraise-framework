@@ -105,14 +105,18 @@ public partial class NodeGraph
                 bottom = MathF.Round(bottom / SnapGrid.Height) * SnapGrid.Height;
         }
 
+        // An annotation created smaller than the minimum keeps its size until the user grows it;
+        // the clamp must not jump it to 40 on the first move.
+        float minWidth = MathF.Min(AnnotationMinSize, _annotationOrigin.Width);
+        float minHeight = MathF.Min(AnnotationMinSize, _annotationOrigin.Height);
         if (movesLeft)
-            left = MathF.Min(left, right - AnnotationMinSize);
+            left = MathF.Min(left, right - minWidth);
         else
-            right = MathF.Max(right, left + AnnotationMinSize);
+            right = MathF.Max(right, left + minWidth);
         if (movesTop)
-            top = MathF.Min(top, bottom - AnnotationMinSize);
+            top = MathF.Min(top, bottom - minHeight);
         else
-            bottom = MathF.Max(bottom, top + AnnotationMinSize);
+            bottom = MathF.Max(bottom, top + minHeight);
 
         _annotation.SetBounds(new GraphBounds(left, top, right - left, bottom - top));
     }
