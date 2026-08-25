@@ -365,10 +365,10 @@ public class Badge : ContainerControl
         float iconX = IconPosition == Button.IconPlacement.Leading ? startX : startX + tw + gap;
         float textX = IconPosition == Button.IconPlacement.Leading ? startX + iconW + gap : startX;
 
-        if (hasIcon)
+        if (Icon is { } icon)
         {
             float iconY = contentArea.Y + (contentArea.Height - iconSize) / 2f;
-            IconPainter.Stroke(ctx, Icon.Value, iconX, iconY, iconSize, fg);
+            IconPainter.Stroke(ctx, icon, iconX, iconY, iconSize, fg);
         }
         if (hasText)
         {
