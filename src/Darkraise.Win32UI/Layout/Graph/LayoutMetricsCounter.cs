@@ -22,18 +22,21 @@ internal static class LayoutMetricsCounter
 
         var placed = graph.Nodes.Where(n => rects.ContainsKey(n.Id)).Select(n => n.Id).ToList();
 
-        var paths = new List<(string Source, string Target, GraphPoint[] Points)>();
-        var straights = new List<(string Source, string Target, GraphPoint A, GraphPoint B)>();
+        var paths = new List<(string Source, string Target, GraphPoint[] Points, GraphRect Bounds)>();
+        var straights = new List<(GraphPoint A, GraphPoint B, GraphRect Bounds)>();
         foreach (var edge in graph.Edges)
         {
             if (!rects.TryGetValue(edge.SourceId, out var s) || !rects.TryGetValue(edge.TargetId, out var t) || edge.SourceId == edge.TargetId)
                 continue;
             var centreS = new GraphPoint(s.X + (s.Width / 2f), s.Y + (s.Height / 2f));
             var centreT = new GraphPoint(t.X + (t.Width / 2f), t.Y + (t.Height / 2f));
-            straights.Add((edge.SourceId, edge.TargetId, centreS, centreT));
-            paths.Add((edge.SourceId, edge.TargetId, StepPath(s, t, centreS, centreT, leftToRight)));
+            straights.Add((centreS, centreT, Bounds([centreS, centreT])));
+            var points = StepPath(s, t, centreS, centreT, leftToRight);
+            paths.Add((edge.SourceId, edge.TargetId, points, Bounds(points)));
         }
 
+        // All pairs, but a pair whose bounding boxes do not overlap cannot cross: on a laid-out
+        // graph that rejects nearly every pair before any segment test runs.
         int crossings = 0;
         int straightCrossings = 0;
         for (int i = 0; i < paths.Count; i++)
@@ -44,16 +47,16 @@ internal static class LayoutMetricsCounter
                 var q = paths[j];
                 if (p.Source == q.Source || p.Source == q.Target || p.Target == q.Source || p.Target == q.Target)
                     continue;
-                if (PolylinesCross(p.Points, q.Points))
+                if (Overlaps(p.Bounds, q.Bounds) && PolylinesCross(p.Points, q.Points))
                     crossings++;
-                if (SegmentsCross(straights[i].A, straights[i].B, straights[j].A, straights[j].B))
+                if (Overlaps(straights[i].Bounds, straights[j].Bounds) && SegmentsCross(straights[i].A, straights[i].B, straights[j].A, straights[j].B))
                     straightCrossings++;
             }
         }
 
         int occlusions = 0;
         float edgeLength = 0f;
-        foreach (var (source, target, points) in paths)
+        foreach (var (source, target, points, bounds) in paths)
         {
             for (int k = 1; k < points.Length; k++)
                 edgeLength += Distance(points[k - 1], points[k]);
@@ -64,6 +67,8 @@ internal static class LayoutMetricsCounter
                 if (hit || id == source || id == target)
                     continue;
                 var rect = rects[id];
+                if (!Overlaps(bounds, rect))
+                    continue;
                 for (int k = 1; k < points.Length && !hit; k++)
                     hit = SegmentHitsRect(points[k - 1], points[k], rect);
             }
@@ -123,6 +128,23 @@ internal static class LayoutMetricsCounter
         float row = t.Y - ChannelInset;
         return [new(centreS.X, s.Bottom), new(centreS.X, row), new(centreT.X, row), new(centreT.X, t.Y)];
     }
+
+    private static GraphRect Bounds(GraphPoint[] points)
+    {
+        float minX = float.PositiveInfinity, minY = float.PositiveInfinity, maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+        foreach (var p in points)
+        {
+            minX = MathF.Min(minX, p.X);
+            minY = MathF.Min(minY, p.Y);
+            maxX = MathF.Max(maxX, p.X);
+            maxY = MathF.Max(maxY, p.Y);
+        }
+
+        return new GraphRect(minX, minY, maxX - minX, maxY - minY);
+    }
+
+    private static bool Overlaps(GraphRect a, GraphRect b) =>
+        a.X <= b.Right && b.X <= a.Right && a.Y <= b.Bottom && b.Y <= a.Bottom;
 
     private static bool PolylinesCross(GraphPoint[] p, GraphPoint[] q)
     {
