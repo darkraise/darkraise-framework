@@ -116,7 +116,7 @@ public class NodeGraphZOrderTests
         Assert.Equal(0, graph.ResortCountForTests);
     }
 
-    [Fact(Skip = "Task 15 adds the JSON key")]
+    [Fact]
     public void ZIndexRoundTripsThroughJson()
     {
         var graph = Stacked();
