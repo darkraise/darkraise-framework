@@ -98,6 +98,7 @@ public partial class NodeGraph
         writer.WriteBoolean("connectable", node.Connectable);
         writer.WriteBoolean("deletable", node.Deletable);
         writer.WriteBoolean("resizable", node.Resizable);
+        writer.WriteBoolean("showBackground", node.ShowBackground);
         writer.WriteNumber("minWidth", node.MinWidth);
         writer.WriteNumber("minHeight", node.MinHeight);
 
@@ -347,6 +348,7 @@ public partial class NodeGraph
                 Connectable = OptionalBoolean(element, "connectable") ?? true,
                 Deletable = OptionalBoolean(element, "deletable") ?? true,
                 Resizable = OptionalBoolean(element, "resizable") ?? false,
+                ShowBackground = OptionalBoolean(element, "showBackground") ?? true,
                 MinWidth = OptionalSingle(element, "minWidth") ?? 20f,
                 MinHeight = OptionalSingle(element, "minHeight") ?? 20f,
                 ZIndex = OptionalInt32(element, "zIndex") ?? 0,

@@ -219,8 +219,15 @@ public partial class NodeGraph
             return;
 
         if (previousNode is not null)
+        {
+            previousNode.Hovered = false;
             HostFor(previousNode)?.InvalidateBoxStyleForSelection();
+        }
+
         if (currentNode is not null)
+        {
+            currentNode.Hovered = true;
             HostFor(currentNode)?.InvalidateBoxStyleForSelection();
+        }
     }
 }
