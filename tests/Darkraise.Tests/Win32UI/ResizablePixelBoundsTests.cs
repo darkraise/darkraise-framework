@@ -169,4 +169,22 @@ public class ResizablePixelBoundsTests
 
         Assert.Equal((600, 400), Widths(r));
     }
+
+    [Fact]
+    public void MaxPixels_HoldsAtLayout_AndGivesTheSurplusToTheOtherPanel()
+    {
+        var r = new Resizable { HandleSize = 0 };
+        r.AddPanel(new Panel(), size: 50f, maxPixels: 300);
+        r.AddPanel(new Panel(), size: 50f);
+
+        Arrange(r, 2000, 120);
+        Assert.Equal((300, 1700), Widths(r));
+
+        // Below the cap the declared split applies, and widening again restores the cap.
+        Arrange(r, 400, 120);
+        Assert.Equal((200, 200), Widths(r));
+        Arrange(r, 2000, 120);
+        Assert.Equal((300, 1700), Widths(r));
+    }
+
 }
