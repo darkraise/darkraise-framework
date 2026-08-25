@@ -245,4 +245,19 @@ public class NodeGraphDragModeTests
         graph.OnMouseUpForTests(MouseButton.Left, 510, 400);
         Assert.Equal(10f, graph.Viewport.X, 3);
     }
+
+    [Fact]
+    public void InPanModeAPlainPressStillSelectsAnEdge()
+    {
+        var graph = NodeGraphEdgeStyleTests.TwoNodes();
+        graph.SetDragThresholdForTests(4, 4);
+        graph.CanvasDragMode = CanvasDragMode.Pan;
+        var anchor = graph.GraphToScreen(graph.PathFor(graph.Edges["e"]!)!.LabelAnchor.X, graph.PathFor(graph.Edges["e"]!)!.LabelAnchor.Y);
+
+        graph.OnMouseDownForTests(MouseButton.Left, (int)anchor.X, (int)anchor.Y);
+        graph.OnMouseUpForTests(MouseButton.Left, (int)anchor.X, (int)anchor.Y);
+
+        Assert.Single(graph.SelectedEdges);
+        Assert.Equal(0f, graph.Viewport.X);
+    }
 }

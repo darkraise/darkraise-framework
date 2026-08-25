@@ -38,16 +38,18 @@ public partial class NodeGraph
     private bool _panMoved;
 
     /// <summary>
-    /// Whether this press is a pan. The right button always pans (menu decided at release), the
-    /// middle button always pans, and the left button pans under Space, on a locked graph (nothing
-    /// to select, so Shift has nothing to add to), or in Pan mode without Shift.
+    /// Whether this press pans before anything under the pointer is considered. The right button
+    /// always pans (menu decided at release), the middle button always pans, and the left button
+    /// pans under Space or on a locked graph (nothing to select, so Shift has nothing to add to).
+    /// A plain left press in Pan mode is NOT decided here: it must still reach the edge, grip,
+    /// handle and annotation checks first, and pans only from blank canvas.
     /// </summary>
-    private bool WantsPan(MouseButton button, bool shift, bool space) =>
+    private bool WantsPan(MouseButton button, bool space) =>
         button switch
         {
             MouseButton.Right => true,
             MouseButton.Middle => true,
-            MouseButton.Left => !Interactive || space || (CanvasDragMode == CanvasDragMode.Pan && !shift),
+            MouseButton.Left => !Interactive || space,
             _ => false,
         };
 

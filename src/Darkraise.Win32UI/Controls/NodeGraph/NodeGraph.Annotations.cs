@@ -34,6 +34,10 @@ public partial class NodeGraph
 
     internal void OnAnnotationRemoved(GraphAnnotation annotation)
     {
+        // Before the selection is announced, as node removal does: a handler must not observe a
+        // gesture still armed on an object that has already left the collection.
+        PruneGesture();
+
         if (ReferenceEquals(_selectedAnnotation, annotation))
         {
             annotation.Selected = false;
@@ -42,7 +46,6 @@ public partial class NodeGraph
         }
 
         Invalidate();
-        PruneGesture();
         AnnotationRemoved?.Invoke(this, new GraphAnnotationEventArgs(annotation));
     }
 
