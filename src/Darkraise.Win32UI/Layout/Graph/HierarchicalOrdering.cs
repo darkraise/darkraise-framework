@@ -18,12 +18,11 @@ internal static class HierarchicalOrdering
     {
         var precedence = SameLayerPrecedence(g);
 
-        // The initial order is rank order, which need not respect the precedence. Settle it first:
-        // the sweeps below are skipped entirely when nothing crosses, and the coordinate phase
-        // relies on every layer being precedence-consistent to keep its block graph acyclic.
-        if (precedence.Pairs.Count > 0)
-            for (int l = 0; l < g.Layers.Count; l++)
-                Apply(g, l, g.Layers[l].ToList(), precedence);
+        // The initial order is rank order, which need not respect the constraints. Reconcile it
+        // first: the sweeps below are skipped entirely when nothing crosses, and the coordinate
+        // phase relies on the layer orders being consistent with every constraint at once to keep
+        // its block graph acyclic.
+        Reconcile(g);
 
         if (g.Layers.Count < 2)
             return;
@@ -54,6 +53,95 @@ internal static class HierarchicalOrdering
             g.Layers[l].AddRange(best[l]);
             for (int i = 0; i < best[l].Count; i++)
                 g.Position[best[l][i]] = i;
+        }
+
+        // A sweep keeps every same-layer precedence but can still leave two layers' free choices
+        // in conflict through the constraints that join them; the reconcile pass settles that.
+        Reconcile(g);
+    }
+
+    /// <summary>
+    /// Global consistency: a total order over every node in which each constraint runs forward
+    /// and, wherever possible, each layer keeps its current order; every layer is then re-sorted
+    /// by that total order. Per-layer precedence cannot see a conflict that runs through another
+    /// layer — a above b in one layer, c above d in another, with constraints b before c and d
+    /// before a — and such a conflict is a cycle in the coordinate phase's block graph. Constraint
+    /// edges are hard; adjacency edges are soft and are dropped, at the node with the smallest
+    /// (layer, position) that no hard edge still holds back, when nothing else is ready.
+    /// </summary>
+    internal static void Reconcile(LayeredGraph g)
+    {
+        if (g.Constraints.Count == 0)
+            return;
+
+        int n = g.Count;
+        var hardOut = new List<int>[n];
+        var softOut = new List<int>[n];
+        var hardIn = new int[n];
+        var softIn = new int[n];
+        for (int i = 0; i < n; i++)
+        {
+            hardOut[i] = [];
+            softOut[i] = [];
+        }
+
+        foreach (var (before, after) in g.Constraints)
+        {
+            hardOut[before].Add(after);
+            hardIn[after]++;
+        }
+
+        foreach (var members in g.Layers)
+        {
+            for (int i = 0; i + 1 < members.Count; i++)
+            {
+                softOut[members[i]].Add(members[i + 1]);
+                softIn[members[i + 1]]++;
+            }
+        }
+
+        var done = new bool[n];
+        var order = new int[n];
+        var ready = new SortedSet<(int Layer, int Position, int Node)>();
+        for (int i = 0; i < n; i++)
+            if (hardIn[i] == 0 && softIn[i] == 0)
+                ready.Add((g.Layer[i], g.Position[i], i));
+
+        for (int next = 0; next < n; next++)
+        {
+            if (ready.Count == 0)
+            {
+                // Only soft edges hold the rest back (the hard edges alone are acyclic): release
+                // the earliest node no hard edge still constrains, dropping its soft in-edges.
+                int pick = -1;
+                for (int i = 0; i < n; i++)
+                    if (!done[i] && hardIn[i] == 0 && (pick < 0 || (g.Layer[i], g.Position[i]).CompareTo((g.Layer[pick], g.Position[pick])) < 0))
+                        pick = i;
+                softIn[pick] = 0;
+                ready.Add((g.Layer[pick], g.Position[pick], pick));
+            }
+
+            var head = ready.Min;
+            ready.Remove(head);
+            int node = head.Node;
+            done[node] = true;
+            order[node] = next;
+            foreach (int target in hardOut[node])
+                if (--hardIn[target] == 0 && softIn[target] == 0)
+                    ready.Add((g.Layer[target], g.Position[target], target));
+            foreach (int target in softOut[node])
+                if (softIn[target] > 0 && --softIn[target] == 0 && hardIn[target] == 0)
+                    ready.Add((g.Layer[target], g.Position[target], target));
+        }
+
+        foreach (var members in g.Layers)
+        {
+            var sorted = members.OrderBy(m => order[m]).ToList();
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                members[i] = sorted[i];
+                g.Position[sorted[i]] = i;
+            }
         }
     }
 
