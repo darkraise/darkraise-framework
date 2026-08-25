@@ -289,12 +289,16 @@ public partial class NodeGraph : ContainerControl
     internal void RaiseEdgeAdded(GraphEdge edge)
     {
         IndexEdgeEndpoints(edge);
+        if (SpreadStepEdges)
+            InvalidateEdgeGeometry();
         EdgeAdded?.Invoke(this, new GraphEdgeEventArgs(edge));
     }
 
     internal void RaiseEdgeRemoved(GraphEdge edge)
     {
         UnindexEdgeEndpoints(edge);
+        if (SpreadStepEdges)
+            InvalidateEdgeGeometry();
         EdgeRemoved?.Invoke(this, new GraphEdgeEventArgs(edge));
     }
 
@@ -306,6 +310,7 @@ public partial class NodeGraph : ContainerControl
         _edgePaths.Remove(edge.Id);
         _edgePolylines.Remove(edge.Id);
         RemoveStrokeGeometry(edge.Id);
+        InvalidateStepChannelGroupOf(edge.Id);
         Invalidate();
         PruneGesture();
         PruneSelection();

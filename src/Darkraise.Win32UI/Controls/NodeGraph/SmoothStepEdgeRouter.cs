@@ -59,6 +59,18 @@ public sealed class SmoothStepEdgeRouter : IEdgeRouter
         }
 
         bool horizontal = context.SourceSide is HandleSide.Left or HandleSide.Right;
+
+        // A channelled edge turns where the graph put its channel, which lies in the gap between
+        // the two nodes; the step-away offsets are then implied by the channel and dropped, so a
+        // gap narrower than two offsets still routes forwards instead of looping back.
+        if (context.StepAt is { } step)
+        {
+            if (horizontal && Between(step, s.X, t.X))
+                return Simplify([s, new GraphPoint(step, s.Y), new GraphPoint(step, t.Y), t]);
+            if (!horizontal && Between(step, s.Y, t.Y))
+                return Simplify([s, new GraphPoint(s.X, step), new GraphPoint(t.X, step), t]);
+        }
+
         if (horizontal)
         {
             bool forwards = context.SourceSide == HandleSide.Right ? sOff.X <= tOff.X : sOff.X >= tOff.X;
@@ -96,6 +108,8 @@ public sealed class SmoothStepEdgeRouter : IEdgeRouter
         points.Add(t);
         return Simplify(points);
     }
+
+    private static bool Between(float value, float a, float b) => value > MathF.Min(a, b) && value < MathF.Max(a, b);
 
     private static GraphPoint Step(GraphPoint from, HandleSide side, float offset) =>
         side switch

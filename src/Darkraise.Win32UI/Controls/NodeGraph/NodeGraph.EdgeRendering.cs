@@ -33,6 +33,112 @@ public partial class NodeGraph
 
     internal void InvalidateEdgeGeometryForTests() => InvalidateEdgeGeometry();
 
+    // Channel assignments for SpreadStepEdges, built lazily from live geometry and dropped whole
+    // whenever anything that feeds them changes. Groups are kept so a node drag can evict only
+    // the edges that turn in the same gap as its own, rather than every path in the graph.
+    private Dictionary<string, float>? _stepChannels;
+
+    private Dictionary<string, string[]>? _stepChannelGroups;
+
+    [ThemeExempt("routing geometry: the least gap, in graph units, a channel needs on each side")]
+    private const float ChannelMargin = 1f;
+
+    private float? StepChannelFor(GraphEdge edge)
+    {
+        if (!SpreadStepEdges)
+            return null;
+        if (_stepChannels is null)
+            BuildStepChannels();
+        return _stepChannels!.TryGetValue(edge.Id, out float at) ? at : null;
+    }
+
+    /// <summary>
+    /// Group every channel-eligible edge by the side it arrives at (the axis, the direction and the
+    /// target coordinate along that axis), then hand each group's members evenly spaced positions
+    /// across the gap between the nearest source and the target, in source order. A group whose
+    /// gap has no room gets no channels and routes on the midpoint as before.
+    /// </summary>
+    private void BuildStepChannels()
+    {
+        var channels = new Dictionary<string, float>();
+        var groups = new Dictionary<(bool Horizontal, int Direction, int Target), List<(GraphEdge Edge, float SourceAlong, float SourceAcross, float TargetAlong, float TargetAcross)>>();
+
+        foreach (var edge in Edges)
+        {
+            if (edge.Routing is not (GraphEdgeRouting.Step or GraphEdgeRouting.SmoothStep) || edge.CustomRouter is not null || edge.Waypoints.Count > 0)
+                continue;
+            if (EndpointFor(edge, atEnd: false) is not { } source || EndpointFor(edge, atEnd: true) is not { } target)
+                continue;
+
+            bool horizontal = source.Side is HandleSide.Left or HandleSide.Right;
+            var (sAlong, sAcross) = horizontal ? (source.Point.X, source.Point.Y) : (source.Point.Y, source.Point.X);
+            var (tAlong, tAcross) = horizontal ? (target.Point.X, target.Point.Y) : (target.Point.Y, target.Point.X);
+            int direction = (source.Side, target.Side) switch
+            {
+                (HandleSide.Right, HandleSide.Left) when sAlong < tAlong => 1,
+                (HandleSide.Left, HandleSide.Right) when sAlong > tAlong => -1,
+                (HandleSide.Bottom, HandleSide.Top) when sAlong < tAlong => 1,
+                (HandleSide.Top, HandleSide.Bottom) when sAlong > tAlong => -1,
+                _ => 0,
+            };
+            if (direction == 0)
+                continue;
+
+            var key = (horizontal, direction, (int)MathF.Round(tAlong));
+            if (!groups.TryGetValue(key, out var members))
+                groups[key] = members = [];
+            members.Add((edge, sAlong, sAcross, tAlong, tAcross));
+        }
+
+        var groupOf = new Dictionary<string, string[]>();
+        foreach (var ((_, direction, _), members) in groups)
+        {
+            // The gap runs from the source nearest the target to the target itself; every member
+            // reaches it, and no card sits inside it.
+            float nearest = direction > 0 ? members.Max(m => m.SourceAlong) : members.Min(m => m.SourceAlong);
+            float targetAlong = direction > 0 ? members.Min(m => m.TargetAlong) : members.Max(m => m.TargetAlong);
+            float width = MathF.Abs(targetAlong - nearest);
+            var ids = members.Select(m => m.Edge.Id).ToArray();
+            foreach (var id in ids)
+                groupOf[id] = ids;
+            if (width <= 2f * ChannelMargin)
+                continue;
+
+            var ordered = members
+                .OrderBy(m => m.SourceAcross)
+                .ThenBy(m => m.TargetAcross)
+                .ThenBy(m => m.Edge.Id, StringComparer.Ordinal)
+                .ToList();
+            for (int i = 0; i < ordered.Count; i++)
+                channels[ordered[i].Edge.Id] = nearest + (direction * width * (i + 1) / (ordered.Count + 1));
+        }
+
+        _stepChannels = channels;
+        _stepChannelGroups = groupOf;
+    }
+
+    /// <summary>Drop the cached paths of every edge that shares a channel group with <paramref name="edgeId"/>,
+    /// then the assignments themselves, so the group is re-spaced on the next route.</summary>
+    private void InvalidateStepChannelGroupOf(string edgeId)
+    {
+        if (!SpreadStepEdges)
+            return;
+        if (_stepChannelGroups is null)
+            BuildStepChannels();
+        if (_stepChannelGroups!.TryGetValue(edgeId, out var members))
+        {
+            foreach (var id in members)
+            {
+                _edgePaths.Remove(id);
+                _edgePolylines.Remove(id);
+                RemoveStrokeGeometry(id);
+            }
+        }
+
+        _stepChannels = null;
+        _stepChannelGroups = null;
+    }
+
     [ThemeExempt("screen-space safety gutter for conservative edge viewport culling")]
     private const float EdgeCullMarginPixels = 96f;
 
@@ -97,7 +203,8 @@ public partial class NodeGraph
             targetEnd.Value.Point,
             targetEnd.Value.Side,
             BorderRadius: edge.CornerRadius,
-            Waypoints: edge.Waypoints.Count > 0 ? edge.Waypoints : null
+            Waypoints: edge.Waypoints.Count > 0 ? edge.Waypoints : null,
+            StepAt: StepChannelFor(edge)
         );
 
         var router = edge.CustomRouter ?? RouterFor(edge.Routing);
@@ -372,6 +479,8 @@ public partial class NodeGraph
         _edgeStrokePaths.Clear();
         _edgePaths.Clear();
         _edgePolylines.Clear();
+        _stepChannels = null;
+        _stepChannelGroups = null;
     }
 
     /// <summary>
@@ -441,6 +550,7 @@ public partial class NodeGraph
             _edgePaths.Remove(id);
             _edgePolylines.Remove(id);
             RemoveStrokeGeometry(id);
+            InvalidateStepChannelGroupOf(id);
         }
     }
 

@@ -56,6 +56,28 @@ public partial class NodeGraph
 
     public GraphEdgeRouting ConnectionLineRouting { get; set; } = GraphEdgeRouting.Bezier;
 
+    private bool _spreadStepEdges;
+
+    /// <summary>
+    /// Give every step-routed edge that turns in the same gap its own channel across that gap,
+    /// instead of all of them turning on the midpoint and drawing one line over another. Edges are
+    /// grouped by the node side they arrive at; within a group the channels run in source order so
+    /// the crossing runs do not cross each other. Off by default: a hand-placed diagram expects the
+    /// midpoint. Edges with waypoints, a custom router, or a non-step routing are left alone.
+    /// </summary>
+    public bool SpreadStepEdges
+    {
+        get => _spreadStepEdges;
+        set
+        {
+            if (_spreadStepEdges == value)
+                return;
+            _spreadStepEdges = value;
+            InvalidateEdgeGeometry();
+            Invalidate();
+        }
+    }
+
     private GraphHandleVisibility _handleVisibility;
 
     /// <summary>When node handles are painted; see <see cref="GraphHandleVisibility"/>.</summary>
