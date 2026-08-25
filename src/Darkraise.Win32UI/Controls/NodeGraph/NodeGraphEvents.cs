@@ -146,6 +146,22 @@ public sealed class GraphAnnotationEventArgs(GraphAnnotation annotation) : Event
     public GraphAnnotation Annotation { get; } = annotation;
 }
 
+/// <summary>An annotation was moved or resized by a gesture. Both rectangles travel so a command stack can restore the first.</summary>
+public sealed class GraphAnnotationBoundsEventArgs(GraphAnnotation annotation, GraphBounds from, GraphBounds to) : EventArgs
+{
+    public GraphAnnotation Annotation { get; } = annotation;
+
+    public GraphBounds From { get; } = from;
+
+    public GraphBounds To { get; } = to;
+}
+
+/// <summary>The rectangle a draw-annotation gesture swept out. The host creates the annotation; the canvas only reports the shape.</summary>
+public sealed class GraphAnnotationDrawnEventArgs(GraphBounds bounds) : EventArgs
+{
+    public GraphBounds Bounds { get; } = bounds;
+}
+
 /// <summary>A z-order command changed the ZIndex of the selection. Both lists align with <see cref="Nodes"/>.</summary>
 public sealed class GraphZOrderEventArgs(IReadOnlyList<GraphNode> nodes, IReadOnlyList<int> from, IReadOnlyList<int> to) : EventArgs
 {

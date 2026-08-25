@@ -137,6 +137,23 @@ public sealed class GraphAnnotation
 
     public bool Deletable { get; set; } = true;
 
+    /// <summary>Whether a selected annotation may be dragged by its body. Gates the gesture only; the API always writes.</summary>
+    public bool Movable { get; set; } = true;
+
+    /// <summary>Whether a selected annotation shows corner handles and may be resized by them.</summary>
+    public bool Resizable { get; set; } = true;
+
+    internal GraphBounds Bounds => new(_x, _y, _width, _height);
+
+    /// <summary>Write all four components. Each setter notifies; the graph coalesces the repaints.</summary>
+    internal void SetBounds(GraphBounds bounds)
+    {
+        X = bounds.X;
+        Y = bounds.Y;
+        Width = bounds.Width;
+        Height = bounds.Height;
+    }
+
     /// <summary>
     /// Whether this is the graph's selected annotation. Set only through the graph's
     /// <c>SelectAnnotation</c> — see <see cref="GraphNode.Selected"/> for why a flag set from
