@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -47,6 +47,59 @@ public class TreeViewSelectionTests
         Assert.Single(tree.SelectedNodes);
         Assert.Contains(nodes[0], tree.SelectedNodes);
         Assert.False(nodes[2].IsSelected);
+    }
+
+    /// <summary>
+    /// The press path takes its modifiers from its ARGUMENTS, not from the process-wide Win32 key-state
+    /// table.
+    ///
+    /// <para>
+    /// <b>Why that is worth a test.</b> <c>GetKeyState</c> answers for the whole process and is set by
+    /// real input from ANY process, so a headless test clicking one row saw TWO selected whenever
+    /// something on the machine had Ctrl latched. That is not a hypothetical: darkfoto's GuiVerify
+    /// harness holds Ctrl through <c>SendInput</c> and releases it in a <c>finally</c> that an abnormal
+    /// exit skips, and darkfoto serialised its whole app suite around the collision before this seam
+    /// existed.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>What <see cref="TreeView.SelectFromClickForTest"/> above cannot prove.</b> It enters BELOW the
+    /// key-state read, so it passes identically whether or not the real handler consults the keyboard.
+    /// These two press through <see cref="TreeView.PressNode"/>, which is the path a real click takes.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void Press_TakesItsModifiersFromTheCaller_NotTheKeyboard()
+    {
+        var tree = Flat(5, TreeSelectionMode.Extended, out var nodes);
+
+        // Row i spans y in [i*24, (i+1)*24); x=150 clears the chevron column and there are no checkboxes.
+        tree.PressNode(MouseButton.Left, 150, 12, ctrl: false, shift: false);
+        tree.PressNode(MouseButton.Left, 150, 60, ctrl: true, shift: false);
+
+        Assert.Equal(2, tree.SelectedNodes.Count);
+        Assert.Contains(nodes[0], tree.SelectedNodes);
+        Assert.Contains(nodes[2], tree.SelectedNodes);
+
+        // The arm that went red under a latched Ctrl: a plain click must REPLACE, whatever the machine's
+        // keyboard happens to be holding while this test runs.
+        tree.PressNode(MouseButton.Left, 150, 84, ctrl: false, shift: false);
+
+        Assert.Same(nodes[3], Assert.Single(tree.SelectedNodes));
+    }
+
+    [Fact]
+    public void Press_ShiftRangesFromTheAnchor_ThroughTheRealClickPath()
+    {
+        var tree = Flat(5, TreeSelectionMode.Extended, out var nodes);
+
+        tree.PressNode(MouseButton.Left, 150, 36, ctrl: false, shift: false); // anchor at row 1
+        tree.PressNode(MouseButton.Left, 150, 84, ctrl: false, shift: true); // range 1..3
+
+        Assert.Equal(3, tree.SelectedNodes.Count);
+        Assert.Contains(nodes[1], tree.SelectedNodes);
+        Assert.Contains(nodes[2], tree.SelectedNodes);
+        Assert.Contains(nodes[3], tree.SelectedNodes);
     }
 
     [Fact]

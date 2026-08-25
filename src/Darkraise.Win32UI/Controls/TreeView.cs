@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
@@ -513,7 +513,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         // TextBox draws its own themed box; the host paints no chrome of its own.
         bool renameOpen = _renaming && _renameHost is { IsOpen: true };
         bool currentNodeCue =
-            (IsFocused || ShowCurrentNodeCueUnfocused) && _selectedNode is not null && SelectionStyle != TreeSelectionStyle.Filled;
+            (IsFocused || ShowCurrentNodeCueUnfocused)
+            && _selectedNode is not null
+            && SelectionStyle != TreeSelectionStyle.Filled;
         if (!renameOpen && !currentNodeCue)
             return;
 
@@ -539,7 +541,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 {
                     // Follows SelectionVariant: a resolved ColorSet tints the outline to match the fill;
                     // Default/Custom keep the neutral focus ring.
-                    var strokeColor = SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base
+                    var strokeColor =
+                        SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base
                         : IsFocused ? Tokens.BorderFocus
                         : Tokens.Border;
                     ctx.DrawRoundedRect(
@@ -574,7 +577,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     {
         float barWidth = Tokens.SpacingXs;
         float inset = SelectionRadius;
-        var barColor = SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base
+        var barColor =
+            SelectionVariant.Colors(Tokens) is { } variantSet ? variantSet.Base
             : IsFocused ? Tokens.Primary.Base
             : Tokens.Border;
         ctx.FillRoundedRect(x, nodeY + inset, barWidth, itemHeight - inset * 2, barWidth / 2f, barColor);
@@ -990,7 +994,31 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         }
     }
 
-    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    protected internal override void OnMouseDown(MouseButton button, int x, int y) =>
+        PressNode(button, x, y, ControlIsDown(), ShiftIsDown());
+
+    /// <summary>
+    /// The press path with its Ctrl/Shift state SUPPLIED rather than read from the Win32 key-state
+    /// table, mirroring the shape <c>NodeGraph.PressCanvas</c> already has.
+    ///
+    /// <para>
+    /// <b>Why the seam is here and not below it.</b> <see cref="SelectFromClickForTest"/> already takes
+    /// explicit modifiers, but it enters past the hit-testing, the chevron and checkbox columns, the
+    /// hosted-control routing and the drag arming — so a caller that needs a real click cannot use it,
+    /// and every such caller inherited whatever modifiers the MACHINE had latched. <c>GetKeyState</c> is
+    /// process-wide and set by real input from any process, so a headless test clicking one row saw two
+    /// selected whenever anything on the desktop was holding Ctrl.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>protected as well as internal</b>, unlike <see cref="ListBox.ClickRow"/>: a derived control in
+    /// ANOTHER assembly overrides <see cref="OnMouseDown"/> to intercept its own row chrome and then
+    /// needs this to finish the press deterministically, and internals are visible only to this
+    /// framework's own test assembly. No default arguments, deliberately — a production caller states
+    /// where its modifiers came from, and a test states what it means to press.
+    /// </para>
+    /// </summary>
+    protected internal void PressNode(MouseButton button, int x, int y, bool ctrl, bool shift)
     {
         base.OnMouseDown(button, x, y);
 
@@ -1076,8 +1104,6 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         }
         else
         {
-            bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-            bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
             SelectFromClick(node, ctrl, shift);
             if (isDoubleClick)
             {
@@ -1176,6 +1202,15 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     }
 
     /// <summary>Maps a content-area Y coordinate to the visible flat-list node, or null when out of range.</summary>
+    /// <summary>
+    /// The live Ctrl/Shift state, for the paths a real person drives. Every OTHER path takes its
+    /// modifiers as arguments: this table is process-wide, so reading it anywhere a test can reach
+    /// makes that test depend on what the rest of the desktop is holding down.
+    /// </summary>
+    private static bool ControlIsDown() => (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+
+    private static bool ShiftIsDown() => (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+
     private TreeNode? NodeAt(int y)
     {
         var itemHeight = ItemHeight;
@@ -1229,9 +1264,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
-        return HandleKey(keyCode, ctrl, shift);
+        return HandleKey(keyCode, ControlIsDown(), ShiftIsDown());
     }
 
     private bool HandleKey(int keyCode, bool ctrl, bool shift)
