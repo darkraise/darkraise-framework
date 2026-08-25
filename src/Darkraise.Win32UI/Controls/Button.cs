@@ -336,10 +336,10 @@ public class Button : Control, IFrameTickable
         float iconX = IconPosition == IconPlacement.Leading ? startX : startX + tw + gap;
         float textX = IconPosition == IconPlacement.Leading ? startX + iconW + gap : startX;
 
-        if (hasIcon)
+        if (Icon is { } icon)
         {
             float iconY = contentArea.Y + (contentArea.Height - IconSize) / 2f;
-            IconPainter.Stroke(ctx, Icon.Value, iconX, iconY, IconSize, fg);
+            IconPainter.Stroke(ctx, icon, iconX, iconY, IconSize, fg);
         }
         if (hasText)
         {

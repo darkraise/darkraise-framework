@@ -1410,7 +1410,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
                 uint nh = Math.Max(1u, ch / 2);
                 if (nw < 2 || nh < 2)
                     break;
-                if (!DownsampleStep(srcBmp, cw, ch, nw, nh, out var crt, out var levelBmp))
+                if (!DownsampleStep(srcBmp, cw, ch, nw, nh, out var crt, out var levelBmp) || crt is null)
                     break;
                 pyramid.Add((crt, levelBmp, nw, nh));
                 srcBmp = levelBmp;

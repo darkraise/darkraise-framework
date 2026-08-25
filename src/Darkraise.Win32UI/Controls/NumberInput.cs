@@ -29,6 +29,8 @@ public class NumberInput : Panel, IScrollable
         var dock = new DockLayout();
         Layout = dock;
 
+        _input = new TextBox { Flat = true }; // the wrapper owns the border; the field is chromeless
+
         // Add the stepper first so the Right dock claims its 28px before the field fills the rest.
         _stepper = new NumberInputStepper { Width = StepperWidth };
         _stepper.IncrementClicked += () => Step(Step1);
@@ -37,7 +39,6 @@ public class NumberInput : Panel, IScrollable
         Add(_stepper);
         dock.SetDockPosition(_stepper, DockPosition.Right);
 
-        _input = new TextBox { Flat = true }; // the wrapper owns the border; the field is chromeless
         _input.FocusGained += OnFieldFocusGained;
         _input.FocusLost += OnFieldFocusLost;
         _input.FocusVisibleChanged += () => InvalidateBoxStyle(animate: false);

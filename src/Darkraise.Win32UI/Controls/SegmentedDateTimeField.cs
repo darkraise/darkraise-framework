@@ -409,7 +409,14 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
         if (day is null || month is null || year is null)
             return;
 
-        if (!day.IsComplete || !month.IsComplete || !year.IsComplete)
+        if (
+            !day.IsComplete
+            || !month.IsComplete
+            || !year.IsComplete
+            || day.Value is not { } dayValue
+            || month.Value is not { } monthValue
+            || year.Value is not { } yearValue
+        )
         {
             day.IsInvalid = false;
             month.IsInvalid = false;
@@ -420,7 +427,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
         DateOnly composed;
         try
         {
-            composed = new DateOnly(year.Value.Value, month.Value.Value, day.Value.Value);
+            composed = new DateOnly(yearValue, monthValue, dayValue);
         }
         catch (ArgumentOutOfRangeException)
         {
