@@ -123,4 +123,68 @@ public class NodeGraphJsonV3Tests
         Assert.DoesNotContain("\"shape\"", json);
         Assert.DoesNotContain("\"waypoints\"", json);
     }
+
+    [Fact]
+    public void ZIndexAndLabelEditableRoundTrip()
+    {
+        var graph = new NodeGraph();
+        graph.Nodes.Add(new GraphNode { Id = "a", ZIndex = 7, LabelEditable = true });
+        graph.Nodes.Add(new GraphNode { Id = "b" });
+        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "a", TargetId = "b", LabelEditable = true });
+
+        string json = graph.ToJson();
+        Assert.Contains("\"zIndex\":7", json);
+        Assert.Contains("\"labelEditable\":true", json);
+
+        var copy = new NodeGraph();
+        copy.LoadJson(json);
+        Assert.Equal(7, copy.Nodes["a"]!.ZIndex);
+        Assert.True(copy.Nodes["a"]!.LabelEditable);
+        Assert.Equal(0, copy.Nodes["b"]!.ZIndex);
+        Assert.False(copy.Nodes["b"]!.LabelEditable);
+        Assert.True(copy.Edges["e"]!.LabelEditable);
+    }
+
+    [Fact]
+    public void DefaultZIndexAndLabelEditableAreOmitted()
+    {
+        var graph = new NodeGraph();
+        graph.Nodes.Add(new GraphNode { Id = "a" });
+        string json = graph.ToJson();
+        Assert.DoesNotContain("zIndex", json);
+        Assert.DoesNotContain("labelEditable", json);
+    }
+
+    [Fact]
+    public void AnnotationMovableAndResizableRoundTrip()
+    {
+        var graph = new NodeGraph();
+        graph.Annotations.Add(new GraphAnnotation { Id = "g", Movable = false, Resizable = false });
+        var copy = new NodeGraph();
+        copy.LoadJson(graph.ToJson());
+        Assert.False(copy.Annotations["g"]!.Movable);
+        Assert.False(copy.Annotations["g"]!.Resizable);
+    }
+
+    [Fact]
+    public void A3aDocumentWithoutTheNewKeysLoadsWithDefaults()
+    {
+        const string json = """
+            {"version":3,"nodes":[{"id":"a","type":"default","x":0,"y":0}],"edges":[],
+             "annotations":[{"id":"g","x":0,"y":0,"width":100,"height":50}]}
+            """;
+        var graph = new NodeGraph();
+        graph.LoadJson(json);
+        Assert.Equal(0, graph.Nodes["a"]!.ZIndex);
+        Assert.False(graph.Nodes["a"]!.LabelEditable);
+        Assert.True(graph.Annotations["g"]!.Movable);
+        Assert.True(graph.Annotations["g"]!.Resizable);
+    }
+
+    [Fact]
+    public void ANonIntegerZIndexIsRejected()
+    {
+        const string json = """{"version":3,"nodes":[{"id":"a","zIndex":"top"}],"edges":[]}""";
+        Assert.Throws<ArgumentException>(() => new NodeGraph().LoadJson(json));
+    }
 }

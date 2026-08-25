@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using System.Buffers;
 using System.Text;
@@ -15,7 +15,9 @@ public partial class NodeGraph
     /// Version 2 added the optional node key <c>parentId</c> and the optional document key
     /// <c>annotations</c>. Version 3 added shapes (<c>shape</c>, <c>style</c>, <c>shapeData</c>,
     /// <c>edgeAttachment</c>) and edge styling (<c>dash</c>, <c>customDash</c>, <c>cornerRadius</c>,
-    /// <c>waypoints</c>). Every addition is optional, which is what lets an older document load unchanged.
+    /// <c>waypoints</c>). Plan 3b added node <c>zIndex</c> and <c>labelEditable</c>, edge
+    /// <c>labelEditable</c>, annotation <c>movable</c> and <c>resizable</c>, all optional, without a
+    /// bump. Every addition is optional, which is what lets an older document load unchanged.
     /// </summary>
     public const int JsonSchemaVersion = 3;
 
@@ -103,6 +105,10 @@ public partial class NodeGraph
             writer.WriteString("shape", shape.ToString());
         if (node.EdgeAttachment != EdgeAttachment.Fixed)
             writer.WriteString("edgeAttachment", node.EdgeAttachment.ToString());
+        if (node.ZIndex != 0)
+            writer.WriteNumber("zIndex", node.ZIndex);
+        if (node.LabelEditable)
+            writer.WriteBoolean("labelEditable", true);
         WriteStyle(writer, node.Style);
         if (node.ShapeData is { } data)
             WriteShapeData(writer, data);
@@ -210,6 +216,8 @@ public partial class NodeGraph
         if (edge.Label is { } label)
             writer.WriteString("label", label);
         writer.WriteBoolean("labelBackground", edge.LabelBackground);
+        if (edge.LabelEditable)
+            writer.WriteBoolean("labelEditable", true);
         writer.WriteString("markerStart", edge.MarkerStart.ToString());
         writer.WriteString("markerEnd", edge.MarkerEnd.ToString());
         writer.WriteNumber("strokeWidth", edge.StrokeWidth);
@@ -341,6 +349,8 @@ public partial class NodeGraph
                 Resizable = OptionalBoolean(element, "resizable") ?? false,
                 MinWidth = OptionalSingle(element, "minWidth") ?? 20f,
                 MinHeight = OptionalSingle(element, "minHeight") ?? 20f,
+                ZIndex = OptionalInt32(element, "zIndex") ?? 0,
+                LabelEditable = OptionalBoolean(element, "labelEditable") ?? false,
             };
             node.SetPosition(OptionalSingle(element, "x") ?? 0f, OptionalSingle(element, "y") ?? 0f);
 
@@ -434,6 +444,8 @@ public partial class NodeGraph
         writer.WriteBoolean("visible", annotation.Visible);
         writer.WriteBoolean("selectable", annotation.Selectable);
         writer.WriteBoolean("deletable", annotation.Deletable);
+        writer.WriteBoolean("movable", annotation.Movable);
+        writer.WriteBoolean("resizable", annotation.Resizable);
         writer.WriteEndObject();
     }
 
@@ -458,6 +470,8 @@ public partial class NodeGraph
                     Visible = OptionalBoolean(element, "visible") ?? true,
                     Selectable = OptionalBoolean(element, "selectable") ?? true,
                     Deletable = OptionalBoolean(element, "deletable") ?? true,
+                    Movable = OptionalBoolean(element, "movable") ?? true,
+                    Resizable = OptionalBoolean(element, "resizable") ?? true,
                 }
             );
 
@@ -525,6 +539,7 @@ public partial class NodeGraph
                 Routing = ParseEnum(OptionalString(element, "routing"), GraphEdgeRouting.Bezier),
                 Label = OptionalString(element, "label"),
                 LabelBackground = OptionalBoolean(element, "labelBackground") ?? true,
+                LabelEditable = OptionalBoolean(element, "labelEditable") ?? false,
                 MarkerStart = ParseEnum(OptionalString(element, "markerStart"), GraphMarker.None),
                 MarkerEnd = ParseEnum(OptionalString(element, "markerEnd"), GraphMarker.None),
                 StrokeWidth = OptionalSingle(element, "strokeWidth") ?? 2f,
@@ -588,6 +603,9 @@ public partial class NodeGraph
 
     private static string? OptionalString(JsonElement element, string name) =>
         TryReadOptional(element, name, JsonValueKind.String, out var value) ? value.GetString() : null;
+
+    private static int? OptionalInt32(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value.GetInt32() : null;
 
     private static float? OptionalSingle(JsonElement element, string name) =>
         TryReadOptional(element, name, JsonValueKind.Number, out var value) ? value.GetSingle() : null;
