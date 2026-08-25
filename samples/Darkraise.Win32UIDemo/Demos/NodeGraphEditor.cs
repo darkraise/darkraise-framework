@@ -197,6 +197,9 @@ internal static class NodeGraphEditor
         var guides = new CheckBox { Text = "Guides", IsChecked = true };
         guides.CheckedChanged += on => graph.AlignmentGuides = on;
 
+        var spread = new CheckBox { Text = "Spread steps" };
+        spread.CheckedChanged += on => graph.SpreadStepEdges = on;
+
         var ports = new CheckBox { Text = "Ports always", IsChecked = graph.HandleVisibility == GraphHandleVisibility.Always };
         ports.CheckedChanged += on => graph.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
 
@@ -243,6 +246,7 @@ internal static class NodeGraphEditor
         row.Add(snap);
         row.Add(guides);
         row.Add(ports);
+        row.Add(spread);
         row.Add(zoomStatus);
         row.Add(new Divider { Orientation = Orientation.Vertical });
         row.Add(import);

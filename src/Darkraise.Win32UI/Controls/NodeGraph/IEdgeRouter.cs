@@ -45,7 +45,12 @@ public sealed class EdgePath
     public void Add(EdgeSegment segment) => _segments.Add(segment);
 }
 
-/// <summary>Everything a router needs: the two endpoints, the sides they leave from, and the shape options.</summary>
+/// <summary>
+/// Everything a router needs: the two endpoints, the sides they leave from, and the shape options.
+/// <see cref="StepAt"/> is where a step edge's crossing run sits — the x of the vertical run for a
+/// horizontal edge, the y of the horizontal run for a vertical one — when the graph has assigned it
+/// a channel; null leaves the run on the midpoint.
+/// </summary>
 // See the EdgeSegment pragma above: the same RecordDeclarationSyntax gap applies here. Curvature
 // 0.25 / BorderRadius 5 / Offset 20 are xyflow's edge-routing constants, not themed UI chrome.
 #pragma warning disable DRUI020
@@ -57,7 +62,8 @@ public readonly record struct EdgeRouteContext(
     float Curvature = 0.25f,
     float BorderRadius = 5f,
     float Offset = 20f,
-    IReadOnlyList<GraphPoint>? Waypoints = null
+    IReadOnlyList<GraphPoint>? Waypoints = null,
+    float? StepAt = null
 );
 #pragma warning restore DRUI020
 

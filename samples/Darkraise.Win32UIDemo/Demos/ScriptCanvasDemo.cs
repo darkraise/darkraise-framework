@@ -72,6 +72,7 @@ internal static class ScriptCanvasDemo
             ShowMinimap = false,
             ShowZoomControls = true,
             FitViewOnLoad = true,
+            SpreadStepEdges = true,
         };
         graph.RegisterNodeType("script", node => new SquareIconContent(node, (IconKind)node.Tag!, node.Label ?? node.Id));
 
@@ -83,6 +84,8 @@ internal static class ScriptCanvasDemo
             ("state", "State", IconKind.Flag, 280f, 200f),
             ("msg", "Message", IconKind.MessageSquare, 400f, 40f),
             ("var", "Var", IconKind.Variable, 160f, 260f),
+            ("ether", "Ether", IconKind.Flag, 40f, 200f),
+            ("op2", "Operation", IconKind.Terminal, 40f, 40f),
         ];
         foreach (var (id, label, icon, x, y) in nodes)
         {
@@ -111,6 +114,8 @@ internal static class ScriptCanvasDemo
         graph.Edges.Add(Edge("e3", "if", "state", "out-bottom", "in-top", GraphDash.Dotted));
         graph.Edges.Add(Edge("e4", "dialog", "msg", "out-right", "in-left", GraphDash.Dashed));
         graph.Edges.Add(Edge("e5", "var", "if", "out-right", "in-top", GraphDash.Solid));
+        graph.Edges.Add(Edge("e6", "ether", "if", "out-right", "in-left", GraphDash.Solid));
+        graph.Edges.Add(Edge("e7", "op2", "if", "out-right", "in-left", GraphDash.Solid));
 
         var background = new CheckBox { Text = "Background", IsChecked = true };
         background.CheckedChanged += on =>
@@ -122,11 +127,15 @@ internal static class ScriptCanvasDemo
         var ports = new CheckBox { Text = "Ports always" };
         ports.CheckedChanged += on => graph.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
 
+        var spread = new CheckBox { Text = "Spread steps", IsChecked = true };
+        spread.CheckedChanged += on => graph.SpreadStepEdges = on;
+
         var header = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
         header.Add(new Label { Text = "Script canvas", FontSizeKind = FontSize.Lg, FontWeight = 700 });
         header.Add(new Divider { Orientation = Orientation.Vertical });
         header.Add(background);
         header.Add(ports);
+        header.Add(spread);
 
         return View.DockPanel().Dock(header, DockPosition.Top).Fill(graph).Build();
     }
