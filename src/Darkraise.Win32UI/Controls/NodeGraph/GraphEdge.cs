@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
@@ -284,6 +284,9 @@ public sealed class GraphEdge
             Owner?.OnEdgeChanged(this);
         }
     }
+
+    /// <summary>Whether a double-click on the edge opens an inline editor for its label. Default false.</summary>
+    public bool LabelEditable { get; set; }
 
     private bool _labelBackground = true;
 
