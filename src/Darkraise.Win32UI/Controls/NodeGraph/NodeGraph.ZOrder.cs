@@ -63,4 +63,74 @@ public partial class NodeGraph
         ReorderChildren(children);
         Invalidate();
     }
+
+    /// <summary>Raised once by each z-order command that changed something. Property writes do not raise it.</summary>
+    public event EventHandler<GraphZOrderEventArgs>? ZOrderChanged;
+
+    /// <summary>Selected nodes in their current effective (paint) order.</summary>
+    private GraphNode[] SelectionInPaintOrder() =>
+        Children.OfType<GraphNodeHost>().Select(h => h.Node).Where(n => n.Selected).ToArray();
+
+    private void ApplyZIndices(GraphNode[] nodes, int[] to)
+    {
+        var from = nodes.Select(n => n.ZIndex).ToArray();
+        if (from.AsSpan().SequenceEqual(to))
+            return;
+
+        for (int i = 0; i < nodes.Length; i++)
+            nodes[i].ZIndex = to[i];
+        ZOrderChanged?.Invoke(this, new GraphZOrderEventArgs(nodes, from, to));
+    }
+
+    /// <summary>Move the selection above every other node, keeping its own relative order.</summary>
+    public void BringToFront()
+    {
+        var nodes = SelectionInPaintOrder();
+        if (nodes.Length == 0)
+            return;
+        int top = Nodes.Where(n => !n.Selected).Select(n => n.ZIndex).DefaultIfEmpty(0).Max();
+        ApplyZIndices(nodes, nodes.Select((_, i) => top + 1 + i).ToArray());
+    }
+
+    /// <summary>Move the selection below every other node, keeping its own relative order.</summary>
+    public void SendToBack()
+    {
+        var nodes = SelectionInPaintOrder();
+        if (nodes.Length == 0)
+            return;
+        int bottom = Nodes.Where(n => !n.Selected).Select(n => n.ZIndex).DefaultIfEmpty(0).Min();
+        ApplyZIndices(nodes, nodes.Select((_, i) => bottom - nodes.Length + i).ToArray());
+    }
+
+    /// <summary>Raise every selected node's ZIndex by one.</summary>
+    public void BringForward()
+    {
+        var nodes = SelectionInPaintOrder();
+        if (nodes.Length > 0)
+            ApplyZIndices(nodes, nodes.Select(n => n.ZIndex + 1).ToArray());
+    }
+
+    /// <summary>Lower every selected node's ZIndex by one.</summary>
+    public void SendBackward()
+    {
+        var nodes = SelectionInPaintOrder();
+        if (nodes.Length > 0)
+            ApplyZIndices(nodes, nodes.Select(n => n.ZIndex - 1).ToArray());
+    }
+
+    private IReadOnlyList<MenuItem>? _zOrderItems;
+
+    /// <summary>
+    /// Ready-made items for the four commands, in the order front, forward, backward, back. Usable as
+    /// a node's <see cref="GraphNode.Toolbar"/> or inside a <see cref="ContextMenu"/>; the commands act
+    /// on the selection, so the parameter the toolbar supplies is ignored.
+    /// </summary>
+    public IReadOnlyList<MenuItem> ZOrderItems =>
+        _zOrderItems ??=
+        [
+            new MenuItem { Text = "Bring to front", Icon = IconKind.ChevronsUp, Command = new Darkraise.Mvvm.RelayCommand(BringToFront) },
+            new MenuItem { Text = "Bring forward", Icon = IconKind.ChevronUp, Command = new Darkraise.Mvvm.RelayCommand(BringForward) },
+            new MenuItem { Text = "Send backward", Icon = IconKind.ChevronDown, Command = new Darkraise.Mvvm.RelayCommand(SendBackward) },
+            new MenuItem { Text = "Send to back", Icon = IconKind.ChevronsDown, Command = new Darkraise.Mvvm.RelayCommand(SendToBack) },
+        ];
 }

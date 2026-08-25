@@ -125,4 +125,80 @@ public class NodeGraphZOrderTests
         copy.LoadJson(graph.ToJson());
         Assert.Equal(-3, copy.Nodes["b"]!.ZIndex);
     }
+
+    [Fact]
+    public void BringToFrontRaisesTheSelectionAboveEverything()
+    {
+        var graph = Stacked();
+        graph.Nodes["c"]!.ZIndex = 4;
+        graph.SelectNode(graph.Nodes["a"]!);
+        GraphZOrderEventArgs? raised = null;
+        graph.ZOrderChanged += (_, e) => raised = e;
+
+        graph.BringToFront();
+
+        Assert.Equal(5, graph.Nodes["a"]!.ZIndex);
+        Assert.Equal("bca", Order(graph));
+        Assert.NotNull(raised);
+        Assert.Equal(new[] { 0 }, raised.From);
+        Assert.Equal(new[] { 5 }, raised.To);
+    }
+
+    [Fact]
+    public void SendToBackLowersTheSelectionBelowEverything()
+    {
+        var graph = Stacked();
+        graph.Nodes["a"]!.ZIndex = -2;
+        graph.SelectNode(graph.Nodes["c"]!);
+        graph.SendToBack();
+        Assert.Equal(-3, graph.Nodes["c"]!.ZIndex);
+        Assert.Equal("cab", Order(graph));
+    }
+
+    [Fact]
+    public void BringForwardAndSendBackwardStepByOne()
+    {
+        var graph = Stacked();
+        graph.SelectNode(graph.Nodes["b"]!);
+        graph.BringForward();
+        Assert.Equal(1, graph.Nodes["b"]!.ZIndex);
+        graph.SendBackward();
+        graph.SendBackward();
+        Assert.Equal(-1, graph.Nodes["b"]!.ZIndex);
+    }
+
+    [Fact]
+    public void AMultiSelectionKeepsItsRelativeOrderWhenBroughtToFront()
+    {
+        var graph = Stacked();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.SelectNode(graph.Nodes["b"]!, additive: true);
+        graph.BringToFront();
+        Assert.Equal(1, graph.Nodes["a"]!.ZIndex);
+        Assert.Equal(2, graph.Nodes["b"]!.ZIndex);
+        Assert.Equal("cab", Order(graph));
+    }
+
+    [Fact]
+    public void CommandsOnAnEmptySelectionRaiseNothing()
+    {
+        var graph = Stacked();
+        int raised = 0;
+        graph.ZOrderChanged += (_, _) => raised++;
+        graph.BringToFront();
+        graph.SendToBack();
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void ZOrderItemsDriveTheCommands()
+    {
+        var graph = Stacked();
+        graph.SelectNode(graph.Nodes["a"]!);
+        Assert.Equal(4, graph.ZOrderItems.Count);
+        graph.ZOrderItems[0].Command!.Execute(null); // Bring to front
+        Assert.Equal("bca", Order(graph));
+        graph.ZOrderItems[3].Command!.Execute(null); // Send to back
+        Assert.Equal("abc", Order(graph));
+    }
 }
