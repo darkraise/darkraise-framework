@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -260,5 +261,123 @@ public class NodeGraphMarqueeTests
 
         Assert.False(graph.IsMarqueeActiveForTests);
         Assert.Equal(2, graph.SelectedNodes.Count);
+    }
+
+    private static NodeGraph Fixture()
+    {
+        var graph = NodeGraphDragModeTests.Canvas();
+        graph.Nodes.Add(new GraphNode { Id = "b", X = 300f, Y = 300f, Width = 80f, Height = 40f });
+        return graph;
+    }
+
+    [Fact]
+    public void ShiftMarqueeAddsToTheSelection()
+    {
+        var graph = Fixture();
+        var a = graph.Nodes["a"]!;
+        graph.SelectNode(a);
+
+        var b = graph.Nodes["b"]!;
+        var tl = graph.GraphToScreen(b.X - 10f, b.Y - 10f);
+        var br = graph.GraphToScreen(b.X + 10f, b.Y + 10f);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)tl.X, (int)tl.Y, shift: true);
+        graph.OnMouseMoveForTests((int)br.X, (int)br.Y);
+        graph.OnMouseUpForTests(MouseButton.Left, (int)br.X, (int)br.Y);
+
+        Assert.Contains(a, graph.SelectedNodes);
+        Assert.Contains(b, graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void CtrlMarqueeTogglesMembership()
+    {
+        var graph = Fixture();
+        var a = graph.Nodes["a"]!;
+        var b = graph.Nodes["b"]!;
+        graph.SelectNode(a);
+        graph.SelectNode(b, additive: true);
+
+        var tl = graph.GraphToScreen(b.X - 10f, b.Y - 10f);
+        var br = graph.GraphToScreen(b.X + 10f, b.Y + 10f);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)tl.X, (int)tl.Y, control: true);
+        Assert.Equal(NodeGraph.InteractionMode.Marquee, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests((int)br.X, (int)br.Y);
+        graph.OnMouseUpForTests(MouseButton.Left, (int)br.X, (int)br.Y);
+
+        Assert.Contains(a, graph.SelectedNodes);
+        Assert.DoesNotContain(b, graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void AClickOnBlankCanvasClearsTheSelection()
+    {
+        var graph = Fixture();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.OnMouseDownForTests(MouseButton.Left, 790, 590);
+        graph.OnMouseUpForTests(MouseButton.Left, 791, 590);
+        Assert.Empty(graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void AShiftClickOnBlankCanvasKeepsTheSelection()
+    {
+        var graph = Fixture();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.OnMouseDownForTests(MouseButton.Left, 790, 590, shift: true);
+        graph.OnMouseUpForTests(MouseButton.Left, 790, 590);
+        Assert.Single(graph.SelectedNodes);
+    }
+
+    [Fact]
+    public void TheMarqueePaintsOnlyOnceItHasMoved()
+    {
+        var graph = Fixture();
+        graph.OnMouseDownForTests(MouseButton.Left, 790, 590);
+        Assert.False(graph.IsMarqueeActiveForTests);
+        graph.OnMouseMoveForTests(700, 500);
+        Assert.True(graph.IsMarqueeActiveForTests);
+        graph.OnMouseUpForTests(MouseButton.Left, 700, 500);
+        Assert.False(graph.IsMarqueeActiveForTests);
+    }
+
+    /// <summary>Spec 3 section 10: every (button, modifier, moved) cell against both drag modes.</summary>
+    [Theory]
+    [InlineData(CanvasDragMode.Marquee, MouseButton.Left, "", true, "Marquee", false)]
+    [InlineData(CanvasDragMode.Marquee, MouseButton.Left, "", false, "Marquee", false)]
+    [InlineData(CanvasDragMode.Marquee, MouseButton.Left, "shift", true, "Marquee", false)]
+    [InlineData(CanvasDragMode.Marquee, MouseButton.Left, "control", true, "Marquee", false)]
+    [InlineData(CanvasDragMode.Marquee, MouseButton.Left, "space", true, "Panning", false)]
+    [InlineData(CanvasDragMode.Marquee, MouseButton.Middle, "", true, "Panning", false)]
+    [InlineData(CanvasDragMode.Marquee, MouseButton.Middle, "shift", true, "Panning", false)]
+    [InlineData(CanvasDragMode.Marquee, MouseButton.Right, "", true, "Panning", false)]
+    [InlineData(CanvasDragMode.Marquee, MouseButton.Right, "", false, "Panning", true)]
+    [InlineData(CanvasDragMode.Marquee, MouseButton.Right, "control", false, "Panning", true)]
+    [InlineData(CanvasDragMode.Pan, MouseButton.Left, "", true, "Panning", false)]
+    [InlineData(CanvasDragMode.Pan, MouseButton.Left, "shift", true, "Marquee", false)]
+    [InlineData(CanvasDragMode.Pan, MouseButton.Left, "control", true, "Panning", false)]
+    [InlineData(CanvasDragMode.Pan, MouseButton.Left, "space", true, "Panning", false)]
+    [InlineData(CanvasDragMode.Pan, MouseButton.Middle, "", true, "Panning", false)]
+    [InlineData(CanvasDragMode.Pan, MouseButton.Right, "", true, "Panning", false)]
+    [InlineData(CanvasDragMode.Pan, MouseButton.Right, "", false, "Panning", true)]
+    public void InteractionMatrix(CanvasDragMode mode, MouseButton button, string modifier, bool moved, string expectedMode, bool menu)
+    {
+        var graph = Fixture();
+        graph.CanvasDragMode = mode;
+        int raised = 0;
+        graph.ContextRequested += (_, _) => raised++;
+
+        graph.OnMouseDownForTests(button, 790, 590, shift: modifier == "shift", control: modifier == "control", space: modifier == "space");
+        Assert.Equal(expectedMode, graph.CurrentModeForTests.ToString());
+
+        int end = moved ? 700 : 790;
+        graph.OnMouseMoveForTests(end, 590);
+        graph.OnMouseUpForTests(button, end, 590);
+
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Equal(menu ? 1 : 0, raised);
+        if (expectedMode == "Panning" && moved)
+            Assert.Equal(-90f, graph.Viewport.X, 3);
+        else
+            Assert.Equal(0f, graph.Viewport.X, 3);
     }
 }

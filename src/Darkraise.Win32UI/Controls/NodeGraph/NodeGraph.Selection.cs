@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
 {
@@ -240,6 +240,14 @@ public partial class NodeGraph
 
     private bool _marqueeActive;
 
+    /// <summary>The press that will become a marquee once the pointer leaves the click tolerance.
+    /// A plain click on blank canvas is not a zero-area selection; it clears (or, modified, does nothing).</summary>
+    private bool _marqueePending;
+
+    private bool _marqueeAdditive;
+
+    private bool _marqueeToggle;
+
     private int _marqueeStartX;
 
     private int _marqueeStartY;
@@ -253,19 +261,23 @@ public partial class NodeGraph
     internal (float X, float Y, float W, float H) MarqueeRectForTests => MarqueeScreenRect();
 
     /// <summary>
-    /// Arms the gesture button the way a real press does. Without it the seam relied on
-    /// MouseButton.Left happening to be the field's default, so the commit path worked by accident
-    /// and would break on any reordering of the enum.
+    /// Arms the gesture button the way a real press does, and skips the click tolerance so the
+    /// existing seam-driven tests sweep a rectangle from the first move.
     /// </summary>
-    internal void BeginMarqueeForTests(int x, int y)
+    internal void BeginMarqueeForTests(int x, int y, bool additive = false, bool toggle = false)
     {
         _gestureButton = MouseButton.Left;
-        BeginMarquee(x, y);
+        BeginMarquee(x, y, additive, toggle);
+        _marqueePending = false;
+        _marqueeActive = true;
     }
 
-    private void BeginMarquee(int x, int y)
+    private void BeginMarquee(int x, int y, bool additive, bool toggle)
     {
-        _marqueeActive = true;
+        _marqueeActive = false;
+        _marqueePending = true;
+        _marqueeAdditive = additive;
+        _marqueeToggle = toggle;
         _marqueeStartX = _marqueeCurrentX = x;
         _marqueeStartY = _marqueeCurrentY = y;
         _mode = InteractionMode.Marquee;
@@ -274,6 +286,14 @@ public partial class NodeGraph
 
     private void UpdateMarquee(int x, int y)
     {
+        if (_marqueePending)
+        {
+            if (!ExceedsDragThreshold(x, y))
+                return;
+            _marqueePending = false;
+            _marqueeActive = true;
+        }
+
         _marqueeCurrentX = x;
         _marqueeCurrentY = y;
         Invalidate();
@@ -283,6 +303,7 @@ public partial class NodeGraph
     private void CancelMarquee()
     {
         _marqueeActive = false;
+        _marqueePending = false;
         _mode = InteractionMode.None;
         ReleaseMouseCapture();
         Invalidate();
@@ -296,14 +317,27 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// Commit the marquee: nodes selected by INTERSECTION with the rectangle (a node partly inside
-    /// counts), matching Figma/Blender rather than xyflow's default full-containment. Edge membership
-    /// is decided once here, after every node is settled, rather than incrementally per node — an edge
-    /// selects only when both its endpoints ended up selected.
+    /// Commit the marquee. A press that never became a rectangle is a click on blank canvas: plain,
+    /// it clears the selection; with Shift or Ctrl it leaves the selection alone. A real rectangle
+    /// selects nodes by INTERSECTION (a node partly inside counts, matching Figma/Blender rather
+    /// than xyflow's full containment); Shift adds them, Ctrl toggles each, plain replaces. Edge
+    /// membership is decided once at the end: an edge is selected when both its endpoints are.
     /// </summary>
     private void CommitMarquee()
     {
+        bool wasClick = _marqueePending;
         _marqueeActive = false;
+        _marqueePending = false;
+
+        if (wasClick)
+        {
+            if (!_marqueeAdditive && !_marqueeToggle)
+                ClearSelection();
+            else
+                Invalidate();
+            return;
+        }
+
         var (rx, ry, rw, rh) = MarqueeScreenRect();
         var topLeft = ScreenToGraph(rx, ry);
         var bottomRight = ScreenToGraph(rx + rw, ry + rh);
@@ -315,8 +349,7 @@ public partial class NodeGraph
         var previousEdges = new HashSet<GraphEdge>(_selectedEdges);
         bool hadAnnotation = _selectedAnnotation is not null;
 
-        DeselectAllCore();
-
+        List<GraphNode> hit = [];
         foreach (var node in Nodes)
         {
             if (!node.Selectable || !node.Visible)
@@ -327,8 +360,34 @@ public partial class NodeGraph
                 && node.X + node.EffectiveWidth > topLeft.X
                 && node.Y < bottomRight.Y
                 && node.Y + node.EffectiveHeight > topLeft.Y;
-
             if (intersects)
+                hit.Add(node);
+        }
+
+        if (_marqueeAdditive || _marqueeToggle)
+        {
+            // Backdrop never mixes with content: any modified marquee still drops the annotation.
+            // Edges are rebuilt below from the nodes that end up selected.
+            DeselectAnnotationCore();
+            foreach (var edge in _selectedEdges)
+                edge.Selected = false;
+            _selectedEdges.Clear();
+
+            foreach (var node in hit)
+            {
+                if (_marqueeToggle && _selectedNodes.Remove(node))
+                    node.Selected = false;
+                else if (!_selectedNodes.Contains(node))
+                {
+                    _selectedNodes.Add(node);
+                    node.Selected = true;
+                }
+            }
+        }
+        else
+        {
+            DeselectAllCore();
+            foreach (var node in hit)
             {
                 node.Selected = true;
                 _selectedNodes.Add(node);
