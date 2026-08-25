@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Builder;
+namespace Darkraise.Win32UI.Builder;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -191,6 +191,62 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     public NodeGraphBuilder Interactive(bool interactive = true)
     {
         Control.Interactive = interactive;
+        return this;
+    }
+
+    /// <summary>What a plain left drag on blank canvas does. Marquee is the default.</summary>
+    public NodeGraphBuilder DragMode(CanvasDragMode mode)
+    {
+        Control.CanvasDragMode = mode;
+        return this;
+    }
+
+    /// <summary>Alignment helper lines during node drag and resize. On by default.</summary>
+    public NodeGraphBuilder Guides(bool enabled = true)
+    {
+        Control.AlignmentGuides = enabled;
+        return this;
+    }
+
+    /// <summary>Scroll while a gesture sits at the canvas edge. On by default.</summary>
+    public NodeGraphBuilder AutoPan(bool enabled = true)
+    {
+        Control.AutoPan = enabled;
+        return this;
+    }
+
+    /// <summary>Invokes the handler when an inline label edit commits a different string.</summary>
+    public NodeGraphBuilder OnLabelEdited(EventHandler<GraphLabelEditedEventArgs> handler)
+    {
+        Control.LabelEdited += handler;
+        return this;
+    }
+
+    /// <summary>Invokes the handler with the rectangle a draw-annotation gesture swept out.</summary>
+    public NodeGraphBuilder OnAnnotationDrawn(EventHandler<GraphAnnotationDrawnEventArgs> handler)
+    {
+        Control.AnnotationDrawn += handler;
+        return this;
+    }
+
+    /// <summary>Invokes the handler once an annotation drag settles.</summary>
+    public NodeGraphBuilder OnAnnotationMoved(EventHandler<GraphAnnotationBoundsEventArgs> handler)
+    {
+        Control.AnnotationMoved += handler;
+        return this;
+    }
+
+    /// <summary>Invokes the handler once an annotation resize settles.</summary>
+    public NodeGraphBuilder OnAnnotationResized(EventHandler<GraphAnnotationBoundsEventArgs> handler)
+    {
+        Control.AnnotationResized += handler;
+        return this;
+    }
+
+    /// <summary>Invokes the handler once a z-order command changed the selection's ZIndex.</summary>
+    public NodeGraphBuilder OnZOrderChanged(EventHandler<GraphZOrderEventArgs> handler)
+    {
+        Control.ZOrderChanged += handler;
         return this;
     }
 }

@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UIDemo.Demos;
+namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Builder;
@@ -35,6 +35,8 @@ internal static class NodeGraphEditor
         var graph = NodeGraphDemos.BuildGraph();
         var nodeToolbar = NodeGraphDemos.BuildNodeToolbar(graph);
         int sequence = 0;
+        foreach (var existing in graph.Nodes)
+            existing.LabelEditable = true;
 
         GraphNode AddNode(string type, GraphPoint at)
         {
@@ -48,6 +50,7 @@ internal static class NodeGraphEditor
                 Width = type == "task" ? 230f : 150f,
                 Height = type == "task" ? 190f : 56f,
                 Resizable = true,
+                LabelEditable = true,
                 Toolbar = nodeToolbar,
             };
             graph.Nodes.Add(node);
@@ -77,6 +80,24 @@ internal static class NodeGraphEditor
         };
 
         graph.CanvasContextMenu = context => BuildContextMenu(graph, context, AddNode, inspector);
+
+        // Draw mode reports a rectangle; the editor turns it into a note and selects it so the
+        // corner handles show straight away.
+        int notes = 0;
+        graph.AnnotationDrawn += (_, e) =>
+        {
+            var note = new GraphAnnotation
+            {
+                Id = $"note-{++notes}",
+                Text = $"Note {notes}",
+                X = e.Bounds.X,
+                Y = e.Bounds.Y,
+                Width = e.Bounds.Width,
+                Height = e.Bounds.Height,
+            };
+            graph.Annotations.Add(note);
+            graph.SelectAnnotation(note);
+        };
 
         var canvasArea = View.DockPanel()
             .Dock(palette, DockPosition.Left)
@@ -110,7 +131,7 @@ internal static class NodeGraphEditor
         stack.Add(
             new Label
             {
-                Text = "Right-click the canvas to add a node exactly where you click.",
+                Text = "Right-click the canvas to add a node where you release. Double-click a node to rename it.",
                 TextColor = ThemeColor.Muted,
                 Wrap = true,
                 Width = 150,
@@ -172,6 +193,21 @@ internal static class NodeGraphEditor
         var snap = new CheckBox { Text = "Snap to grid" };
         snap.CheckedChanged += on => graph.SnapToGrid = on;
 
+        var guides = new CheckBox { Text = "Guides", IsChecked = true };
+        guides.CheckedChanged += on => graph.AlignmentGuides = on;
+
+        var dragMode = new SegmentedControl { SizeVariant = FontSize.Sm };
+        dragMode.AddItem("Select", IconKind.BoxSelect, "Drag selects; Space, middle or right drag pans");
+        dragMode.AddItem("Pan", IconKind.Hand, "Drag pans; Shift drag selects");
+        dragMode.SelectedIndex = 0;
+        dragMode.SelectionChanged += index => graph.CanvasDragMode = index == 1 ? CanvasDragMode.Pan : CanvasDragMode.Marquee;
+
+        var note = IconButton(IconKind.StickyNote, "Draw a note (click or drag on the canvas)", graph.BeginDrawAnnotation);
+        var toFront = IconButton(IconKind.ChevronsUp, "Bring to front", graph.BringToFront);
+        var forward = IconButton(IconKind.ChevronUp, "Bring forward", graph.BringForward);
+        var backward = IconButton(IconKind.ChevronDown, "Send backward", graph.SendBackward);
+        var toBack = IconButton(IconKind.ChevronsDown, "Send to back", graph.SendToBack);
+
         var import = new Button { Text = "Import", Icon = IconKind.FolderOpen };
         publishRefresh(RefreshZoom);
         import.Click += () => Import(graph, inspector, RefreshZoom);
@@ -202,6 +238,14 @@ internal static class NodeGraphEditor
         row.Add(fit);
         row.Add(snap);
         row.Add(zoomStatus);
+        row.Add(new Divider { Orientation = Orientation.Vertical });
+        row.Add(dragMode);
+        row.Add(guides);
+        row.Add(note);
+        row.Add(toFront);
+        row.Add(forward);
+        row.Add(backward);
+        row.Add(toBack);
         row.Add(new Divider { Orientation = Orientation.Vertical });
         row.Add(import);
         row.Add(export);
