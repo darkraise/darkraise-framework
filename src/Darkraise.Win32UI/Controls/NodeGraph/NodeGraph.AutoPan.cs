@@ -37,7 +37,8 @@ public partial class NodeGraph : IFrameTickable
                 or InteractionMode.Connecting
                 or InteractionMode.Reconnecting
                 or InteractionMode.Resizing
-                or InteractionMode.DraggingWaypoint;
+                or InteractionMode.DraggingWaypoint
+                or InteractionMode.DraggingAnnotation;
 
     /// <summary>
     /// Speed rises linearly from zero at the inner edge of the margin to <see cref="AutoPanMaxSpeed"/>
@@ -132,6 +133,8 @@ public partial class NodeGraph : IFrameTickable
         _resizeStartY += dy;
         _marqueeStartX += dx;
         _marqueeStartY += dy;
+        _annotationStartX += dx;
+        _annotationStartY += dy;
     }
 
     private void ReapplyGesture(int x, int y)
@@ -153,6 +156,9 @@ public partial class NodeGraph : IFrameTickable
                 break;
             case InteractionMode.DraggingWaypoint:
                 UpdateWaypointDrag(x, y);
+                break;
+            case InteractionMode.DraggingAnnotation:
+                UpdateAnnotationDrag(x, y);
                 break;
         }
     }

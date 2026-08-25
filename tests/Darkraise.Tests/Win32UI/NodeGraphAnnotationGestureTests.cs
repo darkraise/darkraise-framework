@@ -1,0 +1,159 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphAnnotationGestureTests
+{
+    public NodeGraphAnnotationGestureTests() => ThemeManager.Initialize();
+
+    /// <summary>One annotation at (100,100) 300x200, selected.</summary>
+    internal static (NodeGraph Graph, GraphAnnotation Annotation) Selected()
+    {
+        var graph = NodeGraphAnnotationTests.EmptyGraph();
+        graph.SetDragThresholdForTests(4, 4);
+        var annotation = NodeGraphAnnotationTests.Annotation("g", 100f, 100f, 300f, 200f);
+        graph.Annotations.Add(annotation);
+        graph.SelectAnnotation(annotation);
+        return (graph, annotation);
+    }
+
+    [Fact]
+    public void DraggingTheBodyOfASelectedAnnotationMovesIt()
+    {
+        var (graph, annotation) = Selected();
+        GraphAnnotationBoundsEventArgs? raised = null;
+        graph.AnnotationMoved += (_, e) => raised = e;
+
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200); // interior
+        Assert.Equal(NodeGraph.InteractionMode.AnnotationPressPending, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(270, 230);
+        Assert.Equal(NodeGraph.InteractionMode.DraggingAnnotation, graph.CurrentModeForTests);
+        graph.OnMouseUpForTests(MouseButton.Left, 270, 230);
+
+        Assert.Equal(120f, annotation.X, 3);
+        Assert.Equal(130f, annotation.Y, 3);
+        Assert.NotNull(raised);
+        Assert.Equal(new GraphBounds(100f, 100f, 300f, 200f), raised.From);
+        Assert.Equal(new GraphBounds(120f, 130f, 300f, 200f), raised.To);
+    }
+
+    [Fact]
+    public void PressingTheBorderOfAnUnselectedAnnotationSelectsAndArmsADrag()
+    {
+        var graph = NodeGraphAnnotationTests.EmptyGraph();
+        graph.SetDragThresholdForTests(4, 4);
+        var annotation = NodeGraphAnnotationTests.Annotation("g", 100f, 100f, 300f, 200f);
+        graph.Annotations.Add(annotation);
+
+        graph.OnMouseDownForTests(MouseButton.Left, 102, 200); // left border band
+        Assert.Same(annotation, graph.SelectedAnnotation);
+        graph.OnMouseMoveForTests(132, 200);
+        graph.OnMouseUpForTests(MouseButton.Left, 132, 200);
+        Assert.Equal(130f, annotation.X, 3);
+    }
+
+    [Fact]
+    public void TheInteriorOfAnUnselectedAnnotationStillMarquees()
+    {
+        var graph = NodeGraphAnnotationTests.EmptyGraph();
+        graph.SetDragThresholdForTests(4, 4);
+        graph.Annotations.Add(NodeGraphAnnotationTests.Annotation("g", 100f, 100f, 300f, 200f));
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        Assert.Equal(NodeGraph.InteractionMode.Marquee, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void AClickWithoutMovementRaisesNothing()
+    {
+        var (graph, annotation) = Selected();
+        int raised = 0;
+        graph.AnnotationMoved += (_, _) => raised++;
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseUpForTests(MouseButton.Left, 251, 200);
+        Assert.Equal(0, raised);
+        Assert.Equal(100f, annotation.X, 3);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void EscapeRestoresThePressTimeBounds()
+    {
+        var (graph, annotation) = Selected();
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseMoveForTests(300, 260);
+        Assert.Equal(150f, annotation.X, 3);
+        graph.HandleKeyForTests(0x1B, shift: false);
+        Assert.Equal(100f, annotation.X, 3);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void AnImmovableAnnotationSelectsButNeverDrags()
+    {
+        var (graph, annotation) = Selected();
+        annotation.Movable = false;
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(300, 260);
+        Assert.Equal(100f, annotation.X, 3);
+    }
+
+    [Fact]
+    public void ALockedGraphDoesNotDragAnnotations()
+    {
+        var (graph, annotation) = Selected();
+        graph.Interactive = false;
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseMoveForTests(300, 260);
+        graph.OnMouseUpForTests(MouseButton.Left, 300, 260);
+        Assert.Equal(100f, annotation.X, 3);
+    }
+
+    [Fact]
+    public void RemovingTheAnnotationMidDragCancelsTheGesture()
+    {
+        var (graph, annotation) = Selected();
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseMoveForTests(300, 260);
+        graph.Annotations.Remove(annotation);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        graph.OnMouseUpForTests(MouseButton.Left, 300, 260);
+    }
+
+    [Fact]
+    public void AMidDragWheelReBaselinesTheMeasurement()
+    {
+        var (graph, annotation) = Selected();
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseMoveForTests(270, 200);
+        graph.OnMouseWheelForTests(120, 270, 200);
+        graph.OnMouseMoveForTests(270, 200);
+        // No teleport: the annotation stays where the last move put it, in graph units.
+        Assert.Equal(120f, annotation.X, 1);
+    }
+
+    [Fact]
+    public void DraggingSnapsToTheGridWhenEnabled()
+    {
+        var (graph, annotation) = Selected();
+        graph.SnapToGrid = true;
+        graph.SnapGrid = new Size(15, 15);
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseMoveForTests(258, 200); // 108 -> 105
+        Assert.Equal(105f, annotation.X, 3);
+    }
+
+    [Fact]
+    public void AutoPanCarriesTheAnnotationWithThePointer()
+    {
+        var (graph, annotation) = Selected();
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseMoveForTests(800, 200);
+        graph.OnFrameTick(100f);
+        Assert.Equal(graph.ScreenToGraph(800f, 200f).X - 150f, annotation.X, 1);
+    }
+}

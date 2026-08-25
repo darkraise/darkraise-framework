@@ -16,6 +16,8 @@ public partial class NodeGraph
         Reconnecting,
         Resizing,
         DraggingWaypoint,
+        AnnotationPressPending,
+        DraggingAnnotation,
     }
 
     private InteractionMode _mode = InteractionMode.None;
@@ -189,10 +191,20 @@ public partial class NodeGraph
         }
 
         // After the edge branch: an annotation is painted behind everything, so everything painted
-        // over it wins the point.
-        if (Interactive && button == MouseButton.Left && AnnotationAt(x, y) is { Selectable: true } annotation)
+        // over it wins the point. A plain press selects and arms a move; a modified press only
+        // selects, because Shift and Ctrl are about the selection, not about moving.
+        if (Interactive && button == MouseButton.Left && !shift && !control)
         {
-            SelectAnnotation(annotation);
+            var annotation = AnnotationAt(x, y) is { Selectable: true } bordered ? bordered : SelectedAnnotationBodyAt(x, y);
+            if (annotation is not null)
+            {
+                PressAnnotation(annotation, x, y);
+                return;
+            }
+        }
+        else if (Interactive && button == MouseButton.Left && AnnotationAt(x, y) is { Selectable: true } modifiedAnnotation)
+        {
+            SelectAnnotation(modifiedAnnotation);
             _mode = InteractionMode.None;
             return;
         }
@@ -326,6 +338,21 @@ public partial class NodeGraph
             return;
         }
 
+        if (_mode == InteractionMode.AnnotationPressPending)
+        {
+            if (!ExceedsDragThreshold(x, y))
+                return;
+            BeginAnnotationDrag();
+            UpdateAnnotationDrag(x, y);
+            return;
+        }
+
+        if (_mode == InteractionMode.DraggingAnnotation)
+        {
+            UpdateAnnotationDrag(x, y);
+            return;
+        }
+
         if (_mode == InteractionMode.DraggingWaypoint)
         {
             UpdateWaypointDrag(x, y);
@@ -396,6 +423,18 @@ public partial class NodeGraph
             _pendingDragNode = null;
             _mode = InteractionMode.None;
             ReleaseMouseCapture();
+            return;
+        }
+
+        if (_mode is InteractionMode.AnnotationPressPending or InteractionMode.DraggingAnnotation)
+        {
+            if (button != _gestureButton)
+                return;
+
+            if (_mode == InteractionMode.AnnotationPressPending)
+                ResetAnnotationGesture();
+            else
+                EndAnnotationDrag();
             return;
         }
 
@@ -509,6 +548,7 @@ public partial class NodeGraph
             InteractionMode.Connecting => _connectionSourceNode is { } source && !IsStillInGraph(source),
             InteractionMode.Reconnecting => _reconnectingEdge is { } edge && !IsStillInGraph(edge),
             InteractionMode.DraggingWaypoint => _waypointEdge is { } waypointEdge && !IsStillInGraph(waypointEdge),
+            InteractionMode.AnnotationPressPending or InteractionMode.DraggingAnnotation => _annotation is { } a && !IsStillInGraph(a),
             _ => false,
         };
 
@@ -619,6 +659,9 @@ public partial class NodeGraph
             _resizeBaseWidth = resizing.EffectiveWidth;
             _resizeBaseHeight = resizing.EffectiveHeight;
         }
+
+        if (_mode == InteractionMode.DraggingAnnotation)
+            RebaselineAnnotationGesture(x, y);
 
         return true;
     }
