@@ -1,0 +1,129 @@
+namespace Darkraise.Win32UI.Layout.Graph;
+
+using Darkraise.Win32UI.Controls;
+
+/// <summary>
+/// The order repair. For every constraint (before, after), if <c>after</c> does not sort strictly
+/// after <c>before</c> under (Y, then X), put it on <c>before</c>'s row one unit to the right; then
+/// break every exact tie by one unit of X on the later-ranked key. A constraint pass is
+/// topological when the pairs run in rank order and every pair points to a later rank, so only
+/// the tie pass can re-break a pair, and positions only ever grow, so the loop settles. Returns
+/// whether it did within the guard; a false must be treated as a refusal by the caller.
+/// <para/>
+/// The public overload is the one a consumer runs in its OWN integer coordinates after converting
+/// a result, because unit conversion can round two distinct rows together. The internal float
+/// overload is what styles that are not order-safe by construction run before returning.
+/// </summary>
+public static class LayoutOrderRepair
+{
+    public static bool Apply<TKey>(IDictionary<TKey, (int X, int Y)> positions, IReadOnlyList<(TKey Before, TKey After)> constraints, IReadOnlyList<TKey> rank)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(positions);
+        ArgumentNullException.ThrowIfNull(constraints);
+        ArgumentNullException.ThrowIfNull(rank);
+
+        var rankOf = RankOf(positions.Keys, rank);
+        var pairs = constraints
+            .Where(p => positions.ContainsKey(p.Before) && positions.ContainsKey(p.After))
+            .OrderBy(p => rankOf[p.Before])
+            .ThenBy(p => rankOf[p.After])
+            .ToList();
+        var byRank = positions.Keys.OrderBy(k => rankOf[k]).ToList();
+
+        int guard = pairs.Count + positions.Count;
+        for (int pass = 0; pass <= guard; pass++)
+        {
+            bool changed = false;
+            foreach (var (u, v) in pairs)
+            {
+                var pu = positions[u];
+                var pv = positions[v];
+                if (pv.Y > pu.Y || (pv.Y == pu.Y && pv.X > pu.X))
+                    continue;
+                positions[v] = (pu.X + 1, pu.Y);
+                changed = true;
+            }
+
+            var seen = new HashSet<(int, int)>();
+            foreach (var key in byRank)
+            {
+                var p = positions[key];
+                while (!seen.Add(p))
+                {
+                    p = (p.X + 1, p.Y);
+                    changed = true;
+                }
+
+                positions[key] = p;
+            }
+
+            if (!changed)
+                return true;
+        }
+
+        return false;
+    }
+
+    internal static bool Apply(Dictionary<string, GraphPoint> positions, IReadOnlyList<LayoutOrderConstraint> constraints, IReadOnlyList<string> rank, float unit, out int repaired)
+    {
+        var rankOf = RankOf(positions.Keys, rank);
+        var pairs = constraints
+            .Where(c => positions.ContainsKey(c.BeforeId) && positions.ContainsKey(c.AfterId))
+            .OrderBy(c => rankOf[c.BeforeId])
+            .ThenBy(c => rankOf[c.AfterId])
+            .ToList();
+        var byRank = positions.Keys.OrderBy(k => rankOf[k]).ToList();
+        var initial = byRank.ToDictionary(k => k, k => positions[k]);
+
+        bool settled = false;
+        int guard = pairs.Count + positions.Count;
+        for (int pass = 0; pass <= guard; pass++)
+        {
+            bool changed = false;
+            foreach (var pair in pairs)
+            {
+                var pu = positions[pair.BeforeId];
+                var pv = positions[pair.AfterId];
+                if (pv.Y > pu.Y || (pv.Y == pu.Y && pv.X > pu.X))
+                    continue;
+                positions[pair.AfterId] = new GraphPoint(pu.X + unit, pu.Y);
+                changed = true;
+            }
+
+            var seen = new HashSet<GraphPoint>();
+            foreach (var key in byRank)
+            {
+                var p = positions[key];
+                while (!seen.Add(p))
+                {
+                    p = new GraphPoint(p.X + unit, p.Y);
+                    changed = true;
+                }
+
+                positions[key] = p;
+            }
+
+            if (!changed)
+            {
+                settled = true;
+                break;
+            }
+        }
+
+        repaired = byRank.Count(k => positions[k] != initial[k]);
+        return settled;
+    }
+
+    private static Dictionary<TKey, int> RankOf<TKey>(IEnumerable<TKey> keys, IReadOnlyList<TKey> rank)
+        where TKey : notnull
+    {
+        var rankOf = new Dictionary<TKey, int>(rank.Count);
+        for (int i = 0; i < rank.Count; i++)
+            rankOf[rank[i]] = i;
+        foreach (var key in keys)
+            if (!rankOf.ContainsKey(key))
+                throw new ArgumentException($"Position key '{key}' is not in the rank list.", nameof(rank));
+        return rankOf;
+    }
+}

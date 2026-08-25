@@ -1,0 +1,94 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout.Graph;
+
+public class LayoutOrderRepairTests
+{
+    private static Dictionary<string, (int X, int Y)> At(params (string Id, int X, int Y)[] nodes) =>
+        nodes.ToDictionary(n => n.Id, n => (n.X, n.Y));
+
+    [Fact]
+    public void SatisfiedPairsAreLeftAlone()
+    {
+        var positions = At(("a", 0, 0), ("b", 10, 0));
+        Assert.True(LayoutOrderRepair.Apply(positions, [("a", "b")], ["a", "b"]));
+        Assert.Equal((0, 0), positions["a"]);
+        Assert.Equal((10, 0), positions["b"]);
+    }
+
+    [Fact]
+    public void ViolatedPairMovesAfterOntoBeforesRow()
+    {
+        var positions = At(("a", 0, 10), ("b", 0, 0));
+        Assert.True(LayoutOrderRepair.Apply(positions, [("a", "b")], ["a", "b"]));
+        Assert.Equal((0, 10), positions["a"]);
+        Assert.Equal((1, 10), positions["b"]);
+    }
+
+    [Fact]
+    public void TieBreaksOnTheLaterRankedKey()
+    {
+        var positions = At(("a", 5, 5), ("b", 5, 5));
+        Assert.True(LayoutOrderRepair.Apply(positions, [], ["a", "b"]));
+        Assert.Equal((5, 5), positions["a"]);
+        Assert.Equal((6, 5), positions["b"]);
+    }
+
+    [Fact]
+    public void ChainConvergesInOnePass()
+    {
+        var positions = At(("a", 0, 2), ("b", 0, 1), ("c", 0, 0));
+        Assert.True(LayoutOrderRepair.Apply(positions, [("a", "b"), ("b", "c")], ["a", "b", "c"]));
+        Assert.Equal((1, 2), positions["b"]);
+        Assert.Equal((2, 2), positions["c"]);
+    }
+
+    [Fact]
+    public void CyclicConstraintsDoNotSettle()
+    {
+        var positions = At(("a", 0, 0), ("b", 0, 0));
+        Assert.False(LayoutOrderRepair.Apply(positions, [("a", "b"), ("b", "a")], ["a", "b"]));
+    }
+
+    [Fact]
+    public void KeyMissingFromRankThrows()
+    {
+        var positions = At(("a", 0, 0), ("b", 0, 0));
+        Assert.Throws<ArgumentException>(() => LayoutOrderRepair.Apply(positions, [], ["a"]));
+    }
+
+    [Fact]
+    public void ConstraintsOnUnplacedKeysAreIgnored()
+    {
+        var positions = At(("a", 0, 0));
+        Assert.True(LayoutOrderRepair.Apply(positions, [("a", "zz")], ["a"]));
+        Assert.Equal((0, 0), positions["a"]);
+    }
+
+    [Fact]
+    public void FloatVariantReportsHowManyMoved()
+    {
+        var positions = new Dictionary<string, GraphPoint>
+        {
+            ["a"] = new(0f, 10f),
+            ["b"] = new(0f, 0f),
+            ["c"] = new(0f, 10f),
+        };
+        bool settled = LayoutOrderRepair.Apply(positions, [new("a", "b")], ["a", "b", "c"], 2f, out int repaired);
+        Assert.True(settled);
+        Assert.Equal(new GraphPoint(2f, 10f), positions["b"]);
+        Assert.Equal(new GraphPoint(4f, 10f), positions["c"]);
+        Assert.Equal(2, repaired);
+    }
+
+    [Fact]
+    public void RefusedResultCarriesNoPositions()
+    {
+        var result = LayoutResult.Refused("because");
+        Assert.False(result.Applied);
+        Assert.Equal("because", result.Refusal);
+        Assert.Empty(result.Positions);
+        Assert.Equal(LayoutMetrics.Empty, result.Metrics);
+    }
+}
