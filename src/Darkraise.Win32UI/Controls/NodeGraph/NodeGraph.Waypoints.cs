@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
@@ -138,6 +138,7 @@ public partial class NodeGraph
 
     private void ResetWaypointDrag()
     {
+        StopAutoPan();
         _waypointEdge = null;
         _waypointIndex = -1;
         _waypointsBefore = [];
