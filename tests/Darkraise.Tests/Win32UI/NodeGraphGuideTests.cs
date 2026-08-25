@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -175,5 +176,92 @@ public class NodeGraphGuideTests
         var b = graph.Nodes["b"]!;
         Drag(graph, b, 300, 103);
         Assert.Equal(103f, b.Y, 3);
+    }
+
+    private static NodeGraph ResizeFixture()
+    {
+        var graph = TwoNodes();
+        var b = graph.Nodes["b"]!;
+        b.Resizable = true;
+        graph.SelectNode(b);
+        return graph;
+    }
+
+    private static void PressGrip(NodeGraph graph, GraphNode node, GraphResizeHandle handle)
+    {
+        var grip = NodeGraph.ResizeHandlePosition(node, handle);
+        var screen = graph.GraphToScreen(grip.X, grip.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)MathF.Round(screen.X), (int)MathF.Round(screen.Y));
+    }
+
+    [Fact]
+    public void ResizingSnapsTheMovingEdgeToACandidateEdge()
+    {
+        var graph = ResizeFixture();
+        var b = graph.Nodes["b"]!;
+
+        // Drag b's top-left grip so its left edge lands at 104: snaps to a's left at 100.
+        PressGrip(graph, b, GraphResizeHandle.TopLeft);
+        graph.OnMouseMoveForTests(104, 300);
+
+        Assert.Equal(100f, b.X, 3);
+        Assert.Equal(280f, b.Width!.Value, 3);
+        Assert.Contains(graph.ActiveGuidesForTests, g => g.Vertical && g.Position == 100f);
+    }
+
+    [Fact]
+    public void ResizingDoesNotSnapTheAnchoredEdge()
+    {
+        var graph = ResizeFixture();
+        var b = graph.Nodes["b"]!;
+        graph.Nodes["a"]!.SetPosition(376f, 100f); // a's left 376 is within 6 of b's right 380
+
+        PressGrip(graph, b, GraphResizeHandle.TopLeft);
+        graph.OnMouseMoveForTests(250, 300);
+
+        Assert.Equal(380f, b.X + b.Width!.Value, 3); // right edge untouched
+    }
+
+    [Fact]
+    public void GuidesClearWhenTheResizeEnds()
+    {
+        var graph = ResizeFixture();
+        var b = graph.Nodes["b"]!;
+        PressGrip(graph, b, GraphResizeHandle.TopLeft);
+        graph.OnMouseMoveForTests(104, 300);
+        Assert.NotEmpty(graph.ActiveGuidesForTests);
+        graph.OnMouseUpForTests(MouseButton.Left, 104, 300);
+        Assert.Empty(graph.ActiveGuidesForTests);
+    }
+
+    [Fact]
+    public void ActiveGuidesPaintAsFullHeightLines()
+    {
+        var graph = TwoNodes();
+        var b = graph.Nodes["b"]!;
+        Drag(graph, b, 104, 103);
+        Assert.Equal(2, graph.ActiveGuidesForTests.Count);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var lines = ctx.Rects.Where(r => r.Op == "DrawLine").ToList();
+        Assert.Contains(lines, l => l.X == 100f && l.W == 0f && l.H == 600f);
+        Assert.Contains(lines, l => l.Y == 100f && l.H == 0f && l.W == 800f);
+    }
+
+    [Fact]
+    public void GuidesPaintInScreenSpaceAtAnyZoom()
+    {
+        var graph = TwoNodes();
+        graph.SetViewport(new GraphViewport(20f, 0f, 2f));
+        var b = graph.Nodes["b"]!;
+        graph.BeginNodeDragForTests(b, 620, 620);
+        graph.OnMouseMoveForTests(226, 620); // b left -> 103 graph = 6 screen px from a's left -> snaps to 100 graph = 220 screen
+        Assert.Equal(100f, b.X, 3);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.X == 220f && r.H == 600f);
     }
 }
