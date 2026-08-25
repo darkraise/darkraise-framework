@@ -36,7 +36,7 @@ public partial class NodeGraph
 
     /// <summary>
     /// Effective order: ZIndex, then parent before child (depth), then model list order. Hosts are
-    /// physically reordered because both the renderer and the hit-test read <see cref="Children"/>;
+    /// physically reordered because both the renderer and the hit-test read <see cref="ContainerControl.Children"/>;
     /// the overlay and any other non-host child keep their place after every host.
     /// </summary>
     private void ResortHosts()
