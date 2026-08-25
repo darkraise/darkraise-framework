@@ -16,10 +16,18 @@ internal static class HierarchicalOrdering
 
     internal static void Run(LayeredGraph g, int sweeps)
     {
+        var precedence = SameLayerPrecedence(g);
+
+        // The initial order is rank order, which need not respect the precedence. Settle it first:
+        // the sweeps below are skipped entirely when nothing crosses, and the coordinate phase
+        // relies on every layer being precedence-consistent to keep its block graph acyclic.
+        if (precedence.Pairs.Count > 0)
+            for (int l = 0; l < g.Layers.Count; l++)
+                Apply(g, l, g.Layers[l].ToList(), precedence);
+
         if (g.Layers.Count < 2)
             return;
 
-        var precedence = SameLayerPrecedence(g);
         var best = g.Layers.Select(l => l.ToList()).ToList();
         int bestCrossings = CountCrossings(g);
 
@@ -123,10 +131,17 @@ internal static class HierarchicalOrdering
         }
 
         var sorted = members.OrderBy(n => key[n]).ThenBy(n => g.Position[n]).ToList();
+        Apply(g, layer, sorted, precedence);
+    }
 
-        // Same-layer precedence: place in key order, holding back a node until every predecessor
-        // is placed, then release the held nodes as they become free. Layers with no precedence
-        // take the sorted order as is.
+    /// <summary>
+    /// Write <paramref name="sorted"/> back as the layer's order, holding back a node until every
+    /// same-layer predecessor is placed and releasing held nodes as they become free — a stable
+    /// topological sort keyed by the given order. A layer with no precedence takes it as is.
+    /// </summary>
+    private static void Apply(LayeredGraph g, int layer, List<int> sorted, Precedence precedence)
+    {
+        var members = g.Layers[layer];
         var pending = new Dictionary<int, int>();
         foreach (int node in members)
             if (precedence.Successors.TryGetValue(node, out var list))
