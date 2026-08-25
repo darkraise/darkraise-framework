@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
@@ -555,7 +555,8 @@ public partial class NodeGraph
             && _connectionSourceHandle is not null;
         bool hasGrips = _selectedEdges.Count > 0;
         bool hasGuides = _activeGuides.Count > 0;
-        if (!connecting && !_marqueeActive && !hasGrips && !hasGuides)
+        bool drawing = _mode == InteractionMode.DrawingAnnotation;
+        if (!connecting && !_marqueeActive && !hasGrips && !hasGuides && !drawing)
             return;
 
         // The renderer releases the ClipChildren bracket before this pass, so without an
@@ -587,6 +588,9 @@ public partial class NodeGraph
             ctx.FillRectangle(x, y, w, h, Tokens.SelectionFill);
             ctx.DrawRectangle(x, y, w, h, Tokens.Primary.Base, 1f);
         }
+
+        if (drawing)
+            PaintPendingAnnotation(ctx);
 
         if (hasGuides)
             PaintGuides(ctx);

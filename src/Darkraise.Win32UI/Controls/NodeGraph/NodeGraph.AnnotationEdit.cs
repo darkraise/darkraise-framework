@@ -1,11 +1,136 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>The four corner grips of a selected, resizable annotation. No mid-edge grips: the border band already selects, and corners resize both axes.</summary>
+public enum GraphAnnotationHandle
+{
+    TopLeft,
+    TopRight,
+    BottomRight,
+    BottomLeft,
+}
 
 public partial class NodeGraph
 {
     /// <summary>Raised once an annotation drag settles somewhere other than where it started.</summary>
     public event EventHandler<GraphAnnotationBoundsEventArgs>? AnnotationMoved;
+
+    /// <summary>Raised once an annotation resize settles with different bounds.</summary>
+    public event EventHandler<GraphAnnotationBoundsEventArgs>? AnnotationResized;
+
+    [ThemeExempt("smallest annotation a resize gesture can produce, in graph units")]
+    internal const float AnnotationMinSize = 40f;
+
+    private GraphAnnotationHandle _annotationHandle;
+
+    internal static GraphPoint AnnotationHandlePosition(GraphAnnotation annotation, GraphAnnotationHandle handle) =>
+        handle switch
+        {
+            GraphAnnotationHandle.TopLeft => new GraphPoint(annotation.X, annotation.Y),
+            GraphAnnotationHandle.TopRight => new GraphPoint(annotation.X + annotation.Width, annotation.Y),
+            GraphAnnotationHandle.BottomRight => new GraphPoint(annotation.X + annotation.Width, annotation.Y + annotation.Height),
+            _ => new GraphPoint(annotation.X, annotation.Y + annotation.Height),
+        };
+
+    /// <summary>A corner grip of the selected annotation under a screen point. Same pick radius as a node's resize grips.</summary>
+    internal (GraphAnnotation Annotation, GraphAnnotationHandle Handle)? AnnotationHandleAt(float screenX, float screenY)
+    {
+        if (!Interactive || _selectedAnnotation is not { Visible: true, Resizable: true } annotation)
+            return null;
+
+        var p = ScreenToGraph(screenX, screenY);
+        foreach (var handle in Enum.GetValues<GraphAnnotationHandle>())
+        {
+            var centre = AnnotationHandlePosition(annotation, handle);
+            float dx = p.X - centre.X;
+            float dy = p.Y - centre.Y;
+            if (dx * dx + dy * dy <= ResizeHandleHitRadius * ResizeHandleHitRadius)
+                return (annotation, handle);
+        }
+
+        return null;
+    }
+
+    private void BeginAnnotationResize(GraphAnnotation annotation, GraphAnnotationHandle handle, int screenX, int screenY)
+    {
+        _annotation = annotation;
+        _annotationHandle = handle;
+        _annotationOrigin = annotation.Bounds;
+        _annotationBase = _annotationOrigin;
+        _annotationStartX = screenX;
+        _annotationStartY = screenY;
+        _pressX = screenX;
+        _pressY = screenY;
+        _gestureButton = MouseButton.Left;
+        _mode = InteractionMode.ResizingAnnotation;
+        CaptureMouse();
+    }
+
+    /// <summary>Same edge arithmetic as <see cref="UpdateResize"/>: move only the grabbed corner's two edges, snap them, clamp them against the anchored ones.</summary>
+    private void UpdateAnnotationResize(int screenX, int screenY)
+    {
+        if (_annotation is null)
+            return;
+
+        float dx = (screenX - _annotationStartX) / Viewport.Zoom;
+        float dy = (screenY - _annotationStartY) / Viewport.Zoom;
+        float left = _annotationBase.X;
+        float top = _annotationBase.Y;
+        float right = _annotationBase.Right;
+        float bottom = _annotationBase.Bottom;
+
+        bool movesLeft = _annotationHandle is GraphAnnotationHandle.TopLeft or GraphAnnotationHandle.BottomLeft;
+        bool movesTop = _annotationHandle is GraphAnnotationHandle.TopLeft or GraphAnnotationHandle.TopRight;
+
+        if (movesLeft)
+            left += dx;
+        else
+            right += dx;
+        if (movesTop)
+            top += dy;
+        else
+            bottom += dy;
+
+        if (SnapToGrid && SnapGrid.Width > 0 && SnapGrid.Height > 0)
+        {
+            if (movesLeft)
+                left = MathF.Round(left / SnapGrid.Width) * SnapGrid.Width;
+            else
+                right = MathF.Round(right / SnapGrid.Width) * SnapGrid.Width;
+            if (movesTop)
+                top = MathF.Round(top / SnapGrid.Height) * SnapGrid.Height;
+            else
+                bottom = MathF.Round(bottom / SnapGrid.Height) * SnapGrid.Height;
+        }
+
+        if (movesLeft)
+            left = MathF.Min(left, right - AnnotationMinSize);
+        else
+            right = MathF.Max(right, left + AnnotationMinSize);
+        if (movesTop)
+            top = MathF.Min(top, bottom - AnnotationMinSize);
+        else
+            bottom = MathF.Max(bottom, top + AnnotationMinSize);
+
+        _annotation.SetBounds(new GraphBounds(left, top, right - left, bottom - top));
+    }
+
+    private void EndAnnotationResize()
+    {
+        var annotation = _annotation;
+        var from = _annotationOrigin;
+        ResetAnnotationGesture();
+        if (annotation is not null && annotation.Bounds != from)
+            AnnotationResized?.Invoke(this, new GraphAnnotationBoundsEventArgs(annotation, from, annotation.Bounds));
+    }
+
+    private void CancelAnnotationResize()
+    {
+        _annotation?.SetBounds(_annotationOrigin);
+        ResetAnnotationGesture();
+    }
 
     private GraphAnnotation? _annotation;
 
