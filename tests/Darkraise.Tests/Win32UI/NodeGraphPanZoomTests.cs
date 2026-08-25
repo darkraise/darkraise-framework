@@ -18,6 +18,9 @@ public class NodeGraphPanZoomTests
             IsVisualNode = true,
         };
         graph.ArrangeOverride(new Rectangle(0, 0, w, h));
+
+        // These tests drive the pan with the left button, the pre-Spec 3 default.
+        graph.CanvasDragMode = CanvasDragMode.Pan;
         return graph;
     }
 

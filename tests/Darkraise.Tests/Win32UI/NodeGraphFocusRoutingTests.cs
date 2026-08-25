@@ -341,7 +341,10 @@ public class NodeGraphFocusRoutingTests
 
         // Screen (600, 450) is graph (250, 200) under this viewport, and well clear of node "a",
         // which spans graph (100, 100) to (180, 140).
+        // Spec 3 moved the menu from press to release-without-movement, so a right drag can pan.
         graph.OnMouseDownForTests(MouseButton.Right, 600, 450);
+        Assert.Null(context);
+        graph.OnMouseUpForTests(MouseButton.Right, 600, 450);
 
         Assert.NotNull(context);
         Assert.Equal(250f, context!.Position.X, 3);
@@ -360,6 +363,8 @@ public class NodeGraphFocusRoutingTests
         graph.ContextRequested += (_, e) => context = e;
 
         graph.OnHostPressedForTests(host, MouseButton.Right, 10, 10);
+        Assert.Null(context);
+        graph.OnMouseUpForTests(MouseButton.Right, host.X + 10, host.Y + 10);
 
         Assert.NotNull(context);
         Assert.Same(node, context!.Node);
