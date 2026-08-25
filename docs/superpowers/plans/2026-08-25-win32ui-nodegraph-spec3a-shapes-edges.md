@@ -4932,3 +4932,33 @@ git commit -m "feat(nodegraph): add shape builder helpers and demos"
 **Known approximations, stated in the spec:** rounded-rectangle and task perimeters use the rectangle; the Bezier side at a perimeter end is the normal's dominant axis; the pool title band rotation assumes `Rotate` takes degrees (Task 10 verifies).
 
 **Type consistency check:** `EndpointFor` returns `(GraphPoint Point, HandleSide Side)?` in Tasks 6, 7, 13, 14; `PerimeterGripFor(GraphNode, HandleKind)` in Tasks 6–7; `ResolvedStyle` is the nested record used by all three `ShapeContent` partials; `GraphPointCollection.Replace` is used by Task 14's escape path and Task 16's extension; `RecordingDrawingContext.Dashes` is added in Task 11 and read there only.
+
+## Execution ledger (2026-08-25)
+
+Executed inline on `feat/nodegraph-spec3a`, 16 tasks in 19 commits (`d396c4a5..e078f3b1`). Independent
+review seats on Tasks 6-7 and Task 14 (two Fable reviewers); every substantive finding was verified
+against the code and fixed with a regression test in its own commit:
+
+- `0e87296e fix(nodegraph): harden perimeter grips and reconnects` - N/S grips shadowed the Top/Bottom
+  resize grips; `CompleteReconnect` recorded synthetic handle ids; a drag from a Target handle could
+  not land on a perimeter node; stale grip cache on `OnNodeReplaced`; the validation hook saw grip ids
+  the commit then nulled. `Normalise` now nulls perimeter ids for every caller.
+- `7b654a55 fix(nodegraph): harden waypoint editing gestures` - Win32 delivers a double-click as press
+  + double-click, so the removal ran inside an armed drag; `PruneGesture`/`CancelActiveGesture` did not
+  know `DraggingWaypoint`; grips under a node were unreachable; a click on a midpoint grip inserted a
+  point and every release raised an event; grips showed on locked graphs and hidden endpoints;
+  SmoothStep collapsed the exit offset; `Replace` with its own collection emptied it.
+- `e078f3b1 fix(nodegraph): unfilled pools and wider label strips` - found by capturing the demo: a
+  pool's fill hid the flows drawn across it (edges paint beneath every host); label strips under
+  small shapes elided their names.
+
+Deviations from the plan text: `NodeGraphMarkerTests.cs` already existed, so the new marker tests
+live in `NodeGraphMarkerSetTests.cs`; `DashStyle` gained value equality and `Describe()`; the
+ShapeGeometryRegistry default arm falls back to the rectangle once every member is mapped; the pool
+title band uses the world-space pivot dance (ops post-multiply); `PressCanvas` skips the waypoint
+grip check under Shift/Ctrl so selection gestures still win.
+
+Gate at close: `dotnet test` 10,707 passed / 3 failed (the pre-existing `CalendarRangeFocusTests`) /
+1 skipped, up from 10,600 at branch time; `Darkraise.Win32UI` non-incremental build 397 warnings, the
+baseline. Demo pages "Flowchart", "UML class diagram" and "BPMN process" captured through
+`DRUI_CAPTURE_DIR` and inspected.
