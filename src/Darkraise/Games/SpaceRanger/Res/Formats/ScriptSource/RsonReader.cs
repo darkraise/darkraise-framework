@@ -122,8 +122,19 @@ public static class RsonReader
         {
             foreach (var group in groups.EnumerateArray())
             foreach (var category in group.EnumerateObject())
-            foreach (var item in category.Value.EnumerateArray())
-                doc.Objects.Add(ReadObject(item, category.Name));
+            {
+                // A scalar beside the category arrays is not a category. RScript 4.15f's
+                // decompiler writes "ConstellationCount" here, and enumerating it as an array threw
+                // on every file that tool produces.
+                if (category.Value.ValueKind != JsonValueKind.Array)
+                {
+                    doc.UnknownObjectGroupFields[category.Name] = category.Value.Clone();
+                    continue;
+                }
+
+                foreach (var item in category.Value.EnumerateArray())
+                    doc.Objects.Add(ReadObject(item, category.Name));
+            }
         }
 
         if (root.TryGetProperty("Visual.Links", out var links))

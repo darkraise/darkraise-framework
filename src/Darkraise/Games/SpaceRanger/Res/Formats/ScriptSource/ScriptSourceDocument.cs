@@ -68,6 +68,11 @@ public sealed class ScriptSourceDocument
     /// <summary>Header keys this build does not model, kept so a write reproduces them.</summary>
     public Dictionary<string, JsonElement> UnknownHeaderFields { get; } = [];
 
+    /// <summary>Non-array keys found inside the "Visual.Objects" group object beside the category
+    /// arrays. RScript 4.15f's decompiler writes <c>"ConstellationCount": 0</c> there; nothing in
+    /// this build reads it, but a write must put it back.</summary>
+    public Dictionary<string, JsonElement> UnknownObjectGroupFields { get; } = [];
+
     /// <summary>Every BlockPar this document was read from, in the order the reader walked them
     /// (a block before its own children), carrying only what the value tree itself cannot express:
     /// whether the writer emitted its sort index and, when it did, the raw index bytes. Empty for a

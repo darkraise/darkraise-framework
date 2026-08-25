@@ -75,4 +75,50 @@ public sealed class RsonRoundTripTests
         string once = RsonWriter.Write(doc);
         Assert.Equal(once, RsonWriter.Write(RsonReader.Read(once)));
     }
+
+    /// <summary>RScript 4.15f's decompiler writes a scalar ("ConstellationCount") inside the
+    /// Visual.Objects group beside the category arrays. Reading it as a category array threw and
+    /// made every decompiled file unopenable; it must read, and write back in the same place.</summary>
+    [Fact]
+    public void AScalarInsideTheObjectGroupRoundTrips()
+    {
+        const string text = """
+            {
+              "FileID":  1,
+              "FileVersion":  8,
+              "ViewPos.x":  0,
+              "ViewPos.y":  0,
+              "ScriptName":  "Mod_X",
+              "ScriptFileOut":  "",
+              "ScriptTextOut":  "",
+              "Visual.Objects":  
+              [
+                {
+                  "ConstellationCount":  0,
+                  "Variables":      
+                  [
+                    {
+                      "Type":  "TVar",
+                      "Name":  "v",
+                      "Pos.x":  0,
+                      "Pos.y":  0,
+                      "Parent":  -1,
+                      "#":  0
+                    }      
+                  ]    
+                }  
+              ]
+            }
+            """;
+
+        var doc = RsonReader.Read(text);
+
+        Assert.Single(doc.Objects);
+        Assert.Equal(0, doc.UnknownObjectGroupFields["ConstellationCount"].GetInt32());
+
+        string back = RsonWriter.Write(doc);
+        Assert.Contains("\"ConstellationCount\"", back, StringComparison.Ordinal);
+        Assert.True(back.IndexOf("ConstellationCount", StringComparison.Ordinal) < back.IndexOf("\"Variables\"", StringComparison.Ordinal));
+        Assert.Single(RsonReader.Read(back).Objects);
+    }
 }
