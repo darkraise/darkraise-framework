@@ -78,6 +78,7 @@ public static class ViewLocator
     [RequiresUnreferencedCode(
         "View resolution uses reflection to scan assemblies. Use Register<TViewModel, TView>() for NativeAOT compatibility."
     )]
+    [RequiresDynamicCode("Convention-based generic view resolution creates runtime generic instantiations. Use explicit NativeAOT view mappings.")]
     public static Type? ResolveViewType(Type viewModelType) => _cache.GetOrAdd(viewModelType, ResolveCore);
 
     /// <summary>
@@ -85,6 +86,7 @@ public static class ViewLocator
     /// Returns null if no matching View is found.
     /// </summary>
     [RequiresUnreferencedCode("View creation uses reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
+    [RequiresDynamicCode("Convention-based view creation uses runtime activation. Use explicit NativeAOT view mappings.")]
     public static Control? CreateView(DarkraiseScreen viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -105,6 +107,7 @@ public static class ViewLocator
     }
 
     [RequiresUnreferencedCode("Scans assembly types via reflection.")]
+    [RequiresDynamicCode("Convention-based generic view resolution creates runtime generic instantiations.")]
     private static Type? ResolveCore(Type viewModelType)
     {
         lock (_lock)
@@ -171,6 +174,8 @@ public static class ViewLocator
     /// Closes an open generic view over the ViewModel's own type arguments, so
     /// <c>FooViewModel&lt;TItem&gt;</c> resolves to <c>FooView&lt;TItem&gt;</c>.
     /// </summary>
+    [RequiresUnreferencedCode("Closes convention-resolved generic view types at runtime.")]
+    [RequiresDynamicCode("Closes convention-resolved generic view types at runtime.")]
     private static Type Close(Type viewType, Type viewModelType, bool isGeneric)
     {
         if (!isGeneric || !viewType.IsGenericTypeDefinition)

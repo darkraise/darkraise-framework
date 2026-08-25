@@ -16,6 +16,7 @@ internal class ApplicationBootstrapper
     private ServiceContainer _container = null!;
     private ApplicationConfiguration _config = null!;
     private Type? _rootViewModelType;
+    private Func<IServiceResolver, DarkraiseScreen>? _rootViewModelFactory;
 
     [RequiresUnreferencedCode("Scans assemblies for ViewModels and Views via reflection.")]
     public void Configure(ApplicationConfiguration config, ServiceContainer container)
@@ -37,6 +38,17 @@ internal class ApplicationBootstrapper
         // Register DataTemplate bindings
         DataTemplateBinder.ScanAndRegister(assemblies);
         AppShellRegistration.RegisterFrameworkShellViews(assemblies);
+    }
+
+    /// <summary>Configures an explicit NativeAOT bootstrap. No assembly or attribute scanning occurs.</summary>
+    public void ConfigureAot(ApplicationConfiguration config, ServiceContainer container)
+    {
+        _container = container;
+        _config = config;
+        _rootViewModelFactory = config.RootViewModelFactory
+            ?? throw new InvalidOperationException(
+                "NativeAOT bootstrap requires ApplicationConfiguration.RootViewModelFactory."
+            );
     }
 
     [RequiresUnreferencedCode("Scans assembly types via reflection.")]
@@ -64,12 +76,29 @@ internal class ApplicationBootstrapper
     }
 
     [RequiresUnreferencedCode("Creates Views via reflection.")]
+    [RequiresDynamicCode("Convention-based View creation can close generic View types at runtime.")]
     public Window ShowRootView()
     {
         if (_rootViewModelType is null)
             throw new InvalidOperationException("No [RootViewModel] found. Mark one ViewModel with [RootViewModel].");
 
         var rootVm = (DarkraiseScreen)_container.GetRequiredService(_rootViewModelType);
+        return ShowRootViewCore(rootVm, () => DataTemplateBinder.CreateViewWithInstance(rootVm));
+    }
+
+    /// <summary>Creates the explicitly configured root and its explicitly registered view without reflection.</summary>
+    public Window ShowRootViewAot()
+    {
+        var rootVm = _rootViewModelFactory?.Invoke(_container)
+            ?? throw new InvalidOperationException("NativeAOT bootstrap did not produce a root ViewModel.");
+        return ShowRootViewCore(rootVm, () => DataTemplateBinder.CreateRegisteredViewWithInstance(rootVm));
+    }
+
+    private Window ShowRootViewCore(
+        DarkraiseScreen rootVm,
+        Func<(Control? Root, object? View)> createRootView
+    )
+    {
 
         // The shell's DisplayName is the app title (used for the window caption + title bar). Default it
         // from the configured ApplicationName so apps set the name once, in ApplicationConfiguration.
@@ -93,7 +122,7 @@ internal class ApplicationBootstrapper
         object? viewInstance = null;
         try
         {
-            (rootControl, viewInstance) = DataTemplateBinder.CreateViewWithInstance(rootVm);
+            (rootControl, viewInstance) = createRootView();
         }
         catch (Exception ex)
         {

@@ -1,6 +1,8 @@
 namespace Darkraise.Win32UI.Application;
 
 using System.Reflection;
+using Darkraise.DependencyInjection;
+using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 
@@ -56,6 +58,18 @@ public class ApplicationConfiguration
     public WindowShowMode RootWindowShowMode { get; set; } = WindowShowMode.Activated;
 
     public Assembly[] Assemblies { get; set; } = [];
+
+    /// <summary>
+    /// Opts out of assembly scanning and uses <see cref="RootViewModelFactory"/> plus explicit
+    /// <c>DataTemplateBinder.RegisterAot</c> mappings instead. This is required for NativeAOT apps.
+    /// </summary>
+    public bool UseReflectionBootstrap { get; set; } = true;
+
+    /// <summary>
+    /// Produces the application root when <see cref="UseReflectionBootstrap"/> is false. The factory
+    /// keeps constructor injection explicit and avoids reflecting over <c>[RootViewModel]</c>.
+    /// </summary>
+    public Func<IServiceResolver, DarkraiseScreen>? RootViewModelFactory { get; set; }
 
     /// <summary>App icon used for both the title-bar brand and the native window icon (taskbar/alt-tab).</summary>
     public AppIcon? AppIcon { get; set; }
