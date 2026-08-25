@@ -207,6 +207,28 @@ public class ContainerControl : Control
     }
 
     /// <summary>
+    /// Replace the child order wholesale with the same set of children. Paint order and hit-test
+    /// order both follow the list, so a caller that keeps a sort key of its own (NodeGraph's z-order)
+    /// applies it here rather than through N calls to <see cref="BringToFront"/>. No layout runs —
+    /// positions are untouched — and nothing is disposed or re-parented.
+    /// </summary>
+    internal void ReorderChildren(IReadOnlyList<Control> ordered)
+    {
+        ArgumentNullException.ThrowIfNull(ordered);
+        if (ordered.Count != _children.Count)
+            throw new ArgumentException("The new order must contain every child exactly once.", nameof(ordered));
+
+        var seen = new HashSet<Control>(ReferenceEqualityComparer.Instance);
+        foreach (var child in ordered)
+            if (!seen.Add(child) || !ReferenceEquals(child.Parent, this))
+                throw new ArgumentException("The new order must contain every child exactly once.", nameof(ordered));
+
+        _children.Clear();
+        _children.AddRange(ordered);
+        Invalidate();
+    }
+
+    /// <summary>
     /// Removes <paramref name="child"/> from the tree WITHOUT disposing it or its descendants — the
     /// counterpart of <see cref="Remove"/>, which disposes the whole subtree. Use this whenever the
     /// caller keeps the child and intends to <see cref="Add"/> it again (a cached page, a re-parented
