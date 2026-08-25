@@ -5,11 +5,14 @@ using Darkraise.Win32UI.Controls;
 /// <summary>
 /// The layered (Sugiyama) layout: cycle removal, longest-path layering with a dummy in every
 /// column a long edge crosses, constraint-aware crossing minimisation, then block compaction and
-/// balance. Order-safe by construction: within a column the cross-axis coordinate strictly
-/// increases, across columns the layer-axis coordinate differs, and every order constraint is an
-/// inequality the compaction honoured — so no two anchors share (Y, X) and every pair sorts as
-/// asked. Left-to-right lays layers out as columns; top-to-bottom runs the same pipeline on
-/// transposed sizes and transposes the result back.
+/// balance. Left-to-right lays layers out as columns and is order-safe by construction: within a
+/// column the cross-axis coordinate strictly increases, across columns the layer-axis coordinate
+/// differs, and every order constraint is an inequality the compaction honoured. Top-to-bottom
+/// runs the same pipeline on transposed sizes and transposes the result back, which puts the
+/// comparator's first axis on the layers — a relation the compaction does not model — so there
+/// the order repair does the work. The repair runs in both orientations as the safety net (a
+/// footprint hanging far to the left of its anchor can still invert two anchors on one row) and
+/// reports through <see cref="LayoutMetrics.Repaired"/>: zero is the expected reading left-to-right.
 /// </summary>
 public sealed class HierarchicalLayout : IGraphLayout
 {
@@ -37,6 +40,9 @@ public sealed class HierarchicalLayout : IGraphLayout
             positions[layered.Ids[i]] = leftToRight ? new GraphPoint(boxX, boxY) : new GraphPoint(boxY, boxX);
         }
 
-        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, 0, leftToRight));
+        var rank = graph.Anchors.Select(a => a.Id).ToList();
+        if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
+            return LayoutResult.Refused("The order constraints could not be satisfied by the hierarchical layout.");
+        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight));
     }
 }
