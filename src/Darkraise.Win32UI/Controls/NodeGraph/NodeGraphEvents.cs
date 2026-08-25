@@ -146,6 +146,16 @@ public sealed class GraphAnnotationEventArgs(GraphAnnotation annotation) : Event
     public GraphAnnotation Annotation { get; } = annotation;
 }
 
+/// <summary>A z-order command changed the ZIndex of the selection. Both lists align with <see cref="Nodes"/>.</summary>
+public sealed class GraphZOrderEventArgs(IReadOnlyList<GraphNode> nodes, IReadOnlyList<int> from, IReadOnlyList<int> to) : EventArgs
+{
+    public IReadOnlyList<GraphNode> Nodes { get; } = nodes;
+
+    public IReadOnlyList<int> From { get; } = from;
+
+    public IReadOnlyList<int> To { get; } = to;
+}
+
 /// <summary>An edge's waypoints were edited by a gesture. Carries both lists so a command stack can restore the previous one.</summary>
 public sealed class GraphEdgeWaypointsEventArgs(GraphEdge edge, IReadOnlyList<GraphPoint> from, IReadOnlyList<GraphPoint> to) : EventArgs
 {
