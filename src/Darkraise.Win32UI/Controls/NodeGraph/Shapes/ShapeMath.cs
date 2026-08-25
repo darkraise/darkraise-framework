@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Theming;
 
@@ -12,6 +12,11 @@ internal static class ShapeMath
 
     [ThemeExempt("label geometry in graph units, not themed chrome")]
     internal const float LabelStripGap = 4f;
+
+    /// <summary>A strip narrower than this elides almost any label; small shapes (events, actors)
+    /// borrow width from the space beside them, centred on the node.</summary>
+    [ThemeExempt("label geometry in graph units, not themed chrome")]
+    internal const float MinLabelStripWidth = 120f;
 
     /// <summary>
     /// The farthest point where the ray from <paramref name="centre"/> toward <paramref name="target"/>
@@ -53,8 +58,12 @@ internal static class ShapeMath
     internal static ShapeRect LabelInset(float w, float h, float insetX, float insetY) =>
         new(insetX, insetY, MathF.Max(0f, w - insetX * 2f), MathF.Max(0f, h - insetY * 2f));
 
-    internal static ShapeRect LabelStrip(float w, float h, LabelPlacement placement) =>
-        placement == LabelPlacement.Above
-            ? new ShapeRect(0f, -LabelStripGap - LabelStripHeight, w, LabelStripHeight)
-            : new ShapeRect(0f, h + LabelStripGap, w, LabelStripHeight);
+    internal static ShapeRect LabelStrip(float w, float h, LabelPlacement placement)
+    {
+        float width = MathF.Max(w, MinLabelStripWidth);
+        float x = (w - width) / 2f;
+        return placement == LabelPlacement.Above
+            ? new ShapeRect(x, -LabelStripGap - LabelStripHeight, width, LabelStripHeight)
+            : new ShapeRect(x, h + LabelStripGap, width, LabelStripHeight);
+    }
 }
