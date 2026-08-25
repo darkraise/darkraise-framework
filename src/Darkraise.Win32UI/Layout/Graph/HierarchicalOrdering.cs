@@ -61,29 +61,42 @@ internal static class HierarchicalOrdering
     }
 
     /// <summary>
-    /// Global consistency: a total order over every node in which each constraint runs forward
-    /// and, wherever possible, each layer keeps its current order; every layer is then re-sorted
-    /// by that total order. Per-layer precedence cannot see a conflict that runs through another
-    /// layer — a above b in one layer, c above d in another, with constraints b before c and d
-    /// before a — and such a conflict is a cycle in the coordinate phase's block graph. Constraint
-    /// edges are hard; adjacency edges are soft and are dropped, at the node with the smallest
-    /// (layer, position) that no hard edge still holds back, when nothing else is ready.
+    /// Global consistency over blocks — a real node together with the dummies of its long edges,
+    /// which the coordinate phase aligns on one line. A total order over the blocks in which each
+    /// constraint runs forward and, wherever possible, each layer keeps its current order; every
+    /// layer is then re-sorted by it. Two things a per-layer view cannot see are settled here: a
+    /// conflict that runs through another layer (a above b in one, c above d in another, with
+    /// constraints b before c and d before a), and two dummy chains ordered one way in one column
+    /// and the other way in the next — each is a cycle in the coordinate phase's block graph, and
+    /// the second would cost a long edge the row it reserves. Constraint edges are hard; adjacency
+    /// edges are soft and are dropped, at the block whose first member has the smallest (layer,
+    /// position) that no hard edge still holds back, when nothing else is ready.
     /// </summary>
     internal static void Reconcile(LayeredGraph g)
     {
-        if (g.Constraints.Count == 0)
+        int n = g.Count;
+        if (n == 0)
             return;
 
-        int n = g.Count;
+        var root = new int[n];
+        for (int i = 0; i < n; i++)
+            root[i] = g.DummySource[i] < 0 ? i : g.DummySource[i];
+
         var hardOut = new List<int>[n];
         var softOut = new List<int>[n];
         var hardIn = new int[n];
         var softIn = new int[n];
+        var first = new (int Layer, int Position)[n];
         for (int i = 0; i < n; i++)
         {
             hardOut[i] = [];
             softOut[i] = [];
+            first[i] = (int.MaxValue, int.MaxValue);
         }
+
+        for (int i = 0; i < n; i++)
+            if ((g.Layer[i], g.Position[i]).CompareTo(first[root[i]]) < 0)
+                first[root[i]] = (g.Layer[i], g.Position[i]);
 
         foreach (var (before, after) in g.Constraints)
         {
@@ -91,52 +104,63 @@ internal static class HierarchicalOrdering
             hardIn[after]++;
         }
 
+        var softSeen = new HashSet<(int, int)>();
         foreach (var members in g.Layers)
         {
             for (int i = 0; i + 1 < members.Count; i++)
             {
-                softOut[members[i]].Add(members[i + 1]);
-                softIn[members[i + 1]]++;
+                int from = root[members[i]];
+                int to = root[members[i + 1]];
+                if (from == to || !softSeen.Add((from, to)))
+                    continue;
+                softOut[from].Add(to);
+                softIn[to]++;
             }
         }
 
         var done = new bool[n];
         var order = new int[n];
-        var ready = new SortedSet<(int Layer, int Position, int Node)>();
+        var ready = new SortedSet<(int Layer, int Position, int Block)>();
+        int blocks = 0;
         for (int i = 0; i < n; i++)
+        {
+            if (root[i] != i)
+                continue;
+            blocks++;
             if (hardIn[i] == 0 && softIn[i] == 0)
-                ready.Add((g.Layer[i], g.Position[i], i));
+                ready.Add((first[i].Layer, first[i].Position, i));
+        }
 
-        for (int next = 0; next < n; next++)
+        for (int next = 0; next < blocks; next++)
         {
             if (ready.Count == 0)
             {
                 // Only soft edges hold the rest back (the hard edges alone are acyclic): release
-                // the earliest node no hard edge still constrains, dropping its soft in-edges.
+                // the earliest block no hard edge still constrains, dropping its soft in-edges.
                 int pick = -1;
                 for (int i = 0; i < n; i++)
-                    if (!done[i] && hardIn[i] == 0 && (pick < 0 || (g.Layer[i], g.Position[i]).CompareTo((g.Layer[pick], g.Position[pick])) < 0))
+                    if (root[i] == i && !done[i] && hardIn[i] == 0 && (pick < 0 || first[i].CompareTo(first[pick]) < 0))
                         pick = i;
                 softIn[pick] = 0;
-                ready.Add((g.Layer[pick], g.Position[pick], pick));
+                ready.Add((first[pick].Layer, first[pick].Position, pick));
             }
 
             var head = ready.Min;
             ready.Remove(head);
-            int node = head.Node;
-            done[node] = true;
-            order[node] = next;
-            foreach (int target in hardOut[node])
+            int block = head.Block;
+            done[block] = true;
+            order[block] = next;
+            foreach (int target in hardOut[block])
                 if (--hardIn[target] == 0 && softIn[target] == 0)
-                    ready.Add((g.Layer[target], g.Position[target], target));
-            foreach (int target in softOut[node])
+                    ready.Add((first[target].Layer, first[target].Position, target));
+            foreach (int target in softOut[block])
                 if (softIn[target] > 0 && --softIn[target] == 0 && hardIn[target] == 0)
-                    ready.Add((g.Layer[target], g.Position[target], target));
+                    ready.Add((first[target].Layer, first[target].Position, target));
         }
 
         foreach (var members in g.Layers)
         {
-            var sorted = members.OrderBy(m => order[m]).ToList();
+            var sorted = members.OrderBy(m => order[root[m]]).ThenBy(m => g.Position[m]).ToList();
             for (int i = 0; i < sorted.Count; i++)
             {
                 members[i] = sorted[i];
