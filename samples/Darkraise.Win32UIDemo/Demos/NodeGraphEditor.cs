@@ -237,22 +237,30 @@ internal static class NodeGraphEditor
         row.Add(zoomOut);
         row.Add(fit);
         row.Add(snap);
-        row.Add(zoomStatus);
-        row.Add(new Divider { Orientation = Orientation.Vertical });
-        row.Add(dragMode);
         row.Add(guides);
-        row.Add(note);
-        row.Add(toFront);
-        row.Add(forward);
-        row.Add(backward);
-        row.Add(toBack);
+        row.Add(zoomStatus);
         row.Add(new Divider { Orientation = Orientation.Vertical });
         row.Add(import);
         row.Add(export);
         row.Add(json);
 
+        // A second row for the interaction tools: one row no longer fits the header at the
+        // widths the demo shell leaves for the page.
+        var tools = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        tools.Add(dragMode);
+        tools.Add(note);
+        tools.Add(new Divider { Orientation = Orientation.Vertical });
+        tools.Add(toFront);
+        tools.Add(forward);
+        tools.Add(backward);
+        tools.Add(toBack);
+
+        var rows = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        rows.Add(row);
+        rows.Add(tools);
+
         var box = new LPC.Box { Spacing = LPC.Box.BoxPadding.Sm };
-        box.Add(row);
+        box.Add(rows);
         return box;
     }
 
