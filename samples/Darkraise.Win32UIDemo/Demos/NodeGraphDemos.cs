@@ -25,6 +25,10 @@ internal static class NodeGraphDemos
         yield return new Entry("Flowchart", IconKind.Waypoints, () => DiagramDemos.Flowchart());
         yield return new Entry("UML class diagram", IconKind.Waypoints, () => DiagramDemos.UmlClasses());
         yield return new Entry("BPMN process", IconKind.Waypoints, () => DiagramDemos.Bpmn());
+
+        // The modder's script canvas configuration: square icon nodes, outside labels, four ports,
+        // smooth-step edges in three dashes.
+        yield return new Entry("Script canvas", IconKind.Waypoints, () => ScriptCanvasDemo.Build());
     }
 
     private static readonly string[] AssigneeOptions = ["Ada", "Alan", "Grace", "Linus"];

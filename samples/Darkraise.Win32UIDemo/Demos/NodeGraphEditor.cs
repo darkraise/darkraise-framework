@@ -3,6 +3,7 @@ namespace Darkraise.Win32UIDemo.Demos;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Layout;
@@ -466,6 +467,22 @@ internal static class NodeGraphEditor
         private readonly TextBox _zIndex = new() { Placeholder = "Z-order", Width = 94 };
         private readonly CheckBox _resizable = new() { Text = "Resizable" };
         private readonly CheckBox _draggable = new() { Text = "Draggable" };
+        private readonly CheckBox _labelEditable = new() { Text = "Label editable" };
+        private readonly ComboBox _shape = new() { Width = 200 };
+        private readonly TextBox _fill = new() { Placeholder = "#RRGGBB or empty", Width = 94 };
+        private readonly TextBox _stroke = new() { Placeholder = "#RRGGBB or empty", Width = 94 };
+        private readonly TextBox _strokeWidth = new() { Placeholder = "Stroke", Width = 94 };
+        private readonly TextBox _cornerRadius = new() { Placeholder = "Radius", Width = 94 };
+        private readonly ComboBox _labelPlacement = new() { Width = 200 };
+        private readonly ComboBox _dash = new() { Width = 200 };
+        private readonly TextBox _dashPattern = new() { Placeholder = "dash,gap", Width = 94 };
+        private readonly TextBox _edgeCorner = new() { Placeholder = "Corner", Width = 94 };
+        private readonly TextBox _edgeStroke = new() { Placeholder = "Stroke", Width = 94 };
+        private readonly ComboBox _markerStart = new() { Width = 94 };
+        private readonly ComboBox _markerEnd = new() { Width = 94 };
+        private readonly CheckBox _edgeLabelEditable = new() { Text = "Label editable" };
+        private readonly ComboBox _sourcePort = new() { Width = 94 };
+        private readonly ComboBox _targetPort = new() { Width = 94 };
         private readonly Label _lastEdit = new()
         {
             Text = "No inline edit yet - double-click a node or an edge label.",
@@ -500,6 +517,35 @@ internal static class NodeGraphEditor
             _zIndex.TextChanged += text => WriteNode(node => node.ZIndex = int.TryParse(text, out int z) ? z : node.ZIndex);
             _resizable.CheckedChanged += on => WriteNode(node => node.Resizable = on);
             _draggable.CheckedChanged += on => WriteNode(node => node.Draggable = on);
+            _labelEditable.CheckedChanged += on => WriteNode(node => node.LabelEditable = on);
+
+            // Index 0 is "(card)": the node's own template with no shape outline.
+            _shape.Items.Add("(card)");
+            _shape.Items.AddRange(Enum.GetNames<GraphShape>());
+            _shape.SelectionChanged += index => WriteNode(node => node.Shape = index <= 0 ? null : Enum.GetValues<GraphShape>()[index - 1]);
+            _fill.TextChanged += text => WriteNode(node => node.Style.Fill = ParseHex(text));
+            _stroke.TextChanged += text => WriteNode(node => node.Style.Stroke = ParseHex(text));
+            _strokeWidth.TextChanged += text => WriteNode(node => node.Style.StrokeWidth = float.TryParse(text, out float w) ? w : null);
+            _cornerRadius.TextChanged += text => WriteNode(node => node.Style.CornerRadius = float.TryParse(text, out float r) ? r : null);
+            _labelPlacement.Items.AddRange(Enum.GetNames<LabelPlacement>());
+            _labelPlacement.SelectionChanged += index => WriteNode(node => node.Style.LabelPlacement = Enum.GetValues<LabelPlacement>()[Math.Max(index, 0)]);
+
+            _dash.Items.AddRange(Enum.GetNames<GraphDash>());
+            _dash.SelectionChanged += index => WriteEdge(edge => edge.Dash = Enum.GetValues<GraphDash>()[Math.Max(index, 0)]);
+            _dashPattern.TextChanged += text => WriteEdge(edge =>
+            {
+                var parts = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                edge.CustomDash = parts.Length == 2 && float.TryParse(parts[0], out float d) && float.TryParse(parts[1], out float g) ? DashStyle.Dash(d, g) : null;
+            });
+            _edgeCorner.TextChanged += text => WriteEdge(edge => edge.CornerRadius = Parse(text, edge.CornerRadius));
+            _edgeStroke.TextChanged += text => WriteEdge(edge => edge.StrokeWidth = Parse(text, edge.StrokeWidth));
+            _markerStart.Items.AddRange(Enum.GetNames<GraphMarker>());
+            _markerStart.SelectionChanged += index => WriteEdge(edge => edge.MarkerStart = Enum.GetValues<GraphMarker>()[Math.Max(index, 0)]);
+            _markerEnd.Items.AddRange(Enum.GetNames<GraphMarker>());
+            _markerEnd.SelectionChanged += index => WriteEdge(edge => edge.MarkerEnd = Enum.GetValues<GraphMarker>()[Math.Max(index, 0)]);
+            _edgeLabelEditable.CheckedChanged += on => WriteEdge(edge => edge.LabelEditable = on);
+            _sourcePort.SelectionChanged += index => WriteEdge(edge => edge.SourceHandleId = index >= 0 && index < _sourcePort.Items.Count ? _sourcePort.Items[index] : edge.SourceHandleId);
+            _targetPort.SelectionChanged += index => WriteEdge(edge => edge.TargetHandleId = index >= 0 && index < _targetPort.Items.Count ? _targetPort.Items[index] : edge.TargetHandleId);
 
             // The event carries both strings, which is what a consumer keying an undo step needs;
             // shown here so the round trip through the inline editor is visible, not just felt.
@@ -520,6 +566,15 @@ internal static class NodeGraphEditor
             _nodeFields.Add(_zIndex);
             _nodeFields.Add(_resizable);
             _nodeFields.Add(_draggable);
+            _nodeFields.Add(_labelEditable);
+            _nodeFields.Add(new Label { Text = "Shape", TextColor = ThemeColor.Muted });
+            _nodeFields.Add(_shape);
+            _nodeFields.Add(new Label { Text = "Fill / stroke", TextColor = ThemeColor.Muted });
+            _nodeFields.Add(Row(_fill, _stroke));
+            _nodeFields.Add(new Label { Text = "Stroke width / corner radius", TextColor = ThemeColor.Muted });
+            _nodeFields.Add(Row(_strokeWidth, _cornerRadius));
+            _nodeFields.Add(new Label { Text = "Label placement", TextColor = ThemeColor.Muted });
+            _nodeFields.Add(_labelPlacement);
 
             var deleteNode = new Button
             {
@@ -534,6 +589,15 @@ internal static class NodeGraphEditor
             _edgeFields.Add(_name);
             _edgeFields.Add(new Label { Text = "Routing", TextColor = ThemeColor.Muted });
             _edgeFields.Add(_routing);
+            _edgeFields.Add(new Label { Text = "Dash (Custom reads the pattern)", TextColor = ThemeColor.Muted });
+            _edgeFields.Add(Row(_dash, _dashPattern));
+            _edgeFields.Add(new Label { Text = "Corner radius / stroke width", TextColor = ThemeColor.Muted });
+            _edgeFields.Add(Row(_edgeCorner, _edgeStroke));
+            _edgeFields.Add(new Label { Text = "Markers (start / end)", TextColor = ThemeColor.Muted });
+            _edgeFields.Add(Row(_markerStart, _markerEnd));
+            _edgeFields.Add(new Label { Text = "Ports (source / target)", TextColor = ThemeColor.Muted });
+            _edgeFields.Add(Row(_sourcePort, _targetPort));
+            _edgeFields.Add(_edgeLabelEditable);
 
             var deleteEdge = new Button
             {
@@ -587,11 +651,27 @@ internal static class NodeGraphEditor
                     _zIndex.Text = node.ZIndex.ToString();
                     _resizable.IsChecked = node.Resizable;
                     _draggable.IsChecked = node.Draggable;
+                    _labelEditable.IsChecked = node.LabelEditable;
+                    _shape.SelectedIndex = node.Shape is { } shape ? Array.IndexOf(Enum.GetValues<GraphShape>(), shape) + 1 : 0;
+                    _fill.Text = Hex(node.Style.Fill);
+                    _stroke.Text = Hex(node.Style.Stroke);
+                    _strokeWidth.Text = node.Style.StrokeWidth is { } sw ? Format(sw) : "";
+                    _cornerRadius.Text = node.Style.CornerRadius is { } cr ? Format(cr) : "";
+                    _labelPlacement.SelectedIndex = Array.IndexOf(Enum.GetValues<LabelPlacement>(), node.Style.LabelPlacement);
                 }
                 else if (edge is not null)
                 {
                     _name.Text = edge.Label ?? "";
                     _routing.SelectedIndex = Array.IndexOf(Enum.GetValues<GraphEdgeRouting>(), edge.Routing);
+                    _dash.SelectedIndex = Array.IndexOf(Enum.GetValues<GraphDash>(), edge.Dash);
+                    _dashPattern.Text = edge.CustomDash is { } custom ? $"{Format(custom.Describe().Dash)},{Format(custom.Describe().Gap)}" : "";
+                    _edgeCorner.Text = Format(edge.CornerRadius);
+                    _edgeStroke.Text = Format(edge.StrokeWidth);
+                    _markerStart.SelectedIndex = Array.IndexOf(Enum.GetValues<GraphMarker>(), edge.MarkerStart);
+                    _markerEnd.SelectedIndex = Array.IndexOf(Enum.GetValues<GraphMarker>(), edge.MarkerEnd);
+                    _edgeLabelEditable.IsChecked = edge.LabelEditable;
+                    FillPorts(_sourcePort, _graph.Nodes[edge.SourceId], edge.SourceHandleId);
+                    FillPorts(_targetPort, _graph.Nodes[edge.TargetId], edge.TargetHandleId);
                 }
             }
             finally
@@ -609,6 +689,26 @@ internal static class NodeGraphEditor
         }
 
         private static string Format(float value) => value.ToString("0.##");
+
+        private static string Hex(Color? color) => color is { } c ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : "";
+
+        private static Color? ParseHex(string text)
+        {
+            string t = text.Trim().TrimStart('#');
+            return t.Length == 6 && int.TryParse(t, System.Globalization.NumberStyles.HexNumber, null, out int rgb)
+                ? Color.FromArgb((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF)
+                : null;
+        }
+
+        private static void FillPorts(ComboBox combo, GraphNode? node, string? current)
+        {
+            combo.Items.Clear();
+            if (node is null)
+                return;
+            foreach (var handle in node.Handles)
+                combo.Items.Add(handle.Id);
+            combo.SelectedIndex = current is null ? -1 : combo.Items.IndexOf(current);
+        }
 
         private static float Parse(string text, float fallback) => float.TryParse(text, out float parsed) ? parsed : fallback;
 
