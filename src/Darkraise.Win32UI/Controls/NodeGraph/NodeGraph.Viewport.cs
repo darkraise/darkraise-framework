@@ -70,6 +70,9 @@ public partial class NodeGraph
     /// written, so restoring this restores the consumer's configuration exactly. Interaction
     /// features added later are expected to honour this flag as they land.
     /// <para/>
+    /// Locking also cancels an open inline label edit, discarding what was typed: a lock means the
+    /// model must not change, and a commit is a change.
+    /// <para/>
     /// Locking cancels whatever gesture is in flight. Without that the read-only promise is only
     /// half kept: the mouse-up handlers do not consult this flag, so a drag, resize or reconnect
     /// armed before the lock would still commit on release — while the keyboard guard swallows

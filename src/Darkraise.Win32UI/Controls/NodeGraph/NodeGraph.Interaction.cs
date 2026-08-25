@@ -98,7 +98,10 @@ public partial class NodeGraph
         if (Interactive && RemoveWaypointAt(host.X + hostX, host.Y + hostY))
             return;
 
-        if (Interactive && host.Node.LabelEditable)
+        // The press that preceded this double-click may have grabbed a connection handle or a
+        // resize grip; renaming from there would hijack a gesture the user aimed at something
+        // else. A Ctrl press toggled membership and is a selection gesture, not a rename.
+        if (Interactive && host.Node.LabelEditable && _mode is not (InteractionMode.Connecting or InteractionMode.Resizing) && !IsControlDown())
         {
             BeginLabelEdit(host.Node);
             return;

@@ -234,4 +234,101 @@ public class NodeGraphLabelEditTests
         Assert.Equal("Changed", node.Label);
         Assert.Equal("B", graph.LabelEditorForTests!.Text);
     }
+
+    [Fact]
+    public void OpeningArrangesTheEditorAndQueuesSelectAll()
+    {
+        var (graph, node) = EditableNode();
+        graph.BeginLabelEdit(node);
+        var editor = graph.LabelEditorForTests!;
+        // ArrangeOverride is what creates the native EDIT; Select() queues until it exists.
+        Assert.Equal(new Rectangle(100, 100, 80, 40), new Rectangle(editor.X, editor.Y, editor.Width, editor.Height));
+        Assert.Equal((0, 5), editor.PendingSelectionForTest);
+    }
+
+    [Fact]
+    public void ATinyNodeStillGetsAUsableField()
+    {
+        var (graph, node) = EditableNode();
+        graph.SetViewport(new GraphViewport(0f, 0f, 0.25f));
+        graph.BeginLabelEdit(node);
+        var editor = graph.LabelEditorForTests!;
+        Assert.Equal(60, editor.Width);
+        Assert.Equal(24, editor.Height);
+    }
+
+    [Fact]
+    public void ReplacingTheNodeByIdMidEditCancels()
+    {
+        var (graph, node) = EditableNode();
+        graph.BeginLabelEdit(node);
+        graph.Nodes[0] = new GraphNode { Id = "a", Label = "Alpha", LabelEditable = true, X = 100f, Y = 100f, Width = 80f, Height = 40f };
+        Assert.False(graph.IsEditingLabel);
+    }
+
+    [Fact]
+    public void RemovingTheEdgeMidEditCancels()
+    {
+        var graph = NodeGraphEdgeStyleTests.TwoNodes();
+        var edge = graph.Edges["e"]!;
+        edge.LabelEditable = true;
+        graph.BeginLabelEdit(edge);
+        Assert.True(graph.IsEditingLabel);
+        graph.Edges.Remove(edge);
+        Assert.False(graph.IsEditingLabel);
+    }
+
+    [Fact]
+    public void LoadingADocumentMidEditCancels()
+    {
+        var (graph, node) = EditableNode();
+        string json = graph.ToJson();
+        graph.BeginLabelEdit(node);
+        graph.LoadJson(json);
+        Assert.False(graph.IsEditingLabel);
+    }
+
+    [Fact]
+    public void AnEdgeWithoutARouteRefusesToEdit()
+    {
+        var graph = NodeGraphEdgeStyleTests.TwoNodes();
+        var edge = graph.Edges["e"]!;
+        edge.LabelEditable = true;
+        graph.Nodes["b"]!.Visible = false;
+        graph.BeginLabelEdit(edge);
+        Assert.False(graph.IsEditingLabel);
+    }
+
+    [Fact]
+    public void ANullLabelCommittedEmptyRaisesNothing()
+    {
+        var (graph, node) = EditableNode();
+        node.Label = null;
+        int raised = 0;
+        graph.LabelEdited += (_, _) => raised++;
+        graph.BeginLabelEdit(node);
+        graph.LabelEditorForTests!.RaiseSubmittedForTest();
+        Assert.Equal(0, raised);
+        Assert.Null(node.Label);
+    }
+
+    [Fact]
+    public void ADoubleClickOnAResizeGripDoesNotRename()
+    {
+        var (graph, node) = EditableNode();
+        node.Resizable = true;
+        graph.SelectNode(node);
+        var host = graph.HostFor(node)!;
+        var grip = NodeGraph.ResizeHandlePosition(node, GraphResizeHandle.BottomRight);
+        var s = graph.GraphToScreen(grip.X, grip.Y);
+        int hostX = (int)MathF.Round(s.X) - host.X - 1;
+        int hostY = (int)MathF.Round(s.Y) - host.Y - 1;
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, hostX, hostY);
+        Assert.Equal(NodeGraph.InteractionMode.Resizing, graph.CurrentModeForTests);
+        graph.OnHostDoubleClickedForTests(host, MouseButton.Left, hostX, hostY);
+
+        Assert.False(graph.IsEditingLabel);
+        graph.OnMouseUpForTests(MouseButton.Left, (int)s.X, (int)s.Y);
+    }
 }
