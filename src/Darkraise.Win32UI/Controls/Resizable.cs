@@ -116,8 +116,9 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// <paramref name="minPixels"/> (0 = unset) is a floor in pixels for a panel whose content has a
     /// hard extent its percentage share cannot express — a minimum editor width, say. It holds at every
     /// layout as well as on drags, and it outranks <paramref name="maxSize"/> where the two disagree.
-    /// <paramref name="maxPixels"/> (0 = unset) caps drags only: a group wide enough still lays the
-    /// panel out past it on its percentage share.</summary>
+    /// <paramref name="maxPixels"/> (0 = unset) is the matching ceiling: it holds at every layout as
+    /// well as on drags, and the share above it goes to the panels it does not cap, so a side pane
+    /// declared as a percentage stops growing with the window.</summary>
     public void AddPanel(
         Control content,
         float size = 0f,
@@ -387,6 +388,58 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
                 p.Size = 0f;
     }
 
+    /// <summary>
+    /// Caps every panel above its pixel ceiling and hands the surplus share to the panels the ceiling
+    /// does not bind, in proportion to their shares. Runs after the floors, from the same rebuilt
+    /// split, so widening a window past a cap and narrowing it again restores the declared split.
+    /// </summary>
+    private void ApplyPixelCeilings(int usableExtent)
+    {
+        if (usableExtent <= 0)
+            return;
+
+        bool anyCap = false;
+        int demanded = 0;
+        foreach (var p in _panels)
+        {
+            anyCap |= p.MaxPixels > 0;
+            demanded += p.MinPixels;
+        }
+        if (!anyCap)
+            return;
+
+        // The floors pass rebuilt the split only when it had floors to resolve.
+        if (demanded == 0)
+            Normalize();
+
+        float surplus = 0f;
+        float freeSum = 0f;
+        foreach (var p in _panels)
+        {
+            if (p.MaxPixels > 0)
+            {
+                float cap = p.MaxPixels * 100f / usableExtent;
+                if (p.Size > cap)
+                {
+                    surplus += p.Size - cap;
+                    p.Size = cap;
+                    continue;
+                }
+            }
+            freeSum += p.Size;
+        }
+
+        if (surplus <= 0f || freeSum <= 0f)
+            return;
+
+        foreach (var p in _panels)
+        {
+            bool capped = p.MaxPixels > 0 && p.Size >= p.MaxPixels * 100f / usableExtent - 0.0001f;
+            if (!capped)
+                p.Size += surplus * (p.Size / freeSum);
+        }
+    }
+
     // Raises every panel short of its pixel floor, then takes the difference back out of the panels the
     // floor did not move. It comes out of each of those panels' headroom above its declared Min first,
     // so a percentage minimum survives a neighbour's pixel floor wherever both can hold at once; only
@@ -504,6 +557,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             return;
 
         ApplyPixelFloors((int)available);
+        ApplyPixelCeilings((int)available);
 
         float accPercent = 0f;
         for (int i = 0; i < _panels.Count; i++)
