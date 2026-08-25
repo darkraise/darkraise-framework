@@ -109,7 +109,7 @@ public static class RsonWriter
         // rather than observed. "BlockPar.EC" does NOT follow this rule — see the note near the bottom
         // of this method, where it is handled on its own.
         if (doc.Objects.Count > 0)
-            WriteVisualObjects(sb, padding, doc.Objects);
+            WriteVisualObjects(sb, padding, doc, doc.Objects);
 
         if (doc.Links.Count > 0)
         {
@@ -209,20 +209,30 @@ public static class RsonWriter
     /// checked (both fixtures plus 14 sampled from outside this repo), so it is treated as a stable
     /// rule rather than one more fixture-specific quirk. That single wrapping object is why it is
     /// never simply "the object graph".</summary>
-    private static void WriteVisualObjects(StringBuilder sb, RsonNumberPadding padding, List<ScriptObject> objects)
+    private static void WriteVisualObjects(StringBuilder sb, RsonNumberPadding padding, ScriptSourceDocument doc, List<ScriptObject> objects)
     {
         WriteArrayHeader(sb, 2, "Visual.Objects");
         WriteIndent(sb, 4);
         sb.Append("{\r\n");
 
-        var groups = objects.GroupBy(o => o.Category).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
-        for (int g = 0; g < groups.Count; g++)
+        // Preserved scalars take part in the same ordinal key order as the categories: the
+        // reference writes "ConstellationCount" before "DialogAnswers", which is where that order
+        // puts it.
+        var groups = objects.GroupBy(o => o.Category).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        var keys = groups.Keys.Concat(doc.UnknownObjectGroupFields.Keys).Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        for (int g = 0; g < keys.Count; g++)
         {
-            var items = groups[g].ToList();
-            WriteArrayHeader(sb, 6, groups[g].Key);
+            bool last = g == keys.Count - 1;
+            if (!groups.TryGetValue(keys[g], out var items))
+            {
+                WriteJsonProperty(sb, padding, 6, keys[g], doc.UnknownObjectGroupFields[keys[g]], last);
+                continue;
+            }
+
+            WriteArrayHeader(sb, 6, keys[g]);
             for (int i = 0; i < items.Count; i++)
                 WriteObject(sb, padding, 8, items[i], last: i == items.Count - 1);
-            WriteArrayClose(sb, 6, last: g == groups.Count - 1);
+            WriteArrayClose(sb, 6, last);
         }
 
         WriteIndent(sb, 4);
