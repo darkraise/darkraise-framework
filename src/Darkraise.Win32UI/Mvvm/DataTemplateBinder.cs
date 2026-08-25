@@ -15,6 +15,7 @@ using Darkraise.Win32UI.Controls;
 public static class DataTemplateBinder
 {
     private static readonly Dictionary<Type, Type> _bindings = [];
+    private static readonly Dictionary<Type, Func<DarkraiseScreen, (Control Root, object View)>> _aotFactories = [];
 
     /// <summary>
     /// Scans assemblies and registers all concrete <see cref="ViewBase{T}"/> subtypes.
@@ -61,6 +62,24 @@ public static class DataTemplateBinder
     }
 
     /// <summary>
+    /// Registers a ViewModel → View mapping with a compile-time factory. Unlike <see cref="Register{TViewModel,TView}"/>,
+    /// this path never calls <see cref="Activator"/> or reflects on <c>Initialize</c>/<c>Root</c>, so it is safe for a
+    /// trimmed NativeAOT application.
+    /// </summary>
+    public static void RegisterAot<TViewModel, TView>()
+        where TViewModel : DarkraiseScreen
+        where TView : ViewBase<TViewModel>, new()
+    {
+        _bindings[typeof(TViewModel)] = typeof(TView);
+        _aotFactories[typeof(TViewModel)] = viewModel =>
+        {
+            var view = new TView();
+            view.Initialize((TViewModel)viewModel);
+            return (view.Root, view);
+        };
+    }
+
+    /// <summary>
     /// Non-generic registration for runtime-discovered bindings (e.g. AppShellViewModel subclasses).
     /// The view-type annotation preserves what <see cref="CreateViewWithInstance"/> reflects on, so
     /// framework views passed as <c>typeof(...)</c> literals survive NativeAOT trimming.
@@ -90,12 +109,32 @@ public static class DataTemplateBinder
     }
 
     /// <summary>
+    /// Creates a view from an explicit <see cref="RegisterAot{TViewModel,TView}"/> mapping. A missing mapping is an
+    /// error rather than a convention/reflection fallback: a NativeAOT build must root every reachable view explicitly.
+    /// </summary>
+    public static Control CreateRegisteredViewForModel(DarkraiseScreen viewModel) => CreateRegisteredViewWithInstance(viewModel).Root;
+
+    /// <summary>NativeAOT-safe counterpart of <see cref="CreateViewWithInstance"/>.</summary>
+    public static (Control Root, object View) CreateRegisteredViewWithInstance(DarkraiseScreen viewModel)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+        if (_aotFactories.TryGetValue(viewModel.GetType(), out var factory))
+            return factory(viewModel);
+
+        throw new InvalidOperationException(
+            $"No NativeAOT View mapping found for ViewModel '{viewModel.GetType().Name}'. "
+                + "Call DataTemplateBinder.RegisterAot<TViewModel, TView>() during startup."
+        );
+    }
+
+    /// <summary>
     /// Creates and initializes a View for a ViewModel, returning the <see cref="Control"/> root.
     /// Falls back to <see cref="ViewLocator"/> convention resolution if no explicit binding exists.
     /// Throws a descriptive <see cref="InvalidOperationException"/> when no View can be resolved —
     /// a silent null here used to surface as an inexplicably blank window.
     /// </summary>
     [RequiresUnreferencedCode("View creation uses reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
+    [RequiresDynamicCode("Convention-based view creation can close generic view types at runtime. Use RegisterAot for NativeAOT compatibility.")]
     public static Control? CreateViewForModel(DarkraiseScreen viewModel) => CreateViewWithInstance(viewModel).Root;
 
     /// <summary>
@@ -105,6 +144,7 @@ public static class DataTemplateBinder
     /// configure the Window before the body is attached.
     /// </summary>
     [RequiresUnreferencedCode("View creation uses reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
+    [RequiresDynamicCode("Convention-based view creation can close generic view types at runtime. Use RegisterAot for NativeAOT compatibility.")]
     public static (Control? Root, object? View) CreateViewWithInstance(DarkraiseScreen viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);

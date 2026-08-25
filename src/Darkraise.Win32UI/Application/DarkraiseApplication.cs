@@ -23,7 +23,30 @@ public abstract class DarkraiseApplication
     private EventHandler<DispatchExceptionEventArgs>? _dispatchExceptionHandler;
 
     [RequiresUnreferencedCode("Application bootstrapping uses reflection for ViewModel/View scanning.")]
-    public void Run()
+    [RequiresDynamicCode("Convention-based application bootstrapping can create runtime generic view types.")]
+    public void Run() => RunCore(useReflectionBootstrap: true);
+
+    /// <summary>
+    /// Starts an application that has supplied an explicit root factory and explicit
+    /// <c>DataTemplateBinder.RegisterAot</c> mappings. This avoids the assembly scanning that
+    /// <see cref="Run"/> retains for convention-based applications.
+    /// </summary>
+    public void RunAot() => RunCore(useReflectionBootstrap: false);
+
+    // RunCore contains both modes so lifecycle setup and teardown cannot drift. The reflective calls
+    // are reachable only from Run(), which is itself annotated; RunAot() takes the other branch and
+    // requires ConfigureAot's explicit root/view registrations.
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2026",
+        Justification = "The reflective bootstrap branch is exposed only through the annotated Run() method."
+    )]
+    [UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "The convention bootstrap branch is exposed only through the annotated Run() method."
+    )]
+    private void RunCore(bool useReflectionBootstrap)
     {
         Current = this;
 
@@ -119,10 +142,13 @@ public abstract class DarkraiseApplication
 
         // Bootstrap (scan VMs, register views)
         var bootstrapper = new ApplicationBootstrapper();
-        bootstrapper.Configure(config, Container);
+        if (useReflectionBootstrap)
+            bootstrapper.Configure(config, Container);
+        else
+            bootstrapper.ConfigureAot(config, Container);
 
         // Show root view
-        var rootWindow = bootstrapper.ShowRootView();
+        var rootWindow = useReflectionBootstrap ? bootstrapper.ShowRootView() : bootstrapper.ShowRootViewAot();
 
         // Post-show hook (capture harnesses, automation, etc.)
         OnStarted(rootWindow);

@@ -107,6 +107,11 @@ public class NavigationHost : ContainerControl
         "IL2026",
         Justification = "MVVM view resolution uses reflection by design; consumers opt in via [RootViewModel]/DataTemplateBinder."
     )]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "This convention-only host path is not used by explicit NativeAOT view registrations."
+    )]
     private Control? ResolveView(DarkraiseScreen screen)
     {
         if (_cache.TryGetValue(screen, out var cached))

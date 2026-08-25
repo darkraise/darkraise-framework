@@ -59,6 +59,11 @@ internal sealed class DialogService : IDialogService
         "IL2026",
         Justification = "MVVM view resolution uses reflection by design; AOT consumers pre-register via DataTemplateBinder."
     )]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "This convention-only dialog path is not used by explicit NativeAOT view registrations."
+    )]
     public async Task<bool?> ShowCustomAsync(object viewModel, DialogSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
