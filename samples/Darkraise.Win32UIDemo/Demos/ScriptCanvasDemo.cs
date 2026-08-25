@@ -1,0 +1,119 @@
+namespace Darkraise.Win32UIDemo.Demos;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// The configuration the modder's script canvas uses, shown on its own so the framework
+/// demonstrates it: 36-px square nodes carrying only an icon, a label painted below them outside
+/// the node, four ports (in on the left and top, out on the right and bottom), smooth-step edges
+/// with an 8-px corner, and the three dash styles that distinguish link classes.
+/// </summary>
+internal static class ScriptCanvasDemo
+{
+    private const float Square = 36f;
+    private const float Corner = 8f;
+
+    /// <summary>A square node whose content is the icon; the label is painted below the box, outside
+    /// it. Painted explicitly: a shaped node's host draws no chrome and clips nothing, and node
+    /// content paints its own surface, exactly as the modder's card does.</summary>
+    private sealed class SquareIconContent : ContainerControl
+    {
+        private readonly Icon _icon;
+        private readonly string _label;
+
+        public SquareIconContent(IconKind kind, string label)
+        {
+            _icon = new Icon { Kind = kind, IconSize = 16, StrokeThickness = 1.6f, IsHitTestVisible = false };
+            _label = label;
+            Add(_icon);
+            IsHitTestVisible = false;
+        }
+
+        protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+
+        public override Size MeasureOverride(Size available) => new((int)Square, (int)Square);
+
+        public override void PerformLayout()
+        {
+            if (Width <= 0 || Height <= 0)
+                return;
+            _icon.ArrangeOverride(new Rectangle((Width - 16) / 2, (Height - 16) / 2, 16, 16));
+        }
+
+        protected override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+        {
+            ctx.FillRoundedRect(area.X, area.Y, area.Width, area.Height, Tokens.RadiusMd, Tokens.SurfaceRaised);
+            ctx.DrawRoundedRect(area.X, area.Y, area.Width, area.Height, Tokens.RadiusMd, Tokens.Primary.Base, 1.5f);
+            var (w, h) = ctx.MeasureText(_label, Tokens.FontFamily, Tokens.FontSizeCaption, 0);
+            ctx.DrawText(_label, Tokens.FontFamily, Tokens.FontSizeCaption, 0, Tokens.Foreground, area.X + ((area.Width - w) / 2f), area.Y + area.Height + 4f, w + 1, h + 1);
+        }
+    }
+
+    public static Control Build()
+    {
+        var graph = new NodeGraph
+        {
+            Background = GraphBackground.Dots,
+            ConnectionLineRouting = GraphEdgeRouting.SmoothStep,
+            ShowMinimap = false,
+            ShowZoomControls = true,
+            FitViewOnLoad = true,
+        };
+        graph.RegisterNodeType("script", node => new SquareIconContent((IconKind)node.Tag!, node.Label ?? node.Id));
+
+        (string Id, string Label, IconKind Icon, float X, float Y)[] nodes =
+        [
+            ("op", "Operation", IconKind.Terminal, 40f, 120f),
+            ("if", "If", IconKind.GitBranch, 160f, 120f),
+            ("dialog", "Dialog", IconKind.MessagesSquare, 280f, 40f),
+            ("state", "State", IconKind.Flag, 280f, 200f),
+            ("msg", "Message", IconKind.MessageSquare, 400f, 40f),
+            ("var", "Var", IconKind.Variable, 160f, 260f),
+        ];
+        foreach (var (id, label, icon, x, y) in nodes)
+        {
+            var node = new GraphNode
+            {
+                Id = id,
+                Type = "script",
+                Label = label,
+                Shape = GraphShape.RoundedRectangle,
+                X = x,
+                Y = y,
+                Width = Square,
+                Height = Square,
+                Tag = icon,
+            };
+            node.Handles.Add(new GraphHandle { Id = "in-left", Kind = HandleKind.Target, Side = HandleSide.Left });
+            node.Handles.Add(new GraphHandle { Id = "in-top", Kind = HandleKind.Target, Side = HandleSide.Top });
+            node.Handles.Add(new GraphHandle { Id = "out-right", Kind = HandleKind.Source, Side = HandleSide.Right });
+            node.Handles.Add(new GraphHandle { Id = "out-bottom", Kind = HandleKind.Source, Side = HandleSide.Bottom });
+            graph.Nodes.Add(node);
+        }
+
+        // Code flow solid, dialogue dashed, a state transition dotted — the modder's link classes.
+        graph.Edges.Add(Edge("e1", "op", "if", "out-right", "in-left", GraphDash.Solid));
+        graph.Edges.Add(Edge("e2", "if", "dialog", "out-right", "in-left", GraphDash.Dashed));
+        graph.Edges.Add(Edge("e3", "if", "state", "out-bottom", "in-top", GraphDash.Dotted));
+        graph.Edges.Add(Edge("e4", "dialog", "msg", "out-right", "in-left", GraphDash.Dashed));
+        graph.Edges.Add(Edge("e5", "var", "if", "out-right", "in-top", GraphDash.Solid));
+        return graph;
+    }
+
+    private static GraphEdge Edge(string id, string source, string target, string from, string to, GraphDash dash) =>
+        new()
+        {
+            Id = id,
+            SourceId = source,
+            TargetId = target,
+            SourceHandleId = from,
+            TargetHandleId = to,
+            Routing = GraphEdgeRouting.SmoothStep,
+            CornerRadius = Corner,
+            Dash = dash,
+            MarkerEnd = GraphMarker.Arrow,
+        };
+}
