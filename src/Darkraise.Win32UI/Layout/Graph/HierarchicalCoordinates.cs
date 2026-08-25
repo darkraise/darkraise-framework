@@ -66,17 +66,23 @@ internal static class HierarchicalCoordinates
                 break;
             }
 
-            int victim = -1;
-            for (int i = g.RealCount; i < n && victim < 0; i++)
+            // Every aligned dummy of every block on the cycle at once: one pass per dummy would
+            // be one full longest-path pass each, and a large graph carries thousands of dummies.
+            var victims = new List<int>();
+            for (int i = g.RealCount; i < n; i++)
                 if (root[i] != i && cycle.Contains(root[i]))
-                    victim = i;
-            for (int i = g.RealCount; i < n && victim < 0; i++)
-                if (root[i] != i)
-                    victim = i;
-            if (victim < 0)
+                    victims.Add(i);
+            if (victims.Count == 0)
+                for (int i = g.RealCount; i < n && victims.Count == 0; i++)
+                    if (root[i] != i)
+                        victims.Add(i);
+            if (victims.Count == 0)
                 return null;
-            root[victim] = victim;
-            offset[victim] = 0f;
+            foreach (int victim in victims)
+            {
+                root[victim] = victim;
+                offset[victim] = 0f;
+            }
         }
 
         if (options.Compact)
