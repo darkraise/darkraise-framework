@@ -39,11 +39,11 @@ public partial class NodeGraph
     private bool _pressClearedSelection;
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y) =>
-        PressCanvas(button, x, y, IsShiftDown(), IsControlDown());
+        PressCanvas(button, x, y, IsShiftDown(), IsControlDown(), IsSpaceDown());
 
     /// <summary>Test seam: headless callers have no real keyboard state to synthesise modifiers from.</summary>
-    internal void OnMouseDownForTests(MouseButton button, int x, int y, bool shift = false, bool control = false) =>
-        PressCanvas(button, x, y, shift, control);
+    internal void OnMouseDownForTests(MouseButton button, int x, int y, bool shift = false, bool control = false, bool space = false) =>
+        PressCanvas(button, x, y, shift, control, space);
 
     /// <summary>Test seams for the move and release halves of a gesture.</summary>
     internal void OnMouseMoveForTests(int x, int y) => OnMouseMove(x, y);
@@ -119,7 +119,7 @@ public partial class NodeGraph
             menu.Show(host, cursor.X, cursor.Y, this);
     }
 
-    private void PressCanvas(MouseButton button, int x, int y, bool shift, bool control)
+    private void PressCanvas(MouseButton button, int x, int y, bool shift, bool control, bool space)
     {
         // A gesture already in progress owns the pointer. Without this guard, a second button
         // going down mid-drag (e.g. a middle-button tap during a left-button node drag, which
@@ -128,14 +128,20 @@ public partial class NodeGraph
         if (_mode != InteractionMode.None)
             return;
 
-        if (button == MouseButton.Right)
+        if (button is not (MouseButton.Left or MouseButton.Middle or MouseButton.Right))
+            return;
+
+        // A pan press touches nothing under the pointer: no reconnect, grip, handle, edge or
+        // annotation check. Right and middle always pan; left pans under Space, on a locked
+        // graph, or in Pan mode — unless Shift asks for a marquee.
+        if (button != MouseButton.Left || (WantsPan(button, space) && !shift))
         {
-            RaiseContextRequested(x, y);
+            // Arming click-to-clear is itself a selection change (it clears on release), so it is
+            // gated on Interactive even though the pan is not. Space is a deliberate "just pan".
+            _pressClearedSelection = Interactive && button == MouseButton.Left && !space;
+            BeginPan(button, x, y);
             return;
         }
-
-        if (button is not (MouseButton.Left or MouseButton.Middle))
-            return;
 
         _pressX = x;
         _pressY = y;
@@ -188,53 +194,33 @@ public partial class NodeGraph
             return;
         }
 
-        if (Interactive && button == MouseButton.Left && shift)
-        {
-            BeginMarquee(x, y);
-            return;
-        }
-
-        // Arming click-to-clear is itself a selection change (it clears on release), so it must
-        // stay gated on Interactive even though the pan below it does not.
-        if (Interactive && button == MouseButton.Left)
-            _pressClearedSelection = true;
-
-        _mode = InteractionMode.Panning;
-        CaptureMouse();
+        // Blank canvas with the left button: every pan case (Pan mode, Space, locked graph) left
+        // above, so what remains is a marquee — the Marquee-mode default, or Shift in Pan mode.
+        BeginMarquee(x, y);
     }
 
     internal void OnHostPressed(GraphNodeHost host, MouseButton button, int hostX, int hostY) =>
-        PressHost(host, button, hostX, hostY, IsControlDown());
+        PressHost(host, button, hostX, hostY, IsControlDown(), IsSpaceDown());
 
     /// <summary>Test seam: headless callers have no real keyboard state to synthesise modifiers from.</summary>
-    internal void OnHostPressedForTests(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control = false) =>
-        PressHost(host, button, hostX, hostY, control);
+    internal void OnHostPressedForTests(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control = false, bool space = false) =>
+        PressHost(host, button, hostX, hostY, control, space);
 
-    private void PressHost(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control)
+    private void PressHost(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control, bool space)
     {
-        if (button == MouseButton.Right)
-        {
-            RaiseContextRequested(host.X + hostX, host.Y + hostY);
-            return;
-        }
-
-        if (button is not (MouseButton.Left or MouseButton.Middle))
+        if (button is not (MouseButton.Left or MouseButton.Middle or MouseButton.Right))
             return;
 
         int screenX = host.X + hostX;
         int screenY = host.Y + hostY;
 
-        if (button == MouseButton.Middle)
+        // Claimed as a pan here, before the focus claim below: InputRouter's own rule is that a
+        // middle press must not steal keyboard focus, and a middle-drag pan starting over blank
+        // canvas takes none. A right press is a pan too now, with the menu decided at release.
+        // Ctrl + left on a node stays the membership toggle below, so only Space pans from a host.
+        if (button != MouseButton.Left || space)
         {
-            // Claimed below, not here: InputRouter's own rule is that a middle press must not steal
-            // keyboard focus, and a middle-drag pan starting over blank canvas takes none. Starting
-            // the same pan over a node should not yank focus off a TextBox in another one.
-            _pressX = screenX;
-            _pressY = screenY;
-            _panOrigin = Viewport;
-            _gestureButton = button;
-            _mode = InteractionMode.Panning;
-            CaptureMouse();
+            BeginPan(button, screenX, screenY);
             return;
         }
 
@@ -445,23 +431,14 @@ public partial class NodeGraph
             return;
         }
 
-        if (_mode == InteractionMode.Panning && button != _gestureButton)
-            return;
-
-        bool wasPan = _mode == InteractionMode.Panning;
-
-        // The same tolerance a node press uses to tell a click from a drag — a pan that never left
-        // the rectangle was a click on blank canvas, and clicking blank canvas clears the selection.
-        bool moved = ExceedsDragThreshold(x, y);
-
-        if (_mode != InteractionMode.None)
+        if (_mode == InteractionMode.Panning)
         {
-            _mode = InteractionMode.None;
-            ReleaseMouseCapture();
-        }
+            if (button != _gestureButton)
+                return;
 
-        if (button == MouseButton.Left && wasPan && !moved && _pressClearedSelection)
-            ClearSelection();
+            EndPan(button, x, y);
+            return;
+        }
 
         _pressClearedSelection = false;
     }

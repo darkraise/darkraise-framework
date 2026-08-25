@@ -1,0 +1,187 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphDragModeTests
+{
+    public NodeGraphDragModeTests() => ThemeManager.Initialize();
+
+    internal static NodeGraph Canvas()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.SetDragThresholdForTests(4, 4);
+        graph.Nodes.Add(new GraphNode { Id = "a", X = 100f, Y = 100f, Width = 80f, Height = 40f });
+        return graph;
+    }
+
+    [Fact]
+    public void DefaultModeIsMarquee()
+    {
+        Assert.Equal(CanvasDragMode.Marquee, Canvas().CanvasDragMode);
+    }
+
+    [Fact]
+    public void LeftDragOnBlankCanvasMarqueesByDefault()
+    {
+        var graph = Canvas();
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
+        Assert.Equal(NodeGraph.InteractionMode.Marquee, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(50, 50);
+        graph.OnMouseUpForTests(MouseButton.Left, 50, 50);
+        Assert.Single(graph.SelectedNodes);
+        Assert.Equal(new GraphViewport(0f, 0f, 1f), graph.Viewport);
+    }
+
+    [Fact]
+    public void LeftDragPansWhenTheModeIsPan()
+    {
+        var graph = Canvas();
+        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(520, 430);
+        graph.OnMouseUpForTests(MouseButton.Left, 520, 430);
+        Assert.Equal(20f, graph.Viewport.X, 3);
+        Assert.Equal(30f, graph.Viewport.Y, 3);
+    }
+
+    [Fact]
+    public void SpaceLeftDragPansInMarqueeMode()
+    {
+        var graph = Canvas();
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400, space: true);
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(510, 400);
+        graph.OnMouseUpForTests(MouseButton.Left, 510, 400);
+        Assert.Equal(10f, graph.Viewport.X, 3);
+    }
+
+    [Fact]
+    public void MiddleDragPansInMarqueeMode()
+    {
+        var graph = Canvas();
+        graph.OnMouseDownForTests(MouseButton.Middle, 500, 400);
+        graph.OnMouseMoveForTests(515, 400);
+        graph.OnMouseUpForTests(MouseButton.Middle, 515, 400);
+        Assert.Equal(15f, graph.Viewport.X, 3);
+    }
+
+    [Fact]
+    public void RightDragPansAndOpensNoMenu()
+    {
+        var graph = Canvas();
+        int raised = 0;
+        graph.ContextRequested += (_, _) => raised++;
+
+        graph.OnMouseDownForTests(MouseButton.Right, 500, 400);
+        Assert.Equal(0, raised);
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(530, 400);
+        graph.OnMouseUpForTests(MouseButton.Right, 530, 400);
+
+        Assert.Equal(30f, graph.Viewport.X, 3);
+        Assert.Equal(0, raised);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void RightClickWithoutMovementOpensTheMenuOnRelease()
+    {
+        var graph = Canvas();
+        GraphContextEventArgs? args = null;
+        graph.ContextRequested += (_, e) => args = e;
+
+        graph.OnMouseDownForTests(MouseButton.Right, 500, 400);
+        Assert.Null(args);
+        graph.OnMouseUpForTests(MouseButton.Right, 501, 400);
+
+        Assert.NotNull(args);
+        Assert.Equal(500f, args.Position.X, 3);
+        Assert.Equal(new GraphViewport(0f, 0f, 1f), graph.Viewport);
+    }
+
+    [Fact]
+    public void RightClickOnANodeReportsTheNodeOnRelease()
+    {
+        var graph = Canvas();
+        var node = graph.Nodes["a"]!;
+        var host = graph.HostFor(node)!;
+        GraphContextEventArgs? args = null;
+        graph.ContextRequested += (_, e) => args = e;
+
+        graph.OnHostPressedForTests(host, MouseButton.Right, 10, 10);
+        Assert.Null(args);
+        graph.OnMouseUpForTests(MouseButton.Right, 110, 110);
+
+        Assert.NotNull(args);
+        Assert.Same(node, args.Node);
+    }
+
+    [Fact]
+    public void RightDragFromANodePansWithoutAMenu()
+    {
+        var graph = Canvas();
+        var host = graph.HostFor(graph.Nodes["a"]!)!;
+        int raised = 0;
+        graph.ContextRequested += (_, _) => raised++;
+
+        graph.OnHostPressedForTests(host, MouseButton.Right, 10, 10);
+        graph.OnMouseMoveForTests(140, 110);
+        graph.OnMouseUpForTests(MouseButton.Right, 140, 110);
+
+        Assert.Equal(0, raised);
+        Assert.Equal(30f, graph.Viewport.X, 3);
+    }
+
+    [Fact]
+    public void ARightPressDuringALeftGestureIsIgnored()
+    {
+        var graph = Canvas();
+        int raised = 0;
+        graph.ContextRequested += (_, _) => raised++;
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
+
+        graph.OnMouseDownForTests(MouseButton.Right, 520, 420);
+        graph.OnMouseUpForTests(MouseButton.Right, 520, 420);
+
+        Assert.Equal(NodeGraph.InteractionMode.Marquee, graph.CurrentModeForTests);
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void ALockedGraphStillOpensTheMenuOnRightRelease()
+    {
+        var graph = Canvas();
+        graph.Interactive = false;
+        int raised = 0;
+        graph.ContextRequested += (_, _) => raised++;
+
+        graph.OnMouseDownForTests(MouseButton.Right, 500, 400);
+        graph.OnMouseUpForTests(MouseButton.Right, 500, 400);
+
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public void ALockedGraphStillPansWithTheLeftButtonInMarqueeMode()
+    {
+        // A locked graph cannot marquee-select, so the plain left drag falls back to a pan.
+        var graph = Canvas();
+        graph.Interactive = false;
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+        graph.OnMouseMoveForTests(510, 400);
+        graph.OnMouseUpForTests(MouseButton.Left, 510, 400);
+        Assert.Equal(10f, graph.Viewport.X, 3);
+    }
+}
