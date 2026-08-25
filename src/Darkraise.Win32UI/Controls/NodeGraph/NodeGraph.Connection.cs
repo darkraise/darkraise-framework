@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Theming;
 
@@ -24,6 +24,8 @@ public partial class NodeGraph
     public event EventHandler<GraphConnectionEventArgs>? ConnectionCreated;
 
     internal bool IsConnectingForTests => _mode == InteractionMode.Connecting;
+
+    internal GraphPoint ConnectionFreeEndForTests => _connectionFreeEnd;
 
     internal (GraphNode Node, GraphHandle Handle)? ConnectionSnapTargetForTests => _connectionSnap;
 
