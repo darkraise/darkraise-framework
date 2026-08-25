@@ -92,6 +92,7 @@ public partial class NodeGraph
                 // to freeze the selection as it stands. Disarm it or the release still clears.
                 _pressClearedSelection = false;
                 _drawAnnotationArmed = false;
+                CancelLabelEdit();
             }
 
             // A programmatic write must not leave the lock button painting the opposite state.

@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
@@ -512,6 +512,9 @@ public class TextBox : Control, IFrameTickable
     /// exposes <see cref="Cancelled"/> — exercises Enter-triggered subscribers (e.g. NumberInput's
     /// commit-before-forward wiring) without a live EDIT/message loop.</summary>
     internal void RaiseSubmittedForTest() => Submitted?.Invoke();
+
+    /// <summary>Test seam: invoke <see cref="FocusLost"/> without a live window, for hosts that commit on blur.</summary>
+    internal void RaiseFocusLostForTest() => FocusLost?.Invoke();
 
     /// <summary>
     /// VK_ESCAPE branch of <see cref="EditSubclassProc"/>, extracted so this is exercisable without
