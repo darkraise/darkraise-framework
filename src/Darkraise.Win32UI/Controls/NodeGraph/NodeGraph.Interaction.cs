@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 
@@ -58,9 +58,10 @@ public partial class NodeGraph
     public event EventHandler<GraphNodeEventArgs>? NodeActivated;
 
     /// <summary>
-    /// Raised on a right-press anywhere on the canvas, carrying the graph-space point and whatever
-    /// was under it. The canvas shows no menu of its own: what belongs on one is the consumer's
-    /// question, and a graph editor's answer differs from a read-only viewer's.
+    /// Raised on a right-click anywhere on the canvas — a right press released inside the click
+    /// tolerance; a right drag pans instead — carrying the graph-space point of the press and
+    /// whatever was under it. The canvas shows no menu of its own: what belongs on one is the
+    /// consumer's question, and a graph editor's answer differs from a read-only viewer's.
     /// </summary>
     public event EventHandler<GraphContextEventArgs>? ContextRequested;
 
@@ -88,7 +89,8 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// Supplies the menu for a right-press, built against what the pointer landed on. The canvas
+    /// Supplies the menu for a right-click (release without movement), built against what the
+    /// pointer landed on. The canvas
     /// shows whatever comes back, the way DataGrid does for a cell: a consumer has no supported way
     /// to reach the owning window handle, so leaving it to raise the popup itself would make the
     /// notification unusable for the one thing it exists for.
@@ -133,12 +135,13 @@ public partial class NodeGraph
 
         // A pan press touches nothing under the pointer: no reconnect, grip, handle, edge or
         // annotation check. Right and middle always pan; left pans under Space, on a locked
-        // graph, or in Pan mode — unless Shift asks for a marquee.
-        if (button != MouseButton.Left || (WantsPan(button, space) && !shift))
+        // graph, or in Pan mode without Shift (which asks for a marquee).
+        if (WantsPan(button, shift, space))
         {
             // Arming click-to-clear is itself a selection change (it clears on release), so it is
-            // gated on Interactive even though the pan is not. Space is a deliberate "just pan".
-            _pressClearedSelection = Interactive && button == MouseButton.Left && !space;
+            // gated on Interactive even though the pan is not. Space is a deliberate "just pan",
+            // and a modified click means "modify the selection", never "replace it with nothing".
+            _pressClearedSelection = Interactive && button == MouseButton.Left && !space && !control;
             BeginPan(button, x, y);
             return;
         }
@@ -298,6 +301,8 @@ public partial class NodeGraph
         if (_mode == InteractionMode.None)
             UpdateHover(x, y);
 
+        TrackAutoPan(x, y);
+
         if (_mode is InteractionMode.Connecting or InteractionMode.Reconnecting)
         {
             UpdateConnection(x, y);
@@ -342,11 +347,14 @@ public partial class NodeGraph
         if (_mode != InteractionMode.Panning)
             return;
 
+        _panMoved |= ExceedsDragThreshold(x, y);
         SetViewport(_panOrigin with { X = _panOrigin.X + (x - _pressX), Y = _panOrigin.Y + (y - _pressY) });
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
+        StopAutoPan();
+
         if (_mode == InteractionMode.Connecting)
         {
             // Only the button that armed the connection may commit it — a right-button release
@@ -438,10 +446,7 @@ public partial class NodeGraph
                 return;
 
             EndPan(button, x, y);
-            return;
         }
-
-        _pressClearedSelection = false;
     }
 
     /// <summary>
@@ -469,6 +474,8 @@ public partial class NodeGraph
     {
         if (_mode == InteractionMode.None)
             UpdateHover(host.X + hostX, host.Y + hostY);
+        else
+            TrackAutoPan(host.X + hostX, host.Y + hostY);
     }
 
     /// <summary>
@@ -618,8 +625,8 @@ public partial class NodeGraph
 
     /// <summary>
     /// Direct key-state read rather than a synthesised modifier flag: headless callers (tests) never
-    /// have a real keyboard state to synthesise, so they drive the marquee through <c>BeginMarqueeForTests</c>
-    /// instead of going through this check.
+    /// have a real keyboard state to synthesise, so they pass the modifiers explicitly through
+    /// <c>OnMouseDownForTests</c> instead of going through this check.
     /// </summary>
     private static bool IsShiftDown() => (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
 }

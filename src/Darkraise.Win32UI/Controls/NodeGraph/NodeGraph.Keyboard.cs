@@ -48,6 +48,7 @@ public partial class NodeGraph
                 return true;
 
             case VkEscape:
+                StopAutoPan();
                 if (_mode is InteractionMode.DraggingNodes or InteractionMode.PressPending)
                     CancelNodeDrag();
                 else if (_mode == InteractionMode.Marquee)
@@ -195,6 +196,7 @@ public partial class NodeGraph
     /// </summary>
     private void CancelActiveGesture()
     {
+        StopAutoPan();
         switch (_mode)
         {
             case InteractionMode.DraggingNodes:
