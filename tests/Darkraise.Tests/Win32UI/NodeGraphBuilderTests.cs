@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Tests.Win32UI;
+namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
@@ -295,5 +295,52 @@ public class NodeGraphBuilderTests
 
         Assert.NotNull(captured);
         Assert.Single(captured!.Nodes);
+    }
+
+    [Fact]
+    public void InteractionHelpersConfigureTheGraph()
+    {
+        var graph = View.NodeGraph().DragMode(CanvasDragMode.Pan).Guides(false).AutoPan(false).Build();
+        Assert.Equal(CanvasDragMode.Pan, graph.CanvasDragMode);
+        Assert.False(graph.AlignmentGuides);
+        Assert.False(graph.AutoPan);
+    }
+
+    [Fact]
+    public void NodeAndEdgeExtensionsSetTheFlags()
+    {
+        var node = new GraphNode().ZIndex(3).LabelEditable();
+        Assert.Equal(3, node.ZIndex);
+        Assert.True(node.LabelEditable);
+        Assert.True(new GraphEdge { SourceId = "a", TargetId = "b" }.LabelEditable().LabelEditable);
+        var annotation = new GraphAnnotation().Locked();
+        Assert.False(annotation.Movable);
+        Assert.False(annotation.Resizable);
+    }
+
+    [Fact]
+    public void EventHelpersSubscribe()
+    {
+        int hits = 0;
+        var graph = View.NodeGraph()
+            .OnLabelEdited((_, _) => hits++)
+            .OnAnnotationDrawn((_, _) => hits++)
+            .OnAnnotationMoved((_, _) => hits++)
+            .OnAnnotationResized((_, _) => hits++)
+            .OnZOrderChanged((_, _) => hits++)
+            .Node(new GraphNode { Id = "a", Label = "A", LabelEditable = true, Width = 80f, Height = 40f })
+            .Build();
+        graph.Width = 800;
+        graph.Height = 600;
+        graph.IsVisualNode = true;
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        graph.BeginLabelEdit(graph.Nodes["a"]!);
+        graph.LabelEditorForTests!.Text = "B";
+        graph.LabelEditorForTests!.RaiseSubmittedForTest();
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.BringToFront();
+
+        Assert.Equal(2, hits);
     }
 }

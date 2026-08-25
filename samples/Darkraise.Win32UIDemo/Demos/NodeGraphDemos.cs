@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UIDemo.Demos;
+namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Builder;
@@ -277,6 +277,8 @@ internal static class NodeGraphDemos
                 Variant = SemanticVariant.Destructive,
                 Command = new RelayCommand<GraphNode>(node => graph.Nodes.Remove(node)),
             },
+            MenuItem.Separator(),
+            .. graph.ZOrderItems,
         ];
 
     /// <summary>Duplicate/Delete for an edge, mirroring <see cref="BuildNodeToolbar"/>.</summary>
