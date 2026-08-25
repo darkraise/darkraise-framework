@@ -1,0 +1,256 @@
+namespace Darkraise.Win32UI.Layout.Graph;
+
+using Darkraise.Win32UI.Controls;
+
+/// <summary>
+/// Lays each link-connected component out with <see cref="Inner"/> and packs the results onto
+/// shelves. Isolated, unconstrained nodes flow in rows at the top in rank order. Components are
+/// ordered by their lowest-ranked member, and consecutive components whose constrained-node rank
+/// ranges overlap are merged into one band and laid out together — stacking those would put a
+/// later-ranked node above an earlier one. Bands go left to right on a shelf, each dropped just
+/// far enough that its constrained nodes sit strictly below the previous band's, and a new shelf
+/// starts below everything above; cross-band constraints therefore hold without repair. A final
+/// float-space repair is a safety net that reports through <see cref="LayoutMetrics.Repaired"/>.
+/// </summary>
+public sealed class ComponentLayout : IGraphLayout
+{
+    private sealed record Band(Dictionary<string, GraphPoint> Placed, float Width, float Height, List<string> Roots);
+
+    public required IGraphLayout Inner { get; init; }
+
+    public ComponentLayoutOptions Options { get; init; } = new();
+
+    public LayoutResult Compute(LayoutGraph graph)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        var anchors = graph.Anchors;
+        var positions = new Dictionary<string, GraphPoint>(anchors.Count);
+        if (anchors.Count == 0)
+            return new LayoutResult(positions, LayoutMetrics.Empty);
+
+        var index = new Dictionary<string, int>(anchors.Count);
+        for (int i = 0; i < anchors.Count; i++)
+            index[anchors[i].Id] = i;
+
+        var adjacent = new List<int>[anchors.Count];
+        for (int i = 0; i < anchors.Count; i++)
+            adjacent[i] = [];
+        foreach (var edge in graph.Edges)
+        {
+            int u = index[graph.AnchorOf(edge.SourceId)];
+            int v = index[graph.AnchorOf(edge.TargetId)];
+            if (u == v)
+                continue;
+            adjacent[u].Add(v);
+            adjacent[v].Add(u);
+        }
+
+        var constrained = new HashSet<int>();
+        foreach (var constraint in graph.OrderConstraints)
+        {
+            constrained.Add(index[constraint.BeforeId]);
+            constrained.Add(index[constraint.AfterId]);
+        }
+
+        var components = Components(anchors.Count, adjacent);
+        var flow = new List<int>();
+        var sources = new List<List<int>>();
+        foreach (var component in components)
+        {
+            bool isolated = component.Count == 1 && adjacent[component[0]].Count == 0 && !constrained.Contains(component[0]);
+            if (isolated && Options.IsolatedNodes == IsolatedNodePlacement.FlowFirst)
+                flow.Add(component[0]);
+            else
+                sources.Add(component);
+        }
+
+        var bands = new List<Band>();
+        foreach (var members in MergeBands(sources, constrained))
+        {
+            var ids = members.Select(i => anchors[i].Id).ToHashSet();
+            var result = Inner.Compute(Subgraph(graph, ids));
+            if (!result.Applied)
+                return result;
+
+            float minX = float.PositiveInfinity, minY = float.PositiveInfinity, maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+            foreach (string id in members.Select(i => anchors[i].Id))
+            {
+                var footprint = graph.Footprint(id);
+                var p = result.Positions[id];
+                minX = MathF.Min(minX, p.X + footprint.X);
+                minY = MathF.Min(minY, p.Y + footprint.Y);
+                maxX = MathF.Max(maxX, p.X + footprint.Right);
+                maxY = MathF.Max(maxY, p.Y + footprint.Bottom);
+            }
+
+            var placed = new Dictionary<string, GraphPoint>(members.Count);
+            foreach (string id in members.Select(i => anchors[i].Id))
+                placed[id] = new GraphPoint(result.Positions[id].X - minX, result.Positions[id].Y - minY);
+            var roots = members.Where(constrained.Contains).Select(i => anchors[i].Id).ToList();
+            bands.Add(new Band(placed, maxX - minX, maxY - minY, roots));
+        }
+
+        float shelfWidth = PackShelves(bands, positions);
+        if (flow.Count > 0)
+        {
+            float flowHeight = Flow(graph, flow.Select(i => anchors[i].Id).ToList(), shelfWidth, positions);
+            float shift = flowHeight + Options.BandGapY;
+            foreach (var band in bands)
+                foreach (string id in band.Placed.Keys)
+                    positions[id] = new GraphPoint(positions[id].X, positions[id].Y + shift);
+        }
+
+        var rank = anchors.Select(a => a.Id).ToList();
+        if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
+            return LayoutResult.Refused("The order constraints could not be satisfied after packing the components.");
+        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired));
+    }
+
+    private static List<List<int>> Components(int count, List<int>[] adjacent)
+    {
+        var componentOf = new int[count];
+        Array.Fill(componentOf, -1);
+        var components = new List<List<int>>();
+        for (int seed = 0; seed < count; seed++)
+        {
+            if (componentOf[seed] >= 0)
+                continue;
+            var members = new List<int>();
+            var queue = new Queue<int>();
+            componentOf[seed] = components.Count;
+            queue.Enqueue(seed);
+            while (queue.Count > 0)
+            {
+                int node = queue.Dequeue();
+                members.Add(node);
+                foreach (int next in adjacent[node])
+                {
+                    if (componentOf[next] >= 0)
+                        continue;
+                    componentOf[next] = components.Count;
+                    queue.Enqueue(next);
+                }
+            }
+
+            members.Sort();
+            components.Add(members);
+        }
+
+        return components;
+    }
+
+    /// <summary>Unconstrained components first, in order; then the constrained ones by lowest
+    /// constrained rank, merged while their constrained-rank ranges overlap.</summary>
+    internal static List<List<int>> MergeBands(List<List<int>> components, HashSet<int> constrained)
+    {
+        var bands = new List<List<int>>();
+        foreach (var component in components)
+            if (!component.Any(constrained.Contains))
+                bands.Add(component);
+
+        var rooted = components
+            .Where(c => c.Any(constrained.Contains))
+            .Select(c => (Ids: c, Min: c.Where(constrained.Contains).Min(), Max: c.Where(constrained.Contains).Max()))
+            .OrderBy(c => c.Min)
+            .ToList();
+
+        List<int>? current = null;
+        int currentMax = -1;
+        foreach (var component in rooted)
+        {
+            if (current is not null && component.Min < currentMax)
+            {
+                current.AddRange(component.Ids);
+                currentMax = Math.Max(currentMax, component.Max);
+                continue;
+            }
+
+            current = new List<int>(component.Ids);
+            currentMax = component.Max;
+            bands.Add(current);
+        }
+
+        return bands;
+    }
+
+    /// <summary>The band's anchors plus their attached descendants, in the graph's own list order
+    /// so rank is preserved; edges and constraints with both ends inside.</summary>
+    private static LayoutGraph Subgraph(LayoutGraph graph, HashSet<string> anchorIds)
+    {
+        var nodes = graph.Nodes.Where(n => anchorIds.Contains(graph.AnchorOf(n.Id))).ToList();
+        var edges = graph.Edges.Where(e => anchorIds.Contains(graph.AnchorOf(e.SourceId)) && anchorIds.Contains(graph.AnchorOf(e.TargetId))).ToList();
+        var constraints = graph.OrderConstraints.Where(c => anchorIds.Contains(c.BeforeId) && anchorIds.Contains(c.AfterId)).ToList();
+        return new LayoutGraph(nodes, edges, constraints);
+    }
+
+    private float PackShelves(List<Band> bands, Dictionary<string, GraphPoint> positions)
+    {
+        double area = 0;
+        float widest = 0f;
+        foreach (var band in bands)
+        {
+            area += (double)(band.Width + Options.BandGapX) * (band.Height + Options.BandGapY);
+            widest = MathF.Max(widest, band.Width);
+        }
+
+        float shelfWidth = Options.ShelfWidth > 0f
+            ? MathF.Max(Options.ShelfWidth, widest)
+            : MathF.Max(widest, (float)Math.Sqrt(area * Options.AspectRatio));
+
+        float shelfX = 0f, shelfTop = 0f, shelfBottom = 0f;
+        float? previousRootsBottom = null;
+        foreach (var band in bands)
+        {
+            if (shelfX > 0f && shelfX + (band.Width / 2f) > shelfWidth)
+            {
+                shelfX = 0f;
+                shelfTop = shelfBottom + Options.BandGapY;
+                previousRootsBottom = null;
+            }
+
+            float y = shelfTop;
+            if (previousRootsBottom is float prior && band.Roots.Count > 0)
+                y = MathF.Max(y, prior + 1f - band.Roots.Min(id => band.Placed[id].Y));
+
+            foreach (var (id, p) in band.Placed)
+                positions[id] = new GraphPoint(p.X + shelfX, p.Y + y);
+            if (band.Roots.Count > 0)
+                previousRootsBottom = band.Roots.Max(id => positions[id].Y);
+            shelfBottom = MathF.Max(shelfBottom, y + band.Height);
+            shelfX += band.Width + Options.BandGapX;
+        }
+
+        return shelfWidth;
+    }
+
+    private float Flow(LayoutGraph graph, List<string> ids, float shelfWidth, Dictionary<string, GraphPoint> positions)
+    {
+        double area = 0;
+        float widest = 0f;
+        foreach (string id in ids)
+        {
+            var footprint = graph.Footprint(id);
+            area += (double)(footprint.Width + Options.FlowGapX) * (footprint.Height + Options.FlowGapY);
+            widest = MathF.Max(widest, footprint.Width);
+        }
+
+        float flowWidth = MathF.Max(widest, MathF.Max(shelfWidth, (float)Math.Sqrt(area * Options.AspectRatio)));
+        float x = 0f, y = 0f, rowHeight = 0f;
+        foreach (string id in ids)
+        {
+            var footprint = graph.Footprint(id);
+            if (x > 0f && x + footprint.Width > flowWidth)
+            {
+                x = 0f;
+                y += rowHeight + Options.FlowGapY;
+                rowHeight = 0f;
+            }
+
+            positions[id] = new GraphPoint(x - footprint.X, y - footprint.Y);
+            x += footprint.Width + Options.FlowGapX;
+            rowHeight = MathF.Max(rowHeight, footprint.Height);
+        }
+
+        return y + rowHeight;
+    }
+}

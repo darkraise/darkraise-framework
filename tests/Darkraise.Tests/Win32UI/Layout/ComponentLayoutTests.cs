@@ -1,0 +1,121 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout.Graph;
+
+public class ComponentLayoutTests
+{
+    private static LayoutNode Node(string id, string? parent = null, float ox = 0f) =>
+        new(id, new GraphSize(40f, 20f), parent, new GraphPoint(ox, 0f));
+
+    private static ComponentLayout Packer() => new() { Inner = new HierarchicalLayout() };
+
+    private sealed class Refusing : IGraphLayout
+    {
+        public LayoutResult Compute(LayoutGraph graph) => LayoutResult.Refused("nope");
+    }
+
+    [Fact]
+    public void TwoChainsGoOntoShelves()
+    {
+        var graph = new LayoutGraph([Node("a"), Node("b"), Node("c"), Node("d")], [new("a", "b"), new("c", "d")]);
+        var result = Packer().Compute(graph);
+        Assert.True(result.Applied);
+        Assert.Equal(new GraphPoint(0f, 0f), result.Positions["a"]);
+        Assert.Equal(new GraphPoint(80f, 0f), result.Positions["b"]);
+        // Shelf width from area: sqrt(2 × 152 × 52 × 1.6) ≈ 159, so the second band wraps to a new shelf.
+        Assert.Equal(new GraphPoint(0f, 52f), result.Positions["c"]);
+        Assert.Equal(new GraphPoint(80f, 52f), result.Positions["d"]);
+    }
+
+    [Fact]
+    public void WideShelfKeepsBandsSideBySide()
+    {
+        var graph = new LayoutGraph([Node("a"), Node("b"), Node("c"), Node("d")], [new("a", "b"), new("c", "d")]);
+        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
+        Assert.Equal(new GraphPoint(152f, 0f), result.Positions["c"]);
+    }
+
+    [Fact]
+    public void IsolatedNodesFlowFirstAndBandsShiftDown()
+    {
+        var graph = new LayoutGraph([Node("p"), Node("q"), Node("a"), Node("b")], [new("a", "b")]);
+        var result = Packer().Compute(graph);
+        Assert.Equal(new GraphPoint(0f, 0f), result.Positions["p"]);
+        Assert.Equal(new GraphPoint(56f, 0f), result.Positions["q"]);
+        Assert.Equal(new GraphPoint(0f, 52f), result.Positions["a"]);
+        Assert.Equal(new GraphPoint(80f, 52f), result.Positions["b"]);
+    }
+
+    [Fact]
+    public void SeparateKeepsIsolatedNodesAsBands()
+    {
+        var graph = new LayoutGraph([Node("p"), Node("a"), Node("b")], [new("a", "b")]);
+        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { IsolatedNodes = IsolatedNodePlacement.Separate, ShelfWidth = 400f } }.Compute(graph);
+        Assert.Equal(new GraphPoint(0f, 0f), result.Positions["p"]);
+        Assert.Equal(new GraphPoint(72f, 0f), result.Positions["a"]);
+    }
+
+    [Fact]
+    public void ComponentsWithOverlappingConstrainedRanksMergeIntoOneBand()
+    {
+        // Ranks: a 0, c 1, d 2, b 3. Chain a→b spans [0, 3], chain c→d spans [1, 2]: one band, laid out together.
+        var graph = new LayoutGraph(
+            [Node("a"), Node("c"), Node("d"), Node("b")],
+            [new("a", "b"), new("c", "d")],
+            [new("a", "b"), new("c", "d")]);
+        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
+        Assert.Equal(0f, result.Positions["a"].X);
+        Assert.Equal(0f, result.Positions["c"].X);
+        Assert.Equal(36f, result.Positions["c"].Y);
+        Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
+    }
+
+    [Fact]
+    public void MergeBandsPutsUnconstrainedComponentsFirst()
+    {
+        var bands = ComponentLayout.MergeBands([[0, 5], [1, 2], [3, 4]], [0, 5, 1, 2]);
+        Assert.Equal([[3, 4], [0, 5, 1, 2]], bands);
+    }
+
+    [Fact]
+    public void CrossBandConstraintHoldsWithoutRepair()
+    {
+        var graph = new LayoutGraph(
+            [Node("a"), Node("b"), Node("c"), Node("d")],
+            [new("a", "b"), new("c", "d")],
+            [new("b", "c")]);
+        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
+        Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
+        Assert.Equal(0, result.Metrics.Repaired);
+        Assert.Equal(new GraphPoint(152f, 1f), result.Positions["c"]);
+    }
+
+    [Fact]
+    public void AttachedNodesTravelWithTheirBand()
+    {
+        var graph = new LayoutGraph([Node("a"), Node("x", parent: "a", ox: 48f), Node("b")], [new("a", "b")]);
+        var result = Packer().Compute(graph);
+        Assert.Equal(new GraphPoint(128f, 0f), result.Positions["b"]);
+        Assert.False(result.Positions.ContainsKey("x"));
+    }
+
+    [Fact]
+    public void InnerRefusalPropagates()
+    {
+        var graph = new LayoutGraph([Node("a"), Node("b")], [new("a", "b")]);
+        var result = new ComponentLayout { Inner = new Refusing() }.Compute(graph);
+        Assert.False(result.Applied);
+        Assert.Equal("nope", result.Refusal);
+    }
+
+    [Fact]
+    public void ResultIsDeterministic()
+    {
+        LayoutNode[] nodes = [Node("a"), Node("b"), Node("c"), Node("d"), Node("e"), Node("f"), Node("g")];
+        LayoutEdge[] edges = [new("a", "b"), new("c", "d"), new("d", "e"), new("c", "e")];
+        var first = Packer().Compute(new LayoutGraph(nodes, edges));
+        var second = Packer().Compute(new LayoutGraph(nodes, edges));
+        Assert.Equal(first.Positions.OrderBy(p => p.Key), second.Positions.OrderBy(p => p.Key));
+    }
+}
