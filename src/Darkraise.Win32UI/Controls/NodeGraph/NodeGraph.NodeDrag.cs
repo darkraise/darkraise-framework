@@ -151,6 +151,12 @@ public partial class NodeGraph
             targetY = MathF.Round(targetY / SnapGrid.Height) * SnapGrid.Height;
         }
 
+        // Guides win over the grid: a node aligned with its neighbour reads as intended even when
+        // that neighbour is off-grid.
+        var (guideDx, guideDy) = SnapRectToGuides(targetX, targetY, _dragPrimary.EffectiveWidth, _dragPrimary.EffectiveHeight, _draggingNodes);
+        targetX += guideDx;
+        targetY += guideDy;
+
         float offsetX = targetX - primaryBaseline.X;
         float offsetY = targetY - primaryBaseline.Y;
 
@@ -160,6 +166,7 @@ public partial class NodeGraph
 
     private void EndNodeDrag()
     {
+        ClearGuides();
         if (_draggingNodes.Count == 0)
             return;
 
@@ -194,6 +201,7 @@ public partial class NodeGraph
     /// </summary>
     private void CancelNodeDrag()
     {
+        ClearGuides();
         for (int i = 0; i < _draggingNodes.Count; i++)
             _draggingNodes[i].SetPosition(_dragOrigins[i].X, _dragOrigins[i].Y);
 
