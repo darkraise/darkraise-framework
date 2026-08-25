@@ -196,7 +196,8 @@ public partial class NodeGraph
 
         // Blank canvas with the left button: every pan case (Pan mode, Space, locked graph) left
         // above, so what remains is a marquee — the Marquee-mode default, or Shift in Pan mode.
-        BeginMarquee(x, y);
+        // Shift adds, Ctrl toggles; Shift wins when both are down.
+        BeginMarquee(x, y, additive: shift, toggle: control && !shift);
     }
 
     internal void OnHostPressed(GraphNodeHost host, MouseButton button, int hostX, int hostY) =>
