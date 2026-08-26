@@ -162,19 +162,26 @@ internal static class OrganicSimulation
     }
 
     /// <summary>
+    /// A spring between two bodies, attached where the linked cards sit: each attachment is the
+    /// card's centre relative to its body's centre, with the card's size for the rest length.
+    /// </summary>
+    internal readonly record struct BodySpring(int A, int B, float AX, float AY, float AW, float AH, float BX, float BY, float BW, float BH);
+
+    /// <summary>
     /// Force simulation over rigid bodies: each id is a box whose centre is the particle. A spring
-    /// per link rests at the spring length plus the two boxes' half-extents along it, so linked
-    /// boxes settle a spring apart edge to edge; repulsion acts on the gap between two boxes, with
-    /// the local cutoff widened by the widest box; gravity toward the centroid; the flow bias keeps
-    /// a link's source box left of its target box by the spring length. Seeded on a diagonal in
-    /// rank order, boxes end to end, so there is no randomness. Returns top-left corners.
+    /// per link pulls the two linked cards — not the body centres — to rest a gap apart edge to
+    /// edge, so a card at the edge of a wide body draws its neighbour to itself and not to the
+    /// far side of the body; repulsion acts on the gap between two boxes, with the local cutoff
+    /// widened by the widest box; gravity toward the centroid; the flow bias keeps a link's source
+    /// card left of its target card by the gap. Seeded on a diagonal in rank order, boxes end to
+    /// end, so there is no randomness. Returns top-left corners.
     /// </summary>
     internal static Dictionary<int, (float X, float Y)> SimulateBodies(
         List<int> ids,
-        List<(int A, int B)> links,
+        List<BodySpring> springs,
         int[] rank,
         Func<int, (float W, float H)> size,
-        float springLength,
+        float restGap,
         float repulsionStrength)
     {
         var order = ids.OrderBy(id => rank[id]).ThenBy(id => id).ToArray();
@@ -193,24 +200,24 @@ internal static class OrganicSimulation
             (w[i], h[i]) = size(order[i]);
             x[i] = seedX + (w[i] / 2f);
             y[i] = seedY + (h[i] / 2f);
-            seedX += w[i] + springLength;
-            seedY += h[i] + springLength;
+            seedX += w[i] + restGap;
+            seedY += h[i] + restGap;
         }
 
-        var pairs = new List<(int A, int B)>();
-        foreach (var (a, b) in links)
-            if (index.TryGetValue(a, out int ia) && index.TryGetValue(b, out int ib) && ia != ib)
-                pairs.Add((ia, ib));
+        var pairs = new List<BodySpring>();
+        foreach (var spring in springs)
+            if (index.TryGetValue(spring.A, out int ia) && index.TryGetValue(spring.B, out int ib) && ia != ib)
+                pairs.Add(spring with { A = ia, B = ib });
 
         float widest = 0f;
         for (int i = 0; i < n; i++)
             widest = MathF.Max(widest, MathF.Max(w[i], h[i]));
-        float range = (RepulsionRangeInSprings * springLength) + widest;
+        float range = (RepulsionRangeInSprings * restGap) + widest;
         float range2 = range * range;
 
         // Half of a box's extent along a unit direction: its width's share horizontally, its
         // height's share vertically.
-        float Half(int i, float ux, float uy) => (MathF.Abs(ux) * w[i] / 2f) + (MathF.Abs(uy) * h[i] / 2f);
+        static float Half(float bw, float bh, float ux, float uy) => (MathF.Abs(ux) * bw / 2f) + (MathF.Abs(uy) * bh / 2f);
 
         var fx = new float[n];
         var fy = new float[n];
@@ -240,7 +247,7 @@ internal static class OrganicSimulation
                     if (d2 > range2)
                         continue;
                     float d = MathF.Sqrt(d2);
-                    float gap = MathF.Max(d - Half(i, dx / d, dy / d) - Half(j, dx / d, dy / d), 1f);
+                    float gap = MathF.Max(d - Half(w[i], h[i], dx / d, dy / d) - Half(w[j], h[j], dx / d, dy / d), 1f);
                     float push = MathF.Min(repulsionStrength / (gap * gap), RepulsionCap) / d;
                     fx[i] -= push * dx;
                     fy[i] -= push * dy;
@@ -252,23 +259,25 @@ internal static class OrganicSimulation
                 fy[i] += (cy - y[i]) * GravityStrength;
             }
 
-            foreach (var (a, b) in pairs)
+            foreach (var s in pairs)
             {
-                float dx = x[b] - x[a];
-                float dy = y[b] - y[a];
+                float ax = x[s.A] + s.AX, ay = y[s.A] + s.AY;
+                float bx = x[s.B] + s.BX, by = y[s.B] + s.BY;
+                float dx = bx - ax;
+                float dy = by - ay;
                 float d = MathF.Max(MathF.Sqrt((dx * dx) + (dy * dy)), 1f);
-                float rest = springLength + Half(a, dx / d, dy / d) + Half(b, dx / d, dy / d);
+                float rest = restGap + Half(s.AW, s.AH, dx / d, dy / d) + Half(s.BW, s.BH, dx / d, dy / d);
                 float pull = (d - rest) * SpringStrength / d;
-                fx[a] += pull * dx;
-                fy[a] += pull * dy;
-                fx[b] -= pull * dx;
-                fy[b] -= pull * dy;
+                fx[s.A] += pull * dx;
+                fy[s.A] += pull * dy;
+                fx[s.B] -= pull * dx;
+                fy[s.B] -= pull * dy;
 
-                float shortfall = (x[a] + (w[a] / 2f) + springLength + (w[b] / 2f)) - x[b];
+                float shortfall = (ax + (s.AW / 2f) + restGap + (s.BW / 2f)) - bx;
                 if (shortfall > 0f)
                 {
-                    fx[b] += shortfall * FlowStrength;
-                    fx[a] -= shortfall * FlowStrength;
+                    fx[s.B] += shortfall * FlowStrength;
+                    fx[s.A] -= shortfall * FlowStrength;
                 }
             }
 

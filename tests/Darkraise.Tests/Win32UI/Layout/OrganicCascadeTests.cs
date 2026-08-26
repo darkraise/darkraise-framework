@@ -106,6 +106,18 @@ public class OrganicCascadeTests
     }
 
     [Fact]
+    public void AnUnconstrainedJoinMovesPastAnUnconstrainedSibling()
+    {
+        // The same shape with only 0's children pinned: 3 and 4 are free, so 4 goes to its
+        // parents' mean row above 3, and 3 stacks under it.
+        var (o, i) = Adjacency(5, (0, 1), (0, 2), (2, 3), (2, 4), (1, 4));
+        var at = Place(5, o, i, [1, 2]);
+        Assert.Equal((160f, 18f), at[4]);
+        Assert.True(at[3].Y >= 18f + 20f + 16f, $"3 at {at[3]}");
+        AssertNoOverlap(at);
+    }
+
+    [Fact]
     public void ALongChainWrapsUnderItself()
     {
         var (o, i) = Chain(12);

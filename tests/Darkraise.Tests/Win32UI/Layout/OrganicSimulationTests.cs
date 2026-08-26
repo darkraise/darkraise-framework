@@ -111,13 +111,28 @@ public class OrganicSimulationTests
 
     private static (float W, float H) Box(int id) => id == 0 ? (200f, 40f) : (40f, 40f);
 
+    /// <summary>A spring between two bodies attached at their centres, the cards as big as the bodies.</summary>
+    private static OrganicSimulation.BodySpring Spring(int a, int b) => new(a, b, 0f, 0f, Box(a).W, Box(a).H, 0f, 0f, Box(b).W, Box(b).H);
+
+    [Fact]
+    public void ASpringAttachedAtACardDrawsTheNeighbourToThatCardNotTheBodysCentre()
+    {
+        // Body 0 is 600 wide; its linked card sits at its left edge (offset -280 from the centre).
+        // Body 1 must settle near that card, not a gap beyond body 0's far side.
+        float restGap = 80f;
+        float repulsion = OrganicSimulation.RepulsionPerSpringCubed * restGap * restGap * restGap;
+        var at = OrganicSimulation.SimulateBodies([0, 1], [new(0, 1, -280f, 0f, 40f, 40f, 0f, 0f, 40f, 40f)], Rank(2), id => id == 0 ? (600f, 40f) : (40f, 40f), restGap, repulsion);
+        float cardX = at[0].X;
+        Assert.True(MathF.Abs(at[1].X - cardX) < 300f, $"body 1 at {at[1]} is far from the card at x {cardX} of body 0 at {at[0]}");
+    }
+
     [Fact]
     public void TwoLinkedBodiesRestAboutASpringApartEdgeToEdgeAndDeterministic()
     {
         float spring = 80f;
         float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
-        var a = OrganicSimulation.SimulateBodies([0, 1], [(0, 1)], Rank(2), Box, spring, repulsion);
-        var b = OrganicSimulation.SimulateBodies([0, 1], [(0, 1)], Rank(2), Box, spring, repulsion);
+        var a = OrganicSimulation.SimulateBodies([0, 1], [Spring(0, 1)], Rank(2), Box, spring, repulsion);
+        var b = OrganicSimulation.SimulateBodies([0, 1], [Spring(0, 1)], Rank(2), Box, spring, repulsion);
         Assert.Equal(a[0], b[0]);
         Assert.Equal(a[1], b[1]);
         Assert.True(a[1].X > a[0].X + 200f, $"flow bias: the target's box sits right of the source's; {a[0]} → {a[1]}");
@@ -130,7 +145,7 @@ public class OrganicSimulationTests
     {
         float spring = 80f;
         float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
-        var at = OrganicSimulation.SimulateBodies([0, 1, 2], [(0, 2), (1, 2)], Rank(3), _ => (40f, 40f), spring, repulsion);
+        var at = OrganicSimulation.SimulateBodies([0, 1, 2], [new(0, 2, 0f, 0f, 40f, 40f, 0f, 0f, 40f, 40f), new(1, 2, 0f, 0f, 40f, 40f, 0f, 0f, 40f, 40f)], Rank(3), _ => (40f, 40f), spring, repulsion);
         float lo = MathF.Min(at[0].Y, at[1].Y) - 40f;
         float hi = MathF.Max(at[0].Y, at[1].Y) + 40f;
         Assert.InRange(at[2].Y, lo, hi);
@@ -143,7 +158,7 @@ public class OrganicSimulationTests
         float spring = 80f;
         float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
         var ids = Enumerable.Range(0, 6).ToList();
-        var links = new List<(int A, int B)> { (0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (3, 5) };
+        var links = new List<OrganicSimulation.BodySpring> { Spring(0, 1), Spring(0, 2), Spring(1, 3), Spring(2, 3), Spring(3, 4), Spring(3, 5) };
         var at = OrganicSimulation.SimulateBodies(ids, links, Rank(6), Box, spring, repulsion);
         OrganicSimulation.Separate(at, Rank(6), Box, 40f, 16f);
         for (int a = 0; a < 6; a++)
