@@ -404,9 +404,42 @@ internal static class CorridorRouter
         }
     }
 
-    /// <summary>Provisional until Task 6.</summary>
+    /// <summary>
+    /// Fan-in trunks: routes into the same obstacle side whose last interior run lies in the same
+    /// cell share one lane there — the group's median — so the lines arrive as one and diverge
+    /// only where their sources differ. A member whose usable range does not reach the median
+    /// keeps its own lane rather than enter a card.
+    /// </summary>
     private static void Bundle(List<Plan> plans)
     {
+        var groups = new Dictionary<(int Obstacle, HandleSide Side, int Cell), List<Run>>();
+        var keys = new List<(int Obstacle, HandleSide Side, int Cell)>();
+        foreach (var plan in plans)
+        {
+            if (plan.Occluded || plan.Runs.Count < 3)
+                continue;
+            var last = plan.Runs[^2];
+            var key = (plan.Request.TargetObstacle, plan.Request.TargetSide, last.Cell);
+            if (!groups.TryGetValue(key, out var members))
+            {
+                groups[key] = members = [];
+                keys.Add(key);
+            }
+
+            members.Add(last);
+        }
+
+        foreach (var key in keys)
+        {
+            var members = groups[key];
+            if (members.Count < 2)
+                continue;
+            var sorted = members.Select(r => r.Position).OrderBy(p => p).ToList();
+            float trunk = sorted[sorted.Count / 2];
+            foreach (var run in members)
+                if (trunk >= run.UsableLo && trunk <= run.UsableHi)
+                    run.Position = trunk;
+        }
     }
 
     /// <summary>Source, one corner per pair of consecutive runs (the vertical run's x, the horizontal run's y), target — collinear points dropped.</summary>
