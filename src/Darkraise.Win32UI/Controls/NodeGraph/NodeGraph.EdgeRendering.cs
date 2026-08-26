@@ -109,8 +109,10 @@ public partial class NodeGraph
                 .ThenBy(m => m.TargetAcross)
                 .ThenBy(m => m.Edge.Id, StringComparer.Ordinal)
                 .ToList();
+            float lo = MathF.Min(nearest, targetAlong);
+            float hi = MathF.Max(nearest, targetAlong);
             for (int i = 0; i < ordered.Count; i++)
-                channels[ordered[i].Edge.Id] = nearest + (direction * width * (i + 1) / (ordered.Count + 1));
+                channels[ordered[i].Edge.Id] = LaneSpacing.Spread(lo, hi, direction > 0 ? i : ordered.Count - 1 - i, ordered.Count);
         }
 
         _stepChannels = channels;
