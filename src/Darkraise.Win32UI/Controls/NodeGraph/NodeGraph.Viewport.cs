@@ -252,6 +252,7 @@ public partial class NodeGraph
 
     internal void OnNodeMoved(GraphNode node)
     {
+        InvalidateLastGeometryMetrics();
         NodeMovedCountForTests++;
         SyncNodeHostBounds(node);
         InvalidateEdgeGeometryAround(node);
@@ -269,6 +270,7 @@ public partial class NodeGraph
     /// </summary>
     internal void OnNodeVisibilityChanged(GraphNode node)
     {
+        InvalidateLastGeometryMetrics();
         SyncNodeHostBounds(node);
         if (RouteAroundObstacles)
             InvalidateEdgeGeometry();
@@ -277,6 +279,7 @@ public partial class NodeGraph
 
     internal void OnNodeHandlesChanged(GraphNode node)
     {
+        InvalidateLastGeometryMetrics();
         InvalidateEdgeGeometryAround(node);
         Invalidate();
     }

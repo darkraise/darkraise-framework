@@ -40,14 +40,12 @@ internal static class GraphGeometryValidator
         }
 
         var segmentIndex = new GraphSpatialIndex<RouteSegment>(IndexCellSize);
-        int edgeOverlaps = 0;
-        int crossings = 0;
-        int unmarkedCrossings = 0;
+        var contacts = new List<LogicalContact>();
         foreach (var route in rendered)
         {
-            for (int segment = 1; segment < route.Path.Count; segment++)
+            foreach (var painted in route.Path.Segments)
             {
-                var current = new RouteSegment(route.Edge, route.Path[segment - 1], route.Path[segment]);
+                var current = new RouteSegment(route.Edge, painted.Start, painted.End);
                 foreach (var previous in segmentIndex.Query(Bounds(current.A, current.B)))
                 {
                     if (ReferenceEquals(previous.Edge, current.Edge))
@@ -57,22 +55,30 @@ internal static class GraphGeometryValidator
                     if (kind is SegmentIntersectionKind.None or SegmentIntersectionKind.SharedEndpoint)
                         continue;
 
-                    var at = IntersectionPoint(previous.A, previous.B, current.A, current.B);
                     if (kind == SegmentIntersectionKind.CollinearOverlap)
                     {
-                        edgeOverlaps++;
-                        issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.EdgeOverlap, previous.Edge.Id, current.Edge.Id, at));
+                        AddOverlapContact(contacts, previous, current);
                         continue;
                     }
 
-                    crossings++;
-                    unmarkedCrossings++;
-                    issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.UnmarkedCrossing, previous.Edge.Id, current.Edge.Id, at));
+                    AddPointContact(contacts, previous, current, kind, IntersectionPoint(previous.A, previous.B, current.A, current.B));
                 }
 
                 segmentIndex.Add(current, Bounds(current.A, current.B));
             }
         }
+
+        foreach (var contact in contacts)
+        {
+            if (contact.Kind == SegmentIntersectionKind.CollinearOverlap)
+                issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.EdgeOverlap, contact.Primary.Id, contact.Secondary.Id, contact.At));
+            else
+                issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.UnmarkedCrossing, contact.Primary.Id, contact.Secondary.Id, contact.At));
+        }
+
+        int edgeOverlaps = contacts.Count(contact => contact.Kind == SegmentIntersectionKind.CollinearOverlap);
+        int crossings = contacts.Count - edgeOverlaps;
+        int unmarkedCrossings = crossings;
 
         return new GraphGeometryMetrics(
             nodeOverlaps,
@@ -114,17 +120,17 @@ internal static class GraphGeometryValidator
 
     private static int ReportEdgeNodeIntersections(
         GraphEdge edge,
-        IReadOnlyList<GraphPoint> path,
+        RenderedEdgePath path,
         IReadOnlyList<GraphNode> nodes,
         GraphSpatialIndex<int> obstacleIndex,
         List<GraphGeometryIssue> issues)
     {
         int count = 0;
         var reported = new HashSet<int>();
-        for (int segment = 1; segment < path.Count; segment++)
+        foreach (var painted in path.Segments)
         {
-            GraphPoint a = path[segment - 1];
-            GraphPoint b = path[segment];
+            GraphPoint a = painted.Start;
+            GraphPoint b = painted.End;
             foreach (int nodeIndex in obstacleIndex.Query(Bounds(a, b)))
             {
                 GraphNode node = nodes[nodeIndex];
@@ -184,13 +190,13 @@ internal static class GraphGeometryValidator
         return bends;
     }
 
-    private static float Length(IReadOnlyList<GraphPoint> path)
+    private static float Length(RenderedEdgePath path)
     {
         float total = 0f;
-        for (int i = 1; i < path.Count; i++)
+        foreach (var segment in path.Segments)
         {
-            float dx = path[i].X - path[i - 1].X;
-            float dy = path[i].Y - path[i - 1].Y;
+            float dx = segment.End.X - segment.Start.X;
+            float dy = segment.End.Y - segment.Start.Y;
             total += MathF.Sqrt((dx * dx) + (dy * dy));
         }
 
@@ -269,7 +275,88 @@ internal static class GraphGeometryValidator
         && point.Y >= MathF.Min(a.Y, b.Y) - GraphGeometry.Epsilon
         && point.Y <= MathF.Max(a.Y, b.Y) + GraphGeometry.Epsilon;
 
-    private sealed record RenderedEdge(GraphEdge Edge, IReadOnlyList<GraphPoint> Path);
+    private static void AddPointContact(
+        List<LogicalContact> contacts,
+        RouteSegment primary,
+        RouteSegment secondary,
+        SegmentIntersectionKind kind,
+        GraphPoint at)
+    {
+        if (contacts.Any(contact =>
+            ReferenceEquals(contact.Primary, primary.Edge)
+            && ReferenceEquals(contact.Secondary, secondary.Edge)
+            && contact.Kind == kind
+            && SamePoint(contact.At, at)))
+            return;
+
+        contacts.Add(new LogicalContact(primary.Edge, secondary.Edge, kind, at));
+    }
+
+    private static void AddOverlapContact(List<LogicalContact> contacts, RouteSegment primary, RouteSegment secondary)
+    {
+        var span = OverlapSpan(primary.A, primary.B, secondary.A, secondary.B);
+        foreach (var contact in contacts)
+        {
+            if (!ReferenceEquals(contact.Primary, primary.Edge)
+                || !ReferenceEquals(contact.Secondary, secondary.Edge)
+                || contact.Kind != SegmentIntersectionKind.CollinearOverlap
+                || contact.Span is null
+                || GraphGeometry.IntersectSegments(contact.Span.Start, contact.Span.End, span.Start, span.End) == SegmentIntersectionKind.None)
+                continue;
+
+            contact.Span = UnionSpan(contact.Span, span);
+            contact.At = contact.Span.Start;
+            return;
+        }
+
+        contacts.Add(new LogicalContact(primary.Edge, secondary.Edge, SegmentIntersectionKind.CollinearOverlap, span.Start) { Span = span });
+    }
+
+    private static ContactSpan OverlapSpan(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d)
+    {
+        bool useX = MathF.Abs(b.X - a.X) >= MathF.Abs(b.Y - a.Y);
+        float a0 = useX ? a.X : a.Y;
+        float a1 = useX ? b.X : b.Y;
+        float c0 = useX ? c.X : c.Y;
+        float c1 = useX ? d.X : d.Y;
+        float low = MathF.Max(MathF.Min(a0, a1), MathF.Min(c0, c1));
+        float high = MathF.Min(MathF.Max(a0, a1), MathF.Max(c0, c1));
+        return new ContactSpan(PointAt(a, b, useX, low), PointAt(a, b, useX, high));
+    }
+
+    private static ContactSpan UnionSpan(ContactSpan first, ContactSpan second)
+    {
+        bool useX = MathF.Abs(first.End.X - first.Start.X) >= MathF.Abs(first.End.Y - first.Start.Y);
+        var points = new[] { first.Start, first.End, second.Start, second.End };
+        return new ContactSpan(
+            points.OrderBy(point => useX ? point.X : point.Y).First(),
+            points.OrderByDescending(point => useX ? point.X : point.Y).First());
+    }
+
+    private static GraphPoint PointAt(GraphPoint a, GraphPoint b, bool useX, float value)
+    {
+        float delta = useX ? b.X - a.X : b.Y - a.Y;
+        if (MathF.Abs(delta) <= GraphGeometry.Epsilon)
+            return a;
+        float t = (value - (useX ? a.X : a.Y)) / delta;
+        return new GraphPoint(a.X + ((b.X - a.X) * t), a.Y + ((b.Y - a.Y) * t));
+    }
+
+    private static bool SamePoint(GraphPoint a, GraphPoint b) =>
+        MathF.Abs(a.X - b.X) <= GraphGeometry.Epsilon && MathF.Abs(a.Y - b.Y) <= GraphGeometry.Epsilon;
+
+    private sealed record RenderedEdge(GraphEdge Edge, RenderedEdgePath Path);
 
     private sealed record RouteSegment(GraphEdge Edge, GraphPoint A, GraphPoint B);
+
+    private sealed class LogicalContact(GraphEdge primary, GraphEdge secondary, SegmentIntersectionKind kind, GraphPoint at)
+    {
+        public GraphEdge Primary { get; } = primary;
+        public GraphEdge Secondary { get; } = secondary;
+        public SegmentIntersectionKind Kind { get; } = kind;
+        public GraphPoint At { get; set; } = at;
+        public ContactSpan? Span { get; set; }
+    }
+
+    private sealed record ContactSpan(GraphPoint Start, GraphPoint End);
 }
