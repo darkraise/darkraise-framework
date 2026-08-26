@@ -30,6 +30,17 @@ public sealed class OrganicLayout : IGraphLayout
         if (n == 0)
             return new LayoutResult(positions, LayoutMetrics.Empty);
 
+        var hintById = new Dictionary<string, OrganicLayoutHint>(n, StringComparer.Ordinal);
+        for (int i = 0; i < n; i++)
+        {
+            string id = anchors[i].Id;
+            hintById[id] = Options.FanOf?.Invoke(id) == FanSpan.East
+                ? OrganicLayoutHint.FanEast
+                : Options.FanOf is null ? OrganicLayoutHint.Auto : OrganicLayoutHint.FanFull;
+        }
+
+        var decomposition = OrganicDecomposer.Decompose(graph, id => hintById[id]);
+
         var index = new Dictionary<string, int>(n);
         var w = new float[n];
         var h = new float[n];
@@ -94,9 +105,9 @@ public sealed class OrganicLayout : IGraphLayout
         var spanOf = new FanSpan[n];
         for (int hub = 0; hub < n; hub++)
         {
-            if (Options.FanOf is { } fanOf)
+            if (Options.FanOf is not null)
             {
-                spanOf[hub] = fanOf(anchors[hub].Id);
+                spanOf[hub] = hintById[anchors[hub].Id] == OrganicLayoutHint.FanEast ? FanSpan.East : FanSpan.Full;
                 continue;
             }
 
@@ -393,6 +404,18 @@ public sealed class OrganicLayout : IGraphLayout
                 positions[anchors[i].Id] = new GraphPoint(placed[i].X - boxX[i], placed[i].Y - boxY[i]);
         }
 
-        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, true, Options.EdgeStyle));
+        var islandOfBody = decomposition.Islands
+            .SelectMany(island => island.Bodies.Select(body => (Body: body, Island: island.Id)))
+            .ToDictionary(value => value.Body, value => value.Island);
+        var rigidGroups = decomposition.Bodies
+            .Select(body => new LayoutRigidGroup(
+                body.Id,
+                islandOfBody[body.Id],
+                body.NodeIndices.Select(index => graph.Nodes[index].Id).ToArray()))
+            .ToArray();
+        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, true, Options.EdgeStyle))
+        {
+            RigidGroups = rigidGroups,
+        };
     }
 }
