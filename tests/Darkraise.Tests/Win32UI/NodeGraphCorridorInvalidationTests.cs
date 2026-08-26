@@ -124,6 +124,68 @@ public class NodeGraphCorridorInvalidationTests
     }
 
     [Fact]
+    public void ReplacingANodeRebuilds()
+    {
+        var graph = Row();
+        Builds(graph);
+        // The same id at a different place: b no longer blocks a → c.
+        graph.Nodes[1] = Node("b", 200f, 200f);
+        Assert.Equal(2, Builds(graph));
+        Assert.Equal(0, graph.LastRoutingMetrics!.Searched);
+    }
+
+    [Fact]
+    public void ADragBackToItsOriginStillRebuildsAMapBuiltMidDrag()
+    {
+        var graph = Row();
+        // An edge that does not touch the dragged node: painting it mid-drag builds the map.
+        graph.Edges.Add(Edge("f", "b", "c"));
+        Builds(graph);
+        graph.InvalidateEdgeGeometryForTests();
+
+        // The first paint after the press builds the map with a at its mid-drag rectangle.
+        graph.BeginNodeDragForTests(graph.Nodes["a"]!, 50, 20);
+        graph.OnMouseMove(50, 60);
+        Assert.Equal(2, Builds(graph));
+        graph.OnMouseMove(50, 20);
+        graph.OnMouseUp(MouseButton.Left, 50, 20);
+        Assert.Equal(0f, graph.Nodes["a"]!.Y);
+        Assert.Equal(3, Builds(graph));
+        Assert.False(RunsUnder(graph, "e", "b"));
+    }
+
+    [Fact]
+    public void ADescendantRidingAlongTakesThePlainPathMidDrag()
+    {
+        var graph = Row();
+        graph.Nodes.Add(new GraphNode { Id = "x", X = 0f, Y = 50f, Width = 100f, Height = 40f, ParentId = "a" });
+        graph.Edges.Add(Edge("f", "x", "c"));
+        Builds(graph);
+        Assert.False(RunsUnder(graph, "f", "b"));
+
+        graph.BeginNodeDragForTests(graph.Nodes["a"]!, 50, 20);
+        graph.OnMouseMove(50, 60);
+        Assert.Equal(90f, graph.Nodes["x"]!.Y);
+        Assert.True(RunsUnder(graph, "f", "b"), "the child's edge takes the plain path while its parent is dragged");
+
+        graph.OnMouseUp(MouseButton.Left, 50, 60);
+        Builds(graph);
+        Assert.False(RunsUnder(graph, "f", "b"));
+    }
+
+    [Fact]
+    public void AMarkerOrLabelChangeKeepsTheRoutes()
+    {
+        var graph = Row();
+        Builds(graph);
+        graph.Edges["e"]!.MarkerEnd = GraphMarker.Arrow;
+        graph.Edges["e"]!.Label = "renamed";
+        Assert.NotNull(graph.LastRoutingMetrics);
+        Assert.Equal(1, Builds(graph));
+        Assert.False(RunsUnder(graph, "e", "b"));
+    }
+
+    [Fact]
     public void TogglingTheRouterOffAndOnRebuildsOnce()
     {
         var graph = Row();

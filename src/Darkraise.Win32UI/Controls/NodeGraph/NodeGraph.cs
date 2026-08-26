@@ -327,6 +327,18 @@ public partial class NodeGraph : ContainerControl
     }
 
     /// <summary>
+    /// A marker or label change: the route stays where it is, so only this edge's painted
+    /// geometry goes — never the router's whole cache, which a label edit must not rebuild.
+    /// </summary>
+    internal void OnEdgeDecorated(GraphEdge edge)
+    {
+        _edgePaths.Remove(edge.Id);
+        _edgePolylines.Remove(edge.Id);
+        RemoveStrokeGeometry(edge.Id);
+        Invalidate();
+    }
+
+    /// <summary>
     /// A paint-only change on an edge. Colour, width and the label chip move no point of the route,
     /// so the cached geometry stands — evicting it would make restyling an edge cost as much as
     /// rerouting it, on a path consumers drive from validation passes and hover effects.
@@ -414,7 +426,7 @@ public partial class NodeGraph : ContainerControl
                 _hasZOrder = true;
             if (NeedsSortOnAdd)
                 ResortHosts();
-            InvalidateEdgeGeometryFor(newNode);
+            InvalidateEdgeGeometryAround(newNode);
             Invalidate();
             PruneGesture();
             PruneSelection();

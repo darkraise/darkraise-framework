@@ -236,10 +236,10 @@ public partial class NodeGraph
 
         float toWidth = node.EffectiveWidth;
         float toHeight = node.EffectiveHeight;
-        bool changed = toWidth != _resizeOrigWidth || toHeight != _resizeOrigHeight || node.X != _resizeOrigX || node.Y != _resizeOrigY;
-        if (changed && RouteAroundObstacles)
+        // Unconditional: a resize back to its origin may have built the router's map mid-gesture.
+        if (RouteAroundObstacles)
             InvalidateEdgeGeometry();
-        if (!changed)
+        if (toWidth == _resizeOrigWidth && toHeight == _resizeOrigHeight && node.X == _resizeOrigX && node.Y == _resizeOrigY)
             return;
 
         NodeResized?.Invoke(
