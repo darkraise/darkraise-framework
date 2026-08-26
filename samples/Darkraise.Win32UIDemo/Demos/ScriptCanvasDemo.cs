@@ -137,7 +137,12 @@ internal static class ScriptCanvasDemo
         header.Add(ports);
         header.Add(spread);
 
-        return View.DockPanel().Dock(header, DockPosition.Top).Fill(graph).Build();
+        // Inside a Box, as the layout page does: a bare Inline docked at the top takes the whole
+        // height in this shell and the canvas gets none.
+        var top = new LPC.Box { Spacing = LPC.Box.BoxPadding.Sm };
+        top.Add(header);
+
+        return View.DockPanel().Dock(top, DockPosition.Top).Fill(graph).Build();
     }
 
     private static GraphEdge Edge(string id, string source, string target, string from, string to, GraphDash dash) =>
