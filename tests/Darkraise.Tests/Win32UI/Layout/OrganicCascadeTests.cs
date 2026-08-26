@@ -7,19 +7,32 @@ public class OrganicCascadeTests
 {
     private static int[] Rank(int n) => Enumerable.Range(0, n).ToArray();
 
-    private static Dictionary<int, (float X, float Y)> Place(int n, List<int>[] o, List<int>[] i, HashSet<int>? pinned = null, float edgeSpacing = 0f)
+    private static Dictionary<int, (float X, float Y)> Place(int n, List<int>[] o, List<int>[] i, HashSet<int>? pinned = null, float edgeSpacing = 0f, int childrenPerRow = 4)
     {
         var ids = Enumerable.Range(0, n).ToList();
         var depth = OrganicSubstructures.Depths(ids, o, Rank(n));
-        return OrganicCascade.Place(ids, o, i, Rank(n), depth, _ => (40f, 20f), 40f, 16f, edgeSpacing, pinned ?? []);
+        return OrganicCascade.Place(ids, o, i, Rank(n), depth, _ => (40f, 20f), 40f, 16f, edgeSpacing, pinned ?? [], childrenPerRow);
+    }
+
+    private static void AssertNoOverlap(Dictionary<int, (float X, float Y)> at)
+    {
+        var ids = at.Keys.OrderBy(id => id).ToList();
+        for (int a = 0; a < ids.Count; a++)
+            for (int b = a + 1; b < ids.Count; b++)
+            {
+                var p = at[ids[a]];
+                var q = at[ids[b]];
+                bool overlap = p.X < q.X + 40f && q.X < p.X + 40f && p.Y < q.Y + 20f && q.Y < p.Y + 20f;
+                Assert.False(overlap, $"{ids[a]} at {p} overlaps {ids[b]} at {q}");
+            }
     }
 
     [Fact]
     public void AWideFanWidensTheGapForItsChannels()
     {
         var (o, i) = Adjacency(7, (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6));
-        Assert.Equal(80f, Place(7, o, i).Values.Max(p => p.X));
-        Assert.Equal(96f, Place(7, o, i, edgeSpacing: 8f).Values.Max(p => p.X));
+        Assert.Equal(80f, Place(7, o, i)[1].X);
+        Assert.Equal(96f, Place(7, o, i, edgeSpacing: 8f)[1].X);
     }
 
     [Fact]
@@ -33,52 +46,121 @@ public class OrganicCascadeTests
     }
 
     [Fact]
-    public void ChildrenStackBesideTheirParentInOrderAndTheParentCentres()
+    public void SixLeavesFoldIntoRowsOfFourAndTwo()
     {
-        var (o, i) = Adjacency(4, (0, 1), (0, 2), (0, 3));
-        var at = Place(4, o, i);
-        Assert.Equal(80f, at[1].X);
-        Assert.True(at[1].Y < at[2].Y && at[2].Y < at[3].Y);
-        Assert.Equal(36f, at[2].Y - at[1].Y);
-        float span = (at[1].Y + at[3].Y + 20f) / 2f;
-        Assert.Equal(span - 10f, at[0].Y, 0.5f);
+        var (o, i) = Adjacency(7, (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6));
+        var at = Place(7, o, i);
+        Assert.Equal((0f, 0f), at[0]);
+        Assert.Equal((80f, 0f), at[1]);
+        Assert.Equal((160f, 0f), at[2]);
+        Assert.Equal((240f, 0f), at[3]);
+        Assert.Equal((320f, 0f), at[4]);
+        Assert.Equal((80f, 36f), at[5]);
+        Assert.Equal((160f, 36f), at[6]);
     }
 
     [Fact]
-    public void AJoinHangsOffItsLastParentAndSitsBetweenItsParents()
+    public void AChildsSubtreePushesTheNextRowDown()
     {
+        // Five children: a row of four and a row of one. The first child has two children of its
+        // own, which stack (one per row here), so the first row is 56 tall and the fifth child
+        // sits at 56 + 16.
+        var (o, i) = Adjacency(8, (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (1, 6), (1, 7));
+        var at = Place(8, o, i, childrenPerRow: 1);
+        Assert.Equal((80f, 0f), at[1]);
+        Assert.Equal((160f, 0f), at[6]);
+        Assert.Equal((160f, 36f), at[7]);
+        Assert.Equal((80f, 72f), at[2]);
+        AssertNoOverlap(at);
+
+        at = Place(8, o, i);
+        Assert.Equal((80f, 0f), at[1]);
+        Assert.Equal((160f, 0f), at[6]);
+        Assert.Equal((240f, 0f), at[7]);
+        Assert.Equal((320f, 0f), at[2]);
+        Assert.Equal((80f, 36f), at[5]);
+        AssertNoOverlap(at);
+    }
+
+    [Fact]
+    public void OneChildPerRowStacksAndTheParentIsLevelWithItsFirstChild()
+    {
+        var (o, i) = Adjacency(4, (0, 1), (0, 2), (0, 3));
+        var at = Place(4, o, i, childrenPerRow: 1);
+        Assert.Equal((0f, 0f), at[0]);
+        Assert.Equal((80f, 0f), at[1]);
+        Assert.Equal((80f, 36f), at[2]);
+        Assert.Equal((80f, 72f), at[3]);
+    }
+
+    [Fact]
+    public void ValuesBelowOneReadAsOne()
+    {
+        var (o, i) = Adjacency(3, (0, 1), (0, 2));
+        Assert.Equal(Place(3, o, i, childrenPerRow: 1), Place(3, o, i, childrenPerRow: 0));
+        Assert.Equal(Place(3, o, i, childrenPerRow: 1), Place(3, o, i, childrenPerRow: -3));
+    }
+
+    [Fact]
+    public void AJoinStaysInItsLastParentsBlock()
+    {
+        // 3 has parents 1 and 2; it hangs off 2, the deepest last-ranked one, so 2's block is
+        // 2 then 3, and that block follows 1's in the row. 1 and 2 are pinned, or the reorder
+        // would put 2 first (its branch links to 1).
         var (o, i) = Adjacency(4, (0, 1), (0, 2), (1, 3), (2, 3));
-        var at = Place(4, o, i);
-        Assert.Equal(160f, at[3].X);
-        float lo = MathF.Min(at[1].Y, at[2].Y) + 10f;
-        float hi = MathF.Max(at[1].Y, at[2].Y) + 10f;
-        Assert.InRange(at[3].Y + 10f, lo, hi);
+        var at = Place(4, o, i, [1, 2]);
+        Assert.Equal((80f, 0f), at[1]);
+        Assert.Equal((160f, 0f), at[2]);
+        Assert.Equal((240f, 0f), at[3]);
+
+        at = Place(4, o, i, [1, 2], childrenPerRow: 1);
+        Assert.Equal((80f, 0f), at[1]);
+        Assert.Equal((80f, 36f), at[2]);
+        Assert.Equal((160f, 36f), at[3]);
+    }
+
+    [Fact]
+    public void RootsFoldLikeChildren()
+    {
+        var (o, i) = Adjacency(6);
+        var at = Place(6, o, i);
+        Assert.Equal((0f, 0f), at[0]);
+        Assert.Equal((240f, 0f), at[3]);
+        Assert.Equal((0f, 36f), at[4]);
+        Assert.Equal((80f, 36f), at[5]);
     }
 
     [Fact]
     public void FreeSiblingsReorderTowardWhatTheyLinkToButPinnedOnesDoNot()
     {
         // Root 0 sits at the top. Root 1 has children 2 and 3; 3 leads to 4, which 0 also links
-        // to, so 3's branch is pulled up toward 0 — unless the siblings are pinned.
+        // to, so 3's branch is pulled up toward 0 — unless the siblings are pinned. One child per
+        // row so that "toward 0" is a row above, as the reorder measures.
         var (o, i) = Adjacency(5, (0, 4), (1, 2), (1, 3), (3, 4));
-        var free = Place(5, o, i);
-        var pinned = Place(5, o, i, [2, 3]);
+        var free = Place(5, o, i, childrenPerRow: 1);
+        var pinned = Place(5, o, i, [2, 3], childrenPerRow: 1);
         Assert.True(free[3].Y < free[2].Y, $"free: 2 at {free[2].Y}, 3 at {free[3].Y}");
-        // Pinned siblings keep their stacking order, so the picture differs; the order repair,
-        // not the cascade, is what guarantees a constrained pair afterwards.
         Assert.NotEqual(free[2], pinned[2]);
     }
 
     [Fact]
-    public void NothingOverlapsInAColumn()
+    public void EveryRowSortsAndNothingOverlaps()
     {
+        // Every sibling pinned, so the rows must hold rank order rather than the reorder's.
         var (o, i) = Adjacency(7, (0, 1), (0, 2), (1, 3), (1, 4), (2, 5), (2, 6), (3, 6));
-        var at = Place(7, o, i);
-        foreach (var column in at.GroupBy(p => p.Value.X))
+        foreach (int perRow in new[] { 1, 2, 4 })
         {
-            var sorted = column.OrderBy(p => p.Value.Y).ToList();
-            for (int k = 1; k < sorted.Count; k++)
-                Assert.True(sorted[k].Value.Y >= sorted[k - 1].Value.Y + 20f + 16f - 0.01f);
+            var at = Place(7, o, i, [1, 2, 3, 4, 5, 6], childrenPerRow: perRow);
+            AssertNoOverlap(at);
+            // Siblings sort by (Y, then X) in rank order. 6 hangs off 3, its deeper parent, so
+            // it is not one of 2's stacked children; that pair is the order repair's to hold.
+            foreach (var (parent, children) in new[] { (0, new[] { 1, 2 }), (1, new[] { 3, 4 }) })
+                for (int k = 1; k < children.Length; k++)
+                {
+                    var a = at[children[k - 1]];
+                    var b = at[children[k]];
+                    Assert.True(b.Y > a.Y || (b.Y == a.Y && b.X > a.X), $"perRow {perRow}: {children[k]} does not sort after {children[k - 1]} under {parent}");
+                }
         }
     }
 }

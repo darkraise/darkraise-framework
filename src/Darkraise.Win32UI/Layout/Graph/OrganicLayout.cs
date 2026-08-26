@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Controls;
 /// <summary>
 /// The organic layout: spokes sit out the placement and go on a circle round their hub afterwards;
 /// what is left — the core — has every loop condensed to one node and is drawn as a cascade
-/// (root at the left, children stacked beside it) when it is shallow enough, or through a force
+/// (root at the left, children in rows beside it) when it is shallow enough, or through a force
 /// simulation that folds long chains when it is not; loops open as rings in the slot the core
 /// gave them; a tightening pass pulls everything together through free space; the float order
 /// repair runs last and reports through <see cref="LayoutMetrics.Repaired"/>. Run it inside a
@@ -145,7 +145,7 @@ public sealed class OrganicLayout : IGraphLayout
                     : OrganicSimulation.RingBox(OrganicSubstructures.RingOrder(condensed.Members[node], outgoing), Footprint, columnGap, rowGap, spring);
             var pinnedC = condensedIds.Where(node => condensed.Members[node].Any(m => constrained[m])).ToHashSet();
             float channels = Options.EdgeStyle == LayoutEdgeStyle.Orthogonal ? Options.EdgeSpacing : 0f;
-            var placedC = OrganicCascade.Place(condensedIds, condensed.Outgoing, condensed.Incoming, condensed.Rank, depthC, FootprintC, columnGap, rowGap, channels, pinnedC);
+            var placedC = OrganicCascade.Place(condensedIds, condensed.Outgoing, condensed.Incoming, condensed.Rank, depthC, FootprintC, columnGap, rowGap, channels, pinnedC, Options.ChildrenPerRow);
             placed = new Dictionary<int, (float X, float Y)>(core.Count);
             foreach (int node in condensedIds)
             {
