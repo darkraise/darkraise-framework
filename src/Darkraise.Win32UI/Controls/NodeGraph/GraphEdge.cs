@@ -253,7 +253,7 @@ public sealed class GraphEdge
             if (_markerStart == value)
                 return;
             _markerStart = value;
-            Owner?.OnEdgeChanged(this);
+            Owner?.OnEdgeDecorated(this);
         }
     }
 
@@ -266,7 +266,7 @@ public sealed class GraphEdge
             if (_markerEnd == value)
                 return;
             _markerEnd = value;
-            Owner?.OnEdgeChanged(this);
+            Owner?.OnEdgeDecorated(this);
         }
     }
 
@@ -281,7 +281,7 @@ public sealed class GraphEdge
             if (_label == value)
                 return;
             _label = value;
-            Owner?.OnEdgeChanged(this);
+            Owner?.OnEdgeDecorated(this);
         }
     }
 

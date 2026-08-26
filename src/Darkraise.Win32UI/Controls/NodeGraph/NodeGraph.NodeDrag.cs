@@ -191,8 +191,9 @@ public partial class NodeGraph
                 break;
             }
 
-        // The drop is where the router runs: every lane may change, not only the moved node's.
-        if (moved && RouteAroundObstacles)
+        // The drop is where the router runs: every lane may change, not only the moved node's —
+        // and a drag back to its origin may have built the map from a mid-drag rectangle.
+        if (RouteAroundObstacles)
             InvalidateEdgeGeometry();
 
         if (moved)
@@ -206,6 +207,7 @@ public partial class NodeGraph
     private void CancelNodeDrag()
     {
         ClearGuides();
+        bool wasDragging = _draggingNodes.Count > 0;
         for (int i = 0; i < _draggingNodes.Count; i++)
             _draggingNodes[i].SetPosition(_dragOrigins[i].X, _dragOrigins[i].Y);
 
@@ -217,8 +219,9 @@ public partial class NodeGraph
         _mode = InteractionMode.None;
         ReleaseMouseCapture();
 
-        // The moved edges took the plain path while the drag was live; they route again now.
-        if (RouteAroundObstacles)
+        // The moved edges took the plain path while the drag was live; they route again now. A
+        // press that never became a drag moved nothing and keeps the routes.
+        if (wasDragging && RouteAroundObstacles)
             InvalidateEdgeGeometry();
     }
 }

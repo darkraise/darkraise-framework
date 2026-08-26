@@ -48,7 +48,15 @@ public partial class NodeGraph
         if (!SpreadStepEdges)
             return null;
         if (RouteAroundObstacles && RouterEligible(edge))
-            return null;
+        {
+            // The router places this edge's channel — unless it was walled in, in which case the
+            // plain path shares the gap with the other unrouted edges as before.
+            if (_corridorRoutes is null)
+                BuildCorridorRoutes();
+            if (_corridorRoutes!.ContainsKey(edge.Id))
+                return null;
+        }
+
         if (_stepChannels is null)
             BuildStepChannels();
         return _stepChannels!.TryGetValue(edge.Id, out float at) ? at : null;
@@ -68,6 +76,12 @@ public partial class NodeGraph
         foreach (var edge in Edges)
         {
             if (edge.Routing is not (GraphEdgeRouting.Step or GraphEdgeRouting.SmoothStep) || edge.CustomRouter is not null || edge.Waypoints.Count > 0)
+                continue;
+
+            // An edge the router placed does not share the gap with the channels here. The routes
+            // are built by StepChannelFor before it asks for channels; an eviction that only needs
+            // the groups sees them as null and keeps every edge, which evicts more, never less.
+            if (RouteAroundObstacles && _corridorRoutes is { } routed && routed.ContainsKey(edge.Id))
                 continue;
             if (EndpointFor(edge, atEnd: false) is not { } source || EndpointFor(edge, atEnd: true) is not { } target)
                 continue;
