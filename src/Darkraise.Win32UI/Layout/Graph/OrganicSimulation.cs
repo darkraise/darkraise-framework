@@ -1,0 +1,392 @@
+namespace Darkraise.Win32UI.Layout.Graph;
+
+/// <summary>
+/// The force side of the organic layout, and the geometry it shares with the cascade path: a
+/// deterministic spring–repulsion simulation for cores too deep to cascade, overlap separation,
+/// shrink-wrap compaction, rings, and the spokes on their hubs' fans. Flat arrays indexed by rank
+/// inside the simulation: the pair loop is O(n²) per iteration.
+/// </summary>
+internal static class OrganicSimulation
+{
+    internal const int Iterations = 200;
+
+    private const float SpringStrength = 0.02f;
+
+    // Repulsion is derived from the spring so a lone linked pair rests at about 1.25 spring
+    // lengths for any card size: the closed form is (d - L) * k = R / d², and R = 0.006 L³ puts
+    // d there for k = 0.02.
+    internal const float RepulsionPerSpringCubed = 0.006f;
+
+    // Repulsion is local: beyond this many spring lengths a pair ignores each other, or a single
+    // spring cannot hold a node against the sum of a large component.
+    private const float RepulsionRangeInSprings = 2.5f;
+
+    private const float RepulsionCap = 40f;
+
+    private const float FlowStrength = 0.05f;
+
+    private const float GravityStrength = 0.002f;
+
+    private const float InitialStep = 24f;
+
+    internal const int OverlapPasses = 50;
+
+    private const float CompactFactor = 0.8f;
+
+    internal const int CompactRounds = 8;
+
+    /// <summary>
+    /// Force simulation over one component, seeded on a diagonal in rank order (no randomness):
+    /// springs at the spring length, repulsion with a local cutoff, gravity toward the centroid,
+    /// and a flow bias along a snake — within a fold row a target belongs beside its source (right
+    /// on even rows, left on odd), across a fold a row below.
+    /// </summary>
+    internal static Dictionary<int, (float X, float Y)> Simulate(
+        List<int> ids,
+        List<int>[] outgoing,
+        int[] rank,
+        float springLength,
+        float repulsionStrength,
+        Dictionary<int, int> depth,
+        float rowStep,
+        int foldColumns)
+    {
+        var order = ids.OrderBy(id => rank[id]).ThenBy(id => id).ToArray();
+        int n = order.Length;
+        var index = new Dictionary<int, int>(n);
+        for (int i = 0; i < n; i++)
+            index[order[i]] = i;
+
+        var x = new float[n];
+        var y = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            x[i] = i * springLength;
+            y[i] = i * springLength;
+        }
+
+        var links = new List<(int A, int B)>();
+        for (int i = 0; i < n; i++)
+            foreach (int target in outgoing[order[i]])
+                if (index.TryGetValue(target, out int j))
+                    links.Add((i, j));
+
+        var fx = new float[n];
+        var fy = new float[n];
+        float range2 = RepulsionRangeInSprings * springLength * RepulsionRangeInSprings * springLength;
+        for (int step = 0; step < Iterations; step++)
+        {
+            float cooling = InitialStep * (1f - ((float)step / Iterations));
+            Array.Clear(fx);
+            Array.Clear(fy);
+
+            float cx = 0f, cy = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                cx += x[i];
+                cy += y[i];
+            }
+
+            cx /= n;
+            cy /= n;
+
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = i + 1; j < n; j++)
+                {
+                    float dx = x[j] - x[i];
+                    float dy = y[j] - y[i];
+                    float d2 = MathF.Max((dx * dx) + (dy * dy), 1f);
+                    if (d2 > range2)
+                        continue;
+                    float d = MathF.Sqrt(d2);
+                    float push = MathF.Min(repulsionStrength / d2, RepulsionCap) / d;
+                    fx[i] -= push * dx;
+                    fy[i] -= push * dy;
+                    fx[j] += push * dx;
+                    fy[j] += push * dy;
+                }
+
+                fx[i] += (cx - x[i]) * GravityStrength;
+                fy[i] += (cy - y[i]) * GravityStrength;
+            }
+
+            foreach (var (a, b) in links)
+            {
+                float dx = x[b] - x[a];
+                float dy = y[b] - y[a];
+                float d = MathF.Max(MathF.Sqrt((dx * dx) + (dy * dy)), 1f);
+                float pull = (d - springLength) * SpringStrength / d;
+                fx[a] += pull * dx;
+                fy[a] += pull * dy;
+                fx[b] -= pull * dx;
+                fy[b] -= pull * dy;
+
+                int rowA = depth[order[a]] / foldColumns;
+                int rowB = depth[order[b]] / foldColumns;
+                if (rowA == rowB)
+                {
+                    float dir = (rowA & 1) == 0 ? 1f : -1f;
+                    float shortfall = dir * ((x[a] + (dir * springLength)) - x[b]);
+                    if (shortfall > 0f)
+                    {
+                        fx[b] += dir * shortfall * FlowStrength;
+                        fx[a] -= dir * shortfall * FlowStrength;
+                    }
+                }
+                else
+                {
+                    float shortfall = (y[a] + rowStep) - y[b];
+                    if (shortfall > 0f)
+                    {
+                        fy[b] += shortfall * FlowStrength;
+                        fy[a] -= shortfall * FlowStrength;
+                    }
+                }
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                float len = MathF.Max(MathF.Sqrt((fx[i] * fx[i]) + (fy[i] * fy[i])), 1e-3f);
+                float scale = MathF.Min(len, cooling) / len;
+                x[i] += fx[i] * scale;
+                y[i] += fy[i] * scale;
+            }
+        }
+
+        var placed = new Dictionary<int, (float X, float Y)>(n);
+        for (int i = 0; i < n; i++)
+            placed[order[i]] = (MathF.Round(x[i]), MathF.Round(y[i]));
+        return placed;
+    }
+
+    /// <summary>Push overlapping cards apart along the axis of least penetration, the higher rank moving, with each card's own size and the gaps as the margin.</summary>
+    internal static void Separate(
+        Dictionary<int, (float X, float Y)> placed,
+        int[] rank,
+        Func<int, (float W, float H)> size,
+        float columnGap,
+        float rowGap,
+        Func<int, int, bool>? alongX = null,
+        Dictionary<int, (float X, float Y)>? reference = null)
+    {
+        var order = placed.Keys.OrderBy(id => rank[id]).ThenBy(id => id).ToList();
+        for (int pass = 0; pass < OverlapPasses; pass++)
+        {
+            bool moved = false;
+            for (int i = 0; i < order.Count; i++)
+            {
+                for (int j = i + 1; j < order.Count; j++)
+                {
+                    var a = placed[order[i]];
+                    var b = placed[order[j]];
+                    var (aw, ah) = size(order[i]);
+                    var (bw, bh) = size(order[j]);
+                    float overlapX = MathF.Min(a.X + aw, b.X + bw) - MathF.Max(a.X, b.X) + columnGap;
+                    float overlapY = MathF.Min(a.Y + ah, b.Y + bh) - MathF.Max(a.Y, b.Y) + rowGap;
+                    if (overlapX <= 0f || overlapY <= 0f)
+                        continue;
+
+                    moved = true;
+                    bool horizontal = alongX is null ? overlapX < overlapY : alongX(order[i], order[j]);
+                    var ra = reference is null ? a : reference[order[i]];
+                    var rb = reference is null ? b : reference[order[j]];
+                    if (horizontal)
+                        placed[order[j]] = (b.X + (rb.X >= ra.X ? overlapX : -overlapX), b.Y);
+                    else
+                        placed[order[j]] = (b.X, b.Y + (rb.Y >= ra.Y ? overlapY : -overlapY));
+                }
+            }
+
+            if (!moved)
+                return;
+        }
+    }
+
+    /// <summary>Scale the drawing toward its top-left and let <see cref="Separate"/> push the cards back apart; keep going while the bounding area falls, restore the last round when it does not.</summary>
+    internal static void Compact(Dictionary<int, (float X, float Y)> placed, int[] rank, Func<int, (float W, float H)> size, float columnGap, float rowGap)
+    {
+        static double Area(Dictionary<int, (float X, float Y)> p, Func<int, (float W, float H)> sz)
+        {
+            double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+            foreach (var (id, at) in p)
+            {
+                var (w, h) = sz(id);
+                minX = Math.Min(minX, at.X);
+                minY = Math.Min(minY, at.Y);
+                maxX = Math.Max(maxX, at.X + w);
+                maxY = Math.Max(maxY, at.Y + h);
+            }
+
+            return (maxX - minX) * (maxY - minY);
+        }
+
+        for (int round = 0; round < CompactRounds; round++)
+        {
+            var before = new Dictionary<int, (float X, float Y)>(placed);
+            double areaBefore = Area(placed, size);
+            float minX = placed.Values.Min(p => p.X);
+            float minY = placed.Values.Min(p => p.Y);
+            foreach (int id in before.Keys.OrderBy(id => id))
+                placed[id] = (minX + ((placed[id].X - minX) * CompactFactor), minY + ((placed[id].Y - minY) * CompactFactor));
+            Separate(placed, rank, size, columnGap, rowGap, (a, b) => MathF.Abs(before[a].X - before[b].X) >= MathF.Abs(before[a].Y - before[b].Y), before);
+            if (Area(placed, size) >= areaBefore)
+            {
+                foreach (var (id, at) in before)
+                    placed[id] = at;
+                return;
+            }
+        }
+    }
+
+    internal static float RingRadius(List<int> order, Func<int, (float W, float H)> size, float columnGap, float spring)
+    {
+        float footprint = order.Max(id => MathF.Max(size(id).W, size(id).H) + columnGap);
+        return MathF.Max(spring, order.Count * footprint / (2f * MathF.PI));
+    }
+
+    /// <summary>The box a ring takes up in a cascade: its diameter plus the widest member each way.</summary>
+    internal static (float W, float H) RingBox(List<int> order, Func<int, (float W, float H)> size, float columnGap, float rowGap, float spring)
+    {
+        float radius = RingRadius(order, size, columnGap, spring);
+        float w = (2f * radius) + order.Max(id => size(id).W) + columnGap;
+        float h = (2f * radius) + order.Max(id => size(id).H) + rowGap;
+        return (w, h);
+    }
+
+    /// <summary>Members evenly round a circle, the first at the top, clockwise in link order.</summary>
+    internal static void LayRing(Dictionary<int, (float X, float Y)> placed, List<int> order, float cx, float cy, float radius, Func<int, (float W, float H)> size)
+    {
+        for (int i = 0; i < order.Count; i++)
+        {
+            var (w, h) = size(order[i]);
+            float angle = (-MathF.PI / 2f) + (2f * MathF.PI * i / order.Count);
+            placed[order[i]] = (MathF.Round(cx + (radius * MathF.Cos(angle)) - (w / 2f)), MathF.Round(cy + (radius * MathF.Sin(angle)) - (h / 2f)));
+        }
+    }
+
+    /// <summary>
+    /// Put every spoke on its hub's ring, in the arcs the hub's other neighbours leave free.
+    /// Order-constrained spokes are laid on the east-to-south quarter in rank order: down that
+    /// quarter Y only grows, so their (Y, X) order is the rank order. Free spokes take the free
+    /// arcs, largest share first; a lone spoke lands opposite the hub's other neighbours; an east
+    /// hub fans the spokes it leads to over its east half and the spokes that lead to it over
+    /// its west half.
+    /// </summary>
+    internal static void PlaceSpokes(
+        Dictionary<int, (float X, float Y)> placed,
+        int[] hubOf,
+        OrganicSubstructures.Fan?[] fans,
+        List<int>[] outgoing,
+        List<int>[] incoming,
+        bool[] constrained,
+        int[] rank,
+        Func<int, (float W, float H)> size,
+        Func<int, FanSpan> span)
+    {
+        int n = hubOf.Length;
+        var spokesOf = new List<int>[n];
+        for (int i = 0; i < n; i++)
+            spokesOf[i] = [];
+        for (int i = 0; i < n; i++)
+            if (hubOf[i] >= 0)
+                spokesOf[hubOf[i]].Add(i);
+
+        (float X, float Y) Centre(int id)
+        {
+            var (w, h) = size(id);
+            return (placed[id].X + (w / 2f), placed[id].Y + (h / 2f));
+        }
+
+        void Put(int id, float cx, float cy, float radius, float angle)
+        {
+            var (w, h) = size(id);
+            placed[id] = (MathF.Round(cx + (radius * MathF.Cos(angle)) - (w / 2f)), MathF.Round(cy + (radius * MathF.Sin(angle)) - (h / 2f)));
+        }
+
+        foreach (int hub in Enumerable.Range(0, n).Where(h => spokesOf[h].Count > 0 && fans[h] is not null).OrderBy(h => rank[h]).ThenBy(h => h))
+        {
+            float radius = fans[hub]!.Value.Radius;
+            var (hx, hy) = Centre(hub);
+            var ordered = spokesOf[hub].Where(s => constrained[s]).OrderBy(s => rank[s]).ThenBy(s => s).ToList();
+            var free = spokesOf[hub].Where(s => !constrained[s]).OrderBy(s => rank[s]).ThenBy(s => s).ToList();
+            float footprint = spokesOf[hub].Max(s => MathF.Max(size(s).W, size(s).H));
+            float margin = footprint / radius / 2f;
+
+            for (int i = 0; i < ordered.Count; i++)
+                Put(ordered[i], hx, hy, radius, (MathF.PI / 2f) * (i + 1) / (ordered.Count + 1));
+
+            if (free.Count == 0)
+                continue;
+
+            var busy = outgoing[hub].Concat(incoming[hub]).Distinct().OrderBy(m => m)
+                .Where(m => m != hub && placed.ContainsKey(m) && hubOf[m] < 0)
+                .Select(m =>
+                {
+                    var (mx, my) = Centre(m);
+                    return MathF.Atan2(my - hy, mx - hx);
+                })
+                .ToList();
+            if (ordered.Count > 0)
+                busy.Add(MathF.PI / 4f);
+
+            if (span(hub) == FanSpan.East)
+            {
+                busy.Add(-MathF.PI / 2f);
+                busy.Add(MathF.PI / 2f);
+                PlaceFree(free.Where(s => outgoing[hub].Contains(s)).ToList(), busy, 1);
+                PlaceFree(free.Where(s => !outgoing[hub].Contains(s)).ToList(), busy, -1);
+            }
+            else
+            {
+                PlaceFree(free, busy, 0);
+            }
+
+            void PlaceFree(List<int> group, List<float> blocked, int side)
+            {
+                if (group.Count == 0)
+                    return;
+
+                if (blocked.Count == 0)
+                {
+                    for (int i = 0; i < group.Count; i++)
+                        Put(group[i], hx, hy, radius, (-MathF.PI / 2f) + (2f * MathF.PI * i / group.Count));
+                    return;
+                }
+
+                // Free arcs between consecutive blocked directions, each shortened by a spoke's
+                // worth of angle at both ends, kept only on the side asked for.
+                var sorted = blocked.OrderBy(a => a).ToList();
+                var arcs = new List<(float Start, float Length)>();
+                for (int i = 0; i < sorted.Count; i++)
+                {
+                    float start = sorted[i];
+                    float length = (i + 1 < sorted.Count ? sorted[i + 1] : sorted[0] + (2f * MathF.PI)) - start;
+                    float facing = MathF.Cos(start + (length / 2f));
+                    if ((side > 0 && facing < 0f) || (side < 0 && facing > 0f))
+                        continue;
+                    arcs.Add((start, length));
+                }
+
+                if (arcs.Count == 0)
+                    arcs.Add((side < 0 ? MathF.PI / 2f : -MathF.PI / 2f, MathF.PI));
+
+                float total = arcs.Sum(a => a.Length);
+                var share = arcs.Select(a => a.Length / total * group.Count).ToList();
+                var count = share.Select(v => (int)MathF.Floor(v)).ToList();
+                int left = group.Count - count.Sum();
+                foreach (int i in Enumerable.Range(0, arcs.Count).OrderByDescending(i => share[i] - count[i]).ThenByDescending(i => arcs[i].Length).ThenBy(i => i).Take(left))
+                    count[i]++;
+
+                int next = 0;
+                for (int i = 0; i < arcs.Count; i++)
+                {
+                    var (start, length) = arcs[i];
+                    float usable = MathF.Max(length - (2f * margin), 0f);
+                    for (int j = 0; j < count[i]; j++)
+                        Put(group[next++], hx, hy, radius, start + margin + (usable * (j + 1) / (count[i] + 1)));
+                }
+            }
+        }
+    }
+}
