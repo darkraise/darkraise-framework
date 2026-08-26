@@ -553,3 +553,15 @@ git commit -m "feat(layout): cascade lays blocks with children in rows"
 - **Placeholder scan.** None. Every code step carries the code.
 - **Type consistency.** `OrganicLayoutOptions.ChildrenPerRow` — Task 1 defines, Task 2 reads. `Place(..., HashSet<int> pinned, int childrenPerRow)` — Task 2 defines and calls. Test helper `Place(n, o, i, pinned, edgeSpacing, childrenPerRow)` — Task 2 only.
 - **Rule S.** T1 files 1 + spec 0 + coupling 0 = 1; T2 2 + 0 + 1 = 3. Both clear.
+
+## Execution ledger (2026-08-26, branch `feat/organic-gather`)
+
+Both tasks executed inline, then the spec was revised twice on the modder's `begin.svr` before the picture held:
+
+- **Task 1** `dd61f8ad` — `ChildrenPerRow` option. **Task 2** `12bbeb41` — blocks with children in rows of N; the join and roots fixtures needed pinned siblings (the reorder swaps free siblings whose branches link back), and one fixture's "sibling" was a join hanging off its deeper parent.
+- `0e510ca2` — the sibling reorder keys by row, then column: in a row every sibling ties on the row (found by the modder's `free-siblings-sort-toward-what-they-link-to`).
+- **Revision 1** `7ec350c9` — a fixed count folded siblings but not chains; `begin.svr` went 13,480 wide in Standard mode. The cascade now lays every block's sequence cards and child blocks as items in rows that wrap at `sqrt(subtree area × AspectRatio)`; `AspectRatio` (1.6) replaces `ChildrenPerRow`; the modder passes its canvas aspect.
+- **Revision 2** `8cb0f9ab` — the four-item floor applied to blocks compounded at every level (16,178 wide); it now holds cards only.
+- `d6c44616`, `70c687b8` — the repair loop runs until nothing moves, and its separation pushes only downward by a rank-ordered reference: pushing a later-ranked card up when it sat above ping-ponged until `Separate` gave up, leaving 16 over 33 on `begin.svr` (traced stage by stage).
+
+Suite: 11,208 passed / 3 pre-existing Calendar failures / 1 skipped (plus the clipboard flake). `begin.svr` through the modder, before this plan → after: Simple 2,829 × 5,160 → 1,979 × 3,315 (fit zoom 0.17 → 0.26); Standard 4,409 × 5,187 → 3,837 × 4,294 (0.17 → 0.20); overlaps 0 in both. The revised spec §4 describes what was built.
