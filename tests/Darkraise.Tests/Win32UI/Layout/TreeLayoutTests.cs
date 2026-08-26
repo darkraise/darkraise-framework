@@ -65,11 +65,12 @@ public class TreeLayoutTests
     [Fact]
     public void CompactPlacerPutsAWideFanInAGrid()
     {
+        // Six orthogonal edges into the grid: the gap before it is (6 + 1) × 8 = 56, not 40.
         var result = new TreeLayout { Options = new() { Placer = TreePlacer.Compact } }.Compute(Fan(6));
-        Assert.Equal(new GraphPoint(80f, 0f), result.Positions["c0"]);
-        Assert.Equal(new GraphPoint(160f, 0f), result.Positions["c1"]);
-        Assert.Equal(new GraphPoint(240f, 0f), result.Positions["c2"]);
-        Assert.Equal(new GraphPoint(80f, 36f), result.Positions["c3"]);
+        Assert.Equal(new GraphPoint(96f, 0f), result.Positions["c0"]);
+        Assert.Equal(new GraphPoint(176f, 0f), result.Positions["c1"]);
+        Assert.Equal(new GraphPoint(256f, 0f), result.Positions["c2"]);
+        Assert.Equal(new GraphPoint(96f, 36f), result.Positions["c3"]);
         Assert.Equal(new GraphPoint(0f, 18f), result.Positions["r"]);
     }
 

@@ -96,7 +96,7 @@ public sealed class TreeLayout : IGraphLayout
         float top = 0f;
         foreach (int root in roots)
         {
-            var placed = Options.Placer == TreePlacer.Layered ? PlaceLayered(root, children, width, height) : PlaceCompact(root, children, width, height);
+            var placed = Options.Placer == TreePlacer.Layered ? PlaceLayered(root, children, outgoing, width, height) : PlaceCompact(root, children, width, height);
             foreach (var (node, at) in placed.At)
             {
                 x[node] = at.X;
@@ -116,8 +116,14 @@ public sealed class TreeLayout : IGraphLayout
         var rank = anchors.Select(a => a.Id).ToList();
         if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
             return LayoutResult.Refused("The order constraints could not be satisfied by the tree layout.");
-        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight));
+        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight, Options.EdgeStyle));
     }
+
+    /// <summary>The gap before a column that <paramref name="arriving"/> edges enter: a channel each plus one, when the edges are orthogonal.</summary>
+    private float Gap(int arriving) =>
+        Options.EdgeStyle == LayoutEdgeStyle.Orthogonal && Options.EdgeSpacing > 0f && arriving > 1
+            ? MathF.Max(Options.LayerSpacing, (arriving + 1) * Options.EdgeSpacing)
+            : Options.LayerSpacing;
 
     /// <summary>
     /// Reingold–Tilford by contour: a subtree's contour is its (top, bottom) extent per depth; each
@@ -126,22 +132,31 @@ public sealed class TreeLayout : IGraphLayout
     /// Depth d sits at the sum of the widest node at each shallower depth plus the layer spacing,
     /// computed over the whole tree so columns line up across branches.
     /// </summary>
-    private Placed PlaceLayered(int root, List<int>[] children, float[] width, float[] height)
+    private Placed PlaceLayered(int root, List<int>[] children, List<int>[] outgoing, float[] width, float[] height)
     {
         var depthWidth = new List<float>();
+        var depthOf = new Dictionary<int, int>();
         Measure(root, 0);
         void Measure(int node, int depth)
         {
             if (depthWidth.Count <= depth)
                 depthWidth.Add(0f);
             depthWidth[depth] = MathF.Max(depthWidth[depth], width[node]);
+            depthOf[node] = depth;
             foreach (int child in children[node])
                 Measure(child, depth + 1);
         }
 
+        // Every edge into a node of this tree counts toward its column's channels, tree edge or not.
+        var arriving = new int[depthWidth.Count];
+        foreach (var (node, _) in depthOf.OrderBy(p => p.Key))
+            foreach (int target in outgoing[node])
+                if (depthOf.TryGetValue(target, out int depth))
+                    arriving[depth]++;
+
         var columnX = new float[depthWidth.Count];
         for (int d = 1; d < columnX.Length; d++)
-            columnX[d] = columnX[d - 1] + depthWidth[d - 1] + Options.LayerSpacing;
+            columnX[d] = columnX[d - 1] + depthWidth[d - 1] + Gap(arriving[d]);
 
         return Place(root, 0);
 
@@ -227,7 +242,7 @@ public sealed class TreeLayout : IGraphLayout
             int rows = (boxes.Count + columns - 1) / columns;
             float cellWidth = boxes.Max(b => b.Width);
             float cellHeight = boxes.Max(b => b.Height);
-            float gridLeft = width[node] + Options.LayerSpacing;
+            float gridLeft = width[node] + Gap(children[node].Count);
             float gridWidth = (columns * cellWidth) + ((columns - 1) * Options.LayerSpacing);
             float gridHeight = (rows * cellHeight) + ((rows - 1) * Options.NodeSpacing);
 

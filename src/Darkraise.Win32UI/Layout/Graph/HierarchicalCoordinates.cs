@@ -41,7 +41,7 @@ internal static class HierarchicalCoordinates
         for (int l = 1; l < layers; l++)
         {
             float gap = options.LayerSpacing;
-            if (options.EdgeSpacing > 0f && arriving[l] > 1)
+            if (options.EdgeStyle == LayoutEdgeStyle.Orthogonal && options.EdgeSpacing > 0f && arriving[l] > 1)
                 gap = MathF.Max(gap, (arriving[l] + 1) * options.EdgeSpacing);
             columnX[l] = columnX[l - 1] + columnWidth[l - 1] + gap;
         }
