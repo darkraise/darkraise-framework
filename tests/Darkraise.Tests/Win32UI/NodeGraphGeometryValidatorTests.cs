@@ -127,6 +127,126 @@ public class NodeGraphGeometryValidatorTests
         Assert.Empty(metrics.Issues);
     }
 
+    [Fact]
+    public void CustomCubicValidationUsesThePaintedTessellation()
+    {
+        var graph = FixedRouteGraph(new CubicRouter(
+            new(0f, 0f), new(0f, 100f), new(100f, 100f), new(100f, 0f)), new GraphRect(45f, 70f, 10f, 10f));
+
+        var rendered = graph.RenderedPathFor(graph.Edges["e"]!);
+        var metrics = graph.ValidateGeometry();
+
+        Assert.NotEmpty(rendered.Segments);
+        Assert.Equal(1, metrics.EdgeNodeIntersections);
+    }
+
+    [Fact]
+    public void SmoothArcValidationUsesThePaintedTessellation()
+    {
+        var graph = Graph();
+        graph.Nodes.Add(Node("source", 0f, 0f));
+        graph.Nodes.Add(Node("middle", 120f, 15f, new GraphRect(0f, 0f, 10f, 10f)));
+        graph.Nodes.Add(Node("target", 200f, 4f));
+        graph.Edges.Add(Edge("e", "source", "target", GraphEdgeRouting.SmoothStep));
+
+        var rendered = graph.RenderedPathFor(graph.Edges["e"]!);
+        var metrics = graph.ValidateGeometry();
+
+        Assert.True(rendered.Segments.Count > 2, "the smooth-step fillet must be tessellated for painting and validation");
+        Assert.Equal(1, metrics.EdgeNodeIntersections);
+    }
+
+    [Fact]
+    public void MoveToStartsANewSubpathInsteadOfCreatingAPhantomContact()
+    {
+        var graph = FixedRouteGraph(
+            new MultiMoveRouter(new(0f, 200f), new(100f, 200f), new(0f, 300f), new(100f, 300f)),
+            new GraphRect(45f, 245f, 10f, 10f));
+
+        var rendered = graph.RenderedPathFor(graph.Edges["e"]!);
+        var metrics = graph.ValidateGeometry();
+
+        Assert.Equal(2, rendered.Segments.Count);
+        Assert.True(rendered.Segments[1].StartsSubpath);
+        Assert.Equal(0, metrics.EdgeNodeIntersections);
+    }
+
+    [Fact]
+    public void CoalescesAVertexCrossingIntoOneLogicalContact()
+    {
+        var graph = RoutedPair(
+            new FixedPolylineRouter(new(0f, 200f), new(50f, 200f), new(100f, 200f)),
+            new FixedLineRouter(new(50f, 100f), new(50f, 300f)));
+
+        var metrics = graph.ValidateGeometry();
+
+        Assert.Equal(1, metrics.Crossings);
+        Assert.Equal(1, metrics.UnmarkedCrossings);
+    }
+
+    [Fact]
+    public void CoalescesSplitCollinearRunsIntoOneLogicalOverlap()
+    {
+        var graph = RoutedPair(
+            new FixedLineRouter(new(0f, 200f), new(100f, 200f)),
+            new FixedPolylineRouter(new(25f, 200f), new(50f, 200f), new(75f, 200f)));
+
+        var metrics = graph.ValidateGeometry();
+
+        Assert.Equal(1, metrics.EdgeOverlaps);
+    }
+
+    [Fact]
+    public void RetainsSeparatePhysicalContactsBetweenTheSameTwoEdges()
+    {
+        var graph = RoutedPair(
+            new FixedPolylineRouter(new(0f, 100f), new(100f, 100f), new(0f, 300f)),
+            new FixedLineRouter(new(50f, 50f), new(50f, 350f)));
+
+        var metrics = graph.ValidateGeometry();
+
+        Assert.Equal(2, metrics.Crossings);
+        Assert.Equal(2, metrics.UnmarkedCrossings);
+    }
+
+    [Fact]
+    public void SkipsZeroLengthRenderedSegments()
+    {
+        var graph = RoutedPair(
+            new FixedPolylineRouter(new(0f, 200f), new(0f, 200f), new(100f, 200f)),
+            new FixedLineRouter(new(50f, 100f), new(50f, 300f)));
+
+        var rendered = graph.RenderedPathFor(graph.Edges["e1"]!);
+        var metrics = graph.ValidateGeometry();
+
+        Assert.Single(rendered.Segments);
+        Assert.Equal(1, metrics.Crossings);
+    }
+
+    [Theory]
+    [MemberData(nameof(GeometryMutations))]
+    public void GeometryMutationsClearTheCachedMetrics(Action<NodeGraph> mutate)
+    {
+        var graph = BasicGraph();
+        Assert.NotNull(graph.ValidateGeometry());
+
+        mutate(graph);
+
+        Assert.Null(graph.LastGeometryMetrics);
+    }
+
+    public static IEnumerable<object[]> GeometryMutations()
+    {
+        yield return [new Action<NodeGraph>(graph => graph.Nodes["source"]!.X += 1f)];
+        yield return [new Action<NodeGraph>(graph => graph.Nodes["middle"]!.Visible = false)];
+        yield return [new Action<NodeGraph>(graph => graph.Nodes.Add(Node("added", 500f, 200f)))];
+        yield return [new Action<NodeGraph>(graph => graph.Nodes.Remove(graph.Nodes["middle"]!))];
+        yield return [new Action<NodeGraph>(graph => graph.Edges.Add(Edge("added-edge", "source", "target", GraphEdgeRouting.Straight)))];
+        yield return [new Action<NodeGraph>(graph => graph.Edges.Remove(graph.Edges["e"]!))];
+        yield return [new Action<NodeGraph>(graph => graph.Edges["e"]!.CustomRouter = StraightEdgeRouter.Instance)];
+        yield return [new Action<NodeGraph>(graph => graph.Edges["e"]!.Waypoints.Add(new GraphPoint(200f, 100f)))];
+    }
+
     private static NodeGraph ObstacleGraph(GraphEdgeRouting routing, IEdgeRouter? customRouter)
     {
         var graph = Graph();
@@ -141,6 +261,18 @@ public class NodeGraphGeometryValidatorTests
             Routing = routing,
             CustomRouter = customRouter,
         });
+        return graph;
+    }
+
+    private static NodeGraph BasicGraph() => ObstacleGraph(GraphEdgeRouting.Straight, null);
+
+    private static NodeGraph FixedRouteGraph(IEdgeRouter router, GraphRect obstacle)
+    {
+        var graph = Graph();
+        graph.Nodes.Add(Node("source", 300f, 0f));
+        graph.Nodes.Add(Node("middle", obstacle.X, obstacle.Y, new GraphRect(0f, 0f, obstacle.Width, obstacle.Height)));
+        graph.Nodes.Add(Node("target", 500f, 0f));
+        graph.Edges.Add(Edge("e", "source", "target", GraphEdgeRouting.Bezier, router));
         return graph;
     }
 
@@ -201,6 +333,31 @@ public class NodeGraphGeometryValidatorTests
             path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, points[0]));
             foreach (var point in points.Skip(1))
                 path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, point));
+            return path;
+        }
+    }
+
+    private sealed class CubicRouter(GraphPoint start, GraphPoint control1, GraphPoint control2, GraphPoint end) : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, start));
+            path.Add(new EdgeSegment(EdgeSegmentKind.CubicTo, end, control1, control2));
+            return path;
+        }
+    }
+
+    private sealed class MultiMoveRouter(GraphPoint firstStart, GraphPoint firstEnd, GraphPoint secondStart, GraphPoint secondEnd) : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, firstStart));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, firstEnd));
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, secondStart));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, secondStart));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, secondEnd));
             return path;
         }
     }

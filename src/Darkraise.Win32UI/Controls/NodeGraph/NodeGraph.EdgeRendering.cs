@@ -18,7 +18,7 @@ public partial class NodeGraph
 
     private readonly Dictionary<string, EdgePath> _edgePaths = [];
 
-    private readonly Dictionary<string, IReadOnlyList<GraphPoint>> _edgePolylines = [];
+    private readonly Dictionary<string, RenderedEdgePath> _renderedPaths = [];
 
     // Direct2D path geometry belongs to the process-wide factory, not to one paint pass. Like Icon's
     // cached glyph path, retaining it means panning and zooming can issue DrawGeometry directly rather
@@ -148,7 +148,7 @@ public partial class NodeGraph
             foreach (var id in members)
             {
                 _edgePaths.Remove(id);
-                _edgePolylines.Remove(id);
+                _renderedPaths.Remove(id);
                 RemoveStrokeGeometry(id);
             }
         }
@@ -219,7 +219,7 @@ public partial class NodeGraph
         {
             var routedPath = SmoothStepEdgeRouter.Emit(new List<GraphPoint>(routed), edge.Routing == GraphEdgeRouting.Step ? 0f : edge.CornerRadius);
             _edgePaths[edge.Id] = routedPath;
-            _edgePolylines[edge.Id] = Flatten(routedPath);
+            _renderedPaths[edge.Id] = Render(routedPath);
             EdgeGeometryRebuildCountForTests++;
             return routedPath;
         }
@@ -237,23 +237,25 @@ public partial class NodeGraph
         var router = edge.CustomRouter ?? RouterFor(edge.Routing);
         var path = router.Route(context);
         _edgePaths[edge.Id] = path;
-        _edgePolylines[edge.Id] = Flatten(path);
+        _renderedPaths[edge.Id] = Render(path);
         EdgeGeometryRebuildCountForTests++;
         return path;
     }
 
     /// <summary>
-    /// The flattened graph-space path currently painted for <paramref name="edge"/>. This deliberately
-    /// reads the same cached route that painting builds, so validation and hit-testing cannot silently
-    /// reconstruct a different custom, waypoint, channel, or corridor route.
+    /// The deterministic line tessellation currently painted for <paramref name="edge"/>. This deliberately
+    /// reads the same cached route that painting and hit-testing consume, preserving separate <c>MoveTo</c>
+    /// subpaths so validation cannot create phantom contacts between them.
     /// </summary>
-    internal IReadOnlyList<GraphPoint> RenderedPathFor(GraphEdge edge)
+    internal RenderedEdgePath RenderedPathFor(GraphEdge edge)
     {
         PathFor(edge);
-        return _edgePolylines.GetValueOrDefault(edge.Id, []);
+        return _renderedPaths.GetValueOrDefault(edge.Id, RenderedEdgePath.Empty);
     }
 
-    internal IReadOnlyList<GraphPoint> PolylineFor(GraphEdge edge) => RenderedPathFor(edge);
+    /// <summary>Compatibility sample points for geometry-inspection tests. Consumers that traverse
+    /// segments must use <see cref="RenderedPathFor"/> to retain subpath boundaries.</summary>
+    internal IReadOnlyList<GraphPoint> PolylineFor(GraphEdge edge) => RenderedPathFor(edge).Points;
 
     private static IEdgeRouter RouterFor(GraphEdgeRouting routing) =>
         routing switch
@@ -265,40 +267,45 @@ public partial class NodeGraph
             _ => BezierEdgeRouter.Instance,
         };
 
-    /// <summary>
-    /// Approximate the path as a polyline for distance-based hit-testing only — painting replays the
-    /// real curves through <see cref="Replay"/>. Curved segments are subdivided rather than chorded so
-    /// the grab area follows what is actually on screen; a chord across a fillet would leave the pick
-    /// region cutting a corner the stroke does not.
-    /// </summary>
-    private static IReadOnlyList<GraphPoint> Flatten(EdgePath path)
+    /// <summary>Tessellate every painted command into the one deterministic set of visual-quality
+    /// line segments shared by the edge painter, validator, and hit-testing.</summary>
+    private static RenderedEdgePath Render(EdgePath path)
     {
-        List<GraphPoint> points = [];
+        var rendered = new RenderedEdgePath();
         var previous = new GraphPoint(0f, 0f);
         var current = new GraphPoint(0f, 0f);
+        bool startsSubpath = false;
 
         foreach (var segment in path.Segments)
         {
             switch (segment.Kind)
             {
                 case EdgeSegmentKind.MoveTo:
+                    rendered.MoveTo(segment.To);
+                    startsSubpath = true;
+                    break;
                 case EdgeSegmentKind.LineTo:
-                    points.Add(segment.To);
+                    if (rendered.Add(current, segment.To, startsSubpath))
+                        startsSubpath = false;
                     break;
                 case EdgeSegmentKind.CubicTo:
-                    AppendCubic(points, current, segment.Control1, segment.Control2, segment.To, BezierFlattenSteps);
+                    if (AppendCubic(rendered, current, segment.Control1, segment.Control2, segment.To, BezierFlattenSteps, startsSubpath))
+                        startsSubpath = false;
                     break;
                 case EdgeSegmentKind.ArcTo:
+                    bool emitted;
                     if (ArcCorner(previous, current, segment.To, segment.Clockwise) is { } corner)
                     {
                         var (c1, c2) = ArcControls(current, segment.To, corner);
-                        AppendCubic(points, current, c1, c2, segment.To, ArcFlattenSteps);
+                        emitted = AppendCubic(rendered, current, c1, c2, segment.To, ArcFlattenSteps, startsSubpath);
                     }
                     else
                     {
-                        points.Add(segment.To);
+                        emitted = rendered.Add(current, segment.To, startsSubpath);
                     }
 
+                    if (emitted)
+                        startsSubpath = false;
                     break;
             }
 
@@ -306,20 +313,29 @@ public partial class NodeGraph
             current = segment.To;
         }
 
-        return points;
+        return rendered;
     }
 
-    private static void AppendCubic(
-        List<GraphPoint> points,
+    private static bool AppendCubic(
+        RenderedEdgePath rendered,
         GraphPoint p0,
         GraphPoint c1,
         GraphPoint c2,
         GraphPoint p3,
-        int steps
+        int steps,
+        bool startsSubpath
     )
     {
+        var previous = p0;
+        bool emitted = false;
         for (int i = 1; i <= steps; i++)
-            points.Add(CubicAt(p0, c1, c2, p3, i / (float)steps));
+        {
+            var point = CubicAt(p0, c1, c2, p3, i / (float)steps);
+            emitted |= rendered.Add(previous, point, startsSubpath && !emitted);
+            previous = point;
+        }
+
+        return emitted;
     }
 
     private static GraphPoint CubicAt(GraphPoint p0, GraphPoint p1, GraphPoint p2, GraphPoint p3, float t)
@@ -438,11 +454,26 @@ public partial class NodeGraph
         }
     }
 
+    private static void Replay(RenderedEdgePath path, IPathBuilder builder, float scale, float offsetX, float offsetY)
+    {
+        bool positioned = false;
+        foreach (var segment in path.Segments)
+        {
+            if (!positioned || segment.StartsSubpath)
+            {
+                builder.MoveTo((segment.Start.X * scale) + offsetX, (segment.Start.Y * scale) + offsetY);
+                positioned = true;
+            }
+
+            builder.LineTo((segment.End.X * scale) + offsetX, (segment.End.Y * scale) + offsetY);
+        }
+    }
+
     /// <summary>
     /// Returns a retained stroke geometry for a routed edge. The geometry remains in graph space,
     /// so the existing viewport transform continues to move and scale it without a rebuild.
     /// </summary>
-    private IPathBuilder StrokeGeometryFor(IDrawingContext ctx, GraphEdge edge, EdgePath path)
+    private IPathBuilder StrokeGeometryFor(IDrawingContext ctx, GraphEdge edge, RenderedEdgePath path)
     {
         if (_edgeStrokePaths.TryGetValue(edge.Id, out var cached))
             return cached;
@@ -512,13 +543,16 @@ public partial class NodeGraph
             geometry.Dispose();
         _edgeStrokePaths.Clear();
         _edgePaths.Clear();
-        _edgePolylines.Clear();
+        _renderedPaths.Clear();
         _stepChannels = null;
         _stepChannelGroups = null;
         _corridorRoutes = null;
         LastRoutingMetrics = null;
-        LastGeometryMetrics = null;
+        InvalidateLastGeometryMetrics();
     }
+
+    /// <summary>Whole-graph diagnostics are invalid as soon as a visible obstacle, member, or route can change.</summary>
+    private void InvalidateLastGeometryMetrics() => LastGeometryMetrics = null;
 
     /// <summary>
     /// Node id to the ids of every edge touching it. Maintained through edge add, remove, replace
@@ -579,13 +613,14 @@ public partial class NodeGraph
 
     private void InvalidateEdgeGeometryFor(GraphNode node)
     {
+        InvalidateLastGeometryMetrics();
         if (!_edgeIdsByNode.TryGetValue(node.Id, out var edgeIds))
             return;
 
         foreach (string id in edgeIds)
         {
             _edgePaths.Remove(id);
-            _edgePolylines.Remove(id);
+            _renderedPaths.Remove(id);
             RemoveStrokeGeometry(id);
             InvalidateStepChannelGroupOf(id);
         }
@@ -672,7 +707,7 @@ public partial class NodeGraph
         // The context already carries the viewport transform here, so the retained path is built
         // in graph space. Panning/zooming therefore only changes the transform; it does not create
         // and replay a fresh Direct2D geometry per edge per frame.
-        var geometry = StrokeGeometryFor(ctx, edge, path);
+        var geometry = StrokeGeometryFor(ctx, edge, RenderedPathFor(edge));
         var dash = GraphDashStyles.Resolve(edge.Dash, edge.CustomDash);
         if (dash.Equals(DashStyle.Solid))
             ctx.StrokePath(geometry, color, width);
@@ -807,15 +842,15 @@ public partial class NodeGraph
         if (!EdgeEndpointsVisible(edge))
             return false;
 
-        var polyline = PolylineFor(edge);
-        if (polyline.Count < 2)
+        var rendered = RenderedPathFor(edge);
+        if (rendered.Segments.Count == 0)
             return false;
 
         // Keep the grab area a constant width on screen regardless of zoom.
         float tolerance = MathF.Max(edge.StrokeWidth, 12f / Viewport.Zoom) / 2f;
 
-        for (int s = 1; s < polyline.Count; s++)
-            if (DistanceToSegment(p, polyline[s - 1], polyline[s]) <= tolerance)
+        foreach (var segment in rendered.Segments)
+            if (DistanceToSegment(p, segment.Start, segment.End) <= tolerance)
                 return true;
 
         return false;
@@ -841,3 +876,34 @@ public partial class NodeGraph
         base.OnDisposing();
     }
 }
+
+/// <summary>Subpath-preserving line tessellation shared by edge painting, hit-testing, and validation.</summary>
+internal sealed class RenderedEdgePath
+{
+    private const float ZeroLengthSquared = 1e-8f;
+    private readonly List<RenderedEdgeSegment> _segments = [];
+    private readonly List<GraphPoint> _points = [];
+
+    internal static RenderedEdgePath Empty { get; } = new();
+
+    internal IReadOnlyList<RenderedEdgeSegment> Segments => _segments;
+
+    internal IReadOnlyList<GraphPoint> Points => _points;
+
+    internal void MoveTo(GraphPoint point) => _points.Add(point);
+
+    internal bool Add(GraphPoint start, GraphPoint end, bool startsSubpath)
+    {
+        float dx = end.X - start.X;
+        float dy = end.Y - start.Y;
+        if ((dx * dx) + (dy * dy) <= ZeroLengthSquared)
+            return false;
+
+        _segments.Add(new RenderedEdgeSegment(start, end, startsSubpath));
+        _points.Add(end);
+        return true;
+    }
+}
+
+/// <summary>One non-degenerate painted line segment, with the subpath boundary that precedes it.</summary>
+internal readonly record struct RenderedEdgeSegment(GraphPoint Start, GraphPoint End, bool StartsSubpath);

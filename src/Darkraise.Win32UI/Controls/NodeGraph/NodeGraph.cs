@@ -215,6 +215,7 @@ public partial class NodeGraph : ContainerControl
 
     internal void OnNodeAdded(GraphNode node)
     {
+        InvalidateLastGeometryMetrics();
         var host = new GraphNodeHost(node);
         _hosts[node.Id] = host;
 
@@ -240,6 +241,7 @@ public partial class NodeGraph : ContainerControl
 
     internal void OnNodeRemoved(GraphNode node)
     {
+        InvalidateLastGeometryMetrics();
         UnindexAttachment(node);
 
         BeginSelectionBatch();
@@ -295,6 +297,7 @@ public partial class NodeGraph : ContainerControl
     // property writes too, so a consumer listening to it could not tell a reroute from a delete.
     internal void RaiseEdgeAdded(GraphEdge edge)
     {
+        InvalidateLastGeometryMetrics();
         IndexEdgeEndpoints(edge);
         if (SpreadStepEdges || RouteAroundObstacles)
             InvalidateEdgeGeometry();
@@ -303,6 +306,7 @@ public partial class NodeGraph : ContainerControl
 
     internal void RaiseEdgeRemoved(GraphEdge edge)
     {
+        InvalidateLastGeometryMetrics();
         UnindexEdgeEndpoints(edge);
         if (SpreadStepEdges || RouteAroundObstacles)
             InvalidateEdgeGeometry();
@@ -314,8 +318,9 @@ public partial class NodeGraph : ContainerControl
 
     internal void OnEdgeChanged(GraphEdge edge)
     {
+        InvalidateLastGeometryMetrics();
         _edgePaths.Remove(edge.Id);
-        _edgePolylines.Remove(edge.Id);
+        _renderedPaths.Remove(edge.Id);
         RemoveStrokeGeometry(edge.Id);
         InvalidateStepChannelGroupOf(edge.Id);
         if (RouteAroundObstacles)
@@ -333,7 +338,7 @@ public partial class NodeGraph : ContainerControl
     internal void OnEdgeDecorated(GraphEdge edge)
     {
         _edgePaths.Remove(edge.Id);
-        _edgePolylines.Remove(edge.Id);
+        _renderedPaths.Remove(edge.Id);
         RemoveStrokeGeometry(edge.Id);
         Invalidate();
     }
@@ -381,6 +386,7 @@ public partial class NodeGraph : ContainerControl
     /// </summary>
     internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode)
     {
+        InvalidateLastGeometryMetrics();
         BeginSelectionBatch();
         try
         {

@@ -19,62 +19,23 @@ public partial class NodeGraph
 
     /// <summary>
     /// Where an arrowhead sits and which way it points. The direction is the tangent at the
-    /// endpoint, read off the last (or first) pair of flattened polyline points, so it is correct
-    /// for every router including the filleted smooth-step without any per-router branch.
+    /// endpoint, read off the shared painted tessellation, so it is correct for every router
+    /// including filleted smooth-step paths without joining separate subpaths.
     /// </summary>
     private (GraphPoint Tip, float AngleRadians)? MarkerPlacement(GraphEdge edge, bool atEnd)
     {
         if ((atEnd ? edge.MarkerEnd : edge.MarkerStart) == GraphMarker.None)
             return null;
 
-        var polyline = PolylineFor(edge);
-        if (polyline.Count < 2)
+        var rendered = RenderedPathFor(edge);
+        if (rendered.Segments.Count == 0)
             return null;
 
-        var tip = atEnd ? polyline[^1] : polyline[0];
-        if (DistinctInwardPoint(polyline, atEnd, tip) is not { } inward)
-            return null;
+        var segment = atEnd ? rendered.Segments[^1] : rendered.Segments[0];
+        var tip = atEnd ? segment.End : segment.Start;
+        var inward = atEnd ? segment.Start : segment.End;
 
         return (tip, MathF.Atan2(tip.Y - inward.Y, tip.X - inward.X));
-    }
-
-    /// <summary>
-    /// Walks inward from the tip until a point differs from it by more than a small epsilon. A
-    /// flattened polyline can repeat the tip's coordinates — a zero-length edge (source and target
-    /// handle landing on the same graph point), or a fully collapsed Bezier control hull — so the
-    /// immediately adjacent point is not guaranteed distinct, for any router. Null when the whole
-    /// polyline has collapsed to one location: there is then no direction for the arrow to point in,
-    /// and painting one anyway would be worse than painting nothing.
-    /// </summary>
-    private static GraphPoint? DistinctInwardPoint(IReadOnlyList<GraphPoint> polyline, bool atEnd, GraphPoint tip)
-    {
-        // 0.001f is the same point-coincidence tolerance ArcCorner already uses in this file;
-        // comparing squared distance instead of taking a sqrt matches how DistanceToSegment avoids
-        // one for its own zero-length guard.
-        const float epsilon = 0.001f;
-        const float epsilonSquared = epsilon * epsilon;
-
-        if (atEnd)
-        {
-            for (int i = polyline.Count - 2; i >= 0; i--)
-                if (DistanceSquared(polyline[i], tip) > epsilonSquared)
-                    return polyline[i];
-        }
-        else
-        {
-            for (int i = 1; i < polyline.Count; i++)
-                if (DistanceSquared(polyline[i], tip) > epsilonSquared)
-                    return polyline[i];
-        }
-
-        return null;
-    }
-
-    private static float DistanceSquared(GraphPoint a, GraphPoint b)
-    {
-        float dx = a.X - b.X;
-        float dy = a.Y - b.Y;
-        return dx * dx + dy * dy;
     }
 
     [ThemeExempt("the stroke width the marker constants were drawn for; markers scale relative to it")]
