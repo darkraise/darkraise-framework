@@ -61,6 +61,36 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void TwoLinkedHubsSitAGapApartNotTwoRadii()
+    {
+        var nodes = new List<LayoutNode> { Node("a"), Node("b") };
+        var edges = new List<LayoutEdge> { new("a", "b") };
+        for (int i = 0; i < 5; i++)
+        {
+            nodes.Add(Node($"a{i}"));
+            edges.Add(new("a", $"a{i}"));
+            nodes.Add(Node($"b{i}"));
+            edges.Add(new("b", $"b{i}"));
+        }
+
+        var result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges));
+        Assert.True(result.Applied);
+        var left = new[] { "a", "a0", "a1", "a2", "a3", "a4" };
+        var right = new[] { "b", "b0", "b1", "b2", "b3", "b4" };
+        float nearest = float.PositiveInfinity;
+        foreach (var l in left)
+            foreach (var r in right)
+            {
+                var pl = result.Positions[l];
+                var pr = result.Positions[r];
+                if (pl.Y < pr.Y + 20f + 16f && pr.Y < pl.Y + 20f + 16f)
+                    nearest = MathF.Min(nearest, MathF.Abs(pr.X - pl.X) - 40f);
+            }
+
+        Assert.True(nearest <= 40f + 1f, $"nearest horizontal gap between the fans is {nearest}");
+    }
+
+    [Fact]
     public void AStarPutsItsLeavesOnACircleRoundTheHub()
     {
         var nodes = new List<LayoutNode> { Node("h") };

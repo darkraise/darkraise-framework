@@ -189,11 +189,6 @@ public sealed class OrganicLayout : IGraphLayout
         OrganicSimulation.PlaceSpokes(placed, hubOf, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
         OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap);
 
-        float minX = placed.Values.Min(p => p.X);
-        float minY = placed.Values.Min(p => p.Y);
-        foreach (int i in Enumerable.Range(0, n))
-            placed[i] = (placed[i].X - minX, placed[i].Y - minY);
-
         var clusters = new List<List<int>>(loops);
         for (int hub = 0; hub < n; hub++)
         {
@@ -203,6 +198,15 @@ public sealed class OrganicLayout : IGraphLayout
             group.Add(hub);
             clusters.Add(group);
         }
+
+        // The fans were reserved as squares; take the slack out between the units before the
+        // tightening pass, which only nudges.
+        OrganicGather.Run(placed, SizeOf, outgoing, pairs, rank, columnGap, rowGap, clusters);
+
+        float minX = placed.Values.Min(p => p.X);
+        float minY = placed.Values.Min(p => p.Y);
+        foreach (int i in Enumerable.Range(0, n))
+            placed[i] = (placed[i].X - minX, placed[i].Y - minY);
 
         OrganicTighten.Run(placed, SizeOf, outgoing, pairs, rank, columnGap, rowGap, clusters, Options.TightenRounds);
 
