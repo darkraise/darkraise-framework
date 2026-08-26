@@ -146,7 +146,7 @@ public sealed class OrganicLayout : IGraphLayout
                     : OrganicSimulation.RingBox(OrganicSubstructures.RingOrder(condensed.Members[node], outgoing), Footprint, columnGap, rowGap, spring);
             var pinnedC = condensedIds.Where(node => condensed.Members[node].Any(m => constrained[m])).ToHashSet();
             float channels = Options.EdgeStyle == LayoutEdgeStyle.Orthogonal ? Options.EdgeSpacing : 0f;
-            var placedC = OrganicCascade.Place(condensedIds, condensed.Outgoing, condensed.Incoming, condensed.Rank, depthC, FootprintC, columnGap, rowGap, channels, pinnedC, Options.AspectRatio);
+            var placedC = OrganicCascade.Place(condensedIds, condensed.Outgoing, condensed.Incoming, condensed.Rank, depthC, FootprintC, columnGap, rowGap, channels, pinnedC, Options.FoldColumns, Options.MinimumGap);
             placed = new Dictionary<int, (float X, float Y)>(core.Count);
             foreach (int node in condensedIds)
             {

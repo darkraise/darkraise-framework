@@ -7,11 +7,11 @@ public class OrganicCascadeTests
 {
     private static int[] Rank(int n) => Enumerable.Range(0, n).ToArray();
 
-    private static Dictionary<int, (float X, float Y)> Place(int n, List<int>[] o, List<int>[] i, HashSet<int>? pinned = null, float edgeSpacing = 0f, float aspect = 1.6f)
+    private static Dictionary<int, (float X, float Y)> Place(int n, List<int>[] o, List<int>[] i, HashSet<int>? pinned = null, float edgeSpacing = 0f, int fold = 8, float minimumGap = 0f)
     {
         var ids = Enumerable.Range(0, n).ToList();
         var depth = OrganicSubstructures.Depths(ids, o, Rank(n));
-        return OrganicCascade.Place(ids, o, i, Rank(n), depth, _ => (40f, 20f), 40f, 16f, edgeSpacing, pinned ?? [], aspect);
+        return OrganicCascade.Place(ids, o, i, Rank(n), depth, _ => (40f, 20f), 40f, 16f, edgeSpacing, pinned ?? [], fold, minimumGap);
     }
 
     private static (List<int>[] Outgoing, List<int>[] Incoming) Chain(int n) =>
@@ -39,7 +39,16 @@ public class OrganicCascadeTests
     }
 
     [Fact]
-    public void AChainOfThreeIsOneRow()
+    public void TheGapIsNeverNarrowerThanTheMinimum()
+    {
+        var (o, i) = Chain(2);
+        Assert.Equal(80f, Place(2, o, i)[1].X);
+        Assert.Equal(100f, Place(2, o, i, minimumGap: 60f)[1].X);
+        Assert.Equal(80f, Place(2, o, i, minimumGap: 10f)[1].X);
+    }
+
+    [Fact]
+    public void AChainIsOneRow()
     {
         var (o, i) = Chain(3);
         var at = Place(3, o, i);
@@ -49,149 +58,128 @@ public class OrganicCascadeTests
     }
 
     [Fact]
-    public void AChainOfTwelveSnakesIntoRowsOfFour()
-    {
-        // Budget sqrt(12 × 2880 × 1.6) ≈ 235: four items fill a row before the budget can wrap it.
-        var (o, i) = Chain(12);
-        var at = Place(12, o, i);
-        Assert.Equal((320f, 0f), at[4]);
-        Assert.Equal((80f, 36f), at[5]);
-        Assert.Equal((320f, 36f), at[8]);
-        Assert.Equal((80f, 72f), at[9]);
-        Assert.Equal((240f, 72f), at[11]);
-        AssertNoOverlap(at);
-    }
-
-    [Fact]
-    public void AWrappedRowGetsAChannelPerLinkEnteringIt()
-    {
-        // Without an edge spacing the second row sits one row gap down; with one, the four links
-        // into it (the chain's return and three more chain steps) want five channels of eight.
-        var (o, i) = Chain(12);
-        Assert.Equal(36f, Place(12, o, i)[5].Y);
-        Assert.Equal(20f + 40f, Place(12, o, i, edgeSpacing: 8f)[5].Y);
-    }
-
-    [Fact]
-    public void AWiderAspectGivesLongerRows()
-    {
-        var (o, i) = Chain(40);
-        int Rows(float aspect) => Place(40, o, i, aspect: aspect).Values.Select(p => p.Y).Distinct().Count();
-        Assert.True(Rows(4f) < Rows(1.6f), $"aspect 4: {Rows(4f)} rows, aspect 1.6: {Rows(1.6f)} rows");
-        Assert.True(Rows(1.6f) > 1);
-    }
-
-    [Fact]
-    public void AnAspectAtOrBelowZeroReadsAsTheDefault()
-    {
-        var (o, i) = Chain(12);
-        Assert.Equal(Place(12, o, i), Place(12, o, i, aspect: 0f));
-        Assert.Equal(Place(12, o, i), Place(12, o, i, aspect: -2f));
-    }
-
-    [Fact]
-    public void SixLeavesFoldIntoRowsOfFourAndTwo()
-    {
-        var (o, i) = Adjacency(7, (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6));
-        var at = Place(7, o, i);
-        Assert.Equal((0f, 0f), at[0]);
-        Assert.Equal((80f, 0f), at[1]);
-        Assert.Equal((160f, 0f), at[2]);
-        Assert.Equal((240f, 0f), at[3]);
-        Assert.Equal((320f, 0f), at[4]);
-        Assert.Equal((80f, 36f), at[5]);
-        Assert.Equal((160f, 36f), at[6]);
-    }
-
-    [Fact]
-    public void AChildsSubtreePushesTheNextRowDown()
-    {
-        // Five children; the first has two of its own, so its block is 200 wide and 20 tall and
-        // the fifth child, which wraps, starts the next row.
-        var (o, i) = Adjacency(8, (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (1, 6), (1, 7));
-        var at = Place(8, o, i);
-        Assert.Equal((80f, 0f), at[1]);
-        Assert.Equal((160f, 0f), at[6]);
-        Assert.Equal((240f, 0f), at[7]);
-        Assert.Equal((320f, 0f), at[2]);
-        Assert.Equal((80f, 36f), at[5]);
-        AssertNoOverlap(at);
-
-        // A taller first block pushes the next row down by its height: give 1 a chain of six,
-        // which snakes into two rows, so 5 starts below both.
-        var (o2, i2) = Adjacency(12, (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (1, 6), (6, 7), (7, 8), (8, 9), (9, 10), (10, 11));
-        var at2 = Place(12, o2, i2);
-        Assert.Equal((80f, 0f), at2[1]);
-        Assert.Equal((160f, 36f), at2[10]);
-        Assert.True(at2[5].Y >= 36f + 20f + 16f, $"5 at {at2[5]}");
-        AssertNoOverlap(at2);
-    }
-
-    [Fact]
-    public void TheParentIsLevelWithItsFirstChild()
+    public void ChildrenStackBesideTheirParentLevelWithTheFirst()
     {
         var (o, i) = Adjacency(4, (0, 1), (0, 2), (0, 3));
         var at = Place(4, o, i);
         Assert.Equal((0f, 0f), at[0]);
         Assert.Equal((80f, 0f), at[1]);
-        Assert.Equal((160f, 0f), at[2]);
-        Assert.Equal((240f, 0f), at[3]);
+        Assert.Equal((80f, 36f), at[2]);
+        Assert.Equal((80f, 72f), at[3]);
     }
 
     [Fact]
-    public void AJoinStaysInItsLastParentsBlock()
+    public void SubtreeHeightsSumSoBranchesNeverInterleave()
     {
-        // 3 has parents 1 and 2; it hangs off 2, the deepest last-ranked one, so 2's block is
-        // 2 then 3. Four cards fold toward the aspect as two rows, so that block wraps under 1's.
-        // 1 and 2 are pinned, or the reorder would put 2 first (its branch links to 1).
+        // 1 has two children of its own, so its subtree is 56 tall and 2 starts below it.
+        var (o, i) = Adjacency(5, (0, 1), (0, 2), (1, 3), (1, 4));
+        var at = Place(5, o, i);
+        Assert.Equal((80f, 0f), at[1]);
+        Assert.Equal((160f, 0f), at[3]);
+        Assert.Equal((160f, 36f), at[4]);
+        Assert.Equal((80f, 72f), at[2]);
+        AssertNoOverlap(at);
+    }
+
+    [Fact]
+    public void AJoinMovesToItsParentsMeanRow()
+    {
+        // 3 has parents 1 and 2 and hangs off 2, the last-ranked one; as 2's only child it is free
+        // to move, and its parents' middles are 10 and 46, so it lands with its middle at 28.
         var (o, i) = Adjacency(4, (0, 1), (0, 2), (1, 3), (2, 3));
         var at = Place(4, o, i, [1, 2]);
         Assert.Equal((80f, 0f), at[1]);
         Assert.Equal((80f, 36f), at[2]);
-        Assert.Equal((160f, 36f), at[3]);
+        Assert.Equal((160f, 18f), at[3]);
     }
 
     [Fact]
-    public void RootsFoldLikeChildren()
+    public void AJoinNeverPassesTheSiblingsAroundIt()
     {
-        var (o, i) = Adjacency(6);
-        var at = Place(6, o, i);
-        Assert.Equal((0f, 0f), at[0]);
+        // 4 has parents 1 and 2 and hangs off 2 after 2's own child 3. Its parents' mean row is
+        // above 3, but 3 comes first in 2's list, so 4 stays just below 3's subtree.
+        var (o, i) = Adjacency(5, (0, 1), (0, 2), (2, 3), (2, 4), (1, 4));
+        var at = Place(5, o, i, [1, 2, 3, 4]);
+        Assert.Equal((160f, 36f), at[3]);
+        Assert.Equal((160f, 72f), at[4]);
+        AssertNoOverlap(at);
+    }
+
+    [Fact]
+    public void ALongChainWrapsUnderItself()
+    {
+        var (o, i) = Chain(12);
+        var at = Place(12, o, i, fold: 4);
         Assert.Equal((240f, 0f), at[3]);
         Assert.Equal((0f, 36f), at[4]);
-        Assert.Equal((80f, 36f), at[5]);
+        Assert.Equal((240f, 36f), at[7]);
+        Assert.Equal((0f, 72f), at[8]);
+        Assert.Equal((240f, 72f), at[11]);
+        Assert.Equal(4, at.Values.Select(p => p.X).Distinct().Count());
+        AssertNoOverlap(at);
+    }
+
+    [Fact]
+    public void AWrappedChainPushesTheNextSiblingBelowItsRows()
+    {
+        // 0 has children 1 and 2; 1 starts a chain of six that wraps after four, so 2 sits below
+        // both rows of that chain.
+        var (o, i) = Adjacency(8, (0, 1), (0, 2), (1, 3), (3, 4), (4, 5), (5, 6), (6, 7));
+        var at = Place(8, o, i, fold: 4);
+        Assert.Equal((80f, 0f), at[1]);
+        Assert.Equal((320f, 0f), at[5]);
+        Assert.Equal((80f, 36f), at[6]);
+        Assert.Equal((80f, 72f), at[2]);
+        AssertNoOverlap(at);
+    }
+
+    [Fact]
+    public void AFoldBelowTwoReadsAsTwo()
+    {
+        var (o, i) = Chain(5);
+        Assert.Equal(Place(5, o, i, fold: 2), Place(5, o, i, fold: 0));
+        Assert.Equal(2, Place(5, o, i, fold: 1).Values.Select(p => p.X).Distinct().Count());
     }
 
     [Fact]
     public void FreeSiblingsReorderTowardWhatTheyLinkToButPinnedOnesDoNot()
     {
-        // Roots 0 and 1 share the top row; 1 has children 2 and 3, and 3's branch links back to
-        // 0 at the far left, so 3 sorts before 2 — unless the siblings are pinned.
+        // Root 0 sits at the top. Root 1 has children 2 and 3; 3 leads to 4, which 0 also links
+        // to, so 3's branch is pulled up toward 0 — unless the siblings are pinned.
         var (o, i) = Adjacency(5, (0, 4), (1, 2), (1, 3), (3, 4));
         var free = Place(5, o, i);
         var pinned = Place(5, o, i, [2, 3]);
-        Assert.True(free[3].X < free[2].X, $"free: 2 at {free[2].X}, 3 at {free[3].X}");
+        Assert.True(free[3].Y < free[2].Y, $"free: 2 at {free[2].Y}, 3 at {free[3].Y}");
         Assert.NotEqual(free[2], pinned[2]);
     }
 
     [Fact]
-    public void EveryRowSortsAndNothingOverlaps()
+    public void EverySiblingSetKeepsRankOrderAndNothingOverlaps()
     {
-        // Every sibling pinned, so the rows must hold rank order rather than the reorder's.
+        // Every sibling pinned, so the rows must hold rank order rather than the reorder's. 6 hangs
+        // off 3, its deeper parent, so it is not one of 2's stacked children.
         var (o, i) = Adjacency(7, (0, 1), (0, 2), (1, 3), (1, 4), (2, 5), (2, 6), (3, 6));
-        foreach (float aspect in new[] { 0.5f, 1.6f, 4f })
+        var at = Place(7, o, i, [1, 2, 3, 4, 5, 6]);
+        AssertNoOverlap(at);
+        foreach (var (parent, children) in new[] { (0, new[] { 1, 2 }), (1, new[] { 3, 4 }) })
+            for (int k = 1; k < children.Length; k++)
+            {
+                var a = at[children[k - 1]];
+                var b = at[children[k]];
+                Assert.True(b.Y > a.Y || (b.Y == a.Y && b.X > a.X), $"{children[k]} does not sort after {children[k - 1]} under {parent}");
+            }
+    }
+
+    [Fact]
+    public void NothingOverlapsInAColumn()
+    {
+        var (o, i) = Adjacency(7, (0, 1), (0, 2), (1, 3), (1, 4), (2, 5), (2, 6), (3, 6));
+        var at = Place(7, o, i);
+        foreach (var column in at.GroupBy(p => p.Value.X))
         {
-            var at = Place(7, o, i, [1, 2, 3, 4, 5, 6], aspect: aspect);
-            AssertNoOverlap(at);
-            // Siblings sort by (Y, then X) in rank order. 6 hangs off 3, its deeper parent, so
-            // it is not one of 2's stacked children; that pair is the order repair's to hold.
-            foreach (var (parent, children) in new[] { (0, new[] { 1, 2 }), (1, new[] { 3, 4 }) })
-                for (int k = 1; k < children.Length; k++)
-                {
-                    var a = at[children[k - 1]];
-                    var b = at[children[k]];
-                    Assert.True(b.Y > a.Y || (b.Y == a.Y && b.X > a.X), $"aspect {aspect}: {children[k]} does not sort after {children[k - 1]} under {parent}");
-                }
+            var sorted = column.OrderBy(p => p.Value.Y).ToList();
+            for (int k = 1; k < sorted.Count; k++)
+                Assert.True(sorted[k].Value.Y >= sorted[k - 1].Value.Y + 20f + 16f - 0.01f);
         }
     }
 }
