@@ -4,11 +4,12 @@ using Darkraise.Win32UI.Controls;
 
 /// <summary>
 /// Lays each link-connected component out with <see cref="Inner"/> and packs the results onto
-/// shelves. Isolated, unconstrained nodes flow in rows at the top in rank order. Components are
-/// ordered by their lowest-ranked member, and consecutive components whose constrained-node rank
-/// ranges overlap are merged into one band and laid out together — stacking those would put a
-/// later-ranked node above an earlier one; a run of one-node constrained components becomes one
-/// row. Bands go left to right on a shelf, each dropped just far enough that its constrained
+/// shelves. Isolated, unconstrained nodes flow in rows at the top in rank order. Components
+/// whose constraints all stay inside them are free bands, packed largest first; components joined
+/// by a constraint whose ends lie in different components are ordered by their lowest such rank,
+/// and consecutive ones whose cross-constrained rank ranges overlap are merged into one band and
+/// laid out together — stacking those would put a later-ranked node above an earlier one; a run
+/// of one-node constrained components becomes one row. Bands go left to right on a shelf, each dropped just far enough that its constrained
 /// nodes sit no higher than the previous band's (equal rows sort by X, and the band is to the
 /// right), and a new shelf starts below everything above; cross-band constraints therefore hold
 /// without repair. A final
@@ -47,14 +48,24 @@ public sealed class ComponentLayout : IGraphLayout
             adjacent[v].Add(u);
         }
 
+        // Only a constraint whose ends lie in different components says anything about where two
+        // bands go; one inside a component is the inner layout's to hold, and counting it here
+        // glued every island of a script into one band.
+        var components = Components(anchors.Count, adjacent);
+        var componentOf = new int[anchors.Count];
+        for (int c = 0; c < components.Count; c++)
+            foreach (int i in components[c])
+                componentOf[i] = c;
         var constrained = new HashSet<int>();
         foreach (var constraint in graph.OrderConstraints)
         {
-            constrained.Add(index[constraint.BeforeId]);
-            constrained.Add(index[constraint.AfterId]);
+            int u = index[constraint.BeforeId];
+            int v = index[constraint.AfterId];
+            if (componentOf[u] == componentOf[v])
+                continue;
+            constrained.Add(u);
+            constrained.Add(v);
         }
-
-        var components = Components(anchors.Count, adjacent);
         var flow = new List<int>();
         var sources = new List<List<int>>();
         foreach (var component in components)
@@ -110,6 +121,16 @@ public sealed class ComponentLayout : IGraphLayout
             bands.Add(new Band(placed, maxX - minX, maxY - minY, roots));
         }
 
+        // Free bands lead, the largest island first, so a script's world lands top-left and the
+        // small code-root bands gather on the last shelf in their compiled order.
+        var free = bands
+            .Select((band, i) => (Band: band, Index: i))
+            .Where(t => t.Band.Roots.Count == 0)
+            .OrderByDescending(t => t.Band.Width * t.Band.Height)
+            .ThenBy(t => t.Index)
+            .Select(t => t.Band)
+            .ToList();
+        bands = free.Concat(bands.Where(band => band.Roots.Count > 0)).ToList();
         float shelfWidth = PackShelves(bands, positions);
         if (flow.Count > 0)
         {

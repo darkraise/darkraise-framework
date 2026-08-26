@@ -52,23 +52,69 @@ public class ComponentLayoutTests
     {
         var graph = new LayoutGraph([Node("p"), Node("a"), Node("b")], [new("a", "b")]);
         var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { IsolatedNodes = IsolatedNodePlacement.Separate, ShelfWidth = 400f } }.Compute(graph);
-        Assert.Equal(new GraphPoint(0f, 0f), result.Positions["p"]);
-        Assert.Equal(new GraphPoint(72f, 0f), result.Positions["a"]);
+        Assert.Equal(new GraphPoint(0f, 0f), result.Positions["a"]);
+        Assert.Equal(new GraphPoint(152f, 0f), result.Positions["p"]);
     }
 
     [Fact]
-    public void ComponentsWithOverlappingConstrainedRanksMergeIntoOneBand()
+    public void ComponentsWithOverlappingCrossConstrainedRanksMergeIntoOneBand()
     {
-        // Ranks: a 0, c 1, d 2, b 3. Chain a→b spans [0, 3], chain c→d spans [1, 2]: one band, laid out together.
+        // Ranks: a 0, c 1, d 2, b 3. Constraints a→d and b→c each cross the two chains, so the
+        // chains' cross-constrained ranges [0, 3] and [1, 2] overlap: one band, laid out together.
         var graph = new LayoutGraph(
             [Node("a"), Node("c"), Node("d"), Node("b")],
             [new("a", "b"), new("c", "d")],
-            [new("a", "b"), new("c", "d")]);
+            [new("a", "d"), new("b", "c")]);
         var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
         Assert.Equal(0f, result.Positions["a"].X);
         Assert.Equal(0f, result.Positions["c"].X);
         Assert.Equal(36f, result.Positions["c"].Y);
         Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
+    }
+
+    [Fact]
+    public void ComponentsWithOnlyInternalConstraintsStaySeparate()
+    {
+        // The same ranks, but every constraint stays inside its own chain: the bands have nothing
+        // to say to each other and sit side by side on the shelf.
+        var graph = new LayoutGraph(
+            [Node("a"), Node("c"), Node("d"), Node("b")],
+            [new("a", "b"), new("c", "d")],
+            [new("a", "b"), new("c", "d")]);
+        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
+        Assert.Equal(new GraphPoint(0f, 0f), result.Positions["a"]);
+        Assert.Equal(new GraphPoint(152f, 0f), result.Positions["c"]);
+        Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
+        Assert.Equal(0, result.Metrics.Repaired);
+    }
+
+    [Fact]
+    public void AFreeBandIsNeverDroppedUnderAConstrainedOne()
+    {
+        // r and s are lone code roots, r before s; the chain c→d ranks between them but is
+        // constrained only inside itself, so it is a free band: first on the shelf, top row.
+        var graph = new LayoutGraph(
+            [Node("r"), Node("c"), Node("d"), Node("s")],
+            [new("c", "d")],
+            [new("r", "s"), new("c", "d")]);
+        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 600f } }.Compute(graph);
+        Assert.Equal(new GraphPoint(0f, 0f), result.Positions["c"]);
+        Assert.Equal(0f, result.Positions["r"].Y);
+        Assert.True(result.Positions["r"].X > result.Positions["d"].X);
+        Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
+        Assert.Equal(0, result.Metrics.Repaired);
+    }
+
+    [Fact]
+    public void TheLargestIslandComesFirst()
+    {
+        // a→b is listed first but x→y→z is the bigger island, so it leads the shelf.
+        var graph = new LayoutGraph(
+            [Node("a"), Node("b"), Node("x"), Node("y"), Node("z")],
+            [new("a", "b"), new("x", "y"), new("y", "z")]);
+        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 600f } }.Compute(graph);
+        Assert.Equal(new GraphPoint(0f, 0f), result.Positions["x"]);
+        Assert.Equal(new GraphPoint(232f, 0f), result.Positions["a"]);
     }
 
     [Fact]
