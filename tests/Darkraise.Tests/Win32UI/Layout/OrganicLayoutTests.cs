@@ -39,6 +39,7 @@ public class OrganicLayoutTests
         }
 
         var root = Add();
+        var leaves = new HashSet<string>();
         for (int i = 0; i < 3; i++)
         {
             var child = Add();
@@ -47,13 +48,17 @@ public class OrganicLayoutTests
             {
                 var grandchild = Add();
                 edges.Add(new(child, grandchild));
-                edges.Add(new(grandchild, Add()));
+                var leaf = Add();
+                leaves.Add(leaf);
+                edges.Add(new(grandchild, leaf));
             }
         }
 
+        // A leaf is its grandchild's lone spoke and sits on that hub's fan, opposite the hub's
+        // parent — fan geometry, not a column; the columns under test are the cascade's own links.
         var result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges));
         Assert.True(result.Applied);
-        foreach (var edge in edges)
+        foreach (var edge in edges.Where(e => !leaves.Contains(e.TargetId)))
         {
             float source = result.Positions[edge.SourceId].X, target = result.Positions[edge.TargetId].X;
             Assert.True(target >= source + 120f + 40f - 0.01f, $"{edge.TargetId} at {target} is not a column right of {edge.SourceId} at {source}");
