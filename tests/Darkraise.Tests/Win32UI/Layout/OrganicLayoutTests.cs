@@ -87,7 +87,7 @@ public class OrganicLayoutTests
                     nearest = MathF.Min(nearest, MathF.Abs(pr.X - pl.X) - 40f);
             }
 
-        Assert.True(nearest <= 40f + 1f, $"nearest horizontal gap between the fans is {nearest}");
+        Assert.True(nearest <= 80f + 1f, $"nearest horizontal gap between the fans is {nearest}");
     }
 
     [Fact]

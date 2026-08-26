@@ -76,6 +76,8 @@ internal static class CorridorRouter
         var uses = new int[map.Cells.Count];
         var plans = new List<Plan>(ordered.Count);
         int searched = 0, occluded = 0;
+        var occludedIds = new List<string>();
+        var walledIn = new List<string>();
         foreach (var request in ordered)
         {
             var plain = SmoothStepEdgeRouter.Polyline(new EdgeRouteContext(request.Source, request.SourceSide, request.Target, request.TargetSide));
@@ -95,6 +97,9 @@ internal static class CorridorRouter
                 plan.Occluded = true;
                 plan.Runs = [];
                 occluded++;
+                occludedIds.Add(request.EdgeId);
+                if (c0 < 0 || ck < 0)
+                    walledIn.Add(request.EdgeId);
             }
 
             foreach (var run in plan.Runs)
@@ -117,7 +122,7 @@ internal static class CorridorRouter
         }
 
         int crossings = CountCrossings(routes);
-        return new Result(routes, new EdgeRoutingMetrics(ordered.Count, searched, occluded, crossings, bends, 0));
+        return new Result(routes, new EdgeRoutingMetrics(ordered.Count, searched, occluded, crossings, bends, 0) { OccludedEdges = occludedIds, WalledIn = walledIn });
     }
 
     /// <summary>

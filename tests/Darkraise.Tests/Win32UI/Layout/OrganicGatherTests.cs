@@ -28,9 +28,9 @@ public class OrganicGatherTests
             Assert.Equal(before[spoke].Y - before[hub].Y, at[spoke].Y - at[hub].Y);
         }
 
-        // The nearest cards across the two units — 1/2 against 4/5 on the same rows — end one gap apart.
-        Assert.Equal(40f, at[4].X - (at[1].X + 40f));
-        Assert.Equal(40f, at[5].X - (at[2].X + 40f));
+        // The nearest cards across the two units — 1/2 against 4/5 on the same rows — end two gaps apart.
+        Assert.Equal(80f, at[4].X - (at[1].X + 40f));
+        Assert.Equal(80f, at[5].X - (at[2].X + 40f));
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public class OrganicGatherTests
         var (o, _) = Adjacency(2, (0, 1));
         var at = new Dictionary<int, (float X, float Y)> { [0] = (0f, 0f), [1] = (0f, 400f) };
         OrganicGather.Run(at, Size, o, [], Rank(2), 40f, 16f, null);
-        Assert.Equal(36f, at[1].Y - at[0].Y);
+        Assert.Equal(52f, at[1].Y - at[0].Y);
     }
 
     [Fact]
@@ -51,6 +51,17 @@ public class OrganicGatherTests
         OrganicGather.Run(at, Size, o, [(0, 1)], Rank(4), 40f, 16f, null);
         Assert.True(at[1].Y > at[0].Y || (at[1].Y == at[0].Y && at[1].X > at[0].X));
         Assert.True(at[1].X + 40f + 40f <= at[3].X + 0.01f, $"1 at {at[1].X} against 3 at {at[3].X}");
+    }
+
+    [Fact]
+    public void ACardAlreadyInsideTheClearanceBlocksTheMove()
+    {
+        // 1 sits one gap right of 0 (as the separation pass leaves it) and 2, linked to 0, lies far right.
+        var (o, _) = Adjacency(3, (0, 2));
+        var at = new Dictionary<int, (float X, float Y)> { [0] = (0f, 0f), [1] = (80f, 0f), [2] = (600f, 0f) };
+        OrganicGather.Run(at, Size, o, [], Rank(3), 40f, 16f, null);
+        Assert.Equal(0f, at[0].X);
+        Assert.True(at[1].X + 40f + 80f <= at[2].X + 0.01f, $"2 at {at[2].X} slid through 1 at {at[1].X}");
     }
 
     [Fact]
