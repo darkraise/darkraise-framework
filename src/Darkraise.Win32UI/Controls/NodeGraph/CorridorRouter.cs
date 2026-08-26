@@ -350,20 +350,57 @@ internal static class CorridorRouter
         return true;
     }
 
-    /// <summary>Provisional until Task 5: a free run sits at its preferred coordinate when usable, else mid-range.</summary>
+    /// <summary>
+    /// Per cell: every run through it, fixed port runs pinned, free runs in across order — the
+    /// route's source coordinate across the run, then its target's, then the id — spread over the
+    /// cell's cross range less a margin each side and kept a margin apart.
+    /// </summary>
     private static void AssignLanes(CorridorMap map, List<Plan> plans)
     {
+        var byCell = new Dictionary<int, List<(Plan Plan, Run Run)>>();
+        var cellsInOrder = new List<int>();
         foreach (var plan in plans)
         {
             foreach (var run in plan.Runs)
             {
                 if (run.Fixed is { } at)
                     run.Position = at;
-                else if (run.Preferred is { } preferred && preferred >= run.UsableLo && preferred <= run.UsableHi)
-                    run.Position = preferred;
-                else
-                    run.Position = (run.UsableLo + run.UsableHi) / 2f;
+                if (run.Cell < 0)
+                    continue;
+                if (!byCell.TryGetValue(run.Cell, out var list))
+                {
+                    byCell[run.Cell] = list = [];
+                    cellsInOrder.Add(run.Cell);
+                }
+
+                list.Add((plan, run));
             }
+        }
+
+        foreach (int cell in cellsInOrder)
+        {
+            var members = byCell[cell];
+            bool vertical = map.Cells[cell].Vertical;
+            var rect = map.Cells[cell].Rect;
+            float lo = (vertical ? rect.X : rect.Y) + map.Margin;
+            float hi = (vertical ? rect.Right : rect.Bottom) - map.Margin;
+
+            float Across(GraphPoint p) => vertical ? p.Y : p.X;
+            var ordered = members
+                .OrderBy(m => m.Run.Fixed is null ? 1 : 0)
+                .ThenBy(m => Across(m.Plan.Request.Source))
+                .ThenBy(m => Across(m.Plan.Request.Target))
+                .ThenBy(m => m.Plan.Request.EdgeId, StringComparer.Ordinal)
+                .ToList();
+            var lanes = ordered
+                .Select(m => m.Run.Fixed is { } at
+                    ? new LaneSpacing.Lane(at, null, at, at)
+                    : new LaneSpacing.Lane(null, m.Run.Preferred, m.Run.UsableLo, m.Run.UsableHi))
+                .ToList();
+            var positions = LaneSpacing.Assign(lanes, lo, hi, map.Margin);
+            for (int i = 0; i < ordered.Count; i++)
+                if (ordered[i].Run.Fixed is null)
+                    ordered[i].Run.Position = positions[i];
         }
     }
 
