@@ -16,7 +16,7 @@ Settled with the owner on 2026-08-26.
 
 1. The fold aims at a **shape**: every block's rows wrap at a width budget `sqrt(area of the subtree's cards × AspectRatio)`, the rule the band packer already uses, so a block — and so the band — comes out near the target aspect in any card size. (First decided as a fixed children-per-row count; revised after the first build, see Status.)
 2. **Chains fold like siblings**: a run of single children is laid as items in the same rows as the sibling blocks, so a long chain snakes instead of running straight right.
-3. `AspectRatio` (width over height, default **1.6**) is an option on `OrganicLayoutOptions`; the modder passes the canvas aspect it already computes for the band packer. A row never wraps before four items, so small graphs keep reading as a row.
+3. `AspectRatio` (width over height, default **1.6**) is an option on `OrganicLayoutOptions`; the modder passes the canvas aspect it already computes for the band packer. A single card never wraps a row of fewer than four items, so small graphs keep reading as a row.
 4. Approach **A — block packing**: every subtree is a rectangular block; alternatives B (fold only leaf runs inside depth columns) and C (a post-pass moving sibling subtrees side by side) were rejected — B barely touches a flow whose stacked children have subtrees of their own, C is the least predictable.
 
 ## 3. Findings that shape the design
@@ -36,7 +36,7 @@ A **block** is the rectangle a subtree occupies. Its **head** is the subtree's r
 
 - The head card (its footprint, as today) sits at the block's top-left.
 - The items are laid in rows to the right of the head: the first row starts at the head's right edge plus the **child gap** (§6), level with the head's top; every later row starts at that same x, under everything above it plus `rowGap`. Within a row an item follows the previous one after its gap — the child gap after a sequence card, `columnGap` after a sibling block — and each item's top is the row's top; a row is as tall as its tallest item (the first row at least the head's height).
-- A row wraps when it already holds four items and the next item's right edge would cross the block's **budget**: `sqrt(area × AspectRatio)`, where area is the sum over the subtree's cards of `(width + columnGap) × (height + rowGap)`, never less than the head, the child gap and the widest item together. Four is a floor, not an option: a smaller graph reads as a row.
+- A row wraps when the next item's right edge would cross the block's **budget**: `sqrt(area × AspectRatio)`, where area is the sum over the subtree's cards of `(width + columnGap) × (height + rowGap)`, never less than the head, the child gap and the widest item together. A single-card item never wraps a row holding fewer than four items, so a handful of cards reads as a row; a block of several cards may wrap any row that already holds something — a floor on blocks would compound at every level. Four is a floor, not an option.
 - The block's width is the widest row's right edge; its height is the last row's bottom.
 - A leaf's block is its footprint. A chain therefore snakes — cards left to right, wrapping under the first item — and a parent reads level with its first child.
 
