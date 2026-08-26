@@ -188,7 +188,8 @@ internal static class OrganicSimulation
         Func<int, (float W, float H)> size,
         float restGap,
         float repulsionStrength,
-        Func<int, IReadOnlyList<BodyCard>>? cardsOf = null)
+        Func<int, IReadOnlyList<BodyCard>>? cardsOf = null,
+        Dictionary<int, (float X, float Y)>? initial = null)
     {
         var order = ids.OrderBy(id => rank[id]).ThenBy(id => id).ToArray();
         int n = order.Length;
@@ -198,26 +199,112 @@ internal static class OrganicSimulation
 
         var w = new float[n];
         var h = new float[n];
-        var x = new float[n];
-        var y = new float[n];
-        float seedX = 0f, seedY = 0f;
         for (int i = 0; i < n; i++)
-        {
             (w[i], h[i]) = size(order[i]);
-            x[i] = seedX + (w[i] / 2f);
-            y[i] = seedY + (h[i] / 2f);
-            seedX += w[i] + restGap;
-            seedY += h[i] + restGap;
-        }
 
         var pairs = new List<BodySpring>();
         foreach (var spring in springs)
             if (index.TryGetValue(spring.A, out int ia) && index.TryGetValue(spring.B, out int ib) && ia != ib)
                 pairs.Add(spring with { A = ia, B = ib });
 
+        // A body's mass is its card count: the forces on a chain of thirty cards move it a
+        // thirtieth as far as a lone card, so the lone cards arrange themselves around the big
+        // body instead of the big body fleeing them.
         var cards = new IReadOnlyList<BodyCard>[n];
+        var mass = new float[n];
         for (int i = 0; i < n; i++)
+        {
             cards[i] = cardsOf is null ? [new BodyCard(-w[i] / 2f, -h[i] / 2f, w[i], h[i])] : cardsOf(order[i]);
+            mass[i] = Math.Max(1, cards[i].Count);
+        }
+
+        // Seed outward from the heaviest body along the springs, breadth first (ties by rank): a
+        // body linked to bodies already seeded starts where those springs want it — the mean of
+        // their far attachment points less its own, nudged a gap so two bodies never start on one
+        // spot — so no spring has to haul a body across the drawing, and two heavy bodies that
+        // share a neighbour start beside it rather than at opposite ends of a diagonal; a body
+        // with no seeded neighbour continues the diagonal, boxes end to end.
+        var adjacent = new List<int>[n];
+        for (int i = 0; i < n; i++)
+            adjacent[i] = [];
+        foreach (var s in pairs)
+        {
+            adjacent[s.A].Add(s.B);
+            adjacent[s.B].Add(s.A);
+        }
+
+        var seedOrder = new List<int>(n);
+        var queued = new bool[n];
+        foreach (int start in Enumerable.Range(0, n).OrderByDescending(i => mass[i]).ThenBy(i => i))
+        {
+            if (queued[start])
+                continue;
+            var queue = new Queue<int>();
+            queue.Enqueue(start);
+            queued[start] = true;
+            while (queue.Count > 0)
+            {
+                int i = queue.Dequeue();
+                seedOrder.Add(i);
+                foreach (int next in adjacent[i].Distinct().OrderByDescending(j => mass[j]).ThenBy(j => j))
+                {
+                    if (queued[next])
+                        continue;
+                    queued[next] = true;
+                    queue.Enqueue(next);
+                }
+            }
+        }
+
+        var x = new float[n];
+        var y = new float[n];
+        var seeded = new bool[n];
+        float diagX = 0f, diagY = 0f;
+        int step0 = 0;
+        foreach (int i in seedOrder)
+        {
+            step0++;
+            if (initial is not null && initial.TryGetValue(order[i], out var from))
+            {
+                x[i] = from.X + (w[i] / 2f);
+                y[i] = from.Y + (h[i] / 2f);
+                seeded[i] = true;
+                continue;
+            }
+
+            float sx = 0f, sy = 0f;
+            int linked = 0;
+            foreach (var s in pairs)
+            {
+                if (s.A == i && seeded[s.B])
+                {
+                    sx += x[s.B] + s.BX - s.AX;
+                    sy += y[s.B] + s.BY - s.AY;
+                    linked++;
+                }
+                else if (s.B == i && seeded[s.A])
+                {
+                    sx += x[s.A] + s.AX - s.BX;
+                    sy += y[s.A] + s.AY - s.BY;
+                    linked++;
+                }
+            }
+
+            if (linked > 0)
+            {
+                x[i] = sx / linked;
+                y[i] = (sy / linked) + ((step0 % 2 == 0 ? 1f : -1f) * restGap);
+            }
+            else
+            {
+                x[i] = diagX + (w[i] / 2f);
+                y[i] = diagY + (h[i] / 2f);
+                diagX += w[i] + restGap;
+                diagY += h[i] + restGap;
+            }
+
+            seeded[i] = true;
+        }
 
         // The gap between two bodies: the least edge-to-edge distance between a card of one and a
         // card of the other, at the bodies' current offset.
@@ -311,7 +398,7 @@ internal static class OrganicSimulation
             for (int i = 0; i < n; i++)
             {
                 float len = MathF.Max(MathF.Sqrt((fx[i] * fx[i]) + (fy[i] * fy[i])), 1e-3f);
-                float scale = MathF.Min(len, cooling) / len;
+                float scale = MathF.Min(len, cooling) / len / mass[i];
                 x[i] += fx[i] * scale;
                 y[i] += fy[i] * scale;
             }

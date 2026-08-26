@@ -9,8 +9,8 @@ using Darkraise.Win32UI.Controls;
 /// sources reach standing alone — and a single body is the whole drawing while several are placed
 /// by the force simulation over their boxes, then separated rigidly. Inside a body, loops open as
 /// rings in the slot the cascade gave them, spokes go on their hubs' fans and the slack between
-/// the fans is gathered before the body is measured; at the island level the gather and the
-/// tightening passes move bodies as units; the float order repair runs last and reports through
+/// the fans is gathered before the body is measured; at the island level the tightening pass
+/// moves bodies as units; the float order repair runs last and reports through
 /// <see cref="LayoutMetrics.Repaired"/>. Run it
 /// inside a <see cref="ComponentLayout"/> for a graph of many islands. Deterministic: no
 /// randomness, ids always in list order.
@@ -284,6 +284,7 @@ public sealed class OrganicLayout : IGraphLayout
             return bodyCards[b].Select(card => new OrganicSimulation.BodyCard(relative[card].X - (box.W / 2f), relative[card].Y - (box.H / 2f), SizeOf(card).W, SizeOf(card).H)).ToList();
         }
 
+        Dictionary<int, (float X, float Y)>? lastBodyAt = null;
         void PlaceBodies()
         {
             Dictionary<int, (float X, float Y)> bodyAt;
@@ -306,18 +307,23 @@ public sealed class OrganicLayout : IGraphLayout
                     }
                 }
 
-                bodyAt = OrganicSimulation.SimulateBodies(bodyIds, springs, bodyRank, b => bodyBox[b], restGap, bodyRepulsion, CardsOf);
+                bodyAt = OrganicSimulation.SimulateBodies(bodyIds, springs, bodyRank, b => bodyBox[b], restGap, bodyRepulsion, CardsOf, lastBodyAt);
                 OrganicSimulation.Separate(bodyAt, bodyRank, b => bodyBox[b], columnGap, rowGap);
             }
 
+            lastBodyAt = bodyAt;
             placed.Clear();
             for (int b = 0; b < bodies.Count; b++)
                 foreach (int card in bodyCards[b])
                     placed[card] = (bodyAt[b].X + relative[card].X, bodyAt[b].Y + relative[card].Y);
         }
 
+        // The bodies measured again round their re-placed spokes; the next round starts from
+        // where each body now stands, so the sectors the spokes left free keep facing their
+        // neighbours.
         void Remeasure()
         {
+            var at = new Dictionary<int, (float X, float Y)>(bodies.Count);
             for (int b = 0; b < bodies.Count; b++)
             {
                 var cards = bodyCards[b];
@@ -328,7 +334,10 @@ public sealed class OrganicLayout : IGraphLayout
                 foreach (int c in cards)
                     relative[c] = (placed[c].X - minX, placed[c].Y - minY);
                 bodyBox[b] = (maxX - minX, maxY - minY);
+                at[b] = (minX, minY);
             }
+
+            lastBodyAt = at;
         }
 
         PlaceBodies();
@@ -340,12 +349,11 @@ public sealed class OrganicLayout : IGraphLayout
             PlaceBodies();
         }
 
-        // Every body is a unit the island-level gather and the tightening pass move as one.
+        // Every body is a unit the tightening pass moves as one.
         var clusters = bodyCards.Select(cards => new List<int>(cards)).ToList();
 
-        // The bodies rest a gap apart after the separation; take the slack out between them before
-        // the tightening pass, which only nudges.
-        OrganicGather.Run(placed, SizeOf, outgoing, pairs, rank, columnGap, rowGap, clusters);
+        // No gather between bodies: its slide to the left would flatten what the springs placed
+        // into a row; the tightening pass moves a body only where its links get shorter.
         float minXAll = placed.Values.Min(p => p.X);
         float minYAll = placed.Values.Min(p => p.Y);
         foreach (int i in Enumerable.Range(0, n))

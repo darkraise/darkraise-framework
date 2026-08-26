@@ -141,15 +141,16 @@ public class OrganicSimulationTests
     }
 
     [Fact]
-    public void ABodyLinkedToTwoOthersLandsBetweenThemAndRightOfBoth()
+    public void ABodyLinkedToTwoOthersStaysWithinASpringOfBoth()
     {
         float spring = 80f;
         float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
         var at = OrganicSimulation.SimulateBodies([0, 1, 2], [new(0, 2, 0f, 0f, 40f, 40f, 0f, 0f, 40f, 40f), new(1, 2, 0f, 0f, 40f, 40f, 0f, 0f, 40f, 40f)], Rank(3), _ => (40f, 40f), spring, repulsion);
-        float lo = MathF.Min(at[0].Y, at[1].Y) - 40f;
-        float hi = MathF.Max(at[0].Y, at[1].Y) + 40f;
-        Assert.InRange(at[2].Y, lo, hi);
-        Assert.True(at[2].X > at[0].X && at[2].X > at[1].X, $"{at[0]}, {at[1]}, {at[2]}");
+        foreach (int parent in new[] { 0, 1 })
+        {
+            float d = MathF.Sqrt(((at[2].X - at[parent].X) * (at[2].X - at[parent].X)) + ((at[2].Y - at[parent].Y) * (at[2].Y - at[parent].Y)));
+            Assert.True(d <= 40f + (2f * spring), $"2 at {at[2]} is {d} from {parent} at {at[parent]}");
+        }
     }
 
     [Fact]
