@@ -24,6 +24,43 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void TighteningKeepsTheCascadesColumns()
+    {
+        // A root, three children, each with two chains of two: before the flow rule the tightening
+        // pass slid every chain into its parent's column.
+        var nodes = new List<LayoutNode>();
+        var edges = new List<LayoutEdge>();
+        int n = 0;
+        string Add()
+        {
+            var id = $"n{n++:00}";
+            nodes.Add(new(id, new GraphSize(120f, 40f)));
+            return id;
+        }
+
+        var root = Add();
+        for (int i = 0; i < 3; i++)
+        {
+            var child = Add();
+            edges.Add(new(root, child));
+            for (int j = 0; j < 2; j++)
+            {
+                var grandchild = Add();
+                edges.Add(new(child, grandchild));
+                edges.Add(new(grandchild, Add()));
+            }
+        }
+
+        var result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges));
+        Assert.True(result.Applied);
+        foreach (var edge in edges)
+        {
+            float source = result.Positions[edge.SourceId].X, target = result.Positions[edge.TargetId].X;
+            Assert.True(target >= source + 120f + 40f - 0.01f, $"{edge.TargetId} at {target} is not a column right of {edge.SourceId} at {source}");
+        }
+    }
+
+    [Fact]
     public void AStarPutsItsLeavesOnACircleRoundTheHub()
     {
         var nodes = new List<LayoutNode> { Node("h") };
