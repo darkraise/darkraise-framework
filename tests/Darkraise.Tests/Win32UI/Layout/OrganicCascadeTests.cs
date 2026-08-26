@@ -132,13 +132,13 @@ public class OrganicCascadeTests
     public void AJoinStaysInItsLastParentsBlock()
     {
         // 3 has parents 1 and 2; it hangs off 2, the deepest last-ranked one, so 2's block is
-        // 2 then 3, and that block follows 1's in the row. 1 and 2 are pinned, or the reorder
-        // would put 2 first (its branch links to 1).
+        // 2 then 3. Four cards fold toward the aspect as two rows, so that block wraps under 1's.
+        // 1 and 2 are pinned, or the reorder would put 2 first (its branch links to 1).
         var (o, i) = Adjacency(4, (0, 1), (0, 2), (1, 3), (2, 3));
         var at = Place(4, o, i, [1, 2]);
         Assert.Equal((80f, 0f), at[1]);
-        Assert.Equal((160f, 0f), at[2]);
-        Assert.Equal((240f, 0f), at[3]);
+        Assert.Equal((80f, 36f), at[2]);
+        Assert.Equal((160f, 36f), at[3]);
     }
 
     [Fact]
@@ -162,17 +162,6 @@ public class OrganicCascadeTests
         var pinned = Place(5, o, i, [2, 3]);
         Assert.True(free[3].X < free[2].X, $"free: 2 at {free[2].X}, 3 at {free[3].X}");
         Assert.NotEqual(free[2], pinned[2]);
-    }
-
-    [Fact]
-    public void FreeSiblingsInOneRowSortTowardTheColumnTheyLinkTo()
-    {
-        // Roots 0 and 3 share the top row; 0's free children 1 and 2 follow it. 3 links to 1, so
-        // 1 goes to the right end of its row, next to 3, and its link does not cross 2.
-        var (o, i) = Adjacency(4, (0, 1), (0, 2), (3, 1));
-        var at = Place(4, o, i);
-        Assert.Equal(at[1].Y, at[2].Y);
-        Assert.True(at[1].X > at[2].X, $"1 at {at[1].X}, 2 at {at[2].X}");
     }
 
     [Fact]

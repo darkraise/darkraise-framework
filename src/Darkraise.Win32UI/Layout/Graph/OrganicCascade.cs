@@ -3,10 +3,11 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// <summary>
 /// The cascade: every subtree is a block — its head card at the top-left, then its items in rows
 /// to the right: the run of single children after the head, then the last card's child blocks,
-/// in order. A row wraps once it holds four items and the next would cross the block's budget,
-/// the square root of the subtree's card area times the target aspect, so a block — and so the
-/// band — comes out near that aspect whatever the card size, and a chain snakes instead of
-/// running straight right. Rows descend and items increase in X within a row, so the order
+/// in order. A row wraps when the next item would cross the block's budget — the square root of
+/// the subtree's card area times the target aspect — except that a single card never wraps a row
+/// holding fewer than four items, so a handful of cards stays a row; a block of several cards
+/// may wrap any row that holds something. A block — and so the band — comes out near the aspect
+/// whatever the card size, and a chain snakes instead of running straight right. Rows descend and items increase in X within a row, so the order
 /// (Y, then X) holds by construction for siblings, which are consecutive items. The code roots
 /// are the items of a virtual root at the left. A join — a node with several parents — hangs off
 /// the deepest, last-ranked one and stays in that block. Siblings the constraints do not pin are
@@ -98,17 +99,17 @@ internal static class OrganicCascade
             var seq = Sequence(head);
             int last = seq[^1];
             var (hw, hh) = size(head);
-            var items = new List<(int Id, bool Block, float W, float H, float GapAfter)>();
+            var items = new List<(int Id, bool Block, bool Card, float W, float H, float GapAfter)>();
             for (int k = 1; k < seq.Count; k++)
             {
                 var (w, h) = size(seq[k]);
-                items.Add((seq[k], false, w, h, ChildGap(seq[k])));
+                items.Add((seq[k], false, true, w, h, ChildGap(seq[k])));
             }
 
             foreach (int child in children[last])
             {
                 var (bw, bh) = BlockSize(child);
-                items.Add((child, true, bw, bh, columnGap));
+                items.Add((child, true, children[child].Count == 0, bw, bh, columnGap));
             }
 
             if (commit)
@@ -121,7 +122,7 @@ internal static class OrganicCascade
             float gapBefore = 0f;
             foreach (var item in items)
             {
-                if (inRow >= MinItemsPerRow && rowX + gapBefore + item.W > budget)
+                if (inRow >= (item.Card ? MinItemsPerRow : 1) && rowX + gapBefore + item.W > budget)
                 {
                     rowTop = bottom + rowGap;
                     rowX = gridX;
@@ -162,7 +163,7 @@ internal static class OrganicCascade
             {
                 var (bw, bh) = BlockSize(root);
                 float gapBefore = inRow > 0 ? columnGap : 0f;
-                if (inRow >= MinItemsPerRow && rowX + gapBefore + bw > budget)
+                if (inRow >= (children[root].Count == 0 ? MinItemsPerRow : 1) && rowX + gapBefore + bw > budget)
                 {
                     rowTop = bottom + rowGap;
                     rowX = 0f;
