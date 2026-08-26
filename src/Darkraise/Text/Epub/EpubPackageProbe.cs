@@ -1,0 +1,265 @@
+using System.IO.Compression;
+using System.Xml;
+using System.Xml.Linq;
+using Darkraise.Text.Epub.Format;
+using Darkraise.Text.Epub.Format.Readers;
+
+namespace Darkraise.Text.Epub;
+
+/// <summary>
+/// Inspects an EPUB package's container and OPF metadata without loading publication resources.
+/// </summary>
+public sealed class EpubPackageProbe
+{
+    private readonly EpubPackageProbeOptions _options;
+
+    public EpubPackageProbe(EpubPackageProbeOptions? options = null)
+    {
+        _options = options ?? new EpubPackageProbeOptions();
+        if (_options.MaximumWrapperEntryCount < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "At least one wrapper entry must be allowed.");
+        }
+
+        if (_options.MaximumWrapperUncompressedBytes < 1 || _options.MaximumXmlDocumentBytes < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "Probe size limits must be positive.");
+        }
+    }
+
+    public Task<EpubPackageProbeResult> ProbeAsync(string path, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false, Format.Constants.DefaultEncoding);
+
+            var wrapperEntry = FindWrapperEntry(archive);
+            if (wrapperEntry != null)
+            {
+                using var wrappedStream = CopyWrapperEntry(wrapperEntry, cancellationToken);
+                using var wrappedArchive = new ZipArchive(
+                    wrappedStream,
+                    ZipArchiveMode.Read,
+                    leaveOpen: false,
+                    Format.Constants.DefaultEncoding
+                );
+                return Task.FromResult(ProbeArchive(wrappedArchive, EpubPackageKind.WrappedEpub, cancellationToken));
+            }
+
+            return Task.FromResult(ProbeArchive(archive, EpubPackageKind.Epub, cancellationToken));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedArchiveException(exception))
+        {
+            return Task.FromResult(Unreadable("ArchiveUnreadable", "The file cannot be opened as a ZIP archive."));
+        }
+    }
+
+    private EpubPackageProbeResult ProbeArchive(
+        ZipArchive archive,
+        EpubPackageKind packageKind,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var containerEntry = archive.TryGetEntryImproved(Format.Constants.OcfPath);
+            if (containerEntry == null)
+            {
+                return Unreadable("ContainerMissing", "The EPUB container file META-INF/container.xml is missing.", packageKind);
+            }
+
+            var ocf = OcfReader.Read(ReadXml(containerEntry, cancellationToken));
+            var opfPath = ocf.RootFilePath;
+            if (string.IsNullOrWhiteSpace(opfPath))
+            {
+                return Unreadable("RootFileMissing", "The EPUB container does not declare an OPF root file.", packageKind);
+            }
+
+            var opfEntry = archive.TryGetEntryImproved(opfPath);
+            if (opfEntry == null)
+            {
+                return Unreadable("OpfMissing", $"The OPF root file '{opfPath}' is missing from the archive.", packageKind);
+            }
+
+            var opfXml = ReadXml(opfEntry, cancellationToken);
+            var version = (string?)opfXml.Root?.Attribute("version");
+            var opf = ReadOpf(opfXml, version);
+            var metadata = opf.Metadata;
+
+            var compatibilityFindings = new List<EpubProbeFinding>();
+            var strictFindings = new List<EpubProbeFinding>();
+            var compatibility = Classify(version, opf.EpubVersion, compatibilityFindings, strictFindings);
+
+            return new EpubPackageProbeResult
+            {
+                PackageKind = packageKind,
+                Metadata = new EpubPackageMetadata
+                {
+                    Title = metadata.Titles.FirstOrDefault(),
+                    Creators = EpubPackageMetadata.ReadOnly(metadata.Creators.Select(creator => creator.Text)),
+                    Subjects = EpubPackageMetadata.ReadOnly(metadata.Subjects),
+                    Languages = EpubPackageMetadata.ReadOnly(metadata.Languages),
+                    Identifiers = EpubPackageMetadata.ReadOnly(
+                        metadata.Identifiers.Select(identifier => new EpubPackageIdentifier(identifier.Text, identifier.Id, identifier.Scheme))
+                    ),
+                    OpfPath = opfPath,
+                },
+                Compatibility = compatibility,
+                CompatibilityFindings = EpubPackageMetadata.ReadOnly(compatibilityFindings),
+                StrictFindings = EpubPackageMetadata.ReadOnly(strictFindings),
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (XmlDocumentTooLargeException)
+        {
+            return Unreadable("XmlTooLarge", "An EPUB XML document exceeds the configured probe size limit.", packageKind);
+        }
+        catch (Exception)
+        {
+            return Unreadable("PackageXmlUnreadable", "The EPUB container or OPF XML cannot be read.", packageKind);
+        }
+    }
+
+    private ZipArchiveEntry? FindWrapperEntry(ZipArchive archive)
+    {
+        var entries = archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToList();
+        if (entries.Count != _options.MaximumWrapperEntryCount)
+        {
+            return null;
+        }
+
+        var candidate = entries[0];
+        return candidate.Name.EndsWith(".epub", StringComparison.OrdinalIgnoreCase)
+            && candidate.Length <= _options.MaximumWrapperUncompressedBytes
+            ? candidate
+            : null;
+    }
+
+    private MemoryStream CopyWrapperEntry(ZipArchiveEntry entry, CancellationToken cancellationToken)
+    {
+        if (entry.Length > _options.MaximumWrapperUncompressedBytes)
+        {
+            throw new InvalidDataException("The wrapper EPUB entry exceeds the configured size limit.");
+        }
+
+        var destination = new MemoryStream((int)entry.Length);
+        try
+        {
+            using var source = entry.Open();
+            CopyBounded(source, destination, _options.MaximumWrapperUncompressedBytes, cancellationToken);
+            destination.Position = 0;
+            return destination;
+        }
+        catch
+        {
+            destination.Dispose();
+            throw;
+        }
+    }
+
+    private XDocument ReadXml(ZipArchiveEntry entry, CancellationToken cancellationToken)
+    {
+        if (entry.Length > _options.MaximumXmlDocumentBytes)
+        {
+            throw new XmlDocumentTooLargeException();
+        }
+
+        using var source = entry.Open();
+        using var bounded = new MemoryStream((int)entry.Length);
+        CopyBounded(source, bounded, _options.MaximumXmlDocumentBytes, cancellationToken);
+        bounded.Position = 0;
+
+        var settings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = _options.MaximumXmlDocumentBytes,
+        };
+        using var reader = XmlReader.Create(bounded, settings);
+        return XDocument.Load(reader, LoadOptions.None);
+    }
+
+    private static void CopyBounded(Stream source, Stream destination, long maximumBytes, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[81920];
+        long copied = 0;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var read = source.Read(buffer, 0, buffer.Length);
+            if (read == 0)
+            {
+                return;
+            }
+
+            copied += read;
+            if (copied > maximumBytes)
+            {
+                throw new XmlDocumentTooLargeException();
+            }
+
+            destination.Write(buffer, 0, read);
+        }
+    }
+
+    private static OpfDocument ReadOpf(XDocument xml, string? version)
+    {
+        if (version is not "3.2" and not "3.3")
+        {
+            return OpfReader.Read(xml);
+        }
+
+        var normalized = new XDocument(xml);
+        normalized.Root!.SetAttributeValue("version", "3.1");
+        return OpfReader.Read(normalized);
+    }
+
+    private static EpubPackageCompatibility Classify(
+        string? declaredVersion,
+        EpubVersion parsedVersion,
+        ICollection<EpubProbeFinding> compatibilityFindings,
+        ICollection<EpubProbeFinding> strictFindings
+    )
+    {
+        if (parsedVersion == EpubVersion.Epub2)
+        {
+            compatibilityFindings.Add(new EpubProbeFinding("LegacyEpub2", "The package uses the EPUB 2 compatibility format."));
+            strictFindings.Add(new EpubProbeFinding("Epub2NotStrict33", "EPUB 2 packages are not strict EPUB 3.3 packages."));
+            return EpubPackageCompatibility.LegacyCompatible;
+        }
+
+        if (declaredVersion != "3.3")
+        {
+            strictFindings.Add(
+                new EpubProbeFinding("EpubVersionNot33", $"The package declares EPUB {declaredVersion ?? "(missing)"}, not EPUB 3.3.")
+            );
+        }
+
+        return EpubPackageCompatibility.Compatible;
+    }
+
+    private static EpubPackageProbeResult Unreadable(string code, string message, EpubPackageKind packageKind = EpubPackageKind.Unknown) =>
+        new()
+        {
+            PackageKind = packageKind,
+            Compatibility = EpubPackageCompatibility.Unreadable,
+            Diagnostics = [new EpubProbeFinding(code, message)],
+        };
+
+    private static bool IsExpectedArchiveException(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or InvalidDataException or XmlDocumentTooLargeException;
+
+    private sealed class XmlDocumentTooLargeException : Exception;
+}
