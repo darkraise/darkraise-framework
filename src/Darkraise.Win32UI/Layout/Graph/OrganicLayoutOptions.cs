@@ -19,11 +19,15 @@ public sealed record OrganicLayoutOptions
 
     public LayoutEdgeStyle EdgeStyle { get; init; } = LayoutEdgeStyle.Orthogonal;
 
+    /// <summary>A chain of more than this many cards wraps under its own first card; values below 2 read as 2.</summary>
     public int FoldColumns { get; init; } = 8;
 
     public int FoldDepth { get; init; } = 16;
 
     public int TightenRounds { get; init; } = 6;
+
+    /// <summary>The least gap before a column, whatever <see cref="LayerSpacing"/> says — one router corridor, two margins and a lane, so a link can pass between columns.</summary>
+    public float MinimumGap { get; init; } = 32f;
 
     /// <summary>Width over height the cascade folds each block toward; values at or below 0 read as 1.6.</summary>
     public float AspectRatio { get; init; } = 1.6f;
