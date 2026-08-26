@@ -254,9 +254,8 @@ public sealed class OrganicLayout : IGraphLayout
 
         // One body is the drawing; several are placed by the springs between them, then pushed
         // apart rigidly. The springs attach at the linked cards (a ring at its box), resting two
-        // gaps apart edge to edge — the clearance the gather keeps — and carry no flow bias: a
-        // body reads left to right inside itself, and the links between bodies (a group to its
-        // planet, a planet to its star) are the ones the reference draws in any direction.
+        // gaps apart edge to edge — the clearance the gather keeps. A spring from a flow source
+        // keeps its target to the right; one from a world card pulls in any direction.
         // Repulsion is between the bodies' cards, so a planet can sit in the free sector of a
         // star's fan. The spokes were placed before the other bodies existed, so once the bodies
         // are placed they go round their hubs again with every neighbour known, the cards are
@@ -303,7 +302,12 @@ public sealed class OrganicLayout : IGraphLayout
                             continue;
                         var a = Attach(node);
                         var b = Attach(target);
-                        springs.Add(new OrganicSimulation.BodySpring(bodyOf[node], bodyOf[target], a.X, a.Y, a.W, a.H, b.X, b.Y, b.W, b.H, Flow: false));
+                        // A flow source — a card of a kind that fans east, at its body's right edge —
+                        // keeps its target to its right, so shared operations stack right of the
+                        // conditions that share them; a world card (a group to its planet, a planet to
+                        // its star) pulls in any direction, as the reference draws those.
+                        bool flow = Span(condensed.Members[node][0]) == FanSpan.East && a.X + (a.W / 2f) + columnGap >= bodyBox[bodyOf[node]].W / 2f;
+                        springs.Add(new OrganicSimulation.BodySpring(bodyOf[node], bodyOf[target], a.X, a.Y, a.W, a.H, b.X, b.Y, b.W, b.H, flow));
                     }
                 }
 
