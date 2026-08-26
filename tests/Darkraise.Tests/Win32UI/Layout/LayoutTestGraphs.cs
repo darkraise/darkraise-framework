@@ -43,4 +43,47 @@ internal static class LayoutTestGraphs
 
         return new LayoutGraph(nodes, edgeList, constraintList);
     }
+
+    /// <summary>Script-shaped: many small components with local links, constraints inside a
+    /// component from a lower index to a higher one, ids <c>k{c}_{i}</c>.</summary>
+    internal static LayoutGraph Clustered(int seed, int components, int nodesPer, int edgesPer, int constraintsPer)
+    {
+        var random = new Random(seed);
+        var nodes = new List<LayoutNode>(components * nodesPer);
+        var edges = new List<LayoutEdge>();
+        var constraints = new List<LayoutOrderConstraint>();
+        for (int c = 0; c < components; c++)
+        {
+            for (int i = 0; i < nodesPer; i++)
+                nodes.Add(new LayoutNode($"k{c}_{i}", new GraphSize(40f + random.Next(80), 20f + random.Next(40))));
+
+            var seen = new HashSet<(int, int)>();
+            int made = 0;
+            while (made < edgesPer)
+            {
+                int u = random.Next(nodesPer);
+                int v = Math.Min(nodesPer - 1, u + 1 + random.Next(4));
+                if (u != v && seen.Add((u, v)))
+                {
+                    edges.Add(new LayoutEdge($"k{c}_{u}", $"k{c}_{v}"));
+                    made++;
+                }
+            }
+
+            var seenConstraints = new HashSet<(int, int)>();
+            int pinned = 0;
+            while (pinned < constraintsPer)
+            {
+                int u = random.Next(nodesPer);
+                int v = random.Next(nodesPer);
+                if (u < v && seenConstraints.Add((u, v)))
+                {
+                    constraints.Add(new LayoutOrderConstraint($"k{c}_{u}", $"k{c}_{v}"));
+                    pinned++;
+                }
+            }
+        }
+
+        return new LayoutGraph(nodes, edges, constraints);
+    }
 }

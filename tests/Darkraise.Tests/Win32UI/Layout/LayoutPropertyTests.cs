@@ -22,6 +22,9 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         yield return ["tree-compact", new TreeLayout { Options = new() { Placer = TreePlacer.Compact } }];
         yield return ["component-hierarchical", new ComponentLayout { Inner = new HierarchicalLayout() }];
         yield return ["component-tree", new ComponentLayout { Inner = new TreeLayout() }];
+        yield return ["organic", new OrganicLayout()];
+        yield return ["organic-straight", new OrganicLayout { Options = new() { EdgeStyle = LayoutEdgeStyle.Straight } }];
+        yield return ["component-organic", new ComponentLayout { Inner = new OrganicLayout() }];
     }
 
     [Theory]
@@ -113,5 +116,35 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         stressClock.Stop();
         output.WriteLine($"1,250 nodes / 1,500 random edges: {stressClock.ElapsedMilliseconds} ms, crossings={stress.Metrics.Crossings}, occlusions={stress.Metrics.Occlusions}");
         Assert.True(stress.Applied);
+    }
+
+    [Fact]
+    public void OrganicOnAScriptShapedGraphStaysWithinBudget()
+    {
+        // 60 components of 21 nodes: 1,260 cards, 1,500 local edges, a few constraints each.
+        var clustered = LayoutTestGraphs.Clustered(42, 60, 21, 25, 3);
+        var style = new ComponentLayout { Inner = new OrganicLayout() };
+        style.Compute(clustered);   // warm-up: JIT
+        long best = long.MaxValue;
+        LayoutResult result = null!;
+        for (int run = 0; run < 3; run++)
+        {
+            var clock = Stopwatch.StartNew();
+            result = style.Compute(clustered);
+            clock.Stop();
+            best = Math.Min(best, clock.ElapsedMilliseconds);
+        }
+
+        output.WriteLine($"organic, 60 × 21 nodes: best of 3 = {best} ms, crossings={result.Metrics.Crossings}, occlusions={result.Metrics.Occlusions}, repaired={result.Metrics.Repaired}");
+        Assert.True(result.Applied);
+        // Spec §11 budgets 300 ms in Debug; the gate trips at three times that.
+        Assert.True(best < 900, $"took {best} ms");
+
+        // One 1,250-node component is what the force path was never meant for; logged only.
+        var single = LayoutTestGraphs.Random(42, 1250, 1500, 300, 0, span: 12);
+        var stressClock = Stopwatch.StartNew();
+        var stress = style.Compute(single);
+        stressClock.Stop();
+        output.WriteLine($"organic, one 1,250-node component: {stressClock.ElapsedMilliseconds} ms, applied={stress.Applied}");
     }
 }

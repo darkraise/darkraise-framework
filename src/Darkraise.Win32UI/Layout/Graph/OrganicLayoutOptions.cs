@@ -4,8 +4,9 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// Spacing and behaviour of <see cref="OrganicLayout"/>. A core deeper than <see cref="FoldDepth"/>
 /// goes through the force simulation, which folds a chain every <see cref="FoldColumns"/> cards;
 /// a shallower one is drawn as a cascade. <see cref="FanOf"/> says per node id how a hub fans its
-/// spokes; null fans every hub all round. Spokes of an east-fanning hub are not spokes at all —
-/// they cascade with the rest, the way a flow's leaves read.
+/// spokes; null fans a hub all round when its spokes all lead the same way (a star) and east when
+/// they sit on both sides of the flow (the middle of a chain). Spokes of an east-fanning hub are
+/// not spokes at all — they cascade with the rest, the way a flow's leaves read.
 /// </summary>
 public sealed record OrganicLayoutOptions
 {
