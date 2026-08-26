@@ -197,6 +197,41 @@ public class CorridorRouterTests
     }
 
     [Fact]
+    public void BundlingMergesTheLastRunOfAFanInAndLeavesOtherEdgesAlone()
+    {
+        var rects = Grid();
+        // A target between rows 0 and 1 of column 1, so no source is aligned with it.
+        rects.Add(Card(200f, 50f));
+        var map = CorridorMap.Build(rects, Margin);
+        var fan = new[] { LeftToRight("e1", rects, 0, 9), LeftToRight("e2", rects, 1, 9), LeftToRight("e3", rects, 2, 9), LeftToRight("e4", rects, 0, 4) };
+        var apart = CorridorRouter.Compute(map, fan, bundleFanIn: false);
+        var bundled = CorridorRouter.Compute(map, fan, bundleFanIn: true);
+
+        var apartXs = apart.Routes.Take(3).Select(VerticalRunX).ToArray();
+        Assert.Equal(3, apartXs.Distinct().Count());
+
+        var trunkXs = bundled.Routes.Take(3).Select(VerticalRunX).ToArray();
+        Assert.Single(trunkXs.Distinct());
+        Assert.Equal(apartXs.OrderBy(x => x).ElementAt(1), trunkXs[0], 0.01f);
+
+        // e4 goes to a different card: untouched.
+        Assert.Equal(VerticalRunX(apart.Routes[3]), VerticalRunX(bundled.Routes[3]), 0.01f);
+        foreach (var (route, request) in bundled.Routes.Zip(fan))
+            AssertClear(map, route, request);
+    }
+
+    [Fact]
+    public void AGroupOfOneIsNotBundled()
+    {
+        var rects = Grid();
+        var map = CorridorMap.Build(rects, Margin);
+        var single = LeftToRight("e", rects, 0, 4);
+        var apart = Assert.Single(CorridorRouter.Compute(map, [single], bundleFanIn: false).Routes);
+        var bundled = Assert.Single(CorridorRouter.Compute(map, [single], bundleFanIn: true).Routes);
+        Assert.Equal(apart.Points, bundled.Points);
+    }
+
+    [Fact]
     public void ATopPortRoutesDownwardsFirst()
     {
         var rects = Grid();
