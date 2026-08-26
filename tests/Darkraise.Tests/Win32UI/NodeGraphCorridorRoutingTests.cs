@@ -63,6 +63,24 @@ public class NodeGraphCorridorRoutingTests
     }
 
     [Fact]
+    public void APortInsideItsOwnBoxIsNotWalledIn()
+    {
+        // A shaped card's perimeter port can sit well inside the node box; the router probes for
+        // the port's cell from the box edge, so the card beside it a gap away still gets a route.
+        var graph = Graph();
+        var a = Node("a", 0f, 0f);
+        var b = Node("b", 122f, 0f);
+        a.Handles.Add(new GraphHandle { Id = "out", Kind = HandleKind.Source, Side = HandleSide.Right, Offset = new GraphPoint(-12f, 0f) });
+        b.Handles.Add(new GraphHandle { Id = "in", Kind = HandleKind.Target, Side = HandleSide.Left, Offset = new GraphPoint(12f, 0f) });
+        graph.Nodes.Add(a);
+        graph.Nodes.Add(b);
+        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "a", TargetId = "b", SourceHandleId = "out", TargetHandleId = "in", Routing = GraphEdgeRouting.SmoothStep });
+        graph.EnsureEdgesRouted();
+        Assert.Equal(0, graph.LastRoutingMetrics!.Occluded);
+        Assert.Empty(graph.LastRoutingMetrics.WalledIn);
+    }
+
+    [Fact]
     public void OffByDefault_ThePlainPathRunsUnderTheCardBetween()
     {
         var graph = Row(route: false);

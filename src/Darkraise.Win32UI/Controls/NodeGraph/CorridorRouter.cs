@@ -82,8 +82,8 @@ internal static class CorridorRouter
         {
             var plain = SmoothStepEdgeRouter.Polyline(new EdgeRouteContext(request.Source, request.SourceSide, request.Target, request.TargetSide));
             var plan = new Plan { Request = request, Plain = plain };
-            int c0 = map.PortCell(request.Source, request.SourceSide);
-            int ck = map.PortCell(request.Target, request.TargetSide);
+            int c0 = map.PortCell(request.Source, request.SourceSide, request.SourceObstacle);
+            int ck = map.PortCell(request.Target, request.TargetSide, request.TargetObstacle);
             if (c0 >= 0 && ck >= 0 && TryFastPath(map, plan, c0, ck))
             {
                 // Kept as it is.
