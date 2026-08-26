@@ -1,0 +1,150 @@
+using System.IO.Compression;
+using System.Text;
+using Darkraise.Text.Epub;
+
+namespace Darkraise.Tests.Text.Epub;
+
+public sealed class EpubPackageProbeTests : IDisposable
+{
+    private readonly string _temporaryDirectory = Path.Combine(Path.GetTempPath(), $"darkraise-epub-probe-{Guid.NewGuid():N}");
+
+    public EpubPackageProbeTests()
+    {
+        Directory.CreateDirectory(_temporaryDirectory);
+    }
+
+    [Fact]
+    public async Task ProbeAsync_reads_package_metadata_without_loading_resources()
+    {
+        var path = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "Direct title");
+
+        var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(EpubPackageKind.Epub, result.PackageKind);
+        Assert.Equal("Direct title", result.Metadata.Title);
+        Assert.Equal(["Author One"], result.Metadata.Creators);
+        Assert.Equal(["Horror"], result.Metadata.Subjects);
+        Assert.Equal(["en"], result.Metadata.Languages);
+        Assert.Equal("OPS/package.opf", result.Metadata.OpfPath);
+        Assert.Equal(EpubPackageCompatibility.LegacyCompatible, result.Compatibility);
+        Assert.Contains(result.StrictFindings, finding => finding.Code == "Epub2NotStrict33");
+    }
+
+    [Fact]
+    public async Task ProbeAsync_reads_wrapped_epub_without_loading_resources()
+    {
+        var path = await EpubFixture.WriteWrappedAsync(_temporaryDirectory, "Wrapped title");
+
+        var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(EpubPackageKind.WrappedEpub, result.PackageKind);
+        Assert.Equal("Wrapped title", result.Metadata.Title);
+        Assert.DoesNotContain(result.Findings, finding => finding.Code == "ArchiveUnreadable");
+    }
+
+    [Fact]
+    public async Task ProbeAsync_reports_missing_container_as_a_typed_finding()
+    {
+        var path = await EpubFixture.WriteArchiveWithoutContainerAsync(_temporaryDirectory);
+
+        var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(EpubPackageCompatibility.Unreadable, result.Compatibility);
+        Assert.Contains(result.Findings, finding => finding.Code == "ContainerMissing");
+    }
+
+    [Fact]
+    public async Task ProbeAsync_reports_non_zip_file_as_a_typed_finding()
+    {
+        var path = await EpubFixture.WriteNonZipAsync(_temporaryDirectory);
+
+        var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(EpubPackageCompatibility.Unreadable, result.Compatibility);
+        Assert.Contains(result.Findings, finding => finding.Code == "ArchiveUnreadable");
+    }
+
+    public void Dispose()
+    {
+        Directory.Delete(_temporaryDirectory, recursive: true);
+    }
+
+    private static class EpubFixture
+    {
+        public static async Task<string> WriteEpubAsync(string directory, string title)
+        {
+            var path = Path.Combine(directory, $"{Guid.NewGuid():N}.epub");
+            await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false);
+            WritePackage(archive, title);
+            return path;
+        }
+
+        public static async Task<string> WriteWrappedAsync(string directory, string title)
+        {
+            var innerPath = await WriteEpubAsync(directory, title);
+            var wrapperPath = Path.Combine(directory, $"{Guid.NewGuid():N}-wrapper.zip");
+            await using var stream = new FileStream(wrapperPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false);
+            archive.CreateEntryFromFile(innerPath, "book.epub", CompressionLevel.NoCompression);
+            return wrapperPath;
+        }
+
+        public static async Task<string> WriteArchiveWithoutContainerAsync(string directory)
+        {
+            var path = Path.Combine(directory, $"{Guid.NewGuid():N}-missing-container.epub");
+            await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false);
+            WriteEntry(archive, "OPS/package.opf", "<package />");
+            return path;
+        }
+
+        public static async Task<string> WriteNonZipAsync(string directory)
+        {
+            var path = Path.Combine(directory, $"{Guid.NewGuid():N}-not-a-zip.epub");
+            await File.WriteAllTextAsync(path, "not a zip archive", Encoding.UTF8);
+            return path;
+        }
+
+        private static void WritePackage(ZipArchive archive, string title)
+        {
+            WriteEntry(
+                archive,
+                "META-INF/container.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
+                  <rootfiles>
+                    <rootfile full-path="OPS/package.opf" media-type="application/oebps-package+xml" />
+                  </rootfiles>
+                </container>
+                """
+            );
+            WriteEntry(
+                archive,
+                "OPS/package.opf",
+                $"""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="book-id">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:title>{title}</dc:title>
+                    <dc:creator>Author One</dc:creator>
+                    <dc:subject>Horror</dc:subject>
+                    <dc:language>en</dc:language>
+                    <dc:identifier id="book-id">urn:test:1</dc:identifier>
+                  </metadata>
+                  <manifest><item id="chapter" href="missing.xhtml" media-type="application/xhtml+xml" /></manifest>
+                  <spine><itemref idref="chapter" /></spine>
+                </package>
+                """
+            );
+        }
+
+        private static void WriteEntry(ZipArchive archive, string path, string content)
+        {
+            var entry = archive.CreateEntry(path, CompressionLevel.NoCompression);
+            using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            writer.Write(content);
+        }
+    }
+}
