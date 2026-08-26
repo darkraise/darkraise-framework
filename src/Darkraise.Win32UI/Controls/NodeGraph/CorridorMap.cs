@@ -278,7 +278,12 @@ internal sealed class CorridorMap
     /// a margin beyond the port's own grown rectangle. -1 when another obstacle covers that point
     /// — the port is walled in.
     /// </summary>
-    internal int PortCell(GraphPoint port, HandleSide side)
+    /// <summary>
+    /// The cell a port's first run starts in, probed half a margin outside the port's own grown
+    /// obstacle on the port's side — not outside the port itself, which on a shaped node may sit
+    /// inside the box, where no cell exists. An obstacle of -1 probes from the port.
+    /// </summary>
+    internal int PortCell(GraphPoint port, HandleSide side, int obstacle = -1)
     {
         float reach = 1.5f * Margin;
         var probe = side switch
@@ -288,6 +293,19 @@ internal sealed class CorridorMap
             HandleSide.Top => new GraphPoint(port.X, port.Y - reach),
             _ => new GraphPoint(port.X, port.Y + reach),
         };
+        if (obstacle >= 0 && obstacle < Obstacles.Count)
+        {
+            var box = Obstacles[obstacle];
+            float half = 0.5f * Margin;
+            probe = side switch
+            {
+                HandleSide.Left => new GraphPoint(MathF.Min(probe.X, box.X - half), port.Y),
+                HandleSide.Right => new GraphPoint(MathF.Max(probe.X, box.Right + half), port.Y),
+                HandleSide.Top => new GraphPoint(port.X, MathF.Min(probe.Y, box.Y - half)),
+                _ => new GraphPoint(port.X, MathF.Max(probe.Y, box.Bottom + half)),
+            };
+        }
+
         return CellAt(probe, vertical: !IsHorizontalSide(side));
     }
 
