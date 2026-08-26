@@ -526,6 +526,8 @@ internal static class OrganicSimulation
     internal static void PlaceSpokes(
         Dictionary<int, (float X, float Y)> placed,
         int[] hubOf,
+        IReadOnlyList<IReadOnlyList<int>> spokesOf,
+        IReadOnlyList<int> spokeHubs,
         OrganicSubstructures.Fan?[] fans,
         List<int>[] outgoing,
         List<int>[] incoming,
@@ -534,14 +536,6 @@ internal static class OrganicSimulation
         Func<int, (float W, float H)> size,
         Func<int, FanSpan> span)
     {
-        int n = hubOf.Length;
-        var spokesOf = new List<int>[n];
-        for (int i = 0; i < n; i++)
-            spokesOf[i] = [];
-        for (int i = 0; i < n; i++)
-            if (hubOf[i] >= 0)
-                spokesOf[hubOf[i]].Add(i);
-
         (float X, float Y) Centre(int id)
         {
             var (w, h) = size(id);
@@ -554,13 +548,14 @@ internal static class OrganicSimulation
             placed[id] = (MathF.Round(cx + (radius * MathF.Cos(angle)) - (w / 2f)), MathF.Round(cy + (radius * MathF.Sin(angle)) - (h / 2f)));
         }
 
-        foreach (int hub in Enumerable.Range(0, n).Where(h => spokesOf[h].Count > 0 && fans[h] is not null).OrderBy(h => rank[h]).ThenBy(h => h))
+        foreach (int hub in spokeHubs.Where(h => placed.ContainsKey(h) && fans[h] is not null).OrderBy(h => rank[h]).ThenBy(h => h))
         {
+            var spokes = spokesOf[hub];
             float radius = fans[hub]!.Value.Radius;
             var (hx, hy) = Centre(hub);
-            var ordered = spokesOf[hub].Where(s => constrained[s]).OrderBy(s => rank[s]).ThenBy(s => s).ToList();
-            var free = spokesOf[hub].Where(s => !constrained[s]).OrderBy(s => rank[s]).ThenBy(s => s).ToList();
-            float footprint = spokesOf[hub].Max(s => MathF.Max(size(s).W, size(s).H));
+            var ordered = spokes.Where(s => constrained[s]).OrderBy(s => rank[s]).ThenBy(s => s).ToList();
+            var free = spokes.Where(s => !constrained[s]).OrderBy(s => rank[s]).ThenBy(s => s).ToList();
+            float footprint = spokes.Max(s => MathF.Max(size(s).W, size(s).H));
             float margin = footprint / radius / 2f;
 
             for (int i = 0; i < ordered.Count; i++)
