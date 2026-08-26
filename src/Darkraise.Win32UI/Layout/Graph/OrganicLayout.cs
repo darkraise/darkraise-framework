@@ -40,6 +40,7 @@ public sealed class OrganicLayout : IGraphLayout
         }
 
         var decomposition = OrganicDecomposer.Decompose(graph, id => hintById[id]);
+        var placement = decomposition.Placement!;
 
         var index = new Dictionary<string, int>(n);
         var w = new float[n];
@@ -56,31 +57,8 @@ public sealed class OrganicLayout : IGraphLayout
             boxY[i] = footprint.Y;
         }
 
-        var outgoing = new List<int>[n];
-        var incoming = new List<int>[n];
-        for (int i = 0; i < n; i++)
-        {
-            outgoing[i] = [];
-            incoming[i] = [];
-        }
-
-        foreach (var edge in graph.Edges)
-        {
-            int u = index[graph.AnchorOf(edge.SourceId)];
-            int v = index[graph.AnchorOf(edge.TargetId)];
-            if (u == v)
-                continue;
-            if (!outgoing[u].Contains(v))
-                outgoing[u].Add(v);
-            if (!incoming[v].Contains(u))
-                incoming[v].Add(u);
-        }
-
-        for (int i = 0; i < n; i++)
-        {
-            outgoing[i].Sort();
-            incoming[i].Sort();
-        }
+        var outgoing = placement.Outgoing;
+        var incoming = placement.Incoming;
 
         var constrained = new bool[n];
         var pairs = new List<(int U, int V)>(graph.OrderConstraints.Count);
@@ -98,53 +76,20 @@ public sealed class OrganicLayout : IGraphLayout
         float spring = (w.Sum() / n) + columnGap;
         (float W, float H) SizeOf(int i) => (w[i], h[i]);
 
-        // Without a consumer's rule, a hub whose spokes all lead the same way is a star and fans
-        // all round; a hub with spokes on both sides of the flow — the middle of a chain — has
-        // them cascade, or a chain of three would stand on end.
-        var hubOf = OrganicSubstructures.Spokes(n, outgoing, incoming);
-        var spanOf = new FanSpan[n];
-        for (int hub = 0; hub < n; hub++)
-        {
-            if (Options.FanOf is not null)
-            {
-                spanOf[hub] = hintById[anchors[hub].Id] == OrganicLayoutHint.FanEast ? FanSpan.East : FanSpan.Full;
-                continue;
-            }
-
-            bool leads = false, follows = false;
-            for (int i = 0; i < n; i++)
-            {
-                if (hubOf[i] != hub)
-                    continue;
-                if (outgoing[hub].Contains(i))
-                    leads = true;
-                else
-                    follows = true;
-            }
-
-            spanOf[hub] = leads && follows ? FanSpan.East : FanSpan.Full;
-        }
-
+        // Classification, fan ownership, condensation and body ownership all come from the
+        // decomposition. The remaining code is the unchanged coordinate placer projection.
+        var hubOf = placement.HubOf;
+        var spanOf = placement.SpanOf;
         FanSpan Span(int i) => spanOf[i];
 
-        // Only a hub that fans all round takes spokes; an east hub's leaves cascade like the rest.
-        for (int i = 0; i < n; i++)
-            if (hubOf[i] >= 0 && Span(hubOf[i]) == FanSpan.East)
-                hubOf[i] = -1;
         var inCore = new bool[n];
-        var core = new List<int>();
         for (int i = 0; i < n; i++)
-        {
             inCore[i] = hubOf[i] < 0;
-            if (inCore[i])
-                core.Add(i);
-        }
 
         var fans = OrganicSubstructures.Fans(n, hubOf, inCore, outgoing, incoming, constrained, SizeOf, Span, columnGap, rowGap, spring);
         (float W, float H) Footprint(int i) => fans[i] is { } fan ? (2f * fan.Extent, 2f * fan.Extent) : SizeOf(i);
 
-        var loops = OrganicSubstructures.StronglyConnected(core, outgoing).Where(l => l.Count > 1).ToList();
-        var condensed = OrganicSubstructures.Condense(core, loops, outgoing);
+        var condensed = placement.Condensed;
         var condensedIds = Enumerable.Range(0, condensed.Count).ToList();
         (float W, float H) FootprintC(int node) =>
             condensed.Members[node].Count == 1
@@ -153,43 +98,8 @@ public sealed class OrganicLayout : IGraphLayout
         var pinnedC = condensedIds.Where(node => condensed.Members[node].Any(m => constrained[m])).ToHashSet();
         float channels = Options.EdgeStyle == LayoutEdgeStyle.Orthogonal ? Options.EdgeSpacing : 0f;
 
-        // The bodies: every source's private descendants form a tree body; a node two sources
-        // reach stands alone. A ring or a hub is a leaf block inside the body that owns it.
-        var sources = condensedIds.Where(node => condensed.Incoming[node].Count == 0).ToList();
-        var owners = new int[condensed.Count];
-        var ownerOf = new int[condensed.Count];
-        Array.Fill(ownerOf, -1);
-        foreach (int source in sources)
-        {
-            var seen = new HashSet<int>();
-            var stack = new Stack<int>([source]);
-            while (stack.Count > 0)
-            {
-                int node = stack.Pop();
-                if (!seen.Add(node))
-                    continue;
-                owners[node]++;
-                ownerOf[node] = source;
-                foreach (int next in condensed.Outgoing[node])
-                    stack.Push(next);
-            }
-        }
-
-        var bodyOf = new int[condensed.Count];
-        var bodies = new List<List<int>>();
-        foreach (int source in sources)
-        {
-            var members = condensedIds.Where(node => owners[node] == 1 && ownerOf[node] == source).ToList();
-            foreach (int node in members)
-                bodyOf[node] = bodies.Count;
-            bodies.Add(members);
-        }
-
-        foreach (int node in condensedIds.Where(node => owners[node] != 1))
-        {
-            bodyOf[node] = bodies.Count;
-            bodies.Add([node]);
-        }
+        var bodyOf = placement.BodyOfCondensed;
+        var bodies = placement.Bodies.ToList();
 
         // Each body laid on its own: the cascade over its condensed nodes, its rings opened, its
         // hubs' spokes placed, the slack between its fans gathered — all in the body's own
