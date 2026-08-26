@@ -123,6 +123,76 @@ public class CorridorMapTests
         Assert.False(map.SegmentHitsObstacle(new GraphPoint(150f, -40f), new GraphPoint(150f, 300f), -1, -1));
     }
 
+    [Fact]
+    public void AdjacencyJoinsAVerticalCellToTheHorizontalCellsItOverlaps()
+    {
+        var map = CorridorMap.Build(Grid(), 6f);
+        int gap = map.CellAt(new GraphPoint(150f, 120f), vertical: true);
+        int row = map.CellAt(new GraphPoint(250f, 70f), vertical: false);
+        Assert.Contains(row, map.Adjacent[gap]);
+        Assert.Contains(gap, map.Adjacent[row]);
+        Assert.All(map.Adjacent[gap], other => Assert.False(map.Cells[other].Vertical));
+        var overlap = map.Overlap(gap, row);
+        Assert.Equal(106f, overlap.X, 0.01f);
+        Assert.Equal(46f, overlap.Y, 0.01f);
+        Assert.Equal(88f, overlap.Width, 0.01f);
+        Assert.Equal(48f, overlap.Height, 0.01f);
+    }
+
+    [Fact]
+    public void AdjacencyIsSortedAndSymmetric()
+    {
+        var map = CorridorMap.Build(Grid(), 6f);
+        for (int i = 0; i < map.Cells.Count; i++)
+        {
+            var list = map.Adjacent[i];
+            for (int k = 1; k < list.Count; k++)
+                Assert.True(list[k] > list[k - 1]);
+            foreach (int other in list)
+                Assert.Contains(i, map.Adjacent[other]);
+        }
+    }
+
+    [Fact]
+    public void PortCell_IsTheCellJustOutsideThePortOnItsSide()
+    {
+        var map = CorridorMap.Build(Grid(), 6f);
+        // Card 3 sits at (200, 0); its right port is at (300, 20), its bottom port at (250, 40).
+        int right = map.PortCell(new GraphPoint(300f, 20f), HandleSide.Right);
+        Assert.True(right >= 0);
+        Assert.False(map.Cells[right].Vertical);
+        Assert.True(CorridorMap.Contains(map.Cells[right].Rect, new GraphPoint(320f, 20f)));
+
+        int bottom = map.PortCell(new GraphPoint(250f, 40f), HandleSide.Bottom);
+        Assert.True(bottom >= 0);
+        Assert.True(map.Cells[bottom].Vertical);
+        Assert.True(CorridorMap.Contains(map.Cells[bottom].Rect, new GraphPoint(250f, 60f)));
+    }
+
+    [Fact]
+    public void PortCell_IsMinusOneWhenAnotherCardSitsAgainstThePort()
+    {
+        var map = CorridorMap.Build([Card(0f, 0f), Card(104f, 0f)], 6f);
+        Assert.Equal(-1, map.PortCell(new GraphPoint(100f, 20f), HandleSide.Right));
+    }
+
+    [Fact]
+    public void HoldsCoordinate_IsTrueAnywhereAlongTheRunAxis()
+    {
+        var map = CorridorMap.Build(Grid(), 6f);
+        int row = map.CellAt(new GraphPoint(250f, 70f), vertical: false);
+        Assert.True(map.HoldsCoordinate(row, 250f));
+        Assert.True(map.HoldsCoordinate(row, map.Bounds.X + 2f));
+        Assert.False(map.HoldsCoordinate(row, map.Bounds.X - 2f));
+        int gap = map.CellAt(new GraphPoint(150f, 120f), vertical: true);
+        Assert.True(map.HoldsCoordinate(gap, 120f));
+        Assert.False(map.HoldsCoordinate(gap, map.Bounds.Bottom + 2f));
+        // A vertical cell that stops short of a row still holds a port on that row's edge.
+        int upper = map.CellAt(new GraphPoint(50f, 70f), vertical: true);
+        Assert.True(map.HoldsCoordinate(upper, 46f));
+        Assert.False(map.HoldsCoordinate(upper, 20f));
+    }
+
     private static bool Overlaps(GraphRect a, GraphRect b) =>
         a.X < b.Right - 0.001f && b.X < a.Right - 0.001f && a.Y < b.Bottom - 0.001f && b.Y < a.Bottom - 0.001f;
 }

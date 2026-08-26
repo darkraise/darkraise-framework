@@ -222,13 +222,85 @@ internal sealed class CorridorMap
         return false;
     }
 
+    /// <summary>Per cell, the cells of the other axis it overlaps by at least two margins both ways, ascending.</summary>
     internal IReadOnlyList<int>[] Adjacent { get; }
 
     private IReadOnlyList<int>[] BuildAdjacency()
     {
-        var lists = new IReadOnlyList<int>[Cells.Count];
+        var lists = new List<int>[Cells.Count];
         for (int i = 0; i < lists.Length; i++)
             lists[i] = [];
-        return lists;
+
+        float least = 2f * Margin;
+        var hits = new List<int>();
+        for (int v = 0; v < Cells.Count; v++)
+        {
+            if (!Cells[v].Vertical)
+                continue;
+            _cellGrid.Query(Cells[v].Rect, hits);
+            foreach (int h in hits)
+            {
+                if (Cells[h].Vertical)
+                    continue;
+                var o = Overlap(v, h);
+                if (o.Width >= least && o.Height >= least)
+                {
+                    lists[v].Add(h);
+                    lists[h].Add(v);
+                }
+            }
+        }
+
+        var result = new IReadOnlyList<int>[Cells.Count];
+        for (int i = 0; i < lists.Length; i++)
+        {
+            lists[i].Sort();
+            result[i] = lists[i];
+        }
+
+        return result;
+    }
+
+    /// <summary>The intersection of two cells' rectangles; negative width or height when they do not overlap.</summary>
+    internal GraphRect Overlap(int a, int b)
+    {
+        var p = Cells[a].Rect;
+        var q = Cells[b].Rect;
+        float x = MathF.Max(p.X, q.X);
+        float y = MathF.Max(p.Y, q.Y);
+        return new GraphRect(x, y, MathF.Min(p.Right, q.Right) - x, MathF.Min(p.Bottom, q.Bottom) - y);
+    }
+
+    internal static bool IsHorizontalSide(HandleSide side) => side is HandleSide.Left or HandleSide.Right;
+
+    /// <summary>
+    /// The cell a port's first run lies in: the cell of the run's axis containing the point half
+    /// a margin beyond the port's own grown rectangle. -1 when another obstacle covers that point
+    /// — the port is walled in.
+    /// </summary>
+    internal int PortCell(GraphPoint port, HandleSide side)
+    {
+        float reach = 1.5f * Margin;
+        var probe = side switch
+        {
+            HandleSide.Left => new GraphPoint(port.X - reach, port.Y),
+            HandleSide.Right => new GraphPoint(port.X + reach, port.Y),
+            HandleSide.Top => new GraphPoint(port.X, port.Y - reach),
+            _ => new GraphPoint(port.X, port.Y + reach),
+        };
+        return CellAt(probe, vertical: !IsHorizontalSide(side));
+    }
+
+    /// <summary>
+    /// Whether a run at <paramref name="coordinate"/> along the cell's run axis lies inside it.
+    /// The cell edge is already a margin from any card (the obstacles are grown), so a port on a
+    /// card's own row turns into the cell that ends at that row.
+    /// </summary>
+    internal bool HoldsCoordinate(int cell, float coordinate)
+    {
+        var rect = Cells[cell].Rect;
+        return Cells[cell].Vertical
+            ? coordinate >= rect.Y && coordinate <= rect.Bottom
+            : coordinate >= rect.X && coordinate <= rect.Right;
     }
 }
