@@ -113,6 +113,9 @@ public sealed class TreeLayout : IGraphLayout
             positions[anchors[i].Id] = leftToRight ? new GraphPoint(bx, by) : new GraphPoint(by, bx);
         }
 
+        if (Options.EdgeStyle != LayoutEdgeStyle.Orthogonal)
+            StraightOcclusionPass.Run(graph, positions, leftToRight, Options.NodeSpacing, Options.EdgeStyle == LayoutEdgeStyle.Curved ? Options.NodeSpacing : 0f, StraightOcclusionPass.DefaultPasses);
+
         var rank = anchors.Select(a => a.Id).ToList();
         if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
             return LayoutResult.Refused("The order constraints could not be satisfied by the tree layout.");
