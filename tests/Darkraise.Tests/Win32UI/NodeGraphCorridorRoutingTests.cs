@@ -199,6 +199,27 @@ public class NodeGraphCorridorRoutingTests
     }
 
     [Fact]
+    public void ANarrowerMarginOpensCorridorsTheDefaultWallsIn()
+    {
+        // Cards 8 apart: the 6-unit default grows them into each other, so a's right port is
+        // walled in; at 2 there is a corridor of 4 between them and the edge goes round b.
+        var graph = Graph();
+        graph.Nodes.Add(Node("a", 0f, 0f));
+        graph.Nodes.Add(Node("b", 108f, 0f));
+        graph.Nodes.Add(Node("c", 216f, 0f));
+        graph.Edges.Add(Edge("e", "a", "c"));
+        graph.EnsureEdgesRouted();
+        Assert.Equal(1, graph.LastRoutingMetrics!.Occluded);
+
+        graph.CorridorMargin = 2f;
+        Assert.Null(graph.LastRoutingMetrics);
+        graph.EnsureEdgesRouted();
+        Assert.Equal(0, graph.LastRoutingMetrics!.Occluded);
+        Assert.False(RunsUnder(graph, "e", "b"));
+        Assert.Equal(2f, graph.CorridorMargin);
+    }
+
+    [Fact]
     public void SameGeometryRoutesIdenticallyWhateverTheInsertionOrder()
     {
         var forward = Graph();
