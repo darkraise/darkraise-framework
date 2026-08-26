@@ -31,6 +31,14 @@ public class GraphGeometryTests
     }
 
     [Fact]
+    public void SegmentClassificationSeparatesEndpointOnInteriorFromSharedEndpoint()
+    {
+        // Mutation caught: classifying a T-junction as SharedEndpoint would allow forbidden interior contact.
+        Assert.Equal(SegmentIntersectionKind.EndpointOnInterior,
+            GraphGeometry.IntersectSegments(new(0, 0), new(10, 0), new(5, 0), new(5, 10)));
+    }
+
+    [Fact]
     public void RectangleTangencyCountsAsAnIntersection()
     {
         // Mutation caught: strict interior rectangle clipping lets clearance tangencies through.

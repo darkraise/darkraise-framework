@@ -6,6 +6,7 @@ internal enum SegmentIntersectionKind
 {
     None,
     SharedEndpoint,
+    EndpointOnInterior,
     Proper,
     CollinearOverlap,
 }
@@ -45,9 +46,13 @@ internal static class GraphGeometry
         if (Opposite(abc, abd) && Opposite(cda, cdb))
             return SegmentIntersectionKind.Proper;
 
-        return OnSegment(a, b, c) || OnSegment(a, b, d) || OnSegment(c, d, a) || OnSegment(c, d, b)
+        bool endpointOnOther = OnSegment(a, b, c) || OnSegment(a, b, d) || OnSegment(c, d, a) || OnSegment(c, d, b);
+        if (!endpointOnOther)
+            return SegmentIntersectionKind.None;
+
+        return SamePoint(a, c) || SamePoint(a, d) || SamePoint(b, c) || SamePoint(b, d)
             ? SegmentIntersectionKind.SharedEndpoint
-            : SegmentIntersectionKind.None;
+            : SegmentIntersectionKind.EndpointOnInterior;
     }
 
     /// <summary>Returns whether any segment of a polyline touches or enters a rectangle.</summary>
@@ -129,6 +134,9 @@ internal static class GraphGeometry
         (a > Epsilon && b < -Epsilon) || (a < -Epsilon && b > Epsilon);
 
     private static bool NearZero(float value) => MathF.Abs(value) <= Epsilon;
+
+    private static bool SamePoint(GraphPoint a, GraphPoint b) =>
+        MathF.Abs(a.X - b.X) <= Epsilon && MathF.Abs(a.Y - b.Y) <= Epsilon;
 
     private static float Cross(GraphPoint a, GraphPoint b, GraphPoint c) =>
         ((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X));
