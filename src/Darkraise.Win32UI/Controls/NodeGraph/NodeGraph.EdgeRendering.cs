@@ -47,6 +47,8 @@ public partial class NodeGraph
     {
         if (!SpreadStepEdges)
             return null;
+        if (RouteAroundObstacles && RouterEligible(edge))
+            return null;
         if (_stepChannels is null)
             BuildStepChannels();
         return _stepChannels!.TryGetValue(edge.Id, out float at) ? at : null;
@@ -198,6 +200,15 @@ public partial class NodeGraph
         var targetEnd = EndpointFor(edge, atEnd: true);
         if (sourceEnd is null || targetEnd is null)
             return null;
+
+        if (CorridorRouteFor(edge) is { } routed)
+        {
+            var routedPath = SmoothStepEdgeRouter.Emit(new List<GraphPoint>(routed), edge.Routing == GraphEdgeRouting.Step ? 0f : edge.CornerRadius);
+            _edgePaths[edge.Id] = routedPath;
+            _edgePolylines[edge.Id] = Flatten(routedPath);
+            EdgeGeometryRebuildCountForTests++;
+            return routedPath;
+        }
 
         var context = new EdgeRouteContext(
             sourceEnd.Value.Point,
@@ -483,6 +494,8 @@ public partial class NodeGraph
         _edgePolylines.Clear();
         _stepChannels = null;
         _stepChannelGroups = null;
+        _corridorRoutes = null;
+        LastRoutingMetrics = null;
     }
 
     /// <summary>

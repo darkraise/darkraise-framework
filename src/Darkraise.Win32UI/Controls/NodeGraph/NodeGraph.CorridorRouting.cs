@@ -1,0 +1,161 @@
+namespace Darkraise.Win32UI.Controls;
+
+using System.Diagnostics;
+using Darkraise.Win32UI.Layout.Graph;
+using Darkraise.Win32UI.Theming;
+
+public partial class NodeGraph
+{
+    [ThemeExempt("routing geometry: how far a routed edge keeps from a card and from another lane, in graph units")]
+    internal const float CorridorMargin = 6f;
+
+    private bool _routeAroundObstacles;
+
+    /// <summary>
+    /// Route every step edge round the cards instead of through them. The route is computed from
+    /// the live node rectangles on the first paint after any geometry change and cached until the
+    /// next one; during a node drag or resize the moved node's edges take the plain path and the
+    /// rest keep theirs. An edge with waypoints, a custom router, a non-step routing or a hidden
+    /// endpoint, and a self-loop, are left alone. When both this and <see cref="SpreadStepEdges"/>
+    /// are on, the router places the channels. Off by default.
+    /// </summary>
+    public bool RouteAroundObstacles
+    {
+        get => _routeAroundObstacles;
+        set
+        {
+            if (_routeAroundObstacles == value)
+                return;
+            _routeAroundObstacles = value;
+            InvalidateEdgeGeometry();
+            Invalidate();
+        }
+    }
+
+    private bool _bundleFanIn;
+
+    /// <summary>
+    /// With <see cref="RouteAroundObstacles"/>: edges arriving at one side of a node through the
+    /// same corridor share one trunk there and diverge only where their sources differ. Each edge
+    /// keeps its own path for hit-testing and selection.
+    /// </summary>
+    public bool BundleFanIn
+    {
+        get => _bundleFanIn;
+        set
+        {
+            if (_bundleFanIn == value)
+                return;
+            _bundleFanIn = value;
+            InvalidateEdgeGeometry();
+            Invalidate();
+        }
+    }
+
+    /// <summary>The last router build's numbers; null until the router has run, and again after any change that drops the routes.</summary>
+    public EdgeRoutingMetrics? LastRoutingMetrics { get; private set; }
+
+    internal int CorridorBuildCountForTests { get; private set; }
+
+    internal EdgePath? PathForTests(string edgeId) => PathFor(Edges[edgeId]!);
+
+    private Dictionary<string, IReadOnlyList<GraphPoint>>? _corridorRoutes;
+
+    /// <summary>Build the routes now rather than on the next paint, so <see cref="LastRoutingMetrics"/> can be read after a layout. Nothing happens with the router off.</summary>
+    public void EnsureEdgesRouted()
+    {
+        if (!RouteAroundObstacles)
+            return;
+        if (_corridorRoutes is null)
+            BuildCorridorRoutes();
+    }
+
+    private bool RouterEligible(GraphEdge edge) =>
+        edge.Routing is GraphEdgeRouting.Step or GraphEdgeRouting.SmoothStep
+        && edge.CustomRouter is null
+        && edge.Waypoints.Count == 0
+        && !string.Equals(edge.SourceId, edge.TargetId, StringComparison.Ordinal)
+        && EdgeEndpointsVisible(edge);
+
+    /// <summary>A node drag or a resize is in flight.</summary>
+    private bool GeometryGestureActive => _draggingNodes.Count > 0 || _resizeNode is not null;
+
+    /// <summary>Whether the node, or an ancestor it rides on, is the one being dragged or resized.</summary>
+    private bool MovingInGesture(string nodeId)
+    {
+        if (!GeometryGestureActive)
+            return false;
+        var node = Nodes[nodeId];
+        int guard = 0;
+        while (node is not null && guard++ < 64)
+        {
+            if (_draggingNodes.Contains(node) || ReferenceEquals(_resizeNode, node))
+                return true;
+            node = ParentOf(node);
+        }
+
+        return false;
+    }
+
+    /// <summary>The routed polyline for an edge, or null when the edge routes the plain way: router off, ineligible, moving in a gesture, or walled in.</summary>
+    private IReadOnlyList<GraphPoint>? CorridorRouteFor(GraphEdge edge)
+    {
+        if (!RouteAroundObstacles || !RouterEligible(edge))
+            return null;
+        if (MovingInGesture(edge.SourceId) || MovingInGesture(edge.TargetId))
+            return null;
+        if (_corridorRoutes is null)
+            BuildCorridorRoutes();
+        return _corridorRoutes!.GetValueOrDefault(edge.Id);
+    }
+
+    private void BuildCorridorRoutes()
+    {
+        var clock = Stopwatch.StartNew();
+        var obstacles = new List<GraphRect>(Nodes.Count);
+        var obstacleOf = new Dictionary<string, int>(Nodes.Count);
+        foreach (var node in Nodes)
+        {
+            if (!node.Visible)
+                continue;
+            obstacleOf[node.Id] = obstacles.Count;
+            obstacles.Add(new GraphRect(node.X, node.Y, node.EffectiveWidth, node.EffectiveHeight));
+        }
+
+        var map = CorridorMap.Build(obstacles, CorridorMargin);
+        var requests = new List<CorridorRouter.Request>(Edges.Count);
+        foreach (var edge in Edges)
+        {
+            if (!RouterEligible(edge))
+                continue;
+            if (EndpointFor(edge, atEnd: false) is not { } source || EndpointFor(edge, atEnd: true) is not { } target)
+                continue;
+            requests.Add(new CorridorRouter.Request(edge.Id, source.Point, source.Side, obstacleOf[edge.SourceId], target.Point, target.Side, obstacleOf[edge.TargetId]));
+        }
+
+        var result = CorridorRouter.Compute(map, requests, BundleFanIn);
+        var routes = new Dictionary<string, IReadOnlyList<GraphPoint>>(result.Routes.Count);
+        foreach (var route in result.Routes)
+            if (!route.Occluded)
+                routes[route.EdgeId] = route.Points;
+        _corridorRoutes = routes;
+        LastRoutingMetrics = result.Metrics with { ElapsedMs = clock.ElapsedMilliseconds };
+        CorridorBuildCountForTests++;
+    }
+
+    /// <summary>
+    /// A node's geometry changed. With the router on and no gesture in flight that is a whole
+    /// rebuild — the lanes of edges that did not move change too; during a gesture only the node's
+    /// own edges are evicted, and they route the plain way until the drop rebuilds everything.
+    /// </summary>
+    private void InvalidateEdgeGeometryAround(GraphNode node)
+    {
+        if (RouteAroundObstacles && !GeometryGestureActive)
+        {
+            InvalidateEdgeGeometry();
+            return;
+        }
+
+        InvalidateEdgeGeometryFor(node);
+    }
+}

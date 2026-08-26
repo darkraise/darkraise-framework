@@ -1,0 +1,221 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphCorridorRoutingTests
+{
+    public NodeGraphCorridorRoutingTests() => ThemeManager.Initialize();
+
+    internal static NodeGraph Graph(bool route = true)
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+            RouteAroundObstacles = route,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        return graph;
+    }
+
+    internal static GraphNode Node(string id, float x, float y) => new() { Id = id, X = x, Y = y, Width = 100f, Height = 40f };
+
+    internal static GraphEdge Edge(string id, string from, string to) =>
+        new() { Id = id, SourceId = from, TargetId = to, Routing = GraphEdgeRouting.SmoothStep };
+
+    /// <summary>a → c in a row with b between them.</summary>
+    internal static NodeGraph Row(bool route = true)
+    {
+        var graph = Graph(route);
+        graph.Nodes.Add(Node("a", 0f, 0f));
+        graph.Nodes.Add(Node("b", 200f, 0f));
+        graph.Nodes.Add(Node("c", 400f, 0f));
+        graph.Edges.Add(Edge("e", "a", "c"));
+        return graph;
+    }
+
+    internal static bool RunsUnder(NodeGraph graph, string edgeId, string nodeId)
+    {
+        var node = graph.Nodes[nodeId]!;
+        var line = graph.PolylineFor(graph.Edges[edgeId]!);
+        for (int i = 1; i < line.Count; i++)
+        {
+            var mid = new GraphPoint((line[i - 1].X + line[i].X) / 2f, (line[i - 1].Y + line[i].Y) / 2f);
+            foreach (var p in new[] { line[i - 1], line[i], mid })
+                if (p.X > node.X && p.X < node.X + node.EffectiveWidth && p.Y > node.Y && p.Y < node.Y + node.EffectiveHeight)
+                    return true;
+        }
+
+        return false;
+    }
+
+    internal static float VerticalRunX(NodeGraph graph, string edgeId)
+    {
+        var line = graph.PolylineFor(graph.Edges[edgeId]!);
+        for (int i = 1; i < line.Count; i++)
+            if (MathF.Abs(line[i].X - line[i - 1].X) < 0.01f && MathF.Abs(line[i].Y - line[i - 1].Y) > 1f)
+                return line[i].X;
+        return float.NaN;
+    }
+
+    [Fact]
+    public void OffByDefault_ThePlainPathRunsUnderTheCardBetween()
+    {
+        var graph = Row(route: false);
+        Assert.True(RunsUnder(graph, "e", "b"));
+        Assert.Null(graph.LastRoutingMetrics);
+        graph.EnsureEdgesRouted();
+        Assert.Null(graph.LastRoutingMetrics);
+    }
+
+    [Fact]
+    public void RoutesRoundTheCardThePlainPathWouldCross()
+    {
+        var graph = Row();
+        Assert.False(RunsUnder(graph, "e", "b"));
+        var metrics = graph.LastRoutingMetrics;
+        Assert.NotNull(metrics);
+        Assert.Equal(1, metrics.Routed);
+        Assert.Equal(1, metrics.Searched);
+        Assert.Equal(0, metrics.Occluded);
+        Assert.Equal(1, graph.CorridorBuildCountForTests);
+    }
+
+    [Fact]
+    public void AnUnobstructedEdgeAloneKeepsItsPath()
+    {
+        var plain = Graph(route: false);
+        plain.Nodes.Add(Node("a", 0f, 0f));
+        plain.Nodes.Add(Node("b", 200f, 100f));
+        plain.Edges.Add(Edge("e", "a", "b"));
+        var routed = Graph();
+        routed.Nodes.Add(Node("a", 0f, 0f));
+        routed.Nodes.Add(Node("b", 200f, 100f));
+        routed.Edges.Add(Edge("e", "a", "b"));
+        Assert.Equal(plain.PolylineFor(plain.Edges["e"]!), routed.PolylineFor(routed.Edges["e"]!));
+        Assert.Equal(0, routed.LastRoutingMetrics!.Searched);
+    }
+
+    [Fact]
+    public void AWalledInEdgeKeepsThePlainPathAndIsCounted()
+    {
+        var graph = Graph();
+        graph.Nodes.Add(Node("a", 0f, 0f));
+        graph.Nodes.Add(Node("b", 104f, 0f));
+        graph.Nodes.Add(Node("c", 300f, 0f));
+        graph.Edges.Add(Edge("e", "a", "c"));
+        graph.EnsureEdgesRouted();
+        Assert.Equal(1, graph.LastRoutingMetrics!.Occluded);
+        var plain = Graph(route: false);
+        plain.Nodes.Add(Node("a", 0f, 0f));
+        plain.Nodes.Add(Node("b", 104f, 0f));
+        plain.Nodes.Add(Node("c", 300f, 0f));
+        plain.Edges.Add(Edge("e", "a", "c"));
+        Assert.Equal(plain.PolylineFor(plain.Edges["e"]!), graph.PolylineFor(graph.Edges["e"]!));
+    }
+
+    [Fact]
+    public void AHiddenNodeIsNotAnObstacle()
+    {
+        var graph = Row();
+        graph.Nodes["b"]!.Visible = false;
+        graph.EnsureEdgesRouted();
+        Assert.Equal(0, graph.LastRoutingMetrics!.Searched);
+    }
+
+    [Fact]
+    public void WaypointBezierAndSelfLoopEdgesAreNotRouted()
+    {
+        var graph = Row();
+        graph.Edges["e"]!.Waypoints.Add(new GraphPoint(250f, 100f));
+        graph.Edges.Add(Edge("loop", "a", "a"));
+        graph.Edges.Add(new GraphEdge { Id = "bez", SourceId = "a", TargetId = "c", Routing = GraphEdgeRouting.Bezier });
+        graph.EnsureEdgesRouted();
+        Assert.Equal(0, graph.LastRoutingMetrics!.Routed);
+    }
+
+    [Fact]
+    public void ParallelEdgesGetDistinctLanes()
+    {
+        var graph = Graph();
+        graph.Nodes.Add(Node("a", 0f, 0f));
+        graph.Nodes.Add(Node("b", 200f, 100f));
+        graph.Edges.Add(Edge("e1", "a", "b"));
+        graph.Edges.Add(Edge("e2", "a", "b"));
+        float x1 = VerticalRunX(graph, "e1"), x2 = VerticalRunX(graph, "e2");
+        Assert.False(float.IsNaN(x1) || float.IsNaN(x2));
+        Assert.NotEqual(x1, x2);
+    }
+
+    [Fact]
+    public void TheRouterWinsOverSpreadStepEdges()
+    {
+        var graph = Graph();
+        graph.SpreadStepEdges = true;
+        graph.Nodes.Add(Node("a", 0f, 0f));
+        graph.Nodes.Add(Node("b", 0f, 100f));
+        graph.Nodes.Add(Node("c", 0f, 200f));
+        // Off every source row, so all three edges have a vertical run in the gap.
+        graph.Nodes.Add(Node("t", 200f, 50f));
+        graph.Edges.Add(Edge("e1", "a", "t"));
+        graph.Edges.Add(Edge("e2", "b", "t"));
+        graph.Edges.Add(Edge("e3", "c", "t"));
+        var xs = new[] { VerticalRunX(graph, "e1"), VerticalRunX(graph, "e2"), VerticalRunX(graph, "e3") };
+        Assert.Equal(3, xs.Distinct().Count());
+        Assert.True(xs[0] < xs[1] && xs[1] < xs[2]);
+        Assert.Equal(1, graph.CorridorBuildCountForTests);
+        Assert.Equal(3, graph.LastRoutingMetrics!.Routed);
+    }
+
+    [Fact]
+    public void BundleFanIn_MergesTheLastRun()
+    {
+        var graph = Graph();
+        graph.BundleFanIn = true;
+        graph.Nodes.Add(Node("a", 0f, 0f));
+        graph.Nodes.Add(Node("b", 0f, 100f));
+        graph.Nodes.Add(Node("c", 0f, 200f));
+        // Off every source row, so all three edges have a vertical run in the gap.
+        graph.Nodes.Add(Node("t", 200f, 50f));
+        graph.Edges.Add(Edge("e1", "a", "t"));
+        graph.Edges.Add(Edge("e2", "b", "t"));
+        graph.Edges.Add(Edge("e3", "c", "t"));
+        Assert.Equal(VerticalRunX(graph, "e1"), VerticalRunX(graph, "e3"), 0.01f);
+    }
+
+    [Fact]
+    public void StepEdgesRouteWithSquareCorners()
+    {
+        var graph = Row();
+        graph.Edges["e"]!.Routing = GraphEdgeRouting.Step;
+        var path = graph.PathForTests("e");
+        Assert.NotNull(path);
+        Assert.DoesNotContain(path.Segments, s => s.Kind == EdgeSegmentKind.ArcTo);
+        Assert.False(RunsUnder(graph, "e", "b"));
+    }
+
+    [Fact]
+    public void SameGeometryRoutesIdenticallyWhateverTheInsertionOrder()
+    {
+        var forward = Graph();
+        var reversed = Graph();
+        foreach (var g in new[] { forward, reversed })
+        {
+            g.Nodes.Add(Node("a", 0f, 0f));
+            g.Nodes.Add(Node("b", 0f, 100f));
+            g.Nodes.Add(Node("m", 200f, 50f));
+            g.Nodes.Add(Node("t", 400f, 100f));
+        }
+
+        forward.Edges.Add(Edge("e1", "a", "t"));
+        forward.Edges.Add(Edge("e2", "b", "t"));
+        reversed.Edges.Add(Edge("e2", "b", "t"));
+        reversed.Edges.Add(Edge("e1", "a", "t"));
+        foreach (var id in new[] { "e1", "e2" })
+            Assert.Equal(forward.PolylineFor(forward.Edges[id]!), reversed.PolylineFor(reversed.Edges[id]!));
+    }
+}
