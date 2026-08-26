@@ -29,6 +29,9 @@ public class OrganicDecomposerTests
             ["fan"] = OrganicLayoutHint.FanFull,
         };
 
+        foreach (var node in graph.Nodes)
+            hints.TryAdd(node.Id, OrganicLayoutHint.Cascade);
+
         var result = OrganicDecomposer.Decompose(graph, id => hints.GetValueOrDefault(id));
 
         Assert.Collection(result.Bodies,
@@ -50,6 +53,87 @@ public class OrganicDecomposerTests
         Assert.Equal(new[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 0, 3, 4, 5, 5 }, result.BodyOfNode);
 
         Assert.Equal(result, OrganicDecomposer.Decompose(graph, id => hints.GetValueOrDefault(id)));
+    }
+
+    [Fact]
+    public void DefaultAutoStarOwnsItsSpokesAsOneFullFan()
+    {
+        var graph = new LayoutGraph(
+            [Node("hub"), Node("s0"), Node("s1"), Node("s2")],
+            [new("hub", "s0"), new("hub", "s1"), new("hub", "s2")]);
+
+        var result = OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.Auto);
+
+        var body = Assert.Single(result.Bodies);
+        AssertBody(graph, body, OrganicBodyKind.FanFull, "hub", "s0", "s1", "s2");
+    }
+
+    [Fact]
+    public void EastFanHintReturnsSpokesToTheCascade()
+    {
+        var graph = new LayoutGraph(
+            [Node("hub"), Node("s0"), Node("s1"), Node("s2")],
+            [new("hub", "s0"), new("hub", "s1"), new("hub", "s2")]);
+
+        var result = OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.FanEast);
+
+        var body = Assert.Single(result.Bodies);
+        AssertBody(graph, body, OrganicBodyKind.Cascade, "hub", "s0", "s1", "s2");
+    }
+
+    [Fact]
+    public void HintedLinkedPairIsNotPromotedToAFan()
+    {
+        var graph = new LayoutGraph([Node("left"), Node("right")], [new("left", "right")]);
+
+        var result = OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.FanFull);
+
+        var body = Assert.Single(result.Bodies);
+        AssertBody(graph, body, OrganicBodyKind.Cascade, "left", "right");
+    }
+
+    [Fact]
+    public void AttachmentBeforeAnchorUsesAnchorRankForBodiesEdgesIslandsAndRigidGroups()
+    {
+        var graph = new LayoutGraph(
+            [
+                new LayoutNode("a-label", new GraphSize(20f, 10f), "a"),
+                Node("x"), Node("a"), Node("shared"),
+            ],
+            [new("a-label", "shared"), new("x", "shared")]);
+
+        var result = OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.FanEast);
+
+        Assert.Collection(result.Bodies,
+            body => AssertBody(graph, body, OrganicBodyKind.Lone, "x"),
+            body => AssertBody(graph, body, OrganicBodyKind.Lone, "a-label", "a"),
+            body => AssertBody(graph, body, OrganicBodyKind.Residual, "shared"));
+        Assert.Collection(result.BodyEdges,
+            edge => AssertEdge(result, edge, 0, 2, 1),
+            edge => AssertEdge(result, edge, 1, 2, 0));
+        var island = Assert.Single(result.Islands);
+        Assert.Equal(new[] { 0, 1, 2 }, island.Bodies);
+
+        var layout = new OrganicLayout { Options = new() { FanOf = _ => FanSpan.East } }.Compute(graph);
+        Assert.Collection(layout.RigidGroups,
+            group => Assert.Equal(new[] { "x" }, group.NodeIds),
+            group => Assert.Equal(new[] { "a-label", "a" }, group.NodeIds),
+            group => Assert.Equal(new[] { "shared" }, group.NodeIds));
+    }
+
+    [Fact]
+    public void LargeEdgelessGraphKeepsEveryNodeInOneStableLoneBody()
+    {
+        var graph = new LayoutGraph(
+            Enumerable.Range(0, 2048).Select(index => Node($"n{index:D4}")).ToArray(),
+            []);
+
+        var result = OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.Auto);
+
+        Assert.Equal(2048, result.Bodies.Count);
+        Assert.Equal(2048, result.Islands.Count);
+        Assert.Equal(Enumerable.Range(0, 2048), result.BodyOfNode);
+        Assert.Equal(result, OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.Auto));
     }
 
     private static void AssertBody(LayoutGraph graph, OrganicBody body, OrganicBodyKind kind, params string[] ids)

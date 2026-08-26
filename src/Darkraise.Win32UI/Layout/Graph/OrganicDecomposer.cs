@@ -32,10 +32,43 @@ internal sealed record OrganicDecomposition(
     IReadOnlyList<OrganicBody> Bodies,
     IReadOnlyList<OrganicBodyEdge> BodyEdges,
     IReadOnlyList<OrganicIsland> Islands,
-    IReadOnlyList<int> BodyOfNode);
+    IReadOnlyList<int> BodyOfNode)
+{
+    /// <summary>The existing Organic placement projection, derived once with the public bodies.</summary>
+    internal OrganicPlacementProjection? Placement { get; init; }
+
+    public bool Equals(OrganicDecomposition? other) => other is not null
+        && Bodies.SequenceEqual(other.Bodies)
+        && BodyEdges.SequenceEqual(other.BodyEdges)
+        && Islands.SequenceEqual(other.Islands)
+        && BodyOfNode.SequenceEqual(other.BodyOfNode);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (var body in Bodies)
+            hash.Add(body);
+        foreach (var edge in BodyEdges)
+            hash.Add(edge);
+        foreach (var island in Islands)
+            hash.Add(island);
+        foreach (var body in BodyOfNode)
+            hash.Add(body);
+        return hash.ToHashCode();
+    }
+}
 
 /// <summary>A body and its link-connected island as a group that later placement stages move rigidly.</summary>
 public sealed record LayoutRigidGroup(int BodyId, int IslandId, IReadOnlyList<string> NodeIds);
+
+internal sealed record OrganicPlacementProjection(
+    List<int>[] Outgoing,
+    List<int>[] Incoming,
+    int[] HubOf,
+    FanSpan[] SpanOf,
+    OrganicSubstructures.Condensation Condensed,
+    int[] BodyOfCondensed,
+    List<int>[] Bodies);
 
 /// <summary>
 /// Extracts the deterministic, source-independent structure that the organic placer treats as
@@ -72,66 +105,56 @@ internal static class OrganicDecomposer
         foreach (var links in incoming)
             links.Sort();
 
+        var hints = anchors.Select(anchor => hintOf(anchor.Id)).ToArray();
+        var hubOf = OrganicSubstructures.Spokes(count, outgoing, incoming);
+        var spans = InferSpans(anchors, outgoing, incoming, hubOf, hints);
+        for (int node = 0; node < count; node++)
+            if (hubOf[node] >= 0 && spans[hubOf[node]] == FanSpan.East)
+                hubOf[node] = -1;
+        var core = Enumerable.Range(0, count).Where(node => hubOf[node] < 0).ToList();
+        var loops = OrganicSubstructures.StronglyConnected(core, outgoing).Where(loop => loop.Count > 1).ToList();
+        var placement = BuildPlacementProjection(outgoing, incoming, hubOf, spans, loops);
+
         var assigned = new bool[count];
         var candidates = new List<Candidate>();
 
         // Rings own their strongly connected members before any fan or cascade can claim them.
-        foreach (var ring in OrganicSubstructures.StronglyConnected(Enumerable.Range(0, count).ToList(), outgoing)
-                     .Where(component => component.Count > 1)
+        foreach (var ring in loops
                      .OrderBy(component => component.Min())
                      .ThenBy(component => anchors[component.Min()].Id, StringComparer.Ordinal))
         {
             AddCandidate(candidates, assigned, ring, OrganicBodyKind.Ring);
         }
 
-        // A requested fan owns its hub and its unclaimed leaf neighbours. Hints are deliberately
-        // generic: consumer semantics decide whether the fan is full or flow-facing.
+        // Use the exact existing spoke classifier and span inference. East fans leave their
+        // spokes in the cascade/core; only full fans own spokes as a dedicated body.
         for (int hub = 0; hub < count; hub++)
         {
-            OrganicLayoutHint hint = hintOf(anchors[hub].Id);
-            if (assigned[hub] || hint is not (OrganicLayoutHint.FanEast or OrganicLayoutHint.FanFull))
+            if (assigned[hub] || spans[hub] != FanSpan.Full)
                 continue;
 
-            var leaves = outgoing[hub].Concat(incoming[hub])
-                .Distinct()
-                .Where(node => !assigned[node] && Degree(node, outgoing, incoming) == 1)
-                .OrderBy(node => node)
+            var leaves = Enumerable.Range(0, count)
+                .Where(node => hubOf[node] == hub && !assigned[node])
                 .ToList();
             if (leaves.Count == 0)
                 continue;
 
             leaves.Insert(0, hub);
-            AddCandidate(candidates, assigned, leaves, hint == OrganicLayoutHint.FanEast ? OrganicBodyKind.FanEast : OrganicBodyKind.FanFull);
+            AddCandidate(candidates, assigned, leaves, OrganicBodyKind.FanFull);
         }
 
         // Remaining nodes retain the original layout's ownership semantics: a node reached from
         // exactly one remaining source stays with that source; a shared node becomes residual.
         var remaining = Enumerable.Range(0, count).Where(node => !assigned[node]).ToList();
-        var sources = remaining.Where(node => incoming[node].All(parent => assigned[parent])).OrderBy(node => node).ToList();
-        var owners = new int[count];
-        var ownerOf = Enumerable.Repeat(-1, count).ToArray();
-        foreach (int source in sources)
-        {
-            var seen = new bool[count];
-            var stack = new Stack<int>();
-            stack.Push(source);
-            while (stack.Count > 0)
-            {
-                int node = stack.Pop();
-                if (assigned[node] || seen[node])
-                    continue;
-                seen[node] = true;
-                owners[node]++;
-                ownerOf[node] = source;
-                foreach (int next in outgoing[node].OrderByDescending(node => node))
-                    if (!assigned[next])
-                        stack.Push(next);
-            }
-        }
+        var ownership = FindOwners(remaining, outgoing, incoming, Enumerable.Range(0, count).ToArray());
+        var privateMembers = NewAdjacency(count);
+        foreach (int node in remaining)
+            if (ownership.OwnerOf[node] >= 0)
+                privateMembers[ownership.OwnerOf[node]].Add(node);
 
-        foreach (int source in sources)
+        foreach (int source in ownership.Sources)
         {
-            var members = remaining.Where(node => owners[node] == 1 && ownerOf[node] == source).OrderBy(node => node).ToList();
+            var members = privateMembers[source];
             if (members.Count == 0)
                 continue;
             AddCandidate(candidates, assigned, members, members.Count == 1 ? OrganicBodyKind.Lone : OrganicBodyKind.Cascade);
@@ -140,21 +163,31 @@ internal static class OrganicDecomposer
         foreach (int node in Enumerable.Range(0, count).Where(node => !assigned[node]).OrderBy(node => node))
             AddCandidate(candidates, assigned, [node], OrganicBodyKind.Residual);
 
-        var nodeIndex = graph.Nodes.Select((node, index) => (node.Id, index))
-            .ToDictionary(value => value.Id, value => value.index, StringComparer.Ordinal);
         var ordered = candidates
-            .Select(candidate => candidate.Expand(graph, anchors, nodeIndex))
-            .OrderBy(candidate => candidate.Rank)
-            .ThenBy(candidate => candidate.StableId, StringComparer.Ordinal)
+            .OrderBy(candidate => candidate.Anchors[0])
+            .ThenBy(candidate => anchors[candidate.Anchors[0]].Id, StringComparer.Ordinal)
             .ToList();
         var bodyOfAnchor = new int[count];
+        var firstAnchorOfBody = new int[ordered.Count];
+        var nodeIndices = new List<int>[ordered.Count];
         var bodies = new List<OrganicBody>(ordered.Count);
         for (int id = 0; id < ordered.Count; id++)
         {
             var candidate = ordered[id];
+            firstAnchorOfBody[id] = candidate.Anchors[0];
+            nodeIndices[id] = [];
             foreach (int anchor in candidate.Anchors)
                 bodyOfAnchor[anchor] = id;
-            bodies.Add(new OrganicBody(id, candidate.Kind, new OrganicList<int>(candidate.NodeIndices), candidate.Rank));
+        }
+        for (int node = 0; node < graph.Nodes.Count; node++)
+        {
+            int anchor = anchorIndex[graph.AnchorOf(graph.Nodes[node].Id)];
+            nodeIndices[bodyOfAnchor[anchor]].Add(node);
+        }
+        for (int id = 0; id < ordered.Count; id++)
+        {
+            var candidate = ordered[id];
+            bodies.Add(new OrganicBody(id, candidate.Kind, new OrganicList<int>(nodeIndices[id]), candidate.Anchors[0]));
         }
 
         var groupedEdges = new Dictionary<(int Source, int Target), List<int>>();
@@ -173,16 +206,16 @@ internal static class OrganicDecomposer
         var bodyEdges = groupedEdges
             .Select(pair => (pair.Key.Source, pair.Key.Target, OriginalEdges: pair.Value.OrderBy(index => index).ToList()))
             .OrderBy(edge => bodies[edge.Source].Rank)
-            .ThenBy(edge => bodies[edge.Source].NodeIndices.Select(index => graph.Nodes[index].Id).First(), StringComparer.Ordinal)
+            .ThenBy(edge => anchors[firstAnchorOfBody[edge.Source]].Id, StringComparer.Ordinal)
             .ThenBy(edge => bodies[edge.Target].Rank)
-            .ThenBy(edge => bodies[edge.Target].NodeIndices.Select(index => graph.Nodes[index].Id).First(), StringComparer.Ordinal)
+            .ThenBy(edge => anchors[firstAnchorOfBody[edge.Target]].Id, StringComparer.Ordinal)
             .ThenBy(edge => edge.OriginalEdges[0])
             .Select((edge, id) => new OrganicBodyEdge(
                 id,
                 edge.Source,
                 edge.Target,
                 new OrganicList<int>(edge.OriginalEdges),
-                hintOf(anchors[bodyOfAnchor.FirstIndexOf(edge.Source)].Id) == OrganicLayoutHint.FanEast))
+                hints[firstAnchorOfBody[edge.Source]] == OrganicLayoutHint.FanEast))
             .ToList();
 
         var islandMembers = new List<int>[bodies.Count];
@@ -195,23 +228,23 @@ internal static class OrganicDecomposer
         }
 
         var islandCandidates = new List<List<int>>();
-        var visited = new bool[bodies.Count];
+        var islandOfBody = Enumerable.Repeat(-1, bodies.Count).ToArray();
         for (int root = 0; root < bodies.Count; root++)
         {
-            if (visited[root])
+            if (islandOfBody[root] >= 0)
                 continue;
             var members = new List<int>();
             var queue = new Queue<int>();
             queue.Enqueue(root);
-            visited[root] = true;
+            islandOfBody[root] = islandCandidates.Count;
             while (queue.Count > 0)
             {
                 int body = queue.Dequeue();
                 members.Add(body);
                 foreach (int next in islandMembers[body].OrderBy(body => bodies[body].Rank).ThenBy(body => body))
-                    if (!visited[next])
+                    if (islandOfBody[next] < 0)
                     {
-                        visited[next] = true;
+                        islandOfBody[next] = islandCandidates.Count;
                         queue.Enqueue(next);
                     }
             }
@@ -220,13 +253,25 @@ internal static class OrganicDecomposer
             islandCandidates.Add(members);
         }
 
-        var islands = islandCandidates
+        var orderedIslands = islandCandidates
             .OrderBy(members => bodies[members[0]].Rank)
             .ThenBy(members => bodies[members[0]].NodeIndices.Select(index => graph.Nodes[index].Id).First(), StringComparer.Ordinal)
+            .ToList();
+        var finalIslandOfBody = new int[bodies.Count];
+        var edgesOfIsland = new List<int>[orderedIslands.Count];
+        for (int island = 0; island < orderedIslands.Count; island++)
+        {
+            edgesOfIsland[island] = [];
+            foreach (int body in orderedIslands[island])
+                finalIslandOfBody[body] = island;
+        }
+        foreach (var edge in bodyEdges)
+            edgesOfIsland[finalIslandOfBody[edge.SourceBody]].Add(edge.Id);
+        var islands = orderedIslands
             .Select((members, id) => new OrganicIsland(
                 id,
                 new OrganicList<int>(members),
-                new OrganicList<int>(bodyEdges.Where(edge => members.Contains(edge.SourceBody) && members.Contains(edge.TargetBody)).Select(edge => edge.Id).ToList()),
+                new OrganicList<int>(edgesOfIsland[id]),
                 bodies[members[0]].Rank))
             .ToList();
 
@@ -238,7 +283,131 @@ internal static class OrganicDecomposer
             new OrganicList<OrganicBody>(bodies),
             new OrganicList<OrganicBodyEdge>(bodyEdges),
             new OrganicList<OrganicIsland>(islands),
-            new OrganicList<int>(bodyOfNode));
+            new OrganicList<int>(bodyOfNode))
+        {
+            Placement = placement,
+        };
+    }
+
+    private static FanSpan[] InferSpans(
+        IReadOnlyList<LayoutNode> anchors,
+        IReadOnlyList<List<int>> outgoing,
+        IReadOnlyList<List<int>> incoming,
+        IReadOnlyList<int> hubOf,
+        IReadOnlyList<OrganicLayoutHint> hints)
+    {
+        var spans = new FanSpan[anchors.Count];
+        for (int hub = 0; hub < anchors.Count; hub++)
+        {
+            if (hints[hub] == OrganicLayoutHint.FanEast)
+            {
+                spans[hub] = FanSpan.East;
+                continue;
+            }
+            if (hints[hub] == OrganicLayoutHint.FanFull)
+            {
+                spans[hub] = FanSpan.Full;
+                continue;
+            }
+            if (hints[hub] != OrganicLayoutHint.Auto)
+            {
+                spans[hub] = FanSpan.East;
+                continue;
+            }
+
+            bool leads = false;
+            bool follows = false;
+            for (int node = 0; node < anchors.Count; node++)
+            {
+                if (hubOf[node] != hub)
+                    continue;
+                if (outgoing[hub].Contains(node))
+                    leads = true;
+                else
+                    follows = true;
+            }
+            spans[hub] = leads && follows ? FanSpan.East : FanSpan.Full;
+        }
+        return spans;
+    }
+
+    private static OrganicPlacementProjection BuildPlacementProjection(
+        List<int>[] outgoing,
+        List<int>[] incoming,
+        int[] hubOf,
+        FanSpan[] spans,
+        IReadOnlyList<List<int>> loops)
+    {
+        var core = Enumerable.Range(0, hubOf.Length).Where(node => hubOf[node] < 0).ToList();
+        var condensed = OrganicSubstructures.Condense(core, loops.ToList(), outgoing);
+        var condensedIds = Enumerable.Range(0, condensed.Count).ToList();
+        var ownership = FindOwners(condensedIds, condensed.Outgoing, condensed.Incoming, condensed.Rank);
+        var privateMembers = NewAdjacency(condensed.Count);
+        foreach (int node in condensedIds)
+            if (ownership.OwnerOf[node] >= 0)
+                privateMembers[ownership.OwnerOf[node]].Add(node);
+
+        var bodyOf = new int[condensed.Count];
+        var bodies = new List<List<int>>();
+        foreach (int source in ownership.Sources)
+        {
+            var members = privateMembers[source];
+            foreach (int member in members)
+                bodyOf[member] = bodies.Count;
+            bodies.Add(members);
+        }
+        foreach (int node in condensedIds.Where(node => ownership.OwnerOf[node] < 0))
+        {
+            bodyOf[node] = bodies.Count;
+            bodies.Add([node]);
+        }
+
+        return new OrganicPlacementProjection(outgoing, incoming, hubOf, spans, condensed, bodyOf, bodies.ToArray());
+    }
+
+    private static (int[] OwnerOf, IReadOnlyList<int> Sources) FindOwners(
+        IReadOnlyList<int> nodes,
+        IReadOnlyList<List<int>> outgoing,
+        IReadOnlyList<List<int>> incoming,
+        IReadOnlyList<int> rank)
+    {
+        const int Unseen = -1;
+        const int Shared = -2;
+        var active = new bool[outgoing.Count];
+        foreach (int node in nodes)
+            active[node] = true;
+        var ownerOf = Enumerable.Repeat(Unseen, outgoing.Count).ToArray();
+        var inDegree = new int[outgoing.Count];
+        var ready = new SortedSet<(int Rank, int Node)>();
+        var sources = new List<int>();
+        foreach (int node in nodes)
+        {
+            inDegree[node] = incoming[node].Count(parent => active[parent]);
+            if (inDegree[node] == 0)
+            {
+                ownerOf[node] = node;
+                ready.Add((rank[node], node));
+                sources.Add(node);
+            }
+        }
+
+        while (ready.Count > 0)
+        {
+            var current = ready.Min;
+            ready.Remove(current);
+            foreach (int next in outgoing[current.Node])
+            {
+                if (!active[next])
+                    continue;
+                ownerOf[next] = ownerOf[next] == Unseen || ownerOf[next] == ownerOf[current.Node]
+                    ? ownerOf[current.Node]
+                    : Shared;
+                if (--inDegree[next] == 0)
+                    ready.Add((rank[next], next));
+            }
+        }
+
+        return (ownerOf, sources);
     }
 
     private static List<int>[] NewAdjacency(int count) => Enumerable.Range(0, count).Select(_ => new List<int>()).ToArray();
@@ -248,8 +417,6 @@ internal static class OrganicDecomposer
         if (!list.Contains(value))
             list.Add(value);
     }
-
-    private static int Degree(int node, IReadOnlyList<List<int>> outgoing, IReadOnlyList<List<int>> incoming) => outgoing[node].Concat(incoming[node]).Distinct().Count();
 
     private static void AddCandidate(List<Candidate> candidates, bool[] assigned, IReadOnlyList<int> anchors, OrganicBodyKind kind)
     {
@@ -269,30 +436,7 @@ internal static class OrganicDecomposer
             : StringComparer.Ordinal.Compare(graph.Nodes[left.NodeIndices[0]].Id, graph.Nodes[right.NodeIndices[0]].Id);
     }
 
-    private sealed record Candidate(OrganicBodyKind Kind, IReadOnlyList<int> Anchors)
-    {
-        public int Rank { get; private init; }
-
-        public string StableId { get; private init; } = string.Empty;
-
-        public IReadOnlyList<int> NodeIndices { get; private init; } = [];
-
-        public Candidate Expand(LayoutGraph graph, IReadOnlyList<LayoutNode> anchors, IReadOnlyDictionary<string, int> nodeIndex)
-        {
-            var nodeIndices = graph.Nodes
-                .Select((node, index) => (node, index))
-                .Where(value => Anchors.Contains(nodeIndex[graph.AnchorOf(value.node.Id)]))
-                .Select(value => value.index)
-                .OrderBy(index => index)
-                .ToList();
-            return this with
-            {
-                Rank = NodeIndices.Count == 0 ? nodeIndices[0] : Anchors.Min(),
-                StableId = nodeIndices.Select(index => graph.Nodes[index].Id).First(),
-                NodeIndices = nodeIndices,
-            };
-        }
-    }
+    private sealed record Candidate(OrganicBodyKind Kind, IReadOnlyList<int> Anchors);
 
     private sealed class OrganicList<T>(IReadOnlyList<T> values) : IReadOnlyList<T>, IEquatable<OrganicList<T>>
     {
@@ -319,5 +463,4 @@ internal static class OrganicDecomposer
         }
     }
 
-    private static int FirstIndexOf(this IReadOnlyList<int> bodyOfAnchor, int body) => bodyOfAnchor.Select((value, index) => (value, index)).First(value => value.value == body).index;
 }
