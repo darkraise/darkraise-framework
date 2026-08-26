@@ -346,6 +346,25 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void LargeEdgelessGraphCompletesWithStablePositionsAndRigidGroups()
+    {
+        var graph = new LayoutGraph(
+            Enumerable.Range(0, 2048).Select(index => Node($"n{index:D4}")).ToArray(),
+            []);
+
+        var layout = new OrganicLayout();
+        var first = layout.Compute(graph);
+        var second = layout.Compute(graph);
+
+        Assert.True(first.Applied);
+        Assert.Equal(2048, first.Positions.Count);
+        Assert.Equal(2048, first.RigidGroups.Count);
+        Assert.Equal(first.Positions, second.Positions);
+        Assert.Equal(first.RigidGroups.Select(group => group.BodyId), second.RigidGroups.Select(group => group.BodyId));
+        Assert.Equal(first.RigidGroups.Select(group => group.NodeIds), second.RigidGroups.Select(group => group.NodeIds));
+    }
+
+    [Fact]
     public void StraightStyleLeavesNoCardOnALine()
     {
         var graph = new LayoutGraph([Node("a"), Node("b"), Node("c")], [new("a", "b"), new("b", "c"), new("a", "c")]);

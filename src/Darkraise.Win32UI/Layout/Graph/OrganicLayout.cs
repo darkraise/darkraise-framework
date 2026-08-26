@@ -40,6 +40,21 @@ public sealed class OrganicLayout : IGraphLayout
         }
 
         var decomposition = OrganicDecomposer.Decompose(graph, id => hintById[id]);
+        if (graph.Edges.Count == 0 && graph.OrderConstraints.Count == 0)
+        {
+            float y = 0f;
+            foreach (var anchor in anchors)
+            {
+                positions[anchor.Id] = new GraphPoint(0f, y);
+                y += graph.Footprint(anchor.Id).Height + Options.NodeSpacing;
+            }
+
+            return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, 0, true, Options.EdgeStyle))
+            {
+                RigidGroups = CreateRigidGroups(decomposition, graph),
+            };
+        }
+
         var placement = decomposition.Placement!;
 
         var index = new Dictionary<string, int>(n);
@@ -105,7 +120,9 @@ public sealed class OrganicLayout : IGraphLayout
         var flowMembers = new List<List<int>>(flowGroups.Count);
         for (int flow = 0; flow < flowGroups.Count; flow++)
         {
-            var members = flowGroups[flow].CondensedNodes.ToList();
+            var members = flowGroups[flow].BodyIds
+                .SelectMany(body => placement.PlacementAnchorsByBody[body])
+                .ToList();
             foreach (int node in members)
                 flowOfCondensed[node] = flow;
             flowMembers.Add(members);
@@ -140,9 +157,7 @@ public sealed class OrganicLayout : IGraphLayout
             }
 
             // A hub was placed as its fan's box; the card sits at the box's centre, and only this
-            // body's hubs take their spokes here.
-            var hubOfB = new int[n];
-            Array.Fill(hubOfB, -1);
+            // flow's hubs take their precomputed spokes here.
             foreach (int hub in local.Keys.ToList())
             {
                 if (fans[hub] is null)
@@ -151,18 +166,11 @@ public sealed class OrganicLayout : IGraphLayout
                 var (hw, hh) = SizeOf(hub);
                 local[hub] = (local[hub].X + ((fw - hw) / 2f), local[hub].Y + ((fh - hh) / 2f));
                 var group = new List<int> { hub };
-                for (int i = 0; i < n; i++)
-                {
-                    if (hubOf[i] != hub)
-                        continue;
-                    hubOfB[i] = hub;
-                    group.Add(i);
-                }
-
+                group.AddRange(placement.SpokesOf[hub]);
                 units.Add(group);
             }
 
-            OrganicSimulation.PlaceSpokes(local, hubOfB, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
+            OrganicSimulation.PlaceSpokes(local, hubOf, placement.SpokesOf, placement.SpokeHubs, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
             OrganicSimulation.Separate(local, rank, SizeOf, columnGap, rowGap);
 
             // The gather closes the slack the fans' square boxes left; the cascade's own cards are
@@ -278,7 +286,7 @@ public sealed class OrganicLayout : IGraphLayout
         PlaceFlows();
         if (flowMembers.Count > 1)
         {
-            OrganicSimulation.PlaceSpokes(placed, hubOf, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
+            OrganicSimulation.PlaceSpokes(placed, hubOf, placement.SpokesOf, placement.SpokeHubs, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
             OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap);
             RemeasureFlows();
             PlaceFlows();
@@ -324,18 +332,22 @@ public sealed class OrganicLayout : IGraphLayout
                 positions[anchors[i].Id] = new GraphPoint(placed[i].X - boxX[i], placed[i].Y - boxY[i]);
         }
 
+        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, true, Options.EdgeStyle))
+        {
+            RigidGroups = CreateRigidGroups(decomposition, graph),
+        };
+    }
+
+    private static IReadOnlyList<LayoutRigidGroup> CreateRigidGroups(OrganicDecomposition decomposition, LayoutGraph graph)
+    {
         var islandOfBody = decomposition.Islands
             .SelectMany(island => island.Bodies.Select(body => (Body: body, Island: island.Id)))
             .ToDictionary(value => value.Body, value => value.Island);
-        var rigidGroups = decomposition.Bodies
+        return decomposition.Bodies
             .Select(body => new LayoutRigidGroup(
                 body.Id,
                 islandOfBody[body.Id],
                 body.NodeIndices.Select(index => graph.Nodes[index].Id).ToArray()))
             .ToArray();
-        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, true, Options.EdgeStyle))
-        {
-            RigidGroups = rigidGroups,
-        };
     }
 }

@@ -169,7 +169,12 @@ public class OrganicDecomposerTests
         }
         var flow = Assert.Single(placement.FlowGroups);
         Assert.Equal(new[] { 1, 0, 2 }, flow.BodyIds);
-        Assert.Equal(flow.BodyIds, flow.CondensedNodes.Select(node => placement.PublicBodyOfCondensed[node]).Distinct());
+        var flowMembers = flow.BodyIds.SelectMany(body => placement.PlacementAnchorsByBody[body]).ToArray();
+        Assert.Equal(new[] { 0, 1, 2, 3 }, flowMembers);
+        Assert.Equal(
+            flow.BodyIds.SelectMany(body => Enumerable.Range(0, placement.Condensed.Count)
+                .Where(node => placement.PublicBodyOfCondensed[node] == body)),
+            flowMembers);
 
         var layout = new OrganicLayout { Options = new() { FanOf = id => hints[id] == OrganicLayoutHint.FanFull ? FanSpan.Full : FanSpan.East } }.Compute(graph);
         Assert.Equal(decomposition.Bodies.Select(body => body.Id), layout.RigidGroups.Select(group => group.BodyId));

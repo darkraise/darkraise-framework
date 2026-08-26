@@ -9,6 +9,15 @@ public class OrganicSimulationTests
 
     private static int[] Rank(int n) => Enumerable.Range(0, n).ToArray();
 
+    private static IReadOnlyList<IReadOnlyList<int>> SpokesOf(IReadOnlyList<int> hubOf)
+    {
+        var spokes = Enumerable.Range(0, hubOf.Count).Select(_ => new List<int>()).ToArray();
+        for (int node = 0; node < hubOf.Count; node++)
+            if (hubOf[node] >= 0)
+                spokes[hubOf[node]].Add(node);
+        return spokes;
+    }
+
     [Fact]
     public void SeparatePushesOverlappingCardsApartHigherRankMoving()
     {
@@ -79,7 +88,7 @@ public class OrganicSimulationTests
         constrained[1] = constrained[2] = true;
         var fans = OrganicSubstructures.Fans(5, hub, inCore, o, i, constrained, Size, _ => FanSpan.Full, 40f, 16f, 80f);
         var placed = new Dictionary<int, (float X, float Y)> { [0] = (100f, 100f) };
-        OrganicSimulation.PlaceSpokes(placed, hub, fans, o, i, constrained, Rank(5), Size, _ => FanSpan.Full);
+        OrganicSimulation.PlaceSpokes(placed, hub, SpokesOf(hub), [0], fans, o, i, constrained, Rank(5), Size, _ => FanSpan.Full);
         float radius = fans[0]!.Value.Radius;
         (float X, float Y) centre = (120f, 110f);
         foreach (int s in new[] { 1, 2, 3, 4 })
@@ -104,7 +113,7 @@ public class OrganicSimulationTests
         inCore[0] = true;
         var fans = OrganicSubstructures.Fans(4, hub, inCore, o, i, new bool[4], Size, _ => FanSpan.East, 40f, 16f, 80f);
         var placed = new Dictionary<int, (float X, float Y)> { [0] = (100f, 100f) };
-        OrganicSimulation.PlaceSpokes(placed, hub, fans, o, i, new bool[4], Rank(4), Size, _ => FanSpan.East);
+        OrganicSimulation.PlaceSpokes(placed, hub, SpokesOf(hub), [0], fans, o, i, new bool[4], Rank(4), Size, _ => FanSpan.East);
         foreach (int s in new[] { 1, 2, 3 })
             Assert.True(placed[s].X + 20f > 120f, $"spoke {s} at {placed[s]}");
     }
