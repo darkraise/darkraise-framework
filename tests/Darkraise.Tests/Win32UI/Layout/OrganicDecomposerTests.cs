@@ -179,6 +179,23 @@ public class OrganicDecomposerTests
         var layout = new OrganicLayout { Options = new() { FanOf = id => hints[id] == OrganicLayoutHint.FanFull ? FanSpan.Full : FanSpan.East } }.Compute(graph);
         Assert.Equal(decomposition.Bodies.Select(body => body.Id), layout.RigidGroups.Select(group => group.BodyId));
         Assert.Equal(decomposition.Bodies.Select(body => body.NodeIndices.Select(index => graph.Nodes[index].Id)), layout.RigidGroups.Select(group => group.NodeIds));
+        AssertClusteredProjectionIsAPublicBodyPartition();
+    }
+
+    private static void AssertClusteredProjectionIsAPublicBodyPartition()
+    {
+        var graph = LayoutTestGraphs.Clustered(42, 60, 21, 25, 3);
+
+        var decomposition = OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.Auto);
+        var placement = decomposition.Placement!;
+        var bodyIds = placement.FlowGroups.SelectMany(flow => flow.BodyIds).ToArray();
+        var placementAnchors = bodyIds
+            .SelectMany(body => placement.PlacementAnchorsByBody[body])
+            .ToArray();
+
+        Assert.Equal(decomposition.Bodies.Select(body => body.Id), bodyIds.OrderBy(body => body));
+        Assert.Equal(placement.Condensed.Count, placementAnchors.Length);
+        Assert.Equal(Enumerable.Range(0, placement.Condensed.Count), placementAnchors.OrderBy(anchor => anchor));
     }
 
     private static void AssertBody(LayoutGraph graph, OrganicBody body, OrganicBodyKind kind, params string[] ids)
