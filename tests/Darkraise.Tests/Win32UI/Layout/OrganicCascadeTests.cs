@@ -63,6 +63,16 @@ public class OrganicCascadeTests
     }
 
     [Fact]
+    public void AWrappedRowGetsAChannelPerLinkEnteringIt()
+    {
+        // Without an edge spacing the second row sits one row gap down; with one, the four links
+        // into it (the chain's return and three more chain steps) want five channels of eight.
+        var (o, i) = Chain(12);
+        Assert.Equal(36f, Place(12, o, i)[5].Y);
+        Assert.Equal(20f + 40f, Place(12, o, i, edgeSpacing: 8f)[5].Y);
+    }
+
+    [Fact]
     public void AWiderAspectGivesLongerRows()
     {
         var (o, i) = Chain(40);

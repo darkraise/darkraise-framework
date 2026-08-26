@@ -7,7 +7,8 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// the subtree's card area times the target aspect — except that a single card never wraps a row
 /// holding fewer than four items, so a handful of cards stays a row; a block of several cards
 /// may wrap any row that holds something. A block — and so the band — comes out near the aspect
-/// whatever the card size, and a chain snakes instead of running straight right. Rows descend and items increase in X within a row, so the order
+/// whatever the card size, and a chain snakes instead of running straight right; with an edge
+/// spacing, the gap before a wrapped row holds a channel per link entering it plus one. Rows descend and items increase in X within a row, so the order
 /// (Y, then X) holds by construction for siblings, which are consecutive items. The code roots
 /// are the items of a virtual root at the left. A join — a node with several parents — hangs off
 /// the deepest, last-ranked one and stays in that block. Siblings the constraints do not pin are
@@ -117,35 +118,56 @@ internal static class OrganicCascade
 
             float gridX = hw + ChildGap(head);
             float budget = MathF.Max((float)Math.Sqrt(Area(head) * aspect), gridX + (items.Count == 0 ? 0f : items.Max(i => i.W)));
-            float rowX = gridX, rowTop = 0f, rowHeight = hh, bottom = hh, width = hw;
-            int inRow = 0;
-            float gapBefore = 0f;
-            foreach (var item in items)
+
+            // Rows first: which items share one, and where each item sits in it.
+            var rows = new List<List<(int Index, float X)>>();
+            var row = new List<(int Index, float X)>();
+            float rowX = gridX, gapBefore = 0f;
+            for (int k = 0; k < items.Count; k++)
             {
-                if (inRow >= (item.Card ? MinItemsPerRow : 1) && rowX + gapBefore + item.W > budget)
+                var item = items[k];
+                if (row.Count >= (item.Card ? MinItemsPerRow : 1) && rowX + gapBefore + item.W > budget)
                 {
-                    rowTop = bottom + rowGap;
+                    rows.Add(row);
+                    row = [];
                     rowX = gridX;
-                    rowHeight = 0f;
-                    inRow = 0;
                     gapBefore = 0f;
                 }
 
                 float ix = rowX + gapBefore;
-                if (commit)
+                row.Add((k, ix));
+                rowX = ix + item.W;
+                gapBefore = item.GapAfter;
+            }
+
+            if (row.Count > 0)
+                rows.Add(row);
+
+            // Then the rows down the block. Every item in a wrapped row is entered by a link
+            // from above — the chain's previous card or the head — and with an edge spacing the
+            // gap before that row holds a channel per link plus one, as the child gap does.
+            float rowTop = 0f, bottom = hh, width = hw;
+            for (int r = 0; r < rows.Count; r++)
+            {
+                if (r > 0)
+                    rowTop = bottom + (edgeSpacing > 0f ? MathF.Max(rowGap, (rows[r].Count + 1) * edgeSpacing) : rowGap);
+                float rowHeight = r == 0 ? hh : 0f;
+                foreach (var (k, ix) in rows[r])
                 {
-                    if (item.Block)
-                        Lay(item.Id, x0 + ix, y0 + rowTop, commit: true);
-                    else
-                        placed[item.Id] = (x0 + ix, y0 + rowTop);
+                    var item = items[k];
+                    if (commit)
+                    {
+                        if (item.Block)
+                            Lay(item.Id, x0 + ix, y0 + rowTop, commit: true);
+                        else
+                            placed[item.Id] = (x0 + ix, y0 + rowTop);
+                    }
+
+                    rowHeight = MathF.Max(rowHeight, item.H);
+                    width = MathF.Max(width, ix + item.W);
                 }
 
-                rowX = ix + item.W;
-                rowHeight = MathF.Max(rowHeight, item.H);
                 bottom = MathF.Max(bottom, rowTop + rowHeight);
-                width = MathF.Max(width, rowX);
-                inRow++;
-                gapBefore = item.GapAfter;
             }
 
             return (width, bottom);
