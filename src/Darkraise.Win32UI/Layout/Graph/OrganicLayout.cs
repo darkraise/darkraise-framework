@@ -86,6 +86,7 @@ public sealed class OrganicLayout : IGraphLayout
         (float W, float H) SizeOf(int i) => (w[i], h[i]);
 
 
+
         // Without a consumer's rule, a hub whose spokes all lead the same way is a star and fans
         // all round; a hub with spokes on both sides of the flow — the middle of a chain — has
         // them cascade, or a chain of three would stand on end.
@@ -218,24 +219,26 @@ public sealed class OrganicLayout : IGraphLayout
             StraightOcclusionPass.Run(graph, positions, true, Options.NodeSpacing, Options.EdgeStyle == LayoutEdgeStyle.Curved ? Options.NodeSpacing : 0f, StraightOcclusionPass.DefaultPasses);
 
         // The repair drops a violator onto the row below its predecessor, where it may land on a
-        // card; the separation pushes later-ranked cards down, which keeps every order, and the
-        // repair runs again in case a push carried one above a predecessor.
+        // card; the separation then pushes the later-ranked card of every overlapping pair down —
+        // always down, by a reference ordered by rank, so pushes never ping-pong and every order
+        // holds — and the repair runs again in case a push carried a card above a predecessor.
         var rankIds = anchors.Select(a => a.Id).ToList();
         float RowStep(string id) => h[index[id]] + rowGap;
+        var downward = Enumerable.Range(0, n).ToDictionary(i => i, i => (0f, (float)rank[i]));
         int repaired = 0;
         for (int round = 0; ; round++)
         {
             if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rankIds, 1f, out int moved, RowStep))
                 return LayoutResult.Refused("The order constraints could not be satisfied by the organic layout.");
             repaired += moved;
-            if (moved == 0 || round == RepairRounds)
+                if (moved == 0 || round == RepairRounds)
                 break;
             for (int i = 0; i < n; i++)
                 placed[i] = (positions[anchors[i].Id].X + boxX[i], positions[anchors[i].Id].Y + boxY[i]);
-            OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap, alongX: (_, _) => false);
+            OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap, alongX: (_, _) => false, reference: downward);
             for (int i = 0; i < n; i++)
                 positions[anchors[i].Id] = new GraphPoint(placed[i].X - boxX[i], placed[i].Y - boxY[i]);
-        }
+            }
 
         return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, true, Options.EdgeStyle));
     }
