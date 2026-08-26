@@ -65,11 +65,23 @@ public class OrganicGatherTests
     }
 
     [Fact]
-    public void ALoneUnitStaysPut()
+    public void ALoneUnitSlidesToTheLeftEdgeRigidly()
     {
         var (o, _) = Adjacency(3, (0, 1), (0, 2));
         var at = new Dictionary<int, (float X, float Y)> { [0] = (100f, 100f), [1] = (160f, 40f), [2] = (160f, 160f) };
         OrganicGather.Run(at, Size, o, [], Rank(3), 40f, 16f, [[0, 1, 2]]);
-        Assert.Equal((100f, 100f), at[0]);
+        Assert.Equal((0f, 100f), at[0]);
+        Assert.Equal((60f, 40f), at[1]);
+        Assert.Equal((60f, 160f), at[2]);
+    }
+
+    [Fact]
+    public void AChainCompactsToTwoGapsBehindWhatItFlowsFrom()
+    {
+        var (o, _) = Adjacency(3, (0, 1), (1, 2));
+        var at = new Dictionary<int, (float X, float Y)> { [0] = (0f, 0f), [1] = (400f, 0f), [2] = (900f, 0f) };
+        OrganicGather.Run(at, Size, o, [], Rank(3), 40f, 16f, null);
+        Assert.Equal(120f, at[1].X);
+        Assert.Equal(240f, at[2].X);
     }
 }

@@ -14,6 +14,8 @@ using Darkraise.Win32UI.Controls;
 /// </summary>
 public sealed class OrganicLayout : IGraphLayout
 {
+    private const int RepairRounds = 4;
+
     public OrganicLayoutOptions Options { get; init; } = new();
 
     public LayoutResult Compute(LayoutGraph graph)
@@ -82,6 +84,7 @@ public sealed class OrganicLayout : IGraphLayout
         float spring = (w.Sum() / n) + columnGap;
         float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
         (float W, float H) SizeOf(int i) => (w[i], h[i]);
+
 
         // Without a consumer's rule, a hub whose spokes all lead the same way is a star and fans
         // all round; a hub with spokes on both sides of the flow — the middle of a chain — has
@@ -188,7 +191,6 @@ public sealed class OrganicLayout : IGraphLayout
 
         OrganicSimulation.PlaceSpokes(placed, hubOf, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
         OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap);
-
         var clusters = new List<List<int>>(loops);
         for (int hub = 0; hub < n; hub++)
         {
@@ -202,7 +204,6 @@ public sealed class OrganicLayout : IGraphLayout
         // The fans were reserved as squares; take the slack out between the units before the
         // tightening pass, which only nudges.
         OrganicGather.Run(placed, SizeOf, outgoing, pairs, rank, columnGap, rowGap, clusters);
-
         float minX = placed.Values.Min(p => p.X);
         float minY = placed.Values.Min(p => p.Y);
         foreach (int i in Enumerable.Range(0, n))
@@ -216,9 +217,26 @@ public sealed class OrganicLayout : IGraphLayout
         if (Options.EdgeStyle != LayoutEdgeStyle.Orthogonal)
             StraightOcclusionPass.Run(graph, positions, true, Options.NodeSpacing, Options.EdgeStyle == LayoutEdgeStyle.Curved ? Options.NodeSpacing : 0f, StraightOcclusionPass.DefaultPasses);
 
+        // The repair drops a violator onto the row below its predecessor, where it may land on a
+        // card; the separation pushes later-ranked cards down, which keeps every order, and the
+        // repair runs again in case a push carried one above a predecessor.
         var rankIds = anchors.Select(a => a.Id).ToList();
-        if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rankIds, 1f, out int repaired))
-            return LayoutResult.Refused("The order constraints could not be satisfied by the organic layout.");
+        float RowStep(string id) => h[index[id]] + rowGap;
+        int repaired = 0;
+        for (int round = 0; ; round++)
+        {
+            if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rankIds, 1f, out int moved, RowStep))
+                return LayoutResult.Refused("The order constraints could not be satisfied by the organic layout.");
+            repaired += moved;
+            if (moved == 0 || round == RepairRounds)
+                break;
+            for (int i = 0; i < n; i++)
+                placed[i] = (positions[anchors[i].Id].X + boxX[i], positions[anchors[i].Id].Y + boxY[i]);
+            OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap, alongX: (_, _) => false);
+            for (int i = 0; i < n; i++)
+                positions[anchors[i].Id] = new GraphPoint(placed[i].X - boxX[i], placed[i].Y - boxY[i]);
+        }
+
         return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, true, Options.EdgeStyle));
     }
 }

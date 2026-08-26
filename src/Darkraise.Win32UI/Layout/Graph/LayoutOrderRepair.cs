@@ -65,7 +65,9 @@ public static class LayoutOrderRepair
         return false;
     }
 
-    internal static bool Apply(Dictionary<string, GraphPoint> positions, IReadOnlyList<LayoutOrderConstraint> constraints, IReadOnlyList<string> rank, float unit, out int repaired)
+    /// <param name="rowStep">When given, a violator goes to the row below <c>before</c> — its top plus
+    /// this much — instead of beside it, so a card of the same size does not land on top of it.</param>
+    internal static bool Apply(Dictionary<string, GraphPoint> positions, IReadOnlyList<LayoutOrderConstraint> constraints, IReadOnlyList<string> rank, float unit, out int repaired, Func<string, float>? rowStep = null)
     {
         var rankOf = RankOf(positions.Keys, rank);
         var pairs = constraints
@@ -87,7 +89,7 @@ public static class LayoutOrderRepair
                 var pv = positions[pair.AfterId];
                 if (pv.Y > pu.Y || (pv.Y == pu.Y && pv.X > pu.X))
                     continue;
-                positions[pair.AfterId] = new GraphPoint(pu.X + unit, pu.Y);
+                positions[pair.AfterId] = rowStep is null ? new GraphPoint(pu.X + unit, pu.Y) : new GraphPoint(pu.X, pu.Y + rowStep(pair.BeforeId));
                 changed = true;
             }
 
