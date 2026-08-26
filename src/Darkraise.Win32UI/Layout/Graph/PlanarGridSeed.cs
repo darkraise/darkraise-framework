@@ -7,9 +7,9 @@ internal sealed record PlanarSeedResult(
     IReadOnlyList<IReadOnlyList<int>> ProtectedFaces);
 
 /// <summary>
-/// Builds a deterministic straight-line grid drawing from an accepted combinatorial embedding.
-/// Biconnected blocks are augmented only in topology; virtual face vertices and edges never
-/// escape into the result.
+/// Constructs a deterministic straight-line integer-grid drawing from a planar rotation system.
+/// Virtual chords close articulation slots and triangulate faces; canonical order drives every
+/// coordinate through the Chrobak-Payne shift construction. Virtual edges never escape.
 /// </summary>
 internal static class PlanarGridSeed
 {
@@ -21,88 +21,74 @@ internal static class PlanarGridSeed
     {
         Validate(nodeCount, edges, rotation, rank);
         if (nodeCount == 0)
-            return new PlanarSeedResult(new StableDictionary<int, GraphPoint>([]), new StableList<IReadOnlyList<int>>([]));
+            return new(new StableDictionary<int, GraphPoint>([]), new StableList<IReadOnlyList<int>>([]));
 
         var orderedEdges = edges
             .Select(edge => edge.A < edge.B ? edge : edge with { A = edge.B, B = edge.A })
-            .OrderBy(edge => edge.Id)
-            .ToArray();
-        var blocks = FindBlocks(nodeCount, orderedEdges, rank);
-        var blockDrawings = blocks
-            .Select((block, index) => DrawBlock(index, block, rotation, rank))
-            .ToArray();
-
-        var components = ConnectedComponents(nodeCount, orderedEdges, rank);
-        var placed = new Dictionary<int, DoublePoint>();
+            .OrderBy(edge => edge.Id).ToArray();
         var edgeById = orderedEdges.ToDictionary(edge => edge.Id);
-        var protectedFaces = new List<IReadOnlyList<int>>();
-        double componentX = 0;
+        var positioned = new SortedDictionary<int, GridPoint>();
+        long componentX = 0;
 
-        foreach (var component in components)
+        foreach (var component in ConnectedComponents(nodeCount, orderedEdges, rank))
         {
-            var componentSet = component.ToHashSet();
-            var componentBlocks = blockDrawings
-                .Where(block => block.Vertices.Any(componentSet.Contains))
-                .OrderBy(block => block.MinimumRank)
-                .ThenBy(block => block.Id)
-                .ToArray();
-            var componentPositions = new Dictionary<int, DoublePoint>();
-            var componentEdges = new HashSet<int>();
-
-            if (componentBlocks.Length == 0)
+            var member = component.ToHashSet();
+            var componentEdges = orderedEdges
+                .Where(edge => member.Contains(edge.A) && member.Contains(edge.B)).ToArray();
+            Dictionary<int, GridPoint> local;
+            if (component.Length == 1)
             {
-                componentPositions.Add(component[0], new DoublePoint(0, 0));
+                local = new() { [component[0]] = new(0, 0) };
+            }
+            else if (component.Length == 2)
+            {
+                local = new()
+                {
+                    [component[0]] = new(0, 0),
+                    [component[1]] = new(1, 0),
+                };
             }
             else
             {
-                var remaining = componentBlocks.ToDictionary(block => block.Id);
-                var root = componentBlocks[0];
-                AddRoot(root, componentPositions, componentEdges, edgeById, rotation);
-                remaining.Remove(root.Id);
+                var embedding = MutableEmbedding.From(component, componentEdges, edgeById, rotation);
+                var ordering = CanonicalOrdering(embedding, Triangulate(embedding, rank), rank);
+                local = DrawCanonical(ordering);
 
-                while (remaining.Count > 0)
+                if (!RotationMatches(local, componentEdges, rotation, component))
                 {
-                    var next = remaining.Values
-                        .Select(block => (Block: block, Anchor: block.Vertices
-                            .Where(componentPositions.ContainsKey)
-                            .OrderBy(vertex => rank[vertex])
-                            .ThenBy(vertex => vertex)
-                            .FirstOrDefault(-1)))
-                        .Where(candidate => candidate.Anchor >= 0)
-                        .OrderBy(candidate => candidate.Block.MinimumRank)
-                        .ThenBy(candidate => candidate.Block.Id)
-                        .FirstOrDefault();
-                    if (next.Block is null)
-                        throw new ArgumentException("The block-cut forest is inconsistent with the supplied rotation.", nameof(rotation));
-
-                    AddAttached(
-                        next.Block,
-                        next.Anchor,
-                        componentPositions,
-                        componentEdges,
-                        edgeById,
-                        rotation,
-                        rank);
-                    remaining.Remove(next.Block.Id);
+                    long reflectedMaxX = local.Values.Max(point => point.X);
+                    foreach (int vertex in component)
+                        local[vertex] = new GridPoint(reflectedMaxX - local[vertex].X, local[vertex].Y);
                 }
+                if (!RotationMatches(local, componentEdges, rotation, component))
+                    throw new ArgumentException(
+                        "The supplied rotation is not compatible with its planar edge set.", nameof(rotation));
             }
 
-            NormalizeAndPack(componentPositions, ref componentX, placed);
-            foreach (var block in componentBlocks)
-                protectedFaces.AddRange(block.ProtectedFaces);
+            long minX = local.Values.Min(point => point.X);
+            long maxX = local.Values.Max(point => point.X);
+            long minY = local.Values.Min(point => point.Y);
+            foreach (int vertex in component)
+            {
+                var point = local[vertex];
+                positioned.Add(vertex, new GridPoint(
+                    checked(componentX + point.X - minX), checked(point.Y - minY)));
+            }
+            componentX = checked(componentX + maxX - minX + 2);
         }
 
-        var grid = Quantize(placed, orderedEdges, rotation);
-        var orientedFaces = protectedFaces
-            .Select(face => OrientAndNormalize(face, grid, rank))
+        var result = positioned.ToDictionary(pair => pair.Key, pair => ToGraphPoint(pair.Value));
+        if (result.Values.Distinct().Count() != nodeCount || HasInvalidIntersection(result, orderedEdges))
+            throw new InvalidOperationException("Canonical grid construction produced invalid straight-line geometry.");
+
+        var protectedFaces = ProtectedFaces(nodeCount, orderedEdges, rotation, rank)
+            .Select(face => OrientAndNormalize(face, result, rank))
             .OrderBy(face => face.Min(vertex => rank[vertex]))
             .ThenBy(face => string.Join(",", face))
-            .ToArray();
-
-        return new PlanarSeedResult(
-            new StableDictionary<int, GraphPoint>(grid.OrderBy(pair => pair.Key)),
-            new StableList<IReadOnlyList<int>>(orientedFaces.Select(face =>
-                (IReadOnlyList<int>)new StableList<int>(face))));
+            .Select(face => (IReadOnlyList<int>)new StableList<int>(face)).ToArray();
+        return new(
+            new StableDictionary<int, GraphPoint>(result.OrderBy(pair => pair.Key)),
+            new StableList<IReadOnlyList<int>>(protectedFaces));
     }
 
     private static void Validate(
@@ -122,7 +108,8 @@ internal static class PlanarGridSeed
         var duplicateIds = edges.GroupBy(edge => edge.Id).Where(group => group.Count() > 1)
             .Select(group => group.Key).OrderBy(id => id).ToArray();
         if (duplicateIds.Length > 0)
-            throw new ArgumentException($"Edge ids must be unique. Duplicate ids: {string.Join(", ", duplicateIds)}.", nameof(edges));
+            throw new ArgumentException(
+                $"Edge ids must be unique. Duplicate ids: {string.Join(", ", duplicateIds)}.", nameof(edges));
 
         var pairs = new HashSet<(int A, int B)>();
         foreach (var edge in edges.OrderBy(edge => edge.Id))
@@ -138,15 +125,269 @@ internal static class PlanarGridSeed
 
         var expected = Enumerable.Range(0, nodeCount).ToDictionary(
             node => node,
-            node => edges.Where(edge => edge.A == node || edge.B == node).Select(edge => edge.Id).OrderBy(id => id).ToArray());
+            node => edges.Where(edge => edge.A == node || edge.B == node)
+                .Select(edge => edge.Id).OrderBy(id => id).ToArray());
         if (rotation.Count != nodeCount || !Enumerable.Range(0, nodeCount).All(rotation.ContainsKey))
             throw new ArgumentException("Rotation must contain exactly one entry for every node.", nameof(rotation));
         for (int node = 0; node < nodeCount; node++)
         {
-            var around = rotation[node] ?? throw new ArgumentException($"Rotation at node {node} is null.", nameof(rotation));
-            if (!around.OrderBy(id => id).SequenceEqual(expected[node]) || around.Distinct().Count() != around.Count)
-                throw new ArgumentException($"Rotation at node {node} does not contain every incident edge exactly once.", nameof(rotation));
+            var around = rotation[node]
+                ?? throw new ArgumentException($"Rotation at node {node} is null.", nameof(rotation));
+            if (!around.OrderBy(id => id).SequenceEqual(expected[node])
+                || around.Distinct().Count() != around.Count)
+                throw new ArgumentException(
+                    $"Rotation at node {node} does not contain every incident edge exactly once.", nameof(rotation));
         }
+        if (edges.Count > 0)
+            ValidateCellularRotation(nodeCount, edges, rotation);
+    }
+
+    private static void ValidateCellularRotation(
+        int nodeCount,
+        IReadOnlyList<PlanarEdge> edges,
+        IReadOnlyDictionary<int, IReadOnlyList<int>> rotation)
+    {
+        var faces = EnumerateFaces(
+            Enumerable.Range(0, nodeCount), edges.ToDictionary(edge => edge.Id),
+            rotation.ToDictionary(pair => pair.Key, pair => pair.Value.ToList()));
+        var components = ConnectedComponents(nodeCount, edges, Enumerable.Range(0, nodeCount).ToArray());
+        int isolates = components.Count(component => component.Length == 1
+            && !edges.Any(edge => edge.A == component[0] || edge.B == component[0]));
+        if (nodeCount - edges.Count + faces.Count != (2 * components.Count) - isolates)
+            throw new ArgumentException("Rotation is not a cellular planar embedding.", nameof(rotation));
+    }
+
+    private static IReadOnlyList<int> Triangulate(MutableEmbedding embedding, IReadOnlyList<int> rank)
+    {
+        var counted = new HashSet<(int From, int To)>();
+        var faces = new List<List<int>>();
+        foreach (int vertex in embedding.Vertices.OrderBy(vertex => rank[vertex]).ThenBy(vertex => vertex))
+        {
+            foreach (int neighbor in embedding.Rotation[vertex].ToArray())
+            {
+                var face = MakeBiconnectedFace(embedding, vertex, neighbor, counted);
+                if (face.Count > 0)
+                    faces.Add(face);
+            }
+        }
+        if (faces.Count == 0)
+            throw new ArgumentException("Embedding has no edge-bearing face.", nameof(embedding));
+
+        var outer = faces.OrderByDescending(face => face.Count)
+            .ThenBy(face => CycleKey(face, rank)).First();
+        foreach (var face in faces.OrderBy(face => CycleKey(face, rank)))
+            TriangulateFace(embedding, face[0], face[1]);
+        int v1 = outer[0];
+        int v2 = outer[1];
+        return [v1, v2, embedding.NextFace(v1, v2).Next];
+    }
+
+    private static List<int> MakeBiconnectedFace(
+        MutableEmbedding embedding,
+        int startingVertex,
+        int outgoingVertex,
+        HashSet<(int From, int To)> counted)
+    {
+        if (!counted.Add((startingVertex, outgoingVertex)))
+            return [];
+        int v1 = startingVertex;
+        int v2 = outgoingVertex;
+        var face = new List<int> { startingVertex };
+        var faceSet = new HashSet<int> { startingVertex };
+        int v3 = embedding.NextFace(v1, v2).Next;
+        int guard = 0;
+        while (v2 != startingVertex || v3 != outgoingVertex)
+        {
+            if (++guard > (embedding.Vertices.Length * 8) + (embedding.EdgeCount * 4))
+                throw new ArgumentException("Rotation contains a non-closing articulation face walk.", nameof(embedding));
+            if (v1 == v2)
+                throw new ArgumentException("Rotation contains an invalid half-edge.", nameof(embedding));
+            if (!faceSet.Add(v2))
+            {
+                embedding.AddChord(v1, v3, v2);
+                counted.Add((v2, v3));
+                counted.Add((v3, v1));
+                v2 = v1;
+            }
+            else
+            {
+                face.Add(v2);
+            }
+            v1 = v2;
+            (v2, v3) = embedding.NextFace(v2, v3);
+            counted.Add((v1, v2));
+        }
+        return face;
+    }
+
+    private static void TriangulateFace(MutableEmbedding embedding, int first, int second)
+    {
+        int v1 = first;
+        int v2 = second;
+        int v3 = embedding.NextFace(v1, v2).Next;
+        int v4 = embedding.NextFace(v2, v3).Next;
+        int guard = 0;
+        while (v1 != v4)
+        {
+            if (++guard > embedding.Vertices.Length * 4)
+                throw new ArgumentException("Face triangulation did not converge.", nameof(embedding));
+            if (embedding.HasEdge(v1, v3))
+            {
+                v1 = v2;
+                v2 = v3;
+                v3 = v4;
+            }
+            else
+            {
+                embedding.AddChord(v1, v3, v2);
+                v2 = v3;
+                v3 = v4;
+            }
+            v4 = embedding.NextFace(v2, v3).Next;
+        }
+    }
+
+    private static CanonicalEntry[] CanonicalOrdering(
+        MutableEmbedding embedding,
+        IReadOnlyList<int> outerFace,
+        IReadOnlyList<int> rank)
+    {
+        int v1 = outerFace[0];
+        int v2 = outerFace[1];
+        var active = embedding.Vertices.ToHashSet();
+        // The face walk starts with the protected base half-edge v1 -> v2.
+        // Canonical contours use the other boundary path, from v1 to v2.
+        var outer = new List<int>(outerFace.Count) { v1 };
+        for (int index = outerFace.Count - 1; index >= 2; index--)
+            outer.Add(outerFace[index]);
+        outer.Add(v2);
+        var ordering = new CanonicalEntry[embedding.Vertices.Length];
+        ordering[0] = new(v1, []);
+        ordering[1] = new(v2, []);
+
+        for (int k = embedding.Vertices.Length - 1; k >= 2; k--)
+        {
+            var outerSet = outer.ToHashSet();
+            int candidate = outer.Where(vertex => vertex != v1 && vertex != v2)
+                .Where(vertex => embedding.Rotation[vertex].Count(outerSet.Contains) == 2)
+                .OrderBy(vertex => rank[vertex]).ThenBy(vertex => vertex).FirstOrDefault(-1);
+            if (candidate < 0)
+                throw new InvalidOperationException("Triangulated embedding has no canonical-order candidate.");
+
+            int at = outer.IndexOf(candidate);
+            int previous = outer[at - 1];
+            int next = outer[at + 1];
+            var around = embedding.Rotation[candidate].Where(active.Contains).ToList();
+            var forward = CyclicBetween(around, previous, next);
+            var backward = CyclicBetween(around, next, previous);
+            List<int> exposed;
+            if (forward.Count == 0)
+                exposed = backward.AsEnumerable().Reverse().ToList();
+            else if (backward.Count == 0)
+                exposed = forward;
+            else
+                throw new InvalidOperationException("Canonical candidate has chords on both contour sides.");
+
+            var contour = new List<int>(exposed.Count + 2) { previous };
+            contour.AddRange(exposed);
+            contour.Add(next);
+            ordering[k] = new(candidate, contour);
+            outer.RemoveAt(at);
+            outer.InsertRange(at, exposed);
+            active.Remove(candidate);
+        }
+        return ordering;
+    }
+
+    private static Dictionary<int, GridPoint> DrawCanonical(IReadOnlyList<CanonicalEntry> ordering)
+    {
+        int arraySize = ordering.Max(entry => entry.Vertex) + 1;
+        var deltaX = new long[arraySize];
+        var y = new long[arraySize];
+        var leftChild = Enumerable.Repeat(-1, arraySize).ToArray();
+        var rightChild = Enumerable.Repeat(-1, arraySize).ToArray();
+        int v1 = ordering[0].Vertex;
+        int v2 = ordering[1].Vertex;
+        int v3 = ordering[2].Vertex;
+        rightChild[v1] = v3;
+        deltaX[v2] = 1;
+        deltaX[v3] = 1;
+        y[v3] = 1;
+        rightChild[v3] = v2;
+
+        for (int k = 3; k < ordering.Count; k++)
+        {
+            int vertex = ordering[k].Vertex;
+            var contour = ordering[k].Contour;
+            if (contour.Count < 2)
+                throw new InvalidOperationException("Canonical insertion has fewer than two contour neighbors.");
+            int wp = contour[0];
+            int wp1 = contour[1];
+            int wq = contour[^1];
+            int wq1 = contour[^2];
+            bool multipleTriangles = contour.Count > 2;
+            deltaX[wp1] = checked(deltaX[wp1] + 1);
+            deltaX[wq] = checked(deltaX[wq] + 1);
+            long span = 0;
+            for (int index = 1; index < contour.Count; index++)
+                span = checked(span + deltaX[contour[index]]);
+            deltaX[vertex] = checked((-y[wp] + span + y[wq]) / 2);
+            y[vertex] = checked((y[wp] + span + y[wq]) / 2);
+            deltaX[wq] = checked(span - deltaX[vertex]);
+            if (multipleTriangles)
+                deltaX[wp1] = checked(deltaX[wp1] - deltaX[vertex]);
+            rightChild[wp] = vertex;
+            rightChild[vertex] = wq;
+            if (multipleTriangles)
+            {
+                leftChild[vertex] = wp1;
+                rightChild[wq1] = -1;
+            }
+        }
+
+        var positions = new Dictionary<int, GridPoint> { [v1] = new(0, y[v1]) };
+        var stack = new Stack<int>();
+        stack.Push(v1);
+        while (stack.Count > 0)
+        {
+            int parent = stack.Pop();
+            SetChild(leftChild[parent]);
+            SetChild(rightChild[parent]);
+            void SetChild(int child)
+            {
+                if (child < 0)
+                    return;
+                positions[child] = new(checked(positions[parent].X + deltaX[child]), y[child]);
+                stack.Push(child);
+            }
+        }
+        if (positions.Count != ordering.Count)
+            throw new InvalidOperationException("Canonical shift trees did not reach every vertex.");
+        return positions;
+    }
+
+    private static IReadOnlyList<IReadOnlyList<int>> ProtectedFaces(
+        int nodeCount,
+        IReadOnlyList<PlanarEdge> edges,
+        IReadOnlyDictionary<int, IReadOnlyList<int>> rotation,
+        IReadOnlyList<int> rank)
+    {
+        var result = new List<int[]>();
+        foreach (var block in FindBlocks(nodeCount, edges, rank).Where(block => block.Edges.Length >= 3))
+        {
+            var ids = block.Edges.Select(edge => edge.Id).ToHashSet();
+            var blockRotation = block.Vertices.ToDictionary(
+                vertex => vertex, vertex => rotation[vertex].Where(ids.Contains).ToList());
+            foreach (var face in EnumerateFaces(
+                         block.Vertices, block.Edges.ToDictionary(edge => edge.Id), blockRotation))
+            {
+                if (face.Vertices.Count < 3 || face.Vertices.Count != face.Vertices.Distinct().Count())
+                    throw new ArgumentException("Biconnected block has a repeated face vertex.", nameof(rotation));
+                result.Add(CanonicalUndirectedCycle(face.Vertices, rank));
+            }
+        }
+        return result.Distinct(CycleComparer.Instance)
+            .OrderBy(face => CycleKey(face, rank)).Cast<IReadOnlyList<int>>().ToArray();
     }
 
     private static IReadOnlyList<EdgeBlock> FindBlocks(
@@ -163,13 +404,8 @@ internal static class PlanarGridSeed
         for (int node = 0; node < nodeCount; node++)
             adjacency[node].Sort((left, right) =>
             {
-                int leftOther = Other(edges[left], node);
-                int rightOther = Other(edges[right], node);
-                int byRank = rank[leftOther].CompareTo(rank[rightOther]);
-                if (byRank != 0)
-                    return byRank;
-                int byNode = leftOther.CompareTo(rightOther);
-                return byNode != 0 ? byNode : edges[left].Id.CompareTo(edges[right].Id);
+                int compared = CompareVertex(Other(edges[left], node), Other(edges[right], node), rank);
+                return compared != 0 ? compared : edges[left].Id.CompareTo(edges[right].Id);
             });
 
         int time = 0;
@@ -178,22 +414,15 @@ internal static class PlanarGridSeed
         var stack = new Stack<int>();
         var found = new List<PlanarEdge[]>();
         foreach (int root in Enumerable.Range(0, nodeCount).OrderBy(node => rank[node]).ThenBy(node => node))
-        {
-            if (discovery[root] >= 0 || adjacency[root].Count == 0)
-                continue;
-            Visit(root, -1);
-            if (stack.Count > 0)
-                found.Add(PopThrough(stack.Last()));
-        }
+            if (discovery[root] < 0 && adjacency[root].Count > 0)
+                Visit(root, -1);
 
-        return found
-            .Select(block => new EdgeBlock(
+        return found.Select(block => new EdgeBlock(
                 block,
                 block.SelectMany(edge => new[] { edge.A, edge.B }).Distinct()
                     .OrderBy(vertex => rank[vertex]).ThenBy(vertex => vertex).ToArray()))
             .OrderBy(block => block.Vertices.Min(vertex => rank[vertex]))
-            .ThenBy(block => block.Edges.Min(edge => edge.Id))
-            .ToArray();
+            .ThenBy(block => block.Edges.Min(edge => edge.Id)).ToArray();
 
         void Visit(int node, int parentEdge)
         {
@@ -233,687 +462,10 @@ internal static class PlanarGridSeed
         }
     }
 
-    private static BlockDrawing DrawBlock(
-        int id,
-        EdgeBlock block,
-        IReadOnlyDictionary<int, IReadOnlyList<int>> sourceRotation,
-        IReadOnlyList<int> rank,
-        int? preferredOuterVertex = null)
-    {
-        if (block.Edges.Length == 1)
-        {
-            int first = CompareVertex(block.Edges[0].A, block.Edges[0].B, rank) <= 0
-                ? block.Edges[0].A : block.Edges[0].B;
-            int second = Other(block.Edges[0], first);
-            return new BlockDrawing(
-                id,
-                block.Vertices,
-                block.Edges,
-                new Dictionary<int, DoublePoint>
-                {
-                    [first] = new(0, 0),
-                    [second] = new(1, 0),
-                },
-                new Dictionary<int, DoublePoint>
-                {
-                    [first] = new(0, 0),
-                    [second] = new(1, 0),
-                },
-                [first, second],
-                [],
-                block.Vertices.Min(vertex => rank[vertex]));
-        }
-
-        var realById = block.Edges.ToDictionary(edge => edge.Id, edge => new AugEdge(edge.Id, edge.A, edge.B));
-        var blockIds = realById.Keys.ToHashSet();
-        var localRotation = block.Vertices.ToDictionary(
-            vertex => vertex,
-            vertex => sourceRotation[vertex].Where(blockIds.Contains).ToList());
-        var realFaces = EnumerateFaces(block.Vertices, realById, localRotation);
-        if (realFaces.Any(face => face.Vertices.Count != face.Vertices.Distinct().Count()))
-            throw new ArgumentException("A biconnected block has a repeated vertex on a face walk.", nameof(sourceRotation));
-
-        var augmented = Augment(block, localRotation, realFaces, rank);
-        var outer = augmented.Faces
-            .OrderBy(face => preferredOuterVertex.HasValue && face.Vertices.Contains(preferredOuterVertex.Value) ? 0 : 1)
-            .ThenBy(face => face.Vertices.Min(VertexKey))
-            .ThenBy(face => string.Join(",", face.Vertices.Select(vertex =>
-                vertex < rank.Count ? $"{rank[vertex]}:{vertex}" : $"~:{vertex}")))
-            .First();
-        if (preferredOuterVertex.HasValue && !outer.Vertices.Contains(preferredOuterVertex.Value))
-            throw new InvalidOperationException("No augmented outer triangle contains the requested articulation.");
-        int[] canonicalOrder = CanonicalOrder(augmented, outer.Vertices, rank);
-        var positions = BarycentricDraw(augmented, outer.Vertices, canonicalOrder);
-        var realPositions = block.Vertices.ToDictionary(vertex => vertex, vertex => positions[vertex]);
-        if (!RotationMatches(realPositions, block.Edges, sourceRotation, block.Vertices))
-        {
-            foreach (int vertex in block.Vertices)
-            {
-                var point = realPositions[vertex];
-                realPositions[vertex] = new DoublePoint(point.Y, point.X);
-            }
-        }
-        if (!RotationMatches(realPositions, block.Edges, sourceRotation, block.Vertices))
-            throw new InvalidOperationException("The block drawing did not preserve its combinatorial rotation.");
-
-        var protectedFaces = realFaces
-            .Select(face => CanonicalUndirectedCycle(face.Vertices, rank))
-            .Distinct(CycleComparer.Instance)
-            .Select(face => (IReadOnlyList<int>)face)
-            .OrderBy(face => FaceKey(face, rank))
-            .ToArray();
-        return new BlockDrawing(
-            id,
-            block.Vertices,
-            block.Edges,
-            realPositions,
-            positions,
-            outer.Vertices.ToArray(),
-            protectedFaces,
-            block.Vertices.Min(vertex => rank[vertex]));
-
-        int VertexKey(int vertex) => vertex < rank.Count ? rank[vertex] : int.MaxValue;
-    }
-
-    private static AugmentedBlock Augment(
-        EdgeBlock block,
-        Dictionary<int, List<int>> localRotation,
-        IReadOnlyList<FaceWalk> realFaces,
-        IReadOnlyList<int> rank)
-    {
-        var edges = block.Edges.Select(edge => new AugEdge(edge.Id, edge.A, edge.B)).ToList();
-        var byId = edges.ToDictionary(edge => edge.Id);
-        var rotation = localRotation.ToDictionary(pair => pair.Key, pair => pair.Value.ToList());
-        int nextVertex = rank.Count;
-        int nextEdge = edges.Count == 0 ? 0 : Math.Max(0, edges.Max(edge => edge.Id) + 1);
-
-        foreach (var face in realFaces.Where(face => face.Vertices.Count > 3)
-                     .OrderBy(face => FaceKey(face.Vertices, rank)))
-        {
-            int hub = nextVertex++;
-            rotation.Add(hub, []);
-            var spokes = new int[face.Vertices.Count];
-            for (int index = 0; index < face.Vertices.Count; index++)
-            {
-                int edgeId = nextEdge++;
-                spokes[index] = edgeId;
-                var edge = new AugEdge(edgeId, face.Vertices[index], hub);
-                edges.Add(edge);
-                byId.Add(edgeId, edge);
-            }
-
-            for (int index = 0; index < face.Vertices.Count; index++)
-            {
-                int vertex = face.Vertices[index];
-                int incoming = face.Edges[(index - 1 + face.Edges.Count) % face.Edges.Count];
-                int at = rotation[vertex].IndexOf(incoming);
-                rotation[vertex].Insert(at + 1, spokes[index]);
-            }
-            for (int index = face.Vertices.Count - 1; index >= 0; index--)
-                rotation[hub].Add(spokes[index]);
-        }
-
-        var vertices = Enumerable.Range(0, nextVertex).Where(rotation.ContainsKey).ToArray();
-        var faces = EnumerateFaces(vertices, byId, rotation);
-        if (faces.Any(face => face.Vertices.Count != 3))
-            throw new InvalidOperationException("Virtual augmentation did not triangulate every block face.");
-        return new AugmentedBlock(vertices, edges, rotation, faces);
-    }
-
-    private static int[] CanonicalOrder(
-        AugmentedBlock block,
-        IReadOnlyList<int> outerFace,
-        IReadOnlyList<int> rank)
-    {
-        int v1 = outerFace[0];
-        int v2 = outerFace[1];
-        var active = block.Vertices.ToHashSet();
-        var outer = outerFace.ToList();
-        var removed = new List<int>();
-        var neighborByEdge = block.Edges.ToDictionary(edge => edge.Id);
-        var adjacency = block.Vertices.ToDictionary(vertex => vertex, _ => new HashSet<int>());
-        foreach (var edge in block.Edges)
-        {
-            adjacency[edge.A].Add(edge.B);
-            adjacency[edge.B].Add(edge.A);
-        }
-
-        while (active.Count > 2)
-        {
-            var outerSet = outer.ToHashSet();
-            int candidate = outer
-                .Where(vertex => vertex != v1 && vertex != v2)
-                .Where(vertex => adjacency[vertex].Count(outerSet.Contains) == 2)
-                .OrderBy(vertex => vertex < rank.Count ? rank[vertex] : int.MaxValue)
-                .ThenBy(vertex => vertex)
-                .FirstOrDefault(-1);
-            if (candidate < 0)
-                throw new InvalidOperationException("Triangulated block has no canonical-order candidate.");
-
-            int atOuter = outer.IndexOf(candidate);
-            int previous = outer[(atOuter - 1 + outer.Count) % outer.Count];
-            int next = outer[(atOuter + 1) % outer.Count];
-            var around = block.Rotation[candidate]
-                .Select(edgeId => Other(neighborByEdge[edgeId], candidate))
-                .Where(active.Contains)
-                .ToList();
-            var forward = CyclicBetween(around, previous, next);
-            var backward = CyclicBetween(around, next, previous);
-            List<int> exposed;
-            if (forward.Count == 0)
-                exposed = backward.AsEnumerable().Reverse().ToList();
-            else if (backward.Count == 0)
-                exposed = forward;
-            else
-                exposed = forward.Count > backward.Count ? forward : backward.AsEnumerable().Reverse().ToList();
-
-            outer.RemoveAt(atOuter);
-            outer.InsertRange(atOuter, exposed);
-            active.Remove(candidate);
-            removed.Add(candidate);
-        }
-
-        removed.Reverse();
-        return new[] { v1, v2 }.Concat(removed).ToArray();
-    }
-
-    private static Dictionary<int, DoublePoint> BarycentricDraw(
-        AugmentedBlock block,
-        IReadOnlyList<int> outer,
-        IReadOnlyList<int> canonicalOrder)
-    {
-        int[] boundary = [outer[0], outer[1], outer[2]];
-        var boundarySet = boundary.ToHashSet();
-        var interior = canonicalOrder.Where(vertex => !boundarySet.Contains(vertex)).ToArray();
-        var adjacency = block.Vertices.ToDictionary(vertex => vertex, _ => new List<int>());
-        foreach (var edge in block.Edges)
-        {
-            adjacency[edge.A].Add(edge.B);
-            adjacency[edge.B].Add(edge.A);
-        }
-
-        var positions = new Dictionary<int, DoublePoint>
-        {
-            [boundary[0]] = new(0, 0),
-            [boundary[1]] = new(1, 0),
-            [boundary[2]] = new(0, 1),
-        };
-        if (interior.Length == 0)
-            return positions;
-
-        var index = interior.Select((vertex, at) => (vertex, at)).ToDictionary(item => item.vertex, item => item.at);
-        int count = interior.Length;
-        var bx = new double[count];
-        var by = new double[count];
-        for (int row = 0; row < count; row++)
-        {
-            int vertex = interior[row];
-            foreach (int neighbor in adjacency[vertex])
-            {
-                if (!index.ContainsKey(neighbor))
-                {
-                    bx[row] += positions[neighbor].X;
-                    by[row] += positions[neighbor].Y;
-                }
-            }
-        }
-
-        double[] x;
-        double[] y;
-        if (count <= 96)
-        {
-            var matrix = new double[count, count];
-            for (int row = 0; row < count; row++)
-            {
-                int vertex = interior[row];
-                matrix[row, row] = adjacency[vertex].Count;
-                foreach (int neighbor in adjacency[vertex])
-                    if (index.TryGetValue(neighbor, out int column))
-                        matrix[row, column] -= 1;
-            }
-            x = SolveDense(matrix, bx);
-            y = SolveDense(matrix, by);
-        }
-        else
-        {
-            x = SolveSparse(interior, index, adjacency, bx);
-            y = SolveSparse(interior, index, adjacency, by);
-        }
-        for (int row = 0; row < count; row++)
-            positions[interior[row]] = new DoublePoint(x[row], y[row]);
-        return positions;
-    }
-
-    private static double[] SolveDense(double[,] matrix, double[] right)
-    {
-        int count = right.Length;
-        var a = (double[,])matrix.Clone();
-        var b = (double[])right.Clone();
-        for (int pivot = 0; pivot < count; pivot++)
-        {
-            int best = pivot;
-            for (int row = pivot + 1; row < count; row++)
-                if (Math.Abs(a[row, pivot]) > Math.Abs(a[best, pivot]))
-                    best = row;
-            if (Math.Abs(a[best, pivot]) < 1e-12)
-                throw new InvalidOperationException("The augmented block Laplacian is singular.");
-            if (best != pivot)
-            {
-                for (int column = pivot; column < count; column++)
-                    (a[pivot, column], a[best, column]) = (a[best, column], a[pivot, column]);
-                (b[pivot], b[best]) = (b[best], b[pivot]);
-            }
-
-            for (int row = pivot + 1; row < count; row++)
-            {
-                double factor = a[row, pivot] / a[pivot, pivot];
-                if (factor == 0)
-                    continue;
-                for (int column = pivot; column < count; column++)
-                    a[row, column] -= factor * a[pivot, column];
-                b[row] -= factor * b[pivot];
-            }
-        }
-
-        var result = new double[count];
-        for (int row = count - 1; row >= 0; row--)
-        {
-            double value = b[row];
-            for (int column = row + 1; column < count; column++)
-                value -= a[row, column] * result[column];
-            result[row] = value / a[row, row];
-        }
-        return result;
-    }
-
-    private static double[] SolveSparse(
-        IReadOnlyList<int> interior,
-        IReadOnlyDictionary<int, int> index,
-        IReadOnlyDictionary<int, List<int>> adjacency,
-        IReadOnlyList<double> right)
-    {
-        int count = interior.Count;
-        var result = new double[count];
-        var residual = right.ToArray();
-        var direction = residual.ToArray();
-        var applied = new double[count];
-        double initialSquared = Dot(residual, residual);
-        double residualSquared = initialSquared;
-        if (initialSquared == 0)
-            return result;
-
-        double toleranceSquared = Math.Max(1e-24, initialSquared * 1e-22);
-        int iterationLimit = Math.Max(128, count * 8);
-        for (int iteration = 0; iteration < iterationLimit; iteration++)
-        {
-            Apply(direction, applied);
-            double denominator = Dot(direction, applied);
-            if (denominator <= 1e-24)
-                break;
-            double alpha = residualSquared / denominator;
-            for (int row = 0; row < count; row++)
-            {
-                result[row] += alpha * direction[row];
-                residual[row] -= alpha * applied[row];
-            }
-
-            double nextSquared = Dot(residual, residual);
-            if (nextSquared <= toleranceSquared)
-                return result;
-            double beta = nextSquared / residualSquared;
-            for (int row = 0; row < count; row++)
-                direction[row] = residual[row] + (beta * direction[row]);
-            residualSquared = nextSquared;
-        }
-
-        throw new InvalidOperationException("The sparse augmented-block solve did not converge deterministically.");
-
-        void Apply(IReadOnlyList<double> input, double[] output)
-        {
-            for (int row = 0; row < count; row++)
-            {
-                int vertex = interior[row];
-                double value = adjacency[vertex].Count * input[row];
-                foreach (int neighbor in adjacency[vertex])
-                    if (index.TryGetValue(neighbor, out int column))
-                        value -= input[column];
-                output[row] = value;
-            }
-        }
-
-        static double Dot(IReadOnlyList<double> first, IReadOnlyList<double> second)
-        {
-            double value = 0;
-            for (int index = 0; index < first.Count; index++)
-                value += first[index] * second[index];
-            return value;
-        }
-    }
-
-    private static void AddRoot(
-        BlockDrawing block,
-        Dictionary<int, DoublePoint> positions,
-        HashSet<int> edgeIds,
-        IReadOnlyDictionary<int, PlanarEdge> edgeById,
-        IReadOnlyDictionary<int, IReadOnlyList<int>> rotation)
-    {
-        foreach (var pair in block.Positions)
-            positions.Add(pair.Key, pair.Value);
-        foreach (var edge in block.Edges)
-            edgeIds.Add(edge.Id);
-        if (!RotationMatches(positions, edgeIds.Select(id => edgeById[id]).ToArray(), rotation, block.Vertices))
-            throw new InvalidOperationException("Root block rotation changed during placement.");
-    }
-
-    private static void AddAttached(
-        BlockDrawing block,
-        int anchor,
-        Dictionary<int, DoublePoint> positions,
-        HashSet<int> edgeIds,
-        IReadOnlyDictionary<int, PlanarEdge> edgeById,
-        IReadOnlyDictionary<int, IReadOnlyList<int>> rotation,
-        IReadOnlyList<int> rank)
-    {
-        var anchored = DrawBlock(
-            block.Id,
-            new EdgeBlock(block.Edges, block.Vertices),
-            rotation,
-            rank,
-            anchor);
-        var local = AnchorAt(anchored, anchor);
-        var origin = positions[anchor];
-        double diameter = Math.Max(1, Diameter(positions.Values));
-        var existingEdges = edgeIds.Select(id => edgeById[id]).ToArray();
-        double clearance = ClearanceAt(anchor, positions, existingEdges, diameter);
-        double[] radii =
-        [
-            clearance / 4, clearance / 8, clearance / 16, clearance / 32,
-            diameter / 2, diameter, diameter * 2, diameter * 4,
-        ];
-        var angularWedges = IncidentWedges(anchor, positions, existingEdges);
-        foreach (double radius in radii.Where(value => value > 1e-10).Distinct())
-        {
-            foreach (var wedge in angularWedges)
-            {
-                var u = new DoublePoint(Math.Cos(wedge.First) * radius, Math.Sin(wedge.First) * radius);
-                var v = new DoublePoint(
-                    Math.Cos(wedge.Second) * radius,
-                    Math.Sin(wedge.Second) * radius);
-                for (int handedness = 0; handedness < 2; handedness++)
-                {
-                    var firstBasis = handedness == 0 ? u : v;
-                    var secondBasis = handedness == 0 ? v : u;
-                    var candidate = new Dictionary<int, DoublePoint> { [anchor] = origin };
-                    foreach (int vertex in block.Vertices)
-                    {
-                        if (vertex == anchor)
-                            continue;
-                        var point = local[vertex];
-                        candidate.Add(vertex, origin + (firstBasis * point.X) + (secondBasis * point.Y));
-                    }
-
-                    if (IntersectsExisting(candidate, block.Edges, positions, existingEdges))
-                        continue;
-                    var trial = new Dictionary<int, DoublePoint>(positions);
-                    foreach (var pair in candidate)
-                        trial[pair.Key] = pair.Value;
-                    var trialEdges = existingEdges.Concat(block.Edges).ToArray();
-                    var touched = block.Vertices.Where(vertex => positions.ContainsKey(vertex)).Append(anchor).Distinct().ToArray();
-                    if (!RotationMatches(trial, trialEdges, rotation, touched))
-                        continue;
-
-                    foreach (var pair in candidate)
-                        positions[pair.Key] = pair.Value;
-                    foreach (var edge in block.Edges)
-                        edgeIds.Add(edge.Id);
-                    return;
-                }
-            }
-        }
-
-        throw new InvalidOperationException(
-            $"Could not place articulation block {block.Id} at body {anchor} without changing the embedding.");
-    }
-
-    private static double ClearanceAt(
-        int anchor,
-        IReadOnlyDictionary<int, DoublePoint> existing,
-        IReadOnlyList<PlanarEdge> edges,
-        double fallback)
-    {
-        var point = existing[anchor];
-        double clearance = fallback;
-        foreach (var edge in edges)
-        {
-            if (edge.A == anchor || edge.B == anchor)
-                continue;
-            clearance = Math.Min(clearance, DistanceToSegment(point, existing[edge.A], existing[edge.B]));
-        }
-        foreach (var pair in existing)
-            if (pair.Key != anchor)
-                clearance = Math.Min(clearance, Distance(point, pair.Value));
-        return clearance;
-    }
-
-    private static double DistanceToSegment(DoublePoint point, DoublePoint a, DoublePoint b)
-    {
-        var delta = b - a;
-        double lengthSquared = (delta.X * delta.X) + (delta.Y * delta.Y);
-        if (lengthSquared <= 1e-20)
-            return Distance(point, a);
-        double t = (((point.X - a.X) * delta.X) + ((point.Y - a.Y) * delta.Y)) / lengthSquared;
-        t = Math.Clamp(t, 0, 1);
-        return Distance(point, a + (delta * t));
-    }
-
-    private static IReadOnlyList<(double First, double Second)> IncidentWedges(
-        int anchor,
-        IReadOnlyDictionary<int, DoublePoint> positions,
-        IReadOnlyList<PlanarEdge> edges)
-    {
-        var angles = edges
-            .Where(edge => edge.A == anchor || edge.B == anchor)
-            .Select(edge => positions[Other(edge, anchor)] - positions[anchor])
-            .Select(ray => NormalizeAngle(Math.Atan2(ray.Y, ray.X)))
-            .OrderBy(angle => angle)
-            .ToArray();
-        if (angles.Length == 0)
-            return [(0, Math.PI / 2)];
-
-        var wedges = new List<(double First, double Second)>(angles.Length);
-        for (int index = 0; index < angles.Length; index++)
-        {
-            double firstBoundary = angles[index];
-            double secondBoundary = index + 1 < angles.Length ? angles[index + 1] : angles[0] + (2 * Math.PI);
-            double gap = secondBoundary - firstBoundary;
-            wedges.Add((firstBoundary + (gap / 3), firstBoundary + ((2 * gap) / 3)));
-        }
-        return wedges;
-    }
-
-    private static Dictionary<int, DoublePoint> AnchorAt(
-        BlockDrawing block,
-        int anchor)
-    {
-        if (block.Edges.Length == 1)
-        {
-            int other = Other(block.Edges[0], anchor);
-            return new Dictionary<int, DoublePoint> { [anchor] = new(0, 0), [other] = new(1, 0) };
-        }
-
-        var outerOthers = block.OuterFace.Where(vertex => vertex != anchor).ToArray();
-        if (outerOthers.Length != 2)
-            throw new InvalidOperationException("The attached articulation is not a corner of the outer triangle.");
-        var source = block.AugmentedPositions;
-        var at = source[anchor];
-        var first = source[outerOthers[0]] - at;
-        var second = source[outerOthers[1]] - at;
-        double determinant = (first.X * second.Y) - (first.Y * second.X);
-        if (Math.Abs(determinant) < 1e-12)
-            throw new InvalidOperationException("The augmented outer triangle collapsed.");
-
-        var result = new Dictionary<int, DoublePoint>();
-        foreach (int vertex in block.Vertices)
-        {
-            var point = source[vertex] - at;
-            double x = ((point.X * second.Y) - (point.Y * second.X)) / determinant;
-            double y = ((first.X * point.Y) - (first.Y * point.X)) / determinant;
-            result.Add(vertex, new DoublePoint(x, y));
-        }
-        return result;
-    }
-
-    private static bool IntersectsExisting(
-        IReadOnlyDictionary<int, DoublePoint> candidate,
-        IReadOnlyList<PlanarEdge> candidateEdges,
-        IReadOnlyDictionary<int, DoublePoint> existing,
-        IReadOnlyList<PlanarEdge> existingEdges)
-    {
-        foreach (int vertex in candidate.Keys)
-            if (vertex != candidateEdges[0].A && existing.Any(pair => pair.Key != vertex && Distance(candidate[vertex], pair.Value) < 1e-8))
-                return true;
-
-        foreach (var added in candidateEdges)
-        {
-            foreach (var current in existingEdges)
-            {
-                bool shared = added.A == current.A || added.A == current.B || added.B == current.A || added.B == current.B;
-                Intersection kind = Intersect(candidate[added.A], candidate[added.B], existing[current.A], existing[current.B]);
-                if (kind != Intersection.None && !(shared && kind == Intersection.SharedEndpoint))
-                    return true;
-            }
-        }
-        return false;
-    }
-
-    private static void NormalizeAndPack(
-        IReadOnlyDictionary<int, DoublePoint> component,
-        ref double componentX,
-        Dictionary<int, DoublePoint> destination)
-    {
-        double minX = component.Values.Min(point => point.X);
-        double maxX = component.Values.Max(point => point.X);
-        double minY = component.Values.Min(point => point.Y);
-        double maxY = component.Values.Max(point => point.Y);
-        double scale = 100 / Math.Max(1, Math.Max(maxX - minX, maxY - minY));
-        foreach (var pair in component.OrderBy(pair => pair.Key))
-            destination.Add(pair.Key, new DoublePoint(
-                componentX + ((pair.Value.X - minX) * scale),
-                (pair.Value.Y - minY) * scale));
-        componentX += ((maxX - minX) * scale) + 25;
-    }
-
-    private static Dictionary<int, GraphPoint> Quantize(
-        IReadOnlyDictionary<int, DoublePoint> positions,
-        IReadOnlyList<PlanarEdge> edges,
-        IReadOnlyDictionary<int, IReadOnlyList<int>> rotation)
-    {
-        double minX = positions.Values.Min(point => point.X);
-        double minY = positions.Values.Min(point => point.Y);
-        for (double scale = 1024; scale <= 65536; scale *= 4)
-        {
-            var result = positions.ToDictionary(
-                pair => pair.Key,
-                pair => new GraphPoint(
-                    (float)Math.Round((pair.Value.X - minX) * scale),
-                    (float)Math.Round((pair.Value.Y - minY) * scale)));
-            if (result.Values.Distinct().Count() != result.Count)
-                continue;
-            if (HasInvalidIntersection(result, edges))
-                continue;
-            if (!RotationMatches(result.ToDictionary(pair => pair.Key,
-                    pair => new DoublePoint(pair.Value.X, pair.Value.Y)), edges, rotation, result.Keys))
-                continue;
-            return result;
-        }
-        throw new InvalidOperationException("The planar seed could not be projected onto a stable integer grid.");
-    }
-
-    private static bool HasInvalidIntersection(
-        IReadOnlyDictionary<int, GraphPoint> positions,
-        IReadOnlyList<PlanarEdge> edges)
-    {
-        for (int first = 0; first < edges.Count; first++)
-        {
-            for (int second = first + 1; second < edges.Count; second++)
-            {
-                var a = edges[first];
-                var b = edges[second];
-                bool shared = a.A == b.A || a.A == b.B || a.B == b.A || a.B == b.B;
-                var kind = GraphGeometry.IntersectSegments(
-                    positions[a.A], positions[a.B], positions[b.A], positions[b.B]);
-                if (kind != SegmentIntersectionKind.None
-                    && !(shared && kind == SegmentIntersectionKind.SharedEndpoint))
-                    return true;
-            }
-        }
-        return false;
-    }
-
-    private static IReadOnlyList<int> OrientAndNormalize(
-        IReadOnlyList<int> face,
-        IReadOnlyDictionary<int, GraphPoint> positions,
-        IReadOnlyList<int> rank)
-    {
-        var result = face.ToList();
-        double area = 0;
-        for (int index = 0; index < result.Count; index++)
-        {
-            var a = positions[result[index]];
-            var b = positions[result[(index + 1) % result.Count]];
-            area += ((double)a.X * b.Y) - ((double)a.Y * b.X);
-        }
-        if (area < 0)
-            result.Reverse();
-        int start = Enumerable.Range(0, result.Count)
-            .OrderBy(index => rank[result[index]])
-            .ThenBy(index => result[index])
-            .First();
-        return result.Skip(start).Concat(result.Take(start)).ToArray();
-    }
-
-    private static IReadOnlyList<int[]> ConnectedComponents(
-        int nodeCount,
-        IReadOnlyList<PlanarEdge> edges,
-        IReadOnlyList<int> rank)
-    {
-        var adjacency = Enumerable.Range(0, nodeCount).Select(_ => new List<int>()).ToArray();
-        foreach (var edge in edges)
-        {
-            adjacency[edge.A].Add(edge.B);
-            adjacency[edge.B].Add(edge.A);
-        }
-        var seen = new bool[nodeCount];
-        var result = new List<int[]>();
-        foreach (int root in Enumerable.Range(0, nodeCount).OrderBy(node => rank[node]).ThenBy(node => node))
-        {
-            if (seen[root])
-                continue;
-            var component = new List<int>();
-            var stack = new Stack<int>();
-            stack.Push(root);
-            seen[root] = true;
-            while (stack.Count > 0)
-            {
-                int node = stack.Pop();
-                component.Add(node);
-                foreach (int next in adjacency[node].OrderByDescending(vertex => rank[vertex]).ThenByDescending(vertex => vertex))
-                    if (!seen[next])
-                    {
-                        seen[next] = true;
-                        stack.Push(next);
-                    }
-            }
-            result.Add(component.OrderBy(node => rank[node]).ThenBy(node => node).ToArray());
-        }
-        return result;
-    }
-
-    private static IReadOnlyList<FaceWalk> EnumerateFaces<TEdge>(
+    private static IReadOnlyList<FaceWalk> EnumerateFaces(
         IEnumerable<int> vertices,
-        IReadOnlyDictionary<int, TEdge> edges,
+        IReadOnlyDictionary<int, PlanarEdge> edges,
         IReadOnlyDictionary<int, List<int>> rotation)
-        where TEdge : IUndirectedEdge
     {
         var visited = new HashSet<(int Vertex, int Edge)>();
         var faces = new List<FaceWalk>();
@@ -942,34 +494,158 @@ internal static class PlanarGridSeed
                         throw new ArgumentException("Rotation closes a face walk at the wrong half-edge.", nameof(rotation));
                 }
                 while (vertex != startVertex || edgeId != startEdge);
-                faces.Add(new FaceWalk(faceVertices, faceEdges));
+                faces.Add(new(faceVertices, faceEdges));
             }
         }
         return faces;
     }
 
+    private static IReadOnlyList<int[]> ConnectedComponents(
+        int nodeCount,
+        IReadOnlyList<PlanarEdge> edges,
+        IReadOnlyList<int> rank)
+    {
+        var adjacency = Enumerable.Range(0, nodeCount).Select(_ => new List<int>()).ToArray();
+        foreach (var edge in edges)
+        {
+            adjacency[edge.A].Add(edge.B);
+            adjacency[edge.B].Add(edge.A);
+        }
+        var seen = new bool[nodeCount];
+        var result = new List<int[]>();
+        foreach (int root in Enumerable.Range(0, nodeCount).OrderBy(node => rank[node]).ThenBy(node => node))
+        {
+            if (seen[root])
+                continue;
+            var component = new List<int>();
+            var stack = new Stack<int>();
+            stack.Push(root);
+            seen[root] = true;
+            while (stack.Count > 0)
+            {
+                int node = stack.Pop();
+                component.Add(node);
+                foreach (int next in adjacency[node]
+                             .OrderByDescending(vertex => rank[vertex]).ThenByDescending(vertex => vertex))
+                {
+                    if (seen[next])
+                        continue;
+                    seen[next] = true;
+                    stack.Push(next);
+                }
+            }
+            result.Add(component.OrderBy(node => rank[node]).ThenBy(node => node).ToArray());
+        }
+        return result;
+    }
+
     private static bool RotationMatches(
-        IReadOnlyDictionary<int, DoublePoint> positions,
+        IReadOnlyDictionary<int, GridPoint> positions,
         IReadOnlyList<PlanarEdge> edges,
         IReadOnlyDictionary<int, IReadOnlyList<int>> rotation,
         IEnumerable<int> vertices)
     {
-        var available = edges.Select(edge => edge.Id).ToHashSet();
         var byId = edges.ToDictionary(edge => edge.Id);
-        foreach (int vertex in vertices.Distinct())
+        var available = byId.Keys.ToHashSet();
+        foreach (int vertex in vertices)
         {
             var expected = rotation[vertex].Where(available.Contains).ToArray();
             if (expected.Length < 3)
                 continue;
-            var actual = expected.OrderBy(edgeId =>
-            {
-                var point = positions[Other(byId[edgeId], vertex)] - positions[vertex];
-                return NormalizeAngle(Math.Atan2(point.Y, point.X));
-            }).ThenBy(edgeId => edgeId).ToArray();
+            var actual = expected.OrderBy(edgeId => edgeId, Comparer<int>.Create(CompareRays)).ToArray();
             if (!CyclicEqual(expected, actual))
                 return false;
+
+            int CompareRays(int leftEdge, int rightEdge)
+            {
+                var at = positions[vertex];
+                var left = positions[Other(byId[leftEdge], vertex)];
+                var right = positions[Other(byId[rightEdge], vertex)];
+                long leftX = left.X - at.X;
+                long leftY = left.Y - at.Y;
+                long rightX = right.X - at.X;
+                long rightY = right.Y - at.Y;
+                int half = HalfPlane(leftX, leftY).CompareTo(HalfPlane(rightX, rightY));
+                if (half != 0)
+                    return half;
+                Int128 cross = ((Int128)leftX * rightY) - ((Int128)leftY * rightX);
+                return cross != 0 ? (cross > 0 ? -1 : 1) : leftEdge.CompareTo(rightEdge);
+            }
         }
         return true;
+    }
+
+    private static bool HasInvalidIntersection(
+        IReadOnlyDictionary<int, GraphPoint> positions,
+        IReadOnlyList<PlanarEdge> edges)
+    {
+        for (int first = 0; first < edges.Count; first++)
+        {
+            for (int second = first + 1; second < edges.Count; second++)
+            {
+                var a = edges[first];
+                var b = edges[second];
+                bool shared = a.A == b.A || a.A == b.B || a.B == b.A || a.B == b.B;
+                var kind = GraphGeometry.IntersectSegments(
+                    positions[a.A], positions[a.B], positions[b.A], positions[b.B]);
+                if ((!shared && kind != SegmentIntersectionKind.None)
+                    || (shared && kind != SegmentIntersectionKind.SharedEndpoint))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static IReadOnlyList<int> OrientAndNormalize(
+        IReadOnlyList<int> face,
+        IReadOnlyDictionary<int, GraphPoint> positions,
+        IReadOnlyList<int> rank)
+    {
+        var result = face.ToList();
+        double area = 0;
+        for (int index = 0; index < result.Count; index++)
+        {
+            var a = positions[result[index]];
+            var b = positions[result[(index + 1) % result.Count]];
+            area += ((double)a.X * b.Y) - ((double)a.Y * b.X);
+        }
+        if (area == 0)
+            throw new InvalidOperationException("Protected face collapsed in the canonical grid drawing.");
+        if (area < 0)
+            result.Reverse();
+        int start = Enumerable.Range(0, result.Count)
+            .OrderBy(index => rank[result[index]]).ThenBy(index => result[index]).First();
+        return result.Skip(start).Concat(result.Take(start)).ToArray();
+    }
+
+    private static GraphPoint ToGraphPoint(GridPoint point)
+    {
+        const long MaxExactFloatInteger = 16_777_216;
+        if (Math.Abs(point.X) > MaxExactFloatInteger || Math.Abs(point.Y) > MaxExactFloatInteger)
+            throw new OverflowException("Canonical grid coordinate exceeds exact GraphPoint integer range.");
+        return new GraphPoint((float)point.X, (float)point.Y);
+    }
+
+    private static List<int> CyclicBetween(IReadOnlyList<int> values, int first, int last)
+    {
+        int at = -1;
+        for (int index = 0; index < values.Count; index++)
+            if (values[index] == first)
+            {
+                at = index;
+                break;
+            }
+        if (at < 0)
+            throw new InvalidOperationException("Canonical contour endpoint is absent from the rotation.");
+        var result = new List<int>();
+        for (int step = 1; step < values.Count; step++)
+        {
+            int value = values[(at + step) % values.Count];
+            if (value == last)
+                return result;
+            result.Add(value);
+        }
+        throw new InvalidOperationException("Canonical contour did not reach its second endpoint.");
     }
 
     private static bool CyclicEqual(IReadOnlyList<int> first, IReadOnlyList<int> second)
@@ -989,28 +665,6 @@ internal static class PlanarGridSeed
                 return true;
         }
         return false;
-    }
-
-    private static List<int> CyclicBetween(IReadOnlyList<int> values, int first, int last)
-    {
-        int at = -1;
-        for (int index = 0; index < values.Count; index++)
-            if (values[index] == first)
-            {
-                at = index;
-                break;
-            }
-        if (at < 0)
-            throw new InvalidOperationException("Canonical contour endpoint is absent from the rotation.");
-        var result = new List<int>();
-        for (int step = 1; step < values.Count; step++)
-        {
-            int value = values[(at + step) % values.Count];
-            if (value == last)
-                break;
-            result.Add(value);
-        }
-        return result;
     }
 
     private static int[] CanonicalUndirectedCycle(IReadOnlyList<int> face, IReadOnlyList<int> rank)
@@ -1044,89 +698,74 @@ internal static class PlanarGridSeed
         return compared != 0 ? compared : first.CompareTo(second);
     }
 
-    private static string FaceKey(IReadOnlyList<int> face, IReadOnlyList<int> rank) =>
+    private static string CycleKey(IReadOnlyList<int> face, IReadOnlyList<int> rank) =>
         string.Join(",", CanonicalUndirectedCycle(face, rank).Select(vertex => $"{rank[vertex]}:{vertex}"));
-
+    private static int HalfPlane(long x, long y) => y > 0 || (y == 0 && x >= 0) ? 0 : 1;
     private static int Other(PlanarEdge edge, int vertex) => edge.A == vertex ? edge.B : edge.A;
-    private static int Other(IUndirectedEdge edge, int vertex) => edge.A == vertex ? edge.B : edge.A;
-    private static double NormalizeAngle(double angle) => angle < 0 ? angle + (2 * Math.PI) : angle;
-    private static double Distance(DoublePoint first, DoublePoint second) =>
-        Math.Sqrt(((first.X - second.X) * (first.X - second.X)) + ((first.Y - second.Y) * (first.Y - second.Y)));
-    private static double Diameter(IEnumerable<DoublePoint> points)
-    {
-        var values = points.ToArray();
-        return Math.Max(values.Max(point => point.X) - values.Min(point => point.X),
-            values.Max(point => point.Y) - values.Min(point => point.Y));
-    }
 
-    private static Intersection Intersect(DoublePoint a, DoublePoint b, DoublePoint c, DoublePoint d)
+    private sealed class MutableEmbedding
     {
-        const double epsilon = 1e-9;
-        double abc = Cross(a, b, c);
-        double abd = Cross(a, b, d);
-        double cda = Cross(c, d, a);
-        double cdb = Cross(c, d, b);
-        bool collinear = Math.Abs(abc) <= epsilon && Math.Abs(abd) <= epsilon
-            && Math.Abs(cda) <= epsilon && Math.Abs(cdb) <= epsilon;
-        if (collinear)
+        private readonly HashSet<(int A, int B)> _edges;
+
+        private MutableEmbedding(
+            int[] vertices,
+            Dictionary<int, List<int>> rotation,
+            HashSet<(int A, int B)> edges)
         {
-            bool useX = Math.Abs(b.X - a.X) >= Math.Abs(b.Y - a.Y);
-            double start = Math.Max(Math.Min(useX ? a.X : a.Y, useX ? b.X : b.Y),
-                Math.Min(useX ? c.X : c.Y, useX ? d.X : d.Y));
-            double end = Math.Min(Math.Max(useX ? a.X : a.Y, useX ? b.X : b.Y),
-                Math.Max(useX ? c.X : c.Y, useX ? d.X : d.Y));
-            if (end < start - epsilon)
-                return Intersection.None;
-            return end <= start + epsilon ? Intersection.SharedEndpoint : Intersection.Other;
+            Vertices = vertices;
+            Rotation = rotation;
+            _edges = edges;
         }
-        if (((abc > epsilon && abd < -epsilon) || (abc < -epsilon && abd > epsilon))
-            && ((cda > epsilon && cdb < -epsilon) || (cda < -epsilon && cdb > epsilon)))
-            return Intersection.Other;
-        bool touches = OnSegment(a, b, c) || OnSegment(a, b, d) || OnSegment(c, d, a) || OnSegment(c, d, b);
-        if (!touches)
-            return Intersection.None;
-        bool shared = Distance(a, c) <= epsilon || Distance(a, d) <= epsilon
-            || Distance(b, c) <= epsilon || Distance(b, d) <= epsilon;
-        return shared ? Intersection.SharedEndpoint : Intersection.Other;
-    }
 
-    private static bool OnSegment(DoublePoint a, DoublePoint b, DoublePoint point) =>
-        Math.Abs(Cross(a, b, point)) <= 1e-9
-        && point.X >= Math.Min(a.X, b.X) - 1e-9 && point.X <= Math.Max(a.X, b.X) + 1e-9
-        && point.Y >= Math.Min(a.Y, b.Y) - 1e-9 && point.Y <= Math.Max(a.Y, b.Y) + 1e-9;
-    private static double Cross(DoublePoint a, DoublePoint b, DoublePoint c) =>
-        ((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X));
+        public int[] Vertices { get; }
+        public Dictionary<int, List<int>> Rotation { get; }
+        public int EdgeCount => _edges.Count;
 
-    private interface IUndirectedEdge
-    {
-        int A { get; }
-        int B { get; }
+        public static MutableEmbedding From(
+            IReadOnlyList<int> vertices,
+            IReadOnlyList<PlanarEdge> edges,
+            IReadOnlyDictionary<int, PlanarEdge> edgeById,
+            IReadOnlyDictionary<int, IReadOnlyList<int>> sourceRotation)
+        {
+            var ids = edges.Select(edge => edge.Id).ToHashSet();
+            var rotation = vertices.ToDictionary(
+                vertex => vertex,
+                vertex => sourceRotation[vertex].Where(ids.Contains)
+                    .Select(edgeId => Other(edgeById[edgeId], vertex)).ToList());
+            var pairs = edges.Select(edge => (Math.Min(edge.A, edge.B), Math.Max(edge.A, edge.B))).ToHashSet();
+            return new MutableEmbedding(vertices.ToArray(), rotation, pairs);
+        }
+
+        public bool HasEdge(int first, int second) =>
+            _edges.Contains((Math.Min(first, second), Math.Max(first, second)));
+
+        public (int Previous, int Next) NextFace(int previous, int current)
+        {
+            var around = Rotation[current];
+            int at = around.IndexOf(previous);
+            if (at < 0)
+                throw new ArgumentException("Embedding half-edge is absent from its endpoint rotation.");
+            return (current, around[(at + 1) % around.Count]);
+        }
+
+        public void AddChord(int first, int second, int between)
+        {
+            if (first == second || HasEdge(first, second))
+                throw new ArgumentException("Virtual chord would not preserve a simple planar embedding.");
+            int atFirst = Rotation[first].IndexOf(between);
+            int atSecond = Rotation[second].IndexOf(between);
+            if (atFirst < 0 || atSecond < 0)
+                throw new ArgumentException("Virtual chord endpoints do not share the expected face corner.");
+            Rotation[first].Insert(atFirst, second);
+            Rotation[second].Insert(atSecond + 1, first);
+            _edges.Add((Math.Min(first, second), Math.Max(first, second)));
+        }
     }
 
     private sealed record EdgeBlock(PlanarEdge[] Edges, int[] Vertices);
-    private sealed record BlockDrawing(
-        int Id,
-        int[] Vertices,
-        PlanarEdge[] Edges,
-        Dictionary<int, DoublePoint> Positions,
-        Dictionary<int, DoublePoint> AugmentedPositions,
-        int[] OuterFace,
-        IReadOnlyList<IReadOnlyList<int>> ProtectedFaces,
-        int MinimumRank);
     private sealed record FaceWalk(List<int> Vertices, List<int> Edges);
-    private sealed record AugmentedBlock(
-        int[] Vertices,
-        List<AugEdge> Edges,
-        Dictionary<int, List<int>> Rotation,
-        IReadOnlyList<FaceWalk> Faces);
-    private sealed record AugEdge(int Id, int A, int B) : IUndirectedEdge;
-    private readonly record struct DoublePoint(double X, double Y)
-    {
-        public static DoublePoint operator +(DoublePoint first, DoublePoint second) => new(first.X + second.X, first.Y + second.Y);
-        public static DoublePoint operator -(DoublePoint first, DoublePoint second) => new(first.X - second.X, first.Y - second.Y);
-        public static DoublePoint operator *(DoublePoint point, double scale) => new(point.X * scale, point.Y * scale);
-    }
-    private enum Intersection { None, SharedEndpoint, Other }
+    private sealed record CanonicalEntry(int Vertex, List<int> Contour);
+    private readonly record struct GridPoint(long X, long Y);
 
     private sealed class CycleComparer : IEqualityComparer<int[]>
     {
@@ -1170,9 +809,11 @@ internal static class PlanarGridSeed
         public TValue this[TKey key] => _values[key];
         public bool ContainsKey(TKey key) => _values.ContainsKey(key);
         public bool TryGetValue(TKey key, out TValue value) => _values.TryGetValue(key, out value!);
-        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => ((IEnumerable<KeyValuePair<TKey, TValue>>)_ordered).GetEnumerator();
+        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() =>
+            ((IEnumerable<KeyValuePair<TKey, TValue>>)_ordered).GetEnumerator();
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _ordered.GetEnumerator();
-        public override bool Equals(object? obj) => obj is IReadOnlyDictionary<TKey, TValue> other && this.SequenceEqual(other);
+        public override bool Equals(object? obj) =>
+            obj is IReadOnlyDictionary<TKey, TValue> other && this.SequenceEqual(other);
         public override int GetHashCode()
         {
             var hash = new HashCode();

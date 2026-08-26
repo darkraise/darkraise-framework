@@ -31,7 +31,7 @@ public class PlanarGridSeedTests
 
         Assert.Equal(nodeCount, seed.Positions.Count);
         Assert.Equal(nodeCount, seed.Positions.Values.Distinct().Count());
-        Assert.Empty(ProperCrossings(seed.Positions, edges));
+        Assert.Empty(InvalidIntersections(seed.Positions, edges));
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class PlanarGridSeedTests
             Enumerable.Range(0, 11).Reverse().ToArray());
 
         Assert.Equal(11, seed.Positions.Values.Distinct().Count());
-        Assert.Empty(ProperCrossings(seed.Positions, edges));
+        Assert.Empty(InvalidIntersections(seed.Positions, edges));
         Assert.Equal(2, seed.ProtectedFaces.Count);
         Assert.All(seed.ProtectedFaces, face => AssertRealPositiveCycle(face, seed.Positions, edges));
     }
@@ -95,26 +95,117 @@ public class PlanarGridSeedTests
             PlanarGridSeed.Place(3, edges, missingIncidentEdge, [0, 1, 2]));
     }
 
-    private static IReadOnlyList<(int First, int Second)> ProperCrossings(
+    [Theory]
+    [InlineData(12)]
+    [InlineData(1_242)]
+    public void LongPathsAreTotalUniqueAndExactlyIntersectionFree(int nodeCount)
+    {
+        var edges = Edges(Enumerable.Range(0, nodeCount - 1).Select(node => (node, node + 1)).ToArray());
+
+        AssertValidDeterministicSeed(nodeCount, edges);
+    }
+
+    [Fact]
+    public void TwoMaximalOuterplanarBlocksShareAnArticulationWithoutFailure()
+    {
+        var edges = Edges(
+            (0, 1), (1, 2), (2, 3), (3, 0), (0, 2),
+            (2, 4), (4, 5), (5, 6), (6, 2), (2, 5));
+
+        AssertValidDeterministicSeed(7, edges);
+    }
+
+    [Fact]
+    public void SixteenVertexOuterplanarFanHasAnExactGridSeed()
+    {
+        var pairs = new List<(int A, int B)>();
+        for (int vertex = 1; vertex < 16; vertex++)
+            pairs.Add((0, vertex));
+        for (int vertex = 1; vertex + 1 < 16; vertex++)
+            pairs.Add((vertex, vertex + 1));
+
+        AssertValidDeterministicSeed(16, Edges(pairs.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(32)]
+    public void NestedMaximalPlanarFaceInsertionsHaveAnExactGridSeed(int nodeCount) =>
+        AssertValidDeterministicSeed(nodeCount, NestedFaceInsertions(nodeCount));
+
+    [Fact]
+    public void ExactIntersectionCheckRejectsTJunctionsAndCollinearOverlap()
+    {
+        var disjointEdges = Edges((0, 1), (2, 3));
+        var tJunction = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(0, 0), [1] = new(4, 0), [2] = new(2, 0), [3] = new(2, 3),
+        };
+        var overlap = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(0, 0), [1] = new(4, 0), [2] = new(2, 0), [3] = new(6, 0),
+        };
+
+        Assert.Equal(SegmentIntersectionKind.EndpointOnInterior,
+            Assert.Single(InvalidIntersections(tJunction, disjointEdges)).Kind);
+        Assert.Equal(SegmentIntersectionKind.CollinearOverlap,
+            Assert.Single(InvalidIntersections(overlap, disjointEdges)).Kind);
+
+        var adjacentEdges = Edges((0, 1), (0, 2));
+        var adjacentOverlap = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(0, 0), [1] = new(4, 0), [2] = new(2, 0),
+        };
+
+        Assert.Equal(SegmentIntersectionKind.CollinearOverlap,
+            Assert.Single(InvalidIntersections(adjacentOverlap, adjacentEdges)).Kind);
+    }
+
+    private static void AssertValidDeterministicSeed(int nodeCount, PlanarEdge[] edges)
+    {
+        var embedding = PlanarEmbedding.Compute(nodeCount, edges);
+        Assert.True(embedding.InputIsPlanar);
+        int[] rank = Enumerable.Range(0, nodeCount).Select(node => (node * 17) % nodeCount).ToArray();
+
+        var first = PlanarGridSeed.Place(nodeCount, embedding.AcceptedEdges, embedding.Rotation, rank);
+        var second = PlanarGridSeed.Place(
+            nodeCount,
+            embedding.AcceptedEdges.Reverse().Select(edge => edge with { A = edge.B, B = edge.A }).ToArray(),
+            embedding.Rotation,
+            rank);
+
+        Assert.Equal(first, second);
+        Assert.Equal(nodeCount, first.Positions.Count);
+        Assert.Equal(nodeCount, first.Positions.Values.Distinct().Count());
+        Assert.All(first.Positions.Values, point =>
+        {
+            Assert.Equal(MathF.Round(point.X), point.X);
+            Assert.Equal(MathF.Round(point.Y), point.Y);
+        });
+        Assert.Empty(InvalidIntersections(first.Positions, edges));
+        Assert.All(first.ProtectedFaces, face => AssertRealPositiveCycle(face, first.Positions, edges));
+    }
+
+    private static IReadOnlyList<(int First, int Second, SegmentIntersectionKind Kind)> InvalidIntersections(
         IReadOnlyDictionary<int, GraphPoint> positions,
         IReadOnlyList<PlanarEdge> edges)
     {
-        var crossings = new List<(int First, int Second)>();
+        var invalid = new List<(int First, int Second, SegmentIntersectionKind Kind)>();
         for (int first = 0; first < edges.Count; first++)
         {
             for (int second = first + 1; second < edges.Count; second++)
             {
                 var a = edges[first];
                 var b = edges[second];
-                if (a.A == b.A || a.A == b.B || a.B == b.A || a.B == b.B)
-                    continue;
-                if (GraphGeometry.IntersectSegments(
-                        positions[a.A], positions[a.B], positions[b.A], positions[b.B])
-                    == SegmentIntersectionKind.Proper)
-                    crossings.Add((a.Id, b.Id));
+                bool sharesGraphEndpoint = a.A == b.A || a.A == b.B || a.B == b.A || a.B == b.B;
+                var kind = GraphGeometry.IntersectSegments(
+                    positions[a.A], positions[a.B], positions[b.A], positions[b.B]);
+                if ((!sharesGraphEndpoint && kind != SegmentIntersectionKind.None)
+                    || (sharesGraphEndpoint && kind != SegmentIntersectionKind.SharedEndpoint))
+                    invalid.Add((a.Id, b.Id, kind));
             }
         }
-        return crossings;
+        return invalid;
     }
 
     private static void AssertRealPositiveCycle(
@@ -168,6 +259,20 @@ public class PlanarGridSeedTests
                 if (row + 1 < 4)
                     pairs.Add((node, node + 4));
             }
+        }
+        return Edges(pairs.ToArray());
+    }
+
+    private static PlanarEdge[] NestedFaceInsertions(int nodeCount)
+    {
+        var pairs = new List<(int A, int B)> { (0, 1), (1, 2), (2, 0) };
+        int tip = 2;
+        for (int vertex = 3; vertex < nodeCount; vertex++)
+        {
+            pairs.Add((0, vertex));
+            pairs.Add((1, vertex));
+            pairs.Add((tip, vertex));
+            tip = vertex;
         }
         return Edges(pairs.ToArray());
     }
