@@ -7,8 +7,8 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// (Y, then X) holds by construction. The code roots are the children of a virtual root at the
 /// left. A join — a node with several parents — hangs off the deepest, last-ranked one and stays
 /// in that block. Siblings the constraints do not pin are sorted toward what they link to outside
-/// their branch, so those links need not cross; that reads the rows of a first layout, so the
-/// layout runs twice. With an edge spacing, the gap before a card's children grows to a channel
+/// their branch — by row, then by column — so those links need not cross; that reads a first
+/// layout, so the layout runs twice. With an edge spacing, the gap before a card's children grows to a channel
 /// per link plus one.
 /// </summary>
 internal static class OrganicCascade
@@ -119,7 +119,7 @@ internal static class OrganicCascade
                 PutRows(children[id], x + size(id).W + ChildGap(id), top);
         }
 
-        float Middle(int id) => placed[id].Y + (size(id).H / 2f);
+        (float Y, float X) Middle(int id) => (placed[id].Y + (size(id).H / 2f), placed[id].X + (size(id).W / 2f));
 
         void ReorderSiblings()
         {
@@ -143,7 +143,7 @@ internal static class OrganicCascade
                     branch[child] = own;
                 }
 
-                var key = new Dictionary<int, float>();
+                var key = new Dictionary<int, (float Y, float X)>();
                 for (int i = 0; i < list.Count; i++)
                 {
                     int child = list[i];
@@ -152,10 +152,10 @@ internal static class OrganicCascade
                         .SelectMany(node => outgoing[node].Concat(incoming[node]))
                         .Where(n => members.Contains(n) && n != parent && !branch[child].Contains(n))
                         .ToList();
-                    key[child] = outside.Count == 0 ? Middle(list[i]) : outside.Average(Middle);
+                    key[child] = outside.Count == 0 ? Middle(child) : (outside.Average(n => Middle(n).Y), outside.Average(n => Middle(n).X));
                 }
 
-                children[parent] = list.OrderBy(child => key[child]).ThenBy(child => rank[child]).ToList();
+                children[parent] = list.OrderBy(child => key[child].Y).ThenBy(child => key[child].X).ThenBy(child => rank[child]).ToList();
             }
         }
     }

@@ -144,6 +144,17 @@ public class OrganicCascadeTests
     }
 
     [Fact]
+    public void FreeSiblingsInOneRowSortTowardTheColumnTheyLinkTo()
+    {
+        // Roots 0 and 3 share the top row; 0's free children 1 and 2 share the next. 3 links to
+        // 1, so 1 goes to the right end of its row, next to 3, and its link does not cross 2.
+        var (o, i) = Adjacency(4, (0, 1), (0, 2), (3, 1));
+        var at = Place(4, o, i);
+        Assert.Equal(at[1].Y, at[2].Y);
+        Assert.True(at[1].X > at[2].X, $"1 at {at[1].X}, 2 at {at[2].X}");
+    }
+
+    [Fact]
     public void EveryRowSortsAndNothingOverlaps()
     {
         // Every sibling pinned, so the rows must hold rank order rather than the reorder's.
