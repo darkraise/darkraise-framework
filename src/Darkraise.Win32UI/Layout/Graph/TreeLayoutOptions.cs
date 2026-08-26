@@ -28,4 +28,9 @@ public sealed record TreeLayoutOptions
     public float LayerSpacing { get; init; } = 40f;
 
     public float NodeSpacing { get; init; } = 16f;
+
+    /// <summary>Width of one edge channel; with <see cref="LayoutEdgeStyle.Orthogonal"/> the gap before a depth that two or more edges enter grows to <c>(arriving + 1) × EdgeSpacing</c>.</summary>
+    public float EdgeSpacing { get; init; } = 8f;
+
+    public LayoutEdgeStyle EdgeStyle { get; init; } = LayoutEdgeStyle.Orthogonal;
 }

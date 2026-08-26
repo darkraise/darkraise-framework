@@ -7,13 +7,15 @@ using Darkraise.Win32UI.Controls;
 /// renderer with spread channels draws: out of the exit side, across to a channel two units before
 /// the target's entry side, along that channel, and in. A back link (target not ahead of the
 /// source) is a straight centre-to-centre segment for every count. Attached nodes sit at their
-/// offset from their anchor and take part as edge endpoints and as obstacles.
+/// offset from their anchor and take part as edge endpoints and as obstacles. In the straight
+/// and curved modes every path is the centre-to-centre segment, so Crossings equals
+/// StraightCrossings and Occlusions counts cards on that segment.
 /// </summary>
 internal static class LayoutMetricsCounter
 {
     private const float ChannelInset = 2f;
 
-    internal static LayoutMetrics Count(LayoutGraph graph, IReadOnlyDictionary<string, GraphPoint> positions, int repaired, bool leftToRight = true)
+    internal static LayoutMetrics Count(LayoutGraph graph, IReadOnlyDictionary<string, GraphPoint> positions, int repaired, bool leftToRight = true, LayoutEdgeStyle style = LayoutEdgeStyle.Orthogonal)
     {
         var rects = new Dictionary<string, GraphRect>(graph.Nodes.Count);
         foreach (var node in graph.Nodes)
@@ -31,7 +33,7 @@ internal static class LayoutMetricsCounter
             var centreS = new GraphPoint(s.X + (s.Width / 2f), s.Y + (s.Height / 2f));
             var centreT = new GraphPoint(t.X + (t.Width / 2f), t.Y + (t.Height / 2f));
             straights.Add((centreS, centreT, Bounds([centreS, centreT])));
-            var points = StepPath(s, t, centreS, centreT, leftToRight);
+            var points = style == LayoutEdgeStyle.Orthogonal ? StepPath(s, t, centreS, centreT, leftToRight) : [centreS, centreT];
             paths.Add((edge.SourceId, edge.TargetId, points, Bounds(points)));
         }
 

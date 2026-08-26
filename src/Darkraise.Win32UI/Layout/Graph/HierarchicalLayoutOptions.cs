@@ -22,4 +22,7 @@ public sealed record HierarchicalLayoutOptions
     public bool Compact { get; init; } = true;
 
     public int Sweeps { get; init; } = 8;
+
+    /// <summary>Channel-aware gaps for orthogonal edges; the straight-line occlusion pass otherwise.</summary>
+    public LayoutEdgeStyle EdgeStyle { get; init; } = LayoutEdgeStyle.Orthogonal;
 }
