@@ -264,12 +264,33 @@ public sealed class OrganicLayout : IGraphLayout
         }
         else
         {
-            var bodyLinks = new List<(int A, int B)>();
+            // A spring per link between bodies, attached at the linked cards (a ring at its box),
+            // resting two gaps apart edge to edge — the clearance the gather keeps.
+            (float X, float Y, float W, float H) Attach(int node)
+            {
+                var cards = condensed.Members[node];
+                float left = cards.Min(c => relative[c].X);
+                float top = cards.Min(c => relative[c].Y);
+                float right = cards.Max(c => relative[c].X + SizeOf(c).W);
+                float bottom = cards.Max(c => relative[c].Y + SizeOf(c).H);
+                var box = bodyBox[bodyOf[node]];
+                return (((left + right) / 2f) - (box.W / 2f), ((top + bottom) / 2f) - (box.H / 2f), right - left, bottom - top);
+            }
+
+            var springs = new List<OrganicSimulation.BodySpring>();
             foreach (int node in condensedIds)
+            {
                 foreach (int target in condensed.Outgoing[node])
-                    if (bodyOf[node] != bodyOf[target] && !bodyLinks.Contains((bodyOf[node], bodyOf[target])))
-                        bodyLinks.Add((bodyOf[node], bodyOf[target]));
-            bodyAt = OrganicSimulation.SimulateBodies(bodyIds, bodyLinks, bodyRank, b => bodyBox[b], spring, repulsion);
+                {
+                    if (bodyOf[node] == bodyOf[target])
+                        continue;
+                    var a = Attach(node);
+                    var b = Attach(target);
+                    springs.Add(new OrganicSimulation.BodySpring(bodyOf[node], bodyOf[target], a.X, a.Y, a.W, a.H, b.X, b.Y, b.W, b.H));
+                }
+            }
+
+            bodyAt = OrganicSimulation.SimulateBodies(bodyIds, springs, bodyRank, b => bodyBox[b], 2f * columnGap, repulsion);
             OrganicSimulation.Separate(bodyAt, bodyRank, b => bodyBox[b], columnGap, rowGap);
         }
 

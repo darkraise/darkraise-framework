@@ -7,9 +7,9 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// chain longer than <c>foldColumns</c> cards wraps under its own first card, so a long run
 /// snakes instead of running off. A join — a card with several parents — hangs off the deepest,
 /// last-ranked one for its column and its stacking, then moves with its subtree to its parents'
-/// mean row, never past the siblings above and below it in its parent's list, so its links leave
-/// its parents sideways and every sibling set keeps its order; whatever then overlaps in a column
-/// is pushed down in row order. Siblings the constraints do not pin are sorted toward what they
+/// mean row — a constrained join never past the constrained siblings above and below it in its
+/// parent's list, so every ordered set keeps its order — and its links leave its parents
+/// sideways; whatever then overlaps in a column is pushed down in row order. Siblings the constraints do not pin are sorted toward what they
 /// link to outside their branch, which reads a first layout, so the layout runs twice. With an
 /// edge spacing, the gap before a column that two or more links enter grows to a channel per
 /// link plus one; no gap is narrower than <c>minimumGap</c>.
@@ -211,14 +211,33 @@ internal static class OrganicCascade
                 band += Height(root) + rowGap;
             }
 
-            // A join moves with its subtree to its parents' mean row — but never past the sibling
-            // above or below it in its parent's list, so every ordered set keeps its order.
+            // A join moves with its subtree to its parents' mean row. A constrained join never
+            // passes the nearest constrained sibling above or below it in its parent's list, so
+            // every ordered set keeps its order; an unconstrained one is free to go.
             foreach (int id in ids.Where(id => parentsOf[id].Count > 1).OrderBy(id => rank[id]))
             {
-                var siblings = children[HangParent(id)];
-                int at = siblings.IndexOf(id);
-                float lowest = at > 0 ? placed[siblings[at - 1]].Y + size(siblings[at - 1]).H + rowGap : float.NegativeInfinity;
-                float highest = at + 1 < siblings.Count ? placed[siblings[at + 1]].Y - rowGap - size(id).H : float.PositiveInfinity;
+                float lowest = float.NegativeInfinity, highest = float.PositiveInfinity;
+                if (pinned.Contains(id))
+                {
+                    var siblings = children[HangParent(id)];
+                    int at = siblings.IndexOf(id);
+                    for (int k = at - 1; k >= 0; k--)
+                    {
+                        if (!pinned.Contains(siblings[k]))
+                            continue;
+                        lowest = placed[siblings[k]].Y + size(siblings[k]).H + rowGap;
+                        break;
+                    }
+
+                    for (int k = at + 1; k < siblings.Count; k++)
+                    {
+                        if (!pinned.Contains(siblings[k]))
+                            continue;
+                        highest = placed[siblings[k]].Y - rowGap - size(id).H;
+                        break;
+                    }
+                }
+
                 float mean = parentsOf[id].Average(Middle) - (size(id).H / 2f);
                 float target = MathF.Max(lowest, MathF.Min(highest, mean));
                 MoveSubtree(id, target - placed[id].Y);
