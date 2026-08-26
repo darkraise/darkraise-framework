@@ -19,7 +19,7 @@ public sealed class SmoothStepEdgeRouter : IEdgeRouter
         return Emit(points, radius);
     }
 
-    private static List<GraphPoint> Polyline(in EdgeRouteContext context)
+    internal static List<GraphPoint> Polyline(in EdgeRouteContext context)
     {
         var s = context.Source;
         var t = context.Target;
@@ -121,7 +121,7 @@ public sealed class SmoothStepEdgeRouter : IEdgeRouter
         };
 
     /// <summary>Drop duplicate and collinear points so no zero-length corner survives.</summary>
-    private static List<GraphPoint> Simplify(List<GraphPoint> points)
+    internal static List<GraphPoint> Simplify(List<GraphPoint> points)
     {
         const float epsilon = 0.001f;
         List<GraphPoint> result = [points[0]];
@@ -152,7 +152,7 @@ public sealed class SmoothStepEdgeRouter : IEdgeRouter
         return result;
     }
 
-    private static EdgePath Emit(List<GraphPoint> points, float radius)
+    internal static EdgePath Emit(List<GraphPoint> points, float radius)
     {
         var path = new EdgePath { LabelAnchor = MidpointAlong(points) };
         path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, points[0]));
