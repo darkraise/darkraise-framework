@@ -114,11 +114,9 @@ public sealed class EpubPackageEditor
             return null;
         }
 
-        if (entries.Count != _options.MaximumWrapperEntryCount)
+        if (entries.Count != 1)
         {
-            throw new InvalidDataException(
-                $"The wrapper archive contains {entries.Count} non-directory entries; the configured limit is {_options.MaximumWrapperEntryCount}."
-            );
+            throw new InvalidDataException("A wrapped EPUB archive must contain exactly one non-directory entry.");
         }
 
         var candidate = epubEntries[0];

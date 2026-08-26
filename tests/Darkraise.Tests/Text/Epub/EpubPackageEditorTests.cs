@@ -111,6 +111,15 @@ public sealed class EpubPackageEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task WriteMetadataAsync_rejects_a_multi_entry_wrapper_when_the_configured_entry_limit_is_higher()
+    {
+        var source = await EpubFixture.WriteMultiEntryWrapperAsync(_temporaryDirectory, "configured-multi-wrapper.zip");
+        var editor = new EpubPackageEditor(new EpubPackageProbeOptions { MaximumWrapperEntryCount = 2 });
+
+        await AssertFailureLeavesSourceAndNoOutputAsync(editor, source, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task WriteMetadataAsync_rejects_an_oversize_wrapper_without_writing_an_output()
     {
         var source = await EpubFixture.WriteWrappedAsync(_temporaryDirectory, "oversize-wrapper.zip", "Before", ["Old"]);
