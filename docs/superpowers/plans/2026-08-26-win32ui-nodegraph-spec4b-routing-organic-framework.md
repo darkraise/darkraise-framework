@@ -994,7 +994,7 @@ git commit -m "feat(nodegraph): lane spacing shared with step channels"
 
 **Interfaces:**
 - Consumes: Tasks 1–3.
-- Produces: `public sealed record EdgeRoutingMetrics(int Routed, int Searched, int Occluded, int Crossings, int Bends, long ElapsedMs)`. `CorridorRouter.Request(string EdgeId, GraphPoint Source, HandleSide SourceSide, int SourceObstacle, GraphPoint Target, HandleSide TargetSide, int TargetObstacle)`; `CorridorRouter.Route(string EdgeId, IReadOnlyList<GraphPoint> Points, bool Searched, bool Occluded)`; `CorridorRouter.Result(IReadOnlyList<Route> Routes, EdgeRoutingMetrics Metrics)`; `CorridorRouter.Route(CorridorMap map, IReadOnlyList<Request> requests, bool bundleFanIn) → Result` (routes in ordinal id order). Internal `Run` and `Plan` classes that Tasks 5 and 6 extend; `AssignLanes(CorridorMap, List<Plan>)` which this task writes provisionally (centre of the usable range) and Task 5 replaces.
+- Produces: `public sealed record EdgeRoutingMetrics(int Routed, int Searched, int Occluded, int Crossings, int Bends, long ElapsedMs)`. `CorridorRouter.Request(string EdgeId, GraphPoint Source, HandleSide SourceSide, int SourceObstacle, GraphPoint Target, HandleSide TargetSide, int TargetObstacle)`; `CorridorRouter.Route(string EdgeId, IReadOnlyList<GraphPoint> Points, bool Searched, bool Occluded)`; `CorridorRouter.Result(IReadOnlyList<Route> Routes, EdgeRoutingMetrics Metrics)`; `CorridorRouter.Compute(CorridorMap map, IReadOnlyList<Request> requests, bool bundleFanIn) → Result` (routes in ordinal id order). Internal `Run` and `Plan` classes that Tasks 5 and 6 extend; `AssignLanes(CorridorMap, List<Plan>)` which this task writes provisionally (centre of the usable range) and Task 5 replaces.
 
 **Implementer:** dcc-superpower-companions:impl-opus-low
 **Evaluation:** files 1 - spec 0 - coupling 1 - risk 2 = 4
@@ -1051,7 +1051,7 @@ public class CorridorRouterTests
         var rects = Grid();
         var map = CorridorMap.Build(rects, Margin);
         var request = LeftToRight("e", rects, 0, 3);
-        var result = CorridorRouter.Route(map, [request], bundleFanIn: false);
+        var result = CorridorRouter.Compute(map, [request], bundleFanIn: false);
         var route = Assert.Single(result.Routes);
         Assert.False(route.Searched);
         Assert.False(route.Occluded);
@@ -1066,7 +1066,7 @@ public class CorridorRouterTests
         var rects = Grid();
         var map = CorridorMap.Build(rects, Margin);
         var request = LeftToRight("e", rects, 0, 4);
-        var route = Assert.Single(CorridorRouter.Route(map, [request], bundleFanIn: false).Routes);
+        var route = Assert.Single(CorridorRouter.Compute(map, [request], bundleFanIn: false).Routes);
         Assert.False(route.Searched);
         AssertClear(map, route, request);
         Assert.Equal(4, route.Points.Count);
@@ -1081,7 +1081,7 @@ public class CorridorRouterTests
         var map = CorridorMap.Build(rects, Margin);
         // Card 0 to card 6: the straight line runs through card 3.
         var request = LeftToRight("e", rects, 0, 6);
-        var result = CorridorRouter.Route(map, [request], bundleFanIn: false);
+        var result = CorridorRouter.Compute(map, [request], bundleFanIn: false);
         var route = Assert.Single(result.Routes);
         Assert.True(route.Searched);
         Assert.False(route.Occluded);
@@ -1098,7 +1098,7 @@ public class CorridorRouterTests
         rects.Add(Card(120f, 30f));
         var map = CorridorMap.Build(rects, Margin);
         var request = LeftToRight("e", rects, 0, 4);
-        var route = Assert.Single(CorridorRouter.Route(map, [request], bundleFanIn: false).Routes);
+        var route = Assert.Single(CorridorRouter.Compute(map, [request], bundleFanIn: false).Routes);
         Assert.True(route.Searched);
         AssertClear(map, route, request);
     }
@@ -1109,7 +1109,7 @@ public class CorridorRouterTests
         var rects = new List<GraphRect> { Card(0f, 0f), Card(104f, 0f), Card(300f, 0f) };
         var map = CorridorMap.Build(rects, Margin);
         var request = LeftToRight("e", rects, 0, 2);
-        var result = CorridorRouter.Route(map, [request], bundleFanIn: false);
+        var result = CorridorRouter.Compute(map, [request], bundleFanIn: false);
         var route = Assert.Single(result.Routes);
         Assert.True(route.Occluded);
         Assert.Equal(1, result.Metrics.Occluded);
@@ -1124,8 +1124,8 @@ public class CorridorRouterTests
         var map = CorridorMap.Build(rects, Margin);
         var a = LeftToRight("a", rects, 0, 6);
         var b = LeftToRight("b", rects, 1, 4);
-        var forward = CorridorRouter.Route(map, [a, b], bundleFanIn: false);
-        var reversed = CorridorRouter.Route(map, [b, a], bundleFanIn: false);
+        var forward = CorridorRouter.Compute(map, [a, b], bundleFanIn: false);
+        var reversed = CorridorRouter.Compute(map, [b, a], bundleFanIn: false);
         Assert.Equal(new[] { "a", "b" }, forward.Routes.Select(r => r.EdgeId));
         Assert.Equal(forward.Routes.Select(r => r.Points), reversed.Routes.Select(r => r.Points));
         Assert.Equal(forward.Metrics with { ElapsedMs = 0 }, reversed.Metrics with { ElapsedMs = 0 });
@@ -1138,7 +1138,7 @@ public class CorridorRouterTests
         var map = CorridorMap.Build(rects, Margin);
         // Card 0's bottom port to card 4's top port.
         var request = new CorridorRouter.Request("e", new GraphPoint(50f, 40f), HandleSide.Bottom, 0, new GraphPoint(250f, 100f), HandleSide.Top, 4);
-        var route = Assert.Single(CorridorRouter.Route(map, [request], bundleFanIn: false).Routes);
+        var route = Assert.Single(CorridorRouter.Compute(map, [request], bundleFanIn: false).Routes);
         AssertClear(map, route, request);
         Assert.True(route.Points[1].Y > 40f && MathF.Abs(route.Points[1].X - 50f) < 0.001f);
     }
@@ -1245,7 +1245,7 @@ internal static class CorridorRouter
         public bool Occluded { get; set; }
     }
 
-    internal static Result Route(CorridorMap map, IReadOnlyList<Request> requests, bool bundleFanIn)
+    internal static Result Compute(CorridorMap map, IReadOnlyList<Request> requests, bool bundleFanIn)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(requests);
@@ -1663,7 +1663,7 @@ Append to `CorridorRouterTests`:
         var map = CorridorMap.Build(rects, Margin);
         // Rows 0, 1, 2 of column 0 into rows 1, 0, 0 of column 1: three verticals in the gap.
         var requests = new[] { LeftToRight("e1", rects, 0, 4), LeftToRight("e2", rects, 1, 3), LeftToRight("e3", rects, 2, 3) };
-        var result = CorridorRouter.Route(map, requests, bundleFanIn: false);
+        var result = CorridorRouter.Compute(map, requests, bundleFanIn: false);
         var xs = result.Routes.Select(VerticalRunX).ToArray();
         Assert.All(xs, x => Assert.InRange(x, 106f + Margin, 194f - Margin));
         Assert.Equal(3, xs.Distinct().Count());
@@ -1677,7 +1677,7 @@ Append to `CorridorRouterTests`:
     {
         var rects = Grid();
         var map = CorridorMap.Build(rects, Margin);
-        var route = Assert.Single(CorridorRouter.Route(map, [LeftToRight("e", rects, 0, 4)], bundleFanIn: false).Routes);
+        var route = Assert.Single(CorridorRouter.Compute(map, [LeftToRight("e", rects, 0, 4)], bundleFanIn: false).Routes);
         Assert.Equal(150f, VerticalRunX(route), 0.01f);
     }
 
@@ -1691,7 +1691,7 @@ Append to `CorridorRouterTests`:
         rects.Add(Card(140f, 120f));
         var map = CorridorMap.Build(rects, Margin);
         var requests = Enumerable.Range(0, 5).Select(r => LeftToRight($"e{r}", rects, r, 5)).ToList();
-        var result = CorridorRouter.Route(map, requests, bundleFanIn: false);
+        var result = CorridorRouter.Compute(map, requests, bundleFanIn: false);
         var xs = result.Routes.Select(VerticalRunX).ToArray();
         Assert.Equal(5, xs.Distinct().Count());
         Assert.All(xs, x => Assert.InRange(x, 106f, 134f));
@@ -1704,7 +1704,7 @@ Append to `CorridorRouterTests`:
         var rects = Grid();
         var map = CorridorMap.Build(rects, Margin);
         var requests = new[] { LeftToRight("a", rects, 0, 6), LeftToRight("b", rects, 1, 4), LeftToRight("c", rects, 2, 5) };
-        var result = CorridorRouter.Route(map, requests, bundleFanIn: false);
+        var result = CorridorRouter.Compute(map, requests, bundleFanIn: false);
         foreach (var (route, request) in result.Routes.Zip(requests))
             AssertClear(map, route, request);
         var verticals = result.Routes
@@ -1818,8 +1818,8 @@ git commit -m "feat(nodegraph): lanes per corridor cell"
         var rects = Grid();
         var map = CorridorMap.Build(rects, Margin);
         var fan = new[] { LeftToRight("e1", rects, 0, 4), LeftToRight("e2", rects, 1, 4), LeftToRight("e3", rects, 2, 4), LeftToRight("e4", rects, 0, 3) };
-        var apart = CorridorRouter.Route(map, fan, bundleFanIn: false);
-        var bundled = CorridorRouter.Route(map, fan, bundleFanIn: true);
+        var apart = CorridorRouter.Compute(map, fan, bundleFanIn: false);
+        var bundled = CorridorRouter.Compute(map, fan, bundleFanIn: true);
 
         var apartXs = apart.Routes.Take(3).Select(VerticalRunX).ToArray();
         Assert.Equal(3, apartXs.Distinct().Count());
@@ -1840,8 +1840,8 @@ git commit -m "feat(nodegraph): lanes per corridor cell"
         var rects = Grid();
         var map = CorridorMap.Build(rects, Margin);
         var single = LeftToRight("e", rects, 0, 4);
-        var apart = Assert.Single(CorridorRouter.Route(map, [single], bundleFanIn: false).Routes);
-        var bundled = Assert.Single(CorridorRouter.Route(map, [single], bundleFanIn: true).Routes);
+        var apart = Assert.Single(CorridorRouter.Compute(map, [single], bundleFanIn: false).Routes);
+        var bundled = Assert.Single(CorridorRouter.Compute(map, [single], bundleFanIn: true).Routes);
         Assert.Equal(apart.Points, bundled.Points);
     }
 ```
@@ -2290,7 +2290,7 @@ public partial class NodeGraph
             requests.Add(new CorridorRouter.Request(edge.Id, source.Point, source.Side, obstacleOf[edge.SourceId], target.Point, target.Side, obstacleOf[edge.TargetId]));
         }
 
-        var result = CorridorRouter.Route(map, requests, BundleFanIn);
+        var result = CorridorRouter.Compute(map, requests, BundleFanIn);
         var routes = new Dictionary<string, IReadOnlyList<GraphPoint>>(result.Routes.Count);
         foreach (var route in result.Routes)
             if (!route.Occluded)
