@@ -7,7 +7,29 @@ using Darkraise.Win32UI.Theming;
 public partial class NodeGraph
 {
     [ThemeExempt("routing geometry: how far a routed edge keeps from a card and from another lane, in graph units")]
-    internal const float CorridorMargin = 6f;
+    private const float DefaultCorridorMargin = 6f;
+
+    private float _corridorMargin = DefaultCorridorMargin;
+
+    /// <summary>
+    /// How far a routed edge keeps from a card and from the next lane, in graph units (6 by
+    /// default). A corridor narrower than twice this holds no lane, so a canvas whose cards sit
+    /// closer together than that — a dense layout — sets it from its own gaps, or every port is
+    /// walled in and the plain path is drawn. Changing it drops the routes.
+    /// </summary>
+    public float CorridorMargin
+    {
+        get => _corridorMargin;
+        set
+        {
+            float margin = MathF.Max(0.5f, value);
+            if (_corridorMargin == margin)
+                return;
+            _corridorMargin = margin;
+            InvalidateEdgeGeometry();
+            Invalidate();
+        }
+    }
 
     private bool _routeAroundObstacles;
 
