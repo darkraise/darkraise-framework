@@ -25,7 +25,7 @@ Verified on `begin.svr` on 2026-08-26 with a throwaway harness that runs the fra
 2. A dialog island (any single-source sub-DAG) is placed by the **tree placer**: columns by depth, subtrees contiguous, parent leading, a join on the row between its parents. The layered placer (70 crossings) and the staircase (2.3× taller, cannot place joins) were rejected on the numbers in §2.3.
 3. **Every link style attaches at fixed side ports**; the outline attachment goes.
 4. The **ring stays a circle** at today's `RingRadius`; fan and ring algorithms do not change.
-5. **Tie-break by id** inside an island; affinity comes from the placer's rules; islands pack **largest-first**; the corpus is measured both ways once, with a named fallback (§7).
+5. **Tie-break by id** inside an island; affinity comes from the placer's rules; islands pack **largest-first**; the corpus is measured both ways once, with a named fallback (§9).
 6. Approach 1 of three: islands → bodies → springs. Approach 2 (everything through the cascade, no force step) was rejected because a four-parent join sits at the mean row of parents spread across the island and the stars end up at the far right; approach 3 (force for every card) because the compiled order would rest on the repair pass.
 7. Verification order: the owner's eye on `begin.svr` first; the full suites and the corpus after the picture passes.
 
@@ -53,7 +53,8 @@ Links inside a body are placed by the body's rule and never move again. Links be
 Lays one tree body. The pre-fold shape with two rules restored; the fold is removed.
 
 - **Columns by depth.** Every card sits in the column of its longest-path depth from the body's source; a column is as wide as its widest card; the gap before a column that *n* links enter is `max(LayerSpacing, (n + 1) × EdgeSpacing)` for orthogonal edges, `LayerSpacing` otherwise, and never less than `2 × CorridorMargin + LaneSpacing` (one router corridor) — the layout exposes that floor as `OrganicLayoutOptions.MinimumGap` (default 32) so the router's constants are not imported.
-- **Subtrees contiguous, parent leading.** A parent's children stack downward in list order; each child's subtree occupies its rows before the next child begins, packed by contour (a subtree may tuck under a shorter sibling's tail as long as every card of the later sibling's subtree is below or right of every card of the earlier one's); the parent is level with its first child. A chain runs right along one row.
+- **Subtrees contiguous, parent leading.** A parent's children stack downward in list order; each child's subtree occupies its rows before the next child begins, subtree heights summed (no contour tucking — every card of a later sibling's subtree is below or right of every card of the earlier one's, which the modder's `cascade-branches-do-not-interleave` check relies on); the parent is level with its first child. A chain runs right along one row.
+- **A long chain wraps.** A run of single children longer than `FoldColumns` cards (default 8) continues on a new row under the run's first card, running right again, so a 40-card chain is eight columns wide instead of forty; the wrapped link is a mirrored flow link, which the gather and the tighten already keep.
 - **Joins between their parents.** A card with several parents inside the body hangs off its deepest, last-ranked parent for its column and stacking; after the stacking it moves, with its subtree, to the mean row of its parents' rows, or to the nearest free row toward the deepest parent if that row is taken by a card of the same column. A join is in a later column than all its parents, so the move cannot put it above an earlier-ranked sibling of any set it belongs to.
 - **Free siblings sort toward their outside links.** Siblings the constraints do not pin are ordered by the mean row of what their branch links to outside the branch, then rank; the placer runs once, reorders, runs again (the existing two-pass rule). Where a join's parents are free siblings this makes them adjacent, so the join lands between them.
 - **Order by construction.** Constrained siblings keep list order stacked downward, so (Y, then X) holds. The float repair still runs at the end as a safety net.
@@ -70,7 +71,7 @@ Otherwise `Simulate` runs over bodies: a body is a box whose centre is the parti
 3. `OrganicTighten` with bodies as clusters, its flow-link rule as today.
 4. The downward repair loop as today.
 
-`FoldDepth` and `FoldColumns` lose their role (the simulation no longer takes a core deeper than a threshold; it takes bodies) and are removed from `OrganicLayoutOptions`; `TightenRounds` stays.
+`FoldDepth` loses its role (the simulation no longer takes a core deeper than a threshold; it takes bodies) and is removed from `OrganicLayoutOptions`; `FoldColumns` stays as the chain-wrap width of §6; `TightenRounds` stays.
 
 ## 8. Modder
 
