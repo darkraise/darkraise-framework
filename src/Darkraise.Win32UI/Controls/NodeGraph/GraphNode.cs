@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Layout.Graph;
+
 /// <summary>
 /// A node in a <see cref="NodeGraph"/>. Positions are floats in graph space and are the single
 /// source of truth — the hosted control's integer bounds are derived from them, never the
@@ -350,6 +352,25 @@ public sealed class GraphNode
         }
     }
 
+    private GraphRect? _relativeObstacle;
+
+    /// <summary>
+    /// Presentation clearance relative to the card's top-left. When set, routed edges avoid this
+    /// rectangle instead of the card box; changing it drops cached routes because every corridor
+    /// may change.
+    /// </summary>
+    public GraphRect? RelativeObstacle
+    {
+        get => _relativeObstacle;
+        set
+        {
+            if (_relativeObstacle == value)
+                return;
+            _relativeObstacle = value;
+            Owner?.OnNodeMoved(this);
+        }
+    }
+
     public GraphHandleCollection Handles { get; }
 
     /// <summary>
@@ -377,4 +398,9 @@ public sealed class GraphNode
     internal float EffectiveWidth => Width ?? MeasuredWidth;
 
     internal float EffectiveHeight => Height ?? MeasuredHeight;
+
+    /// <summary>The obstacle rectangle in graph coordinates used by corridor routing.</summary>
+    internal GraphRect ObstacleBounds => RelativeObstacle is { } relative
+        ? new GraphRect(X + relative.X, Y + relative.Y, relative.Width, relative.Height)
+        : new GraphRect(X, Y, EffectiveWidth, EffectiveHeight);
 }

@@ -141,7 +141,7 @@ public partial class NodeGraph
             if (!node.Visible)
                 continue;
             obstacleOf[node.Id] = obstacles.Count;
-            obstacles.Add(new GraphRect(node.X, node.Y, node.EffectiveWidth, node.EffectiveHeight));
+            obstacles.Add(node.ObstacleBounds);
         }
 
         var map = CorridorMap.Build(obstacles, CorridorMargin);

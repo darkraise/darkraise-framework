@@ -130,6 +130,9 @@ public sealed class LayoutGraph
 
     public LayoutNode this[string id] => Nodes[_index[id]];
 
+    /// <summary>The node's presentation clearance relative to its own card top-left.</summary>
+    public GraphRect ClearanceOf(string id) => this[id].OwnClearance;
+
     /// <summary>Nodes attached directly to <paramref name="id"/>, in list order.</summary>
     public IReadOnlyList<string> ChildrenOf(string id) => _children.TryGetValue(id, out var list) ? list : NoChildren;
 
@@ -150,7 +153,7 @@ public sealed class LayoutGraph
     public GraphRect Footprint(string id)
     {
         var node = this[id];
-        var rect = new GraphRect(0f, 0f, node.Size.Width, node.Size.Height);
+        var rect = node.OwnClearance;
         foreach (string childId in ChildrenOf(id))
         {
             var child = Footprint(childId);
