@@ -121,19 +121,20 @@ public class OrganicLayoutTests
     }
 
     [Fact]
-    public void ChildrenPerRowDefaultsToFour()
+    public void AspectRatioDefaultsToOnePointSix()
     {
-        Assert.Equal(4, new OrganicLayoutOptions().ChildrenPerRow);
+        Assert.Equal(1.6f, new OrganicLayoutOptions().AspectRatio);
     }
 
     [Fact]
-    public void AWideFlowFoldsIntoRowsAtTheDefaultAndStacksAtOne()
+    public void AWideFlowFoldsTowardTheAspect()
     {
-        // A root with eight branches of three cards each. Folded, the drawing is wider than
-        // tall; stacked one per row, taller than wide.
+        // A root with twelve branches of three cards — shallow enough for the cascade, wide
+        // enough to fold: at the default aspect the drawing is a few rows, wider than tall but
+        // nowhere near one row; at a much wider aspect it is wider still.
         var nodes = new List<LayoutNode> { Node("r") };
         var edges = new List<LayoutEdge>();
-        for (int b = 0; b < 8; b++)
+        for (int b = 0; b < 12; b++)
         {
             nodes.Add(Node($"b{b}"));
             nodes.Add(Node($"c{b}"));
@@ -144,12 +145,12 @@ public class OrganicLayoutTests
         }
 
         var graph = new LayoutGraph(nodes, edges);
-        var folded = new OrganicLayout().Compute(graph);
-        var stacked = new OrganicLayout { Options = new() { ChildrenPerRow = 1 } }.Compute(graph);
-        Assert.True(folded.Applied && stacked.Applied);
-        Assert.True(folded.Metrics.Width > folded.Metrics.Height, $"folded {folded.Metrics.Width} × {folded.Metrics.Height}");
-        Assert.True(stacked.Metrics.Height > stacked.Metrics.Width, $"stacked {stacked.Metrics.Width} × {stacked.Metrics.Height}");
-        Assert.True(folded.Metrics.Height < stacked.Metrics.Height);
+        var normal = new OrganicLayout().Compute(graph);
+        var wide = new OrganicLayout { Options = new() { AspectRatio = 8f } }.Compute(graph);
+        Assert.True(normal.Applied && wide.Applied);
+        float ratio = normal.Metrics.Width / normal.Metrics.Height;
+        Assert.InRange(ratio, 0.8f, 4f);
+        Assert.True(wide.Metrics.Width > normal.Metrics.Width, $"wide {wide.Metrics.Width}, normal {normal.Metrics.Width}");
     }
 
     [Fact]

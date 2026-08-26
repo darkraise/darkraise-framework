@@ -1,18 +1,25 @@
 namespace Darkraise.Win32UI.Layout.Graph;
 
 /// <summary>
-/// The cascade: every subtree is a block — the node's card at the top-left, its children's blocks
-/// to the right in rows of at most <c>childrenPerRow</c>, rank order left to right, rows top to
-/// bottom, each row as tall as its tallest block — so siblings read like text and the order
-/// (Y, then X) holds by construction. The code roots are the children of a virtual root at the
-/// left. A join — a node with several parents — hangs off the deepest, last-ranked one and stays
-/// in that block. Siblings the constraints do not pin are sorted toward what they link to outside
-/// their branch — by row, then by column — so those links need not cross; that reads a first
-/// layout, so the layout runs twice. With an edge spacing, the gap before a card's children grows to a channel
-/// per link plus one.
+/// The cascade: every subtree is a block — its head card at the top-left, then its items in rows
+/// to the right: the run of single children after the head, then the last card's child blocks,
+/// in order. A row wraps once it holds four items and the next would cross the block's budget,
+/// the square root of the subtree's card area times the target aspect, so a block — and so the
+/// band — comes out near that aspect whatever the card size, and a chain snakes instead of
+/// running straight right. Rows descend and items increase in X within a row, so the order
+/// (Y, then X) holds by construction for siblings, which are consecutive items. The code roots
+/// are the items of a virtual root at the left. A join — a node with several parents — hangs off
+/// the deepest, last-ranked one and stays in that block. Siblings the constraints do not pin are
+/// sorted toward what they link to outside their branch — by row, then by column — so those
+/// links need not cross; that reads a first layout, so the layout runs twice. With an edge
+/// spacing, the gap after a card with several children grows to a channel per link plus one.
 /// </summary>
 internal static class OrganicCascade
 {
+    internal const float DefaultAspectRatio = 1.6f;
+
+    private const int MinItemsPerRow = 4;
+
     internal static Dictionary<int, (float X, float Y)> Place(
         List<int> ids,
         List<int>[] outgoing,
@@ -24,9 +31,9 @@ internal static class OrganicCascade
         float rowGap,
         float edgeSpacing,
         HashSet<int> pinned,
-        int childrenPerRow)
+        float aspectRatio)
     {
-        int perRow = Math.Max(1, childrenPerRow);
+        float aspect = aspectRatio > 0f ? aspectRatio : DefaultAspectRatio;
         var members = ids.ToHashSet();
         var children = ids.ToDictionary(id => id, _ => new List<int>());
         var parentsOf = new Dictionary<int, List<int>>();
@@ -45,79 +52,145 @@ internal static class OrganicCascade
             children[parent].Add(id);
         }
 
-        // Orthogonal edges want a channel each in the gap before a card's children.
+        // Orthogonal edges want a channel each in the gap after a card with several children.
         float ChildGap(int id) =>
             edgeSpacing > 0f && children[id].Count > 1 ? MathF.Max(columnGap, (children[id].Count + 1) * edgeSpacing) : columnGap;
 
-        var blockSize = new Dictionary<int, (float W, float H)>();
-
-        (float W, float H) RowsSize(List<int> list)
+        var area = new Dictionary<int, double>();
+        double Area(int id)
         {
-            float width = 0f, height = 0f;
-            for (int start = 0; start < list.Count; start += perRow)
-            {
-                float rowWidth = 0f, rowHeight = 0f;
-                for (int k = start; k < Math.Min(start + perRow, list.Count); k++)
-                {
-                    var (bw, bh) = BlockSize(list[k]);
-                    rowWidth += (k > start ? columnGap : 0f) + bw;
-                    rowHeight = MathF.Max(rowHeight, bh);
-                }
-
-                width = MathF.Max(width, rowWidth);
-                height += (start > 0 ? rowGap : 0f) + rowHeight;
-            }
-
-            return (width, height);
+            if (area.TryGetValue(id, out double a))
+                return a;
+            var (w, h) = size(id);
+            a = (double)(w + columnGap) * (h + rowGap);
+            foreach (int child in children[id])
+                a += Area(child);
+            return area[id] = a;
         }
 
-        (float W, float H) BlockSize(int id)
+        List<int> Sequence(int head)
         {
-            if (blockSize.TryGetValue(id, out var cached))
-                return cached;
-            var (w, h) = size(id);
-            if (children[id].Count == 0)
-                return blockSize[id] = (w, h);
-            var (rw, rh) = RowsSize(children[id]);
-            return blockSize[id] = (w + ChildGap(id) + rw, MathF.Max(h, rh));
+            var seq = new List<int> { head };
+            int cur = head;
+            while (children[cur].Count == 1)
+            {
+                cur = children[cur][0];
+                seq.Add(cur);
+            }
+
+            return seq;
         }
 
         var placed = new Dictionary<int, (float X, float Y)>(ids.Count);
+        var blockSize = new Dictionary<int, (float W, float H)>();
+
+        (float W, float H) BlockSize(int head)
+        {
+            if (blockSize.TryGetValue(head, out var cached))
+                return cached;
+            return blockSize[head] = Lay(head, 0f, 0f, commit: false);
+        }
+
+        // Lays the block whose head is `head` with its top-left at (x0, y0) and returns its size;
+        // without commit it only measures.
+        (float W, float H) Lay(int head, float x0, float y0, bool commit)
+        {
+            var seq = Sequence(head);
+            int last = seq[^1];
+            var (hw, hh) = size(head);
+            var items = new List<(int Id, bool Block, float W, float H, float GapAfter)>();
+            for (int k = 1; k < seq.Count; k++)
+            {
+                var (w, h) = size(seq[k]);
+                items.Add((seq[k], false, w, h, ChildGap(seq[k])));
+            }
+
+            foreach (int child in children[last])
+            {
+                var (bw, bh) = BlockSize(child);
+                items.Add((child, true, bw, bh, columnGap));
+            }
+
+            if (commit)
+                placed[head] = (x0, y0);
+
+            float gridX = hw + ChildGap(head);
+            float budget = MathF.Max((float)Math.Sqrt(Area(head) * aspect), gridX + (items.Count == 0 ? 0f : items.Max(i => i.W)));
+            float rowX = gridX, rowTop = 0f, rowHeight = hh, bottom = hh, width = hw;
+            int inRow = 0;
+            float gapBefore = 0f;
+            foreach (var item in items)
+            {
+                if (inRow >= MinItemsPerRow && rowX + gapBefore + item.W > budget)
+                {
+                    rowTop = bottom + rowGap;
+                    rowX = gridX;
+                    rowHeight = 0f;
+                    inRow = 0;
+                    gapBefore = 0f;
+                }
+
+                float ix = rowX + gapBefore;
+                if (commit)
+                {
+                    if (item.Block)
+                        Lay(item.Id, x0 + ix, y0 + rowTop, commit: true);
+                    else
+                        placed[item.Id] = (x0 + ix, y0 + rowTop);
+                }
+
+                rowX = ix + item.W;
+                rowHeight = MathF.Max(rowHeight, item.H);
+                bottom = MathF.Max(bottom, rowTop + rowHeight);
+                width = MathF.Max(width, rowX);
+                inRow++;
+                gapBefore = item.GapAfter;
+            }
+
+            return (width, bottom);
+        }
+
+        // The roots are the items of a virtual root with no head: same rows, from the band's area.
+        void LayRoots()
+        {
+            double total = roots.Sum(Area);
+            float widest = roots.Count == 0 ? 0f : roots.Max(r => BlockSize(r).W);
+            float budget = MathF.Max((float)Math.Sqrt(total * aspect), widest);
+            float rowX = 0f, rowTop = 0f, rowHeight = 0f, bottom = 0f;
+            int inRow = 0;
+            foreach (int root in roots)
+            {
+                var (bw, bh) = BlockSize(root);
+                float gapBefore = inRow > 0 ? columnGap : 0f;
+                if (inRow >= MinItemsPerRow && rowX + gapBefore + bw > budget)
+                {
+                    rowTop = bottom + rowGap;
+                    rowX = 0f;
+                    rowHeight = 0f;
+                    inRow = 0;
+                    gapBefore = 0f;
+                }
+
+                float ix = rowX + gapBefore;
+                Lay(root, ix, rowTop, commit: true);
+                rowX = ix + bw;
+                rowHeight = MathF.Max(rowHeight, bh);
+                bottom = MathF.Max(bottom, rowTop + rowHeight);
+                inRow++;
+            }
+        }
+
         for (int pass = 0; pass < 2; pass++)
         {
             if (pass == 1)
                 ReorderSiblings();
+            area.Clear();
             blockSize.Clear();
             placed.Clear();
-            PutRows(roots, 0f, 0f);
+            LayRoots();
         }
 
         return placed;
-
-        void PutRows(List<int> list, float x, float top)
-        {
-            float cursor = top;
-            for (int start = 0; start < list.Count; start += perRow)
-            {
-                float cx = x, rowHeight = 0f;
-                for (int k = start; k < Math.Min(start + perRow, list.Count); k++)
-                {
-                    Put(list[k], cx, cursor);
-                    var (bw, bh) = BlockSize(list[k]);
-                    cx += bw + columnGap;
-                    rowHeight = MathF.Max(rowHeight, bh);
-                }
-
-                cursor += rowHeight + rowGap;
-            }
-        }
-
-        void Put(int id, float x, float top)
-        {
-            placed[id] = (x, top);
-            if (children[id].Count > 0)
-                PutRows(children[id], x + size(id).W + ChildGap(id), top);
-        }
 
         (float Y, float X) Middle(int id) => (placed[id].Y + (size(id).H / 2f), placed[id].X + (size(id).W / 2f));
 
