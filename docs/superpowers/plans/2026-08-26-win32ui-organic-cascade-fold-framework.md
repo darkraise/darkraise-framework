@@ -565,3 +565,9 @@ Both tasks executed inline, then the spec was revised twice on the modder's `beg
 - `d6c44616`, `70c687b8` — the repair loop runs until nothing moves, and its separation pushes only downward by a rank-ordered reference: pushing a later-ranked card up when it sat above ping-ponged until `Separate` gave up, leaving 16 over 33 on `begin.svr` (traced stage by stage).
 
 Suite: 11,208 passed / 3 pre-existing Calendar failures / 1 skipped (plus the clipboard flake). `begin.svr` through the modder, before this plan → after: Simple 2,829 × 5,160 → 1,979 × 3,315 (fit zoom 0.17 → 0.26); Standard 4,409 × 5,187 → 3,837 × 4,294 (0.17 → 0.20); overlaps 0 in both. The revised spec §4 describes what was built.
+
+### Follow-ups after the owner's second look (2026-08-26, same branch)
+
+- `9ed922c8` — a wrapped row's gap holds a channel per link entering it (the chain's return and the head's links), so the router has room under a folded row.
+- `191bede6` — **router fix, found through the fold:** with link style Auto or Straight the modder attaches links to the card's *perimeter*, and a Standard card's shape puts that port inside the node box; `CorridorMap.PortCell` probed 1.5 margins past the port, inside the port's own grown obstacle, found no cell and walled the link. The probe now starts from the obstacle's box edge on the port's side. Found by replaying the app's dumped nodes and links in a framework test (0 occluded) against the app (59), then reading `HandlePosition`'s perimeter branch. `begin.svr` Standard: 59 → 0 occluded. Regression test `APortInsideItsOwnBoxIsNotWalledIn`.
+- Suite after both: 11,211 passed / 3 pre-existing Calendar failures / 1 skipped.
