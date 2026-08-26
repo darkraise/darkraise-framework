@@ -43,6 +43,32 @@ public sealed class EpubPackageProbeTests : IDisposable
     }
 
     [Fact]
+    public async Task ProbeAsync_rejects_wrapper_with_more_than_one_non_directory_entry()
+    {
+        var path = await EpubFixture.WriteMultiEntryWrapperAsync(_temporaryDirectory);
+
+        var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(EpubPackageKind.Unknown, result.PackageKind);
+        Assert.Equal(EpubPackageCompatibility.Unreadable, result.Compatibility);
+        Assert.Contains(result.Diagnostics, finding => finding.Code == "WrapperEntryCountExceeded");
+    }
+
+    [Fact]
+    public async Task ProbeAsync_rejects_wrapper_larger_than_the_configured_uncompressed_limit()
+    {
+        var path = await EpubFixture.WriteWrappedAsync(_temporaryDirectory, "Too large");
+
+        var result = await new EpubPackageProbe(
+            new EpubPackageProbeOptions { MaximumWrapperUncompressedBytes = 1 }
+        ).ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(EpubPackageKind.Unknown, result.PackageKind);
+        Assert.Equal(EpubPackageCompatibility.Unreadable, result.Compatibility);
+        Assert.Contains(result.Diagnostics, finding => finding.Code == "WrapperTooLarge");
+    }
+
+    [Fact]
     public async Task ProbeAsync_reports_missing_container_as_a_typed_finding()
     {
         var path = await EpubFixture.WriteArchiveWithoutContainerAsync(_temporaryDirectory);
@@ -87,6 +113,18 @@ public sealed class EpubPackageProbeTests : IDisposable
             await using var stream = new FileStream(wrapperPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false);
             archive.CreateEntryFromFile(innerPath, "book.epub", CompressionLevel.NoCompression);
+            return wrapperPath;
+        }
+
+        public static async Task<string> WriteMultiEntryWrapperAsync(string directory)
+        {
+            var firstPath = await WriteEpubAsync(directory, "First title");
+            var secondPath = await WriteEpubAsync(directory, "Second title");
+            var wrapperPath = Path.Combine(directory, $"{Guid.NewGuid():N}-multi-wrapper.zip");
+            await using var stream = new FileStream(wrapperPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false);
+            archive.CreateEntryFromFile(firstPath, "first.epub", CompressionLevel.NoCompression);
+            archive.CreateEntryFromFile(secondPath, "second.epub", CompressionLevel.NoCompression);
             return wrapperPath;
         }
 

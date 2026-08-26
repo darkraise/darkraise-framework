@@ -37,10 +37,15 @@ public sealed class EpubPackageProbe
             using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false, Format.Constants.DefaultEncoding);
 
-            var wrapperEntry = FindWrapperEntry(archive);
-            if (wrapperEntry != null)
+            var wrapper = InspectWrapper(archive);
+            if (wrapper.DiagnosticCode != null)
             {
-                using var wrappedStream = CopyWrapperEntry(wrapperEntry, cancellationToken);
+                return Task.FromResult(Unreadable(wrapper.DiagnosticCode, wrapper.DiagnosticMessage!));
+            }
+
+            if (wrapper.Entry != null)
+            {
+                using var wrappedStream = CopyWrapperEntry(wrapper.Entry, cancellationToken);
                 using var wrappedArchive = new ZipArchive(
                     wrappedStream,
                     ZipArchiveMode.Read,
@@ -132,19 +137,37 @@ public sealed class EpubPackageProbe
         }
     }
 
-    private ZipArchiveEntry? FindWrapperEntry(ZipArchive archive)
+    private WrapperInspection InspectWrapper(ZipArchive archive)
     {
-        var entries = archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToList();
-        if (entries.Count != _options.MaximumWrapperEntryCount)
+        if (archive.TryGetEntryImproved(Format.Constants.OcfPath) != null)
         {
-            return null;
+            return new WrapperInspection();
         }
 
-        var candidate = entries[0];
-        return candidate.Name.EndsWith(".epub", StringComparison.OrdinalIgnoreCase)
-            && candidate.Length <= _options.MaximumWrapperUncompressedBytes
-            ? candidate
-            : null;
+        var entries = archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToList();
+        var epubEntries = entries.Where(entry => entry.Name.EndsWith(".epub", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (epubEntries.Count == 0)
+        {
+            return new WrapperInspection();
+        }
+
+        if (entries.Count != _options.MaximumWrapperEntryCount)
+        {
+            return new WrapperInspection(
+                null,
+                "WrapperEntryCountExceeded",
+                $"The wrapper archive contains {entries.Count} non-directory entries; the configured limit is {_options.MaximumWrapperEntryCount}."
+            );
+        }
+
+        var candidate = epubEntries[0];
+        return candidate.Length > _options.MaximumWrapperUncompressedBytes
+            ? new WrapperInspection(
+                null,
+                "WrapperTooLarge",
+                $"The wrapper EPUB entry exceeds the configured {_options.MaximumWrapperUncompressedBytes}-byte uncompressed limit."
+            )
+            : new WrapperInspection(candidate);
     }
 
     private MemoryStream CopyWrapperEntry(ZipArchiveEntry entry, CancellationToken cancellationToken)
@@ -262,4 +285,10 @@ public sealed class EpubPackageProbe
         exception is IOException or UnauthorizedAccessException or InvalidDataException or XmlDocumentTooLargeException;
 
     private sealed class XmlDocumentTooLargeException : Exception;
+
+    private sealed record WrapperInspection(
+        ZipArchiveEntry? Entry = null,
+        string? DiagnosticCode = null,
+        string? DiagnosticMessage = null
+    );
 }
