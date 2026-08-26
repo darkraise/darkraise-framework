@@ -376,18 +376,20 @@ internal static class OrganicDecomposer
             placementAnchorsByBody[publicBody].Add(condensedNode);
         }
 
-        var flowGroups = new List<OrganicFlowGroup>();
+        var rawFlowBodies = new List<List<int>>();
         foreach (int source in ownership.Sources)
         {
             var condensedNodes = privateMembers[source];
-            flowGroups.Add(new OrganicFlowGroup(
-                new OrganicList<int>(condensedNodes.Select(node => publicBodyOfCondensed[node]).Distinct().ToList())));
+            rawFlowBodies.Add(condensedNodes
+                .Select(node => publicBodyOfCondensed[node])
+                .Distinct()
+                .ToList());
         }
         foreach (int node in condensedIds.Where(node => ownership.OwnerOf[node] < 0))
         {
-            flowGroups.Add(new OrganicFlowGroup(
-                new OrganicList<int>([publicBodyOfCondensed[node]])));
+            rawFlowBodies.Add([publicBodyOfCondensed[node]]);
         }
+        var flowGroups = MergeFlowsByPublicBody(rawFlowBodies);
 
         return new OrganicPlacementProjection(
             outgoing,
@@ -402,6 +404,68 @@ internal static class OrganicDecomposer
                 .Select(anchors => (IReadOnlyList<int>)new OrganicList<int>(anchors))
                 .ToList()),
             new OrganicList<OrganicFlowGroup>(flowGroups));
+    }
+
+    /// <summary>
+    /// The legacy condensed ownership pass can mention one public body from more than one flow.
+    /// A placement flow must own complete public bodies, so join those flows before body expansion.
+    /// Components retain their earliest legacy flow and body first-occurrence order.
+    /// </summary>
+    private static IReadOnlyList<OrganicFlowGroup> MergeFlowsByPublicBody(IReadOnlyList<List<int>> rawFlowBodies)
+    {
+        var parent = Enumerable.Range(0, rawFlowBodies.Count).ToArray();
+
+        int Find(int flow)
+        {
+            while (parent[flow] != flow)
+            {
+                parent[flow] = parent[parent[flow]];
+                flow = parent[flow];
+            }
+            return flow;
+        }
+
+        void Join(int left, int right)
+        {
+            left = Find(left);
+            right = Find(right);
+            if (left == right)
+                return;
+            if (left > right)
+                (left, right) = (right, left);
+            parent[right] = left;
+        }
+
+        var firstFlowOfBody = new Dictionary<int, int>();
+        for (int flow = 0; flow < rawFlowBodies.Count; flow++)
+            foreach (int body in rawFlowBodies[flow])
+                if (firstFlowOfBody.TryGetValue(body, out int first))
+                    Join(first, flow);
+                else
+                    firstFlowOfBody.Add(body, flow);
+
+        var components = new Dictionary<int, List<int>>();
+        for (int flow = 0; flow < rawFlowBodies.Count; flow++)
+        {
+            int root = Find(flow);
+            if (!components.TryGetValue(root, out var flows))
+                components[root] = flows = [];
+            flows.Add(flow);
+        }
+
+        return components
+            .OrderBy(component => component.Value[0])
+            .Select(component =>
+            {
+                var bodies = new List<int>();
+                var seen = new HashSet<int>();
+                foreach (int flow in component.Value)
+                    foreach (int body in rawFlowBodies[flow])
+                        if (seen.Add(body))
+                            bodies.Add(body);
+                return new OrganicFlowGroup(new OrganicList<int>(bodies));
+            })
+            .ToList();
     }
 
     private static (int[] OwnerOf, IReadOnlyList<int> Sources) FindOwners(
