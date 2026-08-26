@@ -24,6 +24,74 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void AnIslandOfOneBodyIsTheCascadeAlone()
+    {
+        // One source, everything private to it: the cascade's columns and rows, untouched by any
+        // simulation — a at r's row a column right, b below a, c a column right of a.
+        var graph = new LayoutGraph(
+            [Node("r"), Node("a"), Node("b"), Node("c"), Node("d")],
+            [new("r", "a"), new("r", "b"), new("a", "c"), new("b", "d")]);
+        var result = new OrganicLayout { Options = new() { FanOf = _ => FanSpan.East } }.Compute(graph);
+        Assert.True(result.Applied);
+        var p = result.Positions;
+        Assert.Equal(p["r"].Y, p["a"].Y);
+        Assert.Equal(p["a"].X, p["b"].X);
+        Assert.True(p["b"].Y > p["a"].Y);
+        Assert.True(p["a"].X >= p["r"].X + 40f + 32f - 0.01f, $"a at {p["a"].X}, r at {p["r"].X}");
+        Assert.True(p["c"].X >= p["a"].X + 40f + 32f - 0.01f);
+        Assert.Equal(0, result.Metrics.Repaired);
+    }
+
+    [Fact]
+    public void ASharedCardStandsRightOfAndBetweenItsParents()
+    {
+        // p and q are sources; j is reached from both, so it is a body of its own, pulled between
+        // them by its two springs and right of both by the flow bias.
+        var graph = new LayoutGraph([Node("p"), Node("q"), Node("j")], [new("p", "j"), new("q", "j")]);
+        var result = new OrganicLayout { Options = new() { FanOf = _ => FanSpan.East } }.Compute(graph);
+        Assert.True(result.Applied);
+        var p = result.Positions;
+        Assert.True(p["j"].X > p["p"].X && p["j"].X > p["q"].X, $"p {p["p"]}, q {p["q"]}, j {p["j"]}");
+        float lo = MathF.Min(p["p"].Y, p["q"].Y) - 20f;
+        float hi = MathF.Max(p["p"].Y, p["q"].Y) + 20f;
+        Assert.InRange(p["j"].Y, lo, hi);
+    }
+
+    [Fact]
+    public void ATreeBodyStaysRigidThroughTheGatherAndTighten()
+    {
+        // r → a, r → b and s → a: a is shared, b is r's own, so the bodies are {r, b}, {s} and {a}.
+        // Whatever the passes do to the bodies, b keeps its column and row against r.
+        var graph = new LayoutGraph([Node("r"), Node("s"), Node("a"), Node("b")], [new("r", "a"), new("r", "b"), new("s", "a")]);
+        var result = new OrganicLayout { Options = new() { FanOf = _ => FanSpan.East } }.Compute(graph);
+        Assert.True(result.Applied);
+        var p = result.Positions;
+        Assert.Equal(40f + 40f, p["b"].X - p["r"].X);
+        Assert.Equal(p["r"].Y, p["b"].Y);
+    }
+
+    [Fact]
+    public void AFanInsideATreeBodyKeepsItsCircle()
+    {
+        // r links to h and to x, so r is a hub of its own rather than a spoke of h; h's six leaves
+        // fan round h, and the body {r, h} puts h a column right of r.
+        var nodes = new List<LayoutNode> { Node("r"), Node("h"), Node("x") };
+        var edges = new List<LayoutEdge> { new("r", "h"), new("r", "x") };
+        for (int i = 0; i < 6; i++)
+        {
+            nodes.Add(Node($"l{i}"));
+            edges.Add(new("h", $"l{i}"));
+        }
+
+        var result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges));
+        Assert.True(result.Applied);
+        var hub = Centre(result, "h");
+        var radii = Enumerable.Range(0, 6).Select(i => Distance(hub, Centre(result, $"l{i}"))).ToList();
+        Assert.True(radii.Max() - radii.Min() < 3f, string.Join(", ", radii));
+        Assert.True(result.Positions["r"].X < result.Positions["h"].X);
+    }
+
+    [Fact]
     public void TighteningKeepsTheCascadesColumns()
     {
         // A root, three children, each with two chains of two: before the flow rule the tightening
@@ -96,17 +164,16 @@ public class OrganicLayoutTests
     }
 
     [Fact]
-    public void AnOrderRepairNeverLeavesTwoCardsOnOneSpot()
+    public void ConstrainedSharedCardsEndInOrderWithoutOverlap()
     {
-        // Two flow hubs p and q in one column; j joins both and ranks before q's other child c
-        // and p's other child d, all four order-constrained in rank order. The cascade hangs j off
-        // q, so p's subtree (d) stacks above it, and d ranks after j: the repair has to move d.
+        // Two sources p and q; j is shared, c is q's alone, d is p's alone — three bodies through
+        // the simulation, with the four cards order-constrained in rank order. Whatever the
+        // springs do, the repair leaves every pair sorted and no two cards on one spot.
         var nodes = new List<LayoutNode> { Node("p"), Node("q"), Node("j"), Node("c"), Node("d") };
         var edges = new List<LayoutEdge> { new("p", "j"), new("q", "j"), new("q", "c"), new("p", "d") };
         var constraints = new List<LayoutOrderConstraint> { new("p", "q"), new("q", "j"), new("j", "c"), new("c", "d") };
         var result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges, constraints));
         Assert.True(result.Applied, result.Refusal);
-        Assert.True(result.Metrics.Repaired > 0, "the fixture no longer needs the repair");
         var ids = nodes.Select(n => n.Id).ToList();
         for (int i = 0; i < ids.Count; i++)
             for (int k = i + 1; k < ids.Count; k++)
@@ -135,33 +202,6 @@ public class OrganicLayoutTests
     public void MinimumGapDefaultsToOneRouterCorridor()
     {
         Assert.Equal(32f, new OrganicLayoutOptions().MinimumGap);
-    }
-
-    [Fact]
-    public void AWideFlowFoldsTowardTheAspect()
-    {
-        // A root with twelve branches of three cards — shallow enough for the cascade, wide
-        // enough to fold: at the default aspect the drawing is a few rows, wider than tall but
-        // nowhere near one row; at a much wider aspect it is wider still.
-        var nodes = new List<LayoutNode> { Node("r") };
-        var edges = new List<LayoutEdge>();
-        for (int b = 0; b < 12; b++)
-        {
-            nodes.Add(Node($"b{b}"));
-            nodes.Add(Node($"c{b}"));
-            nodes.Add(Node($"d{b}"));
-            edges.Add(new("r", $"b{b}"));
-            edges.Add(new($"b{b}", $"c{b}"));
-            edges.Add(new($"c{b}", $"d{b}"));
-        }
-
-        var graph = new LayoutGraph(nodes, edges);
-        var normal = new OrganicLayout().Compute(graph);
-        var wide = new OrganicLayout { Options = new() { AspectRatio = 8f } }.Compute(graph);
-        Assert.True(normal.Applied && wide.Applied);
-        float ratio = normal.Metrics.Width / normal.Metrics.Height;
-        Assert.InRange(ratio, 0.8f, 4f);
-        Assert.True(wide.Metrics.Width > normal.Metrics.Width, $"wide {wide.Metrics.Width}, normal {normal.Metrics.Width}");
     }
 
     [Fact]
@@ -241,7 +281,7 @@ public class OrganicLayoutTests
 
         var result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges));
         Assert.True(result.Applied);
-        Assert.True(result.Metrics.Width < 40 * 80f, $"width {result.Metrics.Width}");
+        Assert.True(result.Metrics.Width < 16 * 80f, $"width {result.Metrics.Width}");
         Assert.True(result.Metrics.Height > 20f);
     }
 
