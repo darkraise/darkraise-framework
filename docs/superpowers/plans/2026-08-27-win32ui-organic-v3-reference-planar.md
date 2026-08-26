@@ -308,7 +308,7 @@ Expected: build failure because `ScriptLayoutFootprint` and `FootprintOf` do not
 - [ ] **Step 3: Implement the footprint value and metrics contract**
 
 ```csharp
-internal readonly record struct ScriptLayoutFootprint(
+public readonly record struct ScriptLayoutFootprint(
     int CardWidth,
     int CardHeight,
     GraphRect Clearance)
@@ -988,7 +988,7 @@ internal static NodeGraph BuildValidationGraph(
     ScriptGraphDocument document,
     IReadOnlyDictionary<int, (int X, int Y)> storedPositions,
     ScriptLayoutMetrics metrics,
-    ScriptLinkStyle linkStyle);
+    string linkStyle);
 ```
 
 It creates an inert `NodeGraph`, calls the existing node/link projection functions, applies `storedPositions` through the supplied scale, ensures all routes, validates, and disposes the graph after use. Convert positions, identify a violated order pair, and translate the smallest containing rigid body; escalate to its island only if a body move conflicts with another footprint. Reproject with `BuildValidationGraph`, route, and validate. Return refusal with offender ids on any remaining issue.
