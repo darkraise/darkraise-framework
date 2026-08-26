@@ -92,6 +92,25 @@ public class LayoutGraphTests
     }
 
     [Fact]
+    public void FootprintUsesClearanceRelativeToCardTopLeft()
+    {
+        var graph = new LayoutGraph(
+            [new LayoutNode("a", new(36, 36), Clearance: new GraphRect(-12, 0, 60, 55))], []);
+        Assert.Equal(new GraphRect(-12, 0, 60, 55), graph.ClearanceOf("a"));
+        Assert.Equal(new GraphRect(-12, 0, 60, 55), graph.Footprint("a"));
+    }
+
+    [Fact]
+    public void AttachedClearancesUnionAtTheirStoredOffsets()
+    {
+        var graph = new LayoutGraph([
+            new LayoutNode("a", new(40, 20)),
+            new LayoutNode("label", new(10, 10), "a", new(-15, 25), new(-2, -1, 14, 12)),
+        ], []);
+        Assert.Equal(new GraphRect(-17, 0, 57, 36), graph.Footprint("a"));
+    }
+
+    [Fact]
     public void AnchorOfWalksTheChainAndChildrenOfListsDirectChildren()
     {
         var graph = new LayoutGraph([Node("a"), Node("b", parent: "a"), Node("c", parent: "b"), Node("d", parent: "a")], []);

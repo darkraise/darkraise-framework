@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Layout.Graph;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -125,6 +126,28 @@ public class NodeGraphCorridorRoutingTests
         Assert.Equal(1, metrics.Searched);
         Assert.Equal(0, metrics.Occluded);
         Assert.Equal(1, graph.CorridorBuildCountForTests);
+    }
+
+    [Fact]
+    public void RelativeObstacleReroutesAndInvalidatesCachedCorridors()
+    {
+        var graph = Graph();
+        var label = Node("label", 200f, 100f);
+        graph.Nodes.Add(Node("a", 0f, 0f));
+        graph.Nodes.Add(label);
+        graph.Nodes.Add(Node("c", 400f, 0f));
+        graph.Edges.Add(Edge("e", "a", "c"));
+        graph.EnsureEdgesRouted();
+        Assert.Equal(0, graph.LastRoutingMetrics!.Searched);
+
+        label.RelativeObstacle = new GraphRect(0f, -90f, 100f, 100f);
+
+        Assert.Equal(new GraphRect(200f, 10f, 100f, 100f), label.ObstacleBounds);
+        Assert.Null(graph.LastRoutingMetrics);
+        graph.EnsureEdgesRouted();
+        Assert.Equal(1, graph.LastRoutingMetrics!.Searched);
+        Assert.False(GraphGeometry.PolylineIntersectsRect(graph.PolylineFor(graph.Edges["e"]!), label.ObstacleBounds));
+        Assert.Equal(2, graph.CorridorBuildCountForTests);
     }
 
     [Fact]
