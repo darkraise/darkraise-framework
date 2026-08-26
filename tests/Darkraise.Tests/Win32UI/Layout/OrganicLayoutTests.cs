@@ -91,6 +91,36 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void AnOrderRepairNeverLeavesTwoCardsOnOneSpot()
+    {
+        // Two flow hubs p and q in one column; j joins both and ranks before q's other child c
+        // and p's other child d, all four order-constrained in rank order. The cascade hangs j off
+        // q, so p's subtree (d) stacks above it, and d ranks after j: the repair has to move d.
+        var nodes = new List<LayoutNode> { Node("p"), Node("q"), Node("j"), Node("c"), Node("d") };
+        var edges = new List<LayoutEdge> { new("p", "j"), new("q", "j"), new("q", "c"), new("p", "d") };
+        var constraints = new List<LayoutOrderConstraint> { new("p", "q"), new("q", "j"), new("j", "c"), new("c", "d") };
+        var result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges, constraints));
+        Assert.True(result.Applied, result.Refusal);
+        Assert.True(result.Metrics.Repaired > 0, "the fixture no longer needs the repair");
+        var ids = nodes.Select(n => n.Id).ToList();
+        for (int i = 0; i < ids.Count; i++)
+            for (int k = i + 1; k < ids.Count; k++)
+            {
+                var a = result.Positions[ids[i]];
+                var b = result.Positions[ids[k]];
+                bool overlap = a.X < b.X + 40f && b.X < a.X + 40f && a.Y < b.Y + 20f && b.Y < a.Y + 20f;
+                Assert.False(overlap, $"{ids[i]} at {a} overlaps {ids[k]} at {b}");
+            }
+
+        foreach (var c in constraints)
+        {
+            var u = result.Positions[c.BeforeId];
+            var v = result.Positions[c.AfterId];
+            Assert.True(v.Y > u.Y || (v.Y == u.Y && v.X > u.X), $"{c.AfterId} does not sort after {c.BeforeId}");
+        }
+    }
+
+    [Fact]
     public void AStarPutsItsLeavesOnACircleRoundTheHub()
     {
         var nodes = new List<LayoutNode> { Node("h") };

@@ -3,12 +3,12 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// <summary>
 /// The gather pass: the core reserved every fan as a square and every ring as its box, so what it
 /// left between them is slack. Each unit — a hub with its fan, a ring, any other card — slides
-/// toward the units it links to, first along X then along Y, as far as it can before one of its
-/// cards comes within two gaps of another unit's card — one gap walls the router in between a
-/// fan and its neighbour. A unit moves rigidly, so nothing inside a fan
-/// or a ring changes. A move never inverts an ordered pair and never brings the ends of a flow
-/// link — one whose ends arrive a column apart — closer than that column, so the cascade's columns
-/// survive. Sweeps in rank order until nothing moves.
+/// left as far as it can, then toward the mean row of the units it links to, stopping before one
+/// of its cards comes within two gaps of another unit's card — one gap walls the router in between
+/// a fan and its neighbour. A unit moves rigidly, so nothing inside a fan or a ring changes. A
+/// move never inverts an ordered pair and never brings the ends of a flow link — one whose ends
+/// arrive a column apart — closer than that column, so a chain ends two gaps behind what it flows
+/// from and the cascade's columns survive. Sweeps in rank order until nothing moves.
 /// </summary>
 internal static class OrganicGather
 {
@@ -100,16 +100,35 @@ internal static class OrganicGather
 
         var flow = links.Select(l => Flow(l.A, l.B)).ToArray();
 
-        float Cx(int i) => px[i] + (w[i] / 2f);
         float Cy(int i) => py[i] + (h[i] / 2f);
+
+        // A pair the placement already violates is the order repair's to fix; a move is refused
+        // only when it breaks a pair that held before it.
+        var held = new bool[ordered.Count + links.Count];
+
+        void Snapshot()
+        {
+            for (int j = 0; j < ordered.Count; j++)
+            {
+                var (u, v) = ordered[j];
+                held[j] = py[v] > py[u] || (py[v] == py[u] && px[v] > px[u]);
+            }
+
+            for (int j = 0; j < links.Count; j++)
+                held[ordered.Count + j] = flow[j] == 0 || Flow(links[j].A, links[j].B) == flow[j];
+        }
 
         bool Sorted()
         {
-            foreach (var (u, v) in ordered)
-                if (!(py[v] > py[u] || (py[v] == py[u] && px[v] > px[u])))
+            for (int j = 0; j < ordered.Count; j++)
+            {
+                var (u, v) = ordered[j];
+                if (held[j] && !(py[v] > py[u] || (py[v] == py[u] && px[v] > px[u])))
                     return false;
+            }
+
             for (int j = 0; j < links.Count; j++)
-                if (flow[j] != 0 && Flow(links[j].A, links[j].B) != flow[j])
+                if (held[ordered.Count + j] && flow[j] != 0 && Flow(links[j].A, links[j].B) != flow[j])
                     return false;
             return true;
         }
@@ -121,20 +140,38 @@ internal static class OrganicGather
             float room = MathF.Abs(want);
             float sign = MathF.Sign(want);
             float clearX = columnGap * Clearance, clearY = rowGap * Clearance;
+            if (alongX)
+            {
+                // A flow link holds its column: the downstream end never comes within a gap of
+                // the upstream end's far edge.
+                int unit = unitOf[members[0]];
+                for (int j = 0; j < links.Count; j++)
+                {
+                    if (flow[j] == 0)
+                        continue;
+                    var (a, b) = links[j];
+                    (int up, int down) = flow[j] > 0 ? (a, b) : (b, a);
+                    bool closing = unitOf[down] == unit ? sign < 0 : unitOf[up] == unit && sign > 0;
+                    if (closing)
+                        room = MathF.Min(room, MathF.Max(0f, px[down] - columnGap - (px[up] + w[up])));
+                }
+            }
+
             foreach (int i in members)
             {
                 for (int o = 0; o < n; o++)
                 {
                     if (unitOf[o] == unitOf[i])
                         continue;
-                    // A card behind the move is no blocker; one ahead blocks at its distance, and
-                    // one already inside the clearance — the separation pass leaves cards one gap
-                    // apart — blocks outright, or the unit would slide through it.
+                    // Only a card wholly past the mover on this axis blocks: at its distance, or
+                    // outright when it is already inside the clearance — the separation pass
+                    // leaves cards one gap apart — or the unit would slide through it. A card
+                    // beside the mover (a sibling in the same column) is not in the way.
                     if (alongX)
                     {
                         if (py[i] >= py[o] + h[o] + clearY || py[o] >= py[i] + h[i] + clearY)
                             continue;
-                        bool ahead = sign > 0 ? px[o] + w[o] > px[i] : px[o] < px[i] + w[i];
+                        bool ahead = sign > 0 ? px[o] >= px[i] + w[i] : px[o] + w[o] <= px[i];
                         if (!ahead)
                             continue;
                         float d = sign > 0 ? px[o] - clearX - (px[i] + w[i]) : px[i] - clearX - (px[o] + w[o]);
@@ -144,7 +181,7 @@ internal static class OrganicGather
                     {
                         if (px[i] >= px[o] + w[o] + clearX || px[o] >= px[i] + w[i] + clearX)
                             continue;
-                        bool ahead = sign > 0 ? py[o] + h[o] > py[i] : py[o] < py[i] + h[i];
+                        bool ahead = sign > 0 ? py[o] >= py[i] + h[i] : py[o] + h[o] <= py[i];
                         if (!ahead)
                             continue;
                         float d = sign > 0 ? py[o] - clearY - (py[i] + h[i]) : py[i] - clearY - (py[o] + h[o]);
@@ -167,6 +204,7 @@ internal static class OrganicGather
 
         bool Try(int[] members, bool alongX, float want)
         {
+            Snapshot();
             float step = Room(members, alongX, want);
             for (int attempt = 0; attempt < 4 && MathF.Abs(step) >= 1f; attempt++)
             {
@@ -196,7 +234,7 @@ internal static class OrganicGather
             foreach (int u in order)
             {
                 var members = units[u];
-                float tx = 0f, ty = 0f;
+                float ty = 0f;
                 int outside = 0;
                 foreach (int i in members)
                 {
@@ -204,19 +242,18 @@ internal static class OrganicGather
                     {
                         if (unitOf[o] == u)
                             continue;
-                        tx += Cx(o) - Cx(i);
                         ty += Cy(o) - Cy(i);
                         outside++;
                     }
                 }
 
+                float left = members.Min(i => px[i]);
+                if (left >= 1f && Try(members, true, -left))
+                    moved = true;
                 if (outside == 0)
                     continue;
 
-                tx /= outside;
                 ty /= outside;
-                if (MathF.Abs(tx) >= 1f && Try(members, true, tx))
-                    moved = true;
                 if (MathF.Abs(ty) >= 1f && Try(members, false, ty))
                     moved = true;
             }

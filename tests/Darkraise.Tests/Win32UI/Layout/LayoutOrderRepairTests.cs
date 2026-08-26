@@ -52,6 +52,15 @@ public class LayoutOrderRepairTests
     }
 
     [Fact]
+    public void WithARowStepAViolatorGoesBelowNotBeside()
+    {
+        var positions = new Dictionary<string, GraphPoint> { ["a"] = new(100f, 100f), ["b"] = new(100f, 40f) };
+        Assert.True(LayoutOrderRepair.Apply(positions, [new("a", "b")], ["a", "b"], 1f, out int repaired, _ => 36f));
+        Assert.Equal(1, repaired);
+        Assert.Equal(new GraphPoint(100f, 136f), positions["b"]);
+    }
+
+    [Fact]
     public void KeyMissingFromRankThrows()
     {
         var positions = At(("a", 0, 0), ("b", 0, 0));
