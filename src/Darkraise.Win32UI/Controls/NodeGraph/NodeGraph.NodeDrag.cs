@@ -191,6 +191,10 @@ public partial class NodeGraph
                 break;
             }
 
+        // The drop is where the router runs: every lane may change, not only the moved node's.
+        if (moved && RouteAroundObstacles)
+            InvalidateEdgeGeometry();
+
         if (moved)
             NodeDragCompleted?.Invoke(this, new GraphNodeDragEventArgs(nodes, from, to));
     }
@@ -212,5 +216,9 @@ public partial class NodeGraph
         _dragPrimary = null;
         _mode = InteractionMode.None;
         ReleaseMouseCapture();
+
+        // The moved edges took the plain path while the drag was live; they route again now.
+        if (RouteAroundObstacles)
+            InvalidateEdgeGeometry();
     }
 }

@@ -128,7 +128,7 @@ public partial class NodeGraph : ContainerControl
         node.MeasuredWidth = measured.Width;
         node.MeasuredHeight = measured.Height;
         host.SyncBounds(this);
-        InvalidateEdgeGeometryFor(node);
+        InvalidateEdgeGeometryAround(node);
     }
 
     /// <summary>
@@ -229,6 +229,10 @@ public partial class NodeGraph : ContainerControl
             _hasZOrder = true;
         if (NeedsSortOnAdd)
             ResortHosts();
+
+        // A new card is a new obstacle for every routed edge.
+        if (RouteAroundObstacles)
+            InvalidateEdgeGeometry();
         TryFitViewOnLoad();
         Invalidate();
         NodeAdded?.Invoke(this, new GraphNodeEventArgs(node));
@@ -247,6 +251,9 @@ public partial class NodeGraph : ContainerControl
                 if (edge.SourceId == node.Id || edge.TargetId == node.Id)
                     Edges.RemoveAt(i);
             }
+
+            if (RouteAroundObstacles)
+                InvalidateEdgeGeometry();
 
             // Remove already disposes the whole subtree; disposing again here only implied it did not.
             _builtInLabels.Remove(node.Id);
@@ -289,7 +296,7 @@ public partial class NodeGraph : ContainerControl
     internal void RaiseEdgeAdded(GraphEdge edge)
     {
         IndexEdgeEndpoints(edge);
-        if (SpreadStepEdges)
+        if (SpreadStepEdges || RouteAroundObstacles)
             InvalidateEdgeGeometry();
         EdgeAdded?.Invoke(this, new GraphEdgeEventArgs(edge));
     }
@@ -297,7 +304,7 @@ public partial class NodeGraph : ContainerControl
     internal void RaiseEdgeRemoved(GraphEdge edge)
     {
         UnindexEdgeEndpoints(edge);
-        if (SpreadStepEdges)
+        if (SpreadStepEdges || RouteAroundObstacles)
             InvalidateEdgeGeometry();
         EdgeRemoved?.Invoke(this, new GraphEdgeEventArgs(edge));
     }
@@ -311,6 +318,8 @@ public partial class NodeGraph : ContainerControl
         _edgePolylines.Remove(edge.Id);
         RemoveStrokeGeometry(edge.Id);
         InvalidateStepChannelGroupOf(edge.Id);
+        if (RouteAroundObstacles)
+            InvalidateEdgeGeometry();
         Invalidate();
         PruneGesture();
         PruneSelection();
@@ -348,7 +357,7 @@ public partial class NodeGraph : ContainerControl
     /// </summary>
     internal void OnNodeShapeChanged(GraphNode node)
     {
-        InvalidateEdgeGeometryFor(node);
+        InvalidateEdgeGeometryAround(node);
         OnNodeRestyled(node);
     }
 
