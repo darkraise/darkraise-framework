@@ -77,6 +77,17 @@ public partial class NodeGraph
     /// <summary>The last router build's numbers; null until the router has run, and again after any change that drops the routes.</summary>
     public EdgeRoutingMetrics? LastRoutingMetrics { get; private set; }
 
+    /// <summary>The last authoritative validation over every visible rendered edge; null after geometry changes.</summary>
+    public GraphGeometryMetrics? LastGeometryMetrics { get; private set; }
+
+    /// <summary>Validates every visible node and the exact cached paths that the graph renders.</summary>
+    public GraphGeometryMetrics ValidateGeometry()
+    {
+        var metrics = GraphGeometryValidator.Validate(this);
+        LastGeometryMetrics = metrics;
+        return metrics;
+    }
+
     internal int CorridorBuildCountForTests { get; private set; }
 
     internal EdgePath? PathForTests(string edgeId) => PathFor(Edges[edgeId]!);
