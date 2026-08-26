@@ -1,0 +1,139 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout.Graph;
+
+public class CorridorRouterTests
+{
+    private const float Margin = 6f;
+
+    private static GraphRect Card(float x, float y) => new(x, y, 100f, 40f);
+
+    /// <summary>Three columns of three cards, 200 apart in x and 100 in y; card index = column * 3 + row.</summary>
+    internal static List<GraphRect> Grid()
+    {
+        var rects = new List<GraphRect>();
+        for (int c = 0; c < 3; c++)
+            for (int r = 0; r < 3; r++)
+                rects.Add(Card(c * 200f, r * 100f));
+        return rects;
+    }
+
+    private static GraphPoint RightPort(GraphRect r) => new(r.Right, r.Y + (r.Height / 2f));
+
+    private static GraphPoint LeftPort(GraphRect r) => new(r.X, r.Y + (r.Height / 2f));
+
+    internal static CorridorRouter.Request LeftToRight(string id, List<GraphRect> rects, int from, int to) =>
+        new(id, RightPort(rects[from]), HandleSide.Right, from, LeftPort(rects[to]), HandleSide.Left, to);
+
+    internal static void AssertClear(CorridorMap map, CorridorRouter.Route route, CorridorRouter.Request request)
+    {
+        var points = route.Points;
+        Assert.True(points.Count >= 2);
+        Assert.Equal(request.Source, points[0]);
+        Assert.Equal(request.Target, points[^1]);
+        for (int i = 1; i < points.Count; i++)
+        {
+            Assert.True(MathF.Abs(points[i].X - points[i - 1].X) < 0.001f || MathF.Abs(points[i].Y - points[i - 1].Y) < 0.001f, "not axis-aligned");
+            Assert.False(map.SegmentHitsObstacle(points[i - 1], points[i], request.SourceObstacle, request.TargetObstacle), $"segment {i} of {route.EdgeId} runs under a card");
+        }
+    }
+
+    [Fact]
+    public void AnAlignedPairIsOneStraightRun()
+    {
+        var rects = Grid();
+        var map = CorridorMap.Build(rects, Margin);
+        var request = LeftToRight("e", rects, 0, 3);
+        var result = CorridorRouter.Compute(map, [request], bundleFanIn: false);
+        var route = Assert.Single(result.Routes);
+        Assert.False(route.Searched);
+        Assert.False(route.Occluded);
+        Assert.Equal(2, route.Points.Count);
+        Assert.Equal(1, result.Metrics.Routed);
+        Assert.Equal(0, result.Metrics.Bends);
+    }
+
+    [Fact]
+    public void TheFastPathKeepsThePlainPolylineWhenNothingIsInTheWay()
+    {
+        var rects = Grid();
+        var map = CorridorMap.Build(rects, Margin);
+        var request = LeftToRight("e", rects, 0, 4);
+        var route = Assert.Single(CorridorRouter.Compute(map, [request], bundleFanIn: false).Routes);
+        Assert.False(route.Searched);
+        AssertClear(map, route, request);
+        Assert.Equal(4, route.Points.Count);
+        Assert.Equal(150f, route.Points[1].X, 0.01f);
+        Assert.Equal(150f, route.Points[2].X, 0.01f);
+    }
+
+    [Fact]
+    public void AnObstructedEdgeIsSearchedRoundTheCard()
+    {
+        var rects = Grid();
+        var map = CorridorMap.Build(rects, Margin);
+        // Card 0 to card 6: the straight line runs through card 3.
+        var request = LeftToRight("e", rects, 0, 6);
+        var result = CorridorRouter.Compute(map, [request], bundleFanIn: false);
+        var route = Assert.Single(result.Routes);
+        Assert.True(route.Searched);
+        Assert.False(route.Occluded);
+        AssertClear(map, route, request);
+        Assert.Equal(1, result.Metrics.Searched);
+        Assert.True(result.Metrics.Bends >= 2);
+    }
+
+    [Fact]
+    public void ADiagonalNeighbourIsSearchedWhenTheMidpointRunIsBlocked()
+    {
+        var rects = Grid();
+        // A card parked exactly in the column gap where the plain route would turn.
+        rects.Add(Card(120f, 30f));
+        var map = CorridorMap.Build(rects, Margin);
+        var request = LeftToRight("e", rects, 0, 4);
+        var route = Assert.Single(CorridorRouter.Compute(map, [request], bundleFanIn: false).Routes);
+        Assert.True(route.Searched);
+        AssertClear(map, route, request);
+    }
+
+    [Fact]
+    public void AWalledInPortFallsBackToThePlainPathAndIsCounted()
+    {
+        var rects = new List<GraphRect> { Card(0f, 0f), Card(104f, 0f), Card(300f, 0f) };
+        var map = CorridorMap.Build(rects, Margin);
+        var request = LeftToRight("e", rects, 0, 2);
+        var result = CorridorRouter.Compute(map, [request], bundleFanIn: false);
+        var route = Assert.Single(result.Routes);
+        Assert.True(route.Occluded);
+        Assert.Equal(1, result.Metrics.Occluded);
+        var plain = SmoothStepEdgeRouter.Polyline(new EdgeRouteContext(request.Source, HandleSide.Right, request.Target, HandleSide.Left));
+        Assert.Equal(plain, route.Points);
+    }
+
+    [Fact]
+    public void RoutesComeBackInOrdinalIdOrderWhateverTheInputOrder()
+    {
+        var rects = Grid();
+        var map = CorridorMap.Build(rects, Margin);
+        var a = LeftToRight("a", rects, 0, 6);
+        var b = LeftToRight("b", rects, 1, 4);
+        var forward = CorridorRouter.Compute(map, [a, b], bundleFanIn: false);
+        var reversed = CorridorRouter.Compute(map, [b, a], bundleFanIn: false);
+        Assert.Equal(new[] { "a", "b" }, forward.Routes.Select(r => r.EdgeId));
+        Assert.Equal(forward.Routes.Select(r => r.Points), reversed.Routes.Select(r => r.Points));
+        Assert.Equal(forward.Metrics with { ElapsedMs = 0 }, reversed.Metrics with { ElapsedMs = 0 });
+    }
+
+    [Fact]
+    public void ATopPortRoutesDownwardsFirst()
+    {
+        var rects = Grid();
+        var map = CorridorMap.Build(rects, Margin);
+        // Card 0's bottom port to card 4's top port.
+        var request = new CorridorRouter.Request("e", new GraphPoint(50f, 40f), HandleSide.Bottom, 0, new GraphPoint(250f, 100f), HandleSide.Top, 4);
+        var route = Assert.Single(CorridorRouter.Compute(map, [request], bundleFanIn: false).Routes);
+        AssertClear(map, route, request);
+        Assert.True(route.Points[1].Y > 40f && MathF.Abs(route.Points[1].X - 50f) < 0.001f);
+    }
+}
