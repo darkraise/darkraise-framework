@@ -71,6 +71,22 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void TheCascadeInsideABodyStaysRigidWhileItsFanGathers()
+    {
+        // r → h (a hub with three leaves that fan all round) and r → a → b, a chain that cascades
+        // east. The in-body gather may slide the fan against the cascade, but a and b keep their
+        // column and row against r.
+        var nodes = new List<LayoutNode> { Node("r"), Node("h"), Node("a"), Node("b"), Node("l0"), Node("l1"), Node("l2") };
+        var edges = new List<LayoutEdge> { new("r", "h"), new("r", "a"), new("a", "b"), new("h", "l0"), new("h", "l1"), new("h", "l2") };
+        var result = new OrganicLayout { Options = new() { FanOf = id => id == "h" ? FanSpan.Full : FanSpan.East } }.Compute(new LayoutGraph(nodes, edges));
+        Assert.True(result.Applied);
+        var p = result.Positions;
+        Assert.True(p["b"].X - p["a"].X >= 40f + 40f, $"b at {p["b"].X} is not a column right of a at {p["a"].X}");
+        Assert.Equal(p["a"].Y, p["b"].Y);
+        Assert.True(p["a"].X > p["r"].X);
+    }
+
+    [Fact]
     public void AFanInsideATreeBodyKeepsItsCircle()
     {
         // r links to h and to x, so r is a hub of its own rather than a spoke of h; h's six leaves

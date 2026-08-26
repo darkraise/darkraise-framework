@@ -234,6 +234,13 @@ public sealed class OrganicLayout : IGraphLayout
 
             OrganicSimulation.PlaceSpokes(local, hubOfB, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
             OrganicSimulation.Separate(local, rank, SizeOf, columnGap, rowGap);
+
+            // The gather closes the slack the fans' square boxes left; the cascade's own cards are
+            // one rigid unit through it, or it would pull them off their rows.
+            var inUnit = units.SelectMany(unit => unit).ToHashSet();
+            var cascadeCards = local.Keys.Where(card => !inUnit.Contains(card)).OrderBy(card => card).ToList();
+            if (cascadeCards.Count > 0)
+                units.Add(cascadeCards);
             OrganicGather.Run(local, SizeOf, outgoing, pairs, rank, columnGap, rowGap, units);
 
             float minX = local.Min(p => p.Value.X);
