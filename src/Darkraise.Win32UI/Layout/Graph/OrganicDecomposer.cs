@@ -66,9 +66,13 @@ internal sealed record OrganicPlacementProjection(
     List<int>[] Incoming,
     int[] HubOf,
     FanSpan[] SpanOf,
+    IReadOnlyList<IReadOnlyList<int>> SpokesOf,
     OrganicSubstructures.Condensation Condensed,
-    int[] BodyOfCondensed,
-    List<int>[] Bodies);
+    IReadOnlyList<int> PublicBodyOfCondensed,
+    IReadOnlyList<OrganicFlowGroup> FlowGroups);
+
+/// <summary>Legacy cascade flow metadata expressed exclusively through public body ids.</summary>
+internal sealed record OrganicFlowGroup(IReadOnlyList<int> BodyIds, IReadOnlyList<int> CondensedNodes);
 
 /// <summary>
 /// Extracts the deterministic, source-independent structure that the organic placer treats as
@@ -107,13 +111,21 @@ internal static class OrganicDecomposer
 
         var hints = anchors.Select(anchor => hintOf(anchor.Id)).ToArray();
         var hubOf = OrganicSubstructures.Spokes(count, outgoing, incoming);
-        var spans = InferSpans(anchors, outgoing, incoming, hubOf, hints);
+        var spokesOf = NewAdjacency(count);
         for (int node = 0; node < count; node++)
-            if (hubOf[node] >= 0 && spans[hubOf[node]] == FanSpan.East)
-                hubOf[node] = -1;
+            if (hubOf[node] >= 0)
+                spokesOf[hubOf[node]].Add(node);
+        var spans = InferSpans(anchors, outgoing, spokesOf, hints);
+        for (int hub = 0; hub < count; hub++)
+        {
+            if (spans[hub] != FanSpan.East)
+                continue;
+            foreach (int spoke in spokesOf[hub])
+                hubOf[spoke] = -1;
+            spokesOf[hub].Clear();
+        }
         var core = Enumerable.Range(0, count).Where(node => hubOf[node] < 0).ToList();
         var loops = OrganicSubstructures.StronglyConnected(core, outgoing).Where(loop => loop.Count > 1).ToList();
-        var placement = BuildPlacementProjection(outgoing, incoming, hubOf, spans, loops);
 
         var assigned = new bool[count];
         var candidates = new List<Candidate>();
@@ -133,8 +145,8 @@ internal static class OrganicDecomposer
             if (assigned[hub] || spans[hub] != FanSpan.Full)
                 continue;
 
-            var leaves = Enumerable.Range(0, count)
-                .Where(node => hubOf[node] == hub && !assigned[node])
+            var leaves = spokesOf[hub]
+                .Where(node => !assigned[node])
                 .ToList();
             if (leaves.Count == 0)
                 continue;
@@ -189,6 +201,8 @@ internal static class OrganicDecomposer
             var candidate = ordered[id];
             bodies.Add(new OrganicBody(id, candidate.Kind, new OrganicList<int>(nodeIndices[id]), candidate.Anchors[0]));
         }
+
+        var placement = BuildPlacementProjection(outgoing, incoming, hubOf, spans, spokesOf, loops, bodyOfAnchor);
 
         var groupedEdges = new Dictionary<(int Source, int Target), List<int>>();
         for (int edgeIndex = 0; edgeIndex < graph.Edges.Count; edgeIndex++)
@@ -292,8 +306,7 @@ internal static class OrganicDecomposer
     private static FanSpan[] InferSpans(
         IReadOnlyList<LayoutNode> anchors,
         IReadOnlyList<List<int>> outgoing,
-        IReadOnlyList<List<int>> incoming,
-        IReadOnlyList<int> hubOf,
+        IReadOnlyList<IReadOnlyList<int>> spokesOf,
         IReadOnlyList<OrganicLayoutHint> hints)
     {
         var spans = new FanSpan[anchors.Count];
@@ -317,11 +330,9 @@ internal static class OrganicDecomposer
 
             bool leads = false;
             bool follows = false;
-            for (int node = 0; node < anchors.Count; node++)
+            foreach (int spoke in spokesOf[hub])
             {
-                if (hubOf[node] != hub)
-                    continue;
-                if (outgoing[hub].Contains(node))
+                if (outgoing[hub].BinarySearch(spoke) >= 0)
                     leads = true;
                 else
                     follows = true;
@@ -336,7 +347,9 @@ internal static class OrganicDecomposer
         List<int>[] incoming,
         int[] hubOf,
         FanSpan[] spans,
-        IReadOnlyList<List<int>> loops)
+        IReadOnlyList<IReadOnlyList<int>> spokesOf,
+        IReadOnlyList<List<int>> loops,
+        IReadOnlyList<int> publicBodyOfAnchor)
     {
         var core = Enumerable.Range(0, hubOf.Length).Where(node => hubOf[node] < 0).ToList();
         var condensed = OrganicSubstructures.Condense(core, loops.ToList(), outgoing);
@@ -347,22 +360,39 @@ internal static class OrganicDecomposer
             if (ownership.OwnerOf[node] >= 0)
                 privateMembers[ownership.OwnerOf[node]].Add(node);
 
-        var bodyOf = new int[condensed.Count];
-        var bodies = new List<List<int>>();
+        var publicBodyOfCondensed = new int[condensed.Count];
+        for (int condensedNode = 0; condensedNode < condensed.Count; condensedNode++)
+        {
+            int publicBody = publicBodyOfAnchor[condensed.Members[condensedNode][0]];
+            if (condensed.Members[condensedNode].Any(anchor => publicBodyOfAnchor[anchor] != publicBody))
+                throw new InvalidOperationException("A condensed organic node spans multiple public bodies.");
+            publicBodyOfCondensed[condensedNode] = publicBody;
+        }
+
+        var flowGroups = new List<OrganicFlowGroup>();
         foreach (int source in ownership.Sources)
         {
-            var members = privateMembers[source];
-            foreach (int member in members)
-                bodyOf[member] = bodies.Count;
-            bodies.Add(members);
+            var condensedNodes = privateMembers[source];
+            flowGroups.Add(new OrganicFlowGroup(
+                new OrganicList<int>(condensedNodes.Select(node => publicBodyOfCondensed[node]).Distinct().ToList()),
+                new OrganicList<int>(condensedNodes)));
         }
         foreach (int node in condensedIds.Where(node => ownership.OwnerOf[node] < 0))
         {
-            bodyOf[node] = bodies.Count;
-            bodies.Add([node]);
+            flowGroups.Add(new OrganicFlowGroup(
+                new OrganicList<int>([publicBodyOfCondensed[node]]),
+                new OrganicList<int>([node])));
         }
 
-        return new OrganicPlacementProjection(outgoing, incoming, hubOf, spans, condensed, bodyOf, bodies.ToArray());
+        return new OrganicPlacementProjection(
+            outgoing,
+            incoming,
+            hubOf,
+            spans,
+            spokesOf,
+            condensed,
+            new OrganicList<int>(publicBodyOfCondensed),
+            new OrganicList<OrganicFlowGroup>(flowGroups));
     }
 
     private static (int[] OwnerOf, IReadOnlyList<int> Sources) FindOwners(
