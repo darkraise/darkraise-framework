@@ -7,4 +7,24 @@ namespace Darkraise.Win32UI.Controls;
 /// <see cref="Crossings"/> between the routed polylines, <see cref="Bends"/> over all of them,
 /// and the build time.
 /// </summary>
-public sealed record EdgeRoutingMetrics(int Routed, int Searched, int Occluded, int Crossings, int Bends, long ElapsedMs);
+public sealed record EdgeRoutingMetrics(int Routed, int Searched, int Occluded, int Crossings, int Bends, long ElapsedMs)
+{
+    /// <summary>The ids of the <see cref="Occluded"/> edges, in routing order.</summary>
+    public IReadOnlyList<string> OccludedEdges { get; init; } = [];
+
+    /// <summary>Those of <see cref="OccludedEdges"/> whose port had no corridor cell to start from, as opposed to no path between the cells.</summary>
+    public IReadOnlyList<string> WalledIn { get; init; } = [];
+
+    public bool Equals(EdgeRoutingMetrics? other) =>
+        other is not null
+        && Routed == other.Routed
+        && Searched == other.Searched
+        && Occluded == other.Occluded
+        && Crossings == other.Crossings
+        && Bends == other.Bends
+        && ElapsedMs == other.ElapsedMs
+        && OccludedEdges.SequenceEqual(other.OccludedEdges)
+        && WalledIn.SequenceEqual(other.WalledIn);
+
+    public override int GetHashCode() => HashCode.Combine(Routed, Searched, Occluded, Crossings, Bends, ElapsedMs, OccludedEdges.Count, WalledIn.Count);
+}

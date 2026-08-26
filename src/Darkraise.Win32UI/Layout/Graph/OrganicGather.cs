@@ -4,7 +4,8 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// The gather pass: the core reserved every fan as a square and every ring as its box, so what it
 /// left between them is slack. Each unit — a hub with its fan, a ring, any other card — slides
 /// toward the units it links to, first along X then along Y, as far as it can before one of its
-/// cards comes within a gap of another unit's card. A unit moves rigidly, so nothing inside a fan
+/// cards comes within two gaps of another unit's card — one gap walls the router in between a
+/// fan and its neighbour. A unit moves rigidly, so nothing inside a fan
 /// or a ring changes. A move never inverts an ordered pair and never brings the ends of a flow
 /// link — one whose ends arrive a column apart — closer than that column, so the cascade's columns
 /// survive. Sweeps in rank order until nothing moves.
@@ -12,6 +13,8 @@ namespace Darkraise.Win32UI.Layout.Graph;
 internal static class OrganicGather
 {
     private const int Sweeps = 8;
+
+    private const float Clearance = 2f;
 
     internal static void Run(
         Dictionary<int, (float X, float Y)> positions,
@@ -112,32 +115,40 @@ internal static class OrganicGather
         }
 
         // How far the unit can slide along one axis toward the wanted offset before a member's
-        // card, grown by the gap, meets another unit's card.
+        // card, grown by the clearance, meets another unit's card.
         float Room(int[] members, bool alongX, float want)
         {
             float room = MathF.Abs(want);
             float sign = MathF.Sign(want);
+            float clearX = columnGap * Clearance, clearY = rowGap * Clearance;
             foreach (int i in members)
             {
                 for (int o = 0; o < n; o++)
                 {
                     if (unitOf[o] == unitOf[i])
                         continue;
+                    // A card behind the move is no blocker; one ahead blocks at its distance, and
+                    // one already inside the clearance — the separation pass leaves cards one gap
+                    // apart — blocks outright, or the unit would slide through it.
                     if (alongX)
                     {
-                        if (py[i] >= py[o] + h[o] + rowGap || py[o] >= py[i] + h[i] + rowGap)
+                        if (py[i] >= py[o] + h[o] + clearY || py[o] >= py[i] + h[i] + clearY)
                             continue;
-                        float d = sign > 0 ? px[o] - columnGap - (px[i] + w[i]) : px[i] - columnGap - (px[o] + w[o]);
-                        if (d >= 0f)
-                            room = MathF.Min(room, d);
+                        bool ahead = sign > 0 ? px[o] + w[o] > px[i] : px[o] < px[i] + w[i];
+                        if (!ahead)
+                            continue;
+                        float d = sign > 0 ? px[o] - clearX - (px[i] + w[i]) : px[i] - clearX - (px[o] + w[o]);
+                        room = MathF.Min(room, MathF.Max(0f, d));
                     }
                     else
                     {
-                        if (px[i] >= px[o] + w[o] + columnGap || px[o] >= px[i] + w[i] + columnGap)
+                        if (px[i] >= px[o] + w[o] + clearX || px[o] >= px[i] + w[i] + clearX)
                             continue;
-                        float d = sign > 0 ? py[o] - rowGap - (py[i] + h[i]) : py[i] - rowGap - (py[o] + h[o]);
-                        if (d >= 0f)
-                            room = MathF.Min(room, d);
+                        bool ahead = sign > 0 ? py[o] + h[o] > py[i] : py[o] < py[i] + h[i];
+                        if (!ahead)
+                            continue;
+                        float d = sign > 0 ? py[o] - clearY - (py[i] + h[i]) : py[i] - clearY - (py[o] + h[o]);
+                        room = MathF.Min(room, MathF.Max(0f, d));
                     }
                 }
             }
