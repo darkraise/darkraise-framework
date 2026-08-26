@@ -292,6 +292,19 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void ExtractedBodiesAreReturnedAsRigidGroups()
+    {
+        var graph = new LayoutGraph([Node("a"), Node("b"), Node("c")], [new("a", "b"), new("b", "c"), new("c", "a")]);
+
+        var result = new OrganicLayout().Compute(graph);
+
+        var group = Assert.Single(result.RigidGroups);
+        Assert.Equal(0, group.BodyId);
+        Assert.Equal(0, group.IslandId);
+        Assert.Equal(new[] { "a", "b", "c" }, group.NodeIds);
+    }
+
+    [Fact]
     public void ConstrainedSpokesSortInRankOrder()
     {
         var nodes = new List<LayoutNode> { Node("h"), Node("s0"), Node("s1"), Node("s2") };

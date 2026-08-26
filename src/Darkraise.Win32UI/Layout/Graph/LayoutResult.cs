@@ -11,6 +11,9 @@ public sealed record LayoutResult(IReadOnlyDictionary<string, GraphPoint> Positi
 {
     private static readonly IReadOnlyDictionary<string, GraphPoint> None = new Dictionary<string, GraphPoint>();
 
+    /// <summary>The deterministic organic bodies that placement must preserve as units.</summary>
+    public IReadOnlyList<LayoutRigidGroup> RigidGroups { get; init; } = [];
+
     public bool Applied => Refusal is null;
 
     public static LayoutResult Refused(string reason)
