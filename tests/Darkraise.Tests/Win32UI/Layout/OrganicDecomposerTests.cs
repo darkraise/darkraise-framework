@@ -133,7 +133,47 @@ public class OrganicDecomposerTests
         Assert.Equal(2048, result.Bodies.Count);
         Assert.Equal(2048, result.Islands.Count);
         Assert.Equal(Enumerable.Range(0, 2048), result.BodyOfNode);
+        Assert.All(result.Placement!.SpokesOf, spokes => Assert.Empty(spokes));
         Assert.Equal(result, OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.Auto));
+    }
+
+    [Fact]
+    public void PlacementProjectionMapsCascadeRingAndFanToThePublicBodyPartition()
+    {
+        var graph = new LayoutGraph(
+        [
+            Node("c0"), Node("c1"), Node("r1"), Node("r2"), Node("r3"),
+            Node("fan"), Node("s0"), Node("s1"), Node("s2"),
+        ],
+        [
+            new("c0", "c1"), new("c1", "r1"), new("r1", "r2"), new("r2", "r3"), new("r3", "r1"),
+            new("r3", "fan"), new("fan", "s0"), new("fan", "s1"), new("fan", "s2"),
+        ]);
+        var hints = graph.Nodes.ToDictionary(node => node.Id, _ => OrganicLayoutHint.Cascade);
+        hints["fan"] = OrganicLayoutHint.FanFull;
+
+        var decomposition = OrganicDecomposer.Decompose(graph, id => hints[id]);
+        var placement = decomposition.Placement!;
+
+        Assert.Equal(new[] { 6, 7, 8 }, placement.SpokesOf[5]);
+        Assert.Collection(decomposition.Bodies,
+            body => AssertBody(graph, body, OrganicBodyKind.Cascade, "c0", "c1"),
+            body => AssertBody(graph, body, OrganicBodyKind.Ring, "r1", "r2", "r3"),
+            body => AssertBody(graph, body, OrganicBodyKind.FanFull, "fan", "s0", "s1", "s2"));
+        foreach (int condensed in Enumerable.Range(0, placement.Condensed.Count))
+        {
+            int publicBody = Assert.Single(placement.Condensed.Members[condensed]
+                .Select(anchor => decomposition.BodyOfNode[anchor])
+                .Distinct());
+            Assert.Equal(publicBody, placement.PublicBodyOfCondensed[condensed]);
+        }
+        var flow = Assert.Single(placement.FlowGroups);
+        Assert.Equal(new[] { 1, 0, 2 }, flow.BodyIds);
+        Assert.Equal(flow.BodyIds, flow.CondensedNodes.Select(node => placement.PublicBodyOfCondensed[node]).Distinct());
+
+        var layout = new OrganicLayout { Options = new() { FanOf = id => hints[id] == OrganicLayoutHint.FanFull ? FanSpan.Full : FanSpan.East } }.Compute(graph);
+        Assert.Equal(decomposition.Bodies.Select(body => body.Id), layout.RigidGroups.Select(group => group.BodyId));
+        Assert.Equal(decomposition.Bodies.Select(body => body.NodeIndices.Select(index => graph.Nodes[index].Id)), layout.RigidGroups.Select(group => group.NodeIds));
     }
 
     private static void AssertBody(LayoutGraph graph, OrganicBody body, OrganicBodyKind kind, params string[] ids)
