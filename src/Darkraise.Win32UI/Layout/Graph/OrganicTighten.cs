@@ -7,8 +7,10 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// card over a card costs most, a link over a card next, a link crossing a link next, and link
 /// length least, so a node moves closer to its neighbours only through space where nothing is
 /// drawn. A candidate that would invert any ordered pair the node belongs to is never tried. A
-/// cluster — a hub with its fan, a ring — moves as one piece. Incremental: only the moved node's
-/// card and links are re-scored, so a candidate costs O(links + cards).
+/// cluster — a hub with its fan, a ring — moves as one piece. A link whose ends arrive a column
+/// apart is a flow link and stays one: length alone would rather have every child under its
+/// parent, and the cascade's columns would fold into a stack. Incremental: only the moved
+/// node's card and links are re-scored, so a candidate costs O(links + cards).
 /// </summary>
 internal static class OrganicTighten
 {
@@ -119,6 +121,24 @@ internal static class OrganicTighten
         }
 
         bool Sorted(int u, int v) => py[v] > py[u] || (py[v] == py[u] && px[v] > px[u]);
+
+        // +1: the target lies a column right of the source; -1: a column left (a folded chain);
+        // 0: not a flow link. Fixed from the geometry the pass is given.
+        int Flow(int link)
+        {
+            int a = la[link], b = lb[link];
+            if (px[a] + w[a] + columnGap <= px[b] + 0.01f)
+                return 1;
+            if (px[b] + w[b] + columnGap <= px[a] + 0.01f)
+                return -1;
+            return 0;
+        }
+
+        var flow = new int[m];
+        for (int j = 0; j < m; j++)
+            flow[j] = unitOf[la[j]] == unitOf[lb[j]] ? 0 : Flow(j);
+
+        bool Flows(int link) => flow[link] == 0 || Flow(link) == flow[link];
 
         bool Hits(int link, int card)
         {
@@ -271,9 +291,14 @@ internal static class OrganicTighten
 
                     bool sorted = true;
                     foreach (int i in members)
+                    {
                         foreach (var (u, v) in ordered[i])
                             if (!Sorted(u, v))
                                 sorted = false;
+                        foreach (int link in incident[i])
+                            if (!Flows(link))
+                                sorted = false;
+                    }
 
                     if (sorted)
                     {
