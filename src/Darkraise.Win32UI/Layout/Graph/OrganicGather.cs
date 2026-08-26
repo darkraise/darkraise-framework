@@ -8,7 +8,8 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// a fan and its neighbour. A unit moves rigidly, so nothing inside a fan or a ring changes. A
 /// move never inverts an ordered pair and never brings the ends of a flow link — one whose ends
 /// arrive a column apart — closer than that column, so a chain ends two gaps behind what it flows
-/// from and the cascade's columns survive. Sweeps in rank order until nothing moves.
+/// from and the cascade's columns survive. A wrapped chain link's ends stay a clearance apart in
+/// Y: lifted level, a backward link has no corridor between them. Sweeps in rank order until nothing moves.
 /// </summary>
 internal static class OrganicGather
 {
@@ -102,9 +103,20 @@ internal static class OrganicGather
 
         float Cy(int i) => py[i] + (h[i] / 2f);
 
+        // A wrapped chain link — its downstream end left of its upstream end — keeps its ends a
+        // clearance apart in Y: lifted level, or nearly, a backward link has no corridor between
+        // the two cards.
+        bool Apart(int j)
+        {
+            var (a, b) = links[j];
+            float clearY = rowGap * Clearance;
+            return py[a] + h[a] + clearY <= py[b] || py[b] + h[b] + clearY <= py[a];
+        }
+
         // A pair the placement already violates is the order repair's to fix; a move is refused
         // only when it breaks a pair that held before it.
         var held = new bool[ordered.Count + links.Count];
+        var heldApart = new bool[links.Count];
 
         void Snapshot()
         {
@@ -115,7 +127,10 @@ internal static class OrganicGather
             }
 
             for (int j = 0; j < links.Count; j++)
+            {
                 held[ordered.Count + j] = flow[j] == 0 || Flow(links[j].A, links[j].B) == flow[j];
+                heldApart[j] = flow[j] < 0 && Apart(j);
+            }
         }
 
         bool Sorted()
@@ -128,8 +143,13 @@ internal static class OrganicGather
             }
 
             for (int j = 0; j < links.Count; j++)
+            {
                 if (held[ordered.Count + j] && flow[j] != 0 && Flow(links[j].A, links[j].B) != flow[j])
                     return false;
+                if (heldApart[j] && !Apart(j))
+                    return false;
+            }
+
             return true;
         }
 
