@@ -165,16 +165,21 @@ internal static class OrganicSimulation
     /// A spring between two bodies, attached where the linked cards sit: each attachment is the
     /// card's centre relative to its body's centre, with the card's size for the rest length.
     /// </summary>
-    internal readonly record struct BodySpring(int A, int B, float AX, float AY, float AW, float AH, float BX, float BY, float BW, float BH);
+    internal readonly record struct BodySpring(int A, int B, float AX, float AY, float AW, float AH, float BX, float BY, float BW, float BH, bool Flow = true);
+
+    /// <summary>A card of a body: its box relative to the body's centre.</summary>
+    internal readonly record struct BodyCard(float X, float Y, float W, float H);
 
     /// <summary>
     /// Force simulation over rigid bodies: each id is a box whose centre is the particle. A spring
     /// per link pulls the two linked cards — not the body centres — to rest a gap apart edge to
     /// edge, so a card at the edge of a wide body draws its neighbour to itself and not to the
-    /// far side of the body; repulsion acts on the gap between two boxes, with a local cutoff on
-    /// that gap; gravity toward the centroid; the flow bias keeps a link's source
-    /// card left of its target card by the gap. Seeded on a diagonal in rank order, boxes end to
-    /// end, so there is no randomness. Returns top-left corners.
+    /// far side of the body; repulsion acts on the gap between two bodies — between their nearest
+    /// cards when <paramref name="cardsOf"/> is given, so a body can nestle into a fan's free
+    /// sector, else between their boxes — with a local cutoff on that gap; gravity toward the
+    /// centroid; a spring with <see cref="BodySpring.Flow"/> keeps its source card left of its
+    /// target card by the gap. Seeded on a diagonal in rank order, boxes end to end, so there is
+    /// no randomness. Returns top-left corners.
     /// </summary>
     internal static Dictionary<int, (float X, float Y)> SimulateBodies(
         List<int> ids,
@@ -182,7 +187,8 @@ internal static class OrganicSimulation
         int[] rank,
         Func<int, (float W, float H)> size,
         float restGap,
-        float repulsionStrength)
+        float repulsionStrength,
+        Func<int, IReadOnlyList<BodyCard>>? cardsOf = null)
     {
         var order = ids.OrderBy(id => rank[id]).ThenBy(id => id).ToArray();
         int n = order.Length;
@@ -208,6 +214,30 @@ internal static class OrganicSimulation
         foreach (var spring in springs)
             if (index.TryGetValue(spring.A, out int ia) && index.TryGetValue(spring.B, out int ib) && ia != ib)
                 pairs.Add(spring with { A = ia, B = ib });
+
+        var cards = new IReadOnlyList<BodyCard>[n];
+        for (int i = 0; i < n; i++)
+            cards[i] = cardsOf is null ? [new BodyCard(-w[i] / 2f, -h[i] / 2f, w[i], h[i])] : cardsOf(order[i]);
+
+        // The gap between two bodies: the least edge-to-edge distance between a card of one and a
+        // card of the other, at the bodies' current offset.
+        float Gap(int i, int j)
+        {
+            float ox = x[j] - x[i], oy = y[j] - y[i];
+            float best = float.PositiveInfinity;
+            foreach (var a in cards[i])
+            {
+                foreach (var b in cards[j])
+                {
+                    float bx = b.X + ox, by = b.Y + oy;
+                    float dx = MathF.Max(0f, MathF.Max(bx - (a.X + a.W), a.X - (bx + b.W)));
+                    float dy = MathF.Max(0f, MathF.Max(by - (a.Y + a.H), a.Y - (by + b.H)));
+                    best = MathF.Min(best, (dx * dx) + (dy * dy));
+                }
+            }
+
+            return MathF.Sqrt(best);
+        }
 
         // Repulsion is local on the gap between two boxes, not their centres, or a wide body would
         // hold every other body at arm's length.
@@ -242,7 +272,7 @@ internal static class OrganicSimulation
                     float dx = x[j] - x[i];
                     float dy = y[j] - y[i];
                     float d = MathF.Max(MathF.Sqrt((dx * dx) + (dy * dy)), 1f);
-                    float gap = MathF.Max(d - Half(w[i], h[i], dx / d, dy / d) - Half(w[j], h[j], dx / d, dy / d), 1f);
+                    float gap = MathF.Max(Gap(i, j), 1f);
                     if (gap > range)
                         continue;
                     float push = MathF.Min(repulsionStrength / (gap * gap), RepulsionCap) / d;
@@ -271,7 +301,7 @@ internal static class OrganicSimulation
                 fy[s.B] -= pull * dy;
 
                 float shortfall = (ax + (s.AW / 2f) + restGap + (s.BW / 2f)) - bx;
-                if (shortfall > 0f)
+                if (s.Flow && shortfall > 0f)
                 {
                     fx[s.B] += shortfall * FlowStrength;
                     fx[s.A] -= shortfall * FlowStrength;

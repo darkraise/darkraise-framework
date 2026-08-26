@@ -253,52 +253,91 @@ public sealed class OrganicLayout : IGraphLayout
         }
 
         // One body is the drawing; several are placed by the springs between them, then pushed
-        // apart rigidly.
+        // apart rigidly. The springs attach at the linked cards (a ring at its box), resting two
+        // gaps apart edge to edge — the clearance the gather keeps — and carry the flow bias only
+        // when the source card is at its body's right edge, where a target can be right of it.
+        // Repulsion is between the bodies' cards, so a planet can sit in the free sector of a
+        // star's fan. The spokes were placed before the other bodies existed, so once the bodies
+        // are placed they go round their hubs again with every neighbour known, the bodies are
+        // measured again and placed again.
         var bodyIds = Enumerable.Range(0, bodies.Count).ToList();
         var bodyRank = bodies.Select(members => members.Min(m => condensed.Rank[m])).ToArray();
-        Dictionary<int, (float X, float Y)> bodyAt;
-        if (bodies.Count == 1)
-        {
-            bodyAt = new Dictionary<int, (float X, float Y)> { [0] = (0f, 0f) };
-        }
-        else
-        {
-            // A spring per link between bodies, attached at the linked cards (a ring at its box),
-            // resting two gaps apart edge to edge — the clearance the gather keeps.
-            (float X, float Y, float W, float H) Attach(int node)
-            {
-                var cards = condensed.Members[node];
-                float left = cards.Min(c => relative[c].X);
-                float top = cards.Min(c => relative[c].Y);
-                float right = cards.Max(c => relative[c].X + SizeOf(c).W);
-                float bottom = cards.Max(c => relative[c].Y + SizeOf(c).H);
-                var box = bodyBox[bodyOf[node]];
-                return (((left + right) / 2f) - (box.W / 2f), ((top + bottom) / 2f) - (box.H / 2f), right - left, bottom - top);
-            }
-
-            var springs = new List<OrganicSimulation.BodySpring>();
-            foreach (int node in condensedIds)
-            {
-                foreach (int target in condensed.Outgoing[node])
-                {
-                    if (bodyOf[node] == bodyOf[target])
-                        continue;
-                    var a = Attach(node);
-                    var b = Attach(target);
-                    springs.Add(new OrganicSimulation.BodySpring(bodyOf[node], bodyOf[target], a.X, a.Y, a.W, a.H, b.X, b.Y, b.W, b.H));
-                }
-            }
-
-            float restGap = 2f * columnGap;
-            float bodyRepulsion = OrganicSimulation.RepulsionPerSpringCubed * restGap * restGap * restGap;
-            bodyAt = OrganicSimulation.SimulateBodies(bodyIds, springs, bodyRank, b => bodyBox[b], restGap, bodyRepulsion);
-            OrganicSimulation.Separate(bodyAt, bodyRank, b => bodyBox[b], columnGap, rowGap);
-        }
-
         var placed = new Dictionary<int, (float X, float Y)>(n);
-        for (int b = 0; b < bodies.Count; b++)
-            foreach (int card in bodyCards[b])
-                placed[card] = (bodyAt[b].X + relative[card].X, bodyAt[b].Y + relative[card].Y);
+        float restGap = 2f * columnGap;
+        float bodyRepulsion = OrganicSimulation.RepulsionPerSpringCubed * restGap * restGap * restGap;
+
+        (float X, float Y, float W, float H) Attach(int node)
+        {
+            var cards = condensed.Members[node];
+            float left = cards.Min(c => relative[c].X);
+            float top = cards.Min(c => relative[c].Y);
+            float right = cards.Max(c => relative[c].X + SizeOf(c).W);
+            float bottom = cards.Max(c => relative[c].Y + SizeOf(c).H);
+            var box = bodyBox[bodyOf[node]];
+            return (((left + right) / 2f) - (box.W / 2f), ((top + bottom) / 2f) - (box.H / 2f), right - left, bottom - top);
+        }
+
+        IReadOnlyList<OrganicSimulation.BodyCard> CardsOf(int b)
+        {
+            var box = bodyBox[b];
+            return bodyCards[b].Select(card => new OrganicSimulation.BodyCard(relative[card].X - (box.W / 2f), relative[card].Y - (box.H / 2f), SizeOf(card).W, SizeOf(card).H)).ToList();
+        }
+
+        void PlaceBodies()
+        {
+            Dictionary<int, (float X, float Y)> bodyAt;
+            if (bodies.Count == 1)
+            {
+                bodyAt = new Dictionary<int, (float X, float Y)> { [0] = (0f, 0f) };
+            }
+            else
+            {
+                var springs = new List<OrganicSimulation.BodySpring>();
+                foreach (int node in condensedIds)
+                {
+                    foreach (int target in condensed.Outgoing[node])
+                    {
+                        if (bodyOf[node] == bodyOf[target])
+                            continue;
+                        var a = Attach(node);
+                        var b = Attach(target);
+                        bool flow = a.X + (a.W / 2f) + columnGap >= bodyBox[bodyOf[node]].W / 2f;
+                        springs.Add(new OrganicSimulation.BodySpring(bodyOf[node], bodyOf[target], a.X, a.Y, a.W, a.H, b.X, b.Y, b.W, b.H, flow));
+                    }
+                }
+
+                bodyAt = OrganicSimulation.SimulateBodies(bodyIds, springs, bodyRank, b => bodyBox[b], restGap, bodyRepulsion, CardsOf);
+                OrganicSimulation.Separate(bodyAt, bodyRank, b => bodyBox[b], columnGap, rowGap);
+            }
+
+            placed.Clear();
+            for (int b = 0; b < bodies.Count; b++)
+                foreach (int card in bodyCards[b])
+                    placed[card] = (bodyAt[b].X + relative[card].X, bodyAt[b].Y + relative[card].Y);
+        }
+
+        void Remeasure()
+        {
+            for (int b = 0; b < bodies.Count; b++)
+            {
+                var cards = bodyCards[b];
+                float minX = cards.Min(c => placed[c].X);
+                float minY = cards.Min(c => placed[c].Y);
+                float maxX = cards.Max(c => placed[c].X + SizeOf(c).W);
+                float maxY = cards.Max(c => placed[c].Y + SizeOf(c).H);
+                foreach (int c in cards)
+                    relative[c] = (placed[c].X - minX, placed[c].Y - minY);
+                bodyBox[b] = (maxX - minX, maxY - minY);
+            }
+        }
+
+        PlaceBodies();
+        if (bodies.Count > 1)
+        {
+            OrganicSimulation.PlaceSpokes(placed, hubOf, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
+            Remeasure();
+            PlaceBodies();
+        }
 
         // Every body is a unit the island-level gather and the tightening pass move as one.
         var clusters = bodyCards.Select(cards => new List<int>(cards)).ToList();

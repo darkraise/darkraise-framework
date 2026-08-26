@@ -87,6 +87,26 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void APlanetSitsAtItsStarNotAtTheRimOfTheStarsFan()
+    {
+        // Two groups lead to one planet, the planet to a star with eight places. The star's fan
+        // leaves the planet's sector free and the planet's card ends within a few gaps of the
+        // star's card, not a fan radius away.
+        var nodes = new List<LayoutNode> { Node("g1"), Node("g2"), Node("planet"), Node("star") };
+        var edges = new List<LayoutEdge> { new("g1", "planet"), new("g2", "planet"), new("planet", "star") };
+        for (int i = 0; i < 8; i++)
+        {
+            nodes.Add(Node($"p{i}"));
+            edges.Add(new($"p{i}", "star"));
+        }
+
+        var result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges));
+        Assert.True(result.Applied);
+        float d = Distance(Centre(result, "planet"), Centre(result, "star"));
+        Assert.True(d <= 40f + (4f * 40f), $"planet is {d} from its star");
+    }
+
+    [Fact]
     public void AFanInsideATreeBodyKeepsItsCircle()
     {
         // r links to h and to x, so r is a hub of its own rather than a spoke of h; h's six leaves
