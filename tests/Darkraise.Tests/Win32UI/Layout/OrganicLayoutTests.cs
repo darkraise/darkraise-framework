@@ -127,6 +127,12 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void MinimumGapDefaultsToOneRouterCorridor()
+    {
+        Assert.Equal(32f, new OrganicLayoutOptions().MinimumGap);
+    }
+
+    [Fact]
     public void AWideFlowFoldsTowardTheAspect()
     {
         // A root with twelve branches of three cards — shallow enough for the cascade, wide
