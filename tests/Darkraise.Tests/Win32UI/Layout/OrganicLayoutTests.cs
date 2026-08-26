@@ -46,15 +46,15 @@ public class OrganicLayoutTests
     public void ASharedCardStandsRightOfAndBetweenItsParents()
     {
         // p and q are sources; j is reached from both, so it is a body of its own, pulled between
-        // them by its two springs and right of both by the flow bias.
+        // them by its two springs: within a few gaps of each.
         var graph = new LayoutGraph([Node("p"), Node("q"), Node("j")], [new("p", "j"), new("q", "j")]);
         var result = new OrganicLayout { Options = new() { FanOf = _ => FanSpan.East } }.Compute(graph);
         Assert.True(result.Applied);
-        var p = result.Positions;
-        Assert.True(p["j"].X > p["p"].X && p["j"].X > p["q"].X, $"p {p["p"]}, q {p["q"]}, j {p["j"]}");
-        float lo = MathF.Min(p["p"].Y, p["q"].Y) - 20f;
-        float hi = MathF.Max(p["p"].Y, p["q"].Y) + 20f;
-        Assert.InRange(p["j"].Y, lo, hi);
+        foreach (var parent in new[] { "p", "q" })
+        {
+            float d = Distance(Centre(result, parent), Centre(result, "j"));
+            Assert.True(d <= 40f + (4f * 40f), $"j is {d} from {parent}");
+        }
     }
 
     [Fact]

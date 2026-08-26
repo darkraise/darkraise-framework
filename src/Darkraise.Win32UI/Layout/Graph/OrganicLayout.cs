@@ -254,12 +254,13 @@ public sealed class OrganicLayout : IGraphLayout
 
         // One body is the drawing; several are placed by the springs between them, then pushed
         // apart rigidly. The springs attach at the linked cards (a ring at its box), resting two
-        // gaps apart edge to edge — the clearance the gather keeps — and carry the flow bias only
-        // when the source card is at its body's right edge, where a target can be right of it.
+        // gaps apart edge to edge — the clearance the gather keeps — and carry no flow bias: a
+        // body reads left to right inside itself, and the links between bodies (a group to its
+        // planet, a planet to its star) are the ones the reference draws in any direction.
         // Repulsion is between the bodies' cards, so a planet can sit in the free sector of a
         // star's fan. The spokes were placed before the other bodies existed, so once the bodies
-        // are placed they go round their hubs again with every neighbour known, the bodies are
-        // measured again and placed again.
+        // are placed they go round their hubs again with every neighbour known, the cards are
+        // pushed apart, the bodies are measured again and placed again.
         var bodyIds = Enumerable.Range(0, bodies.Count).ToList();
         var bodyRank = bodies.Select(members => members.Min(m => condensed.Rank[m])).ToArray();
         var placed = new Dictionary<int, (float X, float Y)>(n);
@@ -301,8 +302,7 @@ public sealed class OrganicLayout : IGraphLayout
                             continue;
                         var a = Attach(node);
                         var b = Attach(target);
-                        bool flow = a.X + (a.W / 2f) + columnGap >= bodyBox[bodyOf[node]].W / 2f;
-                        springs.Add(new OrganicSimulation.BodySpring(bodyOf[node], bodyOf[target], a.X, a.Y, a.W, a.H, b.X, b.Y, b.W, b.H, flow));
+                        springs.Add(new OrganicSimulation.BodySpring(bodyOf[node], bodyOf[target], a.X, a.Y, a.W, a.H, b.X, b.Y, b.W, b.H, Flow: false));
                     }
                 }
 
@@ -335,6 +335,7 @@ public sealed class OrganicLayout : IGraphLayout
         if (bodies.Count > 1)
         {
             OrganicSimulation.PlaceSpokes(placed, hubOf, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
+            OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap);
             Remeasure();
             PlaceBodies();
         }
