@@ -81,6 +81,30 @@ public class NodeGraphCorridorRoutingTests
     }
 
     [Fact]
+    public void ALinkOneColumnOverAndSixRowsDownRoutesWithSidePorts()
+    {
+        // Two columns of eight 232 × 58 cards, two-gap spacing (32 / 16), a link from the top-left
+        // card to the seventh card of the right column, out the right edge and in the left edge:
+        // the corridor between the columns carries it. Attached at the outline instead, the same
+        // link leaves through the bottom edge into a 16-px row gap and the router gives up.
+        var graph = Graph();
+        for (int c = 0; c < 2; c++)
+            for (int r = 0; r < 8; r++)
+            {
+                var node = new GraphNode { Id = $"n{c}{r}", X = 100f + (c * (232f + 32f)), Y = 100f + (r * (58f + 16f)), Width = 232f, Height = 58f };
+                node.Handles.Add(new GraphHandle { Id = "in", Kind = HandleKind.Target, Side = HandleSide.Left });
+                node.Handles.Add(new GraphHandle { Id = "out", Kind = HandleKind.Source, Side = HandleSide.Right });
+                graph.Nodes.Add(node);
+            }
+
+        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "n00", TargetId = "n16", SourceHandleId = "out", TargetHandleId = "in", Routing = GraphEdgeRouting.SmoothStep });
+        graph.EnsureEdgesRouted();
+        Assert.Equal(0, graph.LastRoutingMetrics!.Occluded);
+        Assert.False(RunsUnder(graph, "e", "n01"));
+        Assert.False(RunsUnder(graph, "e", "n15"));
+    }
+
+    [Fact]
     public void OffByDefault_ThePlainPathRunsUnderTheCardBetween()
     {
         var graph = Row(route: false);
