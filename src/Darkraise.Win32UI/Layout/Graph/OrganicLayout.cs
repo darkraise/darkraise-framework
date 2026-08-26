@@ -3,14 +3,17 @@ namespace Darkraise.Win32UI.Layout.Graph;
 using Darkraise.Win32UI.Controls;
 
 /// <summary>
-/// The organic layout: spokes sit out the placement and go on a circle round their hub afterwards;
-/// what is left — the core — has every loop condensed to one node and is drawn as a cascade
-/// (root at the left, children in rows beside it) when it is shallow enough, or through a force
-/// simulation that folds long chains when it is not; loops open as rings in the slot the core
-/// gave them; a tightening pass pulls everything together through free space; the float order
-/// repair runs last and reports through <see cref="LayoutMetrics.Repaired"/>. Run it inside a
-/// <see cref="ComponentLayout"/> for a graph of many components. Deterministic: no randomness,
-/// ids always in list order.
+/// The organic layout of one island. Spokes sit out the placement and go on a circle round their
+/// hub afterwards; every loop is condensed to one node; what is left is cut into rigid bodies —
+/// each source's private descendants as one tree body drawn by the cascade, every card that two
+/// sources reach standing alone — and a single body is the whole drawing while several are placed
+/// by the force simulation over their boxes, then separated rigidly. Inside a body, loops open as
+/// rings in the slot the cascade gave them, spokes go on their hubs' fans and the slack between
+/// the fans is gathered before the body is measured; at the island level the gather and the
+/// tightening passes move bodies as units; the float order repair runs last and reports through
+/// <see cref="LayoutMetrics.Repaired"/>. Run it
+/// inside a <see cref="ComponentLayout"/> for a graph of many islands. Deterministic: no
+/// randomness, ids always in list order.
 /// </summary>
 public sealed class OrganicLayout : IGraphLayout
 {
@@ -85,8 +88,6 @@ public sealed class OrganicLayout : IGraphLayout
         float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
         (float W, float H) SizeOf(int i) => (w[i], h[i]);
 
-
-
         // Without a consumer's rule, a hub whose spokes all lead the same way is a star and fans
         // all round; a hub with spokes on both sides of the flow — the middle of a chain — has
         // them cascade, or a chain of three would stand on end.
@@ -135,80 +136,151 @@ public sealed class OrganicLayout : IGraphLayout
         var loops = OrganicSubstructures.StronglyConnected(core, outgoing).Where(l => l.Count > 1).ToList();
         var condensed = OrganicSubstructures.Condense(core, loops, outgoing);
         var condensedIds = Enumerable.Range(0, condensed.Count).ToList();
-        var depthC = OrganicSubstructures.Depths(condensedIds, condensed.Outgoing, condensed.Rank);
+        (float W, float H) FootprintC(int node) =>
+            condensed.Members[node].Count == 1
+                ? Footprint(condensed.Members[node][0])
+                : OrganicSimulation.RingBox(OrganicSubstructures.RingOrder(condensed.Members[node], outgoing), Footprint, columnGap, rowGap, spring);
+        var pinnedC = condensedIds.Where(node => condensed.Members[node].Any(m => constrained[m])).ToHashSet();
+        float channels = Options.EdgeStyle == LayoutEdgeStyle.Orthogonal ? Options.EdgeSpacing : 0f;
 
-        Dictionary<int, (float X, float Y)> placed;
-        if (depthC.Values.Max() <= Options.FoldDepth)
+        // The bodies: every source's private descendants form a tree body; a node two sources
+        // reach stands alone. A ring or a hub is a leaf block inside the body that owns it.
+        var sources = condensedIds.Where(node => condensed.Incoming[node].Count == 0).ToList();
+        var owners = new int[condensed.Count];
+        var ownerOf = new int[condensed.Count];
+        Array.Fill(ownerOf, -1);
+        foreach (int source in sources)
         {
-            (float W, float H) FootprintC(int node) =>
-                condensed.Members[node].Count == 1
-                    ? Footprint(condensed.Members[node][0])
-                    : OrganicSimulation.RingBox(OrganicSubstructures.RingOrder(condensed.Members[node], outgoing), Footprint, columnGap, rowGap, spring);
-            var pinnedC = condensedIds.Where(node => condensed.Members[node].Any(m => constrained[m])).ToHashSet();
-            float channels = Options.EdgeStyle == LayoutEdgeStyle.Orthogonal ? Options.EdgeSpacing : 0f;
-            var placedC = OrganicCascade.Place(condensedIds, condensed.Outgoing, condensed.Incoming, condensed.Rank, depthC, FootprintC, columnGap, rowGap, channels, pinnedC, Options.FoldColumns, Options.MinimumGap);
-            placed = new Dictionary<int, (float X, float Y)>(core.Count);
-            foreach (int node in condensedIds)
+            var seen = new HashSet<int>();
+            var stack = new Stack<int>([source]);
+            while (stack.Count > 0)
             {
-                var members = condensed.Members[node];
-                if (members.Count == 1)
+                int node = stack.Pop();
+                if (!seen.Add(node))
+                    continue;
+                owners[node]++;
+                ownerOf[node] = source;
+                foreach (int next in condensed.Outgoing[node])
+                    stack.Push(next);
+            }
+        }
+
+        var bodyOf = new int[condensed.Count];
+        var bodies = new List<List<int>>();
+        foreach (int source in sources)
+        {
+            var members = condensedIds.Where(node => owners[node] == 1 && ownerOf[node] == source).ToList();
+            foreach (int node in members)
+                bodyOf[node] = bodies.Count;
+            bodies.Add(members);
+        }
+
+        foreach (int node in condensedIds.Where(node => owners[node] != 1))
+        {
+            bodyOf[node] = bodies.Count;
+            bodies.Add([node]);
+        }
+
+        // Each body laid on its own: the cascade over its condensed nodes, its rings opened, its
+        // hubs' spokes placed, the slack between its fans gathered — all in the body's own
+        // coordinates — then measured. Every card, spokes included, belongs to exactly one body.
+        var relative = new Dictionary<int, (float X, float Y)>(n);
+        var bodyBox = new (float W, float H)[bodies.Count];
+        var bodyCards = new List<int>[bodies.Count];
+        for (int b = 0; b < bodies.Count; b++)
+        {
+            var members = bodies[b];
+            var depthB = OrganicSubstructures.Depths(members, condensed.Outgoing, condensed.Rank);
+            var placedB = OrganicCascade.Place(members, condensed.Outgoing, condensed.Incoming, condensed.Rank, depthB, FootprintC, columnGap, rowGap, channels, pinnedC, Options.FoldColumns, Options.MinimumGap);
+            var local = new Dictionary<int, (float X, float Y)>();
+            var units = new List<List<int>>();
+            foreach (int node in members)
+            {
+                var cards = condensed.Members[node];
+                if (cards.Count == 1)
                 {
-                    placed[members[0]] = placedC[node];
+                    local[cards[0]] = placedB[node];
                     continue;
                 }
 
-                var order = OrganicSubstructures.RingOrder(members, outgoing);
+                var order = OrganicSubstructures.RingOrder(cards, outgoing);
                 var (bw, bh) = FootprintC(node);
-                OrganicSimulation.LayRing(placed, order, placedC[node].X + (bw / 2f), placedC[node].Y + (bh / 2f), OrganicSimulation.RingRadius(order, Footprint, columnGap, spring), Footprint);
+                OrganicSimulation.LayRing(local, order, placedB[node].X + (bw / 2f), placedB[node].Y + (bh / 2f), OrganicSimulation.RingRadius(order, Footprint, columnGap, spring), Footprint);
+                units.Add(new List<int>(cards));
             }
+
+            // A hub was placed as its fan's box; the card sits at the box's centre, and only this
+            // body's hubs take their spokes here.
+            var hubOfB = new int[n];
+            Array.Fill(hubOfB, -1);
+            foreach (int hub in local.Keys.ToList())
+            {
+                if (fans[hub] is null)
+                    continue;
+                var (fw, fh) = Footprint(hub);
+                var (hw, hh) = SizeOf(hub);
+                local[hub] = (local[hub].X + ((fw - hw) / 2f), local[hub].Y + ((fh - hh) / 2f));
+                var group = new List<int> { hub };
+                for (int i = 0; i < n; i++)
+                {
+                    if (hubOf[i] != hub)
+                        continue;
+                    hubOfB[i] = hub;
+                    group.Add(i);
+                }
+
+                units.Add(group);
+            }
+
+            OrganicSimulation.PlaceSpokes(local, hubOfB, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
+            OrganicSimulation.Separate(local, rank, SizeOf, columnGap, rowGap);
+            OrganicGather.Run(local, SizeOf, outgoing, pairs, rank, columnGap, rowGap, units);
+
+            float minX = local.Min(p => p.Value.X);
+            float minY = local.Min(p => p.Value.Y);
+            float maxX = local.Max(p => p.Value.X + SizeOf(p.Key).W);
+            float maxY = local.Max(p => p.Value.Y + SizeOf(p.Key).H);
+            foreach (var (card, at) in local)
+                relative[card] = (at.X - minX, at.Y - minY);
+            bodyBox[b] = (maxX - minX, maxY - minY);
+            bodyCards[b] = local.Keys.OrderBy(card => card).ToList();
+        }
+
+        // One body is the drawing; several are placed by the springs between them, then pushed
+        // apart rigidly.
+        var bodyIds = Enumerable.Range(0, bodies.Count).ToList();
+        var bodyRank = bodies.Select(members => members.Min(m => condensed.Rank[m])).ToArray();
+        Dictionary<int, (float X, float Y)> bodyAt;
+        if (bodies.Count == 1)
+        {
+            bodyAt = new Dictionary<int, (float X, float Y)> { [0] = (0f, 0f) };
         }
         else
         {
-            var depth = OrganicSubstructures.Depths(core, outgoing, rank);
-            float rowStep = core.Max(i => Footprint(i).H) + (rowGap * 2f);
-            placed = OrganicSimulation.Simulate(core, outgoing, rank, spring, repulsion, depth, rowStep, Options.FoldColumns);
-            OrganicSimulation.Separate(placed, rank, Footprint, columnGap, rowGap);
-            OrganicSimulation.Compact(placed, rank, Footprint, columnGap, rowGap);
-
-            // Rings go on after the shrink-wrap: it packs whatever it is given, and a circle packed is a blob.
-            foreach (var loop in loops)
-            {
-                var order = OrganicSubstructures.RingOrder(loop, outgoing);
-                float cx = order.Average(i => placed[i].X + (Footprint(i).W / 2f));
-                float cy = order.Average(i => placed[i].Y + (Footprint(i).H / 2f));
-                OrganicSimulation.LayRing(placed, order, cx, cy, OrganicSimulation.RingRadius(order, Footprint, columnGap, spring), Footprint);
-            }
+            var bodyLinks = new List<(int A, int B)>();
+            foreach (int node in condensedIds)
+                foreach (int target in condensed.Outgoing[node])
+                    if (bodyOf[node] != bodyOf[target] && !bodyLinks.Contains((bodyOf[node], bodyOf[target])))
+                        bodyLinks.Add((bodyOf[node], bodyOf[target]));
+            bodyAt = OrganicSimulation.SimulateBodies(bodyIds, bodyLinks, bodyRank, b => bodyBox[b], spring, repulsion);
+            OrganicSimulation.Separate(bodyAt, bodyRank, b => bodyBox[b], columnGap, rowGap);
         }
 
-        // A hub was placed as its fan's box; the card sits at the box's centre.
-        for (int hub = 0; hub < n; hub++)
-        {
-            if (fans[hub] is null || !placed.ContainsKey(hub))
-                continue;
-            var (fw, fh) = Footprint(hub);
-            var (hw, hh) = SizeOf(hub);
-            placed[hub] = (placed[hub].X + ((fw - hw) / 2f), placed[hub].Y + ((fh - hh) / 2f));
-        }
+        var placed = new Dictionary<int, (float X, float Y)>(n);
+        for (int b = 0; b < bodies.Count; b++)
+            foreach (int card in bodyCards[b])
+                placed[card] = (bodyAt[b].X + relative[card].X, bodyAt[b].Y + relative[card].Y);
 
-        OrganicSimulation.PlaceSpokes(placed, hubOf, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
-        OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap);
-        var clusters = new List<List<int>>(loops);
-        for (int hub = 0; hub < n; hub++)
-        {
-            if (fans[hub] is null)
-                continue;
-            var group = Enumerable.Range(0, n).Where(i => hubOf[i] == hub).ToList();
-            group.Add(hub);
-            clusters.Add(group);
-        }
+        // Every body is a unit the island-level gather and the tightening pass move as one.
+        var clusters = bodyCards.Select(cards => new List<int>(cards)).ToList();
 
-        // The fans were reserved as squares; take the slack out between the units before the
-        // tightening pass, which only nudges.
+        // The bodies rest a gap apart after the separation; take the slack out between them before
+        // the tightening pass, which only nudges.
         OrganicGather.Run(placed, SizeOf, outgoing, pairs, rank, columnGap, rowGap, clusters);
-        float minX = placed.Values.Min(p => p.X);
-        float minY = placed.Values.Min(p => p.Y);
+        float minXAll = placed.Values.Min(p => p.X);
+        float minYAll = placed.Values.Min(p => p.Y);
         foreach (int i in Enumerable.Range(0, n))
-            placed[i] = (placed[i].X - minX, placed[i].Y - minY);
+            placed[i] = (placed[i].X - minXAll, placed[i].Y - minYAll);
 
         OrganicTighten.Run(placed, SizeOf, outgoing, pairs, rank, columnGap, rowGap, clusters, Options.TightenRounds);
 
@@ -231,14 +303,14 @@ public sealed class OrganicLayout : IGraphLayout
             if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rankIds, 1f, out int moved, RowStep))
                 return LayoutResult.Refused("The order constraints could not be satisfied by the organic layout.");
             repaired += moved;
-                if (moved == 0 || round == RepairRounds)
+            if (moved == 0 || round == RepairRounds)
                 break;
             for (int i = 0; i < n; i++)
                 placed[i] = (positions[anchors[i].Id].X + boxX[i], positions[anchors[i].Id].Y + boxY[i]);
             OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap, alongX: (_, _) => false, reference: downward);
             for (int i = 0; i < n; i++)
                 positions[anchors[i].Id] = new GraphPoint(placed[i].X - boxX[i], placed[i].Y - boxY[i]);
-            }
+        }
 
         return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, true, Options.EdgeStyle));
     }
