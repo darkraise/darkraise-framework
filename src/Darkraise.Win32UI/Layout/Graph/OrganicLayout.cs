@@ -85,7 +85,6 @@ public sealed class OrganicLayout : IGraphLayout
         float columnGap = Options.LayerSpacing;
         float rowGap = Options.NodeSpacing;
         float spring = (w.Sum() / n) + columnGap;
-        float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
         (float W, float H) SizeOf(int i) => (w[i], h[i]);
 
         // Without a consumer's rule, a hub whose spokes all lead the same way is a star and fans
@@ -290,7 +289,9 @@ public sealed class OrganicLayout : IGraphLayout
                 }
             }
 
-            bodyAt = OrganicSimulation.SimulateBodies(bodyIds, springs, bodyRank, b => bodyBox[b], 2f * columnGap, repulsion);
+            float restGap = 2f * columnGap;
+            float bodyRepulsion = OrganicSimulation.RepulsionPerSpringCubed * restGap * restGap * restGap;
+            bodyAt = OrganicSimulation.SimulateBodies(bodyIds, springs, bodyRank, b => bodyBox[b], restGap, bodyRepulsion);
             OrganicSimulation.Separate(bodyAt, bodyRank, b => bodyBox[b], columnGap, rowGap);
         }
 

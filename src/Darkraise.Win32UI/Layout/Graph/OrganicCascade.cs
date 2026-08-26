@@ -1,18 +1,19 @@
 namespace Darkraise.Win32UI.Layout.Graph;
 
 /// <summary>
-/// The cascade lays one tree body: columns by link depth, every card's children stacked
-/// immediately to its right in list order with subtree heights summed so no two branches
-/// interleave, and a parent level with its first child, so a chain runs right along one row. A
-/// chain longer than <c>foldColumns</c> cards wraps under its own first card, so a long run
-/// snakes instead of running off. A join — a card with several parents — hangs off the deepest,
-/// last-ranked one for its column and its stacking, then moves with its subtree to its parents'
-/// mean row — a constrained join never past the constrained siblings above and below it in its
-/// parent's list, so every ordered set keeps its order — and its links leave its parents
-/// sideways; whatever then overlaps in a column is pushed down in row order. Siblings the constraints do not pin are sorted toward what they
-/// link to outside their branch, which reads a first layout, so the layout runs twice. With an
-/// edge spacing, the gap before a column that two or more links enter grows to a channel per
-/// link plus one; no gap is narrower than <c>minimumGap</c>.
+/// The cascade lays one tree body: every card's children stacked immediately to its right — a
+/// gap right of the card itself, not in a column as wide as the widest card at that depth — in
+/// list order with subtree heights summed so no two branches interleave, and a parent level with
+/// its first child, so a chain runs right along one row. A chain longer than <c>foldColumns</c>
+/// cards wraps under its own first card, so a long run snakes instead of running off. A join — a
+/// card with several parents — hangs off the deepest, last-ranked one for its column and its
+/// stacking, then moves with its subtree to its parents' mean row — a constrained join never past
+/// the constrained siblings above and below it in its parent's list, so every ordered set keeps
+/// its order — and its links leave its parents sideways; whatever then overlaps is pushed down in
+/// row order. Siblings the constraints do not pin are sorted toward what they link to outside
+/// their branch, which reads a first layout, so the layout runs twice. With an edge spacing, the
+/// gap after a card with several children grows to a channel per link plus one; no gap is
+/// narrower than <c>minimumGap</c>.
 /// </summary>
 internal static class OrganicCascade
 {
@@ -51,58 +52,39 @@ internal static class OrganicCascade
 
         int HangParent(int id) => parentsOf[id].OrderByDescending(p => depth[p]).ThenByDescending(p => rank[p]).First();
 
-        // A card's column is its depth, except inside a long chain: the k-th card of a run of
-        // single children sits at the run's first column plus k modulo the fold, and the card that
-        // starts a fold row goes under the run's first card instead of beside its parent.
-        var column = new Dictionary<int, int>(ids.Count);
+        // Every card sits a gap right of its own parent — not in a column as wide as the widest
+        // card at that depth, so a fan's or a ring's box in one branch stretches nothing in
+        // another. The k-th card of a run of single children wraps under the run's first card
+        // when k reaches the fold.
         var wraps = new HashSet<int>();
-        void Assign(int id, int col, int runStart, int run)
+        var runStartOf = new Dictionary<int, int>(ids.Count);
+        void Assign(int id, int runStart, int run)
         {
-            column[id] = col;
+            runStartOf[id] = runStart;
             foreach (int child in children[id])
             {
                 if (children[id].Count != 1)
                 {
-                    Assign(child, col + 1, child, 0);
+                    Assign(child, child, 0);
                     continue;
                 }
 
                 int next = run + 1;
                 int start = run == 0 ? id : runStart;
                 if (next % fold == 0)
-                {
                     wraps.Add(child);
-                    Assign(child, column[start], start, next);
-                }
-                else
-                {
-                    Assign(child, col + 1, start, next);
-                }
+                Assign(child, start, next);
             }
         }
 
         foreach (int root in roots)
-            Assign(root, 0, root, 0);
+            Assign(root, root, 0);
 
-        int columns = column.Values.Max() + 1;
-        var columnWidth = new float[columns];
-        var arriving = new int[columns];
-        foreach (int id in ids)
-        {
-            columnWidth[column[id]] = MathF.Max(columnWidth[column[id]], size(id).W);
-            foreach (int target in outgoing[id])
-                if (members.Contains(target) && target != id)
-                    arriving[column[target]]++;
-        }
-
-        // Orthogonal edges want a channel each in the gap before a column they enter; every gap
-        // is at least the floor, so the router has a corridor between columns.
-        var x = new float[columns];
-        for (int c = 1; c < columns; c++)
-        {
-            float gap = edgeSpacing > 0f && arriving[c] > 1 ? MathF.Max(gapFloor, (arriving[c] + 1) * edgeSpacing) : gapFloor;
-            x[c] = x[c - 1] + columnWidth[c - 1] + gap;
-        }
+        // Orthogonal edges want a channel each in the gap after a card with several children;
+        // every gap is at least the floor, so the router has a corridor between a card and its
+        // children.
+        float ChildGap(int id) =>
+            edgeSpacing > 0f && children[id].Count > 1 ? MathF.Max(gapFloor, (children[id].Count + 1) * edgeSpacing) : gapFloor;
 
         var height = new Dictionary<int, float>();
         float Height(int id)
@@ -186,20 +168,21 @@ internal static class OrganicCascade
 
         void LayOut()
         {
-            void Put(int id, float top)
+            void Put(int id, float x, float top)
             {
-                placed[id] = (x[column[id]] + ((columnWidth[column[id]] - size(id).W) / 2f), top);
+                placed[id] = (x, top);
                 var kids = children[id];
                 if (kids.Count == 1 && wraps.Contains(kids[0]))
                 {
-                    Put(kids[0], top + size(id).H + rowGap);
+                    Put(kids[0], placed[runStartOf[kids[0]]].X, top + size(id).H + rowGap);
                     return;
                 }
 
                 float cursor = top;
+                float childX = x + size(id).W + ChildGap(id);
                 foreach (int child in kids)
                 {
-                    Put(child, cursor);
+                    Put(child, childX, cursor);
                     cursor += Height(child) + rowGap;
                 }
             }
@@ -207,7 +190,7 @@ internal static class OrganicCascade
             float band = 0f;
             foreach (int root in roots)
             {
-                Put(root, band);
+                Put(root, 0f, band);
                 band += Height(root) + rowGap;
             }
 
@@ -243,16 +226,26 @@ internal static class OrganicCascade
                 MoveSubtree(id, target - placed[id].Y);
             }
 
-            // Whatever now overlaps in a column is pushed down, in row order.
-            foreach (var col in ids.GroupBy(id => column[id]).OrderBy(g => g.Key))
+            // Whatever now overlaps is pushed down, in row order, the later card moving: two cards
+            // whose x ranges meet are in one column for this.
+            var byRow = ids.OrderBy(id => placed[id].Y).ThenBy(id => rank[id]).ToList();
+            for (int a = 0; a < byRow.Count; a++)
             {
-                float bottom = float.NegativeInfinity;
-                foreach (int id in col.OrderBy(id => placed[id].Y).ThenBy(id => rank[id]))
+                int id = byRow[a];
+                var (x0, top) = placed[id];
+                var (w0, h0) = size(id);
+                for (int b = 0; b < a; b++)
                 {
-                    if (!float.IsNegativeInfinity(bottom) && placed[id].Y < bottom + rowGap)
-                        placed[id] = (placed[id].X, bottom + rowGap);
-                    bottom = placed[id].Y + size(id).H;
+                    int other = byRow[b];
+                    var (x1, y1) = placed[other];
+                    var (w1, h1) = size(other);
+                    if (x0 >= x1 + w1 || x1 >= x0 + w0)
+                        continue;
+                    if (top < y1 + h1 + rowGap && y1 < top + h0 + rowGap)
+                        top = y1 + h1 + rowGap;
                 }
+
+                placed[id] = (x0, top);
             }
         }
     }

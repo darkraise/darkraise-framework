@@ -171,8 +171,8 @@ internal static class OrganicSimulation
     /// Force simulation over rigid bodies: each id is a box whose centre is the particle. A spring
     /// per link pulls the two linked cards — not the body centres — to rest a gap apart edge to
     /// edge, so a card at the edge of a wide body draws its neighbour to itself and not to the
-    /// far side of the body; repulsion acts on the gap between two boxes, with the local cutoff
-    /// widened by the widest box; gravity toward the centroid; the flow bias keeps a link's source
+    /// far side of the body; repulsion acts on the gap between two boxes, with a local cutoff on
+    /// that gap; gravity toward the centroid; the flow bias keeps a link's source
     /// card left of its target card by the gap. Seeded on a diagonal in rank order, boxes end to
     /// end, so there is no randomness. Returns top-left corners.
     /// </summary>
@@ -209,11 +209,9 @@ internal static class OrganicSimulation
             if (index.TryGetValue(spring.A, out int ia) && index.TryGetValue(spring.B, out int ib) && ia != ib)
                 pairs.Add(spring with { A = ia, B = ib });
 
-        float widest = 0f;
-        for (int i = 0; i < n; i++)
-            widest = MathF.Max(widest, MathF.Max(w[i], h[i]));
-        float range = (RepulsionRangeInSprings * restGap) + widest;
-        float range2 = range * range;
+        // Repulsion is local on the gap between two boxes, not their centres, or a wide body would
+        // hold every other body at arm's length.
+        float range = RepulsionRangeInSprings * restGap;
 
         // Half of a box's extent along a unit direction: its width's share horizontally, its
         // height's share vertically.
@@ -243,11 +241,10 @@ internal static class OrganicSimulation
                 {
                     float dx = x[j] - x[i];
                     float dy = y[j] - y[i];
-                    float d2 = MathF.Max((dx * dx) + (dy * dy), 1f);
-                    if (d2 > range2)
-                        continue;
-                    float d = MathF.Sqrt(d2);
+                    float d = MathF.Max(MathF.Sqrt((dx * dx) + (dy * dy)), 1f);
                     float gap = MathF.Max(d - Half(w[i], h[i], dx / d, dy / d) - Half(w[j], h[j], dx / d, dy / d), 1f);
+                    if (gap > range)
+                        continue;
                     float push = MathF.Min(repulsionStrength / (gap * gap), RepulsionCap) / d;
                     fx[i] -= push * dx;
                     fy[i] -= push * dy;
