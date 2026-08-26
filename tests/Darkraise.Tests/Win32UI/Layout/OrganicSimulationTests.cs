@@ -1,0 +1,111 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Layout.Graph;
+using static OrganicSubstructuresTests;
+
+public class OrganicSimulationTests
+{
+    private static (float W, float H) Size(int _) => (40f, 20f);
+
+    private static int[] Rank(int n) => Enumerable.Range(0, n).ToArray();
+
+    [Fact]
+    public void SeparatePushesOverlappingCardsApartHigherRankMoving()
+    {
+        var placed = new Dictionary<int, (float X, float Y)> { [0] = (0f, 0f), [1] = (10f, 5f) };
+        OrganicSimulation.Separate(placed, Rank(2), Size, 40f, 16f);
+        Assert.Equal((0f, 0f), placed[0]);
+        bool apart = placed[1].X >= 80f || placed[1].Y >= 36f;
+        Assert.True(apart, $"{placed[1]}");
+    }
+
+    [Fact]
+    public void CompactShrinksASpreadOutRowWithoutOverlap()
+    {
+        var placed = new Dictionary<int, (float X, float Y)>();
+        for (int i = 0; i < 4; i++)
+            placed[i] = (i * 300f, 0f);
+        OrganicSimulation.Compact(placed, Rank(4), Size, 40f, 16f);
+        Assert.True(placed[3].X < 900f);
+        for (int i = 1; i < 4; i++)
+            Assert.True(placed[i].X >= placed[i - 1].X + 80f - 0.01f);
+    }
+
+    [Fact]
+    public void LayRingPutsMembersOnACircleClockwiseFromTheTop()
+    {
+        var placed = new Dictionary<int, (float X, float Y)>();
+        OrganicSimulation.LayRing(placed, [0, 1, 2, 3], 100f, 100f, 60f, Size);
+        Assert.Equal((80f, 30f), placed[0]);
+        Assert.Equal((140f, 90f), placed[1]);
+        Assert.Equal((80f, 150f), placed[2]);
+        Assert.Equal((20f, 90f), placed[3]);
+    }
+
+    [Fact]
+    public void RingRadiusFitsTheMembersAndNeverBelowTheSpring()
+    {
+        Assert.Equal(80f, OrganicSimulation.RingRadius([0, 1, 2], Size, 40f, 80f));
+        float wide = OrganicSimulation.RingRadius(Enumerable.Range(0, 12).ToList(), Size, 40f, 80f);
+        Assert.True(wide > 80f);
+        var (w, h) = OrganicSimulation.RingBox([0, 1, 2], Size, 40f, 16f, 80f);
+        Assert.Equal(240f, w);
+        Assert.Equal(196f, h);
+    }
+
+    [Fact]
+    public void SimulateKeepsALinkedPairAboutASpringApartAndIsDeterministic()
+    {
+        var (o, _) = Adjacency(2, (0, 1));
+        var depth = new Dictionary<int, int> { [0] = 0, [1] = 1 };
+        float spring = 80f;
+        var a = OrganicSimulation.Simulate([0, 1], o, Rank(2), spring, OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring, depth, 60f, 8);
+        var b = OrganicSimulation.Simulate([0, 1], o, Rank(2), spring, OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring, depth, 60f, 8);
+        Assert.Equal(a[0], b[0]);
+        Assert.Equal(a[1], b[1]);
+        float d = MathF.Sqrt(((a[1].X - a[0].X) * (a[1].X - a[0].X)) + ((a[1].Y - a[0].Y) * (a[1].Y - a[0].Y)));
+        Assert.InRange(d, spring * 0.8f, spring * 1.8f);
+        Assert.True(a[1].X > a[0].X, "flow bias: the target sits to the right");
+    }
+
+    [Fact]
+    public void SpokesGoOnTheirHubsRingConstrainedOnesOnTheEastToSouthQuarter()
+    {
+        var (o, i) = Adjacency(5, (0, 1), (0, 2), (0, 3), (0, 4));
+        var hub = OrganicSubstructures.Spokes(5, o, i);
+        var inCore = new bool[5];
+        inCore[0] = true;
+        var constrained = new bool[5];
+        constrained[1] = constrained[2] = true;
+        var fans = OrganicSubstructures.Fans(5, hub, inCore, o, i, constrained, Size, _ => FanSpan.Full, 40f, 16f, 80f);
+        var placed = new Dictionary<int, (float X, float Y)> { [0] = (100f, 100f) };
+        OrganicSimulation.PlaceSpokes(placed, hub, fans, o, i, constrained, Rank(5), Size, _ => FanSpan.Full);
+        float radius = fans[0]!.Value.Radius;
+        (float X, float Y) centre = (120f, 110f);
+        foreach (int s in new[] { 1, 2, 3, 4 })
+        {
+            var (cx, cy) = (placed[s].X + 20f, placed[s].Y + 10f);
+            float d = MathF.Sqrt(((cx - centre.X) * (cx - centre.X)) + ((cy - centre.Y) * (cy - centre.Y)));
+            Assert.Equal(radius, d, 1.5f);
+        }
+
+        // Ordered spokes sit right of and below the hub, 1 above 2 so (Y, X) sorts them in rank order.
+        Assert.True(placed[1].X + 20f > centre.X && placed[1].Y + 10f > centre.Y);
+        Assert.True(placed[2].X + 20f > centre.X && placed[2].Y + 10f > centre.Y);
+        Assert.True(placed[1].Y < placed[2].Y);
+    }
+
+    [Fact]
+    public void AnEastHubFansItsTargetsToTheRight()
+    {
+        var (o, i) = Adjacency(4, (0, 1), (0, 2), (0, 3));
+        var hub = OrganicSubstructures.Spokes(4, o, i);
+        var inCore = new bool[4];
+        inCore[0] = true;
+        var fans = OrganicSubstructures.Fans(4, hub, inCore, o, i, new bool[4], Size, _ => FanSpan.East, 40f, 16f, 80f);
+        var placed = new Dictionary<int, (float X, float Y)> { [0] = (100f, 100f) };
+        OrganicSimulation.PlaceSpokes(placed, hub, fans, o, i, new bool[4], Rank(4), Size, _ => FanSpan.East);
+        foreach (int s in new[] { 1, 2, 3 })
+            Assert.True(placed[s].X + 20f > 120f, $"spoke {s} at {placed[s]}");
+    }
+}
