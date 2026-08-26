@@ -14,7 +14,7 @@ using Darkraise.Win32UI.Controls;
 /// </summary>
 public sealed class OrganicLayout : IGraphLayout
 {
-    private const int RepairRounds = 4;
+    private const int RepairRounds = 32;
 
     public OrganicLayoutOptions Options { get; init; } = new();
 
