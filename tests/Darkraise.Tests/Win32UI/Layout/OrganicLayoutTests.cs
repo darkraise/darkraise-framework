@@ -121,6 +121,12 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void ChildrenPerRowDefaultsToFour()
+    {
+        Assert.Equal(4, new OrganicLayoutOptions().ChildrenPerRow);
+    }
+
+    [Fact]
     public void AStarPutsItsLeavesOnACircleRoundTheHub()
     {
         var nodes = new List<LayoutNode> { Node("h") };
