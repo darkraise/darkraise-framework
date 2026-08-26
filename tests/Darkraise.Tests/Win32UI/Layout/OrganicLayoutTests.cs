@@ -127,6 +127,32 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void AWideFlowFoldsIntoRowsAtTheDefaultAndStacksAtOne()
+    {
+        // A root with eight branches of three cards each. Folded, the drawing is wider than
+        // tall; stacked one per row, taller than wide.
+        var nodes = new List<LayoutNode> { Node("r") };
+        var edges = new List<LayoutEdge>();
+        for (int b = 0; b < 8; b++)
+        {
+            nodes.Add(Node($"b{b}"));
+            nodes.Add(Node($"c{b}"));
+            nodes.Add(Node($"d{b}"));
+            edges.Add(new("r", $"b{b}"));
+            edges.Add(new($"b{b}", $"c{b}"));
+            edges.Add(new($"c{b}", $"d{b}"));
+        }
+
+        var graph = new LayoutGraph(nodes, edges);
+        var folded = new OrganicLayout().Compute(graph);
+        var stacked = new OrganicLayout { Options = new() { ChildrenPerRow = 1 } }.Compute(graph);
+        Assert.True(folded.Applied && stacked.Applied);
+        Assert.True(folded.Metrics.Width > folded.Metrics.Height, $"folded {folded.Metrics.Width} × {folded.Metrics.Height}");
+        Assert.True(stacked.Metrics.Height > stacked.Metrics.Width, $"stacked {stacked.Metrics.Width} × {stacked.Metrics.Height}");
+        Assert.True(folded.Metrics.Height < stacked.Metrics.Height);
+    }
+
+    [Fact]
     public void AStarPutsItsLeavesOnACircleRoundTheHub()
     {
         var nodes = new List<LayoutNode> { Node("h") };
