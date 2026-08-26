@@ -357,3 +357,15 @@ Implementation proceeds in independently gated slices: exact geometry and footpr
 - Interactive continuous force simulation.
 - Automatic layout after every manual drag; this design governs explicit auto arrange and rerouting of its result.
 - A general-purpose external graph-layout dependency or yFiles runtime integration.
+
+## 17. yFiles reference influences
+
+The architecture was checked against the official yWorks material requested for this review:
+
+- [Layout Styles demo source](https://github.com/yWorks/yfiles-for-html-demos/tree/master/demos/showcase/layoutstyles/) and its [Organic configuration](https://github.com/yWorks/yfiles-for-html-demos/blob/master/demos/showcase/layoutstyles/OrganicLayoutConfig.ts): separate component arrangement, deterministic mode, minimum node distance, compactness, node/edge-overlap avoidance, and dedicated cycle/chain/star/parallel/tree substructure controls are independent concerns. This supports the decomposer → rigid body placer → component packer split rather than one monolithic force pass.
+- [OrganicLayout API](https://docs.yworks.com/yfiles-html/api/OrganicLayout/): organic layout aims for compact local adjacency and symmetry, supplies special handling for substructures, components, labels, self-loops, and parallel edges, and exposes quality/runtime controls. It also states that its node-edge avoidance option is not an absolute guarantee. This design therefore adopts the useful staged structure but adds an authoritative exact validator and refusal contract.
+- [Organic edge routing guide](https://docs.yworks.com/yfiles-html/dguide/organic_routing/): obstacle-free routing needs sufficient space between nodes and is normally applied after node placement. That directly informs the strict-union placement clearance, the post-placement unified router, and the deterministic expansion retry.
+- [Node margins guide](https://docs.yworks.com/yfiles-html/dguide/layout-features/layout-node_halos.html): asymmetric margins reserve presentation space around nodes. `LayoutNode.Clearance` and `GraphNode.RelativeObstacle` are the local equivalent, including labels that extend left or above the card origin.
+- [Layout stages guide](https://docs.yworks.com/yfiles-html/dguide/layout-features/layout-layout_stages.html): routing is commonly a postprocessor after the main layout. The chosen pipeline follows that separation while validating the final stored-coordinate projection rather than trusting placement metrics alone.
+
+These are behavioral references, not copied implementations. Darkraise remains dependency-free and uses deterministic graph-size bounds instead of wall-clock stopping because identical output and the 150 ms acceptance gate are part of its contract.
