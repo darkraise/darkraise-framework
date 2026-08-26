@@ -236,7 +236,10 @@ public partial class NodeGraph
 
         float toWidth = node.EffectiveWidth;
         float toHeight = node.EffectiveHeight;
-        if (toWidth == _resizeOrigWidth && toHeight == _resizeOrigHeight && node.X == _resizeOrigX && node.Y == _resizeOrigY)
+        bool changed = toWidth != _resizeOrigWidth || toHeight != _resizeOrigHeight || node.X != _resizeOrigX || node.Y != _resizeOrigY;
+        if (changed && RouteAroundObstacles)
+            InvalidateEdgeGeometry();
+        if (!changed)
             return;
 
         NodeResized?.Invoke(
@@ -266,5 +269,7 @@ public partial class NodeGraph
         _resizeNode = null;
         _mode = InteractionMode.None;
         ReleaseMouseCapture();
+        if (RouteAroundObstacles)
+            InvalidateEdgeGeometry();
     }
 }

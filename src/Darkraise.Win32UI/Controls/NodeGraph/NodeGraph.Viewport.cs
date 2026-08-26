@@ -254,7 +254,7 @@ public partial class NodeGraph
     {
         NodeMovedCountForTests++;
         SyncNodeHostBounds(node);
-        InvalidateEdgeGeometryFor(node);
+        InvalidateEdgeGeometryAround(node);
 
         // After the eviction, never before: a moved node also moves the label anchors of its
         // incident edges, so an edge toolbar must re-anchor against the re-routed path.
@@ -263,18 +263,21 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// Visibility flips the host and the incident edges' painted/hit-testable state, but the
-    /// cached edge geometry is untouched — the endpoints have not moved.
+    /// Visibility flips the host and the incident edges' painted/hit-testable state. The cached
+    /// edge geometry is untouched — the endpoints have not moved — unless the router is on, where
+    /// a hidden card stops being an obstacle.
     /// </summary>
     internal void OnNodeVisibilityChanged(GraphNode node)
     {
         SyncNodeHostBounds(node);
+        if (RouteAroundObstacles)
+            InvalidateEdgeGeometry();
         Invalidate();
     }
 
     internal void OnNodeHandlesChanged(GraphNode node)
     {
-        InvalidateEdgeGeometryFor(node);
+        InvalidateEdgeGeometryAround(node);
         Invalidate();
     }
 }
