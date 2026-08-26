@@ -84,4 +84,19 @@ public class OrganicGatherTests
         Assert.Equal(120f, at[1].X);
         Assert.Equal(240f, at[2].X);
     }
+
+    [Fact]
+    public void AWrappedLinkIsNeverLiftedOntoItsUpstreamRow()
+    {
+        // 1 → 2 is a wrapped chain link: 2 sits left of and below 1, with nothing within the
+        // clearance above it (0, 1's other neighbour, sits far below). The gather would lift 2
+        // level with 1 — and then the two ends of a backward link share a row and the router has
+        // no corridor between them. It may rise, and 1 may come down to meet it, but their rows
+        // stay two gaps apart.
+        var (o, _) = Adjacency(3, (0, 1), (1, 2));
+        var at = new Dictionary<int, (float X, float Y)> { [0] = (0f, 600f), [1] = (400f, 0f), [2] = (100f, 300f) };
+        OrganicGather.Run(at, Size, o, [], Rank(3), 40f, 16f, null);
+        Assert.True(at[2].Y >= at[1].Y + 20f + 32f || at[2].Y + 20f + 32f <= at[1].Y, $"2 at {at[2]} is within a clearance of 1's row at {at[1]}");
+        Assert.True(MathF.Abs(at[1].Y - at[2].Y) < 300f, $"the two ends did not close at all: 1 at {at[1]}, 2 at {at[2]}");
+    }
 }
