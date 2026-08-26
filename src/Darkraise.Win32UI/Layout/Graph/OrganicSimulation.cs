@@ -2,8 +2,9 @@ namespace Darkraise.Win32UI.Layout.Graph;
 
 /// <summary>
 /// The force side of the organic layout, and the geometry it shares with the cascade path: a
-/// deterministic spring–repulsion simulation for cores too deep to cascade, overlap separation,
-/// shrink-wrap compaction, rings, and the spokes on their hubs' fans. Flat arrays indexed by rank
+/// deterministic spring–repulsion simulation over cards (for consumers of the old path) and over
+/// rigid bodies, overlap separation, shrink-wrap compaction, rings, and the spokes on their hubs'
+/// fans. Flat arrays indexed by rank
 /// inside the simulation: the pair loop is O(n²) per iteration.
 /// </summary>
 internal static class OrganicSimulation
@@ -157,6 +158,132 @@ internal static class OrganicSimulation
         var placed = new Dictionary<int, (float X, float Y)>(n);
         for (int i = 0; i < n; i++)
             placed[order[i]] = (MathF.Round(x[i]), MathF.Round(y[i]));
+        return placed;
+    }
+
+    /// <summary>
+    /// Force simulation over rigid bodies: each id is a box whose centre is the particle. A spring
+    /// per link rests at the spring length plus the two boxes' half-extents along it, so linked
+    /// boxes settle a spring apart edge to edge; repulsion acts on the gap between two boxes, with
+    /// the local cutoff widened by the widest box; gravity toward the centroid; the flow bias keeps
+    /// a link's source box left of its target box by the spring length. Seeded on a diagonal in
+    /// rank order, boxes end to end, so there is no randomness. Returns top-left corners.
+    /// </summary>
+    internal static Dictionary<int, (float X, float Y)> SimulateBodies(
+        List<int> ids,
+        List<(int A, int B)> links,
+        int[] rank,
+        Func<int, (float W, float H)> size,
+        float springLength,
+        float repulsionStrength)
+    {
+        var order = ids.OrderBy(id => rank[id]).ThenBy(id => id).ToArray();
+        int n = order.Length;
+        var index = new Dictionary<int, int>(n);
+        for (int i = 0; i < n; i++)
+            index[order[i]] = i;
+
+        var w = new float[n];
+        var h = new float[n];
+        var x = new float[n];
+        var y = new float[n];
+        float seedX = 0f, seedY = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            (w[i], h[i]) = size(order[i]);
+            x[i] = seedX + (w[i] / 2f);
+            y[i] = seedY + (h[i] / 2f);
+            seedX += w[i] + springLength;
+            seedY += h[i] + springLength;
+        }
+
+        var pairs = new List<(int A, int B)>();
+        foreach (var (a, b) in links)
+            if (index.TryGetValue(a, out int ia) && index.TryGetValue(b, out int ib) && ia != ib)
+                pairs.Add((ia, ib));
+
+        float widest = 0f;
+        for (int i = 0; i < n; i++)
+            widest = MathF.Max(widest, MathF.Max(w[i], h[i]));
+        float range = (RepulsionRangeInSprings * springLength) + widest;
+        float range2 = range * range;
+
+        // Half of a box's extent along a unit direction: its width's share horizontally, its
+        // height's share vertically.
+        float Half(int i, float ux, float uy) => (MathF.Abs(ux) * w[i] / 2f) + (MathF.Abs(uy) * h[i] / 2f);
+
+        var fx = new float[n];
+        var fy = new float[n];
+        for (int step = 0; step < Iterations; step++)
+        {
+            float cooling = InitialStep * (1f - ((float)step / Iterations));
+            Array.Clear(fx);
+            Array.Clear(fy);
+
+            float cx = 0f, cy = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                cx += x[i];
+                cy += y[i];
+            }
+
+            cx /= n;
+            cy /= n;
+
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = i + 1; j < n; j++)
+                {
+                    float dx = x[j] - x[i];
+                    float dy = y[j] - y[i];
+                    float d2 = MathF.Max((dx * dx) + (dy * dy), 1f);
+                    if (d2 > range2)
+                        continue;
+                    float d = MathF.Sqrt(d2);
+                    float gap = MathF.Max(d - Half(i, dx / d, dy / d) - Half(j, dx / d, dy / d), 1f);
+                    float push = MathF.Min(repulsionStrength / (gap * gap), RepulsionCap) / d;
+                    fx[i] -= push * dx;
+                    fy[i] -= push * dy;
+                    fx[j] += push * dx;
+                    fy[j] += push * dy;
+                }
+
+                fx[i] += (cx - x[i]) * GravityStrength;
+                fy[i] += (cy - y[i]) * GravityStrength;
+            }
+
+            foreach (var (a, b) in pairs)
+            {
+                float dx = x[b] - x[a];
+                float dy = y[b] - y[a];
+                float d = MathF.Max(MathF.Sqrt((dx * dx) + (dy * dy)), 1f);
+                float rest = springLength + Half(a, dx / d, dy / d) + Half(b, dx / d, dy / d);
+                float pull = (d - rest) * SpringStrength / d;
+                fx[a] += pull * dx;
+                fy[a] += pull * dy;
+                fx[b] -= pull * dx;
+                fy[b] -= pull * dy;
+
+                float shortfall = (x[a] + (w[a] / 2f) + springLength + (w[b] / 2f)) - x[b];
+                if (shortfall > 0f)
+                {
+                    fx[b] += shortfall * FlowStrength;
+                    fx[a] -= shortfall * FlowStrength;
+                }
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                float len = MathF.Max(MathF.Sqrt((fx[i] * fx[i]) + (fy[i] * fy[i])), 1e-3f);
+                float scale = MathF.Min(len, cooling) / len;
+                x[i] += fx[i] * scale;
+                y[i] += fy[i] * scale;
+            }
+        }
+
+        var placed = new Dictionary<int, (float X, float Y)>(n);
+        for (int i = 0; i < n; i++)
+            placed[order[i]] = (MathF.Round(x[i] - (w[i] / 2f)), MathF.Round(y[i] - (h[i] / 2f)));
         return placed;
     }
 

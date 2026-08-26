@@ -108,4 +108,51 @@ public class OrganicSimulationTests
         foreach (int s in new[] { 1, 2, 3 })
             Assert.True(placed[s].X + 20f > 120f, $"spoke {s} at {placed[s]}");
     }
+
+    private static (float W, float H) Box(int id) => id == 0 ? (200f, 40f) : (40f, 40f);
+
+    [Fact]
+    public void TwoLinkedBodiesRestAboutASpringApartEdgeToEdgeAndDeterministic()
+    {
+        float spring = 80f;
+        float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
+        var a = OrganicSimulation.SimulateBodies([0, 1], [(0, 1)], Rank(2), Box, spring, repulsion);
+        var b = OrganicSimulation.SimulateBodies([0, 1], [(0, 1)], Rank(2), Box, spring, repulsion);
+        Assert.Equal(a[0], b[0]);
+        Assert.Equal(a[1], b[1]);
+        Assert.True(a[1].X > a[0].X + 200f, $"flow bias: the target's box sits right of the source's; {a[0]} → {a[1]}");
+        float gap = a[1].X - (a[0].X + 200f);
+        Assert.InRange(gap, spring * 0.5f, spring * 2f);
+    }
+
+    [Fact]
+    public void ABodyLinkedToTwoOthersLandsBetweenThemAndRightOfBoth()
+    {
+        float spring = 80f;
+        float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
+        var at = OrganicSimulation.SimulateBodies([0, 1, 2], [(0, 2), (1, 2)], Rank(3), _ => (40f, 40f), spring, repulsion);
+        float lo = MathF.Min(at[0].Y, at[1].Y) - 40f;
+        float hi = MathF.Max(at[0].Y, at[1].Y) + 40f;
+        Assert.InRange(at[2].Y, lo, hi);
+        Assert.True(at[2].X > at[0].X && at[2].X > at[1].X, $"{at[0]}, {at[1]}, {at[2]}");
+    }
+
+    [Fact]
+    public void SeparatedBodiesNeverOverlap()
+    {
+        float spring = 80f;
+        float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
+        var ids = Enumerable.Range(0, 6).ToList();
+        var links = new List<(int A, int B)> { (0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (3, 5) };
+        var at = OrganicSimulation.SimulateBodies(ids, links, Rank(6), Box, spring, repulsion);
+        OrganicSimulation.Separate(at, Rank(6), Box, 40f, 16f);
+        for (int a = 0; a < 6; a++)
+            for (int b = a + 1; b < 6; b++)
+            {
+                var (aw, ah) = Box(a);
+                var (bw, bh) = Box(b);
+                bool overlap = at[a].X < at[b].X + bw && at[b].X < at[a].X + aw && at[a].Y < at[b].Y + bh && at[b].Y < at[a].Y + ah;
+                Assert.False(overlap, $"{a} at {at[a]} overlaps {b} at {at[b]}");
+            }
+    }
 }
