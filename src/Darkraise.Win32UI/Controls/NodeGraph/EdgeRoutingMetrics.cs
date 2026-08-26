@@ -1,8 +1,11 @@
 namespace Darkraise.Win32UI.Controls;
 
 /// <summary>
-/// What the obstacle-avoiding router did on its last build: <see cref="Routed"/> eligible edges,
-/// of which <see cref="Searched"/> needed the corridor search because the plain path ran under a
+/// What the obstacle-avoiding router did on its last build. These are router-local counts over
+/// <see cref="Routed"/> eligible Step/SmoothStep edges only; Straight, custom, waypoint, self-loop,
+/// hidden-endpoint, and otherwise ineligible edges are excluded. Use
+/// <see cref="NodeGraph.ValidateGeometry"/> for authoritative whole-graph rendered geometry. Of the
+/// eligible edges, <see cref="Searched"/> needed the corridor search because the plain path ran under a
 /// card and <see cref="Occluded"/> had no route at all and kept the plain path;
 /// <see cref="Crossings"/> between the routed polylines, <see cref="Bends"/> over all of them,
 /// and the build time.

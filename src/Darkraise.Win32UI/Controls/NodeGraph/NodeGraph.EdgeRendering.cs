@@ -242,11 +242,18 @@ public partial class NodeGraph
         return path;
     }
 
-    internal IReadOnlyList<GraphPoint> PolylineFor(GraphEdge edge)
+    /// <summary>
+    /// The flattened graph-space path currently painted for <paramref name="edge"/>. This deliberately
+    /// reads the same cached route that painting builds, so validation and hit-testing cannot silently
+    /// reconstruct a different custom, waypoint, channel, or corridor route.
+    /// </summary>
+    internal IReadOnlyList<GraphPoint> RenderedPathFor(GraphEdge edge)
     {
         PathFor(edge);
         return _edgePolylines.GetValueOrDefault(edge.Id, []);
     }
+
+    internal IReadOnlyList<GraphPoint> PolylineFor(GraphEdge edge) => RenderedPathFor(edge);
 
     private static IEdgeRouter RouterFor(GraphEdgeRouting routing) =>
         routing switch
@@ -510,6 +517,7 @@ public partial class NodeGraph
         _stepChannelGroups = null;
         _corridorRoutes = null;
         LastRoutingMetrics = null;
+        LastGeometryMetrics = null;
     }
 
     /// <summary>
@@ -640,7 +648,7 @@ public partial class NodeGraph
     /// the marquee all skip hidden nodes; painting or hit-testing an edge into a hidden node
     /// would let the two subsystems disagree about what is on the canvas.
     /// </summary>
-    private bool EdgeEndpointsVisible(GraphEdge edge) =>
+    internal bool EdgeEndpointsVisible(GraphEdge edge) =>
         Nodes[edge.SourceId] is { Visible: true } && Nodes[edge.TargetId] is { Visible: true };
 
     private void PaintEdge(IDrawingContext ctx, GraphEdge edge)
