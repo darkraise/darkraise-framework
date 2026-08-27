@@ -542,15 +542,18 @@ public class Button : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        if (Width > 0 && Height > 0)
-            return new Size(Width, Height);
+        // Authored size, never the arranged Width/Height — those are overwritten by ArrangeOverride,
+        // so reading them would freeze the button at whatever size it was first laid out to and no
+        // later Text change could ever resize it.
+        if (HasExplicitWidth && HasExplicitHeight)
+            return new Size(AuthoredWidth, AuthoredHeight);
         var (sizeHeight, padX, labelFontSize) = SizeMetrics();
-        var h = Height > 0 ? Height : sizeHeight;
+        var h = HasExplicitHeight ? AuthoredHeight : sizeHeight;
         // Icon-only buttons are square at the control height (the web
         // template's size="icon"); the text padding would otherwise widen a
         // 16px glyph into a 40x32 pill. Exempt from the min-text-width clamp below.
         if (IsIconOnly)
-            return new Size(Width > 0 ? Width : h, h);
+            return new Size(HasExplicitWidth ? AuthoredWidth : h, h);
         var textW = string.IsNullOrEmpty(Text) ? 0 : (int)Renderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold).Width;
         int iconW = Icon.HasValue ? (int)MathF.Ceiling(IconSize) : 0;
         int gap = Icon.HasValue && !string.IsNullOrEmpty(Text) ? Tokens.SpacingSm : 0;
@@ -560,7 +563,7 @@ public class Button : Control, IFrameTickable
         // Width (the early-return above) always wins over this clamp.
         if (!string.IsNullOrEmpty(Text))
             contentW = Math.Max(contentW, Tokens.Cell * 2);
-        var w = Width > 0 ? Width : contentW;
+        var w = HasExplicitWidth ? AuthoredWidth : contentW;
         return new Size(w, h);
     }
 }

@@ -518,8 +518,8 @@ public class Badge : ContainerControl
             var desired = child.Measure(available);
             var (left, top, right, bottom) = OverlayOverhang();
             return new Layout.Size(
-                HasExplicitWidth ? Width : desired.Width + left + right,
-                HasExplicitHeight ? Height : desired.Height + top + bottom
+                HasExplicitWidth ? AuthoredWidth : desired.Width + left + right,
+                HasExplicitHeight ? AuthoredHeight : desired.Height + top + bottom
             );
         }
 
@@ -546,8 +546,8 @@ public class Badge : ContainerControl
         float contentH = System.Math.Max(hasText ? th : 0f, hasIcon ? iconSize : 0f);
 
         return new Layout.Size(
-            HasExplicitWidth ? Width : (int)System.Math.Ceiling(contentW) + padX * 2,
-            HasExplicitHeight ? Height : (int)System.Math.Ceiling(contentH) + padY * 2
+            HasExplicitWidth ? AuthoredWidth : (int)System.Math.Ceiling(contentW) + padX * 2,
+            HasExplicitHeight ? AuthoredHeight : (int)System.Math.Ceiling(contentH) + padY * 2
         );
     }
 

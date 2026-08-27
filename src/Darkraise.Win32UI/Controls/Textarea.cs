@@ -269,7 +269,7 @@ public class Textarea : TextBox, IScrollable
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? Width : Math.Min(360, available.Width);
+        int w = HasExplicitWidth ? AuthoredWidth : Math.Min(360, available.Width);
         if (HasExplicitHeight)
             return new Size(w, Height);
 

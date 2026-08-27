@@ -230,14 +230,14 @@ public class ToolBar : ContainerControl
         int thickness = _variant == ToolBarVariant.Ide ? Tokens.ControlHeightSm + Tokens.SpacingXs : Tokens.ControlHeight + 8;
         return _orientation == Orientation.Horizontal
             ? new Size(
-                HasExplicitWidth ? Width
+                HasExplicitWidth ? AuthoredWidth
                     : available.Width < int.MaxValue / 2 ? available.Width
                     : DefaultMainExtent,
-                HasExplicitHeight ? Height : thickness
+                HasExplicitHeight ? AuthoredHeight : thickness
             )
             : new Size(
-                HasExplicitWidth ? Width : thickness,
-                HasExplicitHeight ? Height
+                HasExplicitWidth ? AuthoredWidth : thickness,
+                HasExplicitHeight ? AuthoredHeight
                     : available.Height < int.MaxValue / 2 ? available.Height
                     : DefaultMainExtent
             );

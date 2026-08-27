@@ -204,7 +204,7 @@ public class Collapsible : Panel, IFrameTickable
             contentW = naturalW;
             contentH = (int)MathF.Round(naturalH * _openFraction);
         }
-        return new Size(HasExplicitWidth ? Width : contentW, HeaderHeight + contentH);
+        return new Size(HasExplicitWidth ? AuthoredWidth : contentW, HeaderHeight + contentH);
     }
 
     // Clip the content to the (animating) bounds only while sliding so the

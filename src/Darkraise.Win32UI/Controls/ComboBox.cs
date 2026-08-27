@@ -469,8 +469,8 @@ public class ComboBox : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        var h = Height > 0 ? Height : Tokens.ControlHeight;
-        var w = Width > 0 ? Width : Math.Min(200, available.Width);
+        var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
+        var w = HasExplicitWidth ? AuthoredWidth : Math.Min(200, available.Width);
         return new Size(w, h);
     }
 
@@ -852,10 +852,7 @@ public class ComboBox : Control, IFrameTickable
             if (button != MouseButton.Left)
                 return;
 
-            if (
-                _scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, RowCount * ItemHeight, VisibleHeight)
-                is int offset
-            )
+            if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, RowCount * ItemHeight, VisibleHeight) is int offset)
             {
                 _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
                 _suppressClick = true;
@@ -872,11 +869,7 @@ public class ComboBox : Control, IFrameTickable
             if (_scrollbar.IsDragging)
             {
                 _scroller.SnapTo(
-                    Math.Clamp(
-                        _scrollbar.DragTo(_scrollbarTrack, x, y, RowCount * ItemHeight, VisibleHeight),
-                        0,
-                        MaxScroll
-                    )
+                    Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, RowCount * ItemHeight, VisibleHeight), 0, MaxScroll)
                 );
                 Invalidate();
                 return;

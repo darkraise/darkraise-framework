@@ -135,7 +135,7 @@ public class Alert : Panel
             return new Layout.Size(Width, Height);
 
         int effectiveWidth =
-            HasExplicitWidth ? Width
+            HasExplicitWidth ? AuthoredWidth
             : available.Width < int.MaxValue / 2 ? System.Math.Max(available.Width, 240)
             : 240;
         int titleH = string.IsNullOrEmpty(Title) ? 0 : 22;
@@ -152,7 +152,7 @@ public class Alert : Panel
             descH = (int)System.Math.Ceiling(dh);
         }
         int h = titleH + descH + Padding.Vertical;
-        return new Layout.Size(effectiveWidth, HasExplicitHeight ? Height : h);
+        return new Layout.Size(effectiveWidth, HasExplicitHeight ? AuthoredHeight : h);
     }
 
     // §3.4 subtle fill: variant Base @14% (α36), a single translucent BoxStyle.Background that the

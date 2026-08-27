@@ -187,16 +187,16 @@ public class Panel : ContainerControl
         // When a dimension is fixed, measure children against THAT size, not the
         // larger size the parent offered — otherwise a wrapping child measures its
         // height at the wrong width and the panel reports a too-short height.
-        int widthBudget = HasExplicitWidth ? Width : Math.Max(available.Width, 0);
-        int heightBudget = HasExplicitHeight ? Height : Math.Max(available.Height, 0);
+        int widthBudget = HasExplicitWidth ? AuthoredWidth : Math.Max(available.Width, 0);
+        int heightBudget = HasExplicitHeight ? AuthoredHeight : Math.Max(available.Height, 0);
 
         if (Layout is not null)
         {
             var inner = new Size(Math.Max(0, widthBudget - borderH), Math.Max(0, heightBudget - borderV));
             var measured = Layout.Measure(Children, inner, ep);
             return new Size(
-                HasExplicitWidth ? Width : measured.Width + borderH,
-                HasExplicitHeight ? Height : measured.Height + borderV
+                HasExplicitWidth ? AuthoredWidth : measured.Width + borderH,
+                HasExplicitHeight ? AuthoredHeight : measured.Height + borderV
             );
         }
 
@@ -214,8 +214,8 @@ public class Panel : ContainerControl
         }
 
         return new Size(
-            HasExplicitWidth ? Width : maxW + ep.Horizontal + borderH,
-            HasExplicitHeight ? Height : totalH + ep.Vertical + borderV
+            HasExplicitWidth ? AuthoredWidth : maxW + ep.Horizontal + borderH,
+            HasExplicitHeight ? AuthoredHeight : totalH + ep.Vertical + borderV
         );
     }
 

@@ -88,7 +88,7 @@ public class Spinner : Control, IFrameTickable
         if (HasExplicitWidth && HasExplicitHeight)
             return new Layout.Size(Width, Height);
         var px = PixelSizeFor(Size);
-        return new Layout.Size(HasExplicitWidth ? Width : px, HasExplicitHeight ? Height : px);
+        return new Layout.Size(HasExplicitWidth ? AuthoredWidth : px, HasExplicitHeight ? AuthoredHeight : px);
     }
 
     void IFrameTickable.OnFrameTick(float deltaMs)

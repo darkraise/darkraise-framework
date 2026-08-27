@@ -202,11 +202,11 @@ public class AvatarGroup : ContainerControl
     public override Size MeasureOverride(Size available)
     {
         if (_slots.Count == 0)
-            return new Size(HasExplicitWidth ? Width : 0, HasExplicitHeight ? Height : 0);
+            return new Size(HasExplicitWidth ? AuthoredWidth : 0, HasExplicitHeight ? AuthoredHeight : 0);
 
         int size = DiscSize;
         int width = (_slots.Count - 1) * Step + size;
-        return new Size(HasExplicitWidth ? Width : width, HasExplicitHeight ? Height : size);
+        return new Size(HasExplicitWidth ? AuthoredWidth : width, HasExplicitHeight ? AuthoredHeight : size);
     }
 
     // Mirror each slot's geometry onto the avatar object so external introspection (and Avatar's own arrange

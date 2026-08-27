@@ -241,9 +241,9 @@ public class SidebarItem : Panel
 
     public override Size MeasureOverride(Size available)
     {
-        int height = HasExplicitHeight ? Height : Tokens.ControlHeight;
+        int height = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
         int width =
-            HasExplicitWidth ? Width
+            HasExplicitWidth ? AuthoredWidth
             : _isCollapsed ? height
             : available.Width < int.MaxValue / 2 ? available.Width
             : _stack.Measure(Children, available, Padding).Width;

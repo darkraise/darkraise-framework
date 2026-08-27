@@ -393,7 +393,7 @@ public class QrCode : Control
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         int side = SideOrDefault;
-        return new Layout.Size(HasExplicitWidth ? Width : side, HasExplicitHeight ? Height : side);
+        return new Layout.Size(HasExplicitWidth ? AuthoredWidth : side, HasExplicitHeight ? AuthoredHeight : side);
     }
 
     public override void ArrangeOverride(Layout.Rectangle bounds)

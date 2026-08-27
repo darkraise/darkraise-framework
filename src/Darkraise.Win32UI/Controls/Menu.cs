@@ -643,9 +643,9 @@ public class Menu : Control
 
     public override Size MeasureOverride(Size available)
     {
-        var h = Height > 0 ? Height : Tokens.ControlHeight;
+        var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
         var w =
-            Width > 0 ? Width
+            HasExplicitWidth ? AuthoredWidth
             : available.Width < int.MaxValue / 2 ? available.Width
             : TotalItemsWidth();
         return new Size(w, h);

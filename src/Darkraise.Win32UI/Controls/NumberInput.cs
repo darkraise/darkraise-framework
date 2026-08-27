@@ -415,7 +415,7 @@ internal sealed class NumberInputStepper : Control, IFrameTickable
 
     // Report a fixed natural height (the column stretches to the control's height at arrange time);
     // returning available.Height here would inflate the parent's measured height to the page size.
-    public override Size MeasureOverride(Size available) => new(Width > 0 ? Width : 28, Tokens.ControlHeight);
+    public override Size MeasureOverride(Size available) => new(HasExplicitWidth ? AuthoredWidth : 28, Tokens.ControlHeight);
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {

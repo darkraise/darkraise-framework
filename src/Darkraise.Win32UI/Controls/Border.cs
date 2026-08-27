@@ -90,14 +90,17 @@ public class Border : ContainerControl
             childH = 0;
         if (_child is { Visible: true })
         {
-            int aw = (HasExplicitWidth ? Width : available.Width) - chromeW;
-            int ah = (HasExplicitHeight ? Height : available.Height) - chromeH;
+            int aw = (HasExplicitWidth ? AuthoredWidth : available.Width) - chromeW;
+            int ah = (HasExplicitHeight ? AuthoredHeight : available.Height) - chromeH;
             var cs = _child.Measure(new Size(Math.Max(0, aw), Math.Max(0, ah)));
             childW = cs.Width + _child.Margin.Horizontal;
             childH = cs.Height + _child.Margin.Vertical;
         }
 
-        return new Size(HasExplicitWidth ? Width : childW + chromeW, HasExplicitHeight ? Height : childH + chromeH);
+        return new Size(
+            HasExplicitWidth ? AuthoredWidth : childW + chromeW,
+            HasExplicitHeight ? AuthoredHeight : childH + chromeH
+        );
     }
 
     public override void PerformLayout()

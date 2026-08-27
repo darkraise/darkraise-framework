@@ -501,12 +501,12 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         // the cross axis.
         bool horizontal = Orientation == Orientation.Horizontal;
         int w =
-            HasExplicitWidth ? Width
+            HasExplicitWidth ? AuthoredWidth
             : available.Width < int.MaxValue / 2 ? available.Width
             : horizontal ? NaturalMainExtent()
             : NaturalCrossExtent();
         int h =
-            HasExplicitHeight ? Height
+            HasExplicitHeight ? AuthoredHeight
             : available.Height < int.MaxValue / 2 ? available.Height
             : horizontal ? NaturalCrossExtent()
             : NaturalMainExtent();

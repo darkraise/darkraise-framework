@@ -72,7 +72,8 @@ public class ThemeSwitcher : ContainerControl
     internal Popover PopoverForTest => _popover;
     internal Tooltip TooltipForTest => _tooltip;
 
-    public override Size MeasureOverride(Size available) => new(HasExplicitWidth ? Width : 32, HasExplicitHeight ? Height : 32);
+    public override Size MeasureOverride(Size available) =>
+        new(HasExplicitWidth ? AuthoredWidth : 32, HasExplicitHeight ? AuthoredHeight : 32);
 
     public override void ArrangeOverride(Rectangle bounds)
     {

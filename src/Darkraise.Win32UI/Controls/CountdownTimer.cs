@@ -76,8 +76,8 @@ public class CountdownTimer : Control, IFrameTickable
             fontWeight: Tokens.FontWeightBold
         );
         return new(
-            HasExplicitWidth ? Width : System.Math.Max(120, (int)System.Math.Ceiling(tw) + 4),
-            HasExplicitHeight ? Height : System.Math.Max(40, (int)System.Math.Ceiling(th) + 4)
+            HasExplicitWidth ? AuthoredWidth : System.Math.Max(120, (int)System.Math.Ceiling(tw) + 4),
+            HasExplicitHeight ? AuthoredHeight : System.Math.Max(40, (int)System.Math.Ceiling(th) + 4)
         );
     }
 

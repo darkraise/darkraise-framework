@@ -342,7 +342,7 @@ public class Banner : Panel
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         int width =
-            HasExplicitWidth ? Width
+            HasExplicitWidth ? AuthoredWidth
             : available.Width < int.MaxValue / 2 ? available.Width
             : DefaultWidth;
         if (HasExplicitHeight)

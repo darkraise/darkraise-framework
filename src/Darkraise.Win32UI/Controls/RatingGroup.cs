@@ -291,7 +291,7 @@ public class RatingGroup : Control, IFrameTickable
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         int w = _max > 0 ? _max * IconSize + (_max - 1) * Gap : 0;
-        return new Layout.Size(HasExplicitWidth ? Width : w, HasExplicitHeight ? Height : IconSize + 4);
+        return new Layout.Size(HasExplicitWidth ? AuthoredWidth : w, HasExplicitHeight ? AuthoredHeight : IconSize + 4);
     }
 
     // Map a pointer x to a rating value: the cell index plus a whole step, or a half step on the

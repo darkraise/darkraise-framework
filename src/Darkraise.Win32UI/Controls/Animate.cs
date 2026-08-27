@@ -310,7 +310,10 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     public override Size MeasureOverride(Size available)
     {
         var childSize = Child is not null ? Child.Measure(available) : base.MeasureOverride(available);
-        return new Size(HasExplicitWidth ? Width : childSize.Width, HasExplicitHeight ? Height : childSize.Height);
+        return new Size(
+            HasExplicitWidth ? AuthoredWidth : childSize.Width,
+            HasExplicitHeight ? AuthoredHeight : childSize.Height
+        );
     }
 
     public override void ArrangeOverride(Rectangle bounds)

@@ -140,8 +140,8 @@ public sealed class ColorSpectrum : Control
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? Width : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
-        int h = HasExplicitHeight ? Height : SquareHeight;
+        int w = HasExplicitWidth ? AuthoredWidth : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
+        int h = HasExplicitHeight ? AuthoredHeight : SquareHeight;
         return new Size(w, h);
     }
 
@@ -355,7 +355,7 @@ public sealed class ColorSwatchButton : Control
     }
 
     public override Size MeasureOverride(Size available) =>
-        new(HasExplicitWidth ? Width : Diameter, HasExplicitHeight ? Height : Diameter);
+        new(HasExplicitWidth ? AuthoredWidth : Diameter, HasExplicitHeight ? AuthoredHeight : Diameter);
 }
 
 /// <summary>
@@ -436,8 +436,8 @@ public sealed class HueSlider : Control
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? Width : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
-        int h = HasExplicitHeight ? Height : Thickness;
+        int w = HasExplicitWidth ? AuthoredWidth : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
+        int h = HasExplicitHeight ? AuthoredHeight : Thickness;
         return new Size(w, h);
     }
 
@@ -647,8 +647,8 @@ public sealed class AlphaSlider : Control
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? Width : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
-        int h = HasExplicitHeight ? Height : Thickness;
+        int w = HasExplicitWidth ? AuthoredWidth : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
+        int h = HasExplicitHeight ? AuthoredHeight : Thickness;
         return new Size(w, h);
     }
 

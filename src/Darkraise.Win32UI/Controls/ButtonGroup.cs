@@ -72,8 +72,8 @@ public class ButtonGroup : Panel
             totalWidth -= visibleCount - 1;
 
         return new Size(
-            HasExplicitWidth ? Width : Math.Max(totalWidth, 0) + pad.Horizontal,
-            HasExplicitHeight ? Height : maxHeight + pad.Vertical
+            HasExplicitWidth ? AuthoredWidth : Math.Max(totalWidth, 0) + pad.Horizontal,
+            HasExplicitHeight ? AuthoredHeight : maxHeight + pad.Vertical
         );
     }
 

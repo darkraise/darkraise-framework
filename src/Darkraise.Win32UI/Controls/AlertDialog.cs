@@ -447,7 +447,7 @@ public class AlertDialog : ModalDialog
         {
             if (HasExplicitWidth && HasExplicitHeight)
                 return new Size(Width, Height);
-            int w = HasExplicitWidth ? Width : available.Width;
+            int w = HasExplicitWidth ? AuthoredWidth : available.Width;
             int textW = Math.Max(w - TextX, 0);
             var titleSize = _titleLabel.Measure(new Size(textW, 10_000));
             var msgSize = _messageLabel.Measure(new Size(textW, 10_000));

@@ -113,8 +113,8 @@ public class Highlight : Control
     {
         var (tw, th) = Renderer.MeasureText(Text, Tokens.FontSizeMd);
         return new Layout.Size(
-            HasExplicitWidth ? Width : (int)System.Math.Ceiling(tw),
-            HasExplicitHeight ? Height : (int)System.Math.Ceiling(th)
+            HasExplicitWidth ? AuthoredWidth : (int)System.Math.Ceiling(tw),
+            HasExplicitHeight ? AuthoredHeight : (int)System.Math.Ceiling(th)
         );
     }
 }
