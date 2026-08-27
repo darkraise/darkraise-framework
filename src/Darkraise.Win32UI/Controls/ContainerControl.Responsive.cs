@@ -67,15 +67,47 @@ public partial class ContainerControl
         // the ancestor's width beats no answer at all.
         _resolvesOwnSubtree = true;
 
+        bool changed;
         Control.BeginResponsiveResolve();
         try
         {
-            ResolveSubtree(this, contentWidth);
+            changed = ResolveSubtree(this, contentWidth);
         }
         finally
         {
             Control.EndResponsiveResolve();
         }
+
+        // A change on any pass after the first means an earlier pass in this layout measured the
+        // subtree from stale desired sizes — a rule fired only now. One deferred relayout fixes it.
+        if (!_hasResolvedOnce)
+            _hasResolvedOnce = true;
+        else if (changed)
+            OnResponsiveStateChangedLate();
+    }
+
+    private bool _hasResolvedOnce;
+    private bool _reconcileScheduled;
+
+    /// <summary>
+    /// Called when responsive state changed on a pass after the first, meaning an earlier measure in
+    /// this layout used stale desired sizes. Schedules exactly one deferred relayout.
+    /// </summary>
+    /// <remarks>
+    /// Capped at one outstanding retry, and the retry is not itself allowed to schedule another.
+    /// That bounds the worst case at two passes and makes oscillation impossible.
+    /// </remarks>
+    protected virtual void OnResponsiveStateChangedLate()
+    {
+        if (_reconcileScheduled)
+            return;
+        _reconcileScheduled = true;
+
+        Core.MessageLoop.BeginInvoke(() =>
+        {
+            _reconcileScheduled = false;
+            PerformLayout();
+        });
     }
 
     /// <summary>
@@ -111,19 +143,24 @@ public partial class ContainerControl
 
     internal bool IsQueryContainerForTest() => IsQueryContainer;
 
-    private static void ResolveSubtree(ContainerControl container, int contentWidth)
+    /// <returns>True when any descendant actually had a property written.</returns>
+    private static bool ResolveSubtree(ContainerControl container, int contentWidth)
     {
+        bool changed = false;
         var children = container.Children;
+
         for (int i = 0; i < children.Count; i++)
         {
             var child = children[i];
 
             // Invisible children are resolved too — a rule that hides a control must be able to bring
             // it back, and every layout manager skips invisible children before Measure.
-            child.ApplyResponsive(contentWidth);
+            changed |= child.ApplyResponsive(contentWidth);
 
             if (child is ContainerControl nested && !nested.IsQueryContainer)
-                ResolveSubtree(nested, contentWidth);
+                changed |= ResolveSubtree(nested, contentWidth);
         }
+
+        return changed;
     }
 }

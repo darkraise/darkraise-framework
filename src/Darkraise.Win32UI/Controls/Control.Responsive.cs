@@ -36,15 +36,18 @@ public abstract partial class Control
     /// values that changed. A pass whose bucket is unchanged short-circuits without any write, which
     /// is what keeps a continuous resize drag from reassigning everything on every WM_SIZE tick.
     /// </summary>
-    internal void ApplyResponsive(int queryWidth)
+    /// <returns>True when at least one property was actually written.</returns>
+    internal bool ApplyResponsive(int queryWidth)
     {
         if (_responsive is not { IsEmpty: false } set)
-            return;
+            return false;
 
         int bucket = ResponsiveCascade.Bucket(set.Rules, queryWidth);
         if (bucket == set.LastBucket)
-            return;
+            return false;
         set.LastBucket = bucket;
+
+        bool wrote = false;
 
         for (int i = 0; i < set.Rules.Count; i++)
         {
@@ -60,7 +63,10 @@ public abstract partial class Control
 
             set.SetApplied(property, effective);
             WriteResponsiveValue(property, effective);
+            wrote = true;
         }
+
+        return wrote;
     }
 
     /// <summary>Each property is resolved once per pass, at the index of its first declared rule.</summary>
