@@ -234,6 +234,8 @@ public partial class NodeGraph
         {
             OccludedEdges = occluded,
             WalledIn = result.WalledIn,
+            ConflictCandidates = result.Diagnostics.ConflictCandidates,
+            BridgeCandidates = result.Diagnostics.BridgeCandidates,
         };
         CorridorBuildCountForTests++;
     }

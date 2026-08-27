@@ -80,15 +80,24 @@ internal static class GraphGeometryValidator
                 continue;
             }
 
-            var matches = new List<int>();
+            int match = -1;
+            float bestDistance = float.PositiveInfinity;
             for (int bridge = 0; bridge < bridgeMarks.Count; bridge++)
             {
-                if (Matches(contact, bridgeMarks[bridge]))
-                    matches.Add(bridge);
+                if (usedBridgeMarks[bridge] || !Matches(contact, bridgeMarks[bridge]))
+                    continue;
+                float dx = contact.At.X - bridgeMarks[bridge].At.X;
+                float dy = contact.At.Y - bridgeMarks[bridge].At.Y;
+                float distance = (dx * dx) + (dy * dy);
+                if (distance < bestDistance)
+                {
+                    match = bridge;
+                    bestDistance = distance;
+                }
             }
-            foreach (int match in matches)
+            if (match >= 0)
                 usedBridgeMarks[match] = true;
-            if (matches.Count == 1)
+            if (match >= 0)
             {
                 // Exactly one mark accounts for this physical crossing.
             }

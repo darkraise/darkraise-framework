@@ -63,6 +63,7 @@ public class NodeGraphApplyLayoutTests
         Assert.Equal("a", model["x"].ParentId);
         Assert.Equal(new GraphPoint(48f, 0f), model["x"].Offset);
         var edge = Assert.Single(model.Edges);
+        Assert.Equal("e", edge.Id);
         Assert.Equal(HandleSide.Right, edge.SourceSide);
         Assert.Equal(HandleSide.Left, edge.TargetSide);
     }
@@ -95,5 +96,74 @@ public class NodeGraphApplyLayoutTests
         var capturing = new Capturing();
         graph.ApplyLayout(capturing);
         Assert.True(capturing.Seen!["a"].Size.Width > 0f);
+    }
+
+    // Production mutation caught: dropping stable layout-edge ids or the OrganicLayout-to-GraphEdge
+    // metadata projection leaves accepted/residual/parallel/self-loop routing branches unreachable.
+    [Fact]
+    public void OrganicApplyPublishesAndActivatesPlanarRoutingMetadataByStableEdgeId()
+    {
+        var graph = new NodeGraph { RouteAroundObstacles = true };
+        for (int node = 0; node < 5; node++)
+        {
+            graph.Nodes.Add(new GraphNode
+            {
+                Id = $"h{node}",
+                Width = 40f,
+                Height = 24f,
+                EdgeAttachment = EdgeAttachment.Perimeter,
+            });
+            graph.Nodes.Add(new GraphNode
+            {
+                Id = $"l{node}",
+                Width = 24f,
+                Height = 16f,
+                EdgeAttachment = EdgeAttachment.Perimeter,
+            });
+            graph.Edges.Add(new GraphEdge { Id = $"s{node}", SourceId = $"h{node}", TargetId = $"l{node}", Routing = GraphEdgeRouting.Step });
+        }
+        graph.Edges.Add(new GraphEdge { Id = "p01", SourceId = "h0", TargetId = "h1", Routing = GraphEdgeRouting.Step });
+        for (int source = 0; source < 5; source++)
+            for (int target = source + 1; target < 5; target++)
+                graph.Edges.Add(new GraphEdge { Id = $"e{source}{target}", SourceId = $"h{source}", TargetId = $"h{target}", Routing = GraphEdgeRouting.Step });
+        graph.Edges.Add(new GraphEdge { Id = "loop0", SourceId = "h0", TargetId = "h0", Routing = GraphEdgeRouting.Step });
+
+        var result = graph.ApplyLayout(new OrganicLayout
+        {
+            Options = new OrganicLayoutOptions
+            {
+                LayerSpacing = 160f,
+                NodeSpacing = 80f,
+                MinimumGap = 96f,
+                HintOf = id => id.StartsWith("h", StringComparison.Ordinal)
+                    ? OrganicLayoutHint.FanFull
+                    : OrganicLayoutHint.Residual,
+            },
+        });
+
+        Assert.True(result.Applied, result.Refusal);
+        Assert.Equal(5, result.RigidGroups.Count);
+        Assert.Equal(17, result.EdgeRouting.Count);
+        Assert.Equal(["e34"], result.EdgeRouting.Values.Where(metadata => metadata.IsResidual).Select(metadata => metadata.EdgeId));
+        Assert.Equal(10, result.EdgeRouting.Values.Count(metadata => metadata.IsPlanarAccepted));
+        Assert.Equal(["e01", "p01"], result.EdgeRouting["e01"].ParallelEdgeIds);
+        Assert.Equal(["e01", "p01"], result.EdgeRouting["p01"].ParallelEdgeIds);
+        Assert.True(result.EdgeRouting["loop0"].IsSelfLoop);
+        Assert.True(graph.Edges["e01"]!.IsPlanarAcceptedRoute);
+        Assert.True(graph.Edges["e34"]!.IsResidualRoute);
+        Assert.Equal(["e01", "p01"], graph.Edges["p01"]!.ParallelRouteIds);
+        Assert.True(graph.Edges["loop0"]!.IsSelfLoopRoute);
+
+        graph.EnsureEdgesRouted();
+        Assert.NotNull(graph.LastRoutingMetrics);
+        Assert.DoesNotContain("e01", graph.LastRoutingMetrics.OccludedEdges);
+        Assert.DoesNotContain("p01", graph.LastRoutingMetrics.OccludedEdges);
+        Assert.DoesNotContain("loop0", graph.LastRoutingMetrics.OccludedEdges);
+        Assert.DoesNotContain(
+            GraphGeometry.PolylineIntersections(
+                graph.PolylineFor(graph.Edges["e01"]!),
+                graph.PolylineFor(graph.Edges["p01"]!)),
+            intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap);
+        Assert.True(graph.PolylineFor(graph.Edges["loop0"]!).Count >= 5);
     }
 }

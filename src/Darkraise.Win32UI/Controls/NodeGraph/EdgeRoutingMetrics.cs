@@ -18,6 +18,12 @@ public sealed record EdgeRoutingMetrics(int Routed, int Searched, int Occluded, 
     /// <summary>Those of <see cref="OccludedEdges"/> whose polyline port had no corridor cell to start from, as opposed to an obstructed Straight or no path between valid cells.</summary>
     public IReadOnlyList<string> WalledIn { get; init; } = [];
 
+    /// <summary>Exact segment candidates examined while enforcing accepted-planar crossings.</summary>
+    public int ConflictCandidates { get; init; }
+
+    /// <summary>Exact segment candidates examined while creating residual bridge marks.</summary>
+    public int BridgeCandidates { get; init; }
+
     public bool Equals(EdgeRoutingMetrics? other) =>
         other is not null
         && Routed == other.Routed
@@ -26,8 +32,12 @@ public sealed record EdgeRoutingMetrics(int Routed, int Searched, int Occluded, 
         && Crossings == other.Crossings
         && Bends == other.Bends
         && ElapsedMs == other.ElapsedMs
+        && ConflictCandidates == other.ConflictCandidates
+        && BridgeCandidates == other.BridgeCandidates
         && OccludedEdges.SequenceEqual(other.OccludedEdges)
         && WalledIn.SequenceEqual(other.WalledIn);
 
-    public override int GetHashCode() => HashCode.Combine(Routed, Searched, Occluded, Crossings, Bends, ElapsedMs, OccludedEdges.Count, WalledIn.Count);
+    public override int GetHashCode() => HashCode.Combine(
+        HashCode.Combine(Routed, Searched, Occluded, Crossings, Bends, ElapsedMs),
+        HashCode.Combine(ConflictCandidates, BridgeCandidates, OccludedEdges.Count, WalledIn.Count));
 }

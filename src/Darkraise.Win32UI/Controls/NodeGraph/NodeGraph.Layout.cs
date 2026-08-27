@@ -32,7 +32,10 @@ public partial class NodeGraph
         {
             if (Nodes[edge.SourceId] is null || Nodes[edge.TargetId] is null)
                 continue;
-            edges.Add(new LayoutEdge(edge.SourceId, edge.TargetId, ResolveSourceHandle(edge)?.Side, ResolveTargetHandle(edge)?.Side));
+            edges.Add(new LayoutEdge(edge.SourceId, edge.TargetId, ResolveSourceHandle(edge)?.Side, ResolveTargetHandle(edge)?.Side)
+            {
+                Id = edge.Id,
+            });
         }
 
         var result = layout.Compute(new LayoutGraph(nodes, edges));
@@ -42,6 +45,23 @@ public partial class NodeGraph
         foreach (var node in Nodes)
             if (result.Positions.TryGetValue(node.Id, out var at))
                 node.SetPosition(at.X, at.Y);
+        foreach (var edge in Edges)
+        {
+            if (!result.EdgeRouting.TryGetValue(edge.Id, out var metadata))
+            {
+                edge.IsPlanarAcceptedRoute = false;
+                edge.IsResidualRoute = false;
+                edge.ParallelRouteIds = [];
+                edge.IsSelfLoopRoute = false;
+                edge.SemanticRoutingPriority = 0;
+                continue;
+            }
+            edge.IsPlanarAcceptedRoute = metadata.IsPlanarAccepted;
+            edge.IsResidualRoute = metadata.IsResidual;
+            edge.ParallelRouteIds = metadata.ParallelEdgeIds;
+            edge.IsSelfLoopRoute = metadata.IsSelfLoop;
+            edge.SemanticRoutingPriority = metadata.SemanticPriority;
+        }
         return result;
     }
 }

@@ -49,7 +49,7 @@ internal sealed class GraphSpatialIndex<T>
         if (_entries.Count == 0)
             return [];
 
-        var seen = new bool[_entries.Count];
+        var seen = new HashSet<int>();
         var (x0, x1, y0, y1) = CellRange(area);
         for (int x = x0; x <= x1; x++)
         {
@@ -59,17 +59,47 @@ internal sealed class GraphSpatialIndex<T>
                     continue;
 
                 foreach (int ordinal in ordinals)
-                    seen[ordinal] = true;
+                    seen.Add(ordinal);
             }
         }
 
-        var results = new List<T>();
-        for (int ordinal = 0; ordinal < _entries.Count; ordinal++)
+        var ordered = seen.ToList();
+        ordered.Sort();
+        var results = new List<T>(ordered.Count);
+        foreach (int ordinal in ordered)
         {
-            if (seen[ordinal] && RectanglesIntersect(_entries[ordinal].Bounds, area))
+            if (RectanglesIntersect(_entries[ordinal].Bounds, area))
                 results.Add(_entries[ordinal].Value);
         }
 
+        return results;
+    }
+
+    /// <summary>Output-sensitive deterministic query for sparse segment indexes.</summary>
+    internal IReadOnlyList<T> QuerySparse(GraphRect area)
+    {
+        if (_entries.Count == 0)
+            return [];
+
+        var seen = new HashSet<int>();
+        var (x0, x1, y0, y1) = CellRange(area);
+        for (int x = x0; x <= x1; x++)
+        {
+            for (int y = y0; y <= y1; y++)
+            {
+                if (!_cells.TryGetValue((x, y), out var ordinals))
+                    continue;
+                foreach (int ordinal in ordinals)
+                    seen.Add(ordinal);
+            }
+        }
+
+        var ordered = seen.ToList();
+        ordered.Sort();
+        var results = new List<T>(ordered.Count);
+        foreach (int ordinal in ordered)
+            if (RectanglesIntersect(_entries[ordinal].Bounds, area))
+                results.Add(_entries[ordinal].Value);
         return results;
     }
 
