@@ -332,6 +332,84 @@ public class NodeGraphUnifiedRoutingConflictTests
         Assert.Empty(first.Bridges);
     }
 
+    // Production mutation caught: including a deferred accepted self-loop in generic accepted
+    // recovery publishes one baseline route and then appends the same EdgeId again in the loop phase.
+    [Fact]
+    public void AcceptedSelfLoopPublishesExactlyOneUniqueRouteWithCleanMetrics()
+    {
+        var node = new GraphRect(0f, 0f, 40f, 40f);
+        var request = new EdgeRouteRequest(
+            "accepted-loop", "node", "node", node, node, GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Bottom, 0)], false, 10)
+        {
+            IsPlanarAccepted = true,
+            IsSelfLoop = true,
+        };
+
+        var result = UnifiedEdgeRouter.Compute([request], [node], 6f);
+
+        Assert.Null(result.Failure);
+        var route = Assert.Single(result.Routes);
+        Assert.Equal("accepted-loop", route.EdgeId);
+        Assert.Equal(result.Routes.Count, result.Routes.Select(item => item.EdgeId).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(0, route.Crossings);
+        Assert.Equal((0, 0), (result.Diagnostics.RipUps, result.Diagnostics.ComponentExpansionRetries));
+        Assert.Empty(result.FailureDetails);
+        Assert.Empty(result.Bridges);
+    }
+
+    // Production mutation caught: hard-coding every loop as Right-to-Bottom sends Left-to-Top's
+    // literal (0,20)->(52,20) segment through the node and mishandles the other side combinations.
+    [Fact]
+    public void SelfLoopUsesExteriorSideAwareGeometryForAllSixteenSidePairs()
+    {
+        var node = new GraphRect(0f, 0f, 40f, 40f);
+        var innerNode = new GraphRect(1f, 1f, 38f, 38f);
+        GraphPoint Port(HandleSide side) => side switch
+        {
+            HandleSide.Left => new GraphPoint(0f, 20f),
+            HandleSide.Right => new GraphPoint(40f, 20f),
+            HandleSide.Top => new GraphPoint(20f, 0f),
+            _ => new GraphPoint(20f, 40f),
+        };
+
+        foreach (HandleSide sourceSide in Enum.GetValues<HandleSide>())
+        {
+            foreach (HandleSide targetSide in Enum.GetValues<HandleSide>())
+            {
+                var request = new EdgeRouteRequest(
+                    $"loop-{sourceSide}-{targetSide}", "node", "node", node, node,
+                    GraphEdgeRouting.Step, [new EdgePortCandidate(sourceSide, targetSide, 0)], false, 0)
+                {
+                    IsSelfLoop = true,
+                };
+
+                var route = Assert.Single(UnifiedEdgeRouter.Compute([request], [node], 6f).Routes);
+
+                Assert.Equal(Port(sourceSide), route.Points[0]);
+                Assert.Equal(Port(targetSide), route.Points[^1]);
+                for (int segment = 1; segment < route.Points.Count; segment++)
+                {
+                    Assert.False(
+                        GraphGeometry.SegmentIntersectsRect(route.Points[segment - 1], route.Points[segment], innerNode),
+                        $"{sourceSide}->{targetSide} segment {segment} entered the node interior.");
+                }
+                if (sourceSide == HandleSide.Left && targetSide == HandleSide.Top)
+                {
+                    Assert.Equal(
+                        [
+                            new GraphPoint(0f, 20f),
+                            new GraphPoint(-12f, 20f),
+                            new GraphPoint(-12f, -12f),
+                            new GraphPoint(20f, -12f),
+                            new GraphPoint(20f, 0f),
+                        ],
+                        route.Points);
+                }
+            }
+        }
+    }
+
     // Production mutation caught: offsetting each self-loop's diagonal entry by its slot makes the
     // (52,20)->(52,52) first loop cross the (40,20)->(58,26) second-loop entry, and never checks obstacles.
     [Fact]
@@ -365,6 +443,37 @@ public class NodeGraphUnifiedRoutingConflictTests
         Assert.Equal(
             first.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
             second.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
+    }
+
+    // Production mutation caught: accepting a self-loop after exhausting the finite slot set, or
+    // omitting it without a structured detail, hides an obstacle-blocked routing failure.
+    [Fact]
+    public void SelfLoopWithNoExteriorSlotIsOmittedWithBoundedStructuredFailure()
+    {
+        var node = new GraphRect(0f, 0f, 40f, 40f);
+        var blockers = new[]
+        {
+            new GraphRect(-100f, -20f, 240f, 10f),
+            new GraphRect(-100f, 50f, 240f, 10f),
+            new GraphRect(-20f, -100f, 10f, 240f),
+            new GraphRect(50f, -100f, 10f, 240f),
+        };
+        var request = new EdgeRouteRequest(
+            "blocked-loop", "node", "node", node, node, GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Bottom, 0)], false, 0)
+        {
+            IsSelfLoop = true,
+        };
+
+        var result = UnifiedEdgeRouter.Compute([request], [node, .. blockers], 6f);
+
+        Assert.Empty(result.Routes);
+        var detail = Assert.Single(result.FailureDetails);
+        Assert.Equal("blocked-loop", detail.EdgeId);
+        Assert.Equal("No deterministic side-loop slot passed exact obstacle and edge validation.", detail.Reason);
+        Assert.Equal(0, detail.LocalRound);
+        Assert.False(detail.ExpansionRetried);
+        Assert.Equal("No valid route for: blocked-loop", result.Failure);
     }
 
     // Production mutation caught: deleting deterministic local rerouting makes rip-up merely drop
