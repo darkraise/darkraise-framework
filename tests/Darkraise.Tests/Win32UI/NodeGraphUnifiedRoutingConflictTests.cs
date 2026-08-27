@@ -410,6 +410,81 @@ public class NodeGraphUnifiedRoutingConflictTests
         }
     }
 
+    // Production mutation caught: shrinking later same-side lobes toward the grown node while
+    // expanding their tangent span makes the third feasible loop intersect the first two and vanish.
+    [Theory]
+    [InlineData(HandleSide.Right)]
+    [InlineData(HandleSide.Left)]
+    [InlineData(HandleSide.Top)]
+    [InlineData(HandleSide.Bottom)]
+    public void ThreeSameSideSelfLoopsUseDistinctDeterministicExteriorLobes(HandleSide side)
+    {
+        var node = new GraphRect(0f, 0f, 40f, 40f);
+        var innerNode = new GraphRect(1f, 1f, 38f, 38f);
+        GraphPoint port = side switch
+        {
+            HandleSide.Left => new GraphPoint(0f, 20f),
+            HandleSide.Right => new GraphPoint(40f, 20f),
+            HandleSide.Top => new GraphPoint(20f, 0f),
+            _ => new GraphPoint(20f, 40f),
+        };
+        GraphPoint normal = side switch
+        {
+            HandleSide.Left => new GraphPoint(-1f, 0f),
+            HandleSide.Right => new GraphPoint(1f, 0f),
+            HandleSide.Top => new GraphPoint(0f, -1f),
+            _ => new GraphPoint(0f, 1f),
+        };
+        EdgeRouteRequest Request(string id) => new(
+            id, "node", "node", node, node, GraphEdgeRouting.Step,
+            [new EdgePortCandidate(side, side, 0)], false, 0)
+        {
+            IsSelfLoop = true,
+        };
+
+        var first = UnifiedEdgeRouter.Compute(
+            [Request("same-c"), Request("same-a"), Request("same-b")],
+            [node],
+            6f);
+        var reversed = UnifiedEdgeRouter.Compute(
+            [Request("same-b"), Request("same-c"), Request("same-a")],
+            [node],
+            6f);
+
+        Assert.Equal(3, first.Routes.Count);
+        Assert.Null(first.Failure);
+        Assert.Empty(first.FailureDetails);
+        Assert.Equal(
+            first.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
+            reversed.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
+        Assert.All(first.Routes, route =>
+        {
+            Assert.Equal(port, route.Points[0]);
+            Assert.Equal(port, route.Points[^1]);
+            GraphPoint firstLeg = new(
+                route.Points[1].X - route.Points[0].X,
+                route.Points[1].Y - route.Points[0].Y);
+            GraphPoint lastLeg = new(
+                route.Points[^2].X - route.Points[^1].X,
+                route.Points[^2].Y - route.Points[^1].Y);
+            Assert.True((firstLeg.X * normal.X) + (firstLeg.Y * normal.Y) > GraphGeometry.Epsilon);
+            Assert.True((lastLeg.X * normal.X) + (lastLeg.Y * normal.Y) > GraphGeometry.Epsilon);
+            for (int segment = 1; segment < route.Points.Count; segment++)
+            {
+                Assert.False(GraphGeometry.SegmentIntersectsRect(
+                    route.Points[segment - 1], route.Points[segment], innerNode));
+            }
+        });
+        foreach (var pair in first.Routes.SelectMany((route, index) =>
+            first.Routes.Skip(index + 1).Select(other => (route, other))))
+        {
+            Assert.DoesNotContain(
+                GraphGeometry.PolylineIntersections(pair.route.Points, pair.other.Points),
+                intersection => intersection.Kind is SegmentIntersectionKind.Proper
+                    or SegmentIntersectionKind.CollinearOverlap);
+        }
+    }
+
     // Production mutation caught: offsetting each self-loop's diagonal entry by its slot makes the
     // (52,20)->(52,52) first loop cross the (40,20)->(58,26) second-loop entry, and never checks obstacles.
     [Fact]

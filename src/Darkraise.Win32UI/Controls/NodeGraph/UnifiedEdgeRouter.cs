@@ -1587,15 +1587,28 @@ internal static class UnifiedEdgeRouter
         GraphPoint targetTangent = ClockwiseTangent(port.Target);
         if (port.Source == port.Target)
         {
-            float nearSpan = clearance / (slot + 2f);
-            float farSpan = padding;
+            if (slot == 0)
+            {
+                float slotZeroSpan = clearance / 2f;
+                return RemoveConsecutiveDuplicates(
+                [
+                    source,
+                    Add(source, sourceNormal, clearance, sourceTangent, direction * slotZeroSpan),
+                    Add(source, sourceNormal, padding, sourceTangent, direction * slotZeroSpan),
+                    Add(target, targetNormal, padding, targetTangent, direction * padding),
+                    Add(target, targetNormal, clearance, targetTangent, direction * padding),
+                    target,
+                ]);
+            }
+
+            float angularInset = 0.5f / (slot + 1f);
+            float innerNearSpan = padding * (1f - angularInset);
+            float farSpan = padding * (1f + angularInset);
             return RemoveConsecutiveDuplicates(
             [
                 source,
-                Add(source, sourceNormal, clearance, sourceTangent, direction * nearSpan),
-                Add(source, sourceNormal, padding, sourceTangent, direction * nearSpan),
+                Add(source, sourceNormal, padding, sourceTangent, direction * innerNearSpan),
                 Add(target, targetNormal, padding, targetTangent, direction * farSpan),
-                Add(target, targetNormal, clearance, targetTangent, direction * farSpan),
                 target,
             ]);
         }
