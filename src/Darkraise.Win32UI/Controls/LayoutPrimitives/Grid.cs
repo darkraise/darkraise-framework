@@ -164,7 +164,9 @@ public class Grid : Panel
             if (Handle == IntPtr.Zero)
                 return;
             NativeMethods.GetClientRect(Handle, out var rect);
-            bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+            // GetClientRect reports physical pixels; the arrange pass below runs in logical units.
+            float scale = DpiUtil.ScaleFor(Handle);
+            bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
         }
 
         var ep = Padding;
