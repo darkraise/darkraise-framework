@@ -236,8 +236,10 @@ public class NodeGraphCorridorRoutingTests
         Assert.Equal(3, graph.LastRoutingMetrics!.Routed);
     }
 
+    // Production mutation caught: restoring legacy BundleFanIn's identical trunk makes at least
+    // one pair retain a collinear interior segment instead of distinct lanes in one corridor.
     [Fact]
-    public void BundleFanIn_MergesTheLastRun()
+    public void BundleFanInSharesACorridorConceptWithoutSharedInteriorSegments()
     {
         var graph = Graph();
         graph.BundleFanIn = true;
@@ -249,7 +251,15 @@ public class NodeGraphCorridorRoutingTests
         graph.Edges.Add(Edge("e1", "a", "t"));
         graph.Edges.Add(Edge("e2", "b", "t"));
         graph.Edges.Add(Edge("e3", "c", "t"));
-        Assert.Equal(VerticalRunX(graph, "e1"), VerticalRunX(graph, "e3"), 0.01f);
+        var routes = new[] { "e1", "e2", "e3" }
+            .Select(id => graph.PolylineFor(graph.Edges[id]!))
+            .ToList();
+        foreach (var pair in routes.SelectMany((route, index) => routes.Skip(index + 1).Select(other => (route, other))))
+        {
+            Assert.DoesNotContain(
+                GraphGeometry.PolylineIntersections(pair.route, pair.other),
+                intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap);
+        }
     }
 
     [Fact]
@@ -365,8 +375,40 @@ public class NodeGraphCorridorRoutingTests
         Assert.Equal(before + 1, graph.CorridorBuildCountForTests);
     }
 
+    // Production mutation caught: omitting Owner.OnEdgeChanged from any Task 11 metadata setter
+    // leaves the old route and geometry-validation caches authoritative after topology changes.
+    [Theory]
+    [InlineData("accepted")]
+    [InlineData("parallel")]
+    [InlineData("self-loop")]
+    [InlineData("bridge")]
+    public void ChangingTask11MetadataInvalidatesRouteAndValidationCaches(string metadata)
+    {
+        var graph = Row();
+        graph.EnsureEdgesRouted();
+        _ = graph.ValidateGeometry();
+        int before = graph.CorridorBuildCountForTests;
+        var edge = graph.Edges["e"]!;
+
+        if (metadata == "accepted")
+            edge.IsPlanarAcceptedRoute = true;
+        else if (metadata == "parallel")
+            edge.ParallelRouteIds = ["e", "peer"];
+        else if (metadata == "self-loop")
+            edge.IsSelfLoopRoute = true;
+        else
+            edge.BridgeMarks = [new GraphBridge("e", "peer", new GraphPoint(0f, 0f), 6f)];
+
+        Assert.Null(graph.LastRoutingMetrics);
+        Assert.Null(graph.LastGeometryMetrics);
+        graph.EnsureEdgesRouted();
+        Assert.Equal(before + 1, graph.CorridorBuildCountForTests);
+    }
+
+    // Production mutation caught: dropping UnifiedRouteResult.Bridges at the NodeGraph cache
+    // boundary makes the validator report the residual crossing as unmarked.
     [Fact]
-    public void OneProperIntersectionIsReportedAsOneCrossing()
+    public void OneResidualIntersectionIsReportedAsOneMarkedCrossing()
     {
         var graph = Graph();
         GraphNode PortNode(string id, float x, float y, HandleSide side, HandleKind kind)
@@ -381,11 +423,22 @@ public class NodeGraphCorridorRoutingTests
         graph.Nodes.Add(PortNode("top", -20f, -120f, HandleSide.Bottom, HandleKind.Source));
         graph.Nodes.Add(PortNode("bottom", -20f, 120f, HandleSide.Top, HandleKind.Target));
         graph.Edges.Add(new GraphEdge { Id = "horizontal", SourceId = "left", TargetId = "right", Routing = GraphEdgeRouting.Straight });
-        graph.Edges.Add(new GraphEdge { Id = "vertical", SourceId = "top", TargetId = "bottom", Routing = GraphEdgeRouting.Straight });
+        graph.Edges.Add(new GraphEdge
+        {
+            Id = "vertical",
+            SourceId = "top",
+            TargetId = "bottom",
+            Routing = GraphEdgeRouting.Straight,
+            IsResidualRoute = true,
+        });
 
         graph.EnsureEdgesRouted();
+        var geometry = graph.ValidateGeometry();
 
         Assert.Equal(1, graph.LastRoutingMetrics!.Crossings);
+        Assert.Equal(1, geometry.Crossings);
+        Assert.Equal(1, geometry.Bridges);
+        Assert.Equal(0, geometry.UnmarkedCrossings);
     }
 
     [Fact]

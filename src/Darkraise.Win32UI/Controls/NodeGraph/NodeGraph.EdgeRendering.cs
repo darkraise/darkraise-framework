@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout.Graph;
 using Darkraise.Win32UI.Theming;
 
 public partial class NodeGraph
@@ -550,6 +551,7 @@ public partial class NodeGraph
         _stepChannels = null;
         _stepChannelGroups = null;
         _corridorRoutes = null;
+        _corridorBridges = [];
         LastRoutingMetrics = null;
         InvalidateLastGeometryMetrics();
     }
@@ -668,7 +670,89 @@ public partial class NodeGraph
             if (edge.Selected && !IsDetachedForReconnect(edge))
                 PaintEdge(ctx, edge);
 
+        PaintBridgeOverlays(ctx);
+
         ctx.RestoreState(state);
+    }
+
+    /// <summary>
+    /// Bridge paint is a final overlay: semantic paths stay untouched for hit-testing and
+    /// validation, while a backdrop-coloured gap splits the crossing and only the declared
+    /// over-edge receives the jump arc.
+    /// </summary>
+    private void PaintBridgeOverlays(IDrawingContext ctx)
+    {
+        foreach (var bridge in BridgesForValidation
+            .OrderBy(mark => mark.OverEdgeId, StringComparer.Ordinal)
+            .ThenBy(mark => mark.UnderEdgeId, StringComparer.Ordinal)
+            .ThenBy(mark => mark.At.X)
+            .ThenBy(mark => mark.At.Y))
+        {
+            if (Edges[bridge.OverEdgeId] is not { } edge || !EdgeEndpointsVisible(edge))
+                continue;
+            var segment = RenderedPathFor(edge).Segments.FirstOrDefault(candidate => PointOnSegment(bridge.At, candidate));
+            if (segment == default)
+                continue;
+
+            float dx = segment.End.X - segment.Start.X;
+            float dy = segment.End.Y - segment.Start.Y;
+            float length = MathF.Sqrt((dx * dx) + (dy * dy));
+            if (length <= GraphGeometry.Epsilon)
+                continue;
+            float radius = MathF.Min(bridge.Radius, length / 2f);
+            if (!float.IsFinite(radius) || radius <= GraphGeometry.Epsilon)
+                continue;
+            float ux = dx / length;
+            float uy = dy / length;
+            var start = new GraphPoint(bridge.At.X - (ux * radius), bridge.At.Y - (uy * radius));
+            var end = new GraphPoint(bridge.At.X + (ux * radius), bridge.At.Y + (uy * radius));
+
+            using (var gap = ctx.CreatePath())
+            {
+                gap.MoveTo(start.X, start.Y);
+                gap.LineTo(end.X, end.Y);
+                ctx.StrokePath(gap, Tokens.SurfaceSunken, MathF.Max(edge.StrokeWidth + 4f, radius / 2f));
+            }
+
+            using var arc = ctx.CreatePath();
+            arc.MoveTo(start.X, start.Y);
+            if (MathF.Abs(dy) <= GraphGeometry.Epsilon)
+            {
+                arc.ArcTo(bridge.At.X - radius, bridge.At.Y - radius, radius * 2f, radius * 2f, 180f, -180f);
+            }
+            else if (MathF.Abs(dx) <= GraphGeometry.Epsilon)
+            {
+                arc.ArcTo(bridge.At.X - radius, bridge.At.Y - radius, radius * 2f, radius * 2f, 270f, 180f);
+            }
+            else
+            {
+                float nx = -uy * radius;
+                float ny = ux * radius;
+                arc.BezierTo(
+                    start.X + nx,
+                    start.Y + ny,
+                    end.X + nx,
+                    end.Y + ny,
+                    end.X,
+                    end.Y);
+            }
+
+            Color color = edge.Stroke
+                ?? (edge.Selected ? Tokens.Primary.Base : Tokens.Border);
+            float width = edge.Selected ? edge.StrokeWidth * 1.25f : edge.StrokeWidth;
+            ctx.StrokePath(arc, color, width);
+        }
+    }
+
+    private static bool PointOnSegment(GraphPoint point, RenderedEdgeSegment segment)
+    {
+        float cross = ((segment.End.X - segment.Start.X) * (point.Y - segment.Start.Y))
+            - ((segment.End.Y - segment.Start.Y) * (point.X - segment.Start.X));
+        return MathF.Abs(cross) <= 1e-3f
+            && point.X >= MathF.Min(segment.Start.X, segment.End.X) - 1e-3f
+            && point.X <= MathF.Max(segment.Start.X, segment.End.X) + 1e-3f
+            && point.Y >= MathF.Min(segment.Start.Y, segment.End.Y) - 1e-3f
+            && point.Y <= MathF.Max(segment.Start.Y, segment.End.Y) + 1e-3f;
     }
 
     /// <summary>

@@ -57,9 +57,9 @@ public partial class NodeGraph
     private bool _bundleFanIn;
 
     /// <summary>
-    /// With <see cref="RouteAroundObstacles"/>: edges arriving at one side of a node through the
-    /// same corridor share one trunk there and diverge only where their sources differ. Each edge
-    /// keeps its own path for hit-testing and selection.
+    /// With <see cref="RouteAroundObstacles"/>: edges arriving at one side of a node prefer the
+    /// same conceptual corridor, then occupy distinct lanes immediately after any shared endpoint.
+    /// Each edge keeps its own non-overlapping path for painting, hit-testing, and selection.
     /// </summary>
     public bool BundleFanIn
     {
@@ -94,6 +94,11 @@ public partial class NodeGraph
 
     private Dictionary<string, EdgeRoute>? _corridorRoutes;
 
+    private IReadOnlyList<GraphBridge> _corridorBridges = [];
+
+    internal IReadOnlyList<GraphBridge> BridgesForValidation =>
+        _corridorBridges.Concat(Edges.SelectMany(edge => edge.BridgeMarks)).ToList();
+
     /// <summary>Build the routes now rather than on the next paint, so <see cref="LastRoutingMetrics"/> can be read after a layout. Nothing happens with the router off.</summary>
     public void EnsureEdgesRouted()
     {
@@ -107,7 +112,7 @@ public partial class NodeGraph
         edge.Routing is GraphEdgeRouting.Straight or GraphEdgeRouting.Step or GraphEdgeRouting.SmoothStep or GraphEdgeRouting.Auto
         && edge.CustomRouter is null
         && edge.Waypoints.Count == 0
-        && !string.Equals(edge.SourceId, edge.TargetId, StringComparison.Ordinal)
+        && (!string.Equals(edge.SourceId, edge.TargetId, StringComparison.Ordinal) || edge.IsSelfLoopRoute)
         && EdgeEndpointsVisible(edge);
 
     /// <summary>A node drag or a resize is in flight.</summary>
@@ -201,6 +206,9 @@ public partial class NodeGraph
                 TargetPort = targetNode.EdgeAttachment == EdgeAttachment.Fixed ? target.Point : null,
                 SourcePorts = sourcePorts,
                 TargetPorts = targetPorts,
+                ParallelEdgeIds = edge.ParallelRouteIds,
+                IsSelfLoop = edge.IsSelfLoopRoute,
+                IsPlanarAccepted = edge.IsPlanarAcceptedRoute,
             });
         }
 
@@ -209,6 +217,7 @@ public partial class NodeGraph
         foreach (var route in result.Routes)
             routes[route.EdgeId] = route;
         _corridorRoutes = routes;
+        _corridorBridges = result.Bridges;
         var routedIds = routes.Keys.ToHashSet(StringComparer.Ordinal);
         var occluded = requests
             .Where(request => !routedIds.Contains(request.EdgeId))
