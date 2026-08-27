@@ -509,4 +509,108 @@ public class NodeGraphCorridorRoutingTests
 
         Assert.Equal(new GraphPoint(50f, 0f), points[0]);
     }
+
+    [Fact]
+    public void AcceptedCyclicIncidencesChooseShapePortsInOneStableRotationMutation()
+    {
+        static NodeGraph Create(bool reverse)
+        {
+            var graph = Graph();
+            graph.Nodes.Add(new GraphNode
+            {
+                Id = "hub",
+                X = 300f,
+                Y = 260f,
+                Width = 120f,
+                Height = 80f,
+                Shape = GraphShape.Ellipse,
+                EdgeAttachment = EdgeAttachment.Perimeter,
+            });
+            (string Id, float X, float Y, int Rotation)[] leaves =
+            [
+                ("east", 620f, 280f, 0),
+                ("south", 300f, 500f, 1),
+                ("west", 20f, 280f, 2),
+                ("north", 340f, 20f, 3),
+            ];
+            foreach (var leaf in leaves)
+            {
+                graph.Nodes.Add(new GraphNode
+                {
+                    Id = leaf.Id,
+                    X = leaf.X,
+                    Y = leaf.Y,
+                    Width = 40f,
+                    Height = 40f,
+                    EdgeAttachment = EdgeAttachment.Perimeter,
+                });
+            }
+
+            foreach (var leaf in (reverse ? leaves.Reverse() : leaves))
+            {
+                graph.Edges.Add(new GraphEdge
+                {
+                    Id = $"hub-{leaf.Id}",
+                    SourceId = "hub",
+                    TargetId = leaf.Id,
+                    Routing = GraphEdgeRouting.Auto,
+                    IsPlanarAcceptedRoute = true,
+                    SourceRotationIndex = leaf.Rotation,
+                    SourceRotationCount = leaves.Length,
+                });
+            }
+            graph.EnsureEdgesRouted();
+            return graph;
+        }
+
+        static (string EdgeId, GraphPoint Point)[] Ports(NodeGraph graph) => graph.Edges
+            .Select(edge => (edge.Id, graph.PolylineFor(edge)[0]))
+            .OrderBy(item => item.Id, StringComparer.Ordinal)
+            .ToArray();
+
+        NodeGraph forward = Create(reverse: false);
+        NodeGraph reversed = Create(reverse: true);
+        var ports = Ports(forward);
+
+        Assert.Equal(ports, Ports(reversed));
+        Assert.Equal(4, forward.LastRoutingMetrics!.Routed);
+        Assert.Equal(0, forward.LastRoutingMetrics.Occluded);
+        Assert.All(ports, item =>
+        {
+            float nx = (item.Point.X - 360f) / 60f;
+            float ny = (item.Point.Y - 300f) / 40f;
+            Assert.InRange(MathF.Abs((nx * nx) + (ny * ny) - 1f), 0f, 0.001f);
+        });
+
+        var rotation = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["hub-east"] = 0,
+            ["hub-south"] = 1,
+            ["hub-west"] = 2,
+            ["hub-north"] = 3,
+        };
+        var angles = ports.ToDictionary(
+            item => item.EdgeId,
+            item => Normalize(MathF.Atan2(item.Point.Y - 300f, item.Point.X - 360f)),
+            StringComparer.Ordinal);
+        float phase = angles["hub-east"];
+        Assert.All(angles, pair => Assert.InRange(
+            MathF.Abs(CircularDifference(
+                pair.Value,
+                phase + (MathF.Tau * rotation[pair.Key] / rotation.Count))),
+            0f,
+            0.001f));
+
+        static float Normalize(float angle)
+        {
+            float result = angle % MathF.Tau;
+            return result < 0f ? result + MathF.Tau : result;
+        }
+
+        static float CircularDifference(float left, float right)
+        {
+            float difference = Normalize(left - right);
+            return difference > MathF.PI ? difference - MathF.Tau : difference;
+        }
+    }
 }

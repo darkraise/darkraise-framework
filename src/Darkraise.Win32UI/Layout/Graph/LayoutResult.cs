@@ -9,7 +9,20 @@ public sealed record LayoutEdgeRoutingMetadata(
     bool IsResidual,
     IReadOnlyList<string> ParallelEdgeIds,
     bool IsSelfLoop,
-    int SemanticPriority);
+    int SemanticPriority)
+{
+    /// <summary>Zero-based accepted-edge incidence in the source endpoint's cyclic rotation.</summary>
+    public int SourceRotationIndex { get; init; } = -1;
+
+    /// <summary>Accepted representative incidences in the source endpoint's cyclic rotation.</summary>
+    public int SourceRotationCount { get; init; }
+
+    /// <summary>Zero-based accepted-edge incidence in the target endpoint's cyclic rotation.</summary>
+    public int TargetRotationIndex { get; init; } = -1;
+
+    /// <summary>Accepted representative incidences in the target endpoint's cyclic rotation.</summary>
+    public int TargetRotationCount { get; init; }
+}
 
 /// <summary>
 /// Positions of the anchors (top-left corners) and the metrics of the drawing. A non-null

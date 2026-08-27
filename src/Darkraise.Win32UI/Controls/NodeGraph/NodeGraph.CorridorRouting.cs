@@ -209,15 +209,20 @@ public partial class NodeGraph
                 ParallelEdgeIds = edge.ParallelRouteIds,
                 IsSelfLoop = edge.IsSelfLoopRoute,
                 IsPlanarAccepted = edge.IsPlanarAcceptedRoute,
+                SourceRotationIndex = edge.SourceRotationIndex,
+                SourceRotationCount = edge.SourceRotationCount,
+                TargetRotationIndex = edge.TargetRotationIndex,
+                TargetRotationCount = edge.TargetRotationCount,
             });
         }
 
+        requests = ApplyCyclicPorts(requests);
         var result = UnifiedEdgeRouter.Compute(requests, obstacles, CorridorMargin, BundleFanIn);
         var routes = new Dictionary<string, EdgeRoute>(result.Routes.Count);
         foreach (var route in result.Routes)
             routes[route.EdgeId] = route;
         _corridorRoutes = routes;
-        _corridorBridges = result.Bridges;
+        _corridorBridges = GraphGeometryValidator.BuildRenderedBridges(this, CorridorMargin);
         var routedIds = routes.Keys.ToHashSet(StringComparer.Ordinal);
         var occluded = requests
             .Where(request => !routedIds.Contains(request.EdgeId))
@@ -239,6 +244,325 @@ public partial class NodeGraph
         };
         CorridorBuildCountForTests++;
     }
+
+    private List<EdgeRouteRequest> ApplyCyclicPorts(List<EdgeRouteRequest> requests)
+    {
+        var accepted = requests
+            .Where(request => request.IsPlanarAccepted && !request.IsResidual && !request.IsSelfLoop)
+            .OrderBy(request => request.EdgeId, StringComparer.Ordinal)
+            .ToArray();
+        if (accepted.Length == 0)
+            return requests;
+
+        var adjacent = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        var requestIndicesAtNode = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (int requestIndex = 0; requestIndex < accepted.Length; requestIndex++)
+        {
+            EdgeRouteRequest request = accepted[requestIndex];
+            AddNeighbor(request.SourceNodeId, request.TargetNodeId);
+            AddNeighbor(request.TargetNodeId, request.SourceNodeId);
+            AddRequest(request.SourceNodeId, requestIndex);
+            AddRequest(request.TargetNodeId, requestIndex);
+        }
+
+        var choice = new Dictionary<(string EdgeId, bool AtTarget), (GraphPoint Point, HandleSide Side)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string root in adjacent.Keys.Order(StringComparer.Ordinal))
+        {
+            if (!seen.Add(root))
+                continue;
+            var componentNodes = new SortedSet<string>(StringComparer.Ordinal) { root };
+            var componentRequestIndices = new SortedSet<int>();
+            var pending = new Queue<string>();
+            pending.Enqueue(root);
+            while (pending.Count > 0)
+            {
+                string node = pending.Dequeue();
+                foreach (int requestIndex in requestIndicesAtNode[node])
+                    componentRequestIndices.Add(requestIndex);
+                foreach (string neighbor in adjacent[node])
+                {
+                    componentNodes.Add(neighbor);
+                    if (seen.Add(neighbor))
+                        pending.Enqueue(neighbor);
+                }
+            }
+
+            EdgeRouteRequest[] component = componentRequestIndices
+                .Select(requestIndex => accepted[requestIndex])
+                .ToArray();
+            var incidencesByNode = componentNodes.ToDictionary(
+                nodeId => nodeId,
+                _ => new List<CyclicIncidence>(),
+                StringComparer.Ordinal);
+            foreach (EdgeRouteRequest request in component)
+            {
+                incidencesByNode[request.SourceNodeId].AddRange(IncidencesAt(request, request.SourceNodeId));
+                incidencesByNode[request.TargetNodeId].AddRange(IncidencesAt(request, request.TargetNodeId));
+            }
+            CyclicOrientation positive = Evaluate(incidencesByNode, orientation: 1);
+            CyclicOrientation negative = Evaluate(incidencesByNode, orientation: -1);
+            CyclicOrientation? selected = positive.Valid && negative.Valid
+                ? (positive.Score <= negative.Score ? positive : negative)
+                : positive.Valid
+                    ? positive
+                    : negative.Valid
+                        ? negative
+                        : null;
+            if (selected is null)
+                continue;
+            foreach (EdgeRouteRequest request in component)
+            {
+                AddChoice(request, atTarget: false, selected);
+                AddChoice(request, atTarget: true, selected);
+            }
+        }
+
+        return requests.Select(request =>
+        {
+            bool hasSource = choice.TryGetValue((request.EdgeId, false), out var source);
+            bool hasTarget = choice.TryGetValue((request.EdgeId, true), out var target);
+            if (!hasSource && !hasTarget)
+                return request;
+            EdgePortCandidate[] ports = request.Ports
+                .Where(port => (!hasSource || port.Source == source.Side)
+                    && (!hasTarget || port.Target == target.Side))
+                .ToArray();
+            if (ports.Length == 0)
+                return request;
+            return request with
+            {
+                Ports = ports,
+                SourcePort = hasSource ? source.Point : request.SourcePort,
+                TargetPort = hasTarget ? target.Point : request.TargetPort,
+                SourcePortIsCyclic = hasSource,
+                TargetPortIsCyclic = hasTarget,
+            };
+        }).ToList();
+
+        void AddNeighbor(string node, string neighbor)
+        {
+            if (!adjacent.TryGetValue(node, out var neighbors))
+                adjacent[node] = neighbors = new SortedSet<string>(StringComparer.Ordinal);
+            neighbors.Add(neighbor);
+        }
+
+        void AddRequest(string node, int requestIndex)
+        {
+            if (!requestIndicesAtNode.TryGetValue(node, out List<int>? indices))
+                requestIndicesAtNode[node] = indices = [];
+            indices.Add(requestIndex);
+        }
+
+        CyclicOrientation Evaluate(
+            IReadOnlyDictionary<string, List<CyclicIncidence>> incidencesByNode,
+            int orientation)
+        {
+            var phases = new Dictionary<string, float>(StringComparer.Ordinal);
+            double total = 0d;
+            foreach (string nodeId in incidencesByNode.Keys.Order(StringComparer.Ordinal))
+            {
+                GraphNode? node = Nodes[nodeId];
+                if (node is null || node.EdgeAttachment != EdgeAttachment.Perimeter)
+                    continue;
+                CyclicIncidence[] incidences = incidencesByNode[nodeId]
+                    .GroupBy(incidence => (incidence.Index, incidence.Count))
+                    .Select(group => group.OrderBy(value => value.EdgeId, StringComparer.Ordinal).First())
+                    .OrderBy(incidence => incidence.EdgeId, StringComparer.Ordinal)
+                    .ToArray();
+                if (incidences.Length == 0
+                    || incidences.Select(incidence => incidence.Count).Distinct().Count() != 1)
+                    continue;
+                if (!CyclicOrderMatches(incidences, orientation))
+                    return new CyclicOrientation(orientation, double.PositiveInfinity, phases, Valid: false);
+
+                float bestPhase = 0f;
+                double bestScore = double.PositiveInfinity;
+                string bestEdge = "";
+                var candidates = incidences
+                    .Select(incidence => (
+                        Phase: NormalizeAngle(incidence.Bearing
+                            - (orientation * MathF.Tau * incidence.Index / incidence.Count)),
+                        incidence.EdgeId))
+                    .OrderBy(candidate => candidate.Phase)
+                    .ThenBy(candidate => candidate.EdgeId, StringComparer.Ordinal)
+                    .ToArray();
+                int count = candidates.Length;
+                var wrapped = new double[count * 3];
+                for (int index = 0; index < count; index++)
+                {
+                    double phase = candidates[index].Phase;
+                    wrapped[index] = phase - Math.Tau;
+                    wrapped[index + count] = phase;
+                    wrapped[index + (count * 2)] = phase + Math.Tau;
+                }
+                var sum = new double[wrapped.Length + 1];
+                var squared = new double[wrapped.Length + 1];
+                for (int index = 0; index < wrapped.Length; index++)
+                {
+                    sum[index + 1] = sum[index] + wrapped[index];
+                    squared[index + 1] = squared[index] + (wrapped[index] * wrapped[index]);
+                }
+                int lower = 0;
+                foreach (var candidate in candidates)
+                {
+                    double phase = candidate.Phase;
+                    double threshold = phase - Math.PI;
+                    while (lower < wrapped.Length && wrapped[lower] < threshold)
+                        lower++;
+                    int upper = lower + count;
+                    double windowSum = sum[upper] - sum[lower];
+                    double windowSquared = squared[upper] - squared[lower];
+                    double score = Math.Max(
+                        0d,
+                        windowSquared - (2d * phase * windowSum) + (count * phase * phase));
+                    if (score < bestScore
+                        || (score == bestScore && phase < bestPhase)
+                        || (score == bestScore && phase == bestPhase
+                            && StringComparer.Ordinal.Compare(candidate.EdgeId, bestEdge) < 0))
+                    {
+                        bestScore = score;
+                        bestPhase = candidate.Phase;
+                        bestEdge = candidate.EdgeId;
+                    }
+                }
+                phases[nodeId] = bestPhase;
+                total += bestScore;
+            }
+            return new CyclicOrientation(orientation, total, phases, Valid: true);
+        }
+
+        IEnumerable<CyclicIncidence> IncidencesAt(EdgeRouteRequest request, string nodeId)
+        {
+            bool source = string.Equals(request.SourceNodeId, nodeId, StringComparison.Ordinal);
+            bool target = string.Equals(request.TargetNodeId, nodeId, StringComparison.Ordinal);
+            if (!source && !target)
+                yield break;
+            int index = source ? request.SourceRotationIndex : request.TargetRotationIndex;
+            int count = source ? request.SourceRotationCount : request.TargetRotationCount;
+            GraphPoint? fixedPort = source ? request.SourcePort : request.TargetPort;
+            if (fixedPort is not null || count <= 0 || index < 0 || index >= count)
+                yield break;
+            string otherId = source ? request.TargetNodeId : request.SourceNodeId;
+            GraphNode? node = Nodes[nodeId];
+            GraphNode? other = Nodes[otherId];
+            if (node is null || other is null)
+                yield break;
+            GraphPoint centre = NodeCentre(node);
+            GraphPoint otherCentre = NodeCentre(other);
+            yield return new CyclicIncidence(
+                request.EdgeId,
+                otherId,
+                index,
+                count,
+                MathF.Atan2(otherCentre.Y - centre.Y, otherCentre.X - centre.X));
+        }
+
+        void AddChoice(EdgeRouteRequest request, bool atTarget, CyclicOrientation orientation)
+        {
+            string nodeId = atTarget ? request.TargetNodeId : request.SourceNodeId;
+            GraphNode? node = Nodes[nodeId];
+            if (node is null
+                || node.EdgeAttachment != EdgeAttachment.Perimeter
+                || !orientation.Phases.ContainsKey(nodeId))
+                return;
+            int index = atTarget ? request.TargetRotationIndex : request.SourceRotationIndex;
+            int count = atTarget ? request.TargetRotationCount : request.SourceRotationCount;
+            GraphPoint? authored = atTarget ? request.TargetPort : request.SourcePort;
+            if (authored is not null || count <= 0 || index < 0 || index >= count)
+                return;
+
+            GraphPoint centre = NodeCentre(node);
+            float angle = orientation.Phases[nodeId]
+                + (orientation.Sign * MathF.Tau * index / count);
+            float width = node.EffectiveWidth;
+            float height = node.EffectiveHeight;
+            var toward = new GraphPoint(
+                (width / 2f) + (MathF.Cos(angle) * 1000f),
+                (height / 2f) + (MathF.Sin(angle) * 1000f));
+            GraphPoint local = ShapeGeometryRegistry.For(node.Shape ?? GraphShape.Rectangle)
+                .PerimeterToward(width, height, toward);
+            var point = new GraphPoint(node.X + local.X, node.Y + local.Y);
+            choice[(request.EdgeId, atTarget)] = (
+                point,
+                SideFromNormal(point.X - centre.X, point.Y - centre.Y));
+        }
+
+        static float NormalizeAngle(float angle)
+        {
+            float normalized = angle % MathF.Tau;
+            return normalized < 0f ? normalized + MathF.Tau : normalized;
+        }
+
+        static bool CyclicOrderMatches(IReadOnlyList<CyclicIncidence> incidences, int orientation)
+        {
+            CyclicIncidence[] sectors = incidences
+                .GroupBy(incidence => incidence.OtherId, StringComparer.Ordinal)
+                .Select(group => group
+                    .OrderBy(incidence => incidence.Index)
+                    .ThenBy(incidence => incidence.EdgeId, StringComparer.Ordinal)
+                    .First())
+                .ToArray();
+            if (sectors.Length < 2)
+                return true;
+            int[] actual = sectors
+                .OrderBy(incidence => NormalizeAngle(incidence.Bearing))
+                .ThenBy(incidence => incidence.OtherId, StringComparer.Ordinal)
+                .ThenBy(incidence => incidence.EdgeId, StringComparer.Ordinal)
+                .Select(incidence => incidence.Index)
+                .ToArray();
+            int[] expected = sectors.OrderBy(incidence => incidence.Index)
+                .Select(incidence => incidence.Index)
+                .ToArray();
+            if (orientation < 0)
+                Array.Reverse(expected);
+            return CircularSequenceMatches(actual, expected);
+        }
+
+        static bool CircularSequenceMatches(IReadOnlyList<int> actual, IReadOnlyList<int> expected)
+        {
+            if (actual.Count != expected.Count)
+                return false;
+            if (actual.Count == 0)
+                return true;
+
+            var prefix = new int[expected.Count];
+            for (int index = 1, matched = 0; index < expected.Count; index++)
+            {
+                while (matched > 0 && expected[index] != expected[matched])
+                    matched = prefix[matched - 1];
+                if (expected[index] == expected[matched])
+                    matched++;
+                prefix[index] = matched;
+            }
+
+            int found = 0;
+            for (int index = 0; index < (actual.Count * 2) - 1; index++)
+            {
+                int value = actual[index % actual.Count];
+                while (found > 0 && value != expected[found])
+                    found = prefix[found - 1];
+                if (value == expected[found])
+                    found++;
+                if (found == expected.Count)
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    private readonly record struct CyclicIncidence(
+        string EdgeId,
+        string OtherId,
+        int Index,
+        int Count,
+        float Bearing);
+
+    private sealed record CyclicOrientation(
+        int Sign,
+        double Score,
+        IReadOnlyDictionary<string, float> Phases,
+        bool Valid);
 
     /// <summary>
     /// A node's geometry changed. With the router on and no gesture in flight that is a whole

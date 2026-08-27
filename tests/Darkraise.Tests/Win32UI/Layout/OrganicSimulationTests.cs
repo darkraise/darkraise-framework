@@ -118,6 +118,64 @@ public class OrganicSimulationTests
             Assert.True(placed[s].X + 20f > 120f, $"spoke {s} at {placed[s]}");
     }
 
+    [Fact]
+    public void FullFanRadiusKeepsNineTallSpokeFootprintsClearMutation()
+    {
+        var links = Enumerable.Range(1, 9).Select(spoke => (spoke, 0))
+            .Concat([(10, 0), (11, 0)])
+            .ToArray();
+        var (outgoing, incoming) = Adjacency(12, links);
+        int[] hub = Enumerable.Repeat(-1, 12).ToArray();
+        foreach (int spoke in Enumerable.Range(1, 9))
+            hub[spoke] = 0;
+        var inCore = new bool[12];
+        inCore[0] = inCore[10] = inCore[11] = true;
+        (float W, float H) Tall(int _) => (36f, 55f);
+        var fans = OrganicSubstructures.Fans(
+            12,
+            hub,
+            inCore,
+            outgoing,
+            incoming,
+            new bool[12],
+            Tall,
+            _ => FanSpan.Full,
+            40f,
+            8f,
+            52f);
+        for (int firstBlock = 0; firstBlock < 16; firstBlock++)
+        for (int secondBlock = firstBlock + 1; secondBlock < 16; secondBlock++)
+        {
+            var placed = new Dictionary<int, (float X, float Y)> { [0] = (100f, 100f) };
+            OrganicSimulation.PlaceSpokes(
+                placed,
+                hub,
+                SpokesOf(hub),
+                [0],
+                fans,
+                outgoing,
+                incoming,
+                new bool[12],
+                Rank(12),
+                Tall,
+                _ => FanSpan.Full,
+                new Dictionary<int, IReadOnlyList<float>>
+                {
+                    [0] = [firstBlock * MathF.PI / 8f, secondBlock * MathF.PI / 8f],
+                });
+
+            for (int first = 1; first <= 9; first++)
+            for (int second = first + 1; second <= 9; second++)
+            {
+                var a = new GraphRect(placed[first].X, placed[first].Y, 36f, 55f);
+                var b = new GraphRect(placed[second].X, placed[second].Y, 36f, 55f);
+                bool overlaps = a.X < b.Right && a.Right > b.X && a.Y < b.Bottom && a.Bottom > b.Y;
+                Assert.False(overlaps,
+                    $"blocked {firstBlock}/{secondBlock}, spokes {first}/{second}: {a} / {b}");
+            }
+        }
+    }
+
     private static (float W, float H) Box(int id) => id == 0 ? (200f, 40f) : (40f, 40f);
 
     /// <summary>A spring between two bodies attached at their centres, the cards as big as the bodies.</summary>

@@ -40,34 +40,7 @@ internal static class GraphGeometryValidator
             edgeNodeIntersections += ReportEdgeNodeIntersections(edge, path, nodes, obstacleIndex, issues);
         }
 
-        var segmentIndex = new GraphSpatialIndex<RouteSegment>(IndexCellSize);
-        var contacts = new List<LogicalContact>();
-        foreach (var route in rendered)
-        {
-            foreach (var painted in route.Path.Segments)
-            {
-                var current = new RouteSegment(route.Edge, painted.Start, painted.End);
-                foreach (var previous in segmentIndex.Query(Bounds(current.A, current.B)))
-                {
-                    if (ReferenceEquals(previous.Edge, current.Edge))
-                        continue;
-
-                    SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(previous.A, previous.B, current.A, current.B);
-                    if (kind is SegmentIntersectionKind.None or SegmentIntersectionKind.SharedEndpoint)
-                        continue;
-
-                    if (kind == SegmentIntersectionKind.CollinearOverlap)
-                    {
-                        AddOverlapContact(contacts, previous, current);
-                        continue;
-                    }
-
-                    AddPointContact(contacts, previous, current, kind, IntersectionPoint(previous.A, previous.B, current.A, current.B));
-                }
-
-                segmentIndex.Add(current, Bounds(current.A, current.B));
-            }
-        }
+        List<LogicalContact> contacts = FindContacts(rendered);
 
         var bridgeMarks = graph.BridgesForValidation;
         var usedBridgeMarks = new bool[bridgeMarks.Count];
@@ -147,6 +120,86 @@ internal static class GraphGeometryValidator
             edgeLength,
             clock.ElapsedMilliseconds,
             issues);
+    }
+
+    /// <summary>
+    /// Publishes jumps at the exact line tessellation used by painting, hit-testing, and
+    /// validation. The unified router works on its pre-rounded control polyline; a SmoothStep
+    /// corner can move a crossing, so bridge coordinates must be finalized after rendering.
+    /// </summary>
+    internal static IReadOnlyList<GraphBridge> BuildRenderedBridges(NodeGraph graph, float radius)
+    {
+        if (!graph.Edges.Any(edge => edge.IsResidualRoute && graph.EdgeEndpointsVisible(edge)))
+            return [];
+        var rendered = graph.Edges
+            .Where(graph.EdgeEndpointsVisible)
+            .Select(edge => new RenderedEdge(edge, graph.RenderedPathFor(edge)))
+            .ToList();
+        return FindContacts(rendered)
+            .Where(contact => contact.Kind != SegmentIntersectionKind.CollinearOverlap
+                && (contact.Primary.IsResidualRoute || contact.Secondary.IsResidualRoute))
+            .Select(contact =>
+            {
+                GraphEdge over = CompareBridgePriority(contact.Primary, contact.Secondary) <= 0
+                    ? contact.Primary
+                    : contact.Secondary;
+                GraphEdge under = ReferenceEquals(over, contact.Primary)
+                    ? contact.Secondary
+                    : contact.Primary;
+                return new GraphBridge(over.Id, under.Id, contact.At, radius);
+            })
+            .OrderBy(bridge => bridge.OverEdgeId, StringComparer.Ordinal)
+            .ThenBy(bridge => bridge.UnderEdgeId, StringComparer.Ordinal)
+            .ThenBy(bridge => bridge.At.X)
+            .ThenBy(bridge => bridge.At.Y)
+            .ToList();
+    }
+
+    private static List<LogicalContact> FindContacts(IReadOnlyList<RenderedEdge> rendered)
+    {
+        var segmentIndex = new GraphSpatialIndex<RouteSegment>(IndexCellSize);
+        var contacts = new List<LogicalContact>();
+        foreach (RenderedEdge route in rendered)
+        {
+            foreach (var painted in route.Path.Segments)
+            {
+                var current = new RouteSegment(route.Edge, painted.Start, painted.End);
+                foreach (RouteSegment previous in segmentIndex.Query(Bounds(current.A, current.B)))
+                {
+                    if (ReferenceEquals(previous.Edge, current.Edge))
+                        continue;
+
+                    RouteSegment primary = StringComparer.Ordinal.Compare(previous.Edge.Id, current.Edge.Id) <= 0
+                        ? previous
+                        : current;
+                    RouteSegment secondary = ReferenceEquals(primary, previous)
+                        ? current
+                        : previous;
+                    SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(primary.A, primary.B, secondary.A, secondary.B);
+                    if (kind is SegmentIntersectionKind.None or SegmentIntersectionKind.SharedEndpoint)
+                        continue;
+                    if (kind == SegmentIntersectionKind.CollinearOverlap)
+                        AddOverlapContact(contacts, primary, secondary);
+                    else
+                        AddPointContact(
+                            contacts,
+                            primary,
+                            secondary,
+                            kind,
+                            IntersectionPoint(primary.A, primary.B, secondary.A, secondary.B));
+                }
+                segmentIndex.Add(current, Bounds(current.A, current.B));
+            }
+        }
+        return contacts;
+    }
+
+    private static int CompareBridgePriority(GraphEdge left, GraphEdge right)
+    {
+        int priority = right.SemanticRoutingPriority.CompareTo(left.SemanticRoutingPriority);
+        return priority != 0
+            ? priority
+            : StringComparer.Ordinal.Compare(left.Id, right.Id);
     }
 
     private static bool Matches(LogicalContact contact, GraphBridge bridge)

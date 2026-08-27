@@ -351,6 +351,62 @@ public sealed class GraphEdge
         }
     }
 
+    private int _sourceRotationIndex = -1;
+
+    internal int SourceRotationIndex
+    {
+        get => _sourceRotationIndex;
+        set
+        {
+            if (_sourceRotationIndex == value)
+                return;
+            _sourceRotationIndex = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    private int _sourceRotationCount;
+
+    internal int SourceRotationCount
+    {
+        get => _sourceRotationCount;
+        set
+        {
+            if (_sourceRotationCount == value)
+                return;
+            _sourceRotationCount = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    private int _targetRotationIndex = -1;
+
+    internal int TargetRotationIndex
+    {
+        get => _targetRotationIndex;
+        set
+        {
+            if (_targetRotationIndex == value)
+                return;
+            _targetRotationIndex = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    private int _targetRotationCount;
+
+    internal int TargetRotationCount
+    {
+        get => _targetRotationCount;
+        set
+        {
+            if (_targetRotationCount == value)
+                return;
+            _targetRotationCount = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
     private int _semanticRoutingPriority;
 
     internal int SemanticRoutingPriority

@@ -54,6 +54,10 @@ public partial class NodeGraph
                 edge.ParallelRouteIds = [];
                 edge.IsSelfLoopRoute = false;
                 edge.SemanticRoutingPriority = 0;
+                edge.SourceRotationIndex = -1;
+                edge.SourceRotationCount = 0;
+                edge.TargetRotationIndex = -1;
+                edge.TargetRotationCount = 0;
                 continue;
             }
             edge.IsPlanarAcceptedRoute = metadata.IsPlanarAccepted;
@@ -61,6 +65,10 @@ public partial class NodeGraph
             edge.ParallelRouteIds = metadata.ParallelEdgeIds;
             edge.IsSelfLoopRoute = metadata.IsSelfLoop;
             edge.SemanticRoutingPriority = metadata.SemanticPriority;
+            edge.SourceRotationIndex = metadata.SourceRotationIndex;
+            edge.SourceRotationCount = metadata.SourceRotationCount;
+            edge.TargetRotationIndex = metadata.TargetRotationIndex;
+            edge.TargetRotationCount = metadata.TargetRotationCount;
         }
         return result;
     }
