@@ -485,6 +485,56 @@ public class OrganicLayoutTests
             + "body 0 has non-finite derived footprint geometry.";
         Assert.False(first.Applied);
         Assert.Empty(first.Positions);
+        Assert.Equal(LayoutMetrics.Empty, first.Metrics);
+        Assert.Empty(first.RigidGroups);
+        Assert.Equal(reason, first.Refusal);
+        Assert.Equal(first, repeated);
+    }
+
+    [Fact]
+    public void HugeFiniteDisconnectedIslandsRefuseDerivedOverflowDeterministically()
+    {
+        var nodes = Enumerable.Range(0, 8)
+            .Select(index => new LayoutNode($"n{index}", new GraphSize(8e37f, 10f)))
+            .ToArray();
+        var edges = Enumerable.Range(0, 4)
+            .Select(index => new LayoutEdge($"n{index * 2}", $"n{(index * 2) + 1}"))
+            .ToArray();
+        var graph = new LayoutGraph(nodes, edges);
+        var layout = new OrganicLayout();
+
+        var first = layout.Compute(graph);
+        var repeated = layout.Compute(graph);
+
+        const string reason = "The organic body embedding could not satisfy exact clearance: "
+            + "derived organic geometry is non-finite.";
+        Assert.False(first.Applied);
+        Assert.Empty(first.Positions);
+        Assert.Equal(LayoutMetrics.Empty, first.Metrics);
+        Assert.Empty(first.RigidGroups);
+        Assert.Equal(reason, first.Refusal);
+        Assert.Equal(first, repeated);
+    }
+
+    [Fact]
+    public void HugeFiniteEdgelessOutputStackRefusesDerivedOverflowDeterministically()
+    {
+        var graph = new LayoutGraph(
+            Enumerable.Range(0, 8)
+                .Select(index => new LayoutNode($"n{index}", new GraphSize(10f, 8e37f)))
+                .ToArray(),
+            []);
+        var layout = new OrganicLayout();
+
+        var first = layout.Compute(graph);
+        var repeated = layout.Compute(graph);
+
+        const string reason = "The organic body embedding could not satisfy exact clearance: "
+            + "derived organic geometry is non-finite.";
+        Assert.False(first.Applied);
+        Assert.Empty(first.Positions);
+        Assert.Equal(LayoutMetrics.Empty, first.Metrics);
+        Assert.Empty(first.RigidGroups);
         Assert.Equal(reason, first.Refusal);
         Assert.Equal(first, repeated);
     }
