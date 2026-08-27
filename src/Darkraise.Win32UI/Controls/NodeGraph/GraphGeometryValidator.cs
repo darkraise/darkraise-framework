@@ -7,6 +7,7 @@ using Darkraise.Win32UI.Layout.Graph;
 internal static class GraphGeometryValidator
 {
     private const float IndexCellSize = 128f;
+    private const float BridgeTolerance = 1e-3f;
 
     internal static GraphGeometryMetrics Validate(NodeGraph graph)
     {
@@ -68,17 +69,51 @@ internal static class GraphGeometryValidator
             }
         }
 
+        var bridgeMarks = graph.BridgesForValidation;
+        var usedBridgeMarks = new bool[bridgeMarks.Count];
+        int unmarkedCrossings = 0;
         foreach (var contact in contacts)
         {
             if (contact.Kind == SegmentIntersectionKind.CollinearOverlap)
+            {
                 issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.EdgeOverlap, contact.Primary.Id, contact.Secondary.Id, contact.At));
+                continue;
+            }
+
+            var matches = new List<int>();
+            for (int bridge = 0; bridge < bridgeMarks.Count; bridge++)
+            {
+                if (Matches(contact, bridgeMarks[bridge]))
+                    matches.Add(bridge);
+            }
+            foreach (int match in matches)
+                usedBridgeMarks[match] = true;
+            if (matches.Count == 1)
+            {
+                // Exactly one mark accounts for this physical crossing.
+            }
             else
+            {
+                unmarkedCrossings++;
                 issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.UnmarkedCrossing, contact.Primary.Id, contact.Secondary.Id, contact.At));
+            }
+        }
+
+        for (int bridge = 0; bridge < bridgeMarks.Count; bridge++)
+        {
+            if (usedBridgeMarks[bridge])
+                continue;
+            unmarkedCrossings++;
+            GraphBridge extra = bridgeMarks[bridge];
+            issues.Add(new GraphGeometryIssue(
+                GraphGeometryIssueKind.UnmarkedCrossing,
+                extra.OverEdgeId,
+                extra.UnderEdgeId,
+                extra.At));
         }
 
         int edgeOverlaps = contacts.Count(contact => contact.Kind == SegmentIntersectionKind.CollinearOverlap);
         int crossings = contacts.Count - edgeOverlaps;
-        int unmarkedCrossings = crossings;
 
         return new GraphGeometryMetrics(
             nodeOverlaps,
@@ -87,11 +122,23 @@ internal static class GraphGeometryValidator
             edgeOverlaps,
             crossings,
             unmarkedCrossings,
-            Bridges: 0,
+            bridgeMarks.Count,
             bends,
             edgeLength,
             clock.ElapsedMilliseconds,
             issues);
+    }
+
+    private static bool Matches(LogicalContact contact, GraphBridge bridge)
+    {
+        bool samePair =
+            (string.Equals(contact.Primary.Id, bridge.OverEdgeId, StringComparison.Ordinal)
+                && string.Equals(contact.Secondary.Id, bridge.UnderEdgeId, StringComparison.Ordinal))
+            || (string.Equals(contact.Primary.Id, bridge.UnderEdgeId, StringComparison.Ordinal)
+                && string.Equals(contact.Secondary.Id, bridge.OverEdgeId, StringComparison.Ordinal));
+        return samePair
+            && MathF.Abs(contact.At.X - bridge.At.X) <= BridgeTolerance
+            && MathF.Abs(contact.At.Y - bridge.At.Y) <= BridgeTolerance;
     }
 
     private static int ReportNodeOverlaps(

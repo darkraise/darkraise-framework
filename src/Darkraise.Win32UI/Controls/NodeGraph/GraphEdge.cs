@@ -337,6 +337,20 @@ public sealed class GraphEdge
         }
     }
 
+    private bool _isPlanarAcceptedRoute;
+
+    internal bool IsPlanarAcceptedRoute
+    {
+        get => _isPlanarAcceptedRoute;
+        set
+        {
+            if (_isPlanarAcceptedRoute == value)
+                return;
+            _isPlanarAcceptedRoute = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
     private int _semanticRoutingPriority;
 
     internal int SemanticRoutingPriority
@@ -347,6 +361,55 @@ public sealed class GraphEdge
             if (_semanticRoutingPriority == value)
                 return;
             _semanticRoutingPriority = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    private IReadOnlyList<GraphBridge> _bridgeMarks = [];
+
+    /// <summary>
+    /// Authored or layout-supplied crossing marks. Internal until bridge persistence has a document
+    /// shape; changing it is geometric state and therefore drops route, render, and validation caches.
+    /// </summary>
+    internal IReadOnlyList<GraphBridge> BridgeMarks
+    {
+        get => _bridgeMarks;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (_bridgeMarks.SequenceEqual(value))
+                return;
+            _bridgeMarks = value.ToArray();
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    private IReadOnlyList<string> _parallelRouteIds = [];
+
+    internal IReadOnlyList<string> ParallelRouteIds
+    {
+        get => _parallelRouteIds;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            var stable = value.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            if (_parallelRouteIds.SequenceEqual(stable, StringComparer.Ordinal))
+                return;
+            _parallelRouteIds = stable;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    private bool _isSelfLoopRoute;
+
+    internal bool IsSelfLoopRoute
+    {
+        get => _isSelfLoopRoute;
+        set
+        {
+            if (_isSelfLoopRoute == value)
+                return;
+            _isSelfLoopRoute = value;
             Owner?.OnEdgeChanged(this);
         }
     }
