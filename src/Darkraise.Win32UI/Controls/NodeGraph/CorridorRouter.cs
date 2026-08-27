@@ -28,7 +28,10 @@ internal static class CorridorRouter
         GraphPoint Target,
         HandleSide TargetSide,
         int TargetObstacle
-    );
+    )
+    {
+        internal int Order { get; init; } = int.MaxValue;
+    }
 
     internal sealed record Route(string EdgeId, IReadOnlyList<GraphPoint> Points, bool Searched, bool Occluded);
 
@@ -72,7 +75,10 @@ internal static class CorridorRouter
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(requests);
 
-        var ordered = requests.OrderBy(r => r.EdgeId, StringComparer.Ordinal).ToList();
+        var ordered = requests
+            .OrderBy(r => r.Order)
+            .ThenBy(r => r.EdgeId, StringComparer.Ordinal)
+            .ToList();
         var uses = new int[map.Cells.Count];
         var plans = new List<Plan>(ordered.Count);
         int searched = 0, occluded = 0;
@@ -395,6 +401,7 @@ internal static class CorridorRouter
                 .OrderBy(m => m.Run.Fixed is null ? 1 : 0)
                 .ThenBy(m => Across(m.Plan.Request.Source))
                 .ThenBy(m => Across(m.Plan.Request.Target))
+                .ThenBy(m => m.Plan.Request.Order)
                 .ThenBy(m => m.Plan.Request.EdgeId, StringComparer.Ordinal)
                 .ToList();
             var lanes = ordered

@@ -338,4 +338,122 @@ public class NodeGraphCorridorRoutingTests
         Assert.Equal(1, graph.LastRoutingMetrics.Occluded);
         Assert.True(RunsUnder(graph, "e", "b"));
     }
+
+    [Fact]
+    public void ChangingResidualMetadataRebuildsAnExistingRouteBatch()
+    {
+        var graph = Row();
+        graph.EnsureEdgesRouted();
+        int before = graph.CorridorBuildCountForTests;
+
+        graph.Edges["e"]!.IsResidualRoute = true;
+        graph.EnsureEdgesRouted();
+
+        Assert.Equal(before + 1, graph.CorridorBuildCountForTests);
+    }
+
+    [Fact]
+    public void ChangingSemanticPriorityRebuildsAnExistingRouteBatch()
+    {
+        var graph = Row();
+        graph.EnsureEdgesRouted();
+        int before = graph.CorridorBuildCountForTests;
+
+        graph.Edges["e"]!.SemanticRoutingPriority = 7;
+        graph.EnsureEdgesRouted();
+
+        Assert.Equal(before + 1, graph.CorridorBuildCountForTests);
+    }
+
+    [Fact]
+    public void OneProperIntersectionIsReportedAsOneCrossing()
+    {
+        var graph = Graph();
+        GraphNode PortNode(string id, float x, float y, HandleSide side, HandleKind kind)
+        {
+            var node = new GraphNode { Id = id, X = x, Y = y, Width = 40f, Height = 40f };
+            node.Handles.Add(new GraphHandle { Id = "port", Side = side, Kind = kind });
+            return node;
+        }
+
+        graph.Nodes.Add(PortNode("left", -120f, -20f, HandleSide.Right, HandleKind.Source));
+        graph.Nodes.Add(PortNode("right", 120f, -20f, HandleSide.Left, HandleKind.Target));
+        graph.Nodes.Add(PortNode("top", -20f, -120f, HandleSide.Bottom, HandleKind.Source));
+        graph.Nodes.Add(PortNode("bottom", -20f, 120f, HandleSide.Top, HandleKind.Target));
+        graph.Edges.Add(new GraphEdge { Id = "horizontal", SourceId = "left", TargetId = "right", Routing = GraphEdgeRouting.Straight });
+        graph.Edges.Add(new GraphEdge { Id = "vertical", SourceId = "top", TargetId = "bottom", Routing = GraphEdgeRouting.Straight });
+
+        graph.EnsureEdgesRouted();
+
+        Assert.Equal(1, graph.LastRoutingMetrics!.Crossings);
+    }
+
+    [Fact]
+    public void ObstructedStraightWithValidPortsIsNotWalledIn()
+    {
+        var graph = Row();
+        graph.Edges["e"]!.Routing = GraphEdgeRouting.Straight;
+
+        graph.EnsureEdgesRouted();
+
+        Assert.Equal(["e"], graph.LastRoutingMetrics!.OccludedEdges);
+        Assert.Empty(graph.LastRoutingMetrics.WalledIn);
+    }
+
+    [Fact]
+    public void PerimeterEllipseKeepsItsExactOutlineEndpoint()
+    {
+        var graph = Graph();
+        graph.Nodes.Add(new GraphNode
+        {
+            Id = "ellipse",
+            X = 0f,
+            Y = 0f,
+            Width = 120f,
+            Height = 80f,
+            Shape = GraphShape.Ellipse,
+            EdgeAttachment = EdgeAttachment.Perimeter,
+        });
+        graph.Nodes.Add(new GraphNode { Id = "target", X = 300f, Y = 140f, Width = 40f, Height = 40f });
+        graph.Edges.Add(new GraphEdge
+        {
+            Id = "edge",
+            SourceId = "ellipse",
+            TargetId = "target",
+            Routing = GraphEdgeRouting.Auto,
+        });
+
+        var points = graph.PolylineFor(graph.Edges["edge"]!);
+
+        Assert.Equal(new GraphPoint(108f, 64f), points[0]);
+    }
+
+    [Fact]
+    public void RelativeObstacleDoesNotReplaceTheShapeOutlineEndpoint()
+    {
+        var graph = Graph();
+        graph.Nodes.Add(new GraphNode
+        {
+            Id = "source",
+            X = 0f,
+            Y = 0f,
+            Width = 100f,
+            Height = 40f,
+            EdgeAttachment = EdgeAttachment.Perimeter,
+            RelativeObstacle = new GraphRect(20f, -10f, 60f, 60f),
+        });
+        graph.Nodes.Add(new GraphNode { Id = "blocker", X = 90f, Y = -20f, Width = 60f, Height = 80f });
+        graph.Nodes.Add(Node("target", 300f, 0f));
+        graph.Edges.Add(new GraphEdge
+        {
+            Id = "edge",
+            SourceId = "source",
+            TargetId = "target",
+            Routing = GraphEdgeRouting.Auto,
+        });
+
+        var points = graph.PolylineFor(graph.Edges["edge"]!);
+
+        Assert.Equal(new GraphPoint(50f, 0f), points[0]);
+    }
 }

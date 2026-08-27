@@ -168,6 +168,16 @@ public partial class NodeGraph
             var targetSides = targetNode.EdgeAttachment == EdgeAttachment.Perimeter
                 ? Enum.GetValues<HandleSide>()
                 : [target.Side];
+            var sourcePorts = sourceNode.EdgeAttachment == EdgeAttachment.Perimeter
+                ? sourceSides.ToDictionary(
+                    side => side,
+                    side => side == source.Side ? source.Point : PerimeterPoint(sourceNode, side))
+                : null;
+            var targetPorts = targetNode.EdgeAttachment == EdgeAttachment.Perimeter
+                ? targetSides.ToDictionary(
+                    side => side,
+                    side => side == target.Side ? target.Point : PerimeterPoint(targetNode, side))
+                : null;
             var ports = new List<EdgePortCandidate>(sourceSides.Length * targetSides.Length);
             foreach (HandleSide sourceSide in sourceSides)
                 foreach (HandleSide targetSide in targetSides)
@@ -189,6 +199,8 @@ public partial class NodeGraph
             {
                 SourcePort = sourceNode.EdgeAttachment == EdgeAttachment.Fixed ? source.Point : null,
                 TargetPort = targetNode.EdgeAttachment == EdgeAttachment.Fixed ? target.Point : null,
+                SourcePorts = sourcePorts,
+                TargetPorts = targetPorts,
             });
         }
 
@@ -207,12 +219,12 @@ public partial class NodeGraph
             requests.Count,
             result.Routes.Count(route => route.Searched),
             occluded.Count,
-            result.Routes.Sum(route => route.Crossings),
+            result.Routes.Sum(route => route.Crossings) / 2,
             result.Routes.Sum(route => route.Bends),
             clock.ElapsedMilliseconds)
         {
             OccludedEdges = occluded,
-            WalledIn = occluded,
+            WalledIn = result.WalledIn,
         };
         CorridorBuildCountForTests++;
     }

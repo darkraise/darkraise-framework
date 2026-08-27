@@ -5,6 +5,26 @@ using Darkraise.Win32UI.Layout.Graph;
 
 public class CorridorRouterTests
 {
+    [Fact]
+    public void ExplicitPackingOrderWinsOverEdgeIdForLaneAssignment()
+    {
+        var rects = Grid();
+        var map = CorridorMap.Build(rects, Margin);
+        var high = LeftToRight("z", rects, 0, 4) with { Order = 0 };
+        var low = LeftToRight("a", rects, 0, 7) with { Order = 1 };
+
+        var route = CorridorRouter.Compute(map, [low, high], false).Routes.Single(item => item.EdgeId == "z");
+
+        Assert.Equal(
+            [
+                new GraphPoint(100f, 20f),
+                new GraphPoint(137.33333f, 20f),
+                new GraphPoint(137.33333f, 120f),
+                new GraphPoint(200f, 120f),
+            ],
+            route.Points);
+    }
+
     private const float Margin = 6f;
 
     private static GraphRect Card(float x, float y) => new(x, y, 100f, 40f);

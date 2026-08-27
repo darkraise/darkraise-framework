@@ -103,11 +103,14 @@ public partial class NodeGraph
 
     /// <summary>Where a grip sits: the outline point in its compass direction.</summary>
     [Darkraise.Win32UI.Theming.ThemeExempt("a far-away aim point along each compass axis - geometry, not themed chrome")]
-    internal GraphPoint GripPosition(GraphNode node, GraphHandle grip)
+    internal GraphPoint GripPosition(GraphNode node, GraphHandle grip) => PerimeterPoint(node, grip.Side);
+
+    [Darkraise.Win32UI.Theming.ThemeExempt("a far-away aim point along each compass axis - geometry, not themed chrome")]
+    internal GraphPoint PerimeterPoint(GraphNode node, HandleSide side)
     {
         float w = node.EffectiveWidth;
         float h = node.EffectiveHeight;
-        var toward = grip.Side switch
+        var toward = side switch
         {
             HandleSide.Top => new GraphPoint(w / 2f, -1000f),
             HandleSide.Bottom => new GraphPoint(w / 2f, h + 1000f),
