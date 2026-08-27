@@ -312,11 +312,41 @@ public sealed class OrganicLayout : IGraphLayout
                 bool changed = false;
                 foreach (var constraint in graph.OrderConstraints)
                 {
+                    int beforeCard = index[constraint.BeforeId];
+                    int afterCard = index[constraint.AfterId];
                     int beforeBody = decomposition.BodyOfNode[graph.IndexOf(constraint.BeforeId)];
                     int afterBody = decomposition.BodyOfNode[graph.IndexOf(constraint.AfterId)];
+                    var before = provisional[constraint.BeforeId];
+                    var after = provisional[constraint.AfterId];
+                    float separation = 1f / 16f;
+                    if (beforeBody == afterBody)
+                    {
+                        var beforeBox = new GraphRect(
+                            before.X + boxX[beforeCard],
+                            before.Y + boxY[beforeCard],
+                            w[beforeCard],
+                            h[beforeCard]);
+                        var afterBox = new GraphRect(
+                            after.X + boxX[afterCard],
+                            after.Y + boxY[afterCard],
+                            w[afterCard],
+                            h[afterCard]);
+                        bool orderHolds = after.Y > before.Y
+                            || (after.Y == before.Y && after.X > before.X);
+                        bool footprintsOverlap = beforeBox.X < afterBox.Right
+                            && beforeBox.Right > afterBox.X
+                            && beforeBox.Y < afterBox.Bottom
+                            && beforeBox.Bottom > afterBox.Y;
+                        if (orderHolds && !footprintsOverlap)
+                            continue;
+                        if (footprintsOverlap)
+                            separation = MathF.Max(
+                                separation,
+                                boxY[beforeCard] + h[beforeCard] + rowGap - boxY[afterCard]);
+                    }
                     float required = potential[beforeBody]
-                        + provisional[constraint.BeforeId].Y - provisional[constraint.AfterId].Y
-                        + (1f / 16f);
+                        + before.Y - after.Y
+                        + separation;
                     required = Finite(required);
                     if (potential[afterBody] >= required)
                         continue;
@@ -336,10 +366,36 @@ public sealed class OrganicLayout : IGraphLayout
                     bool changed = false;
                     foreach (var constraint in graph.OrderConstraints)
                     {
+                        int beforeCard = index[constraint.BeforeId];
                         int afterCard = index[constraint.AfterId];
+                        int beforeBody = decomposition.BodyOfNode[graph.IndexOf(constraint.BeforeId)];
+                        int afterBody = decomposition.BodyOfNode[graph.IndexOf(constraint.AfterId)];
                         var before = provisional[constraint.BeforeId];
                         var after = provisional[constraint.AfterId];
-                        float requiredY = before.Y + (1f / 16f);
+                        var beforeBox = new GraphRect(
+                            before.X + boxX[beforeCard],
+                            before.Y + boxY[beforeCard],
+                            w[beforeCard],
+                            h[beforeCard]);
+                        var afterBox = new GraphRect(
+                            after.X + boxX[afterCard],
+                            after.Y + boxY[afterCard],
+                            w[afterCard],
+                            h[afterCard]);
+                        bool sameBody = beforeBody == afterBody;
+                        bool orderHolds = after.Y > before.Y
+                            || (sameBody && after.Y == before.Y && after.X > before.X);
+                        bool footprintsOverlap = sameBody
+                            && beforeBox.X < afterBox.Right
+                            && beforeBox.Right > afterBox.X
+                            && beforeBox.Y < afterBox.Bottom
+                            && beforeBox.Bottom > afterBox.Y;
+                        if (orderHolds && !footprintsOverlap)
+                            continue;
+                        float requiredY = footprintsOverlap
+                            ? before.Y + boxY[beforeCard] + h[beforeCard] + rowGap - boxY[afterCard]
+                            : before.Y + (1f / 16f);
+                        requiredY = MathF.Max(requiredY, before.Y + (1f / 16f));
                         requiredY = Finite(requiredY);
                         if (after.Y >= requiredY)
                             continue;
@@ -579,6 +635,13 @@ public sealed class OrganicLayout : IGraphLayout
                 int afterBody = decomposition.BodyOfNode[graph.IndexOf(constraint.AfterId)];
                 var before = AnchorAt(beforeCard);
                 var after = AnchorAt(afterCard);
+                if (beforeBody == afterBody)
+                {
+                    if (after.Y > before.Y || (after.Y == before.Y && after.X > before.X))
+                        continue;
+                    impossibleOrder = true;
+                    break;
+                }
                 float required = translationY[beforeBody]
                     + before.Y - after.Y + (1f / 16f);
                 required = Finite(required);
@@ -687,7 +750,7 @@ public sealed class OrganicLayout : IGraphLayout
         return new LayoutResult(positions, finalMetrics)
         {
             RigidGroups = CreateRigidGroups(decomposition, graph),
-            EdgeRouting = CreateEdgeRoutingMetadata(graph, decomposition, embeddingByIsland),
+            EdgeRouting = CreateEdgeRoutingMetadata(graph, decomposition, embeddingByIsland, positions),
         };
 
         GraphPoint AnchorAt(int card)
@@ -715,7 +778,8 @@ public sealed class OrganicLayout : IGraphLayout
     private static IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> CreateEdgeRoutingMetadata(
         LayoutGraph graph,
         OrganicDecomposition decomposition,
-        IReadOnlyDictionary<int, PlanarEmbeddingResult> embeddingByIsland)
+        IReadOnlyDictionary<int, PlanarEmbeddingResult> embeddingByIsland,
+        IReadOnlyDictionary<string, GraphPoint> positions)
     {
         var metadata = new SortedDictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal);
         for (int edgeIndex = 0; edgeIndex < graph.Edges.Count; edgeIndex++)
@@ -732,8 +796,40 @@ public sealed class OrganicLayout : IGraphLayout
                 SemanticPriority: graph.Edges.Count - edgeIndex);
         }
 
+        var islandOfBody = Enumerable.Repeat(-1, decomposition.Bodies.Count).ToArray();
+        foreach (OrganicIsland island in decomposition.Islands)
+            foreach (int body in island.Bodies)
+                islandOfBody[body] = island.Id;
+        var physicalEdgesByIsland = decomposition.Islands.ToDictionary(
+            island => island.Id,
+            _ => new List<int>());
+        for (int edgeIndex = 0; edgeIndex < graph.Edges.Count; edgeIndex++)
+        {
+            LayoutEdge edge = graph.Edges[edgeIndex];
+            int sourceBody = decomposition.BodyOfNode[graph.IndexOf(graph.AnchorOf(edge.SourceId))];
+            int targetBody = decomposition.BodyOfNode[graph.IndexOf(graph.AnchorOf(edge.TargetId))];
+            int island = islandOfBody[sourceBody];
+            if (island >= 0 && island == islandOfBody[targetBody])
+                physicalEdgesByIsland[island].Add(edgeIndex);
+        }
+        HashSet<int> preferredPhysicalEdges = decomposition.BodyEdges
+            .Where(edge => edge.PreferredFlow)
+            .SelectMany(edge => edge.OriginalEdges)
+            .ToHashSet();
+
         foreach (var island in decomposition.Islands)
         {
+            // Ordered shared cards are rigid for placement, but they are distinct topological
+            // vertices. Expanding their complete physical island here keeps a K3,n boundary from
+            // masquerading as n parallel copies of one quotient edge and keeps body-internal
+            // physical links in the accepted/residual routing partition.
+            if (island.Bodies.Any(body =>
+                decomposition.Bodies[body].Kind == OrganicBodyKind.OrderedShared))
+            {
+                ApplyExpandedIsland(island);
+                continue;
+            }
+
             if (!embeddingByIsland.TryGetValue(island.Id, out var embedding))
                 continue;
             var bodyEdges = island.BodyEdges
@@ -777,7 +873,393 @@ public sealed class OrganicLayout : IGraphLayout
             }
         }
 
+        ClassifyBodyInternalEdges();
+        KeepAcceptedGeometryCompatible();
+        NormalizeExactParallelGroups();
+        AssignPhysicalRotations();
+
         return metadata;
+
+        void ClassifyBodyInternalEdges()
+        {
+            var edgeIndicesByBody = new Dictionary<int, List<int>>();
+            for (int edgeIndex = 0; edgeIndex < graph.Edges.Count; edgeIndex++)
+            {
+                LayoutEdge edge = graph.Edges[edgeIndex];
+                if (string.IsNullOrEmpty(edge.Id)
+                    || metadata[edge.Id].IsPlanarAccepted
+                    || metadata[edge.Id].IsResidual)
+                    continue;
+                int source = graph.IndexOf(graph.AnchorOf(edge.SourceId));
+                int target = graph.IndexOf(graph.AnchorOf(edge.TargetId));
+                int body = decomposition.BodyOfNode[source];
+                if (source == target || decomposition.BodyOfNode[target] != body)
+                    continue;
+                if (!edgeIndicesByBody.TryGetValue(body, out List<int>? edgeIndices))
+                    edgeIndicesByBody[body] = edgeIndices = [];
+                edgeIndices.Add(edgeIndex);
+            }
+
+            foreach (OrganicBody body in decomposition.Bodies)
+            {
+                if (!edgeIndicesByBody.TryGetValue(body.Id, out List<int>? edgeIndices))
+                    continue;
+
+                int[] anchors = edgeIndices
+                    .SelectMany(edgeIndex => new[]
+                    {
+                        graph.IndexOf(graph.AnchorOf(graph.Edges[edgeIndex].SourceId)),
+                        graph.IndexOf(graph.AnchorOf(graph.Edges[edgeIndex].TargetId)),
+                    })
+                    .Distinct()
+                    .OrderBy(node => node)
+                    .ToArray();
+                var local = anchors.Select((node, index) => (node, index))
+                    .ToDictionary(value => value.node, value => value.index);
+                PlanarEmbeddingResult embedding = PlanarEmbedding.Compute(
+                    anchors.Length,
+                    edgeIndices.Select(edgeIndex =>
+                    {
+                        LayoutEdge edge = graph.Edges[edgeIndex];
+                        return new PlanarEdge(
+                            edgeIndex,
+                            local[graph.IndexOf(graph.AnchorOf(edge.SourceId))],
+                            local[graph.IndexOf(graph.AnchorOf(edge.TargetId))],
+                            2,
+                            edgeIndex);
+                    }).ToArray());
+                ApplyPhysical(embedding.AcceptedEdges, embedding, accepted: true);
+                ApplyPhysical(embedding.ResidualEdges, embedding, accepted: false);
+            }
+
+            // Every remaining non-loop physical edge is explicit. A neutral entry would bypass
+            // both accepted-conflict protection and residual bridge publication in the router.
+            foreach (LayoutEdge edge in graph.Edges.Where(edge => !string.IsNullOrEmpty(edge.Id)))
+            {
+                LayoutEdgeRoutingMetadata current = metadata[edge.Id!];
+                if (current.IsSelfLoop || current.IsPlanarAccepted || current.IsResidual)
+                    continue;
+                metadata[edge.Id!] = current with { IsResidual = true };
+            }
+
+            void ApplyPhysical(
+                IReadOnlyList<PlanarEdge> representatives,
+                PlanarEmbeddingResult embedding,
+                bool accepted)
+            {
+                foreach (PlanarEdge representative in representatives)
+                {
+                    IReadOnlyList<int> physical = embedding.ParallelEdgeIds.TryGetValue(
+                        representative.Id,
+                        out var parallels)
+                        ? parallels
+                        : [representative.Id];
+                    foreach (int edgeIndex in physical)
+                    {
+                        string? edgeId = graph.Edges[edgeIndex].Id;
+                        if (string.IsNullOrEmpty(edgeId))
+                            continue;
+                        LayoutEdgeRoutingMetadata current = metadata[edgeId];
+                        metadata[edgeId] = current with
+                        {
+                            IsPlanarAccepted = accepted,
+                            IsResidual = !accepted,
+                        };
+                    }
+                }
+            }
+        }
+
+        void KeepAcceptedGeometryCompatible()
+        {
+            var anchorIds = graph.Anchors.Select(anchor => anchor.Id).ToArray();
+            var anchorRects = anchorIds.ToDictionary(
+                id => id,
+                id =>
+                {
+                    GraphPoint at = positions[id];
+                    GraphRect footprint = graph.Footprint(id);
+                    return new GraphRect(
+                        at.X + footprint.X,
+                        at.Y + footprint.Y,
+                        footprint.Width,
+                        footprint.Height);
+                },
+                StringComparer.Ordinal);
+            const float cellSize = 64f;
+            var anchorIndex = new GraphSpatialIndex<(string Id, GraphRect Rect)>(cellSize);
+            foreach ((string id, GraphRect rect) in anchorRects.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                anchorIndex.Add((id, rect), rect);
+            var acceptedIndex = new GraphSpatialIndex<(string Source, string Target, GraphPoint A, GraphPoint B)>(cellSize);
+            var groups = Enumerable.Range(0, graph.Edges.Count)
+                .Where(edgeIndex =>
+                {
+                    string? edgeId = graph.Edges[edgeIndex].Id;
+                    return !string.IsNullOrEmpty(edgeId)
+                        && metadata[edgeId].IsPlanarAccepted
+                        && !metadata[edgeId].IsSelfLoop;
+                })
+                .GroupBy(edgeIndex => ExactPair(graph.Edges[edgeIndex]))
+                .OrderBy(group => group.Min())
+                .ToArray();
+            foreach (var group in groups)
+            {
+                int representative = group.Min();
+                LayoutEdge edge = graph.Edges[representative];
+                string source = edge.SourceId;
+                string target = edge.TargetId;
+                string sourceAnchor = graph.AnchorOf(source);
+                string targetAnchor = graph.AnchorOf(target);
+                GraphPoint a = Centre(PhysicalRect(source));
+                GraphPoint b = Centre(PhysicalRect(target));
+                GraphRect segmentBounds = Bounds(a, b);
+                bool blocked = anchorIndex.QuerySparse(segmentBounds)
+                    .Any(pair => pair.Id != sourceAnchor
+                        && pair.Id != targetAnchor
+                        && GraphGeometry.SegmentIntersectsRect(a, b, pair.Rect));
+                bool intersects = acceptedIndex.QuerySparse(segmentBounds).Any(previous =>
+                    previous.Source != source
+                    && previous.Source != target
+                    && previous.Target != source
+                    && previous.Target != target
+                    && GraphGeometry.IntersectSegments(previous.A, previous.B, a, b)
+                        is not (SegmentIntersectionKind.None or SegmentIntersectionKind.SharedEndpoint));
+                if (blocked || intersects)
+                {
+                    foreach (int edgeIndex in group)
+                    {
+                        string edgeId = graph.Edges[edgeIndex].Id!;
+                        LayoutEdgeRoutingMetadata current = metadata[edgeId];
+                        metadata[edgeId] = current with
+                        {
+                            IsPlanarAccepted = false,
+                            IsResidual = true,
+                        };
+                    }
+                    continue;
+                }
+                var acceptedSegment = (source, target, a, b);
+                acceptedIndex.Add(acceptedSegment, segmentBounds);
+            }
+
+            static GraphRect Bounds(GraphPoint a, GraphPoint b) => new(
+                MathF.Min(a.X, b.X),
+                MathF.Min(a.Y, b.Y),
+                MathF.Abs(b.X - a.X),
+                MathF.Abs(b.Y - a.Y));
+        }
+
+        void NormalizeExactParallelGroups()
+        {
+            var exact = Enumerable.Range(0, graph.Edges.Count)
+                .Where(edgeIndex => !string.IsNullOrEmpty(graph.Edges[edgeIndex].Id))
+                .GroupBy(edgeIndex => ExactPair(graph.Edges[edgeIndex]))
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Select(edgeIndex => graph.Edges[edgeIndex].Id!)
+                        .Order(StringComparer.Ordinal)
+                        .ToArray());
+            foreach (LayoutEdge edge in graph.Edges.Where(edge => !string.IsNullOrEmpty(edge.Id)))
+            {
+                string[] ids = exact[ExactPair(edge)];
+                LayoutEdgeRoutingMetadata current = metadata[edge.Id!];
+                metadata[edge.Id!] = current with
+                {
+                    ParallelEdgeIds = ids.Length > 1 ? ids : [],
+                };
+            }
+        }
+
+        void AssignPhysicalRotations()
+        {
+            LayoutEdge[] acceptedEdges = graph.Edges
+                .Where(edge => !string.IsNullOrEmpty(edge.Id)
+                    && metadata[edge.Id!].IsPlanarAccepted
+                    && !metadata[edge.Id!].IsSelfLoop)
+                .OrderBy(edge => edge.Id, StringComparer.Ordinal)
+                .ToArray();
+            if (acceptedEdges.Length == 0)
+                return;
+
+            string[] nodeIds = acceptedEdges
+                .SelectMany(edge => new[] { edge.SourceId, edge.TargetId })
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+            var nodeIndex = nodeIds
+                .Select((id, index) => (id, index))
+                .ToDictionary(item => item.id, item => item.index, StringComparer.Ordinal);
+            var edgeByTopologyId = acceptedEdges
+                .Select((edge, id) => (edge, id))
+                .ToDictionary(item => item.id, item => item.edge);
+            PlanarEmbeddingResult embedding = PlanarEmbedding.Compute(
+                nodeIds.Length,
+                acceptedEdges.Select((edge, id) => new PlanarEdge(
+                    id,
+                    nodeIndex[edge.SourceId],
+                    nodeIndex[edge.TargetId],
+                    2,
+                    id)).ToArray());
+
+            foreach (PlanarEdge residual in embedding.ResidualEdges)
+            {
+                IReadOnlyList<int> physical = embedding.ParallelEdgeIds.TryGetValue(residual.Id, out var copies)
+                    ? copies
+                    : [residual.Id];
+                foreach (int topologyId in physical)
+                {
+                    string edgeId = edgeByTopologyId[topologyId].Id!;
+                    LayoutEdgeRoutingMetadata current = metadata[edgeId];
+                    metadata[edgeId] = current with
+                    {
+                        IsPlanarAccepted = false,
+                        IsResidual = true,
+                    };
+                }
+            }
+
+            foreach ((int vertex, IReadOnlyList<int> representatives) in embedding.Rotation)
+            {
+                string node = nodeIds[vertex];
+                var ordered = new List<LayoutEdge>();
+                foreach (int representative in representatives)
+                {
+                    IReadOnlyList<int> physical = embedding.ParallelEdgeIds.TryGetValue(representative, out var copies)
+                        ? copies
+                        : [representative];
+                    LayoutEdge[] group = physical
+                        .Select(id => edgeByTopologyId[id])
+                        .OrderBy(edge => edge.Id, StringComparer.Ordinal)
+                        .ToArray();
+                    LayoutEdge first = group[0];
+                    string other = string.Equals(first.SourceId, node, StringComparison.Ordinal)
+                        ? first.TargetId
+                        : first.SourceId;
+                    if (StringComparer.Ordinal.Compare(node, other) > 0)
+                        Array.Reverse(group);
+                    ordered.AddRange(group);
+                }
+
+                for (int order = 0; order < ordered.Count; order++)
+                {
+                    LayoutEdge edge = ordered[order];
+                    string edgeId = edge.Id!;
+                    LayoutEdgeRoutingMetadata current = metadata[edgeId];
+                    if (string.Equals(edge.SourceId, node, StringComparison.Ordinal))
+                    {
+                        metadata[edgeId] = current with
+                        {
+                            SourceRotationIndex = order,
+                            SourceRotationCount = ordered.Count,
+                        };
+                    }
+                    else
+                    {
+                        metadata[edgeId] = current with
+                        {
+                            TargetRotationIndex = order,
+                            TargetRotationCount = ordered.Count,
+                        };
+                    }
+                }
+            }
+        }
+
+        (string A, HandleSide? ASide, string B, HandleSide? BSide) ExactPair(LayoutEdge edge)
+        {
+            int endpointOrder = StringComparer.Ordinal.Compare(edge.SourceId, edge.TargetId);
+            if (endpointOrder == 0)
+                endpointOrder = Nullable.Compare(edge.SourceSide, edge.TargetSide);
+            return endpointOrder <= 0
+                ? (edge.SourceId, edge.SourceSide, edge.TargetId, edge.TargetSide)
+                : (edge.TargetId, edge.TargetSide, edge.SourceId, edge.SourceSide);
+        }
+
+        GraphRect PhysicalRect(string id)
+        {
+            LayoutNode physical = graph[id];
+            GraphPoint offset = default;
+            LayoutNode current = physical;
+            while (current.ParentId is { } parentId)
+            {
+                offset = new GraphPoint(offset.X + current.Offset.X, offset.Y + current.Offset.Y);
+                current = graph[parentId];
+            }
+            GraphPoint anchor = positions[current.Id];
+            GraphRect own = physical.OwnClearance;
+            return new GraphRect(
+                anchor.X + offset.X + own.X,
+                anchor.Y + offset.Y + own.Y,
+                own.Width,
+                own.Height);
+        }
+
+        static GraphPoint Centre(GraphRect rect) => new(
+            rect.X + (rect.Width / 2f),
+            rect.Y + (rect.Height / 2f));
+
+        void ApplyExpandedIsland(OrganicIsland island)
+        {
+            IReadOnlyList<int> edgeIndices = physicalEdgesByIsland[island.Id];
+            var anchorIndices = edgeIndices
+                .SelectMany(edgeIndex => new[]
+                {
+                    graph.IndexOf(graph.AnchorOf(graph.Edges[edgeIndex].SourceId)),
+                    graph.IndexOf(graph.AnchorOf(graph.Edges[edgeIndex].TargetId)),
+                })
+                .Distinct()
+                .OrderBy(node => node)
+                .ToArray();
+            var localOfAnchor = anchorIndices
+                .Select((node, local) => (node, local))
+                .ToDictionary(value => value.node, value => value.local);
+            var topology = edgeIndices
+                .Select(edgeIndex =>
+                {
+                    LayoutEdge edge = graph.Edges[edgeIndex];
+                    int source = graph.IndexOf(graph.AnchorOf(edge.SourceId));
+                    int target = graph.IndexOf(graph.AnchorOf(edge.TargetId));
+                    return new PlanarEdge(
+                        edgeIndex,
+                        localOfAnchor[source],
+                        localOfAnchor[target],
+                        preferredPhysicalEdges.Contains(edgeIndex) ? 0 : 2,
+                        edgeIndex);
+                })
+                .ToArray();
+            var expanded = PlanarEmbedding.Compute(anchorIndices.Length, topology);
+            ApplyExpanded(expanded.AcceptedEdges, accepted: true);
+            ApplyExpanded(expanded.ResidualEdges, accepted: false);
+
+            void ApplyExpanded(IReadOnlyList<PlanarEdge> representatives, bool accepted)
+            {
+                foreach (PlanarEdge representative in representatives)
+                {
+                    IReadOnlyList<int> physicalEdges = expanded.ParallelEdgeIds.TryGetValue(
+                        representative.Id,
+                        out var parallels)
+                        ? parallels
+                        : [representative.Id];
+                    string[] routeIds = physicalEdges
+                        .Select(edgeIndex => graph.Edges[edgeIndex].Id)
+                        .Where(id => !string.IsNullOrEmpty(id))
+                        .Cast<string>()
+                        .Distinct(StringComparer.Ordinal)
+                        .Order(StringComparer.Ordinal)
+                        .ToArray();
+                    foreach (string routeId in routeIds)
+                    {
+                        LayoutEdgeRoutingMetadata current = metadata[routeId];
+                        metadata[routeId] = current with
+                        {
+                            IsPlanarAccepted = accepted,
+                            IsResidual = !accepted,
+                            ParallelEdgeIds = routeIds.Length > 1 ? routeIds : [],
+                        };
+                    }
+                }
+            }
+        }
     }
 
     private static bool IsFiniteFootprint(GraphRect rect) =>

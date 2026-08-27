@@ -619,12 +619,19 @@ internal static class OrganicSimulation
                 if (arcs.Count == 0)
                     arcs.Add((side < 0 ? MathF.PI / 2f : -MathF.PI / 2f, MathF.PI));
 
-                float total = arcs.Sum(a => a.Length);
-                var share = arcs.Select(a => a.Length / total * group.Count).ToList();
-                var count = share.Select(v => (int)MathF.Floor(v)).ToList();
-                int left = group.Count - count.Sum();
-                foreach (int i in Enumerable.Range(0, arcs.Count).OrderByDescending(i => share[i] - count[i]).ThenByDescending(i => arcs[i].Length).ThenBy(i => i).Take(left))
-                    count[i]++;
+                // Assign each next spoke to the arc where adding it leaves the widest minimum
+                // separation. Proportional largest-remainder allocation can put one spoke too
+                // many in a short arc even while a long arc still has ample capacity.
+                var count = Enumerable.Repeat(0, arcs.Count).ToList();
+                for (int placedCount = 0; placedCount < group.Count; placedCount++)
+                {
+                    int best = Enumerable.Range(0, arcs.Count)
+                        .OrderByDescending(i => MathF.Max(arcs[i].Length - (2f * margin), 0f) / (count[i] + 2))
+                        .ThenByDescending(i => arcs[i].Length)
+                        .ThenBy(i => i)
+                        .First();
+                    count[best]++;
+                }
 
                 int next = 0;
                 for (int i = 0; i < arcs.Count; i++)

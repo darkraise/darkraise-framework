@@ -93,6 +93,29 @@ public class OrganicDecomposerTests
     }
 
     [Fact]
+    public void OnlyOrderConnectedStructuralTwinsShareAPreCompactionBody()
+    {
+        var graph = new LayoutGraph(
+            [Node("a"), Node("b"), Node("x"), Node("y"), Node("z")],
+            [
+                new("a", "x"), new("b", "y"),
+                new("a", "y"), new("b", "x"),
+                new("a", "z"), new("b", "z"),
+            ],
+            [new("x", "y")]);
+
+        var result = OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.Cascade);
+
+        var orderedBody = Assert.Single(result.Bodies, body =>
+            body.NodeIndices.Select(index => graph.Nodes[index].Id).Contains("x"));
+        AssertBody(graph, orderedBody, OrganicBodyKind.OrderedShared, "x", "y");
+        Assert.DoesNotContain(
+            "z",
+            orderedBody.NodeIndices.Select(index => graph.Nodes[index].Id));
+        Assert.Equal(result, OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.Cascade));
+    }
+
+    [Fact]
     public void AttachmentBeforeAnchorUsesAnchorRankForBodiesEdgesIslandsAndRigidGroups()
     {
         var graph = new LayoutGraph(

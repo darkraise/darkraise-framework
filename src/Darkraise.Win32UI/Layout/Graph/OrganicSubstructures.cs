@@ -71,16 +71,23 @@ internal static class OrganicSubstructures
 
             int busy = outgoing[hub].Concat(incoming[hub]).Distinct().Count(m => inCore[m] && m != hub) + (ordered > 0 ? 1 : 0);
             float footprint = spokes.Max(s => MathF.Max(size(s).W + columnGap, size(s).H + rowGap));
+            float diagonal = spokes.Max(s =>
+            {
+                var (w, h) = size(s);
+                return MathF.Sqrt(((w + columnGap) * (w + columnGap)) + ((h + rowGap) * (h + rowGap)));
+            });
             var (hw, hh) = size(hub);
             float radius = MathF.Max(spring, (MathF.Max(hw, hh) / 2f) + footprint);
             if (ordered > 0)
-                radius = MathF.Max(radius, ordered * footprint / (MathF.PI / 2f));
+                radius = MathF.Max(radius, ChordRadius(diagonal, MathF.PI / 2f / (ordered + 1)));
             if (free > 0)
-                radius = MathF.Max(radius, (free + busy) * footprint / (east ? MathF.PI : 2f * MathF.PI));
+                radius = MathF.Max(radius, ChordRadius(diagonal, (east ? MathF.PI : 2f * MathF.PI) / (free + busy)));
             fans[hub] = new Fan(radius, radius + (footprint / 2f));
         }
 
         return fans;
+
+        static float ChordRadius(float chord, float angle) => chord / (2f * MathF.Sin(angle / 2f));
     }
 
     /// <summary>Tarjan's strongly connected components over the links inside <paramref name="ids"/>, ids ascending for determinism.</summary>

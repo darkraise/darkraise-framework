@@ -822,6 +822,253 @@ public class NodeGraphUnifiedRoutingConflictTests
             second.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
     }
 
+    [Fact]
+    public void OrderedK36AcceptedBackboneKeepsEveryPublishedRouteMutation()
+    {
+        string[] sources = ["a", "b", "c"];
+        string[] targets = Enumerable.Range(0, 6).Select(index => $"t{index}").ToArray();
+        var edges = sources
+            .SelectMany(source => targets.Select(target => new LayoutEdge(source, target)
+            {
+                Id = $"{source}-{target}",
+            }))
+            .ToArray();
+        var layoutGraph = new LayoutGraph(
+            sources.Concat(targets).Select(id => new LayoutNode(id, new GraphSize(40f, 20f))).ToArray(),
+            edges,
+            targets.Zip(targets.Skip(1), (before, after) => new LayoutOrderConstraint(before, after)).ToArray());
+        var layout = new OrganicLayout
+        {
+            Options = new OrganicLayoutOptions
+            {
+                HintOf = _ => OrganicLayoutHint.Cascade,
+                PackingHintOf = _ => new OrganicIslandPackingHint(),
+                TargetAspect = 1.25f,
+            },
+        }.Compute(layoutGraph);
+        Assert.True(layout.Applied, layout.Refusal);
+
+        Assert.All(layout.EdgeRouting.Values, metadata =>
+            Assert.True(metadata.IsPlanarAccepted ^ metadata.IsResidual || metadata.IsSelfLoop));
+        Assert.All(layout.EdgeRouting.Values, metadata => Assert.Empty(metadata.ParallelEdgeIds));
+
+        var obstacles = layout.Positions.ToDictionary(
+            pair => pair.Key,
+            pair => new GraphRect(pair.Value.X, pair.Value.Y, 40f, 20f),
+            StringComparer.Ordinal);
+        var ports = Enum.GetValues<HandleSide>()
+            .SelectMany(source => Enum.GetValues<HandleSide>()
+                .Select(target => new EdgePortCandidate(source, target, 0)))
+            .ToArray();
+        var requests = edges.Select((edge, index) =>
+        {
+            LayoutEdgeRoutingMetadata metadata = layout.EdgeRouting[edge.Id!];
+            return new EdgeRouteRequest(
+                edge.Id!,
+                edge.SourceId,
+                edge.TargetId,
+                obstacles[edge.SourceId],
+                obstacles[edge.TargetId],
+                GraphEdgeRouting.Auto,
+                ports,
+                metadata.IsResidual,
+                edges.Length - index)
+            {
+                IsPlanarAccepted = metadata.IsPlanarAccepted,
+                SourceRotationIndex = metadata.SourceRotationIndex,
+                SourceRotationCount = metadata.SourceRotationCount,
+                TargetRotationIndex = metadata.TargetRotationIndex,
+                TargetRotationCount = metadata.TargetRotationCount,
+            };
+        }).ToArray();
+
+        UnifiedRouteResult routed = UnifiedEdgeRouter.Compute(requests, obstacles.Values.ToArray(), 6f);
+        UnifiedRouteResult reversed = UnifiedEdgeRouter.Compute(
+            requests.Reverse().ToArray(),
+            obstacles.Values.Reverse().ToArray(),
+            6f);
+
+        Assert.Equal(edges.Length, routed.Routes.Count);
+        Assert.Empty(routed.FailureDetails);
+        Assert.Equal(
+            routed.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
+            reversed.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
+        AssertNoAcceptedRequestCrossings(requests, routed.Routes);
+        Assert.Equal(routed.Routes.Sum(route => route.Crossings) / 2, routed.Bridges.Count);
+
+        NodeGraph forwardGraph = IntegratedGraph(reverse: false);
+        NodeGraph reversedGraph = IntegratedGraph(reverse: true);
+        var forwardRoutes = PublishedRoutes(forwardGraph);
+        var reversedRoutes = PublishedRoutes(reversedGraph);
+        Assert.Equal(forwardRoutes.Select(route => route.EdgeId), reversedRoutes.Select(route => route.EdgeId));
+        for (int route = 0; route < forwardRoutes.Length; route++)
+            Assert.Equal(forwardRoutes[route].Points, reversedRoutes[route].Points);
+        Assert.Equal(forwardGraph.BridgesForValidation, reversedGraph.BridgesForValidation);
+        Assert.Equal(edges.Length, forwardGraph.LastRoutingMetrics!.Routed);
+        Assert.Equal(0, forwardGraph.LastRoutingMetrics.Occluded);
+        Assert.Empty(forwardGraph.LastRoutingMetrics.WalledIn);
+        GraphGeometryMetrics geometry = forwardGraph.ValidateGeometry();
+        Assert.Equal(0, geometry.NodeOverlaps);
+        Assert.Equal(0, geometry.FootprintOverlaps);
+        Assert.Equal(0, geometry.EdgeNodeIntersections);
+        Assert.Equal(0, geometry.EdgeOverlaps);
+        Assert.Equal(geometry.Crossings, geometry.Bridges);
+        Assert.Equal(0, geometry.UnmarkedCrossings);
+        Assert.Empty(geometry.Issues);
+        AssertNoAcceptedCrossings(forwardGraph);
+
+        NodeGraph IntegratedGraph(bool reverse)
+        {
+            var graph = new NodeGraph
+            {
+                Width = 2400,
+                Height = 1600,
+                IsVisualNode = true,
+                RouteAroundObstacles = true,
+            };
+            graph.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 2400, 1600));
+            IEnumerable<string> nodeIds = reverse
+                ? sources.Concat(targets).Reverse()
+                : sources.Concat(targets);
+            foreach (string id in nodeIds)
+            {
+                graph.Nodes.Add(new GraphNode
+                {
+                    Id = id,
+                    Width = 40f,
+                    Height = 20f,
+                    Shape = GraphShape.Rectangle,
+                    EdgeAttachment = EdgeAttachment.Perimeter,
+                });
+            }
+            IEnumerable<LayoutEdge> graphEdges = reverse ? edges.Reverse() : edges;
+            foreach (LayoutEdge edge in graphEdges)
+            {
+                graph.Edges.Add(new GraphEdge
+                {
+                    Id = edge.Id!,
+                    SourceId = edge.SourceId,
+                    TargetId = edge.TargetId,
+                    Routing = GraphEdgeRouting.Auto,
+                });
+            }
+            LayoutResult applied = graph.ApplyLayout(new FixedResultLayout(layout));
+            Assert.True(applied.Applied, applied.Refusal);
+            graph.EnsureEdgesRouted();
+            return graph;
+        }
+
+        static (string EdgeId, GraphPoint[] Points)[] PublishedRoutes(NodeGraph graph) => graph.Edges
+            .OrderBy(edge => edge.Id, StringComparer.Ordinal)
+            .Select(edge => (edge.Id, graph.PolylineFor(edge).ToArray()))
+            .ToArray();
+
+        static void AssertNoAcceptedCrossings(NodeGraph graph)
+        {
+            GraphEdge[] accepted = graph.Edges
+                .Where(edge => edge.IsPlanarAcceptedRoute && !edge.IsResidualRoute)
+                .OrderBy(edge => edge.Id, StringComparer.Ordinal)
+                .ToArray();
+            for (int first = 0; first < accepted.Length; first++)
+            for (int second = first + 1; second < accepted.Length; second++)
+            {
+                Assert.DoesNotContain(
+                    GraphGeometry.PolylineIntersections(
+                        graph.PolylineFor(accepted[first]),
+                        graph.PolylineFor(accepted[second])),
+                    intersection => intersection.Kind is SegmentIntersectionKind.Proper or SegmentIntersectionKind.CollinearOverlap);
+            }
+        }
+
+        static void AssertNoAcceptedRequestCrossings(
+            IReadOnlyList<EdgeRouteRequest> requests,
+            IReadOnlyList<EdgeRoute> routes)
+        {
+            var accepted = requests.Where(request => request.IsPlanarAccepted && !request.IsResidual)
+                .Select(request => request.EdgeId)
+                .ToHashSet(StringComparer.Ordinal);
+            for (int first = 0; first < routes.Count; first++)
+            for (int second = first + 1; second < routes.Count; second++)
+            {
+                if (!accepted.Contains(routes[first].EdgeId) || !accepted.Contains(routes[second].EdgeId))
+                    continue;
+                Assert.DoesNotContain(
+                    GraphGeometry.PolylineIntersections(routes[first].Points, routes[second].Points),
+                    intersection => intersection.Kind is SegmentIntersectionKind.Proper or SegmentIntersectionKind.CollinearOverlap);
+            }
+        }
+    }
+
+    [Fact]
+    public void RenderedBridgeBuilderUsesTheExactTessellatedCrossingMutation()
+    {
+        var graph = new NodeGraph { Width = 300, Height = 260, IsVisualNode = true };
+        graph.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 300, 260));
+        graph.Nodes.Add(Node("curve-a", -40f, -20f));
+        graph.Nodes.Add(Node("curve-b", 200f, -20f));
+        graph.Nodes.Add(Node("line-a", 40f, -60f));
+        graph.Nodes.Add(Node("line-b", 40f, 220f));
+        GraphEdge curve = Edge("curve", "curve-a", "curve-b", new FixedCubicRouter(
+            new GraphPoint(0f, 0f),
+            new GraphPoint(0f, 220f),
+            new GraphPoint(200f, 160f),
+            new GraphPoint(200f, 0f)));
+        curve.IsResidualRoute = true;
+        curve.SemanticRoutingPriority = 2;
+        graph.Edges.Add(curve);
+        GraphEdge line = Edge("line", "line-a", "line-b", new FixedLineRouter(
+            new GraphPoint(60f, -20f),
+            new GraphPoint(60f, 220f)));
+        line.IsPlanarAcceptedRoute = true;
+        line.SemanticRoutingPriority = 1;
+        graph.Edges.Add(line);
+
+        GraphGeometryMetrics without = graph.ValidateGeometry();
+        GraphGeometryIssue missing = Assert.Single(without.Issues,
+            issue => issue.Kind == GraphGeometryIssueKind.UnmarkedCrossing);
+        GraphBridge bridge = Assert.Single(GraphGeometryValidator.BuildRenderedBridges(graph, 6f));
+        Assert.Equal(missing.At, bridge.At);
+
+        graph.Edges[bridge.OverEdgeId]!.BridgeMarks = [bridge];
+        GraphGeometryMetrics marked = graph.ValidateGeometry();
+        Assert.Equal(1, marked.Crossings);
+        Assert.Equal(1, marked.Bridges);
+        Assert.Equal(0, marked.UnmarkedCrossings);
+    }
+
+    [Fact]
+    public void RenderedBridgeBuilderMarksResidualEndpointOnInteriorMutation()
+    {
+        var graph = new NodeGraph { Width = 300, Height = 260, IsVisualNode = true };
+        graph.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 300, 260));
+        graph.Nodes.Add(Node("horizontal-a", -40f, -20f));
+        graph.Nodes.Add(Node("horizontal-b", 200f, -20f));
+        graph.Nodes.Add(Node("vertical-a", 40f, -60f));
+        graph.Nodes.Add(Node("vertical-b", 40f, 220f));
+        GraphEdge accepted = Edge("accepted", "horizontal-a", "horizontal-b", new FixedLineRouter(
+            new GraphPoint(0f, 50f),
+            new GraphPoint(100f, 50f)));
+        accepted.IsPlanarAcceptedRoute = true;
+        graph.Edges.Add(accepted);
+        GraphEdge residual = Edge("residual", "vertical-a", "vertical-b", new FixedLineRouter(
+            new GraphPoint(50f, 0f),
+            new GraphPoint(50f, 50f)));
+        residual.IsResidualRoute = true;
+        graph.Edges.Add(residual);
+
+        GraphGeometryMetrics without = graph.ValidateGeometry();
+        Assert.Equal(1, without.Crossings);
+        Assert.Equal(1, without.UnmarkedCrossings);
+        GraphBridge bridge = Assert.Single(GraphGeometryValidator.BuildRenderedBridges(graph, 6f));
+        Assert.Equal(new GraphPoint(50f, 50f), bridge.At);
+
+        graph.Edges[bridge.OverEdgeId]!.BridgeMarks = [bridge];
+        GraphGeometryMetrics marked = graph.ValidateGeometry();
+        Assert.Equal(1, marked.Crossings);
+        Assert.Equal(1, marked.Bridges);
+        Assert.Equal(0, marked.UnmarkedCrossings);
+    }
+
     // Production mutation caught: allowing proper intersections between accepted routes makes a
     // planar 3x3 grid report a crossing or bridge despite its literal crossing-free embedding.
     [Fact]
@@ -944,6 +1191,21 @@ public class NodeGraphUnifiedRoutingConflictTests
             path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, end));
             return path;
         }
+    }
+
+    private sealed class FixedCubicRouter(
+        GraphPoint start,
+        GraphPoint control1,
+        GraphPoint control2,
+        GraphPoint end) : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context) =>
+            BezierEdgeRouter.BuildCubic(start, control1, control2, end);
+    }
+
+    private sealed class FixedResultLayout(LayoutResult result) : IGraphLayout
+    {
+        public LayoutResult Compute(LayoutGraph graph) => result;
     }
 
 

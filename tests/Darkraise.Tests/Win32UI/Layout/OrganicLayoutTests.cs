@@ -218,6 +218,168 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void OrderedStructuralTwinsStayInOneRigidBodyMutation()
+    {
+        var sources = new[] { "a", "b", "c" };
+        var targets = Enumerable.Range(0, 6).Select(value => $"t{value}").ToArray();
+        var nodes = sources.Concat(targets).Select(Node).ToArray();
+        var edges = sources
+            .SelectMany(source => targets.Select(target => new LayoutEdge(source, target)
+            {
+                Id = $"{source}-{target}",
+            }))
+            .ToArray();
+        var constraints = targets
+            .Zip(targets.Skip(1), (before, after) => new LayoutOrderConstraint(before, after))
+            .ToArray();
+        var graph = new LayoutGraph(nodes, edges, constraints);
+        var layout = new OrganicLayout
+        {
+            Options = new()
+            {
+                HintOf = _ => OrganicLayoutHint.Cascade,
+                PackingHintOf = _ => new OrganicIslandPackingHint(),
+                TargetAspect = 1.25f,
+            },
+        };
+
+        var result = layout.Compute(graph);
+        var repeated = layout.Compute(graph);
+
+        Assert.True(result.Applied, result.Refusal);
+        Assert.Equal(result.Positions.OrderBy(pair => pair.Key), repeated.Positions.OrderBy(pair => pair.Key));
+        Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
+        Assert.Contains(result.RigidGroups, group => targets.All(group.NodeIds.Contains));
+        Assert.NotEmpty(result.EdgeRouting.Values.Where(metadata => metadata.IsResidual));
+        Assert.All(result.EdgeRouting.Values.Where(metadata => !metadata.IsSelfLoop), metadata =>
+            Assert.True(metadata.IsPlanarAccepted ^ metadata.IsResidual));
+        Assert.All(result.EdgeRouting.Values.Where(metadata => metadata.IsResidual), metadata =>
+        {
+            Assert.Equal(-1, metadata.SourceRotationIndex);
+            Assert.Equal(0, metadata.SourceRotationCount);
+            Assert.Equal(-1, metadata.TargetRotationIndex);
+            Assert.Equal(0, metadata.TargetRotationCount);
+        });
+        Assert.All(result.EdgeRouting.Values, metadata => Assert.Empty(metadata.ParallelEdgeIds));
+        foreach (string nodeId in sources.Concat(targets))
+        {
+            var incidences = edges
+                .Where(edge => edge.SourceId == nodeId || edge.TargetId == nodeId)
+                .Select(edge => result.EdgeRouting[edge.Id!])
+                .Where(metadata => metadata.IsPlanarAccepted)
+                .Select(metadata => edges.Single(edge => edge.Id == metadata.EdgeId).SourceId == nodeId
+                    ? (Index: metadata.SourceRotationIndex, Count: metadata.SourceRotationCount)
+                    : (Index: metadata.TargetRotationIndex, Count: metadata.TargetRotationCount))
+                .OrderBy(rotation => rotation.Index)
+                .ToArray();
+            if (incidences.Length == 0)
+                continue;
+            Assert.All(incidences, rotation => Assert.Equal(incidences.Length, rotation.Count));
+            Assert.Equal(Enumerable.Range(0, incidences.Length), incidences.Select(rotation => rotation.Index));
+        }
+        Assert.Equal(0, result.Metrics.Crossings);
+        Assert.Equal(0, result.Metrics.Occlusions);
+    }
+
+    [Fact]
+    public void InternalOrderCycleRepairKeepsEveryCardFootprintClearMutation()
+    {
+        string[] ids =
+        [
+            "n172", "n173", "n222", "n182", "n223", "n168", "n169", "n170", "n171",
+            "n174", "n175", "n176", "n177", "n178", "n179", "n180", "n181", "n188",
+        ];
+        var graph = new LayoutGraph(
+            ids.Select(Node).ToArray(),
+            [
+                new("n169", "n170"), new("n168", "n172"), new("n172", "n169"),
+                new("n168", "n173"), new("n173", "n171"), new("n171", "n174"),
+                new("n174", "n175"), new("n175", "n176"), new("n171", "n177"),
+                new("n177", "n178"), new("n178", "n179"), new("n179", "n180"),
+                new("n180", "n181"), new("n176", "n182"), new("n181", "n182"),
+                new("n182", "n188"), new("n176", "n222"), new("n181", "n223"),
+            ],
+            [new("n172", "n173"), new("n222", "n182"), new("n182", "n223")]);
+        var result = new OrganicLayout
+        {
+            Options = new()
+            {
+                HintOf = _ => OrganicLayoutHint.Cascade,
+                PackingHintOf = _ => new OrganicIslandPackingHint(),
+                TargetAspect = 1.25f,
+            },
+        }.Compute(graph);
+
+        Assert.True(result.Applied, result.Refusal);
+        Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
+        for (int first = 0; first < ids.Length; first++)
+        for (int second = first + 1; second < ids.Length; second++)
+        {
+            GraphRect a = Box(ids[first]);
+            GraphRect b = Box(ids[second]);
+            bool overlaps = a.X < b.Right && a.Right > b.X && a.Y < b.Bottom && a.Bottom > b.Y;
+            Assert.False(overlaps, $"{ids[first]} {a} overlaps {ids[second]} {b}");
+        }
+
+        GraphRect Box(string id)
+        {
+            GraphRect footprint = graph.Footprint(id);
+            GraphPoint at = result.Positions[id];
+            return new GraphRect(
+                at.X + footprint.X,
+                at.Y + footprint.Y,
+                footprint.Width,
+                footprint.Height);
+        }
+    }
+
+    [Fact]
+    public void ParallelMetadataUsesExactPhysicalEndpointsAndSidesMutation()
+    {
+        var graph = new LayoutGraph(
+            [
+                Node("a"),
+                new LayoutNode("a-child", new GraphSize(12f, 12f), "a", new GraphPoint(8f, 8f)),
+                Node("b"),
+            ],
+            [
+                new LayoutEdge("a", "b", HandleSide.Right, HandleSide.Left) { Id = "same-forward" },
+                new LayoutEdge("b", "a", HandleSide.Left, HandleSide.Right) { Id = "same-reverse" },
+                new LayoutEdge("a", "b", HandleSide.Top, HandleSide.Bottom) { Id = "different-sides" },
+                new LayoutEdge("a-child", "b", HandleSide.Right, HandleSide.Left) { Id = "different-node" },
+            ]);
+
+        LayoutResult result = new OrganicLayout().Compute(graph);
+
+        Assert.True(result.Applied, result.Refusal);
+        Assert.Equal(
+            ["same-forward", "same-reverse"],
+            result.EdgeRouting["same-forward"].ParallelEdgeIds);
+        Assert.Equal(
+            ["same-forward", "same-reverse"],
+            result.EdgeRouting["same-reverse"].ParallelEdgeIds);
+        Assert.Empty(result.EdgeRouting["different-sides"].ParallelEdgeIds);
+        Assert.Empty(result.EdgeRouting["different-node"].ParallelEdgeIds);
+        Assert.Equal(
+            [0, 1, 2],
+            new[]
+            {
+                result.EdgeRouting["same-forward"].SourceRotationIndex,
+                result.EdgeRouting["same-reverse"].TargetRotationIndex,
+                result.EdgeRouting["different-sides"].SourceRotationIndex,
+            }.Order());
+        Assert.Equal(3, result.EdgeRouting["same-forward"].SourceRotationCount);
+        Assert.True(
+            result.EdgeRouting["same-forward"].SourceRotationIndex
+                < result.EdgeRouting["same-reverse"].TargetRotationIndex);
+        Assert.True(
+            result.EdgeRouting["same-forward"].TargetRotationIndex
+                > result.EdgeRouting["same-reverse"].SourceRotationIndex);
+        Assert.Equal(0, result.EdgeRouting["different-node"].SourceRotationIndex);
+        Assert.Equal(1, result.EdgeRouting["different-node"].SourceRotationCount);
+    }
+
+    [Fact]
     public void AspectRatioDefaultsToOnePointSix()
     {
         Assert.Equal(1.6f, new OrganicLayoutOptions().AspectRatio);

@@ -23,6 +23,10 @@ internal sealed record EdgeRouteRequest(
 
     internal GraphPoint? TargetPort { get; init; }
 
+    internal bool SourcePortIsCyclic { get; init; }
+
+    internal bool TargetPortIsCyclic { get; init; }
+
     internal IReadOnlyDictionary<HandleSide, GraphPoint>? SourcePorts { get; init; }
 
     internal IReadOnlyDictionary<HandleSide, GraphPoint>? TargetPorts { get; init; }
@@ -32,6 +36,14 @@ internal sealed record EdgeRouteRequest(
     internal bool IsSelfLoop { get; init; }
 
     internal bool IsPlanarAccepted { get; init; }
+
+    internal int SourceRotationIndex { get; init; } = -1;
+
+    internal int SourceRotationCount { get; init; }
+
+    internal int TargetRotationIndex { get; init; } = -1;
+
+    internal int TargetRotationCount { get; init; }
 }
 
 internal sealed record EdgeRoute(
@@ -1475,7 +1487,8 @@ internal static class UnifiedEdgeRouter
     }
 
     private static bool HasFixedPort(EdgeRouteRequest request) =>
-        request.SourcePort is not null || request.TargetPort is not null;
+        (request.SourcePort is not null && !request.SourcePortIsCyclic)
+        || (request.TargetPort is not null && !request.TargetPortIsCyclic);
 
     private static void UpdateCrossings(List<(EdgeRouteRequest Request, EdgeRoute Route)> chosen)
     {
@@ -1607,8 +1620,10 @@ internal static class UnifiedEdgeRouter
             return RemoveConsecutiveDuplicates(
             [
                 source,
+                Add(source, sourceNormal, clearance, sourceTangent, direction * innerNearSpan),
                 Add(source, sourceNormal, padding, sourceTangent, direction * innerNearSpan),
                 Add(target, targetNormal, padding, targetTangent, direction * farSpan),
+                Add(target, targetNormal, clearance, targetTangent, direction * farSpan),
                 target,
             ]);
         }

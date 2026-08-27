@@ -18,6 +18,7 @@ internal enum OrganicBodyKind
     Ring,
     FanEast,
     FanFull,
+    OrderedShared,
     Residual,
     Lone,
 }
@@ -162,6 +163,53 @@ internal static class OrganicDecomposer
         // exactly one remaining source stays with that source; a shared node becomes residual.
         var remaining = Enumerable.Range(0, count).Where(node => !assigned[node]).ToList();
         var ownership = FindOwners(remaining, outgoing, incoming, Enumerable.Range(0, count).ToArray());
+
+        // An ordered shared family with identical directed neighbours is one structural unit:
+        // separating its members into residual quotient vertices makes a later order translation
+        // capable of tearing the planar embedding. Freeze the family only after the cascade has
+        // established its internal reading order. Private descendants stay with their source, and
+        // constraint connectivity keeps unrelated twins independent.
+        var orderedTwins = NewAdjacency(count);
+        foreach (var constraint in graph.OrderConstraints)
+        {
+            int before = anchorIndex[graph.AnchorOf(constraint.BeforeId)];
+            int after = anchorIndex[graph.AnchorOf(constraint.AfterId)];
+            if (before == after || assigned[before] || assigned[after]
+                || ownership.OwnerOf[before] >= 0 || ownership.OwnerOf[after] >= 0
+                || !incoming[before].SequenceEqual(incoming[after])
+                || !outgoing[before].SequenceEqual(outgoing[after]))
+                continue;
+            Add(orderedTwins[before], after);
+            Add(orderedTwins[after], before);
+        }
+        var seenOrderedTwins = new bool[count];
+        for (int start = 0; start < count; start++)
+        {
+            if (seenOrderedTwins[start] || orderedTwins[start].Count == 0)
+                continue;
+            var members = new List<int>();
+            var queue = new Queue<int>();
+            queue.Enqueue(start);
+            seenOrderedTwins[start] = true;
+            while (queue.Count > 0)
+            {
+                int current = queue.Dequeue();
+                members.Add(current);
+                foreach (int next in orderedTwins[current])
+                {
+                    if (seenOrderedTwins[next])
+                        continue;
+                    seenOrderedTwins[next] = true;
+                    queue.Enqueue(next);
+                }
+            }
+            AddCandidate(
+                candidates,
+                assigned,
+                members.OrderBy(node => node).ToArray(),
+                OrganicBodyKind.OrderedShared);
+        }
+
         var privateMembers = NewAdjacency(count);
         foreach (int node in remaining)
             if (ownership.OwnerOf[node] >= 0)

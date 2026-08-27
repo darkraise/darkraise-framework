@@ -37,7 +37,13 @@ public class NodeGraphApplyLayoutTests
                 EdgeRouting = _calls == 1
                     ? new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal)
                     {
-                        ["e"] = new("e", true, true, ["e", "peer"], true, 17),
+                        ["e"] = new("e", true, true, ["e", "peer"], true, 17)
+                        {
+                            SourceRotationIndex = 2,
+                            SourceRotationCount = 5,
+                            TargetRotationIndex = 3,
+                            TargetRotationCount = 5,
+                        },
                     }
                     : new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal),
             };
@@ -164,7 +170,7 @@ public class NodeGraphApplyLayoutTests
         Assert.Equal(5, result.RigidGroups.Count);
         Assert.Equal(17, result.EdgeRouting.Count);
         Assert.Equal(["e34"], result.EdgeRouting.Values.Where(metadata => metadata.IsResidual).Select(metadata => metadata.EdgeId));
-        Assert.Equal(10, result.EdgeRouting.Values.Count(metadata => metadata.IsPlanarAccepted));
+        Assert.Equal(15, result.EdgeRouting.Values.Count(metadata => metadata.IsPlanarAccepted));
         Assert.Equal(["e01", "p01"], result.EdgeRouting["e01"].ParallelEdgeIds);
         Assert.Equal(["e01", "p01"], result.EdgeRouting["p01"].ParallelEdgeIds);
         Assert.True(result.EdgeRouting["loop0"].IsSelfLoop);
@@ -172,10 +178,21 @@ public class NodeGraphApplyLayoutTests
         Assert.True(graph.Edges["e34"]!.IsResidualRoute);
         Assert.Equal(["e01", "p01"], graph.Edges["p01"]!.ParallelRouteIds);
         Assert.True(graph.Edges["loop0"]!.IsSelfLoopRoute);
+        Assert.True(graph.Edges["e01"]!.SourceRotationCount > 0);
+        Assert.Equal(graph.Edges["e01"]!.SourceRotationIndex + 1, graph.Edges["p01"]!.SourceRotationIndex);
+        Assert.Equal(graph.Edges["e01"]!.SourceRotationCount, graph.Edges["p01"]!.SourceRotationCount);
+        Assert.Equal(graph.Edges["e01"]!.TargetRotationIndex, graph.Edges["p01"]!.TargetRotationIndex + 1);
+        Assert.Equal(graph.Edges["e01"]!.TargetRotationCount, graph.Edges["p01"]!.TargetRotationCount);
+        Assert.Equal(-1, graph.Edges["e34"]!.SourceRotationIndex);
+        Assert.Equal(0, graph.Edges["e34"]!.SourceRotationCount);
+        Assert.Equal(-1, graph.Edges["loop0"]!.SourceRotationIndex);
+        Assert.Equal(0, graph.Edges["loop0"]!.SourceRotationCount);
 
         graph.EnsureEdgesRouted();
         Assert.NotNull(graph.LastRoutingMetrics);
-        Assert.DoesNotContain("e01", graph.LastRoutingMetrics.OccludedEdges);
+        Assert.True(
+            !graph.LastRoutingMetrics.OccludedEdges.Contains("e01", StringComparer.Ordinal),
+            $"occluded={string.Join(',', graph.LastRoutingMetrics.OccludedEdges)}; walled={string.Join(',', graph.LastRoutingMetrics.WalledIn)}");
         Assert.DoesNotContain("p01", graph.LastRoutingMetrics.OccludedEdges);
         Assert.DoesNotContain("loop0", graph.LastRoutingMetrics.OccludedEdges);
         Assert.DoesNotContain(
@@ -183,7 +200,8 @@ public class NodeGraphApplyLayoutTests
                 graph.PolylineFor(graph.Edges["e01"]!),
                 graph.PolylineFor(graph.Edges["p01"]!)),
             intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap);
-        Assert.True(graph.PolylineFor(graph.Edges["loop0"]!).Count >= 5);
+        Assert.True(graph.PolylineFor(graph.Edges["loop0"]!).Count >= 5,
+            $"loop points: {string.Join(", ", graph.PolylineFor(graph.Edges["loop0"]!))}");
     }
 
     [Fact]
@@ -199,6 +217,10 @@ public class NodeGraphApplyLayoutTests
         Assert.True(graph.Edges["e"]!.IsResidualRoute);
         Assert.True(graph.Edges["e"]!.IsSelfLoopRoute);
         Assert.Equal(["e", "peer"], graph.Edges["e"]!.ParallelRouteIds);
+        Assert.Equal(2, graph.Edges["e"]!.SourceRotationIndex);
+        Assert.Equal(5, graph.Edges["e"]!.SourceRotationCount);
+        Assert.Equal(3, graph.Edges["e"]!.TargetRotationIndex);
+        Assert.Equal(5, graph.Edges["e"]!.TargetRotationCount);
 
         graph.ApplyLayout(layout);
 
@@ -206,5 +228,9 @@ public class NodeGraphApplyLayoutTests
         Assert.False(graph.Edges["e"]!.IsResidualRoute);
         Assert.False(graph.Edges["e"]!.IsSelfLoopRoute);
         Assert.Empty(graph.Edges["e"]!.ParallelRouteIds);
+        Assert.Equal(-1, graph.Edges["e"]!.SourceRotationIndex);
+        Assert.Equal(0, graph.Edges["e"]!.SourceRotationCount);
+        Assert.Equal(-1, graph.Edges["e"]!.TargetRotationIndex);
+        Assert.Equal(0, graph.Edges["e"]!.TargetRotationCount);
     }
 }
