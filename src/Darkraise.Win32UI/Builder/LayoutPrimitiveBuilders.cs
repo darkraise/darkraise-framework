@@ -4,6 +4,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Layout.Responsive;
 
 // Fluent builders for the seven layout primitives shipped in Phase 3.
 // Each follows the same shape as PanelBuilder — a thin wrapper that takes
@@ -185,11 +186,23 @@ public class GridBuilder : ViewBuilder<Grid, GridBuilder>
         return this;
     }
 
-    /// <summary>Accepted for web-API parity; column count is currently honoured verbatim.</summary>
-    [Obsolete("No-op — no responsive behavior is implemented.")]
-    public GridBuilder Responsive(bool r = true)
+    /// <summary>
+    /// Column count from <paramref name="bp"/> up, measured against this grid's own content width.
+    /// </summary>
+    public GridBuilder ColsAt(Breakpoint bp, Grid.GridCols cols) => ColsAt((int)bp, cols);
+
+    public GridBuilder ColsAt(int minWidth, Grid.GridCols cols)
     {
-        Control.Responsive = r;
+        Control.AddResponsiveRule(ResponsiveProperty.GridCols, minWidth, cols);
+        return this;
+    }
+
+    /// <summary>Inter-cell gap from <paramref name="bp"/> up.</summary>
+    public GridBuilder GapAt(Breakpoint bp, Grid.GridGap gap) => GapAt((int)bp, gap);
+
+    public GridBuilder GapAt(int minWidth, Grid.GridGap gap)
+    {
+        Control.AddResponsiveRule(ResponsiveProperty.GridGap, minWidth, gap);
         return this;
     }
 }

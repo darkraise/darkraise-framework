@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Layout.Responsive;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -10,12 +11,10 @@ using Darkraise.Win32UI.Theming;
 /// cells fill. Inter-cell gaps follow the web's gap scale.
 /// </summary>
 /// <remarks>
-/// The web's <c>Grid</c> exposes a <c>responsive</c> flag that drops the
-/// column count at narrow viewports (e.g. <c>cols=4</c> renders as 1 on
-/// mobile). Win32UI has no media-query layer in retained mode — the
-/// <see cref="Responsive"/> property is accepted for API parity and may
-/// pick up adaptive behaviour once a viewport-size hook lands in a later
-/// phase. Today, <c>Cols</c> is honoured verbatim.
+/// Column count is responsive through the container-query layer: declare the cascade explicitly with
+/// <c>GridBuilder.ColsAt</c>, which resolves against this grid's own content width. The web template's
+/// implicit <c>responsive</c> flag was deliberately not carried over — an implicit column drop is less
+/// predictable than a declared cascade, and the explicit form expresses the same intent.
 /// </remarks>
 public class Grid : Panel
 {
@@ -76,9 +75,29 @@ public class Grid : Panel
         }
     }
 
-    /// <summary>Accepted for web parity; see remarks on the class.</summary>
-    [Obsolete("No-op — no responsive behavior is implemented.")]
-    public bool Responsive { get; set; }
+    private protected override object? ReadResponsiveValueCore(ResponsiveProperty property) =>
+        property switch
+        {
+            ResponsiveProperty.GridCols => Cols,
+            ResponsiveProperty.GridGap => Gap,
+            _ => base.ReadResponsiveValueCore(property),
+        };
+
+    private protected override void WriteResponsiveValueCore(ResponsiveProperty property, object? value)
+    {
+        switch (property)
+        {
+            case ResponsiveProperty.GridCols:
+                Cols = (GridCols)value!;
+                break;
+            case ResponsiveProperty.GridGap:
+                Gap = (GridGap)value!;
+                break;
+            default:
+                base.WriteResponsiveValueCore(property, value);
+                break;
+        }
+    }
 
     public override Size MeasureOverride(Size available)
     {
