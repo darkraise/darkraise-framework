@@ -565,4 +565,25 @@ public class OrganicLayoutTests
         var result = new OrganicLayout { Options = new() { EdgeStyle = LayoutEdgeStyle.Straight } }.Compute(graph);
         Assert.Equal(0, result.Metrics.Occlusions);
     }
+
+    [Fact]
+    public void MissingDefaultEdgeIdsProduceNoMetadataAndEqualOrganicGeometry()
+    {
+        // Production mutation caught: manufacturing positional ids for legacy edges makes metadata
+        // depend on input enumeration and changes the source-compatible no-id contract.
+        var graph = new LayoutGraph(
+            [Node("a"), Node("b"), Node("c")],
+            [new LayoutEdge("a", "b"), new LayoutEdge("b", "c"), new LayoutEdge("a", "c")]);
+        var layout = new OrganicLayout();
+
+        var first = layout.Compute(graph);
+        var repeated = layout.Compute(graph);
+
+        Assert.True(first.Applied, first.Refusal);
+        Assert.Empty(first.EdgeRouting);
+        Assert.Empty(repeated.EdgeRouting);
+        Assert.Equal(first.Positions, repeated.Positions);
+        Assert.Equal(first.RigidGroups.Select(group => group.BodyId), repeated.RigidGroups.Select(group => group.BodyId));
+        Assert.Equal(first.RigidGroups.Select(group => group.NodeIds), repeated.RigidGroups.Select(group => group.NodeIds));
+    }
 }

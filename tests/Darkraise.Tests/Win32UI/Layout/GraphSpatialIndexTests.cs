@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout.Graph;
 
 public class GraphSpatialIndexTests
@@ -36,5 +37,23 @@ public class GraphSpatialIndexTests
         index.Add("new", new GraphRect(0f, 0f, 5f, 5f));
 
         Assert.Equal(["new"], index.Query(new GraphRect(0f, 0f, 5f, 5f)));
+    }
+
+    [Fact]
+    public void SparseQueryIncludesEpsilonCollinearSegmentAcrossCellBoundary()
+    {
+        // Production mutation caught: enumerating only the query's literal cell drops an exact
+        // epsilon-collinear candidate in the adjacent cell before the rectangle predicate can admit it.
+        var index = new GraphSpatialIndex<string>(128f);
+        var below = new GraphRect(0f, 127.99995f, 20f, 0f);
+        var above = new GraphRect(0f, 128.00005f, 20f, 0f);
+        index.Add("above", above);
+
+        Assert.Equal(
+            SegmentIntersectionKind.CollinearOverlap,
+            GraphGeometry.IntersectSegments(
+                new GraphPoint(0f, below.Y), new GraphPoint(20f, below.Y),
+                new GraphPoint(0f, above.Y), new GraphPoint(20f, above.Y)));
+        Assert.Equal(["above"], index.QuerySparse(below));
     }
 }

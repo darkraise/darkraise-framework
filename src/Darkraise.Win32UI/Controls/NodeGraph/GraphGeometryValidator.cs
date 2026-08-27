@@ -72,39 +72,50 @@ internal static class GraphGeometryValidator
         var bridgeMarks = graph.BridgesForValidation;
         var usedBridgeMarks = new bool[bridgeMarks.Count];
         int unmarkedCrossings = 0;
-        foreach (var contact in contacts)
-        {
-            if (contact.Kind == SegmentIntersectionKind.CollinearOverlap)
-            {
-                issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.EdgeOverlap, contact.Primary.Id, contact.Secondary.Id, contact.At));
-                continue;
-            }
+        var pointContacts = contacts
+            .Where(contact => contact.Kind != SegmentIntersectionKind.CollinearOverlap)
+            .ToList();
+        var bridgeOwner = Enumerable.Repeat(-1, bridgeMarks.Count).ToArray();
+        var contactBridge = Enumerable.Repeat(-1, pointContacts.Count).ToArray();
 
-            int match = -1;
-            float bestDistance = float.PositiveInfinity;
-            for (int bridge = 0; bridge < bridgeMarks.Count; bridge++)
+        bool AssignBridge(int contactIndex, bool[] visited)
+        {
+            var candidates = Enumerable.Range(0, bridgeMarks.Count)
+                .Where(bridge => Matches(pointContacts[contactIndex], bridgeMarks[bridge]))
+                .OrderBy(bridge => DistanceSquared(pointContacts[contactIndex].At, bridgeMarks[bridge].At))
+                .ThenBy(bridge => bridge)
+                .ToList();
+            foreach (int bridge in candidates)
             {
-                if (usedBridgeMarks[bridge] || !Matches(contact, bridgeMarks[bridge]))
+                if (visited[bridge])
                     continue;
-                float dx = contact.At.X - bridgeMarks[bridge].At.X;
-                float dy = contact.At.Y - bridgeMarks[bridge].At.Y;
-                float distance = (dx * dx) + (dy * dy);
-                if (distance < bestDistance)
-                {
-                    match = bridge;
-                    bestDistance = distance;
-                }
+                visited[bridge] = true;
+                int previous = bridgeOwner[bridge];
+                if (previous >= 0 && !AssignBridge(previous, visited))
+                    continue;
+                bridgeOwner[bridge] = contactIndex;
+                contactBridge[contactIndex] = bridge;
+                return true;
             }
-            if (match >= 0)
-                usedBridgeMarks[match] = true;
-            if (match >= 0)
-            {
-                // Exactly one mark accounts for this physical crossing.
-            }
-            else
+            return false;
+        }
+
+        for (int contact = 0; contact < pointContacts.Count; contact++)
+            AssignBridge(contact, new bool[bridgeMarks.Count]);
+        for (int bridge = 0; bridge < bridgeOwner.Length; bridge++)
+            usedBridgeMarks[bridge] = bridgeOwner[bridge] >= 0;
+
+        foreach (var contact in contacts.Where(contact => contact.Kind == SegmentIntersectionKind.CollinearOverlap))
+        {
+            issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.EdgeOverlap, contact.Primary.Id, contact.Secondary.Id, contact.At));
+        }
+        for (int contact = 0; contact < pointContacts.Count; contact++)
+        {
+            if (contactBridge[contact] < 0)
             {
                 unmarkedCrossings++;
-                issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.UnmarkedCrossing, contact.Primary.Id, contact.Secondary.Id, contact.At));
+                LogicalContact missing = pointContacts[contact];
+                issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.UnmarkedCrossing, missing.Primary.Id, missing.Secondary.Id, missing.At));
             }
         }
 
@@ -148,6 +159,13 @@ internal static class GraphGeometryValidator
         return samePair
             && MathF.Abs(contact.At.X - bridge.At.X) <= BridgeTolerance
             && MathF.Abs(contact.At.Y - bridge.At.Y) <= BridgeTolerance;
+    }
+
+    private static float DistanceSquared(GraphPoint first, GraphPoint second)
+    {
+        float dx = first.X - second.X;
+        float dy = first.Y - second.Y;
+        return (dx * dx) + (dy * dy);
     }
 
     private static int ReportNodeOverlaps(
