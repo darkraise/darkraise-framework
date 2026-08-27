@@ -345,6 +345,12 @@ public partial class ContainerControl : Control
             bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
         }
 
+        // Only an explicitly opted-in container resolves here. Resolving unconditionally would make
+        // EVERY ContainerControl a query subject — including composites like Resizable whose own
+        // width is the whole splitter rather than any one panel.
+        if (IsExplicitQueryContainer)
+            ResolveResponsive(bounds.Width - Padding.Horizontal, widthIsImposed: true);
+
         if (Layout is not null)
         {
             Layout.Arrange(_children, bounds, Padding);

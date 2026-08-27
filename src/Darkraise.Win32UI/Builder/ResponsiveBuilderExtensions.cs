@@ -62,4 +62,20 @@ public abstract partial class ViewBuilder<TControl, TBuilder>
         Control.AddResponsiveRule(ResponsiveProperty.Padding, minWidth, padding);
         return (TBuilder)this;
     }
+
+    /// <summary>
+    /// Makes this control a container-query subject: descendants' rules resolve against ITS width,
+    /// the analogue of CSS <c>container-type: inline-size</c>.
+    /// </summary>
+    public TBuilder AsQueryContainer()
+    {
+        if (Control is Controls.ContainerControl container)
+            container.IsExplicitQueryContainer = true;
+        else
+            System.Diagnostics.Debug.WriteLine(
+                $"[Darkraise.Win32UI] AsQueryContainer() ignored on {Control.GetType().Name}: not a container."
+            );
+
+        return (TBuilder)this;
+    }
 }
