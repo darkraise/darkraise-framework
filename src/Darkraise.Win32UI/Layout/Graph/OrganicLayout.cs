@@ -64,6 +64,11 @@ public sealed class OrganicLayout : IGraphLayout
         {
             index[anchors[i].Id] = i;
             var footprint = graph.Footprint(anchors[i].Id);
+            if (!IsFiniteFootprint(footprint))
+            {
+                int body = decomposition.BodyOfNode[graph.IndexOf(anchors[i].Id)];
+                return RefusedDerivedBodyGeometry(body);
+            }
             w[i] = footprint.Width;
             h[i] = footprint.Height;
             boxX[i] = footprint.X;
@@ -288,17 +293,31 @@ public sealed class OrganicLayout : IGraphLayout
         for (int body = 0; body < decomposition.Bodies.Count; body++)
         {
             var cards = bodyCards[body];
+            if (cards.Any(card =>
+                !float.IsFinite(relative[card].X)
+                || !float.IsFinite(relative[card].Y)
+                || !float.IsFinite(relative[card].X + SizeOf(card).W)
+                || !float.IsFinite(relative[card].Y + SizeOf(card).H)))
+                return RefusedDerivedBodyGeometry(body);
             float left = cards.Min(card => relative[card].X);
             float top = cards.Min(card => relative[card].Y);
             float right = cards.Max(card => relative[card].X + SizeOf(card).W);
             float bottom = cards.Max(card => relative[card].Y + SizeOf(card).H);
             float width = right - left;
             float height = bottom - top;
+            if (!float.IsFinite(width) || !float.IsFinite(height)
+                || width < 0f || height < 0f
+                || !float.IsFinite(-width / 2f) || !float.IsFinite(-height / 2f))
+                return RefusedDerivedBodyGeometry(body);
             bodyBoxes[body] = new GraphRect(-width / 2f, -height / 2f, width, height);
             foreach (int card in cards)
-                bodyRelative[card] = (
-                    relative[card].X - left - (width / 2f),
-                    relative[card].Y - top - (height / 2f));
+            {
+                float x = relative[card].X - left - (width / 2f);
+                float y = relative[card].Y - top - (height / 2f);
+                if (!float.IsFinite(x) || !float.IsFinite(y))
+                    return RefusedDerivedBodyGeometry(body);
+                bodyRelative[card] = (x, y);
+            }
         }
 
         var bodyAt = new Dictionary<int, GraphPoint>(decomposition.Bodies.Count);
@@ -358,6 +377,7 @@ public sealed class OrganicLayout : IGraphLayout
                         Math.Min(160, 24 + (4 * bodies.Length))));
                 }
                 catch (InvalidOperationException error)
+                    when (error.InnerException is OrganicBodyGeometryBoundaryException)
                 {
                     return LayoutResult.Refused($"The organic body embedding could not satisfy exact clearance: {error.Message}");
                 }
@@ -440,6 +460,7 @@ public sealed class OrganicLayout : IGraphLayout
                 finalGeometry = OrganicBodyCompactor.ValidateGeometry(validationInput, bodyAt);
             }
             catch (InvalidOperationException error)
+                when (error.InnerException is OrganicBodyGeometryBoundaryException)
             {
                 return LayoutResult.Refused($"The final organic body geometry is non-finite: {error.Message}");
             }
@@ -497,6 +518,7 @@ public sealed class OrganicLayout : IGraphLayout
             finalGeometry = OrganicBodyCompactor.ValidateGeometry(validationInput, bodyAt);
         }
         catch (InvalidOperationException error)
+            when (error.InnerException is OrganicBodyGeometryBoundaryException)
         {
             return LayoutResult.Refused($"The normalized organic body geometry is non-finite: {error.Message}");
         }
@@ -534,4 +556,19 @@ public sealed class OrganicLayout : IGraphLayout
                 body.NodeIndices.Select(index => graph.Nodes[index].Id).ToArray()))
             .ToArray();
     }
+
+    private static bool IsFiniteFootprint(GraphRect rect) =>
+        float.IsFinite(rect.X)
+        && float.IsFinite(rect.Y)
+        && float.IsFinite(rect.Width)
+        && float.IsFinite(rect.Height)
+        && float.IsFinite(rect.Right)
+        && float.IsFinite(rect.Bottom)
+        && rect.Width >= 0f
+        && rect.Height >= 0f;
+
+    private static LayoutResult RefusedDerivedBodyGeometry(int body) => LayoutResult.Refused(
+        $"The organic body embedding could not satisfy exact clearance: "
+        + $"body {body} has non-finite derived footprint geometry.");
+
 }

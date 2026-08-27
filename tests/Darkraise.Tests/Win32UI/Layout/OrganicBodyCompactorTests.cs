@@ -124,6 +124,80 @@ public class OrganicBodyCompactorTests
     }
 
     [Fact]
+    public void LargeValidationFindsEpsilonCloseCollinearEdgePairAcrossCoordinateBoundary()
+    {
+        const int count = 40;
+        var bodies = Enumerable.Repeat(new GraphRect(0f, 0f, 0f, 0f), count).ToArray();
+        var positions = Enumerable.Range(0, count)
+            .ToDictionary(body => body, body => new GraphPoint(body * 20f, 1000f + (body * 20f)));
+        positions[0] = new GraphPoint(-10f, 0f);
+        positions[1] = new GraphPoint(-0.00005f, 0f);
+        positions[2] = new GraphPoint(+0.00005f, 0f);
+        positions[3] = new GraphPoint(10f, 0f);
+        var edges = new[]
+        {
+            new OrganicBodyEdge(10, 0, 1, [0], false),
+            new OrganicBodyEdge(11, 2, 3, [1], false),
+        };
+        var input = new OrganicBodyPlacementInput(
+            bodies, edges, positions, [], new Dictionary<int, IReadOnlyList<int>>(), 0f, 0);
+
+        var result = OrganicBodyCompactor.ValidateGeometry(input, positions);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("edge 10 and body 2", result.Failure);
+        Assert.True(result.EdgePairCandidates >= 1, "epsilon-close edge pair was not emitted");
+    }
+
+    [Fact]
+    public void LargeValidationFindsEpsilonCloseBodyEdgeAcrossCoordinateBoundary()
+    {
+        const int count = 40;
+        var bodies = Enumerable.Repeat(new GraphRect(0f, 0f, 0f, 0f), count).ToArray();
+        bodies[2] = new GraphRect(-2f, -1f, 1.99995f, 2f);
+        var positions = Enumerable.Range(0, count)
+            .ToDictionary(body => body, body => new GraphPoint(body * 20f, 1000f + (body * 20f)));
+        positions[0] = new GraphPoint(+0.00005f, 0f);
+        positions[1] = new GraphPoint(10f, 0f);
+        positions[2] = new GraphPoint(0f, 0f);
+        var edges = new[] { new OrganicBodyEdge(10, 0, 1, [0], false) };
+        var input = new OrganicBodyPlacementInput(
+            bodies, edges, positions, [], new Dictionary<int, IReadOnlyList<int>>(), 0f, 0);
+
+        var result = OrganicBodyCompactor.ValidateGeometry(input, positions);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("edge 10 and body 2", result.Failure);
+        Assert.True(result.BodyEdgeCandidates >= 1, "epsilon-close body/edge pair was not emitted");
+    }
+
+    [Fact]
+    public void LargeValidationWorkTracksBoundsCandidatesInsteadOfCoordinateSpan()
+    {
+        const int count = 128;
+        var bodies = Enumerable.Repeat(new GraphRect(-5e7f, -5e7f, 1e8f, 1e8f), count).ToArray();
+        var positions = Enumerable.Range(0, count)
+            .ToDictionary(
+                body => body,
+                body => new GraphPoint(-5e19f + (body * 8e17f), 1e15f + (body * 2e12f)));
+        positions[0] = new GraphPoint(-1e20f, 0f);
+        positions[1] = new GraphPoint(+1e20f, 0f);
+        var edges = new[] { new OrganicBodyEdge(0, 0, 1, [0], false) };
+        var input = new OrganicBodyPlacementInput(
+            bodies, edges, positions, [], new Dictionary<int, IReadOnlyList<int>>(), 0f, 0);
+
+        var result = OrganicBodyCompactor.ValidateGeometry(input, positions);
+
+        Assert.True(result.IsValid, result.Failure);
+        Assert.Equal(0, result.BodyPairCandidates);
+        Assert.Equal(0, result.BodyEdgeCandidates);
+        Assert.Equal(0, result.EdgePairCandidates);
+        Assert.True(result.BodyPairBoundsTests < count * 32, $"body bounds tests: {result.BodyPairBoundsTests}");
+        Assert.True(result.BodyEdgeBoundsTests < count * 32, $"body/edge bounds tests: {result.BodyEdgeBoundsTests}");
+        Assert.True(result.EdgePairBoundsTests < count * 32, $"edge bounds tests: {result.EdgePairBoundsTests}");
+    }
+
+    [Fact]
     public void ArticulationWedgeReversalIsRejectedSolelyByProtectedRotation()
     {
         var bodies = Enumerable.Repeat(new GraphRect(-4f, -4f, 8f, 8f), 5).ToArray();
