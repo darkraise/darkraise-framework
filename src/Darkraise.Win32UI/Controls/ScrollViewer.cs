@@ -596,9 +596,17 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             if (Handle == IntPtr.Zero || Children.Count == 0)
                 return;
             NativeMethods.GetClientRect(Handle, out var clientRect);
-            viewW = clientRect.Width;
-            viewH = clientRect.Height;
+            // GetClientRect reports physical pixels; the layout below runs in logical units.
+            float scale = DpiUtil.ScaleFor(Handle);
+            viewW = DpiUtil.ToLogical(clientRect.Width, scale);
+            viewH = DpiUtil.ToLogical(clientRect.Height, scale);
         }
+
+        // Resolve ONCE, against viewport width, before BOTH measure passes below. The two passes
+        // differ by the scrollbar strip, so resolving per pass would flip any breakpoint falling
+        // inside that window — hide, content fits, no bar, full width, show, overflow, bar.
+        // The query subject is the viewport, never the content extent.
+        ResolveResponsive(viewW - Padding.Horizontal, widthIsImposed: true);
 
         // First pass: measure at full width to determine if scrollbar is needed.
         _contentWidth = 0;
