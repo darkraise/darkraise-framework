@@ -230,7 +230,7 @@ public sealed class RestClient : IRestClient
             try
             {
                 var token = cts?.Token ?? cancellationToken;
-                var httpResponse = await _httpClient.SendAsync(httpRequest, token);
+                var httpResponse = await _httpClient.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, token);
                 await Middleware.ProcessResponseAsync(httpResponse);
                 return httpResponse;
             }

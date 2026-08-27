@@ -131,6 +131,8 @@ public sealed class CrawlPolicy
             return CrawlPolicyDecision.Deny("The request URI is not absolute.");
         if (uri.UserInfo.Length > 0)
             return CrawlPolicyDecision.Deny("Credential-bearing URLs are not allowed.");
+        if (!uri.IsDefaultPort)
+            return CrawlPolicyDecision.Deny("Non-default request URI ports are not allowed.");
         if (uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
         }
