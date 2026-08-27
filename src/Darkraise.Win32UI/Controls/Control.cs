@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public abstract class Control : IDisposable
+public abstract partial class Control : IDisposable
 {
     private readonly ControlWindow _nativeWindow;
     private bool _trackingMouse;
@@ -1518,8 +1518,30 @@ public abstract class Control : IDisposable
     /// never re-measures, so a changed desired size would otherwise never reach
     /// the parent layout or the scroll range.
     /// </summary>
+    [ThreadStatic]
+    private static int _responsiveDepth;
+
+    /// <summary>
+    /// True while the responsive engine is assigning resolved values. Both relayout triggers are
+    /// suppressed for the duration: <see cref="RequestHostLayout"/> would re-enter the very layout
+    /// pass doing the resolving, and <see cref="UpdateBounds"/>'s MoveWindow would send a synchronous
+    /// WM_SIZE. The arrange that follows in the same pass sets the real bounds, so nothing is lost.
+    /// </summary>
+    internal static bool IsResolvingResponsive => _responsiveDepth > 0;
+
+    internal static void BeginResponsiveResolve() => _responsiveDepth++;
+
+    internal static void EndResponsiveResolve()
+    {
+        if (_responsiveDepth > 0)
+            _responsiveDepth--;
+    }
+
     protected void RequestHostLayout()
     {
+        if (IsResolvingResponsive)
+            return;
+
         Control? current = Parent;
         while (current is not null)
         {
@@ -1602,6 +1624,9 @@ public abstract class Control : IDisposable
 
     private void UpdateBounds()
     {
+        if (IsResolvingResponsive)
+            return;
+
         if (IsVisualNode)
             InvalidateRenderHost();
         else if (Handle != IntPtr.Zero)
