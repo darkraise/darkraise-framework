@@ -2,6 +2,15 @@ namespace Darkraise.Win32UI.Layout.Graph;
 
 using Darkraise.Win32UI.Controls;
 
+/// <summary>Deterministic route classification produced by a topology-aware layout.</summary>
+public sealed record LayoutEdgeRoutingMetadata(
+    string EdgeId,
+    bool IsPlanarAccepted,
+    bool IsResidual,
+    IReadOnlyList<string> ParallelEdgeIds,
+    bool IsSelfLoop,
+    int SemanticPriority);
+
 /// <summary>
 /// Positions of the anchors (top-left corners) and the metrics of the drawing. A non-null
 /// <see cref="Refusal"/> means the order constraints could not be satisfied; then
@@ -10,9 +19,15 @@ using Darkraise.Win32UI.Controls;
 public sealed record LayoutResult(IReadOnlyDictionary<string, GraphPoint> Positions, LayoutMetrics Metrics, string? Refusal = null)
 {
     private static readonly IReadOnlyDictionary<string, GraphPoint> None = new Dictionary<string, GraphPoint>();
+    private static readonly IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> NoRouting
+        = new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal);
 
     /// <summary>The deterministic organic bodies that placement must preserve as units.</summary>
     public IReadOnlyList<LayoutRigidGroup> RigidGroups { get; init; } = [];
+
+    /// <summary>Topology classifications keyed by <see cref="LayoutEdge.Id"/>.</summary>
+    public IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> EdgeRouting { get; init; }
+        = NoRouting;
 
     public bool Applied => Refusal is null;
 

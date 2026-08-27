@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using System.Diagnostics;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Layout.Graph;
 using Darkraise.Win32UI.Theming;
 using Xunit.Abstractions;
 
@@ -58,6 +59,48 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
         return graph;
     }
 
+    private static NodeGraph BuildMetadataGrid()
+    {
+        ThemeManager.Initialize();
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+            RouteAroundObstacles = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        for (int edge = 0; edge < EdgeCount; edge++)
+        {
+            int column = edge % Columns;
+            int row = edge / Columns;
+            graph.Nodes.Add(new GraphNode
+            {
+                Id = $"m{edge}a",
+                X = column * 300f,
+                Y = row * 80f,
+                Width = 100f,
+                Height = 40f,
+            });
+            graph.Nodes.Add(new GraphNode
+            {
+                Id = $"m{edge}b",
+                X = (column * 300f) + 150f,
+                Y = row * 80f,
+                Width = 100f,
+                Height = 40f,
+            });
+            graph.Edges.Add(new GraphEdge
+            {
+                Id = $"e{edge}",
+                SourceId = $"m{edge}a",
+                TargetId = $"m{edge}b",
+                Routing = GraphEdgeRouting.SmoothStep,
+            });
+        }
+        return graph;
+    }
+
     private long BestOfThree(NodeGraph graph, string label)
     {
         long best = long.MaxValue;
@@ -92,5 +135,50 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
         // Spec §4.4 budgets 100 ms in Debug including geometry; the gate trips at three times that.
         Assert.True(onGrid < 300, $"aligned took {onGrid} ms");
         Assert.True(onJitter < 300, $"jittered took {onJitter} ms");
+    }
+
+    // Production mutation caught: replacing the segment spatial indexes with route-pair all-pairs
+    // scans makes metadata-enabled accepted-conflict and residual-bridge work quadratic.
+    [Fact]
+    public void LargeGraphWithAppliedRoutingMetadataUsesOutputSensitiveIntersectionCandidates()
+    {
+        var graph = BuildMetadataGrid();
+        LayoutResult applied = graph.ApplyLayout(new MetadataLayout());
+        Assert.True(applied.Applied);
+        graph.EnsureEdgesRouted();
+
+        long elapsed = BestOfThree(graph, "1,200 metadata-classified edges");
+        EdgeRoutingMetrics metrics = graph.LastRoutingMetrics!;
+
+        output.WriteLine($"conflict candidates={metrics.ConflictCandidates}, bridge candidates={metrics.BridgeCandidates}");
+        Assert.Equal(0, metrics.ConflictCandidates);
+        Assert.Equal(0, metrics.BridgeCandidates);
+        Assert.True(elapsed < 300, $"metadata-enabled routing took {elapsed} ms");
+    }
+
+    private sealed class MetadataLayout : IGraphLayout
+    {
+        public LayoutResult Compute(LayoutGraph graph)
+        {
+            var positions = graph.Nodes.ToDictionary(
+                node => node.Id,
+                node =>
+                {
+                    int index = int.Parse(node.Id.AsSpan(1, node.Id.Length - 2), System.Globalization.CultureInfo.InvariantCulture);
+                    float x = ((index % Columns) * 300f) + (node.Id[^1] == 'b' ? 150f : 0f);
+                    return new GraphPoint(x, (index / Columns) * 80f);
+                },
+                StringComparer.Ordinal);
+            var metadata = graph.Edges
+                .Select((edge, index) => new LayoutEdgeRoutingMetadata(
+                    edge.Id!,
+                    IsPlanarAccepted: index % 10 != 0,
+                    IsResidual: index % 10 == 0,
+                    ParallelEdgeIds: [],
+                    IsSelfLoop: false,
+                    SemanticPriority: EdgeCount - index))
+                .ToDictionary(item => item.EdgeId, StringComparer.Ordinal);
+            return new LayoutResult(positions, LayoutMetrics.Empty) { EdgeRouting = metadata };
+        }
     }
 }

@@ -60,6 +60,82 @@ public class NodeGraphUnifiedRoutingConflictTests
         }
     }
 
+    // Production mutation caught: deriving each lane normal from its own edge direction puts a
+    // reverse-stored parallel copy onto the same physical lane as a forward copy.
+    [Fact]
+    public void MixedDirectionParallelEdgesUseOneCanonicalLaneOrientation()
+    {
+        var source = new GraphRect(0f, 0f, 40f, 40f);
+        var target = new GraphRect(320f, 0f, 40f, 40f);
+        string[] ids = ["lane-a", "lane-b", "lane-c", "lane-d"];
+        EdgeRouteRequest Request(string id, bool reverse)
+        {
+            var request = new EdgeRouteRequest(
+                id,
+                reverse ? "target" : "source",
+                reverse ? "source" : "target",
+                reverse ? target : source,
+                reverse ? source : target,
+                GraphEdgeRouting.Step,
+                [new EdgePortCandidate(reverse ? HandleSide.Left : HandleSide.Right, reverse ? HandleSide.Right : HandleSide.Left, 0)],
+                false,
+                0)
+            {
+                SourcePort = reverse ? new GraphPoint(320f, 20f) : new GraphPoint(40f, 20f),
+                TargetPort = reverse ? new GraphPoint(40f, 20f) : new GraphPoint(320f, 20f),
+                ParallelEdgeIds = ids,
+            };
+            return request;
+        }
+
+        var first = UnifiedEdgeRouter.Compute(
+            [Request("lane-d", true), Request("lane-b", true), Request("lane-a", false), Request("lane-c", false)],
+            [target, source],
+            6f);
+        var second = UnifiedEdgeRouter.Compute(
+            [Request("lane-c", false), Request("lane-a", false), Request("lane-b", true), Request("lane-d", true)],
+            [source, target],
+            6f);
+
+        Assert.Equal(4, first.Routes.Count);
+        foreach (var pair in first.Routes.SelectMany((route, index) => first.Routes.Skip(index + 1).Select(other => (route, other))))
+        {
+            Assert.DoesNotContain(
+                GraphGeometry.PolylineIntersections(pair.route.Points, pair.other.Points),
+                intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap);
+        }
+        Assert.Equal(
+            first.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
+            second.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
+    }
+
+    // Production mutation caught: accepting a lane offset without exact visibility validation
+    // publishes the upper parallel lane through the grown obstacle even though its centreline is clear.
+    [Fact]
+    public void ShiftedParallelLaneEnteringAGrownObstacleUsesValidatedAlternateSeparation()
+    {
+        var source = new GraphRect(0f, 0f, 40f, 40f);
+        var target = new GraphRect(320f, 0f, 40f, 40f);
+        var nearUpperLane = new GraphRect(150f, 29f, 20f, 2f);
+        EdgeRouteRequest Request(string id) => new(
+            id, "source", "target", source, target, GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)], false, 0)
+        {
+            SourcePort = new GraphPoint(40f, 20f),
+            TargetPort = new GraphPoint(320f, 20f),
+            ParallelEdgeIds = ["lane-a", "lane-b"],
+        };
+
+        var result = UnifiedEdgeRouter.Compute(
+            [Request("lane-b"), Request("lane-a")],
+            [target, nearUpperLane, source],
+            6f);
+
+        Assert.Equal(2, result.Routes.Count);
+        Assert.Equal(14f, result.Routes.Single(route => route.EdgeId == "lane-b").Points[1].Y);
+        Assert.Empty(result.FailureDetails);
+    }
+
     // Production mutation caught: omitting residual-crossing bridge creation leaves the one
     // unavoidable crossing unmarked, or lets input order choose which edge is visually over.
     [Fact]
@@ -149,6 +225,25 @@ public class NodeGraphUnifiedRoutingConflictTests
         Assert.Single(duplicateMetrics.Issues, issue => issue.Kind == GraphGeometryIssueKind.UnmarkedCrossing);
     }
 
+    // Production mutation caught: reusing one nearby bridge mark for two same-pair crossings lets
+    // both contacts appear marked instead of consuming the mark one-to-one.
+    [Fact]
+    public void ValidatorConsumesOneNearbyBridgeForOnlyOneOfTwoSamePairCrossings()
+    {
+        var graph = CrossingGraph(
+            [new GraphPoint(-1f, 0f), new GraphPoint(1f, 0f)],
+            [new GraphPoint(0f, -1f), new GraphPoint(0f, 1f), new GraphPoint(0.0008f, -1f)]);
+        graph.Edges["over"]!.BridgeMarks =
+        [
+            new GraphBridge("over", "under", new GraphPoint(0.0002f, 0f), 6f),
+        ];
+
+        var metrics = graph.ValidateGeometry();
+
+        Assert.Equal((2, 1, 1), (metrics.Crossings, metrics.Bridges, metrics.UnmarkedCrossings));
+        Assert.Single(metrics.Issues, issue => issue.Kind == GraphGeometryIssueKind.UnmarkedCrossing);
+    }
+
     // Production mutation caught: removing the final bridge overlay paints both semantic strokes
     // straight through the crossing instead of masking the under-edge and arcing only the over-edge.
     [Fact]
@@ -210,6 +305,39 @@ public class NodeGraphUnifiedRoutingConflictTests
             first.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
             second.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
         Assert.Empty(first.Bridges);
+    }
+
+    // Production mutation caught: assigning every self-loop the same two-clearance side loop makes
+    // ordinary loops on one node retain three identical interior segments.
+    [Fact]
+    public void MultipleSelfLoopsUseStableDistinctExteriorSlots()
+    {
+        var node = new GraphRect(0f, 0f, 40f, 40f);
+        EdgeRouteRequest Request(string id) => new(
+            id, "node", "node", node, node, GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Bottom, 0)], false, 0)
+        {
+            IsSelfLoop = true,
+        };
+
+        var first = UnifiedEdgeRouter.Compute([Request("loop-c"), Request("loop-a"), Request("loop-b")], [node], 6f);
+        var second = UnifiedEdgeRouter.Compute([Request("loop-b"), Request("loop-c"), Request("loop-a")], [node], 6f);
+
+        Assert.Equal([52f, 58f, 64f], first.Routes.Select(route => route.Points[1].X));
+        Assert.All(first.Routes, route =>
+        {
+            Assert.Equal(new GraphPoint(40f, 20f), route.Points[0]);
+            Assert.Equal(new GraphPoint(20f, 40f), route.Points[^1]);
+        });
+        foreach (var pair in first.Routes.SelectMany((route, index) => first.Routes.Skip(index + 1).Select(other => (route, other))))
+        {
+            Assert.DoesNotContain(
+                GraphGeometry.PolylineIntersections(pair.route.Points, pair.other.Points),
+                intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap);
+        }
+        Assert.Equal(
+            first.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
+            second.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
     }
 
     // Production mutation caught: deleting deterministic local rerouting makes rip-up merely drop
@@ -307,6 +435,52 @@ public class NodeGraphUnifiedRoutingConflictTests
         Assert.Equal(1, result.Diagnostics.ComponentExpansionRetries);
         Assert.Single(result.Routes);
         Assert.Equal("horizontal", result.Routes[0].EdgeId);
+        Assert.Empty(result.Bridges);
+    }
+
+    // Production mutation caught: stopping after two eight-route removals can publish the remaining
+    // accepted/accepted crossings when a conflict component contains more than sixteen neighbours.
+    [Fact]
+    public void DensePlanarConflictOmitsEveryUnresolvedEdgeAfterSixteenRipUpsAndOneExpansion()
+    {
+        var left = new GraphRect(-220f, -2f, 2f, 4f);
+        var right = new GraphRect(218f, -2f, 2f, 4f);
+        var obstacles = new List<GraphRect> { left, right };
+        var requests = new List<EdgeRouteRequest>
+        {
+            new(
+                "horizontal", "left", "right", left, right, GraphEdgeRouting.Straight,
+                [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)], false, 100)
+            {
+                IsPlanarAccepted = true,
+            },
+        };
+        for (int index = 0; index < 18; index++)
+        {
+            float x = -153f + (index * 18f);
+            var top = new GraphRect(x - 1f, -121f, 2f, 2f);
+            var bottom = new GraphRect(x - 1f, 119f, 2f, 2f);
+            obstacles.Add(top);
+            obstacles.Add(bottom);
+            requests.Add(new EdgeRouteRequest(
+                $"vertical-{index:00}", "top", "bottom", top, bottom, GraphEdgeRouting.Straight,
+                [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)], false, index)
+            {
+                IsPlanarAccepted = true,
+            });
+        }
+
+        var result = UnifiedEdgeRouter.Compute(requests, obstacles, 6f);
+
+        Assert.Equal(16, result.Diagnostics.RipUps);
+        Assert.Equal(1, result.Diagnostics.ComponentExpansionRetries);
+        Assert.Equal(19, result.FailureDetails.Count);
+        Assert.Equal(
+            ["horizontal", .. Enumerable.Range(0, 18).Select(index => $"vertical-{index:00}")],
+            result.FailureDetails.Select(failure => failure.EdgeId).Order(StringComparer.Ordinal));
+        Assert.All(result.FailureDetails, failure => Assert.True(failure.ExpansionRetried));
+        Assert.DoesNotContain(result.FailureDetails, failure => failure.LocalRound > 2);
+        Assert.Empty(result.Routes);
         Assert.Empty(result.Bridges);
     }
 
@@ -436,6 +610,19 @@ public class NodeGraphUnifiedRoutingConflictTests
         return graph;
     }
 
+    private static NodeGraph CrossingGraph(IReadOnlyList<GraphPoint> over, IReadOnlyList<GraphPoint> under)
+    {
+        var graph = new NodeGraph { Width = 400, Height = 300, IsVisualNode = true };
+        graph.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 400, 300));
+        graph.Nodes.Add(Node("a", 200f, -100f));
+        graph.Nodes.Add(Node("b", 300f, -100f));
+        graph.Nodes.Add(Node("c", 200f, 200f));
+        graph.Nodes.Add(Node("d", 300f, 200f));
+        graph.Edges.Add(Edge("over", "a", "b", new FixedPolylineRouter(over)));
+        graph.Edges.Add(Edge("under", "c", "d", new FixedPolylineRouter(under)));
+        return graph;
+    }
+
     private static GraphNode Node(string id, float x, float y)
     {
         var node = new GraphNode { Id = id, X = x, Y = y, Width = 40f, Height = 40f };
@@ -461,6 +648,19 @@ public class NodeGraphUnifiedRoutingConflictTests
             var path = new EdgePath();
             path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, start));
             path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, end));
+            return path;
+        }
+    }
+
+
+    private sealed class FixedPolylineRouter(IReadOnlyList<GraphPoint> points) : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, points[0]));
+            foreach (GraphPoint point in points.Skip(1))
+                path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, point));
             return path;
         }
     }

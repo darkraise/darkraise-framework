@@ -395,6 +395,7 @@ public sealed class OrganicLayout : IGraphLayout
         var protectedBodyFaces = new List<IReadOnlyList<int>>();
         var bodyRotation = Enumerable.Range(0, decomposition.Bodies.Count)
             .ToDictionary(body => body, _ => (IReadOnlyList<int>)Array.Empty<int>());
+        var embeddingByIsland = new Dictionary<int, PlanarEmbeddingResult>();
         var islandLocalBodyAt = new Dictionary<int, IReadOnlyDictionary<int, GraphPoint>>(decomposition.Islands.Count);
         var packingItems = new List<OrganicIslandPackingItem>(decomposition.Islands.Count);
         foreach (var island in decomposition.Islands)
@@ -421,6 +422,7 @@ public sealed class OrganicLayout : IGraphLayout
                         edge.Id))
                     .ToArray();
                 var embedding = PlanarEmbedding.Compute(bodies.Length, topology);
+                embeddingByIsland[island.Id] = embedding;
                 var seed = PlanarGridSeed.Place(
                     bodies.Length,
                     embedding.AcceptedEdges,
@@ -685,6 +687,7 @@ public sealed class OrganicLayout : IGraphLayout
         return new LayoutResult(positions, finalMetrics)
         {
             RigidGroups = CreateRigidGroups(decomposition, graph),
+            EdgeRouting = CreateEdgeRoutingMetadata(graph, decomposition, embeddingByIsland),
         };
 
         GraphPoint AnchorAt(int card)
@@ -707,6 +710,74 @@ public sealed class OrganicLayout : IGraphLayout
                 islandOfBody[body.Id],
                 body.NodeIndices.Select(index => graph.Nodes[index].Id).ToArray()))
             .ToArray();
+    }
+
+    private static IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> CreateEdgeRoutingMetadata(
+        LayoutGraph graph,
+        OrganicDecomposition decomposition,
+        IReadOnlyDictionary<int, PlanarEmbeddingResult> embeddingByIsland)
+    {
+        var metadata = new SortedDictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal);
+        for (int edgeIndex = 0; edgeIndex < graph.Edges.Count; edgeIndex++)
+        {
+            LayoutEdge edge = graph.Edges[edgeIndex];
+            if (string.IsNullOrEmpty(edge.Id))
+                continue;
+            metadata[edge.Id] = new LayoutEdgeRoutingMetadata(
+                edge.Id,
+                IsPlanarAccepted: false,
+                IsResidual: false,
+                ParallelEdgeIds: [],
+                IsSelfLoop: string.Equals(edge.SourceId, edge.TargetId, StringComparison.Ordinal),
+                SemanticPriority: graph.Edges.Count - edgeIndex);
+        }
+
+        foreach (var island in decomposition.Islands)
+        {
+            if (!embeddingByIsland.TryGetValue(island.Id, out var embedding))
+                continue;
+            var bodyEdges = island.BodyEdges
+                .Select(edgeId => decomposition.BodyEdges[edgeId])
+                .ToDictionary(edge => edge.Id);
+            var groupOfBodyEdge = new Dictionary<int, IReadOnlyList<int>>();
+            foreach (var pair in embedding.ParallelEdgeIds)
+                foreach (int bodyEdgeId in pair.Value)
+                    groupOfBodyEdge[bodyEdgeId] = pair.Value;
+
+            Apply(embedding.AcceptedEdges, accepted: true);
+            Apply(embedding.ResidualEdges, accepted: false);
+
+            void Apply(IReadOnlyList<PlanarEdge> representatives, bool accepted)
+            {
+                foreach (var representative in representatives)
+                {
+                    IReadOnlyList<int> bodyEdgeIds = groupOfBodyEdge.TryGetValue(representative.Id, out var group)
+                        ? group
+                        : [representative.Id];
+                    string[] routeIds = bodyEdgeIds
+                        .Where(bodyEdges.ContainsKey)
+                        .SelectMany(id => bodyEdges[id].OriginalEdges)
+                        .Select(index => graph.Edges[index].Id)
+                        .Where(id => !string.IsNullOrEmpty(id))
+                        .Cast<string>()
+                        .Distinct(StringComparer.Ordinal)
+                        .Order(StringComparer.Ordinal)
+                        .ToArray();
+                    foreach (string routeId in routeIds)
+                    {
+                        LayoutEdgeRoutingMetadata current = metadata[routeId];
+                        metadata[routeId] = current with
+                        {
+                            IsPlanarAccepted = accepted,
+                            IsResidual = !accepted,
+                            ParallelEdgeIds = routeIds.Length > 1 ? routeIds : [],
+                        };
+                    }
+                }
+            }
+        }
+
+        return metadata;
     }
 
     private static bool IsFiniteFootprint(GraphRect rect) =>
