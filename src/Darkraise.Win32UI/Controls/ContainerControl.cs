@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class ContainerControl : Control
+public partial class ContainerControl : Control
 {
     private readonly List<Control> _children = [];
     public IReadOnlyList<Control> Children => _children;
