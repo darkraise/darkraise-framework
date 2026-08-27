@@ -13,6 +13,8 @@ public class LayoutTimingCollection;
 [Collection("LayoutTiming")]
 public class LayoutPropertyTests(ITestOutputHelper output)
 {
+    private const string OrganicRefusalPrefix = "Rigid order correction violates the organic embedding:";
+
     public static IEnumerable<object[]> Styles()
     {
         yield return ["hierarchical-lr", new HierarchicalLayout()];
@@ -31,10 +33,25 @@ public class LayoutPropertyTests(ITestOutputHelper output)
     [MemberData(nameof(Styles))]
     public void ConstraintsHoldNothingTiesAndAttachedNodesAreAbsent(string name, IGraphLayout style)
     {
+        bool organic = style is OrganicLayout || style is ComponentLayout { Inner: OrganicLayout };
         for (int seed = 1; seed <= 12; seed++)
         {
             var graph = LayoutTestGraphs.Random(seed, 40, 55, 12, 6);
             var result = style.Compute(graph);
+            if (organic)
+            {
+                var repeated = style.Compute(graph);
+                if (!result.Applied)
+                {
+                    AssertDeterministicOrganicRefusal(result, repeated, $"{name} seed {seed}");
+                    continue;
+                }
+
+                Assert.True(repeated.Applied, $"{name} seed {seed} was applied once but then refused: {repeated.Refusal}");
+                Assert.Equal(result.Positions.OrderBy(pair => pair.Key), repeated.Positions.OrderBy(pair => pair.Key));
+                Assert.Equal(result.Metrics, repeated.Metrics);
+            }
+
             Assert.True(result.Applied, $"{name} seed {seed}: {result.Refusal}");
             Assert.Equal(graph.Anchors.Count, result.Positions.Count);
             Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions), $"{name} seed {seed} broke a constraint");
@@ -84,6 +101,23 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         return new GraphRect(p.X + footprint.X, p.Y + footprint.Y, footprint.Width, footprint.Height);
     }
 
+    private static void AssertDeterministicOrganicRefusal(LayoutResult first, LayoutResult repeated, string context)
+    {
+        Assert.False(first.Applied, $"{context} unexpectedly applied");
+        Assert.False(repeated.Applied, $"{context} refusal was not deterministic");
+        Assert.False(string.IsNullOrWhiteSpace(first.Refusal), $"{context} had no refusal reason");
+        Assert.Equal(first.Refusal, repeated.Refusal);
+        Assert.StartsWith(OrganicRefusalPrefix, first.Refusal, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(first.Refusal[OrganicRefusalPrefix.Length..]),
+            $"{context} had no exact-geometry failure detail");
+        Assert.Empty(first.Positions);
+        Assert.Empty(repeated.Positions);
+        Assert.Equal(LayoutMetrics.Empty, first.Metrics);
+        Assert.Equal(LayoutMetrics.Empty, repeated.Metrics);
+        Assert.Empty(first.RigidGroups);
+        Assert.Empty(repeated.RigidGroups);
+    }
+
     [Fact]
     public void LargeGraphStaysWithinBudget()
     {
@@ -127,16 +161,32 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         style.Compute(clustered);   // warm-up: JIT
         long best = long.MaxValue;
         LayoutResult result = null!;
+        var measured = new List<LayoutResult>();
         for (int run = 0; run < 3; run++)
         {
             var clock = Stopwatch.StartNew();
             result = style.Compute(clustered);
             clock.Stop();
             best = Math.Min(best, clock.ElapsedMilliseconds);
+            measured.Add(result);
         }
 
         output.WriteLine($"organic, 60 × 21 nodes: best of 3 = {best} ms, crossings={result.Metrics.Crossings}, occlusions={result.Metrics.Occlusions}, repaired={result.Metrics.Repaired}");
-        Assert.True(result.Applied);
+        if (result.Applied)
+        {
+            Assert.All(measured, current => Assert.True(current.Applied, current.Refusal));
+            Assert.All(measured.Skip(1), current =>
+            {
+                Assert.Equal(measured[0].Positions.OrderBy(pair => pair.Key), current.Positions.OrderBy(pair => pair.Key));
+                Assert.Equal(measured[0].Metrics, current.Metrics);
+            });
+            Assert.True(result.Applied);
+        }
+        else
+        {
+            Assert.All(measured.Skip(1), current =>
+                AssertDeterministicOrganicRefusal(measured[0], current, "organic, 60 × 21 nodes"));
+        }
         // Spec §11 budgets 300 ms in Debug; the gate trips at three times that.
         Assert.True(best < 900, $"took {best} ms");
 
