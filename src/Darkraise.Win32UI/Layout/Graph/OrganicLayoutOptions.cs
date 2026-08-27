@@ -6,11 +6,13 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// depth, siblings stacked, a chain longer than <see cref="FoldColumns"/> wrapping under itself;
 /// several bodies are placed by the force simulation. The gap before a column is never narrower
 /// than <see cref="MinimumGap"/>, so the router has a corridor between columns.
-/// <see cref="FanOf"/> says per node id how a hub fans its spokes; null fans a hub all round when
+/// <see cref="HintOf"/> supplies generic body hints. <see cref="FanOf"/> remains the compatible
+/// fan-only form when <see cref="HintOf"/> is null. A null fan maps a hub all round when
 /// its spokes all lead the same way (a star) and east when they sit on both sides of the flow
 /// (the middle of a chain). Spokes of an east-fanning hub are not spokes at all — they cascade
-/// with the rest, the way a flow's leaves read. <see cref="AspectRatio"/> is not read here; it is
-/// carried for the consumer that packs the islands.
+/// with the rest, the way a flow's leaves read. <see cref="PackingHintOf"/> supplies reference
+/// preferences for whole islands and <see cref="TargetAspect"/> is independent of any viewport.
+/// <see cref="AspectRatio"/> is retained for source compatibility and is not used by Organic.
 /// </summary>
 public sealed record OrganicLayoutOptions
 {
@@ -30,8 +32,18 @@ public sealed record OrganicLayoutOptions
     /// <summary>The least gap before a column, whatever <see cref="LayerSpacing"/> says — one router corridor, two margins and a lane, so a link can pass between columns.</summary>
     public float MinimumGap { get; init; } = 32f;
 
-    /// <summary>Width over height the consumer's island packer aims at; the layout itself does not read it.</summary>
+    /// <summary>Legacy consumer value retained for source compatibility; Organic does not read it.</summary>
     public float AspectRatio { get; init; } = 1.6f;
 
+    /// <summary>Width over height of the stable Organic drawing sheet.</summary>
+    public float TargetAspect { get; init; } = 1.25f;
+
+    /// <summary>Generic per-anchor structural hint. It takes precedence over <see cref="FanOf"/>.</summary>
+    public Func<string, OrganicLayoutHint>? HintOf { get; init; }
+
+    /// <summary>Reference-oriented packing preference aggregated over each link-connected island.</summary>
+    public Func<string, OrganicIslandPackingHint>? PackingHintOf { get; init; }
+
+    /// <summary>Compatible fan-only hint used when <see cref="HintOf"/> is null.</summary>
     public Func<string, FanSpan>? FanOf { get; init; }
 }

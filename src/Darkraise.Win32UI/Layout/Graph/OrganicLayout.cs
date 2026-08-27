@@ -11,9 +11,9 @@ using Darkraise.Win32UI.Controls;
 /// rings in the slot the cascade gave them, spokes go on their hubs' fans and the slack between
 /// the fans is gathered before the body is measured; incompatible internal order constraints are
 /// resolved before rigid geometry is frozen, while later corrections translate whole bodies and report
-/// through <see cref="LayoutMetrics.Repaired"/>. Run it
-/// inside a <see cref="ComponentLayout"/> for a graph of many islands. Deterministic: no
-/// randomness, ids always in list order.
+/// through <see cref="LayoutMetrics.Repaired"/>. Link-connected islands are packed here as rigid
+/// rectangles; generic <see cref="ComponentLayout"/> packing remains unchanged for Hierarchical
+/// and Tree callers. Deterministic: no randomness, ids always in list order.
 /// </summary>
 public sealed class OrganicLayout : IGraphLayout
 {
@@ -41,39 +41,17 @@ public sealed class OrganicLayout : IGraphLayout
             return new LayoutResult(positions, LayoutMetrics.Empty);
 
         var hintById = new Dictionary<string, OrganicLayoutHint>(n, StringComparer.Ordinal);
+        bool referenceGeometry = Options.HintOf is not null || Options.PackingHintOf is not null;
         for (int i = 0; i < n; i++)
         {
             string id = anchors[i].Id;
-            hintById[id] = Options.FanOf?.Invoke(id) == FanSpan.East
-                ? OrganicLayoutHint.FanEast
-                : Options.FanOf is null ? OrganicLayoutHint.Auto : OrganicLayoutHint.FanFull;
+            hintById[id] = Options.HintOf?.Invoke(id)
+                ?? (Options.FanOf?.Invoke(id) == FanSpan.East
+                    ? OrganicLayoutHint.FanEast
+                    : Options.FanOf is null ? OrganicLayoutHint.Auto : OrganicLayoutHint.FanFull);
         }
 
         var decomposition = OrganicDecomposer.Decompose(graph, id => hintById[id]);
-        if (graph.Edges.Count == 0 && graph.OrderConstraints.Count == 0)
-        {
-            float y = 0f;
-            foreach (var anchor in anchors)
-            {
-                var footprint = graph.Footprint(anchor.Id);
-                if (!IsFiniteFootprint(footprint))
-                {
-                    int body = decomposition.BodyOfNode[graph.IndexOf(anchor.Id)];
-                    return RefusedDerivedBodyGeometry(body);
-                }
-                positions[anchor.Id] = FinitePoint(new GraphPoint(0f, y));
-                y = Finite(y + footprint.Height + Options.NodeSpacing);
-            }
-
-            EnsureFiniteResultGeometry(graph, positions);
-            var metrics = LayoutMetricsCounter.Count(graph, positions, 0, true, Options.EdgeStyle);
-            EnsureFinite(metrics);
-            return new LayoutResult(positions, metrics)
-            {
-                RigidGroups = CreateRigidGroups(decomposition, graph),
-            };
-        }
-
         var placement = decomposition.Placement!;
 
         var index = new Dictionary<string, int>(n);
@@ -140,7 +118,9 @@ public sealed class OrganicLayout : IGraphLayout
         var pinnedC = Enumerable.Range(0, condensed.Count)
             .Where(node => condensed.Members[node].Any(member => constrained[member]))
             .ToHashSet();
-        float channels = Finite(Options.EdgeStyle == LayoutEdgeStyle.Orthogonal ? Options.EdgeSpacing : 0f);
+        float channels = Finite(referenceGeometry || Options.EdgeStyle == LayoutEdgeStyle.Orthogonal
+            ? Options.EdgeSpacing
+            : 0f);
 
         // Simulation preserves the legacy cascade flow grouping, but every member is a public
         // decomposition body id; there is no second body partition in the projection.
@@ -199,8 +179,11 @@ public sealed class OrganicLayout : IGraphLayout
 
             OrganicSimulation.PlaceSpokes(local, hubOf, placement.SpokesOf, placement.SpokeHubs, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
             EnsureFinite(local.Values);
-            OrganicSimulation.Separate(local, rank, SizeOf, columnGap, rowGap);
-            EnsureFinite(local.Values);
+            if (!referenceGeometry)
+            {
+                OrganicSimulation.Separate(local, rank, SizeOf, columnGap, rowGap);
+                EnsureFinite(local.Values);
+            }
 
             // The gather closes the slack the fans' square boxes left; the cascade's own cards are
             // one rigid unit through it, or it would pull them off their rows.
@@ -227,7 +210,7 @@ public sealed class OrganicLayout : IGraphLayout
 
         // Straight-line card occlusion is an internal-geometry concern. Run it on each public
         // body before its rigid rectangle is measured; no card may move after this point.
-        if (Options.EdgeStyle != LayoutEdgeStyle.Orthogonal)
+        if (!referenceGeometry && Options.EdgeStyle != LayoutEdgeStyle.Orthogonal)
         {
             foreach (var cards in bodyCards)
             {
@@ -360,7 +343,8 @@ public sealed class OrganicLayout : IGraphLayout
         var protectedBodyFaces = new List<IReadOnlyList<int>>();
         var bodyRotation = Enumerable.Range(0, decomposition.Bodies.Count)
             .ToDictionary(body => body, _ => (IReadOnlyList<int>)Array.Empty<int>());
-        float islandCursor = 0f;
+        var islandLocalBodyAt = new Dictionary<int, IReadOnlyDictionary<int, GraphPoint>>(decomposition.Islands.Count);
+        var packingItems = new List<OrganicIslandPackingItem>(decomposition.Islands.Count);
         foreach (var island in decomposition.Islands)
         {
             var bodies = island.Bodies.ToArray();
@@ -436,14 +420,71 @@ public sealed class OrganicLayout : IGraphLayout
                 Finite(localAt[local].Y + bodyBoxes[body].Y)).Min();
             float maxX = bodies.Select((body, local) =>
                 Finite(localAt[local].X + bodyBoxes[body].Right)).Max();
+            float maxY = bodies.Select((body, local) =>
+                Finite(localAt[local].Y + bodyBoxes[body].Bottom)).Max();
+            var normalized = new Dictionary<int, GraphPoint>(bodies.Length);
             for (int local = 0; local < bodies.Length; local++)
             {
                 var at = localAt[local];
-                bodyAt[bodies[local]] = FinitePoint(new GraphPoint(
-                    at.X + islandCursor - minX,
-                    at.Y - minY));
+                normalized[bodies[local]] = FinitePoint(new GraphPoint(at.X - minX, at.Y - minY));
             }
-            islandCursor = Finite(islandCursor + maxX - minX + (2f * columnGap));
+            islandLocalBodyAt[island.Id] = normalized;
+
+            var anchorIds = bodies
+                .SelectMany(body => decomposition.Bodies[body].NodeIndices)
+                .Select(node => graph.AnchorOf(graph.Nodes[node].Id))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(id => index[id])
+                .ThenBy(id => id, StringComparer.Ordinal)
+                .ToArray();
+            var packingHints = anchorIds
+                .Select(id => Options.PackingHintOf?.Invoke(id)
+                    ?? new OrganicIslandPackingHint(PreferTop: Options.PackingHintOf is null))
+                .ToArray();
+            var packingHint = new OrganicIslandPackingHint(
+                packingHints.Any(hint => hint.PreferTop),
+                packingHints.Any(hint => hint.PreferUpperLeft),
+                packingHints.Any(hint => hint.PreferRightOrLower));
+            string stableId = anchorIds.Min(StringComparer.Ordinal)!;
+            packingItems.Add(new OrganicIslandPackingItem(
+                island.Id,
+                stableId,
+                island.Rank,
+                FiniteRect(new GraphRect(0f, 0f, maxX - minX, maxY - minY)),
+                packingHint));
+        }
+
+        var islandOfBody = decomposition.Islands
+            .SelectMany(island => island.Bodies.Select(body => (Body: body, Island: island.Id)))
+            .ToDictionary(value => value.Body, value => value.Island);
+        var packingPrecedence = graph.OrderConstraints
+            .Select(constraint => new OrganicIslandPackingPrecedence(
+                islandOfBody[decomposition.BodyOfNode[graph.IndexOf(constraint.BeforeId)]],
+                islandOfBody[decomposition.BodyOfNode[graph.IndexOf(constraint.AfterId)]]))
+            .Where(constraint => constraint.BeforeIsland != constraint.AfterIsland)
+            .Distinct()
+            .OrderBy(constraint => constraint.BeforeIsland)
+            .ThenBy(constraint => constraint.AfterIsland)
+            .ToArray();
+        IReadOnlyDictionary<int, GraphPoint> packedIslands;
+        try
+        {
+            packedIslands = OrganicIslandPacker.Pack(
+                packingItems,
+                packingPrecedence,
+                Finite(2f * columnGap),
+                Finite(2f * rowGap),
+                Options.TargetAspect);
+        }
+        catch (ArithmeticException)
+        {
+            throw new OrganicLayoutDerivedGeometryException();
+        }
+        foreach (var island in decomposition.Islands)
+        {
+            var translation = FinitePoint(packedIslands[island.Id]);
+            foreach (var (body, at) in islandLocalBodyAt[island.Id])
+                bodyAt[body] = FinitePoint(new GraphPoint(at.X + translation.X, at.Y + translation.Y));
         }
 
         EnsureFinite(bodyAt.Values);
