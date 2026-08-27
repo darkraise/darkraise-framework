@@ -315,12 +315,15 @@ internal static class OrganicBodyCompactor
         for (int edge = 0; edge < input.Edges.Count; edge++)
         {
             var value = input.Edges[edge];
+            var candidateBounds = SegmentRectCandidateBounds(
+                positions[value.SourceBody], positions[value.TargetBody]);
             var bounds = Inflate(
                 SegmentBounds(positions[value.SourceBody], positions[value.TargetBody]),
-                GraphGeometry.Epsilon);
+                SegmentRectBoundsMargin(positions[value.SourceBody], positions[value.TargetBody]));
             foreach (int body in clearanceIndex.Query(bounds))
             {
-                if (body != value.SourceBody && body != value.TargetBody)
+                if (body != value.SourceBody && body != value.TargetBody
+                    && BoundsOverlap(candidateBounds, bodyEdgeEntries[body].Bounds))
                     bodyEdgeCandidates.Add((edge, body));
             }
         }
@@ -343,7 +346,8 @@ internal static class OrganicBodyCompactor
                 edge,
                 Inflate(
                     SegmentBounds(positions[value.SourceBody], positions[value.TargetBody]),
-                    GraphGeometry.Epsilon));
+                    SegmentIntersectionBoundsMargin(
+                        positions[value.SourceBody], positions[value.TargetBody])));
         }
         var segmentIndex = new BoundsIndex(segmentEntries);
         var edgePairCandidates = new HashSet<(int First, int Second)>();
@@ -541,6 +545,81 @@ internal static class OrganicBodyCompactor
         MathF.Abs(second.X - first.X),
         MathF.Abs(second.Y - first.Y)), "segment bounds");
 
+    // SegmentIntersectsRect compares parametric slab intervals with an epsilon. A segment may
+    // therefore intersect up to epsilon * its largest axis span beyond either endpoint. Add the
+    // fixed coordinate tolerance and one representable-coordinate step so the broad phase cannot
+    // discard a pair that the authoritative float predicate accepts.
+    private static float SegmentRectBoundsMargin(GraphPoint first, GraphPoint second)
+    {
+        double span = Math.Max(
+            Math.Abs((double)second.X - first.X),
+            Math.Abs((double)second.Y - first.Y));
+        double margin = (GraphGeometry.Epsilon * span)
+            + GraphGeometry.Epsilon
+            + CoordinateRoundoff(first, second);
+        if (!double.IsFinite(margin) || margin > float.MaxValue)
+            throw GeometryFailure("Compaction derived a non-finite segment/rectangle bounds margin.");
+        return (float)margin;
+    }
+
+    // Refine the scalar conservative query without losing the slab predicate's directional
+    // endpoint extension. This keeps a very long horizontal edge from emitting vertically remote
+    // exact candidates merely because its X span is large.
+    private static GraphRect SegmentRectCandidateBounds(GraphPoint first, GraphPoint second)
+    {
+        double marginX = (GraphGeometry.Epsilon * Math.Abs((double)second.X - first.X))
+            + GraphGeometry.Epsilon
+            + AxisRoundoff(first.X, second.X);
+        double marginY = (GraphGeometry.Epsilon * Math.Abs((double)second.Y - first.Y))
+            + GraphGeometry.Epsilon
+            + AxisRoundoff(first.Y, second.Y);
+        if (!double.IsFinite(marginX) || marginX > float.MaxValue
+            || !double.IsFinite(marginY) || marginY > float.MaxValue)
+            throw GeometryFailure("Compaction derived a non-finite segment/rectangle candidate margin.");
+        GraphRect bounds = SegmentBounds(first, second);
+        return FiniteRect(new(
+            bounds.X - (float)marginX,
+            bounds.Y - (float)marginY,
+            bounds.Width + (2f * (float)marginX),
+            bounds.Height + (2f * (float)marginY)), "segment/rectangle candidate bounds");
+    }
+
+    // IntersectSegments uses fixed coordinate epsilon for collinear overlap, on-segment bounds,
+    // and shared endpoints; unlike the slab predicate, it has no parametric endpoint tolerance.
+    private static float SegmentIntersectionBoundsMargin(GraphPoint first, GraphPoint second)
+    {
+        double margin = GraphGeometry.Epsilon + CoordinateRoundoff(first, second);
+        if (!double.IsFinite(margin) || margin > float.MaxValue)
+            throw GeometryFailure("Compaction derived a non-finite segment bounds margin.");
+        return (float)margin;
+    }
+
+    private static double CoordinateRoundoff(GraphPoint first, GraphPoint second)
+    {
+        float magnitude = MathF.Max(
+            MathF.Max(MathF.Abs(first.X), MathF.Abs(first.Y)),
+            MathF.Max(MathF.Abs(second.X), MathF.Abs(second.Y)));
+        return RoundoffAt(magnitude);
+    }
+
+    private static double AxisRoundoff(float first, float second) =>
+        RoundoffAt(MathF.Max(MathF.Abs(first), MathF.Abs(second)));
+
+    private static double RoundoffAt(float magnitude)
+    {
+        float next = MathF.BitIncrement(magnitude);
+        double roundoff = (double)next - magnitude;
+        if (!double.IsFinite(roundoff))
+            throw GeometryFailure("Compaction derived a non-finite coordinate roundoff.");
+        return roundoff;
+    }
+
+    private static bool BoundsOverlap(GraphRect left, GraphRect right) =>
+        left.X <= right.Right
+        && right.X <= left.Right
+        && left.Y <= right.Bottom
+        && right.Y <= left.Bottom;
+
     private static bool SeparatedBy(GraphRect a, GraphRect b, float gap) =>
         a.Right + gap <= b.X + GraphGeometry.Epsilon
         || b.Right + gap <= a.X + GraphGeometry.Epsilon
@@ -641,14 +720,14 @@ internal static class OrganicBodyCompactor
             if (node is null)
                 return;
             BoundsTests++;
-            if (!BoundsOverlap(node.Bounds, bounds))
+            if (!OrganicBodyCompactor.BoundsOverlap(node.Bounds, bounds))
                 return;
             if (node.Entries is not null)
             {
                 foreach (var entry in node.Entries)
                 {
                     BoundsTests++;
-                    if (BoundsOverlap(entry.Bounds, bounds))
+                    if (OrganicBodyCompactor.BoundsOverlap(entry.Bounds, bounds))
                         result.Add(entry.Id);
                 }
                 return;
@@ -704,12 +783,6 @@ internal static class OrganicBodyCompactor
 
         private static double CentreX(GraphRect rect) => (double)rect.X + (rect.Width / 2d);
         private static double CentreY(GraphRect rect) => (double)rect.Y + (rect.Height / 2d);
-
-        private static bool BoundsOverlap(GraphRect left, GraphRect right) =>
-            left.X <= right.Right
-            && right.X <= left.Right
-            && left.Y <= right.Bottom
-            && right.Y <= left.Bottom;
 
         private sealed record Node(
             GraphRect Bounds,

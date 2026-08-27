@@ -172,6 +172,30 @@ public class OrganicBodyCompactorTests
     }
 
     [Fact]
+    public void LargeValidationFindsLongSegmentSlabToleranceBodyEdgeCandidate()
+    {
+        const int count = 40;
+        var bodies = Enumerable.Repeat(new GraphRect(0f, 0f, 0f, 0f), count).ToArray();
+        bodies[2] = new GraphRect(100001000f, -1f, 10f, 2f);
+        var positions = Enumerable.Range(0, count)
+            .ToDictionary(body => body, body => new GraphPoint(body * 20f, 1000f + (body * 20f)));
+        positions[0] = new GraphPoint(0f, 0f);
+        positions[1] = new GraphPoint(1e8f, 0f);
+        positions[2] = default;
+        var edges = new[] { new OrganicBodyEdge(10, 0, 1, [0], false) };
+        var input = new OrganicBodyPlacementInput(
+            bodies, edges, positions, [], new Dictionary<int, IReadOnlyList<int>>(), 0f, 0);
+
+        Assert.True(GraphGeometry.SegmentIntersectsRect(positions[0], positions[1], bodies[2]));
+
+        var result = OrganicBodyCompactor.ValidateGeometry(input, positions);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("edge 10 and body 2", result.Failure);
+        Assert.True(result.BodyEdgeCandidates > 0, "long-segment slab-tolerance pair was not emitted");
+    }
+
+    [Fact]
     public void LargeValidationWorkTracksBoundsCandidatesInsteadOfCoordinateSpan()
     {
         const int count = 128;
