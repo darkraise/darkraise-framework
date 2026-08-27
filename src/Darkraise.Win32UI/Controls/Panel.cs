@@ -174,8 +174,27 @@ public class Panel : ContainerControl
     /// </summary>
     protected virtual bool ClipsContent => false;
 
+    /// <summary>
+    /// Whether the most recent measure offered a bounded width — i.e. whether this panel's width is
+    /// imposed from outside rather than hugged from its own content. Carried from measure to arrange
+    /// because <see cref="PerformLayout"/> sees only the final bounds and cannot tell the difference:
+    /// a hug panel is arranged at exactly the width its own children produced, and resolving against
+    /// that width is what makes rules oscillate. Defaults true so a directly-arranged root panel
+    /// (a Window's content, and most tests) still resolves.
+    /// </summary>
+    private protected bool MeasuredWidthWasImposed { get; private set; } = true;
+
     public override Size MeasureOverride(Size available)
     {
+        MeasuredWidthWasImposed = HasExplicitWidth || available.Width < int.MaxValue / 2;
+
+        // Resolve before measuring: a rule that hides a child must take effect before the layout
+        // manager skips it. ResolveResponsive refuses an unbounded (hug) offer itself.
+        ResolveResponsive(
+            (HasExplicitWidth ? Width : available.Width) - GetEffectivePadding().Horizontal,
+            widthIsImposed: MeasuredWidthWasImposed
+        );
+
         if (HasExplicitWidth && HasExplicitHeight)
             return new Size(Width, Height);
 
@@ -250,6 +269,10 @@ public class Panel : ContainerControl
                 Math.Max(0, bounds.Width - il - ir),
                 Math.Max(0, bounds.Height - it - ib)
             );
+
+        // The arranged width is authoritative — but only when it was imposed from outside. A hug
+        // panel is arranged at the width its own children produced, so querying it would oscillate.
+        ResolveResponsive(bounds.Width - ep.Horizontal, widthIsImposed: MeasuredWidthWasImposed);
 
         if (Layout is not null)
         {

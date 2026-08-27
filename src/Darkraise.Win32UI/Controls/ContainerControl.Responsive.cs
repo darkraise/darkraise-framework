@@ -2,17 +2,26 @@ namespace Darkraise.Win32UI.Controls;
 
 public partial class ContainerControl
 {
+    private bool _resolvesOwnSubtree;
+
     /// <summary>
     /// Whether this container is a container-query subject — that is, whether its descendants'
     /// responsive rules resolve against ITS content width.
     /// </summary>
     /// <remarks>
-    /// A container returning true MUST call <see cref="ResolveResponsive(int)"/> from its own layout.
-    /// The two are a pair: the flag stops an ancestor's recursion at this node on the promise that
-    /// this node resolves its own subtree, so a container that claims the flag and never resolves
-    /// silently disables every rule beneath it.
+    /// This is EARNED, not declared: it becomes true only once this container has actually resolved
+    /// its own subtree via <see cref="ResolveResponsive(int, bool)"/>. A declared flag was tried and
+    /// rejected — around a dozen <c>Panel</c> subclasses (Card, Banner, ButtonGroup, FindReplaceBar,
+    /// TagsInput, …) re-implement <c>PerformLayout</c> without calling base, so each would have
+    /// inherited a promise it never keeps and silently disabled every rule beneath it. Earning the
+    /// flag makes that failure mode unrepresentable: a container that never resolves never claims to.
+    ///
+    /// The fallback is safe. Until a container earns the flag, its ancestor descends through it and
+    /// resolves the subtree against the ancestor's width. If the container later resolves for itself
+    /// (its own layout runs after the ancestor's arrange), it overwrites with its own width — so the
+    /// nearest real container always wins, which is exactly CSS's rule.
     /// </remarks>
-    protected internal virtual bool IsQueryContainer => false;
+    protected internal virtual bool IsQueryContainer => _resolvesOwnSubtree;
 
     /// <summary>
     /// Resolves the responsive rules of this container's whole subtree against
@@ -52,6 +61,11 @@ public partial class ContainerControl
             WarnUnresolvable();
             return;
         }
+
+        // Earned here, on the successful path only. A container refused by the containment rule above
+        // does NOT claim the flag, so its ancestor keeps resolving the subtree — a usable answer from
+        // the ancestor's width beats no answer at all.
+        _resolvesOwnSubtree = true;
 
         Control.BeginResponsiveResolve();
         try
@@ -94,6 +108,8 @@ public partial class ContainerControl
         }
         return false;
     }
+
+    internal bool IsQueryContainerForTest() => IsQueryContainer;
 
     private static void ResolveSubtree(ContainerControl container, int contentWidth)
     {
