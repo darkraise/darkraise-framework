@@ -6,6 +6,37 @@ using Darkraise.Win32UI.Layout.Graph;
 public class NodeGraphUnifiedEdgeRouterTests
 {
     [Fact]
+    public void RetriedHighPriorityRequestKeepsItsOriginalPackingOrder()
+    {
+        var obstacles = CorridorRouterTests.Grid();
+        var blocker = new EdgeRouteRequest(
+            "blocker", "source-0", "target-4", obstacles[0], obstacles[4], GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)], false, 20);
+        var retried = new EdgeRouteRequest(
+            "retried", "source-0", "target-4", obstacles[0], obstacles[4], GraphEdgeRouting.Step,
+            [
+                new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0),
+                new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 1),
+            ], false, 10);
+        var survivor = new EdgeRouteRequest(
+            "survivor", "source-3", "target-1", obstacles[3], obstacles[1], GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Left, HandleSide.Left, 0)], false, 0);
+
+        var result = UnifiedEdgeRouter.Compute([survivor, retried, blocker], obstacles, 6f);
+
+        var route = Assert.Single(result.Routes, item => item.EdgeId == "retried");
+        Assert.Equal((HandleSide.Right, HandleSide.Left), (route.SourceSide, route.TargetSide));
+        Assert.Equal(
+            [
+                new GraphPoint(100f, 20f),
+                new GraphPoint(137.33333f, 20f),
+                new GraphPoint(137.33333f, 120f),
+                new GraphPoint(200f, 120f),
+            ],
+            route.Points);
+    }
+
+    [Fact]
     public void FinalPackedGeometryIsRescoredBeforeChoosingTheWinner()
     {
         var source = new GraphRect(0f, 0f, 40f, 40f);
