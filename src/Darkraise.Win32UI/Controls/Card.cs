@@ -111,8 +111,14 @@ public class Card : Panel
             if (Handle == IntPtr.Zero)
                 return;
             NativeMethods.GetClientRect(Handle, out var rect);
-            bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+            // GetClientRect reports physical pixels; the arrange pass below runs in logical units.
+            float scale = DpiUtil.ScaleFor(Handle);
+            bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
         }
+
+        // Card re-implements PerformLayout and never calls base, so it resolves for itself — against
+        // its own padding-inset content box, which is narrower than the width an ancestor would use.
+        ResolveResponsive(bounds.Width - ep.Horizontal, widthIsImposed: MeasuredWidthWasImposed);
 
         var inner = new Rectangle(ep.Left, ep.Top, bounds.Width - ep.Horizontal, bounds.Height - ep.Vertical);
 

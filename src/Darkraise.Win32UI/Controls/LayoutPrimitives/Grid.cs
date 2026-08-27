@@ -170,6 +170,10 @@ public class Grid : Panel
         }
 
         var ep = Padding;
+
+        // Grid re-implements PerformLayout and never calls base, so it resolves for itself.
+        ResolveResponsive(bounds.Width - ep.Horizontal, widthIsImposed: MeasuredWidthWasImposed);
+
         int colCount = (int)_cols;
         int gap = ResolveGap(_gap);
 
