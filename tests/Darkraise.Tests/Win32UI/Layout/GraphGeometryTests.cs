@@ -178,6 +178,57 @@ public class GraphGeometryTests
     }
 
     [Fact]
+    public void HighDynamicReviewerCaseMatchesExactOracleAcrossAllPermutations()
+    {
+        var a = new GraphPoint(-4.658645e19f, -2.2188678e18f);
+        var b = new GraphPoint(1.3382001e-17f, 8.893825e-07f);
+        var c = new GraphPoint(-0.0013328197f, -1.1773816f);
+        var d = new GraphPoint(3.4596663e-08f, -1.996148e19f);
+        SegmentIntersectionKind expected = ExactSegmentOracle.IntersectSegments(a, b, c, d);
+
+        AssertAllPermutationsEqual("reviewer-high-dynamic", expected, a, b, c, d);
+    }
+
+    [Fact]
+    public void HighDynamicFiniteFuzzMatchesIndependentExactOracle()
+    {
+        var cases = new List<(string Name, GraphPoint A, GraphPoint B, GraphPoint C, GraphPoint D)>
+        {
+            ("max-finite",
+                new(float.MaxValue, 0f), new(-float.MaxValue, 0f),
+                new(0f, -float.MaxValue), new(0f, float.MaxValue)),
+            ("subnormal-and-signed-zero",
+                new(float.Epsilon, -0f), new(1f, 1f),
+                new(-0f, 1f), new(1f, 0f)),
+            ("large-translation",
+                new(1e20f, -1e20f), new(1e20f + 1e14f, -1e20f + 1e14f),
+                new(1e20f, -1e20f + 1e14f), new(1e20f + 1e14f, -1e20f)),
+            ("mixed-exponents",
+                new(-1e-30f, 1e30f), new(1e25f, -1e-25f),
+                new(-1e20f, -1e20f), new(1e-20f, 1e-20f)),
+        };
+        var random = new Random(0x4D7A91);
+        for (int attempts = 0; cases.Count < 2052 && attempts < 20_000; attempts++)
+        {
+            var a = new GraphPoint(NextWideFloat(random), NextWideFloat(random));
+            var b = new GraphPoint(NextWideFloat(random), NextWideFloat(random));
+            var c = new GraphPoint(NextWideFloat(random), NextWideFloat(random));
+            var d = new GraphPoint(NextWideFloat(random), NextWideFloat(random));
+            if (!ExactSegmentOracle.IsNondegenerate(a, b) || !ExactSegmentOracle.IsNondegenerate(c, d))
+                continue;
+            cases.Add(($"wide-{cases.Count}", a, b, c, d));
+        }
+        Assert.Equal(2052, cases.Count);
+
+        foreach (var value in cases)
+        {
+            SegmentIntersectionKind expected = ExactSegmentOracle.IntersectSegments(
+                value.A, value.B, value.C, value.D);
+            AssertAllPermutationsEqual(value.Name, expected, value.A, value.B, value.C, value.D);
+        }
+    }
+
+    [Fact]
     public void SegmentClassificationSeparatesSharedEndpointsCrossingsAndOverlap()
     {
         // Mutation caught: treating every touching pair as a proper crossing hides endpoint exemptions.
@@ -235,6 +286,17 @@ public class GraphGeometryTests
         GraphPoint d)
     {
         SegmentIntersectionKind expected = GraphGeometry.IntersectSegments(a, b, c, d);
+        AssertAllPermutationsEqual(name, expected, a, b, c, d);
+    }
+
+    private static void AssertAllPermutationsEqual(
+        string name,
+        SegmentIntersectionKind expected,
+        GraphPoint a,
+        GraphPoint b,
+        GraphPoint c,
+        GraphPoint d)
+    {
         (GraphPoint A, GraphPoint B, GraphPoint C, GraphPoint D)[] permutations =
         [
             (a, b, c, d),
@@ -263,4 +325,12 @@ public class GraphGeometryTests
     private static bool IsEpsilonDegenerate(GraphPoint a, GraphPoint b) =>
         MathF.Abs(a.X - b.X) <= GraphGeometry.Epsilon
         && MathF.Abs(a.Y - b.Y) <= GraphGeometry.Epsilon;
+
+    private static float NextWideFloat(Random random)
+    {
+        int sign = random.Next(2) << 31;
+        int exponent = random.Next(255) << 23;
+        int fraction = random.Next(1 << 23);
+        return BitConverter.Int32BitsToSingle(sign | exponent | fraction);
+    }
 }
