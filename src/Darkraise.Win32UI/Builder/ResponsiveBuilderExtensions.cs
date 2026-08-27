@@ -64,6 +64,36 @@ public abstract partial class ViewBuilder<TControl, TBuilder>
     }
 
     /// <summary>
+    /// Runs <paramref name="apply"/> when the container width enters this breakpoint's bucket — the
+    /// escape hatch for anything the curated properties do not cover.
+    /// </summary>
+    /// <remarks>
+    /// Only the highest active callback runs, and only on a bucket TRANSITION, never once per layout
+    /// pass. Revert is by construction rather than by snapshot: declare an exhaustive set including
+    /// <see cref="Breakpoint.Base"/> so narrowing replays the base callback. There is deliberately no
+    /// reflection-based undo — the framework is NativeAOT-compatible.
+    /// </remarks>
+    public TBuilder At(Breakpoint bp, Action<TBuilder> apply) => At((int)bp, apply);
+
+    public TBuilder At(int minWidth, Action<TBuilder> apply)
+    {
+        System.ArgumentNullException.ThrowIfNull(apply);
+
+        var self = (TBuilder)this;
+        Control.AddResponsiveRule(ResponsiveProperty.Callback, minWidth, new Action<Controls.Control>(_ => apply(self)));
+
+        // Declaration-order check: a Base callback declared after a higher one would warn spuriously,
+        // so the guidance is to declare Base first — which the exhaustive form does naturally.
+        if (minWidth != 0 && !Control.HasResponsiveCallbackAt(0))
+            System.Diagnostics.Debug.WriteLine(
+                $"[Darkraise.Win32UI] .At({minWidth}) declared on {Control.GetType().Name} with no "
+                    + ".At(Breakpoint.Base, ...) — narrowing cannot revert it. Declare an exhaustive set."
+            );
+
+        return self;
+    }
+
+    /// <summary>
     /// Replaces the layout manager from <paramref name="bp"/> up. This is how an orientation flip is
     /// expressed: <c>StackLayout.Orientation</c> is get-only, so the manager itself is swapped.
     /// </summary>

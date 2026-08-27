@@ -11,6 +11,13 @@ public class ButtonBuilder : ViewBuilder<Button, ButtonBuilder>
     public ButtonBuilder(string text = "")
         : base(new Button { Text = text }) { }
 
+    /// <summary>Sets the button caption after construction — needed to vary it by breakpoint.</summary>
+    public ButtonBuilder Text(string text)
+    {
+        Control.Text = text;
+        return this;
+    }
+
     /// <summary>Sets the visual variant (Primary, Secondary, Outline, Ghost, ...).</summary>
     public ButtonBuilder Variant(ButtonVariant v)
     {

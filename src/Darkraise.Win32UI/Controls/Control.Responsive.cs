@@ -15,6 +15,20 @@ public abstract partial class Control
 
     internal ResponsiveRuleSet EnsureResponsiveRules() => _responsive ??= new ResponsiveRuleSet();
 
+    /// <summary>Whether a <c>.At</c> callback is declared at exactly <paramref name="minWidth"/>.</summary>
+    internal bool HasResponsiveCallbackAt(int minWidth)
+    {
+        if (_responsive is null)
+            return false;
+
+        var rules = _responsive.Rules;
+        for (int i = 0; i < rules.Count; i++)
+            if (rules[i].Property == ResponsiveProperty.Callback && rules[i].MinWidth == minWidth)
+                return true;
+
+        return false;
+    }
+
     /// <summary>
     /// Declares a rule and captures the property's current value as the cascade baseline.
     /// </summary>
@@ -49,10 +63,20 @@ public abstract partial class Control
 
         bool wrote = false;
 
+        // Callbacks are replayed on bucket transitions only — never once per layout pass. Running
+        // arbitrary user code on every WM_SIZE tick of a resize drag invites callbacks that rebuild
+        // children mid-layout, mutating the child list while a layout manager iterates it. The bucket
+        // check above already guarantees we are on a transition.
+        if (ResponsiveCascade.Resolve(set.Rules, ResponsiveProperty.Callback, queryWidth, null) is Action<Control> callback)
+        {
+            callback(this);
+            wrote = true;
+        }
+
         for (int i = 0; i < set.Rules.Count; i++)
         {
             var property = set.Rules[i].Property;
-            if (SeenEarlier(set.Rules, i, property))
+            if (property == ResponsiveProperty.Callback || SeenEarlier(set.Rules, i, property))
                 continue;
 
             set.TryGetBaseline(property, out var baseline);
