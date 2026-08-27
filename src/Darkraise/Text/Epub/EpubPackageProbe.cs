@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
 using Darkraise.Text.Epub.Format;
@@ -121,6 +122,7 @@ public sealed class EpubPackageProbe
                         metadata.Identifiers.Select(identifier => new EpubPackageIdentifier(identifier.Text, identifier.Id, identifier.Scheme))
                     ),
                     OpfPath = opfPath,
+                    ModifiedUtc = ParseModifiedUtc(metadata),
                 },
                 Compatibility = compatibility,
                 CompatibilityFindings = EpubPackageMetadata.ReadOnly(compatibilityFindings),
@@ -251,6 +253,20 @@ public sealed class EpubPackageProbe
         var normalized = new XDocument(xml);
         normalized.Root!.SetAttributeValue("version", "3.1");
         return OpfReader.Read(normalized);
+    }
+
+    private static DateTimeOffset? ParseModifiedUtc(OpfMetadata metadata)
+    {
+        var value = metadata.Metas.FirstOrDefault(meta =>
+            string.Equals(meta.Property, "dcterms:modified", StringComparison.Ordinal))?.Text;
+        return DateTimeOffset.TryParseExact(
+            value,
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var modifiedUtc)
+            ? modifiedUtc
+            : null;
     }
 
     private static EpubPackageCompatibility Classify(

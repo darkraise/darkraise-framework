@@ -22,7 +22,12 @@ public sealed class EpubPackageEditor
             throw new ArgumentOutOfRangeException(nameof(options), "At least one wrapper entry must be allowed.");
         }
 
-        if (_options.MaximumWrapperUncompressedBytes < 1 || _options.MaximumXmlDocumentBytes < 1)
+        if (
+            _options.MaximumWrapperUncompressedBytes < 1
+            || _options.MaximumXmlDocumentBytes < 1
+            || _options.MaximumArchiveEntryUncompressedBytes < 1
+            || _options.MaximumArchiveUncompressedBytes < 1
+        )
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Editor size limits must be positive.");
         }
@@ -146,17 +151,23 @@ public sealed class EpubPackageEditor
             WritePackageArchive(wrappedSource, wrappedDestination, patch, cancellationToken);
         }
 
+        if (transformedBytes.Length > _options.MaximumWrapperUncompressedBytes)
+        {
+            throw new InvalidDataException("The transformed wrapper EPUB entry exceeds the configured size limit.");
+        }
+
+        var outputBudget = new ArchiveOutputBudget(_options);
         foreach (var entry in source.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (entry.FullName == wrappedEntry.FullName)
             {
                 transformedBytes.Position = 0;
-                WriteEntry(destination, entry, transformedBytes, cancellationToken);
+                WriteEntry(destination, entry, transformedBytes, outputBudget, cancellationToken);
             }
             else
             {
-                CopyEntry(destination, entry, cancellationToken);
+                CopyEntry(destination, entry, outputBudget, cancellationToken);
             }
         }
     }
@@ -182,6 +193,7 @@ public sealed class EpubPackageEditor
             ?? throw new InvalidDataException($"The OPF root file '{opfPath}' is missing from the archive.");
         var updatedOpf = UpdateMetadata(ReadXml(opfEntry, cancellationToken), patch);
 
+        var outputBudget = new ArchiveOutputBudget(_options);
         foreach (var entry in source.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -194,11 +206,11 @@ public sealed class EpubPackageEditor
                 }
 
                 content.Position = 0;
-                WriteEntry(destination, entry, content, cancellationToken);
+                WriteEntry(destination, entry, content, outputBudget, cancellationToken);
             }
             else
             {
-                CopyEntry(destination, entry, cancellationToken);
+                CopyEntry(destination, entry, outputBudget, cancellationToken);
             }
         }
     }
@@ -289,18 +301,28 @@ public sealed class EpubPackageEditor
         }
     }
 
-    private static void CopyEntry(ZipArchive destination, ZipArchiveEntry entry, CancellationToken cancellationToken)
+    private static void CopyEntry(
+        ZipArchive destination,
+        ZipArchiveEntry entry,
+        ArchiveOutputBudget budget,
+        CancellationToken cancellationToken)
     {
         using var input = entry.Open();
-        WriteEntry(destination, entry, input, cancellationToken);
+        WriteEntry(destination, entry, input, budget, cancellationToken);
     }
 
-    private static void WriteEntry(ZipArchive destination, ZipArchiveEntry source, Stream content, CancellationToken cancellationToken)
+    private static void WriteEntry(
+        ZipArchive destination,
+        ZipArchiveEntry source,
+        Stream content,
+        ArchiveOutputBudget budget,
+        CancellationToken cancellationToken)
     {
+        budget.EnsureEntryLength(source.Length);
         var entry = destination.CreateEntry(source.FullName, CompressionLevelFor(source));
         entry.LastWriteTime = source.LastWriteTime;
         using var output = entry.Open();
-        Copy(content, output, cancellationToken);
+        budget.Copy(content, output, cancellationToken);
     }
 
     private static CompressionLevel CompressionLevelFor(ZipArchiveEntry entry) =>
@@ -328,7 +350,7 @@ public sealed class EpubPackageEditor
         }
     }
 
-    private static void Copy(Stream source, Stream destination, CancellationToken cancellationToken, long maximumBytes = long.MaxValue)
+    private static long Copy(Stream source, Stream destination, CancellationToken cancellationToken, long maximumBytes = long.MaxValue)
     {
         var buffer = new byte[81920];
         long copied = 0;
@@ -338,7 +360,7 @@ public sealed class EpubPackageEditor
             var read = source.Read(buffer, 0, buffer.Length);
             if (read == 0)
             {
-                return;
+                return copied;
             }
 
             copied += read;
@@ -348,6 +370,34 @@ public sealed class EpubPackageEditor
             }
 
             destination.Write(buffer, 0, read);
+        }
+    }
+
+    private sealed class ArchiveOutputBudget
+    {
+        private readonly long _maximumEntryBytes;
+        private readonly long _maximumAggregateBytes;
+        private long _writtenBytes;
+
+        public ArchiveOutputBudget(EpubPackageProbeOptions options)
+        {
+            _maximumEntryBytes = options.MaximumArchiveEntryUncompressedBytes;
+            _maximumAggregateBytes = options.MaximumArchiveUncompressedBytes;
+        }
+
+        public void EnsureEntryLength(long declaredLength)
+        {
+            if (declaredLength > _maximumEntryBytes || declaredLength > _maximumAggregateBytes - _writtenBytes)
+            {
+                throw new InvalidDataException("The transformed EPUB archive exceeds the configured output size limits.");
+            }
+        }
+
+        public void Copy(Stream source, Stream destination, CancellationToken cancellationToken)
+        {
+            var maximumBytes = Math.Min(_maximumEntryBytes, _maximumAggregateBytes - _writtenBytes);
+            var copied = EpubPackageEditor.Copy(source, destination, cancellationToken, maximumBytes);
+            _writtenBytes += copied;
         }
     }
 
