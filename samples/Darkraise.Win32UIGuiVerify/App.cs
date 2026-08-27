@@ -26,6 +26,7 @@ public sealed class App : DarkraiseApplication
         config.PersistTheme = false;
         config.WindowWidth = 900;
         config.WindowHeight = 620;
+        config.ShutdownMode = ShutdownMode.OnMainWindowClose;
         config.Assemblies = [typeof(App).Assembly];
     }
 
@@ -51,6 +52,12 @@ public sealed class App : DarkraiseApplication
         // first pump — with the loop actually running, as a real app's first frame would be.
         MessageLoop.BeginInvoke(() =>
         {
+            if (Filter == "lifetime-close")
+            {
+                Checks.ApplicationLifetimeCheck.CloseRoot(rootWindow);
+                return;
+            }
+
             int failures;
             try
             {
