@@ -24,6 +24,19 @@ public partial class ContainerControl
     protected internal virtual bool IsQueryContainer => _resolvesOwnSubtree;
 
     /// <summary>
+    /// Opts this container in as a container-query subject — the analogue of CSS
+    /// <c>container-type: inline-size</c>. Set it on any container that assigns its children a width
+    /// not derived from its own inherited content width.
+    /// </summary>
+    /// <remarks>
+    /// The containment rule still applies: opting in a hug-width control yields the diagnostic rather
+    /// than a silent no-op. Most containers never need this — a <c>Panel</c> earns the flag by
+    /// resolving, and a drag-partitioned <c>Resizable</c> panel does too as soon as its content is a
+    /// panel arranged at the dragged width.
+    /// </remarks>
+    public bool IsExplicitQueryContainer { get; set; }
+
+    /// <summary>
     /// Resolves the responsive rules of this container's whole subtree against
     /// <paramref name="contentWidth"/>, its own content-box width in LOGICAL pixels.
     /// </summary>
