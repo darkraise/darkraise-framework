@@ -51,6 +51,40 @@ public sealed class RestClientStreamTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => responseTask);
     }
 
+    [Fact]
+    public async Task OpenResponseAsync_CompletesAfterHeadersBeforeTheBodyIsWritten()
+    {
+        using var listener = StartListener(out var url);
+        using var client = new RestClient(new RestClientOptions { Timeout = TimeSpan.FromSeconds(5) });
+
+        var responseTask = client.OpenResponseAsync(client.Get(url).Build(), CancellationToken.None);
+        var context = await listener.GetContextAsync();
+        var body = Encoding.UTF8.GetBytes("<html>ok</html>");
+        context.Response.StatusCode = (int)HttpStatusCode.OK;
+        context.Response.ContentType = "text/html";
+        context.Response.ContentLength64 = body.Length;
+        await context.Response.OutputStream.WriteAsync(body.AsMemory(0, 1));
+        await context.Response.OutputStream.FlushAsync();
+
+        var bodyWritten = false;
+        try
+        {
+            var response = await responseTask.WaitAsync(TimeSpan.FromSeconds(1));
+            await using (response)
+            {
+                await context.Response.OutputStream.WriteAsync(body.AsMemory(1));
+                bodyWritten = true;
+                Assert.Equal("<html>ok</html>", await new StreamReader(response.Content).ReadToEndAsync());
+            }
+        }
+        finally
+        {
+            if (!bodyWritten)
+                await context.Response.OutputStream.WriteAsync(body.AsMemory(1));
+            context.Response.Close();
+        }
+    }
+
     private static HttpListener StartListener(out string url)
     {
         var reservation = new TcpListener(IPAddress.Loopback, 0);
