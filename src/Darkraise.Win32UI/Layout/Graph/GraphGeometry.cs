@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Layout.Graph;
 
+using System.Numerics;
 using Darkraise.Win32UI.Controls;
 
 internal enum SegmentIntersectionKind
@@ -174,16 +175,57 @@ internal static class GraphGeometry
     // rejecting long segments whose separation was within the coordinate tolerance.
     private static int Orientation(GraphPoint a, GraphPoint b, GraphPoint point)
     {
+        int direction = 1;
+        if (ComparePoint(a, b) > 0)
+        {
+            (a, b) = (b, a);
+            direction = -1;
+        }
+
         double deltaX = (double)b.X - a.X;
         double deltaY = (double)b.Y - a.Y;
         double pointX = (double)point.X - a.X;
         double pointY = (double)point.Y - a.Y;
-        double cross = (deltaX * pointY) - (deltaY * pointX);
+        double left = deltaX * pointY;
+        double right = deltaY * pointX;
+        double cross = left - right;
         double tolerance = Epsilon * Math.Sqrt((deltaX * deltaX) + (deltaY * deltaY));
-        if (Math.Abs(cross) <= tolerance)
-            return 0;
+        double absoluteCross = Math.Abs(cross);
 
-        return cross < 0d ? -1 : 1;
+        // For binary64 round-to-nearest, Shewchuk's orient2d first-stage bound
+        // (3 + 16u)u(|left| + |right|) encloses subtraction/product error, including the
+        // coordinate differences. The length path needs five basic operations and sqrt; 16u is
+        // a conservative relative enclosure. Only values separated from both intervals are used.
+        const double unitRoundoff = 1.1102230246251565e-16; // 2^-53
+        double crossError = ((3d + (16d * unitRoundoff)) * unitRoundoff)
+            * (Math.Abs(left) + Math.Abs(right));
+        double toleranceError = 16d * unitRoundoff * tolerance;
+        double guard = crossError + toleranceError;
+        if (absoluteCross < tolerance - guard)
+            return 0;
+        if (absoluteCross > tolerance + guard)
+            return (cross < 0d ? -1 : 1) * direction;
+
+        return ExactOrientation(a, b, point) * direction;
+    }
+
+    private static int ExactOrientation(GraphPoint a, GraphPoint b, GraphPoint point)
+    {
+        Dyadic deltaX = Dyadic.FromFloat(b.X) - Dyadic.FromFloat(a.X);
+        Dyadic deltaY = Dyadic.FromFloat(b.Y) - Dyadic.FromFloat(a.Y);
+        Dyadic pointX = Dyadic.FromFloat(point.X) - Dyadic.FromFloat(a.X);
+        Dyadic pointY = Dyadic.FromFloat(point.Y) - Dyadic.FromFloat(a.Y);
+        Dyadic cross = (deltaX * pointY) - (deltaY * pointX);
+        Dyadic epsilon = Dyadic.FromFloat(Epsilon);
+        Dyadic thresholdSquared = (epsilon * epsilon)
+            * ((deltaX * deltaX) + (deltaY * deltaY));
+        return (cross * cross) <= thresholdSquared ? 0 : cross.Sign;
+    }
+
+    private static int ComparePoint(GraphPoint first, GraphPoint second)
+    {
+        int x = first.X.CompareTo(second.X);
+        return x != 0 ? x : first.Y.CompareTo(second.Y);
     }
 
     private static void RequireFinite(GraphPoint point)
@@ -197,4 +239,50 @@ internal static class GraphGeometry
 
     private static bool HasSharedEndpoint(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d) =>
         SamePoint(a, c) || SamePoint(a, d) || SamePoint(b, c) || SamePoint(b, d);
+
+    private readonly record struct Dyadic(BigInteger Significand, int Exponent) : IComparable<Dyadic>
+    {
+        public int Sign => Significand.Sign;
+
+        public static Dyadic FromFloat(float value)
+        {
+            int bits = BitConverter.SingleToInt32Bits(value);
+            bool negative = bits < 0;
+            int exponentBits = (bits >> 23) & 0xff;
+            int fraction = bits & 0x7fffff;
+            if (exponentBits == 0 && fraction == 0)
+                return new(BigInteger.Zero, 0);
+
+            BigInteger significand = exponentBits == 0
+                ? fraction
+                : (1 << 23) | fraction;
+            if (negative)
+                significand = -significand;
+            return new(significand, exponentBits == 0 ? -149 : exponentBits - 150);
+        }
+
+        public int CompareTo(Dyadic other)
+        {
+            int exponent = Math.Min(Exponent, other.Exponent);
+            BigInteger left = Significand << (Exponent - exponent);
+            BigInteger right = other.Significand << (other.Exponent - exponent);
+            return left.CompareTo(right);
+        }
+
+        public static Dyadic operator +(Dyadic left, Dyadic right)
+        {
+            int exponent = Math.Min(left.Exponent, right.Exponent);
+            return new(
+                (left.Significand << (left.Exponent - exponent))
+                    + (right.Significand << (right.Exponent - exponent)),
+                exponent);
+        }
+
+        public static Dyadic operator -(Dyadic left, Dyadic right) => left + -right;
+        public static Dyadic operator -(Dyadic value) => new(-value.Significand, value.Exponent);
+        public static Dyadic operator *(Dyadic left, Dyadic right) =>
+            new(left.Significand * right.Significand, left.Exponent + right.Exponent);
+        public static bool operator <=(Dyadic left, Dyadic right) => left.CompareTo(right) <= 0;
+        public static bool operator >=(Dyadic left, Dyadic right) => left.CompareTo(right) >= 0;
+    }
 }

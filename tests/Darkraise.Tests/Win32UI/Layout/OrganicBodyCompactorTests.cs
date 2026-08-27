@@ -315,6 +315,61 @@ public class OrganicBodyCompactorTests
     }
 
     [Fact]
+    public void HighDynamicEdgeReversalMatchesAcrossExhaustiveAndIndexedValidation()
+    {
+        GraphPoint[] points =
+        [
+            new(-4.658645e19f, -2.2188678e18f),
+            new(1.3382001e-17f, 8.893825e-07f),
+            new(-0.0013328197f, -1.1773816f),
+            new(3.4596663e-08f, -1.996148e19f),
+        ];
+
+        OrganicBodyValidationDiagnostics Validate(int bodyCount, int reversal)
+        {
+            var positions = Enumerable.Range(0, bodyCount).ToDictionary(
+                body => body,
+                body => body < 4
+                    ? points[body]
+                    : new GraphPoint(1e25f + (body * 1e20f), 2e25f + (body * 1e20f)));
+            var bodies = Enumerable.Range(0, bodyCount)
+                .Select(body => new GraphRect(
+                    1e30f + (body * 1e25f),
+                    2e30f + (body * 2e25f),
+                    0f,
+                    0f))
+                .ToArray();
+            int firstSource = (reversal & 1) == 0 ? 0 : 1;
+            int firstTarget = (reversal & 1) == 0 ? 1 : 0;
+            int secondSource = (reversal & 2) == 0 ? 2 : 3;
+            int secondTarget = (reversal & 2) == 0 ? 3 : 2;
+            var input = new OrganicBodyPlacementInput(
+                bodies,
+                [
+                    new OrganicBodyEdge(10, firstSource, firstTarget, [0], false),
+                    new OrganicBodyEdge(11, secondSource, secondTarget, [1], false),
+                ],
+                positions,
+                [],
+                new Dictionary<int, IReadOnlyList<int>>(),
+                0f,
+                0);
+            return OrganicBodyCompactor.ValidateGeometry(input, positions);
+        }
+
+        var baseline = Validate(4, 0);
+        for (int reversal = 0; reversal < 4; reversal++)
+        {
+            var exhaustive = Validate(4, reversal);
+            var indexed = Validate(40, reversal);
+            Assert.Equal(baseline.IsValid, exhaustive.IsValid);
+            Assert.Equal(baseline.Failure, exhaustive.Failure);
+            Assert.Equal(exhaustive.IsValid, indexed.IsValid);
+            Assert.Equal(exhaustive.Failure, indexed.Failure);
+        }
+    }
+
+    [Fact]
     public void LargeValidationKeepsHugeHorizontalEdgeWorkAxisLocal()
     {
         const int edgeCount = 64;
