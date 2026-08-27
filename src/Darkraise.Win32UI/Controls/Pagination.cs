@@ -451,7 +451,7 @@ public class Pagination : Control
     public override Size MeasureOverride(Size available)
     {
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Size(Width, Height);
+            return new Size(AuthoredWidth, AuthoredHeight);
 
         int size = CellSize;
         int gap = CellGap;

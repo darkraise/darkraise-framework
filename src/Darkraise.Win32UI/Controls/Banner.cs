@@ -346,7 +346,7 @@ public class Banner : Panel
             : available.Width < int.MaxValue / 2 ? available.Width
             : DefaultWidth;
         if (HasExplicitHeight)
-            return new Layout.Size(width, Height);
+            return new Layout.Size(width, AuthoredHeight);
 
         int height = Tokens.CellLg;
         if (_action is { } action)

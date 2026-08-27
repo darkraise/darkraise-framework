@@ -253,7 +253,7 @@ public class CircularProgressBar : Control, IFrameTickable
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Layout.Size(Width, Height);
+            return new Layout.Size(AuthoredWidth, AuthoredHeight);
         int d = DiameterDefault;
         return new Layout.Size(HasExplicitWidth ? AuthoredWidth : d, HasExplicitHeight ? AuthoredHeight : d);
     }

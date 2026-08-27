@@ -135,7 +135,7 @@ public class InputGroup : ContainerControl
     {
         int w = HasExplicitWidth ? AuthoredWidth : Math.Min(420, available.Width);
         if (HasExplicitHeight)
-            return new Size(w, Height);
+            return new Size(w, AuthoredHeight);
         int innerW = Math.Max(0, w - 2 * Border);
         int inputH = _input.Measure(new Size(innerW, available.Height)).Height;
         return new Size(w, inputH + FooterBandHeight(innerW) + 2 * Border);

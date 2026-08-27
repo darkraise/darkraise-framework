@@ -271,7 +271,7 @@ public class Textarea : TextBox, IScrollable
     {
         int w = HasExplicitWidth ? AuthoredWidth : Math.Min(360, available.Width);
         if (HasExplicitHeight)
-            return new Size(w, Height);
+            return new Size(w, AuthoredHeight);
 
         int rows = Math.Max(1, AutoGrow ? Math.Clamp(LineCount, MinRows, MaxRows) : Rows);
         _arrangedRows = rows;

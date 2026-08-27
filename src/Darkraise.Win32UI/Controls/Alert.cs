@@ -132,7 +132,7 @@ public class Alert : Panel
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Layout.Size(Width, Height);
+            return new Layout.Size(AuthoredWidth, AuthoredHeight);
 
         int effectiveWidth =
             HasExplicitWidth ? AuthoredWidth

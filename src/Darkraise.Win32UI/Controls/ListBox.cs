@@ -1027,7 +1027,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         int h;
         if (HasExplicitHeight)
         {
-            h = Height;
+            h = AuthoredHeight;
         }
         else
         {

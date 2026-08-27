@@ -86,7 +86,7 @@ public class Spinner : Control, IFrameTickable
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Layout.Size(Width, Height);
+            return new Layout.Size(AuthoredWidth, AuthoredHeight);
         var px = PixelSizeFor(Size);
         return new Layout.Size(HasExplicitWidth ? AuthoredWidth : px, HasExplicitHeight ? AuthoredHeight : px);
     }

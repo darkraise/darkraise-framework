@@ -295,11 +295,11 @@ public class ImageView : Control
     public override Size MeasureOverride(Size available)
     {
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Size(Width, Height);
+            return new Size(AuthoredWidth, AuthoredHeight);
         if (HasExplicitWidth)
-            return new Size(Width, HasImage ? (int)MathF.Round(Width * _imgH / (float)_imgW) : Width);
+            return new Size(AuthoredWidth, HasImage ? (int)MathF.Round(AuthoredWidth * _imgH / (float)_imgW) : AuthoredWidth);
         if (HasExplicitHeight)
-            return new Size(HasImage ? (int)MathF.Round(Height * _imgW / (float)_imgH) : Height, Height);
+            return new Size(HasImage ? (int)MathF.Round(AuthoredHeight * _imgW / (float)_imgH) : AuthoredHeight, AuthoredHeight);
         return available;
     }
 }

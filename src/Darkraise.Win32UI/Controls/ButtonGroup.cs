@@ -47,7 +47,7 @@ public class ButtonGroup : Panel
     public override Size MeasureOverride(Size available)
     {
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Size(Width, Height);
+            return new Size(AuthoredWidth, AuthoredHeight);
 
         var pad = Padding;
         int innerHeightBudget = Math.Max(available.Height - pad.Vertical, 0);

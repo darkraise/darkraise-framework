@@ -102,7 +102,7 @@ public class Grid : Panel
     public override Size MeasureOverride(Size available)
     {
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Size(Width, Height);
+            return new Size(AuthoredWidth, AuthoredHeight);
 
         var ep = Padding;
         int colCount = (int)_cols;

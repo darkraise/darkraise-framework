@@ -524,7 +524,7 @@ public class Badge : ContainerControl
         }
 
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Layout.Size(Width, Height);
+            return new Layout.Size(AuthoredWidth, AuthoredHeight);
 
         var fontSize = FontSizeFor(Size);
         var (padX, padY) = PaddingFor(Size);

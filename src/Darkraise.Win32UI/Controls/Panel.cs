@@ -208,7 +208,7 @@ public class Panel : ContainerControl
         );
 
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Size(Width, Height);
+            return new Size(AuthoredWidth, AuthoredHeight);
 
         var ep = GetEffectivePadding();
         var (il, it, ir, ib) = BorderLayoutInset();
