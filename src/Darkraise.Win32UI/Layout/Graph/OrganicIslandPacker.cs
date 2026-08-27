@@ -27,7 +27,7 @@ internal enum OrganicIslandPackingMode
 internal sealed record OrganicIslandPackingDiagnostics(
     int ItemCount,
     int WidthCandidateCount,
-    long RowSearches);
+    long RowComparisons);
 
 internal sealed record OrganicIslandPackingOutcome(
     IReadOnlyDictionary<int, GraphPoint> Translations,
@@ -45,8 +45,10 @@ internal static class OrganicIslandPacker
 {
     private static readonly float[] WidthFactors =
     [
-        0.50f, 0.60f, 0.70f, 0.80f, 0.90f, 1.00f, 1.10f,
-        1.20f, 1.30f, 1.40f, 1.50f, 1.65f, 1.80f, 2.00f, 2.25f, 2.50f,
+        0.50f, 0.60f, 0.70f, 0.80f, 0.90f,
+        1.00f, 1.025f, 1.05f, 1.075f, 1.10f, 1.125f, 1.15f, 1.175f,
+        1.20f, 1.25f, 1.30f, 1.35f, 1.40f, 1.45f, 1.50f, 1.55f,
+        1.60f, 1.65f, 1.70f, 1.80f, 1.90f, 2.00f, 2.10f, 2.25f, 2.50f,
     ];
 
     private sealed class Row(int id)
@@ -59,11 +61,23 @@ internal static class OrganicIslandPacker
 
     private readonly record struct RowCapacity(float Remaining, int RowId);
 
+    private sealed class CountingRowCapacityComparer : IComparer<RowCapacity>
+    {
+        internal long Comparisons { get; private set; }
+
+        public int Compare(RowCapacity left, RowCapacity right)
+        {
+            Comparisons++;
+            int byRemaining = left.Remaining.CompareTo(right.Remaining);
+            return byRemaining != 0 ? byRemaining : left.RowId.CompareTo(right.RowId);
+        }
+    }
+
     private sealed record Candidate(
         IReadOnlyDictionary<int, GraphPoint> Translations,
         double Score,
         int WidthIndex,
-        long RowSearches);
+        long RowComparisons);
 
     internal static IReadOnlyDictionary<int, GraphPoint> Pack(
         IReadOnlyList<OrganicIslandPackingItem> islands,
@@ -143,14 +157,14 @@ internal static class OrganicIslandPacker
         float baseWidth = MathF.Max(widest, (float)Math.Sqrt(paddedArea * targetAspect));
 
         Candidate? best = null;
-        long totalRowSearches = 0;
+        long totalRowComparisons = 0;
         for (int widthIndex = 0; widthIndex < WidthFactors.Length; widthIndex++)
         {
             float targetWidth = MathF.Max(widest, baseWidth * WidthFactors[widthIndex]);
             var candidate = PackAtWidth(
                 islands, top, normal, layers, precedence,
                 gapX, gapY, targetWidth, targetAspect, widthIndex);
-            totalRowSearches += candidate?.RowSearches ?? 0;
+            totalRowComparisons += candidate?.RowComparisons ?? 0;
             if (candidate is not null
                 && (best is null
                     || candidate.Score < best.Score
@@ -163,7 +177,7 @@ internal static class OrganicIslandPacker
 
         return new OrganicIslandPackingOutcome(
             best.Translations,
-            new OrganicIslandPackingDiagnostics(islands.Count, WidthFactors.Length, totalRowSearches));
+            new OrganicIslandPackingDiagnostics(islands.Count, WidthFactors.Length, totalRowComparisons));
     }
 
     private static IReadOnlyDictionary<int, GraphPoint> PackLegacy(
@@ -222,20 +236,16 @@ internal static class OrganicIslandPacker
         float ribbonBottom = top.Count == 0 ? 0f : Add(cursorY, ribbonRowHeight);
         float contentTop = top.Count == 0 ? 0f : Add(ribbonBottom, 2f * gapY);
         float nextY = contentTop;
-        long rowSearches = 0;
+        long rowComparisons = 0;
 
         foreach (var layer in normal.GroupBy(island => layers[island.Id]).OrderBy(group => group.Key))
         {
             var rows = new List<Row>();
-            var capacity = new SortedSet<RowCapacity>(Comparer<RowCapacity>.Create((left, right) =>
-            {
-                int byRemaining = left.Remaining.CompareTo(right.Remaining);
-                return byRemaining != 0 ? byRemaining : left.RowId.CompareTo(right.RowId);
-            }));
+            var capacityComparer = new CountingRowCapacityComparer();
+            var capacity = new SortedSet<RowCapacity>(capacityComparer);
 
             foreach (var island in layer)
             {
-                rowSearches++;
                 float needed = island.Bounds.Width + gapX;
                 var view = capacity.GetViewBetween(
                     new RowCapacity(needed, int.MinValue),
@@ -272,6 +282,7 @@ internal static class OrganicIslandPacker
                 }
                 nextY = Add(nextY, row.Height + gapY);
             }
+            rowComparisons += capacityComparer.Comparisons;
         }
 
         foreach (var edge in precedence)
@@ -309,7 +320,7 @@ internal static class OrganicIslandPacker
             ToTranslations(all, boxes),
             (aspectPenalty * 1_000_000d) + (waste * 10d) + hintPenalty,
             widthIndex,
-            rowSearches);
+            rowComparisons);
     }
 
     private static IReadOnlyDictionary<int, int> PrecedenceLayers(
