@@ -228,6 +228,93 @@ public class OrganicBodyCompactorTests
     }
 
     [Fact]
+    public void ValidationIsStableWhenAnEpsilonDegenerateEdgeIsReversed()
+    {
+        GraphPoint[] points =
+        [
+            new(86900.3203125f, 341.6966247558594f),
+            new(86900.3203125f, 341.6965637207031f),
+            new(86900.3203125f, 341.6965026855469f),
+            new(86757.1328125f, 294.7254638671875f),
+        ];
+        var positions = Enumerable.Range(0, points.Length).ToDictionary(index => index, index => points[index]);
+        // Keep the synthetic bodies away from their edge endpoints so this fixture isolates the
+        // edge/edge classification rather than the independent segment/rectangle predicate.
+        var bodies = Enumerable.Repeat(new GraphRect(1000f, 1000f, 0f, 0f), points.Length).ToArray();
+        OrganicBodyPlacementInput Input(bool reverse) => new(
+            bodies,
+            [
+                new OrganicBodyEdge(10, reverse ? 1 : 0, reverse ? 0 : 1, [0], false),
+                new OrganicBodyEdge(11, 2, 3, [1], false),
+            ],
+            positions,
+            [],
+            new Dictionary<int, IReadOnlyList<int>>(),
+            0f,
+            0);
+
+        var forward = OrganicBodyCompactor.ValidateGeometry(Input(false), positions);
+        var reversed = OrganicBodyCompactor.ValidateGeometry(Input(true), positions);
+
+        Assert.Equal(forward.IsValid, reversed.IsValid);
+        Assert.Equal(forward.Failure, reversed.Failure);
+    }
+
+    [Fact]
+    public void SeededIndexedValidationMatchesExhaustiveAcrossEdgeReversals()
+    {
+        var random = new Random(0x1D3E7);
+        for (int iteration = 0; iteration < 512; iteration++)
+        {
+            float scale = iteration % 4 switch
+            {
+                0 => 0.00001f,
+                1 => 0.01f,
+                2 => 10f,
+                _ => 1e7f,
+            };
+            GraphPoint Next() => new(random.Next(-32, 33) * scale, random.Next(-32, 33) * scale);
+            GraphPoint[] points = [Next(), Next(), Next(), Next()];
+
+            for (int reversal = 0; reversal < 4; reversal++)
+            {
+                OrganicBodyValidationDiagnostics Validate(int bodyCount)
+                {
+                    var bodies = Enumerable.Repeat(
+                        new GraphRect(1000f, 1000f, 0f, 0f), bodyCount).ToArray();
+                    var positions = Enumerable.Range(0, bodyCount).ToDictionary(
+                        body => body,
+                        body => body < 4
+                            ? points[body]
+                            : new GraphPoint(1e9f + (body * 10000f), 1e9f + (body * 20000f)));
+                    int firstSource = (reversal & 1) == 0 ? 0 : 1;
+                    int firstTarget = (reversal & 1) == 0 ? 1 : 0;
+                    int secondSource = (reversal & 2) == 0 ? 2 : 3;
+                    int secondTarget = (reversal & 2) == 0 ? 3 : 2;
+                    var input = new OrganicBodyPlacementInput(
+                        bodies,
+                        [
+                            new OrganicBodyEdge(10, firstSource, firstTarget, [0], false),
+                            new OrganicBodyEdge(11, secondSource, secondTarget, [1], false),
+                        ],
+                        positions,
+                        [],
+                        new Dictionary<int, IReadOnlyList<int>>(),
+                        0f,
+                        0);
+                    return OrganicBodyCompactor.ValidateGeometry(input, positions);
+                }
+
+                var exhaustive = Validate(4);
+                var indexed = Validate(40);
+                Assert.True(exhaustive.IsValid == indexed.IsValid,
+                    $"iteration {iteration}, reversal {reversal}: exhaustive={exhaustive.Failure}, indexed={indexed.Failure}");
+                Assert.Equal(exhaustive.Failure, indexed.Failure);
+            }
+        }
+    }
+
+    [Fact]
     public void LargeValidationKeepsHugeHorizontalEdgeWorkAxisLocal()
     {
         const int edgeCount = 64;

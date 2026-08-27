@@ -61,6 +61,123 @@ public class GraphGeometryTests
     }
 
     [Fact]
+    public void EpsilonDegenerateContactIsStableWhenTheSegmentIsReversed()
+    {
+        var a = new GraphPoint(86900.3203125f, 341.6966247558594f);
+        var b = new GraphPoint(86900.3203125f, 341.6965637207031f);
+        var c = new GraphPoint(86900.3203125f, 341.6965026855469f);
+        var d = new GraphPoint(86757.1328125f, 294.7254638671875f);
+
+        Assert.Equal(SegmentIntersectionKind.SharedEndpoint, GraphGeometry.IntersectSegments(a, b, c, d));
+        Assert.Equal(
+            GraphGeometry.IntersectSegments(a, b, c, d),
+            GraphGeometry.IntersectSegments(b, a, c, d));
+    }
+
+    [Fact]
+    public void ActualSharedEndpointPrecedesDegenerateMidpointClassification()
+    {
+        var a = new GraphPoint(0.000099f, 0f);
+        var b = new GraphPoint(0.000198f, 0f);
+        var c = new GraphPoint(0f, 0f);
+        var d = new GraphPoint(-1f, 0f);
+
+        Assert.Equal(SegmentIntersectionKind.SharedEndpoint, GraphGeometry.IntersectSegments(a, b, c, d));
+        AssertAllPermutationsEqual("degenerate-shared-precedence", a, b, c, d);
+    }
+
+    [Fact]
+    public void SeededNondegenerateSegmentPairsAreSwapSymmetric()
+    {
+        var random = new Random(0x51A7);
+        for (int index = 0; index < 4096; index++)
+        {
+            const float scale = 0.00001f;
+            float translateX = index % 3 == 0 ? 87000f : 0f;
+            float translateY = index % 7 == 0 ? 340f : 0f;
+            GraphPoint a = new(
+                translateX + (random.Next(-8, 9) * scale),
+                translateY + (random.Next(-8, 9) * scale));
+            GraphPoint b = new(
+                a.X + (random.Next(11, 33) * scale),
+                a.Y + (random.Next(-30, 31) * scale));
+            GraphPoint c = new(
+                translateX + (random.Next(-8, 25) * scale),
+                translateY + (random.Next(-8, 25) * scale));
+            GraphPoint d = new(
+                c.X + (random.Next(-30, 31) * scale),
+                c.Y + (random.Next(11, 33) * scale));
+            if (IsEpsilonDegenerate(a, b) || IsEpsilonDegenerate(c, d))
+                continue;
+
+            SegmentIntersectionKind expected = GraphGeometry.IntersectSegments(a, b, c, d);
+            SegmentIntersectionKind actual = GraphGeometry.IntersectSegments(c, d, a, b);
+            Assert.True(expected == actual,
+                $"seeded swap {index}: expected {expected}, actual {actual}; "
+                + $"A={Format(a)}, B={Format(b)}, C={Format(c)}, D={Format(d)}");
+        }
+    }
+
+    [Fact]
+    public void NondegenerateNearCollinearClassificationIsStableWhenThePairIsSwapped()
+    {
+        var a = new GraphPoint(-0.00004f, 340.00006f);
+        var b = new GraphPoint(0.00026f, 340.00027f);
+        var c = new GraphPoint(0.00012f, 340.0002f);
+        var d = new GraphPoint(0.00036f, 340.00046f);
+
+        Assert.Equal(SegmentIntersectionKind.CollinearOverlap, GraphGeometry.IntersectSegments(a, b, c, d));
+        Assert.Equal(
+            GraphGeometry.IntersectSegments(a, b, c, d),
+            GraphGeometry.IntersectSegments(c, d, a, b));
+    }
+
+    [Fact]
+    public void SegmentClassificationIsInvariantAcrossAllEightPermutations()
+    {
+        var cases = new List<(string Name, GraphPoint A, GraphPoint B, GraphPoint C, GraphPoint D)>
+        {
+            ("none", new(0f, 0f), new(1f, 0f), new(0f, 2f), new(1f, 2f)),
+            ("shared", new(0f, 0f), new(10f, 0f), new(10f, 0f), new(10f, 10f)),
+            ("endpoint-interior", new(0f, 0f), new(10f, 0f), new(5f, 0f), new(5f, 10f)),
+            ("proper", new(0f, 0f), new(10f, 10f), new(0f, 10f), new(10f, 0f)),
+            ("overlap", new(0f, 0f), new(10f, 0f), new(5f, 0f), new(15f, 0f)),
+            ("epsilon-degenerate",
+                new(86900.3203125f, 341.6966247558594f),
+                new(86900.3203125f, 341.6965637207031f),
+                new(86900.3203125f, 341.6965026855469f),
+                new(86757.1328125f, 294.7254638671875f)),
+            ("near-collinear",
+                new(0f, 0f), new(1e8f, 0f),
+                new(5e7f, 0.00005f), new(1.5e8f, 0.00005f)),
+            ("translated-small",
+                new(1e7f, -1e7f), new(1e7f + 2f, -1e7f + 2f),
+                new(1e7f, -1e7f + 2f), new(1e7f + 2f, -1e7f)),
+        };
+
+        var random = new Random(0x5E6D3);
+        for (int index = 0; index < 4096; index++)
+        {
+            float scale = index % 4 switch
+            {
+                0 => 0.00001f,
+                1 => 0.01f,
+                2 => 10f,
+                _ => 1e7f,
+            };
+            float translateX = index % 3 == 0 ? 87000f : 0f;
+            float translateY = index % 5 == 0 ? -340f : 0f;
+            GraphPoint Next() => new(
+                translateX + (random.Next(-32, 33) * scale),
+                translateY + (random.Next(-32, 33) * scale));
+            cases.Add(($"seeded-{index}", Next(), Next(), Next(), Next()));
+        }
+
+        foreach (var value in cases)
+            AssertAllPermutationsEqual(value.Name, value.A, value.B, value.C, value.D);
+    }
+
+    [Fact]
     public void SegmentClassificationSeparatesSharedEndpointsCrossingsAndOverlap()
     {
         // Mutation caught: treating every touching pair as a proper crossing hides endpoint exemptions.
@@ -109,4 +226,41 @@ public class GraphGeometryTests
             [(0, 0, SegmentIntersectionKind.Proper), (1, 1, SegmentIntersectionKind.Proper)],
             intersections);
     }
+
+    private static void AssertAllPermutationsEqual(
+        string name,
+        GraphPoint a,
+        GraphPoint b,
+        GraphPoint c,
+        GraphPoint d)
+    {
+        SegmentIntersectionKind expected = GraphGeometry.IntersectSegments(a, b, c, d);
+        (GraphPoint A, GraphPoint B, GraphPoint C, GraphPoint D)[] permutations =
+        [
+            (a, b, c, d),
+            (b, a, c, d),
+            (a, b, d, c),
+            (b, a, d, c),
+            (c, d, a, b),
+            (d, c, a, b),
+            (c, d, b, a),
+            (d, c, b, a),
+        ];
+
+        foreach (var permutation in permutations)
+        {
+            SegmentIntersectionKind actual = GraphGeometry.IntersectSegments(
+                permutation.A, permutation.B, permutation.C, permutation.D);
+            Assert.True(expected == actual,
+                $"{name}: expected {expected}, actual {actual}; "
+                + $"A={Format(permutation.A)}, B={Format(permutation.B)}, "
+                + $"C={Format(permutation.C)}, D={Format(permutation.D)}");
+        }
+    }
+
+    private static string Format(GraphPoint point) => $"({point.X:R},{point.Y:R})";
+
+    private static bool IsEpsilonDegenerate(GraphPoint a, GraphPoint b) =>
+        MathF.Abs(a.X - b.X) <= GraphGeometry.Epsilon
+        && MathF.Abs(a.Y - b.Y) <= GraphGeometry.Epsilon;
 }
