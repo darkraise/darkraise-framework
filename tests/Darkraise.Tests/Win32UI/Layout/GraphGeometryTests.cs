@@ -19,6 +19,48 @@ public class GraphGeometryTests
     }
 
     [Fact]
+    public void TinyFarParallelSegmentsDoNotShareAnEndpoint()
+    {
+        Assert.Equal(
+            SegmentIntersectionKind.None,
+            GraphGeometry.IntersectSegments(
+                new(0f, 0f), new(0f, 1e-6f),
+                new(100f, 0f), new(100f, 1e-6f)));
+    }
+
+    [Fact]
+    public void DegenerateAndNondegenerateSegmentsHaveExplicitContactKinds()
+    {
+        Assert.Equal(SegmentIntersectionKind.SharedEndpoint,
+            GraphGeometry.IntersectSegments(new(2f, 3f), new(2f, 3f), new(2f, 3f), new(2f, 3f)));
+        Assert.Equal(SegmentIntersectionKind.None,
+            GraphGeometry.IntersectSegments(new(2f, 3f), new(2f, 3f), new(20f, 30f), new(20f, 30f)));
+        Assert.Equal(SegmentIntersectionKind.SharedEndpoint,
+            GraphGeometry.IntersectSegments(new(0f, 0f), new(0f, 0f), new(0f, 0f), new(10f, 0f)));
+        Assert.Equal(SegmentIntersectionKind.EndpointOnInterior,
+            GraphGeometry.IntersectSegments(new(5f, 0f), new(5f, 0f), new(0f, 0f), new(10f, 0f)));
+        Assert.Equal(SegmentIntersectionKind.None,
+            GraphGeometry.IntersectSegments(new(5f, 1f), new(5f, 1f), new(0f, 0f), new(10f, 0f)));
+    }
+
+    [Fact]
+    public void SegmentClassificationRetainsEveryNondegenerateContactKind()
+    {
+        Assert.Equal(SegmentIntersectionKind.SharedEndpoint,
+            GraphGeometry.IntersectSegments(new(0f, 0f), new(10f, 0f), new(10f, 0f), new(10f, 10f)));
+        Assert.Equal(SegmentIntersectionKind.CollinearOverlap,
+            GraphGeometry.IntersectSegments(
+                new(0f, 0f), new(1e8f, 0f),
+                new(5e7f, 0.00005f), new(1.5e8f, 0.00005f)));
+        Assert.Equal(SegmentIntersectionKind.EndpointOnInterior,
+            GraphGeometry.IntersectSegments(new(0f, 0f), new(10f, 0f), new(5f, 0f), new(5f, 10f)));
+        Assert.Equal(SegmentIntersectionKind.Proper,
+            GraphGeometry.IntersectSegments(new(0f, 0f), new(10f, 10f), new(0f, 10f), new(10f, 0f)));
+        Assert.Equal(SegmentIntersectionKind.CollinearOverlap,
+            GraphGeometry.IntersectSegments(new(0f, 0f), new(10f, 0f), new(5f, 0f), new(15f, 0f)));
+    }
+
+    [Fact]
     public void SegmentClassificationSeparatesSharedEndpointsCrossingsAndOverlap()
     {
         // Mutation caught: treating every touching pair as a proper crossing hides endpoint exemptions.

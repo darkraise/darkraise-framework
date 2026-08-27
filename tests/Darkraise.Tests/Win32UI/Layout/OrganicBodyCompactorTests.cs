@@ -196,6 +196,67 @@ public class OrganicBodyCompactorTests
     }
 
     [Fact]
+    public void ExhaustiveAndIndexedValidationAllowTinyFarParallelSegments()
+    {
+        static (OrganicBodyPlacementInput Input, IReadOnlyDictionary<int, GraphPoint> Positions) Fixture(int count)
+        {
+            var bodies = Enumerable.Repeat(new GraphRect(0f, 0f, 0f, 0f), count).ToArray();
+            var positions = Enumerable.Range(0, count)
+                .ToDictionary(body => body, body => new GraphPoint(1000f + (body * 20f), 1000f + (body * 20f)));
+            positions[0] = new GraphPoint(0f, 0f);
+            positions[1] = new GraphPoint(0f, 1e-6f);
+            positions[2] = new GraphPoint(100f, 0f);
+            positions[3] = new GraphPoint(100f, 1e-6f);
+            var edges = new[]
+            {
+                new OrganicBodyEdge(10, 0, 1, [0], false),
+                new OrganicBodyEdge(11, 2, 3, [1], false),
+            };
+            return (new OrganicBodyPlacementInput(
+                bodies, edges, positions, [], new Dictionary<int, IReadOnlyList<int>>(), 0f, 0), positions);
+        }
+
+        var small = Fixture(4);
+        var large = Fixture(40);
+
+        var exhaustive = OrganicBodyCompactor.ValidateGeometry(small.Input, small.Positions);
+        var indexed = OrganicBodyCompactor.ValidateGeometry(large.Input, large.Positions);
+
+        Assert.True(exhaustive.IsValid, exhaustive.Failure);
+        Assert.True(indexed.IsValid, indexed.Failure);
+        Assert.Equal(exhaustive.IsValid, indexed.IsValid);
+    }
+
+    [Fact]
+    public void LargeValidationKeepsHugeHorizontalEdgeWorkAxisLocal()
+    {
+        const int edgeCount = 64;
+        const int bodyCount = edgeCount * 2;
+        var bodies = Enumerable.Repeat(new GraphRect(0f, 0f, 0f, 0f), bodyCount).ToArray();
+        var positions = new Dictionary<int, GraphPoint>(bodyCount);
+        var edges = new OrganicBodyEdge[edgeCount];
+        for (int edge = 0; edge < edgeCount; edge++)
+        {
+            float y = edge * 1e10f;
+            positions[edge * 2] = new GraphPoint(-1e20f, y);
+            positions[(edge * 2) + 1] = new GraphPoint(+1e20f, y);
+            edges[edge] = new OrganicBodyEdge(edge, edge * 2, (edge * 2) + 1, [edge], false);
+        }
+        var input = new OrganicBodyPlacementInput(
+            bodies, edges, positions, [], new Dictionary<int, IReadOnlyList<int>>(), 0f, 0);
+
+        var result = OrganicBodyCompactor.ValidateGeometry(input, positions);
+
+        Assert.True(result.IsValid, result.Failure);
+        Assert.Equal(0, result.BodyEdgeCandidates);
+        Assert.Equal(0, result.EdgePairCandidates);
+        Assert.True(result.BodyEdgeBoundsTests < edgeCount * 64,
+            $"body/edge bounds tests: {result.BodyEdgeBoundsTests}");
+        Assert.True(result.EdgePairBoundsTests < edgeCount * 32,
+            $"edge-pair bounds tests: {result.EdgePairBoundsTests}");
+    }
+
+    [Fact]
     public void LargeValidationWorkTracksBoundsCandidatesInsteadOfCoordinateSpan()
     {
         const int count = 128;
