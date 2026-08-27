@@ -275,11 +275,11 @@ public class Image : Control
         int imageHeight = _source?.Height ?? 0;
 
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Size(Width, Height);
+            return new Size(AuthoredWidth, AuthoredHeight);
         if (HasExplicitWidth)
-            return new Size(Width, hasSource ? (int)MathF.Round(Width * imageHeight / (float)imageWidth) : 0);
+            return new Size(AuthoredWidth, hasSource ? (int)MathF.Round(AuthoredWidth * imageHeight / (float)imageWidth) : 0);
         if (HasExplicitHeight)
-            return new Size(hasSource ? (int)MathF.Round(Height * imageWidth / (float)imageHeight) : 0, Height);
+            return new Size(hasSource ? (int)MathF.Round(AuthoredHeight * imageWidth / (float)imageHeight) : 0, AuthoredHeight);
         if (!hasSource)
             return new Size(0, 0);
         return new Size(Math.Min(imageWidth, available.Width), Math.Min(imageHeight, available.Height));

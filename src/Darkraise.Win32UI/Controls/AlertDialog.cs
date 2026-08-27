@@ -446,7 +446,7 @@ public class AlertDialog : ModalDialog
         public override Size MeasureOverride(Size available)
         {
             if (HasExplicitWidth && HasExplicitHeight)
-                return new Size(Width, Height);
+                return new Size(AuthoredWidth, AuthoredHeight);
             int w = HasExplicitWidth ? AuthoredWidth : available.Width;
             int textW = Math.Max(w - TextX, 0);
             var titleSize = _titleLabel.Measure(new Size(textW, 10_000));

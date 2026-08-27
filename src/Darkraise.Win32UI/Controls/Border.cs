@@ -80,7 +80,7 @@ public class Border : ContainerControl
     public override Size MeasureOverride(Size available)
     {
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Size(Width, Height);
+            return new Size(AuthoredWidth, AuthoredHeight);
 
         var t = EffectiveThickness;
         int chromeW = (int)MathF.Ceiling(t.Left) + (int)MathF.Ceiling(t.Right) + Padding.Horizontal;
