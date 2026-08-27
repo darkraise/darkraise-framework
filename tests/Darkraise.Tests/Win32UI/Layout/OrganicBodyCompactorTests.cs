@@ -33,6 +33,15 @@ public class OrganicBodyCompactorTests
         new[] { 0, 2, 1 },
     ];
 
+    private static readonly IReadOnlyDictionary<int, IReadOnlyList<int>> K4Rotation =
+        new Dictionary<int, IReadOnlyList<int>>
+        {
+            [0] = new[] { 0, 3, 2 },
+            [1] = new[] { 1, 4, 0 },
+            [2] = new[] { 2, 5, 1 },
+            [3] = new[] { 5, 3, 4 },
+        };
+
     [Fact]
     public void CompactShortensPlanarK4WithoutChangingItsEmbeddingOrClearance()
     {
@@ -82,6 +91,7 @@ public class OrganicBodyCompactorTests
             [new OrganicBodyEdge(0, 0, 1, [0], true)],
             seed,
             [],
+            new Dictionary<int, IReadOnlyList<int>> { [0] = new[] { 0 }, [1] = new[] { 0 } },
             Gap,
             Math.Min(160, 24 + (4 * bodies.Length)));
 
@@ -90,11 +100,98 @@ public class OrganicBodyCompactorTests
         Assert.True(result[1].X > result[0].X, $"preferred target {result[1]} is not right of source {result[0]}");
     }
 
+    [Fact]
+    public void LargeValidationUsesOnlyNearLocalExactCandidatesDeterministically()
+    {
+        const int count = 256;
+        var bodies = Enumerable.Repeat(new GraphRect(-4f, -4f, 8f, 8f), count).ToArray();
+        var positions = Enumerable.Range(0, count)
+            .ToDictionary(body => body, body => new GraphPoint(body * 32f, 0f));
+        var edges = Enumerable.Range(0, count - 1)
+            .Select(edge => new OrganicBodyEdge(edge, edge, edge + 1, [edge], false))
+            .ToArray();
+        var input = new OrganicBodyPlacementInput(
+            bodies, edges, positions, [], new Dictionary<int, IReadOnlyList<int>>(), 4f, 0);
+
+        var first = OrganicBodyCompactor.ValidateGeometry(input, positions);
+        var second = OrganicBodyCompactor.ValidateGeometry(input, positions);
+
+        Assert.True(first.IsValid, first.Failure);
+        Assert.Equal(first, second);
+        Assert.True(first.BodyPairCandidates < count * 4, $"body pairs: {first.BodyPairCandidates}");
+        Assert.True(first.BodyEdgeCandidates < count * 4, $"body/edge pairs: {first.BodyEdgeCandidates}");
+        Assert.True(first.EdgePairCandidates < count * 4, $"edge pairs: {first.EdgePairCandidates}");
+    }
+
+    [Fact]
+    public void ArticulationWedgeReversalIsRejectedSolelyByProtectedRotation()
+    {
+        var bodies = Enumerable.Repeat(new GraphRect(-4f, -4f, 8f, 8f), 5).ToArray();
+        var edges = new[]
+        {
+            new OrganicBodyEdge(0, 0, 1, [0], false),
+            new OrganicBodyEdge(1, 0, 2, [1], false),
+            new OrganicBodyEdge(2, 0, 3, [2], false),
+            new OrganicBodyEdge(3, 3, 4, [3], false),
+        };
+        var seed = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(0f, 0f),
+            [1] = new(80f, 0f),
+            [2] = new(0f, 80f),
+            [3] = new(-80f, 0f),
+            [4] = new(-160f, 0f),
+        };
+        var rotation = new Dictionary<int, IReadOnlyList<int>>
+        {
+            [0] = new[] { 0, 1, 2 },
+            [1] = new[] { 0 },
+            [2] = new[] { 1 },
+            [3] = new[] { 2, 3 },
+            [4] = new[] { 3 },
+        };
+        var input = new OrganicBodyPlacementInput(bodies, edges, seed, [], rotation, 4f, 0);
+        var reversed = seed.ToDictionary(pair => pair.Key, pair => pair.Value);
+        (reversed[1], reversed[2]) = (reversed[2], reversed[1]);
+
+        var baseline = OrganicBodyCompactor.ValidateGeometry(input, seed);
+        var mutation = OrganicBodyCompactor.ValidateGeometry(input, reversed);
+        var withoutRotation = OrganicBodyCompactor.ValidateGeometry(input with
+        {
+            Rotation = new Dictionary<int, IReadOnlyList<int>>(),
+        }, reversed);
+
+        Assert.True(baseline.IsValid, baseline.Failure);
+        Assert.True(withoutRotation.IsValid, withoutRotation.Failure);
+        Assert.False(mutation.IsValid);
+        Assert.Equal("rotation at body 0", mutation.Failure);
+    }
+
+    [Fact]
+    public void FiniteSeedThatOverflowsQuantizationFailsDeterministically()
+    {
+        var input = new OrganicBodyPlacementInput(
+            [new GraphRect(-4f, -4f, 8f, 8f)],
+            [],
+            new Dictionary<int, GraphPoint> { [0] = new(float.MaxValue / 2f, float.MaxValue / 2f) },
+            [],
+            new Dictionary<int, IReadOnlyList<int>>(),
+            4f,
+            1);
+
+        var first = Assert.Throws<InvalidOperationException>(() => OrganicBodyCompactor.Compact(input));
+        var second = Assert.Throws<InvalidOperationException>(() => OrganicBodyCompactor.Compact(input));
+
+        Assert.Equal(first.Message, second.Message);
+        Assert.Contains("finite", first.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static OrganicBodyPlacementInput Input() => new(
         Enumerable.Repeat(new GraphRect(-20f, -12f, 40f, 24f), 4).ToArray(),
         K4Edges,
         K4Seed,
         K4Faces,
+        K4Rotation,
         Gap,
         Math.Min(160, 24 + (4 * 4)));
 

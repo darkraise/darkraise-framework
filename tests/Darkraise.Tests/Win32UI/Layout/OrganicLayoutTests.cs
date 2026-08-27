@@ -200,32 +200,21 @@ public class OrganicLayoutTests
     }
 
     [Fact]
-    public void ConstrainedSharedCardsEndInOrderWithoutOverlap()
+    public void ConstraintsThatCannotCoexistWithRigidGeometryAreRefusedDeterministically()
     {
-        // Two sources p and q; j is shared, c is q's alone, d is p's alone — three bodies through
-        // the simulation, with the four cards order-constrained in rank order. Whatever the
-        // springs do, the repair leaves every pair sorted and no two cards on one spot.
+        // The constraints collapse to body A < body B < body J < body B < body A. Satisfying them
+        // would require moving c independently of q or d independently of p after body formation.
         var nodes = new List<LayoutNode> { Node("p"), Node("q"), Node("j"), Node("c"), Node("d") };
         var edges = new List<LayoutEdge> { new("p", "j"), new("q", "j"), new("q", "c"), new("p", "d") };
         var constraints = new List<LayoutOrderConstraint> { new("p", "q"), new("q", "j"), new("j", "c"), new("c", "d") };
-        var result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges, constraints));
-        Assert.True(result.Applied, result.Refusal);
-        var ids = nodes.Select(n => n.Id).ToList();
-        for (int i = 0; i < ids.Count; i++)
-            for (int k = i + 1; k < ids.Count; k++)
-            {
-                var a = result.Positions[ids[i]];
-                var b = result.Positions[ids[k]];
-                bool overlap = a.X < b.X + 40f && b.X < a.X + 40f && a.Y < b.Y + 20f && b.Y < a.Y + 20f;
-                Assert.False(overlap, $"{ids[i]} at {a} overlaps {ids[k]} at {b}");
-            }
-
-        foreach (var c in constraints)
-        {
-            var u = result.Positions[c.BeforeId];
-            var v = result.Positions[c.AfterId];
-            Assert.True(v.Y > u.Y || (v.Y == u.Y && v.X > u.X), $"{c.AfterId} does not sort after {c.BeforeId}");
-        }
+        var graph = new LayoutGraph(nodes, edges, constraints);
+        var result = new OrganicLayout().Compute(graph);
+        var repeated = new OrganicLayout().Compute(graph);
+        Assert.False(result.Applied);
+        Assert.StartsWith("Rigid order correction violates the organic embedding:", result.Refusal);
+        Assert.Equal(result.Refusal, repeated.Refusal);
+        Assert.Empty(result.Positions);
+        Assert.Empty(repeated.Positions);
     }
 
     [Fact]
@@ -372,6 +361,25 @@ public class OrganicLayoutTests
                     $"{a.SourceId}-{a.TargetId} and {b.SourceId}-{b.TargetId} have {kind}");
             }
         }
+
+        var centres = boxes.ToDictionary(
+            pair => pair.Key,
+            pair => new GraphPoint(pair.Value.X + (pair.Value.Width / 2f), pair.Value.Y + (pair.Value.Height / 2f)));
+        foreach (var edge in edges)
+        {
+            foreach (var node in graph.Anchors)
+            {
+                if (node.Id == edge.SourceId || node.Id == edge.TargetId)
+                    continue;
+                var box = boxes[node.Id];
+                var protectedBox = new GraphRect(
+                    box.X - 16f, box.Y - 16f, box.Width + 32f, box.Height + 32f);
+                Assert.False(
+                    GraphGeometry.SegmentIntersectsRect(
+                        centres[edge.SourceId], centres[edge.TargetId], protectedBox),
+                    $"{edge.SourceId}-{edge.TargetId} hits nonincident body {node.Id}");
+            }
+        }
     }
 
     [Fact]
@@ -384,6 +392,46 @@ public class OrganicLayoutTests
         Assert.True(result.Applied);
         Assert.True(HierarchicalLayoutTests.Holds(new LayoutGraph(nodes, edges, constraints), result.Positions));
         Assert.Equal(0, result.Metrics.Repaired);
+    }
+
+    [Fact]
+    public void OrderRepairTranslatesAnAttachedRingAsOneRigidBody()
+    {
+        var nodes = new LayoutNode[]
+        {
+            Node("a"), Node("b"), Node("c"), Node("d"), Node("x"),
+            new("tag", new GraphSize(24f, 12f), "a", new GraphPoint(48f, 0f)),
+        };
+        var edges = new LayoutEdge[]
+        {
+            new("a", "b"), new("b", "c"), new("c", "d"), new("d", "a"),
+        };
+        var referenceGraph = new LayoutGraph(nodes, edges);
+        var constrainedGraph = new LayoutGraph(nodes, edges, [new LayoutOrderConstraint("x", "a")]);
+        var layout = new OrganicLayout { Options = new() { EdgeStyle = LayoutEdgeStyle.Straight } };
+
+        var reference = layout.Compute(referenceGraph);
+        var result = layout.Compute(constrainedGraph);
+
+        Assert.True(reference.Applied, reference.Refusal);
+        Assert.True(result.Applied, result.Refusal);
+        foreach (string first in new[] { "a", "b", "c", "d" })
+        {
+            foreach (string second in new[] { "a", "b", "c", "d" })
+            {
+                Assert.Equal(
+                    new GraphPoint(
+                        reference.Positions[second].X - reference.Positions[first].X,
+                        reference.Positions[second].Y - reference.Positions[first].Y),
+                    new GraphPoint(
+                        result.Positions[second].X - result.Positions[first].X,
+                        result.Positions[second].Y - result.Positions[first].Y));
+            }
+        }
+        Assert.True(
+            result.Positions["a"].Y > result.Positions["x"].Y
+            || (result.Positions["a"].Y == result.Positions["x"].Y
+                && result.Positions["a"].X > result.Positions["x"].X));
     }
 
     [Fact]

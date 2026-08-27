@@ -9,15 +9,14 @@ using Darkraise.Win32UI.Controls;
 /// sources reach standing alone — and a single body is the whole drawing while several use the
 /// planar quotient seed and projected body compactor. Inside a body, loops open as
 /// rings in the slot the cascade gave them, spokes go on their hubs' fans and the slack between
-/// the fans is gathered before the body is measured; the float order repair runs last and reports through
-/// <see cref="LayoutMetrics.Repaired"/>. Run it
+/// the fans is gathered before the body is measured; incompatible internal order constraints are
+/// resolved before rigid geometry is frozen, while later corrections translate whole bodies and report
+/// through <see cref="LayoutMetrics.Repaired"/>. Run it
 /// inside a <see cref="ComponentLayout"/> for a graph of many islands. Deterministic: no
 /// randomness, ids always in list order.
 /// </summary>
 public sealed class OrganicLayout : IGraphLayout
 {
-    private const int RepairRounds = 32;
-
     public OrganicLayoutOptions Options { get; init; } = new();
 
     public LayoutResult Compute(LayoutGraph graph)
@@ -190,6 +189,100 @@ public sealed class OrganicLayout : IGraphLayout
         for (int card = 0; card < n; card++)
             bodyCards[decomposition.BodyOfNode[graph.IndexOf(anchors[card].Id)]].Add(card);
 
+        // Straight-line card occlusion is an internal-geometry concern. Run it on each public
+        // body before its rigid rectangle is measured; no card may move after this point.
+        if (Options.EdgeStyle != LayoutEdgeStyle.Orthogonal)
+        {
+            foreach (var cards in bodyCards)
+            {
+                var ids = cards.Select(card => anchors[card].Id).ToHashSet(StringComparer.Ordinal);
+                if (ids.Count < 2)
+                    continue;
+                var internalNodes = graph.Nodes.Where(node => ids.Contains(graph.AnchorOf(node.Id))).ToArray();
+                var internalEdges = graph.Edges.Where(edge =>
+                    ids.Contains(graph.AnchorOf(edge.SourceId)) && ids.Contains(graph.AnchorOf(edge.TargetId))).ToArray();
+                var internalConstraints = graph.OrderConstraints.Where(constraint =>
+                    ids.Contains(constraint.BeforeId) && ids.Contains(constraint.AfterId)).ToArray();
+                var internalGraph = new LayoutGraph(internalNodes, internalEdges, internalConstraints);
+                var internalPositions = cards.ToDictionary(
+                    card => anchors[card].Id,
+                    card => new GraphPoint(relative[card].X - boxX[card], relative[card].Y - boxY[card]));
+                StraightOcclusionPass.Run(
+                    internalGraph,
+                    internalPositions,
+                    true,
+                    Options.NodeSpacing,
+                    Options.EdgeStyle == LayoutEdgeStyle.Curved ? Options.NodeSpacing : 0f,
+                    StraightOcclusionPass.DefaultPasses);
+                foreach (int card in cards)
+                {
+                    var at = internalPositions[anchors[card].Id];
+                    relative[card] = (at.X + boxX[card], at.Y + boxY[card]);
+                }
+            }
+        }
+
+        // Some acyclic card constraints collapse to a positive cycle between rigid public bodies
+        // (for example p/body-A < q/body-B < ... < d/body-A). Resolve that incompatibility now,
+        // while card geometry is still mutable, so the resulting offsets become part of the final
+        // rigid body. Feasible body-only constraints are left untouched for rigid translation.
+        var internallyRepaired = new HashSet<int>();
+        if (graph.OrderConstraints.Count > 0)
+        {
+            var provisional = Enumerable.Range(0, n).ToDictionary(
+                card => anchors[card].Id,
+                card => new GraphPoint(relative[card].X - boxX[card], relative[card].Y - boxY[card]));
+            var potential = new float[decomposition.Bodies.Count];
+            bool positiveBodyCycle = false;
+            for (int pass = 0; pass < decomposition.Bodies.Count; pass++)
+            {
+                bool changed = false;
+                foreach (var constraint in graph.OrderConstraints)
+                {
+                    int beforeBody = decomposition.BodyOfNode[graph.IndexOf(constraint.BeforeId)];
+                    int afterBody = decomposition.BodyOfNode[graph.IndexOf(constraint.AfterId)];
+                    float required = potential[beforeBody]
+                        + provisional[constraint.BeforeId].Y - provisional[constraint.AfterId].Y
+                        + (1f / 16f);
+                    if (potential[afterBody] >= required)
+                        continue;
+                    potential[afterBody] = required;
+                    changed = true;
+                    if (pass == decomposition.Bodies.Count - 1)
+                        positiveBodyCycle = true;
+                }
+                if (!changed)
+                    break;
+            }
+
+            if (positiveBodyCycle)
+            {
+                for (int pass = 0; pass < n; pass++)
+                {
+                    bool changed = false;
+                    foreach (var constraint in graph.OrderConstraints)
+                    {
+                        int afterCard = index[constraint.AfterId];
+                        var before = provisional[constraint.BeforeId];
+                        var after = provisional[constraint.AfterId];
+                        float requiredY = before.Y + (1f / 16f);
+                        if (after.Y >= requiredY)
+                            continue;
+                        provisional[constraint.AfterId] = new GraphPoint(after.X, requiredY);
+                        internallyRepaired.Add(afterCard);
+                        changed = true;
+                    }
+                    if (!changed)
+                        break;
+                }
+                foreach (int card in Enumerable.Range(0, n))
+                {
+                    var at = provisional[anchors[card].Id];
+                    relative[card] = (at.X + boxX[card], at.Y + boxY[card]);
+                }
+            }
+        }
+
         var bodyBoxes = new GraphRect[decomposition.Bodies.Count];
         var bodyRelative = new Dictionary<int, (float X, float Y)>(n);
         for (int body = 0; body < decomposition.Bodies.Count; body++)
@@ -209,6 +302,10 @@ public sealed class OrganicLayout : IGraphLayout
         }
 
         var bodyAt = new Dictionary<int, GraphPoint>(decomposition.Bodies.Count);
+        var acceptedBodyEdges = new List<OrganicBodyEdge>();
+        var protectedBodyFaces = new List<IReadOnlyList<int>>();
+        var bodyRotation = Enumerable.Range(0, decomposition.Bodies.Count)
+            .ToDictionary(body => body, _ => (IReadOnlyList<int>)Array.Empty<int>());
         float islandCursor = 0f;
         foreach (var island in decomposition.Islands)
         {
@@ -256,6 +353,7 @@ public sealed class OrganicLayout : IGraphLayout
                         acceptedEdges,
                         seed.Positions,
                         seed.ProtectedFaces,
+                        embedding.Rotation,
                         rowGap,
                         Math.Min(160, 24 + (4 * bodies.Length))));
                 }
@@ -263,6 +361,16 @@ public sealed class OrganicLayout : IGraphLayout
                 {
                     return LayoutResult.Refused($"The organic body embedding could not satisfy exact clearance: {error.Message}");
                 }
+
+                acceptedBodyEdges.AddRange(acceptedEdges.Select(edge => edge with
+                {
+                    SourceBody = bodies[edge.SourceBody],
+                    TargetBody = bodies[edge.TargetBody],
+                }));
+                protectedBodyFaces.AddRange(seed.ProtectedFaces.Select(face =>
+                    (IReadOnlyList<int>)face.Select(local => bodies[local]).ToArray()));
+                foreach (int local in Enumerable.Range(0, bodies.Length))
+                    bodyRotation[bodies[local]] = embedding.Rotation[local].ToArray();
             }
 
             float minX = bodies.Select((body, local) => localAt[local].X + bodyBoxes[body].X).Min();
@@ -278,51 +386,140 @@ public sealed class OrganicLayout : IGraphLayout
             islandCursor += maxX - minX + (2f * columnGap);
         }
 
-        var placed = new Dictionary<int, (float X, float Y)>(n);
-        for (int body = 0; body < decomposition.Bodies.Count; body++)
+        var validationSeed = bodyAt.ToDictionary(pair => pair.Key, pair => pair.Value);
+        var validationInput = new OrganicBodyPlacementInput(
+            bodyBoxes,
+            acceptedBodyEdges,
+            validationSeed,
+            protectedBodyFaces,
+            bodyRotation,
+            rowGap,
+            0);
+
+        // Solve order constraints as deterministic vertical difference constraints over public
+        // body translations. A remaining positive cycle cannot be satisfied without deforming a
+        // body and is refused; no partially translated map is published.
+        var initialBodyAt = bodyAt.ToDictionary(pair => pair.Key, pair => pair.Value);
+        var translationY = new float[decomposition.Bodies.Count];
+        bool impossibleOrder = false;
+        for (int pass = 0; pass < decomposition.Bodies.Count; pass++)
         {
-            var at = bodyAt[body];
-            foreach (int card in bodyCards[body])
-                placed[card] = (at.X + bodyRelative[card].X, at.Y + bodyRelative[card].Y);
-        }
-
-        float minXAll = placed.Values.Min(p => p.X);
-        float minYAll = placed.Values.Min(p => p.Y);
-        foreach (int i in Enumerable.Range(0, n))
-            placed[i] = (placed[i].X - minXAll, placed[i].Y - minYAll);
-
-        for (int i = 0; i < n; i++)
-            positions[anchors[i].Id] = new GraphPoint(placed[i].X - boxX[i], placed[i].Y - boxY[i]);
-
-        if (Options.EdgeStyle != LayoutEdgeStyle.Orthogonal)
-            StraightOcclusionPass.Run(graph, positions, true, Options.NodeSpacing, Options.EdgeStyle == LayoutEdgeStyle.Curved ? Options.NodeSpacing : 0f, StraightOcclusionPass.DefaultPasses);
-
-        // The repair drops a violator onto the row below its predecessor, where it may land on a
-        // card; the separation then pushes the later-ranked card of every overlapping pair down —
-        // always down, by a reference ordered by rank, so pushes never ping-pong and every order
-        // holds — and the repair runs again in case a push carried a card above a predecessor.
-        var rankIds = anchors.Select(a => a.Id).ToList();
-        float RowStep(string id) => h[index[id]] + rowGap;
-        var downward = Enumerable.Range(0, n).ToDictionary(i => i, i => (0f, (float)rank[i]));
-        int repaired = 0;
-        for (int round = 0; ; round++)
-        {
-            if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rankIds, 1f, out int moved, RowStep))
-                return LayoutResult.Refused("The order constraints could not be satisfied by the organic layout.");
-            repaired += moved;
-            if (moved == 0 || round == RepairRounds)
+            bool changed = false;
+            foreach (var constraint in graph.OrderConstraints)
+            {
+                int beforeCard = index[constraint.BeforeId];
+                int afterCard = index[constraint.AfterId];
+                int beforeBody = decomposition.BodyOfNode[graph.IndexOf(constraint.BeforeId)];
+                int afterBody = decomposition.BodyOfNode[graph.IndexOf(constraint.AfterId)];
+                var before = AnchorAt(beforeCard);
+                var after = AnchorAt(afterCard);
+                float required = translationY[beforeBody]
+                    + before.Y - after.Y + (1f / 16f);
+                if (translationY[afterBody] >= required)
+                    continue;
+                translationY[afterBody] = required;
+                changed = true;
+                if (pass == decomposition.Bodies.Count - 1)
+                    impossibleOrder = true;
+            }
+            if (!changed)
                 break;
-            for (int i = 0; i < n; i++)
-                placed[i] = (positions[anchors[i].Id].X + boxX[i], positions[anchors[i].Id].Y + boxY[i]);
-            OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap, alongX: (_, _) => false, reference: downward);
-            for (int i = 0; i < n; i++)
-                positions[anchors[i].Id] = new GraphPoint(placed[i].X - boxX[i], placed[i].Y - boxY[i]);
         }
+        if (impossibleOrder)
+            return LayoutResult.Refused("The order constraints could not be satisfied by rigid organic bodies.");
+        foreach (int body in Enumerable.Range(0, decomposition.Bodies.Count))
+            bodyAt[body] = new GraphPoint(bodyAt[body].X, bodyAt[body].Y + translationY[body]);
+
+        OrganicBodyValidationDiagnostics finalGeometry = null!;
+        string finalFailure = "unknown rigid correction failure";
+        bool finalAccepted = false;
+        for (int expansion = 0; expansion <= 24; expansion++)
+        {
+            try
+            {
+                finalGeometry = OrganicBodyCompactor.ValidateGeometry(validationInput, bodyAt);
+            }
+            catch (InvalidOperationException error)
+            {
+                return LayoutResult.Refused($"The final organic body geometry is non-finite: {error.Message}");
+            }
+            bool orderHolds = graph.OrderConstraints.All(constraint =>
+            {
+                var before = AnchorAt(index[constraint.BeforeId]);
+                var after = AnchorAt(index[constraint.AfterId]);
+                return after.Y > before.Y || (after.Y == before.Y && after.X > before.X);
+            });
+            if (finalGeometry.IsValid && orderHolds)
+            {
+                finalAccepted = true;
+                break;
+            }
+
+            finalFailure = finalGeometry.IsValid ? "order constraints" : finalGeometry.Failure;
+            if (!orderHolds
+                || finalFailure.StartsWith("edges ", StringComparison.Ordinal)
+                || finalFailure.StartsWith("protected face ", StringComparison.Ordinal)
+                || finalFailure.StartsWith("rotation at body ", StringComparison.Ordinal))
+                break;
+            foreach (int body in Enumerable.Range(0, decomposition.Bodies.Count))
+            {
+                float x = MathF.Round(bodyAt[body].X * 32f, MidpointRounding.AwayFromZero) / 16f;
+                float y = MathF.Round(bodyAt[body].Y * 32f, MidpointRounding.AwayFromZero) / 16f;
+                if (!float.IsFinite(x) || !float.IsFinite(y))
+                    return LayoutResult.Refused("Rigid order correction produced non-finite expanded body positions.");
+                bodyAt[body] = new GraphPoint(x, y);
+            }
+        }
+        if (!finalAccepted)
+            return LayoutResult.Refused($"Rigid order correction violates the organic embedding: {finalFailure}");
+
+        var repairedBodies = initialBodyAt
+            .Where(pair => pair.Value != bodyAt[pair.Key])
+            .Select(pair => pair.Key)
+            .ToHashSet();
+
+        float minXAll = Enumerable.Range(0, n)
+            .Min(card => bodyAt[decomposition.BodyOfNode[graph.IndexOf(anchors[card].Id)]].X + bodyRelative[card].X);
+        float minYAll = Enumerable.Range(0, n)
+            .Min(card => bodyAt[decomposition.BodyOfNode[graph.IndexOf(anchors[card].Id)]].Y + bodyRelative[card].Y);
+        foreach (int body in Enumerable.Range(0, decomposition.Bodies.Count))
+            bodyAt[body] = new GraphPoint(bodyAt[body].X - minXAll, bodyAt[body].Y - minYAll);
+
+        for (int card = 0; card < n; card++)
+        {
+            int body = decomposition.BodyOfNode[graph.IndexOf(anchors[card].Id)];
+            positions[anchors[card].Id] = AnchorAt(card);
+        }
+
+        // Revalidate the normalized final body map immediately before returning Applied.
+        try
+        {
+            finalGeometry = OrganicBodyCompactor.ValidateGeometry(validationInput, bodyAt);
+        }
+        catch (InvalidOperationException error)
+        {
+            return LayoutResult.Refused($"The normalized organic body geometry is non-finite: {error.Message}");
+        }
+        if (!finalGeometry.IsValid)
+            return LayoutResult.Refused($"The final organic body geometry is invalid: {finalGeometry.Failure}");
+
+        var repairedCards = internallyRepaired.ToHashSet();
+        foreach (int body in repairedBodies)
+            repairedCards.UnionWith(bodyCards[body]);
+        int repaired = repairedCards.Count;
 
         return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, true, Options.EdgeStyle))
         {
             RigidGroups = CreateRigidGroups(decomposition, graph),
         };
+
+        GraphPoint AnchorAt(int card)
+        {
+            int body = decomposition.BodyOfNode[graph.IndexOf(anchors[card].Id)];
+            return new GraphPoint(
+                bodyAt[body].X + bodyRelative[card].X - boxX[card],
+                bodyAt[body].Y + bodyRelative[card].Y - boxY[card]);
+        }
     }
 
     private static IReadOnlyList<LayoutRigidGroup> CreateRigidGroups(OrganicDecomposition decomposition, LayoutGraph graph)
