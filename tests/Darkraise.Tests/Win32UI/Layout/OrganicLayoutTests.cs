@@ -305,6 +305,76 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void PlanarBodyPlacementKeepsRelativeFootprintsAndQuotientEdgesClear()
+    {
+        var nodes = new LayoutNode[]
+        {
+            new("p", new GraphSize(40f, 20f), Clearance: new GraphRect(-24f, -8f, 72f, 36f)),
+            Node("q"),
+            Node("a"),
+            Node("b"),
+            new("badge", new GraphSize(36f, 16f), "p", new GraphPoint(56f, 0f)),
+        };
+        var edges = new LayoutEdge[]
+        {
+            new("p", "a"),
+            new("p", "b"),
+            new("q", "a"),
+            new("q", "b"),
+        };
+        var graph = new LayoutGraph(nodes, edges);
+        var layout = new OrganicLayout { Options = new() { FanOf = _ => FanSpan.East } };
+
+        var result = layout.Compute(graph);
+        var repeated = layout.Compute(graph);
+
+        Assert.True(result.Applied, result.Refusal);
+        Assert.Equal(result.Positions.OrderBy(pair => pair.Key), repeated.Positions.OrderBy(pair => pair.Key));
+        Assert.Equal(4, result.RigidGroups.Count);
+        Assert.False(result.Positions.ContainsKey("badge"));
+
+        var boxes = graph.Anchors.ToDictionary(
+            node => node.Id,
+            node =>
+            {
+                var footprint = graph.Footprint(node.Id);
+                var at = result.Positions[node.Id];
+                return new GraphRect(at.X + footprint.X, at.Y + footprint.Y, footprint.Width, footprint.Height);
+            });
+        for (int first = 0; first < graph.Anchors.Count; first++)
+        {
+            for (int second = first + 1; second < graph.Anchors.Count; second++)
+            {
+                var a = boxes[graph.Anchors[first].Id];
+                var b = boxes[graph.Anchors[second].Id];
+                Assert.True(
+                    a.Right + 16f <= b.X + GraphGeometry.Epsilon
+                    || b.Right + 16f <= a.X + GraphGeometry.Epsilon
+                    || a.Bottom + 16f <= b.Y + GraphGeometry.Epsilon
+                    || b.Bottom + 16f <= a.Y + GraphGeometry.Epsilon,
+                    $"{graph.Anchors[first].Id} at {a} is too close to {graph.Anchors[second].Id} at {b}");
+            }
+        }
+
+        for (int first = 0; first < edges.Length; first++)
+        {
+            for (int second = first + 1; second < edges.Length; second++)
+            {
+                var a = edges[first];
+                var b = edges[second];
+                bool incident = a.SourceId == b.SourceId || a.SourceId == b.TargetId
+                    || a.TargetId == b.SourceId || a.TargetId == b.TargetId;
+                SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(
+                    result.Positions[a.SourceId], result.Positions[a.TargetId],
+                    result.Positions[b.SourceId], result.Positions[b.TargetId]);
+                Assert.True(
+                    incident ? kind == SegmentIntersectionKind.SharedEndpoint : kind == SegmentIntersectionKind.None,
+                    $"{a.SourceId}-{a.TargetId} and {b.SourceId}-{b.TargetId} have {kind}");
+            }
+        }
+    }
+
+    [Fact]
     public void ConstrainedSpokesSortInRankOrder()
     {
         var nodes = new List<LayoutNode> { Node("h"), Node("s0"), Node("s1"), Node("s2") };

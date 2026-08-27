@@ -6,11 +6,10 @@ using Darkraise.Win32UI.Controls;
 /// The organic layout of one island. Spokes sit out the placement and go on a circle round their
 /// hub afterwards; every loop is condensed to one node; what is left is cut into rigid bodies —
 /// each source's private descendants as one tree body drawn by the cascade, every card that two
-/// sources reach standing alone — and a single body is the whole drawing while several are placed
-/// by the force simulation over their boxes, then separated rigidly. Inside a body, loops open as
+/// sources reach standing alone — and a single body is the whole drawing while several use the
+/// planar quotient seed and projected body compactor. Inside a body, loops open as
 /// rings in the slot the cascade gave them, spokes go on their hubs' fans and the slack between
-/// the fans is gathered before the body is measured; at the island level the tightening pass
-/// moves bodies as units; the float order repair runs last and reports through
+/// the fans is gathered before the body is measured; the float order repair runs last and reports through
 /// <see cref="LayoutMetrics.Repaired"/>. Run it
 /// inside a <see cref="ComponentLayout"/> for a graph of many islands. Deterministic: no
 /// randomness, ids always in list order.
@@ -105,26 +104,24 @@ public sealed class OrganicLayout : IGraphLayout
         (float W, float H) Footprint(int i) => fans[i] is { } fan ? (2f * fan.Extent, 2f * fan.Extent) : SizeOf(i);
 
         var condensed = placement.Condensed;
-        var condensedIds = Enumerable.Range(0, condensed.Count).ToList();
         (float W, float H) FootprintC(int node) =>
             condensed.Members[node].Count == 1
                 ? Footprint(condensed.Members[node][0])
                 : OrganicSimulation.RingBox(OrganicSubstructures.RingOrder(condensed.Members[node], outgoing), Footprint, columnGap, rowGap, spring);
-        var pinnedC = condensedIds.Where(node => condensed.Members[node].Any(m => constrained[m])).ToHashSet();
+        var pinnedC = Enumerable.Range(0, condensed.Count)
+            .Where(node => condensed.Members[node].Any(member => constrained[member]))
+            .ToHashSet();
         float channels = Options.EdgeStyle == LayoutEdgeStyle.Orthogonal ? Options.EdgeSpacing : 0f;
 
         // Simulation preserves the legacy cascade flow grouping, but every member is a public
         // decomposition body id; there is no second body partition in the projection.
         var flowGroups = placement.FlowGroups;
-        var flowOfCondensed = new int[condensed.Count];
         var flowMembers = new List<List<int>>(flowGroups.Count);
         for (int flow = 0; flow < flowGroups.Count; flow++)
         {
             var members = flowGroups[flow].BodyIds
                 .SelectMany(body => placement.PlacementAnchorsByBody[body])
                 .ToList();
-            foreach (int node in members)
-                flowOfCondensed[node] = flow;
             flowMembers.Add(members);
         }
 
@@ -132,8 +129,6 @@ public sealed class OrganicLayout : IGraphLayout
         // rings opened, its hubs' spokes placed, and the slack between its fans gathered. These
         // coordinates are auxiliary placement metadata: public ownership remains decomposition.
         var relative = new Dictionary<int, (float X, float Y)>(n);
-        var flowBox = new (float W, float H)[flowMembers.Count];
-        var flowCards = new List<int>[flowMembers.Count];
         for (int flow = 0; flow < flowMembers.Count; flow++)
         {
             var members = flowMembers[flow];
@@ -183,126 +178,118 @@ public sealed class OrganicLayout : IGraphLayout
 
             float minX = local.Min(p => p.Value.X);
             float minY = local.Min(p => p.Value.Y);
-            float maxX = local.Max(p => p.Value.X + SizeOf(p.Key).W);
-            float maxY = local.Max(p => p.Value.Y + SizeOf(p.Key).H);
             foreach (var (card, at) in local)
                 relative[card] = (at.X - minX, at.Y - minY);
-            flowBox[flow] = (maxX - minX, maxY - minY);
-            flowCards[flow] = local.Keys.OrderBy(card => card).ToList();
         }
 
-        // One legacy flow is the drawing; several flows are placed by the springs between them, then pushed
-        // apart rigidly. The springs attach at the linked cards (a ring at its box), resting two
-        // gaps apart edge to edge — the clearance the gather keeps. A spring from a flow source
-        // keeps its target to the right; one from a world card pulls in any direction.
-        // Repulsion is between the flows' cards, so a planet can sit in the free sector of a
-        // star's fan. The spokes were placed before the other flows existed, so once the flows
-        // are placed they go round their hubs again with every neighbour known, the cards are
-        // pushed apart, the flows are measured again and placed again.
-        var flowIds = Enumerable.Range(0, flowMembers.Count).ToList();
-        var flowRank = flowMembers.Select(members => members.Min(m => condensed.Rank[m])).ToArray();
-        var placed = new Dictionary<int, (float X, float Y)>(n);
-        float restGap = 2f * columnGap;
-        float bodyRepulsion = OrganicSimulation.RepulsionPerSpringCubed * restGap * restGap * restGap;
+        // The dedicated helpers above determine each public body's rigid internal geometry. Body
+        // bounds are unions of those relative presentation footprints (including attachments),
+        // never raw card sizes. The body origin is the bounds centre, matching quotient vertices.
+        var bodyCards = Enumerable.Range(0, decomposition.Bodies.Count)
+            .Select(_ => new List<int>()).ToArray();
+        for (int card = 0; card < n; card++)
+            bodyCards[decomposition.BodyOfNode[graph.IndexOf(anchors[card].Id)]].Add(card);
 
-        (float X, float Y, float W, float H) Attach(int node)
+        var bodyBoxes = new GraphRect[decomposition.Bodies.Count];
+        var bodyRelative = new Dictionary<int, (float X, float Y)>(n);
+        for (int body = 0; body < decomposition.Bodies.Count; body++)
         {
-            var cards = condensed.Members[node];
-            float left = cards.Min(c => relative[c].X);
-            float top = cards.Min(c => relative[c].Y);
-            float right = cards.Max(c => relative[c].X + SizeOf(c).W);
-            float bottom = cards.Max(c => relative[c].Y + SizeOf(c).H);
-            var box = flowBox[flowOfCondensed[node]];
-            return (((left + right) / 2f) - (box.W / 2f), ((top + bottom) / 2f) - (box.H / 2f), right - left, bottom - top);
+            var cards = bodyCards[body];
+            float left = cards.Min(card => relative[card].X);
+            float top = cards.Min(card => relative[card].Y);
+            float right = cards.Max(card => relative[card].X + SizeOf(card).W);
+            float bottom = cards.Max(card => relative[card].Y + SizeOf(card).H);
+            float width = right - left;
+            float height = bottom - top;
+            bodyBoxes[body] = new GraphRect(-width / 2f, -height / 2f, width, height);
+            foreach (int card in cards)
+                bodyRelative[card] = (
+                    relative[card].X - left - (width / 2f),
+                    relative[card].Y - top - (height / 2f));
         }
 
-        IReadOnlyList<OrganicSimulation.BodyCard> CardsOf(int flow)
+        var bodyAt = new Dictionary<int, GraphPoint>(decomposition.Bodies.Count);
+        float islandCursor = 0f;
+        foreach (var island in decomposition.Islands)
         {
-            var box = flowBox[flow];
-            return flowCards[flow].Select(card => new OrganicSimulation.BodyCard(relative[card].X - (box.W / 2f), relative[card].Y - (box.H / 2f), SizeOf(card).W, SizeOf(card).H)).ToList();
-        }
-
-        Dictionary<int, (float X, float Y)>? lastFlowAt = null;
-        void PlaceFlows()
-        {
-            Dictionary<int, (float X, float Y)> flowAt;
-            if (flowMembers.Count == 1)
+            var bodies = island.Bodies.ToArray();
+            var localOfBody = bodies
+                .Select((body, local) => (body, local))
+                .ToDictionary(value => value.body, value => value.local);
+            IReadOnlyDictionary<int, GraphPoint> localAt;
+            if (bodies.Length == 1)
             {
-                flowAt = new Dictionary<int, (float X, float Y)> { [0] = (0f, 0f) };
+                // Dedicated card geometry is already complete; no topology or compaction work.
+                localAt = new Dictionary<int, GraphPoint> { [0] = default };
             }
             else
             {
-                var springs = new List<OrganicSimulation.BodySpring>();
-                foreach (int node in condensedIds)
-                {
-                    foreach (int target in condensed.Outgoing[node])
+                var topology = island.BodyEdges
+                    .Select(edgeId => decomposition.BodyEdges[edgeId])
+                    .Select(edge => new PlanarEdge(
+                        edge.Id,
+                        localOfBody[edge.SourceBody],
+                        localOfBody[edge.TargetBody],
+                        edge.PreferredFlow ? 0 : 2,
+                        edge.Id))
+                    .ToArray();
+                var embedding = PlanarEmbedding.Compute(bodies.Length, topology);
+                var seed = PlanarGridSeed.Place(
+                    bodies.Length,
+                    embedding.AcceptedEdges,
+                    embedding.Rotation,
+                    bodies.Select(body => decomposition.Bodies[body].Rank).ToArray());
+                var acceptedIds = embedding.AcceptedEdges.Select(edge => edge.Id).ToHashSet();
+                var acceptedEdges = island.BodyEdges
+                    .Select(edgeId => decomposition.BodyEdges[edgeId])
+                    .Where(edge => acceptedIds.Contains(edge.Id))
+                    .Select(edge => edge with
                     {
-                        if (flowOfCondensed[node] == flowOfCondensed[target])
-                            continue;
-                        var a = Attach(node);
-                        var b = Attach(target);
-                        // A flow source — a card of a kind that fans east, at its flow's right edge —
-                        // keeps its target to its right, so shared operations stack right of the
-                        // conditions that share them; a world card (a group to its planet, a planet to
-                        // its star) pulls in any direction, as the reference draws those.
-                        bool flow = Span(condensed.Members[node][0]) == FanSpan.East && a.X + (a.W / 2f) + columnGap >= flowBox[flowOfCondensed[node]].W / 2f;
-                        springs.Add(new OrganicSimulation.BodySpring(flowOfCondensed[node], flowOfCondensed[target], a.X, a.Y, a.W, a.H, b.X, b.Y, b.W, b.H, flow));
-                    }
+                        SourceBody = localOfBody[edge.SourceBody],
+                        TargetBody = localOfBody[edge.TargetBody],
+                    })
+                    .ToArray();
+                try
+                {
+                    localAt = OrganicBodyCompactor.Compact(new OrganicBodyPlacementInput(
+                        bodies.Select(body => bodyBoxes[body]).ToArray(),
+                        acceptedEdges,
+                        seed.Positions,
+                        seed.ProtectedFaces,
+                        rowGap,
+                        Math.Min(160, 24 + (4 * bodies.Length))));
                 }
-
-                flowAt = OrganicSimulation.SimulateBodies(flowIds, springs, flowRank, flow => flowBox[flow], restGap, bodyRepulsion, CardsOf, lastFlowAt);
-                OrganicSimulation.Separate(flowAt, flowRank, flow => flowBox[flow], columnGap, rowGap);
+                catch (InvalidOperationException error)
+                {
+                    return LayoutResult.Refused($"The organic body embedding could not satisfy exact clearance: {error.Message}");
+                }
             }
 
-            lastFlowAt = flowAt;
-            placed.Clear();
-            for (int flow = 0; flow < flowMembers.Count; flow++)
-                foreach (int card in flowCards[flow])
-                    placed[card] = (flowAt[flow].X + relative[card].X, flowAt[flow].Y + relative[card].Y);
-        }
-
-        // The flows measured again round their re-placed spokes; the next round starts from
-        // where each flow now stands, so the sectors the spokes left free keep facing their
-        // neighbours.
-        void RemeasureFlows()
-        {
-            var at = new Dictionary<int, (float X, float Y)>(flowMembers.Count);
-            for (int flow = 0; flow < flowMembers.Count; flow++)
+            float minX = bodies.Select((body, local) => localAt[local].X + bodyBoxes[body].X).Min();
+            float minY = bodies.Select((body, local) => localAt[local].Y + bodyBoxes[body].Y).Min();
+            float maxX = bodies.Select((body, local) => localAt[local].X + bodyBoxes[body].Right).Max();
+            for (int local = 0; local < bodies.Length; local++)
             {
-                var cards = flowCards[flow];
-                float minX = cards.Min(c => placed[c].X);
-                float minY = cards.Min(c => placed[c].Y);
-                float maxX = cards.Max(c => placed[c].X + SizeOf(c).W);
-                float maxY = cards.Max(c => placed[c].Y + SizeOf(c).H);
-                foreach (int c in cards)
-                    relative[c] = (placed[c].X - minX, placed[c].Y - minY);
-                flowBox[flow] = (maxX - minX, maxY - minY);
-                at[flow] = (minX, minY);
+                var at = localAt[local];
+                bodyAt[bodies[local]] = new GraphPoint(
+                    at.X + islandCursor - minX,
+                    at.Y - minY);
             }
-
-            lastFlowAt = at;
+            islandCursor += maxX - minX + (2f * columnGap);
         }
 
-        PlaceFlows();
-        if (flowMembers.Count > 1)
+        var placed = new Dictionary<int, (float X, float Y)>(n);
+        for (int body = 0; body < decomposition.Bodies.Count; body++)
         {
-            OrganicSimulation.PlaceSpokes(placed, hubOf, placement.SpokesOf, placement.SpokeHubs, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
-            OrganicSimulation.Separate(placed, rank, SizeOf, columnGap, rowGap);
-            RemeasureFlows();
-            PlaceFlows();
+            var at = bodyAt[body];
+            foreach (int card in bodyCards[body])
+                placed[card] = (at.X + bodyRelative[card].X, at.Y + bodyRelative[card].Y);
         }
 
-        // Every legacy flow is a unit the tightening pass moves as one.
-        var clusters = flowCards.Select(cards => new List<int>(cards)).ToList();
-
-        // No gather between flows: its slide to the left would flatten what the springs placed
-        // into a row; the tightening pass moves a flow only where its links get shorter.
         float minXAll = placed.Values.Min(p => p.X);
         float minYAll = placed.Values.Min(p => p.Y);
         foreach (int i in Enumerable.Range(0, n))
             placed[i] = (placed[i].X - minXAll, placed[i].Y - minYAll);
-
-        OrganicTighten.Run(placed, SizeOf, outgoing, pairs, rank, columnGap, rowGap, clusters, Options.TightenRounds);
 
         for (int i = 0; i < n; i++)
             positions[anchors[i].Id] = new GraphPoint(placed[i].X - boxX[i], placed[i].Y - boxY[i]);
