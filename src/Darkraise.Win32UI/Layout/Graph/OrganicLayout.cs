@@ -134,6 +134,58 @@ public sealed class OrganicLayout : IGraphLayout
             flowMembers.Add(members);
         }
 
+        // A fan's linked quotient neighbours can belong to another placement flow, so its local
+        // anchor adjacency cannot see them. Reserve their directed body sectors explicitly.
+        var quotientBlocked = placement.SpokeHubs
+            .ToDictionary(hub => hub, _ => new List<float>());
+        if (referenceGeometry)
+        {
+            var hubByBody = placement.SpokeHubs
+                .GroupBy(hub => decomposition.BodyOfNode[graph.IndexOf(anchors[hub].Id)])
+                .ToDictionary(group => group.Key, group => group.OrderBy(hub => hub).ToArray());
+            foreach (var island in decomposition.Islands.Where(island => island.Bodies.Count > 1))
+            {
+                var bodies = island.Bodies.ToArray();
+                var localOfBody = bodies.Select((body, local) => (body, local))
+                    .ToDictionary(value => value.body, value => value.local);
+                var topology = island.BodyEdges
+                    .Select(edgeId => decomposition.BodyEdges[edgeId])
+                    .Select(edge => new PlanarEdge(
+                        edge.Id,
+                        localOfBody[edge.SourceBody],
+                        localOfBody[edge.TargetBody],
+                        edge.PreferredFlow ? 0 : 2,
+                        edge.Id))
+                    .ToArray();
+                var embedding = PlanarEmbedding.Compute(bodies.Length, topology);
+                var seed = PlanarGridSeed.Place(
+                    bodies.Length,
+                    embedding.AcceptedEdges,
+                    embedding.Rotation,
+                    bodies.Select(body => decomposition.Bodies[body].Rank).ToArray());
+                foreach (int body in bodies.Where(hubByBody.ContainsKey))
+                {
+                    int local = localOfBody[body];
+                    foreach (var edge in island.BodyEdges
+                        .Select(edgeId => decomposition.BodyEdges[edgeId])
+                        .Where(edge => edge.SourceBody == body || edge.TargetBody == body))
+                    {
+                        int neighbour = edge.SourceBody == body ? edge.TargetBody : edge.SourceBody;
+                        var from = seed.Positions[local];
+                        var to = seed.Positions[localOfBody[neighbour]];
+                        float angle = MathF.Atan2(to.Y - from.Y, to.X - from.X);
+                        foreach (int hub in hubByBody[body])
+                            quotientBlocked[hub].Add(angle);
+                    }
+                }
+            }
+        }
+        var quotientBlockedAngles = quotientBlocked
+            .Where(pair => pair.Value.Count > 0)
+            .ToDictionary(
+                pair => pair.Key,
+                pair => (IReadOnlyList<float>)pair.Value.Distinct().OrderBy(angle => angle).ToArray());
+
         // Each legacy flow group is laid on its own: the cascade over its condensed nodes, its
         // rings opened, its hubs' spokes placed, and the slack between its fans gathered. These
         // coordinates are auxiliary placement metadata: public ownership remains decomposition.
@@ -177,7 +229,7 @@ public sealed class OrganicLayout : IGraphLayout
             }
             EnsureFinite(local.Values);
 
-            OrganicSimulation.PlaceSpokes(local, hubOf, placement.SpokesOf, placement.SpokeHubs, fans, outgoing, incoming, constrained, rank, SizeOf, Span);
+            OrganicSimulation.PlaceSpokes(local, hubOf, placement.SpokesOf, placement.SpokeHubs, fans, outgoing, incoming, constrained, rank, SizeOf, Span, quotientBlockedAngles);
             EnsureFinite(local.Values);
             if (!referenceGeometry)
             {
@@ -439,7 +491,7 @@ public sealed class OrganicLayout : IGraphLayout
                 .ToArray();
             var packingHints = anchorIds
                 .Select(id => Options.PackingHintOf?.Invoke(id)
-                    ?? new OrganicIslandPackingHint(PreferTop: Options.PackingHintOf is null))
+                    ?? new OrganicIslandPackingHint())
                 .ToArray();
             var packingHint = new OrganicIslandPackingHint(
                 packingHints.Any(hint => hint.PreferTop),
@@ -467,14 +519,24 @@ public sealed class OrganicLayout : IGraphLayout
             .ThenBy(constraint => constraint.AfterIsland)
             .ToArray();
         IReadOnlyDictionary<int, GraphPoint> packedIslands;
+        var packingMode = Options.PackingHintOf is not null
+            ? OrganicIslandPackingMode.Reference
+            : graph.Edges.Count == 0 && graph.OrderConstraints.Count == 0
+                ? OrganicIslandPackingMode.LegacyEdgelessVertical
+                : OrganicIslandPackingMode.LegacyHorizontal;
         try
         {
             packedIslands = OrganicIslandPacker.Pack(
                 packingItems,
                 packingPrecedence,
                 Finite(2f * columnGap),
-                Finite(2f * rowGap),
-                Options.TargetAspect);
+                Finite(packingMode == OrganicIslandPackingMode.LegacyEdgelessVertical ? rowGap : 2f * rowGap),
+                Options.TargetAspect,
+                packingMode);
+        }
+        catch (OrganicIslandPackingPrecedenceException error)
+        {
+            return LayoutResult.Refused(error.Message);
         }
         catch (ArithmeticException)
         {

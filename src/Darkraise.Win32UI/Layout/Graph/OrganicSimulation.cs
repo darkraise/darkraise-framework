@@ -534,7 +534,8 @@ internal static class OrganicSimulation
         bool[] constrained,
         int[] rank,
         Func<int, (float W, float H)> size,
-        Func<int, FanSpan> span)
+        Func<int, FanSpan> span,
+        IReadOnlyDictionary<int, IReadOnlyList<float>>? quotientBlockedAngles = null)
     {
         (float X, float Y) Centre(int id)
         {
@@ -572,6 +573,8 @@ internal static class OrganicSimulation
                     return MathF.Atan2(my - hy, mx - hx);
                 })
                 .ToList();
+            if (quotientBlockedAngles?.TryGetValue(hub, out var bodyDirections) == true)
+                busy.AddRange(bodyDirections);
             if (ordered.Count > 0)
                 busy.Add(MathF.PI / 4f);
 
