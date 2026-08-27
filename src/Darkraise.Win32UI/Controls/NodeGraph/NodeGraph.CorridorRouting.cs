@@ -92,7 +92,7 @@ public partial class NodeGraph
 
     internal EdgePath? PathForTests(string edgeId) => PathFor(Edges[edgeId]!);
 
-    private Dictionary<string, IReadOnlyList<GraphPoint>>? _corridorRoutes;
+    private Dictionary<string, EdgeRoute>? _corridorRoutes;
 
     /// <summary>Build the routes now rather than on the next paint, so <see cref="LastRoutingMetrics"/> can be read after a layout. Nothing happens with the router off.</summary>
     public void EnsureEdgesRouted()
@@ -104,7 +104,7 @@ public partial class NodeGraph
     }
 
     private bool RouterEligible(GraphEdge edge) =>
-        edge.Routing is GraphEdgeRouting.Step or GraphEdgeRouting.SmoothStep
+        edge.Routing is GraphEdgeRouting.Straight or GraphEdgeRouting.Step or GraphEdgeRouting.SmoothStep or GraphEdgeRouting.Auto
         && edge.CustomRouter is null
         && edge.Waypoints.Count == 0
         && !string.Equals(edge.SourceId, edge.TargetId, StringComparison.Ordinal)
@@ -131,7 +131,7 @@ public partial class NodeGraph
     }
 
     /// <summary>The routed polyline for an edge, or null when the edge routes the plain way: router off, ineligible, moving in a gesture, or walled in.</summary>
-    private IReadOnlyList<GraphPoint>? CorridorRouteFor(GraphEdge edge)
+    private EdgeRoute? CorridorRouteFor(GraphEdge edge)
     {
         if (!RouteAroundObstacles || !RouterEligible(edge))
             return null;
@@ -146,33 +146,74 @@ public partial class NodeGraph
     {
         var clock = Stopwatch.StartNew();
         var obstacles = new List<GraphRect>(Nodes.Count);
-        var obstacleOf = new Dictionary<string, int>(Nodes.Count);
         foreach (var node in Nodes)
         {
             if (!node.Visible)
                 continue;
-            obstacleOf[node.Id] = obstacles.Count;
             obstacles.Add(node.ObstacleBounds);
         }
 
-        var map = CorridorMap.Build(obstacles, CorridorMargin);
-        var requests = new List<CorridorRouter.Request>(Edges.Count);
+        var requests = new List<EdgeRouteRequest>(Edges.Count);
         foreach (var edge in Edges)
         {
             if (!RouterEligible(edge))
                 continue;
             if (EndpointFor(edge, atEnd: false) is not { } source || EndpointFor(edge, atEnd: true) is not { } target)
                 continue;
-            requests.Add(new CorridorRouter.Request(edge.Id, source.Point, source.Side, obstacleOf[edge.SourceId], target.Point, target.Side, obstacleOf[edge.TargetId]));
+            var sourceNode = Nodes[edge.SourceId]!;
+            var targetNode = Nodes[edge.TargetId]!;
+            var sourceSides = sourceNode.EdgeAttachment == EdgeAttachment.Perimeter
+                ? Enum.GetValues<HandleSide>()
+                : [source.Side];
+            var targetSides = targetNode.EdgeAttachment == EdgeAttachment.Perimeter
+                ? Enum.GetValues<HandleSide>()
+                : [target.Side];
+            var ports = new List<EdgePortCandidate>(sourceSides.Length * targetSides.Length);
+            foreach (HandleSide sourceSide in sourceSides)
+                foreach (HandleSide targetSide in targetSides)
+                    ports.Add(new EdgePortCandidate(
+                        sourceSide,
+                        targetSide,
+                        sourceSide == source.Side && targetSide == target.Side ? 0 : 1));
+
+            requests.Add(new EdgeRouteRequest(
+                edge.Id,
+                edge.SourceId,
+                edge.TargetId,
+                sourceNode.ObstacleBounds,
+                targetNode.ObstacleBounds,
+                edge.Routing,
+                ports,
+                edge.IsResidualRoute,
+                edge.SemanticRoutingPriority)
+            {
+                SourcePort = sourceNode.EdgeAttachment == EdgeAttachment.Fixed ? source.Point : null,
+                TargetPort = targetNode.EdgeAttachment == EdgeAttachment.Fixed ? target.Point : null,
+            });
         }
 
-        var result = CorridorRouter.Compute(map, requests, BundleFanIn);
-        var routes = new Dictionary<string, IReadOnlyList<GraphPoint>>(result.Routes.Count);
+        var result = UnifiedEdgeRouter.Compute(requests, obstacles, CorridorMargin, BundleFanIn);
+        var routes = new Dictionary<string, EdgeRoute>(result.Routes.Count);
         foreach (var route in result.Routes)
-            if (!route.Occluded)
-                routes[route.EdgeId] = route.Points;
+            routes[route.EdgeId] = route;
         _corridorRoutes = routes;
-        LastRoutingMetrics = result.Metrics with { ElapsedMs = clock.ElapsedMilliseconds };
+        var routedIds = routes.Keys.ToHashSet(StringComparer.Ordinal);
+        var occluded = requests
+            .Where(request => !routedIds.Contains(request.EdgeId))
+            .Select(request => request.EdgeId)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        LastRoutingMetrics = new EdgeRoutingMetrics(
+            requests.Count,
+            result.Routes.Count(route => route.Searched),
+            occluded.Count,
+            result.Routes.Sum(route => route.Crossings),
+            result.Routes.Sum(route => route.Bends),
+            clock.ElapsedMilliseconds)
+        {
+            OccludedEdges = occluded,
+            WalledIn = occluded,
+        };
         CorridorBuildCountForTests++;
     }
 

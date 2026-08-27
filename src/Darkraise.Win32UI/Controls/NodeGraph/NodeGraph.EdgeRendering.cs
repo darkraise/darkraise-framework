@@ -217,7 +217,9 @@ public partial class NodeGraph
 
         if (CorridorRouteFor(edge) is { } routed)
         {
-            var routedPath = SmoothStepEdgeRouter.Emit(new List<GraphPoint>(routed), edge.Routing == GraphEdgeRouting.Step ? 0f : edge.CornerRadius);
+            var routedPath = SmoothStepEdgeRouter.Emit(
+                new List<GraphPoint>(routed.Points),
+                routed.Routing == GraphEdgeRouting.Step ? 0f : edge.CornerRadius);
             _edgePaths[edge.Id] = routedPath;
             _renderedPaths[edge.Id] = Render(routedPath);
             EdgeGeometryRebuildCountForTests++;
@@ -264,6 +266,7 @@ public partial class NodeGraph
             GraphEdgeRouting.SimpleBezier => SimpleBezierEdgeRouter.Instance,
             GraphEdgeRouting.Step => StepEdgeRouter.Instance,
             GraphEdgeRouting.SmoothStep => SmoothStepEdgeRouter.Instance,
+            GraphEdgeRouting.Auto => SmoothStepEdgeRouter.Instance,
             _ => BezierEdgeRouter.Instance,
         };
 
