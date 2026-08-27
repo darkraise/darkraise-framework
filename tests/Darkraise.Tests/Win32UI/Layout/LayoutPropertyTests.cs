@@ -13,7 +13,48 @@ public class LayoutTimingCollection;
 [Collection("LayoutTiming")]
 public class LayoutPropertyTests(ITestOutputHelper output)
 {
-    private const string OrganicRefusalPrefix = "Rigid order correction violates the organic embedding:";
+    private static readonly int[] AppliedClusteredSeeds = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 21];
+
+    private static readonly IReadOnlyDictionary<(string Style, int Seed), string> OrganicRefusals =
+        new Dictionary<(string Style, int Seed), string>
+        {
+            [("organic", 1)] = "Rigid order correction violates the organic embedding: bodies 4 and 7",
+            [("organic", 2)] = "Rigid order correction violates the organic embedding: rotation at body 1",
+            [("organic", 3)] = "Rigid order correction violates the organic embedding: edges 0 and 4: Proper",
+            [("organic", 4)] = "Rigid order correction violates the organic embedding: edges 0 and 5: Proper",
+            [("organic", 5)] = "Rigid order correction violates the organic embedding: edge 37 and body 19",
+            [("organic", 6)] = "Rigid order correction violates the organic embedding: edge 18 and body 2",
+            [("organic", 7)] = "Rigid order correction violates the organic embedding: edges 1 and 9: Proper",
+            [("organic", 8)] = "Rigid order correction violates the organic embedding: edges 0 and 10: Proper",
+            [("organic", 9)] = "Rigid order correction violates the organic embedding: edges 0 and 12: Proper",
+            [("organic", 10)] = "Rigid order correction violates the organic embedding: edge 18 and body 13",
+            [("organic", 11)] = "Rigid order correction violates the organic embedding: edges 1 and 8: Proper",
+            [("organic", 12)] = "Rigid order correction violates the organic embedding: edge 1 and body 10",
+            [("organic-straight", 1)] = "Rigid order correction violates the organic embedding: bodies 4 and 7",
+            [("organic-straight", 2)] = "Rigid order correction violates the organic embedding: rotation at body 1",
+            [("organic-straight", 3)] = "Rigid order correction violates the organic embedding: edges 0 and 4: Proper",
+            [("organic-straight", 4)] = "Rigid order correction violates the organic embedding: edges 0 and 5: Proper",
+            [("organic-straight", 5)] = "Rigid order correction violates the organic embedding: edge 37 and body 19",
+            [("organic-straight", 6)] = "Rigid order correction violates the organic embedding: edge 18 and body 2",
+            [("organic-straight", 7)] = "Rigid order correction violates the organic embedding: edges 1 and 9: Proper",
+            [("organic-straight", 8)] = "Rigid order correction violates the organic embedding: edges 0 and 10: Proper",
+            [("organic-straight", 9)] = "Rigid order correction violates the organic embedding: edges 0 and 12: Proper",
+            [("organic-straight", 10)] = "Rigid order correction violates the organic embedding: edge 18 and body 13",
+            [("organic-straight", 11)] = "Rigid order correction violates the organic embedding: edges 1 and 8: Proper",
+            [("organic-straight", 12)] = "Rigid order correction violates the organic embedding: edge 9 and body 13",
+            [("component-organic", 1)] = "Rigid order correction violates the organic embedding: bodies 4 and 7",
+            [("component-organic", 2)] = "Rigid order correction violates the organic embedding: rotation at body 1",
+            [("component-organic", 3)] = "Rigid order correction violates the organic embedding: edges 0 and 4: Proper",
+            [("component-organic", 4)] = "Rigid order correction violates the organic embedding: edges 0 and 5: Proper",
+            [("component-organic", 5)] = "Rigid order correction violates the organic embedding: edge 37 and body 19",
+            [("component-organic", 6)] = "Rigid order correction violates the organic embedding: edge 18 and body 2",
+            [("component-organic", 7)] = "Rigid order correction violates the organic embedding: edges 1 and 9: Proper",
+            [("component-organic", 8)] = "Rigid order correction violates the organic embedding: edges 0 and 10: Proper",
+            [("component-organic", 9)] = "Rigid order correction violates the organic embedding: edges 0 and 12: Proper",
+            [("component-organic", 10)] = "Rigid order correction violates the organic embedding: edge 18 and body 10",
+            [("component-organic", 11)] = "Rigid order correction violates the organic embedding: edges 1 and 8: Proper",
+            [("component-organic", 12)] = "Rigid order correction violates the organic embedding: edge 1 and body 10",
+        };
 
     public static IEnumerable<object[]> Styles()
     {
@@ -24,6 +65,13 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         yield return ["tree-compact", new TreeLayout { Options = new() { Placer = TreePlacer.Compact } }];
         yield return ["component-hierarchical", new ComponentLayout { Inner = new HierarchicalLayout() }];
         yield return ["component-tree", new ComponentLayout { Inner = new TreeLayout() }];
+        yield return ["organic", new OrganicLayout()];
+        yield return ["organic-straight", new OrganicLayout { Options = new() { EdgeStyle = LayoutEdgeStyle.Straight } }];
+        yield return ["component-organic", new ComponentLayout { Inner = new OrganicLayout() }];
+    }
+
+    public static IEnumerable<object[]> OrganicStyles()
+    {
         yield return ["organic", new OrganicLayout()];
         yield return ["organic-straight", new OrganicLayout { Options = new() { EdgeStyle = LayoutEdgeStyle.Straight } }];
         yield return ["component-organic", new ComponentLayout { Inner = new OrganicLayout() }];
@@ -43,7 +91,9 @@ public class LayoutPropertyTests(ITestOutputHelper output)
                 var repeated = style.Compute(graph);
                 if (!result.Applied)
                 {
-                    AssertDeterministicOrganicRefusal(result, repeated, $"{name} seed {seed}");
+                    Assert.True(OrganicRefusals.TryGetValue((name, seed), out string? expectedReason),
+                        $"{name} seed {seed} returned an unlisted refusal: {result.Refusal}");
+                    AssertDeterministicOrganicRefusal(result, repeated, expectedReason, $"{name} seed {seed}");
                     continue;
                 }
 
@@ -52,13 +102,38 @@ public class LayoutPropertyTests(ITestOutputHelper output)
                 Assert.Equal(result.Metrics, repeated.Metrics);
             }
 
-            Assert.True(result.Applied, $"{name} seed {seed}: {result.Refusal}");
-            Assert.Equal(graph.Anchors.Count, result.Positions.Count);
-            Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions), $"{name} seed {seed} broke a constraint");
-            Assert.True(HierarchicalLayoutTests.NoTies(result.Positions), $"{name} seed {seed} tied two anchors");
-            Assert.All(graph.Nodes.Where(n => n.ParentId is not null), n => Assert.False(result.Positions.ContainsKey(n.Id)));
-            Assert.True(float.IsFinite(result.Metrics.Width) && float.IsFinite(result.Metrics.EdgeLength));
+            AssertApplied(graph, result, $"{name} seed {seed}");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(OrganicStyles))]
+    public void KnownAppliedClusteredFixturesExerciseEveryOrganicStyle(string name, IGraphLayout style)
+    {
+        foreach (int seed in AppliedClusteredSeeds)
+        {
+            var graph = LayoutTestGraphs.Clustered(seed, 1, 21, 25, 3);
+            var first = style.Compute(graph);
+            var repeated = style.Compute(graph);
+
+            AssertApplied(graph, first, $"{name} applied seed {seed}");
+            AssertApplied(graph, repeated, $"{name} repeated applied seed {seed}");
+            Assert.NotEmpty(first.Positions);
+            Assert.NotEqual(LayoutMetrics.Empty, first.Metrics);
+            Assert.Equal(first.Positions.OrderBy(pair => pair.Key), repeated.Positions.OrderBy(pair => pair.Key));
+            Assert.Equal(first.Metrics, repeated.Metrics);
+        }
+    }
+
+    [Fact]
+    public void KnownOrganicRefusalIsExactAndDeterministic()
+    {
+        var graph = LayoutTestGraphs.Random(1, 40, 55, 12, 6);
+        var style = new OrganicLayout();
+        var first = style.Compute(graph);
+        var repeated = style.Compute(graph);
+
+        AssertDeterministicOrganicRefusal(first, repeated, OrganicRefusals[("organic", 1)], "organic seed 1");
     }
 
     [Theory]
@@ -101,15 +176,29 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         return new GraphRect(p.X + footprint.X, p.Y + footprint.Y, footprint.Width, footprint.Height);
     }
 
-    private static void AssertDeterministicOrganicRefusal(LayoutResult first, LayoutResult repeated, string context)
+    private static void AssertApplied(LayoutGraph graph, LayoutResult result, string context)
+    {
+        Assert.True(result.Applied, $"{context}: {result.Refusal}");
+        Assert.Equal(graph.Anchors.Count, result.Positions.Count);
+        Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions), $"{context} broke a constraint");
+        Assert.True(HierarchicalLayoutTests.NoTies(result.Positions), $"{context} tied two anchors");
+        Assert.All(graph.Nodes.Where(node => node.ParentId is not null),
+            node => Assert.False(result.Positions.ContainsKey(node.Id)));
+        Assert.True(float.IsFinite(result.Metrics.Width)
+            && float.IsFinite(result.Metrics.Height)
+            && float.IsFinite(result.Metrics.EdgeLength), $"{context} produced non-finite metrics");
+    }
+
+    private static void AssertDeterministicOrganicRefusal(
+        LayoutResult first,
+        LayoutResult repeated,
+        string expectedReason,
+        string context)
     {
         Assert.False(first.Applied, $"{context} unexpectedly applied");
         Assert.False(repeated.Applied, $"{context} refusal was not deterministic");
-        Assert.False(string.IsNullOrWhiteSpace(first.Refusal), $"{context} had no refusal reason");
-        Assert.Equal(first.Refusal, repeated.Refusal);
-        Assert.StartsWith(OrganicRefusalPrefix, first.Refusal, StringComparison.Ordinal);
-        Assert.False(string.IsNullOrWhiteSpace(first.Refusal[OrganicRefusalPrefix.Length..]),
-            $"{context} had no exact-geometry failure detail");
+        Assert.Equal(expectedReason, first.Refusal);
+        Assert.Equal(expectedReason, repeated.Refusal);
         Assert.Empty(first.Positions);
         Assert.Empty(repeated.Positions);
         Assert.Equal(LayoutMetrics.Empty, first.Metrics);
@@ -155,8 +244,13 @@ public class LayoutPropertyTests(ITestOutputHelper output)
     [Fact]
     public void OrganicOnAScriptShapedGraphStaysWithinBudget()
     {
-        // 60 components of 21 nodes: 1,260 cards, 1,500 local edges, a few constraints each.
-        var clustered = LayoutTestGraphs.Clustered(42, 60, 21, 25, 3);
+        // 60 copies of one known-applied constrained component: 1,260 cards, 1,500 local edges.
+        var component = LayoutTestGraphs.Clustered(1, 1, 21, 25, 3);
+        Assert.Equal(3, component.OrderConstraints.Count);
+        var clustered = CloneDisconnected(component, 60);
+        Assert.Equal(1260, clustered.Nodes.Count);
+        Assert.Equal(1500, clustered.Edges.Count);
+        Assert.Equal(180, clustered.OrderConstraints.Count);
         var style = new ComponentLayout { Inner = new OrganicLayout() };
         style.Compute(clustered);   // warm-up: JIT
         long best = long.MaxValue;
@@ -172,21 +266,17 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         }
 
         output.WriteLine($"organic, 60 × 21 nodes: best of 3 = {best} ms, crossings={result.Metrics.Crossings}, occlusions={result.Metrics.Occlusions}, repaired={result.Metrics.Repaired}");
-        if (result.Applied)
+        Assert.All(measured, current => Assert.True(current.Applied, current.Refusal));
+        Assert.All(measured, current =>
         {
-            Assert.All(measured, current => Assert.True(current.Applied, current.Refusal));
-            Assert.All(measured.Skip(1), current =>
-            {
-                Assert.Equal(measured[0].Positions.OrderBy(pair => pair.Key), current.Positions.OrderBy(pair => pair.Key));
-                Assert.Equal(measured[0].Metrics, current.Metrics);
-            });
-            Assert.True(result.Applied);
-        }
-        else
+            Assert.NotEmpty(current.Positions);
+            Assert.NotEqual(LayoutMetrics.Empty, current.Metrics);
+        });
+        Assert.All(measured.Skip(1), current =>
         {
-            Assert.All(measured.Skip(1), current =>
-                AssertDeterministicOrganicRefusal(measured[0], current, "organic, 60 × 21 nodes"));
-        }
+            Assert.Equal(measured[0].Positions.OrderBy(pair => pair.Key), current.Positions.OrderBy(pair => pair.Key));
+            Assert.Equal(measured[0].Metrics, current.Metrics);
+        });
         // Spec §11 budgets 300 ms in Debug; the gate trips at three times that.
         Assert.True(best < 900, $"took {best} ms");
 
@@ -196,5 +286,32 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         var stress = style.Compute(single);
         stressClock.Stop();
         output.WriteLine($"organic, one 1,250-node component: {stressClock.ElapsedMilliseconds} ms, applied={stress.Applied}");
+    }
+
+    private static LayoutGraph CloneDisconnected(LayoutGraph component, int copies)
+    {
+        var nodes = new List<LayoutNode>(component.Nodes.Count * copies);
+        var edges = new List<LayoutEdge>(component.Edges.Count * copies);
+        var constraints = new List<LayoutOrderConstraint>(component.OrderConstraints.Count * copies);
+        for (int copy = 0; copy < copies; copy++)
+        {
+            string prefix = $"copy{copy}_";
+            foreach (var node in component.Nodes)
+            {
+                nodes.Add(new LayoutNode(
+                    prefix + node.Id,
+                    node.Size,
+                    node.ParentId is null ? null : prefix + node.ParentId,
+                    node.Offset,
+                    node.Clearance));
+            }
+
+            foreach (var edge in component.Edges)
+                edges.Add(new LayoutEdge(prefix + edge.SourceId, prefix + edge.TargetId, edge.SourceSide, edge.TargetSide));
+            foreach (var constraint in component.OrderConstraints)
+                constraints.Add(new LayoutOrderConstraint(prefix + constraint.BeforeId, prefix + constraint.AfterId));
+        }
+
+        return new LayoutGraph(nodes, edges, constraints);
     }
 }
