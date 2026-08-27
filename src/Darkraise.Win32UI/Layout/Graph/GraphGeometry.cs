@@ -41,12 +41,15 @@ internal static class GraphGeometry
 
         bool abIsPoint = SamePoint(a, b);
         bool cdIsPoint = SamePoint(c, d);
+        bool sharedEndpoint = HasSharedEndpoint(a, b, c, d);
+        if ((abIsPoint || cdIsPoint) && sharedEndpoint)
+            return SegmentIntersectionKind.SharedEndpoint;
         if (abIsPoint && cdIsPoint)
-            return SamePoint(a, c) ? SegmentIntersectionKind.SharedEndpoint : SegmentIntersectionKind.None;
+            return SegmentIntersectionKind.None;
         if (abIsPoint)
-            return ClassifyPointSegment(a, c, d);
+            return ClassifyPointSegment(Midpoint(a, b), c, d);
         if (cdIsPoint)
-            return ClassifyPointSegment(c, a, b);
+            return ClassifyPointSegment(Midpoint(c, d), a, b);
 
         int abc = Orientation(a, b, c);
         int abd = Orientation(a, b, d);
@@ -60,13 +63,14 @@ internal static class GraphGeometry
         if (abc == -abd && abc != 0 && cda == -cdb && cda != 0)
             return SegmentIntersectionKind.Proper;
 
+        if (sharedEndpoint)
+            return SegmentIntersectionKind.SharedEndpoint;
+
         bool endpointOnOther = OnSegment(a, b, c) || OnSegment(a, b, d) || OnSegment(c, d, a) || OnSegment(c, d, b);
         if (!endpointOnOther)
             return SegmentIntersectionKind.None;
 
-        return SamePoint(a, c) || SamePoint(a, d) || SamePoint(b, c) || SamePoint(b, d)
-            ? SegmentIntersectionKind.SharedEndpoint
-            : SegmentIntersectionKind.EndpointOnInterior;
+        return SegmentIntersectionKind.EndpointOnInterior;
     }
 
     /// <summary>Returns whether any segment of a polyline touches or enters a rectangle.</summary>
@@ -121,7 +125,13 @@ internal static class GraphGeometry
 
     private static SegmentIntersectionKind ClassifyCollinear(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d)
     {
-        bool useX = MathF.Abs(b.X - a.X) >= MathF.Abs(b.Y - a.Y);
+        double minX = Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X));
+        double maxX = Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X));
+        double minY = Math.Min(Math.Min(a.Y, b.Y), Math.Min(c.Y, d.Y));
+        double maxY = Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y));
+        // Choose from the combined pair, with X as the deterministic exact-tie winner. Choosing
+        // from only the caller's first segment made pair swapping change overlap classification.
+        bool useX = maxX - minX >= maxY - minY;
         double a0 = useX ? a.X : a.Y;
         double a1 = useX ? b.X : b.Y;
         double c0 = useX ? c.X : c.Y;
@@ -150,15 +160,14 @@ internal static class GraphGeometry
         && point.Y >= MathF.Min(a.Y, b.Y) - Epsilon
         && point.Y <= MathF.Max(a.Y, b.Y) + Epsilon;
 
-    private static SegmentIntersectionKind ClassifyPointSegment(GraphPoint point, GraphPoint a, GraphPoint b)
-    {
-        if (!OnSegment(a, b, point))
-            return SegmentIntersectionKind.None;
+    private static SegmentIntersectionKind ClassifyPointSegment(GraphPoint point, GraphPoint a, GraphPoint b) =>
+        OnSegment(a, b, point)
+            ? SegmentIntersectionKind.EndpointOnInterior
+            : SegmentIntersectionKind.None;
 
-        return SamePoint(point, a) || SamePoint(point, b)
-            ? SegmentIntersectionKind.SharedEndpoint
-            : SegmentIntersectionKind.EndpointOnInterior;
-    }
+    private static GraphPoint Midpoint(GraphPoint a, GraphPoint b) => new(
+        (float)(((double)a.X + b.X) / 2d),
+        (float)(((double)a.Y + b.Y) / 2d));
 
     // Compare perpendicular distance to the shared graph-coordinate epsilon. Raw cross-product
     // tolerance is scale dependent: it made remote tiny parallel segments look collinear while
@@ -186,4 +195,6 @@ internal static class GraphGeometry
     private static bool SamePoint(GraphPoint a, GraphPoint b) =>
         MathF.Abs(a.X - b.X) <= Epsilon && MathF.Abs(a.Y - b.Y) <= Epsilon;
 
+    private static bool HasSharedEndpoint(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d) =>
+        SamePoint(a, c) || SamePoint(a, d) || SamePoint(b, c) || SamePoint(b, d);
 }
