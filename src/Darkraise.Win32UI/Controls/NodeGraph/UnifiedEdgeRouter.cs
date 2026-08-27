@@ -259,7 +259,7 @@ internal static class UnifiedEdgeRouter
         }
 
         var acceptedBaselines = orderedRequests
-            .Where(request => request.IsPlanarAccepted)
+            .Where(request => request.IsPlanarAccepted && !request.IsSelfLoop)
             .ToDictionary(
                 request => request.EdgeId,
                 request => chosen.FirstOrDefault(item => string.Equals(
@@ -347,6 +347,7 @@ internal static class UnifiedEdgeRouter
             clearance,
             ref conflictCandidates,
             ref spatialCandidates);
+        var selfLoopDirections = new Dictionary<(string NodeId, HandleSide Source, HandleSide Target), bool>();
         foreach (var request in deferredSelfLoops)
         {
             EdgePortCandidate port = request.Ports
@@ -356,29 +357,48 @@ internal static class UnifiedEdgeRouter
                 .First();
             int slot = selfLoopSlots[request.EdgeId];
             IReadOnlyList<GraphPoint>? points = null;
+            var directionKey = (request.SourceNodeId, port.Source, port.Target);
+            bool? selectedClockwise = null;
             for (int candidateSlot = slot; candidateSlot < slot + 12; candidateSlot++)
             {
-                IReadOnlyList<GraphPoint> candidate = SelfLoopPoints(request, port, candidateSlot, clearance);
-                if (!IsVisible(candidate, request, orderedObstacles, grown, obstacleIndex, ref spatialCandidates)
-                    || chosen.Any(item => GraphGeometry.PolylineIntersections(candidate, item.Route.Points)
-                            .Any(intersection => intersection.Kind is SegmentIntersectionKind.Proper
-                                or SegmentIntersectionKind.CollinearOverlap)))
+                IEnumerable<bool> directions = selfLoopDirections.TryGetValue(directionKey, out bool preferred)
+                    ? new[] { preferred, !preferred }
+                    : new[] { true, false };
+                foreach (bool clockwise in directions)
                 {
-                    continue;
+                    IReadOnlyList<GraphPoint> candidate = SelfLoopPoints(
+                        request,
+                        port,
+                        candidateSlot,
+                        clearance,
+                        clockwise);
+                    bool ownVisible = SelfLoopClearsOwnObstacle(candidate, request, port, clearance);
+                    bool ordinarilyVisible = IsVisible(candidate, request, orderedObstacles, grown, obstacleIndex, ref spatialCandidates);
+                    bool edgeVisible = !chosen.Any(item => GraphGeometry.PolylineIntersections(candidate, item.Route.Points)
+                            .Any(intersection => intersection.Kind is SegmentIntersectionKind.Proper
+                                or SegmentIntersectionKind.CollinearOverlap));
+                    if (!ownVisible || !ordinarilyVisible || !edgeVisible)
+                    {
+                        continue;
+                    }
+                    points = candidate;
+                    selectedClockwise = clockwise;
+                    break;
                 }
-                points = candidate;
-                break;
+                if (points is not null)
+                    break;
             }
             if (points is null)
             {
                 failures.Add(request.EdgeId);
                 directFailures.Add(new UnifiedRouteFailure(
                     request.EdgeId,
-                    "No deterministic side-loop slot passed exact obstacle and self-loop validation.",
+                    "No deterministic side-loop slot passed exact obstacle and edge validation.",
                     LocalRound: 0,
                     ExpansionRetried: false));
                 continue;
             }
+            selfLoopDirections.TryAdd(directionKey, selectedClockwise!.Value);
             chosen.Add((request, new EdgeRoute(
                 request.EdgeId,
                 points,
@@ -388,6 +408,21 @@ internal static class UnifiedEdgeRouter
                 0,
                 CountBends(points),
                 Length(points))));
+        }
+        foreach (string duplicateId in chosen
+            .GroupBy(item => item.Request.EdgeId, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .Order(StringComparer.Ordinal)
+            .ToList())
+        {
+            chosen.RemoveAll(item => string.Equals(item.Request.EdgeId, duplicateId, StringComparison.Ordinal));
+            failures.Add(duplicateId);
+            directFailures.Add(new UnifiedRouteFailure(
+                duplicateId,
+                "Duplicate route identity was rejected before publication.",
+                LocalRound: 0,
+                ExpansionRetried: false));
         }
         chosen.Sort(CompareRouteOrder);
         IReadOnlyList<UnifiedRouteFailure> failureDetails = laneFailures
@@ -1538,39 +1573,165 @@ internal static class UnifiedEdgeRouter
         EdgeRouteRequest request,
         EdgePortCandidate port,
         int slot,
-        float clearance)
+        float clearance,
+        bool clockwise)
     {
         GraphPoint source = SourcePoint(request, port.Source);
         GraphPoint target = TargetPoint(request, port.Target);
-        float side = clearance * (2f + slot);
-        if (slot == 0)
+        float padding = clearance * (1f + (1f / (slot + 1f)));
+        float fan = clearance * (slot / (slot + 1f));
+        int direction = clockwise ? 1 : -1;
+        GraphPoint sourceNormal = Normal(port.Source);
+        GraphPoint targetNormal = Normal(port.Target);
+        GraphPoint sourceTangent = ClockwiseTangent(port.Source);
+        GraphPoint targetTangent = ClockwiseTangent(port.Target);
+        if (port.Source == port.Target)
         {
-            return
+            float nearSpan = clearance / (slot + 2f);
+            float farSpan = padding;
+            return RemoveConsecutiveDuplicates(
             [
                 source,
-                new GraphPoint(request.SourceObstacle.Right + side, source.Y),
-                new GraphPoint(request.SourceObstacle.Right + side, request.SourceObstacle.Bottom + side),
-                new GraphPoint(target.X, request.SourceObstacle.Bottom + side),
+                Add(source, sourceNormal, clearance, sourceTangent, direction * nearSpan),
+                Add(source, sourceNormal, padding, sourceTangent, direction * nearSpan),
+                Add(target, targetNormal, padding, targetTangent, direction * farSpan),
+                Add(target, targetNormal, clearance, targetTangent, direction * farSpan),
                 target,
-            ];
+            ]);
+        }
+        GraphPoint sourceOuter = Add(source, sourceNormal, padding, sourceTangent, direction * fan);
+        GraphPoint targetOuter = Add(target, targetNormal, padding, targetTangent, -direction * fan);
+        var points = new List<GraphPoint> { source };
+        if (slot > 0)
+            points.Add(Add(source, sourceNormal, clearance, sourceTangent, direction * fan));
+        points.Add(sourceOuter);
+
+        float left = request.SourceObstacle.X - padding;
+        float top = request.SourceObstacle.Y - padding;
+        float right = request.SourceObstacle.Right + padding;
+        float bottom = request.SourceObstacle.Bottom + padding;
+        int current = SideIndex(port.Source);
+        int targetSide = SideIndex(port.Target);
+        int steps = current == targetSide
+            ? 4
+            : clockwise
+                ? (targetSide - current + 4) % 4
+                : (current - targetSide + 4) % 4;
+        for (int step = 0; step < steps; step++)
+        {
+            points.Add(BoundaryCorner(current, clockwise, left, top, right, bottom));
+            current = (current + direction + 4) % 4;
+        }
+        points.Add(targetOuter);
+        if (slot > 0)
+            points.Add(Add(target, targetNormal, clearance, targetTangent, -direction * fan));
+        points.Add(target);
+        return RemoveConsecutiveDuplicates(points);
+    }
+
+    private static bool SelfLoopClearsOwnObstacle(
+        IReadOnlyList<GraphPoint> points,
+        EdgeRouteRequest request,
+        EdgePortCandidate port,
+        float clearance)
+    {
+        if (points.Count < 3)
+            return false;
+        GraphPoint sourceDelta = new(points[1].X - points[0].X, points[1].Y - points[0].Y);
+        GraphPoint targetDelta = new(points[^2].X - points[^1].X, points[^2].Y - points[^1].Y);
+        if (Dot(sourceDelta, Normal(port.Source)) <= GraphGeometry.Epsilon
+            || Dot(targetDelta, Normal(port.Target)) <= GraphGeometry.Epsilon)
+        {
+            return false;
         }
 
-        float fan = clearance * slot;
-        float entryX = source.X + clearance;
-        float entryY = source.Y - fan;
-        float exitX = target.X - fan;
-        float exitY = target.Y + clearance;
-        return
-        [
-            source,
-            new GraphPoint(entryX, entryY),
-            new GraphPoint(request.SourceObstacle.Right + side, entryY),
-            new GraphPoint(request.SourceObstacle.Right + side, request.SourceObstacle.Bottom + side),
-            new GraphPoint(exitX, request.SourceObstacle.Bottom + side),
-            new GraphPoint(exitX, exitY),
-            target,
-        ];
+        if (SegmentEntersRectInterior(points[0], points[1], request.SourceObstacle)
+            || SegmentEntersRectInterior(points[^2], points[^1], request.SourceObstacle))
+        {
+            return false;
+        }
+        GraphRect grownObstacle = Grow(request.SourceObstacle, clearance);
+        for (int segment = 2; segment < points.Count - 1; segment++)
+        {
+            if (SegmentEntersRectInterior(points[segment - 1], points[segment], grownObstacle))
+                return false;
+        }
+        return true;
     }
+
+    private static bool SegmentEntersRectInterior(GraphPoint a, GraphPoint b, GraphRect rect)
+    {
+        float minimumX = MathF.Min(rect.X, rect.Right) + GraphGeometry.Epsilon;
+        float maximumX = MathF.Max(rect.X, rect.Right) - GraphGeometry.Epsilon;
+        float minimumY = MathF.Min(rect.Y, rect.Bottom) + GraphGeometry.Epsilon;
+        float maximumY = MathF.Max(rect.Y, rect.Bottom) - GraphGeometry.Epsilon;
+        float entry = 0f;
+        float exit = 1f;
+        return ClipOpenInterior(a.X, b.X - a.X, minimumX, maximumX, ref entry, ref exit)
+            && ClipOpenInterior(a.Y, b.Y - a.Y, minimumY, maximumY, ref entry, ref exit)
+            && entry < exit;
+    }
+
+    private static bool ClipOpenInterior(
+        float origin,
+        float delta,
+        float minimum,
+        float maximum,
+        ref float entry,
+        ref float exit)
+    {
+        if (MathF.Abs(delta) <= GraphGeometry.Epsilon)
+            return origin > minimum && origin < maximum;
+        float near = (minimum - origin) / delta;
+        float far = (maximum - origin) / delta;
+        if (near > far)
+            (near, far) = (far, near);
+        entry = MathF.Max(entry, near);
+        exit = MathF.Min(exit, far);
+        return entry < exit;
+    }
+
+    private static GraphPoint Add(
+        GraphPoint point,
+        GraphPoint normal,
+        float normalDistance,
+        GraphPoint tangent,
+        float tangentDistance) => new(
+            point.X + (normal.X * normalDistance) + (tangent.X * tangentDistance),
+            point.Y + (normal.Y * normalDistance) + (tangent.Y * tangentDistance));
+
+    private static float Dot(GraphPoint left, GraphPoint right) =>
+        (left.X * right.X) + (left.Y * right.Y);
+
+    private static int SideIndex(HandleSide side) => side switch
+    {
+        HandleSide.Top => 0,
+        HandleSide.Right => 1,
+        HandleSide.Bottom => 2,
+        _ => 3,
+    };
+
+    private static GraphPoint ClockwiseTangent(HandleSide side) => side switch
+    {
+        HandleSide.Top => new GraphPoint(1f, 0f),
+        HandleSide.Right => new GraphPoint(0f, 1f),
+        HandleSide.Bottom => new GraphPoint(-1f, 0f),
+        _ => new GraphPoint(0f, -1f),
+    };
+
+    private static GraphPoint BoundaryCorner(
+        int side,
+        bool clockwise,
+        float left,
+        float top,
+        float right,
+        float bottom) => (side, clockwise) switch
+    {
+        (0, true) or (1, false) => new GraphPoint(right, top),
+        (1, true) or (2, false) => new GraphPoint(right, bottom),
+        (2, true) or (3, false) => new GraphPoint(left, bottom),
+        _ => new GraphPoint(left, top),
+    };
 
     private static GraphPoint TargetPoint(EdgeRouteRequest request, HandleSide side) =>
         request.TargetPort
