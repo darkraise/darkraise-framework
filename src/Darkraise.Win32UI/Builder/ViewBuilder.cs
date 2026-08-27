@@ -9,7 +9,7 @@ using Darkraise.Win32UI.Layout;
 /// <summary>
 /// Base builder with common fluent methods. TBuilder is the concrete builder (CRTP).
 /// </summary>
-public abstract class ViewBuilder<TControl, TBuilder>
+public abstract partial class ViewBuilder<TControl, TBuilder>
     where TControl : Control
     where TBuilder : ViewBuilder<TControl, TBuilder>
 {
