@@ -2,8 +2,9 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout.Graph;
+using Xunit.Abstractions;
 
-public class OrganicIslandPackerTests
+public class OrganicIslandPackerTests(ITestOutputHelper output)
 {
     private const float Gap = 32f;
 
@@ -137,6 +138,31 @@ public class OrganicIslandPackerTests
     }
 
     [Fact]
+    public void FeasibleMixedSevenIslandCounterexampleIsLandscape()
+    {
+        OrganicIslandPackingItem[] islands =
+        [
+            Item(0, 96f, 59f),
+            Item(1, 157f, 131f),
+            Item(2, 157f, 86f),
+            Item(3, 38f, 39f),
+            Item(4, 69f, 52f),
+            Item(5, 119f, 92f),
+            Item(6, 33f, 116f),
+        ];
+
+        var first = OrganicIslandPacker.Pack(islands, [], 18f, 16f, 1.25f);
+        var repeated = OrganicIslandPacker.Pack(islands.Reverse().ToArray(), [], 18f, 16f, 1.25f);
+        var boxes = islands.ToDictionary(item => item.Id, item => Translate(item.Bounds, first[item.Id]));
+        var extent = boxes.Values.Aggregate((left, right) => left.Union(right));
+        output.WriteLine("seven-island counterexample aspect={0}", extent.Width / extent.Height);
+
+        Assert.Equal(first.OrderBy(pair => pair.Key), repeated.OrderBy(pair => pair.Key));
+        Assert.InRange(extent.Width / extent.Height, 1.1f, 1.5f);
+        AssertNoOverlap(boxes.Values, 18f, 16f);
+    }
+
+    [Fact]
     public void DeclarationRibbonWrapsAboveTheWorldAndKeepsTheGlobalAspect()
     {
         var islands = Enumerable.Range(0, 10)
@@ -199,7 +225,8 @@ public class OrganicIslandPackerTests
                 landscapes++;
         }
 
-        Assert.True(landscapes >= 22, $"only {landscapes}/{seeds} seeded packs met the landscape contract");
+        output.WriteLine("seeded feasible landscapes={0}/{1}", landscapes, seeds);
+        Assert.Equal(seeds, landscapes);
     }
 
     [Fact]
@@ -290,23 +317,44 @@ public class OrganicIslandPackerTests
     }
 
     [Fact]
-    public void LargeHintedPackingUsesNearLinearRowSearches()
+    public void LargeHintedPackingHasLogarithmicBalancedRowWork()
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         var small = OrganicIslandPacker.PackDetailed(
             VariedItems(1_024), [], Gap, Gap, 1.25f);
-        var large = OrganicIslandPacker.PackDetailed(
+        var medium = OrganicIslandPacker.PackDetailed(
             VariedItems(2_048), [], Gap, Gap, 1.25f);
+        var large = OrganicIslandPacker.PackDetailed(
+            VariedItems(4_096), [], Gap, Gap, 1.25f);
         var repeated = OrganicIslandPacker.PackDetailed(
-            VariedItems(2_048).Reverse().ToArray(), [], Gap, Gap, 1.25f);
+            VariedItems(4_096).Reverse().ToArray(), [], Gap, Gap, 1.25f);
+        watch.Stop();
+        output.WriteLine(
+            "balanced-row comparisons: 1024={0}, 2048={1}, 4096={2}; four hinted packs={3}",
+            small.Diagnostics.RowComparisons,
+            medium.Diagnostics.RowComparisons,
+            large.Diagnostics.RowComparisons,
+            watch.Elapsed);
 
         Assert.Equal(1_024, small.Translations.Count);
-        Assert.Equal(2_048, large.Translations.Count);
-        Assert.True(
-            large.Diagnostics.RowSearches <= (small.Diagnostics.RowSearches * 2.1d) + 32d,
-            $"row searches grew from {small.Diagnostics.RowSearches} to {large.Diagnostics.RowSearches}");
+        Assert.Equal(2_048, medium.Translations.Count);
+        Assert.Equal(4_096, large.Translations.Count);
+        Assert.True(small.Diagnostics.RowComparisons > small.Diagnostics.ItemCount);
+        AssertComparisonsAreNLogN(small.Diagnostics);
+        AssertComparisonsAreNLogN(medium.Diagnostics);
+        AssertComparisonsAreNLogN(large.Diagnostics);
+        Assert.InRange(
+            medium.Diagnostics.RowComparisons / (double)small.Diagnostics.RowComparisons,
+            1.5d,
+            2.7d);
+        Assert.InRange(
+            large.Diagnostics.RowComparisons / (double)medium.Diagnostics.RowComparisons,
+            1.5d,
+            2.7d);
         Assert.Equal(
             large.Translations.OrderBy(pair => pair.Key),
             repeated.Translations.OrderBy(pair => pair.Key));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"hinted packing took {watch.Elapsed}");
     }
 
     [Fact]
@@ -451,6 +499,17 @@ public class OrganicIslandPackerTests
                     PreferUpperLeft: index == 0,
                     PreferRightOrLower: index % 19 == 0)))
             .ToArray();
+
+    private static void AssertComparisonsAreNLogN(OrganicIslandPackingDiagnostics diagnostics)
+    {
+        double limit = 8d
+            * diagnostics.WidthCandidateCount
+            * diagnostics.ItemCount
+            * Math.Ceiling(Math.Log2(diagnostics.ItemCount + 1d));
+        Assert.True(
+            diagnostics.RowComparisons <= limit,
+            $"{diagnostics.RowComparisons} balanced-row comparisons exceeded {limit} for {diagnostics.ItemCount} items");
+    }
 
     private static GraphRect At(LayoutGraph graph, LayoutResult result, string id)
     {
