@@ -6,6 +6,111 @@ using Darkraise.Win32UI.Layout.Graph;
 public class NodeGraphUnifiedEdgeRouterTests
 {
     [Fact]
+    public void FinalPackedGeometryIsRescoredBeforeChoosingTheWinner()
+    {
+        var source = new GraphRect(0f, 0f, 40f, 40f);
+        var target = new GraphRect(320f, 0f, 40f, 40f);
+        var first = new EdgeRouteRequest(
+            "a", "source", "target", source, target, GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)], false, 0);
+        var second = new EdgeRouteRequest(
+            "b", "source", "target", source, target, GraphEdgeRouting.Step,
+            [
+                new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0),
+                new EdgePortCandidate(HandleSide.Top, HandleSide.Bottom, 0),
+            ], false, 0);
+
+        var result = UnifiedEdgeRouter.Compute([first, second], [source, target], 6f);
+
+        var winner = Assert.Single(result.Routes, route => route.EdgeId == "b");
+        Assert.Equal((HandleSide.Right, HandleSide.Left), (winner.SourceSide, winner.TargetSide));
+        Assert.Equal(0, winner.Bends);
+        Assert.Equal(280f, winner.Length);
+    }
+
+    [Fact]
+    public void PostPackInvalidWinnerRetriesTheSameRequestsAlternatePort()
+    {
+        var source = new GraphRect(0f, 0f, 40f, 40f);
+        var target = new GraphRect(320f, 0f, 40f, 40f);
+        var first = new EdgeRouteRequest(
+            "a", "source", "target", source, target, GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)], false, 0);
+        var second = new EdgeRouteRequest(
+            "b", "source", "target", source, target, GraphEdgeRouting.Step,
+            [
+                new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0),
+                new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 1),
+            ], false, 0);
+
+        var result = UnifiedEdgeRouter.Compute([first, second], [source, target], 6f);
+
+        Assert.Equal(2, result.Routes.Count);
+        var retried = Assert.Single(result.Routes, route => route.EdgeId == "b");
+        Assert.Equal((HandleSide.Bottom, HandleSide.Top), (retried.SourceSide, retried.TargetSide));
+    }
+
+    [Fact]
+    public void SemanticPriorityControlsFinalPackedLaneOrder()
+    {
+        var obstacles = CorridorRouterTests.Grid();
+        EdgeRouteRequest Request(string id, int from, int to, int priority) => new(
+            id,
+            $"source-{from}",
+            $"target-{to}",
+            obstacles[from],
+            obstacles[to],
+            GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
+            IsResidual: false,
+            SemanticPriority: priority);
+
+        var result = UnifiedEdgeRouter.Compute(
+            [Request("a", 0, 7, 0), Request("z", 0, 4, 10)],
+            obstacles,
+            6f);
+
+        Assert.Equal(
+            [
+                new GraphPoint(100f, 20f),
+                new GraphPoint(137.33333f, 20f),
+                new GraphPoint(137.33333f, 120f),
+                new GraphPoint(200f, 120f),
+            ],
+            result.Routes.Single(route => route.EdgeId == "z").Points);
+    }
+
+    [Fact]
+    public void ResidualRoutesPackAfterOrdinaryRoutes()
+    {
+        var obstacles = CorridorRouterTests.Grid();
+        EdgeRouteRequest Request(string id, int from, int to, bool residual) => new(
+            id,
+            $"source-{from}",
+            $"target-{to}",
+            obstacles[from],
+            obstacles[to],
+            GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
+            IsResidual: residual,
+            SemanticPriority: 0);
+
+        var result = UnifiedEdgeRouter.Compute(
+            [Request("a", 0, 7, true), Request("z", 0, 4, false)],
+            obstacles,
+            6f);
+
+        Assert.Equal(
+            [
+                new GraphPoint(100f, 20f),
+                new GraphPoint(137.33333f, 20f),
+                new GraphPoint(137.33333f, 120f),
+                new GraphPoint(200f, 120f),
+            ],
+            result.Routes.Single(route => route.EdgeId == "z").Points);
+    }
+
+    [Fact]
     public void WalledPreferredPortsFallBackToTheClearAlternatePair()
     {
         var source = new GraphRect(200f, 0f, 40f, 40f);

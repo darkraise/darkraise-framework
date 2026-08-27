@@ -323,7 +323,31 @@ public sealed class GraphEdge
 
     // Organic layout metadata is deliberately internal: it feeds deterministic route ordering
     // without expanding the serialized/public edge model before that metadata has a document form.
-    internal bool IsResidualRoute { get; set; }
+    private bool _isResidualRoute;
 
-    internal int SemanticRoutingPriority { get; set; }
+    internal bool IsResidualRoute
+    {
+        get => _isResidualRoute;
+        set
+        {
+            if (_isResidualRoute == value)
+                return;
+            _isResidualRoute = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    private int _semanticRoutingPriority;
+
+    internal int SemanticRoutingPriority
+    {
+        get => _semanticRoutingPriority;
+        set
+        {
+            if (_semanticRoutingPriority == value)
+                return;
+            _semanticRoutingPriority = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
 }
