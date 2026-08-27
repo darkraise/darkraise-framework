@@ -13,6 +13,13 @@ using Darkraise.Win32UI.Mvvm;
 /// </summary>
 public class AppShell : ContainerControl
 {
+    public AppShell()
+    {
+        // The shell owns the window's content width, which makes it the natural container-query
+        // subject for app-level responsive rules (collapse the sidebar, drop a pane).
+        IsExplicitQueryContainer = true;
+    }
+
     private readonly NavigationHost _content = new();
     private readonly List<ShellPage> _ordered = [];
     private readonly Dictionary<string, ShellPage> _pages = new();

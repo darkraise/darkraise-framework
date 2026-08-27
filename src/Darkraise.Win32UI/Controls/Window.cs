@@ -720,6 +720,10 @@ public class Window : ContainerControl
         // FillChildren already operates on the client rect Windows reports,
         // so no extra adjustment is needed here.
 
+        // The client area is always imposed by the OS, never hugged from content, so the window is
+        // unconditionally a valid container-query subject for its body.
+        ResolveResponsive(clientW, widthIsImposed: true);
+
         int top = 0;
         if (_titleBar is not null)
         {
