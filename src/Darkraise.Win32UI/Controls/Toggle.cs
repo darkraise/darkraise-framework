@@ -266,7 +266,7 @@ public class Toggle : Control
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        int h = HasExplicitHeight ? Height : Tokens.ControlHeightSm;
+        int h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeightSm;
 
         // Hosted content: a square at control height for icon-sized content, growing per axis to fit
         // larger content. The floor matches the icon-only toggle so a sun/moon Swap reads as a square.
@@ -275,18 +275,18 @@ public class Toggle : Control
             var cs = _content.Measure(available);
             int cw = Math.Max(Tokens.ControlHeightSm, cs.Width + ContentSlack);
             int ch = Math.Max(Tokens.ControlHeightSm, cs.Height);
-            return new Layout.Size(HasExplicitWidth ? Width : cw, HasExplicitHeight ? Height : ch);
+            return new Layout.Size(HasExplicitWidth ? AuthoredWidth : cw, HasExplicitHeight ? AuthoredHeight : ch);
         }
 
         bool hasText = !string.IsNullOrEmpty(Text);
 
         // Icon-only: a square at control height (matches the web size=icon toggle).
         if (Icon is not null && !hasText)
-            return new Layout.Size(HasExplicitWidth ? Width : Tokens.ControlHeightSm, h);
+            return new Layout.Size(HasExplicitWidth ? AuthoredWidth : Tokens.ControlHeightSm, h);
 
         var (tw, _) = Renderer.MeasureText(Text, Tokens.FontSizeSm, fontWeight: Tokens.FontWeightBold);
         int w = Icon is null ? (int)tw + 24 : 8 + (int)IconSize + 6 + (int)tw + 12;
-        return new Layout.Size(HasExplicitWidth ? Width : w, h);
+        return new Layout.Size(HasExplicitWidth ? AuthoredWidth : w, h);
     }
 
     public override void ArrangeOverride(Layout.Rectangle bounds)

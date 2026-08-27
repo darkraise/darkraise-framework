@@ -50,7 +50,10 @@ public class Skeleton : Control, IFrameTickable
         // provide Width and Height (typical pattern: place inside a Stack
         // with explicit child sizes mirroring the real content they're
         // standing in for).
-        return new Layout.Size(HasExplicitWidth ? Width : System.Math.Max(available.Width, 0), HasExplicitHeight ? Height : 16);
+        return new Layout.Size(
+            HasExplicitWidth ? AuthoredWidth : System.Math.Max(available.Width, 0),
+            HasExplicitHeight ? AuthoredHeight : 16
+        );
     }
 
     void IFrameTickable.OnFrameTick(float deltaMs)

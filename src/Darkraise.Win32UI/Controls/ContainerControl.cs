@@ -396,7 +396,7 @@ public class ContainerControl : Control
     public override Size MeasureOverride(Size available)
     {
         // If explicit size is set, use it
-        if (Width > 0 && Height > 0)
+        if (HasExplicitWidth && HasExplicitHeight)
             return new Size(Width, Height);
 
         // Delegate to layout manager if available
@@ -416,7 +416,10 @@ public class ContainerControl : Control
             maxH = Math.Max(maxH, childSize.Height + m.Vertical);
         }
 
-        return new Size(Width > 0 ? Width : maxW + Padding.Horizontal, Height > 0 ? Height : maxH + Padding.Vertical);
+        return new Size(
+            HasExplicitWidth ? AuthoredWidth : maxW + Padding.Horizontal,
+            HasExplicitHeight ? AuthoredHeight : maxH + Padding.Vertical
+        );
     }
 
     public override Color GetPaintedBackground() => Tokens.SurfaceBase;

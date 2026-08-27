@@ -1333,7 +1333,7 @@ public class TextBox : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        var h = Height > 0 ? Height : Tokens.ControlHeight;
+        var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
         // AuthoredWidth, not Width: as a DockLayout Fill child (AdornedInput/NumberInput),
         // ArrangeOverride overwrites Width with the last-arranged size every pass, so reading it
         // back here would report a stale, one-pass-behind width instead of the caller's own setting.

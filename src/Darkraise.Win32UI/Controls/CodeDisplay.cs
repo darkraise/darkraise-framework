@@ -768,11 +768,11 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         int desiredH = VisibleRowCount() * _lineHeight + TopPad + BottomPad + BorderW * 2;
 
         int w =
-            HasExplicitWidth ? Width
+            HasExplicitWidth ? AuthoredWidth
             : available.Width is > 0 and < int.MaxValue / 2 ? Math.Min(desiredW, available.Width)
             : desiredW;
         int h =
-            HasExplicitHeight ? Height
+            HasExplicitHeight ? AuthoredHeight
             : available.Height is > 0 and < int.MaxValue / 2 ? Math.Min(desiredH, available.Height)
             : desiredH;
         return new Size(w, h);

@@ -255,7 +255,7 @@ public class CircularProgressBar : Control, IFrameTickable
         if (HasExplicitWidth && HasExplicitHeight)
             return new Layout.Size(Width, Height);
         int d = DiameterDefault;
-        return new Layout.Size(HasExplicitWidth ? Width : d, HasExplicitHeight ? Height : d);
+        return new Layout.Size(HasExplicitWidth ? AuthoredWidth : d, HasExplicitHeight ? AuthoredHeight : d);
     }
 
     private float TotalSweep => Shape == CircularProgressShape.Gauge ? GaugeSweepDeg : RingSweepDeg;

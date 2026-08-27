@@ -451,7 +451,7 @@ internal sealed class FindReplaceBar : Panel
         }
 
         public override Size MeasureOverride(Size available) =>
-            new(Width > 0 ? Width : Tokens.CellSm, Height > 0 ? Height : Tokens.CellSm);
+            new(HasExplicitWidth ? AuthoredWidth : Tokens.CellSm, HasExplicitHeight ? AuthoredHeight : Tokens.CellSm);
 
         protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
         {

@@ -191,7 +191,7 @@ internal sealed class PasswordVisibilityToggle : Control
 
     internal IconKind CurrentIconForTest => _revealed ? IconKind.EyeOff : IconKind.Eye;
 
-    public override Size MeasureOverride(Size available) => new(Width > 0 ? Width : 36, Tokens.ControlHeight);
+    public override Size MeasureOverride(Size available) => new(HasExplicitWidth ? AuthoredWidth : 36, Tokens.ControlHeight);
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {

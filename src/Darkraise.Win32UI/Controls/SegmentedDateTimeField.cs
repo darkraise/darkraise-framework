@@ -907,9 +907,9 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        var h = Height > 0 ? Height : Tokens.ControlHeight;
-        if (Width > 0)
-            return new Size(Width, h);
+        var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
+        if (HasExplicitWidth)
+            return new Size(AuthoredWidth, h);
 
         var runs = BuildRuns(0);
         float contentW = runs.Count > 0 ? runs[^1].X + runs[^1].Width : 0f;

@@ -1417,7 +1417,14 @@ public abstract class Control : IDisposable
     /// </summary>
     internal virtual bool ClaimsHitTestPoint(int x, int y) => false;
 
-    public virtual Size MeasureOverride(Size available) => new(_explicitWidth ? Width : 0, _explicitHeight ? Height : 0);
+    /// <remarks>
+    /// Reads the AUTHORED size, never <see cref="Width"/>/<see cref="Height"/>. Those are overwritten
+    /// by <see cref="ArrangeOverride"/>, so reading them here would feed the previous arrangement back
+    /// in as this pass's desired size — and a control stretched by its parent (a Left/Right child of
+    /// <see cref="Layout.DockLayout"/>, say) would lose the size its author set, permanently.
+    /// </remarks>
+    public virtual Size MeasureOverride(Size available) =>
+        new(_explicitWidth ? _authoredWidth : 0, _explicitHeight ? _authoredHeight : 0);
 
     /// <summary>
     /// The public measure entry point — every layout path calls this instead of <see cref="MeasureOverride"/>

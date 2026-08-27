@@ -57,7 +57,7 @@ internal sealed class SidebarCollapseButton : Panel
         };
 
     public override Size MeasureOverride(Size available) =>
-        new(HasExplicitWidth ? Width : Tokens.Cell, HasExplicitHeight ? Height : Tokens.Cell);
+        new(HasExplicitWidth ? AuthoredWidth : Tokens.Cell, HasExplicitHeight ? AuthoredHeight : Tokens.Cell);
 
     public override void ArrangeOverride(Rectangle bounds)
     {

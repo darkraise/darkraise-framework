@@ -457,6 +457,9 @@ public class Pagination : Control
         int gap = CellGap;
         int totalW = _cells.Count > 0 ? _cells.Count * size + (_cells.Count - 1) * gap : size;
 
-        return new Size(HasExplicitWidth ? Width : Math.Min(totalW, available.Width), HasExplicitHeight ? Height : size);
+        return new Size(
+            HasExplicitWidth ? AuthoredWidth : Math.Min(totalW, available.Width),
+            HasExplicitHeight ? AuthoredHeight : size
+        );
     }
 }

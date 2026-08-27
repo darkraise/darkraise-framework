@@ -143,10 +143,10 @@ public class Grid : Panel
         }
 
         return new Size(
-            HasExplicitWidth ? Width
+            HasExplicitWidth ? AuthoredWidth
                 : unboundedWidth ? naturalW + ep.Horizontal
                 : System.Math.Max(contentW, 0) + ep.Horizontal,
-            HasExplicitHeight ? Height : totalH + ep.Vertical
+            HasExplicitHeight ? AuthoredHeight : totalH + ep.Vertical
         );
     }
 

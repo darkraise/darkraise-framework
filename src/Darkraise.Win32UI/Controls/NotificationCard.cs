@@ -187,7 +187,7 @@ public class NotificationCard : ContainerControl
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? Width : DefaultWidth;
+        int w = HasExplicitWidth ? AuthoredWidth : DefaultWidth;
         int contentW = ContentWidthFor(w);
 
         int bodyH;

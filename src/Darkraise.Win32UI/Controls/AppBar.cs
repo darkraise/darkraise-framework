@@ -185,10 +185,10 @@ public class AppBar : ContainerControl
 
     public override Size MeasureOverride(Size available) =>
         new(
-            HasExplicitWidth ? Width
+            HasExplicitWidth ? AuthoredWidth
                 : available.Width < int.MaxValue / 2 ? available.Width
                 : DefaultWidth,
-            HasExplicitHeight ? Height : DefaultHeight
+            HasExplicitHeight ? AuthoredHeight : DefaultHeight
         );
 
     /// <summary>

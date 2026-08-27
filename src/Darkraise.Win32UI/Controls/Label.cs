@@ -182,7 +182,7 @@ public class Label : Control
         // height) matches what's drawn. Measuring at the parent's offered width
         // instead under-counts lines whenever the offered width exceeds the
         // explicit width, leaving the rendered text taller than its reserved box.
-        float maxWidth = Wrap ? Math.Max(HasExplicitWidth ? Width : available.Width, 1) : 10000f;
+        float maxWidth = Wrap ? Math.Max(HasExplicitWidth ? AuthoredWidth : available.Width, 1) : 10000f;
         // Pass the real FontWeight — Renderer.MeasureText derives bold from a
         // weight (>=600), so handing it the 0/1 style flag would always measure
         // as regular and clip the wider bold glyphs on the trailing edge. The
@@ -191,8 +191,8 @@ public class Label : Control
         var (tw, th) = Renderer.MeasureText(Text, ResolvedFontFamily, fontSize, FontWeight, maxWidth, wordWrap: Wrap);
 
         return new Size(
-            HasExplicitWidth ? Width : Math.Min((int)Math.Ceiling(tw) + 2, available.Width),
-            HasExplicitHeight ? Height : Math.Max((int)Math.Ceiling(th) + 2, (int)(fontSize + 4))
+            HasExplicitWidth ? AuthoredWidth : Math.Min((int)Math.Ceiling(tw) + 2, available.Width),
+            HasExplicitHeight ? AuthoredHeight : Math.Max((int)Math.Ceiling(th) + 2, (int)(fontSize + 4))
         );
     }
 }

@@ -465,9 +465,9 @@ public class CheckBox : Control, IFrameTickable
         float fontSize = SizeMetrics().FontSize;
         int textWidth = string.IsNullOrEmpty(_text) ? 0 : (int)Renderer.MeasureText(_text, fontSize).Width;
         int contentWidth = IndicatorSize + (textWidth > 0 ? IndicatorGap + textWidth : 0);
-        int w = Width > 0 ? Width : contentWidth + Margin.Left + Margin.Right;
+        int w = HasExplicitWidth ? AuthoredWidth : contentWidth + Margin.Left + Margin.Right;
         int textHeight = (int)(fontSize + 4);
-        int h = Height > 0 ? Height : Math.Max(IndicatorSize, textHeight) + Margin.Top + Margin.Bottom;
+        int h = HasExplicitHeight ? AuthoredHeight : Math.Max(IndicatorSize, textHeight) + Margin.Top + Margin.Bottom;
         return new Size(w, h);
     }
 

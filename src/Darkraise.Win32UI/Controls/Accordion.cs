@@ -29,9 +29,9 @@ public class Accordion : Panel
         // short-circuit to the explicit Height and pin the accordion's measured
         // size, freezing the host scroll range and spilling content unclipped.
         // An explicit Width is still honoured.
-        int w = HasExplicitWidth ? Width : System.Math.Max(available.Width, 0);
+        int w = HasExplicitWidth ? AuthoredWidth : System.Math.Max(available.Width, 0);
         var measured = Layout!.Measure(Children, new Size(w, int.MaxValue), Padding);
-        return new Size(HasExplicitWidth ? Width : measured.Width, measured.Height);
+        return new Size(HasExplicitWidth ? AuthoredWidth : measured.Width, measured.Height);
     }
 
     public Accordion AddPane(string title, Control content, bool startOpen = false)

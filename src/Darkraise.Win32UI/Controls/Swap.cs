@@ -239,8 +239,10 @@ public class Swap : Control, IFrameTickable
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
+        // Authored size, not Width/Height — ArrangeOverride overwrites those, and a Swap docked
+        // Left/Right is stretched to the full cross axis, which would otherwise erase its square.
         if (HasExplicitWidth && HasExplicitHeight)
-            return new Layout.Size(Width, Height);
+            return new Layout.Size(AuthoredWidth, AuthoredHeight);
         int w = 0,
             h = 0;
         MeasureContent(_on, available, ref w, ref h);
@@ -252,7 +254,7 @@ public class Swap : Control, IFrameTickable
             w += 2;
             h += 2;
         }
-        return new Layout.Size(HasExplicitWidth ? Width : w, HasExplicitHeight ? Height : h);
+        return new Layout.Size(HasExplicitWidth ? AuthoredWidth : w, HasExplicitHeight ? AuthoredHeight : h);
     }
 
     private static void MeasureContent(Control? c, Layout.Size available, ref int w, ref int h)

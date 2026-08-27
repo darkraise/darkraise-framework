@@ -405,12 +405,12 @@ public class ToggleSwitch : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        var h = HasExplicitHeight ? Height : Tokens.ControlHeight;
+        var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
         if (string.IsNullOrEmpty(Label))
-            return new Size(HasExplicitWidth ? Width : TrackWidth, h);
+            return new Size(HasExplicitWidth ? AuthoredWidth : TrackWidth, h);
 
         var labelW = (int)Renderer.MeasureText(Label, Tokens.FontSizeMd).Width;
-        return new Size(HasExplicitWidth ? Width : TrackWidth + Tokens.SpacingSm + labelW, h);
+        return new Size(HasExplicitWidth ? AuthoredWidth : TrackWidth + Tokens.SpacingSm + labelW, h);
     }
 
     // ── Animation ──

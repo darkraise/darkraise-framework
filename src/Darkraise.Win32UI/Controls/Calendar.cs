@@ -371,7 +371,7 @@ public class Calendar : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        var w = Width > 0 ? Width : DefaultWidth;
+        var w = HasExplicitWidth ? AuthoredWidth : DefaultWidth;
         return new Size(w, NaturalHeight);
     }
 

@@ -133,7 +133,7 @@ public class InputGroup : ContainerControl
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? Width : Math.Min(420, available.Width);
+        int w = HasExplicitWidth ? AuthoredWidth : Math.Min(420, available.Width);
         if (HasExplicitHeight)
             return new Size(w, Height);
         int innerW = Math.Max(0, w - 2 * Border);

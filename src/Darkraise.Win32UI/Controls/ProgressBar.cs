@@ -167,10 +167,10 @@ public class ProgressBar : Control, IFrameTickable
     public override Size MeasureOverride(Size available)
     {
         var w =
-            Width > 0 ? Width
+            HasExplicitWidth ? AuthoredWidth
             : available.Width < int.MaxValue / 2 ? available.Width
             : DefaultWidth;
-        var h = Height > 0 ? Height : DefaultHeight;
+        var h = HasExplicitHeight ? AuthoredHeight : DefaultHeight;
         return new Size(w, h);
     }
 

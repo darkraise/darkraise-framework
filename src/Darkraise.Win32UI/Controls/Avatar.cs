@@ -310,7 +310,7 @@ public class Avatar : Control
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         int px = PixelSize(Size);
-        return new Layout.Size(HasExplicitWidth ? Width : px, HasExplicitHeight ? Height : px);
+        return new Layout.Size(HasExplicitWidth ? AuthoredWidth : px, HasExplicitHeight ? AuthoredHeight : px);
     }
 
     public override void ArrangeOverride(Layout.Rectangle bounds)

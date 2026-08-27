@@ -1035,7 +1035,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             h = visibleItems * itemStride - (visibleItems > 0 ? 2 : 0) + vertPad + border;
         }
 
-        var w = HasExplicitWidth ? Width : Math.Min(200, available.Width);
+        var w = HasExplicitWidth ? AuthoredWidth : Math.Min(200, available.Width);
         return new Size(w, h);
     }
 

@@ -157,6 +157,6 @@ public class Icon : Control
     public override Size MeasureOverride(Size available)
     {
         int s = (int)_iconSize;
-        return new Size(Width > 0 ? Width : s, Height > 0 ? Height : s);
+        return new Size(HasExplicitWidth ? AuthoredWidth : s, HasExplicitHeight ? AuthoredHeight : s);
     }
 }

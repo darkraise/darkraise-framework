@@ -86,7 +86,7 @@ public class NotificationBell : Control
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available) =>
-        new(HasExplicitWidth ? Width : Tokens.Cell, HasExplicitHeight ? Height : Tokens.Cell);
+        new(HasExplicitWidth ? AuthoredWidth : Tokens.Cell, HasExplicitHeight ? AuthoredHeight : Tokens.Cell);
 
     public override void ArrangeOverride(Layout.Rectangle bounds)
     {

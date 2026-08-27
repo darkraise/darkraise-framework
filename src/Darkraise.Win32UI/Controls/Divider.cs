@@ -54,7 +54,7 @@ public class Divider : Control
         int stretchW = available.Width < int.MaxValue / 2 ? available.Width : 24;
         int stretchH = available.Height < int.MaxValue / 2 ? available.Height : 24;
         return Orientation == Orientation.Horizontal
-            ? new Size(HasExplicitWidth ? Width : stretchW, Height > 0 ? Height : 1)
-            : new Size(Width > 0 ? Width : 1, HasExplicitHeight ? Height : stretchH);
+            ? new Size(HasExplicitWidth ? AuthoredWidth : stretchW, HasExplicitHeight ? AuthoredHeight : 1)
+            : new Size(HasExplicitWidth ? AuthoredWidth : 1, HasExplicitHeight ? AuthoredHeight : stretchH);
     }
 }

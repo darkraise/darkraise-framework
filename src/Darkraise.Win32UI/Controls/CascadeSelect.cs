@@ -350,8 +350,8 @@ public class CascadeSelect : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        var h = Height > 0 ? Height : Tokens.ControlHeight;
-        var w = Width > 0 ? Width : System.Math.Min(200, available.Width);
+        var h = HasExplicitHeight ? AuthoredHeight : Tokens.ControlHeight;
+        var w = HasExplicitWidth ? AuthoredWidth : System.Math.Min(200, available.Width);
         return new Size(w, h);
     }
 

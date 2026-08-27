@@ -1542,18 +1542,16 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         var itemHeight = ItemHeight;
         int h;
         if (MeasureToContent)
-            // Always report full content height — checked before the arranged-Height branch
-            // below, otherwise a prior arrange (which sets Height) would freeze the measured
-            // size and defeat scrolling when the content grows (e.g. a node is expanded).
+            // Always report full content height, so expanding a node grows the scroll range.
             h = Math.Max(_flatNodes.Count * itemHeight, itemHeight);
-        else if (Height > 0)
-            h = Height;
+        else if (HasExplicitHeight)
+            h = AuthoredHeight;
         else
         {
             var defaultVisibleItems = Math.Min(Math.Max(_flatNodes.Count, 1), 8);
             h = Math.Max(defaultVisibleItems * itemHeight, itemHeight * 3);
         }
-        var w = Width > 0 ? Width : Math.Min(250, available.Width);
+        var w = HasExplicitWidth ? AuthoredWidth : Math.Min(250, available.Width);
         return new Size(w, h);
     }
 

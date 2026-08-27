@@ -564,20 +564,20 @@ public class SegmentedControl : Control
 
         if (Orientation == Orientation.Vertical)
         {
-            int totalH = HasExplicitHeight ? Height : segSize * _items.Count;
+            int totalH = HasExplicitHeight ? AuthoredHeight : segSize * _items.Count;
             // Segments stack vertically at equal height and full width, so the control must be at
             // least as wide as the widest item.
-            return new Size(HasExplicitWidth ? Width : MaxItemWidth(fontSize), totalH);
+            return new Size(HasExplicitWidth ? AuthoredWidth : MaxItemWidth(fontSize), totalH);
         }
 
         if (HasExplicitWidth)
-            return new Size(Width, HasExplicitHeight ? Height : segSize);
+            return new Size(Width, HasExplicitHeight ? AuthoredHeight : segSize);
 
         // Segments share the width equally, so each is width/count; to keep the widest label from
         // clipping, min-content is maxItemWidth * count. Report that unclamped — a container must
         // cover its content even when the parent offers less (it overflows rather than clips).
         int totalW = MaxItemWidth(fontSize) * _items.Count;
-        return new Size(totalW, HasExplicitHeight ? Height : segSize);
+        return new Size(totalW, HasExplicitHeight ? AuthoredHeight : segSize);
     }
 
     private static void DrawIconAt(

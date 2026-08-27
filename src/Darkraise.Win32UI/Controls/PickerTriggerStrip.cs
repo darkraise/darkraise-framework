@@ -44,7 +44,7 @@ internal sealed class PickerTriggerStrip : Control
     public event Action? Pressed;
 
     public override Size MeasureOverride(Size available) =>
-        new(Width > 0 ? Width : IconSize + Tokens.SpacingSm * 2, Tokens.ControlHeight);
+        new(HasExplicitWidth ? AuthoredWidth : IconSize + Tokens.SpacingSm * 2, Tokens.ControlHeight);
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {

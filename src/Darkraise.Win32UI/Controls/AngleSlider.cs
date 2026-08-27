@@ -223,7 +223,7 @@ public class AngleSlider : Control, IFrameTickable
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         int d = Compact ? CompactSize : DefaultSize;
-        return new(HasExplicitWidth ? Width : d, HasExplicitHeight ? Height : d);
+        return new(HasExplicitWidth ? AuthoredWidth : d, HasExplicitHeight ? AuthoredHeight : d);
     }
 
     public override void ArrangeOverride(Layout.Rectangle bounds)

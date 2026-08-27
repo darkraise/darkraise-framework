@@ -120,10 +120,10 @@ public class Steps : Control
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         int width =
-            HasExplicitWidth ? Width
+            HasExplicitWidth ? AuthoredWidth
             : available.Width < int.MaxValue / 2 ? available.Width
             : ContentWidth();
-        return new Layout.Size(width, HasExplicitHeight ? Height : 60);
+        return new Layout.Size(width, HasExplicitHeight ? AuthoredHeight : 60);
     }
 
     // Content width at the connector gap this same geometry converges to once arranged at exactly

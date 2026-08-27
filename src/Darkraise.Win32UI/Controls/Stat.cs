@@ -197,10 +197,10 @@ public class Stat : Control
             + (string.IsNullOrEmpty(Trend) ? 0 : 18)
             + (string.IsNullOrEmpty(Caption) ? 0 : 18);
         int width =
-            HasExplicitWidth ? Width
+            HasExplicitWidth ? AuthoredWidth
             : available.Width < int.MaxValue / 2 ? available.Width
             : ContentWidth();
-        return new Layout.Size(width, HasExplicitHeight ? Height : h);
+        return new Layout.Size(width, HasExplicitHeight ? AuthoredHeight : h);
     }
 
     /// <summary>Max text width across Label/Value/Trend/Caption at their painted fonts/weights (mirrors

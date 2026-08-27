@@ -1844,8 +1844,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     {
         int count = _itemsSource?.Count ?? 0;
         int defaultRows = Math.Min(count, 8);
-        var h = HasExplicitHeight ? Height : HeaderHeight + Math.Max(defaultRows * RowHeight, RowHeight * 3) + 2;
-        var w = HasExplicitWidth ? Width : Math.Min(400, available.Width);
+        var h = HasExplicitHeight ? AuthoredHeight : HeaderHeight + Math.Max(defaultRows * RowHeight, RowHeight * 3) + 2;
+        var w = HasExplicitWidth ? AuthoredWidth : Math.Min(400, available.Width);
         return new Size(w, h);
     }
 
