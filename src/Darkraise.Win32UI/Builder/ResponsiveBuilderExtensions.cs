@@ -64,6 +64,18 @@ public abstract partial class ViewBuilder<TControl, TBuilder>
     }
 
     /// <summary>
+    /// Replaces the layout manager from <paramref name="bp"/> up. This is how an orientation flip is
+    /// expressed: <c>StackLayout.Orientation</c> is get-only, so the manager itself is swapped.
+    /// </summary>
+    public TBuilder LayoutAt(Breakpoint bp, ILayoutManager layout) => LayoutAt((int)bp, layout);
+
+    public TBuilder LayoutAt(int minWidth, ILayoutManager layout)
+    {
+        Control.AddResponsiveRule(ResponsiveProperty.LayoutManager, minWidth, layout);
+        return (TBuilder)this;
+    }
+
+    /// <summary>
     /// Makes this control a container-query subject: descendants' rules resolve against ITS width,
     /// the analogue of CSS <c>container-type: inline-size</c>.
     /// </summary>

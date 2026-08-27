@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Layout.Responsive;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -183,6 +184,17 @@ public class Panel : ContainerControl
     /// (a Window's content, and most tests) still resolves.
     /// </summary>
     private protected bool MeasuredWidthWasImposed { get; private set; } = true;
+
+    private protected override object? ReadResponsiveValueCore(ResponsiveProperty property) =>
+        property == ResponsiveProperty.LayoutManager ? Layout : base.ReadResponsiveValueCore(property);
+
+    private protected override void WriteResponsiveValueCore(ResponsiveProperty property, object? value)
+    {
+        if (property == ResponsiveProperty.LayoutManager)
+            Layout = (ILayoutManager?)value;
+        else
+            base.WriteResponsiveValueCore(property, value);
+    }
 
     public override Size MeasureOverride(Size available)
     {

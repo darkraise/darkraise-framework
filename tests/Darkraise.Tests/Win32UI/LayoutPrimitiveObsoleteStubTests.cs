@@ -16,13 +16,9 @@ public class LayoutPrimitiveObsoleteStubTests
     public LayoutPrimitiveObsoleteStubTests() => ThemeManager.Initialize();
 
 #pragma warning disable CS0618 // intentional: pinning the default value of an obsolete-but-kept property
-    [Fact]
-    public void Grid_Responsive_DefaultsFalse()
-    {
-        var grid = new Grid();
-
-        Assert.False(grid.Responsive);
-    }
+    // Grid.Responsive was a no-op stub awaiting a viewport hook. That hook shipped as the
+    // container-query layer, and the property was removed in favour of the explicit
+    // GridBuilder.ColsAt cascade. Its removal is asserted in LayoutPropertyRulesTests.
 
     [Fact]
     public void Stack_Wrap_DefaultsFalse()
