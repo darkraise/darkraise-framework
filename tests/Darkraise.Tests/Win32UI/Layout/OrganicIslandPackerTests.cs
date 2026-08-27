@@ -163,6 +163,31 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void FeasibleMixedSevenIslandOrderCounterexampleIsLandscape()
+    {
+        OrganicIslandPackingItem[] islands =
+        [
+            Item(0, 148f, 50f),
+            Item(1, 114f, 79f),
+            Item(2, 84f, 64f),
+            Item(3, 69f, 110f),
+            Item(4, 132f, 81f),
+            Item(5, 34f, 82f),
+            Item(6, 85f, 130f),
+        ];
+
+        var first = OrganicIslandPacker.Pack(islands, [], 18f, 16f, 1.25f);
+        var repeated = OrganicIslandPacker.Pack(islands.Reverse().ToArray(), [], 18f, 16f, 1.25f);
+        var boxes = islands.ToDictionary(item => item.Id, item => Translate(item.Bounds, first[item.Id]));
+        var extent = boxes.Values.Aggregate((left, right) => left.Union(right));
+        output.WriteLine("seven-island order counterexample aspect={0}", extent.Width / extent.Height);
+
+        Assert.Equal(first.OrderBy(pair => pair.Key), repeated.OrderBy(pair => pair.Key));
+        Assert.InRange(extent.Width / extent.Height, 1.1f, 1.5f);
+        AssertNoOverlap(boxes.Values, 18f, 16f);
+    }
+
+    [Fact]
     public void DeclarationRibbonWrapsAboveTheWorldAndKeepsTheGlobalAspect()
     {
         var islands = Enumerable.Range(0, 10)
@@ -339,6 +364,8 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         Assert.Equal(1_024, small.Translations.Count);
         Assert.Equal(2_048, medium.Translations.Count);
         Assert.Equal(4_096, large.Translations.Count);
+        Assert.Equal(30, small.Diagnostics.WidthCandidateCount);
+        Assert.Equal(4, small.Diagnostics.OrderCandidateCount);
         Assert.True(small.Diagnostics.RowComparisons > small.Diagnostics.ItemCount);
         AssertComparisonsAreNLogN(small.Diagnostics);
         AssertComparisonsAreNLogN(medium.Diagnostics);
@@ -504,6 +531,7 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     {
         double limit = 8d
             * diagnostics.WidthCandidateCount
+            * diagnostics.OrderCandidateCount
             * diagnostics.ItemCount
             * Math.Ceiling(Math.Log2(diagnostics.ItemCount + 1d));
         Assert.True(
