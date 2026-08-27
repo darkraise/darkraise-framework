@@ -28,7 +28,9 @@ internal sealed record OrganicIslandPackingDiagnostics(
     int ItemCount,
     int WidthCandidateCount,
     int OrderCandidateCount,
-    long RowComparisons);
+    long CandidateEvaluations,
+    long RowComparisons,
+    long PartitionProbes);
 
 internal sealed record OrganicIslandPackingOutcome(
     IReadOnlyDictionary<int, GraphPoint> Translations,
@@ -39,11 +41,14 @@ internal sealed class OrganicIslandPackingPrecedenceException(string message)
 
 /// <summary>
 /// Packs finalized island footprints without changing their contents. Reference packing uses a
-/// fixed set of complete-layout width/order trials and logarithmic best-fit row lookup. Precedence
-/// layers are hard row barriers, so no scored candidate can reverse a declared order.
+/// fixed set of complete-layout width/order trials, logarithmic best-fit row lookup, and bounded
+/// small-layer partitions. Precedence layers are hard row barriers, so no scored candidate can
+/// reverse a declared order.
 /// </summary>
 internal static class OrganicIslandPacker
 {
+    private const int MaxPartitionItems = 10;
+
     private static readonly float[] WidthFactors =
     [
         0.50f, 0.60f, 0.70f, 0.80f, 0.90f,
@@ -94,8 +99,12 @@ internal static class OrganicIslandPacker
         IReadOnlyDictionary<int, GraphPoint> Translations,
         double Score,
         int OrderIndex,
-        int WidthIndex,
-        long RowComparisons);
+        int WidthIndex);
+
+    private sealed record PackingAttempt(
+        Candidate? Candidate,
+        long RowComparisons,
+        long PartitionProbes);
 
     internal static IReadOnlyDictionary<int, GraphPoint> Pack(
         IReadOnlyList<OrganicIslandPackingItem> islands,
@@ -125,7 +134,7 @@ internal static class OrganicIslandPacker
         {
             return new OrganicIslandPackingOutcome(
                 new Dictionary<int, GraphPoint>(),
-                new OrganicIslandPackingDiagnostics(0, 0, 0, 0));
+                new OrganicIslandPackingDiagnostics(0, 0, 0, 0, 0, 0));
         }
 
         var stable = islands
@@ -138,7 +147,7 @@ internal static class OrganicIslandPacker
             var translations = PackLegacy(stable, gapX, gapY, mode);
             return new OrganicIslandPackingOutcome(
                 translations,
-                new OrganicIslandPackingDiagnostics(islands.Count, 0, 0, 0));
+                new OrganicIslandPackingDiagnostics(islands.Count, 0, 0, 0, 0, 0));
         }
 
         var layers = PrecedenceLayers(islands, precedence);
@@ -168,23 +177,62 @@ internal static class OrganicIslandPacker
         float baseWidth = MathF.Max(widest, (float)Math.Sqrt(paddedArea * targetAspect));
 
         Candidate? best = null;
+        long candidateEvaluations = 0;
         long totalRowComparisons = 0;
+        long totalPartitionProbes = 0;
         for (int orderIndex = 0; orderIndex < PackingOrders.Length; orderIndex++)
         {
             var orderedNormal = OrderForPacking(normal, layers, PackingOrders[orderIndex]);
             for (int widthIndex = 0; widthIndex < WidthFactors.Length; widthIndex++)
             {
                 float targetWidth = MathF.Max(widest, baseWidth * WidthFactors[widthIndex]);
-                var candidate = PackAtWidth(
+                var attempt = PackAtWidth(
                     islands, top, orderedNormal, layers, precedence,
-                    gapX, gapY, targetWidth, targetAspect, orderIndex, widthIndex);
-                totalRowComparisons += candidate?.RowComparisons ?? 0;
-                if (candidate is not null
-                    && (best is null
+                    gapX, gapY, targetWidth, targetAspect, orderIndex, widthIndex,
+                    useBoundedPartition: false);
+                totalRowComparisons += attempt.RowComparisons;
+                totalPartitionProbes += attempt.PartitionProbes;
+                if (attempt.Candidate is { } candidate)
+                {
+                    candidateEvaluations++;
+                    if (best is null
                         || candidate.Score < best.Score
                         || (candidate.Score == best.Score && candidate.OrderIndex < best.OrderIndex)
                         || (candidate.Score == best.Score && candidate.OrderIndex == best.OrderIndex
-                            && candidate.WidthIndex < best.WidthIndex)))
+                            && candidate.WidthIndex < best.WidthIndex))
+                        best = candidate;
+                }
+            }
+        }
+
+        var stableNormal = normal
+            .OrderBy(island => layers[island.Id])
+            .ThenBy(island => island.Rank)
+            .ThenBy(island => island.StableId, StringComparer.Ordinal)
+            .ThenBy(island => island.Id)
+            .ToArray();
+        bool boundedPartitionEligible = stableNormal
+            .GroupBy(island => layers[island.Id])
+            .All(layer => layer.Count() <= MaxPartitionItems);
+        for (int widthIndex = 0;
+            boundedPartitionEligible && widthIndex < WidthFactors.Length;
+            widthIndex++)
+        {
+            float targetWidth = MathF.Max(widest, baseWidth * WidthFactors[widthIndex]);
+            var attempt = PackAtWidth(
+                islands, top, stableNormal, layers, precedence,
+                gapX, gapY, targetWidth, targetAspect, PackingOrders.Length, widthIndex,
+                useBoundedPartition: true);
+            totalRowComparisons += attempt.RowComparisons;
+            totalPartitionProbes += attempt.PartitionProbes;
+            if (attempt.Candidate is { } candidate)
+            {
+                candidateEvaluations++;
+                if (best is null
+                    || candidate.Score < best.Score
+                    || (candidate.Score == best.Score && candidate.OrderIndex < best.OrderIndex)
+                    || (candidate.Score == best.Score && candidate.OrderIndex == best.OrderIndex
+                        && candidate.WidthIndex < best.WidthIndex))
                     best = candidate;
             }
         }
@@ -198,7 +246,9 @@ internal static class OrganicIslandPacker
                 islands.Count,
                 WidthFactors.Length,
                 PackingOrders.Length,
-                totalRowComparisons));
+                candidateEvaluations,
+                totalRowComparisons,
+                totalPartitionProbes));
     }
 
     private static OrganicIslandPackingItem[] OrderForPacking(
@@ -255,7 +305,7 @@ internal static class OrganicIslandPacker
         return ToTranslations(islands, boxes);
     }
 
-    private static Candidate? PackAtWidth(
+    private static PackingAttempt PackAtWidth(
         IReadOnlyList<OrganicIslandPackingItem> all,
         IReadOnlyList<OrganicIslandPackingItem> top,
         IReadOnlyList<OrganicIslandPackingItem> normal,
@@ -266,8 +316,17 @@ internal static class OrganicIslandPacker
         float targetWidth,
         float targetAspect,
         int orderIndex,
-        int widthIndex)
+        int widthIndex,
+        bool useBoundedPartition)
     {
+        var normalLayers = normal
+            .GroupBy(island => layers[island.Id])
+            .OrderBy(group => group.Key)
+            .Select(group => group.ToArray())
+            .ToArray();
+        if (useBoundedPartition && normalLayers.Any(layer => layer.Length > MaxPartitionItems))
+            return new PackingAttempt(null, 0, 0);
+
         var boxes = new Dictionary<int, GraphRect>(all.Count);
         float cursorX = 0f;
         float cursorY = 0f;
@@ -293,39 +352,22 @@ internal static class OrganicIslandPacker
         float contentTop = top.Count == 0 ? 0f : Add(ribbonBottom, 2f * gapY);
         float nextY = contentTop;
         long rowComparisons = 0;
+        long partitionProbes = 0;
 
-        foreach (var layer in normal.GroupBy(island => layers[island.Id]).OrderBy(group => group.Key))
+        foreach (var layer in normalLayers)
         {
-            var rows = new List<Row>();
-            var capacityComparer = new CountingRowCapacityComparer();
-            var capacity = new SortedSet<RowCapacity>(capacityComparer);
-
-            foreach (var island in layer)
+            List<Row>? rows;
+            if (useBoundedPartition)
             {
-                float needed = island.Bounds.Width + gapX;
-                var view = capacity.GetViewBetween(
-                    new RowCapacity(needed, int.MinValue),
-                    new RowCapacity(float.PositiveInfinity, int.MaxValue));
-                Row row;
-                using var matches = view.GetEnumerator();
-                if (matches.MoveNext())
-                {
-                    var slot = matches.Current;
-                    capacity.Remove(slot);
-                    row = rows[slot.RowId];
-                }
-                else
-                {
-                    row = new Row(rows.Count);
-                    rows.Add(row);
-                }
-
-                row.Items.Add(island);
-                row.UsedWidth = row.Items.Count == 1
-                    ? island.Bounds.Width
-                    : Add(row.UsedWidth, gapX + island.Bounds.Width);
-                row.Height = MathF.Max(row.Height, island.Bounds.Height);
-                capacity.Add(new RowCapacity(MathF.Max(0f, targetWidth - row.UsedWidth), row.Id));
+                rows = PartitionRows(
+                    layer, gapX, gapY, targetWidth, targetAspect, ref partitionProbes);
+                if (rows is null)
+                    return new PackingAttempt(null, rowComparisons, partitionProbes);
+            }
+            else
+            {
+                rows = BestFitRows(layer, gapX, targetWidth, out long comparisons);
+                rowComparisons += comparisons;
             }
 
             foreach (var row in rows)
@@ -338,7 +380,6 @@ internal static class OrganicIslandPacker
                 }
                 nextY = Add(nextY, row.Height + gapY);
             }
-            rowComparisons += capacityComparer.Comparisons;
         }
 
         foreach (var edge in precedence)
@@ -348,7 +389,7 @@ internal static class OrganicIslandPacker
                 || edge.BeforeIsland == edge.AfterIsland)
                 continue;
             if (!RepositoryOrdered(before, after))
-                return null;
+                return new PackingAttempt(null, rowComparisons, partitionProbes);
         }
 
         float minX = boxes.Values.Min(box => box.X);
@@ -372,12 +413,137 @@ internal static class OrganicIslandPacker
             return penalty;
         });
 
-        return new Candidate(
-            ToTranslations(all, boxes),
-            (aspectPenalty * 1_000_000d) + (waste * 10d) + hintPenalty,
-            orderIndex,
-            widthIndex,
-            rowComparisons);
+        return new PackingAttempt(
+            new Candidate(
+                ToTranslations(all, boxes),
+                (aspectPenalty * 1_000_000d) + (waste * 10d) + hintPenalty,
+                orderIndex,
+                widthIndex),
+            rowComparisons,
+            partitionProbes);
+    }
+
+    private static List<Row> BestFitRows(
+        IReadOnlyList<OrganicIslandPackingItem> islands,
+        float gapX,
+        float targetWidth,
+        out long comparisons)
+    {
+        var rows = new List<Row>();
+        var capacityComparer = new CountingRowCapacityComparer();
+        var capacity = new SortedSet<RowCapacity>(capacityComparer);
+        foreach (var island in islands)
+        {
+            float needed = island.Bounds.Width + gapX;
+            var view = capacity.GetViewBetween(
+                new RowCapacity(needed, int.MinValue),
+                new RowCapacity(float.PositiveInfinity, int.MaxValue));
+            Row row;
+            using var matches = view.GetEnumerator();
+            if (matches.MoveNext())
+            {
+                var slot = matches.Current;
+                capacity.Remove(slot);
+                row = rows[slot.RowId];
+            }
+            else
+            {
+                row = new Row(rows.Count);
+                rows.Add(row);
+            }
+
+            AddToRow(row, island, gapX);
+            capacity.Add(new RowCapacity(MathF.Max(0f, targetWidth - row.UsedWidth), row.Id));
+        }
+        comparisons = capacityComparer.Comparisons;
+        return rows;
+    }
+
+    private static List<Row>? PartitionRows(
+        IReadOnlyList<OrganicIslandPackingItem> islands,
+        float gapX,
+        float gapY,
+        float targetWidth,
+        float targetAspect,
+        ref long probes)
+    {
+        // The first stable item is fixed in row zero, eliminating complementary duplicates.
+        // MaxPartitionItems makes the 2^(C-1) search a compile-time constant (at most 512
+        // probes per layer/width), while larger layers stay on the O(C log C) row set path.
+        int assignmentCount = 1 << Math.Max(0, islands.Count - 1);
+        int bestAssignment = -1;
+        double bestScore = double.PositiveInfinity;
+        double occupiedArea = islands.Sum(item => (double)item.Bounds.Width * item.Bounds.Height);
+        for (int assignment = 0; assignment < assignmentCount; assignment++)
+        {
+            probes++;
+            float width0 = 0f;
+            float width1 = 0f;
+            float height0 = 0f;
+            float height1 = 0f;
+            int count0 = 0;
+            int count1 = 0;
+            bool valid = true;
+            for (int index = 0; index < islands.Count; index++)
+            {
+                var island = islands[index];
+                bool secondRow = index > 0 && (assignment & (1 << (index - 1))) != 0;
+                if (secondRow)
+                {
+                    width1 = count1 == 0
+                        ? island.Bounds.Width
+                        : Add(width1, gapX + island.Bounds.Width);
+                    height1 = MathF.Max(height1, island.Bounds.Height);
+                    count1++;
+                    valid &= width1 <= targetWidth + GraphGeometry.Epsilon;
+                }
+                else
+                {
+                    width0 = count0 == 0
+                        ? island.Bounds.Width
+                        : Add(width0, gapX + island.Bounds.Width);
+                    height0 = MathF.Max(height0, island.Bounds.Height);
+                    count0++;
+                    valid &= width0 <= targetWidth + GraphGeometry.Epsilon;
+                }
+            }
+            if (!valid)
+                continue;
+
+            float width = MathF.Max(width0, width1);
+            float height = count1 == 0 ? height0 : Add(height0, gapY + height1);
+            double aspect = height > 0f ? width / height : targetAspect;
+            double aspectPenalty = Math.Abs(Math.Log(Math.Max(aspect, 1e-9d) / targetAspect));
+            double waste = width > 0f && height > 0f
+                ? (((double)width * height) - occupiedArea) / Math.Max(1d, occupiedArea)
+                : 0d;
+            double score = (aspectPenalty * 1_000_000d) + (waste * 10d);
+            if (score < bestScore || (score == bestScore && assignment < bestAssignment))
+            {
+                bestAssignment = assignment;
+                bestScore = score;
+            }
+        }
+        if (bestAssignment < 0)
+            return null;
+
+        var first = new Row(0);
+        var second = new Row(1);
+        for (int index = 0; index < islands.Count; index++)
+        {
+            bool secondRow = index > 0 && (bestAssignment & (1 << (index - 1))) != 0;
+            AddToRow(secondRow ? second : first, islands[index], gapX);
+        }
+        return second.Items.Count == 0 ? [first] : [first, second];
+    }
+
+    private static void AddToRow(Row row, OrganicIslandPackingItem island, float gapX)
+    {
+        row.UsedWidth = row.Items.Count == 0
+            ? island.Bounds.Width
+            : Add(row.UsedWidth, gapX + island.Bounds.Width);
+        row.Height = MathF.Max(row.Height, island.Bounds.Height);
+        row.Items.Add(island);
     }
 
     private static IReadOnlyDictionary<int, int> PrecedenceLayers(

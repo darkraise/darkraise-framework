@@ -188,6 +188,31 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void FeasibleMixedSevenIslandPartitionCounterexampleIsLandscape()
+    {
+        OrganicIslandPackingItem[] islands =
+        [
+            Item(0, 144f, 135f),
+            Item(1, 32f, 61f),
+            Item(2, 110f, 126f),
+            Item(3, 167f, 140f),
+            Item(4, 116f, 75f),
+            Item(5, 43f, 42f),
+            Item(6, 116f, 133f),
+        ];
+
+        var first = OrganicIslandPacker.Pack(islands, [], 18f, 16f, 1.25f);
+        var repeated = OrganicIslandPacker.Pack(islands.Reverse().ToArray(), [], 18f, 16f, 1.25f);
+        var boxes = islands.ToDictionary(item => item.Id, item => Translate(item.Bounds, first[item.Id]));
+        var extent = boxes.Values.Aggregate((left, right) => left.Union(right));
+        output.WriteLine("seven-island partition counterexample aspect={0}", extent.Width / extent.Height);
+
+        Assert.Equal(first.OrderBy(pair => pair.Key), repeated.OrderBy(pair => pair.Key));
+        Assert.InRange(extent.Width / extent.Height, 1.1f, 1.5f);
+        AssertNoOverlap(boxes.Values, 18f, 16f);
+    }
+
+    [Fact]
     public void DeclarationRibbonWrapsAboveTheWorldAndKeepsTheGlobalAspect()
     {
         var islands = Enumerable.Range(0, 10)
@@ -353,19 +378,40 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
             VariedItems(4_096), [], Gap, Gap, 1.25f);
         var repeated = OrganicIslandPacker.PackDetailed(
             VariedItems(4_096).Reverse().ToArray(), [], Gap, Gap, 1.25f);
+        var partitionedSmall = OrganicIslandPacker.PackDetailed(
+            VariedItems(1_024), LayeredPrecedence(1_024), Gap, Gap, 1.25f);
+        var partitionedMedium = OrganicIslandPacker.PackDetailed(
+            VariedItems(2_048), LayeredPrecedence(2_048), Gap, Gap, 1.25f);
         watch.Stop();
         output.WriteLine(
-            "balanced-row comparisons: 1024={0}, 2048={1}, 4096={2}; four hinted packs={3}",
+            "balanced-row comparisons: 1024={0}, 2048={1}, 4096={2}; six hinted packs={3}",
             small.Diagnostics.RowComparisons,
             medium.Diagnostics.RowComparisons,
             large.Diagnostics.RowComparisons,
             watch.Elapsed);
+        output.WriteLine(
+            "bounded partition probes: 1024={0}, 2048={1}; candidates={2}/{3}",
+            partitionedSmall.Diagnostics.PartitionProbes,
+            partitionedMedium.Diagnostics.PartitionProbes,
+            partitionedSmall.Diagnostics.CandidateEvaluations,
+            partitionedMedium.Diagnostics.CandidateEvaluations);
 
         Assert.Equal(1_024, small.Translations.Count);
         Assert.Equal(2_048, medium.Translations.Count);
         Assert.Equal(4_096, large.Translations.Count);
         Assert.Equal(30, small.Diagnostics.WidthCandidateCount);
         Assert.Equal(4, small.Diagnostics.OrderCandidateCount);
+        Assert.Equal(120, small.Diagnostics.CandidateEvaluations);
+        Assert.Equal(0, small.Diagnostics.PartitionProbes);
+        Assert.Equal(150, partitionedSmall.Diagnostics.CandidateEvaluations);
+        Assert.Equal(150, partitionedMedium.Diagnostics.CandidateEvaluations);
+        Assert.Equal(280_380, partitionedSmall.Diagnostics.PartitionProbes);
+        Assert.Equal(560_880, partitionedMedium.Diagnostics.PartitionProbes);
+        Assert.InRange(
+            partitionedMedium.Diagnostics.PartitionProbes
+                / (double)partitionedSmall.Diagnostics.PartitionProbes,
+            1.9d,
+            2.1d);
         Assert.True(small.Diagnostics.RowComparisons > small.Diagnostics.ItemCount);
         AssertComparisonsAreNLogN(small.Diagnostics);
         AssertComparisonsAreNLogN(medium.Diagnostics);
@@ -525,6 +571,11 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
                 new OrganicIslandPackingHint(
                     PreferUpperLeft: index == 0,
                     PreferRightOrLower: index % 19 == 0)))
+            .ToArray();
+
+    private static OrganicIslandPackingPrecedence[] LayeredPrecedence(int count) =>
+        Enumerable.Range(7, count - 7)
+            .Select(index => new OrganicIslandPackingPrecedence(index - 7, index))
             .ToArray();
 
     private static void AssertComparisonsAreNLogN(OrganicIslandPackingDiagnostics diagnostics)
