@@ -31,6 +31,7 @@ public sealed class EpubPackageMetadata
     public IReadOnlyList<string> Languages { get; init; } = EmptyList<string>();
     public IReadOnlyList<EpubPackageIdentifier> Identifiers { get; init; } = EmptyList<EpubPackageIdentifier>();
     public string? OpfPath { get; init; }
+    public DateTimeOffset? ModifiedUtc { get; init; }
 
     internal static IReadOnlyList<T> ReadOnly<T>(IEnumerable<T> values) =>
         new ReadOnlyCollection<T>(values.ToList());
@@ -43,6 +44,8 @@ public sealed class EpubPackageProbeOptions
     public int MaximumWrapperEntryCount { get; init; } = 1;
     public long MaximumWrapperUncompressedBytes { get; init; } = 64L * 1024 * 1024;
     public long MaximumXmlDocumentBytes { get; init; } = 2L * 1024 * 1024;
+    public long MaximumArchiveEntryUncompressedBytes { get; init; } = 256L * 1024 * 1024;
+    public long MaximumArchiveUncompressedBytes { get; init; } = 1024L * 1024 * 1024;
 }
 
 public sealed class EpubPackageProbeResult

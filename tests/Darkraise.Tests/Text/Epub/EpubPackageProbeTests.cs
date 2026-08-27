@@ -54,6 +54,21 @@ public sealed class EpubPackageProbeTests : IDisposable
     }
 
     [Fact]
+    public async Task ProbeAsync_exposes_the_parsed_epub_three_modified_timestamp()
+    {
+        var path = await EpubFixture.WriteEpubAsync(
+            _temporaryDirectory,
+            "Timestamped",
+            packageVersion: "3.3",
+            modified: "2026-08-26T18:20:30Z");
+
+        var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(new DateTimeOffset(2026, 8, 26, 18, 20, 30, TimeSpan.Zero), result.Metadata.ModifiedUtc);
+        Assert.DoesNotContain(result.StrictFindings, finding => finding.Code == "MissingModifiedMetadata");
+    }
+
+    [Fact]
     public async Task ProbeAsync_rejects_wrapper_with_more_than_one_non_directory_entry()
     {
         var path = await EpubFixture.WriteMultiEntryWrapperAsync(_temporaryDirectory);
@@ -108,12 +123,16 @@ public sealed class EpubPackageProbeTests : IDisposable
 
     private static class EpubFixture
     {
-        public static async Task<string> WriteEpubAsync(string directory, string title, string packageVersion = "2.0")
+        public static async Task<string> WriteEpubAsync(
+            string directory,
+            string title,
+            string packageVersion = "2.0",
+            string? modified = null)
         {
             var path = Path.Combine(directory, $"{Guid.NewGuid():N}.epub");
             await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false);
-            WritePackage(archive, title, packageVersion);
+            WritePackage(archive, title, packageVersion, modified);
             return path;
         }
 
@@ -155,7 +174,7 @@ public sealed class EpubPackageProbeTests : IDisposable
             return path;
         }
 
-        private static void WritePackage(ZipArchive archive, string title, string packageVersion)
+        private static void WritePackage(ZipArchive archive, string title, string packageVersion, string? modified)
         {
             WriteEntry(
                 archive,
@@ -181,6 +200,7 @@ public sealed class EpubPackageProbeTests : IDisposable
                     <dc:subject>Horror</dc:subject>
                     <dc:language>en</dc:language>
                     <dc:identifier id="book-id">urn:test:1</dc:identifier>
+                    {(!string.IsNullOrWhiteSpace(modified) ? $"<meta property=\"dcterms:modified\">{modified}</meta>" : string.Empty)}
                   </metadata>
                   <manifest><item id="chapter" href="missing.xhtml" media-type="application/xhtml+xml" /></manifest>
                   <spine><itemref idref="chapter" /></spine>

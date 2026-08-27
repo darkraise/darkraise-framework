@@ -129,6 +129,35 @@ public sealed class EpubPackageEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task WriteMetadataAsync_rejects_a_compressed_entry_that_expands_past_the_editor_limit()
+    {
+        var source = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "compressed-bomb.epub", "Before", ["Old"]);
+        await EpubFixture.AddEntryAsync(source, "OPS/bomb.bin", Enumerable.Repeat((byte)'A', 8192).ToArray(), CompressionLevel.Optimal);
+        var editor = new EpubPackageEditor(new EpubPackageProbeOptions
+        {
+            MaximumArchiveEntryUncompressedBytes = 1024,
+            MaximumArchiveUncompressedBytes = 1024 * 1024,
+        });
+
+        await AssertFailureLeavesSourceAndNoOutputAsync(editor, source, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task WriteMetadataAsync_rejects_transformed_aggregate_output_past_the_editor_limit()
+    {
+        var source = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "aggregate-limit.epub", "Before", ["Old"]);
+        await EpubFixture.AddEntryAsync(source, "OPS/one.bin", new byte[1500]);
+        await EpubFixture.AddEntryAsync(source, "OPS/two.bin", new byte[1500]);
+        var editor = new EpubPackageEditor(new EpubPackageProbeOptions
+        {
+            MaximumArchiveEntryUncompressedBytes = 4096,
+            MaximumArchiveUncompressedBytes = 3000,
+        });
+
+        await AssertFailureLeavesSourceAndNoOutputAsync(editor, source, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task WriteMetadataAsync_rejects_a_malformed_zip_without_writing_an_output()
     {
         var source = await EpubFixture.WriteNonZipAsync(_temporaryDirectory, "not-a-zip.epub");
@@ -331,11 +360,15 @@ public sealed class EpubPackageEditorTests : IDisposable
         public static async Task AddEntryAsync(string path, string entryPath, string content) =>
             await AddEntryAsync(path, entryPath, Encoding.UTF8.GetBytes(content));
 
-        public static async Task AddEntryAsync(string path, string entryPath, byte[] content)
+        public static async Task AddEntryAsync(
+            string path,
+            string entryPath,
+            byte[] content,
+            CompressionLevel compressionLevel = CompressionLevel.NoCompression)
         {
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: false);
-            var entry = archive.CreateEntry(entryPath, CompressionLevel.NoCompression);
+            var entry = archive.CreateEntry(entryPath, compressionLevel);
             await using var entryStream = entry.Open();
             await entryStream.WriteAsync(content);
         }
