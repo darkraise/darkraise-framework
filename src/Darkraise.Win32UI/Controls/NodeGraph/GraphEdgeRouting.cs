@@ -8,4 +8,6 @@ public enum GraphEdgeRouting
     Straight,
     Step,
     SmoothStep,
+    /// <summary>Chooses an exact visible straight segment first, then an obstacle-avoiding polyline.</summary>
+    Auto,
 }

@@ -304,4 +304,38 @@ public class NodeGraphCorridorRoutingTests
         foreach (var id in new[] { "e1", "e2" })
             Assert.Equal(forward.PolylineFor(forward.Edges[id]!), reversed.PolylineFor(reversed.Edges[id]!));
     }
+
+    [Fact]
+    public void AutoUsesTheUnifiedExactStraightCandidate()
+    {
+        var graph = Graph();
+        graph.Nodes.Add(Node("a", 0f, 0f));
+        graph.Nodes.Add(Node("b", 240f, 120f));
+        graph.Edges.Add(new GraphEdge
+        {
+            Id = "auto",
+            SourceId = "a",
+            TargetId = "b",
+            Routing = GraphEdgeRouting.Auto,
+        });
+
+        Assert.Equal(
+            [new GraphPoint(100f, 20f), new GraphPoint(240f, 140f)],
+            graph.PolylineFor(graph.Edges["auto"]!));
+        Assert.Equal(1, graph.LastRoutingMetrics!.Routed);
+        Assert.Equal(0, graph.LastRoutingMetrics.Occluded);
+    }
+
+    [Fact]
+    public void ObstructedStraightIsCountedWithoutChangingItsStyle()
+    {
+        var graph = Row();
+        graph.Edges["e"]!.Routing = GraphEdgeRouting.Straight;
+
+        graph.EnsureEdgesRouted();
+
+        Assert.Equal(1, graph.LastRoutingMetrics!.Routed);
+        Assert.Equal(1, graph.LastRoutingMetrics.Occluded);
+        Assert.True(RunsUnder(graph, "e", "b"));
+    }
 }

@@ -102,6 +102,8 @@ public sealed class GraphEdge
 
     private GraphEdgeRouting _routing = GraphEdgeRouting.Bezier;
 
+    /// <summary>The requested path policy. <see cref="GraphEdgeRouting.Auto"/> may resolve to a
+    /// straight or smooth-step rendered path without mutating this authored value.</summary>
     public GraphEdgeRouting Routing
     {
         get => _routing;
@@ -318,4 +320,10 @@ public sealed class GraphEdge
     public object? Tag { get; set; }
 
     internal NodeGraph? Owner { get; set; }
+
+    // Organic layout metadata is deliberately internal: it feeds deterministic route ordering
+    // without expanding the serialized/public edge model before that metadata has a document form.
+    internal bool IsResidualRoute { get; set; }
+
+    internal int SemanticRoutingPriority { get; set; }
 }
