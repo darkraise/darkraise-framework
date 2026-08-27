@@ -103,6 +103,10 @@ public sealed class EpubPackageProbe
             var compatibilityFindings = new List<EpubProbeFinding>();
             var strictFindings = new List<EpubProbeFinding>();
             var compatibility = Classify(version, opf.EpubVersion, compatibilityFindings, strictFindings);
+            if (opf.EpubVersion == EpubVersion.Epub3 && !metadata.Metas.Any(meta => string.Equals(meta.Property, "dcterms:modified", StringComparison.Ordinal)))
+            {
+                strictFindings.Add(new EpubProbeFinding("MissingModifiedMetadata", "The EPUB 3 package is missing dcterms:modified metadata."));
+            }
 
             return new EpubPackageProbeResult
             {

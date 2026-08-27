@@ -43,6 +43,17 @@ public sealed class EpubPackageProbeTests : IDisposable
     }
 
     [Fact]
+    public async Task ProbeAsync_reports_missing_modified_as_a_strict_epub_three_finding()
+    {
+        var path = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "Missing modified", packageVersion: "3.0");
+
+        var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
+
+        Assert.Equal(EpubPackageCompatibility.Compatible, result.Compatibility);
+        Assert.Contains(result.StrictFindings, finding => finding.Code == "MissingModifiedMetadata");
+    }
+
+    [Fact]
     public async Task ProbeAsync_rejects_wrapper_with_more_than_one_non_directory_entry()
     {
         var path = await EpubFixture.WriteMultiEntryWrapperAsync(_temporaryDirectory);
@@ -97,12 +108,12 @@ public sealed class EpubPackageProbeTests : IDisposable
 
     private static class EpubFixture
     {
-        public static async Task<string> WriteEpubAsync(string directory, string title)
+        public static async Task<string> WriteEpubAsync(string directory, string title, string packageVersion = "2.0")
         {
             var path = Path.Combine(directory, $"{Guid.NewGuid():N}.epub");
             await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false);
-            WritePackage(archive, title);
+            WritePackage(archive, title, packageVersion);
             return path;
         }
 
@@ -144,7 +155,7 @@ public sealed class EpubPackageProbeTests : IDisposable
             return path;
         }
 
-        private static void WritePackage(ZipArchive archive, string title)
+        private static void WritePackage(ZipArchive archive, string title, string packageVersion)
         {
             WriteEntry(
                 archive,
@@ -163,7 +174,7 @@ public sealed class EpubPackageProbeTests : IDisposable
                 "OPS/package.opf",
                 $"""
                 <?xml version="1.0" encoding="UTF-8"?>
-                <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="book-id">
+                <package xmlns="http://www.idpf.org/2007/opf" version="{packageVersion}" unique-identifier="book-id">
                   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
                     <dc:title>{title}</dc:title>
                     <dc:creator>Author One</dc:creator>
