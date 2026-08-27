@@ -23,10 +23,35 @@ public partial class ContainerControl
     /// a control nested inside plain wrappers still resolves — CSS resolves a container query
     /// against the nearest ancestor CONTAINER, not the nearest ancestor box.
     /// </remarks>
-    protected void ResolveResponsive(int contentWidth)
+    protected void ResolveResponsive(int contentWidth) => ResolveResponsive(contentWidth, widthIsImposed: true);
+
+    /// <summary>Unbounded measure offers use this sentinel, matching the layout managers' own guard.</summary>
+    private const int UnboundedThreshold = int.MaxValue / 2;
+
+    /// <summary>
+    /// Resolves this container's subtree against <paramref name="contentWidth"/> when that width is
+    /// externally imposed.
+    /// </summary>
+    /// <param name="widthIsImposed">
+    /// True when this container's width comes from outside it — an explicit size, a stretch, or a
+    /// fill — rather than from its own children.
+    /// </param>
+    /// <remarks>
+    /// A container whose width is decided by its children cannot be a width-query subject: that width
+    /// derives from children measured under the previous rule state, so a rule changing a child's
+    /// contribution flip-flops on every pass and never settles. CSS refuses the same case through
+    /// size containment.
+    /// </remarks>
+    protected void ResolveResponsive(int contentWidth, bool widthIsImposed)
     {
-        if (contentWidth <= 0)
+        if (contentWidth <= 0 || contentWidth >= UnboundedThreshold)
             return;
+
+        if (!widthIsImposed)
+        {
+            WarnUnresolvable();
+            return;
+        }
 
         Control.BeginResponsiveResolve();
         try
@@ -37,6 +62,37 @@ public partial class ContainerControl
         {
             Control.EndResponsiveResolve();
         }
+    }
+
+    /// <summary>
+    /// Reports rules that were declared but can never resolve here. Silence would be worse than the
+    /// limitation: an author would see nothing happen and have no way to learn why.
+    /// </summary>
+    [System.Diagnostics.Conditional("DEBUG")]
+    private void WarnUnresolvable()
+    {
+        if (!SubtreeHasRules(this))
+            return;
+
+        System.Diagnostics.Debug.WriteLine(
+            $"[Darkraise.Win32UI] Responsive rules under {GetType().Name} (Name='{Name}') cannot "
+                + "resolve: this container's width is determined by its own content, so it is not a "
+                + "container-query subject. Give it an explicit width, let a parent stretch it, or move "
+                + "the rules to a container whose width is imposed."
+        );
+    }
+
+    private static bool SubtreeHasRules(ContainerControl container)
+    {
+        var children = container.Children;
+        for (int i = 0; i < children.Count; i++)
+        {
+            if (children[i].HasResponsiveRules)
+                return true;
+            if (children[i] is ContainerControl nested && !nested.IsQueryContainer && SubtreeHasRules(nested))
+                return true;
+        }
+        return false;
     }
 
     private static void ResolveSubtree(ContainerControl container, int contentWidth)
