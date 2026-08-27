@@ -101,11 +101,12 @@ internal static class UnifiedEdgeRouter
         int expansions = 0;
         var chosen = new List<(EdgeRouteRequest Request, EdgeRoute Route)>();
         var failures = new List<string>();
-
-        foreach (var request in requests
+        var orderedRequests = requests
             .OrderBy(request => request.IsResidual)
             .ThenByDescending(request => request.SemanticPriority)
-            .ThenBy(request => request.EdgeId, StringComparer.Ordinal))
+            .ThenBy(request => request.EdgeId, StringComparer.Ordinal);
+
+        foreach (var request in orderedRequests)
         {
             if (request.Ports.Count == 1
                 && request.RequestedRouting is GraphEdgeRouting.Step or GraphEdgeRouting.SmoothStep)
@@ -229,6 +230,11 @@ internal static class UnifiedEdgeRouter
                 provisional.Add(item.Request.EdgeId, item);
             }
         }
+        var stableOrder = provisional is null
+            ? null
+            : orderedRequests
+                .Select((request, order) => (request.EdgeId, Order: order))
+                .ToDictionary(item => item.EdgeId, item => item.Order, StringComparer.Ordinal);
         if (corridorMap is not null)
             failures.AddRange(PackPolylineRoutes(
                 chosen,
@@ -244,6 +250,7 @@ internal static class UnifiedEdgeRouter
             RetryRejectedRequests(
                 chosen,
                 provisional,
+                stableOrder!,
                 failures,
                 corridorMap,
                 orderedObstacles,
@@ -494,6 +501,7 @@ internal static class UnifiedEdgeRouter
     private static void RetryRejectedRequests(
         List<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
         IReadOnlyDictionary<string, (EdgeRouteRequest Request, EdgeRoute Route)> provisional,
+        IReadOnlyDictionary<string, int> stableOrder,
         List<string> failures,
         CorridorMap map,
         IReadOnlyList<GraphRect> obstacles,
@@ -518,7 +526,12 @@ internal static class UnifiedEdgeRouter
                     break;
                 EdgeRoute trial = singleton.Routes[0];
                 var trialBatch = chosen.ToList();
-                trialBatch.Add((rejected.Request, trial));
+                int originalOrder = stableOrder[edgeId];
+                int insertion = trialBatch.FindIndex(item => stableOrder[item.Request.EdgeId] > originalOrder);
+                if (insertion < 0)
+                    trialBatch.Add((rejected.Request, trial));
+                else
+                    trialBatch.Insert(insertion, (rejected.Request, trial));
                 var packFailures = PackPolylineRoutes(
                     trialBatch,
                     map,

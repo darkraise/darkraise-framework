@@ -10,7 +10,8 @@ using Darkraise.Win32UI.Theming;
 /// finds a path from the source port's cell to the target port's, costing length, bends and the
 /// edges already through a cell. A port with no free cell beside it is walled in: the edge keeps
 /// the plain path and is counted. Runs then get lanes (<see cref="LaneSpacing"/>), fan-in trunks
-/// merge when asked, and every route comes back as an axis-aligned polyline in ordinal id order.
+/// merge when asked, and every route comes back as an axis-aligned polyline in semantic order with
+/// ordinal id as the stable tie-breaker.
 /// </summary>
 internal static class CorridorRouter
 {
@@ -363,8 +364,8 @@ internal static class CorridorRouter
 
     /// <summary>
     /// Per cell: every run through it, fixed port runs pinned, free runs in across order — the
-    /// route's source coordinate across the run, then its target's, then the id — spread over the
-    /// cell's cross range less a margin each side and kept a margin apart.
+    /// route's source coordinate across the run, then its target's, semantic order, and ordinal id —
+    /// spread over the cell's cross range less a margin each side and kept a margin apart.
     /// </summary>
     private static void AssignLanes(CorridorMap map, List<Plan> plans)
     {
