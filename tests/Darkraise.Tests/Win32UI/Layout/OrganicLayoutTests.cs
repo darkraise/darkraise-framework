@@ -464,6 +464,32 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void FiniteAttachmentThatOverflowsDerivedBodyFootprintRefusesDeterministically()
+    {
+        var graph = new LayoutGraph(
+            [
+                Node("a"), Node("b"), Node("c"), Node("d"),
+                new LayoutNode(
+                    "a-overflow",
+                    new GraphSize(float.MaxValue, 16f),
+                    "a",
+                    new GraphPoint(float.MaxValue, 0f)),
+            ],
+            [new("a", "c"), new("a", "d"), new("b", "c"), new("b", "d")]);
+        var layout = new OrganicLayout();
+
+        var first = layout.Compute(graph);
+        var repeated = layout.Compute(graph);
+
+        const string reason = "The organic body embedding could not satisfy exact clearance: "
+            + "body 0 has non-finite derived footprint geometry.";
+        Assert.False(first.Applied);
+        Assert.Empty(first.Positions);
+        Assert.Equal(reason, first.Refusal);
+        Assert.Equal(first, repeated);
+    }
+
+    [Fact]
     public void LargeEdgelessGraphCompletesWithStablePositionsAndRigidGroups()
     {
         var graph = new LayoutGraph(
