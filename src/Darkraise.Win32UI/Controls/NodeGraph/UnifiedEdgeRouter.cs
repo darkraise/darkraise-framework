@@ -124,10 +124,13 @@ internal static class UnifiedEdgeRouter
         int expansions = 0;
         var chosen = new List<(EdgeRouteRequest Request, EdgeRoute Route)>();
         var failures = new List<string>();
+        var directFailures = new List<UnifiedRouteFailure>();
+        var deferredSelfLoops = new List<EdgeRouteRequest>();
         var orderedRequests = requests
             .OrderBy(request => request.IsResidual)
             .ThenByDescending(request => request.SemanticPriority)
-            .ThenBy(request => request.EdgeId, StringComparer.Ordinal);
+            .ThenBy(request => request.EdgeId, StringComparer.Ordinal)
+            .ToList();
         var selfLoopSlots = requests
             .Where(request => request.IsSelfLoop)
             .GroupBy(request => request.SourceNodeId, StringComparer.Ordinal)
@@ -140,33 +143,7 @@ internal static class UnifiedEdgeRouter
         {
             if (request.IsSelfLoop)
             {
-                EdgePortCandidate port = request.Ports
-                    .OrderBy(candidate => candidate.Preference)
-                    .ThenBy(candidate => candidate.Source)
-                    .ThenBy(candidate => candidate.Target)
-                    .First();
-                GraphPoint source = SourcePoint(request, port.Source);
-                GraphPoint target = TargetPoint(request, port.Target);
-                int slot = selfLoopSlots[request.EdgeId];
-                float slotOffset = clearance * slot;
-                float side = clearance * (2f + slot);
-                IReadOnlyList<GraphPoint> points =
-                [
-                    source,
-                    new GraphPoint(request.SourceObstacle.Right + side, source.Y + slotOffset),
-                    new GraphPoint(request.SourceObstacle.Right + side, request.SourceObstacle.Bottom + side),
-                    new GraphPoint(target.X + slotOffset, request.SourceObstacle.Bottom + side),
-                    target,
-                ];
-                chosen.Add((request, new EdgeRoute(
-                    request.EdgeId,
-                    points,
-                    port.Source,
-                    port.Target,
-                    GraphEdgeRouting.Step,
-                    0,
-                    CountBends(points),
-                    Length(points))));
+                deferredSelfLoops.Add(request);
                 continue;
             }
 
@@ -278,8 +255,20 @@ internal static class UnifiedEdgeRouter
                     winner.Length)
                 {
                     Searched = winner.Searched,
-                }));
+            }));
         }
+
+        var acceptedBaselines = orderedRequests
+            .Where(request => request.IsPlanarAccepted)
+            .ToDictionary(
+                request => request.EdgeId,
+                request => chosen.FirstOrDefault(item => string.Equals(
+                    item.Request.EdgeId,
+                    request.EdgeId,
+                    StringComparison.Ordinal)) is var existing && existing.Request is not null
+                    ? existing
+                    : (request, BaselineRoute(request)),
+                StringComparer.Ordinal);
 
         Dictionary<string, (EdgeRouteRequest Request, EdgeRoute Route)>? provisional = null;
         if (!bundleFanIn)
@@ -351,13 +340,59 @@ internal static class UnifiedEdgeRouter
         var conflictRepair = ResolveAcceptedConflicts(
             chosen,
             failures,
+            acceptedBaselines,
             orderedObstacles,
             grown,
             obstacleIndex,
             clearance,
             ref conflictCandidates,
             ref spatialCandidates);
+        foreach (var request in deferredSelfLoops)
+        {
+            EdgePortCandidate port = request.Ports
+                .OrderBy(candidate => candidate.Preference)
+                .ThenBy(candidate => candidate.Source)
+                .ThenBy(candidate => candidate.Target)
+                .First();
+            int slot = selfLoopSlots[request.EdgeId];
+            IReadOnlyList<GraphPoint>? points = null;
+            for (int candidateSlot = slot; candidateSlot < slot + 12; candidateSlot++)
+            {
+                IReadOnlyList<GraphPoint> candidate = SelfLoopPoints(request, port, candidateSlot, clearance);
+                if (!IsVisible(candidate, request, orderedObstacles, grown, obstacleIndex, ref spatialCandidates)
+                    || chosen.Any(item => GraphGeometry.PolylineIntersections(candidate, item.Route.Points)
+                            .Any(intersection => intersection.Kind is SegmentIntersectionKind.Proper
+                                or SegmentIntersectionKind.CollinearOverlap)))
+                {
+                    continue;
+                }
+                points = candidate;
+                break;
+            }
+            if (points is null)
+            {
+                failures.Add(request.EdgeId);
+                directFailures.Add(new UnifiedRouteFailure(
+                    request.EdgeId,
+                    "No deterministic side-loop slot passed exact obstacle and self-loop validation.",
+                    LocalRound: 0,
+                    ExpansionRetried: false));
+                continue;
+            }
+            chosen.Add((request, new EdgeRoute(
+                request.EdgeId,
+                points,
+                port.Source,
+                port.Target,
+                GraphEdgeRouting.Step,
+                0,
+                CountBends(points),
+                Length(points))));
+        }
+        chosen.Sort(CompareRouteOrder);
         IReadOnlyList<UnifiedRouteFailure> failureDetails = laneFailures
+            .Where(failure => !acceptedBaselines.ContainsKey(failure.EdgeId))
+            .Concat(directFailures.Where(failure => !acceptedBaselines.ContainsKey(failure.EdgeId)))
             .Concat(conflictRepair.Failures)
             .GroupBy(failure => failure.EdgeId, StringComparer.Ordinal)
             .Select(group => group.First())
@@ -396,6 +431,7 @@ internal static class UnifiedEdgeRouter
     private static ConflictRepairResult ResolveAcceptedConflicts(
         List<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
         List<string> failures,
+        IReadOnlyDictionary<string, (EdgeRouteRequest Request, EdgeRoute Route)> acceptedBaselines,
         IReadOnlyList<GraphRect> obstacles,
         IReadOnlyList<GraphRect> grown,
         GraphSpatialIndex<int> obstacleIndex,
@@ -406,6 +442,16 @@ internal static class UnifiedEdgeRouter
         const int maxRipUpsPerRound = 8;
         const int maxLocalRounds = 2;
         var unresolved = new Dictionary<string, (EdgeRouteRequest Request, EdgeRoute Route, int Round)>(StringComparer.Ordinal);
+        foreach (var baseline in acceptedBaselines.Values
+            .Where(item => chosen.All(candidate => !string.Equals(
+                candidate.Request.EdgeId,
+                item.Request.EdgeId,
+                StringComparison.Ordinal)))
+            .OrderByDescending(item => item.Request.SemanticPriority)
+            .ThenBy(item => item.Request.EdgeId, StringComparer.Ordinal))
+        {
+            unresolved[baseline.Request.EdgeId] = (baseline.Request, baseline.Route, Round: 1);
+        }
         int ripUps = 0;
         for (int round = 1; round <= maxLocalRounds; round++)
         {
@@ -452,7 +498,10 @@ internal static class UnifiedEdgeRouter
                 if (rerouted is null)
                     unresolved[item.Request.EdgeId] = item;
                 else
+                {
                     chosen.Add((item.Request, rerouted));
+                    failures.RemoveAll(id => string.Equals(id, item.Request.EdgeId, StringComparison.Ordinal));
+                }
             }
         }
 
@@ -485,7 +534,10 @@ internal static class UnifiedEdgeRouter
                 if (rerouted is null)
                     unresolved[item.Request.EdgeId] = item;
                 else
+                {
                     chosen.Add((item.Request, rerouted));
+                    failures.RemoveAll(id => string.Equals(id, item.Request.EdgeId, StringComparison.Ordinal));
+                }
             }
         }
 
@@ -505,7 +557,7 @@ internal static class UnifiedEdgeRouter
             .ThenBy(item => item.Request.EdgeId, StringComparer.Ordinal)
             .Select(item => new UnifiedRouteFailure(
                 item.Request.EdgeId,
-                "Planar crossing remained after bounded local rip-up and the component expansion retry.",
+                "The accepted route remained absent or conflicting after bounded local repair and the component expansion retry.",
                 item.Round,
                 ExpansionRetried: true))
             .ToList();
@@ -546,7 +598,8 @@ internal static class UnifiedEdgeRouter
         {
             IReadOnlyList<GraphPoint> points = RemoveConsecutiveDuplicates(candidate);
             if (!IsVisible(points, request, obstacles, grown, obstacleIndex, ref spatialCandidates)
-                || HasAcceptedConflict(request, points, chosen))
+                || HasAcceptedConflict(request, points, chosen)
+                || HasSharedInterior(points, chosen))
                 continue;
             return original with
             {
@@ -560,6 +613,33 @@ internal static class UnifiedEdgeRouter
         }
         return null;
     }
+
+    private static EdgeRoute BaselineRoute(EdgeRouteRequest request)
+    {
+        EdgePortCandidate port = OrderedPorts(request).First();
+        GraphPoint source = SourcePoint(request, port.Source);
+        GraphPoint target = TargetPoint(request, port.Target);
+        IReadOnlyList<GraphPoint> points = request.RequestedRouting == GraphEdgeRouting.Straight
+            ? [source, target]
+            : SmoothStepEdgeRouter.Polyline(new EdgeRouteContext(source, port.Source, target, port.Target));
+        return new EdgeRoute(
+            request.EdgeId,
+            points,
+            port.Source,
+            port.Target,
+            request.RequestedRouting == GraphEdgeRouting.Straight
+                ? GraphEdgeRouting.Straight
+                : PolylineRouting(request.RequestedRouting),
+            0,
+            CountBends(points),
+            Length(points));
+    }
+
+    private static bool HasSharedInterior(
+        IReadOnlyList<GraphPoint> points,
+        IReadOnlyList<(EdgeRouteRequest Request, EdgeRoute Route)> chosen) => chosen
+            .SelectMany(item => GraphGeometry.PolylineIntersections(points, item.Route.Points))
+            .Any(intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap);
 
     private static bool HasAcceptedConflict(
         EdgeRouteRequest request,
@@ -1453,6 +1533,44 @@ internal static class UnifiedEdgeRouter
         ?? (request.SourcePorts is not null && request.SourcePorts.TryGetValue(side, out var exact)
             ? exact
             : Port(request.SourceObstacle, side));
+
+    private static IReadOnlyList<GraphPoint> SelfLoopPoints(
+        EdgeRouteRequest request,
+        EdgePortCandidate port,
+        int slot,
+        float clearance)
+    {
+        GraphPoint source = SourcePoint(request, port.Source);
+        GraphPoint target = TargetPoint(request, port.Target);
+        float side = clearance * (2f + slot);
+        if (slot == 0)
+        {
+            return
+            [
+                source,
+                new GraphPoint(request.SourceObstacle.Right + side, source.Y),
+                new GraphPoint(request.SourceObstacle.Right + side, request.SourceObstacle.Bottom + side),
+                new GraphPoint(target.X, request.SourceObstacle.Bottom + side),
+                target,
+            ];
+        }
+
+        float fan = clearance * slot;
+        float entryX = source.X + clearance;
+        float entryY = source.Y - fan;
+        float exitX = target.X - fan;
+        float exitY = target.Y + clearance;
+        return
+        [
+            source,
+            new GraphPoint(entryX, entryY),
+            new GraphPoint(request.SourceObstacle.Right + side, entryY),
+            new GraphPoint(request.SourceObstacle.Right + side, request.SourceObstacle.Bottom + side),
+            new GraphPoint(exitX, request.SourceObstacle.Bottom + side),
+            new GraphPoint(exitX, exitY),
+            target,
+        ];
+    }
 
     private static GraphPoint TargetPoint(EdgeRouteRequest request, HandleSide side) =>
         request.TargetPort

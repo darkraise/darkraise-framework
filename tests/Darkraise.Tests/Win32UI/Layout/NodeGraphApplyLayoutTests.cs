@@ -25,6 +25,25 @@ public class NodeGraphApplyLayoutTests
         }
     }
 
+    private sealed class RoutingThenEmpty : IGraphLayout
+    {
+        private int _calls;
+
+        public LayoutResult Compute(LayoutGraph graph)
+        {
+            _calls++;
+            return new LayoutResult(new Dictionary<string, GraphPoint>(), LayoutMetrics.Empty)
+            {
+                EdgeRouting = _calls == 1
+                    ? new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal)
+                    {
+                        ["e"] = new("e", true, true, ["e", "peer"], true, 17),
+                    }
+                    : new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal),
+            };
+        }
+    }
+
     private static NodeGraph Graph()
     {
         var graph = new NodeGraph();
@@ -165,5 +184,27 @@ public class NodeGraphApplyLayoutTests
                 graph.PolylineFor(graph.Edges["p01"]!)),
             intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap);
         Assert.True(graph.PolylineFor(graph.Edges["loop0"]!).Count >= 5);
+    }
+
+    [Fact]
+    public void RepeatedApplyClearsRoutingMetadataMissingFromLatestResult()
+    {
+        // Production mutation caught: overlaying the latest metadata without clearing first leaves
+        // stale accepted/residual/parallel/self-loop state active after a later layout omits it.
+        var graph = Graph();
+        var layout = new RoutingThenEmpty();
+
+        graph.ApplyLayout(layout);
+        Assert.True(graph.Edges["e"]!.IsPlanarAcceptedRoute);
+        Assert.True(graph.Edges["e"]!.IsResidualRoute);
+        Assert.True(graph.Edges["e"]!.IsSelfLoopRoute);
+        Assert.Equal(["e", "peer"], graph.Edges["e"]!.ParallelRouteIds);
+
+        graph.ApplyLayout(layout);
+
+        Assert.False(graph.Edges["e"]!.IsPlanarAcceptedRoute);
+        Assert.False(graph.Edges["e"]!.IsResidualRoute);
+        Assert.False(graph.Edges["e"]!.IsSelfLoopRoute);
+        Assert.Empty(graph.Edges["e"]!.ParallelRouteIds);
     }
 }

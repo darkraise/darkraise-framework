@@ -61,8 +61,16 @@ public sealed class LayoutGraph
             }
         }
 
+        var edgeIds = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < edges.Count; i++)
         {
+            if (edges[i].Id is { } edgeId)
+            {
+                if (edgeId.Length == 0)
+                    throw new ArgumentException($"Edge {i} has an empty id.", nameof(edges));
+                if (!edgeIds.Add(edgeId))
+                    throw new ArgumentException($"Duplicate edge id '{edgeId}'.", nameof(edges));
+            }
             if (!_index.ContainsKey(edges[i].SourceId))
                 throw new ArgumentException($"Edge {i} starts at '{edges[i].SourceId}', which is not in the graph.", nameof(edges));
             if (!_index.ContainsKey(edges[i].TargetId))

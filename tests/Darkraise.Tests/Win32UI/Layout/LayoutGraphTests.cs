@@ -38,6 +38,44 @@ public class LayoutGraphTests
     }
 
     [Fact]
+    public void RejectsDuplicateNonEmptyEdgeIds()
+    {
+        // Production mutation caught: last-writer-wins metadata dictionaries silently collapse two authored edges.
+        var edges = new[]
+        {
+            new LayoutEdge("a", "b") { Id = "same" },
+            new LayoutEdge("b", "a") { Id = "same" },
+        };
+
+        var exception = Assert.Throws<ArgumentException>(() => new LayoutGraph([Node("a"), Node("b")], edges));
+
+        Assert.Contains("Duplicate edge id 'same'", exception.Message);
+    }
+
+    [Fact]
+    public void RejectsExplicitEmptyEdgeId()
+    {
+        // Production mutation caught: treating empty as legacy missing identity publishes an unusable metadata key.
+        var edge = new LayoutEdge("a", "b") { Id = string.Empty };
+
+        var exception = Assert.Throws<ArgumentException>(() => new LayoutGraph([Node("a"), Node("b")], [edge]));
+
+        Assert.Contains("empty id", exception.Message);
+    }
+
+    [Fact]
+    public void RepeatedMissingEdgeIdsRemainSourceCompatible()
+    {
+        // Production mutation caught: applying uniqueness to null/default ids breaks legacy layout-only consumers.
+        var graph = new LayoutGraph(
+            [Node("a"), Node("b")],
+            [new LayoutEdge("a", "b"), new LayoutEdge("b", "a")]);
+
+        Assert.Equal(2, graph.Edges.Count);
+        Assert.All(graph.Edges, edge => Assert.Null(edge.Id));
+    }
+
+    [Fact]
     public void RejectsConstraintOnAttachedNode()
     {
         var ex = Assert.Throws<ArgumentException>(() => new LayoutGraph([Node("a"), Node("b", parent: "a")], [], [new LayoutOrderConstraint("a", "b")]));

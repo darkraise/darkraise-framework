@@ -82,7 +82,7 @@ internal sealed class GraphSpatialIndex<T>
             return [];
 
         var seen = new HashSet<int>();
-        var (x0, x1, y0, y1) = CellRange(area);
+        var (x0, x1, y0, y1) = CellRange(area, GraphGeometry.Epsilon);
         for (int x = x0; x <= x1; x++)
         {
             for (int y = y0; y <= y1; y++)
@@ -103,12 +103,12 @@ internal sealed class GraphSpatialIndex<T>
         return results;
     }
 
-    private (int X0, int X1, int Y0, int Y1) CellRange(GraphRect rect)
+    private (int X0, int X1, int Y0, int Y1) CellRange(GraphRect rect, float padding = 0f)
     {
-        float minX = MathF.Min(rect.X, rect.Right);
-        float maxX = MathF.Max(rect.X, rect.Right);
-        float minY = MathF.Min(rect.Y, rect.Bottom);
-        float maxY = MathF.Max(rect.Y, rect.Bottom);
+        float minX = MathF.Min(rect.X, rect.Right) - padding;
+        float maxX = MathF.Max(rect.X, rect.Right) + padding;
+        float minY = MathF.Min(rect.Y, rect.Bottom) - padding;
+        float maxY = MathF.Max(rect.Y, rect.Bottom) + padding;
         return (
             (int)MathF.Floor(minX / _cellSize),
             (int)MathF.Floor(maxX / _cellSize),

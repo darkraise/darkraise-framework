@@ -244,6 +244,31 @@ public class NodeGraphUnifiedRoutingConflictTests
         Assert.Single(metrics.Issues, issue => issue.Kind == GraphGeometryIssueKind.UnmarkedCrossing);
     }
 
+    // Production mutation caught: greedy nearest-mark consumption assigns 0.0006 to the x=0
+    // contact, stranding x=0.0015 even though assigning -0.0007 first yields a complete bijection.
+    [Fact]
+    public void ValidatorFindsMaximumDeterministicBridgeBijection()
+    {
+        var graph = CrossingGraph(
+            [new GraphPoint(-1f, 0f), new GraphPoint(1f, 0f)],
+            [new GraphPoint(0f, -1f), new GraphPoint(0f, 1f), new GraphPoint(0.003f, -1f)]);
+        graph.Edges["over"]!.BridgeMarks =
+        [
+            new GraphBridge("over", "under", new GraphPoint(0.0006f, 0f), 6f),
+            new GraphBridge("over", "under", new GraphPoint(-0.0007f, 0f), 6f),
+        ];
+
+        var first = graph.ValidateGeometry();
+        var second = graph.ValidateGeometry();
+
+        Assert.Equal((2, 2, 0), (first.Crossings, first.Bridges, first.UnmarkedCrossings));
+        Assert.Equal(
+            (first.Crossings, first.Bridges, first.UnmarkedCrossings),
+            (second.Crossings, second.Bridges, second.UnmarkedCrossings));
+        Assert.Empty(first.Issues);
+        Assert.Empty(second.Issues);
+    }
+
     // Production mutation caught: removing the final bridge overlay paints both semantic strokes
     // straight through the crossing instead of masking the under-edge and arcing only the over-edge.
     [Fact]
@@ -307,12 +332,13 @@ public class NodeGraphUnifiedRoutingConflictTests
         Assert.Empty(first.Bridges);
     }
 
-    // Production mutation caught: assigning every self-loop the same two-clearance side loop makes
-    // ordinary loops on one node retain three identical interior segments.
+    // Production mutation caught: offsetting each self-loop's diagonal entry by its slot makes the
+    // (52,20)->(52,52) first loop cross the (40,20)->(58,26) second-loop entry, and never checks obstacles.
     [Fact]
     public void MultipleSelfLoopsUseStableDistinctExteriorSlots()
     {
         var node = new GraphRect(0f, 0f, 40f, 40f);
+        var blocker = new GraphRect(50f, 34f, 4f, 4f);
         EdgeRouteRequest Request(string id) => new(
             id, "node", "node", node, node, GraphEdgeRouting.Step,
             [new EdgePortCandidate(HandleSide.Right, HandleSide.Bottom, 0)], false, 0)
@@ -320,20 +346,21 @@ public class NodeGraphUnifiedRoutingConflictTests
             IsSelfLoop = true,
         };
 
-        var first = UnifiedEdgeRouter.Compute([Request("loop-c"), Request("loop-a"), Request("loop-b")], [node], 6f);
-        var second = UnifiedEdgeRouter.Compute([Request("loop-b"), Request("loop-c"), Request("loop-a")], [node], 6f);
+        var first = UnifiedEdgeRouter.Compute([Request("loop-c"), Request("loop-a"), Request("loop-b")], [node, blocker], 6f);
+        var second = UnifiedEdgeRouter.Compute([Request("loop-b"), Request("loop-c"), Request("loop-a")], [blocker, node], 6f);
 
-        Assert.Equal([52f, 58f, 64f], first.Routes.Select(route => route.Points[1].X));
+        Assert.Equal(3, first.Routes.Count);
         Assert.All(first.Routes, route =>
         {
             Assert.Equal(new GraphPoint(40f, 20f), route.Points[0]);
             Assert.Equal(new GraphPoint(20f, 40f), route.Points[^1]);
+            Assert.False(GraphGeometry.PolylineIntersectsRect(route.Points, blocker));
         });
         foreach (var pair in first.Routes.SelectMany((route, index) => first.Routes.Skip(index + 1).Select(other => (route, other))))
         {
             Assert.DoesNotContain(
                 GraphGeometry.PolylineIntersections(pair.route.Points, pair.other.Points),
-                intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap);
+                intersection => intersection.Kind is SegmentIntersectionKind.Proper or SegmentIntersectionKind.CollinearOverlap);
         }
         Assert.Equal(
             first.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
@@ -377,6 +404,89 @@ public class NodeGraphUnifiedRoutingConflictTests
         Assert.Equal(
             first.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
             second.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
+    }
+
+    // Production mutation caught: recording an accepted edge's candidate-phase failure only as a
+    // string bypasses both bounded local rounds, the expansion attempt, and structured diagnostics.
+    [Fact]
+    public void AcceptedStraightCandidateFailureReceivesBoundedRecoveryAndStructuredDetail()
+    {
+        var source = new GraphRect(0f, 0f, 40f, 40f);
+        var blocker = new GraphRect(150f, -20f, 40f, 80f);
+        var target = new GraphRect(320f, 0f, 40f, 40f);
+        var request = new EdgeRouteRequest(
+            "accepted-blocked", "source", "target", source, target, GraphEdgeRouting.Straight,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)], false, 10)
+        {
+            IsPlanarAccepted = true,
+        };
+
+        var result = UnifiedEdgeRouter.Compute([request], [target, blocker, source], 6f);
+
+        Assert.Empty(result.Routes);
+        var failure = Assert.Single(result.FailureDetails);
+        Assert.Equal(("accepted-blocked", 1, true), (failure.EdgeId, failure.LocalRound, failure.ExpansionRetried));
+        Assert.Equal(1, result.Diagnostics.ComponentExpansionRetries);
+    }
+
+    // Production mutation caught: dropping an accepted route during shared-interior removal leaves
+    // it outside the common repair machine even though a deterministic local detour can retain it.
+    [Fact]
+    public void AcceptedPostPackOmissionIsRecoveredWithoutSharedInterior()
+    {
+        var source = new GraphRect(0f, 0f, 40f, 40f);
+        var target = new GraphRect(320f, 0f, 40f, 40f);
+        EdgeRouteRequest Request(string id, int priority) => new(
+            id, "source", "target", source, target, GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)], false, priority)
+        {
+            IsPlanarAccepted = true,
+        };
+
+        var result = UnifiedEdgeRouter.Compute(
+            [Request("accepted-low", 1), Request("accepted-high", 10)],
+            [target, source],
+            6f);
+
+        Assert.Equal(2, result.Routes.Count);
+        Assert.Empty(result.FailureDetails);
+        Assert.DoesNotContain(
+            GraphGeometry.PolylineIntersections(
+                result.Routes.Single(route => route.EdgeId == "accepted-high").Points,
+                result.Routes.Single(route => route.EdgeId == "accepted-low").Points),
+            intersection => intersection.Kind is SegmentIntersectionKind.Proper or SegmentIntersectionKind.CollinearOverlap);
+    }
+
+    // Production mutation caught: maintaining separate string-only failure paths lets an accepted
+    // request disappear without the structured failure required by the final route invariant.
+    [Fact]
+    public void EveryAbsentAcceptedRequestHasExactlyOneStructuredFailure()
+    {
+        var source = new GraphRect(0f, 0f, 40f, 40f);
+        var blocker = new GraphRect(150f, -20f, 40f, 80f);
+        var target = new GraphRect(320f, 0f, 40f, 40f);
+        EdgeRouteRequest blocked = new(
+            "blocked", "source", "target", source, target, GraphEdgeRouting.Straight,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)], false, 0)
+        {
+            IsPlanarAccepted = true,
+        };
+        EdgeRouteRequest retained = new(
+            "retained", "source", "target", source, target, GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)], false, 100)
+        {
+            IsPlanarAccepted = true,
+        };
+
+        var result = UnifiedEdgeRouter.Compute([blocked, retained], [source, blocker, target], 6f);
+        string[] absentAccepted = new[] { blocked, retained }
+            .Where(request => result.Routes.All(route => route.EdgeId != request.EdgeId))
+            .Select(request => request.EdgeId)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(absentAccepted, result.FailureDetails.Select(failure => failure.EdgeId).Order(StringComparer.Ordinal));
+        Assert.Equal(result.FailureDetails.Count, result.FailureDetails.Select(failure => failure.EdgeId).Distinct().Count());
     }
 
     // Production mutation caught: an unbounded conflict loop can remove more than eight routes in
