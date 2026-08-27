@@ -24,7 +24,15 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     }
 
     /// <summary>Add a perimeter-attached shape node of the built-in <c>"shape"</c> type.</summary>
-    public NodeGraphBuilder ShapeNode(string id, GraphShape shape, string label, float x, float y, float? width = null, float? height = null)
+    public NodeGraphBuilder ShapeNode(
+        string id,
+        GraphShape shape,
+        string label,
+        float x,
+        float y,
+        float? width = null,
+        float? height = null
+    )
     {
         Control.Nodes.Add(
             new GraphNode
