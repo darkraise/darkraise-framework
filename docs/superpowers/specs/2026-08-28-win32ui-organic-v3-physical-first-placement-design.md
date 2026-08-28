@@ -40,7 +40,7 @@ For every multi-body Organic island, steps 3–5 of the original pipeline are re
 3. Compute a combinatorial embedding and grid seed for the accepted **physical** graph.
 4. Fit body templates to that seed and derive flexible body interiors from their physical member vertices.
 5. Compact the resulting clustered physical placement with exact geometry, rotation, face, precedence, and direct edge-node constraints active together.
-6. Freeze local body coordinates and world body translations only after the physical placement is accepted.
+6. Freeze derived local body coordinates when the exact-valid physical seed is accepted; freeze final world body translations only after clustered compaction is accepted.
 7. Pack islands, convert to stored coordinates, route all styles, and run the existing final semantic and geometry gates.
 
 The quotient graph remains useful for decomposition, articulation grouping, island relationships, and candidate block moves. It is no longer the sole source of geometric embedding truth.
@@ -105,10 +105,12 @@ The seed builder:
 2. groups seed vertices by body;
 3. fits fixed templates using their finite allowed choices;
 4. derives flexible template coordinates from the seed while preserving member order and incidence;
-5. normalizes translation and scale using rectangle clearance rather than a global quotient homothety;
-6. hands the clustered seed to exact compaction.
+5. regularizes flexible members and body anchors through a certified deterministic dyadic family, preserving accepted topology, protected faces, and precedence while removing direct edge-node degeneracies;
+6. applies cluster-aware power-of-two dilation only when positive-area clearance requires it, scaling body anchors and flexible locals but never fixed-template local deltas;
+7. requires an exact admissibility certificate for fixed incident clearance cones and limiting rotation/face/precedence signs, then validates the first finite exact-clear candidate;
+8. hands the clustered seed to exact compaction.
 
-If a dedicated body cannot fit the selected physical embedding, the component returns a structured physical-seed refusal. It does not alter that body's semantic template or publish partial metadata.
+The certified family is intentionally narrower than arbitrary joint semialgebraic feasibility: a candidate with invariant fixed-template contact, incompatible incident cones or precedence directions, or exhausted finite binary32 scale returns a structured physical-seed refusal stating that it is outside the certified admissible family. It does not claim mathematical infeasibility, alter that body's semantic template, or publish partial metadata. A general complete nonlinear solver remains a non-goal.
 
 ## 7. Exact coarse-to-fine compaction
 
@@ -159,7 +161,7 @@ Expected bounds per island are:
 - the planar whole-input fast path remains one `O(V + E)` left-right test;
 - a non-planar island preserves the required stable semantic-priority greedy partition by exact batch replay over each candidate prefix, taking `Θ(Σ(V + Aᵢ))`, conservatively `O(E(V + E))` and `O(EV)` for simple planar accepted prefixes;
 - the existing deterministic physical grid seed retains its current polynomial bound and must report its actual input/work counters; replacing it with a genuinely linear seed is a separate architecture task, not an accounting shortcut;
-- body-template derivation: `O(V + E)`;
+- body-template derivation plus seed regularization: output-sensitive in the number `C` of exact event constraints plus indexed scale probes; counters expose `C`, regularized contacts, probes, and maximum exponent rather than claiming a linear bound;
 - each exact compaction scale: `O((V + E) log V)` indexed work;
 - coordinate scales: a fixed binary32-domain bound, independent of coordinate magnitude at runtime;
 - island packing: unchanged `O(C log C)` with existing fixed candidate constants.
