@@ -1,7 +1,18 @@
 # Win32UI Organic v2 — Islands, Bodies, Springs
 
 **Date:** 2026-08-26
-**Status:** Approved in chat 2026-08-26 (findings, questions, approaches and sections, with the visual companion for the tree and ring shapes); awaiting the owner's review of this file
+**Status:** SUPERSEDED. Historical record; do not read as current behaviour.
+
+What survived: the island rule of §4 (bands merge only on constraint pairs crossing components) - but
+Organic no longer runs inside `ComponentLayout`, so it now benefits Hierarchical and Tree only; the §6
+cascade, minus its "a column is as wide as its widest card" rule, which commit `6ceac4d5` reversed to
+ragged columns without recording it anywhere; the §7.2 gather refusal; and the §8 side ports.
+
+What is gone: the whole of §7 body placement. `OrganicSimulation.SimulateBodies`, the gather between
+bodies, `OrganicTighten` and the downward repair loop were replaced by planar embedding, grid seeding
+and exact compaction, and were deleted on 2026-08-28. None of the §9 acceptance criteria was ever met;
+the corpus drawn-occlusion bound was last measured at 49 against a gate of 16, before this work, and
+never again. §3.5's measured id-versus-authored tie-break was never run.
 **Scope:** `ComponentLayout` and `OrganicLayout` in `Darkraise.Win32UI.Layout.Graph`, `OrganicSimulation` (rigid bodies), `OrganicCascade` (back to columns, with joins), `OrganicGather` (one new refusal); the modder's `ScriptGraphProjection` (side ports for every link style, straight ring and fan links) and its arrange checks. Supersedes the cascade fold of `2026-08-26-win32ui-organic-cascade-fold-design.md`.
 
 ## 1. Purpose
