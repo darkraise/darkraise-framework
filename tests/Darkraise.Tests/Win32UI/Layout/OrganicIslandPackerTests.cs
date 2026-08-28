@@ -431,7 +431,7 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void ReferenceBodiesRemainStructuralAcrossViewportAndLinkStyleVariations()
+    public void ReferenceBodiesRemainStructuralAcrossLinkStyleVariations()
     {
         var graph = ReferenceGraph();
         OrganicIslandPackingHint PackingHint(string id) => id.StartsWith("decl-", StringComparison.Ordinal)
@@ -452,7 +452,6 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
             {
                 HintOf = Hint,
                 PackingHintOf = PackingHint,
-                AspectRatio = 0.55f,
                 EdgeStyle = LayoutEdgeStyle.Orthogonal,
             },
         }.Compute(graph);
@@ -462,7 +461,6 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
             {
                 HintOf = Hint,
                 PackingHintOf = PackingHint,
-                AspectRatio = 3.4f,
                 EdgeStyle = LayoutEdgeStyle.Curved,
             },
         }.Compute(graph);

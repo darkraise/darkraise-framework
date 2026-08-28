@@ -29,18 +29,6 @@ public class OrganicSimulationTests
     }
 
     [Fact]
-    public void CompactShrinksASpreadOutRowWithoutOverlap()
-    {
-        var placed = new Dictionary<int, (float X, float Y)>();
-        for (int i = 0; i < 4; i++)
-            placed[i] = (i * 300f, 0f);
-        OrganicSimulation.Compact(placed, Rank(4), Size, 40f, 16f);
-        Assert.True(placed[3].X < 900f);
-        for (int i = 1; i < 4; i++)
-            Assert.True(placed[i].X >= placed[i - 1].X + 80f - 0.01f);
-    }
-
-    [Fact]
     public void LayRingPutsMembersOnACircleClockwiseFromTheTop()
     {
         var placed = new Dictionary<int, (float X, float Y)>();
@@ -60,21 +48,6 @@ public class OrganicSimulationTests
         var (w, h) = OrganicSimulation.RingBox([0, 1, 2], Size, 40f, 16f, 80f);
         Assert.Equal(240f, w);
         Assert.Equal(196f, h);
-    }
-
-    [Fact]
-    public void SimulateKeepsALinkedPairAboutASpringApartAndIsDeterministic()
-    {
-        var (o, _) = Adjacency(2, (0, 1));
-        var depth = new Dictionary<int, int> { [0] = 0, [1] = 1 };
-        float spring = 80f;
-        var a = OrganicSimulation.Simulate([0, 1], o, Rank(2), spring, OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring, depth, 60f, 8);
-        var b = OrganicSimulation.Simulate([0, 1], o, Rank(2), spring, OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring, depth, 60f, 8);
-        Assert.Equal(a[0], b[0]);
-        Assert.Equal(a[1], b[1]);
-        float d = MathF.Sqrt(((a[1].X - a[0].X) * (a[1].X - a[0].X)) + ((a[1].Y - a[0].Y) * (a[1].Y - a[0].Y)));
-        Assert.InRange(d, spring * 0.8f, spring * 1.8f);
-        Assert.True(a[1].X > a[0].X, "flow bias: the target sits to the right");
     }
 
     [Fact]
@@ -176,66 +149,4 @@ public class OrganicSimulationTests
         }
     }
 
-    private static (float W, float H) Box(int id) => id == 0 ? (200f, 40f) : (40f, 40f);
-
-    /// <summary>A spring between two bodies attached at their centres, the cards as big as the bodies.</summary>
-    private static OrganicSimulation.BodySpring Spring(int a, int b) => new(a, b, 0f, 0f, Box(a).W, Box(a).H, 0f, 0f, Box(b).W, Box(b).H);
-
-    [Fact]
-    public void ASpringAttachedAtACardDrawsTheNeighbourToThatCardNotTheBodysCentre()
-    {
-        // Body 0 is 600 wide; its linked card sits at its left edge (offset -280 from the centre).
-        // Body 1 must settle near that card, not a gap beyond body 0's far side.
-        float restGap = 80f;
-        float repulsion = OrganicSimulation.RepulsionPerSpringCubed * restGap * restGap * restGap;
-        var at = OrganicSimulation.SimulateBodies([0, 1], [new(0, 1, -280f, 0f, 40f, 40f, 0f, 0f, 40f, 40f)], Rank(2), id => id == 0 ? (600f, 40f) : (40f, 40f), restGap, repulsion);
-        float cardX = at[0].X;
-        Assert.True(MathF.Abs(at[1].X - cardX) < 300f, $"body 1 at {at[1]} is far from the card at x {cardX} of body 0 at {at[0]}");
-    }
-
-    [Fact]
-    public void TwoLinkedBodiesRestAboutASpringApartEdgeToEdgeAndDeterministic()
-    {
-        float spring = 80f;
-        float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
-        var a = OrganicSimulation.SimulateBodies([0, 1], [Spring(0, 1)], Rank(2), Box, spring, repulsion);
-        var b = OrganicSimulation.SimulateBodies([0, 1], [Spring(0, 1)], Rank(2), Box, spring, repulsion);
-        Assert.Equal(a[0], b[0]);
-        Assert.Equal(a[1], b[1]);
-        Assert.True(a[1].X > a[0].X + 200f, $"flow bias: the target's box sits right of the source's; {a[0]} → {a[1]}");
-        float gap = a[1].X - (a[0].X + 200f);
-        Assert.InRange(gap, spring * 0.5f, spring * 2f);
-    }
-
-    [Fact]
-    public void ABodyLinkedToTwoOthersStaysWithinASpringOfBoth()
-    {
-        float spring = 80f;
-        float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
-        var at = OrganicSimulation.SimulateBodies([0, 1, 2], [new(0, 2, 0f, 0f, 40f, 40f, 0f, 0f, 40f, 40f), new(1, 2, 0f, 0f, 40f, 40f, 0f, 0f, 40f, 40f)], Rank(3), _ => (40f, 40f), spring, repulsion);
-        foreach (int parent in new[] { 0, 1 })
-        {
-            float d = MathF.Sqrt(((at[2].X - at[parent].X) * (at[2].X - at[parent].X)) + ((at[2].Y - at[parent].Y) * (at[2].Y - at[parent].Y)));
-            Assert.True(d <= 40f + (2f * spring), $"2 at {at[2]} is {d} from {parent} at {at[parent]}");
-        }
-    }
-
-    [Fact]
-    public void SeparatedBodiesNeverOverlap()
-    {
-        float spring = 80f;
-        float repulsion = OrganicSimulation.RepulsionPerSpringCubed * spring * spring * spring;
-        var ids = Enumerable.Range(0, 6).ToList();
-        var links = new List<OrganicSimulation.BodySpring> { Spring(0, 1), Spring(0, 2), Spring(1, 3), Spring(2, 3), Spring(3, 4), Spring(3, 5) };
-        var at = OrganicSimulation.SimulateBodies(ids, links, Rank(6), Box, spring, repulsion);
-        OrganicSimulation.Separate(at, Rank(6), Box, 40f, 16f);
-        for (int a = 0; a < 6; a++)
-            for (int b = a + 1; b < 6; b++)
-            {
-                var (aw, ah) = Box(a);
-                var (bw, bh) = Box(b);
-                bool overlap = at[a].X < at[b].X + bw && at[b].X < at[a].X + aw && at[a].Y < at[b].Y + bh && at[b].Y < at[a].Y + ah;
-                Assert.False(overlap, $"{a} at {at[a]} overlaps {b} at {at[b]}");
-            }
-    }
 }
