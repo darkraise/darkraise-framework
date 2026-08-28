@@ -22,6 +22,15 @@ internal sealed record PlanarEmbeddingResult(
 /// </summary>
 internal static class PlanarEmbedding
 {
+    /// <summary>
+    /// Runs the exact whole-graph left-right oracle over an already normalized simple graph.
+    /// Returns a complete rotation when planar and <see langword="null"/> otherwise.
+    /// </summary>
+    internal static IReadOnlyDictionary<int, IReadOnlyList<int>>? TryComputeExactSimple(
+        int nodeCount,
+        IReadOnlyList<PlanarEdge> simpleEdges) =>
+        LeftRightPlanarity.TryEmbed(nodeCount, simpleEdges);
+
     public static PlanarEmbeddingResult Compute(int nodeCount, IReadOnlyList<PlanarEdge> edges)
     {
         if (nodeCount < 0)
@@ -72,7 +81,7 @@ internal static class PlanarEmbedding
                 parallelIds.Add(representative.Id, new StableList<int>(copies.Select(edge => edge.Id)));
         }
 
-        var fullEmbedding = LeftRightPlanarity.TryEmbed(nodeCount, representatives);
+        var fullEmbedding = TryComputeExactSimple(nodeCount, representatives);
         bool inputIsPlanar = fullEmbedding is not null;
         IReadOnlyList<PlanarEdge> accepted;
         IReadOnlyList<PlanarEdge> residual;
@@ -96,7 +105,7 @@ internal static class PlanarEmbedding
             foreach (var edge in priorityOrder)
             {
                 acceptedBuilder.Add(edge);
-                var trialRotation = LeftRightPlanarity.TryEmbed(nodeCount, acceptedBuilder);
+                var trialRotation = TryComputeExactSimple(nodeCount, acceptedBuilder);
                 if (trialRotation is null)
                 {
                     acceptedBuilder.RemoveAt(acceptedBuilder.Count - 1);
