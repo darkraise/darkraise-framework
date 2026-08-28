@@ -177,18 +177,58 @@ public class NodeGraphGeometryValidatorTests
         Assert.Contains(metrics.Issues, i => i.Kind == GraphGeometryIssueKind.EdgeNode && i.PrimaryId == "e" && i.SecondaryId == "middle");
     }
 
+    /// <summary>Two edges a planar embedding accepted must not cross. That crossing is a broken
+    /// embedding, so it is reported rather than hidden under a jump.</summary>
     [Fact]
-    public void ReportsAnUnmarkedProperCrossing()
+    public void ReportsAnUnmarkedProperCrossingBetweenTwoAcceptedRoutes()
     {
         var graph = RoutedPair(
             new FixedLineRouter(new(0f, 200f), new(100f, 300f)),
             new FixedLineRouter(new(0f, 300f), new(100f, 200f)));
+        graph.Edges["e1"]!.IsPlanarAcceptedRoute = true;
+        graph.Edges["e2"]!.IsPlanarAcceptedRoute = true;
 
         var metrics = graph.ValidateGeometry();
 
         Assert.Equal(1, metrics.Crossings);
         Assert.Equal(1, metrics.UnmarkedCrossings);
         Assert.Contains(metrics.Issues, i => i.Kind == GraphGeometryIssueKind.UnmarkedCrossing && i.PrimaryId == "e1" && i.SecondaryId == "e2");
+    }
+
+    /// <summary>A layout that publishes no planarity classification claims nothing about which
+    /// crossings were avoidable, so every crossing it draws is a retained proper crossing and earns
+    /// a jump. Hierarchical and Tree publish no classification, and without this their drawings are
+    /// refused for crossings they were never given a way to mark.</summary>
+    /// <summary>An unmarked crossing is a broken promise. A layout that classified nothing made no
+    /// promise, so its crossings are ordinary drawing rather than defects - otherwise Hierarchical
+    /// and Tree are refused for crossings they were never given any way to mark.</summary>
+    [Fact]
+    public void ACrossingIsNotUnmarkedWhenNoRouteClaimsPlanarity()
+    {
+        var graph = RoutedPair(
+            new FixedLineRouter(new(0f, 200f), new(100f, 300f)),
+            new FixedLineRouter(new(0f, 300f), new(100f, 200f)));
+
+        GraphGeometryMetrics metrics = graph.ValidateGeometry();
+
+        Assert.Equal((1, 0, 0), (metrics.Crossings, metrics.Bridges, metrics.UnmarkedCrossings));
+        Assert.DoesNotContain(metrics.Issues, i => i.Kind == GraphGeometryIssueKind.UnmarkedCrossing);
+    }
+
+    /// <summary>The claim is per graph, not per edge: once any route is classified the promise is
+    /// live, and an unclassified edge crossing an accepted one is still reported.</summary>
+    [Fact]
+    public void ACrossingIsUnmarkedOnceAnyRouteClaimsPlanarity()
+    {
+        var graph = RoutedPair(
+            new FixedLineRouter(new(0f, 200f), new(100f, 300f)),
+            new FixedLineRouter(new(0f, 300f), new(100f, 200f)));
+        graph.Edges["e1"]!.IsPlanarAcceptedRoute = true;
+
+        GraphGeometryMetrics metrics = graph.ValidateGeometry();
+
+        Assert.Equal(1, metrics.UnmarkedCrossings);
+        Assert.Contains(metrics.Issues, i => i.Kind == GraphGeometryIssueKind.UnmarkedCrossing);
     }
 
     [Fact]
@@ -317,6 +357,7 @@ public class NodeGraphGeometryValidatorTests
         var graph = RoutedPair(
             new FixedLineRouter(new(0f, 200f), new(100f, 200f)),
             new FixedLineRouter(new(50f, 100f), new(50f, 200f)));
+        graph.Edges["e1"]!.IsPlanarAcceptedRoute = true;
 
         var metrics = graph.ValidateGeometry();
 
@@ -394,6 +435,10 @@ public class NodeGraphGeometryValidatorTests
             new FixedPolylineRouter(new(0f, 200f), new(50f, 200f), new(100f, 200f)),
             new FixedLineRouter(new(50f, 100f), new(50f, 300f)));
 
+        // Claimed, so the coalescing is observable on the unmarked count too: one logical contact
+        // must raise one issue, not one per touching segment.
+        graph.Edges["e1"]!.IsPlanarAcceptedRoute = true;
+
         var metrics = graph.ValidateGeometry();
 
         Assert.Equal(1, metrics.Crossings);
@@ -418,6 +463,7 @@ public class NodeGraphGeometryValidatorTests
         var graph = RoutedPair(
             new FixedPolylineRouter(new(0f, 100f), new(100f, 100f), new(0f, 300f)),
             new FixedLineRouter(new(50f, 50f), new(50f, 350f)));
+        graph.Edges["e1"]!.IsPlanarAcceptedRoute = true;
 
         var metrics = graph.ValidateGeometry();
 
