@@ -116,19 +116,7 @@ internal sealed class GraphSpatialIndex<T>
             (int)MathF.Floor(maxY / _cellSize));
     }
 
-    private static bool RectanglesIntersect(GraphRect a, GraphRect b)
-    {
-        float aMinX = MathF.Min(a.X, a.Right);
-        float aMaxX = MathF.Max(a.X, a.Right);
-        float aMinY = MathF.Min(a.Y, a.Bottom);
-        float aMaxY = MathF.Max(a.Y, a.Bottom);
-        float bMinX = MathF.Min(b.X, b.Right);
-        float bMaxX = MathF.Max(b.X, b.Right);
-        float bMinY = MathF.Min(b.Y, b.Bottom);
-        float bMaxY = MathF.Max(b.Y, b.Bottom);
-        return aMinX <= bMaxX + GraphGeometry.Epsilon && bMinX <= aMaxX + GraphGeometry.Epsilon
-            && aMinY <= bMaxY + GraphGeometry.Epsilon && bMinY <= aMaxY + GraphGeometry.Epsilon;
-    }
+    private static bool RectanglesIntersect(GraphRect a, GraphRect b) => a.Overlaps(b);
 
     private readonly record struct Entry(T Value, GraphRect Bounds);
 }
