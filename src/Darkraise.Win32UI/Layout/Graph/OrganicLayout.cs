@@ -1226,22 +1226,25 @@ public sealed class OrganicLayout : IGraphLayout
         {
             if (!embedding.Rotation.TryGetValue(node, out IReadOnlyList<int>? around))
                 continue;
-            int order = 0;
-            foreach (int representative in around)
+            // Flattened before numbering, exactly as the classic walk does. The rotation lists
+            // representatives, but every parallel copy takes its own place around the node, so
+            // counting representatives while numbering copies reports an index past its own count —
+            // and a renderer spacing a fan as index/count draws it wrong.
+            int[] ordered = around
+                .SelectMany(representative => embedding.ParallelEdgeIds.TryGetValue(representative, out var parallel)
+                    ? parallel.Order()
+                    : Enumerable.Repeat(representative, 1))
+                .Where(edgeIndex => graph.Edges[edgeIndex].Id is { Length: > 0 } id && metadata.ContainsKey(id))
+                .ToArray();
+            for (int order = 0; order < ordered.Length; order++)
             {
-                IReadOnlyList<int> copies = embedding.ParallelEdgeIds.TryGetValue(representative, out var parallel)
-                    ? parallel : [representative];
-                foreach (int edgeIndex in copies.Order())
-                {
-                    string? edgeId = graph.Edges[edgeIndex].Id;
-                    if (string.IsNullOrEmpty(edgeId) || !metadata.TryGetValue(edgeId, out var current))
-                        continue;
-                    bool source = physicalIndex[graph.AnchorOf(graph.Edges[edgeIndex].SourceId)] == node;
-                    metadata[edgeId] = source
-                        ? current with { SourceRotationIndex = order, SourceRotationCount = around.Count }
-                        : current with { TargetRotationIndex = order, TargetRotationCount = around.Count };
-                    order++;
-                }
+                int edgeIndex = ordered[order];
+                string edgeId = graph.Edges[edgeIndex].Id!;
+                LayoutEdgeRoutingMetadata current = metadata[edgeId];
+                bool source = physicalIndex[graph.AnchorOf(graph.Edges[edgeIndex].SourceId)] == node;
+                metadata[edgeId] = source
+                    ? current with { SourceRotationIndex = order, SourceRotationCount = ordered.Length }
+                    : current with { TargetRotationIndex = order, TargetRotationCount = ordered.Length };
             }
         }
         return metadata;

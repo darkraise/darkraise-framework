@@ -58,6 +58,37 @@ public class OrganicPhysicalPlacementIntegrationTests
             reverse ? edges.Reverse().ToArray() : edges);
     }
 
+    /// <summary>A renderer spaces a fan as index/count, so an index may never reach its own count.
+    /// The physical rotation walk numbers every parallel copy but counted only representatives.</summary>
+    [Fact]
+    public void PhysicalRotationIndicesStayInsideTheirOwnCount()
+    {
+        LayoutNode[] nodes = [Node("p"), Node("q"), Node("a"), Node("b")];
+        LayoutEdge[] edges =
+        [
+            new LayoutEdge("p", "a") { Id = "p-a" },
+            new LayoutEdge("p", "a") { Id = "p-a-parallel" },
+            new LayoutEdge("p", "b") { Id = "p-b" },
+            new LayoutEdge("q", "a") { Id = "q-a" },
+            new LayoutEdge("q", "b") { Id = "q-b" },
+        ];
+
+        LayoutResult result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges));
+
+        Assert.True(result.Applied, result.Refusal);
+        Assert.Contains(result.EdgeRouting.Values, metadata => metadata.ParallelEdgeIds.Count > 1);
+        foreach ((string id, LayoutEdgeRoutingMetadata metadata) in result.EdgeRouting)
+        {
+            if (metadata.SourceRotationCount > 0)
+                Assert.InRange(metadata.SourceRotationIndex, 0, metadata.SourceRotationCount - 1);
+            if (metadata.TargetRotationCount > 0)
+                Assert.InRange(metadata.TargetRotationIndex, 0, metadata.TargetRotationCount - 1);
+            Assert.True(
+                metadata.SourceRotationCount >= 0 && metadata.TargetRotationCount >= 0,
+                $"{id} reported a negative rotation count");
+        }
+    }
+
     private static LayoutNode Node(string id) => new(id, new GraphSize(40f, 20f));
 
     private static void AssertDirectClearance(LayoutGraph graph, LayoutResult result)
