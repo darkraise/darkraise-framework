@@ -126,16 +126,16 @@ The accepted state must simultaneously satisfy:
 - semantic precedence with exact `(Y, X, numeric ID)` ties;
 - body-template invariants.
 
-Compaction starts from a valid clustered seed and uses deterministic coarse-to-fine steps. Step magnitudes descend through at most the number of binary32 exponent/significand scales needed by the finite input domain. At each scale, candidates are ordered by:
+Compaction starts from a valid clustered seed and uses deterministic coarse-to-fine steps. Overlapping supplied closed blocks are unioned transitively into disjoint rigid components. Step magnitudes descend through at most the number of binary32 exponent/significand scales needed by the finite input domain; when occupied extent exceeds the largest finite power-of-two step, the first step clamps to `2^127`. At each scale, exactly four proposals per component are scored against the scale-start snapshot and ordered once by:
 
 1. lower bounding area;
 2. shorter total accepted physical edge length;
 3. shorter total physical edge length;
 4. stable body/block ID and direction.
 
-Only exact-valid, lexicographically improving candidates are accepted. The prior fixed `iterations × 8` travel ceiling is removed; the number of scales and candidates per body/block remains fixed and graph-derived.
+The frozen proposal order is walked once. Each component can be accepted at most once at that scale; its proposal is regenerated and its affected objective/oracle checks are rerun against the current state, but proposals are never requeued or globally rescanned. Only exact-valid, lexicographically improving candidates are accepted, then one full oracle validates the accepted scale result. The prior fixed `iterations × 8` travel ceiling is removed; the number of scales and candidates per body/block remains fixed and graph-derived.
 
-Spatial indexes supply possible body, node-edge, and accepted edge-edge conflicts. Exact predicates remain authoritative.
+Spatial indexes supply possible body, node-edge, and accepted edge-edge conflicts. Mutable index updates are transactional, and candidate overflow is a local rejection. Exact predicates remain authoritative, including accepted-edge nondegeneracy. Objective reductions and affected invariant iteration use canonical stable identities so input enumeration cannot alter positions or counters. Invalid states retain typed, exact offender certificates.
 
 ## 8. Stored order and routing integration
 

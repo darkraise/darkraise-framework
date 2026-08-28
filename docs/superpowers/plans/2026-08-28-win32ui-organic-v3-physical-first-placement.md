@@ -439,17 +439,18 @@ Build deterministic content-node, clearance-footprint, and accepted-edge spatial
 
 - [ ] **Step 5: Implement deterministic coarse-to-fine moves**
 
-Start only from a valid clustered seed. Derive the first positive power-of-two step no smaller than `max(occupied extent, 1/16)`, using `1/16` as the exact layout quantum even when all configured gaps and extents are zero. Halve for at most the fixed binary32 exponent/significand-domain bound and stop after testing the `1/16` scale; never derive termination from a positive user gap. At each scale:
+Start only from a valid clustered seed. Derive the first positive power-of-two step no smaller than `max(occupied extent, 1/16)` when representable; if occupied extent exceeds the largest finite power-of-two, clamp the first step to `2^127`. Use `1/16` as the exact layout quantum even when all configured gaps and extents are zero. Halve for at most the fixed binary32 exponent/significand-domain bound and stop after testing the `1/16` scale; never derive termination from a positive user gap. Before the first scale, union overlapping supplied closed blocks transitively into disjoint rigid components. At each scale:
 
-- enumerate singleton bodies and supplied closed blocks by stable minimum body ID;
-- enumerate translations `(-step,0)`, `(0,-step)`, `(step,0)`, `(0,step)`;
+- enumerate the disjoint components by stable minimum body ID;
+- materialize exactly four proposal descriptors per component against the scale-start snapshot for translations `(-step,0)`, `(0,-step)`, `(step,0)`, `(0,step)`;
+- sort that frozen proposal list once by `(bounding area, accepted length, total physical length, component minimum body ID, direction index)`;
+- walk it once without requeue/global rescan, allow at most one accepted move per component, and regenerate/revalidate each proposal against the current positions before acceptance;
 - update the affected spatial-index entries;
 - reject candidates failing the exact oracle;
 - reject a move if either bounding area or accepted-edge length increases, so both witness-authority metrics are monotone;
-- rank the remaining valid candidates by `(bounding area, accepted length, total physical length, block ID, direction index)`;
 - accept only a strict improvement in area or accepted length, using total length and stable IDs only as ties.
 
-Do not cap travel by `iterations * 8`. Do not globally scale all seed coordinates. Use `MathF.ScaleB` or exact powers of two and reject non-finite candidates. Validate only spatially affected objects for each candidate, then run one full oracle on the accepted scale result; counted work per scale must be `O((V + E) log V + K)` for reported spatial candidates, not a full-graph validation per move.
+Do not cap travel by `iterations * 8`. Do not globally scale all seed coordinates. Use `MathF.ScaleB` or exact powers of two and reject non-finite candidates locally without aborting other directions. Validate accepted-edge nondegeneracy and the complete moved-node/boundary-edge relation. Use canonical stable-ID objective reductions and invariant traversal. Mutable spatial-index batches validate all unique/existing IDs before any mutation and commit transactionally. Validate only spatially affected objects for each candidate, then run one full oracle on the accepted scale result; counted work per scale must be `O((V + E) log V + K)` for reported spatial candidates, not a full-graph validation per move. Invalid input/result states retain typed exact offender bodies/nodes/edges rather than falling back to the whole graph.
 
 - [ ] **Step 6: Confirm determinism and complexity tests are GREEN**
 
