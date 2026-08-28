@@ -1,0 +1,217 @@
+# Organic v3 Physical-First Placement Design Amendment
+
+**Status:** approved architecture; written for owner review
+**Amends:** `2026-08-27-win32ui-organic-v3-reference-planar-design.md`
+**Scope:** Organic multi-body island embedding, compaction, and reference-coordinate measurement
+
+## 1. Reason for the amendment
+
+The original design places rigid body interiors, embeds the contracted body quotient, and only later expands and validates physical edges. The real `begin.svr` gate exposed two consequences:
+
+- a point-planar quotient seed required `2^11` global dilation to clear body rectangles, while the bounded local compactor could recover only about 1,152 relative units from a 40,960-unit separation;
+- an `OrderedShared` K3,6-derived island had a valid 15-edge physical planar backbone, yet precedence repair and heuristic member profiles could preserve the quotient rotation only by demoting seven physical accepted edges.
+
+The accepted physical graph and rigid-body geometry were being solved in the wrong order. Further internal-profile heuristics are rejected.
+
+## 2. Goals and non-goals
+
+### Goals
+
+- Seed geometry from the expanded accepted physical graph before final rigid-body bounds are frozen.
+- Preserve the selected physical accepted/residual partition, physical cyclic rotations, protected faces, semantic order, and dedicated RScript structures.
+- Produce compact rectangle-aware placement without global power-of-two whitespace surviving into the result.
+- Reserve direct edge-node clearance for every physical edge so Auto, Step, and strict Straight can share one position map.
+- Retain deterministic, output-sensitive performance suitable for the 1,242-node gate.
+
+### Non-goals
+
+- No `begin.svr`, body-number, stable-ID, mode, or link-style special cases.
+- No relaxation of exact geometry, bridge, semantic-order, or similarity thresholds.
+- No bent fallback for Straight and no unsafe rendered fallback for an omitted unified route.
+- No general-purpose nonlinear, SAT, or mixed-integer solver.
+- No attempt to compute the mathematical minimum area or crossing number.
+
+## 3. Revised pipeline
+
+For every multi-body Organic island, steps 3–5 of the original pipeline are replaced by:
+
+1. Recognize rigid bodies and emit **body templates**, not final world coordinates.
+2. Classify the expanded physical graph into accepted and residual edges in deterministic semantic order.
+3. Compute a combinatorial embedding and grid seed for the accepted **physical** graph.
+4. Fit body templates to that seed and derive flexible body interiors from their physical member vertices.
+5. Compact the resulting clustered physical placement with exact geometry, rotation, face, precedence, and direct edge-node constraints active together.
+6. Freeze local body coordinates and world body translations only after the physical placement is accepted.
+7. Pack islands, convert to stored coordinates, route all styles, and run the existing final semantic and geometry gates.
+
+The quotient graph remains useful for decomposition, articulation grouping, island relationships, and candidate block moves. It is no longer the sole source of geometric embedding truth.
+
+## 4. Body templates
+
+Each rigid body declares one of two internal-placement policies.
+
+### 4.1 Fixed-reference templates
+
+Declarations, recognized rings, full fans, east fans, and cascades retain their dedicated local algorithms. They expose:
+
+- immutable member-relative rectangles;
+- an explicit ordered list of allowed orientations; when the existing body contract supplies none, the only allowed orientation is its existing orientation;
+- physical incident member and side preferences;
+- internal accepted edges and semantic-order constraints.
+
+The physical seed positions the template as a cluster. A deterministic finite orientation choice may be used only when the original body contract permits it. No reflection or member reorder is inferred implicitly.
+
+### 4.2 Embedding-derived templates
+
+`OrderedShared` and residual shared bodies with multiple external incidences derive member-relative coordinates from their accepted physical seed:
+
+- member order is the repository `(Y, X, numeric ID)` order;
+- the physical cyclic incidence around every member is retained;
+- clearance rectangles are separated by configured gaps;
+- internal edges remain represented and exactly validated;
+- the derived local coordinates become rigid only after all island constraints pass.
+
+This replaces parabola, ring, moment-curve, or other guessed profiles. The graph embedding determines the profile.
+
+## 5. Accepted physical backbone
+
+The maximum-planar-subgraph policy runs over stable physical edge identities before geometric placement. It produces one immutable candidate containing:
+
+- accepted and residual physical edge IDs;
+- cyclic incidence at every physical node;
+- protected physical face orientations;
+- body membership and internal edges;
+- deterministic semantic priority and tie-break data.
+
+Placement may not silently demote an accepted edge. A candidate that cannot be realized with exact body geometry is refused with stage and offender details. A later implementation may add bounded deterministic backbone exchanges only through a separately specified and tested extension; this amendment does not authorize heuristic demotion.
+
+Parallel edges and self-loops retain their existing lane/loop metadata contracts. Residual edges may cross edges and receive bridges, but all physical edges—accepted or residual—must clear nonincident card footprints in the shared position map.
+
+## 6. Physical seed and cluster fitting
+
+`PhysicalEmbeddingSeedBuilder` is an internal focused component. Its logical inputs are:
+
+- physical nodes, content and clearance rectangles;
+- accepted physical edges and their combinatorial embedding;
+- residual physical edges for direct edge-node clearance only;
+- body templates and membership;
+- semantic precedence constraints;
+- configured gaps and stable ranks/IDs.
+
+Its result contains physical member coordinates, derived body-local coordinates, body world translations, and the unchanged accepted/residual and rotation metadata.
+
+The seed builder:
+
+1. obtains the deterministic planar grid seed for accepted physical vertices;
+2. groups seed vertices by body;
+3. fits fixed templates using their finite allowed choices;
+4. derives flexible template coordinates from the seed while preserving member order and incidence;
+5. normalizes translation and scale using rectangle clearance rather than a global quotient homothety;
+6. hands the clustered seed to exact compaction.
+
+If a dedicated body cannot fit the selected physical embedding, the component returns a structured physical-seed refusal. It does not alter that body's semantic template or publish partial metadata.
+
+## 7. Exact coarse-to-fine compaction
+
+`OrganicBodyCompactor` becomes cluster-aware. Candidate moves are rigid translations of one body or deterministic articulation/precedence-closed body blocks. Flexible interiors are already frozen when this phase begins.
+
+The accepted state must simultaneously satisfy:
+
+- node and footprint separation;
+- accepted physical edge versus nonincident node clearance;
+- residual direct segment versus nonincident node clearance;
+- no accepted physical proper crossing or collinear overlap;
+- physical cyclic rotation and protected-face orientation;
+- semantic precedence with exact `(Y, X, numeric ID)` ties;
+- body-template invariants.
+
+Compaction starts from a valid clustered seed and uses deterministic coarse-to-fine steps. Step magnitudes descend through at most the number of binary32 exponent/significand scales needed by the finite input domain. At each scale, candidates are ordered by:
+
+1. lower bounding area;
+2. shorter total accepted physical edge length;
+3. shorter total physical edge length;
+4. stable body/block ID and direction.
+
+Only exact-valid, lexicographically improving candidates are accepted. The prior fixed `iterations × 8` travel ceiling is removed; the number of scales and candidates per body/block remains fixed and graph-derived.
+
+Spatial indexes supply possible body, node-edge, and accepted edge-edge conflicts. Exact predicates remain authoritative.
+
+## 8. Stored order and routing integration
+
+Organic still returns one style-independent position dictionary.
+
+Stored-coordinate correction may translate only a complete rigid body or an embedding/precedence-closed block, and every candidate translation must pass the same physical geometry, rotation, and face oracle before publication. The correction may not independently mutate Y and validate rotation afterward.
+
+After placement:
+
+- Auto and Step use the unified visibility/corridor candidate pipeline;
+- Straight uses only the exact direct candidate;
+- an omitted unified route remains omitted and causes structured final refusal when required—it is never rendered through the legacy raw style fallback;
+- retained residual crossings use one bridge per exact contact as already specified.
+
+The Step candidate and omitted-fallback changes are a subsequent implementation task. They do not belong inside physical placement.
+
+## 9. Determinism and performance
+
+All physical nodes, edges, bodies, template choices, block moves, spatial candidates, and objective ties use explicit stable ordering. Hash enumeration, viewport size, wall-clock limits, and previous positions are forbidden inputs.
+
+Expected bounds per island are:
+
+- physical planarity and grid seed: `O(V + E)`;
+- body-template derivation: `O(V + E)`;
+- each exact compaction scale: `O((V + E) log V)` indexed work;
+- coordinate scales: a fixed binary32-domain bound, independent of coordinate magnitude at runtime;
+- island packing: unchanged `O(C log C)` with existing fixed candidate constants.
+
+No-residual, single-body, and already-valid compact paths retain early exits. Performance counters must expose scales, candidate moves, exact probes, and spatial candidates without changing decisions.
+
+## 10. Reference measurement coordinate space
+
+Reference similarity compares geometry, not storage anisotropy. Authored and arranged coordinates must be projected into the same explicit display/reference coordinate space before centroid, RMS, distance, aspect, ring, cascade, and link-length measurements.
+
+In particular, aspect may not be computed directly from anisotropic stored coordinates. The six capture manifests still require identical stored positions where the existing contract requires them; measurement projects those positions through the selected reference metrics before comparison.
+
+## 11. Failure behavior
+
+New structured refusal stages distinguish:
+
+- physical backbone classification;
+- physical seed/template fitting;
+- clustered exact compaction;
+- stored block correction;
+- unified routing and rendered validation.
+
+Each refusal includes stable body/node/edge offenders when available. No failure publishes positions, routing metadata, or an undo entry. Authored files and evidence inputs remain read-only.
+
+## 12. Test and acceptance additions
+
+All production behavior is test-first.
+
+### Framework RED/GREEN gates
+
+- The minimized 10-node Standard OrderedShared fixture applies with every constraint, the six-target rigid body intact, exactly 15 accepted and 4 residual physical edges, valid rotations/faces, and zero physical edge-node contacts.
+- A near-collinear heterogeneous rectangle fixture returns an exact-valid result with area and accepted-edge length no worse than its separately validated compact witness.
+- A generic accepted/residual direct-segment fixture relocates clustered bodies so every physical direct segment clears foreign footprints.
+- Fixed ring, fan, cascade, declaration, parallel-edge, and self-loop fixtures retain their local shape and metadata.
+- Reversing physical node/edge/body enumeration produces identical positions, partitions, rotations, and diagnostics.
+- Generated planar physical graphs remain crossing- and overlap-free; generated non-planar graphs have only marked residual crossings.
+- Protected large-graph tests enforce the bounds in §9.
+
+### Modder and real gates
+
+- Simple and Standard Organic planning both apply and remain link-style independent.
+- Auto, Step, and Straight share stored positions and have zero node, footprint, edge-node, and edge-overlap conflicts; retained crossings are fully bridged.
+- The dominant real island no longer inherits the quotient seed's `2^11` whitespace. Final similarity, not a `begin.svr`-specific extent constant, is the visual compactness authority.
+- Similarity metrics use the common projected coordinate space from §10.
+- The six exact 2400×1500 captures and 4800×1800 contact sheet are regenerated from a fresh session. Owner visual approval remains mandatory.
+- Existing framework, Modder, corpus, byte-identity, undo, deterministic, and Release performance gates remain binding.
+
+## 13. Superseded original statements
+
+The following original-design statements are replaced for multi-body islands:
+
+- “Place each recognized body” before planarity becomes “emit a body template; freeze it only after physical seed fitting.”
+- “Contract bodies into a quotient graph and compute planarity” becomes “use the quotient for decomposition, but classify and seed the expanded accepted physical graph.”
+- “Compaction iterates only over the quotient graph” becomes “cluster-aware compaction moves bodies/blocks while indexed exact validation covers physical nodes and edges.”
+- Post-layout rigid Y correction becomes exact-valid embedding/precedence-closed block correction.
+
+All other original Organic v3 requirements remain in force.
