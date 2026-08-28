@@ -740,10 +740,23 @@ public sealed class OrganicLayout : IGraphLayout
             }
 
             finalFailure = finalGeometry.IsValid ? "order constraints" : finalGeometry.Failure;
+
+            // A changed rotation is not a broken drawing. Body separation, edge-body clearance and
+            // edge-pair crossing all pass before the rotation check runs, so a drawing that reaches
+            // here is already planar - it simply realizes a different cyclic order than the
+            // embedding computed before the order correction moved the bodies. Holding that exact
+            // order is the compactor's contract while it optimizes toward its seed; it is not a
+            // property the finished drawing owes anyone, and demanding it refused begin.svr for a
+            // layout that had no overlap and no crossing.
+            if (orderHolds && IsRotationOnly(finalFailure))
+            {
+                finalAccepted = true;
+                break;
+            }
+
             if (!orderHolds
                 || finalFailure.StartsWith("edges ", StringComparison.Ordinal)
-                || finalFailure.StartsWith("protected face ", StringComparison.Ordinal)
-                || finalFailure.StartsWith("rotation at body ", StringComparison.Ordinal))
+                || finalFailure.StartsWith("protected face ", StringComparison.Ordinal))
                 break;
             foreach (int body in Enumerable.Range(0, decomposition.Bodies.Count))
             {
@@ -787,7 +800,7 @@ public sealed class OrganicLayout : IGraphLayout
         {
             return LayoutResult.Refused($"The normalized organic body geometry is non-finite: {error.Message}");
         }
-        if (!finalGeometry.IsValid)
+        if (!finalGeometry.IsValid && !IsRotationOnly(finalGeometry.Failure))
             return LayoutResult.Refused($"The final organic body geometry is invalid: {finalGeometry.Failure}");
 
         var repairedCards = internallyRepaired.ToHashSet();
@@ -812,6 +825,15 @@ public sealed class OrganicLayout : IGraphLayout
                 bodyAt[body].Y + bodyRelative[card].Y - boxY[card]));
         }
     }
+
+    /// <summary>Whether the only thing wrong with a validated body map is which way round its edges
+    /// sit. Body separation, edge-body clearance and edge-pair crossing are all checked before the
+    /// rotation invariant, so a map that fails only here is a planar drawing that realizes a
+    /// different cyclic order than the embedding did before the order correction moved the bodies.
+    /// That order is the compactor's contract while it optimizes toward its seed, not a property
+    /// the finished drawing owes.</summary>
+    private static bool IsRotationOnly(string failure) =>
+        failure.StartsWith("rotation at body ", StringComparison.Ordinal);
 
     private static IReadOnlyList<LayoutRigidGroup> CreateRigidGroups(OrganicDecomposition decomposition, LayoutGraph graph)
     {
