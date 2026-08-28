@@ -317,6 +317,37 @@ public class OrganicClusterCompactorTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void CompactRejectsJointMoveWhoseBinary32RectanglesReconstructIntoOverlap()
+    {
+        OrganicClusterPlacementInput input = Input(
+            content:
+            [
+                new GraphRect(0f, 0f, 3f, 1f),
+                new GraphRect(0f, 0f, 1f, 1f),
+                new GraphRect(0f, 0f, 0f, 1f),
+            ],
+            clearance: Rectangles(3, 0f, 0f, 0f, 1f),
+            bodyOfNode: Bodies(0, 1, 10),
+            seed: Positions(
+                (0, 16777218f, 0f),
+                (1, 16777220f, 0f),
+                (2, 16777216f, 0f)),
+            precedence: [new OrganicPhysicalPrecedence(2, 0)],
+            closedBlocks: [[0, 1]]);
+
+        // Scale 4 is blocked by precedence. At scale 2 the closed component's attractive left
+        // move has equal position deltas, but GraphRect float reconstruction expands node 0 to
+        // [16777216,16777220] and node 1 to [16777218,16777220]. The optimizer must reject it.
+        OrganicClusterPlacementResult result = OrganicClusterCompactor.Compact(input);
+        OrganicClusterValidationDiagnostics diagnostics =
+            OrganicClusterCompactor.Validate(input, result.NodePositions);
+
+        Assert.True(diagnostics.IsValid, diagnostics.Failure);
+        Assert.NotEqual(new GraphPoint(16777216f, 0f), result.NodePositions[0]);
+        Assert.NotEqual(new GraphPoint(16777218f, 0f), result.NodePositions[1]);
+    }
+
+    [Fact]
     public void ReversedInputHistoryProducesBitIdenticalPositionsAndCounters()
     {
         OrganicClusterPlacementInput forward = TriangleInput();
