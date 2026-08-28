@@ -27,14 +27,48 @@ internal sealed class DeterministicAabbIndex<T>
     /// <summary>Replaces existing entries and repairs only their leaf-to-root BVH paths.</summary>
     internal void Update(IEnumerable<Entry> entries)
     {
-        foreach (Entry entry in entries.OrderBy(value => value.StableId))
+        Entry[] ordered = entries.OrderBy(value => value.StableId).ToArray();
+        ValidateMaterialized(ordered, nameof(entries));
+
+        var dirty = new HashSet<Node>();
+        foreach (Entry entry in ordered)
         {
-            if (!_locations.TryGetValue(entry.StableId, out Location location))
-                throw new ArgumentException($"AABB entry {entry.StableId} does not exist.", nameof(entries));
+            Location location = _locations[entry.StableId];
             location.Leaf.Items![location.Index] = entry;
-            for (Node? node = location.Leaf; node is not null; node = node.Parent)
-                node.RecomputeBounds();
+            dirty.Add(location.Leaf);
         }
+
+        // Recompute each unique ancestor once, bottom-up. Stable node order is structural rather
+        // than hash based: every depth is visited through the original sorted leaf locations.
+        Node[] frontier = dirty.OrderBy(node => node.MinimumStableId).ToArray();
+        while (frontier.Length != 0)
+        {
+            foreach (Node node in frontier)
+                node.RecomputeBounds();
+            frontier = frontier.Select(node => node.Parent).Where(node => node is not null)
+                .Cast<Node>().Distinct().OrderBy(node => node.MinimumStableId).ToArray();
+        }
+    }
+
+    /// <summary>Validates a future batch without mutating the tree.</summary>
+    internal void ValidateUpdate(IEnumerable<Entry> entries)
+    {
+        Entry[] ordered = entries.OrderBy(value => value.StableId).ToArray();
+        ValidateMaterialized(ordered, nameof(entries));
+    }
+
+    private void ValidateMaterialized(Entry[] ordered, string parameterName)
+    {
+        for (int index = 1; index < ordered.Length; index++)
+            if (ordered[index - 1].StableId == ordered[index].StableId)
+                throw new ArgumentException(
+                    $"AABB update contains duplicate entry {ordered[index].StableId}.", parameterName);
+
+        // Validate the entire batch before touching a leaf. Callers update several indexes as one
+        // logical candidate commit, so a missing ID must never leave this index half-mutated.
+        foreach (Entry entry in ordered)
+            if (!_locations.ContainsKey(entry.StableId))
+                throw new ArgumentException($"AABB entry {entry.StableId} does not exist.", parameterName);
     }
 
     private static Node? Build(Entry[] entries, int start, int length)
@@ -127,6 +161,9 @@ internal sealed class DeterministicAabbIndex<T>
         internal Node? Left { get; } = left;
         internal Node? Right { get; } = right;
         internal Node? Parent { get; set; }
+        internal int MinimumStableId => Items is not null
+            ? Items.Min(entry => entry.StableId)
+            : Math.Min(Left!.MinimumStableId, Right!.MinimumStableId);
 
         internal void RecomputeBounds()
         {

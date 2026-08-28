@@ -125,6 +125,22 @@ public class OrganicClusterCompactorTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void CompactRejectsAttractivePrecedenceEqualityMove()
+    {
+        OrganicClusterPlacementInput input = Input(
+            content: Rectangles(2, 0f, 0f, 0f, 0f),
+            clearance: Rectangles(2, 0f, 0f, 0f, 1f),
+            bodyOfNode: Bodies(0, 1),
+            seed: Positions((0, 0f, 0f), (1, 8f, 0f)),
+            precedence: [new OrganicPhysicalPrecedence(0, 1)]);
+
+        OrganicClusterPlacementResult result = OrganicClusterCompactor.Compact(input);
+
+        Assert.True(OrganicClusterCompactor.Validate(input, result.NodePositions).IsValid);
+        Assert.NotEqual(result.NodePositions[0], result.NodePositions[1]);
+    }
+
+    [Fact]
     public void ValidationRejectsCyclicRotationReversal()
     {
         OrganicClusterPlacementInput input = Input(
@@ -142,6 +158,24 @@ public class OrganicClusterCompactorTests(ITestOutputHelper output)
 
         Assert.False(result.IsValid);
         Assert.Contains("rotation", result.Failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompactRejectsAttractiveProtectedFaceDegeneracy()
+    {
+        OrganicClusterPlacementInput input = Input(
+            content: Rectangles(3, 0f, 0f, 0f, 0f),
+            clearance: Rectangles(3, 0f, 0f, 1f, 1f),
+            bodyOfNode: Bodies(0, 1, 2),
+            seed: Positions((0, 0f, 0f), (1, 8f, 0f), (2, 0f, 8f)),
+            protectedFaces: [[0, 1, 2]]);
+
+        OrganicClusterPlacementResult result = OrganicClusterCompactor.Compact(input);
+
+        OrganicClusterValidationDiagnostics diagnostics =
+            OrganicClusterCompactor.Validate(input, result.NodePositions);
+        Assert.True(diagnostics.IsValid, diagnostics.Failure);
+        Assert.NotEqual(result.NodePositions[0], result.NodePositions[1]);
     }
 
     [Fact]
@@ -176,6 +210,69 @@ public class OrganicClusterCompactorTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AcceptedEdgeCollapseIsRejectedByValidationAndCompaction()
+    {
+        OrganicClusterPlacementInput input = Input(
+            content: Rectangles(2, 0f, 0f, 0f, 0f),
+            clearance: Rectangles(2, 0f, 0f, 0f, 0f),
+            bodyOfNode: Bodies(0, 1),
+            seed: Positions((0, 0f, 0f), (1, 1f, 0f)),
+            accepted: [new PlanarEdge(17, 0, 1)],
+            rotation: Rotation(RotationEntry(0, 17), RotationEntry(1, 17)));
+        IReadOnlyDictionary<int, GraphPoint> collapsed = Positions((0, 0f, 0f), (1, 0f, 0f));
+
+        OrganicClusterValidationDiagnostics invalid = OrganicClusterCompactor.Validate(input, collapsed);
+        OrganicClusterPlacementResult compacted = OrganicClusterCompactor.Compact(input);
+
+        Assert.False(invalid.IsValid);
+        Assert.Equal([(17, 17)], invalid.EdgePairs);
+        Assert.Contains("collapsed accepted edge 17", invalid.Failure, StringComparison.Ordinal);
+        Assert.NotEqual(compacted.NodePositions[0], compacted.NodePositions[1]);
+        Assert.True(OrganicClusterCompactor.Validate(input, compacted.NodePositions).IsValid);
+    }
+
+    [Fact]
+    public void CountersCountOnlyActuallyTestedScalesAndProposalDescriptors()
+    {
+        OrganicClusterPlacementInput input = Input(
+            content: Rectangles(2, 0f, 0f, 0f, 0f),
+            clearance: Rectangles(2, 0f, 0f, 0f, 0f),
+            bodyOfNode: Bodies(7, 7),
+            seed: Positions((0, 0f, 0f), (1, 1f, 0f)));
+
+        OrganicClusterPlacementResult result = OrganicClusterCompactor.Compact(input);
+
+        Assert.Equal(0, result.Counters.Scales);
+        Assert.Equal(0, result.Counters.CandidateMoves);
+    }
+
+    [Fact]
+    public void DuplicateAndTransitivelyOverlappingBlocksFormOneMoveComponent()
+    {
+        OrganicClusterPlacementInput input = Input(
+            content: Rectangles(4, 0f, 0f, 0f, 0f),
+            clearance: Rectangles(4, 0f, 0f, 0f, 0f),
+            bodyOfNode: Bodies(10, 20, 30, 40),
+            seed: Positions((0, 0f, 0f), (1, 16f, 0f), (2, 32f, 0f), (3, 128f, 0f)),
+            closedBlocks: [[10, 20], [10, 20], [20, 30]]);
+
+        OrganicClusterPlacementResult result = OrganicClusterCompactor.Compact(input);
+
+        // Components are {10,20,30} and {40}; the frozen schedule has exactly four descriptors each.
+        Assert.Equal(8 * result.Counters.Scales, result.Counters.CandidateMoves);
+        var delta0 = new GraphPoint(
+            result.NodePositions[0].X - input.SeedPositions[0].X,
+            result.NodePositions[0].Y - input.SeedPositions[0].Y);
+        Assert.Equal(delta0, new GraphPoint(
+            result.NodePositions[1].X - input.SeedPositions[1].X,
+            result.NodePositions[1].Y - input.SeedPositions[1].Y));
+        Assert.Equal(delta0, new GraphPoint(
+            result.NodePositions[2].X - input.SeedPositions[2].X,
+            result.NodePositions[2].Y - input.SeedPositions[2].Y));
+        Assert.True(OrganicClusterCompactor.Validate(input, result.NodePositions).IsValid);
+    }
+
+    [Fact]
     public void CompactNeverAcceptsAcceptedOrResidualEdgeNodeContacts()
     {
         OrganicClusterPlacementInput input = Input(
@@ -194,6 +291,29 @@ public class OrganicClusterCompactorTests(ITestOutputHelper output)
 
         Assert.True(diagnostics.IsValid, diagnostics.Failure);
         Assert.Empty(diagnostics.EdgeNodePairs);
+    }
+
+    [Fact]
+    public void BoundaryEdgeCannotHitDifferentNodeMovingInTheSameClosedComponent()
+    {
+        OrganicClusterPlacementInput input = Input(
+            content: Rectangles(3, 0f, 0f, 0f, 0f),
+            clearance: Rectangles(3, 0f, 0f, 0f, 0f),
+            bodyOfNode: Bodies(0, 1, 2),
+            seed: Positions((0, 0f, 0f), (1, 8f, 8f), (2, 8f, 4f)),
+            accepted: [new PlanarEdge(31, 0, 1)],
+            rotation: Rotation(RotationEntry(0, 31), RotationEntry(1, 31), RotationEntry(2)),
+            closedBlocks: [[1, 2]]);
+
+        // At the first scale, translating {1,2} left is the best area/length proposal, but it
+        // changes edge 31 to (0,0)-(0,8) while placing nonendpoint node 2 at (0,4).
+        OrganicClusterPlacementResult result = OrganicClusterCompactor.Compact(input);
+        OrganicClusterValidationDiagnostics diagnostics =
+            OrganicClusterCompactor.Validate(input, result.NodePositions);
+
+        Assert.True(diagnostics.IsValid, diagnostics.Failure);
+        Assert.Empty(diagnostics.EdgeNodePairs);
+        Assert.NotEqual(new GraphPoint(0f, 8f), result.NodePositions[1]);
     }
 
     [Fact]
@@ -221,6 +341,42 @@ public class OrganicClusterCompactorTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void DisparatePhysicalLengthsRemainBitIdenticalUnderFullInputReversal()
+    {
+        OrganicClusterPlacementInput forward = Input(
+            content: Rectangles(4, 0f, 0f, 0f, 0f),
+            clearance: Rectangles(4, 0f, 0f, 0f, 0f),
+            bodyOfNode: Bodies(40, 10, 30, 20),
+            seed: Positions(
+                (0, 0f, 0f), (1, 1024f, 0f), (2, 1536f, 0f), (3, 1536.125f, 0f)),
+            accepted:
+            [
+                new PlanarEdge(90, 0, 1),
+                new PlanarEdge(1, 1, 2),
+                new PlanarEdge(50, 2, 3),
+            ],
+            rotation: Rotation(
+                RotationEntry(0, 90), RotationEntry(1, 90, 1),
+                RotationEntry(2, 1, 50), RotationEntry(3, 50)));
+        OrganicClusterPlacementInput reversed = forward with
+        {
+            BodyOfNode = forward.BodyOfNode.Reverse().ToDictionary(pair => pair.Key, pair => pair.Value),
+            SeedPositions = forward.SeedPositions.Reverse().ToDictionary(pair => pair.Key, pair => pair.Value),
+            AcceptedEdges = forward.AcceptedEdges.Reverse()
+                .Select(edge => edge with { A = edge.B, B = edge.A }).ToArray(),
+            Rotation = forward.Rotation.Reverse().ToDictionary(pair => pair.Key, pair => pair.Value),
+        };
+
+        OrganicClusterPlacementResult first = OrganicClusterCompactor.Compact(forward);
+        OrganicClusterPlacementResult second = OrganicClusterCompactor.Compact(reversed);
+
+        Assert.Equal(first.Counters, second.Counters);
+        Assert.Equal(
+            first.NodePositions.OrderBy(pair => pair.Key).Select(Bits),
+            second.NodePositions.OrderBy(pair => pair.Key).Select(Bits));
+    }
+
+    [Fact]
     public void DeterministicAabbIndexUpdatesMovedEntriesWithoutLeavingStaleBounds()
     {
         var index = new DeterministicAabbIndex<int>(
@@ -236,6 +392,90 @@ public class OrganicClusterCompactorTests(ITestOutputHelper output)
         Assert.Equal([1], index.Query(new(100d, 100d, 101d, 101d)).Select(entry => entry.Value));
     }
 
+    [Fact]
+    public void DeterministicAabbIndexUpdateIsTransactionalForUnknownAndDuplicateIds()
+    {
+        var index = new DeterministicAabbIndex<int>(
+        [
+            new(0, 0, new(0d, 0d, 1d, 1d)),
+            new(1, 1, new(10d, 10d, 11d, 11d)),
+            new(2, 2, new(20d, 20d, 21d, 21d)),
+            new(3, 3, new(30d, 30d, 31d, 31d)),
+            new(4, 4, new(40d, 40d, 41d, 41d)),
+        ]);
+
+        Assert.Throws<ArgumentException>(() => index.Update(
+        [
+            new(0, 0, new(100d, 100d, 101d, 101d)),
+            new(99, 99, new(990d, 990d, 991d, 991d)),
+        ]));
+        Assert.Equal([0], index.Query(new(0d, 0d, 1d, 1d)).Select(entry => entry.Value));
+        Assert.Empty(index.Query(new(100d, 100d, 101d, 101d)));
+
+        ArgumentException duplicate = Assert.Throws<ArgumentException>(() => index.Update(
+        [
+            new(1, 1, new(110d, 110d, 111d, 111d)),
+            new(1, 1, new(120d, 120d, 121d, 121d)),
+        ]));
+        Assert.Contains("duplicate", duplicate.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal([1], index.Query(new(10d, 10d, 11d, 11d)).Select(entry => entry.Value));
+
+        index.Update(
+        [
+            new(0, 0, new(100d, 100d, 101d, 101d)),
+            new(4, 4, new(140d, 140d, 141d, 141d)),
+        ]);
+        Assert.Empty(index.Query(new(0d, 0d, 1d, 1d)));
+        Assert.Empty(index.Query(new(40d, 40d, 41d, 41d)));
+        Assert.Equal([0], index.Query(new(100d, 100d, 101d, 101d)).Select(entry => entry.Value));
+        Assert.Equal([4], index.Query(new(140d, 140d, 141d, 141d)).Select(entry => entry.Value));
+    }
+
+    [Fact]
+    public void ExtentAboveLargestFinitePowerOfTwoClampsAndContinuesPastOverflowDirections()
+    {
+        float huge = MathF.ScaleB(1f, 127);
+        OrganicClusterPlacementInput input = Input(
+            content: Rectangles(2, 0f, 0f, 0f, 0f),
+            clearance: Rectangles(2, 0f, 0f, 0f, 0f),
+            bodyOfNode: Bodies(0, 1),
+            seed: Positions((0, -huge, 0f), (1, huge, 0f)),
+            accepted: [new PlanarEdge(7, 0, 1)],
+            rotation: Rotation(RotationEntry(0, 7), RotationEntry(1, 7)));
+
+        OrganicClusterPlacementResult result = OrganicClusterCompactor.Compact(input);
+
+        Assert.True(OrganicClusterCompactor.Validate(input, result.NodePositions).IsValid);
+        Assert.True(AcceptedLength(input, result.NodePositions) < AcceptedLength(input, input.SeedPositions));
+        Assert.Equal(4 * 2 * result.Counters.Scales, result.Counters.CandidateMoves);
+    }
+
+    [Fact]
+    public void NonfiniteRectangleCandidateIsLocalAndLaterInwardDirectionStillCompacts()
+    {
+        float halfHuge = MathF.ScaleB(1f, 126);
+        OrganicClusterPlacementInput input = Input(
+            content:
+            [
+                new GraphRect(0f, 0f, 0f, 0f),
+                new GraphRect(halfHuge, 0f, 0f, 0f),
+            ],
+            clearance:
+            [
+                new GraphRect(0f, 0f, 0f, 0f),
+                new GraphRect(halfHuge, 0f, 0f, 0f),
+            ],
+            bodyOfNode: Bodies(0, 1),
+            seed: Positions((0, 0f, 0f), (1, halfHuge, 0f)),
+            accepted: [new PlanarEdge(70, 0, 1)],
+            rotation: Rotation(RotationEntry(0, 70), RotationEntry(1, 70)));
+
+        OrganicClusterPlacementResult result = OrganicClusterCompactor.Compact(input);
+
+        Assert.True(OrganicClusterCompactor.Validate(input, result.NodePositions).IsValid);
+        Assert.True(AcceptedLength(input, result.NodePositions) < AcceptedLength(input, input.SeedPositions));
+    }
+
     [Theory]
     [InlineData(256)]
     [InlineData(512)]
@@ -243,15 +483,31 @@ public class OrganicClusterCompactorTests(ITestOutputHelper output)
     public void IndexedSparseGrowthIsBoundedByReportedLocalCandidates(int count)
     {
         OrganicClusterPlacementInput input = SparseChain(count);
+        OrganicClusterPlacementInput reversed = input with
+        {
+            BodyOfNode = input.BodyOfNode.Reverse().ToDictionary(pair => pair.Key, pair => pair.Value),
+            SeedPositions = input.SeedPositions.Reverse().ToDictionary(pair => pair.Key, pair => pair.Value),
+            AcceptedEdges = input.AcceptedEdges.Reverse()
+                .Select(edge => edge with { A = edge.B, B = edge.A }).ToArray(),
+            Rotation = input.Rotation.Reverse().ToDictionary(pair => pair.Key, pair => pair.Value),
+        };
 
         OrganicClusterPlacementResult result = OrganicClusterCompactor.Compact(input);
+        OrganicClusterPlacementResult reversedResult = OrganicClusterCompactor.Compact(reversed);
 
         output.WriteLine(
             $"nodes={count} scales={result.Counters.Scales} candidates={result.Counters.CandidateMoves} "
             + $"spatial={result.Counters.SpatialCandidates} exact={result.Counters.ExactProbes}");
 
         Assert.True(OrganicClusterCompactor.Validate(input, result.NodePositions).IsValid);
+        Assert.Equal(result.Counters, reversedResult.Counters);
+        Assert.Equal(
+            result.NodePositions.OrderBy(pair => pair.Key).Select(Bits),
+            reversedResult.NodePositions.OrderBy(pair => pair.Key).Select(Bits));
         Assert.InRange(result.Counters.Scales, 1, 278);
+        Assert.Equal(4 * count * result.Counters.Scales, result.Counters.CandidateMoves);
+        Assert.True(result.NodePositions.Count(pair => pair.Value != input.SeedPositions[pair.Key]) >= count / 4,
+            "the protected fixture must exercise many independently improving components");
         Assert.True(result.Counters.SpatialCandidates <= count * 96,
             $"spatial candidates {result.Counters.SpatialCandidates} for {count} nodes");
         Assert.True(result.Counters.ExactProbes <= count * 192,
@@ -273,6 +529,39 @@ public class OrganicClusterCompactorTests(ITestOutputHelper output)
         Assert.Equal(OrganicPlacementStage.ClusteredCompaction, error.Stage);
         Assert.Equal(["3", "8"], error.BodyIds);
         Assert.Equal(["0", "1"], error.NodeIds);
+    }
+
+    [Fact]
+    public void MultiInvariantRefusalNamesOnlyExactRotationAndPrecedenceOffenders()
+    {
+        OrganicClusterPlacementInput input = Input(
+            content: Rectangles(5, 0f, 0f, 0f, 0f),
+            clearance: Rectangles(5, 0f, 0f, 0f, 0f),
+            bodyOfNode: Bodies(10, 11, 12, 13, 99),
+            seed: Positions(
+                (0, 0f, 0f), (1, 10f, 0f), (2, 0f, -10f), (3, -10f, 0f),
+                (4, 100f, 100f)),
+            accepted:
+            [
+                new PlanarEdge(1, 0, 1),
+                new PlanarEdge(2, 0, 2),
+                new PlanarEdge(3, 0, 3),
+            ],
+            rotation: Rotation(
+                RotationEntry(0, 1, 2, 3), RotationEntry(1, 1),
+                RotationEntry(2, 2), RotationEntry(3, 3), RotationEntry(4)),
+            precedence: [new OrganicPhysicalPrecedence(1, 3)]);
+
+        OrganicPlacementException error = Assert.Throws<OrganicPlacementException>(
+            () => OrganicClusterCompactor.Compact(input));
+
+        Assert.Equal(["10", "11", "13"], error.BodyIds);
+        Assert.Equal(["0", "1", "3"], error.NodeIds);
+        Assert.Equal(["1", "2", "3"], error.EdgeIds);
+        Assert.Contains("rotation at node 0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("precedence 1,3", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("99", error.BodyIds);
+        Assert.DoesNotContain("4", error.NodeIds);
     }
 
     private static OrganicClusterPlacementInput TriangleInput()
@@ -304,7 +593,7 @@ public class OrganicClusterCompactorTests(ITestOutputHelper output)
             content: Rectangles(count, -1f, -1f, 2f, 2f),
             clearance: Rectangles(count, -2f, -2f, 4f, 4f),
             bodyOfNode: Enumerable.Range(0, count)
-                .ToDictionary(node => node, node => node < count / 2 ? 0 : 1),
+                .ToDictionary(node => node, node => node),
             seed: positions,
             accepted: edges,
             rotation: rotation);
