@@ -113,13 +113,15 @@ internal sealed class OrganicPlacementException : InvalidOperationException
 }
 
 internal sealed record OrganicPhysicalEmbeddingCounters(
-    int AdjacencyVisits,
-    int ConflictOperations,
-    int SeedOperations);
+    int PlanarityCalls,
+    long PlanarityVertexInputs,
+    long PlanarityEdgeInputs,
+    int SeedVertices,
+    int SeedEdges);
 
 internal sealed record OrganicRejectedEdgeCertificate(
     int EdgeId,
-    IReadOnlyList<int> ConflictingAcceptedEdgeIds);
+    int AcceptedPrefixCount);
 
 internal sealed record OrganicPhysicalEmbeddingResult(
     IReadOnlyList<PlanarEdge> AcceptedEdges,
@@ -168,23 +170,23 @@ Assert.NotEmpty(result.ProtectedFaces);
 
 Construct a reversed node/edge enumeration with the same stable IDs and rank; assert accepted IDs, residual IDs, rotation cycles after canonical rotation, protected faces after canonical rotation, and positions are identical.
 
-In the same RED batch, add parallel/self-loop preservation, generated triangulated/series-parallel graphs, deterministic non-planar families, exact maximality certificates, and 256/512/1,024-node operation-counter assertions. For every accepted non-loop edge, assert its ID occurs exactly once in both endpoint rotations.
+In the same RED batch, add parallel/self-loop preservation, generated triangulated/series-parallel graphs, deterministic non-planar families, exact prefix-replay certificates, and deterministic operation-counter assertions. For every accepted non-loop edge, assert its ID occurs exactly once in both endpoint rotations. For each rejection certificate, replay `AcceptedEdges.Take(AcceptedPrefixCount) + rejected edge` through the exact planarity oracle and assert non-planar; because non-planarity is monotone under edge addition, also assert final accepted set plus the rejected edge is non-planar.
 
 - [ ] **Step 2: Run `OrganicPhysicalEmbeddingTests` and verify RED**
 
 Expected: compile failure because `OrganicPhysicalEmbedding` and its result do not exist.
 
-- [ ] **Step 3: Implement stable linear-work classification and seed publication**
+- [ ] **Step 3: Implement exact stable-prefix classification and seed publication**
 
-Sort incoming edges by `(ReferencePriority, FlowRank, Id, min(A,B), max(A,B))`. Reuse the existing left-right embedding primitives, but do not call the current non-planar `PlanarEmbedding.Compute` loop that re-embeds after every insertion. Add a deterministic single-pass physical classifier that maintains DFS/lowpoint/conflict-pair state and commits or rejects each stable edge once; every adjacency/conflict entry is pushed/popped a constant number of times. It must reproduce the fixture's 15/4 partition and emit an inclusion-maximal accepted set in stable priority order. Canonicalize every cyclic rotation at its smallest edge ID without reversing it, then call `PlanarGridSeed.Place` over accepted physical edges. Copy all collections into arrays/read-only dictionaries before returning.
+Normalize incoming simple representatives and order decisions by `(ReferencePriority, FlowRank, Id, min(A,B), max(A,B))`. Reuse the existing exact `PlanarEmbedding.Compute` stable-prefix batch oracle: the planar fast path performs one whole-input test; the non-planar path tests each accepted prefix plus the next candidate and performs one final accepted-set embedding for publication. Do not claim transactional or linear work. It must reproduce the fixture's 15/4 partition and emit an inclusion-maximal accepted set in stable decision order. For every rejected edge publish `AcceptedPrefixCount`, a compact exact replay certificate over the shared accepted-ID array; do not materialize a copied prefix or claim a minimal Kuratowski witness. Canonicalize every cyclic rotation at its smallest edge ID without reversing it, then call `PlanarGridSeed.Place` over accepted physical edges. Copy all collections into arrays/read-only dictionaries before returning.
 
 Reject non-finite or missing seed positions and rotation entries with `OrganicPlacementException(PhysicalBackbone, ...)`. Numeric layout IDs are converted with invariant culture; NodeGraph tasks pass their native string IDs. Never catch geometric failure to move an accepted edge into `ResidualEdges`.
 
-- [ ] **Step 4: Confirm metadata, generated, and linear-work tests are GREEN**
+- [ ] **Step 4: Confirm metadata, generated, and honest-work tests are GREEN**
 
 Confirm that parallel/self-loop metadata survives classification and is excluded from the simple planar embedding exactly as current contracts require. Confirm deterministic triangulated and series-parallel graphs have proper-crossing-free accepted point seeds.
 
-Add operation counters for adjacency visits, conflict-stack operations, and seed operations. On 256/512/1,024-node deterministic planar and non-planar families, assert doubling input size keeps total counted work within the documented linear constant. Assert each rejected edge has a stable conflict certificate and adding any one rejected simple edge back to the accepted set fails the exact planar embedding check.
+Count exact planarity calls and the total vertex/edge input volume passed to those calls, plus seed vertex/edge inputs. On deterministic planar and non-planar families, assert counters equal the replayed call/input totals and are identical under reversed enumeration. Record the honest bound `Θ(Σ(V + Aᵢ))`, conservatively `O(E(V + E))`; do not assert linear doubling. Assert each rejected edge has a stable prefix certificate and adding any one rejected simple edge back to the accepted set fails the exact planar embedding check. Project performance remains gated by Task 8's warmed end-to-end 150 ms test.
 
 - [ ] **Step 5: Run focused tests GREEN, then the existing embedding/seed suites**
 

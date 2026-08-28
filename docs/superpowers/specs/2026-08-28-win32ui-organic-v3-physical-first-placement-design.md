@@ -156,13 +156,15 @@ All physical nodes, edges, bodies, template choices, block moves, spatial candid
 
 Expected bounds per island are:
 
-- physical planarity and grid seed: `O(V + E)`;
+- the planar whole-input fast path remains one `O(V + E)` left-right test;
+- a non-planar island preserves the required stable semantic-priority greedy partition by exact batch replay over each candidate prefix, taking `Θ(Σ(V + Aᵢ))`, conservatively `O(E(V + E))` and `O(EV)` for simple planar accepted prefixes;
+- the existing deterministic physical grid seed retains its current polynomial bound and must report its actual input/work counters; replacing it with a genuinely linear seed is a separate architecture task, not an accounting shortcut;
 - body-template derivation: `O(V + E)`;
 - each exact compaction scale: `O((V + E) log V)` indexed work;
 - coordinate scales: a fixed binary32-domain bound, independent of coordinate magnitude at runtime;
 - island packing: unchanged `O(C log C)` with existing fixed candidate constants.
 
-No-residual, single-body, and already-valid compact paths retain early exits. Performance counters must expose scales, candidate moves, exact probes, and spatial candidates without changing decisions.
+No-residual, single-body, and already-valid compact paths retain early exits. Performance counters must expose planarity calls and total vertex/edge input volume, seed input/work, scales, candidate moves, exact probes, and spatial candidates without changing decisions. The warmed 1,242-node end-to-end 150 ms gate is authoritative for project performance. If exact stable-prefix classification misses that gate, a separately designed incremental-planarity subsystem is required; counters or semantics may not be weakened.
 
 ## 10. Reference measurement coordinate space
 
