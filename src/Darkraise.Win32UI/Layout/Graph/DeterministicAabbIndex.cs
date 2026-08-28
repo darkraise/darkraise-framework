@@ -75,14 +75,9 @@ internal sealed class DeterministicAabbIndex<T>
             Math.Min(a.MinX, b.MinX), Math.Min(a.MinY, b.MinY),
             Math.Max(a.MaxX, b.MaxX), Math.Max(a.MaxY, b.MaxY));
 
-        internal static Bounds FromRect(GraphRect rect, float grow = 0f)
-        {
-            float minX = rect.X - grow;
-            float minY = rect.Y - grow;
-            float width = rect.Width + (2f * grow);
-            float height = rect.Height + (2f * grow);
-            return new(minX, minY, minX + width, minY + height);
-        }
+        internal static Bounds FromExactEndpoints(double minX, double minY, double maxX, double maxY) => new(
+            Math.BitDecrement(minX), Math.BitDecrement(minY),
+            Math.BitIncrement(maxX), Math.BitIncrement(maxY));
 
         internal static Bounds FromSegment(GraphPoint a, GraphPoint b) => new(
             Math.Min((double)a.X, b.X), Math.Min((double)a.Y, b.Y),
