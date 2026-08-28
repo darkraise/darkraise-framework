@@ -8,6 +8,155 @@ using Darkraise.Win32UI.Controls;
 public class PhysicalEmbeddingSeedBuilderTests
 {
     [Fact]
+    public void FailedZeroEventOrientationContributesWorkBeforeLaterOrientationSucceeds()
+    {
+        var original = OrganicPhysicalEmbedding.Build(
+            2, [new PlanarEdge(7, 0, 1)], [0, 1],
+            new Dictionary<int, int> { [0] = 10, [1] = 10 });
+        OrganicPhysicalEmbeddingResult embedding = original with
+        {
+            SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(
+                new Dictionary<int, GraphPoint> { [0] = default, [1] = new(1f, 0f) }),
+        };
+        var body = OrganicBodyTemplateTests.Template(
+            [0, 1], new Dictionary<int, GraphPoint> { [0] = default, [1] = new(1f, 0f) }, 10) with
+        {
+            AllowedOrientations =
+            [
+                new OrganicTemplateOrientation(0, false),
+                new OrganicTemplateOrientation(1, false),
+            ],
+        };
+        GraphRect[] content = [new(0f, 0f, 0f, 0f), new(-1f, 0f, 0f, 0f)];
+        var input = new PhysicalEmbeddingSeedInput(content, content, [body], embedding, [], 0f);
+
+        PhysicalEmbeddingSeedResult forward = PhysicalEmbeddingSeedBuilder.Build(input);
+        OrganicPhysicalEmbeddingResult reversedEmbedding = embedding with
+        {
+            AcceptedEdges = embedding.AcceptedEdges
+                .Reverse().Select(edge => edge with { A = edge.B, B = edge.A }).ToArray(),
+        };
+        PhysicalEmbeddingSeedResult reversed = PhysicalEmbeddingSeedBuilder.Build(input with
+        {
+            Embedding = reversedEmbedding,
+        });
+
+        long exactReplayedEventTotal = 2L * embedding.AcceptedEdges.Count;
+        Assert.Equal(2, forward.Counters.OrientationCombinations);
+        Assert.True(forward.Counters.EventConstraints >= exactReplayedEventTotal);
+        Assert.Equal(exactReplayedEventTotal, forward.Counters.EventConstraints);
+        Assert.Equal(forward.Counters, reversed.Counters);
+        Assert.Equal(forward.NodePositions, reversed.NodePositions);
+        Assert.Equal(forward.FrozenBodies, reversed.FrozenBodies);
+    }
+
+    [Fact]
+    public void ZeroAcceptedEdgeEventReportsOnlyItsActualMultiEdgeCertificate()
+    {
+        PlanarEdge[] edges = [new(7, 0, 1), new(19, 2, 3)];
+        var membership = new Dictionary<int, int> { [0] = 10, [1] = 10, [2] = 20, [3] = 20 };
+        var original = OrganicPhysicalEmbedding.Build(4, edges, [0, 1, 2, 3], membership);
+        OrganicPhysicalEmbeddingResult embedding = original with
+        {
+            SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(new Dictionary<int, GraphPoint>
+            {
+                [0] = default, [1] = new(1f, 0f), [2] = new(0f, 10f), [3] = new(2f, 10f),
+            }),
+        };
+        OrganicBodyTemplate collapsed = OrganicBodyTemplateTests.Template(
+            [0, 1], new Dictionary<int, GraphPoint> { [0] = default, [1] = default }, 10) with
+        {
+            AllowedOrientations =
+            [
+                new OrganicTemplateOrientation(0, false),
+                new OrganicTemplateOrientation(1, false),
+            ],
+        };
+        OrganicBodyTemplate sound = OrganicBodyTemplateTests.Template(
+            [2, 3], new Dictionary<int, GraphPoint> { [2] = default, [3] = new(2f, 0f) }, 20);
+        GraphRect[] content =
+        [
+            new(0f, 0f, 0f, 0f), new(0f, 0f, 0f, 0f),
+            new(0f, 0f, 0f, 0f), new(0f, 0f, 0f, 0f),
+        ];
+
+        var input = new PhysicalEmbeddingSeedInput(content, content, [collapsed, sound], embedding, [], 0f);
+        OrganicPlacementException error = Refusal(
+            input,
+            "accepted-edge nondegeneracy event is identically zero");
+        OrganicPlacementException reversed = Refusal(
+            input with
+            {
+                Bodies = input.Bodies.Reverse().ToArray(),
+                Embedding = embedding with
+                {
+                    AcceptedEdges = embedding.AcceptedEdges.Reverse()
+                        .Select(edge => edge with { A = edge.B, B = edge.A }).ToArray(),
+                },
+            },
+            "accepted-edge nondegeneracy event is identically zero");
+
+        Assert.Equal(["10"], error.BodyIds);
+        Assert.Equal(["0", "1"], error.NodeIds);
+        Assert.Equal(["7"], error.EdgeIds);
+        Assert.Equal(error.Message, reversed.Message);
+        Assert.Equal(error.BodyIds, reversed.BodyIds);
+        Assert.Equal(error.NodeIds, reversed.NodeIds);
+        Assert.Equal(error.EdgeIds, reversed.EdgeIds);
+    }
+
+    [Fact]
+    public void PostScaleAcceptedEdgeCollapseReportsOnlyItsActualMultiEdgeCertificate()
+    {
+        PlanarEdge[] edges = [new(7, 0, 1), new(19, 2, 3)];
+        var membership = new Dictionary<int, int> { [0] = 10, [1] = 10, [2] = 20, [3] = 30 };
+        var original = OrganicPhysicalEmbedding.Build(4, edges, [0, 1, 2, 3], membership);
+        OrganicPhysicalEmbeddingResult embedding = original with
+        {
+            SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(new Dictionary<int, GraphPoint>
+            {
+                [0] = new(16_777_216f, 0f), [1] = new(16_777_218f, 0f),
+                [2] = new(16_777_216f, 1f), [3] = new(16_777_220f, 1f),
+            }),
+        };
+        OrganicBodyTemplate fixedBody = OrganicBodyTemplateTests.Template(
+            [0, 1], new Dictionary<int, GraphPoint> { [0] = default, [1] = new(0.75f, 0f) }, 10);
+        OrganicBodyTemplate second = OrganicBodyTemplateTests.Template(
+            [2], new Dictionary<int, GraphPoint>(), 20, OrganicBodyKind.Lone,
+            OrganicBodyTemplatePolicy.EmbeddingDerived);
+        OrganicBodyTemplate third = OrganicBodyTemplateTests.Template(
+            [3], new Dictionary<int, GraphPoint>(), 30, OrganicBodyKind.Lone,
+            OrganicBodyTemplatePolicy.EmbeddingDerived);
+        GraphRect point = new(0f, 0f, 0f, 0f);
+        GraphRect[] content = [point, new(-0.75f, 0f, 0f, 0f), point, point];
+        GraphRect[] clearance = [point, point, OrganicBodyTemplateTests.Rect(1_000_000f), point];
+        var input = new PhysicalEmbeddingSeedInput(
+            content, clearance, [fixedBody, second, third], embedding, [], 0f);
+
+        OrganicPlacementException error = Refusal(
+            input, "accepted edge collapsed after certified scale probe");
+        OrganicPlacementException reversed = Refusal(
+            input with
+            {
+                Bodies = input.Bodies.Reverse().ToArray(),
+                Embedding = embedding with
+                {
+                    AcceptedEdges = embedding.AcceptedEdges.Reverse()
+                        .Select(edge => edge with { A = edge.B, B = edge.A }).ToArray(),
+                },
+            },
+            "accepted edge collapsed after certified scale probe");
+
+        Assert.Equal(["10"], error.BodyIds);
+        Assert.Equal(["0", "1"], error.NodeIds);
+        Assert.Equal(["7"], error.EdgeIds);
+        Assert.Equal(error.Message, reversed.Message);
+        Assert.Equal(error.BodyIds, reversed.BodyIds);
+        Assert.Equal(error.NodeIds, reversed.NodeIds);
+        Assert.Equal(error.EdgeIds, reversed.EdgeIds);
+    }
+
+    [Fact]
     public void LimitingCellIncludesLargestReciprocalPowerWhoseClosedIntervalIsRootFree()
     {
         int interior = CertifiedPhysicalSeedFamily.FirstRootFreeReciprocalExponent(
@@ -38,9 +187,11 @@ public class PhysicalEmbeddingSeedBuilderTests
 
         OrganicPlacementException error = Refusal(
             OrganicBodyTemplateTests.SeedInput([collapsed], embedding, [point, point], []),
-            "outside the finite exact line-avoidance event family");
+            "accepted-edge nondegeneracy event is identically zero");
 
         Assert.Equal(OrganicPlacementStage.PhysicalSeed, error.Stage);
+        Assert.Equal(["0"], error.BodyIds);
+        Assert.Equal(["0", "1"], error.NodeIds);
         Assert.Equal(["7"], error.EdgeIds);
     }
 
