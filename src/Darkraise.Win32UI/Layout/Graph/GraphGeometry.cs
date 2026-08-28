@@ -77,10 +77,12 @@ internal static class GraphGeometry
     /// <summary>
     /// Returns the deterministic physical contact represented by a point intersection. Direction
     /// and segment permutation do not affect the result. Proper intersections use the exact dyadic
-    /// determinant of the binary32 inputs. If final binary32 rounding collapses a Proper contact
-    /// onto a segment boundary, the nearest finite interior projection in the symmetric one-ULP
-    /// neighbourhood is used. Endpoint contacts return the canonical endpoint accepted by the same
-    /// epsilon-aware predicate as <see cref="IntersectSegments"/>.
+    /// determinant of the binary32 inputs. Exact parameters prove a Proper contact is strictly
+    /// interior even when no binary32 point can represent that fact. If final rounding collapses
+    /// the contact onto a segment boundary, the nearest finite strict-interior representation in a
+    /// bounded symmetric neighbourhood is preferred; if none exists, the nearest canonical finite
+    /// non-endpoint display representative is used. Endpoint contacts return the canonical endpoint
+    /// accepted by the same epsilon-aware predicate as <see cref="IntersectSegments"/>.
     /// </summary>
     internal static GraphPoint ContactPoint(
         GraphPoint a,
@@ -123,7 +125,8 @@ internal static class GraphGeometry
         Dyadic denominator = (rx * sy) - (ry * sx);
         if (denominator.Sign == 0)
             throw new InvalidOperationException("A point intersection has no unique supporting-line contact.");
-        double t = Dyadic.Divide((qx * sy) - (qy * sx), denominator);
+        Dyadic tNumerator = (qx * sy) - (qy * sx);
+        double t = Dyadic.Divide(tNumerator, denominator);
         double exactX = (double)a.X + (t * ((double)b.X - a.X));
         double exactY = (double)a.Y + (t * ((double)b.Y - a.Y));
         var contact = new GraphPoint((float)exactX, (float)exactY);
@@ -132,12 +135,18 @@ internal static class GraphGeometry
             && (!HasStrictlyInteriorProjection(contact, a, b)
                 || !HasStrictlyInteriorProjection(contact, c, d)))
         {
-            contact = ClosestRepresentableInterior(contact, exactX, exactY, a, b, c, d);
+            Dyadic uNumerator = (qx * ry) - (qy * rx);
+            if (!IsStrictUnitRatio(tNumerator, denominator)
+                || !IsStrictUnitRatio(uNumerator, denominator))
+            {
+                throw new InvalidOperationException("A Proper intersection must have exact interior parameters.");
+            }
+            contact = ClosestRepresentableContact(contact, exactX, exactY, a, b, c, d);
         }
         return contact;
     }
 
-    private static GraphPoint ClosestRepresentableInterior(
+    private static GraphPoint ClosestRepresentableContact(
         GraphPoint rounded,
         double exactX,
         double exactY,
@@ -146,10 +155,12 @@ internal static class GraphGeometry
         GraphPoint c,
         GraphPoint d)
     {
-        float[] xs = [MathF.BitDecrement(rounded.X), rounded.X, MathF.BitIncrement(rounded.X)];
-        float[] ys = [MathF.BitDecrement(rounded.Y), rounded.Y, MathF.BitIncrement(rounded.Y)];
-        GraphPoint? best = null;
-        double bestDistance = double.PositiveInfinity;
+        IReadOnlyList<float> xs = RepresentableNeighbourhood(rounded.X);
+        IReadOnlyList<float> ys = RepresentableNeighbourhood(rounded.Y);
+        GraphPoint? closestInterior = null;
+        GraphPoint? closestDisplay = null;
+        double interiorDistance = double.PositiveInfinity;
+        double displayDistance = double.PositiveInfinity;
         foreach (float x in xs)
         {
             foreach (float y in ys)
@@ -160,9 +171,7 @@ internal static class GraphGeometry
                     || candidate == a
                     || candidate == b
                     || candidate == c
-                    || candidate == d
-                    || !HasStrictlyInteriorProjection(candidate, a, b)
-                    || !HasStrictlyInteriorProjection(candidate, c, d))
+                    || candidate == d)
                 {
                     continue;
                 }
@@ -170,17 +179,62 @@ internal static class GraphGeometry
                 double dx = (double)x - exactX;
                 double dy = (double)y - exactY;
                 double distance = (dx * dx) + (dy * dy);
-                if (distance < bestDistance
-                    || (distance == bestDistance
-                        && (best is null || ComparePoint(candidate, best.Value) < 0)))
+                SelectCloser(candidate, distance, ref closestDisplay, ref displayDistance);
+                if (HasStrictlyInteriorProjection(candidate, a, b)
+                    && HasStrictlyInteriorProjection(candidate, c, d))
                 {
-                    best = candidate;
-                    bestDistance = distance;
+                    SelectCloser(candidate, distance, ref closestInterior, ref interiorDistance);
                 }
             }
         }
 
-        return best ?? rounded;
+        return closestInterior
+            ?? closestDisplay
+            ?? throw new InvalidOperationException("A Proper contact has no finite non-endpoint display representative.");
+    }
+
+    private static IReadOnlyList<float> RepresentableNeighbourhood(float value)
+    {
+        // Two steps are a proof-derived constant bound, not a routing search limit: even when
+        // value is float.MaxValue (or -float.MaxValue), three finite values remain on each axis.
+        // Their nine pairs cannot all be the four excluded segment endpoints.
+        const int radius = 2;
+        var values = new List<float>((radius * 2) + 1) { value };
+        float lower = value;
+        float upper = value;
+        for (int step = 0; step < radius; step++)
+        {
+            lower = MathF.BitDecrement(lower);
+            upper = MathF.BitIncrement(upper);
+            if (float.IsFinite(lower))
+                values.Add(lower);
+            if (float.IsFinite(upper))
+                values.Add(upper);
+        }
+        return values;
+    }
+
+    private static void SelectCloser(
+        GraphPoint candidate,
+        double distance,
+        ref GraphPoint? closest,
+        ref double closestDistance)
+    {
+        if (distance < closestDistance
+            || (distance == closestDistance
+                && (closest is null || ComparePoint(candidate, closest.Value) < 0)))
+        {
+            closest = candidate;
+            closestDistance = distance;
+        }
+    }
+
+    private static bool IsStrictUnitRatio(Dyadic numerator, Dyadic denominator)
+    {
+        var zero = new Dyadic(BigInteger.Zero, 0);
+        return denominator.Sign > 0
+            ? numerator.CompareTo(zero) > 0 && numerator.CompareTo(denominator) < 0
+            : numerator.CompareTo(zero) < 0 && numerator.CompareTo(denominator) > 0;
     }
 
     private static bool HasStrictlyInteriorProjection(GraphPoint point, GraphPoint a, GraphPoint b)
