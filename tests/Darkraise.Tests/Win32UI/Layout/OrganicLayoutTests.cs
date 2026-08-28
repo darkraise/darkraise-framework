@@ -212,21 +212,30 @@ public class OrganicLayoutTests
     }
 
     [Fact]
-    public void ConstraintsThatCannotCoexistWithRigidGeometryAreRefusedDeterministically()
+    public void RigidOrderCorrectionRefusalFallsBackToExactSingletonPhysicalPlacement()
     {
         // The constraints collapse to body A < body B < body J < body B < body A. Satisfying them
         // would require moving c independently of q or d independently of p after body formation.
+        // The final legacy correction refuses this shape, so the public layout must use the
+        // generic singleton physical fallback rather than publish invalid geometry.
         var nodes = new List<LayoutNode> { Node("p"), Node("q"), Node("j"), Node("c"), Node("d") };
         var edges = new List<LayoutEdge> { new("p", "j"), new("q", "j"), new("q", "c"), new("p", "d") };
         var constraints = new List<LayoutOrderConstraint> { new("p", "q"), new("q", "j"), new("j", "c"), new("c", "d") };
         var graph = new LayoutGraph(nodes, edges, constraints);
         var result = new OrganicLayout().Compute(graph);
         var repeated = new OrganicLayout().Compute(graph);
-        Assert.False(result.Applied);
-        Assert.StartsWith("Rigid order correction violates the organic embedding:", result.Refusal);
-        Assert.Equal(result.Refusal, repeated.Refusal);
-        Assert.Empty(result.Positions);
-        Assert.Empty(repeated.Positions);
+        Assert.True(result.Applied, result.Refusal);
+        Assert.True(repeated.Applied, repeated.Refusal);
+        Assert.Equal(result.Positions.OrderBy(pair => pair.Key), repeated.Positions.OrderBy(pair => pair.Key));
+        Assert.Equal(result.EdgeRouting, repeated.EdgeRouting);
+        Assert.Empty(result.RigidGroups);
+        OrganicPlacementDiagnostics diagnostics = Assert.IsType<OrganicPlacementDiagnostics>(
+            result.PhysicalPlacementDiagnostics);
+        Assert.True(diagnostics.Validation.IsValid, diagnostics.Validation.Failure);
+        Assert.Empty(diagnostics.Validation.ContentNodePairs);
+        Assert.Empty(diagnostics.Validation.FootprintPairs);
+        Assert.Empty(diagnostics.Validation.EdgeNodePairs);
+        Assert.Empty(diagnostics.Validation.EdgePairs);
     }
 
     [Fact]
