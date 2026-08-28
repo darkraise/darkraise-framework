@@ -22,6 +22,29 @@ public class PhysicalEmbeddingSeedBuilderTests
     }
 
     [Fact]
+    public void RequiredIdenticallyZeroAcceptedEdgeEventRefusesWithoutPartialResult()
+    {
+        var original = OrganicPhysicalEmbedding.Build(
+            2, [new PlanarEdge(7, 0, 1)], [0, 1],
+            new Dictionary<int, int> { [0] = 0, [1] = 0 });
+        OrganicPhysicalEmbeddingResult embedding = original with
+        {
+            SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(
+                new Dictionary<int, GraphPoint> { [0] = default, [1] = default }),
+        };
+        var collapsed = OrganicBodyTemplateTests.Template(
+            [0, 1], new Dictionary<int, GraphPoint> { [0] = default, [1] = default });
+        GraphRect point = new(0f, 0f, 0f, 0f);
+
+        OrganicPlacementException error = Refusal(
+            OrganicBodyTemplateTests.SeedInput([collapsed], embedding, [point, point], []),
+            "outside the finite exact line-avoidance event family");
+
+        Assert.Equal(OrganicPlacementStage.PhysicalSeed, error.Stage);
+        Assert.Equal(["7"], error.EdgeIds);
+    }
+
+    [Fact]
     public void EventCertificatesCoverAcceptedEdgeNondegeneracyAndEveryForeignAcceptedVertex()
     {
         PlanarEdge[] edges = [new(0, 0, 1), new(1, 1, 2), new(2, 2, 0)];
@@ -178,6 +201,67 @@ public class PhysicalEmbeddingSeedBuilderTests
         AssertExactValid(input, result.NodePositions);
         Assert.Equal(20f, MathF.Abs(result.NodePositions[1].X - result.NodePositions[2].X));
         Assert.True(result.Counters.ScaleProbes > 2);
+    }
+
+    [Fact]
+    public void ExponentZeroAcceptsExactFiniteEmbeddingDerivedMapWithoutOverflow()
+    {
+        var original = OrganicPhysicalEmbedding.Build(
+            3, [], [0, 1, 2], new Dictionary<int, int> { [0] = 0, [1] = 0, [2] = 0 });
+        var expected = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(-float.MaxValue, -3f),
+            [1] = new(-float.MaxValue / 2f, -2f),
+            [2] = new(float.MaxValue, -1f),
+        };
+        OrganicPhysicalEmbeddingResult embedding = original with
+        {
+            SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(expected),
+        };
+        var body = OrganicBodyTemplateTests.Template(
+            [0, 1, 2], new Dictionary<int, GraphPoint>(), 0, OrganicBodyKind.OrderedShared,
+            OrganicBodyTemplatePolicy.EmbeddingDerived);
+        GraphRect point = new(0f, 0f, 0f, 0f);
+
+        PhysicalEmbeddingSeedResult result = PhysicalEmbeddingSeedBuilder.Build(
+            OrganicBodyTemplateTests.SeedInput([body], embedding, [point, point, point], []));
+
+        foreach ((int node, GraphPoint pointValue) in expected)
+        {
+            Assert.Equal(BitConverter.SingleToInt32Bits(pointValue.X),
+                BitConverter.SingleToInt32Bits(result.NodePositions[node].X));
+            Assert.Equal(BitConverter.SingleToInt32Bits(pointValue.Y),
+                BitConverter.SingleToInt32Bits(result.NodePositions[node].Y));
+        }
+    }
+
+    [Fact]
+    public void CandidateMapBitIdentityDistinguishesSignedZeroAndHonorsHashContract()
+    {
+        float negativeZero = BitConverter.Int32BitsToSingle(int.MinValue);
+        IReadOnlyDictionary<int, GraphPoint> positive = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(0f, 2f),
+            [1] = new(3f, 4f),
+        };
+        IReadOnlyDictionary<int, GraphPoint> signed = new Dictionary<int, GraphPoint>
+        {
+            [1] = new(3f, 4f),
+            [0] = new(negativeZero, 2f),
+        };
+        IReadOnlyDictionary<int, GraphPoint> equalBitsReversed = new Dictionary<int, GraphPoint>
+        {
+            [1] = new(3f, 4f),
+            [0] = new(0f, 2f),
+        };
+        IEqualityComparer<IReadOnlyDictionary<int, GraphPoint>> comparer =
+            CertifiedPhysicalSeedFamily.PositionMapBitComparer;
+
+        Assert.False(CertifiedPhysicalSeedFamily.PositionMapsHaveSameBits(positive, signed));
+        Assert.False(comparer.Equals(positive, signed));
+        Assert.True(CertifiedPhysicalSeedFamily.PositionMapsHaveSameBits(positive, equalBitsReversed));
+        Assert.True(comparer.Equals(positive, equalBitsReversed));
+        Assert.Equal(comparer.GetHashCode(positive), comparer.GetHashCode(equalBitsReversed));
     }
 
     [Fact]
@@ -456,6 +540,7 @@ public class PhysicalEmbeddingSeedBuilderTests
             OrganicBodyTemplateTests.SeedInput([body], embedding, [point, point], []));
 
         Assert.Equal(new GraphPoint(1f, 0f), result.FrozenBodies[0].LocalPositions[1]);
+        Assert.NotEqual(result.NodePositions[0], result.NodePositions[1]);
     }
 
     [Fact]
