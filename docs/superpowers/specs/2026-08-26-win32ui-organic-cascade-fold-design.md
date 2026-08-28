@@ -1,7 +1,11 @@
 # Win32UI Organic Cascade Fold
 
 **Date:** 2026-08-26
-**Status:** Approved in chat 2026-08-26 (questions, approach and sections); revised the same day after the first build — a fixed children-per-row count folded siblings but not chains and made `begin.svr` 13,480 wide in Standard mode, so the fold now aims at a shape (§2.1–2.2)
+**Status:** SUPERSEDED by `2026-08-26-win32ui-organic-v2-islands-bodies-design.md`, which is itself
+superseded - see that file. Nothing of the fold remains in the code: there is no `ChildrenPerRow`, no
+area-and-aspect wrap and no four-item floor. Historical record only.
+
+Originally: approved in chat 2026-08-26 (questions, approach and sections); revised the same day after the first build — a fixed children-per-row count folded siblings but not chains and made `begin.svr` 13,480 wide in Standard mode, so the fold now aims at a shape (§2.1–2.2)
 **Scope:** `OrganicCascade` in `Darkraise.Win32UI.Layout.Graph` lays a subtree out as a block whose cards and child blocks wrap into rows within a width budget from the subtree's area and a target aspect, instead of one column per depth with sibling subtrees stacked. One new option. The modder passes its canvas aspect.
 
 ## 1. Purpose

@@ -1,7 +1,14 @@
 # Win32UI Organic v3 — Reference-Planar Layout and Unified Routing
 
 **Date:** 2026-08-27
-**Status:** Approved in chat on 2026-08-27; written specification awaiting owner review
+**Status:** Partly shipped, and the authority for the geometry that ships. Tasks 1-13A were implemented;
+Task 14 never ran, so the 150 ms Release budget in §11 has never been enforced and no post-v3 corpus
+sweep was recorded. The §14 acceptance was never reached: the one six-way `begin.svr` run had every
+Standard variant refuse, and the only clean capture failed the visual check at 0.05 fit zoom.
+
+The physical-first amendment that followed this document was retired on 2026-08-28 - see
+`2026-08-28-win32ui-organic-v3-physical-first-placement-design.md`. The quotient path described here is
+what ships.
 **Scope:** `Darkraise.Win32UI.Layout.Graph`, `NodeGraph` routing and geometry metrics, and Darkraise Modder's script layout adapter, capture harness, and acceptance suites. This design supersedes the geometry, routing, validation, packing-aspect, and acceptance portions of `2026-08-26-win32ui-organic-v2-islands-bodies-design.md`; its script semantic-order and reference-substructure decisions remain in force unless replaced explicitly below.
 
 ## 1. Purpose

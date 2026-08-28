@@ -1,6 +1,21 @@
 # Organic v3 Physical-First Placement Design Amendment
 
-**Status:** approved architecture; written for owner review
+**Status:** RETIRED 2026-08-28. Implemented as Tasks 1-3 and part of Task 4, then removed in full.
+
+Its own execution ledger (`.superpowers/sdd/2026-08-28-win32ui-organic-v3-physical-first-placement/progress.md`,
+final entry) ruled the architecture a dead end: "separately solving exact physical geometry and then
+semantic order is architecturally incompatible for `begin.svr`". The last real measurement, checkpoint 3,
+finished stored-order correction and still refused at node pair 117/118 with 21 node overlaps, 33
+edge-node intersections and 322 unmarked crossings.
+
+Two further facts settled it. The path never ran on the graph it was built for: the gate required every
+body to be `Lone` or `Residual`, which no cascade, ring or fan satisfies, so `begin.svr` always took the
+quotient path. And the singleton fallback it added published drawings that violated the order
+constraints it was given - `LayoutPropertyTests` was already catching that as "applied seed 10 broke a
+constraint".
+
+The subsystem was deleted (about 7,300 lines including tests). A rigid-order refusal now refuses.
+Tasks 5-8 were never started. This document is kept as the record of the attempt, not as a live design.
 **Amends:** `2026-08-27-win32ui-organic-v3-reference-planar-design.md`
 **Scope:** Organic multi-body island embedding, compaction, and reference-coordinate measurement
 
