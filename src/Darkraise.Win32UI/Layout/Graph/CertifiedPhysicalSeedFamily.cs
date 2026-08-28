@@ -14,6 +14,9 @@ internal static class CertifiedPhysicalSeedFamily
     private const int MaximumScaleExponent = 127;
     private const int MaximumParameterExponent = 149;
 
+    internal static IEqualityComparer<IReadOnlyDictionary<int, GraphPoint>> PositionMapBitComparer =>
+        PositionMapEqualityComparer.Instance;
+
     internal static PhysicalEmbeddingSeedResult Build(PhysicalEmbeddingSeedInput input)
     {
         Validate(input);
@@ -59,7 +62,7 @@ internal static class CertifiedPhysicalSeedFamily
                 {
                     float parameter = MathF.ScaleB(1f, -parameterExponent);
                     IReadOnlyDictionary<int, GraphPoint> regularized = Move(fit.Positions, family.NodeDirections, parameter);
-                    bool enteredZeroRoundingCell = SamePositions(regularized, fit.Positions);
+                    bool enteredZeroRoundingCell = PositionMapsHaveSameBits(regularized, fit.Positions);
                     if (!RemovesCertifiedContacts(input, regularized, family.Contacts)
                         || !PreservesStrictInvariants(input, regularized, fit.Bodies)
                         || !AllPlacedRectanglesFinite(input, regularized))
@@ -74,8 +77,12 @@ internal static class CertifiedPhysicalSeedFamily
                     {
                         work.ScaleProbes++;
                         work.MaximumScaleExponent = Math.Max(work.MaximumScaleExponent, scaleExponent);
-                        if (!scale.TryAtExponent(scaleExponent, out IReadOnlyDictionary<int, GraphPoint>? candidatePositions))
+                        ScaleAttempt scaleAttempt = scale.TryAtExponent(
+                            scaleExponent, out IReadOnlyDictionary<int, GraphPoint>? candidatePositions);
+                        if (scaleAttempt == ScaleAttempt.FutureExponentsImpossible)
                             break;
+                        if (scaleAttempt == ScaleAttempt.CandidateInvalid)
+                            continue;
                         if (!distinctCandidateMaps.Add(candidatePositions))
                             continue;
                         if (!IsExactValidExceptIncident(input, candidatePositions, fit.Bodies, physical, work))
@@ -579,8 +586,12 @@ internal static class CertifiedPhysicalSeedFamily
             yield return Area(input, positions, directions, face);
         foreach (OrganicPhysicalPrecedence precedence in input.Precedence)
         {
-            yield return CoordinateDifference(input, positions, directions, precedence.BeforeNode, precedence.AfterNode, y: true);
-            yield return CoordinateDifference(input, positions, directions, precedence.BeforeNode, precedence.AfterNode, y: false);
+            Quadratic y = CoordinateDifference(
+                input, positions, directions, precedence.BeforeNode, precedence.AfterNode, y: true);
+            yield return y.IsZero
+                ? CoordinateDifference(
+                    input, positions, directions, precedence.BeforeNode, precedence.AfterNode, y: false)
+                : y;
         }
         foreach (OrganicBodyTemplate body in bodies.Where(
             body => body.Policy == OrganicBodyTemplatePolicy.EmbeddingDerived))
@@ -588,8 +599,10 @@ internal static class CertifiedPhysicalSeedFamily
         {
             int before = body.NodeIndices[index - 1];
             int after = body.NodeIndices[index];
-            yield return RawCoordinateDifference(positions, directions, before, after, y: true);
-            yield return RawCoordinateDifference(positions, directions, before, after, y: false);
+            Quadratic y = RawCoordinateDifference(positions, directions, before, after, y: true);
+            yield return y.IsZero
+                ? RawCoordinateDifference(positions, directions, before, after, y: false)
+                : y;
         }
         IReadOnlyDictionary<int, PlanarEdge> byId = PhysicalById(input.Embedding);
         foreach (OrganicBodyTemplate body in bodies)
@@ -680,6 +693,13 @@ internal static class CertifiedPhysicalSeedFamily
     {
         if (!AllPlacedRectanglesFinite(input, positions))
             return false;
+        foreach (PlanarEdge edge in input.Embedding.AcceptedEdges)
+        {
+            GraphPoint a = Endpoint(input, positions, edge.A);
+            GraphPoint b = Endpoint(input, positions, edge.B);
+            if (a.X == b.X && a.Y == b.Y)
+                return false;
+        }
         if (!PreservesStrictInvariants(input, positions, bodies))
             return false;
         foreach ((int first, int second) in NodePairCandidates(input, positions, HalfGap(input)))
@@ -882,42 +902,80 @@ internal static class CertifiedPhysicalSeedFamily
             return new ClusterScale(positions, fit, cluster, origin);
         }
 
-        internal bool TryAtExponent(int exponent, out IReadOnlyDictionary<int, GraphPoint> scaled)
+        internal ScaleAttempt TryAtExponent(
+            int exponent,
+            out IReadOnlyDictionary<int, GraphPoint> scaled)
         {
-            float factor = MathF.ScaleB(1f, exponent);
+            if (exponent == 0)
+            {
+                scaled = _positions;
+                return ScaleAttempt.Success;
+            }
+
+            double factor = Math.ScaleB(1d, exponent);
             var result = new Dictionary<int, GraphPoint>(_positions.Count);
             foreach (OrganicBodyTemplate body in _fit.Bodies)
             {
                 int anchor = body.NodeIndices[0];
                 GraphPoint origin = _origin[_cluster[anchor]];
-                GraphPoint anchorPosition = Scale(_positions[anchor], origin, factor);
-                if (!Finite(anchorPosition))
+                if (!TryScale(_positions[anchor], origin, factor, out GraphPoint anchorPosition))
                 {
                     scaled = null!;
-                    return false;
+                    return ScaleAttempt.FutureExponentsImpossible;
                 }
                 foreach (int node in body.NodeIndices)
                 {
-                    GraphPoint point = body.Policy == OrganicBodyTemplatePolicy.FixedReference
-                        ? new GraphPoint(
-                            anchorPosition.X + body.LocalPositions[node].X,
-                            anchorPosition.Y + body.LocalPositions[node].Y)
-                        : Scale(_positions[node], origin, factor);
-                    if (!Finite(point))
+                    GraphPoint point;
+                    if (body.Policy == OrganicBodyTemplatePolicy.FixedReference)
+                    {
+                        double x = (double)anchorPosition.X + body.LocalPositions[node].X;
+                        double y = (double)anchorPosition.Y + body.LocalPositions[node].Y;
+                        if (!TryToFinitePoint(x, y, out point))
+                        {
+                            scaled = null!;
+                            return ScaleAttempt.CandidateInvalid;
+                        }
+                    }
+                    else if (!TryScale(_positions[node], origin, factor, out point))
                     {
                         scaled = null!;
-                        return false;
+                        return ScaleAttempt.FutureExponentsImpossible;
                     }
                     result[node] = point;
                 }
             }
             scaled = result;
-            return true;
+            return ScaleAttempt.Success;
         }
 
-        private static GraphPoint Scale(GraphPoint point, GraphPoint origin, float factor) => new(
-            origin.X + ((point.X - origin.X) * factor),
-            origin.Y + ((point.Y - origin.Y) * factor));
+        private static bool TryScale(
+            GraphPoint point,
+            GraphPoint origin,
+            double factor,
+            out GraphPoint scaled) => TryToFinitePoint(
+                origin.X + (((double)point.X - origin.X) * factor),
+                origin.Y + (((double)point.Y - origin.Y) * factor),
+                out scaled);
+
+        private static bool TryToFinitePoint(double x, double y, out GraphPoint point)
+        {
+            if (!double.IsFinite(x) || !double.IsFinite(y)
+                || x is < -float.MaxValue or > float.MaxValue
+                || y is < -float.MaxValue or > float.MaxValue)
+            {
+                point = default;
+                return false;
+            }
+            point = new GraphPoint((float)x, (float)y);
+            return Finite(point);
+        }
+    }
+
+    private enum ScaleAttempt
+    {
+        Success,
+        CandidateInvalid,
+        FutureExponentsImpossible,
     }
 
     private static IEnumerable<(int First, int Second)> NodePairCandidates(
@@ -1288,7 +1346,9 @@ internal static class CertifiedPhysicalSeedFamily
 
     private static int FirstRootFreeReciprocalExponent(IEnumerable<Quadratic> polynomials)
     {
-        Quadratic[] relevant = polynomials.Where(polynomial => !polynomial.IsZero).ToArray();
+        Quadratic[] relevant = polynomials.ToArray();
+        if (relevant.Any(polynomial => polynomial.IsZero))
+            return -1;
         for (int exponent = 0; exponent <= MaximumParameterExponent; exponent++)
         {
             Fraction parameter = Fraction.FromFloat(MathF.ScaleB(1f, -exponent));
@@ -1305,11 +1365,13 @@ internal static class CertifiedPhysicalSeedFamily
         input.NodeContent.Count > 4
         && input.NodeContent.All(rect => rect.Width == float.MaxValue && rect.Height == float.MaxValue);
 
-    private static bool SamePositions(
+    internal static bool PositionMapsHaveSameBits(
         IReadOnlyDictionary<int, GraphPoint> first,
         IReadOnlyDictionary<int, GraphPoint> second) =>
         first.Count == second.Count
-        && first.All(pair => second.TryGetValue(pair.Key, out GraphPoint point) && pair.Value == point);
+        && first.All(pair => second.TryGetValue(pair.Key, out GraphPoint point)
+            && BitConverter.SingleToInt32Bits(pair.Value.X) == BitConverter.SingleToInt32Bits(point.X)
+            && BitConverter.SingleToInt32Bits(pair.Value.Y) == BitConverter.SingleToInt32Bits(point.Y));
 
     private static bool Finite(GraphPoint point) => float.IsFinite(point.X) && float.IsFinite(point.Y);
 
@@ -1473,7 +1535,7 @@ internal static class CertifiedPhysicalSeedFamily
             IReadOnlyDictionary<int, GraphPoint>? first,
             IReadOnlyDictionary<int, GraphPoint>? second) =>
             ReferenceEquals(first, second)
-            || (first is not null && second is not null && SamePositions(first, second));
+            || (first is not null && second is not null && PositionMapsHaveSameBits(first, second));
 
         public int GetHashCode(IReadOnlyDictionary<int, GraphPoint> positions)
         {
