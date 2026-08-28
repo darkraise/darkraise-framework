@@ -5,6 +5,25 @@ using Darkraise.Win32UI.Layout.Graph;
 
 public class GraphGeometryTests
 {
+    /// <summary>The tolerance the geometry validator applies, published so a consumer that must
+    /// place rectangles the validator will accept can ask the same question it will be asked.
+    /// Touching counts, and so does a gap too small to be meant.</summary>
+    [Theory]
+    [InlineData(0f, 0f, true)]      // identical
+    [InlineData(10f, 0f, true)]     // partial
+    [InlineData(20f, 0f, true)]     // flush: shares an edge exactly
+    [InlineData(20.00005f, 0f, true)]  // a gap under the tolerance
+    [InlineData(20.5f, 0f, false)]  // a real gap
+    [InlineData(0f, 10.5f, false)]  // clear on the other axis
+    public void RectanglesOverlapCountsTouchingAndSubToleranceGaps(float dx, float dy, bool expected)
+    {
+        var left = new GraphRect(0f, 0f, 20f, 10f);
+        var right = new GraphRect(dx, dy, 20f, 10f);
+
+        Assert.Equal(expected, left.Overlaps(right));
+        Assert.Equal(expected, right.Overlaps(left));
+    }
+
     [Theory]
     [InlineData(0, 0, 10000, 0, 100, -10, 100, 20, true)]
     [InlineData(0, 0, 10000, 0, 100, 1, 100, 20, false)]
