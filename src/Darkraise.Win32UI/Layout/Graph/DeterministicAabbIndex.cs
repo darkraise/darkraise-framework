@@ -6,11 +6,15 @@ using Darkraise.Win32UI.Controls;
 internal sealed class DeterministicAabbIndex<T>
 {
     private readonly Node? _root;
+    private readonly Dictionary<int, Location> _locations = [];
 
     internal DeterministicAabbIndex(IEnumerable<Entry> entries)
     {
         Entry[] ordered = entries.OrderBy(entry => entry.StableId).ToArray();
+        if (ordered.Select(entry => entry.StableId).Distinct().Count() != ordered.Length)
+            throw new ArgumentException("AABB entries require unique stable IDs.", nameof(entries));
         _root = Build(ordered, 0, ordered.Length);
+        Index(_root);
     }
 
     internal IEnumerable<Entry> Query(Bounds bounds)
@@ -18,6 +22,19 @@ internal sealed class DeterministicAabbIndex<T>
         var result = new List<Entry>();
         Query(_root, bounds, result);
         return result.OrderBy(entry => entry.StableId);
+    }
+
+    /// <summary>Replaces existing entries and repairs only their leaf-to-root BVH paths.</summary>
+    internal void Update(IEnumerable<Entry> entries)
+    {
+        foreach (Entry entry in entries.OrderBy(value => value.StableId))
+        {
+            if (!_locations.TryGetValue(entry.StableId, out Location location))
+                throw new ArgumentException($"AABB entry {entry.StableId} does not exist.", nameof(entries));
+            location.Leaf.Items![location.Index] = entry;
+            for (Node? node = location.Leaf; node is not null; node = node.Parent)
+                node.RecomputeBounds();
+        }
     }
 
     private static Node? Build(Entry[] entries, int start, int length)
@@ -37,11 +54,30 @@ internal sealed class DeterministicAabbIndex<T>
             return compare != 0 ? compare : a.StableId.CompareTo(b.StableId);
         }));
         int leftLength = length / 2;
-        return new Node(
+        Node left = Build(entries, start, leftLength)!;
+        Node right = Build(entries, start + leftLength, length - leftLength)!;
+        var node = new Node(
             bounds,
             null,
-            Build(entries, start, leftLength),
-            Build(entries, start + leftLength, length - leftLength));
+            left,
+            right);
+        left.Parent = node;
+        right.Parent = node;
+        return node;
+    }
+
+    private void Index(Node? node)
+    {
+        if (node is null)
+            return;
+        if (node.Items is not null)
+        {
+            for (int index = 0; index < node.Items.Length; index++)
+                _locations.Add(node.Items[index].StableId, new(node, index));
+            return;
+        }
+        Index(node.Left);
+        Index(node.Right);
     }
 
     private static void Query(Node? node, Bounds bounds, List<Entry> result)
@@ -84,5 +120,26 @@ internal sealed class DeterministicAabbIndex<T>
             Math.Max((double)a.X, b.X), Math.Max((double)a.Y, b.Y));
     }
 
-    private sealed record Node(Bounds Box, Entry[]? Items, Node? Left, Node? Right);
+    private sealed class Node(Bounds box, Entry[]? items, Node? left, Node? right)
+    {
+        internal Bounds Box { get; private set; } = box;
+        internal Entry[]? Items { get; } = items;
+        internal Node? Left { get; } = left;
+        internal Node? Right { get; } = right;
+        internal Node? Parent { get; set; }
+
+        internal void RecomputeBounds()
+        {
+            if (Items is not null)
+            {
+                Box = Items[0].Box;
+                for (int index = 1; index < Items.Length; index++)
+                    Box = Bounds.Enclose(Box, Items[index].Box);
+                return;
+            }
+            Box = Bounds.Enclose(Left!.Box, Right!.Box);
+        }
+    }
+
+    private readonly record struct Location(Node Leaf, int Index);
 }
