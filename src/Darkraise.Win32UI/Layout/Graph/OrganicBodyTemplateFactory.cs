@@ -29,11 +29,17 @@ internal static class OrganicBodyTemplateFactory
 
         foreach (OrganicBody body in decomposition.Bodies.OrderBy(body => body.Id))
         {
-            int[] nodes = projection.NodeIndicesByBody[body.Id].OrderBy(node => node).ToArray();
-            HashSet<int> members = nodes.ToHashSet();
             bool fixedReference = body.Kind is OrganicBodyKind.Declaration
                 or OrganicBodyKind.Cascade or OrganicBodyKind.Ring
                 or OrganicBodyKind.FanEast or OrganicBodyKind.FanFull;
+            int[] nodes = fixedReference
+                ? projection.NodeIndicesByBody[body.Id].ToArray()
+                : projection.NodeIndicesByBody[body.Id]
+                    .OrderBy(node => embedding.SeedPositions[node].Y)
+                    .ThenBy(node => embedding.SeedPositions[node].X)
+                    .ThenBy(node => node)
+                    .ToArray();
+            HashSet<int> members = nodes.ToHashSet();
             IReadOnlyDictionary<int, GraphPoint> local = LocalPositions(
                 body, nodes, fixedReference, dedicatedLocalPositions);
             var incidents = physical

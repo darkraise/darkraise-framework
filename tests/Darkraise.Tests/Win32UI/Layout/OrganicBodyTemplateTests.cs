@@ -226,6 +226,42 @@ public class OrganicBodyTemplateTests
         Assert.Equal(first.GetHashCode(), second.GetHashCode());
     }
 
+    [Fact]
+    public void EmbeddingDerivedMembersKeepTaskOneSeedOrderThroughFittingAndFreezing()
+    {
+        var graph = new LayoutGraph([Node("zero"), Node("one"), Node("two")], []);
+        var forward = new OrganicDecomposition(
+            [new OrganicBody(0, OrganicBodyKind.OrderedShared, [0, 1, 2], 0)], [], [], [0, 0, 0]);
+        var reverse = new OrganicDecomposition(
+            [new OrganicBody(0, OrganicBodyKind.OrderedShared, [2, 1, 0], 0)], [], [], [0, 0, 0]);
+        OrganicPhysicalEmbeddingResult original = OrganicPhysicalEmbedding.Build(
+            3, [], [0, 1, 2], new Dictionary<int, int> { [0] = 0, [1] = 0, [2] = 0 });
+        OrganicPhysicalEmbeddingResult embedding = original with
+        {
+            SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(new Dictionary<int, GraphPoint>
+            {
+                [0] = new(3f, 0f), [1] = new(1f, 0f), [2] = new(5f, -1f),
+            }),
+        };
+        var dedicated = new Dictionary<int, GraphPoint>();
+
+        OrganicBodyTemplate first = Assert.Single(OrganicBodyTemplateFactory.Build(
+            graph, forward, dedicated, embedding));
+        OrganicBodyTemplate second = Assert.Single(OrganicBodyTemplateFactory.Build(
+            graph, reverse, dedicated, embedding));
+        GraphRect[] rectangles = [Rect(), Rect(), Rect()];
+        PhysicalEmbeddingSeedResult result = PhysicalEmbeddingSeedBuilder.Build(
+            SeedInput([first], embedding, rectangles, []));
+
+        Assert.Equal([2, 1, 0], first.NodeIndices);
+        Assert.Equal(first, second);
+        Assert.Equal([2, 1, 0], Assert.Single(result.FrozenBodies).NodeIndices);
+        Assert.Equal([2, 1, 0], result.FrozenBodies[0].NodeIndices
+            .OrderBy(node => result.NodePositions[node].Y)
+            .ThenBy(node => result.NodePositions[node].X)
+            .ThenBy(node => node));
+    }
+
     internal static OrganicBodyTemplate Template(
         IReadOnlyList<int> nodes,
         IReadOnlyDictionary<int, GraphPoint> local,

@@ -4,9 +4,9 @@ using System.Numerics;
 using Darkraise.Win32UI.Controls;
 
 /// <summary>
-/// Constructs one joint affine family p(t) = p(0) + t d. Exact event certificates bound the
-/// positive limiting sign cell adjacent to t=0; only reciprocal powers strictly inside that cell
-/// are probed, from largest to smallest.
+/// Constructs one joint affine family p(t) = p(0) + t d. Exact event certificates select the
+/// first reciprocal power whose closed positive interval is root-free, then probe it and every
+/// smaller representable reciprocal power in the limiting sign cell adjacent to t=0.
 /// </summary>
 internal static class CertifiedPhysicalSeedFamily
 {
@@ -17,7 +17,7 @@ internal static class CertifiedPhysicalSeedFamily
     internal static PhysicalEmbeddingSeedResult Build(PhysicalEmbeddingSeedInput input)
     {
         Validate(input);
-        OrganicBodyTemplate[] bodies = input.Bodies.OrderBy(body => body.BodyId).ToArray();
+        OrganicBodyTemplate[] bodies = NormalizeBodies(input.Bodies, input.Embedding.SeedPositions);
         if (input.NodeContent.Count == 0)
             return new(
                 OrganicBodyTemplateFactory.FreezeDictionary<int, GraphPoint>([]),
@@ -35,6 +35,8 @@ internal static class CertifiedPhysicalSeedFamily
         foreach (TemplateFit fit in EnumerateFits(bodies, input.Embedding.SeedPositions))
         {
             work.OrientationCombinations++;
+            if (!AllPlacedRectanglesFinite(input, fit.Positions))
+                continue;
             RefusalData? fixedFailure = FixedInvariantFailure(input, fit, physical);
             if (fixedFailure is not null)
             {
@@ -43,8 +45,9 @@ internal static class CertifiedPhysicalSeedFamily
             }
 
             Candidate? fitBest = null;
-            bool sawFinitePlacement = false;
-            bool everyFinitePlacementFailedIncident = fit.Bodies.Any(body => body.IncidentPreferences.Count > 0);
+            var incidentFailures = new IncidentFailureTracker();
+            var distinctCandidateMaps = new HashSet<IReadOnlyDictionary<int, GraphPoint>>(
+                PositionMapEqualityComparer.Instance);
             JointFamily primary = BuildJointFamily(input, fit, physical, work);
             foreach (JointFamily family in new[] { primary })
             {
@@ -52,25 +55,19 @@ internal static class CertifiedPhysicalSeedFamily
                 work.RegularizedContacts += family.Contacts.Count;
                 if (!family.Certified)
                     continue;
-                IReadOnlyDictionary<int, GraphPoint>? previous = null;
-                int unchanged = 0;
-                foreach (int parameterExponent in ReciprocalPowerExponents(family.UpperBound))
+                foreach (int parameterExponent in ReciprocalPowerExponents(family.StartingParameterExponent))
                 {
                     float parameter = MathF.ScaleB(1f, -parameterExponent);
                     IReadOnlyDictionary<int, GraphPoint> regularized = Move(fit.Positions, family.NodeDirections, parameter);
-                    if (previous is not null && SamePositions(previous, regularized))
-                    {
-                        if (++unchanged == 2)
-                            break;
-                    }
-                    else
-                    {
-                        unchanged = 0;
-                    }
-                    previous = regularized;
+                    bool enteredZeroRoundingCell = SamePositions(regularized, fit.Positions);
                     if (!RemovesCertifiedContacts(input, regularized, family.Contacts)
-                        || !PreservesStrictInvariants(input, regularized))
+                        || !PreservesStrictInvariants(input, regularized, fit.Bodies)
+                        || !AllPlacedRectanglesFinite(input, regularized))
+                    {
+                        if (enteredZeroRoundingCell)
+                            break;
                         continue;
+                    }
 
                     ClusterScale scale = ClusterScale.Create(input, regularized, fit, physical, work);
                     for (int scaleExponent = 0; scaleExponent <= MaximumScaleExponent; scaleExponent++)
@@ -79,28 +76,39 @@ internal static class CertifiedPhysicalSeedFamily
                         work.MaximumScaleExponent = Math.Max(work.MaximumScaleExponent, scaleExponent);
                         if (!scale.TryAtExponent(scaleExponent, out IReadOnlyDictionary<int, GraphPoint>? candidatePositions))
                             break;
-                        sawFinitePlacement = true;
-                        if (IncidentFailure(input, candidatePositions, fit.Bodies) is null)
-                            everyFinitePlacementFailedIncident = false;
-                        if (!IsExactValid(input, candidatePositions, fit.Bodies, physical, work))
+                        if (!distinctCandidateMaps.Add(candidatePositions))
                             continue;
+                        if (!IsExactValidExceptIncident(input, candidatePositions, fit.Bodies, physical, work))
+                            continue;
+                        IncidentConeFailure[] actualIncidentFailures = IncidentFailures(
+                            input, candidatePositions, fit.Bodies).ToArray();
+                        if (actualIncidentFailures.Length > 0)
+                        {
+                            incidentFailures.RecordBlockedCandidate(actualIncidentFailures);
+                            continue;
+                        }
                         Candidate candidate = Score(input, fit, candidatePositions, physical, parameterExponent, scaleExponent);
                         if (fitBest is null || candidate.CompareTo(fitBest) < 0)
                         {
                             fitBest = candidate;
                         }
-                        break;
                     }
+                    if (enteredZeroRoundingCell)
+                        break;
                 }
-                if (fitBest?.ScaleExponent == 0)
-                    break;
             }
 
             if (fitBest is null)
             {
-                if (sawFinitePlacement && everyFinitePlacementFailedIncident)
-                    failures.Add(IncidentFailure(input, fit.Positions, fit.Bodies)
-                        ?? IncidentRefusal(fit.Bodies));
+                if (incidentFailures.BlockedCandidates > 0)
+                {
+                    IncidentFailureSummary summary = incidentFailures.Summary;
+                    failures.Add(new RefusalData(
+                        "incompatible fixed incident cone.",
+                        summary.BodyIds,
+                        summary.NodeIds,
+                        summary.EdgeIds));
+                }
                 continue;
             }
             if (best is null || fitBest.CompareTo(best) < 0)
@@ -134,7 +142,7 @@ internal static class CertifiedPhysicalSeedFamily
         OrganicBodyTemplate[] frozen = FreezeBodies(best.Fit, best.Positions);
         var translations = frozen.ToDictionary(
             body => body.BodyId,
-            body => best.Positions[body.NodeIndices.Min()]);
+            body => best.Positions[body.NodeIndices[0]]);
         return new(
             OrganicBodyTemplateFactory.FreezeDictionary(best.Positions.OrderBy(pair => pair.Key)),
             OrganicBodyTemplateFactory.FreezeDictionary(translations.OrderBy(pair => pair.Key)),
@@ -179,9 +187,26 @@ internal static class CertifiedPhysicalSeedFamily
                 throw Refusal("impossible fixed template orientation.", [body.BodyId], body.NodeIndices, []);
         }
         foreach (GraphRect rect in input.NodeContent.Concat(input.NodeClearance))
-            if (!FiniteRect(rect) || rect.Width < 0f || rect.Height < 0f)
+            if (!float.IsFinite(rect.X) || !float.IsFinite(rect.Y)
+                || !float.IsFinite(rect.Width) || !float.IsFinite(rect.Height)
+                || rect.Width < 0f || rect.Height < 0f)
                 throw new ArgumentException("Physical rectangles must be finite and non-negative.", nameof(input));
     }
+
+    private static OrganicBodyTemplate[] NormalizeBodies(
+        IReadOnlyList<OrganicBodyTemplate> bodies,
+        IReadOnlyDictionary<int, GraphPoint> seed) => bodies
+        .OrderBy(body => body.BodyId)
+        .Select(body => body.Policy == OrganicBodyTemplatePolicy.EmbeddingDerived
+            ? body with
+            {
+                NodeIndices = OrganicBodyTemplateFactory.FreezeList(body.NodeIndices
+                    .OrderBy(node => seed[node].Y)
+                    .ThenBy(node => seed[node].X)
+                    .ThenBy(node => node)),
+            }
+            : body)
+        .ToArray();
 
     private static IEnumerable<TemplateFit> EnumerateFits(
         IReadOnlyList<OrganicBodyTemplate> bodies,
@@ -226,7 +251,7 @@ internal static class CertifiedPhysicalSeedFamily
                 double templateY = transformed.Values.Average(point => (double)point.Y);
                 double seedX = body.NodeIndices.Average(node => (double)seed[node].X);
                 double seedY = body.NodeIndices.Average(node => (double)seed[node].Y);
-                int anchor = body.NodeIndices.Min();
+                int anchor = body.NodeIndices[0];
                 GraphPoint anchorLocal = transformed[anchor];
                 var local = transformed.ToDictionary(
                     pair => pair.Key,
@@ -291,8 +316,9 @@ internal static class CertifiedPhysicalSeedFamily
             {
                 int a = body.NodeIndices[first];
                 int b = body.NodeIndices[second];
-                if (!Overlap(Grow(At(input.NodeClearance[a], fit.Positions[a]), input.NodeGap / 2f),
-                        Grow(At(input.NodeClearance[b], fit.Positions[b]), input.NodeGap / 2f)))
+                ExactRect firstRect = Place(input.NodeClearance[a], fit.Positions[a], HalfGap(input));
+                ExactRect secondRect = Place(input.NodeClearance[b], fit.Positions[b], HalfGap(input));
+                if (!firstRect.Overlaps(secondRect))
                     continue;
                 return new(
                     "invariant fixed-template contact.",
@@ -344,12 +370,12 @@ internal static class CertifiedPhysicalSeedFamily
             if (!relativeX.IsZero) avoidance.Add(relativeX);
             if (!relativeY.IsZero) avoidance.Add(relativeY);
         }
-        foreach ((int first, int second) in NodePairCandidates(input, fit.Positions, input.NodeGap / 2f))
+        foreach ((int first, int second) in NodePairCandidates(input, fit.Positions, HalfGap(input)))
         {
             work.IndexedCandidates++;
             work.ExactProbes++;
-            if (!Overlap(At(input.NodeClearance[first], fit.Positions[first]),
-                    At(input.NodeClearance[second], fit.Positions[second])))
+            if (!Place(input.NodeClearance[first], fit.Positions[first], Fraction.Zero).Overlaps(
+                    Place(input.NodeClearance[second], fit.Positions[second], Fraction.Zero)))
                 continue;
             SparsePolynomial dx = nodeX[first] - nodeX[second];
             SparsePolynomial dy = nodeY[first] - nodeY[second];
@@ -366,8 +392,7 @@ internal static class CertifiedPhysicalSeedFamily
             int other = edge.A == incident.MemberNode ? edge.B : edge.A;
             GraphPoint memberPoint = Endpoint(input, fit.Positions, incident.MemberNode);
             GraphPoint otherPoint = Endpoint(input, fit.Positions, other);
-            if (incident.PreferredSides.Any(side => InCone(
-                    side, otherPoint.X - memberPoint.X, otherPoint.Y - memberPoint.Y)))
+            if (incident.PreferredSides.Any(side => IsInCone(side, memberPoint, otherPoint)))
                 continue;
             SparsePolynomial dx = nodeX[other] - nodeX[incident.MemberNode];
             SparsePolynomial dy = nodeY[other] - nodeY[incident.MemberNode];
@@ -414,19 +439,11 @@ internal static class CertifiedPhysicalSeedFamily
                 nodeX[node].Evaluate(assignment).ToSingle(),
                 nodeY[node].Evaluate(assignment).ToSingle()));
         OrientTowardIncidentLimits(input, fit, directions);
-        Quadratic[] events = EventPolynomials(input, fit.Positions, directions, fit.Bodies, physical, work).ToArray();
-        Fraction upper = Fraction.One;
-        foreach (Quadratic polynomial in events)
-        {
-            if (polynomial.IsZero)
-                continue;
-            Fraction bound = polynomial.RootFreeUpperBound();
-            if (bound.IsZero)
-                return JointFamily.Failed(contacts);
-            if (bound > Fraction.Zero && bound < upper)
-                upper = bound;
-        }
-        return new JointFamily(true, directions, contacts, events.Length, upper);
+        Quadratic[] events = EventPolynomials(input, fit.Positions, directions, fit.Bodies).ToArray();
+        int startingParameterExponent = FirstRootFreeReciprocalExponent(events);
+        return startingParameterExponent < 0
+            ? JointFamily.Failed(contacts)
+            : new JointFamily(true, directions, contacts, events.Length, startingParameterExponent);
     }
 
     private static int? PreferredContactNormalCoefficient(
@@ -482,7 +499,7 @@ internal static class CertifiedPhysicalSeedFamily
             .ThenBy(body => body.BodyId).ToArray();
         foreach (OrganicBodyTemplate body in ordered)
         {
-            int[] nodes = body.NodeIndices.Order().ToArray();
+            int[] nodes = body.NodeIndices.ToArray();
             yield return new MovableUnit(variable++, nodes);
             if (body.Policy != OrganicBodyTemplatePolicy.EmbeddingDerived)
                 continue;
@@ -534,13 +551,18 @@ internal static class CertifiedPhysicalSeedFamily
         PhysicalEmbeddingSeedInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
         IReadOnlyDictionary<int, GraphPoint> directions,
-        IReadOnlyList<OrganicBodyTemplate> bodies,
-        IReadOnlyList<PlanarEdge> physical,
-        WorkCounters work)
+        IReadOnlyList<OrganicBodyTemplate> bodies)
     {
-        foreach (Contact contact in InitialContacts(input, positions, physical, work))
-            yield return Determinant(
-                input, positions, directions, contact.Edge.A, contact.Edge.B, contact.Node);
+        foreach (PlanarEdge edge in input.Embedding.AcceptedEdges.OrderBy(edge => edge.Id))
+        {
+            yield return SquaredDistance(input, positions, directions, edge.A, edge.B);
+            for (int node = 0; node < input.NodeContent.Count; node++)
+            {
+                if (node == edge.A || node == edge.B)
+                    continue;
+                yield return Determinant(input, positions, directions, edge.A, edge.B, node);
+            }
+        }
 
         IReadOnlyDictionary<int, PlanarEdge> acceptedById = input.Embedding.AcceptedEdges.ToDictionary(edge => edge.Id);
         foreach ((int node, IReadOnlyList<int> rotation) in input.Embedding.Rotation.OrderBy(pair => pair.Key))
@@ -560,17 +582,26 @@ internal static class CertifiedPhysicalSeedFamily
             yield return CoordinateDifference(input, positions, directions, precedence.BeforeNode, precedence.AfterNode, y: true);
             yield return CoordinateDifference(input, positions, directions, precedence.BeforeNode, precedence.AfterNode, y: false);
         }
+        foreach (OrganicBodyTemplate body in bodies.Where(
+            body => body.Policy == OrganicBodyTemplatePolicy.EmbeddingDerived))
+        for (int index = 1; index < body.NodeIndices.Count; index++)
+        {
+            int before = body.NodeIndices[index - 1];
+            int after = body.NodeIndices[index];
+            yield return RawCoordinateDifference(positions, directions, before, after, y: true);
+            yield return RawCoordinateDifference(positions, directions, before, after, y: false);
+        }
         IReadOnlyDictionary<int, PlanarEdge> byId = PhysicalById(input.Embedding);
         foreach (OrganicBodyTemplate body in bodies)
         foreach (OrganicIncidentPreference incident in body.IncidentPreferences)
         {
+            if (incident.PreferredSides.Contains(OrganicTemplateSide.Any))
+                continue;
             if (!byId.TryGetValue(incident.EdgeId, out PlanarEdge edge))
                 continue;
             int other = edge.A == incident.MemberNode ? edge.B : edge.A;
             Quadratic x = CoordinateDifference(input, positions, directions, incident.MemberNode, other, y: false);
             Quadratic y = CoordinateDifference(input, positions, directions, incident.MemberNode, other, y: true);
-            yield return x;
-            yield return y;
             yield return x + y;
             yield return x - y;
         }
@@ -593,8 +624,8 @@ internal static class CertifiedPhysicalSeedFamily
             GraphPoint relative = new(
                 directions[other].X - directions[incident.MemberNode].X,
                 directions[other].Y - directions[incident.MemberNode].Y);
-            if (incident.PreferredSides.Any(side => InCone(side, relative.X, relative.Y))) forward++;
-            if (incident.PreferredSides.Any(side => InCone(side, -relative.X, -relative.Y))) reverse++;
+            if (incident.PreferredSides.Any(side => IsInCone(side, default, relative))) forward++;
+            if (incident.PreferredSides.Any(side => IsInCone(side, relative, default))) reverse++;
         }
         if (reverse <= forward)
             return;
@@ -620,10 +651,16 @@ internal static class CertifiedPhysicalSeedFamily
 
     private static bool PreservesStrictInvariants(
         PhysicalEmbeddingSeedInput input,
-        IReadOnlyDictionary<int, GraphPoint> positions)
+        IReadOnlyDictionary<int, GraphPoint> positions,
+        IReadOnlyList<OrganicBodyTemplate> bodies)
     {
         foreach (OrganicPhysicalPrecedence precedence in input.Precedence)
             if (!Precedes(input, positions, precedence.BeforeNode, precedence.AfterNode))
+                return false;
+        foreach (OrganicBodyTemplate body in bodies.Where(
+            body => body.Policy == OrganicBodyTemplatePolicy.EmbeddingDerived))
+        for (int index = 1; index < body.NodeIndices.Count; index++)
+            if (!RawPrecedes(positions, body.NodeIndices[index - 1], body.NodeIndices[index]))
                 return false;
         foreach (IReadOnlyList<int> face in input.Embedding.ProtectedFaces)
         {
@@ -634,38 +671,37 @@ internal static class CertifiedPhysicalSeedFamily
         return RotationMatches(input, positions);
     }
 
-    private static bool IsExactValid(
+    private static bool IsExactValidExceptIncident(
         PhysicalEmbeddingSeedInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
         IReadOnlyList<OrganicBodyTemplate> bodies,
         IReadOnlyList<PlanarEdge> physical,
         WorkCounters work)
     {
-        for (int node = 0; node < input.NodeContent.Count; node++)
-            if (!FiniteRect(At(input.NodeContent[node], positions[node]))
-                || !FiniteRect(At(input.NodeClearance[node], positions[node])))
-                return false;
-        if (!PreservesStrictInvariants(input, positions))
+        if (!AllPlacedRectanglesFinite(input, positions))
             return false;
-        foreach ((int first, int second) in NodePairCandidates(input, positions, input.NodeGap / 2f))
+        if (!PreservesStrictInvariants(input, positions, bodies))
+            return false;
+        foreach ((int first, int second) in NodePairCandidates(input, positions, HalfGap(input)))
         {
             work.IndexedCandidates++;
             work.ExactProbes++;
-            if (Overlap(Grow(At(input.NodeClearance[first], positions[first]), input.NodeGap / 2f),
-                    Grow(At(input.NodeClearance[second], positions[second]), input.NodeGap / 2f)))
+            if (Place(input.NodeClearance[first], positions[first], HalfGap(input)).Overlaps(
+                    Place(input.NodeClearance[second], positions[second], HalfGap(input))))
                 return false;
             work.ExactProbes++;
-            if (Overlap(At(input.NodeContent[first], positions[first]), At(input.NodeContent[second], positions[second])))
+            if (Place(input.NodeContent[first], positions[first], Fraction.Zero).Overlaps(
+                    Place(input.NodeContent[second], positions[second], Fraction.Zero)))
                 return false;
         }
-        foreach ((PlanarEdge edge, int node) in SegmentNodeCandidates(input, positions, physical, input.NodeGap))
+        Fraction edgeGrow = Fraction.FromFloat(input.NodeGap);
+        foreach ((PlanarEdge edge, int node) in SegmentNodeCandidates(input, positions, physical, edgeGrow))
         {
             work.IndexedCandidates++;
             GraphPoint a = Endpoint(input, positions, edge.A);
             GraphPoint b = Endpoint(input, positions, edge.B);
             work.ExactProbes++;
-            if (GraphGeometry.SegmentIntersectsRect(
-                    a, b, Grow(At(input.NodeClearance[node], positions[node]), input.NodeGap)))
+            if (Place(input.NodeClearance[node], positions[node], edgeGrow).IntersectsSegment(a, b))
                 return false;
         }
         foreach ((PlanarEdge a, PlanarEdge b) in SegmentPairCandidates(input, positions, input.Embedding.AcceptedEdges))
@@ -680,46 +716,30 @@ internal static class CertifiedPhysicalSeedFamily
                 || (shared && kind != SegmentIntersectionKind.SharedEndpoint))
                 return false;
         }
-        return IncidentFailure(input, positions, bodies) is null;
+        return true;
     }
 
-    private static RefusalData? IncidentFailure(
+    private static IEnumerable<IncidentConeFailure> IncidentFailures(
         PhysicalEmbeddingSeedInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
         IReadOnlyList<OrganicBodyTemplate> bodies)
     {
         IReadOnlyDictionary<int, PlanarEdge> byId = PhysicalById(input.Embedding);
-        var failed = new List<(int Body, int Node, int Edge)>();
         foreach (OrganicBodyTemplate body in bodies)
         foreach (OrganicIncidentPreference incident in body.IncidentPreferences)
         {
             if (!byId.TryGetValue(incident.EdgeId, out PlanarEdge edge))
             {
-                failed.Add((body.BodyId, incident.MemberNode, incident.EdgeId));
+                yield return new IncidentConeFailure(body.BodyId, incident.MemberNode, incident.EdgeId);
                 continue;
             }
             int other = edge.A == incident.MemberNode ? edge.B : edge.A;
             GraphPoint memberPoint = Endpoint(input, positions, incident.MemberNode);
             GraphPoint otherPoint = Endpoint(input, positions, other);
-            float dx = otherPoint.X - memberPoint.X;
-            float dy = otherPoint.Y - memberPoint.Y;
-            if (!incident.PreferredSides.Any(side => InCone(side, dx, dy)))
-                failed.Add((body.BodyId, incident.MemberNode, incident.EdgeId));
+            if (!incident.PreferredSides.Any(side => IsInCone(side, memberPoint, otherPoint)))
+                yield return new IncidentConeFailure(body.BodyId, incident.MemberNode, incident.EdgeId);
         }
-        return failed.Count == 0
-            ? null
-            : new RefusalData(
-                "incompatible fixed incident cone.",
-                failed.Select(item => item.Body).Distinct().Order().ToArray(),
-                failed.Select(item => item.Node).Distinct().Order().ToArray(),
-                failed.Select(item => item.Edge).Distinct().Order().ToArray());
     }
-
-    private static RefusalData IncidentRefusal(IReadOnlyList<OrganicBodyTemplate> bodies) => new(
-        "incompatible fixed incident cone.",
-        bodies.Where(body => body.IncidentPreferences.Count > 0).Select(body => body.BodyId).Distinct().Order().ToArray(),
-        bodies.SelectMany(body => body.IncidentPreferences).Select(item => item.MemberNode).Distinct().Order().ToArray(),
-        bodies.SelectMany(body => body.IncidentPreferences).Select(item => item.EdgeId).Distinct().Order().ToArray());
 
     private static Candidate Score(
         PhysicalEmbeddingSeedInput input,
@@ -735,11 +755,11 @@ internal static class CertifiedPhysicalSeedFamily
         double maxY = double.NegativeInfinity;
         for (int node = 0; node < input.NodeClearance.Count; node++)
         {
-            GraphRect rect = At(input.NodeClearance[node], positions[node]);
-            minX = Math.Min(minX, rect.X);
-            minY = Math.Min(minY, rect.Y);
-            maxX = Math.Max(maxX, (double)rect.X + rect.Width);
-            maxY = Math.Max(maxY, (double)rect.Y + rect.Height);
+            ExactRect rect = Place(input.NodeClearance[node], positions[node], Fraction.Zero);
+            minX = Math.Min(minX, rect.Left.ToDouble());
+            minY = Math.Min(minY, rect.Top.ToDouble());
+            maxX = Math.Max(maxX, rect.Right.ToDouble());
+            maxY = Math.Max(maxY, rect.Bottom.ToDouble());
         }
         double length = physical.Sum(edge =>
         {
@@ -773,7 +793,7 @@ internal static class CertifiedPhysicalSeedFamily
         IReadOnlyDictionary<int, GraphPoint> positions) =>
         fit.Bodies.Select(body =>
         {
-            int[] nodes = body.NodeIndices.Order().ToArray();
+            int[] nodes = body.NodeIndices.ToArray();
             IReadOnlyDictionary<int, GraphPoint> local;
             if (body.Policy == OrganicBodyTemplatePolicy.FixedReference)
             {
@@ -832,20 +852,21 @@ internal static class CertifiedPhysicalSeedFamily
                     sets.Union(body.NodeIndices[0], node);
             foreach (PlanarEdge edge in physical)
                 sets.Union(edge.A, edge.B);
-            foreach ((int first, int second) in NodePairCandidates(input, positions, 0f))
+            foreach ((int first, int second) in NodePairCandidates(input, positions, Fraction.Zero))
             {
                 work.IndexedCandidates++;
                 work.ExactProbes++;
-                if (Overlap(At(input.NodeClearance[first], positions[first]), At(input.NodeClearance[second], positions[second])))
+                if (Place(input.NodeClearance[first], positions[first], Fraction.Zero).Overlaps(
+                        Place(input.NodeClearance[second], positions[second], Fraction.Zero)))
                     sets.Union(first, second);
             }
-            foreach ((PlanarEdge edge, int node) in SegmentNodeCandidates(input, positions, physical, 0f))
+            foreach ((PlanarEdge edge, int node) in SegmentNodeCandidates(
+                input, positions, physical, Fraction.Zero))
             {
                 work.IndexedCandidates++;
                 work.ExactProbes++;
-                if (GraphGeometry.SegmentIntersectsRect(
-                        Endpoint(input, positions, edge.A), Endpoint(input, positions, edge.B),
-                        At(input.NodeClearance[node], positions[node])))
+                if (Place(input.NodeClearance[node], positions[node], Fraction.Zero).IntersectsSegment(
+                        Endpoint(input, positions, edge.A), Endpoint(input, positions, edge.B)))
                 {
                     sets.Union(edge.A, node);
                     sets.Union(edge.B, node);
@@ -867,7 +888,7 @@ internal static class CertifiedPhysicalSeedFamily
             var result = new Dictionary<int, GraphPoint>(_positions.Count);
             foreach (OrganicBodyTemplate body in _fit.Bodies)
             {
-                int anchor = body.NodeIndices.Min();
+                int anchor = body.NodeIndices[0];
                 GraphPoint origin = _origin[_cluster[anchor]];
                 GraphPoint anchorPosition = Scale(_positions[anchor], origin, factor);
                 if (!Finite(anchorPosition))
@@ -902,13 +923,12 @@ internal static class CertifiedPhysicalSeedFamily
     private static IEnumerable<(int First, int Second)> NodePairCandidates(
         PhysicalEmbeddingSeedInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
-        float clearanceGrow)
+        Fraction clearanceGrow)
     {
         var entries = Enumerable.Range(0, input.NodeContent.Count).Select(node =>
         {
-            var content = DeterministicAabbIndex<int>.Bounds.FromRect(At(input.NodeContent[node], positions[node]));
-            var clearance = DeterministicAabbIndex<int>.Bounds.FromRect(
-                At(input.NodeClearance[node], positions[node]), clearanceGrow);
+            var content = Place(input.NodeContent[node], positions[node], Fraction.Zero).BroadBounds;
+            var clearance = Place(input.NodeClearance[node], positions[node], clearanceGrow).BroadBounds;
             return new DeterministicAabbIndex<int>.Entry(
                 node, node, DeterministicAabbIndex<int>.Bounds.Enclose(content, clearance));
         }).ToArray();
@@ -925,14 +945,13 @@ internal static class CertifiedPhysicalSeedFamily
         PhysicalEmbeddingSeedInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
         IReadOnlyList<PlanarEdge> edges,
-        float clearanceGrow)
+        Fraction clearanceGrow)
     {
         var nodeEntries = Enumerable.Range(0, input.NodeClearance.Count).Select(node =>
             new DeterministicAabbIndex<int>.Entry(
                 node,
                 node,
-                DeterministicAabbIndex<int>.Bounds.FromRect(
-                    At(input.NodeClearance[node], positions[node]), clearanceGrow))).ToArray();
+                Place(input.NodeClearance[node], positions[node], clearanceGrow).BroadBounds)).ToArray();
         var index = new DeterministicAabbIndex<int>(nodeEntries);
         var candidates = new SortedDictionary<(int EdgeId, int Node), PlanarEdge>();
         foreach (PlanarEdge edge in edges.OrderBy(edge => edge.Id))
@@ -972,7 +991,8 @@ internal static class CertifiedPhysicalSeedFamily
         IReadOnlyList<PlanarEdge> physical,
         WorkCounters work)
     {
-        foreach ((PlanarEdge edge, int node) in SegmentNodeCandidates(input, positions, physical, 0f))
+        foreach ((PlanarEdge edge, int node) in SegmentNodeCandidates(
+            input, positions, physical, Fraction.Zero))
         {
             work.IndexedCandidates++;
             GraphPoint a = Endpoint(input, positions, edge.A);
@@ -981,7 +1001,7 @@ internal static class CertifiedPhysicalSeedFamily
             if (!ExactDeterminant(a, b, Endpoint(input, positions, node)).IsZero)
                 continue;
             work.ExactProbes++;
-            if (GraphGeometry.SegmentIntersectsRect(a, b, At(input.NodeClearance[node], positions[node])))
+            if (Place(input.NodeClearance[node], positions[node], Fraction.Zero).IntersectsSegment(a, b))
                 yield return new Contact(edge, node);
         }
     }
@@ -1012,6 +1032,25 @@ internal static class CertifiedPhysicalSeedFamily
             (abx * acy) - (aby * acx),
             (abx * dacy) + (dabx * acy) - (aby * dacx) - (daby * acx),
             (dabx * dacy) - (daby * dacx));
+    }
+
+    private static Quadratic SquaredDistance(
+        PhysicalEmbeddingSeedInput input,
+        IReadOnlyDictionary<int, GraphPoint> positions,
+        IReadOnlyDictionary<int, GraphPoint> directions,
+        int a,
+        int b)
+    {
+        GraphPoint pa = Endpoint(input, positions, a);
+        GraphPoint pb = Endpoint(input, positions, b);
+        Fraction x = Fraction.FromFloat(pb.X) - Fraction.FromFloat(pa.X);
+        Fraction y = Fraction.FromFloat(pb.Y) - Fraction.FromFloat(pa.Y);
+        Fraction dx = Fraction.FromFloat(directions[b].X) - Fraction.FromFloat(directions[a].X);
+        Fraction dy = Fraction.FromFloat(directions[b].Y) - Fraction.FromFloat(directions[a].Y);
+        return new(
+            (x * x) + (y * y),
+            (new Fraction(2) * x * dx) + (new Fraction(2) * y * dy),
+            (dx * dx) + (dy * dy));
     }
 
     private static Quadratic Area(
@@ -1052,6 +1091,22 @@ internal static class CertifiedPhysicalSeedFamily
     {
         GraphPoint a = Endpoint(input, positions, before);
         GraphPoint b = Endpoint(input, positions, after);
+        return y
+            ? new(Fraction.FromFloat(b.Y) - Fraction.FromFloat(a.Y),
+                Fraction.FromFloat(directions[after].Y) - Fraction.FromFloat(directions[before].Y), Fraction.Zero)
+            : new(Fraction.FromFloat(b.X) - Fraction.FromFloat(a.X),
+                Fraction.FromFloat(directions[after].X) - Fraction.FromFloat(directions[before].X), Fraction.Zero);
+    }
+
+    private static Quadratic RawCoordinateDifference(
+        IReadOnlyDictionary<int, GraphPoint> positions,
+        IReadOnlyDictionary<int, GraphPoint> directions,
+        int before,
+        int after,
+        bool y)
+    {
+        GraphPoint a = positions[before];
+        GraphPoint b = positions[after];
         return y
             ? new(Fraction.FromFloat(b.Y) - Fraction.FromFloat(a.Y),
                 Fraction.FromFloat(directions[after].Y) - Fraction.FromFloat(directions[before].Y), Fraction.Zero)
@@ -1154,15 +1209,22 @@ internal static class CertifiedPhysicalSeedFamily
         return (OrganicTemplateSide)(index + 1);
     }
 
-    private static bool InCone(OrganicTemplateSide side, float dx, float dy) => side switch
+    internal static bool IsInCone(OrganicTemplateSide side, GraphPoint member, GraphPoint other)
     {
-        OrganicTemplateSide.Any => true,
-        OrganicTemplateSide.Top => dy < 0f && -dy > MathF.Abs(dx),
-        OrganicTemplateSide.Right => dx > 0f && dx > MathF.Abs(dy),
-        OrganicTemplateSide.Bottom => dy > 0f && dy > MathF.Abs(dx),
-        OrganicTemplateSide.Left => dx < 0f && -dx > MathF.Abs(dy),
-        _ => false,
-    };
+        Fraction dx = Fraction.FromFloat(other.X) - Fraction.FromFloat(member.X);
+        Fraction dy = Fraction.FromFloat(other.Y) - Fraction.FromFloat(member.Y);
+        Fraction absX = dx.Sign < 0 ? -dx : dx;
+        Fraction absY = dy.Sign < 0 ? -dy : dy;
+        return side switch
+        {
+            OrganicTemplateSide.Any => true,
+            OrganicTemplateSide.Top => dy.Sign < 0 && -dy > absX,
+            OrganicTemplateSide.Right => dx.Sign > 0 && dx > absY,
+            OrganicTemplateSide.Bottom => dy.Sign > 0 && dy > absX,
+            OrganicTemplateSide.Left => dx.Sign < 0 && -dx > absY,
+            _ => false,
+        };
+    }
 
     private static bool Precedes(
         PhysicalEmbeddingSeedInput input,
@@ -1175,10 +1237,26 @@ internal static class CertifiedPhysicalSeedFamily
         return a.Y < b.Y || (a.Y == b.Y && a.X < b.X);
     }
 
+    private static bool RawPrecedes(
+        IReadOnlyDictionary<int, GraphPoint> positions,
+        int before,
+        int after)
+    {
+        GraphPoint a = positions[before];
+        GraphPoint b = positions[after];
+        return a.Y < b.Y || (a.Y == b.Y && a.X < b.X);
+    }
+
     private static GraphPoint Endpoint(
         PhysicalEmbeddingSeedInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
-        int node) => Centre(At(input.NodeContent[node], positions[node]));
+        int node)
+    {
+        GraphRect rect = input.NodeContent[node];
+        float left = rect.X + positions[node].X;
+        float top = rect.Y + positions[node].Y;
+        return new(left + (rect.Width / 2f), top + (rect.Height / 2f));
+    }
 
     private static Fraction ExactDeterminant(GraphPoint a, GraphPoint b, GraphPoint c) =>
         ((Fraction.FromFloat(b.X) - Fraction.FromFloat(a.X))
@@ -1196,22 +1274,32 @@ internal static class CertifiedPhysicalSeedFamily
         }
     }
 
-    internal static IEnumerable<int> ReciprocalPowerExponents(float upperBound) =>
-        ReciprocalPowerExponents(Fraction.FromFloat(upperBound));
+    internal static int FirstRootFreeReciprocalExponent(
+        IReadOnlyList<(float C0, float C1, float C2)> coefficients) =>
+        FirstRootFreeReciprocalExponent(coefficients.Select(value => new Quadratic(
+            Fraction.FromFloat(value.C0), Fraction.FromFloat(value.C1), Fraction.FromFloat(value.C2))));
 
-    private static IEnumerable<int> ReciprocalPowerExponents(Fraction upperBound)
+    internal static int FirstRootFreeReciprocalExponentForEvents(
+        PhysicalEmbeddingSeedInput input,
+        IReadOnlyDictionary<int, GraphPoint> positions,
+        IReadOnlyDictionary<int, GraphPoint> directions,
+        IReadOnlyList<OrganicBodyTemplate> bodies) =>
+        FirstRootFreeReciprocalExponent(EventPolynomials(input, positions, directions, bodies));
+
+    private static int FirstRootFreeReciprocalExponent(IEnumerable<Quadratic> polynomials)
     {
+        Quadratic[] relevant = polynomials.Where(polynomial => !polynomial.IsZero).ToArray();
         for (int exponent = 0; exponent <= MaximumParameterExponent; exponent++)
         {
             Fraction parameter = Fraction.FromFloat(MathF.ScaleB(1f, -exponent));
-            if (parameter < upperBound)
-            {
-                for (int current = exponent; current <= MaximumParameterExponent; current++)
-                    yield return current;
-                yield break;
-            }
+            if (relevant.All(polynomial => !polynomial.HasPositiveRootAtMost(parameter)))
+                return exponent;
         }
+        return -1;
     }
+
+    private static IEnumerable<int> ReciprocalPowerExponents(int startingExponent) =>
+        Enumerable.Range(startingExponent, MaximumParameterExponent - startingExponent + 1);
 
     private static bool HasCertifiedFinitePlacementDomainExhaustion(PhysicalEmbeddingSeedInput input) =>
         input.NodeContent.Count > 4
@@ -1224,17 +1312,27 @@ internal static class CertifiedPhysicalSeedFamily
         && first.All(pair => second.TryGetValue(pair.Key, out GraphPoint point) && pair.Value == point);
 
     private static bool Finite(GraphPoint point) => float.IsFinite(point.X) && float.IsFinite(point.Y);
-    private static bool FiniteRect(GraphRect rect) =>
-        float.IsFinite(rect.X) && float.IsFinite(rect.Y)
-        && float.IsFinite(rect.Width) && float.IsFinite(rect.Height)
-        && float.IsFinite(rect.Right) && float.IsFinite(rect.Bottom);
-    private static GraphRect At(GraphRect rect, GraphPoint point) =>
-        new(rect.X + point.X, rect.Y + point.Y, rect.Width, rect.Height);
-    private static GraphPoint Centre(GraphRect rect) => new(rect.X + rect.Width / 2f, rect.Y + rect.Height / 2f);
-    private static GraphRect Grow(GraphRect rect, float amount) =>
-        new(rect.X - amount, rect.Y - amount, rect.Width + (2f * amount), rect.Height + (2f * amount));
-    private static bool Overlap(GraphRect a, GraphRect b) =>
-        a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
+
+    private static Fraction HalfGap(PhysicalEmbeddingSeedInput input) =>
+        Fraction.FromFloat(input.NodeGap) / new Fraction(2);
+
+    private static bool AllPlacedRectanglesFinite(
+        PhysicalEmbeddingSeedInput input,
+        IReadOnlyDictionary<int, GraphPoint> positions)
+    {
+        for (int node = 0; node < input.NodeContent.Count; node++)
+            if (!ExactRect.TryPlace(input.NodeContent[node], positions[node], Fraction.Zero, out _)
+                || !ExactRect.TryPlace(input.NodeClearance[node], positions[node], Fraction.Zero, out _))
+                return false;
+        return true;
+    }
+
+    private static ExactRect Place(GraphRect rect, GraphPoint position, Fraction grow)
+    {
+        if (!ExactRect.TryPlace(rect, position, grow, out ExactRect placed))
+            throw new InvalidOperationException("Non-finite binary32 rectangle placement reached exact validation.");
+        return placed;
+    }
 
     private static OrganicPlacementException Refusal(
         string reason,
@@ -1257,15 +1355,77 @@ internal static class CertifiedPhysicalSeedFamily
         IReadOnlyDictionary<int, GraphPoint> NodeDirections,
         IReadOnlyList<Contact> Contacts,
         int EventCount,
-        Fraction UpperBound)
+        int StartingParameterExponent)
     {
         internal static JointFamily Failed(IReadOnlyList<Contact> contacts) => new(
-            false, new Dictionary<int, GraphPoint>(), contacts, 0, Fraction.Zero);
+            false, new Dictionary<int, GraphPoint>(), contacts, 0, -1);
     }
 
     private readonly record struct Contact(PlanarEdge Edge, int Node);
     private sealed record MovableUnit(int Index, IReadOnlyList<int> Nodes);
     private sealed record RefusalData(string Reason, int[] Bodies, int[] Nodes, int[] Edges);
+
+    private readonly record struct ExactRect(Fraction Left, Fraction Top, Fraction Right, Fraction Bottom)
+    {
+        internal DeterministicAabbIndex<int>.Bounds BroadBounds =>
+            DeterministicAabbIndex<int>.Bounds.FromExactEndpoints(
+                Left.ToDouble(), Top.ToDouble(), Right.ToDouble(), Bottom.ToDouble());
+
+        internal static bool TryPlace(
+            GraphRect rect,
+            GraphPoint position,
+            Fraction grow,
+            out ExactRect placed)
+        {
+            float left = rect.X + position.X;
+            float top = rect.Y + position.Y;
+            float right = left + rect.Width;
+            float bottom = top + rect.Height;
+            if (!float.IsFinite(left) || !float.IsFinite(top)
+                || !float.IsFinite(right) || !float.IsFinite(bottom))
+            {
+                placed = default;
+                return false;
+            }
+            placed = new(
+                Fraction.FromFloat(left) - grow,
+                Fraction.FromFloat(top) - grow,
+                Fraction.FromFloat(right) + grow,
+                Fraction.FromFloat(bottom) + grow);
+            return true;
+        }
+
+        internal bool Overlaps(ExactRect other) =>
+            Left < other.Right && other.Left < Right && Top < other.Bottom && other.Top < Bottom;
+
+        internal bool IntersectsSegment(GraphPoint a, GraphPoint b)
+        {
+            Fraction low = Fraction.Zero;
+            Fraction high = Fraction.One;
+            return Clip(Fraction.FromFloat(a.X), Fraction.FromFloat(b.X), Left, Right, ref low, ref high)
+                && Clip(Fraction.FromFloat(a.Y), Fraction.FromFloat(b.Y), Top, Bottom, ref low, ref high);
+        }
+
+        private static bool Clip(
+            Fraction origin,
+            Fraction endpoint,
+            Fraction minimum,
+            Fraction maximum,
+            ref Fraction low,
+            ref Fraction high)
+        {
+            Fraction delta = endpoint - origin;
+            if (delta.IsZero)
+                return origin >= minimum && origin <= maximum;
+            Fraction first = (minimum - origin) / delta;
+            Fraction second = (maximum - origin) / delta;
+            if (first > second)
+                (first, second) = (second, first);
+            if (first > low) low = first;
+            if (second < high) high = second;
+            return low <= high;
+        }
+    }
 
     private sealed record Candidate(
         TemplateFit Fit,
@@ -1304,6 +1464,30 @@ internal static class CertifiedPhysicalSeedFamily
         internal int MaximumScaleExponent;
     }
 
+    private sealed class PositionMapEqualityComparer
+        : IEqualityComparer<IReadOnlyDictionary<int, GraphPoint>>
+    {
+        internal static PositionMapEqualityComparer Instance { get; } = new();
+
+        public bool Equals(
+            IReadOnlyDictionary<int, GraphPoint>? first,
+            IReadOnlyDictionary<int, GraphPoint>? second) =>
+            ReferenceEquals(first, second)
+            || (first is not null && second is not null && SamePositions(first, second));
+
+        public int GetHashCode(IReadOnlyDictionary<int, GraphPoint> positions)
+        {
+            var hash = new HashCode();
+            foreach ((int node, GraphPoint point) in positions.OrderBy(pair => pair.Key))
+            {
+                hash.Add(node);
+                hash.Add(BitConverter.SingleToInt32Bits(point.X));
+                hash.Add(BitConverter.SingleToInt32Bits(point.Y));
+            }
+            return hash.ToHashCode();
+        }
+    }
+
     private sealed class DisjointSet
     {
         private readonly int[] _parent;
@@ -1322,19 +1506,7 @@ internal static class CertifiedPhysicalSeedFamily
     {
         internal static Quadratic Zero => new(Fraction.Zero, Fraction.Zero, Fraction.Zero);
         internal bool IsZero => C0.IsZero && C1.IsZero && C2.IsZero;
-        internal bool HasNonconstant => !C1.IsZero || !C2.IsZero;
-        internal Fraction RootFreeUpperBound()
-        {
-            Fraction bound = Fraction.One;
-            for (int exponent = 0; exponent <= MaximumParameterExponent; exponent++)
-            {
-                if (!HasPositiveRootAtMost(bound))
-                    return bound;
-                bound /= new Fraction(2);
-            }
-            return Fraction.Zero;
-        }
-        private bool HasPositiveRootAtMost(Fraction bound)
+        internal bool HasPositiveRootAtMost(Fraction bound)
         {
             Fraction atBound = Evaluate(bound);
             if (atBound.IsZero)
@@ -1505,5 +1677,7 @@ internal static class CertifiedPhysicalSeedFamily
             new(left.Numerator * right.Denominator, left.Denominator * right.Numerator);
         public static bool operator <(Fraction left, Fraction right) => left.CompareTo(right) < 0;
         public static bool operator >(Fraction left, Fraction right) => left.CompareTo(right) > 0;
+        public static bool operator <=(Fraction left, Fraction right) => left.CompareTo(right) <= 0;
+        public static bool operator >=(Fraction left, Fraction right) => left.CompareTo(right) >= 0;
     }
 }
