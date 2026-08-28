@@ -474,6 +474,13 @@ public sealed class OrganicLayout : IGraphLayout
                 || !float.IsFinite(relative[card].X + SizeOf(card).W)
                 || !float.IsFinite(relative[card].Y + SizeOf(card).H)))
                 return RefusedDerivedBodyGeometry(body);
+            // Checked here because this is where a body's interior becomes final: from now on the
+            // body only translates and its cards ride along, so a collision inside it survives
+            // every later stage and cannot be expanded away.
+            if (OverlappingCardPair(cards, card => relative[card], SizeOf) is var (firstCard, secondCard))
+                return LayoutResult.Refused(
+                    $"Cards {anchors[firstCard].Id} and {anchors[secondCard].Id} overlap inside organic body {body}.");
+
             float left = cards.Min(card => relative[card].X);
             float top = cards.Min(card => relative[card].Y);
             float right = cards.Max(card => relative[card].X + SizeOf(card).W);
@@ -714,6 +721,8 @@ public sealed class OrganicLayout : IGraphLayout
 
         OrganicBodyValidationDiagnostics finalGeometry = null!;
         string finalFailure = "unknown rigid correction failure";
+        string previousFailure = string.Empty;
+        int stalled = 0;
         bool finalAccepted = false;
         for (int expansion = 0; expansion <= 24; expansion++)
         {
@@ -758,6 +767,17 @@ public sealed class OrganicLayout : IGraphLayout
                 || finalFailure.StartsWith("edges ", StringComparison.Ordinal)
                 || finalFailure.StartsWith("protected face ", StringComparison.Ordinal))
                 break;
+
+            // Doubling every body position while their sizes stay put is the only lever here, so it
+            // can only help a failure that more room resolves. When the same offenders come back
+            // twice running, more room is not resolving this one, and continuing to 24 would only
+            // hand back a drawing hundreds of times larger than it needs to be for a refusal it was
+            // always going to make.
+            stalled = string.Equals(finalFailure, previousFailure, StringComparison.Ordinal) ? stalled + 1 : 0;
+            previousFailure = finalFailure;
+            if (stalled >= 2)
+                break;
+
             foreach (int body in Enumerable.Range(0, decomposition.Bodies.Count))
             {
                 float x = MathF.Round(bodyAt[body].X * 32f, MidpointRounding.AwayFromZero) / 16f;
@@ -824,6 +844,42 @@ public sealed class OrganicLayout : IGraphLayout
                 bodyAt[body].X + bodyRelative[card].X - boxX[card],
                 bodyAt[body].Y + bodyRelative[card].Y - boxY[card]));
         }
+    }
+
+    /// <summary>
+    /// The first pair of cards that collide inside one body, in ascending order, or null when none
+    /// do. Body validation only ever compares whole body boxes, so two cards that overlap inside a
+    /// body are invisible to it - and the drawing cannot recover, because a body only translates
+    /// after this point and its cards keep their offsets. Expanding the drawing cannot separate
+    /// them either: they move together.
+    /// </summary>
+    internal static (int First, int Second)? OverlappingCardPair(
+        IReadOnlyList<int> cards,
+        Func<int, (float X, float Y)> at,
+        Func<int, (float W, float H)> size)
+    {
+        ArgumentNullException.ThrowIfNull(cards);
+        ArgumentNullException.ThrowIfNull(at);
+        ArgumentNullException.ThrowIfNull(size);
+
+        // A card with no area occupies nothing and so collides with nothing. Consumers that only
+        // care about ordering pass zero-sized nodes, and a tangency rule would call every one of
+        // them a collision with every other.
+        var boxes = new GraphRect?[cards.Count];
+        for (int index = 0; index < cards.Count; index++)
+        {
+            (float x, float y) = at(cards[index]);
+            (float w, float h) = size(cards[index]);
+            boxes[index] = w > 0f && h > 0f ? new GraphRect(x, y, w, h) : null;
+        }
+
+        for (int first = 0; first < boxes.Length; first++)
+            for (int second = first + 1; second < boxes.Length; second++)
+                if (boxes[first] is { } a && boxes[second] is { } b && a.Overlaps(b))
+                    return cards[first] <= cards[second]
+                        ? (cards[first], cards[second])
+                        : (cards[second], cards[first]);
+        return null;
     }
 
     /// <summary>Whether the only thing wrong with a validated body map is which way round its edges

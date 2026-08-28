@@ -217,6 +217,38 @@ public class OrganicLayoutTests
     /// moved the bodies, which is the compactor's contract while it optimizes, not a property the
     /// finished drawing owes. Refusing it cost begin.svr a layout that had no overlap and no
     /// crossing.</summary>
+    /// <summary>Body validation compares whole body boxes, so two cards colliding inside one body
+    /// are invisible to it - and nothing downstream can recover, because a body only translates and
+    /// its cards keep their offsets. Expanding the drawing moves them together.</summary>
+    [Theory]
+    [InlineData(0f, 0f, true)]      // identical
+    [InlineData(10f, 0f, true)]     // partial
+    [InlineData(20f, 0f, true)]     // flush: shares an edge exactly
+    [InlineData(20.5f, 0f, false)]  // a real gap
+    [InlineData(0f, 10.5f, false)]  // clear on the other axis
+    public void OverlappingCardPairFindsCollisionsInsideOneBody(float dx, float dy, bool expected)
+    {
+        var at = new Dictionary<int, (float X, float Y)> { [7] = (0f, 0f), [3] = (dx, dy) };
+
+        var pair = OrganicLayout.OverlappingCardPair([7, 3], card => at[card], _ => (20f, 10f));
+
+        Assert.Equal(expected, pair is not null);
+        if (expected)
+            Assert.Equal((3, 7), pair);
+    }
+
+    /// <summary>A card with no area occupies nothing. Consumers that only care about ordering pass
+    /// zero-sized nodes, and a tangency rule would call every one of them a collision.</summary>
+    [Fact]
+    public void OverlappingCardPairIgnoresCardsWithNoArea()
+    {
+        var at = new Dictionary<int, (float X, float Y)> { [7] = (0f, 0f), [3] = (0f, 0f) };
+
+        var pair = OrganicLayout.OverlappingCardPair([7, 3], card => at[card], _ => (0f, 0f));
+
+        Assert.Null(pair);
+    }
+
     [Fact]
     public void RigidOrderCorrectionRefusesAnIncompatibleBodyCycle()
     {
