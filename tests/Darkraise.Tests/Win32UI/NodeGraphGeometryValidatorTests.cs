@@ -219,6 +219,77 @@ public class NodeGraphGeometryValidatorTests
         }
     }
 
+    // Production mutation caught: validator contact coalescing by rounded At merges these two
+    // physically distinct crossings, so one of their two identical display bridge marks is stale.
+    [Fact]
+    public void RenderedBridgesRetainTwoExactContactsWithOneToOneMarksMutation()
+    {
+        GraphPoint x0y0 = new(Float(1199570954), Float(1199570954));
+        float unit = MathF.BitIncrement(x0y0.X) - x0y0.X;
+        var a = new GraphPoint(x0y0.X - (3f * unit), x0y0.Y);
+        var b = new GraphPoint(x0y0.X + unit, x0y0.Y + unit);
+        var e = new GraphPoint(x0y0.X - (2f * unit), x0y0.Y);
+        var c = x0y0;
+        var d = new GraphPoint(x0y0.X, x0y0.Y + unit);
+        IReadOnlyList<GraphBridge>? canonical = null;
+
+        foreach (bool reversePolyline in new[] { false, true })
+        foreach (bool reverseLine in new[] { false, true })
+        foreach (bool reverseInsertion in new[] { false, true })
+        {
+            GraphPoint[] polyline = reversePolyline ? [e, b, a] : [a, b, e];
+            GraphPoint[] line = reverseLine ? [d, c] : [c, d];
+            var graph = Graph();
+            graph.Nodes.Add(Node("a", 300f, 0f));
+            graph.Nodes.Add(Node("b", 500f, 0f));
+            graph.Nodes.Add(Node("c", 300f, 100f));
+            graph.Nodes.Add(Node("d", 500f, 100f));
+            GraphEdge accepted = Edge("e1", "a", "b", GraphEdgeRouting.Bezier, new FixedPolylineRouter(polyline));
+            accepted.IsPlanarAcceptedRoute = true;
+            GraphEdge residual = Edge("e2", "c", "d", GraphEdgeRouting.Bezier, new FixedLineRouter(line[0], line[1]));
+            residual.IsResidualRoute = true;
+            if (reverseInsertion)
+            {
+                graph.Edges.Add(residual);
+                graph.Edges.Add(accepted);
+            }
+            else
+            {
+                graph.Edges.Add(accepted);
+                graph.Edges.Add(residual);
+            }
+
+            IReadOnlyList<GraphBridge> bridges = GraphGeometryValidator.BuildRenderedBridges(graph, 6f);
+            Assert.Equal(2, bridges.Count);
+            Assert.Equal(bridges[0], bridges[1]);
+            canonical ??= bridges;
+            Assert.Equal(canonical, bridges);
+
+            graph.Edges[bridges[0].OverEdgeId]!.BridgeMarks = bridges;
+            GraphGeometryMetrics metrics = graph.ValidateGeometry();
+            Assert.Equal((2, 2, 0), (metrics.Crossings, metrics.Bridges, metrics.UnmarkedCrossings));
+        }
+
+        static float Float(int bits) => BitConverter.Int32BitsToSingle(bits);
+    }
+
+    // Production mutation caught: treating every segment encounter as a new contact publishes two
+    // bridges when adjacent polyline segments meet the same other edge at their shared vertex.
+    [Fact]
+    public void SharedPolylineVertexContactIsCoalescedOnceMutation()
+    {
+        var graph = RoutedPair(
+            new FixedPolylineRouter(new(-1f, 0f), new(0f, 0f), new(1f, 0f)),
+            new FixedLineRouter(new(0f, -1f), new(0f, 1f)));
+        graph.Edges["e2"]!.IsResidualRoute = true;
+
+        GraphBridge bridge = Assert.Single(GraphGeometryValidator.BuildRenderedBridges(graph, 6f));
+        graph.Edges[bridge.OverEdgeId]!.BridgeMarks = [bridge];
+        GraphGeometryMetrics metrics = graph.ValidateGeometry();
+
+        Assert.Equal((1, 1, 0), (metrics.Crossings, metrics.Bridges, metrics.UnmarkedCrossings));
+    }
+
     [Fact]
     public void ValidatorRejectsAShortSegmentEndpointBridgeMutation()
     {

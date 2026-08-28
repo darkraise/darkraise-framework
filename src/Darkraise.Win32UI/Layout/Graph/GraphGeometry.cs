@@ -12,6 +12,61 @@ internal enum SegmentIntersectionKind
     CollinearOverlap,
 }
 
+/// <summary>
+/// Canonical exact identity for one physical point contact. The display point may be a nearby
+/// binary32 representative, so it is deliberately not part of equality or hashing.
+/// </summary>
+internal readonly record struct ExactContactIdentity(ExactRational X, ExactRational Y);
+
+internal readonly record struct GraphContact(GraphPoint At, ExactContactIdentity Identity);
+
+internal readonly struct ExactRational : IEquatable<ExactRational>
+{
+    internal ExactRational(BigInteger numerator, BigInteger denominator)
+    {
+        if (denominator.IsZero)
+            throw new DivideByZeroException();
+        if (denominator.Sign < 0)
+        {
+            numerator = -numerator;
+            denominator = -denominator;
+        }
+        if (numerator.IsZero)
+        {
+            Numerator = BigInteger.Zero;
+            Denominator = BigInteger.One;
+            return;
+        }
+
+        BigInteger divisor = BigInteger.GreatestCommonDivisor(BigInteger.Abs(numerator), denominator);
+        Numerator = numerator / divisor;
+        Denominator = denominator / divisor;
+    }
+
+    internal BigInteger Numerator { get; }
+
+    internal BigInteger Denominator { get; }
+
+    public bool Equals(ExactRational other) =>
+        Numerator == other.Numerator && Denominator == other.Denominator;
+
+    public override bool Equals(object? obj) => obj is ExactRational other && Equals(other);
+
+    public override int GetHashCode() => HashCode.Combine(Numerator, Denominator);
+
+    public static ExactRational operator +(ExactRational left, ExactRational right) => new(
+        (left.Numerator * right.Denominator) + (right.Numerator * left.Denominator),
+        left.Denominator * right.Denominator);
+
+    public static ExactRational operator *(ExactRational left, ExactRational right) => new(
+        left.Numerator * right.Numerator,
+        left.Denominator * right.Denominator);
+
+    public static ExactRational operator /(ExactRational left, ExactRational right) => new(
+        left.Numerator * right.Denominator,
+        left.Denominator * right.Numerator);
+}
+
 /// <summary>Exact graph-space predicates used after broad-phase candidate filtering.</summary>
 internal static class GraphGeometry
 {
@@ -89,6 +144,41 @@ internal static class GraphGeometry
         GraphPoint b,
         GraphPoint c,
         GraphPoint d,
+        SegmentIntersectionKind kind) => CalculateContact(a, b, c, d, kind).At;
+
+    /// <summary>
+    /// Returns both the finite display representative and the normalized exact rational identity
+    /// used for contact cardinality. Reversing either segment or swapping the segment pair preserves
+    /// both values.
+    /// </summary>
+    internal static GraphContact Contact(
+        GraphPoint a,
+        GraphPoint b,
+        GraphPoint c,
+        GraphPoint d,
+        SegmentIntersectionKind kind)
+    {
+        ContactCalculation contact = CalculateContact(a, b, c, d, kind);
+        if (!contact.HasSupportingLine)
+        {
+            return new GraphContact(
+                contact.At,
+                new ExactContactIdentity(
+                    ToRational(Dyadic.FromFloat(contact.At.X)),
+                    ToRational(Dyadic.FromFloat(contact.At.Y))));
+        }
+
+        ExactRational parameter = ToRational(contact.TNumerator) / ToRational(contact.Denominator);
+        ExactRational exactX = ToRational(contact.OriginX) + (ToRational(contact.DirectionX) * parameter);
+        ExactRational exactY = ToRational(contact.OriginY) + (ToRational(contact.DirectionY) * parameter);
+        return new GraphContact(contact.At, new ExactContactIdentity(exactX, exactY));
+    }
+
+    private static ContactCalculation CalculateContact(
+        GraphPoint a,
+        GraphPoint b,
+        GraphPoint c,
+        GraphPoint d,
         SegmentIntersectionKind kind)
     {
         if (kind is not (SegmentIntersectionKind.Proper or SegmentIntersectionKind.EndpointOnInterior))
@@ -113,9 +203,14 @@ internal static class GraphGeometry
                 .. new[] { c, d }.Where(point => OnSegment(a, b, point)),
             ];
             if (endpoints.Length > 0)
-                return endpoints.OrderBy(point => point.X).ThenBy(point => point.Y).First();
+            {
+                GraphPoint endpoint = endpoints.OrderBy(point => point.X).ThenBy(point => point.Y).First();
+                return new ContactCalculation(endpoint, default, default, default, default, default, default, false);
+            }
         }
 
+        Dyadic originX = Dyadic.FromFloat(a.X);
+        Dyadic originY = Dyadic.FromFloat(a.Y);
         Dyadic rx = Dyadic.FromFloat(b.X) - Dyadic.FromFloat(a.X);
         Dyadic ry = Dyadic.FromFloat(b.Y) - Dyadic.FromFloat(a.Y);
         Dyadic sx = Dyadic.FromFloat(d.X) - Dyadic.FromFloat(c.X);
@@ -143,8 +238,12 @@ internal static class GraphGeometry
             }
             contact = ClosestRepresentableContact(contact, exactX, exactY, a, b, c, d);
         }
-        return contact;
+        return new ContactCalculation(contact, originX, originY, rx, ry, tNumerator, denominator, true);
     }
+
+    private static ExactRational ToRational(Dyadic value) => value.Exponent >= 0
+        ? new ExactRational(value.Significand << value.Exponent, BigInteger.One)
+        : new ExactRational(value.Significand, BigInteger.One << -value.Exponent);
 
     private static GraphPoint ClosestRepresentableContact(
         GraphPoint rounded,
@@ -480,4 +579,14 @@ internal static class GraphGeometry
         public static bool operator <=(Dyadic left, Dyadic right) => left.CompareTo(right) <= 0;
         public static bool operator >=(Dyadic left, Dyadic right) => left.CompareTo(right) >= 0;
     }
+
+    private readonly record struct ContactCalculation(
+        GraphPoint At,
+        Dyadic OriginX,
+        Dyadic OriginY,
+        Dyadic DirectionX,
+        Dyadic DirectionY,
+        Dyadic TNumerator,
+        Dyadic Denominator,
+        bool HasSupportingLine);
 }

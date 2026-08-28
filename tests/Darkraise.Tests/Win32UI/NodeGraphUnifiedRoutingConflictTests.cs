@@ -233,6 +233,50 @@ public class NodeGraphUnifiedRoutingConflictTests
         }
     }
 
+    // Production mutation caught: the router's seen set used rounded bridge coordinates and
+    // collapsed two exact same-edge-pair contacts whose display GraphPoints are equal.
+    [Fact]
+    public void RouterRetainsTwoExactContactsWithEqualDisplayPointsMutation()
+    {
+        GraphPoint x0y0 = new(Float(1199570954), Float(1199570954));
+        float unit = MathF.BitIncrement(x0y0.X) - x0y0.X;
+        var a = new GraphPoint(x0y0.X - (3f * unit), x0y0.Y);
+        var b = new GraphPoint(x0y0.X + unit, x0y0.Y + unit);
+        var e = new GraphPoint(x0y0.X - (2f * unit), x0y0.Y);
+        var c = x0y0;
+        var d = new GraphPoint(x0y0.X, x0y0.Y + unit);
+
+        IReadOnlyList<GraphBridge> forward = Build([a, b, e], [c, d]);
+        IReadOnlyList<GraphBridge> reversed = Build([e, b, a], [d, c]);
+
+        Assert.Equal(2, forward.Count);
+        Assert.Equal(forward[0], forward[1]);
+        Assert.Equal(forward, reversed);
+
+        static IReadOnlyList<GraphBridge> Build(IReadOnlyList<GraphPoint> accepted, IReadOnlyList<GraphPoint> residual)
+        {
+            EdgeRouteRequest Request(string id, bool isResidual, int priority) => new(
+                id,
+                $"{id}-source",
+                $"{id}-target",
+                new GraphRect(0f, 0f, 0f, 0f),
+                new GraphRect(0f, 0f, 0f, 0f),
+                GraphEdgeRouting.Straight,
+                [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
+                isResidual,
+                priority);
+            var chosen = new (EdgeRouteRequest Request, EdgeRoute Route)[]
+            {
+                (Request("accepted", false, 10), new EdgeRoute("accepted", accepted, HandleSide.Right, HandleSide.Left, GraphEdgeRouting.Straight, 0, 1, 1f)),
+                (Request("residual", true, 1), new EdgeRoute("residual", residual, HandleSide.Bottom, HandleSide.Top, GraphEdgeRouting.Straight, 0, 0, 1f)),
+            };
+            int candidates = 0;
+            return UnifiedEdgeRouter.BuildBridges(chosen, 6f, ref candidates);
+        }
+
+        static float Float(int bits) => BitConverter.Int32BitsToSingle(bits);
+    }
+
     // Production mutation caught: exact-only bridge matching rejects a deterministic mark whose
     // serialized point differs from the rendered crossing by the specified 1e-3 tolerance.
     [Fact]

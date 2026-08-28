@@ -787,7 +787,7 @@ internal static class UnifiedEdgeRouter
         int RipUps,
         int ExpansionRetries);
 
-    private static IReadOnlyList<GraphBridge> BuildBridges(
+    internal static IReadOnlyList<GraphBridge> BuildBridges(
         IReadOnlyList<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
         float radius,
         ref int candidateCount)
@@ -795,7 +795,7 @@ internal static class UnifiedEdgeRouter
         if (!chosen.Any(item => item.Request.IsResidual))
             return [];
         var bridges = new List<GraphBridge>();
-        var seen = new HashSet<(string Over, string Under, float X, float Y)>();
+        var seen = new HashSet<(string Over, string Under, ExactContactIdentity Identity)>();
         var index = new GraphSpatialIndex<IndexedSegment>(IndexCellSize);
         for (int route = 0; route < chosen.Count; route++)
         {
@@ -819,15 +819,15 @@ internal static class UnifiedEdgeRouter
                     var under = string.Equals(over.Request.EdgeId, left.Request.EdgeId, StringComparison.Ordinal)
                         ? right
                         : left;
-                    GraphPoint at = GraphGeometry.ContactPoint(
+                    GraphContact contact = GraphGeometry.Contact(
                         previous.A,
                         previous.B,
                         current.A,
                         current.B,
                         SegmentIntersectionKind.Proper);
-                    if (!seen.Add((over.Request.EdgeId, under.Request.EdgeId, at.X, at.Y)))
+                    if (!seen.Add((over.Request.EdgeId, under.Request.EdgeId, contact.Identity)))
                         continue;
-                    bridges.Add(new GraphBridge(over.Request.EdgeId, under.Request.EdgeId, at, radius));
+                    bridges.Add(new GraphBridge(over.Request.EdgeId, under.Request.EdgeId, contact.At, radius));
                 }
                 index.Add(current, SegmentBounds(current.A, current.B));
             }

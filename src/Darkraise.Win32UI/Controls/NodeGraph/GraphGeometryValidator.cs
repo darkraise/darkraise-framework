@@ -186,7 +186,7 @@ internal static class GraphGeometryValidator
                             primary,
                             secondary,
                             kind,
-                            GraphGeometry.ContactPoint(primary.A, primary.B, secondary.A, secondary.B, kind));
+                            GraphGeometry.Contact(primary.A, primary.B, secondary.A, secondary.B, kind));
                 }
                 segmentIndex.Add(current, Bounds(current.A, current.B));
             }
@@ -401,16 +401,20 @@ internal static class GraphGeometryValidator
         RouteSegment primary,
         RouteSegment secondary,
         SegmentIntersectionKind kind,
-        GraphPoint at)
+        GraphContact point)
     {
-        if (contacts.Any(contact =>
+        LogicalContact? duplicate = contacts.FirstOrDefault(contact =>
             ReferenceEquals(contact.Primary, primary.Edge)
             && ReferenceEquals(contact.Secondary, secondary.Edge)
-            && contact.Kind == kind
-            && SamePoint(contact.At, at)))
+            && contact.Identity == point.Identity);
+        if (duplicate is not null)
+        {
+            if (kind > duplicate.Kind)
+                duplicate.Kind = kind;
             return;
+        }
 
-        contacts.Add(new LogicalContact(primary.Edge, secondary.Edge, kind, at));
+        contacts.Add(new LogicalContact(primary.Edge, secondary.Edge, kind, point.At) { Identity = point.Identity });
     }
 
     private static void AddOverlapContact(List<LogicalContact> contacts, RouteSegment primary, RouteSegment secondary)
@@ -463,9 +467,6 @@ internal static class GraphGeometryValidator
         return new GraphPoint(a.X + ((b.X - a.X) * t), a.Y + ((b.Y - a.Y) * t));
     }
 
-    private static bool SamePoint(GraphPoint a, GraphPoint b) =>
-        MathF.Abs(a.X - b.X) <= GraphGeometry.Epsilon && MathF.Abs(a.Y - b.Y) <= GraphGeometry.Epsilon;
-
     private sealed record RenderedEdge(GraphEdge Edge, RenderedEdgePath Path);
 
     private sealed record RouteSegment(GraphEdge Edge, GraphPoint A, GraphPoint B);
@@ -474,8 +475,9 @@ internal static class GraphGeometryValidator
     {
         public GraphEdge Primary { get; } = primary;
         public GraphEdge Secondary { get; } = secondary;
-        public SegmentIntersectionKind Kind { get; } = kind;
+        public SegmentIntersectionKind Kind { get; set; } = kind;
         public GraphPoint At { get; set; } = at;
+        public ExactContactIdentity? Identity { get; init; }
         public ContactSpan? Span { get; set; }
     }
 

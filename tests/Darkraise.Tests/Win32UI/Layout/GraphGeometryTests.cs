@@ -274,6 +274,41 @@ public class GraphGeometryTests
         static float Float(int bits) => BitConverter.Int32BitsToSingle(bits);
     }
 
+    // Production mutation caught: using the rounded GraphPoint as contact identity collapses two
+    // exact Proper contacts that land on the same binary32 display representative.
+    [Fact]
+    public void ExactContactIdentityDistinguishesRoundedCollisionAcrossAllPermutationsMutation()
+    {
+        GraphPoint x0y0 = new(Float(1199570954), Float(1199570954));
+        float unit = MathF.BitIncrement(x0y0.X) - x0y0.X;
+        var a = new GraphPoint(x0y0.X - (3f * unit), x0y0.Y);
+        var b = new GraphPoint(x0y0.X + unit, x0y0.Y + unit);
+        var e = new GraphPoint(x0y0.X - (2f * unit), x0y0.Y);
+        var c = x0y0;
+        var d = new GraphPoint(x0y0.X, x0y0.Y + unit);
+
+        GraphContact first = GraphGeometry.Contact(a, b, c, d, SegmentIntersectionKind.Proper);
+        GraphContact second = GraphGeometry.Contact(b, e, c, d, SegmentIntersectionKind.Proper);
+
+        Assert.Equal(new GraphPoint(Float(1199570953), Float(1199570955)), first.At);
+        Assert.Equal(first.At, second.At);
+        Assert.NotEqual(first.Identity, second.Identity);
+        Assert.Equal(first.Identity, GraphGeometry.Contact(b, a, c, d, SegmentIntersectionKind.Proper).Identity);
+        Assert.Equal(first.Identity, GraphGeometry.Contact(a, b, d, c, SegmentIntersectionKind.Proper).Identity);
+        Assert.Equal(first.Identity, GraphGeometry.Contact(c, d, a, b, SegmentIntersectionKind.Proper).Identity);
+        Assert.Equal(second.Identity, GraphGeometry.Contact(e, b, d, c, SegmentIntersectionKind.Proper).Identity);
+        Assert.Equal(second.Identity, GraphGeometry.Contact(c, d, b, e, SegmentIntersectionKind.Proper).Identity);
+        Assert.Equal(2, new HashSet<ExactContactIdentity>
+        {
+            first.Identity,
+            second.Identity,
+            GraphGeometry.Contact(b, a, d, c, SegmentIntersectionKind.Proper).Identity,
+            GraphGeometry.Contact(e, b, c, d, SegmentIntersectionKind.Proper).Identity,
+        }.Count);
+
+        static float Float(int bits) => BitConverter.Int32BitsToSingle(bits);
+    }
+
     [Fact]
     public void HighDynamicFiniteFuzzMatchesIndependentExactOracle()
     {
