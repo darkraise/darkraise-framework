@@ -229,6 +229,12 @@ public class OrganicLayoutTests
         Assert.Equal(result.Positions.OrderBy(pair => pair.Key), repeated.Positions.OrderBy(pair => pair.Key));
         Assert.Equal(result.EdgeRouting, repeated.EdgeRouting);
         Assert.Empty(result.RigidGroups);
+        float minimumCentreDistance = result.Positions.Keys
+            .SelectMany((first, index) => result.Positions.Keys.Skip(index + 1)
+                .Select(second => Distance(Centre(result, first), Centre(result, second))))
+            .Min();
+        Assert.True(minimumCentreDistance >= 80f,
+            $"singleton fallback minimum centre separation was {minimumCentreDistance}");
         OrganicPlacementDiagnostics diagnostics = Assert.IsType<OrganicPlacementDiagnostics>(
             result.PhysicalPlacementDiagnostics);
         Assert.True(diagnostics.Validation.IsValid, diagnostics.Validation.Failure);

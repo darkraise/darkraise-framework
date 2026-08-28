@@ -125,3 +125,35 @@
   validation, the fallback deliberately preserves the original refusal. It does not expand the
   certified physical-seed family, alter routing/capture schemas, or repair semantic precedence
   itself.
+
+## Round 2: singleton fallback clearance reserve
+
+### Real-capture diagnosis
+
+- After `a85a33d9`, the framework fallback applied, but the Modder stored-order finalizer refused:
+  `stored-order: #161 must remain before #162; no bounded rigid body or island translation is
+  footprint-safe.` The fallback's exact geometry was valid but too compact to leave the existing
+  finalizer room for its bounded stored-order translation.
+
+### RED/GREEN evidence
+
+1. Added a public assertion to the rigid-order-refusal fallback regression requiring at least
+   80px between singleton-anchor centres. Before the change it failed with a measured minimum
+   separation of `20.677961`px.
+2. The singleton branch now uniformly scales each island's finalized anchor positions by a fixed
+   4× about its clearance origin, then calls `OrganicClusterCompactor.Validate` on that scaled
+   map. It publishes the result only when that exact validation succeeds. Normal certified and
+   legacy paths do not take this branch.
+3. The focused fallback regression passed after the change, including its deterministic result,
+   exact validation checks, and usable-separation assertion.
+4. The requested focused integration/layout/Task 1–3 command passed 116/116:
+
+  `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-restore -p:BuildProjectReferences=false -p:SkipGetTargetFrameworkProperties=true --filter "FullyQualifiedName~OrganicPhysicalPlacementIntegrationTests|FullyQualifiedName~OrganicLayoutTests|FullyQualifiedName~OrganicPhysicalEmbeddingTests|FullyQualifiedName~PhysicalEmbeddingSeedBuilderTests|FullyQualifiedName~OrganicClusterCompactorTests"`
+
+### Changed files
+
+- `src/Darkraise.Win32UI/Layout/Graph/OrganicLayout.cs`: fixed 4× per-island singleton-only
+  coordinate expansion followed by exact revalidation.
+- `tests/Darkraise.Tests/Win32UI/Layout/OrganicLayoutTests.cs`: public fallback clearance-reserve
+  assertion.
+- This report.

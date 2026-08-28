@@ -913,8 +913,11 @@ public sealed class OrganicLayout : IGraphLayout
                 0f);
             var clusterInput = ClusterInput(seed.NodePositions);
             OrganicClusterPlacementResult compacted = OrganicClusterCompactor.Compact(clusterInput);
+            IReadOnlyDictionary<int, GraphPoint> finalizedPositions = singletonFallback
+                ? ScaleSingletonPositions(compacted.NodePositions)
+                : compacted.NodePositions;
             OrganicClusterValidationDiagnostics validation = OrganicClusterCompactor.Validate(
-                clusterInput, compacted.NodePositions);
+                clusterInput, finalizedPositions);
             if (!validation.IsValid)
                 throw new OrganicPlacementException(
                     OrganicPlacementStage.ClusteredCompaction,
@@ -929,13 +932,13 @@ public sealed class OrganicLayout : IGraphLayout
             {
                 int[] nodes = island.Bodies.SelectMany(body => projection.NodeIndicesByBody[body])
                     .Order().ToArray();
-                float minX = nodes.Min(node => compacted.NodePositions[node].X + clearance[node].X);
-                float minY = nodes.Min(node => compacted.NodePositions[node].Y + clearance[node].Y);
-                float maxX = nodes.Max(node => compacted.NodePositions[node].X + clearance[node].Right);
-                float maxY = nodes.Max(node => compacted.NodePositions[node].Y + clearance[node].Bottom);
+                float minX = nodes.Min(node => finalizedPositions[node].X + clearance[node].X);
+                float minY = nodes.Min(node => finalizedPositions[node].Y + clearance[node].Y);
+                float maxX = nodes.Max(node => finalizedPositions[node].X + clearance[node].Right);
+                float maxY = nodes.Max(node => finalizedPositions[node].Y + clearance[node].Bottom);
                 normalizedByIsland[island.Id] = nodes.ToDictionary(node => node,
-                    node => new GraphPoint(compacted.NodePositions[node].X - minX,
-                        compacted.NodePositions[node].Y - minY));
+                    node => new GraphPoint(finalizedPositions[node].X - minX,
+                        finalizedPositions[node].Y - minY));
                 string[] anchorIds = nodes.Select(node => anchors[node].Id).ToArray();
                 OrganicIslandPackingHint[] hints = anchorIds.Select(id => Options.PackingHintOf?.Invoke(id)
                     ?? new OrganicIslandPackingHint()).ToArray();
@@ -1009,6 +1012,28 @@ public sealed class OrganicLayout : IGraphLayout
                         OrganicBodyTemplateFactory.FreezeList<int>([]),
                         OrganicBodyTemplateFactory.FreezeList<OrganicPhysicalPrecedence>([]));
                 }));
+            }
+
+            IReadOnlyDictionary<int, GraphPoint> ScaleSingletonPositions(
+                IReadOnlyDictionary<int, GraphPoint> source)
+            {
+                const float scale = 4f;
+                var scaled = new Dictionary<int, GraphPoint>(source.Count);
+                foreach (OrganicIsland island in decomposition.Islands)
+                {
+                    int[] nodes = island.Bodies.SelectMany(body => projection.NodeIndicesByBody[body])
+                        .Order().ToArray();
+                    float originX = nodes.Min(node => source[node].X + clearance[node].X);
+                    float originY = nodes.Min(node => source[node].Y + clearance[node].Y);
+                    foreach (int node in nodes)
+                    {
+                        GraphPoint at = source[node];
+                        scaled[node] = FinitePoint(new GraphPoint(
+                            originX + ((at.X - originX) * scale),
+                            originY + ((at.Y - originY) * scale)));
+                    }
+                }
+                return OrganicBodyTemplateFactory.FreezeDictionary(scaled);
             }
         }
 
