@@ -189,6 +189,43 @@ public class GraphGeometryTests
         AssertAllPermutationsEqual("reviewer-high-dynamic", expected, a, b, c, d);
     }
 
+    // Production mutation caught: directly rounding the exact dyadic contact to binary32 collapses
+    // this Proper crossing onto endpoint a at the 32768 ULP boundary.
+    [Fact]
+    public void ProperContactSelectsOneRepresentableInteriorPointAcrossAllPermutationsMutation()
+    {
+        var a = new GraphPoint(32768f, 32768f);
+        var b = new GraphPoint(32772f, 32768f);
+        var c = new GraphPoint(32768f, 32767.99609375f);
+        var d = new GraphPoint(32768.00390625f, 32768.00390625f);
+        var expected = new GraphPoint(32768.00390625f, 32768f);
+        (GraphPoint A, GraphPoint B, GraphPoint C, GraphPoint D)[] permutations =
+        [
+            (a, b, c, d),
+            (b, a, c, d),
+            (a, b, d, c),
+            (b, a, d, c),
+            (c, d, a, b),
+            (d, c, a, b),
+            (c, d, b, a),
+            (d, c, b, a),
+        ];
+
+        foreach (var permutation in permutations)
+        {
+            SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(
+                permutation.A, permutation.B, permutation.C, permutation.D);
+            GraphPoint contact = GraphGeometry.ContactPoint(
+                permutation.A, permutation.B, permutation.C, permutation.D, kind);
+
+            Assert.Equal(SegmentIntersectionKind.Proper, kind);
+            Assert.Equal(expected, contact);
+            Assert.DoesNotContain(contact, new[] { a, b, c, d });
+            Assert.True(HasStrictlyInteriorProjection(contact, a, b));
+            Assert.True(HasStrictlyInteriorProjection(contact, c, d));
+        }
+    }
+
     [Fact]
     public void HighDynamicFiniteFuzzMatchesIndependentExactOracle()
     {
@@ -325,6 +362,15 @@ public class GraphGeometryTests
     private static bool IsEpsilonDegenerate(GraphPoint a, GraphPoint b) =>
         MathF.Abs(a.X - b.X) <= GraphGeometry.Epsilon
         && MathF.Abs(a.Y - b.Y) <= GraphGeometry.Epsilon;
+
+    private static bool HasStrictlyInteriorProjection(GraphPoint point, GraphPoint a, GraphPoint b)
+    {
+        double dx = (double)b.X - a.X;
+        double dy = (double)b.Y - a.Y;
+        double parameter = ((((double)point.X - a.X) * dx) + (((double)point.Y - a.Y) * dy))
+            / ((dx * dx) + (dy * dy));
+        return parameter > 0d && parameter < 1d;
+    }
 
     private static float NextWideFloat(Random random)
     {

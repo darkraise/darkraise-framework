@@ -77,8 +77,10 @@ internal static class GraphGeometry
     /// <summary>
     /// Returns the deterministic physical contact represented by a point intersection. Direction
     /// and segment permutation do not affect the result. Proper intersections use the exact dyadic
-    /// determinant of the binary32 inputs; endpoint contacts return the canonical endpoint accepted
-    /// by the same epsilon-aware predicate as <see cref="IntersectSegments"/>.
+    /// determinant of the binary32 inputs. If final binary32 rounding collapses a Proper contact
+    /// onto a segment boundary, the nearest finite interior projection in the symmetric one-ULP
+    /// neighbourhood is used. Endpoint contacts return the canonical endpoint accepted by the same
+    /// epsilon-aware predicate as <see cref="IntersectSegments"/>.
     /// </summary>
     internal static GraphPoint ContactPoint(
         GraphPoint a,
@@ -122,11 +124,72 @@ internal static class GraphGeometry
         if (denominator.Sign == 0)
             throw new InvalidOperationException("A point intersection has no unique supporting-line contact.");
         double t = Dyadic.Divide((qx * sy) - (qy * sx), denominator);
-        var contact = new GraphPoint(
-            (float)((double)a.X + (t * ((double)b.X - a.X))),
-            (float)((double)a.Y + (t * ((double)b.Y - a.Y))));
+        double exactX = (double)a.X + (t * ((double)b.X - a.X));
+        double exactY = (double)a.Y + (t * ((double)b.Y - a.Y));
+        var contact = new GraphPoint((float)exactX, (float)exactY);
         RequireFinite(contact);
+        if (kind == SegmentIntersectionKind.Proper
+            && (!HasStrictlyInteriorProjection(contact, a, b)
+                || !HasStrictlyInteriorProjection(contact, c, d)))
+        {
+            contact = ClosestRepresentableInterior(contact, exactX, exactY, a, b, c, d);
+        }
         return contact;
+    }
+
+    private static GraphPoint ClosestRepresentableInterior(
+        GraphPoint rounded,
+        double exactX,
+        double exactY,
+        GraphPoint a,
+        GraphPoint b,
+        GraphPoint c,
+        GraphPoint d)
+    {
+        float[] xs = [MathF.BitDecrement(rounded.X), rounded.X, MathF.BitIncrement(rounded.X)];
+        float[] ys = [MathF.BitDecrement(rounded.Y), rounded.Y, MathF.BitIncrement(rounded.Y)];
+        GraphPoint? best = null;
+        double bestDistance = double.PositiveInfinity;
+        foreach (float x in xs)
+        {
+            foreach (float y in ys)
+            {
+                var candidate = new GraphPoint(x, y);
+                if (!float.IsFinite(x)
+                    || !float.IsFinite(y)
+                    || candidate == a
+                    || candidate == b
+                    || candidate == c
+                    || candidate == d
+                    || !HasStrictlyInteriorProjection(candidate, a, b)
+                    || !HasStrictlyInteriorProjection(candidate, c, d))
+                {
+                    continue;
+                }
+
+                double dx = (double)x - exactX;
+                double dy = (double)y - exactY;
+                double distance = (dx * dx) + (dy * dy);
+                if (distance < bestDistance
+                    || (distance == bestDistance
+                        && (best is null || ComparePoint(candidate, best.Value) < 0)))
+                {
+                    best = candidate;
+                    bestDistance = distance;
+                }
+            }
+        }
+
+        return best ?? rounded;
+    }
+
+    private static bool HasStrictlyInteriorProjection(GraphPoint point, GraphPoint a, GraphPoint b)
+    {
+        double dx = (double)b.X - a.X;
+        double dy = (double)b.Y - a.Y;
+        double parameter = ((((double)point.X - a.X) * dx) + (((double)point.Y - a.Y) * dy))
+            / ((dx * dx) + (dy * dy));
+        return parameter > 0d && parameter < 1d;
     }
 
     /// <summary>Returns whether any segment of a polyline touches or enters a rectangle.</summary>
