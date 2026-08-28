@@ -82,7 +82,18 @@ internal static class GraphGeometryValidator
         {
             issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.EdgeOverlap, contact.Primary.Id, contact.Secondary.Id, contact.At));
         }
-        for (int contact = 0; contact < pointContacts.Count; contact++)
+        // An unmarked crossing is a broken promise, so it can only be raised against a layout that
+        // made one. A layout that classified its routes did: an accepted pair lies in a planar
+        // embedding and must not cross, and a residual route's crossing is unavoidable and must
+        // carry a jump. Hierarchical, Tree and a hand-built graph classify nothing and promise
+        // nothing, so their crossings are ordinary drawing, not defects - a 241-object script is
+        // not planar and reporting each of its crossings refused a drawing that was otherwise
+        // clean. Marking them instead was measured and rejected: on a dense graph it manufactures
+        // a jump per crossing and cost 3.5x the routing budget.
+        bool claimsPlanarity = bridgeMarks.Count > 0
+            || graph.Edges.Any(edge =>
+                (edge.IsPlanarAcceptedRoute || edge.IsResidualRoute) && graph.EdgeEndpointsVisible(edge));
+        for (int contact = 0; claimsPlanarity && contact < pointContacts.Count; contact++)
         {
             if (contactBridge[contact] < 0)
             {
