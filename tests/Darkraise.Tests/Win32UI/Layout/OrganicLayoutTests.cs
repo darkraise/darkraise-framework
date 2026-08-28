@@ -211,6 +211,12 @@ public class OrganicLayoutTests
         Assert.True(nearest <= 80f + 1f, $"nearest horizontal gap between the fans is {nearest}");
     }
 
+    /// <summary>Body separation, edge-body clearance and edge-pair crossing are all checked before
+    /// the rotation invariant, so a body map that fails only there is already a planar drawing. It
+    /// just realizes a different cyclic order than the embedding did before the order correction
+    /// moved the bodies, which is the compactor's contract while it optimizes, not a property the
+    /// finished drawing owes. Refusing it cost begin.svr a layout that had no overlap and no
+    /// crossing.</summary>
     [Fact]
     public void RigidOrderCorrectionRefusesAnIncompatibleBodyCycle()
     {
