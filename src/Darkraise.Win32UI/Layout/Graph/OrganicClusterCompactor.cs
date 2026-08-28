@@ -470,10 +470,43 @@ internal static class OrganicClusterCompactor
             var moved = unit.NodeSet;
             ExactNumber halfGap = ExactNumber.FromSingle(_input.NodeGap).Scale(-1);
             ExactNumber edgeGap = ExactNumber.FromSingle(_input.NodeGap);
+            var movedContent = new Dictionary<int, ExactRect>();
+            var movedClearance = new Dictionary<int, ExactRect>();
+            var movedEnvelopeEntries = new List<DeterministicAabbIndex<int>.Entry>();
             foreach (int node in unit.Nodes)
             {
                 ExactRect content = Place(_input.NodeContent[node], positions[node], ExactNumber.Zero);
                 ExactRect clearance = Place(_input.NodeClearance[node], positions[node], halfGap);
+                movedContent.Add(node, content);
+                movedClearance.Add(node, clearance);
+                movedEnvelopeEntries.Add(new(
+                    node, node, DeterministicAabbIndex<int>.Bounds.Enclose(
+                        content.BroadBounds, clearance.BroadBounds)));
+            }
+
+            var movedEnvelopeIndex = new DeterministicAabbIndex<int>(movedEnvelopeEntries);
+            foreach (int node in unit.Nodes)
+            {
+                var bounds = DeterministicAabbIndex<int>.Bounds.Enclose(
+                    movedContent[node].BroadBounds, movedClearance[node].BroadBounds);
+                foreach (var other in movedEnvelopeIndex.Query(bounds))
+                {
+                    if (other.Value <= node)
+                        continue;
+                    work.SpatialCandidates++;
+                    work.ExactProbes++;
+                    if (movedContent[node].Overlaps(movedContent[other.Value]))
+                        return false;
+                    work.ExactProbes++;
+                    if (movedClearance[node].Overlaps(movedClearance[other.Value]))
+                        return false;
+                }
+            }
+
+            foreach (int node in unit.Nodes)
+            {
+                ExactRect content = movedContent[node];
+                ExactRect clearance = movedClearance[node];
                 var candidates = new SortedSet<int>();
                 foreach (var other in _nodeIndex.Query(
                     DeterministicAabbIndex<int>.Bounds.Enclose(content.BroadBounds, clearance.BroadBounds)))
