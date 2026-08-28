@@ -157,3 +157,36 @@
 - `tests/Darkraise.Tests/Win32UI/Layout/OrganicLayoutTests.cs`: public fallback clearance-reserve
   assertion.
 - This report.
+
+## Round 3: center-affine singleton expansion
+
+### Real-capture diagnosis
+
+- The `8b9814ea` recapture returned to the original rigid-order refusal. The scale branch had
+  failed exact validation and the public boundary correctly discarded it. The cause was the
+  transform: it scaled anchor top-left positions about a clearance origin, while physical edge
+  endpoints are content centres. With asymmetric content offsets/sizes, that is not a uniform
+  affine transform of the embedded segments.
+
+### GREEN evidence
+
+- Singleton expansion now computes each anchor's content centre, scales centres 4× about a stable
+  per-island centre, and reconstructs the anchor top-left by subtracting that node's content
+  centre offset. This preserves a uniform affine transform for every physical edge endpoint.
+- The existing scaled-map exact validation remains in place. If it rejects the scaled map, the
+  fallback revalidates and publishes the original unscaled exact-valid singleton map instead of
+  returning to the legacy rigid-order refusal.
+- Added `RigidOrderCorrectionFallbackKeepsAsymmetricContentCentresExact`, covering differing
+  anchor sizes and asymmetric clearance offsets. It and the original fallback regression pass
+  with no exact content, footprint, edge-node, or edge-edge conflicts.
+- The focused integration/layout/Task 1–3 command now passes 117/117 (one new regression):
+
+  `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-restore -p:BuildProjectReferences=false -p:SkipGetTargetFrameworkProperties=true --filter "FullyQualifiedName~OrganicPhysicalPlacementIntegrationTests|FullyQualifiedName~OrganicLayoutTests|FullyQualifiedName~OrganicPhysicalEmbeddingTests|FullyQualifiedName~PhysicalEmbeddingSeedBuilderTests|FullyQualifiedName~OrganicClusterCompactorTests"`
+
+### Changed files
+
+- `src/Darkraise.Win32UI/Layout/Graph/OrganicLayout.cs`: content-centre affine scaling and the
+  exact-valid unscaled fallback.
+- `tests/Darkraise.Tests/Win32UI/Layout/OrganicLayoutTests.cs`: asymmetric content/clearance
+  fallback regression.
+- This report.

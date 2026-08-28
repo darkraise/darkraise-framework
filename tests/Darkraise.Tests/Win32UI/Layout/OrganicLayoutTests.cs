@@ -245,6 +245,32 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void RigidOrderCorrectionFallbackKeepsAsymmetricContentCentresExact()
+    {
+        var nodes = new List<LayoutNode>
+        {
+            new("p", new GraphSize(40f, 20f), Clearance: new GraphRect(-24f, -8f, 72f, 36f)),
+            new("q", new GraphSize(64f, 32f), Clearance: new GraphRect(-12f, -18f, 96f, 60f)),
+            new("j", new GraphSize(28f, 48f), Clearance: new GraphRect(-8f, -28f, 52f, 92f)),
+            new("c", new GraphSize(56f, 24f), Clearance: new GraphRect(-18f, -6f, 82f, 42f)),
+            new("d", new GraphSize(36f, 40f), Clearance: new GraphRect(-6f, -20f, 56f, 74f)),
+        };
+        var edges = new List<LayoutEdge> { new("p", "j"), new("q", "j"), new("q", "c"), new("p", "d") };
+        var constraints = new List<LayoutOrderConstraint> { new("p", "q"), new("q", "j"), new("j", "c"), new("c", "d") };
+
+        LayoutResult result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges, constraints));
+
+        Assert.True(result.Applied, result.Refusal);
+        OrganicPlacementDiagnostics diagnostics = Assert.IsType<OrganicPlacementDiagnostics>(
+            result.PhysicalPlacementDiagnostics);
+        Assert.True(diagnostics.Validation.IsValid, diagnostics.Validation.Failure);
+        Assert.Empty(diagnostics.Validation.ContentNodePairs);
+        Assert.Empty(diagnostics.Validation.FootprintPairs);
+        Assert.Empty(diagnostics.Validation.EdgeNodePairs);
+        Assert.Empty(diagnostics.Validation.EdgePairs);
+    }
+
+    [Fact]
     public void OrderedStructuralTwinsStayInOneRigidBodyMutation()
     {
         var sources = new[] { "a", "b", "c" };
