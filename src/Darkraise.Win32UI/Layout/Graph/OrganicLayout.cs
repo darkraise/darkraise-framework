@@ -918,6 +918,11 @@ public sealed class OrganicLayout : IGraphLayout
                 : compacted.NodePositions;
             OrganicClusterValidationDiagnostics validation = OrganicClusterCompactor.Validate(
                 clusterInput, finalizedPositions);
+            if (singletonFallback && !validation.IsValid)
+            {
+                finalizedPositions = compacted.NodePositions;
+                validation = OrganicClusterCompactor.Validate(clusterInput, finalizedPositions);
+            }
             if (!validation.IsValid)
                 throw new OrganicPlacementException(
                     OrganicPlacementStage.ClusteredCompaction,
@@ -1023,17 +1028,29 @@ public sealed class OrganicLayout : IGraphLayout
                 {
                     int[] nodes = island.Bodies.SelectMany(body => projection.NodeIndicesByBody[body])
                         .Order().ToArray();
-                    float originX = nodes.Min(node => source[node].X + clearance[node].X);
-                    float originY = nodes.Min(node => source[node].Y + clearance[node].Y);
+                    float minCenterX = nodes.Min(node => ContentCenter(node, source[node]).X);
+                    float maxCenterX = nodes.Max(node => ContentCenter(node, source[node]).X);
+                    float minCenterY = nodes.Min(node => ContentCenter(node, source[node]).Y);
+                    float maxCenterY = nodes.Max(node => ContentCenter(node, source[node]).Y);
+                    var origin = new GraphPoint(
+                        minCenterX + ((maxCenterX - minCenterX) / 2f),
+                        minCenterY + ((maxCenterY - minCenterY) / 2f));
                     foreach (int node in nodes)
                     {
-                        GraphPoint at = source[node];
+                        GraphPoint center = ContentCenter(node, source[node]);
+                        GraphPoint scaledCenter = new(
+                            origin.X + ((center.X - origin.X) * scale),
+                            origin.Y + ((center.Y - origin.Y) * scale));
                         scaled[node] = FinitePoint(new GraphPoint(
-                            originX + ((at.X - originX) * scale),
-                            originY + ((at.Y - originY) * scale)));
+                            scaledCenter.X - content[node].X - (content[node].Width / 2f),
+                            scaledCenter.Y - content[node].Y - (content[node].Height / 2f)));
                     }
                 }
                 return OrganicBodyTemplateFactory.FreezeDictionary(scaled);
+
+                GraphPoint ContentCenter(int node, GraphPoint at) => new(
+                    at.X + content[node].X + (content[node].Width / 2f),
+                    at.Y + content[node].Y + (content[node].Height / 2f));
             }
         }
 
