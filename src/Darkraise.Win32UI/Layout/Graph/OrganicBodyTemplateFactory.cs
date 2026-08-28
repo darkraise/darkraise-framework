@@ -158,9 +158,10 @@ internal static class OrganicBodyTemplateFactory
                 && EqualityComparer<TValue>.Default.Equals(pair.Value, value));
         public override int GetHashCode()
         {
-            var hash = new HashCode();
-            foreach (var pair in _ordered) { hash.Add(pair.Key); hash.Add(pair.Value); }
-            return hash.ToHashCode();
+            int hash = 0;
+            foreach (var pair in _ordered)
+                hash ^= HashCode.Combine(pair.Key, pair.Value);
+            return hash;
         }
     }
 }

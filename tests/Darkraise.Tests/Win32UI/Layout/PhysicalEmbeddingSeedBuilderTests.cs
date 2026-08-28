@@ -16,6 +16,10 @@ public class PhysicalEmbeddingSeedBuilderTests
         Assert.Same(fixture.Embedding, result.Embedding);
         Assert.Equal(15, result.Embedding.AcceptedEdges.Count);
         Assert.Equal(4, result.Embedding.ResidualEdges.Count);
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+            result.Embedding.AcceptedEdges.Select(edge => edge.Id).Order());
+        Assert.Equal([15, 16, 17, 18], result.Embedding.ResidualEdges.Select(edge => edge.Id).Order());
+        Assert.Equal(7, result.Embedding.ProtectedFaces.Count);
         Assert.Equal([3, 4, 5, 6, 7, 8], result.FrozenBodies.Single(body => body.BodyId == 3).NodeIndices);
         Assert.Equal([3, 4, 5, 6, 7, 8],
             result.FrozenBodies.Single(body => body.BodyId == 3).NodeIndices
@@ -24,7 +28,8 @@ public class PhysicalEmbeddingSeedBuilderTests
                 .ThenBy(node => node));
         AssertExactValid(fixture.Input, result.NodePositions);
         Assert.True(CompareObjective(fixture, result.NodePositions, fixture.Witness) <= 0,
-            $"candidate {Objective(fixture, result.NodePositions)} is worse than witness {Objective(fixture, fixture.Witness)}");
+            $"candidate {Objective(fixture, result.NodePositions)} is worse than witness {Objective(fixture, fixture.Witness)}; "
+            + string.Join(",", result.NodePositions.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}=({pair.Value.X},{pair.Value.Y})")));
         Assert.True(result.Counters.EventConstraints > 0);
         Assert.True(result.Counters.RegularizedContacts > 0);
         Assert.True(result.Counters.ScaleProbes > 0);
@@ -81,6 +86,132 @@ public class PhysicalEmbeddingSeedBuilderTests
     }
 
     [Fact]
+    public void JointFamilyRegularizesTwoIndependentContactsInOneParameter()
+    {
+        PlanarEdge[] edges = [new(0, 0, 1), new(1, 3, 4)];
+        var membership = Enumerable.Range(0, 6).ToDictionary(node => node, node => node);
+        var original = OrganicPhysicalEmbedding.Build(6, edges, [0, 1, 2, 3, 4, 5], membership);
+        var seed = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(0f, 0f), [1] = new(4f, 0f), [2] = new(2f, 0f),
+            [3] = new(0f, 8f), [4] = new(4f, 8f), [5] = new(2f, 8f),
+        };
+        OrganicPhysicalEmbeddingResult embedding = original with
+        {
+            SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(seed),
+        };
+        OrganicBodyTemplate[] bodies = Enumerable.Range(0, 6)
+            .Select(node => OrganicBodyTemplateTests.Template(
+                [node], new Dictionary<int, GraphPoint>(), node, OrganicBodyKind.Lone,
+                OrganicBodyTemplatePolicy.EmbeddingDerived))
+            .ToArray();
+        GraphRect[] rects = Enumerable.Repeat(OrganicBodyTemplateTests.Rect(), 6).ToArray();
+        var input = OrganicBodyTemplateTests.SeedInput(bodies, embedding, rects, []);
+
+        PhysicalEmbeddingSeedResult result = PhysicalEmbeddingSeedBuilder.Build(input);
+
+        AssertExactValid(input, result.NodePositions);
+        Assert.True(result.Counters.RegularizedContacts >= 2);
+        Assert.True(result.NodePositions.Count(pair => pair.Value != seed[pair.Key]) >= 2);
+    }
+
+    [Fact]
+    public void LowerErrorInvalidOrientationDoesNotMaskValidOrientation()
+    {
+        var embedding = OrganicPhysicalEmbedding.Build(
+            2, [new PlanarEdge(0, 0, 1)], [0, 1], new Dictionary<int, int> { [0] = 0, [1] = 0 });
+        var body = OrganicBodyTemplateTests.Template(
+            [0, 1], new Dictionary<int, GraphPoint> { [0] = default, [1] = new(2f, 0f) }) with
+        {
+            AllowedOrientations =
+            [
+                new OrganicTemplateOrientation(0, false),
+                new OrganicTemplateOrientation(2, false),
+            ],
+        };
+        var input = OrganicBodyTemplateTests.SeedInput(
+            [body], embedding, [OrganicBodyTemplateTests.Rect(), OrganicBodyTemplateTests.Rect()],
+            [new OrganicPhysicalPrecedence(1, 0)]);
+
+        PhysicalEmbeddingSeedResult result = PhysicalEmbeddingSeedBuilder.Build(input);
+
+        Assert.True(result.NodePositions[1].X < result.NodePositions[0].X);
+        Assert.Equal(new GraphPoint(-2f, 0f), result.FrozenBodies[0].LocalPositions[1]);
+    }
+
+    [Fact]
+    public void MovableExternalEndpointCanRepairInitialFixedIncidentCone()
+    {
+        var embedding = OrganicPhysicalEmbedding.Build(
+            3, [new PlanarEdge(0, 0, 1), new PlanarEdge(1, 1, 2)], [0, 1, 2],
+            new Dictionary<int, int> { [0] = 0, [1] = 0, [2] = 1 });
+        var fixedBody = OrganicBodyTemplateTests.Template(
+            [0, 1], new Dictionary<int, GraphPoint> { [0] = default, [1] = new(2f, 0f) }, incident:
+            [new OrganicIncidentPreference(1, 1, [OrganicTemplateSide.Right])]);
+        var outside = OrganicBodyTemplateTests.Template(
+            [2], new Dictionary<int, GraphPoint>(), 1, OrganicBodyKind.Lone,
+            OrganicBodyTemplatePolicy.EmbeddingDerived);
+        var input = OrganicBodyTemplateTests.SeedInput(
+            [fixedBody, outside], embedding,
+            [OrganicBodyTemplateTests.Rect(), OrganicBodyTemplateTests.Rect(), OrganicBodyTemplateTests.Rect()], []);
+
+        PhysicalEmbeddingSeedResult result = PhysicalEmbeddingSeedBuilder.Build(input);
+
+        GraphPoint member = Centre(At(input.NodeContent[1], result.NodePositions[1]));
+        GraphPoint other = Centre(At(input.NodeContent[2], result.NodePositions[2]));
+        Assert.True(other.X - member.X > MathF.Abs(other.Y - member.Y));
+    }
+
+    [Fact]
+    public void FrozenFixedDeltasSurviveLargeWorldTranslationWithoutSubtraction()
+    {
+        var original = OrganicPhysicalEmbedding.Build(
+            2, [new PlanarEdge(0, 0, 1)], [0, 1], new Dictionary<int, int> { [0] = 0, [1] = 0 });
+        var embedding = original with
+        {
+            SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(
+                new Dictionary<int, GraphPoint> { [0] = new(16_777_216f, 16_777_216f), [1] = new(16_777_218f, 16_777_216f) }),
+        };
+        var body = OrganicBodyTemplateTests.Template(
+            [0, 1], new Dictionary<int, GraphPoint> { [0] = default, [1] = new(1f, 0f) });
+        GraphRect point = new(0f, 0f, 0f, 0f);
+
+        PhysicalEmbeddingSeedResult result = PhysicalEmbeddingSeedBuilder.Build(
+            OrganicBodyTemplateTests.SeedInput([body], embedding, [point, point], []));
+
+        Assert.Equal(new GraphPoint(1f, 0f), result.FrozenBodies[0].LocalPositions[1]);
+    }
+
+    [Fact]
+    public void AsymmetricContentCentersDriveAllPhysicalGeometryPredicates()
+    {
+        PlanarEdge[] edges = [new(0, 0, 1), new(1, 2, 3)];
+        var membership = Enumerable.Range(0, 4).ToDictionary(node => node, node => node);
+        var original = OrganicPhysicalEmbedding.Build(4, edges, [0, 1, 2, 3], membership);
+        var seed = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(0f, 0f), [1] = new(6f, 6f), [2] = new(0f, 6f), [3] = new(6f, 0f),
+        };
+        var embedding = original with { SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(seed) };
+        OrganicBodyTemplate[] bodies = Enumerable.Range(0, 4)
+            .Select(node => OrganicBodyTemplateTests.Template(
+                [node], new Dictionary<int, GraphPoint>(), node, OrganicBodyKind.Lone,
+                OrganicBodyTemplatePolicy.EmbeddingDerived))
+            .ToArray();
+        GraphRect[] content =
+        [
+            new(0f, 0f, 2f, 2f), new(-2f, -2f, 2f, 2f),
+            new(10f, -2f, 2f, 2f), new(8f, 0f, 2f, 2f),
+        ];
+        GraphRect[] clearance = content.Select(rect => new GraphRect(rect.X, rect.Y, 0.5f, 0.5f)).ToArray();
+        var input = new PhysicalEmbeddingSeedInput(content, clearance, bodies, embedding, [], 0f);
+
+        PhysicalEmbeddingSeedResult result = PhysicalEmbeddingSeedBuilder.Build(input);
+
+        AssertExactValid(input, result.NodePositions);
+    }
+
+    [Fact]
     public void InvariantFixedTemplateContactHasStructuredCertifiedFamilyRefusal()
     {
         var embedding = OrganicPhysicalEmbedding.Build(
@@ -105,7 +236,7 @@ public class PhysicalEmbeddingSeedBuilderTests
             new Dictionary<int, int> { [0] = 0, [1] = 0, [2] = 1 });
         var fixedBody = OrganicBodyTemplateTests.Template(
             [0, 1], new Dictionary<int, GraphPoint> { [0] = default, [1] = new(2f, 0f) }, incident:
-            [new OrganicIncidentPreference(1, 1, [OrganicTemplateSide.Right])]);
+            [new OrganicIncidentPreference(1, 1, [OrganicTemplateSide.Top])]);
         var outside = OrganicBodyTemplateTests.Template(
             [2], new Dictionary<int, GraphPoint> { [2] = default }, 1, OrganicBodyKind.Lone,
             OrganicBodyTemplatePolicy.EmbeddingDerived);
@@ -113,7 +244,8 @@ public class PhysicalEmbeddingSeedBuilderTests
         OrganicPlacementException error = Refusal(
             OrganicBodyTemplateTests.SeedInput(
                 [fixedBody, outside], embedding,
-                [OrganicBodyTemplateTests.Rect(), OrganicBodyTemplateTests.Rect(), OrganicBodyTemplateTests.Rect()], []),
+                [OrganicBodyTemplateTests.Rect(), OrganicBodyTemplateTests.Rect(), OrganicBodyTemplateTests.Rect()],
+                [new OrganicPhysicalPrecedence(1, 2)]),
             "incompatible fixed incident cone");
 
         Assert.Equal(["0"], error.BodyIds);
@@ -140,24 +272,22 @@ public class PhysicalEmbeddingSeedBuilderTests
     }
 
     [Fact]
-    public void FiniteBinary32ScaleExhaustionHasStructuredCertifiedFamilyRefusal()
+    public void FiveMaximumSquaresExhaustTheFiniteBinary32PlacementDomain()
     {
         var embedding = OrganicPhysicalEmbedding.Build(
-            2, [], [0, 1], new Dictionary<int, int> { [0] = 0, [1] = 1 });
-        var first = OrganicBodyTemplateTests.Template(
-            [0], new Dictionary<int, GraphPoint> { [0] = default }, 0, OrganicBodyKind.Lone,
-            OrganicBodyTemplatePolicy.EmbeddingDerived);
-        var second = OrganicBodyTemplateTests.Template(
-            [1], new Dictionary<int, GraphPoint> { [1] = default }, 1, OrganicBodyKind.Lone,
-            OrganicBodyTemplatePolicy.EmbeddingDerived);
-        GraphRect huge = new(-float.MaxValue / 2f, -1f, float.MaxValue, 2f);
+            5, [], [0, 1, 2, 3, 4],
+            new Dictionary<int, int> { [0] = 0, [1] = 1, [2] = 2, [3] = 3, [4] = 4 });
+        OrganicBodyTemplate[] bodies = Enumerable.Range(0, 5).Select(node => OrganicBodyTemplateTests.Template(
+            [node], new Dictionary<int, GraphPoint>(), node, OrganicBodyKind.Lone,
+            OrganicBodyTemplatePolicy.EmbeddingDerived)).ToArray();
+        GraphRect huge = new(-float.MaxValue / 2f, -float.MaxValue / 2f, float.MaxValue, float.MaxValue);
 
-        OrganicPlacementException error = Refusal(
-            OrganicBodyTemplateTests.SeedInput([first, second], embedding, [huge, huge], []),
-            "exhausted finite binary32 scale");
+        PhysicalEmbeddingSeedInput input = OrganicBodyTemplateTests.SeedInput(
+            bodies, embedding, [huge, huge, huge, huge, huge], []);
+        OrganicPlacementException error = Refusal(input, "certified-family finite binary32 placement domain exhausted");
 
-        Assert.Equal(["0", "1"], error.BodyIds);
-        Assert.Equal(["0", "1"], error.NodeIds);
+        Assert.Equal(["0", "1", "2", "3", "4"], error.BodyIds);
+        Assert.Equal(["0", "1", "2", "3", "4"], error.NodeIds);
     }
 
     [Fact]
@@ -247,7 +377,10 @@ public class PhysicalEmbeddingSeedBuilderTests
         Assert.All(input.Precedence, item => Assert.True(positions[item.BeforeNode].Y < positions[item.AfterNode].Y));
         for (int first = 0; first < input.NodeClearance.Count; first++)
         for (int second = first + 1; second < input.NodeClearance.Count; second++)
+        {
             Assert.False(Overlap(At(input.NodeClearance[first], positions[first]), At(input.NodeClearance[second], positions[second])));
+            Assert.False(Overlap(At(input.NodeContent[first], positions[first]), At(input.NodeContent[second], positions[second])));
+        }
 
         PlanarEdge[] physical = input.Embedding.AcceptedEdges.Concat(input.Embedding.ResidualEdges).ToArray();
         foreach (PlanarEdge edge in physical)
@@ -263,20 +396,38 @@ public class PhysicalEmbeddingSeedBuilderTests
             }
         }
 
+        for (int first = 0; first < input.Embedding.AcceptedEdges.Count; first++)
+        for (int second = first + 1; second < input.Embedding.AcceptedEdges.Count; second++)
+        {
+            PlanarEdge a = input.Embedding.AcceptedEdges[first];
+            PlanarEdge b = input.Embedding.AcceptedEdges[second];
+            bool shared = a.A == b.A || a.A == b.B || a.B == b.A || a.B == b.B;
+            SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(
+                Centre(At(input.NodeContent[a.A], positions[a.A])),
+                Centre(At(input.NodeContent[a.B], positions[a.B])),
+                Centre(At(input.NodeContent[b.A], positions[b.A])),
+                Centre(At(input.NodeContent[b.B], positions[b.B])));
+            Assert.Equal(shared ? SegmentIntersectionKind.SharedEndpoint : SegmentIntersectionKind.None, kind);
+        }
+
         foreach (var face in input.Embedding.ProtectedFaces)
-            Assert.Equal(Math.Sign(SignedArea(input.Embedding.SeedPositions, face)), Math.Sign(SignedArea(positions, face)));
-        AssertRotation(input.Embedding, positions);
+            Assert.Equal(
+                Math.Sign(SignedArea(input, input.Embedding.SeedPositions, face)),
+                Math.Sign(SignedArea(input, positions, face)));
+        AssertRotation(input, positions);
     }
 
-    private static void AssertRotation(OrganicPhysicalEmbeddingResult embedding, IReadOnlyDictionary<int, GraphPoint> positions)
+    private static void AssertRotation(PhysicalEmbeddingSeedInput input, IReadOnlyDictionary<int, GraphPoint> positions)
     {
+        OrganicPhysicalEmbeddingResult embedding = input.Embedding;
         var byId = embedding.AcceptedEdges.ToDictionary(edge => edge.Id);
         foreach ((int node, IReadOnlyList<int> expected) in embedding.Rotation)
         {
+            GraphPoint centre = Centre(At(input.NodeContent[node], positions[node]));
             int[] actual = expected
                 .OrderBy(edgeId => Math.Atan2(
-                    positions[Other(byId[edgeId], node)].Y - positions[node].Y,
-                    positions[Other(byId[edgeId], node)].X - positions[node].X))
+                    Centre(At(input.NodeContent[Other(byId[edgeId], node)], positions[Other(byId[edgeId], node)])).Y - centre.Y,
+                    Centre(At(input.NodeContent[Other(byId[edgeId], node)], positions[Other(byId[edgeId], node)])).X - centre.X))
                 .ToArray();
             if (actual.Length == 0)
                 continue;
@@ -306,22 +457,27 @@ public class PhysicalEmbeddingSeedBuilderTests
         float maxX = positions.Values.Max(point => point.X);
         float maxY = positions.Values.Max(point => point.Y);
         double length = fixture.Embedding.AcceptedEdges.Concat(fixture.Embedding.ResidualEdges).Sum(edge =>
-            Math.Sqrt(
-                Math.Pow(positions[edge.A].X - positions[edge.B].X, 2)
-                + Math.Pow(positions[edge.A].Y - positions[edge.B].Y, 2)));
+        {
+            GraphPoint a = Centre(At(fixture.Input.NodeContent[edge.A], positions[edge.A]));
+            GraphPoint b = Centre(At(fixture.Input.NodeContent[edge.B], positions[edge.B]));
+            return Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
+        });
         double perturbation = positions.Sum(pair =>
             Math.Pow(pair.Value.X - fixture.Embedding.SeedPositions[pair.Key].X, 2)
             + Math.Pow(pair.Value.Y - fixture.Embedding.SeedPositions[pair.Key].Y, 2));
         return ((maxX - minX) * (maxY - minY), length, perturbation);
     }
 
-    private static double SignedArea(IReadOnlyDictionary<int, GraphPoint> positions, IReadOnlyList<int> face)
+    private static double SignedArea(
+        PhysicalEmbeddingSeedInput input,
+        IReadOnlyDictionary<int, GraphPoint> positions,
+        IReadOnlyList<int> face)
     {
         double twice = 0;
         for (int i = 0; i < face.Count; i++)
         {
-            GraphPoint a = positions[face[i]];
-            GraphPoint b = positions[face[(i + 1) % face.Count]];
+            GraphPoint a = Centre(At(input.NodeContent[face[i]], positions[face[i]]));
+            GraphPoint b = Centre(At(input.NodeContent[face[(i + 1) % face.Count]], positions[face[(i + 1) % face.Count]]));
             twice += ((double)a.X * b.Y) - ((double)a.Y * b.X);
         }
         return twice / 2d;

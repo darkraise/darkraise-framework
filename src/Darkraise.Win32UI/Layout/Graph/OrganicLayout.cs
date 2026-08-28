@@ -464,31 +464,10 @@ public sealed class OrganicLayout : IGraphLayout
             }
         }
 
-        // Emit the physical-first contract beside the legacy placement. Task 4 switches the
-        // multi-body consumer; until then this construction must remain observational only.
-        var physicalEdges = graph.Edges.Select((edge, edgeId) => new PlanarEdge(
-            edgeId,
-            index[graph.AnchorOf(edge.SourceId)],
-            index[graph.AnchorOf(edge.TargetId)])).ToArray();
-        OrganicPhysicalBodyProjection physicalProjection = decomposition.ProjectPhysical(graph);
-        var physicalEmbedding = OrganicPhysicalEmbedding.Build(
-            n,
-            physicalEdges,
-            anchors.Select((anchor, node) => anchor.PlacementRank ?? node).ToArray(),
-            physicalProjection.BodyOfNode);
-        IReadOnlyList<OrganicBodyTemplate> bodyTemplates = OrganicBodyTemplateFactory.Build(
-            graph,
-            decomposition,
-            relative.ToDictionary(
-                pair => pair.Key,
-                pair => new GraphPoint(pair.Value.X, pair.Value.Y)),
-            physicalEmbedding);
-
         var bodyBoxes = new GraphRect[decomposition.Bodies.Count];
         var bodyRelative = new Dictionary<int, (float X, float Y)>(n);
         for (int body = 0; body < decomposition.Bodies.Count; body++)
         {
-            _ = bodyTemplates[body];
             var cards = bodyCards[body];
             if (cards.Any(card =>
                 !float.IsFinite(relative[card].X)
