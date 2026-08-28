@@ -1,10 +1,27 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Reflection;
+using System.Numerics;
 using Darkraise.Win32UI.Layout.Graph;
 using Darkraise.Win32UI.Controls;
 
 public class PhysicalEmbeddingSeedBuilderTests
 {
+    [Fact]
+    public void LimitingCellStartsAtLargestReciprocalPowerStrictlyInsideUpperBound()
+    {
+        Type type = typeof(PhysicalEmbeddingSeedBuilder).Assembly.GetType(
+            "Darkraise.Win32UI.Layout.Graph.CertifiedPhysicalSeedFamily")!;
+        MethodInfo method = Assert.Single(type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic),
+            candidate => candidate.Name == "ReciprocalPowerExponents"
+                && candidate.GetParameters()[0].ParameterType == typeof(float));
+
+        int[] exponents = ((IEnumerable<int>)method.Invoke(null, [0.3f])!).Take(4).ToArray();
+
+        Assert.Equal([2, 3, 4, 5], exponents);
+        Assert.All(exponents, exponent => Assert.True(MathF.ScaleB(1f, -exponent) < 0.3f));
+    }
+
     [Fact]
     public void MinimizedStandardFixtureReturnsAnExactValidClusteredSeedNoWorseThanWitness()
     {
@@ -29,11 +46,16 @@ public class PhysicalEmbeddingSeedBuilderTests
         AssertExactValid(fixture.Input, result.NodePositions);
         Assert.True(CompareObjective(fixture, result.NodePositions, fixture.Witness) <= 0,
             $"candidate {Objective(fixture, result.NodePositions)} is worse than witness {Objective(fixture, fixture.Witness)}; "
-            + string.Join(",", result.NodePositions.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}=({pair.Value.X},{pair.Value.Y})")));
+            + string.Join(",", result.NodePositions.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}=({pair.Value.X},{pair.Value.Y})"))
+            + "; seed=" + string.Join(",", fixture.Embedding.SeedPositions.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}=({pair.Value.X},{pair.Value.Y})"))
+            + $"; counters={result.Counters}");
         Assert.True(result.Counters.EventConstraints > 0);
         Assert.True(result.Counters.RegularizedContacts > 0);
+        Assert.Equal(1, result.Counters.OrientationCombinations);
+        Assert.True(result.Counters.IndexedCandidates > 0);
+        Assert.True(result.Counters.ExactProbes >= result.Counters.IndexedCandidates);
         Assert.True(result.Counters.ScaleProbes > 0);
-        Assert.InRange(result.Counters.MaximumScaleExponent, 0, 149);
+        Assert.InRange(result.Counters.MaximumScaleExponent, 0, 127);
     }
 
     [Fact]
@@ -137,6 +159,102 @@ public class PhysicalEmbeddingSeedBuilderTests
 
         Assert.True(result.NodePositions[1].X < result.NodePositions[0].X);
         Assert.Equal(new GraphPoint(-2f, 0f), result.FrozenBodies[0].LocalPositions[1]);
+    }
+
+    [Fact]
+    public void GeometricObjectiveBeatsLowerTemplateFitError()
+    {
+        var original = OrganicPhysicalEmbedding.Build(
+            2, [], [0, 1], new Dictionary<int, int> { [0] = 0, [1] = 0 });
+        var embedding = original with
+        {
+            SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(
+                new Dictionary<int, GraphPoint> { [0] = default, [1] = new(24f, 0f) }),
+        };
+        var body = OrganicBodyTemplateTests.Template(
+            [0, 1], new Dictionary<int, GraphPoint> { [0] = default, [1] = new(24f, 0f) }) with
+        {
+            AllowedOrientations =
+            [
+                new OrganicTemplateOrientation(0, false),
+                new OrganicTemplateOrientation(1, false),
+            ],
+        };
+        GraphRect tall = new(-0.5f, -10f, 1f, 20f);
+
+        PhysicalEmbeddingSeedResult result = PhysicalEmbeddingSeedBuilder.Build(
+            OrganicBodyTemplateTests.SeedInput([body], embedding, [tall, tall], []));
+
+        Assert.Equal(new GraphPoint(0f, 24f), result.FrozenBodies[0].LocalPositions[1]);
+    }
+
+    [Fact]
+    public void ExactCyclicOrderSeparatesExtremeRaysWhoseAtan2ValuesCollide()
+    {
+        GraphPoint centre = new(-float.MaxValue, 0f);
+        var rays = new (int EdgeId, GraphPoint Endpoint)[]
+        {
+            (9, new GraphPoint(float.MaxValue, 2f)),
+            (3, new GraphPoint(float.MaxValue, 1f)),
+            (7, new GraphPoint(-float.MaxValue, -1f)),
+        };
+        Assert.Equal(
+            Math.Atan2(rays[0].Endpoint.Y - centre.Y, rays[0].Endpoint.X - centre.X),
+            Math.Atan2(rays[1].Endpoint.Y - centre.Y, rays[1].Endpoint.X - centre.X));
+        Type type = typeof(PhysicalEmbeddingSeedBuilder).Assembly.GetType(
+            "Darkraise.Win32UI.Layout.Graph.ExactCyclicRotation")!;
+        MethodInfo method = Assert.Single(type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic),
+            candidate => candidate.Name == "Order");
+
+        int[] forward = (int[])method.Invoke(null, [centre, rays])!;
+        int[] reverse = (int[])method.Invoke(null, [centre, rays.Reverse().ToArray()])!;
+
+        Assert.Equal([7, 3, 9], forward);
+        Assert.Equal(forward, reverse);
+    }
+
+    [Fact]
+    public void ManyOrientationChoicesUseDeterministicVectorWithoutNumericOrdinal()
+    {
+        const int count = 5;
+        var embedding = OrganicPhysicalEmbedding.Build(
+            count, [], Enumerable.Range(0, count).ToArray(),
+            Enumerable.Range(0, count).ToDictionary(node => node, node => node));
+        OrganicBodyTemplate[] bodies = Enumerable.Range(0, count).Select(node =>
+            OrganicBodyTemplateTests.Template(
+                [node], new Dictionary<int, GraphPoint> { [node] = default }, node) with
+            {
+                AllowedOrientations =
+                [
+                    new OrganicTemplateOrientation(0, false),
+                    new OrganicTemplateOrientation(1, false),
+                    new OrganicTemplateOrientation(2, false),
+                ],
+            }).ToArray();
+        GraphRect[] points = Enumerable.Repeat(new GraphRect(0f, 0f, 0f, 0f), count).ToArray();
+
+        PhysicalEmbeddingSeedResult forward = PhysicalEmbeddingSeedBuilder.Build(
+            OrganicBodyTemplateTests.SeedInput(bodies, embedding, points, []));
+        PhysicalEmbeddingSeedResult reverse = PhysicalEmbeddingSeedBuilder.Build(
+            OrganicBodyTemplateTests.SeedInput(bodies.Reverse().ToArray(), embedding, points, []));
+
+        Assert.Equal(forward.NodePositions, reverse.NodePositions);
+        Assert.Equal(243L, Counter(forward, "OrientationCombinations"));
+        Assert.Equal(Counter(forward, "OrientationCombinations"), Counter(reverse, "OrientationCombinations"));
+        Assert.All(forward.FrozenBodies, body => Assert.Equal(
+            new OrganicTemplateOrientation(0, false), Assert.Single(body.AllowedOrientations)));
+    }
+
+    [Fact]
+    public void LongOrientationChoiceVectorsCompareWithoutNumericEncodingOverflow()
+    {
+        int[] first = Enumerable.Repeat(int.MaxValue, 256).ToArray();
+        int[] second = first.ToArray();
+        second[^1]--;
+
+        Assert.True(LexicographicOrientationChoices.Compare(first, second) > 0);
+        Assert.True(LexicographicOrientationChoices.Compare(second, first) < 0);
+        Assert.Equal(0, LexicographicOrientationChoices.Compare(first, first.ToArray()));
     }
 
     [Fact]
@@ -291,6 +409,71 @@ public class PhysicalEmbeddingSeedBuilderTests
     }
 
     [Fact]
+    public void AnyIncidentPreferenceDoesNotHideCertifiedFinitePlacementDomainExhaustion()
+    {
+        var embedding = OrganicPhysicalEmbedding.Build(
+            5, [new PlanarEdge(17, 0, 1)], [0, 1, 2, 3, 4],
+            new Dictionary<int, int> { [0] = 0, [1] = 1, [2] = 2, [3] = 3, [4] = 4 });
+        OrganicBodyTemplate[] bodies = Enumerable.Range(0, 5).Select(node => OrganicBodyTemplateTests.Template(
+            [node], new Dictionary<int, GraphPoint>(), node, OrganicBodyKind.Lone,
+            OrganicBodyTemplatePolicy.EmbeddingDerived,
+            node == 0 ? [new OrganicIncidentPreference(17, 0, [OrganicTemplateSide.Any])] : [])).ToArray();
+        GraphRect huge = new(-float.MaxValue / 2f, -float.MaxValue / 2f, float.MaxValue, float.MaxValue);
+
+        OrganicPlacementException error = Refusal(
+            OrganicBodyTemplateTests.SeedInput(bodies, embedding, [huge, huge, huge, huge, huge], []),
+            "certified-family finite binary32 placement domain exhausted");
+
+        Assert.Equal(["0", "1", "2", "3", "4"], error.BodyIds);
+        Assert.Equal(["0", "1", "2", "3", "4"], error.NodeIds);
+    }
+
+    [Fact]
+    public void DifferentOrientationFailuresUseGenericOutsideFamilyReason()
+    {
+        var embedding = OrganicPhysicalEmbedding.Build(
+            2, [], [0, 1], new Dictionary<int, int> { [0] = 0, [1] = 0 });
+        var body = OrganicBodyTemplateTests.Template(
+            [0, 1], new Dictionary<int, GraphPoint> { [0] = default, [1] = new(2f, 0f) }) with
+        {
+            AllowedOrientations =
+            [
+                new OrganicTemplateOrientation(0, false),
+                new OrganicTemplateOrientation(1, false),
+            ],
+        };
+        GraphRect wide = new(-1.5f, -0.5f, 3f, 1f);
+        PhysicalEmbeddingSeedInput input = OrganicBodyTemplateTests.SeedInput(
+            [body], embedding, [wide, wide], [new OrganicPhysicalPrecedence(1, 0)]);
+
+        OrganicPlacementException error = Refusal(input, "outside the finite exact line-avoidance event family");
+        OrganicPlacementException reversed = Refusal(
+            input with { Bodies = input.Bodies.Reverse().ToArray(), Precedence = input.Precedence.Reverse().ToArray() },
+            "outside the finite exact line-avoidance event family");
+
+        Assert.Equal(error.BodyIds, reversed.BodyIds);
+        Assert.Equal(error.NodeIds, reversed.NodeIds);
+        Assert.Equal(error.EdgeIds, reversed.EdgeIds);
+    }
+
+    [Fact]
+    public void IndexedCandidatesGrowSubquadraticallyOnSparseFixturesAndAreReversalStable()
+    {
+        PhysicalEmbeddingSeedResult small = BuildSparseFixture(24, reverse: false);
+        PhysicalEmbeddingSeedResult large = BuildSparseFixture(48, reverse: false);
+        PhysicalEmbeddingSeedResult reversed = BuildSparseFixture(48, reverse: true);
+        long smallCandidates = Counter(small, "IndexedCandidates");
+        long largeCandidates = Counter(large, "IndexedCandidates");
+
+        Assert.True(largeCandidates <= (3 * Math.Max(1, smallCandidates)) + 48,
+            $"indexed candidates grew from {smallCandidates} to {largeCandidates}");
+        Assert.True(largeCandidates < 48L * 48L / 4L);
+        Assert.Equal(large.NodePositions, reversed.NodePositions);
+        Assert.Equal(large.Counters, reversed.Counters);
+        Assert.True(Counter(large, "ExactProbes") >= largeCandidates);
+    }
+
+    [Fact]
     public void RefusalReasonsAndSortedOffendersAreStableUnderReversal()
     {
         var embedding = OrganicPhysicalEmbedding.Build(
@@ -319,6 +502,38 @@ public class PhysicalEmbeddingSeedBuilderTests
         Assert.Contains(reason, error.Message, StringComparison.Ordinal);
         Assert.Contains("certified", error.Message, StringComparison.OrdinalIgnoreCase);
         return error;
+    }
+
+    private static PhysicalEmbeddingSeedResult BuildSparseFixture(int count, bool reverse)
+    {
+        PlanarEdge[] edges = Enumerable.Range(0, count / 2)
+            .Select(index => new PlanarEdge(index, 2 * index, (2 * index) + 1)).ToArray();
+        var membership = Enumerable.Range(0, count).ToDictionary(node => node, node => node);
+        var original = OrganicPhysicalEmbedding.Build(
+            count,
+            reverse ? edges.Reverse().Select(edge => edge with { A = edge.B, B = edge.A }).ToArray() : edges,
+            Enumerable.Range(0, count).ToArray(),
+            reverse ? membership.Reverse().ToDictionary() : membership);
+        var seed = Enumerable.Range(0, count).ToDictionary(
+            node => node, node => new GraphPoint((node / 2) * 32f, (node % 2) * 4f));
+        OrganicPhysicalEmbeddingResult embedding = original with
+        {
+            SeedPositions = OrganicBodyTemplateFactory.FreezeDictionary(seed),
+        };
+        OrganicBodyTemplate[] bodies = Enumerable.Range(0, count).Select(node => OrganicBodyTemplateTests.Template(
+            [node], new Dictionary<int, GraphPoint>(), node, OrganicBodyKind.Lone,
+            OrganicBodyTemplatePolicy.EmbeddingDerived)).ToArray();
+        if (reverse)
+            bodies = bodies.Reverse().ToArray();
+        GraphRect[] rects = Enumerable.Repeat(OrganicBodyTemplateTests.Rect(), count).ToArray();
+        return PhysicalEmbeddingSeedBuilder.Build(OrganicBodyTemplateTests.SeedInput(bodies, embedding, rects, []));
+    }
+
+    private static long Counter(PhysicalEmbeddingSeedResult result, string property)
+    {
+        PropertyInfo? member = result.Counters.GetType().GetProperty(property);
+        Assert.NotNull(member);
+        return Convert.ToInt64(member.GetValue(result.Counters), System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static Fixture StandardFixture(bool reverse)
@@ -424,11 +639,21 @@ public class PhysicalEmbeddingSeedBuilderTests
         foreach ((int node, IReadOnlyList<int> expected) in embedding.Rotation)
         {
             GraphPoint centre = Centre(At(input.NodeContent[node], positions[node]));
-            int[] actual = expected
-                .OrderBy(edgeId => Math.Atan2(
-                    Centre(At(input.NodeContent[Other(byId[edgeId], node)], positions[Other(byId[edgeId], node)])).Y - centre.Y,
-                    Centre(At(input.NodeContent[Other(byId[edgeId], node)], positions[Other(byId[edgeId], node)])).X - centre.X))
-                .ToArray();
+            int[] actual = expected.OrderBy(edgeId => edgeId, Comparer<int>.Create((first, second) =>
+            {
+                GraphPoint a = Centre(At(input.NodeContent[Other(byId[first], node)], positions[Other(byId[first], node)]));
+                GraphPoint b = Centre(At(input.NodeContent[Other(byId[second], node)], positions[Other(byId[second], node)]));
+                TestExactFloat ax = TestExactFloat.FromSingle(a.X) - TestExactFloat.FromSingle(centre.X);
+                TestExactFloat ay = TestExactFloat.FromSingle(a.Y) - TestExactFloat.FromSingle(centre.Y);
+                TestExactFloat bx = TestExactFloat.FromSingle(b.X) - TestExactFloat.FromSingle(centre.X);
+                TestExactFloat by = TestExactFloat.FromSingle(b.Y) - TestExactFloat.FromSingle(centre.Y);
+                int halfA = ay.Sign < 0 || (ay.Sign == 0 && ax.Sign >= 0) ? 0 : 1;
+                int halfB = by.Sign < 0 || (by.Sign == 0 && bx.Sign >= 0) ? 0 : 1;
+                int compare = halfA.CompareTo(halfB);
+                if (compare != 0) return compare;
+                int cross = ((ax * by) - (ay * bx)).Sign;
+                return cross != 0 ? -cross : first.CompareTo(second);
+            })).ToArray();
             if (actual.Length == 0)
                 continue;
             int start = Array.IndexOf(actual, expected[0]);
@@ -512,4 +737,32 @@ public class PhysicalEmbeddingSeedBuilderTests
         PhysicalEmbeddingSeedInput Input,
         OrganicPhysicalEmbeddingResult Embedding,
         IReadOnlyDictionary<int, GraphPoint> Witness);
+
+    private readonly record struct TestExactFloat(BigInteger Mantissa, int Exponent)
+    {
+        internal int Sign => Mantissa.Sign;
+
+        internal static TestExactFloat FromSingle(float value)
+        {
+            int bits = BitConverter.SingleToInt32Bits(value);
+            int sign = (bits & int.MinValue) == 0 ? 1 : -1;
+            int encodedExponent = (bits >> 23) & 0xff;
+            int fraction = bits & 0x7fffff;
+            return encodedExponent == 0
+                ? new(sign * new BigInteger(fraction), -149)
+                : new(sign * new BigInteger((1 << 23) | fraction), encodedExponent - 150);
+        }
+
+        public static TestExactFloat operator -(TestExactFloat left, TestExactFloat right)
+        {
+            int exponent = Math.Min(left.Exponent, right.Exponent);
+            return new(
+                (left.Mantissa << (left.Exponent - exponent))
+                    - (right.Mantissa << (right.Exponent - exponent)),
+                exponent);
+        }
+
+        public static TestExactFloat operator *(TestExactFloat left, TestExactFloat right) =>
+            new(left.Mantissa * right.Mantissa, left.Exponent + right.Exponent);
+    }
 }

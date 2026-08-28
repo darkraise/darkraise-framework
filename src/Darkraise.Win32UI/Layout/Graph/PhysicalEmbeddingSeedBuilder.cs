@@ -17,10 +17,18 @@ internal sealed record PhysicalEmbeddingSeedResult(
     OrganicPhysicalEmbeddingResult Embedding,
     PhysicalEmbeddingSeedCounters Counters);
 
+/// <summary>
+/// Total attempted work across every orientation and certified-family probe. IndexedCandidates
+/// counts stable broad-phase tuples; ExactProbes counts authoritative predicates applied to them.
+/// MaximumScaleExponent is the largest scale exponent attempted, or zero when none was attempted.
+/// </summary>
 internal sealed record PhysicalEmbeddingSeedCounters(
-    int EventConstraints,
-    int RegularizedContacts,
-    int ScaleProbes,
+    long OrientationCombinations,
+    long EventConstraints,
+    long RegularizedContacts,
+    long IndexedCandidates,
+    long ExactProbes,
+    long ScaleProbes,
     int MaximumScaleExponent);
 
 /// <summary>
