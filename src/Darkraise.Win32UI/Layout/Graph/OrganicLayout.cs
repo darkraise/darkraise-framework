@@ -13,7 +13,8 @@ using Darkraise.Win32UI.Controls;
 /// resolved before rigid geometry is frozen, while later corrections translate whole bodies and report
 /// through <see cref="LayoutMetrics.Repaired"/>. Link-connected islands are packed here as rigid
 /// rectangles; generic <see cref="ComponentLayout"/> packing remains unchanged for Hierarchical
-/// and Tree callers. Deterministic: no randomness, ids always in list order.
+/// and Tree callers. Deterministic: no randomness; explicit placement ranks preserve a consumer's
+/// physical order while generic graphs use canonical topology and ordinal ids.
 /// </summary>
 public sealed class OrganicLayout : IGraphLayout
 {
@@ -24,7 +25,10 @@ public sealed class OrganicLayout : IGraphLayout
         ArgumentNullException.ThrowIfNull(graph);
         try
         {
-            return ComputeCore(graph);
+            LayoutResult result = ComputeCore(Canonicalize(graph));
+            return result.Applied
+                ? result with { RigidGroups = ConsumerRigidGroupOrder(graph, result.RigidGroups) }
+                : result;
         }
         catch (OrganicLayoutDerivedGeometryException)
         {
@@ -331,8 +335,8 @@ public sealed class OrganicLayout : IGraphLayout
                             after.Y + boxY[afterCard],
                             w[afterCard],
                             h[afterCard]);
-                        bool orderHolds = after.Y > before.Y
-                            || (after.Y == before.Y && after.X > before.X);
+                        bool orderHolds = graph.SortsBefore(
+                            constraint.BeforeId, before, constraint.AfterId, after);
                         bool footprintsOverlap = beforeBox.X < afterBox.Right
                             && beforeBox.Right > afterBox.X
                             && beforeBox.Y < afterBox.Bottom
@@ -343,6 +347,11 @@ public sealed class OrganicLayout : IGraphLayout
                             separation = MathF.Max(
                                 separation,
                                 boxY[beforeCard] + h[beforeCard] + rowGap - boxY[afterCard]);
+                    }
+                    else if (graph.SortsBefore(
+                        constraint.BeforeId, before, constraint.AfterId, after))
+                    {
+                        continue;
                     }
                     float required = potential[beforeBody]
                         + before.Y - after.Y
@@ -383,8 +392,8 @@ public sealed class OrganicLayout : IGraphLayout
                             w[afterCard],
                             h[afterCard]);
                         bool sameBody = beforeBody == afterBody;
-                        bool orderHolds = after.Y > before.Y
-                            || (sameBody && after.Y == before.Y && after.X > before.X);
+                        bool orderHolds = graph.SortsBefore(
+                            constraint.BeforeId, before, constraint.AfterId, after);
                         bool footprintsOverlap = sameBody
                             && beforeBox.X < afterBox.Right
                             && beforeBox.Right > afterBox.X
@@ -396,6 +405,8 @@ public sealed class OrganicLayout : IGraphLayout
                             ? before.Y + boxY[beforeCard] + h[beforeCard] + rowGap - boxY[afterCard]
                             : before.Y + (1f / 16f);
                         requiredY = MathF.Max(requiredY, before.Y + (1f / 16f));
+                        if (sameBody)
+                            requiredY = ClearSameBodyFootprints(afterCard, afterBody, requiredY);
                         requiredY = Finite(requiredY);
                         if (after.Y >= requiredY)
                             continue;
@@ -410,6 +421,45 @@ public sealed class OrganicLayout : IGraphLayout
                 {
                     var at = provisional[anchors[card].Id];
                     relative[card] = FinitePosition((at.X + boxX[card], at.Y + boxY[card]));
+                }
+
+                float ClearSameBodyFootprints(int movingCard, int body, float candidateY)
+                {
+                    float left = provisional[anchors[movingCard].Id].X + boxX[movingCard];
+                    float right = left + w[movingCard];
+                    for (int pass = 0; pass < bodyCards[body].Count; pass++)
+                    {
+                        float top = candidateY + boxY[movingCard];
+                        float bottom = top + h[movingCard];
+                        int blocker = -1;
+                        foreach (int card in bodyCards[body])
+                        {
+                            if (card == movingCard)
+                                continue;
+                            GraphPoint at = provisional[anchors[card].Id];
+                            float otherLeft = at.X + boxX[card];
+                            float otherRight = otherLeft + w[card];
+                            float otherTop = at.Y + boxY[card];
+                            float otherBottom = otherTop + h[card];
+                            bool horizontalContact = left <= otherRight + GraphGeometry.Epsilon
+                                && otherLeft <= right + GraphGeometry.Epsilon;
+                            bool verticalContact = top <= otherBottom + GraphGeometry.Epsilon
+                                && otherTop <= bottom + GraphGeometry.Epsilon;
+                            if (horizontalContact && verticalContact)
+                            {
+                                blocker = card;
+                                break;
+                            }
+                        }
+                        if (blocker < 0)
+                            return candidateY;
+
+                        GraphPoint blockerAt = provisional[anchors[blocker].Id];
+                        float clear = blockerAt.Y + boxY[blocker] + h[blocker]
+                            + rowGap + GraphGeometry.Epsilon - boxY[movingCard];
+                        candidateY = MathF.BitIncrement(MathF.Max(candidateY, clear));
+                    }
+                    return candidateY;
                 }
             }
         }
@@ -637,11 +687,13 @@ public sealed class OrganicLayout : IGraphLayout
                 var after = AnchorAt(afterCard);
                 if (beforeBody == afterBody)
                 {
-                    if (after.Y > before.Y || (after.Y == before.Y && after.X > before.X))
+                    if (graph.SortsBefore(constraint.BeforeId, before, constraint.AfterId, after))
                         continue;
                     impossibleOrder = true;
                     break;
                 }
+                if (graph.SortsBefore(constraint.BeforeId, before, constraint.AfterId, after))
+                    continue;
                 float required = translationY[beforeBody]
                     + before.Y - after.Y + (1f / 16f);
                 required = Finite(required);
@@ -680,7 +732,7 @@ public sealed class OrganicLayout : IGraphLayout
             {
                 var before = AnchorAt(index[constraint.BeforeId]);
                 var after = AnchorAt(index[constraint.AfterId]);
-                return after.Y > before.Y || (after.Y == before.Y && after.X > before.X);
+                return graph.SortsBefore(constraint.BeforeId, before, constraint.AfterId, after);
             });
             if (finalGeometry.IsValid && orderHolds)
             {
@@ -775,6 +827,83 @@ public sealed class OrganicLayout : IGraphLayout
             .ToArray();
     }
 
+    private static LayoutGraph Canonicalize(LayoutGraph graph)
+    {
+        // Organic topology is a semantic result. Consumer collection order may describe a view's
+        // current insertion history, so never let it become a physical-edge id or implicit placement
+        // rank. Its generic exact-order fallback is therefore the canonical semantic order below,
+        // not caller insertion rank. A consumer that owns a canonical physical order supplies
+        // PlacementRank explicitly; it remains separate from OrderTieBreak's exact
+        // (Y, X, domain-key) reading-order contract.
+        // Explicit edge ids are the primary ordinal. Legacy id-less edges use their complete
+        // directed endpoint/handle tuple; occurrences inside an identical tuple are deliberately
+        // interchangeable because no observable identity distinguishes them.
+        var anchorIds = graph.Anchors.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
+        var outgoing = anchorIds.ToDictionary(id => id, _ => new SortedSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
+        var incoming = anchorIds.ToDictionary(id => id, _ => 0, StringComparer.Ordinal);
+        foreach (LayoutEdge edge in graph.Edges)
+        {
+            string source = graph.AnchorOf(edge.SourceId);
+            string target = graph.AnchorOf(edge.TargetId);
+            if (source == target || !outgoing[source].Add(target))
+                continue;
+            incoming[target]++;
+        }
+        var depth = anchorIds.ToDictionary(id => id, _ => int.MaxValue, StringComparer.Ordinal);
+        var pending = new Queue<string>(anchorIds.Where(id => incoming[id] == 0).Order(StringComparer.Ordinal));
+        foreach (string root in pending)
+            depth[root] = 0;
+        while (pending.Count > 0)
+        {
+            string source = pending.Dequeue();
+            foreach (string target in outgoing[source])
+            {
+                int candidate = depth[source] == int.MaxValue ? int.MaxValue : depth[source] + 1;
+                if (candidate < depth[target])
+                {
+                    depth[target] = candidate;
+                    pending.Enqueue(target);
+                }
+            }
+        }
+        bool hasExplicitPlacementRank = anchorIds.All(id => graph[id].PlacementRank.HasValue);
+        IEnumerable<LayoutNode> orderedNodes = hasExplicitPlacementRank
+            ? graph.Nodes
+                .OrderBy(node => graph[graph.AnchorOf(node.Id)].PlacementRank!.Value)
+                .ThenBy(node => node.PlacementRank ?? int.MaxValue)
+                .ThenBy(node => node.Id, StringComparer.Ordinal)
+            : graph.Nodes
+                .OrderBy(node => depth[graph.AnchorOf(node.Id)])
+                .ThenBy(node => graph.AnchorOf(node.Id), StringComparer.Ordinal)
+                .ThenBy(node => node.ParentId is null ? 0 : 1)
+                .ThenBy(node => node.Id, StringComparer.Ordinal);
+        LayoutNode[] nodes = orderedNodes.ToArray();
+        LayoutEdge[] edges = graph.Edges
+            .OrderBy(edge => edge.Id is null ? 1 : 0)
+            .ThenBy(edge => edge.Id, StringComparer.Ordinal)
+            .ThenBy(edge => edge.SourceId, StringComparer.Ordinal)
+            .ThenBy(edge => edge.TargetId, StringComparer.Ordinal)
+            .ThenBy(edge => edge.SourceSide)
+            .ThenBy(edge => edge.TargetSide)
+            .ToArray();
+        LayoutOrderConstraint[] constraints = graph.OrderConstraints
+            .OrderBy(constraint => constraint.BeforeId, StringComparer.Ordinal)
+            .ThenBy(constraint => constraint.AfterId, StringComparer.Ordinal)
+            .ToArray();
+        return new LayoutGraph(nodes, edges, constraints);
+    }
+
+    private static IReadOnlyList<LayoutRigidGroup> ConsumerRigidGroupOrder(
+        LayoutGraph graph,
+        IReadOnlyList<LayoutRigidGroup> groups) => groups
+        .Select(group => group with
+        {
+            NodeIds = group.NodeIds.OrderBy(graph.IndexOf).ToArray(),
+        })
+        .OrderBy(group => group.NodeIds.Min(id => graph.IndexOf(graph.AnchorOf(id))))
+        .ThenBy(group => group.BodyId)
+        .ToArray();
+
     private static IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> CreateEdgeRoutingMetadata(
         LayoutGraph graph,
         OrganicDecomposition decomposition,
@@ -782,6 +911,15 @@ public sealed class OrganicLayout : IGraphLayout
         IReadOnlyDictionary<string, GraphPoint> positions)
     {
         var metadata = new SortedDictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal);
+        string[] explicitEdgeIds = graph.Edges
+            .Select(edge => edge.Id)
+            .Where(id => id is not null)
+            .Cast<string>()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var priorityById = explicitEdgeIds
+            .Select((id, ordinal) => (id, Priority: explicitEdgeIds.Length - ordinal))
+            .ToDictionary(item => item.id, item => item.Priority, StringComparer.Ordinal);
         for (int edgeIndex = 0; edgeIndex < graph.Edges.Count; edgeIndex++)
         {
             LayoutEdge edge = graph.Edges[edgeIndex];
@@ -793,7 +931,7 @@ public sealed class OrganicLayout : IGraphLayout
                 IsResidual: false,
                 ParallelEdgeIds: [],
                 IsSelfLoop: string.Equals(edge.SourceId, edge.TargetId, StringComparison.Ordinal),
-                SemanticPriority: graph.Edges.Count - edgeIndex);
+                SemanticPriority: priorityById[edge.Id]);
         }
 
         var islandOfBody = Enumerable.Repeat(-1, decomposition.Bodies.Count).ToArray();

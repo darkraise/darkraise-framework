@@ -1,10 +1,12 @@
 namespace Darkraise.Win32UI.Layout.Graph;
 
+using Darkraise.Win32UI.Controls;
+
 /// <summary>
-/// The input to every layout: nodes in rank order, edges, and order constraints, validated once at
-/// construction so an algorithm never has to. List order is rank — every tiebreak in every
-/// algorithm is "lower index first" — so a consumer that needs a particular tiebreak builds the
-/// list in that order.
+/// The input to every layout: nodes in caller rank order, edges, and order constraints, validated
+/// once at construction so an algorithm never has to. Direct graph comparisons use lower list
+/// index first. An algorithm may canonicalize collection history for recomputation determinism;
+/// consumers that own a physical rank provide <see cref="LayoutNode.PlacementRank"/> explicitly.
 /// </summary>
 public sealed class LayoutGraph
 {
@@ -135,6 +137,36 @@ public sealed class LayoutGraph
     public bool Contains(string id) => _index.ContainsKey(id);
 
     public int IndexOf(string id) => _index[id];
+
+    /// <summary>
+    /// Exact reading-order comparison for coordinates produced by a layout. Consumers with an
+    /// explicit domain tie use it at equal Y/X; direct generic callers retain their input node rank.
+    /// Organic compares a canonical graph, so its generic fallback is canonical semantic order;
+    /// <see cref="LayoutNode.PlacementRank"/> carries a consumer-owned rank through that boundary.
+    /// </summary>
+    internal bool SortsBefore(string beforeId, GraphPoint before, string afterId, GraphPoint after)
+    {
+        int y = before.Y.CompareTo(after.Y);
+        if (y != 0)
+            return y < 0;
+        int x = before.X.CompareTo(after.X);
+        if (x != 0)
+            return x < 0;
+
+        LayoutNode beforeNode = this[beforeId];
+        LayoutNode afterNode = this[afterId];
+        if (beforeNode.OrderTieBreak is int beforeTie && afterNode.OrderTieBreak is int afterTie)
+        {
+            int tie = beforeTie.CompareTo(afterTie);
+            if (tie != 0)
+                return tie < 0;
+        }
+
+        int rank = IndexOf(beforeId).CompareTo(IndexOf(afterId));
+        return rank != 0
+            ? rank < 0
+            : StringComparer.Ordinal.Compare(beforeId, afterId) < 0;
+    }
 
     public LayoutNode this[string id] => Nodes[_index[id]];
 
