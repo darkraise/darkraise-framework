@@ -67,7 +67,7 @@ internal static class OrganicClusterCompactor
         {
             return Result(current, new Work
             {
-                Scales = 1,
+                Scales = 0,
                 ExactProbes = initialWork.ExactProbes,
                 SpatialCandidates = initialWork.SpatialCandidates,
             });
@@ -78,47 +78,43 @@ internal static class OrganicClusterCompactor
         for (int scale = 0; scale < MaximumScales; scale++)
         {
             total.Scales++;
-            var remaining = units.ToList();
             bool acceptedScale = false;
             var context = new ScaleContext(input, current);
-            while (remaining.Count != 0)
+            var proposals = new List<Proposal>(units.Length * Directions.Length);
+            foreach (MoveUnit unit in units)
             {
-                Objective baseline = context.Baseline;
-                Candidate? best = null;
-                foreach (MoveUnit unit in remaining)
+                for (int directionIndex = 0; directionIndex < Directions.Length; directionIndex++)
                 {
-                    if (unit.Nodes.Length == input.NodeContent.Count
-                        || !ClosedBlocksRemainRigid(input, unit.Bodies))
-                        continue;
-                    for (int directionIndex = 0; directionIndex < Directions.Length; directionIndex++)
-                    {
-                        total.CandidateMoves++;
-                        (float ux, float uy) = Directions[directionIndex];
-                        float dx = ux * step;
-                        float dy = uy * step;
-                        if (!float.IsFinite(dx) || !float.IsFinite(dy)
-                            || !TryMovedPositions(current, unit.Nodes, dx, dy, out Dictionary<int, GraphPoint>? moved))
-                            continue;
-
-                        var accessor = new CandidateAccessor(current, moved);
-                        Objective objective = context.Objective(unit, accessor);
-                        if (objective.Area > baseline.Area || objective.AcceptedLength > baseline.AcceptedLength
-                            || (objective.Area >= baseline.Area && objective.AcceptedLength >= baseline.AcceptedLength))
-                            continue;
-                        if (!context.IsExactValid(unit, accessor, ref total))
-                            continue;
-
-                        var candidate = new Candidate(unit, directionIndex, moved, objective);
-                        if (best is null || candidate.CompareTo(best.Value) < 0)
-                            best = candidate;
-                    }
+                    total.CandidateMoves++;
+                    Candidate? snapshot = TryCandidate(input, context, current, unit, directionIndex, step);
+                    proposals.Add(new(unit, directionIndex, snapshot?.Objective));
                 }
-                if (best is null)
-                    break;
-                foreach ((int node, GraphPoint point) in best.Value.Moved)
+            }
+
+            proposals.Sort();
+            var acceptedComponents = new HashSet<int>();
+            foreach (Proposal proposal in proposals)
+            {
+                if (acceptedComponents.Contains(proposal.Unit.StableId))
+                    continue;
+                Candidate? regenerated = TryCandidate(
+                    input, context, current, proposal.Unit, proposal.Direction, step);
+                if (regenerated is null)
+                    continue;
+                Candidate candidate = regenerated.Value;
+                Objective baseline = context.Baseline;
+                if (candidate.Objective.Area > baseline.Area
+                    || candidate.Objective.AcceptedLength > baseline.AcceptedLength
+                    || (candidate.Objective.Area >= baseline.Area
+                        && candidate.Objective.AcceptedLength >= baseline.AcceptedLength)
+                    || !context.IsExactValid(candidate.Unit,
+                        new CandidateAccessor(current, candidate.Moved), ref total))
+                    continue;
+
+                foreach ((int node, GraphPoint point) in candidate.Moved)
                     current[node] = point;
-                context.Accept(best.Value);
-                remaining.Remove(best.Value.Unit);
+                context.Accept(candidate);
+                acceptedComponents.Add(proposal.Unit.StableId);
                 acceptedScale = true;
             }
 
@@ -137,6 +133,27 @@ internal static class OrganicClusterCompactor
         }
 
         return Result(current, total);
+    }
+
+    private static Candidate? TryCandidate(
+        OrganicClusterPlacementInput input,
+        ScaleContext context,
+        IReadOnlyDictionary<int, GraphPoint> current,
+        MoveUnit unit,
+        int directionIndex,
+        float step)
+    {
+        if (unit.Nodes.Length == input.NodeContent.Count)
+            return null;
+        (float ux, float uy) = Directions[directionIndex];
+        float dx = ux * step;
+        float dy = uy * step;
+        if (!float.IsFinite(dx) || !float.IsFinite(dy)
+            || !TryMovedPositions(current, unit.Nodes, dx, dy, out Dictionary<int, GraphPoint>? moved)
+            || !CandidateGeometryIsFinite(input, moved))
+            return null;
+        var accessor = new CandidateAccessor(current, moved);
+        return new(unit, directionIndex, moved, context.Objective(unit, accessor));
     }
 
     internal static OrganicClusterValidationDiagnostics Validate(
@@ -225,6 +242,15 @@ internal static class OrganicClusterCompactor
                     Endpoint(input, positions, edge.A), Endpoint(input, positions, edge.B))))
             .ToArray();
         var acceptedIndex = new DeterministicAabbIndex<PlanarEdge>(acceptedEntries);
+        foreach (PlanarEdge edge in input.AcceptedEdges.OrderBy(edge => edge.Id))
+        {
+            work.ExactProbes++;
+            if (SamePoint(Endpoint(input, positions, edge.A), Endpoint(input, positions, edge.B)))
+            {
+                edgePairs.Add((edge.Id, edge.Id));
+                failures.Add($"collapsed accepted edge {edge.Id}");
+            }
+        }
         foreach (var entry in acceptedEntries)
         foreach (var other in acceptedIndex.Query(entry.Box))
         {
@@ -277,7 +303,9 @@ internal static class OrganicClusterCompactor
                 failures.Add($"rotation at node {node}");
         }
 
-        foreach (IReadOnlyList<int> face in input.ProtectedFaces)
+        foreach (IReadOnlyList<int> face in input.ProtectedFaces.Select(CanonicalCycle)
+            .GroupBy(value => string.Join(',', value), StringComparer.Ordinal)
+            .Select(group => (IReadOnlyList<int>)group.First()).OrderBy(value => string.Join(',', value)))
         {
             work.ExactProbes++;
             int expected = AreaSign(input, input.SeedPositions, face);
@@ -286,7 +314,7 @@ internal static class OrganicClusterCompactor
                 failures.Add($"protected face {string.Join(',', face)}");
         }
 
-        foreach (OrganicPhysicalPrecedence precedence in input.Precedence
+        foreach (OrganicPhysicalPrecedence precedence in input.Precedence.Distinct()
             .OrderBy(value => value.BeforeNode).ThenBy(value => value.AfterNode))
         {
             work.ExactProbes++;
@@ -296,27 +324,34 @@ internal static class OrganicClusterCompactor
                 failures.Add($"precedence {precedence.BeforeNode},{precedence.AfterNode}");
         }
 
-        foreach (var group in input.BodyOfNode.GroupBy(pair => pair.Value).OrderBy(group => group.Key))
+        var bodyGroups = input.BodyOfNode.GroupBy(pair => pair.Value).OrderBy(group => group.Key)
+            .Select(group => (Body: group.Key, Nodes: group.Select(pair => pair.Key).Order().ToArray()))
+            .ToArray();
+        foreach ((int body, int[] nodes) in bodyGroups)
         {
-            int[] nodes = group.Select(pair => pair.Key).Order().ToArray();
             if (nodes.Length < 2)
                 continue;
             ExactPoint expected = Translation(input.SeedPositions, positions, nodes[0]);
-            if (nodes.Skip(1).Any(node => !SamePoint(
-                Translation(input.SeedPositions, positions, node), expected)))
-                failures.Add($"rigid body {group.Key}");
+            foreach (int node in nodes.Skip(1))
+            {
+                work.ExactProbes++;
+                if (!SamePoint(Translation(input.SeedPositions, positions, node), expected))
+                    failures.Add($"rigid body {body}");
+            }
         }
 
-        foreach (int[] block in input.ClosedBodyBlocks
-            .Select(value => value.Distinct().Order().ToArray())
-            .OrderBy(value => value[0]).ThenBy(value => value.Length))
+        Dictionary<int, int> bodyAnchors = bodyGroups.ToDictionary(
+            group => group.Body, group => group.Nodes[0]);
+        foreach (MoveUnit component in BuildUnits(input).Where(unit => unit.Bodies.Length > 1))
         {
-            int[] anchors = block.Select(body => input.BodyOfNode
-                .Where(pair => pair.Value == body).Select(pair => pair.Key).Min()).ToArray();
+            int[] anchors = component.Bodies.Select(body => bodyAnchors[body]).ToArray();
             ExactPoint expected = Translation(input.SeedPositions, positions, anchors[0]);
-            if (anchors.Skip(1).Any(node => !SamePoint(
-                Translation(input.SeedPositions, positions, node), expected)))
-                failures.Add($"closed block {string.Join(',', block)}");
+            foreach (int node in anchors.Skip(1))
+            {
+                work.ExactProbes++;
+                if (!SamePoint(Translation(input.SeedPositions, positions, node), expected))
+                    failures.Add($"closed block {string.Join(',', component.Bodies)}");
+            }
         }
     }
 
@@ -332,7 +367,9 @@ internal static class OrganicClusterCompactor
         private readonly DeterministicAabbIndex<PlanarEdge> _acceptedIndex;
         private readonly DeterministicAabbIndex<PlanarEdge> _physicalIndex;
         private readonly ObjectiveIndex _objective;
-        private readonly HashSet<int> _changedNodes = [];
+        private readonly Dictionary<int, OrganicPhysicalPrecedence[]> _precedenceByNode;
+        private readonly IReadOnlyList<int>[] _faces;
+        private readonly Dictionary<int, int[]> _faceIdsByNode;
 
         internal ScaleContext(
             OrganicClusterPlacementInput input,
@@ -360,16 +397,37 @@ internal static class OrganicClusterCompactor
             _acceptedIndex = EdgeIndex(input, current, input.AcceptedEdges);
             _physicalIndex = EdgeIndex(input, current, _physical);
             _objective = new(input, current, _physical);
+            OrganicPhysicalPrecedence[] precedence = input.Precedence.Distinct()
+                .OrderBy(value => value.BeforeNode).ThenBy(value => value.AfterNode).ToArray();
+            var precedenceLists = Enumerable.Range(0, input.NodeContent.Count)
+                .Select(_ => new List<OrganicPhysicalPrecedence>()).ToArray();
+            foreach (OrganicPhysicalPrecedence value in precedence)
+            {
+                precedenceLists[value.BeforeNode].Add(value);
+                precedenceLists[value.AfterNode].Add(value);
+            }
+            _precedenceByNode = Enumerable.Range(0, input.NodeContent.Count)
+                .ToDictionary(node => node, node => precedenceLists[node].ToArray());
+            _faces = input.ProtectedFaces.Select(CanonicalCycle)
+                .GroupBy(face => string.Join(',', face), StringComparer.Ordinal)
+                .Select(group => (IReadOnlyList<int>)group.First()).OrderBy(face => string.Join(',', face))
+                .ToArray();
+            var faceLists = Enumerable.Range(0, input.NodeContent.Count)
+                .Select(_ => new List<int>()).ToArray();
+            for (int faceId = 0; faceId < _faces.Length; faceId++)
+                foreach (int node in _faces[faceId].Distinct().Order())
+                    faceLists[node].Add(faceId);
+            _faceIdsByNode = Enumerable.Range(0, input.NodeContent.Count)
+                .ToDictionary(node => node, node => faceLists[node].ToArray());
         }
 
         internal Objective Baseline => _objective.Baseline;
 
         internal Objective Objective(MoveUnit unit, CandidateAccessor positions) =>
-            _objective.ForCandidate(unit, positions, _changedNodes);
+            _objective.ForCandidate(unit, positions);
 
         internal void Accept(Candidate candidate)
         {
-            _changedNodes.UnionWith(candidate.Unit.Nodes);
             ExactNumber halfGap = ExactNumber.FromSingle(_input.NodeGap).Scale(-1);
             ExactNumber edgeGap = ExactNumber.FromSingle(_input.NodeGap);
             var envelopeEntries = candidate.Unit.Nodes.Select(node =>
@@ -383,15 +441,28 @@ internal static class OrganicClusterCompactor
             var clearanceEntries = candidate.Unit.Nodes.Select(node =>
                 new DeterministicAabbIndex<int>.Entry(
                     node, node, Place(_input.NodeClearance[node], _current[node], edgeGap).BroadBounds));
-            _nodeIndex.Update(envelopeEntries);
-            _clearanceIndex.Update(clearanceEntries);
-
             PlanarEdge[] affected = candidate.Unit.Nodes.SelectMany(node => _incidentByNode[node])
-                .DistinctBy(edge => edge.Id).ToArray();
-            _physicalIndex.Update(EdgeEntries(_input, _current, affected));
-            PlanarEdge[] accepted = affected.Where(edge => _acceptedById.ContainsKey(edge.Id)).ToArray();
-            _acceptedIndex.Update(EdgeEntries(_input, _current, accepted));
-            _objective.Accept(candidate.Objective);
+                .DistinctBy(edge => edge.Id).OrderBy(edge => edge.Id).ToArray();
+            PlanarEdge[] accepted = affected.Where(edge => _acceptedById.ContainsKey(edge.Id))
+                .OrderBy(edge => edge.Id).ToArray();
+
+            // Materialize and therefore validate every binary32/exact geometry batch before any
+            // index is mutated. DeterministicAabbIndex.Update then validates its IDs transactionally.
+            DeterministicAabbIndex<int>.Entry[] envelopes = envelopeEntries.ToArray();
+            DeterministicAabbIndex<int>.Entry[] clearances = clearanceEntries.ToArray();
+            DeterministicAabbIndex<PlanarEdge>.Entry[] physical =
+                EdgeEntries(_input, _current, affected).ToArray();
+            DeterministicAabbIndex<PlanarEdge>.Entry[] acceptedEntries =
+                EdgeEntries(_input, _current, accepted).ToArray();
+            _nodeIndex.ValidateUpdate(envelopes);
+            _clearanceIndex.ValidateUpdate(clearances);
+            _physicalIndex.ValidateUpdate(physical);
+            _acceptedIndex.ValidateUpdate(acceptedEntries);
+            _nodeIndex.Update(envelopes);
+            _clearanceIndex.Update(clearances);
+            _physicalIndex.Update(physical);
+            _acceptedIndex.Update(acceptedEntries);
+            _objective.Accept(candidate.Unit, candidate.Objective);
         }
 
         internal bool IsExactValid(MoveUnit unit, CandidateAccessor positions, ref Work work)
@@ -412,16 +483,24 @@ internal static class OrganicClusterCompactor
                     if (other == node || moved.Contains(other))
                         continue;
                     work.SpatialCandidates++;
-                    work.ExactProbes += 2;
-                    if (content.Overlaps(Place(_input.NodeContent[other], positions[other], ExactNumber.Zero))
-                        || clearance.Overlaps(Place(_input.NodeClearance[other], positions[other], halfGap)))
+                    work.ExactProbes++;
+                    if (content.Overlaps(Place(
+                        _input.NodeContent[other], positions[other], ExactNumber.Zero)))
+                        return false;
+                    work.ExactProbes++;
+                    if (clearance.Overlaps(Place(
+                        _input.NodeClearance[other], positions[other], halfGap)))
                         return false;
                 }
             }
 
             PlanarEdge[] affectedPhysical = unit.Nodes.SelectMany(node => _incidentByNode[node])
-                .DistinctBy(edge => edge.Id).ToArray();
+                .DistinctBy(edge => edge.Id).OrderBy(edge => edge.Id).ToArray();
             var affectedPhysicalIds = affectedPhysical.Select(edge => edge.Id).ToHashSet();
+
+            var movedFootprints = new DeterministicAabbIndex<int>(unit.Nodes.Order().Select(node =>
+                new DeterministicAabbIndex<int>.Entry(
+                    node, node, Place(_input.NodeClearance[node], positions[node], edgeGap).BroadBounds)));
             foreach (PlanarEdge edge in affectedPhysical)
             {
                 ExactPoint a = Endpoint(_input, positions, edge.A);
@@ -429,6 +508,20 @@ internal static class OrganicClusterCompactor
                 foreach (var node in _clearanceIndex.Query(SegmentBounds(a, b)))
                 {
                     if (node.Value == edge.A || node.Value == edge.B || moved.Contains(node.Value))
+                        continue;
+                    work.SpatialCandidates++;
+                    work.ExactProbes++;
+                    if (Place(_input.NodeClearance[node.Value], positions[node.Value], edgeGap)
+                        .IntersectsSegment(a, b))
+                        return false;
+                }
+
+                // The scale-start index contains stale boxes for moved nodes. Check the complete
+                // moved-node/boundary-edge relation in a candidate-local index; only true endpoints
+                // are exempt, never every node that happens to move in the same component.
+                foreach (var node in movedFootprints.Query(SegmentBounds(a, b)))
+                {
+                    if (node.Value == edge.A || node.Value == edge.B)
                         continue;
                     work.SpatialCandidates++;
                     work.ExactProbes++;
@@ -455,6 +548,13 @@ internal static class OrganicClusterCompactor
 
             PlanarEdge[] affectedAccepted = affectedPhysical
                 .Where(edge => _acceptedById.ContainsKey(edge.Id)).ToArray();
+            foreach (PlanarEdge edge in affectedAccepted)
+            {
+                work.ExactProbes++;
+                if (SamePoint(
+                    Endpoint(_input, positions, edge.A), Endpoint(_input, positions, edge.B)))
+                    return false;
+            }
             var checkedPairs = new HashSet<(int, int)>();
             foreach (PlanarEdge edge in affectedAccepted)
             {
@@ -494,20 +594,22 @@ internal static class OrganicClusterCompactor
                     return false;
             }
 
-            foreach (OrganicPhysicalPrecedence precedence in _input.Precedence)
+            OrganicPhysicalPrecedence[] affectedPrecedence = unit.Nodes
+                .SelectMany(node => _precedenceByNode[node]).Distinct()
+                .OrderBy(value => value.BeforeNode).ThenBy(value => value.AfterNode).ToArray();
+            foreach (OrganicPhysicalPrecedence precedence in affectedPrecedence)
             {
-                if (!moved.Contains(precedence.BeforeNode) && !moved.Contains(precedence.AfterNode))
-                    continue;
                 work.ExactProbes++;
                 if (!Precedes(
                     Endpoint(_input, positions, precedence.BeforeNode),
                     Endpoint(_input, positions, precedence.AfterNode)))
                     return false;
             }
-            foreach (IReadOnlyList<int> face in _input.ProtectedFaces)
+            int[] affectedFaces = unit.Nodes.SelectMany(node => _faceIdsByNode[node])
+                .Distinct().Order().ToArray();
+            foreach (int faceId in affectedFaces)
             {
-                if (!face.Any(moved.Contains))
-                    continue;
+                IReadOnlyList<int> face = _faces[faceId];
                 work.ExactProbes++;
                 if (AreaSign(_input, positions, face) != AreaSign(_input, _input.SeedPositions, face))
                     return false;
@@ -543,10 +645,10 @@ internal static class OrganicClusterCompactor
         private readonly HashSet<int> _acceptedIds;
         private readonly Dictionary<int, PlanarEdge[]> _incidentByNode;
         private readonly BoundsValue[] _bounds;
-        private readonly int[] _leftOrder;
-        private readonly int[] _topOrder;
-        private readonly int[] _rightOrder;
-        private readonly int[] _bottomOrder;
+        private readonly SortedSet<AxisValue> _left = [];
+        private readonly SortedSet<AxisValue> _top = [];
+        private readonly SortedSet<AxisValue> _right = [];
+        private readonly SortedSet<AxisValue> _bottom = [];
 
         internal ObjectiveIndex(
             OrganicClusterPlacementInput input,
@@ -561,14 +663,8 @@ internal static class OrganicClusterCompactor
             _bounds = Enumerable.Range(0, input.NodeClearance.Count)
                 .Select(node => BoundsValue.From(Place(
                     input.NodeClearance[node], current[node], ExactNumber.Zero), node)).ToArray();
-            _leftOrder = _bounds.OrderBy(value => value.Left).ThenBy(value => value.Node)
-                .Select(value => value.Node).ToArray();
-            _topOrder = _bounds.OrderBy(value => value.Top).ThenBy(value => value.Node)
-                .Select(value => value.Node).ToArray();
-            _rightOrder = _bounds.OrderByDescending(value => value.Right).ThenBy(value => value.Node)
-                .Select(value => value.Node).ToArray();
-            _bottomOrder = _bounds.OrderByDescending(value => value.Bottom).ThenBy(value => value.Node)
-                .Select(value => value.Node).ToArray();
+            foreach (BoundsValue bounds in _bounds)
+                Add(bounds);
             Baseline = CalculateBaseline();
         }
 
@@ -576,24 +672,17 @@ internal static class OrganicClusterCompactor
 
         internal Objective ForCandidate(
             MoveUnit unit,
-            CandidateAccessor positions,
-            HashSet<int> changedNodes)
+            CandidateAccessor positions)
         {
             BoundsValue[] moved = unit.Nodes.Select(node => BoundsValue.From(
                 Place(_input.NodeClearance[node], positions[node], ExactNumber.Zero), node)).ToArray();
-            var excluded = new HashSet<int>(changedNodes);
-            excluded.UnionWith(unit.Nodes);
-            BoundsValue[] changed = changedNodes.Order().Where(node => !unit.NodeSet.Contains(node))
-                .Select(node => BoundsValue.From(
-                    Place(_input.NodeClearance[node], _current[node], ExactNumber.Zero), node)).ToArray();
-            BoundsValue[] dynamic = moved.Concat(changed).ToArray();
-            double left = Math.Min(FixedExtreme(_leftOrder, excluded, true, true), dynamic.Min(value => value.Left));
-            double top = Math.Min(FixedExtreme(_topOrder, excluded, true, false), dynamic.Min(value => value.Top));
-            double right = Math.Max(FixedExtreme(_rightOrder, excluded, false, true), dynamic.Max(value => value.Right));
-            double bottom = Math.Max(FixedExtreme(_bottomOrder, excluded, false, false), dynamic.Max(value => value.Bottom));
-            double area = (right - left) * (bottom - top);
+            ExactNumber left = Minimum(Extreme(_left, unit.NodeSet, true), moved.Select(value => value.Left));
+            ExactNumber top = Minimum(Extreme(_top, unit.NodeSet, true), moved.Select(value => value.Top));
+            ExactNumber right = Maximum(Extreme(_right, unit.NodeSet, false), moved.Select(value => value.Right));
+            ExactNumber bottom = Maximum(Extreme(_bottom, unit.NodeSet, false), moved.Select(value => value.Bottom));
+            ExactNumber area = (right - left) * (bottom - top);
             PlanarEdge[] affected = unit.Nodes.SelectMany(node => _incidentByNode[node])
-                .DistinctBy(edge => edge.Id).ToArray();
+                .DistinctBy(edge => edge.Id).OrderBy(edge => edge.Id).ToArray();
             double accepted = Baseline.AcceptedLength;
             double total = Baseline.TotalLength;
             foreach (PlanarEdge edge in affected)
@@ -607,63 +696,121 @@ internal static class OrganicClusterCompactor
             return new(area, accepted, total);
         }
 
-        internal void Accept(Objective objective) => Baseline = objective;
+        internal void Accept(MoveUnit unit, Objective objective)
+        {
+            foreach (int node in unit.Nodes.Order())
+            {
+                Remove(_bounds[node]);
+                _bounds[node] = BoundsValue.From(Place(
+                    _input.NodeClearance[node], _current[node], ExactNumber.Zero), node);
+                Add(_bounds[node]);
+            }
+            Baseline = objective;
+        }
 
         private Objective CalculateBaseline()
         {
-            double left = _bounds.Min(value => value.Left);
-            double top = _bounds.Min(value => value.Top);
-            double right = _bounds.Max(value => value.Right);
-            double bottom = _bounds.Max(value => value.Bottom);
-            double accepted = _input.AcceptedEdges.Sum(edge => EdgeLength(_input, _current, edge));
-            double total = _physical.Sum(edge => EdgeLength(_input, _current, edge));
+            ExactNumber left = _bounds.Select(value => value.Left).Min();
+            ExactNumber top = _bounds.Select(value => value.Top).Min();
+            ExactNumber right = _bounds.Select(value => value.Right).Max();
+            ExactNumber bottom = _bounds.Select(value => value.Bottom).Max();
+            double accepted = 0d;
+            foreach (PlanarEdge edge in _input.AcceptedEdges.OrderBy(edge => edge.Id))
+                accepted += EdgeLength(_input, _current, edge);
+            double total = 0d;
+            foreach (PlanarEdge edge in _physical.OrderBy(edge => edge.Id))
+                total += EdgeLength(_input, _current, edge);
             return new((right - left) * (bottom - top), accepted, total);
         }
 
-        private double FixedExtreme(int[] order, HashSet<int> moved, bool minimum, bool x)
+        private static ExactNumber? Extreme(
+            SortedSet<AxisValue> values,
+            HashSet<int> excluded,
+            bool minimum)
         {
-            foreach (int node in order)
+            IEnumerable<AxisValue> ordered = minimum ? values : values.Reverse();
+            foreach (AxisValue value in ordered)
             {
-                if (moved.Contains(node))
+                if (excluded.Contains(value.Node))
                     continue;
-                BoundsValue value = _bounds[node];
-                return minimum
-                    ? (x ? value.Left : value.Top)
-                    : (x ? value.Right : value.Bottom);
+                return value.Value;
             }
-            return minimum ? double.PositiveInfinity : double.NegativeInfinity;
+            return null;
+        }
+
+        private void Add(BoundsValue value)
+        {
+            _left.Add(new(value.Left, value.Node));
+            _top.Add(new(value.Top, value.Node));
+            _right.Add(new(value.Right, value.Node));
+            _bottom.Add(new(value.Bottom, value.Node));
+        }
+
+        private void Remove(BoundsValue value)
+        {
+            _left.Remove(new(value.Left, value.Node));
+            _top.Remove(new(value.Top, value.Node));
+            _right.Remove(new(value.Right, value.Node));
+            _bottom.Remove(new(value.Bottom, value.Node));
+        }
+
+        private static ExactNumber Minimum(ExactNumber? fixedValue, IEnumerable<ExactNumber> dynamic)
+        {
+            ExactNumber value = dynamic.Min();
+            return fixedValue is not null && fixedValue.Value < value ? fixedValue.Value : value;
+        }
+
+        private static ExactNumber Maximum(ExactNumber? fixedValue, IEnumerable<ExactNumber> dynamic)
+        {
+            ExactNumber value = dynamic.Max();
+            return fixedValue is not null && fixedValue.Value > value ? fixedValue.Value : value;
         }
     }
 
     private static MoveUnit[] BuildUnits(OrganicClusterPlacementInput input)
     {
-        var units = new List<MoveUnit>();
-        foreach (var body in input.BodyOfNode.GroupBy(pair => pair.Value).OrderBy(group => group.Key))
+        int[] bodies = input.BodyOfNode.Values.Distinct().Order().ToArray();
+        var parent = bodies.ToDictionary(body => body, body => body);
+        int Find(int body)
         {
-            int[] nodes = body.Select(pair => pair.Key).Order().ToArray();
-            units.Add(new(body.Key, 0, [body.Key], nodes));
+            int root = body;
+            while (parent[root] != root)
+                root = parent[root];
+            while (parent[body] != body)
+            {
+                int next = parent[body];
+                parent[body] = root;
+                body = next;
+            }
+            return root;
         }
-        foreach (int[] bodies in input.ClosedBodyBlocks.Select(value => value.Distinct().Order().ToArray())
-            .OrderBy(value => value[0]).ThenBy(value => value.Length).ThenBy(value => string.Join(',', value)))
+        void Union(int left, int right)
         {
-            int[] nodes = input.BodyOfNode.Where(pair => bodies.Contains(pair.Value))
-                .Select(pair => pair.Key).Order().ToArray();
-            units.Add(new(bodies[0], 1, bodies, nodes));
+            int a = Find(left);
+            int b = Find(right);
+            if (a == b)
+                return;
+            int low = Math.Min(a, b);
+            int high = Math.Max(a, b);
+            parent[high] = low;
         }
-        return units.OrderBy(unit => unit.StableId).ThenBy(unit => unit.Kind)
-            .ThenBy(unit => string.Join(',', unit.Bodies)).ToArray();
-    }
 
-    private static bool ClosedBlocksRemainRigid(OrganicClusterPlacementInput input, int[] movedBodies)
-    {
-        var moved = movedBodies.ToHashSet();
-        foreach (IReadOnlyList<int> block in input.ClosedBodyBlocks)
+        foreach (int[] block in input.ClosedBodyBlocks
+            .Select(block => block.Distinct().Order().ToArray())
+            .OrderBy(block => block[0]).ThenBy(block => block.Length)
+            .ThenBy(block => string.Join(',', block)))
         {
-            int count = block.Distinct().Count(moved.Contains);
-            if (count != 0 && count != block.Distinct().Count())
-                return false;
+            for (int index = 1; index < block.Length; index++)
+                Union(block[0], block[index]);
         }
-        return true;
+
+        Dictionary<int, int[]> nodesByBody = input.BodyOfNode.GroupBy(pair => pair.Value)
+            .ToDictionary(group => group.Key, group => group.Select(pair => pair.Key).Order().ToArray());
+        return bodies.GroupBy(Find).Select(group => group.Order().ToArray())
+            .Select(component => new MoveUnit(
+                component[0], component,
+                component.SelectMany(body => nodesByBody[body]).Order().ToArray()))
+            .OrderBy(unit => unit.StableId).ToArray();
     }
 
     private static float InitialStep(
@@ -683,14 +830,7 @@ internal static class OrganicClusterCompactor
         if (candidate < extent)
             candidate *= 2d;
         if (!double.IsFinite(candidate) || candidate > MathF.ScaleB(1f, 127))
-        {
-            throw new OrganicPlacementException(
-                OrganicPlacementStage.ClusteredCompaction,
-                input.BodyOfNode.Values.Select(Invariant),
-                input.BodyOfNode.Keys.Select(Invariant),
-                [],
-                "Clustered compaction cannot represent its first power-of-two translation scale in binary32.");
-        }
+            candidate = MathF.ScaleB(1f, 127);
         return (float)candidate;
     }
 
@@ -722,6 +862,44 @@ internal static class OrganicClusterCompactor
             {
                 nodes.Add(edge.A);
                 nodes.Add(edge.B);
+            }
+        }
+        foreach (string failure in diagnostics.Failure.Split("; ", StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (failure.StartsWith("rotation at node ", StringComparison.Ordinal)
+                && int.TryParse(failure[17..], out int rotationNode))
+            {
+                nodes.Add(rotationNode);
+                foreach (PlanarEdge edge in input.AcceptedEdges.Where(
+                    edge => edge.A == rotationNode || edge.B == rotationNode))
+                    edges.Add(edge.Id);
+            }
+            else if (failure.StartsWith("precedence ", StringComparison.Ordinal))
+            {
+                foreach (string value in failure[11..].Split(','))
+                    if (int.TryParse(value, out int node)) nodes.Add(node);
+            }
+            else if (failure.StartsWith("protected face ", StringComparison.Ordinal))
+            {
+                int[] faceNodes = failure[15..].Split(',')
+                    .Select(value => int.Parse(value, System.Globalization.CultureInfo.InvariantCulture))
+                    .ToArray();
+                nodes.UnionWith(faceNodes);
+                var faceSet = faceNodes.ToHashSet();
+                foreach (PlanarEdge edge in input.AcceptedEdges.Where(
+                    edge => faceSet.Contains(edge.A) && faceSet.Contains(edge.B)))
+                    edges.Add(edge.Id);
+            }
+            else if (failure.StartsWith("rigid body ", StringComparison.Ordinal)
+                && int.TryParse(failure[11..], out int body))
+                nodes.UnionWith(input.BodyOfNode.Where(pair => pair.Value == body).Select(pair => pair.Key));
+            else if (failure.StartsWith("closed block ", StringComparison.Ordinal))
+            {
+                int[] blockBodies = failure[13..].Split(',')
+                    .Select(value => int.Parse(value, System.Globalization.CultureInfo.InvariantCulture))
+                    .ToArray();
+                nodes.UnionWith(input.BodyOfNode.Where(pair => blockBodies.Contains(pair.Value))
+                    .Select(pair => pair.Key));
             }
         }
         if (nodes.Count == 0)
@@ -759,6 +937,11 @@ internal static class OrganicClusterCompactor
         {
             ValidateRect(input, input.NodeContent[node], node, "content");
             ValidateRect(input, input.NodeClearance[node], node, "clearance");
+            GraphPoint seed = input.SeedPositions[node];
+            if (!PlacedGeometryIsFinite(input.NodeContent[node], seed, requireCentre: true)
+                || !PlacedGeometryIsFinite(input.NodeClearance[node], seed, requireCentre: false))
+                throw NodeRefusal(input, node,
+                    $"Node {node} has a non-finite translated rectangle endpoint or content centre.");
         }
         ValidatePositions(input, input.SeedPositions);
         PlanarEdge[] physical = PhysicalEdges(input);
@@ -797,7 +980,7 @@ internal static class OrganicClusterCompactor
         if (!float.IsFinite(rect.X) || !float.IsFinite(rect.Y)
             || !float.IsFinite(rect.Width) || !float.IsFinite(rect.Height)
             || rect.Width < 0f || rect.Height < 0f)
-            throw InputRefusal(input, $"Node {node} has an invalid {kind} rectangle.");
+            throw NodeRefusal(input, node, $"Node {node} has an invalid {kind} rectangle.");
     }
 
     private static void ValidatePositions(
@@ -805,9 +988,15 @@ internal static class OrganicClusterCompactor
         IReadOnlyDictionary<int, GraphPoint> positions)
     {
         int count = input.NodeContent.Count;
-        if (positions.Count != count || Enumerable.Range(0, count).Any(node =>
-            !positions.TryGetValue(node, out GraphPoint point) || !float.IsFinite(point.X) || !float.IsFinite(point.Y)))
-            throw InputRefusal(input, "Positions must exactly name every node with finite binary32 coordinates.");
+        int[] invalid = Enumerable.Range(0, count).Where(node =>
+            !positions.TryGetValue(node, out GraphPoint point) || !float.IsFinite(point.X) || !float.IsFinite(point.Y))
+            .Concat(positions.Keys.Where(node => (uint)node >= (uint)count)).Distinct().Order().ToArray();
+        if (positions.Count != count || invalid.Length != 0)
+            throw new OrganicPlacementException(
+                OrganicPlacementStage.ClusteredCompaction,
+                invalid.Where(input.BodyOfNode.ContainsKey).Select(node => input.BodyOfNode[node]).Select(Invariant),
+                invalid.Select(Invariant), [],
+                "Positions must exactly name every node with finite binary32 coordinates.");
     }
 
     private static OrganicPlacementException InputRefusal(
@@ -818,6 +1007,14 @@ internal static class OrganicClusterCompactor
             input.BodyOfNode?.Keys.Select(Invariant),
             [],
             message);
+
+    private static OrganicPlacementException NodeRefusal(
+        OrganicClusterPlacementInput input,
+        int node,
+        string message) => new(
+            OrganicPlacementStage.ClusteredCompaction,
+            input.BodyOfNode.TryGetValue(node, out int body) ? [Invariant(body)] : [],
+            [Invariant(node)], [], message);
 
     private static ExactRect Place(GraphRect rect, GraphPoint position, ExactNumber grow)
     {
@@ -951,6 +1148,18 @@ internal static class OrganicClusterCompactor
         return expected.Count == 0;
     }
 
+    private static int[] CanonicalCycle(IReadOnlyList<int> cycle)
+    {
+        if (cycle.Count == 0)
+            return [];
+        int start = 0;
+        for (int index = 1; index < cycle.Count; index++)
+            if (cycle[index] < cycle[start])
+                start = index;
+        return Enumerable.Range(0, cycle.Count)
+            .Select(offset => cycle[(start + offset) % cycle.Count]).ToArray();
+    }
+
     private static PlanarEdge[] PhysicalEdges(OrganicClusterPlacementInput input) =>
         input.AcceptedEdges.Concat(input.ResidualEdges).OrderBy(edge => edge.Id).ToArray();
 
@@ -1002,6 +1211,35 @@ internal static class OrganicClusterCompactor
         return false;
     }
 
+    private static bool CandidateGeometryIsFinite(
+        OrganicClusterPlacementInput input,
+        IReadOnlyDictionary<int, GraphPoint> moved)
+    {
+        foreach ((int node, GraphPoint position) in moved.OrderBy(pair => pair.Key))
+        {
+            if (!PlacedGeometryIsFinite(input.NodeContent[node], position, requireCentre: true)
+                || !PlacedGeometryIsFinite(input.NodeClearance[node], position, requireCentre: false))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool PlacedGeometryIsFinite(GraphRect rect, GraphPoint position, bool requireCentre)
+    {
+        float left = rect.X + position.X;
+        float top = rect.Y + position.Y;
+        float right = left + rect.Width;
+        float bottom = top + rect.Height;
+        if (!float.IsFinite(left) || !float.IsFinite(top)
+            || !float.IsFinite(right) || !float.IsFinite(bottom))
+            return false;
+        if (!requireCentre)
+            return true;
+        float centreX = left + (rect.Width / 2f);
+        float centreY = top + (rect.Height / 2f);
+        return float.IsFinite(centreX) && float.IsFinite(centreY);
+    }
+
     private static double EdgeLength(
         OrganicClusterPlacementInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
@@ -1021,12 +1259,22 @@ internal static class OrganicClusterCompactor
 
     private static string Invariant(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private readonly record struct MoveUnit(int StableId, int Kind, int[] Bodies, int[] Nodes)
+    private readonly record struct MoveUnit(int StableId, int[] Bodies, int[] Nodes)
     {
         internal HashSet<int> NodeSet { get; } = Nodes.ToHashSet();
     }
 
-    private readonly record struct Objective(double Area, double AcceptedLength, double TotalLength);
+    private readonly record struct Objective(ExactNumber Area, double AcceptedLength, double TotalLength)
+        : IComparable<Objective>
+    {
+        public int CompareTo(Objective other)
+        {
+            int compare = Area.CompareTo(other.Area);
+            if (compare != 0) return compare;
+            compare = AcceptedLength.CompareTo(other.AcceptedLength);
+            return compare != 0 ? compare : TotalLength.CompareTo(other.TotalLength);
+        }
+    }
 
     private readonly record struct Candidate(
         MoveUnit Unit,
@@ -1043,9 +1291,29 @@ internal static class OrganicClusterCompactor
             compare = Objective.TotalLength.CompareTo(other.Objective.TotalLength);
             if (compare != 0) return compare;
             compare = Unit.StableId.CompareTo(other.Unit.StableId);
-            if (compare != 0) return compare;
-            compare = Unit.Kind.CompareTo(other.Unit.Kind);
             return compare != 0 ? compare : Direction.CompareTo(other.Direction);
+        }
+    }
+
+    private readonly record struct Proposal(MoveUnit Unit, int Direction, Objective? SnapshotObjective)
+        : IComparable<Proposal>
+    {
+        public int CompareTo(Proposal other)
+        {
+            if (SnapshotObjective is null || other.SnapshotObjective is null)
+            {
+                int availability = (SnapshotObjective is null).CompareTo(other.SnapshotObjective is null);
+                if (availability != 0)
+                    return availability;
+            }
+            else
+            {
+                int objective = SnapshotObjective.Value.CompareTo(other.SnapshotObjective.Value);
+                if (objective != 0)
+                    return objective;
+            }
+            int component = Unit.StableId.CompareTo(other.Unit.StableId);
+            return component != 0 ? component : Direction.CompareTo(other.Direction);
         }
     }
 
@@ -1065,14 +1333,22 @@ internal static class OrganicClusterCompactor
 
     private readonly record struct BoundsValue(
         int Node,
-        double Left,
-        double Top,
-        double Right,
-        double Bottom)
+        ExactNumber Left,
+        ExactNumber Top,
+        ExactNumber Right,
+        ExactNumber Bottom)
     {
         internal static BoundsValue From(ExactRect rect, int node) => new(
-            node, rect.Left.ToDouble(), rect.Top.ToDouble(),
-            rect.Right.ToDouble(), rect.Bottom.ToDouble());
+            node, rect.Left, rect.Top, rect.Right, rect.Bottom);
+    }
+
+    private readonly record struct AxisValue(ExactNumber Value, int Node) : IComparable<AxisValue>
+    {
+        public int CompareTo(AxisValue other)
+        {
+            int compare = Value.CompareTo(other.Value);
+            return compare != 0 ? compare : Node.CompareTo(other.Node);
+        }
     }
 
     private sealed class CandidateAccessor(
