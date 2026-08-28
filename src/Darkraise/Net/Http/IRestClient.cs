@@ -21,8 +21,5 @@ public interface IRestClient : IDisposable
     )]
     [RequiresDynamicCode("Deserializing the response uses reflection-based JSON which requires runtime code generation.")]
     Task<RestResponse<T>> ExecuteAsync<T>(RestRequest request, CancellationToken cancellationToken = default);
-
-    Task<RestStreamResponse> OpenResponseAsync(RestRequest request, CancellationToken cancellationToken = default);
-
     Task<Stream> DownloadStreamAsync(RestRequest request, CancellationToken cancellationToken = default);
 }

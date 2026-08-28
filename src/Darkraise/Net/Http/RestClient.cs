@@ -150,26 +150,6 @@ public sealed class RestClient : IRestClient
         };
     }
 
-    public async Task<RestStreamResponse> OpenResponseAsync(RestRequest request, CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        HttpResponseMessage httpResponse = _retryPolicy is not null
-            ? await _retryPolicy.ExecuteAsync(() => SendAsync(request, cancellationToken), cancellationToken)
-            : await SendAsync(request, cancellationToken);
-
-        try
-        {
-            var content = await httpResponse.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            return new RestStreamResponse(httpResponse, content);
-        }
-        catch
-        {
-            httpResponse.Dispose();
-            throw;
-        }
-    }
-
     public async Task<Stream> DownloadStreamAsync(RestRequest request, CancellationToken cancellationToken = default)
     {
         // Fix #3: Guard against use after disposal.
@@ -230,7 +210,7 @@ public sealed class RestClient : IRestClient
             try
             {
                 var token = cts?.Token ?? cancellationToken;
-                var httpResponse = await _httpClient.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, token);
+                var httpResponse = await _httpClient.SendAsync(httpRequest, token);
                 await Middleware.ProcessResponseAsync(httpResponse);
                 return httpResponse;
             }
