@@ -105,12 +105,12 @@ The seed builder:
 2. groups seed vertices by body;
 3. fits fixed templates using their finite allowed choices;
 4. derives flexible template coordinates from the seed while preserving member order and incidence;
-5. regularizes flexible members and body anchors through a certified deterministic dyadic family, preserving accepted topology, protected faces, and precedence while removing direct edge-node degeneracies;
+5. regularizes flexible members and body anchors through a certified deterministic dyadic family restricted to the positive limiting sign cell adjacent to `t = 0`; it computes the exact strict upper bound of that cell and probes reciprocal powers of two from the largest representable value strictly below the bound, preserving accepted topology, protected faces, and precedence while removing direct edge-node degeneracies;
 6. applies cluster-aware power-of-two dilation only when positive-area clearance requires it, scaling body anchors and flexible locals but never fixed-template local deltas;
 7. requires an exact admissibility certificate for fixed incident clearance cones and limiting rotation/face/precedence signs, then validates the first finite exact-clear candidate;
 8. hands the clustered seed to exact compaction.
 
-The certified family is intentionally narrower than arbitrary joint semialgebraic feasibility: a candidate with invariant fixed-template contact, incompatible incident cones or precedence directions, or exhausted finite binary32 scale returns a structured physical-seed refusal stating that it is outside the certified admissible family. It does not claim mathematical infeasibility, alter that body's semantic template, or publish partial metadata. A general complete nonlinear solver remains a non-goal.
+The certified family is intentionally narrower than arbitrary joint semialgebraic feasibility. It does not enumerate later algebraic event cells or every dyadic rational: reciprocal powers are complete only for the certified positive limiting cell adjacent to `t = 0`. A candidate with invariant fixed-template contact, incompatible incident cones or precedence directions, or exhausted finite binary32 scale returns a structured physical-seed refusal stating that it is outside the certified admissible family. The implementation must retain the actual failed-certificate provenance rather than infer a reason merely from the presence of a constraint. It does not claim mathematical infeasibility, alter that body's semantic template, or publish partial metadata. A general complete nonlinear solver remains a non-goal.
 
 ## 7. Exact coarse-to-fine compaction
 
@@ -161,7 +161,7 @@ Expected bounds per island are:
 - the planar whole-input fast path remains one `O(V + E)` left-right test;
 - a non-planar island preserves the required stable semantic-priority greedy partition by exact batch replay over each candidate prefix, taking `Θ(Σ(V + Aᵢ))`, conservatively `O(E(V + E))` and `O(EV)` for simple planar accepted prefixes;
 - the existing deterministic physical grid seed retains its current polynomial bound and must report its actual input/work counters; replacing it with a genuinely linear seed is a separate architecture task, not an accounting shortcut;
-- body-template derivation plus seed regularization: output-sensitive in the number `C` of exact event constraints plus indexed scale probes; counters expose `C`, regularized contacts, probes, and maximum exponent rather than claiming a linear bound;
+- body-template derivation plus seed regularization: `O(P * (C + Q))`, where `P` is the exact Cartesian product of explicitly allowed orientation choices and `Q` is the output-sensitive indexed work across limiting-cell parameter/scale probes; production recognizers currently emit one orientation per body (`P = 1`). Every probe uses a deterministic overflow-safe spatial index before authoritative exact predicates. Counters expose orientation combinations, `C`, regularized contacts, indexed candidates, exact probes, scale probes, and maximum exponent rather than claiming a linear bound. An immutable lexicographic orientation-choice vector is the stable identity; a fixed-width mixed-radix ordinal is forbidden;
 - each exact compaction scale: `O((V + E) log V)` indexed work;
 - coordinate scales: a fixed binary32-domain bound, independent of coordinate magnitude at runtime;
 - island packing: unchanged `O(C log C)` with existing fixed candidate constants.
