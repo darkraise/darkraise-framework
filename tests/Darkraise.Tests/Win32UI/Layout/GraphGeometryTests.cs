@@ -226,6 +226,54 @@ public class GraphGeometryTests
         }
     }
 
+    // Production mutation caught: returning the rounded exact point when no binary32 point has a
+    // strictly interior projection on both segments can publish one of the crossing's endpoints.
+    [Fact]
+    public void ProperContactSelectsNonEndpointRepresentativeWhenStrictBinary32InteriorIsImpossibleMutation()
+    {
+        var a = new GraphPoint(Float(1191182339), Float(1191182340));
+        var b = new GraphPoint(Float(1191182332), Float(1191182332));
+        var c = new GraphPoint(Float(1191182337), Float(1191182337));
+        var d = new GraphPoint(Float(1191182337), Float(1191182338));
+        var expected = new GraphPoint(Float(1191182336), Float(1191182338));
+        (GraphPoint A, GraphPoint B, GraphPoint C, GraphPoint D)[] permutations =
+        [
+            (a, b, c, d),
+            (b, a, c, d),
+            (a, b, d, c),
+            (b, a, d, c),
+            (c, d, a, b),
+            (d, c, a, b),
+            (c, d, b, a),
+            (d, c, b, a),
+        ];
+
+        Assert.Equal(32768.01171875f, a.X);
+        Assert.Equal(32768.015625f, a.Y);
+        Assert.Equal(32767.9921875f, b.X);
+        Assert.Equal(32767.9921875f, b.Y);
+        Assert.Equal(32768.00390625f, c.X);
+        Assert.Equal(32768.00390625f, c.Y);
+        Assert.Equal(32768.00390625f, d.X);
+        Assert.Equal(32768.0078125f, d.Y);
+        Assert.Equal(d.Y, MathF.BitIncrement(c.Y));
+
+        foreach (var permutation in permutations)
+        {
+            SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(
+                permutation.A, permutation.B, permutation.C, permutation.D);
+            GraphPoint contact = GraphGeometry.ContactPoint(
+                permutation.A, permutation.B, permutation.C, permutation.D, kind);
+
+            Assert.Equal(SegmentIntersectionKind.Proper, kind);
+            Assert.Equal(expected, contact);
+            Assert.DoesNotContain(contact, new[] { a, b, c, d });
+            Assert.False(HasStrictlyInteriorProjection(contact, c, d));
+        }
+
+        static float Float(int bits) => BitConverter.Int32BitsToSingle(bits);
+    }
+
     [Fact]
     public void HighDynamicFiniteFuzzMatchesIndependentExactOracle()
     {
