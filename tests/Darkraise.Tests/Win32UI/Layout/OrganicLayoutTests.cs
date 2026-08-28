@@ -212,40 +212,25 @@ public class OrganicLayoutTests
     }
 
     [Fact]
-    public void RigidOrderCorrectionRefusalFallsBackToExactSingletonPhysicalPlacement()
+    public void RigidOrderCorrectionRefusesAnIncompatibleBodyCycle()
     {
         // The constraints collapse to body A < body B < body J < body B < body A. Satisfying them
-        // would require moving c independently of q or d independently of p after body formation.
-        // The final legacy correction refuses this shape, so the public layout must use the
-        // generic singleton physical fallback rather than publish invalid geometry.
+        // would need c to move independently of q, or d independently of p, after the bodies have
+        // frozen. No rigid translation does that, so the layout refuses rather than publish a
+        // drawing that breaks either the embedding or the order it was asked to keep.
         var nodes = new List<LayoutNode> { Node("p"), Node("q"), Node("j"), Node("c"), Node("d") };
         var edges = new List<LayoutEdge> { new("p", "j"), new("q", "j"), new("q", "c"), new("p", "d") };
         var constraints = new List<LayoutOrderConstraint> { new("p", "q"), new("q", "j"), new("j", "c"), new("c", "d") };
-        var graph = new LayoutGraph(nodes, edges, constraints);
-        var result = new OrganicLayout().Compute(graph);
-        var repeated = new OrganicLayout().Compute(graph);
-        Assert.True(result.Applied, result.Refusal);
-        Assert.True(repeated.Applied, repeated.Refusal);
-        Assert.Equal(result.Positions.OrderBy(pair => pair.Key), repeated.Positions.OrderBy(pair => pair.Key));
-        Assert.Equal(result.EdgeRouting, repeated.EdgeRouting);
-        Assert.Empty(result.RigidGroups);
-        float minimumCentreDistance = result.Positions.Keys
-            .SelectMany((first, index) => result.Positions.Keys.Skip(index + 1)
-                .Select(second => Distance(Centre(result, first), Centre(result, second))))
-            .Min();
-        Assert.True(minimumCentreDistance >= 80f,
-            $"singleton fallback minimum centre separation was {minimumCentreDistance}");
-        OrganicPlacementDiagnostics diagnostics = Assert.IsType<OrganicPlacementDiagnostics>(
-            result.PhysicalPlacementDiagnostics);
-        Assert.True(diagnostics.Validation.IsValid, diagnostics.Validation.Failure);
-        Assert.Empty(diagnostics.Validation.ContentNodePairs);
-        Assert.Empty(diagnostics.Validation.FootprintPairs);
-        Assert.Empty(diagnostics.Validation.EdgeNodePairs);
-        Assert.Empty(diagnostics.Validation.EdgePairs);
+
+        LayoutResult result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges, constraints));
+
+        Assert.False(result.Applied);
+        Assert.Contains("Rigid order correction", result.Refusal!, StringComparison.Ordinal);
+        Assert.Empty(result.Positions);
     }
 
     [Fact]
-    public void RigidOrderCorrectionFallbackKeepsAsymmetricContentCentresExact()
+    public void RigidOrderCorrectionRefusalIsDeterministicForAsymmetricClearances()
     {
         var nodes = new List<LayoutNode>
         {
@@ -257,17 +242,13 @@ public class OrganicLayoutTests
         };
         var edges = new List<LayoutEdge> { new("p", "j"), new("q", "j"), new("q", "c"), new("p", "d") };
         var constraints = new List<LayoutOrderConstraint> { new("p", "q"), new("q", "j"), new("j", "c"), new("c", "d") };
+        var graph = new LayoutGraph(nodes, edges, constraints);
 
-        LayoutResult result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges, constraints));
+        LayoutResult result = new OrganicLayout().Compute(graph);
+        LayoutResult repeated = new OrganicLayout().Compute(graph);
 
-        Assert.True(result.Applied, result.Refusal);
-        OrganicPlacementDiagnostics diagnostics = Assert.IsType<OrganicPlacementDiagnostics>(
-            result.PhysicalPlacementDiagnostics);
-        Assert.True(diagnostics.Validation.IsValid, diagnostics.Validation.Failure);
-        Assert.Empty(diagnostics.Validation.ContentNodePairs);
-        Assert.Empty(diagnostics.Validation.FootprintPairs);
-        Assert.Empty(diagnostics.Validation.EdgeNodePairs);
-        Assert.Empty(diagnostics.Validation.EdgePairs);
+        Assert.False(result.Applied);
+        Assert.Equal(result.Refusal, repeated.Refusal);
     }
 
     [Fact]

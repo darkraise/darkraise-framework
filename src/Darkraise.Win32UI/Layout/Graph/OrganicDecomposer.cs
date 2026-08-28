@@ -11,10 +11,7 @@ public enum OrganicLayoutHint
     Residual,
 }
 
-/// <summary>
-/// Structural ownership only. Body-local coordinates are emitted later by
-/// <see cref="OrganicBodyTemplateFactory"/> after dedicated placement has produced them.
-/// </summary>
+/// <summary>Structural ownership only; the placer emits body-local coordinates later.</summary>
 internal enum OrganicBodyKind
 {
     Declaration,
@@ -42,28 +39,6 @@ internal sealed record OrganicDecomposition(
     /// <summary>The existing Organic placement projection, derived once with the public bodies.</summary>
     internal OrganicPlacementProjection? Placement { get; init; }
 
-    /// <summary>
-    /// Projects public node ownership onto the anchor-only physical graph. Attached presentation
-    /// nodes remain owned by the body but never become duplicate physical vertices.
-    /// </summary>
-    internal OrganicPhysicalBodyProjection ProjectPhysical(LayoutGraph graph)
-    {
-        ArgumentNullException.ThrowIfNull(graph);
-        var byBody = Bodies.ToDictionary(body => body.Id, _ => new List<int>());
-        var bodyOfPhysicalNode = new Dictionary<int, int>(graph.Anchors.Count);
-        for (int physicalNode = 0; physicalNode < graph.Anchors.Count; physicalNode++)
-        {
-            int body = BodyOfNode[graph.IndexOf(graph.Anchors[physicalNode].Id)];
-            byBody[body].Add(physicalNode);
-            bodyOfPhysicalNode.Add(physicalNode, body);
-        }
-        return new OrganicPhysicalBodyProjection(
-            byBody.OrderBy(pair => pair.Key).ToDictionary(
-                pair => pair.Key,
-                pair => (IReadOnlyList<int>)pair.Value.ToArray()),
-            bodyOfPhysicalNode);
-    }
-
     public bool Equals(OrganicDecomposition? other) => other is not null
         && Bodies.SequenceEqual(other.Bodies)
         && BodyEdges.SequenceEqual(other.BodyEdges)
@@ -84,10 +59,6 @@ internal sealed record OrganicDecomposition(
         return hash.ToHashCode();
     }
 }
-
-internal sealed record OrganicPhysicalBodyProjection(
-    IReadOnlyDictionary<int, IReadOnlyList<int>> NodeIndicesByBody,
-    IReadOnlyDictionary<int, int> BodyOfNode);
 
 /// <summary>A body and its link-connected island as a group that later placement stages move rigidly.</summary>
 public sealed record LayoutRigidGroup(int BodyId, int IslandId, IReadOnlyList<string> NodeIds);

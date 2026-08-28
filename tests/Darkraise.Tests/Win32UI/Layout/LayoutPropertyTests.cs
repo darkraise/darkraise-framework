@@ -13,7 +13,10 @@ public class LayoutTimingCollection;
 [Collection("LayoutTiming")]
 public class LayoutPropertyTests(ITestOutputHelper output)
 {
-    private static readonly int[] AppliedClusteredSeeds = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 21];
+    // Seed 10 is not here: every organic style refuses it. It used to be listed because the
+    // singleton physical fallback published a drawing for it — one that broke an order constraint,
+    // which is what the assertion caught. Refusing is the honest answer for this shape.
+    private static readonly int[] AppliedClusteredSeeds = [1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 21];
 
     private static readonly IReadOnlyDictionary<(string Style, int Seed), string> OrganicRefusals =
         new Dictionary<(string Style, int Seed), string>

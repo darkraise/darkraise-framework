@@ -30,10 +30,6 @@ public sealed class OrganicLayout : IGraphLayout
                 ? result with { RigidGroups = ConsumerRigidGroupOrder(graph, result.RigidGroups) }
                 : result;
         }
-        catch (OrganicPlacementException error)
-        {
-            return LayoutResult.Refused(error);
-        }
         catch (OrganicLayoutDerivedGeometryException)
         {
             return RefusedDerivedOrganicGeometry();
@@ -267,11 +263,6 @@ public sealed class OrganicLayout : IGraphLayout
             .Select(_ => new List<int>()).ToArray();
         for (int card = 0; card < n; card++)
             bodyCards[decomposition.BodyOfNode[graph.IndexOf(anchors[card].Id)]].Add(card);
-        bool usePhysicalFirst = decomposition.Islands.Any(island => island.Bodies.Count > 1)
-            && decomposition.Bodies.All(body => body.Kind is OrganicBodyKind.Lone or OrganicBodyKind.Residual)
-            && graph.Nodes.Count == anchors.Count
-            && anchors.All(anchor => anchor.Size.Width > 0f && anchor.Size.Height > 0f);
-
         // Straight-line card occlusion is an internal-geometry concern. Run it on each public
         // body before its rigid rectangle is measured; no card may move after this point.
         if (!referenceGeometry && Options.EdgeStyle != LayoutEdgeStyle.Orthogonal)
@@ -311,7 +302,7 @@ public sealed class OrganicLayout : IGraphLayout
         // while card geometry is still mutable, so the resulting offsets become part of the final
         // rigid body. Feasible body-only constraints are left untouched for rigid translation.
         var internallyRepaired = new HashSet<int>();
-        if (!usePhysicalFirst && graph.OrderConstraints.Count > 0)
+        if (graph.OrderConstraints.Count > 0)
         {
             var provisional = Enumerable.Range(0, n).ToDictionary(
                 card => anchors[card].Id,
@@ -503,9 +494,6 @@ public sealed class OrganicLayout : IGraphLayout
                 bodyRelative[card] = (x, y);
             }
         }
-
-        if (usePhysicalFirst)
-            return ComputePhysicalFirstLayout(singletonFallback: false);
 
         var bodyAt = new Dictionary<int, GraphPoint>(decomposition.Bodies.Count);
         var acceptedBodyEdges = new List<OrganicBodyEdge>();
@@ -765,22 +753,7 @@ public sealed class OrganicLayout : IGraphLayout
             }
         }
         if (!finalAccepted)
-        {
-            string refusal = $"Rigid order correction violates the organic embedding: {finalFailure}";
-            try
-            {
-                return ComputeSingletonPhysicalFallback();
-            }
-            catch (OrganicPlacementException)
-            {
-                return LayoutResult.Refused(refusal);
-            }
-            catch (InvalidOperationException error)
-                when (error.InnerException is OrganicBodyGeometryBoundaryException)
-            {
-                return LayoutResult.Refused(refusal);
-            }
-        }
+            return LayoutResult.Refused($"Rigid order correction violates the organic embedding: {finalFailure}");
 
         var repairedBodies = initialBodyAt
             .Where(pair => pair.Value != bodyAt[pair.Key])
@@ -830,231 +803,6 @@ public sealed class OrganicLayout : IGraphLayout
             RigidGroups = CreateRigidGroups(decomposition, graph),
             EdgeRouting = CreateEdgeRoutingMetadata(graph, decomposition, embeddingByIsland, positions),
         };
-
-        LayoutResult ComputePhysicalFirstLayout(bool singletonFallback)
-        {
-            OrganicPhysicalBodyProjection projection = decomposition.ProjectPhysical(graph);
-            IReadOnlyDictionary<int, int> physicalBodyOfNode = singletonFallback
-                ? Enumerable.Range(0, n).ToDictionary(node => node, node => node)
-                : projection.BodyOfNode;
-            var physicalIndex = anchors.Select((anchor, node) => (anchor.Id, node))
-                .ToDictionary(pair => pair.Id, pair => pair.node, StringComparer.Ordinal);
-            HashSet<int> preferredEdges = decomposition.BodyEdges
-                .Where(edge => edge.PreferredFlow)
-                .SelectMany(edge => edge.OriginalEdges)
-                .ToHashSet();
-            PlanarEdge[] physicalEdges = graph.Edges.Select((edge, edgeIndex) => new PlanarEdge(
-                edgeIndex,
-                physicalIndex[graph.AnchorOf(edge.SourceId)],
-                physicalIndex[graph.AnchorOf(edge.TargetId)],
-                preferredEdges.Contains(edgeIndex) ? 0 : 2,
-                edgeIndex)).ToArray();
-            OrganicPhysicalEmbeddingResult embedding = OrganicPhysicalEmbedding.Build(
-                n,
-                physicalEdges,
-                Enumerable.Range(0, n).ToArray(),
-                physicalBodyOfNode);
-            IReadOnlyDictionary<int, GraphPoint> dedicated = Enumerable.Range(0, n).ToDictionary(
-                node => node,
-                node => new GraphPoint(
-                    bodyRelative[node].X - boxX[node],
-                    bodyRelative[node].Y - boxY[node]));
-            IReadOnlyList<OrganicBodyTemplate> templates = singletonFallback
-                ? SingletonTemplates(embedding)
-                : OrganicBodyTemplateFactory.Build(graph, decomposition, dedicated, embedding);
-            OrganicPhysicalPrecedence[] precedence = graph.OrderConstraints
-                .Select(constraint => new OrganicPhysicalPrecedence(
-                    physicalIndex[graph.AnchorOf(constraint.BeforeId)],
-                    physicalIndex[graph.AnchorOf(constraint.AfterId)]))
-                .Where(constraint => constraint.BeforeNode != constraint.AfterNode)
-                .Distinct()
-                .OrderBy(constraint => constraint.BeforeNode)
-                .ThenBy(constraint => constraint.AfterNode)
-                .ToArray();
-            GraphRect[] content = anchors.Select(anchor =>
-                new GraphRect(0f, 0f, graph[anchor.Id].Size.Width, graph[anchor.Id].Size.Height)).ToArray();
-            GraphRect[] clearance = anchors.Select(anchor => graph.Footprint(anchor.Id)).ToArray();
-            PhysicalEmbeddingSeedResult seed;
-            if (!singletonFallback)
-            {
-                seed = PhysicalEmbeddingSeedBuilder.Build(new PhysicalEmbeddingSeedInput(
-                    content, clearance, templates, embedding, precedence, 0f));
-            }
-            else
-            {
-                IReadOnlyDictionary<int, GraphPoint> bodySeed = OrganicBodyCompactor.Compact(
-                    new OrganicBodyPlacementInput(
-                        clearance,
-                        embedding.AcceptedEdges.Select(edge => new OrganicBodyEdge(
-                            edge.Id, edge.A, edge.B, [edge.Id], edge.ReferencePriority == 0)).ToArray(),
-                        embedding.SeedPositions,
-                        embedding.ProtectedFaces,
-                        embedding.Rotation,
-                        0f,
-                        0));
-                seed = new PhysicalEmbeddingSeedResult(
-                    OrganicBodyTemplateFactory.FreezeDictionary(bodySeed),
-                    OrganicBodyTemplateFactory.FreezeDictionary(bodySeed),
-                    templates,
-                    embedding,
-                    new PhysicalEmbeddingSeedCounters(0, 0, 0, 0, 0, 0, 0));
-            }
-            OrganicClusterPlacementInput ClusterInput(IReadOnlyDictionary<int, GraphPoint> seedPositions) => new(
-                content,
-                clearance,
-                physicalBodyOfNode,
-                seedPositions,
-                embedding.AcceptedEdges,
-                embedding.ResidualEdges,
-                embedding.Rotation,
-                embedding.ProtectedFaces,
-                singletonFallback ? [] : precedence,
-                singletonFallback ? [] : ArticulationClosedBlocks(decomposition),
-                0f);
-            var clusterInput = ClusterInput(seed.NodePositions);
-            OrganicClusterPlacementResult compacted = OrganicClusterCompactor.Compact(clusterInput);
-            IReadOnlyDictionary<int, GraphPoint> finalizedPositions = singletonFallback
-                ? ScaleSingletonPositions(compacted.NodePositions)
-                : compacted.NodePositions;
-            OrganicClusterValidationDiagnostics validation = OrganicClusterCompactor.Validate(
-                clusterInput, finalizedPositions);
-            if (singletonFallback && !validation.IsValid)
-            {
-                finalizedPositions = compacted.NodePositions;
-                validation = OrganicClusterCompactor.Validate(clusterInput, finalizedPositions);
-            }
-            if (!validation.IsValid)
-                throw new OrganicPlacementException(
-                    OrganicPlacementStage.ClusteredCompaction,
-                    [], [], [], validation.Failure);
-
-            var islandOfBody = decomposition.Islands
-                .SelectMany(island => island.Bodies.Select(body => (Body: body, Island: island.Id)))
-                .ToDictionary(value => value.Body, value => value.Island);
-            var normalizedByIsland = new Dictionary<int, IReadOnlyDictionary<int, GraphPoint>>();
-            var packingItems = new List<OrganicIslandPackingItem>(decomposition.Islands.Count);
-            foreach (OrganicIsland island in decomposition.Islands)
-            {
-                int[] nodes = island.Bodies.SelectMany(body => projection.NodeIndicesByBody[body])
-                    .Order().ToArray();
-                float minX = nodes.Min(node => finalizedPositions[node].X + clearance[node].X);
-                float minY = nodes.Min(node => finalizedPositions[node].Y + clearance[node].Y);
-                float maxX = nodes.Max(node => finalizedPositions[node].X + clearance[node].Right);
-                float maxY = nodes.Max(node => finalizedPositions[node].Y + clearance[node].Bottom);
-                normalizedByIsland[island.Id] = nodes.ToDictionary(node => node,
-                    node => new GraphPoint(finalizedPositions[node].X - minX,
-                        finalizedPositions[node].Y - minY));
-                string[] anchorIds = nodes.Select(node => anchors[node].Id).ToArray();
-                OrganicIslandPackingHint[] hints = anchorIds.Select(id => Options.PackingHintOf?.Invoke(id)
-                    ?? new OrganicIslandPackingHint()).ToArray();
-                packingItems.Add(new OrganicIslandPackingItem(
-                    island.Id,
-                    anchorIds.Min(StringComparer.Ordinal)!,
-                    island.Rank,
-                    new GraphRect(0f, 0f, maxX - minX, maxY - minY),
-                    new OrganicIslandPackingHint(
-                        hints.Any(hint => hint.PreferTop),
-                        hints.Any(hint => hint.PreferUpperLeft),
-                        hints.Any(hint => hint.PreferRightOrLower))));
-            }
-            OrganicIslandPackingPrecedence[] packingPrecedence = graph.OrderConstraints
-                .Select(constraint => new OrganicIslandPackingPrecedence(
-                    islandOfBody[decomposition.BodyOfNode[graph.IndexOf(constraint.BeforeId)]],
-                    islandOfBody[decomposition.BodyOfNode[graph.IndexOf(constraint.AfterId)]]))
-                .Where(constraint => constraint.BeforeIsland != constraint.AfterIsland)
-                .Distinct()
-                .OrderBy(constraint => constraint.BeforeIsland)
-                .ThenBy(constraint => constraint.AfterIsland)
-                .ToArray();
-            OrganicIslandPackingMode packingMode = Options.PackingHintOf is not null
-                ? OrganicIslandPackingMode.Reference
-                : OrganicIslandPackingMode.LegacyHorizontal;
-            IReadOnlyDictionary<int, GraphPoint> packed = OrganicIslandPacker.Pack(
-                packingItems, packingPrecedence, 2f * columnGap, 2f * rowGap,
-                Options.TargetAspect, packingMode);
-            foreach (OrganicIsland island in decomposition.Islands)
-            foreach ((int node, GraphPoint local) in normalizedByIsland[island.Id])
-            {
-                GraphPoint at = packed[island.Id];
-                positions[anchors[node].Id] = FinitePoint(new GraphPoint(local.X + at.X, local.Y + at.Y));
-            }
-
-            EnsureFiniteResultGeometry(graph, positions);
-            LayoutMetrics metrics = LayoutMetricsCounter.Count(graph, positions, 0, true, Options.EdgeStyle);
-            EnsureFinite(metrics);
-            return new LayoutResult(positions, metrics)
-            {
-                RigidGroups = singletonFallback ? [] : CreateRigidGroups(decomposition, graph),
-                EdgeRouting = CreatePhysicalEdgeRoutingMetadata(graph, embedding),
-                PhysicalPlacementDiagnostics = new OrganicPlacementDiagnostics(
-                    embedding.Counters, seed.Counters, compacted.Counters, validation),
-            };
-
-            IReadOnlyList<OrganicBodyTemplate> SingletonTemplates(OrganicPhysicalEmbeddingResult singletonEmbedding)
-            {
-                PlanarEdge[] physical = singletonEmbedding.AcceptedEdges.Concat(singletonEmbedding.ResidualEdges)
-                    .OrderBy(edge => edge.Id).ToArray();
-                return OrganicBodyTemplateFactory.FreezeList(Enumerable.Range(0, n).Select(node =>
-                {
-                    OrganicIncidentPreference[] incidents = physical
-                        .Where(edge => edge.A == node || edge.B == node)
-                        .SelectMany(edge => (singletonEmbedding.ParallelEdgeIds.TryGetValue(edge.Id, out var copies)
-                            ? copies
-                            : [edge.Id]).Select(edgeId => new OrganicIncidentPreference(
-                                edgeId, node, OrganicBodyTemplateFactory.FreezeList([OrganicTemplateSide.Any]))))
-                        .OrderBy(incident => incident.EdgeId)
-                        .ToArray();
-                    return new OrganicBodyTemplate(
-                        node,
-                        OrganicBodyKind.Lone,
-                        OrganicBodyTemplatePolicy.EmbeddingDerived,
-                        OrganicBodyTemplateFactory.FreezeList([node]),
-                        OrganicBodyTemplateFactory.FreezeDictionary(
-                            [new KeyValuePair<int, GraphPoint>(node, default)]),
-                        OrganicBodyTemplateFactory.FreezeList([new OrganicTemplateOrientation(0, false)]),
-                        OrganicBodyTemplateFactory.FreezeList(incidents),
-                        OrganicBodyTemplateFactory.FreezeList<int>([]),
-                        OrganicBodyTemplateFactory.FreezeList<int>([]),
-                        OrganicBodyTemplateFactory.FreezeList<OrganicPhysicalPrecedence>([]));
-                }));
-            }
-
-            IReadOnlyDictionary<int, GraphPoint> ScaleSingletonPositions(
-                IReadOnlyDictionary<int, GraphPoint> source)
-            {
-                const float scale = 4f;
-                var scaled = new Dictionary<int, GraphPoint>(source.Count);
-                foreach (OrganicIsland island in decomposition.Islands)
-                {
-                    int[] nodes = island.Bodies.SelectMany(body => projection.NodeIndicesByBody[body])
-                        .Order().ToArray();
-                    float minCenterX = nodes.Min(node => ContentCenter(node, source[node]).X);
-                    float maxCenterX = nodes.Max(node => ContentCenter(node, source[node]).X);
-                    float minCenterY = nodes.Min(node => ContentCenter(node, source[node]).Y);
-                    float maxCenterY = nodes.Max(node => ContentCenter(node, source[node]).Y);
-                    var origin = new GraphPoint(
-                        minCenterX + ((maxCenterX - minCenterX) / 2f),
-                        minCenterY + ((maxCenterY - minCenterY) / 2f));
-                    foreach (int node in nodes)
-                    {
-                        GraphPoint center = ContentCenter(node, source[node]);
-                        GraphPoint scaledCenter = new(
-                            origin.X + ((center.X - origin.X) * scale),
-                            origin.Y + ((center.Y - origin.Y) * scale));
-                        scaled[node] = FinitePoint(new GraphPoint(
-                            scaledCenter.X - content[node].X - (content[node].Width / 2f),
-                            scaledCenter.Y - content[node].Y - (content[node].Height / 2f)));
-                    }
-                }
-                return OrganicBodyTemplateFactory.FreezeDictionary(scaled);
-
-                GraphPoint ContentCenter(int node, GraphPoint at) => new(
-                    at.X + content[node].X + (content[node].Width / 2f),
-                    at.Y + content[node].Y + (content[node].Height / 2f));
-            }
-        }
-
-        LayoutResult ComputeSingletonPhysicalFallback() => ComputePhysicalFirstLayout(singletonFallback: true);
 
         GraphPoint AnchorAt(int card)
         {
@@ -1154,124 +902,6 @@ public sealed class OrganicLayout : IGraphLayout
         .OrderBy(group => group.NodeIds.Min(id => graph.IndexOf(graph.AnchorOf(id))))
         .ThenBy(group => group.BodyId)
         .ToArray();
-
-    private static IReadOnlyList<IReadOnlyList<int>> ArticulationClosedBlocks(OrganicDecomposition decomposition)
-    {
-        var blocks = new List<IReadOnlyList<int>>();
-        foreach (OrganicIsland island in decomposition.Islands)
-        {
-            int[] bodies = island.Bodies.Order().ToArray();
-            var adjacency = bodies.ToDictionary(body => body, _ => new List<int>());
-            foreach (int edgeId in island.BodyEdges)
-            {
-                OrganicBodyEdge edge = decomposition.BodyEdges[edgeId];
-                adjacency[edge.SourceBody].Add(edge.TargetBody);
-                adjacency[edge.TargetBody].Add(edge.SourceBody);
-            }
-            foreach (int cut in bodies)
-            {
-                var seen = new HashSet<int> { cut };
-                var components = new List<int[]>();
-                foreach (int root in bodies.Where(body => body != cut && !seen.Contains(body)))
-                {
-                    var component = new List<int>();
-                    var pending = new Queue<int>();
-                    pending.Enqueue(root);
-                    seen.Add(root);
-                    while (pending.Count > 0)
-                    {
-                        int current = pending.Dequeue();
-                        component.Add(current);
-                        foreach (int next in adjacency[current].Order())
-                            if (seen.Add(next))
-                                pending.Enqueue(next);
-                    }
-                    components.Add(component.Order().ToArray());
-                }
-                if (components.Count < 2)
-                    continue;
-                blocks.AddRange(components.Select(component =>
-                    (IReadOnlyList<int>)new[] { cut }.Concat(component).Order().ToArray()));
-            }
-        }
-        return blocks.OrderBy(block => block[0]).ThenBy(block => block.Count)
-            .ThenBy(block => string.Join(',', block)).ToArray();
-    }
-
-    private static IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> CreatePhysicalEdgeRoutingMetadata(
-        LayoutGraph graph,
-        OrganicPhysicalEmbeddingResult embedding)
-    {
-        var metadata = new SortedDictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal);
-        string[] ids = graph.Edges.Select(edge => edge.Id).Where(id => !string.IsNullOrEmpty(id))
-            .Cast<string>().Order(StringComparer.Ordinal).ToArray();
-        var priority = ids.Select((id, ordinal) => (id, Value: ids.Length - ordinal))
-            .ToDictionary(pair => pair.id, pair => pair.Value, StringComparer.Ordinal);
-        var physicalIndex = graph.Anchors.Select((anchor, node) => (anchor.Id, node))
-            .ToDictionary(pair => pair.Id, pair => pair.node, StringComparer.Ordinal);
-        for (int edgeIndex = 0; edgeIndex < graph.Edges.Count; edgeIndex++)
-        {
-            LayoutEdge edge = graph.Edges[edgeIndex];
-            if (string.IsNullOrEmpty(edge.Id))
-                continue;
-            bool selfLoop = graph.AnchorOf(edge.SourceId) == graph.AnchorOf(edge.TargetId);
-            metadata[edge.Id] = new LayoutEdgeRoutingMetadata(
-                edge.Id, false, false, [], selfLoop, priority[edge.Id]);
-        }
-
-        Apply(embedding.AcceptedEdges, accepted: true);
-        Apply(embedding.ResidualEdges, accepted: false);
-        foreach (PlanarEdge edge in embedding.AcceptedEdges)
-        foreach (int node in new[] { edge.A, edge.B })
-        {
-            if (!embedding.Rotation.TryGetValue(node, out IReadOnlyList<int>? around))
-                continue;
-            // Flattened before numbering, exactly as the classic walk does. The rotation lists
-            // representatives, but every parallel copy takes its own place around the node, so
-            // counting representatives while numbering copies reports an index past its own count —
-            // and a renderer spacing a fan as index/count draws it wrong.
-            int[] ordered = around
-                .SelectMany(representative => embedding.ParallelEdgeIds.TryGetValue(representative, out var parallel)
-                    ? parallel.Order()
-                    : Enumerable.Repeat(representative, 1))
-                .Where(edgeIndex => graph.Edges[edgeIndex].Id is { Length: > 0 } id && metadata.ContainsKey(id))
-                .ToArray();
-            for (int order = 0; order < ordered.Length; order++)
-            {
-                int edgeIndex = ordered[order];
-                string edgeId = graph.Edges[edgeIndex].Id!;
-                LayoutEdgeRoutingMetadata current = metadata[edgeId];
-                bool source = physicalIndex[graph.AnchorOf(graph.Edges[edgeIndex].SourceId)] == node;
-                metadata[edgeId] = source
-                    ? current with { SourceRotationIndex = order, SourceRotationCount = ordered.Length }
-                    : current with { TargetRotationIndex = order, TargetRotationCount = ordered.Length };
-            }
-        }
-        return metadata;
-
-        void Apply(IReadOnlyList<PlanarEdge> representatives, bool accepted)
-        {
-            foreach (PlanarEdge representative in representatives)
-            {
-                IReadOnlyList<int> copies = embedding.ParallelEdgeIds.TryGetValue(representative.Id, out var parallel)
-                    ? parallel : [representative.Id];
-                string[] parallelIds = copies.Select(edgeIndex => graph.Edges[edgeIndex].Id)
-                    .Where(id => !string.IsNullOrEmpty(id)).Cast<string>().Order(StringComparer.Ordinal).ToArray();
-                foreach (int edgeIndex in copies)
-                {
-                    string? edgeId = graph.Edges[edgeIndex].Id;
-                    if (string.IsNullOrEmpty(edgeId) || !metadata.TryGetValue(edgeId, out var current))
-                        continue;
-                    metadata[edgeId] = current with
-                    {
-                        IsPlanarAccepted = accepted,
-                        IsResidual = !accepted,
-                        ParallelEdgeIds = parallelIds.Length > 1 ? parallelIds : [],
-                    };
-                }
-            }
-        }
-    }
 
     private static IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> CreateEdgeRoutingMetadata(
         LayoutGraph graph,

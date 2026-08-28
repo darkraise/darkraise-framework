@@ -24,20 +24,6 @@ public sealed record LayoutEdgeRoutingMetadata(
     public int TargetRotationCount { get; init; }
 }
 
-/// <summary>Machine-readable context for a physical-first placement refusal.</summary>
-public sealed record LayoutPlacementRefusal(
-    string Stage,
-    IReadOnlyList<string> BodyIds,
-    IReadOnlyList<string> NodeIds,
-    IReadOnlyList<string> EdgeIds);
-
-/// <summary>Internal counters and exact-oracle output from physical-first placement.</summary>
-internal sealed record OrganicPlacementDiagnostics(
-    OrganicPhysicalEmbeddingCounters Embedding,
-    PhysicalEmbeddingSeedCounters Seed,
-    OrganicClusterCompactionCounters Compaction,
-    OrganicClusterValidationDiagnostics Validation);
-
 /// <summary>
 /// Positions of the anchors (top-left corners) and the metrics of the drawing. A non-null
 /// <see cref="Refusal"/> means the order constraints could not be satisfied; then
@@ -56,27 +42,11 @@ public sealed record LayoutResult(IReadOnlyDictionary<string, GraphPoint> Positi
     public IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> EdgeRouting { get; init; }
         = NoRouting;
 
-    /// <summary>Structured context when physical placement declines to publish a drawing.</summary>
-    public LayoutPlacementRefusal? PlacementRefusal { get; init; }
-
-    /// <summary>Exact physical-first placement diagnostics, available to in-assembly diagnostics.</summary>
-    internal OrganicPlacementDiagnostics? PhysicalPlacementDiagnostics { get; init; }
-
     public bool Applied => Refusal is null;
 
     public static LayoutResult Refused(string reason)
     {
         ArgumentException.ThrowIfNullOrEmpty(reason);
         return new LayoutResult(None, LayoutMetrics.Empty, reason);
-    }
-
-    internal static LayoutResult Refused(OrganicPlacementException error)
-    {
-        ArgumentNullException.ThrowIfNull(error);
-        return Refused(error.Message) with
-        {
-            PlacementRefusal = new LayoutPlacementRefusal(
-                error.Stage.ToString(), error.BodyIds, error.NodeIds, error.EdgeIds),
-        };
     }
 }
