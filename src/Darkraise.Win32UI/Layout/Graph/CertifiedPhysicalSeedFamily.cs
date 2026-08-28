@@ -49,6 +49,7 @@ internal static class CertifiedPhysicalSeedFamily
 
             Candidate? fitBest = null;
             var incidentFailures = new IncidentFailureTracker();
+            var exactFailures = new RefusalTracker();
             var distinctCandidateMaps = new HashSet<IReadOnlyDictionary<int, GraphPoint>>(
                 PositionMapEqualityComparer.Instance);
             JointFamily primary = BuildJointFamily(input, fit, physical, work);
@@ -57,7 +58,11 @@ internal static class CertifiedPhysicalSeedFamily
                 work.EventConstraints += family.EventCount;
                 work.RegularizedContacts += family.Contacts.Count;
                 if (!family.Certified)
+                {
+                    if (family.Failure is not null)
+                        failures.Add(family.Failure);
                     continue;
+                }
                 foreach (int parameterExponent in ReciprocalPowerExponents(family.StartingParameterExponent))
                 {
                     float parameter = MathF.ScaleB(1f, -parameterExponent);
@@ -85,8 +90,14 @@ internal static class CertifiedPhysicalSeedFamily
                             continue;
                         if (!distinctCandidateMaps.Add(candidatePositions))
                             continue;
-                        if (!IsExactValidExceptIncident(input, candidatePositions, fit.Bodies, physical, work))
+                        ExactValidityResult exact = ExactValidityExceptIncident(
+                            input, candidatePositions, fit.Bodies, physical, work);
+                        if (!exact.IsValid)
+                        {
+                            if (exact.Failure is not null)
+                                exactFailures.Record(exact.Failure);
                             continue;
+                        }
                         IncidentConeFailure[] actualIncidentFailures = IncidentFailures(
                             input, candidatePositions, fit.Bodies).ToArray();
                         if (actualIncidentFailures.Length > 0)
@@ -107,15 +118,21 @@ internal static class CertifiedPhysicalSeedFamily
 
             if (fitBest is null)
             {
+                var fitFailures = new List<RefusalData>();
+                if (exactFailures.Count > 0)
+                    fitFailures.Add(exactFailures.Summary("outside the finite exact line-avoidance event family."));
                 if (incidentFailures.BlockedCandidates > 0)
                 {
                     IncidentFailureSummary summary = incidentFailures.Summary;
-                    failures.Add(new RefusalData(
+                    fitFailures.Add(new RefusalData(
                         "incompatible fixed incident cone.",
                         summary.BodyIds,
                         summary.NodeIds,
                         summary.EdgeIds));
                 }
+                if (fitFailures.Count > 0)
+                    failures.Add(AggregateFailures(
+                        fitFailures, "outside the finite exact line-avoidance event family."));
                 continue;
             }
             if (best is null || fitBest.CompareTo(best) < 0)
@@ -138,6 +155,15 @@ internal static class CertifiedPhysicalSeedFamily
                     failures.SelectMany(failure => failure.Bodies),
                     failures.SelectMany(failure => failure.Nodes),
                     failures.SelectMany(failure => failure.Edges));
+            }
+            if (failures.Count > 0)
+            {
+                RefusalData actual = AggregateFailures(
+                    failures, "outside the finite exact line-avoidance event family.");
+                string reason = failures.Count == work.OrientationCombinations
+                    ? actual.Reason
+                    : "outside the finite exact line-avoidance event family.";
+                throw Refusal(reason, actual.Bodies, actual.Nodes, actual.Edges);
             }
             throw Refusal(
                 "outside the finite exact line-avoidance event family.",
@@ -446,11 +472,16 @@ internal static class CertifiedPhysicalSeedFamily
                 nodeX[node].Evaluate(assignment).ToSingle(),
                 nodeY[node].Evaluate(assignment).ToSingle()));
         OrientTowardIncidentLimits(input, fit, directions);
-        Quadratic[] events = EventPolynomials(input, fit.Positions, directions, fit.Bodies).ToArray();
-        int startingParameterExponent = FirstRootFreeReciprocalExponent(events);
+        EventConstraint[] events = EventPolynomials(input, fit.Positions, directions, fit.Bodies).ToArray();
+        int zeroEvent = Array.FindIndex(events, item => item.Polynomial.IsZero);
+        if (zeroEvent >= 0)
+            return JointFamily.Failed(
+                contacts, events.Length, events[zeroEvent].ToFailure(fit.Bodies));
+        int startingParameterExponent = FirstRootFreeReciprocalExponent(
+            events.Select(item => item.Polynomial));
         return startingParameterExponent < 0
-            ? JointFamily.Failed(contacts)
-            : new JointFamily(true, directions, contacts, events.Length, startingParameterExponent);
+            ? JointFamily.Failed(contacts, events.Length)
+            : new JointFamily(true, directions, contacts, events.Length, startingParameterExponent, null);
     }
 
     private static int? PreferredContactNormalCoefficient(
@@ -554,7 +585,7 @@ internal static class CertifiedPhysicalSeedFamily
         return (first, second);
     }
 
-    private static IEnumerable<Quadratic> EventPolynomials(
+    private static IEnumerable<EventConstraint> EventPolynomials(
         PhysicalEmbeddingSeedInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
         IReadOnlyDictionary<int, GraphPoint> directions,
@@ -562,12 +593,18 @@ internal static class CertifiedPhysicalSeedFamily
     {
         foreach (PlanarEdge edge in input.Embedding.AcceptedEdges.OrderBy(edge => edge.Id))
         {
-            yield return SquaredDistance(input, positions, directions, edge.A, edge.B);
+            yield return new EventConstraint(
+                SquaredDistance(input, positions, directions, edge.A, edge.B),
+                EventInvariant.AcceptedEdgeNondegeneracy,
+                NodeA: edge.A, NodeB: edge.B, EdgeA: edge.Id);
             for (int node = 0; node < input.NodeContent.Count; node++)
             {
                 if (node == edge.A || node == edge.B)
                     continue;
-                yield return Determinant(input, positions, directions, edge.A, edge.B, node);
+                yield return new EventConstraint(
+                    Determinant(input, positions, directions, edge.A, edge.B, node),
+                    EventInvariant.AcceptedEdgeForeignVertex,
+                    NodeA: edge.A, NodeB: edge.B, NodeC: node, EdgeA: edge.Id);
             }
         }
 
@@ -580,18 +617,28 @@ internal static class CertifiedPhysicalSeedFamily
             PlanarEdge b = acceptedById[rotation[second]];
             int otherA = a.A == node ? a.B : a.A;
             int otherB = b.A == node ? b.B : b.A;
-            yield return Determinant(input, positions, directions, node, otherA, otherB);
+            yield return new EventConstraint(
+                Determinant(input, positions, directions, node, otherA, otherB),
+                EventInvariant.AcceptedRotation,
+                NodeA: node, NodeB: otherA, NodeC: otherB, EdgeA: a.Id, EdgeB: b.Id);
         }
         foreach (IReadOnlyList<int> face in input.Embedding.ProtectedFaces)
-            yield return Area(input, positions, directions, face);
+            yield return new EventConstraint(
+                Area(input, positions, directions, face),
+                EventInvariant.ProtectedFace,
+                Face: face);
         foreach (OrganicPhysicalPrecedence precedence in input.Precedence)
         {
             Quadratic y = CoordinateDifference(
                 input, positions, directions, precedence.BeforeNode, precedence.AfterNode, y: true);
-            yield return y.IsZero
+            Quadratic controlling = y.IsZero
                 ? CoordinateDifference(
                     input, positions, directions, precedence.BeforeNode, precedence.AfterNode, y: false)
                 : y;
+            yield return new EventConstraint(
+                controlling,
+                EventInvariant.PhysicalPrecedence,
+                NodeA: precedence.BeforeNode, NodeB: precedence.AfterNode);
         }
         foreach (OrganicBodyTemplate body in bodies.Where(
             body => body.Policy == OrganicBodyTemplatePolicy.EmbeddingDerived))
@@ -600,9 +647,13 @@ internal static class CertifiedPhysicalSeedFamily
             int before = body.NodeIndices[index - 1];
             int after = body.NodeIndices[index];
             Quadratic y = RawCoordinateDifference(positions, directions, before, after, y: true);
-            yield return y.IsZero
+            Quadratic controlling = y.IsZero
                 ? RawCoordinateDifference(positions, directions, before, after, y: false)
                 : y;
+            yield return new EventConstraint(
+                controlling,
+                EventInvariant.EmbeddingDerivedMemberOrder,
+                BodyId: body.BodyId, NodeA: before, NodeB: after);
         }
         IReadOnlyDictionary<int, PlanarEdge> byId = PhysicalById(input.Embedding);
         foreach (OrganicBodyTemplate body in bodies)
@@ -615,9 +666,31 @@ internal static class CertifiedPhysicalSeedFamily
             int other = edge.A == incident.MemberNode ? edge.B : edge.A;
             Quadratic x = CoordinateDifference(input, positions, directions, incident.MemberNode, other, y: false);
             Quadratic y = CoordinateDifference(input, positions, directions, incident.MemberNode, other, y: true);
-            yield return x + y;
-            yield return x - y;
+            yield return new EventConstraint(
+                x + y, EventInvariant.IncidentConeBoundary,
+                BodyId: body.BodyId, NodeA: incident.MemberNode, NodeB: other,
+                EdgeA: incident.EdgeId);
+            yield return new EventConstraint(
+                x - y, EventInvariant.IncidentConeBoundary,
+                BodyId: body.BodyId, NodeA: incident.MemberNode, NodeB: other,
+                EdgeA: incident.EdgeId);
         }
+    }
+
+    private static RefusalData EventFailure(
+        string reason,
+        IReadOnlyList<OrganicBodyTemplate> bodies,
+        IEnumerable<int> nodes,
+        IEnumerable<int> edges)
+    {
+        int[] actualNodes = nodes.Distinct().Order().ToArray();
+        HashSet<int> nodeSet = actualNodes.ToHashSet();
+        return new RefusalData(
+            reason,
+            bodies.Where(body => body.NodeIndices.Any(nodeSet.Contains))
+                .Select(body => body.BodyId).Distinct().Order().ToArray(),
+            actualNodes,
+            edges.Distinct().Order().ToArray());
     }
 
     private static void OrientTowardIncidentLimits(
@@ -684,7 +757,7 @@ internal static class CertifiedPhysicalSeedFamily
         return RotationMatches(input, positions);
     }
 
-    private static bool IsExactValidExceptIncident(
+    private static ExactValidityResult ExactValidityExceptIncident(
         PhysicalEmbeddingSeedInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
         IReadOnlyList<OrganicBodyTemplate> bodies,
@@ -692,27 +765,20 @@ internal static class CertifiedPhysicalSeedFamily
         WorkCounters work)
     {
         if (!AllPlacedRectanglesFinite(input, positions))
-            return false;
-        foreach (PlanarEdge edge in input.Embedding.AcceptedEdges)
-        {
-            GraphPoint a = Endpoint(input, positions, edge.A);
-            GraphPoint b = Endpoint(input, positions, edge.B);
-            if (a.X == b.X && a.Y == b.Y)
-                return false;
-        }
+            return ExactValidityResult.Invalid;
         if (!PreservesStrictInvariants(input, positions, bodies))
-            return false;
+            return ExactValidityResult.Invalid;
         foreach ((int first, int second) in NodePairCandidates(input, positions, HalfGap(input)))
         {
             work.IndexedCandidates++;
             work.ExactProbes++;
             if (Place(input.NodeClearance[first], positions[first], HalfGap(input)).Overlaps(
                     Place(input.NodeClearance[second], positions[second], HalfGap(input))))
-                return false;
+                return ExactValidityResult.Invalid;
             work.ExactProbes++;
             if (Place(input.NodeContent[first], positions[first], Fraction.Zero).Overlaps(
                     Place(input.NodeContent[second], positions[second], Fraction.Zero)))
-                return false;
+                return ExactValidityResult.Invalid;
         }
         Fraction edgeGrow = Fraction.FromFloat(input.NodeGap);
         foreach ((PlanarEdge edge, int node) in SegmentNodeCandidates(input, positions, physical, edgeGrow))
@@ -722,7 +788,7 @@ internal static class CertifiedPhysicalSeedFamily
             GraphPoint b = Endpoint(input, positions, edge.B);
             work.ExactProbes++;
             if (Place(input.NodeClearance[node], positions[node], edgeGrow).IntersectsSegment(a, b))
-                return false;
+                return ExactValidityResult.Invalid;
         }
         foreach ((PlanarEdge a, PlanarEdge b) in SegmentPairCandidates(input, positions, input.Embedding.AcceptedEdges))
         {
@@ -734,9 +800,22 @@ internal static class CertifiedPhysicalSeedFamily
                 Endpoint(input, positions, b.A), Endpoint(input, positions, b.B));
             if ((!shared && kind != SegmentIntersectionKind.None)
                 || (shared && kind != SegmentIntersectionKind.SharedEndpoint))
-                return false;
+                return ExactValidityResult.Invalid;
         }
-        return true;
+        foreach (PlanarEdge edge in input.Embedding.AcceptedEdges.OrderBy(edge => edge.Id))
+        {
+            GraphPoint a = Endpoint(input, positions, edge.A);
+            GraphPoint b = Endpoint(input, positions, edge.B);
+            if (a.X == b.X && a.Y == b.Y)
+            {
+                return new ExactValidityResult(
+                    false,
+                    EventFailure(
+                        "accepted edge collapsed after certified scale probe.", bodies,
+                        [edge.A, edge.B], [edge.Id]));
+            }
+        }
+        return ExactValidityResult.Valid;
     }
 
     private static IEnumerable<IncidentConeFailure> IncidentFailures(
@@ -1342,7 +1421,8 @@ internal static class CertifiedPhysicalSeedFamily
         IReadOnlyDictionary<int, GraphPoint> positions,
         IReadOnlyDictionary<int, GraphPoint> directions,
         IReadOnlyList<OrganicBodyTemplate> bodies) =>
-        FirstRootFreeReciprocalExponent(EventPolynomials(input, positions, directions, bodies));
+        FirstRootFreeReciprocalExponent(
+            EventPolynomials(input, positions, directions, bodies).Select(item => item.Polynomial));
 
     private static int FirstRootFreeReciprocalExponent(IEnumerable<Quadratic> polynomials)
     {
@@ -1407,6 +1487,20 @@ internal static class CertifiedPhysicalSeedFamily
             edges.Distinct().Order().Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             CertifiedPrefix + reason);
 
+    private static RefusalData AggregateFailures(
+        IEnumerable<RefusalData> failures,
+        string mixedReason)
+    {
+        RefusalData[] actual = failures.ToArray();
+        string[] reasons = actual.Select(failure => failure.Reason)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        return new RefusalData(
+            reasons.Length == 1 ? reasons[0] : mixedReason,
+            actual.SelectMany(failure => failure.Bodies).Distinct().Order().ToArray(),
+            actual.SelectMany(failure => failure.Nodes).Distinct().Order().ToArray(),
+            actual.SelectMany(failure => failure.Edges).Distinct().Order().ToArray());
+    }
+
     private sealed record TemplateFit(
         IReadOnlyList<OrganicBodyTemplate> Bodies,
         IReadOnlyDictionary<int, GraphPoint> Positions,
@@ -1417,15 +1511,106 @@ internal static class CertifiedPhysicalSeedFamily
         IReadOnlyDictionary<int, GraphPoint> NodeDirections,
         IReadOnlyList<Contact> Contacts,
         int EventCount,
-        int StartingParameterExponent)
+        int StartingParameterExponent,
+        RefusalData? Failure)
     {
-        internal static JointFamily Failed(IReadOnlyList<Contact> contacts) => new(
-            false, new Dictionary<int, GraphPoint>(), contacts, 0, -1);
+        internal static JointFamily Failed(
+            IReadOnlyList<Contact> contacts,
+            int eventCount = 0,
+            RefusalData? failure = null) => new(
+                false, new Dictionary<int, GraphPoint>(), contacts, eventCount, -1, failure);
     }
 
+    private enum EventInvariant
+    {
+        AcceptedEdgeNondegeneracy,
+        AcceptedEdgeForeignVertex,
+        AcceptedRotation,
+        ProtectedFace,
+        PhysicalPrecedence,
+        EmbeddingDerivedMemberOrder,
+        IncidentConeBoundary,
+    }
+
+    private readonly record struct EventConstraint(
+        Quadratic Polynomial,
+        EventInvariant Invariant,
+        int BodyId = int.MinValue,
+        int NodeA = int.MinValue,
+        int NodeB = int.MinValue,
+        int NodeC = int.MinValue,
+        int EdgeA = int.MinValue,
+        int EdgeB = int.MinValue,
+        IReadOnlyList<int>? Face = null)
+    {
+        internal RefusalData ToFailure(IReadOnlyList<OrganicBodyTemplate> bodies)
+        {
+            IEnumerable<int> nodes = Face is not null
+                ? Face
+                : new[] { NodeA, NodeB, NodeC }.Where(node => node != int.MinValue);
+            IEnumerable<int> edges = new[] { EdgeA, EdgeB }
+                .Where(edge => edge != int.MinValue);
+            string reason = Invariant switch
+            {
+                EventInvariant.AcceptedEdgeNondegeneracy =>
+                    "accepted-edge nondegeneracy event is identically zero.",
+                EventInvariant.AcceptedEdgeForeignVertex =>
+                    "accepted-edge foreign-vertex orientation event is identically zero.",
+                EventInvariant.AcceptedRotation =>
+                    "accepted rotation event is identically zero.",
+                EventInvariant.ProtectedFace =>
+                    "protected-face orientation event is identically zero.",
+                EventInvariant.PhysicalPrecedence =>
+                    "physical precedence event is identically zero.",
+                EventInvariant.EmbeddingDerivedMemberOrder =>
+                    "embedding-derived member-order event is identically zero.",
+                EventInvariant.IncidentConeBoundary =>
+                    "incident-cone boundary event is identically zero.",
+                _ => throw new InvalidOperationException("Unknown physical seed event invariant."),
+            };
+            if (BodyId == int.MinValue)
+                return EventFailure(reason, bodies, nodes, edges);
+            return new RefusalData(
+                reason, [BodyId], nodes.Distinct().Order().ToArray(),
+                edges.Distinct().Order().ToArray());
+        }
+    }
     private readonly record struct Contact(PlanarEdge Edge, int Node);
     private sealed record MovableUnit(int Index, IReadOnlyList<int> Nodes);
-    private sealed record RefusalData(string Reason, int[] Bodies, int[] Nodes, int[] Edges);
+    private sealed record RefusalData(
+        string Reason,
+        int[] Bodies,
+        int[] Nodes,
+        int[] Edges);
+
+    private readonly record struct ExactValidityResult(bool IsValid, RefusalData? Failure)
+    {
+        internal static ExactValidityResult Valid => new(true, null);
+        internal static ExactValidityResult Invalid => new(false, null);
+    }
+
+    private sealed class RefusalTracker
+    {
+        private readonly SortedSet<string> _reasons = new(StringComparer.Ordinal);
+        private readonly SortedSet<int> _bodies = [];
+        private readonly SortedSet<int> _nodes = [];
+        private readonly SortedSet<int> _edges = [];
+
+        internal int Count { get; private set; }
+
+        internal void Record(RefusalData failure)
+        {
+            Count++;
+            _reasons.Add(failure.Reason);
+            _bodies.UnionWith(failure.Bodies);
+            _nodes.UnionWith(failure.Nodes);
+            _edges.UnionWith(failure.Edges);
+        }
+
+        internal RefusalData Summary(string mixedReason) => new(
+            _reasons.Count == 1 ? _reasons.Min! : mixedReason,
+            _bodies.ToArray(), _nodes.ToArray(), _edges.ToArray());
+    }
 
     private readonly record struct ExactRect(Fraction Left, Fraction Top, Fraction Right, Fraction Bottom)
     {
