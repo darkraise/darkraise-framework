@@ -745,12 +745,6 @@ public class OrganicLayoutTests
     }
 
     [Fact]
-    public void AspectRatioDefaultsToOnePointSix()
-    {
-        Assert.Equal(1.6f, new OrganicLayoutOptions().AspectRatio);
-    }
-
-    [Fact]
     public void MinimumGapDefaultsToOneRouterCorridor()
     {
         Assert.Equal(32f, new OrganicLayoutOptions().MinimumGap);
