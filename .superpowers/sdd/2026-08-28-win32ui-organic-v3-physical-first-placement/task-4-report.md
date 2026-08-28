@@ -62,3 +62,66 @@
   routing/capture-schema change.
 - The full 10-node Standard exact-placement acceptance, exact closed-block correction expansion,
   and guarded real `begin.svr` checkpoint are deferred to the parent real-graph gate.
+
+## Round 1: real rigid-order-refusal recovery
+
+### Real-capture diagnosis
+
+- At `325a5b7e`, real Standard/Auto `begin.svr` exited successfully but reported
+  `ArrangeRefusal=Rigid order correction violates the organic embedding: rotation at body 27`.
+  The capture manifest then recorded 516 node overlaps, 516 footprint overlaps, 464 edge-node
+  conflicts, 131 edge overlaps, and 332 unmarked crossings.
+- The original early guard required positive-sized anchor-only graphs made entirely from
+  `Lone`/`Residual` bodies, so this real graph stayed on the legacy rigid-order path. It was not
+  a router, capture-schema, or island-packing failure.
+
+### RED evidence
+
+1. Broadening the early path to all multi-body graphs made a public fixed/ring/fan/attachment
+   fixture enter `PhysicalEmbeddingSeedBuilder`, where it refused with
+   `Certified physical seed family refused outside the finite exact line-avoidance event family.`
+2. Rebuilding that graph as singleton bodies still produced the same certified-seed refusal.
+   A bounded body-translation experiment also failed exact validation (foreign footprint/edge
+   intersections and precedence conflicts); it was removed.
+3. Reusing `OrganicBodyCompactor` as the singleton seed source reached the exact cluster stage,
+   which initially rejected the original body precedence. The fallback therefore does not claim
+   legacy rigid groups or precedence: final semantic order remains the responsibility of the
+   existing consumer finalizer after exact geometry succeeds.
+4. Before the fallback, the public five-anchor rigid-cycle layout regression failed exactly at
+   the legacy final refusal (`Rigid order correction violates the organic embedding ...`).
+
+### GREEN evidence
+
+- The normal guarded certified path remains unchanged for already-supported graphs.
+- Only at the legacy final rigid-order refusal, `OrganicLayout` now retries through a generic
+  singleton physical embedding: one embedding-derived lone template per anchor, accepted-edge
+  body compaction at zero iterations, then exact cluster validation over both accepted and
+  residual physical edges. The singleton branch publishes no original rigid groups and uses an
+  empty cluster precedence set.
+- `RigidOrderCorrectionRefusalFallsBackToExactSingletonPhysicalPlacement` passed: it is applied,
+  deterministic across repeated calls, exposes the exact diagnostics, and has no content,
+  footprint, edge-node, or edge-edge validation conflicts.
+- Focused regression command:
+
+  `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-restore -p:BuildProjectReferences=false -p:SkipGetTargetFrameworkProperties=true --filter "FullyQualifiedName~OrganicPhysicalPlacementIntegrationTests|FullyQualifiedName~OrganicLayoutTests|FullyQualifiedName~OrganicPhysicalEmbeddingTests|FullyQualifiedName~PhysicalEmbeddingSeedBuilderTests|FullyQualifiedName~OrganicClusterCompactorTests"`
+
+  passed 116/116.
+
+### Changed files
+
+- `src/Darkraise.Win32UI/Layout/Graph/OrganicLayout.cs`: bounded fallback only at the final
+  legacy rigid-order refusal; original early certified path is retained.
+- `tests/Darkraise.Tests/Win32UI/Layout/OrganicLayoutTests.cs`: replaces the former expected
+  rigid-order refusal with public exact-singleton-fallback coverage.
+- This report.
+
+### Next real-capture expectation and concern
+
+- The next Standard/Auto `begin.svr` capture should no longer publish the legacy
+  `Rigid order correction violates the organic embedding` refusal for a graph whose singleton
+  exact seed validates; it should instead return an applied exact-geometry placement for the
+  consumer finalizer to make its bounded semantic-order adjustment.
+- If a real graph cannot form a valid singleton body-compactor seed or fails final exact cluster
+  validation, the fallback deliberately preserves the original refusal. It does not expand the
+  certified physical-seed family, alter routing/capture schemas, or repair semantic precedence
+  itself.

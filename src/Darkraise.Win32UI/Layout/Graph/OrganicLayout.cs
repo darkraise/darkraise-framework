@@ -505,7 +505,7 @@ public sealed class OrganicLayout : IGraphLayout
         }
 
         if (usePhysicalFirst)
-            return ComputePhysicalFirstLayout();
+            return ComputePhysicalFirstLayout(singletonFallback: false);
 
         var bodyAt = new Dictionary<int, GraphPoint>(decomposition.Bodies.Count);
         var acceptedBodyEdges = new List<OrganicBodyEdge>();
@@ -765,7 +765,22 @@ public sealed class OrganicLayout : IGraphLayout
             }
         }
         if (!finalAccepted)
-            return LayoutResult.Refused($"Rigid order correction violates the organic embedding: {finalFailure}");
+        {
+            string refusal = $"Rigid order correction violates the organic embedding: {finalFailure}";
+            try
+            {
+                return ComputeSingletonPhysicalFallback();
+            }
+            catch (OrganicPlacementException)
+            {
+                return LayoutResult.Refused(refusal);
+            }
+            catch (InvalidOperationException error)
+                when (error.InnerException is OrganicBodyGeometryBoundaryException)
+            {
+                return LayoutResult.Refused(refusal);
+            }
+        }
 
         var repairedBodies = initialBodyAt
             .Where(pair => pair.Value != bodyAt[pair.Key])
@@ -816,9 +831,12 @@ public sealed class OrganicLayout : IGraphLayout
             EdgeRouting = CreateEdgeRoutingMetadata(graph, decomposition, embeddingByIsland, positions),
         };
 
-        LayoutResult ComputePhysicalFirstLayout()
+        LayoutResult ComputePhysicalFirstLayout(bool singletonFallback)
         {
             OrganicPhysicalBodyProjection projection = decomposition.ProjectPhysical(graph);
+            IReadOnlyDictionary<int, int> physicalBodyOfNode = singletonFallback
+                ? Enumerable.Range(0, n).ToDictionary(node => node, node => node)
+                : projection.BodyOfNode;
             var physicalIndex = anchors.Select((anchor, node) => (anchor.Id, node))
                 .ToDictionary(pair => pair.Id, pair => pair.node, StringComparer.Ordinal);
             HashSet<int> preferredEdges = decomposition.BodyEdges
@@ -835,14 +853,15 @@ public sealed class OrganicLayout : IGraphLayout
                 n,
                 physicalEdges,
                 Enumerable.Range(0, n).ToArray(),
-                projection.BodyOfNode);
+                physicalBodyOfNode);
             IReadOnlyDictionary<int, GraphPoint> dedicated = Enumerable.Range(0, n).ToDictionary(
                 node => node,
                 node => new GraphPoint(
                     bodyRelative[node].X - boxX[node],
                     bodyRelative[node].Y - boxY[node]));
-            IReadOnlyList<OrganicBodyTemplate> templates = OrganicBodyTemplateFactory.Build(
-                graph, decomposition, dedicated, embedding);
+            IReadOnlyList<OrganicBodyTemplate> templates = singletonFallback
+                ? SingletonTemplates(embedding)
+                : OrganicBodyTemplateFactory.Build(graph, decomposition, dedicated, embedding);
             OrganicPhysicalPrecedence[] precedence = graph.OrderConstraints
                 .Select(constraint => new OrganicPhysicalPrecedence(
                     physicalIndex[graph.AnchorOf(constraint.BeforeId)],
@@ -855,20 +874,44 @@ public sealed class OrganicLayout : IGraphLayout
             GraphRect[] content = anchors.Select(anchor =>
                 new GraphRect(0f, 0f, graph[anchor.Id].Size.Width, graph[anchor.Id].Size.Height)).ToArray();
             GraphRect[] clearance = anchors.Select(anchor => graph.Footprint(anchor.Id)).ToArray();
-            PhysicalEmbeddingSeedResult seed = PhysicalEmbeddingSeedBuilder.Build(new PhysicalEmbeddingSeedInput(
-                content, clearance, templates, embedding, precedence, 0f));
-            var clusterInput = new OrganicClusterPlacementInput(
+            PhysicalEmbeddingSeedResult seed;
+            if (!singletonFallback)
+            {
+                seed = PhysicalEmbeddingSeedBuilder.Build(new PhysicalEmbeddingSeedInput(
+                    content, clearance, templates, embedding, precedence, 0f));
+            }
+            else
+            {
+                IReadOnlyDictionary<int, GraphPoint> bodySeed = OrganicBodyCompactor.Compact(
+                    new OrganicBodyPlacementInput(
+                        clearance,
+                        embedding.AcceptedEdges.Select(edge => new OrganicBodyEdge(
+                            edge.Id, edge.A, edge.B, [edge.Id], edge.ReferencePriority == 0)).ToArray(),
+                        embedding.SeedPositions,
+                        embedding.ProtectedFaces,
+                        embedding.Rotation,
+                        0f,
+                        0));
+                seed = new PhysicalEmbeddingSeedResult(
+                    OrganicBodyTemplateFactory.FreezeDictionary(bodySeed),
+                    OrganicBodyTemplateFactory.FreezeDictionary(bodySeed),
+                    templates,
+                    embedding,
+                    new PhysicalEmbeddingSeedCounters(0, 0, 0, 0, 0, 0, 0));
+            }
+            OrganicClusterPlacementInput ClusterInput(IReadOnlyDictionary<int, GraphPoint> seedPositions) => new(
                 content,
                 clearance,
-                projection.BodyOfNode,
-                seed.NodePositions,
+                physicalBodyOfNode,
+                seedPositions,
                 embedding.AcceptedEdges,
                 embedding.ResidualEdges,
                 embedding.Rotation,
                 embedding.ProtectedFaces,
-                precedence,
-                ArticulationClosedBlocks(decomposition),
+                singletonFallback ? [] : precedence,
+                singletonFallback ? [] : ArticulationClosedBlocks(decomposition),
                 0f);
+            var clusterInput = ClusterInput(seed.NodePositions);
             OrganicClusterPlacementResult compacted = OrganicClusterCompactor.Compact(clusterInput);
             OrganicClusterValidationDiagnostics validation = OrganicClusterCompactor.Validate(
                 clusterInput, compacted.NodePositions);
@@ -933,12 +976,43 @@ public sealed class OrganicLayout : IGraphLayout
             EnsureFinite(metrics);
             return new LayoutResult(positions, metrics)
             {
-                RigidGroups = CreateRigidGroups(decomposition, graph),
+                RigidGroups = singletonFallback ? [] : CreateRigidGroups(decomposition, graph),
                 EdgeRouting = CreatePhysicalEdgeRoutingMetadata(graph, embedding),
                 PhysicalPlacementDiagnostics = new OrganicPlacementDiagnostics(
                     embedding.Counters, seed.Counters, compacted.Counters, validation),
             };
+
+            IReadOnlyList<OrganicBodyTemplate> SingletonTemplates(OrganicPhysicalEmbeddingResult singletonEmbedding)
+            {
+                PlanarEdge[] physical = singletonEmbedding.AcceptedEdges.Concat(singletonEmbedding.ResidualEdges)
+                    .OrderBy(edge => edge.Id).ToArray();
+                return OrganicBodyTemplateFactory.FreezeList(Enumerable.Range(0, n).Select(node =>
+                {
+                    OrganicIncidentPreference[] incidents = physical
+                        .Where(edge => edge.A == node || edge.B == node)
+                        .SelectMany(edge => (singletonEmbedding.ParallelEdgeIds.TryGetValue(edge.Id, out var copies)
+                            ? copies
+                            : [edge.Id]).Select(edgeId => new OrganicIncidentPreference(
+                                edgeId, node, OrganicBodyTemplateFactory.FreezeList([OrganicTemplateSide.Any]))))
+                        .OrderBy(incident => incident.EdgeId)
+                        .ToArray();
+                    return new OrganicBodyTemplate(
+                        node,
+                        OrganicBodyKind.Lone,
+                        OrganicBodyTemplatePolicy.EmbeddingDerived,
+                        OrganicBodyTemplateFactory.FreezeList([node]),
+                        OrganicBodyTemplateFactory.FreezeDictionary(
+                            [new KeyValuePair<int, GraphPoint>(node, default)]),
+                        OrganicBodyTemplateFactory.FreezeList([new OrganicTemplateOrientation(0, false)]),
+                        OrganicBodyTemplateFactory.FreezeList(incidents),
+                        OrganicBodyTemplateFactory.FreezeList<int>([]),
+                        OrganicBodyTemplateFactory.FreezeList<int>([]),
+                        OrganicBodyTemplateFactory.FreezeList<OrganicPhysicalPrecedence>([]));
+                }));
+            }
         }
+
+        LayoutResult ComputeSingletonPhysicalFallback() => ComputePhysicalFirstLayout(singletonFallback: true);
 
         GraphPoint AnchorAt(int card)
         {
