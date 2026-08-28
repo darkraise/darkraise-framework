@@ -16,7 +16,7 @@ public class OrganicBodyTemplateTests
 
     [Theory]
     [MemberData(nameof(FixedKinds))]
-    public void DedicatedBodiesFreezeExistingShapeAndStableIncidentPreferences(string kindName)
+    public void FixedKindCompatibilityPolicyFreezesSuppliedGeometryAndIncidentPreferences(string kindName)
     {
         OrganicBodyKind kind = Enum.Parse<OrganicBodyKind>(kindName);
         var graph = new LayoutGraph(
@@ -113,37 +113,82 @@ public class OrganicBodyTemplateTests
         Assert.Equal(["0"], invalidError.BodyIds);
     }
 
-    [Theory]
-    [MemberData(nameof(FixedKinds))]
-    public void EachDedicatedKindFreezesItsOwnMultiMemberGeometry(string kindName)
+    [Fact]
+    public void RecognizedCascadeRingAndFullFanFreezeTheirActualDedicatedLayoutGeometry()
     {
-        OrganicBodyKind kind = Enum.Parse<OrganicBodyKind>(kindName);
-        GraphPoint[] profile = kind switch
-        {
-            OrganicBodyKind.Declaration => [new(0f, 0f), new(48f, 0f), new(0f, 26f), new(48f, 26f)],
-            OrganicBodyKind.Ring => [new(24f, 0f), new(48f, 24f), new(24f, 48f), new(0f, 24f)],
-            OrganicBodyKind.FanEast => [new(0f, 24f), new(48f, 0f), new(48f, 24f), new(48f, 48f)],
-            OrganicBodyKind.FanFull => [new(0f, 24f), new(0f, 0f), new(24f, 24f), new(0f, 48f)],
-            OrganicBodyKind.Cascade => [new(0f, 0f), new(0f, 26f), new(48f, 26f), new(48f, 52f)],
-            _ => throw new InvalidOperationException(),
-        };
         var graph = new LayoutGraph(
-            [Node("a"), Node("b"), Node("c"), Node("d"), Node("outside")],
-            [new("a", "b"), new("b", "c"), new("c", "d"), new("d", "outside")]);
-        var decomposition = new OrganicDecomposition(
-            [new OrganicBody(2, kind, [0, 1, 2, 3], 0), new OrganicBody(8, OrganicBodyKind.Lone, [4], 1)],
-            [], [], [2, 2, 2, 2, 8]);
-        var embedding = OrganicPhysicalEmbedding.Build(
-            5,
-            [new PlanarEdge(0, 0, 1), new PlanarEdge(1, 1, 2), new PlanarEdge(2, 2, 3), new PlanarEdge(3, 3, 4)],
-            [0, 1, 2, 3, 4],
-            new Dictionary<int, int> { [0] = 2, [1] = 2, [2] = 2, [3] = 2, [4] = 8 });
-        var dedicated = profile.Select((point, node) => new KeyValuePair<int, GraphPoint>(
-            node, new GraphPoint(point.X + 100f, point.Y + 70f))).Append(new(4, default)).ToDictionary();
+        [
+            Node("c0"), Node("c1"), Node("c2"),
+            Node("r1"), Node("r2"), Node("r3"),
+            Node("fan"), Node("s1"), Node("s2"), Node("s3"),
+        ],
+        [
+            new("c0", "c1"), new("c1", "c2"), new("c2", "r1"),
+            new("r1", "r2"), new("r2", "r3"), new("r3", "r1"), new("r3", "fan"),
+            new("fan", "s1"), new("fan", "s2"), new("fan", "s3"),
+        ]);
+        var hints = graph.Nodes.ToDictionary(
+            node => node.Id,
+            node => node.Id == "fan" ? OrganicLayoutHint.FanFull : OrganicLayoutHint.Cascade,
+            StringComparer.Ordinal);
+        OrganicDecomposition decomposition = OrganicDecomposer.Decompose(graph, id => hints[id]);
+        LayoutResult layout = new OrganicLayout { Options = new() { HintOf = id => hints[id] } }.Compute(graph);
+        OrganicPhysicalEmbeddingResult embedding = BuildEmbedding(graph, decomposition);
+        var dedicated = Enumerable.Range(0, graph.Nodes.Count)
+            .ToDictionary(node => node, node => layout.Positions[graph.Nodes[node].Id]);
 
-        OrganicBodyTemplate template = OrganicBodyTemplateFactory.Build(graph, decomposition, dedicated, embedding)[0];
+        IReadOnlyList<OrganicBodyTemplate> templates = OrganicBodyTemplateFactory.Build(
+            graph, decomposition, dedicated, embedding);
 
-        Assert.Equal(profile, template.NodeIndices.Select(node => template.LocalPositions[node]));
+        Assert.True(layout.Applied);
+        foreach (OrganicBodyKind kind in new[]
+        {
+            OrganicBodyKind.Cascade, OrganicBodyKind.Ring, OrganicBodyKind.FanFull,
+        })
+        {
+            OrganicBody body = Assert.Single(decomposition.Bodies, body => body.Kind == kind);
+            OrganicBodyTemplate template = Assert.Single(templates, template => template.BodyId == body.Id);
+            float minX = body.NodeIndices.Min(node => dedicated[node].X);
+            float minY = body.NodeIndices.Min(node => dedicated[node].Y);
+            Assert.Equal(OrganicBodyTemplatePolicy.FixedReference, template.Policy);
+            foreach (int node in body.NodeIndices)
+                AssertPointBitsEqual(
+                    new GraphPoint(
+                        dedicated[node].X - minX,
+                        dedicated[node].Y - minY),
+                    template.LocalPositions[node]);
+        }
+    }
+
+    [Fact]
+    public void FanEastHintUsesTheActualCascadePathAndFreezesThatOutput()
+    {
+        var graph = new LayoutGraph(
+            [Node("hub"), Node("s0"), Node("s1"), Node("s2")],
+            [new("hub", "s0"), new("hub", "s1"), new("hub", "s2")]);
+        OrganicDecomposition decomposition = OrganicDecomposer.Decompose(graph, _ => OrganicLayoutHint.FanEast);
+        LayoutResult layout = new OrganicLayout
+        {
+            Options = new() { HintOf = _ => OrganicLayoutHint.FanEast },
+        }.Compute(graph);
+        OrganicPhysicalEmbeddingResult embedding = BuildEmbedding(graph, decomposition);
+        var dedicated = Enumerable.Range(0, graph.Nodes.Count)
+            .ToDictionary(node => node, node => layout.Positions[graph.Nodes[node].Id]);
+
+        OrganicBody body = Assert.Single(decomposition.Bodies);
+        OrganicBodyTemplate template = Assert.Single(OrganicBodyTemplateFactory.Build(
+            graph, decomposition, dedicated, embedding));
+
+        Assert.Equal(OrganicBodyKind.Cascade, body.Kind);
+        Assert.Equal(OrganicBodyKind.Cascade, template.Kind);
+        float minX = body.NodeIndices.Min(node => dedicated[node].X);
+        float minY = body.NodeIndices.Min(node => dedicated[node].Y);
+        foreach (int node in body.NodeIndices)
+            AssertPointBitsEqual(
+                new GraphPoint(
+                    dedicated[node].X - minX,
+                    dedicated[node].Y - minY),
+                template.LocalPositions[node]);
     }
 
     [Fact]
@@ -198,6 +243,21 @@ public class OrganicBodyTemplateTests
         new(rects, rects, bodies, embedding, precedence, 0f);
 
     internal static GraphRect Rect(float size = 0.25f) => new(-size / 2f, -size / 2f, size, size);
+
+    private static OrganicPhysicalEmbeddingResult BuildEmbedding(
+        LayoutGraph graph,
+        OrganicDecomposition decomposition) => OrganicPhysicalEmbedding.Build(
+            graph.Nodes.Count,
+            graph.Edges.Select((edge, id) => new PlanarEdge(
+                id, graph.IndexOf(edge.SourceId), graph.IndexOf(edge.TargetId))).ToArray(),
+            Enumerable.Range(0, graph.Nodes.Count).ToArray(),
+            Enumerable.Range(0, graph.Nodes.Count).ToDictionary(node => node, node => decomposition.BodyOfNode[node]));
+
+    private static void AssertPointBitsEqual(GraphPoint expected, GraphPoint actual)
+    {
+        Assert.Equal(BitConverter.SingleToInt32Bits(expected.X), BitConverter.SingleToInt32Bits(actual.X));
+        Assert.Equal(BitConverter.SingleToInt32Bits(expected.Y), BitConverter.SingleToInt32Bits(actual.Y));
+    }
 
     private static LayoutNode Node(string id) => new(id, new GraphSize(40f, 20f));
 }
