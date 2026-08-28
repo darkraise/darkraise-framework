@@ -52,6 +52,102 @@ public class NodeGraphGeometryValidatorTests
             metrics.Issues.Select(i => (i.Kind, i.PrimaryId, i.SecondaryId)));
     }
 
+    [Theory]
+    [InlineData(128f)]
+    [InlineData(-128f)]
+    public void IndexedNodeBroadPhaseMatchesEpsilonPredicateAcrossCellBoundariesMutation(float boundary)
+    {
+        float lowerEdge = boundary - 0.00004f;
+        float upperEdge = boundary + 0.00004f;
+        var graph = Graph();
+        GraphNode lower = Node("lower", 0f, lowerEdge - 10f, new GraphRect(0f, 0f, 20f, 10f));
+        lower.Width = 20f;
+        lower.Height = 10f;
+        GraphNode upper = Node("upper", 0f, upperEdge, new GraphRect(0f, 0f, 20f, 10f));
+        upper.Width = 20f;
+        upper.Height = 10f;
+        graph.Nodes.Add(lower);
+        graph.Nodes.Add(upper);
+
+        GraphGeometryMetrics metrics = graph.ValidateGeometry();
+
+        Assert.Equal(1, metrics.NodeOverlaps);
+        Assert.Equal(1, metrics.FootprintOverlaps);
+    }
+
+    [Theory]
+    [InlineData(128f)]
+    [InlineData(-128f)]
+    public void IndexedEdgeNodeBroadPhaseMatchesExactPredicateAcrossCellBoundariesMutation(float boundary)
+    {
+        float lowerEdge = boundary - 0.00004f;
+        float upperEdge = boundary + 0.00004f;
+        var obstacle = new GraphRect(0f, 0f, 20f, 10f);
+        var graph = Graph();
+        graph.Nodes.Add(Node("source", 300f, 0f));
+        graph.Nodes.Add(Node("middle", 0f, lowerEdge - 10f, obstacle));
+        graph.Nodes.Add(Node("target", 500f, 0f));
+        graph.Edges.Add(Edge("e", "source", "target", GraphEdgeRouting.Bezier,
+            new FixedLineRouter(new GraphPoint(0f, upperEdge), new GraphPoint(20f, upperEdge))));
+        Assert.True(GraphGeometry.SegmentIntersectsRect(
+            new GraphPoint(0f, upperEdge),
+            new GraphPoint(20f, upperEdge),
+            new GraphRect(0f, lowerEdge - 10f, 20f, 10f)));
+
+        GraphGeometryMetrics metrics = graph.ValidateGeometry();
+
+        Assert.Equal(1, metrics.EdgeNodeIntersections);
+    }
+
+    [Theory]
+    [InlineData(128f)]
+    [InlineData(-128f)]
+    public void IndexedEdgeContactsMatchExhaustivePredicatesAcrossCellBoundariesMutation(float boundary)
+    {
+        float lowerEdge = boundary - 0.00004f;
+        float upperEdge = boundary + 0.00004f;
+        AssertContact(
+            new GraphPoint(0f, lowerEdge),
+            new GraphPoint(100f, lowerEdge),
+            new GraphPoint(0f, upperEdge),
+            new GraphPoint(100f, upperEdge),
+            SegmentIntersectionKind.CollinearOverlap,
+            expectBridge: false);
+        AssertContact(
+            new GraphPoint(0f, lowerEdge),
+            new GraphPoint(100f, lowerEdge),
+            new GraphPoint(50f, upperEdge),
+            new GraphPoint(50f, upperEdge + 20f),
+            SegmentIntersectionKind.EndpointOnInterior,
+            expectBridge: true);
+        AssertContact(
+            new GraphPoint(0f, boundary),
+            new GraphPoint(100f, boundary),
+            new GraphPoint(50f, boundary - 20f),
+            new GraphPoint(50f, boundary + 20f),
+            SegmentIntersectionKind.Proper,
+            expectBridge: true);
+
+        static void AssertContact(
+            GraphPoint a,
+            GraphPoint b,
+            GraphPoint c,
+            GraphPoint d,
+            SegmentIntersectionKind expected,
+            bool expectBridge)
+        {
+            Assert.Equal(expected, GraphGeometry.IntersectSegments(a, b, c, d));
+            var graph = RoutedPair(new FixedLineRouter(a, b), new FixedLineRouter(c, d));
+            graph.Edges["e2"]!.IsResidualRoute = expectBridge;
+
+            GraphGeometryMetrics metrics = graph.ValidateGeometry();
+
+            Assert.Equal(expected == SegmentIntersectionKind.CollinearOverlap ? 1 : 0, metrics.EdgeOverlaps);
+            Assert.Equal(expected == SegmentIntersectionKind.CollinearOverlap ? 0 : 1, metrics.Crossings);
+            Assert.Equal(expectBridge ? 1 : 0, GraphGeometryValidator.BuildRenderedBridges(graph, 6f).Count);
+        }
+    }
+
     [Fact]
     public void ReportsCollinearInteriorEdgeOverlap()
     {
@@ -93,6 +189,55 @@ public class NodeGraphGeometryValidatorTests
         Assert.Equal(1, metrics.Crossings);
         Assert.Equal(1, metrics.UnmarkedCrossings);
         Assert.Contains(metrics.Issues, i => i.Kind == GraphGeometryIssueKind.UnmarkedCrossing && i.PrimaryId == "e1" && i.SecondaryId == "e2");
+    }
+
+    [Fact]
+    public void RenderedBridgeUsesTheRobustShortSegmentContactUnderReversalMutation()
+    {
+        var horizontal = (A: new GraphPoint(0f, 0f), B: new GraphPoint(0.04f, 0f));
+        var vertical = (A: new GraphPoint(0.02f, -0.001f), B: new GraphPoint(0.02f, 0.001f));
+        Assert.Equal(
+            SegmentIntersectionKind.Proper,
+            GraphGeometry.IntersectSegments(horizontal.A, horizontal.B, vertical.A, vertical.B));
+
+        GraphPoint? canonical = null;
+        foreach (bool reverseHorizontal in new[] { false, true })
+        foreach (bool reverseVertical in new[] { false, true })
+        foreach (bool reverseInsertion in new[] { false, true })
+        {
+            var h = reverseHorizontal ? (horizontal.B, horizontal.A) : horizontal;
+            var v = reverseVertical ? (vertical.B, vertical.A) : vertical;
+            NodeGraph graph = ShortCrossingGraph(h, v, reverseInsertion);
+
+            GraphBridge bridge = Assert.Single(GraphGeometryValidator.BuildRenderedBridges(graph, 6f));
+
+            Assert.True(float.IsFinite(bridge.At.X) && float.IsFinite(bridge.At.Y));
+            Assert.Equal(0.02f, bridge.At.X, 6);
+            Assert.Equal(0f, bridge.At.Y, 6);
+            canonical ??= bridge.At;
+            Assert.Equal(canonical.Value, bridge.At);
+        }
+    }
+
+    [Fact]
+    public void ValidatorRejectsAShortSegmentEndpointBridgeMutation()
+    {
+        var horizontal = (A: new GraphPoint(0f, 0f), B: new GraphPoint(0.04f, 0f));
+        var vertical = (A: new GraphPoint(0.02f, -0.001f), B: new GraphPoint(0.02f, 0.001f));
+        NodeGraph graph = ShortCrossingGraph(horizontal, vertical, reverseInsertion: false);
+        graph.Edges["e1"]!.BridgeMarks =
+        [
+            new GraphBridge("e1", "e2", horizontal.B, 6f),
+        ];
+
+        GraphGeometryMetrics metrics = graph.ValidateGeometry();
+
+        Assert.Equal(1, metrics.Crossings);
+        Assert.True(metrics.UnmarkedCrossings > 0);
+        Assert.Contains(metrics.Issues, issue =>
+            issue.Kind == GraphGeometryIssueKind.UnmarkedCrossing
+            && MathF.Abs(issue.At.X - 0.02f) <= 0.000001f
+            && MathF.Abs(issue.At.Y) <= 0.000001f);
     }
 
     [Fact]
@@ -285,6 +430,37 @@ public class NodeGraphGeometryValidatorTests
         graph.Nodes.Add(Node("d", 500f, 100f));
         graph.Edges.Add(Edge("e1", "a", "b", GraphEdgeRouting.Bezier, first));
         graph.Edges.Add(Edge("e2", "c", "d", GraphEdgeRouting.Bezier, second));
+        return graph;
+    }
+
+    private static NodeGraph ShortCrossingGraph(
+        (GraphPoint A, GraphPoint B) horizontal,
+        (GraphPoint A, GraphPoint B) vertical,
+        bool reverseInsertion)
+    {
+        var graph = Graph();
+        graph.Nodes.Add(Node("a", 300f, 0f));
+        graph.Nodes.Add(Node("b", 500f, 0f));
+        graph.Nodes.Add(Node("c", 300f, 100f));
+        graph.Nodes.Add(Node("d", 500f, 100f));
+        GraphEdge accepted = Edge(
+            "e1", "a", "b", GraphEdgeRouting.Bezier,
+            new FixedLineRouter(horizontal.A, horizontal.B));
+        accepted.IsPlanarAcceptedRoute = true;
+        GraphEdge residual = Edge(
+            "e2", "c", "d", GraphEdgeRouting.Bezier,
+            new FixedLineRouter(vertical.A, vertical.B));
+        residual.IsResidualRoute = true;
+        if (reverseInsertion)
+        {
+            graph.Edges.Add(residual);
+            graph.Edges.Add(accepted);
+        }
+        else
+        {
+            graph.Edges.Add(accepted);
+            graph.Edges.Add(residual);
+        }
         return graph;
     }
 

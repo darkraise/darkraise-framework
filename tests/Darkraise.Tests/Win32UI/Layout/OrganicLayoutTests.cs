@@ -9,6 +9,18 @@ public class OrganicLayoutTests
 
     private static GraphPoint Centre(LayoutResult r, string id) => new(r.Positions[id].X + 20f, r.Positions[id].Y + 10f);
 
+    private static OrganicLayout EqualCoordinateLayout() => new()
+    {
+        Options = new()
+        {
+            HintOf = _ => OrganicLayoutHint.Cascade,
+            PackingHintOf = _ => new OrganicIslandPackingHint(),
+            LayerSpacing = 0f,
+            NodeSpacing = 0f,
+            MinimumGap = 0f,
+        },
+    };
+
     private static float Distance(GraphPoint a, GraphPoint b) => MathF.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
 
     [Fact]
@@ -282,6 +294,128 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void RecomputedPhysicalTopologyIgnoresNodeAndEdgeCollectionOrderMutation()
+    {
+        string[] sources = ["a", "b", "c"];
+        string[] targets = Enumerable.Range(0, 6).Select(value => $"t{value}").ToArray();
+        LayoutNode[] nodes = sources.Concat(targets).Select(Node).ToArray();
+        LayoutEdge[] edges = sources
+            .SelectMany(source => targets.Select(target => new LayoutEdge(source, target)
+            {
+                Id = $"{source}-{target}",
+            }))
+            .ToArray();
+        LayoutOrderConstraint[] constraints = targets
+            .Zip(targets.Skip(1), (before, after) => new LayoutOrderConstraint(before, after))
+            .ToArray();
+        var options = new OrganicLayoutOptions
+        {
+            HintOf = _ => OrganicLayoutHint.Cascade,
+            PackingHintOf = _ => new OrganicIslandPackingHint(),
+            TargetAspect = 1.25f,
+        };
+
+        LayoutResult forward = new OrganicLayout { Options = options }.Compute(
+            new LayoutGraph(nodes, edges, constraints));
+        LayoutResult reversed = new OrganicLayout { Options = options }.Compute(
+            new LayoutGraph(nodes.Reverse().ToArray(), edges.Reverse().ToArray(), constraints.Reverse().ToArray()));
+
+        Assert.Equal(forward.Applied, reversed.Applied);
+        Assert.Equal(forward.Refusal, reversed.Refusal);
+        Assert.Equal(
+            forward.Positions.OrderBy(pair => pair.Key, StringComparer.Ordinal),
+            reversed.Positions.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        Assert.Equal(Routes(forward), Routes(reversed));
+
+        static object[] Routes(LayoutResult result) => result.EdgeRouting.Values
+            .OrderBy(metadata => metadata.EdgeId, StringComparer.Ordinal)
+            .Select(metadata => (object)new
+            {
+                metadata.EdgeId,
+                metadata.IsPlanarAccepted,
+                metadata.IsResidual,
+                ParallelEdgeIds = string.Join("\u001f", metadata.ParallelEdgeIds),
+                metadata.IsSelfLoop,
+                metadata.SemanticPriority,
+                metadata.SourceRotationIndex,
+                metadata.SourceRotationCount,
+                metadata.TargetRotationIndex,
+                metadata.TargetRotationCount,
+            })
+            .ToArray();
+    }
+
+    [Fact]
+    public void ReferenceStarCanonicalOrderKeepsEveryPhysicalFootprintEpsilonClearMutation()
+    {
+        (float Width, float Height)[] sizes =
+        [
+            (124f, 32f),
+            (156f, 32f),
+            (133f, 32f),
+            (196f, 52f),
+            (197f, 33f),
+            (107f, 33f),
+            (107f, 33f),
+        ];
+        LayoutNode[] nodes = sizes.Select((size, id) => new LayoutNode(
+            id.ToString(),
+            new GraphSize(size.Width, size.Height),
+            Clearance: new GraphRect(0f, 0f, size.Width, size.Height),
+            OrderTieBreak: id)).ToArray();
+        LayoutEdge[] edges = Enumerable.Range(1, 6)
+            .Select(id => new LayoutEdge("0", id.ToString()) { Id = $"l{id}" })
+            .ToArray();
+        var constraints = new[]
+        {
+            new LayoutOrderConstraint("2", "1"),
+            new LayoutOrderConstraint("4", "3"),
+            new LayoutOrderConstraint("6", "5"),
+        };
+        var graph = new LayoutGraph(nodes, edges, constraints);
+        var layout = new OrganicLayout
+        {
+            Options = new()
+            {
+                LayerSpacing = 16f,
+                NodeSpacing = 8f,
+                EdgeSpacing = 8f,
+                EdgeStyle = LayoutEdgeStyle.Orthogonal,
+                HintOf = id => id is "0" or "1" or "2" or "3" or "4"
+                    ? OrganicLayoutHint.Cascade
+                    : OrganicLayoutHint.Auto,
+                PackingHintOf = id => new OrganicIslandPackingHint(
+                    PreferRightOrLower: id is "0" or "1" or "3" or "4"),
+                TargetAspect = 1.25f,
+            },
+        };
+
+        LayoutResult result = layout.Compute(graph);
+
+        Assert.True(result.Applied, result.Refusal);
+        for (int first = 0; first < nodes.Length; first++)
+        for (int second = first + 1; second < nodes.Length; second++)
+        {
+            GraphRect a = At(nodes[first], result.Positions[nodes[first].Id]);
+            GraphRect b = At(nodes[second], result.Positions[nodes[second].Id]);
+            bool contact = a.X <= b.Right + GraphGeometry.Epsilon
+                && b.X <= a.Right + GraphGeometry.Epsilon
+                && a.Y <= b.Bottom + GraphGeometry.Epsilon
+                && b.Y <= a.Bottom + GraphGeometry.Epsilon;
+            Assert.False(contact,
+                $"physical footprints {nodes[first].Id}/{nodes[second].Id}: {a} / {b}; groups="
+                + string.Join(';', result.RigidGroups.Select(group =>
+                    $"{group.BodyId}:[{string.Join(',', group.NodeIds)}]")));
+        }
+
+        static GraphRect At(LayoutNode node, GraphPoint point) => new(
+            point.X + node.OwnClearance.X,
+            point.Y + node.OwnClearance.Y,
+            node.OwnClearance.Width,
+            node.OwnClearance.Height);
+    }
+
+    [Fact]
     public void InternalOrderCycleRepairKeepsEveryCardFootprintClearMutation()
     {
         string[] ids =
@@ -331,6 +465,196 @@ public class OrganicLayoutTests
                 footprint.Width,
                 footprint.Height);
         }
+    }
+
+    [Fact]
+    public void IdAlignedEqualCoordinateOrderTieDoesNotMoveNonOverlappingRigidCardsMutation()
+    {
+        string[] sources = ["s0", "s1", "s2"];
+        string[] targets = ["a", "b"];
+        LayoutNode[] nodes = sources.Concat(targets)
+            .Select(id => new LayoutNode(id, new GraphSize(0f, 0f)))
+            .ToArray();
+        LayoutEdge[] edges = sources
+            .SelectMany(source => targets.Select(target => new LayoutEdge(source, target)
+            {
+                Id = $"{source}-{target}",
+            }))
+            .ToArray();
+        var graph = new LayoutGraph(nodes, edges, [new LayoutOrderConstraint("a", "b")]);
+        var result = new OrganicLayout
+        {
+            Options = new()
+            {
+                HintOf = _ => OrganicLayoutHint.Cascade,
+                PackingHintOf = _ => new OrganicIslandPackingHint(),
+                LayerSpacing = 0f,
+                NodeSpacing = 0f,
+                MinimumGap = 0f,
+            },
+        }.Compute(graph);
+
+        Assert.True(result.Applied, result.Refusal);
+        Assert.Contains(result.RigidGroups, group => targets.All(group.NodeIds.Contains));
+        Assert.Equal(result.Positions["a"], result.Positions["b"]);
+    }
+
+    [Fact]
+    public void ExplicitOrderTieOverridesLexicalFallbackAtEqualCoordinatesMutation()
+    {
+        string[] sources = ["s0", "s1", "s2"];
+        LayoutNode[] targets =
+        [
+            new LayoutNode("z", new GraphSize(0f, 0f)) { OrderTieBreak = 2 },
+            new LayoutNode("a", new GraphSize(0f, 0f)) { OrderTieBreak = 10 },
+        ];
+        LayoutNode[] nodes = sources
+            .Select(id => new LayoutNode(id, new GraphSize(0f, 0f)))
+            .Concat(targets)
+            .ToArray();
+        LayoutEdge[] edges = sources
+            .SelectMany(source => targets.Select(target => new LayoutEdge(source, target.Id)
+            {
+                Id = $"{source}-{target.Id}",
+            }))
+            .ToArray();
+        var graph = new LayoutGraph(nodes, edges, [new LayoutOrderConstraint("z", "a")]);
+        LayoutResult result = EqualCoordinateLayout().Compute(graph);
+
+        Assert.True(result.Applied, result.Refusal);
+        Assert.Equal(result.Positions["z"], result.Positions["a"]);
+    }
+
+    [Fact]
+    public void ReversedExplicitOrderTieRepairsEqualRigidCoordinatesMutation()
+    {
+        string[] sources = ["s0", "s1", "s2"];
+        LayoutNode[] targets =
+        [
+            new LayoutNode("a", new GraphSize(0f, 0f)) { OrderTieBreak = 10 },
+            new LayoutNode("b", new GraphSize(0f, 0f)) { OrderTieBreak = 2 },
+        ];
+        LayoutNode[] nodes = sources
+            .Select(id => new LayoutNode(id, new GraphSize(0f, 0f)))
+            .Concat(targets)
+            .ToArray();
+        LayoutEdge[] edges = sources
+            .SelectMany(source => targets.Select(target => new LayoutEdge(source, target.Id)
+            {
+                Id = $"{source}-{target.Id}",
+            }))
+            .ToArray();
+        var graph = new LayoutGraph(nodes, edges, [new LayoutOrderConstraint("a", "b")]);
+        LayoutResult result = EqualCoordinateLayout().Compute(graph);
+
+        Assert.True(result.Applied, result.Refusal);
+        Assert.True(result.Positions["b"].Y > result.Positions["a"].Y);
+    }
+
+    [Fact]
+    public void PlacementRankNeverOverridesNumericOrderTieAtEqualCoordinatesMutation()
+    {
+        var point = new GraphPoint(40f, 80f);
+        var first = new LayoutGraph(
+            [
+                new LayoutNode("10", new GraphSize(0f, 0f), OrderTieBreak: 10, PlacementRank: 0),
+                new LayoutNode("2", new GraphSize(0f, 0f), OrderTieBreak: 2, PlacementRank: 1),
+            ],
+            []);
+        var swappedPlacement = new LayoutGraph(
+            [
+                new LayoutNode("10", new GraphSize(0f, 0f), OrderTieBreak: 10, PlacementRank: 1),
+                new LayoutNode("2", new GraphSize(0f, 0f), OrderTieBreak: 2, PlacementRank: 0),
+            ],
+            []);
+
+        Assert.True(first.SortsBefore("2", point, "10", point));
+        Assert.True(swappedPlacement.SortsBefore("2", point, "10", point));
+        Assert.False(first.SortsBefore("10", point, "2", point));
+        Assert.False(swappedPlacement.SortsBefore("10", point, "2", point));
+    }
+
+    [Fact]
+    public void GenericEqualCoordinateFallbackUsesTheLayoutGraphInputRankMutation()
+    {
+        var point = new GraphPoint(40f, 80f);
+        LayoutNode ten = new("10", new GraphSize(0f, 0f));
+        LayoutNode two = new("2", new GraphSize(0f, 0f));
+        var forward = new LayoutGraph([ten, two], []);
+        var reversed = new LayoutGraph([two, ten], []);
+
+        Assert.True(forward.SortsBefore("10", point, "2", point));
+        Assert.False(forward.SortsBefore("2", point, "10", point));
+        Assert.True(reversed.SortsBefore("2", point, "10", point));
+        Assert.False(reversed.SortsBefore("10", point, "2", point));
+    }
+
+    // Organic canonicalizes collection history before it applies exact order. Without an explicit
+    // PlacementRank, the stable semantic fallback must therefore be identical for two independently
+    // constructed graphs even though LayoutGraph's direct comparator sees their caller ranks.
+    [Fact]
+    public void OrganicGenericOrderFallbackIsCanonicalAcrossCallerRankMutation()
+    {
+        LayoutNode[] nodes =
+        [
+            new LayoutNode("s0", new GraphSize(0f, 0f)),
+            new LayoutNode("s1", new GraphSize(0f, 0f)),
+            new LayoutNode("s2", new GraphSize(0f, 0f)),
+            new LayoutNode("10", new GraphSize(0f, 0f)),
+            new LayoutNode("2", new GraphSize(0f, 0f)),
+        ];
+        LayoutEdge[] edges = new[] { "s0", "s1", "s2" }
+            .SelectMany(source => new[] { "10", "2" }.Select(target => new LayoutEdge(source, target)
+            {
+                Id = $"{source}-{target}",
+            }))
+            .ToArray();
+        var constraints = new[] { new LayoutOrderConstraint("10", "2") };
+
+        LayoutResult forward = EqualCoordinateLayout().Compute(new LayoutGraph(nodes, edges, constraints));
+        LayoutResult reversed = EqualCoordinateLayout().Compute(new LayoutGraph(
+            nodes.Reverse().ToArray(),
+            edges.Reverse().ToArray(),
+            constraints));
+
+        Assert.True(forward.Applied, forward.Refusal);
+        Assert.True(reversed.Applied, reversed.Refusal);
+        Assert.Equal(forward.Positions.OrderBy(pair => pair.Key), reversed.Positions.OrderBy(pair => pair.Key));
+        Assert.Equal(forward.Positions["10"], forward.Positions["2"]);
+    }
+
+    // A consumer that owns a non-lexical physical order carries it through canonicalization with
+    // PlacementRank. It stays independent of collection order and remains separate from an absent
+    // domain OrderTieBreak.
+    [Fact]
+    public void PlacementRankCarriesConsumerOrderThroughOrganicCanonicalizationMutation()
+    {
+        LayoutNode[] nodes =
+        [
+            new LayoutNode("s0", new GraphSize(0f, 0f), PlacementRank: 0),
+            new LayoutNode("s1", new GraphSize(0f, 0f), PlacementRank: 1),
+            new LayoutNode("s2", new GraphSize(0f, 0f), PlacementRank: 2),
+            new LayoutNode("10", new GraphSize(0f, 0f), PlacementRank: 4),
+            new LayoutNode("2", new GraphSize(0f, 0f), PlacementRank: 3),
+        ];
+        LayoutEdge[] edges = new[] { "s0", "s1", "s2" }
+            .SelectMany(source => new[] { "10", "2" }.Select(target => new LayoutEdge(source, target)
+            {
+                Id = $"{source}-{target}",
+            }))
+            .ToArray();
+        var constraints = new[] { new LayoutOrderConstraint("2", "10") };
+
+        LayoutResult forward = EqualCoordinateLayout().Compute(new LayoutGraph(nodes, edges, constraints));
+        LayoutResult reversed = EqualCoordinateLayout().Compute(new LayoutGraph(
+            nodes.Reverse().ToArray(),
+            edges.Reverse().ToArray(),
+            constraints));
+
+        Assert.True(forward.Applied, forward.Refusal);
+        Assert.True(reversed.Applied, reversed.Refusal);
+        Assert.Equal(forward.Positions.OrderBy(pair => pair.Key), reversed.Positions.OrderBy(pair => pair.Key));
+        Assert.Equal(forward.Positions["2"], forward.Positions["10"]);
     }
 
     [Fact]

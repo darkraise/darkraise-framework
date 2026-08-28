@@ -176,6 +176,63 @@ public class NodeGraphUnifiedRoutingConflictTests
         Assert.All(first.Routes, route => Assert.Equal(1, route.Crossings));
     }
 
+    // Production mutation caught: the router's former binary32 line-intersection helper changed
+    // the bridge coordinates when either physical segment was reversed, even though the exact
+    // intersection classifier reported the same Proper contact.
+    [Fact]
+    public void RouterBridgeContactIsExactAndDirectionIndependentMutation()
+    {
+        var a = new GraphPoint(1_000f, -109f);
+        var b = new GraphPoint(2_000f, 888.989990234375f);
+        var c = new GraphPoint(1_000f, 626.4398193359375f);
+        var d = new GraphPoint(2_000f, -370.2901916503906f);
+
+        UnifiedRouteResult first = Route(a, b, c, d);
+        UnifiedRouteResult reversed = Route(b, a, d, c);
+
+        Assert.Equal(SegmentIntersectionKind.Proper, GraphGeometry.IntersectSegments(a, b, c, d));
+        GraphPoint expected = GraphGeometry.ContactPoint(a, b, c, d, SegmentIntersectionKind.Proper);
+        GraphBridge bridge = Assert.Single(first.Bridges);
+        Assert.Equal(expected, bridge.At);
+        Assert.True(float.IsFinite(bridge.At.X) && float.IsFinite(bridge.At.Y));
+        Assert.Equal(first.Bridges, reversed.Bridges);
+
+        static UnifiedRouteResult Route(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d)
+        {
+            EdgeRouteRequest Request(
+                string id,
+                GraphPoint source,
+                GraphPoint target,
+                bool residual,
+                int priority)
+            {
+                bool movesRight = target.X >= source.X;
+                return new(
+                    id,
+                    $"{id}-source",
+                    $"{id}-target",
+                    new GraphRect(source.X, source.Y, 0f, 0f),
+                    new GraphRect(target.X, target.Y, 0f, 0f),
+                    GraphEdgeRouting.Straight,
+                    [new EdgePortCandidate(
+                        movesRight ? HandleSide.Right : HandleSide.Left,
+                        movesRight ? HandleSide.Left : HandleSide.Right,
+                        0)],
+                    residual,
+                    priority)
+                {
+                    SourcePort = source,
+                    TargetPort = target,
+                };
+            }
+
+            return UnifiedEdgeRouter.Compute(
+                [Request("accepted", a, b, false, 10), Request("residual", c, d, true, 1)],
+                [],
+                0f);
+        }
+    }
+
     // Production mutation caught: exact-only bridge matching rejects a deterministic mark whose
     // serialized point differs from the rendered crossing by the specified 1e-3 tolerance.
     [Fact]
@@ -580,6 +637,8 @@ public class NodeGraphUnifiedRoutingConflictTests
         Assert.Null(first.Failure);
         Assert.Equal(1, first.Diagnostics.RipUps);
         Assert.Empty(first.FailureDetails);
+        Assert.Equal(2, first.Routes.Single(route => route.EdgeId == "horizontal").Points.Count);
+        Assert.True(first.Routes.Single(route => route.EdgeId == "vertical").Points.Count > 2);
         Assert.DoesNotContain(
             GraphGeometry.PolylineIntersections(
                 first.Routes.Single(route => route.EdgeId == "horizontal").Points,
@@ -588,6 +647,119 @@ public class NodeGraphUnifiedRoutingConflictTests
         Assert.Equal(
             first.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
             second.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
+    }
+
+    [Fact]
+    public void EqualBoundedReroutabilityPreservesTheHigherPriorityRouteMutation()
+    {
+        var left = new GraphRect(-140f, -20f, 40f, 40f);
+        var right = new GraphRect(100f, -20f, 40f, 40f);
+        var top = new GraphRect(-20f, -140f, 40f, 40f);
+        var bottom = new GraphRect(-20f, 100f, 40f, 40f);
+        EdgeRouteRequest Request(
+            string id,
+            string sourceId,
+            string targetId,
+            GraphRect source,
+            GraphRect target,
+            HandleSide sourceSide,
+            HandleSide targetSide,
+            int priority) => new(
+                id, sourceId, targetId, source, target, GraphEdgeRouting.Step,
+                [new EdgePortCandidate(sourceSide, targetSide, 0)], false, priority)
+            {
+                IsPlanarAccepted = true,
+            };
+        var horizontal = Request("horizontal", "left", "right", left, right, HandleSide.Right, HandleSide.Left, 100);
+        var vertical = Request("vertical", "top", "bottom", top, bottom, HandleSide.Bottom, HandleSide.Top, 0);
+
+        UnifiedRouteResult result = UnifiedEdgeRouter.Compute(
+            [vertical, horizontal], [bottom, left, top, right], 6f);
+
+        Assert.Equal(2, result.Routes.Count);
+        Assert.Null(result.Failure);
+        Assert.Equal(1, result.Diagnostics.RipUps);
+        Assert.Empty(result.FailureDetails);
+        Assert.Equal(2, result.Routes.Single(route => route.EdgeId == "horizontal").Points.Count);
+        Assert.True(result.Routes.Single(route => route.EdgeId == "vertical").Points.Count > 2);
+        Assert.DoesNotContain(
+            GraphGeometry.PolylineIntersections(
+                result.Routes.Single(route => route.EdgeId == "horizontal").Points,
+                result.Routes.Single(route => route.EdgeId == "vertical").Points),
+            intersection => intersection.Kind is SegmentIntersectionKind.Proper or SegmentIntersectionKind.CollinearOverlap);
+    }
+
+    [Fact]
+    public void OnlyReroutableHigherPriorityRouteIsRippedUpMutation()
+    {
+        var left = new GraphRect(-140f, -20f, 40f, 40f);
+        var right = new GraphRect(100f, -20f, 40f, 40f);
+        var top = new GraphRect(-20f, -140f, 40f, 40f);
+        var bottom = new GraphRect(-20f, 100f, 40f, 40f);
+        EdgeRouteRequest horizontal = new(
+            "horizontal", "left", "right", left, right, GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)], false, 100)
+        {
+            IsPlanarAccepted = true,
+        };
+        EdgeRouteRequest vertical = new(
+            "vertical", "top", "bottom", top, bottom, GraphEdgeRouting.Straight,
+            [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)], false, 0)
+        {
+            IsPlanarAccepted = true,
+        };
+
+        UnifiedRouteResult first = UnifiedEdgeRouter.Compute(
+            [vertical, horizontal], [bottom, left, top, right], 6f);
+        UnifiedRouteResult reversed = UnifiedEdgeRouter.Compute(
+            [horizontal, vertical], [right, top, left, bottom], 6f);
+
+        Assert.Equal(2, first.Routes.Count);
+        Assert.Null(first.Failure);
+        Assert.Equal(1, first.Diagnostics.RipUps);
+        Assert.True(first.Routes.Single(route => route.EdgeId == "horizontal").Points.Count > 2);
+        Assert.Equal(2, first.Routes.Single(route => route.EdgeId == "vertical").Points.Count);
+        Assert.Equal(
+            first.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
+            reversed.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
+    }
+
+    [Fact]
+    public void NeitherStraightRouteIsReroutableSoLowerPriorityIsStructuredOmittedMutation()
+    {
+        var left = new GraphRect(-140f, -20f, 40f, 40f);
+        var right = new GraphRect(100f, -20f, 40f, 40f);
+        var top = new GraphRect(-20f, -140f, 40f, 40f);
+        var bottom = new GraphRect(-20f, 100f, 40f, 40f);
+        EdgeRouteRequest horizontal = new(
+            "horizontal", "left", "right", left, right, GraphEdgeRouting.Straight,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)], false, 100)
+        {
+            IsPlanarAccepted = true,
+        };
+        EdgeRouteRequest vertical = new(
+            "vertical", "top", "bottom", top, bottom, GraphEdgeRouting.Straight,
+            [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)], false, 0)
+        {
+            IsPlanarAccepted = true,
+        };
+
+        UnifiedRouteResult first = UnifiedEdgeRouter.Compute(
+            [vertical, horizontal], [bottom, left, top, right], 6f);
+        UnifiedRouteResult reversed = UnifiedEdgeRouter.Compute(
+            [horizontal, vertical], [right, top, left, bottom], 6f);
+
+        EdgeRoute retained = Assert.Single(first.Routes);
+        Assert.Equal("horizontal", retained.EdgeId);
+        UnifiedRouteFailure failure = Assert.Single(first.FailureDetails);
+        Assert.Equal("vertical", failure.EdgeId);
+        Assert.Equal(1, first.Diagnostics.RipUps);
+        Assert.Equal(
+            first.Routes.Select(route => (route.EdgeId, route.Points.ToArray())),
+            reversed.Routes.Select(route => (route.EdgeId, route.Points.ToArray())));
+        Assert.Equal(
+            first.FailureDetails.Select(detail => (detail.EdgeId, detail.LocalRound, detail.ExpansionRetried)),
+            reversed.FailureDetails.Select(detail => (detail.EdgeId, detail.LocalRound, detail.ExpansionRetried)));
     }
 
     // Production mutation caught: recording an accepted edge's candidate-phase failure only as a

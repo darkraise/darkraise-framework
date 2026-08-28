@@ -507,11 +507,31 @@ internal static class UnifiedEdgeRouter
                 break;
 
             int removeCount = Math.Min(maxRipUpsPerRound, Math.Max(0, conflicts.Count - 1));
-            var removed = chosen
+            // Probe exactly the same finite local candidates used by repair. Rip up an edge that
+            // demonstrably has somewhere to go before an edge that is boxed in (or authored
+            // Straight); when availability is equal, retain the established semantic priority.
+            var removalCandidates = chosen
                 .Where(item => conflicts.Contains(item.Request.EdgeId))
-                .OrderBy(item => item.Request.SemanticPriority)
-                .ThenBy(item => item.Request.EdgeId, StringComparer.Ordinal)
+                .Select(item => (Item: item, HasCandidate: false))
+                .ToList();
+            for (int candidate = 0; candidate < removalCandidates.Count; candidate++)
+            {
+                var current = removalCandidates[candidate];
+                removalCandidates[candidate] = (current.Item, HasBoundedDetourCandidate(
+                    current.Item,
+                    chosen,
+                    obstacles,
+                    grown,
+                    obstacleIndex,
+                    clearance,
+                    ref spatialCandidates));
+            }
+            var removed = removalCandidates
+                .OrderByDescending(candidate => candidate.HasCandidate)
+                .ThenBy(candidate => candidate.Item.Request.SemanticPriority)
+                .ThenBy(candidate => candidate.Item.Request.EdgeId, StringComparer.Ordinal)
                 .Take(removeCount)
+                .Select(candidate => candidate.Item)
                 .ToList();
             if (removed.Count == 0)
             {
@@ -612,6 +632,27 @@ internal static class UnifiedEdgeRouter
         chosen.Sort(CompareRouteOrder);
         return new ConflictRepairResult(details, ripUps, expansionRetries);
     }
+
+    private static bool HasBoundedDetourCandidate(
+        (EdgeRouteRequest Request, EdgeRoute Route) item,
+        IReadOnlyList<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
+        IReadOnlyList<GraphRect> obstacles,
+        IReadOnlyList<GraphRect> grown,
+        GraphSpatialIndex<int> obstacleIndex,
+        float clearance,
+        ref int spatialCandidates) => TryLocalDetour(
+            item.Request,
+            item.Route,
+            chosen.Where(candidate => !string.Equals(
+                candidate.Request.EdgeId,
+                item.Request.EdgeId,
+                StringComparison.Ordinal)).ToList(),
+            obstacles,
+            grown,
+            obstacleIndex,
+            clearance,
+            expansion: false,
+            ref spatialCandidates) is not null;
 
     private static EdgeRoute? TryLocalDetour(
         EdgeRouteRequest request,
@@ -778,7 +819,12 @@ internal static class UnifiedEdgeRouter
                     var under = string.Equals(over.Request.EdgeId, left.Request.EdgeId, StringComparison.Ordinal)
                         ? right
                         : left;
-                    GraphPoint at = ProperIntersectionPoint(previous.A, previous.B, current.A, current.B);
+                    GraphPoint at = GraphGeometry.ContactPoint(
+                        previous.A,
+                        previous.B,
+                        current.A,
+                        current.B,
+                        SegmentIntersectionKind.Proper);
                     if (!seen.Add((over.Request.EdgeId, under.Request.EdgeId, at.X, at.Y)))
                         continue;
                     bridges.Add(new GraphBridge(over.Request.EdgeId, under.Request.EdgeId, at, radius));
@@ -801,17 +847,6 @@ internal static class UnifiedEdgeRouter
         return priority != 0
             ? priority
             : StringComparer.Ordinal.Compare(left.EdgeId, right.EdgeId);
-    }
-
-    private static GraphPoint ProperIntersectionPoint(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d)
-    {
-        float abX = b.X - a.X;
-        float abY = b.Y - a.Y;
-        float cdX = d.X - c.X;
-        float cdY = d.Y - c.Y;
-        float denominator = (abX * cdY) - (abY * cdX);
-        float t = (((c.X - a.X) * cdY) - ((c.Y - a.Y) * cdX)) / denominator;
-        return new GraphPoint(a.X + (t * abX), a.Y + (t * abY));
     }
 
     private static bool SamePoint(GraphPoint left, GraphPoint right) =>
@@ -1502,7 +1537,7 @@ internal static class UnifiedEdgeRouter
                 GraphPoint a = points[segment - 1];
                 GraphPoint b = points[segment];
                 var bounds = SegmentBounds(a, b);
-                foreach (var previous in index.Query(bounds))
+                foreach (var previous in index.QuerySparse(bounds))
                 {
                     if (previous.Route == i
                         || GraphGeometry.IntersectSegments(previous.A, previous.B, a, b) != SegmentIntersectionKind.Proper)
@@ -1541,7 +1576,7 @@ internal static class UnifiedEdgeRouter
                 MathF.Min(a.Y, b.Y),
                 MathF.Abs(b.X - a.X),
                 MathF.Abs(b.Y - a.Y));
-            var candidates = obstacleIndex.Query(bounds);
+            var candidates = obstacleIndex.QuerySparse(bounds);
             spatialCandidates += candidates.Count;
             foreach (int candidate in candidates)
             {

@@ -74,6 +74,61 @@ internal static class GraphGeometry
         return SegmentIntersectionKind.EndpointOnInterior;
     }
 
+    /// <summary>
+    /// Returns the deterministic physical contact represented by a point intersection. Direction
+    /// and segment permutation do not affect the result. Proper intersections use the exact dyadic
+    /// determinant of the binary32 inputs; endpoint contacts return the canonical endpoint accepted
+    /// by the same epsilon-aware predicate as <see cref="IntersectSegments"/>.
+    /// </summary>
+    internal static GraphPoint ContactPoint(
+        GraphPoint a,
+        GraphPoint b,
+        GraphPoint c,
+        GraphPoint d,
+        SegmentIntersectionKind kind)
+    {
+        if (kind is not (SegmentIntersectionKind.Proper or SegmentIntersectionKind.EndpointOnInterior))
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        RequireFinite(a);
+        RequireFinite(b);
+        RequireFinite(c);
+        RequireFinite(d);
+
+        if (ComparePoint(a, b) > 0)
+            (a, b) = (b, a);
+        if (ComparePoint(c, d) > 0)
+            (c, d) = (d, c);
+        if (CompareSegment(a, b, c, d) > 0)
+            (a, b, c, d) = (c, d, a, b);
+
+        if (kind == SegmentIntersectionKind.EndpointOnInterior)
+        {
+            GraphPoint[] endpoints =
+            [
+                .. new[] { a, b }.Where(point => OnSegment(c, d, point)),
+                .. new[] { c, d }.Where(point => OnSegment(a, b, point)),
+            ];
+            if (endpoints.Length > 0)
+                return endpoints.OrderBy(point => point.X).ThenBy(point => point.Y).First();
+        }
+
+        Dyadic rx = Dyadic.FromFloat(b.X) - Dyadic.FromFloat(a.X);
+        Dyadic ry = Dyadic.FromFloat(b.Y) - Dyadic.FromFloat(a.Y);
+        Dyadic sx = Dyadic.FromFloat(d.X) - Dyadic.FromFloat(c.X);
+        Dyadic sy = Dyadic.FromFloat(d.Y) - Dyadic.FromFloat(c.Y);
+        Dyadic qx = Dyadic.FromFloat(c.X) - Dyadic.FromFloat(a.X);
+        Dyadic qy = Dyadic.FromFloat(c.Y) - Dyadic.FromFloat(a.Y);
+        Dyadic denominator = (rx * sy) - (ry * sx);
+        if (denominator.Sign == 0)
+            throw new InvalidOperationException("A point intersection has no unique supporting-line contact.");
+        double t = Dyadic.Divide((qx * sy) - (qy * sx), denominator);
+        var contact = new GraphPoint(
+            (float)((double)a.X + (t * ((double)b.X - a.X))),
+            (float)((double)a.Y + (t * ((double)b.Y - a.Y))));
+        RequireFinite(contact);
+        return contact;
+    }
+
     /// <summary>Returns whether any segment of a polyline touches or enters a rectangle.</summary>
     public static bool PolylineIntersectsRect(IReadOnlyList<GraphPoint> points, GraphRect rect)
     {
@@ -228,6 +283,12 @@ internal static class GraphGeometry
         return x != 0 ? x : first.Y.CompareTo(second.Y);
     }
 
+    private static int CompareSegment(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d)
+    {
+        int start = ComparePoint(a, c);
+        return start != 0 ? start : ComparePoint(b, d);
+    }
+
     private static void RequireFinite(GraphPoint point)
     {
         if (!float.IsFinite(point.X) || !float.IsFinite(point.Y))
@@ -243,6 +304,23 @@ internal static class GraphGeometry
     private readonly record struct Dyadic(BigInteger Significand, int Exponent) : IComparable<Dyadic>
     {
         public int Sign => Significand.Sign;
+
+        public static double Divide(Dyadic numerator, Dyadic denominator)
+        {
+            if (denominator.Significand.IsZero)
+                throw new DivideByZeroException();
+            if (numerator.Significand.IsZero)
+                return 0d;
+
+            const int retainedBits = 60;
+            int numeratorShift = Math.Max(0, checked((int)BigInteger.Abs(numerator.Significand).GetBitLength()) - retainedBits);
+            int denominatorShift = Math.Max(0, checked((int)BigInteger.Abs(denominator.Significand).GetBitLength()) - retainedBits);
+            double numeratorMantissa = (double)(numerator.Significand >> numeratorShift);
+            double denominatorMantissa = (double)(denominator.Significand >> denominatorShift);
+            int exponent = checked(
+                numerator.Exponent + numeratorShift - denominator.Exponent - denominatorShift);
+            return Math.ScaleB(numeratorMantissa / denominatorMantissa, exponent);
+        }
 
         public static Dyadic FromFloat(float value)
         {

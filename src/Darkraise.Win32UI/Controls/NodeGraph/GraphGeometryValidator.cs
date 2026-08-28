@@ -164,7 +164,7 @@ internal static class GraphGeometryValidator
             foreach (var painted in route.Path.Segments)
             {
                 var current = new RouteSegment(route.Edge, painted.Start, painted.End);
-                foreach (RouteSegment previous in segmentIndex.Query(Bounds(current.A, current.B)))
+                foreach (RouteSegment previous in segmentIndex.QuerySparse(Bounds(current.A, current.B)))
                 {
                     if (ReferenceEquals(previous.Edge, current.Edge))
                         continue;
@@ -186,7 +186,7 @@ internal static class GraphGeometryValidator
                             primary,
                             secondary,
                             kind,
-                            IntersectionPoint(primary.A, primary.B, secondary.A, secondary.B));
+                            GraphGeometry.ContactPoint(primary.A, primary.B, secondary.A, secondary.B, kind));
                 }
                 segmentIndex.Add(current, Bounds(current.A, current.B));
             }
@@ -232,7 +232,7 @@ internal static class GraphGeometryValidator
         for (int i = 0; i < nodes.Count; i++)
         {
             GraphRect first = bounds(nodes[i]);
-            foreach (int other in index.Query(first))
+            foreach (int other in index.QuerySparse(first))
             {
                 if (other <= i)
                     continue;
@@ -258,7 +258,7 @@ internal static class GraphGeometryValidator
         {
             GraphPoint a = painted.Start;
             GraphPoint b = painted.End;
-            foreach (int nodeIndex in obstacleIndex.Query(Bounds(a, b)))
+            foreach (int nodeIndex in obstacleIndex.QuerySparse(Bounds(a, b)))
             {
                 GraphNode node = nodes[nodeIndex];
                 if (reported.Contains(nodeIndex) || node.Id == edge.SourceId || node.Id == edge.TargetId)
@@ -375,24 +375,18 @@ internal static class GraphGeometryValidator
 
     private static GraphPoint IntersectionPoint(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d)
     {
-        float abX = b.X - a.X;
-        float abY = b.Y - a.Y;
-        float cdX = d.X - c.X;
-        float cdY = d.Y - c.Y;
-        float denominator = (abX * cdY) - (abY * cdX);
-        if (MathF.Abs(denominator) > GraphGeometry.Epsilon)
-        {
-            float t = (((c.X - a.X) * cdY) - ((c.Y - a.Y) * cdX)) / denominator;
-            return new GraphPoint(a.X + (t * abX), a.Y + (t * abY));
-        }
+        SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(a, b, c, d);
+        if (kind is SegmentIntersectionKind.Proper or SegmentIntersectionKind.EndpointOnInterior)
+            return GraphGeometry.ContactPoint(a, b, c, d, kind);
 
-        if (Contains(a, b, c))
-            return c;
-        if (Contains(a, b, d))
-            return d;
-        if (Contains(c, d, a))
-            return a;
-        return b;
+        GraphPoint[] candidates = new[] { a, b, c, d }
+            .Where(point => Contains(a, b, point) && Contains(c, d, point))
+            .OrderBy(point => point.X)
+            .ThenBy(point => point.Y)
+            .ToArray();
+        return candidates.Length > 0
+            ? candidates[0]
+            : new[] { a, b, c, d }.OrderBy(point => point.X).ThenBy(point => point.Y).First();
     }
 
     private static bool Contains(GraphPoint a, GraphPoint b, GraphPoint point) =>
