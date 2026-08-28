@@ -51,7 +51,7 @@ Each rigid body declares one of two internal-placement policies.
 
 ### 4.1 Fixed-reference templates
 
-Declarations, recognized rings, full fans, east fans, and cascades retain their dedicated local algorithms. They expose:
+Recognized rings, full fans, and cascades retain their dedicated body-local algorithms. In the current production decomposition, an east-fan hint deliberately emits a cascade body, while declaration ribbons are island-packer structure rather than `OrganicBody` instances. `Declaration` and `FanEast` remain accepted factory compatibility kinds for explicitly constructed inputs, but tests may not invent local coordinates and label them recognizer output. Production body templates expose:
 
 - immutable member-relative rectangles;
 - an explicit ordered list of allowed orientations; when the existing body contract supplies none, the only allowed orientation is its existing orientation;
