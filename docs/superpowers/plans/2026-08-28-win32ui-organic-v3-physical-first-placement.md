@@ -269,7 +269,14 @@ internal sealed record PhysicalEmbeddingSeedResult(
     IReadOnlyDictionary<int, GraphPoint> NodePositions,
     IReadOnlyDictionary<int, GraphPoint> BodyTranslations,
     IReadOnlyList<OrganicBodyTemplate> FrozenBodies,
-    OrganicPhysicalEmbeddingResult Embedding);
+    OrganicPhysicalEmbeddingResult Embedding,
+    PhysicalEmbeddingSeedCounters Counters);
+
+internal sealed record PhysicalEmbeddingSeedCounters(
+    int EventConstraints,
+    int RegularizedContacts,
+    int ScaleProbes,
+    int MaximumScaleExponent);
 
 ```
 
@@ -304,7 +311,7 @@ Build the documented 10-node, 19-edge, seven-constraint fixture. Use Task 1's ph
 - separates every clearance rectangle;
 - clears every accepted and residual direct segment from every foreign clearance rectangle.
 
-Also test a fixed ring, fan, cascade, and declaration adjacent to external incidences; member-relative deltas must remain byte-for-byte equal to the dedicated local result. Add the reversal and impossible-template refusal cases here, before production implementation, and verify they fail with the missing builder/structured behavior.
+Also test a fixed ring, fan, cascade, and declaration adjacent to external incidences; member-relative deltas must remain byte-for-byte equal to the dedicated local result. Add reversal plus invariant fixed-template contact, incompatible fixed incident cone, precedence tie/incompatible direction, finite-scale exhaustion, and impossible-template refusal cases here before production implementation; require stable certified-family reasons/offenders and no partial result. Pin the generic certified-family witness: starting from the Task 1 seed, moving embedding-derived member `6` by `(-5/16,-4/16)` is exact-valid with all 19 direct segments clear, unchanged 15/4 identities, preserved rotations/seven face signs, and strict member Y order; the implementation need not return that exact coordinate but must return an objective-no-worse certified result.
 
 - [ ] **Step 5: Run seed-builder tests and verify RED**
 
@@ -316,15 +323,18 @@ For each body ordered by stable body ID:
 
 1. collect its physical seed vertices in repository order;
 2. for fixed templates, enumerate only `AllowedOrientations` in list order, align template centroid to the member seed centroid, and rank valid candidates by squared seed error then orientation index;
-3. for embedding-derived templates, normalize the member physical seed, use stable rank to break equal coordinates, and expand only the local conflicting axis by the minimum exact clearance gap;
-4. translate bodies apart with indexed rectangle/segment probes while keeping all member local deltas fixed;
-5. validate physical rotation, faces, precedence, and all direct edge-node clearance before returning.
+3. create movable units: one anchor translation per fixed body, and one anchor plus per-member local units for embedding-derived bodies;
+4. choose stable rational direction vectors through finite exact line-avoidance so no relevant contact determinant is identically zero; fixed members share their body's direction and retain byte-identical local deltas;
+5. form the dyadic one-parameter family, enumerate the finite topology/face/precedence event interval, and select the smallest stable dyadic parameter that preserves all strict invariants while removing centerline degeneracies;
+6. certify fixed incident rays have strict local clearance cones and that limiting rotation, protected-face, and precedence signs match the requested embedding;
+7. if positive-area rectangles still contact, probe cluster-aware power-of-two scales through the finite binary32 exponent domain, scaling body anchors and embedding-derived locals but never fixed-template local deltas;
+8. rank exact-valid candidates by `(bounding area, total physical edge length, perturbation magnitude, stable direction/scale index)` and return the first lexicographic minimum with physical rotation, faces, precedence, content/clearance separation, and every accepted/residual direct edge clear.
 
-Return `OrganicPlacementException(PhysicalSeed, ...)` with sorted stable offenders when no finite template candidate fits. The input embedding object is returned unchanged by identity.
+Expose event/contact/scale counters. Return `OrganicPlacementException(PhysicalSeed, ...)` with sorted stable offenders and an explicit certified-family reason for invariant fixed-template contact, incompatible incident cone/precedence direction, or exhausted binary32 scale. This is refusal outside the certified family, not a claim that no arbitrary joint realization exists. The input embedding object is returned unchanged by identity.
 
 - [ ] **Step 7: Confirm reversal and refusal tests are GREEN**
 
-Reverse body, member, node, and edge enumeration. Assert the Step 4 cases now produce identical node positions, body translations, frozen local positions, accepted/residual IDs, and exception offender ordering. Confirm the deliberately impossible fixed template/rotation combination returns no partial result.
+Re-run the Step 4 reversal/refusal fixtures. Assert identical node positions, body translations, frozen local positions, accepted/residual IDs, counters, certified-family reasons, and exception offender ordering. Confirm every impossible case returns no partial result.
 
 - [ ] **Step 8: Run focused and decomposer regressions GREEN**
 
