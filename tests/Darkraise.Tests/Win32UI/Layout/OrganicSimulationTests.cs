@@ -29,45 +29,50 @@ public class OrganicSimulationTests
     }
 
     [Fact]
-    public void LayRingPutsMembersOnACircleClockwiseFromTheTop()
+    public void LayRingLaysTheLoopAsATwoColumnRacetrack()
     {
         var placed = new Dictionary<int, (float X, float Y)>();
-        OrganicSimulation.LayRing(placed, [0, 1, 2, 3], 100f, 100f, 60f, Size);
-        Assert.Equal((80f, 30f), placed[0]);
-        Assert.Equal((140f, 90f), placed[1]);
-        Assert.Equal((80f, 150f), placed[2]);
-        Assert.Equal((20f, 90f), placed[3]);
+        OrganicSimulation.LayRing(placed, [0, 1, 2, 3], 100f, 100f, Size, 40f, 16f);
+        Assert.Equal((40f, 72f), placed[0]);
+        Assert.Equal((40f, 108f), placed[1]);
+        Assert.Equal((120f, 108f), placed[2]);
+        Assert.Equal((120f, 72f), placed[3]);
     }
 
     [Fact]
-    public void RingRadiusFitsTheMembersAndNeverBelowTheSpring()
+    public void RingBoxIsTwoColumnsAndTheGapBetween()
     {
-        Assert.Equal(80f, OrganicSimulation.RingRadius([0, 1, 2], Size, 40f, 16f, 80f));
-        float wide = OrganicSimulation.RingRadius(Enumerable.Range(0, 12).ToList(), Size, 40f, 16f, 80f);
-        Assert.True(wide > 80f);
-        var (w, h) = OrganicSimulation.RingBox([0, 1, 2], Size, 40f, 16f, 80f);
-        Assert.Equal(240f, w);
-        Assert.Equal(196f, h);
+        var (w, h) = OrganicSimulation.RingBox([0, 1, 2], Size, 40f, 16f);
+        Assert.Equal(120f, w);
+        Assert.Equal(56f, h);
     }
 
     /// <summary>
     /// Sixteen near-square cards on one ring, the shape and size begin.svr's state loop takes in
-    /// Simple mode. The radius is sized by arc length, but the cards are axis-aligned boxes: at
-    /// the diagonal positions of the circle an arc's worth of chord splits into components that
-    /// are both smaller than the card, so neighbours overlap even though the arc "fits" them.
-    /// The radius must hold the gap-grown card diagonal as a chord between neighbours.
+    /// Simple mode. Every loop edge must join a vertical or horizontal neighbour, members must
+    /// not overlap, and the whole loop must stay inside the box the cascade reserved for it -
+    /// the racetrack replaced a circle whose interior alone was several times the members' area.
     /// </summary>
     [Fact]
-    public void RingMembersNeverOverlapAtAnyAngleOfTheCircle()
+    public void RingMembersStayApartAndInsideTheReservedBox()
     {
         const float columnGap = 8f;
         const float rowGap = 4f;
         static (float W, float H) Card(int _) => (37f, 55f);
         var order = Enumerable.Range(0, 16).ToList();
 
-        float radius = OrganicSimulation.RingRadius(order, Card, columnGap, rowGap, 45f);
+        var (boxW, boxH) = OrganicSimulation.RingBox(order, Card, columnGap, rowGap);
         var placed = new Dictionary<int, (float X, float Y)>();
-        OrganicSimulation.LayRing(placed, order, 1000f, 1000f, radius, Card);
+        OrganicSimulation.LayRing(placed, order, 1000f, 1000f, Card, columnGap, rowGap);
+
+        Assert.Equal(37f + columnGap + 37f, boxW);
+        Assert.Equal((8f * 55f) + (7f * rowGap), boxH);
+        foreach (int id in order)
+        {
+            var at = placed[id];
+            Assert.True(at.X >= 999f - (boxW / 2f) && at.X + 37f <= 1001f + (boxW / 2f), $"member {id} leaves the box: {at}");
+            Assert.True(at.Y >= 999f - (boxH / 2f) && at.Y + 55f <= 1001f + (boxH / 2f), $"member {id} leaves the box: {at}");
+        }
 
         for (int first = 0; first < order.Count; first++)
         {
@@ -78,7 +83,7 @@ public class OrganicSimulationTests
                 var (aw, ah) = Card(order[first]);
                 var (bw, bh) = Card(order[second]);
                 bool apart = a.X + aw <= b.X || b.X + bw <= a.X || a.Y + ah <= b.Y || b.Y + bh <= a.Y;
-                Assert.True(apart, $"ring members {first} and {second} overlap: {a} {aw}x{ah} vs {b} {bw}x{bh} at radius {radius}");
+                Assert.True(apart, $"ring members {first} and {second} overlap: {a} {aw}x{ah} vs {b} {bw}x{bh}");
             }
         }
     }
