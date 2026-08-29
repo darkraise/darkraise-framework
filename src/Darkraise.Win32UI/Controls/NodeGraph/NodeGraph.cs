@@ -193,6 +193,12 @@ public partial class NodeGraph : ContainerControl
         node.MeasuredHeight = measured.Height;
 
         host.Add(content);
+
+        // A host that is already below the detail floor will not announce a change, so content
+        // arriving into one — a replacement, or a node added while zoomed out — has to be told
+        // where it stands or it draws its detail at a zoom nothing can read.
+        if (content is IGraphNodeDetail detailed)
+            detailed.SetDetailVisible(host.IsDetailVisible);
     }
 
     /// <summary>

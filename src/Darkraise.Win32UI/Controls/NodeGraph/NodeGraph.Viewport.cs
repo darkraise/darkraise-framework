@@ -15,6 +15,31 @@ public partial class NodeGraph
         set => SetViewport(value);
     }
 
+    private float _detailFloor = 20f;
+
+    /// <summary>
+    /// The screen height, in pixels, below which a node paints as its bare box: background, border
+    /// and shape, but none of its content. A card zoomed to ten pixels renders its label and icon
+    /// as noise - a 241-node script at fit-to-view sits near a quarter zoom, where nothing inside a
+    /// card is legible and the detail only muddies the shapes. A floor on rendered height rather
+    /// than a zoom threshold keeps a large node's label longer than a small one's, which is the way
+    /// round that reads. Zero paints every node's content at every zoom.
+    /// </summary>
+    public float DetailFloor
+    {
+        get => _detailFloor;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0f)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The detail floor must be finite and not negative.");
+            if (_detailFloor == value)
+                return;
+            _detailFloor = value;
+            SyncNodeHostBounds();
+            Invalidate();
+        }
+    }
+
     private float _minZoom = 0.25f;
 
     private float _maxZoom = 4f;
