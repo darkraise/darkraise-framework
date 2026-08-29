@@ -18,6 +18,11 @@ using Darkraise.Win32UI.Controls;
 /// </summary>
 public sealed class OrganicLayout : IGraphLayout
 {
+    private const int BodyRepairPasses = 64;
+
+    private const float RepairMargin = 1f / 16f;
+
+
     public OrganicLayoutOptions Options { get; init; } = new();
 
     public LayoutResult Compute(LayoutGraph graph)
@@ -743,6 +748,91 @@ public sealed class OrganicLayout : IGraphLayout
                 bodyAt[body] = FinitePoint(new GraphPoint(
                     bodyAt[body].X, bodyAt[body].Y + translationY[body]));
 
+            // Doubling every body position is a global answer to a local fault: it pays for one
+            // offending pair by moving all of them, and hands back a drawing several times the size
+            // of the one it started from. Move the offenders themselves instead, and keep the
+            // repaired map only when it comes out both valid and still in reading order - a partial
+            // repair is worth less than the expansion pass that would otherwise have run.
+            var beforeRepair = bodyAt.ToDictionary(pair => pair.Key, pair => pair.Value);
+            for (int repair = 0; repair < BodyRepairPasses; repair++)
+            {
+                OrganicBodyValidationDiagnostics repairing;
+                try
+                {
+                    EnsureFinite(bodyAt.Values);
+                    repairing = OrganicBodyCompactor.ValidateGeometry(validationInput, bodyAt);
+                }
+                catch (InvalidOperationException error)
+                    when (error.InnerException is OrganicBodyGeometryBoundaryException)
+                {
+                    break;
+                }
+                if (repairing.IsValid || !MoveOffender(repairing.Fault))
+                    break;
+            }
+            if (!RepairHolds())
+            {
+                foreach (var (body, at) in beforeRepair)
+                    bodyAt[body] = at;
+            }
+
+            bool MoveOffender(OrganicBodyFault fault)
+            {
+                int moving;
+                GraphPoint move;
+                if (fault.Kind == OrganicBodyFaultKind.BodyPair)
+                {
+                    moving = Math.Max(fault.Body, fault.Other);
+                    int staying = Math.Min(fault.Body, fault.Other);
+                    move = SeparationMove(
+                        bodyBoxes[staying], bodyAt[staying], bodyBoxes[moving], bodyAt[moving], rowGap);
+                }
+                else if (fault.Kind == OrganicBodyFaultKind.BodyEdge)
+                {
+                    var blocked = validationInput.Edges[fault.Other];
+                    moving = fault.Body;
+                    move = ClearanceMove(
+                        bodyAt[blocked.SourceBody], bodyAt[blocked.TargetBody],
+                        bodyBoxes[moving], bodyAt[moving], rowGap);
+                }
+                else
+                {
+                    return false;
+                }
+
+                if (MathF.Abs(move.X) <= GraphGeometry.Epsilon && MathF.Abs(move.Y) <= GraphGeometry.Epsilon)
+                    return false;
+
+                var moved = new GraphPoint(bodyAt[moving].X + move.X, bodyAt[moving].Y + move.Y);
+                if (!float.IsFinite(moved.X) || !float.IsFinite(moved.Y))
+                    return false;
+
+                bodyAt[moving] = moved;
+                return true;
+            }
+
+            bool RepairHolds()
+            {
+                try
+                {
+                    EnsureFinite(bodyAt.Values);
+                    var repaired = OrganicBodyCompactor.ValidateGeometry(validationInput, bodyAt);
+                    if (!repaired.IsValid && !IsRotationOnly(repaired.Failure))
+                        return false;
+                }
+                catch (InvalidOperationException error)
+                    when (error.InnerException is OrganicBodyGeometryBoundaryException)
+                {
+                    return false;
+                }
+
+                return graph.OrderConstraints.All(constraint => graph.SortsBefore(
+                    constraint.BeforeId,
+                    AnchorAt(index[constraint.BeforeId]),
+                    constraint.AfterId,
+                    AnchorAt(index[constraint.AfterId])));
+            }
+
             string previousFailure = string.Empty;
             int stalled = 0;
             for (int expansion = 0; expansion <= 24; expansion++)
@@ -875,6 +965,76 @@ public sealed class OrganicLayout : IGraphLayout
                 bodyAt[body].X + bodyRelative[card].X - boxX[card],
                 bodyAt[body].Y + bodyRelative[card].Y - boxY[card]));
         }
+    }
+
+    /// <summary>
+    /// The move that takes the second body clear of the first, along whichever axis it is nearer to
+    /// leaving. Only the second body moves, so the caller decides which of a pair gives way.
+    /// </summary>
+    internal static GraphPoint SeparationMove(
+        GraphRect firstBox,
+        GraphPoint firstAt,
+        GraphRect secondBox,
+        GraphPoint secondAt,
+        float gap)
+    {
+        float firstLeft = firstAt.X + firstBox.X;
+        float secondLeft = secondAt.X + secondBox.X;
+        float firstTop = firstAt.Y + firstBox.Y;
+        float secondTop = secondAt.Y + secondBox.Y;
+        float acrossOverlap = MathF.Min(firstLeft + firstBox.Width, secondLeft + secondBox.Width)
+            - MathF.Max(firstLeft, secondLeft) + gap;
+        float downOverlap = MathF.Min(firstTop + firstBox.Height, secondTop + secondBox.Height)
+            - MathF.Max(firstTop, secondTop) + gap;
+        if (acrossOverlap <= 0f || downOverlap <= 0f)
+            return new GraphPoint(0f, 0f);
+
+        acrossOverlap += RepairMargin;
+        downOverlap += RepairMargin;
+        return acrossOverlap < downOverlap
+            ? new GraphPoint(secondAt.X >= firstAt.X ? acrossOverlap : -acrossOverlap, 0f)
+            : new GraphPoint(0f, secondAt.Y >= firstAt.Y ? downOverlap : -downOverlap);
+    }
+
+    /// <summary>
+    /// The move that steps a body off an edge that runs through it, straight out from the segment
+    /// far enough for the gap-grown box to clear it, or none when it is already clear.
+    /// </summary>
+    internal static GraphPoint ClearanceMove(
+        GraphPoint start,
+        GraphPoint end,
+        GraphRect box,
+        GraphPoint at,
+        float gap)
+    {
+        float runX = end.X - start.X;
+        float runY = end.Y - start.Y;
+        float run = MathF.Sqrt((runX * runX) + (runY * runY));
+        if (!float.IsFinite(run) || run <= GraphGeometry.Epsilon)
+            return new GraphPoint(0f, 0f);
+
+        // The outward normal of the segment, and how far the box reaches along it.
+        float normalX = -runY / run;
+        float normalY = runX / run;
+        float centreX = at.X + box.X + (box.Width / 2f);
+        float centreY = at.Y + box.Y + (box.Height / 2f);
+        float side = ((centreX - start.X) * normalX) + ((centreY - start.Y) * normalY);
+        // The clearance is measured against the box grown by the gap on every side, not the box
+        // plus the gap along the normal: for a slanted edge those differ by up to the gap again,
+        // and a move that lands exactly on the shorter one leaves the edge still touching.
+        float reach = (MathF.Abs(normalX) * (box.Width + (2f * gap)) / 2f)
+            + (MathF.Abs(normalY) * (box.Height + (2f * gap)) / 2f);
+        // Landing exactly on the clearance leaves the box tangent to the edge, which still counts
+        // as an intersection, and at these coordinates a float epsilon is below the last place of
+        // the arithmetic that produced them. Overshoot by the quantum the placement works in.
+        float needed = reach - MathF.Abs(side) + RepairMargin;
+        if (needed <= 0f)
+            return new GraphPoint(0f, 0f);
+
+        // A body centred on the segment has no side to keep; the normal's own direction breaks the
+        // tie so the move stays deterministic.
+        float sign = side < 0f ? -1f : 1f;
+        return new GraphPoint(sign * needed * normalX, sign * needed * normalY);
     }
 
     /// <summary>

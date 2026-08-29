@@ -597,4 +597,64 @@ public class OrganicBodyCompactorTests
 
     private static GraphRect Inflate(GraphRect rect, float amount) =>
         new(rect.X - amount, rect.Y - amount, rect.Width + (2f * amount), rect.Height + (2f * amount));
+
+    [Fact]
+    public void ValidationNamesTheBodiesAFaultInvolvesSoAMoveCanRepairIt()
+    {
+        // A failure string is enough to refuse on but not to act on. Repairing a fault locally,
+        // rather than scaling the whole drawing until it goes away, needs the offenders themselves.
+        GraphRect[] bodies = [new(-50f, -20f, 100f, 40f), new(-50f, -20f, 100f, 40f), new(-10f, -10f, 20f, 20f)];
+        var overlapping = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(0f, 0f),
+            [1] = new(30f, 0f),
+            [2] = new(0f, 400f),
+        };
+        var input = new OrganicBodyPlacementInput(
+            bodies, [], overlapping, [], new Dictionary<int, IReadOnlyList<int>>(), 4f, 0);
+
+        var pair = OrganicBodyCompactor.ValidateGeometry(input, overlapping);
+
+        Assert.False(pair.IsValid);
+        Assert.Equal(OrganicBodyFaultKind.BodyPair, pair.Fault.Kind);
+        Assert.Equal(0, pair.Fault.Body);
+        Assert.Equal(1, pair.Fault.Other);
+
+        // An edge that runs through a third body names that body and the edge it is blocking.
+        var blocked = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(0f, 0f),
+            [1] = new(600f, 0f),
+            [2] = new(300f, 0f),
+        };
+        var blocking = new OrganicBodyPlacementInput(
+            bodies,
+            [new OrganicBodyEdge(7, 0, 1, [0], true)],
+            blocked,
+            [],
+            new Dictionary<int, IReadOnlyList<int>>(),
+            4f,
+            0);
+
+        var edge = OrganicBodyCompactor.ValidateGeometry(blocking, blocked);
+
+        Assert.False(edge.IsValid);
+        Assert.Equal(OrganicBodyFaultKind.BodyEdge, edge.Fault.Kind);
+        Assert.Equal(2, edge.Fault.Body);
+        Assert.Equal(0, edge.Fault.Other);
+
+        // A clean map leaves no fault to act on.
+        var clear = new Dictionary<int, GraphPoint>
+        {
+            [0] = new(0f, 0f),
+            [1] = new(0f, 200f),
+            [2] = new(0f, 400f),
+        };
+        Assert.Equal(
+            OrganicBodyFaultKind.None,
+            OrganicBodyCompactor.ValidateGeometry(
+                new OrganicBodyPlacementInput(
+                    bodies, [], clear, [], new Dictionary<int, IReadOnlyList<int>>(), 4f, 0),
+                clear).Fault.Kind);
+    }
 }

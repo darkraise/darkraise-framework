@@ -11,6 +11,22 @@ internal sealed record OrganicBodyPlacementInput(
     float NodeGap,
     int Iterations);
 
+/// <summary>The kind of fault a validation failure found, where a local move could settle it.</summary>
+internal enum OrganicBodyFaultKind
+{
+    None,
+    BodyPair,
+    BodyEdge,
+}
+
+/// <summary>
+/// The offenders a validation failure names. For a body pair both fields are bodies; for a body
+/// blocking an edge, <paramref name="Body"/> is the body in the way and <paramref name="Other"/>
+/// the index of the edge it blocks. A failure string is enough to refuse on, but repairing a fault
+/// where it lies rather than scaling the drawing until it goes away needs the offenders themselves.
+/// </summary>
+internal readonly record struct OrganicBodyFault(OrganicBodyFaultKind Kind, int Body, int Other);
+
 internal sealed record OrganicBodyValidationDiagnostics(
     bool IsValid,
     string Failure,
@@ -19,7 +35,8 @@ internal sealed record OrganicBodyValidationDiagnostics(
     int EdgePairCandidates,
     int BodyPairBoundsTests,
     int BodyEdgeBoundsTests,
-    int EdgePairBoundsTests);
+    int EdgePairBoundsTests,
+    OrganicBodyFault Fault = default);
 
 internal sealed class OrganicBodyGeometryBoundaryException : Exception;
 
@@ -227,12 +244,15 @@ internal static class OrganicBodyCompactor
                 bodyPairs++;
                 var b = At(input.Bodies[second], positions[second]);
                 if (!SeparatedBy(a, b, input.NodeGap))
-                    return Invalid($"bodies {first} and {second}", bodyPairs, bodyEdges, edgePairs);
+                    return Invalid(
+                        $"bodies {first} and {second}", bodyPairs, bodyEdges, edgePairs,
+                        fault: new OrganicBodyFault(OrganicBodyFaultKind.BodyPair, first, second));
             }
         }
 
-        foreach (var edge in input.Edges)
+        for (int edgeIndex = 0; edgeIndex < input.Edges.Count; edgeIndex++)
         {
+            var edge = input.Edges[edgeIndex];
             var start = positions[edge.SourceBody];
             var end = positions[edge.TargetBody];
             for (int body = 0; body < input.Bodies.Count; body++)
@@ -244,7 +264,10 @@ internal static class OrganicBodyCompactor
                     start,
                     end,
                     Inflate(At(input.Bodies[body], positions[body]), input.NodeGap)))
-                    return Invalid($"edge {edge.Id} and body {body}", bodyPairs, bodyEdges, edgePairs);
+                    return Invalid(
+                        $"edge {edge.Id} and body {body}", bodyPairs, bodyEdges, edgePairs,
+                        fault: new OrganicBodyFault(
+                            OrganicBodyFaultKind.BodyEdge, body, edgeIndex));
             }
         }
 
@@ -304,11 +327,17 @@ internal static class OrganicBodyCompactor
             }
         }
         string? geometryFailure = null;
+        var geometryFault = default(OrganicBodyFault);
         int bodyPairs = bodyPairCandidates.Count;
         foreach (var pair in bodyPairCandidates.OrderBy(pair => pair.First).ThenBy(pair => pair.Second))
         {
             if (!SeparatedBy(bodyBounds[pair.First], bodyBounds[pair.Second], input.NodeGap))
+            {
                 geometryFailure ??= $"bodies {pair.First} and {pair.Second}";
+                geometryFault = geometryFault.Kind == OrganicBodyFaultKind.None
+                    ? new OrganicBodyFault(OrganicBodyFaultKind.BodyPair, pair.First, pair.Second)
+                    : geometryFault;
+            }
         }
 
         var clearanceIndex = new BoundsIndex(bodyEdgeEntries);
@@ -336,7 +365,12 @@ internal static class OrganicBodyCompactor
                 positions[edge.SourceBody],
                 positions[edge.TargetBody],
                 Inflate(bodyBounds[pair.Body], input.NodeGap)))
+            {
                 geometryFailure ??= $"edge {edge.Id} and body {pair.Body}";
+                geometryFault = geometryFault.Kind == OrganicBodyFaultKind.None
+                    ? new OrganicBodyFault(OrganicBodyFaultKind.BodyEdge, pair.Body, pair.Edge)
+                    : geometryFault;
+            }
         }
 
         var segmentEntries = new BoundEntry[input.Edges.Count];
@@ -379,7 +413,8 @@ internal static class OrganicBodyCompactor
         if (geometryFailure is not null)
             return Invalid(
                 geometryFailure, bodyPairs, bodyEdges, edgePairs,
-                bodyIndex.BoundsTests, clearanceIndex.BoundsTests, segmentIndex.BoundsTests);
+                bodyIndex.BoundsTests, clearanceIndex.BoundsTests, segmentIndex.BoundsTests,
+                geometryFault);
 
         string invariantFailure = InvariantFailure(input, positions);
         return invariantFailure.Length == 0
@@ -445,9 +480,10 @@ internal static class OrganicBodyCompactor
         int edgePairs,
         int bodyPairBoundsTests = 0,
         int bodyEdgeBoundsTests = 0,
-        int edgePairBoundsTests = 0) => new(
+        int edgePairBoundsTests = 0,
+        OrganicBodyFault fault = default) => new(
             false, failure, bodyPairs, bodyEdges, edgePairs,
-            bodyPairBoundsTests, bodyEdgeBoundsTests, edgePairBoundsTests);
+            bodyPairBoundsTests, bodyEdgeBoundsTests, edgePairBoundsTests, fault);
 
     private static void ValidateInput(OrganicBodyPlacementInput input)
     {

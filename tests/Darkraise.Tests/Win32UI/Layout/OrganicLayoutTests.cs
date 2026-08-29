@@ -1147,4 +1147,38 @@ public class OrganicLayoutTests
             OrganicLayout.RequiredBodyClearance(
                 wide, wideAt, narrow, new GraphPoint(582f + 208f + 96f + 8f, 11933f), 8f));
     }
+
+    [Fact]
+    public void ARepairMovesOnlyTheOffenderFarEnoughToClearIt()
+    {
+        // Two boxes overlapping more across than down: the shorter way out is down, and only the
+        // second body moves.
+        var wide = new GraphRect(-50f, -20f, 100f, 40f);
+        var move = OrganicLayout.SeparationMove(
+            wide, new GraphPoint(0f, 0f), wide, new GraphPoint(30f, 0f), 4f);
+        Assert.Equal(0f, move.X);
+        Assert.Equal(44f, move.Y, 3f);
+
+        // A body sitting on an edge steps off it perpendicular, by its own half-depth plus the gap.
+        var small = new GraphRect(-10f, -10f, 20f, 20f);
+        var off = OrganicLayout.ClearanceMove(
+            new GraphPoint(0f, 0f), new GraphPoint(600f, 0f), small, new GraphPoint(300f, 0f), 4f);
+        Assert.Equal(0f, off.X, 3f);
+        Assert.Equal(14f, MathF.Abs(off.Y), 3f);
+
+        // A slanted edge is the case that matters: the validator grows the box on every side, so
+        // clearing only the body's reach along the normal plus the gap leaves it still touching.
+        var slanted = OrganicLayout.ClearanceMove(
+            new GraphPoint(0f, 0f), new GraphPoint(600f, 600f), small, new GraphPoint(300f, 300f), 4f);
+        Assert.Equal(
+            19.8f,
+            MathF.Sqrt((slanted.X * slanted.X) + (slanted.Y * slanted.Y)),
+            1f);
+
+        // A body already clear of the edge is left alone.
+        var clear = OrganicLayout.ClearanceMove(
+            new GraphPoint(0f, 0f), new GraphPoint(600f, 0f), small, new GraphPoint(300f, 400f), 4f);
+        Assert.Equal(0f, clear.X, 3f);
+        Assert.Equal(0f, clear.Y, 3f);
+    }
 }
