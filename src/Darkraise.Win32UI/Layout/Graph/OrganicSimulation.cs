@@ -56,40 +56,59 @@ internal static class OrganicSimulation
         }
     }
 
-    internal static float RingRadius(List<int> order, Func<int, (float W, float H)> size, float columnGap, float rowGap, float spring)
+    /// <summary>The two columns of a racetrack ring: the first half of the cycle runs down the
+    /// left column, the rest comes back up the right, so every loop edge joins a vertical or
+    /// horizontal neighbour. A circle spends its whole interior on nothing - a sixteen-member ring
+    /// of standard cards took over a million square units - while the racetrack is two card
+    /// columns and a gap.</summary>
+    private static (List<int> Left, List<int> Right) RingColumns(List<int> order)
     {
-        float footprint = order.Max(id => MathF.Max(size(id).W, size(id).H) + columnGap);
-        // The arc affords each member its footprint, but members are axis-aligned boxes: at a
-        // diagonal position of the circle a chord splits into components that can both be smaller
-        // than the box, so neighbours meet even though the arc "fits" them. Hold the gap-grown box
-        // diagonal as the chord between neighbours, plus the rounding LayRing applies to centres.
-        float diagonal = 2f + order.Max(id =>
+        int left = (order.Count + 1) / 2;
+        return (order.Take(left).ToList(), order.Skip(left).ToList());
+    }
+
+    /// <summary>The box a ring takes up in a cascade: two member columns and the gap between.</summary>
+    internal static (float W, float H) RingBox(List<int> order, Func<int, (float W, float H)> size, float columnGap, float rowGap)
+    {
+        var (left, right) = RingColumns(order);
+        float leftW = left.Max(id => size(id).W);
+        float rightW = right.Count == 0 ? 0f : right.Max(id => size(id).W);
+        float leftH = left.Sum(id => size(id).H) + ((left.Count - 1) * rowGap);
+        float rightH = right.Count == 0 ? 0f : right.Sum(id => size(id).H) + ((right.Count - 1) * rowGap);
+        return (
+            leftW + (right.Count == 0 ? 0f : columnGap + rightW),
+            MathF.Max(leftH, rightH));
+    }
+
+    /// <summary>Members on the racetrack centred at (cx, cy): down the left column in link order,
+    /// back up the right, each card centred in its column, the columns centred on each other.</summary>
+    internal static void LayRing(Dictionary<int, (float X, float Y)> placed, List<int> order, float cx, float cy, Func<int, (float W, float H)> size, float columnGap, float rowGap)
+    {
+        var (left, right) = RingColumns(order);
+        float leftW = left.Max(id => size(id).W);
+        float rightW = right.Count == 0 ? 0f : right.Max(id => size(id).W);
+        float leftH = left.Sum(id => size(id).H) + ((left.Count - 1) * rowGap);
+        float rightH = right.Count == 0 ? 0f : right.Sum(id => size(id).H) + ((right.Count - 1) * rowGap);
+        float totalW = leftW + (right.Count == 0 ? 0f : columnGap + rightW);
+        float leftCentreX = cx - (totalW / 2f) + (leftW / 2f);
+        float rightCentreX = cx - (totalW / 2f) + leftW + columnGap + (rightW / 2f);
+
+        float y = cy - (leftH / 2f);
+        foreach (int id in left)
         {
             var (w, h) = size(id);
-            return MathF.Sqrt(((w + columnGap) * (w + columnGap)) + ((h + rowGap) * (h + rowGap)));
-        });
-        float step = 2f * MathF.PI / order.Count;
-        float chordRadius = order.Count < 2 ? 0f : diagonal / (2f * MathF.Sin(step / 2f));
-        return MathF.Max(spring, MathF.Max(order.Count * footprint / (2f * MathF.PI), chordRadius));
-    }
+            placed[id] = (MathF.Round(leftCentreX - (w / 2f)), MathF.Round(y));
+            y += h + rowGap;
+        }
 
-    /// <summary>The box a ring takes up in a cascade: its diameter plus the widest member each way.</summary>
-    internal static (float W, float H) RingBox(List<int> order, Func<int, (float W, float H)> size, float columnGap, float rowGap, float spring)
-    {
-        float radius = RingRadius(order, size, columnGap, rowGap, spring);
-        float w = (2f * radius) + order.Max(id => size(id).W) + columnGap;
-        float h = (2f * radius) + order.Max(id => size(id).H) + rowGap;
-        return (w, h);
-    }
-
-    /// <summary>Members evenly round a circle, the first at the top, clockwise in link order.</summary>
-    internal static void LayRing(Dictionary<int, (float X, float Y)> placed, List<int> order, float cx, float cy, float radius, Func<int, (float W, float H)> size)
-    {
-        for (int i = 0; i < order.Count; i++)
+        // The right column is the returning half of the cycle, so it lays bottom-up.
+        y = cy + (rightH / 2f);
+        foreach (int id in right)
         {
-            var (w, h) = size(order[i]);
-            float angle = (-MathF.PI / 2f) + (2f * MathF.PI * i / order.Count);
-            placed[order[i]] = (MathF.Round(cx + (radius * MathF.Cos(angle)) - (w / 2f)), MathF.Round(cy + (radius * MathF.Sin(angle)) - (h / 2f)));
+            var (w, h) = size(id);
+            y -= h;
+            placed[id] = (MathF.Round(rightCentreX - (w / 2f)), MathF.Round(y));
+            y -= rowGap;
         }
     }
 
