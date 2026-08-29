@@ -56,16 +56,27 @@ internal static class OrganicSimulation
         }
     }
 
-    internal static float RingRadius(List<int> order, Func<int, (float W, float H)> size, float columnGap, float spring)
+    internal static float RingRadius(List<int> order, Func<int, (float W, float H)> size, float columnGap, float rowGap, float spring)
     {
         float footprint = order.Max(id => MathF.Max(size(id).W, size(id).H) + columnGap);
-        return MathF.Max(spring, order.Count * footprint / (2f * MathF.PI));
+        // The arc affords each member its footprint, but members are axis-aligned boxes: at a
+        // diagonal position of the circle a chord splits into components that can both be smaller
+        // than the box, so neighbours meet even though the arc "fits" them. Hold the gap-grown box
+        // diagonal as the chord between neighbours, plus the rounding LayRing applies to centres.
+        float diagonal = 2f + order.Max(id =>
+        {
+            var (w, h) = size(id);
+            return MathF.Sqrt(((w + columnGap) * (w + columnGap)) + ((h + rowGap) * (h + rowGap)));
+        });
+        float step = 2f * MathF.PI / order.Count;
+        float chordRadius = order.Count < 2 ? 0f : diagonal / (2f * MathF.Sin(step / 2f));
+        return MathF.Max(spring, MathF.Max(order.Count * footprint / (2f * MathF.PI), chordRadius));
     }
 
     /// <summary>The box a ring takes up in a cascade: its diameter plus the widest member each way.</summary>
     internal static (float W, float H) RingBox(List<int> order, Func<int, (float W, float H)> size, float columnGap, float rowGap, float spring)
     {
-        float radius = RingRadius(order, size, columnGap, spring);
+        float radius = RingRadius(order, size, columnGap, rowGap, spring);
         float w = (2f * radius) + order.Max(id => size(id).W) + columnGap;
         float h = (2f * radius) + order.Max(id => size(id).H) + rowGap;
         return (w, h);
