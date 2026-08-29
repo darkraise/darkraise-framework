@@ -358,12 +358,7 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         int planetBody = Assert.Single(result.RigidGroups, group => group.NodeIds.Contains("planet")).BodyId;
         int worldBody = Assert.Single(result.RigidGroups, group => group.NodeIds.Contains("world")).BodyId;
         Assert.NotEqual(planetBody, worldBody);
-        var world = Centre(graph, result, "world");
-        float planetAngle = Angle(world, Centre(graph, result, "planet"));
-        float closestSpoke = Enumerable.Range(0, 9)
-            .Select(index => AngularDistance(planetAngle, Angle(world, Centre(graph, result, $"leaf-{index}"))))
-            .Min();
-        Assert.True(closestSpoke >= MathF.PI / 6f, $"closest quotient spoke was only {closestSpoke} radians from planet at {planetAngle}");
+        AssertNoEdgeCutsAFanSpoke(graph, result, "world");
     }
 
     [Fact]
@@ -501,12 +496,7 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         Assert.InRange(monotoneFraction, 0.90f, 1f);
         Assert.InRange(reference.Metrics.Width / reference.Metrics.Height, 1.1f, 1.5f);
 
-        var world = Centre(graph, reference, "world");
-        float planetAngle = Angle(world, Centre(graph, reference, "planet"));
-        float closestSpoke = Enumerable.Range(0, 7)
-            .Select(index => AngularDistance(planetAngle, Angle(world, Centre(graph, reference, $"world-leaf-{index}"))))
-            .Min();
-        Assert.True(closestSpoke >= MathF.PI / 9f, $"closest world spoke was only {closestSpoke} radians from the linked planet sector");
+        AssertNoEdgeCutsAFanSpoke(graph, reference, "world");
     }
 
     private static LayoutGraph ReferenceGraph()
@@ -597,6 +587,70 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
             position.Y + footprint.Y,
             footprint.Width,
             footprint.Height);
+    }
+
+
+    /// <summary>
+    /// No drawn link may cut a card on <paramref name="hub"/>'s fan. A hub's linked neighbour sits in
+    /// another body, and the edge to it terminates at the hub in the middle of the ring, so it has to
+    /// cross the ring to get there: the fan owes that corridor a free arc. Asserting an angle instead
+    /// fixes an arbitrary number - the damage threshold is atan(cardHalfExtent / radius), so it moves
+    /// with the radius and the card - and measures from the neighbour rather than from the line that
+    /// would do the cutting, which forbids the neighbour sitting close behind the spoke it attaches
+    /// to. That is the arrangement a dense drawing wants.
+    /// </summary>
+    private static void AssertNoEdgeCutsAFanSpoke(LayoutGraph graph, LayoutResult result, string hub)
+    {
+        var fan = Assert.Single(result.RigidGroups, group => group.NodeIds.Contains(hub));
+        var spokes = fan.NodeIds
+            .Where(id => !string.Equals(id, hub, StringComparison.Ordinal) && graph[id].ParentId is null)
+            .ToArray();
+        Assert.NotEmpty(spokes);
+
+        foreach (string spoke in spokes)
+        {
+            var card = GrownCard(graph, result, spoke);
+            foreach (var edge in graph.Edges)
+            {
+                if (string.Equals(graph.AnchorOf(edge.SourceId), spoke, StringComparison.Ordinal)
+                    || string.Equals(graph.AnchorOf(edge.TargetId), spoke, StringComparison.Ordinal))
+                    continue;
+
+                Assert.False(
+                    GraphGeometry.SegmentIntersectsRect(
+                        DrawnCentre(graph, result, edge.SourceId),
+                        DrawnCentre(graph, result, edge.TargetId),
+                        card),
+                    $"link {edge.SourceId} -> {edge.TargetId} cuts fan spoke {spoke} at {card}");
+            }
+        }
+    }
+
+    /// <summary>The centre a link is drawn from. A port carries no position of its own: it rides on
+    /// its parent at a fixed offset, so its centre has to be resolved through the parent.</summary>
+    private static GraphPoint DrawnCentre(LayoutGraph graph, LayoutResult result, string id)
+    {
+        var node = graph[id];
+        if (node.ParentId is null)
+            return Centre(graph, result, id);
+
+        var parent = result.Positions[node.ParentId];
+        return new GraphPoint(
+            parent.X + node.Offset.X + (node.Size.Width / 2f),
+            parent.Y + node.Offset.Y + (node.Size.Height / 2f));
+    }
+
+    /// <summary>A node's presentation rectangle with the layout's own gap around it, so a link that
+    /// only grazes the card still counts.</summary>
+    private static GraphRect GrownCard(LayoutGraph graph, LayoutResult result, string id)
+    {
+        var footprint = graph.Footprint(id);
+        var position = result.Positions[id];
+        return new GraphRect(
+            position.X + footprint.X - Gap,
+            position.Y + footprint.Y - Gap,
+            footprint.Width + (2f * Gap),
+            footprint.Height + (2f * Gap));
     }
 
     private static GraphPoint Centre(LayoutGraph graph, LayoutResult result, string id)
