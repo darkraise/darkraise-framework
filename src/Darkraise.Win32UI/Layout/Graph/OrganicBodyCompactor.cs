@@ -90,27 +90,49 @@ internal static class OrganicBodyCompactor
         var incident = new List<int>[count];
         for (int body = 0; body < count; body++)
             incident[body] = [];
+        var pairs = new HashSet<(int Source, int Target)>();
+        foreach (var edge in input.Edges)
+            pairs.Add((edge.SourceBody, edge.TargetBody));
+        var bidirectional = new bool[input.Edges.Count];
         for (int edge = 0; edge < input.Edges.Count; edge++)
         {
             incident[input.Edges[edge].SourceBody].Add(edge);
             incident[input.Edges[edge].TargetBody].Add(edge);
+            bidirectional[edge] = pairs.Contains(
+                (input.Edges[edge].TargetBody, input.Edges[edge].SourceBody));
         }
 
+        // A body that did not move and whose neighbours did not move rests exactly where the last
+        // pass left it, so only bodies adjacent to movement are worth revisiting.
+        var dirty = new bool[count];
+        Array.Fill(dirty, true);
         for (int iteration = 0; iteration < iterations; iteration++)
         {
             float travelled = 0f;
+            var moved = new bool[count];
             for (int body = 0; body < count; body++)
             {
-                if (incident[body].Count == 0)
+                if (incident[body].Count == 0 || !dirty[body])
                     continue;
-                var target = RestPosition(input, accepted, incident[body], body);
+                var target = RestPosition(input, accepted, incident[body], bidirectional, body);
                 float dx = target.X - accepted[body].X;
                 float dy = target.Y - accepted[body].Y;
-                travelled += DescendTowards(input, accepted, body, dx, dy);
+                float step = DescendTowards(input, accepted, body, dx, dy);
+                travelled += step;
+                moved[body] |= step > 0f;
             }
 
-            if (travelled <= Quantum)
+            if (travelled <= 1f)
                 break;
+            Array.Fill(dirty, false);
+            for (int body = 0; body < count; body++)
+            {
+                if (!moved[body])
+                    continue;
+                dirty[body] = true;
+                foreach (int edgeIndex in incident[body])
+                    dirty[Other(input.Edges[edgeIndex], body)] = true;
+            }
         }
 
         return new StableDictionary(accepted.OrderBy(pair => pair.Key));
@@ -129,6 +151,7 @@ internal static class OrganicBodyCompactor
         OrganicBodyPlacementInput input,
         Dictionary<int, GraphPoint> positions,
         IReadOnlyList<int> incident,
+        IReadOnlyList<bool> bidirectional,
         int body)
     {
         var centre = Centre(input.Bodies[body], positions[body]);
@@ -159,10 +182,8 @@ internal static class OrganicBodyCompactor
             // Opposite edges between one pair ask for opposite flows; snapping both would average
             // to a collapse onto each other. The pair keeps its direction and one of the two draws
             // as the port model likes; the other is the return line the router bridges.
-            bool bidirectional = input.Edges.Any(candidate =>
-                candidate.SourceBody == edge.TargetBody && candidate.TargetBody == edge.SourceBody);
             (float X, float Y) rest;
-            if ((radial || bidirectional) && !edge.PreferredFlow && distance > GraphGeometry.Epsilon)
+            if ((radial || bidirectional[edgeIndex]) && !edge.PreferredFlow && distance > GraphGeometry.Epsilon)
             {
                 float ux = flowX / distance;
                 float uy = flowY / distance;
@@ -343,13 +364,15 @@ internal static class OrganicBodyCompactor
 
         if (input.Rotation.Count != 0)
         {
+            IReadOnlyDictionary<int, OrganicBodyEdge>? byId = null;
             foreach (int body in Enumerable.Range(0, count))
             {
                 if (body != moved && input.Edges
                     .Where(edge => edge.SourceBody == body || edge.TargetBody == body)
                     .All(edge => edge.SourceBody != moved && edge.TargetBody != moved))
                     continue;
-                if (RotationFailsAt(input, positions, body))
+                byId ??= input.Edges.ToDictionary(edge => edge.Id);
+                if (RotationFailsAt(input, positions, byId, body))
                     return false;
             }
         }
@@ -360,12 +383,12 @@ internal static class OrganicBodyCompactor
     private static bool RotationFailsAt(
         OrganicBodyPlacementInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
+        IReadOnlyDictionary<int, OrganicBodyEdge> byId,
         int body)
     {
         var expected = input.Rotation[body];
         if (expected.Count < 3)
             return false;
-        var byId = input.Edges.ToDictionary(edge => edge.Id);
         var actual = expected.OrderBy(edgeId => edgeId, Comparer<int>.Create(CompareRays)).ToArray();
         return !CyclicEqual(expected, actual);
 

@@ -46,6 +46,7 @@ public sealed class OrganicLayout : IGraphLayout
 
     private LayoutResult ComputeCore(LayoutGraph graph)
     {
+
         var anchors = graph.Anchors;
         int n = anchors.Count;
         var positions = new Dictionary<string, GraphPoint>(n);
@@ -153,6 +154,32 @@ public sealed class OrganicLayout : IGraphLayout
         // direction the drawn corridor will arrive from.
         var quotientBlocked = placement.SpokeHubs
             .ToDictionary(hub => hub, _ => new List<float>());
+        var islandSeeds = new Dictionary<int, (PlanarEmbeddingResult Embedding, PlanarSeedResult Seed)>();
+        (PlanarEmbeddingResult Embedding, PlanarSeedResult Seed) IslandSeed(OrganicIsland island)
+        {
+            if (islandSeeds.TryGetValue(island.Id, out var cached))
+                return cached;
+            var bodies = island.Bodies.ToArray();
+            var localOfBody = bodies.Select((body, local) => (body, local))
+                .ToDictionary(value => value.body, value => value.local);
+            var topology = island.BodyEdges
+                .Select(edgeId => decomposition.BodyEdges[edgeId])
+                .Select(edge => new PlanarEdge(
+                    edge.Id,
+                    localOfBody[edge.SourceBody],
+                    localOfBody[edge.TargetBody],
+                    edge.PreferredFlow ? 0 : 2,
+                    edge.Id))
+                .ToArray();
+            var islandEmbedding = PlanarEmbedding.Compute(bodies.Length, topology);
+            var islandSeed = PlanarGridSeed.Place(
+                bodies.Length,
+                islandEmbedding.AcceptedEdges,
+                islandEmbedding.Rotation,
+                bodies.Select(body => decomposition.Bodies[body].Rank).ToArray());
+            return islandSeeds[island.Id] = (islandEmbedding, islandSeed);
+        }
+
         if (referenceGeometry)
         {
             var hubByBody = placement.SpokeHubs
@@ -163,21 +190,7 @@ public sealed class OrganicLayout : IGraphLayout
                 var bodies = island.Bodies.ToArray();
                 var localOfBody = bodies.Select((body, local) => (body, local))
                     .ToDictionary(value => value.body, value => value.local);
-                var topology = island.BodyEdges
-                    .Select(edgeId => decomposition.BodyEdges[edgeId])
-                    .Select(edge => new PlanarEdge(
-                        edge.Id,
-                        localOfBody[edge.SourceBody],
-                        localOfBody[edge.TargetBody],
-                        edge.PreferredFlow ? 0 : 2,
-                        edge.Id))
-                    .ToArray();
-                var embedding = PlanarEmbedding.Compute(bodies.Length, topology);
-                var seed = PlanarGridSeed.Place(
-                    bodies.Length,
-                    embedding.AcceptedEdges,
-                    embedding.Rotation,
-                    bodies.Select(body => decomposition.Bodies[body].Rank).ToArray());
+                var (_, seed) = IslandSeed(island);
                 foreach (int body in bodies.Where(hubByBody.ContainsKey))
                 {
                     int local = localOfBody[body];
@@ -550,22 +563,8 @@ public sealed class OrganicLayout : IGraphLayout
             }
             else
             {
-                var topology = island.BodyEdges
-                    .Select(edgeId => decomposition.BodyEdges[edgeId])
-                    .Select(edge => new PlanarEdge(
-                        edge.Id,
-                        localOfBody[edge.SourceBody],
-                        localOfBody[edge.TargetBody],
-                        edge.PreferredFlow ? 0 : 2,
-                        edge.Id))
-                    .ToArray();
-                var embedding = PlanarEmbedding.Compute(bodies.Length, topology);
+                var (embedding, seed) = IslandSeed(island);
                 embeddingByIsland[island.Id] = embedding;
-                var seed = PlanarGridSeed.Place(
-                    bodies.Length,
-                    embedding.AcceptedEdges,
-                    embedding.Rotation,
-                    bodies.Select(body => decomposition.Bodies[body].Rank).ToArray());
                 EnsureFinite(seed.Positions.Values);
                 var acceptedIds = embedding.AcceptedEdges.Select(edge => edge.Id).ToHashSet();
                 var acceptedEdges = island.BodyEdges
