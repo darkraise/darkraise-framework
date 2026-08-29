@@ -71,12 +71,27 @@ public sealed class ForceDirectedLayout : IGraphLayout
             neighbours[v].Add(u);
         }
 
+        // The four orderings this format derives from position reach the layout as constraints.
+        // Enforcing them during relaxation rather than repairing afterwards is what keeps the
+        // drawing intact: a repair pass that has to move a crowd of nodes to restore an order the
+        // springs ignored stacks them on each other on the way.
+        var order = new List<(int Before, int After)>();
+        foreach (var constraint in graph.OrderConstraints)
+        {
+            if (index.TryGetValue(constraint.BeforeId, out int u)
+                && index.TryGetValue(constraint.AfterId, out int v)
+                && u != v)
+                order.Add((u, v));
+        }
+
         float k = MathF.Max(1f, Options.PreferredEdgeLength);
         var cx = new float[n];
         var cy = new float[n];
         Seed(n, k, cx, cy);
-        Relax(n, k, neighbours, cx, cy);
-        Separate(n, width, height, cx, cy);
+        Relax(n, k, neighbours, order, height, cx, cy);
+        // Once the relaxation carries the orderings, a node's cross-axis position means something,
+        // and a separation free to move down the cross axis would spend the meaning to buy room.
+        Separate(n, width, height, cx, cy, acrossOnly: order.Count > 0);
 
         float minX = float.MaxValue, minY = float.MaxValue;
         for (int i = 0; i < n; i++)
@@ -127,7 +142,14 @@ public sealed class ForceDirectedLayout : IGraphLayout
     /// and a step is capped by a temperature that cools linearly to nothing. The cap is what makes
     /// the early passes rearrange the drawing wholesale and the late ones only settle it.
     /// </summary>
-    private void Relax(int n, float k, List<int>[] neighbours, float[] cx, float[] cy)
+    private void Relax(
+        int n,
+        float k,
+        List<int>[] neighbours,
+        List<(int Before, int After)> order,
+        float[] height,
+        float[] cx,
+        float[] cy)
     {
         if (n < 2)
             return;
@@ -187,6 +209,28 @@ public sealed class ForceDirectedLayout : IGraphLayout
                 }
             }
 
+            // Order, as a one-sided penalty on the axis the comparator reads first: a constrained
+            // pair owes nothing while it already sorts, and is pulled apart down the cross axis
+            // when it does not. The penalty ramps in over the schedule so the early passes are
+            // free to find a shape and the late ones settle it into a legal one. Clearing by the
+            // pair's own half-heights, rather than by a hair, means the separation pass afterwards
+            // never has to move either one vertically to keep their boxes apart.
+            if (order.Count > 0)
+            {
+                float enforcement = 0.2f + (0.8f * pass / iterations);
+                float gap = MathF.Max(0f, Options.MinimumNodeDistance);
+                foreach (var (before, after) in order)
+                {
+                    float need = ((height[before] + height[after]) / 2f) + gap;
+                    float slack = cy[after] - cy[before] - need;
+                    if (slack >= 0f)
+                        continue;
+                    float push = -slack * enforcement * 0.5f;
+                    dy[before] -= push;
+                    dy[after] += push;
+                }
+            }
+
             // Gravity toward the drawing's own centre. Without it the outermost nodes of a sparse
             // graph keep drifting: nothing pulls on a leaf but its one edge.
             if (Options.Compactness > 0f)
@@ -225,7 +269,7 @@ public sealed class ForceDirectedLayout : IGraphLayout
     /// whole drawing is scaled about its centre until it is clear, which always terminates because
     /// the gaps grow without the boxes growing with them.
     /// </summary>
-    private void Separate(int n, float[] width, float[] height, float[] cx, float[] cy)
+    private void Separate(int n, float[] width, float[] height, float[] cx, float[] cy, bool acrossOnly)
     {
         if (n < 2)
             return;
@@ -249,10 +293,11 @@ public sealed class ForceDirectedLayout : IGraphLayout
 
                     // Leave along the axis that needs the least travel: the drawing keeps more of
                     // the shape the springs found than a push along the centre line would leave it.
+                    // Unless the cross axis is spoken for, in which case there is only one way out.
                     moved = true;
-                    if (overlapX <= overlapY)
+                    if (acrossOnly || overlapX <= overlapY)
                     {
-                        float push = (overlapX / 2f) * (ux < 0f ? -1f : 1f);
+                        float push = (overlapX / 2f) * (MathF.Abs(ux) < 1e-4f ? -1f : (ux < 0f ? -1f : 1f));
                         cx[i] += push;
                         cx[j] -= push;
                     }
