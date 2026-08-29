@@ -57,6 +57,66 @@ public class OrganicBodyCompactorTests
         AssertFaceSignsMatch(input.Seed, result, input.ProtectedFaces);
     }
 
+    /// <summary>
+    /// The body mix of begin.svr's largest island: two wide cascades, two fans, a big ring and a
+    /// crowd of small residual bodies. The unit grid seed must be scaled about a thousandfold
+    /// before the widest pair clears, and every small body inherits that spacing; the compactor
+    /// has to be able to take the drawing back to the scale of the bodies themselves. Six times
+    /// their summed area is generous for a placement of this shape; the doubled seed sits near a
+    /// hundred times it.
+    /// </summary>
+    [Fact]
+    public void CompactClosesAMixedSizeIslandToItsBodiesScale()
+    {
+        (float W, float H)[] sizes =
+        [
+            (1005f, 108f), (1450f, 108f), (676f, 251f), (188f, 38f), (104f, 31f), (112f, 33f),
+            (104f, 31f), (106f, 31f), (667f, 549f), (153f, 38f), (1133f, 1052f), (119f, 31f),
+        ];
+        var bodies = sizes
+            .Select(size => new GraphRect(-size.W / 2f, -size.H / 2f, size.W, size.H))
+            .ToArray();
+        (int Source, int Target)[] links =
+        [
+            (0, 9), (0, 10), (1, 9), (2, 8), (3, 2), (4, 3), (4, 5), (6, 3),
+            (6, 5), (7, 3), (7, 5), (9, 8), (11, 3), (11, 5),
+        ];
+        var planar = links
+            .Select((link, id) => new PlanarEdge(id, link.Source, link.Target, 2, id))
+            .ToArray();
+        var embedding = PlanarEmbedding.Compute(bodies.Length, planar);
+        Assert.Equal(links.Length, embedding.AcceptedEdges.Count);
+        var seed = PlanarGridSeed.Place(
+            bodies.Length,
+            embedding.AcceptedEdges,
+            embedding.Rotation,
+            Enumerable.Range(0, bodies.Length).ToArray());
+        var edges = links
+            .Select((link, id) => new OrganicBodyEdge(id, link.Source, link.Target, [id], false))
+            .ToArray();
+        var input = new OrganicBodyPlacementInput(
+            bodies,
+            edges,
+            seed.Positions,
+            seed.ProtectedFaces,
+            embedding.Rotation,
+            8f,
+            Math.Min(160, 24 + (4 * bodies.Length)));
+
+        var result = OrganicBodyCompactor.Compact(input);
+
+        AssertBodyGaps(result, bodies, 8f);
+        AssertNoBodyEdgeHits(result, bodies, edges, 8f);
+        AssertNoEdgeCrossings(result, edges);
+        float left = result.Min(pair => pair.Value.X + bodies[pair.Key].X);
+        float right = result.Max(pair => pair.Value.X + bodies[pair.Key].Right);
+        float top = result.Min(pair => pair.Value.Y + bodies[pair.Key].Y);
+        float bottom = result.Max(pair => pair.Value.Y + bodies[pair.Key].Bottom);
+        double span = (double)(right - left) * (bottom - top);
+        double area = sizes.Sum(size => (double)size.W * size.H);
+        Assert.True(span <= 6d * area, $"island spans {right - left:0}x{bottom - top:0} = {span / area:0.0}x its bodies' area");
+    }
+
     [Fact]
     public void CompactIsBitDeterministicAndQuantizesEveryAcceptedPositionToOneSixteenth()
     {

@@ -9,7 +9,16 @@ internal sealed record OrganicBodyPlacementInput(
     IReadOnlyList<IReadOnlyList<int>> ProtectedFaces,
     IReadOnlyDictionary<int, IReadOnlyList<int>> Rotation,
     float NodeGap,
-    int Iterations);
+    int Iterations)
+{
+    /// <summary>The horizontal gap eastward rest clearances use; the node gap when unset.</summary>
+    public float? ColumnGap { get; init; }
+
+    /// <summary>Per-body: whether its drawn links attach on its perimeter rather than at side
+    /// ports — a fan or a ring. An edge touching one rests along its own direction, because a
+    /// perimeter attachment draws a straight line from any angle.</summary>
+    public IReadOnlyList<bool>? RadialBodies { get; init; }
+}
 
 /// <summary>The kind of fault a validation failure found, where a local move could settle it.</summary>
 internal enum OrganicBodyFaultKind
@@ -52,6 +61,14 @@ internal static class OrganicBodyCompactor
     private const int SeedScaleRetries = 24;
     private const int IndexedValidationCutoff = 32;
 
+    /// <summary>
+    /// How far short of the hard validation gap the descent stops pulling. The gap keeps bodies
+    /// apart; the rest clearance keeps corridors between them wide enough that the routed drawing
+    /// has room for lanes, detours and bridges. Descending to the bare gap packs bodies the
+    /// router can no longer draw between (F7).
+    /// </summary>
+    private static float RestClearance(float nodeGap) => MathF.Max(2f * nodeGap, 24f);
+
     public static IReadOnlyDictionary<int, GraphPoint> Compact(OrganicBodyPlacementInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -65,151 +82,353 @@ internal static class OrganicBodyCompactor
         var accepted = PrepareValidSeed(input, seed);
         int iterations = Math.Min(input.Iterations, Math.Min(160, 24 + (4 * count)));
 
+        // Descent, one body at a time: pull each body to its spring rest against its quotient
+        // neighbours and keep as much of that move as the exact predicates admit. A rejected
+        // proposal never lands in the accepted map. Unlike a cooled force step, whose travel is
+        // bounded by the step budget, a rest-position pull covers any distance the seed scaling
+        // introduced in one accepted move, so the doublings the seed needed are not permanent.
+        var incident = new List<int>[count];
+        for (int body = 0; body < count; body++)
+            incident[body] = [];
+        for (int edge = 0; edge < input.Edges.Count; edge++)
+        {
+            incident[input.Edges[edge].SourceBody].Add(edge);
+            incident[input.Edges[edge].TargetBody].Add(edge);
+        }
+
         for (int iteration = 0; iteration < iterations; iteration++)
         {
-            var force = Forces(input, accepted);
-            float cooling = MathF.Max(Quantum, MathF.Min(8f, MathF.Max(1f, input.NodeGap / 2f))
-                * (1f - ((float)iteration / iterations)));
-            float projectionScale = 1f;
-            for (int retry = 0; retry < ProjectionRetries; retry++)
+            float travelled = 0f;
+            for (int body = 0; body < count; body++)
             {
-                var projected = new Dictionary<int, GraphPoint>(count);
-                bool moved = false;
-                for (int body = 0; body < count; body++)
-                {
-                    float dx = force[body].X;
-                    float dy = force[body].Y;
-                    float length = Length(dx, dy, "force proposal length");
-                    float stepScale = length <= GraphGeometry.Epsilon
-                        ? 0f
-                        : (MathF.Min(length, cooling) / length) * projectionScale;
-                    var original = accepted[body];
-                    var proposal = Quantize(new GraphPoint(
-                        original.X + (dx * stepScale),
-                        original.Y + (dy * stepScale)));
-                    projected.Add(body, proposal);
-                    moved |= proposal != original;
-                }
-
-                if (!moved)
-                    break;
-                if (ValidateGeometry(input, projected).IsValid)
-                {
-                    accepted = projected;
-                    break;
-                }
-
-                projectionScale *= 0.5f;
+                if (incident[body].Count == 0)
+                    continue;
+                var target = RestPosition(input, accepted, incident[body], body);
+                float dx = target.X - accepted[body].X;
+                float dy = target.Y - accepted[body].Y;
+                travelled += DescendTowards(input, accepted, body, dx, dy);
             }
+
+            if (travelled <= Quantum)
+                break;
         }
 
         return new StableDictionary(accepted.OrderBy(pair => pair.Key));
     }
 
-    private static (float X, float Y)[] Forces(
+    /// <summary>
+    /// Where the body's springs rest: the mean, over its incident quotient edges, of the position
+    /// that draws that edge cleanly. A drawn link leaves a card's right or bottom side and enters
+    /// its target's left or top, so a target that is neither clearly east nor clearly south of its
+    /// source has no attachment facing its line and the route hooks; the rest keeps each pair's
+    /// own direction — the seed spread the island's edges angularly and that spread is what keeps
+    /// a body's fan of neighbours apart — but never inside that hooked wedge. A preferred-flow
+    /// edge's only escape is east.
+    /// </summary>
+    private static GraphPoint RestPosition(
         OrganicBodyPlacementInput input,
-        IReadOnlyDictionary<int, GraphPoint> positions)
+        Dictionary<int, GraphPoint> positions,
+        IReadOnlyList<int> incident,
+        int body)
     {
-        int count = input.Bodies.Count;
-        var force = new (float X, float Y)[count];
-        foreach (var edge in input.Edges)
+        var centre = Centre(input.Bodies[body], positions[body]);
+        float sumX = 0f;
+        float sumY = 0f;
+        foreach (int edgeIndex in incident)
         {
-            int first = edge.SourceBody;
-            int second = edge.TargetBody;
-            var a = Centre(input.Bodies[first], positions[first]);
-            var b = Centre(input.Bodies[second], positions[second]);
-            float dx = b.X - a.X;
-            float dy = b.Y - a.Y;
-            RequireFinite(dx, "spring delta X");
-            RequireFinite(dy, "spring delta Y");
-            float distance = MathF.Max(1f, Length(dx, dy, "spring distance"));
-            float ux = dx / distance;
-            float uy = dy / distance;
-            float desired = DirectionalRadius(input.Bodies[first], ux, uy)
-                + DirectionalRadius(input.Bodies[second], ux, uy)
-                + input.NodeGap;
-            RequireFinite(desired, "spring desired distance");
-            float attraction = MathF.Max(0f, distance - desired) * 0.08f;
-            RequireFinite(attraction, "spring attraction");
-            Add(force, first, ux * attraction, uy * attraction);
-            Add(force, second, -ux * attraction, -uy * attraction);
+            var edge = input.Edges[edgeIndex];
+            int other = Other(edge, body);
+            var source = input.Bodies[edge.SourceBody];
+            var target = input.Bodies[edge.TargetBody];
+            var anchor = Centre(input.Bodies[other], positions[other]);
+            float acrossMin = (source.Width / 2f) + (target.Width / 2f)
+                + RestClearance(input.ColumnGap ?? input.NodeGap);
+            float downMin = (source.Height / 2f) + (target.Height / 2f)
+                + RestClearance(input.NodeGap);
+            RequireFinite(acrossMin, "rest across clearance");
+            RequireFinite(downMin, "rest down clearance");
 
-            if (!edge.PreferredFlow)
-                continue;
+            // The flow vector, source to target, whichever end is being moved.
+            float flowX = edge.TargetBody == body ? centre.X - anchor.X : anchor.X - centre.X;
+            float flowY = edge.TargetBody == body ? centre.Y - anchor.Y : anchor.Y - centre.Y;
+            RequireFinite(flowX, "rest delta X");
+            RequireFinite(flowY, "rest delta Y");
+            float distance = Length(flowX, flowY, "rest distance");
+            bool radial = input.RadialBodies is { } radialBodies
+                && (radialBodies[edge.SourceBody] || radialBodies[edge.TargetBody]);
+            // Opposite edges between one pair ask for opposite flows; snapping both would average
+            // to a collapse onto each other. The pair keeps its direction and one of the two draws
+            // as the port model likes; the other is the return line the router bridges.
+            bool bidirectional = input.Edges.Any(candidate =>
+                candidate.SourceBody == edge.TargetBody && candidate.TargetBody == edge.SourceBody);
+            (float X, float Y) rest;
+            if ((radial || bidirectional) && !edge.PreferredFlow && distance > GraphGeometry.Epsilon)
+            {
+                float ux = flowX / distance;
+                float uy = flowY / distance;
+                float restLength = DirectionalRadius(source, ux, uy)
+                    + DirectionalRadius(target, ux, uy)
+                    + RestClearance(input.NodeGap);
+                rest = (ux * restLength, uy * restLength);
+            }
+            else if (edge.PreferredFlow)
+            {
+                rest = (acrossMin, 0f);
+            }
+            else if (flowX < acrossMin && flowY < downMin)
+            {
+                // Hooked: step out through the nearer of the two clean boundaries.
+                float toEast = acrossMin - flowX;
+                float toSouth = downMin - flowY;
+                rest = toEast <= toSouth ? (acrossMin, flowY) : (flowX, downMin);
+            }
+            else if (distance <= GraphGeometry.Epsilon)
+            {
+                rest = (acrossMin, 0f);
+            }
+            else
+            {
+                float ux = flowX / distance;
+                float uy = flowY / distance;
+                float restLength = DirectionalRadius(source, ux, uy)
+                    + DirectionalRadius(target, ux, uy)
+                    + RestClearance(input.NodeGap);
+                rest = (ux * restLength, uy * restLength);
+                if (rest.X < acrossMin && rest.Y < downMin)
+                {
+                    // The pull would land the pair back inside the hooked wedge; hold the line at
+                    // the boundary it is closer to leaving through instead.
+                    float scaleEast = rest.X > GraphGeometry.Epsilon ? acrossMin / rest.X : float.PositiveInfinity;
+                    float scaleSouth = rest.Y > GraphGeometry.Epsilon ? downMin / rest.Y : float.PositiveInfinity;
+                    float scale = MathF.Min(scaleEast, scaleSouth);
+                    if (float.IsFinite(scale))
+                        rest = (rest.X * scale, rest.Y * scale);
+                    else
+                        rest = (acrossMin, rest.Y);
+                }
+            }
 
-            float requiredX = (input.Bodies[first].Width / 2f)
-                + (input.Bodies[second].Width / 2f)
-                + input.NodeGap;
-            RequireFinite(requiredX, "preferred-flow clearance");
-            float penalty = MathF.Max(0f, requiredX - dx) * 0.06f;
-            RequireFinite(penalty, "preferred-flow penalty");
-            Add(force, first, -penalty, dy * 0.01f);
-            Add(force, second, penalty, -dy * 0.01f);
-
+            RequireFinite(rest.X, "rest position X");
+            RequireFinite(rest.Y, "rest position Y");
+            float sign = edge.TargetBody == body ? 1f : -1f;
+            sumX += anchor.X + (sign * rest.X);
+            sumY += anchor.Y + (sign * rest.Y);
         }
 
-        float median = input.Bodies
-            .Select(rect => MathF.Max(rect.Width, rect.Height))
-            .OrderBy(value => value)
-            .ElementAt(count / 2);
-        float range = MathF.Max(input.NodeGap * 3f, median + input.NodeGap);
-        RequireFinite(range, "repulsion range");
-        var index = new GraphSpatialIndex<int>(MathF.Max(1f, median + input.NodeGap));
-        for (int body = 0; body < count; body++)
-            index.Add(body, Inflate(At(input.Bodies[body], positions[body]), range));
+        var restCentre = FinitePoint(
+            new GraphPoint(sumX / incident.Count, sumY / incident.Count), "rest centre");
+        return FinitePoint(
+            new GraphPoint(
+                positions[body].X + (restCentre.X - centre.X),
+                positions[body].Y + (restCentre.Y - centre.Y)),
+            "rest translation");
+    }
 
-        for (int first = 0; first < count; first++)
+    /// <summary>
+    /// Moves one body as far toward its rest as validation admits: the full move first, halved on
+    /// refusal, then each axis alone so a body can slide along a neighbour it cannot pass through.
+    /// Returns the distance actually travelled; the accepted map holds only validated positions.
+    /// </summary>
+    private static float DescendTowards(
+        OrganicBodyPlacementInput input,
+        Dictionary<int, GraphPoint> accepted,
+        int body,
+        float dx,
+        float dy)
+    {
+        RequireFinite(dx, "descent delta X");
+        RequireFinite(dy, "descent delta Y");
+        float travelled = 0f;
+        // Vertical before horizontal among the fallbacks: reading order is row-major, so rows are
+        // the drawing's slack dimension, and a body blocked from its rest spot should queue below
+        // it rather than wedge itself into the corridor east of the blocker.
+        Span<(float X, float Y)> attempts = [(dx, dy), (0f, dy), (dx, 0f)];
+        foreach (var attempt in attempts)
         {
-            var area = Inflate(At(input.Bodies[first], positions[first]), range);
-            foreach (int second in index.Query(area))
+            if (MathF.Abs(attempt.X) <= Quantum && MathF.Abs(attempt.Y) <= Quantum)
+                continue;
+            float scale = 1f;
+            for (int retry = 0; retry < ProjectionRetries; retry++, scale *= 0.5f)
             {
-                if (second <= first)
-                    continue;
-                var a = Centre(input.Bodies[first], positions[first]);
-                var b = Centre(input.Bodies[second], positions[second]);
-                float dx = b.X - a.X;
-                float dy = b.Y - a.Y;
-                RequireFinite(dx, "repulsion delta X");
-                RequireFinite(dy, "repulsion delta Y");
-                if (MathF.Abs(dx) <= GraphGeometry.Epsilon && MathF.Abs(dy) <= GraphGeometry.Epsilon)
-                    dx = first < second ? 1f : -1f;
-                float distance = MathF.Max(1f, Length(dx, dy, "repulsion distance"));
-                float ux = dx / distance;
-                float uy = dy / distance;
-                float desired = DirectionalRadius(input.Bodies[first], ux, uy)
-                    + DirectionalRadius(input.Bodies[second], ux, uy)
-                    + (2f * input.NodeGap);
-                RequireFinite(desired, "repulsion desired distance");
-                if (distance >= desired)
-                    continue;
-                float repulsion = (desired - distance) * 0.12f;
-                RequireFinite(repulsion, "repulsion magnitude");
-                Add(force, first, -ux * repulsion, -uy * repulsion);
-                Add(force, second, ux * repulsion, uy * repulsion);
+                var original = accepted[body];
+                var proposal = Quantize(new GraphPoint(
+                    original.X + (attempt.X * scale),
+                    original.Y + (attempt.Y * scale)));
+                if (proposal == original)
+                    break;
+                accepted[body] = proposal;
+                if (MoveIsValid(input, accepted, body))
+                {
+                    travelled += Length(proposal.X - original.X, proposal.Y - original.Y, "descent travel");
+                    return travelled;
+                }
+
+                accepted[body] = original;
             }
         }
 
-        return force;
+        return travelled;
+    }
+
+    /// <summary>
+    /// The exact predicates of <see cref="ValidateGeometry"/> restricted to what one body's move
+    /// can newly break. The accepted map is valid before every proposal, and geometry not touching
+    /// the moved body is unchanged by it, so this decides a single-body proposal identically to
+    /// the full validation at a fraction of its cost.
+    /// </summary>
+    private static bool MoveIsValid(
+        OrganicBodyPlacementInput input,
+        Dictionary<int, GraphPoint> positions,
+        int moved)
+    {
+        int count = input.Bodies.Count;
+        var movedBounds = At(input.Bodies[moved], positions[moved]);
+        for (int other = 0; other < count; other++)
+        {
+            if (other == moved)
+                continue;
+            if (!SeparatedBy(movedBounds, At(input.Bodies[other], positions[other]), input.NodeGap))
+                return false;
+        }
+
+        var movedInflated = Inflate(movedBounds, input.NodeGap);
+        for (int edgeIndex = 0; edgeIndex < input.Edges.Count; edgeIndex++)
+        {
+            var edge = input.Edges[edgeIndex];
+            bool incident = edge.SourceBody == moved || edge.TargetBody == moved;
+            var start = positions[edge.SourceBody];
+            var end = positions[edge.TargetBody];
+            if (incident)
+            {
+                for (int body = 0; body < count; body++)
+                {
+                    if (body == edge.SourceBody || body == edge.TargetBody)
+                        continue;
+                    if (GraphGeometry.SegmentIntersectsRect(
+                        start, end, Inflate(At(input.Bodies[body], positions[body]), input.NodeGap)))
+                        return false;
+                }
+
+                for (int other = 0; other < input.Edges.Count; other++)
+                {
+                    if (other == edgeIndex)
+                        continue;
+                    var b = input.Edges[other];
+                    bool shares = edge.SourceBody == b.SourceBody || edge.SourceBody == b.TargetBody
+                        || edge.TargetBody == b.SourceBody || edge.TargetBody == b.TargetBody;
+                    SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(
+                        start, end, positions[b.SourceBody], positions[b.TargetBody]);
+                    if ((!shares && kind != SegmentIntersectionKind.None)
+                        || (shares && kind != SegmentIntersectionKind.SharedEndpoint))
+                        return false;
+                }
+            }
+            else if (GraphGeometry.SegmentIntersectsRect(start, end, movedInflated))
+            {
+                return false;
+            }
+        }
+
+        foreach (var face in input.ProtectedFaces)
+        {
+            if (!face.Contains(moved))
+                continue;
+            double before = SignedArea(input.Seed, face);
+            double after = SignedArea(positions, face);
+            if (Math.Abs(before) <= GraphGeometry.Epsilon
+                || Math.Abs(after) <= GraphGeometry.Epsilon
+                || Math.Sign(before) != Math.Sign(after))
+                return false;
+        }
+
+        if (input.Rotation.Count != 0)
+        {
+            foreach (int body in Enumerable.Range(0, count))
+            {
+                if (body != moved && input.Edges
+                    .Where(edge => edge.SourceBody == body || edge.TargetBody == body)
+                    .All(edge => edge.SourceBody != moved && edge.TargetBody != moved))
+                    continue;
+                if (RotationFailsAt(input, positions, body))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool RotationFailsAt(
+        OrganicBodyPlacementInput input,
+        IReadOnlyDictionary<int, GraphPoint> positions,
+        int body)
+    {
+        var expected = input.Rotation[body];
+        if (expected.Count < 3)
+            return false;
+        var byId = input.Edges.ToDictionary(edge => edge.Id);
+        var actual = expected.OrderBy(edgeId => edgeId, Comparer<int>.Create(CompareRays)).ToArray();
+        return !CyclicEqual(expected, actual);
+
+        int CompareRays(int leftId, int rightId)
+        {
+            var at = positions[body];
+            var left = positions[Other(byId[leftId], body)];
+            var right = positions[Other(byId[rightId], body)];
+            double leftX = left.X - at.X;
+            double leftY = left.Y - at.Y;
+            double rightX = right.X - at.X;
+            double rightY = right.Y - at.Y;
+            int half = HalfPlane(leftX, leftY).CompareTo(HalfPlane(rightX, rightY));
+            if (half != 0)
+                return half;
+            double cross = (leftX * rightY) - (leftY * rightX);
+            return cross != 0d ? (cross > 0d ? -1 : 1) : leftId.CompareTo(rightId);
+        }
     }
 
     private static Dictionary<int, GraphPoint> PrepareValidSeed(
         OrganicBodyPlacementInput input,
         Dictionary<int, GraphPoint> seed)
     {
-        var scaled = seed;
+        Dictionary<int, GraphPoint> Scaled(float scale) => seed.ToDictionary(
+            pair => pair.Key,
+            pair => Quantize(new GraphPoint(pair.Value.X * scale, pair.Value.Y * scale)));
+
         string failure = "unknown geometry failure";
+        float valid = float.NaN;
         for (int retry = 0; retry <= SeedScaleRetries; retry++)
         {
-            var diagnostics = ValidateGeometry(input, scaled);
+            float scale = MathF.Pow(2f, retry);
+            var diagnostics = ValidateGeometry(input, Scaled(scale));
             failure = diagnostics.Failure;
             if (diagnostics.IsValid)
-                return scaled;
-            scaled = scaled.ToDictionary(
-                pair => pair.Key,
-                pair => Quantize(new GraphPoint(pair.Value.X * 2f, pair.Value.Y * 2f)));
+            {
+                valid = scale;
+                break;
+            }
         }
 
-        throw GeometryFailure($"The planar seed cannot be expanded to satisfy body clearance: {failure}");
+        if (float.IsNaN(valid))
+            throw GeometryFailure($"The planar seed cannot be expanded to satisfy body clearance: {failure}");
+        if (valid <= 1f)
+            return Scaled(valid);
+
+        // Doubling overshoots the least workable scale by up to twice. Bisect back toward the
+        // last refused power so the descent starts from the tightest uniform blow-up that still
+        // validates; a uniform scale is affine, so nothing about the embedding changes here.
+        float low = valid / 2f;
+        float high = valid;
+        for (int step = 0; step < 12; step++)
+        {
+            float mid = (low + high) / 2f;
+            RequireFinite(mid, "seed scale");
+            if (ValidateGeometry(input, Scaled(mid)).IsValid)
+                high = mid;
+            else
+                low = mid;
+        }
+
+        return Scaled(high);
     }
 
     internal static OrganicBodyValidationDiagnostics ValidateGeometry(
@@ -665,15 +884,6 @@ internal static class OrganicBodyCompactor
                 throw GeometryFailure("Compaction derived a non-finite protected-face area.");
         }
         return area;
-    }
-
-    private static void Add((float X, float Y)[] values, int index, float x, float y)
-    {
-        float nextX = values[index].X + x;
-        float nextY = values[index].Y + y;
-        RequireFinite(nextX, "accumulated force X");
-        RequireFinite(nextY, "accumulated force Y");
-        values[index] = (nextX, nextY);
     }
 
     private static float Length(float x, float y, string name)

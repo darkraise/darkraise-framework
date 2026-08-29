@@ -22,6 +22,9 @@ public sealed class OrganicLayout : IGraphLayout
 
     private const float RepairMargin = 1f / 16f;
 
+    /// <summary>How much wider than the router's grown obstacles the accepted-line test blocks.</summary>
+    private const float DemotionMargin = 4f;
+
 
     public OrganicLayoutOptions Options { get; init; } = new();
 
@@ -144,7 +147,10 @@ public sealed class OrganicLayout : IGraphLayout
         }
 
         // A fan's linked quotient neighbours can belong to another placement flow, so its local
-        // anchor adjacency cannot see them. Reserve their directed body sectors explicitly.
+        // anchor adjacency cannot see them. Reserve their directed body sectors explicitly. Body
+        // placement keeps a hub's quotient edges on the directions the planar seed gave them —
+        // an edge at a radial body rests along its own direction — so the seed angle is the
+        // direction the drawn corridor will arrive from.
         var quotientBlocked = placement.SpokeHubs
             .ToDictionary(hub => hub, _ => new List<float>());
         if (referenceGeometry)
@@ -468,6 +474,16 @@ public sealed class OrganicLayout : IGraphLayout
             }
         }
 
+        // A self-loop draws as a small circuit just outside its card, so the body it lives in
+        // reserves a margin all round; without one, compact placement parks a neighbour exactly
+        // where the loop needs to run and every deterministic loop slot fails validation.
+        var selfLoopAnchors = graph.Edges
+            .Where(edge => string.Equals(
+                graph.AnchorOf(edge.SourceId), graph.AnchorOf(edge.TargetId), StringComparison.Ordinal))
+            .Select(edge => index[graph.AnchorOf(edge.SourceId)])
+            .ToHashSet();
+        float selfLoopMargin = (2f * rowGap) + 8f;
+
         var bodyBoxes = new GraphRect[decomposition.Bodies.Count];
         var bodyRelative = new Dictionary<int, (float X, float Y)>(n);
         for (int body = 0; body < decomposition.Bodies.Count; body++)
@@ -496,7 +512,12 @@ public sealed class OrganicLayout : IGraphLayout
                 || width < 0f || height < 0f
                 || !float.IsFinite(-width / 2f) || !float.IsFinite(-height / 2f))
                 return RefusedDerivedBodyGeometry(body);
-            bodyBoxes[body] = FiniteRect(new GraphRect(-width / 2f, -height / 2f, width, height));
+            float loopRoom = cards.Any(selfLoopAnchors.Contains) ? selfLoopMargin : 0f;
+            bodyBoxes[body] = FiniteRect(new GraphRect(
+                (-width / 2f) - loopRoom,
+                (-height / 2f) - loopRoom,
+                width + (2f * loopRoom),
+                height + (2f * loopRoom)));
             foreach (int card in cards)
             {
                 float x = relative[card].X - left - (width / 2f);
@@ -558,14 +579,24 @@ public sealed class OrganicLayout : IGraphLayout
                     .ToArray();
                 try
                 {
+                    // The hard floor between bodies is a routing corridor, not a card gap: two
+                    // bodies with no edge between them stop exactly here, and every link that
+                    // needs to pass between them draws through this space.
                     localAt = OrganicBodyCompactor.Compact(new OrganicBodyPlacementInput(
                         bodies.Select(body => bodyBoxes[body]).ToArray(),
                         acceptedEdges,
                         seed.Positions,
                         seed.ProtectedFaces,
                         embedding.Rotation,
-                        rowGap,
-                        Math.Min(160, 24 + (4 * bodies.Length))));
+                        MathF.Max(rowGap, Options.MinimumGap / 2f),
+                        Math.Min(160, 24 + (4 * bodies.Length)))
+                    {
+                        ColumnGap = columnGap,
+                        RadialBodies = bodies
+                            .Select(body => decomposition.Bodies[body].Kind
+                                is OrganicBodyKind.FanFull or OrganicBodyKind.Ring)
+                            .ToArray(),
+                    });
                 }
                 catch (InvalidOperationException error)
                     when (error.InnerException is OrganicBodyGeometryBoundaryException)
@@ -689,13 +720,14 @@ public sealed class OrganicLayout : IGraphLayout
         bool finalAccepted = false;
         bool orderCycle = false;
 
-        // Clearing the ordered-behind body costs room, and most drawings that leave a pair
-        // overlapping are pulled apart by the expansion pass below. Charging every drawing for the
-        // clearance would move all of those; so the first attempt solves order alone, and only a
-        // drawing the expansion pass could not rescue pays for it.
+        // Clearing the ordered-behind body costs a body height of room, and paying it up front is
+        // what keeps the drawing routable: solving order alone parks the moved body level with and
+        // beside the one it was ordered behind — a sixteenth of a pixel below satisfies (Y, X) —
+        // and that parking is exactly the corridor every route between the pair needed. In a
+        // compact drawing there is no expansion pass to rescue it afterwards.
         for (int attempt = 0; attempt < 2 && !finalAccepted; attempt++)
         {
-            bool clearBodies = attempt > 0;
+            bool clearBodies = true;
             foreach (var (body, at) in initialBodyAt)
                 bodyAt[body] = at;
             var translationY = new float[decomposition.Bodies.Count];
@@ -1441,18 +1473,44 @@ public sealed class OrganicLayout : IGraphLayout
                 string target = edge.TargetId;
                 string sourceAnchor = graph.AnchorOf(source);
                 string targetAnchor = graph.AnchorOf(target);
-                GraphPoint a = Centre(PhysicalRect(source));
-                GraphPoint b = Centre(PhysicalRect(target));
+                // The drawn line leaves a card's side, not its centre — and the card's, not the
+                // footprint's: ports sit on the card while the label-grown footprint reaches
+                // further, and a few pixels of difference decide whether the line threads a column
+                // of neighbours. A straight edge attaches at the exit and entry the pair's
+                // relative position selects — rightward flow leaves the right edge and enters the
+                // left, a drop leaves the bottom and enters the top — so testing centre-to-centre
+                // accepts edges whose real line still crosses a third card. A pair that is neither
+                // rightward nor downward has no attachment that faces its line at all: the route
+                // hooks around one of the cards, and a hooked route cannot keep the accepted
+                // promise, so it takes a bridge-carrying residual route instead.
+                // A ring member or a full fan's card attaches radially: the drawn line runs
+                // between the cards themselves from any angle — inside one body and from hub to
+                // hub alike — so the side-port model and its hooked wedge do not apply there.
+                int sourceBody = decomposition.BodyOfNode[graph.IndexOf(sourceAnchor)];
+                int targetBody = decomposition.BodyOfNode[graph.IndexOf(targetAnchor)];
+                bool radialPair =
+                    decomposition.Bodies[sourceBody].Kind is OrganicBodyKind.Ring or OrganicBodyKind.FanFull
+                    && decomposition.Bodies[targetBody].Kind is OrganicBodyKind.Ring or OrganicBodyKind.FanFull;
+                (GraphPoint a, GraphPoint b, bool hooked) = radialPair
+                    ? (Centre(CardRect(source)), Centre(CardRect(target)), false)
+                    : edge.SourceSide is { } explicitSource && edge.TargetSide is { } explicitTarget
+                        ? ExplicitPortSegment(CardRect(source), explicitSource, CardRect(target), explicitTarget)
+                        : PortSegment(CardRect(source), CardRect(target));
                 GraphRect segmentBounds = Bounds(a, b);
-                bool blocked = anchorIndex.QuerySparse(segmentBounds)
+                // Inflated past the router's own grown-obstacle test: an accepted line the router
+                // then refuses to draw straight degrades every accepted edge that crosses its bent
+                // route, so a borderline pass here is worth strictly less than a residual route.
+                bool blocked = hooked || anchorIndex.QuerySparse(Inflate(segmentBounds, DemotionMargin))
                     .Any(pair => pair.Id != sourceAnchor
                         && pair.Id != targetAnchor
-                        && GraphGeometry.SegmentIntersectsRect(a, b, pair.Rect));
+                        && GraphGeometry.SegmentIntersectsRect(a, b, Inflate(pair.Rect, DemotionMargin)));
+                // Sharing a node is not sharing a point: two lines through different ports of one
+                // card can still cross each other away from it, and that crossing is drawn. Only a
+                // contact at a genuinely shared endpoint is the fan meeting its port — except an
+                // exact parallel pair, which shares both cards and is drawn bowed apart.
                 bool intersects = acceptedIndex.QuerySparse(segmentBounds).Any(previous =>
-                    previous.Source != source
-                    && previous.Source != target
-                    && previous.Target != source
-                    && previous.Target != target
+                    !(previous.Source == source && previous.Target == target)
+                    && !(previous.Source == target && previous.Target == source)
                     && GraphGeometry.IntersectSegments(previous.A, previous.B, a, b)
                         is not (SegmentIntersectionKind.None or SegmentIntersectionKind.SharedEndpoint));
                 if (blocked || intersects)
@@ -1478,6 +1536,61 @@ public sealed class OrganicLayout : IGraphLayout
                 MathF.Min(a.Y, b.Y),
                 MathF.Abs(b.X - a.X),
                 MathF.Abs(b.Y - a.Y));
+
+            static GraphRect Inflate(GraphRect rect, float amount) => new(
+                rect.X - amount,
+                rect.Y - amount,
+                rect.Width + (2f * amount),
+                rect.Height + (2f * amount));
+
+            static (GraphPoint Source, GraphPoint Target, bool Hooked) PortSegment(GraphRect source, GraphRect target)
+            {
+                bool laterColumn = target.X >= source.Right;
+                bool below = target.Y >= source.Bottom;
+                bool sideways = laterColumn || !below;
+                return sideways
+                    ? (new GraphPoint(source.Right, source.Y + (source.Height / 2f)),
+                        new GraphPoint(target.X, target.Y + (target.Height / 2f)),
+                        !laterColumn)
+                    : (new GraphPoint(source.X + (source.Width / 2f), source.Bottom),
+                        new GraphPoint(target.X + (target.Width / 2f), target.Y),
+                        false);
+            }
+
+            // An edge that names its sides draws from those sides; the line hooks only when it
+            // leaves a side backward or arrives at one from behind.
+            static (GraphPoint Source, GraphPoint Target, bool Hooked) ExplicitPortSegment(
+                GraphRect source,
+                HandleSide sourceSide,
+                GraphRect target,
+                HandleSide targetSide)
+            {
+                GraphPoint a = SidePoint(source, sourceSide);
+                GraphPoint b = SidePoint(target, targetSide);
+                float dx = b.X - a.X;
+                float dy = b.Y - a.Y;
+                (float X, float Y) sourceNormal = Normal(sourceSide);
+                (float X, float Y) targetNormal = Normal(targetSide);
+                bool hooked = (dx * sourceNormal.X) + (dy * sourceNormal.Y) < -GraphGeometry.Epsilon
+                    || (dx * targetNormal.X) + (dy * targetNormal.Y) > GraphGeometry.Epsilon;
+                return (a, b, hooked);
+
+                static GraphPoint SidePoint(GraphRect rect, HandleSide side) => side switch
+                {
+                    HandleSide.Left => new GraphPoint(rect.X, rect.Y + (rect.Height / 2f)),
+                    HandleSide.Right => new GraphPoint(rect.Right, rect.Y + (rect.Height / 2f)),
+                    HandleSide.Top => new GraphPoint(rect.X + (rect.Width / 2f), rect.Y),
+                    _ => new GraphPoint(rect.X + (rect.Width / 2f), rect.Bottom),
+                };
+
+                static (float X, float Y) Normal(HandleSide side) => side switch
+                {
+                    HandleSide.Left => (-1f, 0f),
+                    HandleSide.Right => (1f, 0f),
+                    HandleSide.Top => (0f, -1f),
+                    _ => (0f, 1f),
+                };
+            }
         }
 
         void NormalizeExactParallelGroups()
@@ -1623,6 +1736,24 @@ public sealed class OrganicLayout : IGraphLayout
                 anchor.Y + offset.Y + own.Y,
                 own.Width,
                 own.Height);
+        }
+
+        GraphRect CardRect(string id)
+        {
+            LayoutNode physical = graph[id];
+            GraphPoint offset = default;
+            LayoutNode current = physical;
+            while (current.ParentId is { } parentId)
+            {
+                offset = new GraphPoint(offset.X + current.Offset.X, offset.Y + current.Offset.Y);
+                current = graph[parentId];
+            }
+            GraphPoint anchor = positions[current.Id];
+            return new GraphRect(
+                anchor.X + offset.X,
+                anchor.Y + offset.Y,
+                physical.Size.Width,
+                physical.Size.Height);
         }
 
         static GraphPoint Centre(GraphRect rect) => new(
