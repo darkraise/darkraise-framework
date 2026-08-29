@@ -218,7 +218,7 @@ public sealed class OrganicLayout : IGraphLayout
 
                 var order = OrganicSubstructures.RingOrder(cards, outgoing);
                 var (bw, bh) = FootprintC(node);
-                OrganicSimulation.LayRing(local, order, placedB[node].X + (bw / 2f), placedB[node].Y + (bh / 2f), OrganicSimulation.RingRadius(order, Footprint, columnGap, spring), Footprint);
+                OrganicSimulation.LayRing(local, order, placedB[node].X + (bw / 2f), placedB[node].Y + (bh / 2f), OrganicSimulation.RingRadius(order, Footprint, columnGap, rowGap, spring), Footprint);
                 units.Add(new List<int>(cards));
             }
             EnsureFinite(local.Values);

@@ -42,12 +42,45 @@ public class OrganicSimulationTests
     [Fact]
     public void RingRadiusFitsTheMembersAndNeverBelowTheSpring()
     {
-        Assert.Equal(80f, OrganicSimulation.RingRadius([0, 1, 2], Size, 40f, 80f));
-        float wide = OrganicSimulation.RingRadius(Enumerable.Range(0, 12).ToList(), Size, 40f, 80f);
+        Assert.Equal(80f, OrganicSimulation.RingRadius([0, 1, 2], Size, 40f, 16f, 80f));
+        float wide = OrganicSimulation.RingRadius(Enumerable.Range(0, 12).ToList(), Size, 40f, 16f, 80f);
         Assert.True(wide > 80f);
         var (w, h) = OrganicSimulation.RingBox([0, 1, 2], Size, 40f, 16f, 80f);
         Assert.Equal(240f, w);
         Assert.Equal(196f, h);
+    }
+
+    /// <summary>
+    /// Sixteen near-square cards on one ring, the shape and size begin.svr's state loop takes in
+    /// Simple mode. The radius is sized by arc length, but the cards are axis-aligned boxes: at
+    /// the diagonal positions of the circle an arc's worth of chord splits into components that
+    /// are both smaller than the card, so neighbours overlap even though the arc "fits" them.
+    /// The radius must hold the gap-grown card diagonal as a chord between neighbours.
+    /// </summary>
+    [Fact]
+    public void RingMembersNeverOverlapAtAnyAngleOfTheCircle()
+    {
+        const float columnGap = 8f;
+        const float rowGap = 4f;
+        static (float W, float H) Card(int _) => (37f, 55f);
+        var order = Enumerable.Range(0, 16).ToList();
+
+        float radius = OrganicSimulation.RingRadius(order, Card, columnGap, rowGap, 45f);
+        var placed = new Dictionary<int, (float X, float Y)>();
+        OrganicSimulation.LayRing(placed, order, 1000f, 1000f, radius, Card);
+
+        for (int first = 0; first < order.Count; first++)
+        {
+            for (int second = first + 1; second < order.Count; second++)
+            {
+                var a = placed[order[first]];
+                var b = placed[order[second]];
+                var (aw, ah) = Card(order[first]);
+                var (bw, bh) = Card(order[second]);
+                bool apart = a.X + aw <= b.X || b.X + bw <= a.X || a.Y + ah <= b.Y || b.Y + bh <= a.Y;
+                Assert.True(apart, $"ring members {first} and {second} overlap: {a} {aw}x{ah} vs {b} {bw}x{bh} at radius {radius}");
+            }
+        }
     }
 
     [Fact]
