@@ -260,6 +260,12 @@ public partial class NodeGraph
     /// segments must use <see cref="RenderedPathFor"/> to retain subpath boundaries.</summary>
     internal IReadOnlyList<GraphPoint> PolylineFor(GraphEdge edge) => RenderedPathFor(edge).Points;
 
+    /// <summary>The exact polyline an edge renders with, in graph coordinates, or empty for an
+    /// unknown edge. Read-only: consumers use it to inspect and report on drawn routes, which the
+    /// geometry counters summarize but do not expose point by point.</summary>
+    public IReadOnlyList<GraphPoint> RenderedPolylineFor(string edgeId) =>
+        Edges[edgeId] is { } edge ? PolylineFor(edge) : [];
+
     private static IEdgeRouter RouterFor(GraphEdgeRouting routing) =>
         routing switch
         {
