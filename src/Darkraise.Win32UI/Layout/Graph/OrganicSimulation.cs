@@ -120,6 +120,7 @@ internal static class OrganicSimulation
         {
             var spokes = spokesOf[hub];
             float radius = fans[hub]!.Value.Radius;
+            float step = fans[hub]!.Value.Step;
             var (hx, hy) = Centre(hub);
             var ordered = spokes.Where(s => constrained[s]).OrderBy(s => rank[s]).ThenBy(s => s).ToList();
             var free = spokes.Where(s => !constrained[s]).OrderBy(s => rank[s]).ThenBy(s => s).ToList();
@@ -205,6 +206,18 @@ internal static class OrganicSimulation
                 {
                     var (start, length) = arcs[i];
                     float usable = MathF.Max(length - (2f * margin), 0f);
+                    // Spreading the arc evenly spends two half-intervals on padding the ends that
+                    // the radius was never sized for, so a full arc leaves neighbouring spokes
+                    // closer than a card diagonal.
+                    float spread = usable / (count[i] + 1);
+                    if (spread < step && step * (count[i] - 1) <= usable)
+                    {
+                        float from = start + margin + ((usable - (step * (count[i] - 1))) / 2f);
+                        for (int j = 0; j < count[i]; j++)
+                            Put(group[next++], hx, hy, radius, from + (step * j));
+                        continue;
+                    }
+
                     for (int j = 0; j < count[i]; j++)
                         Put(group[next++], hx, hy, radius, start + margin + (usable * (j + 1) / (count[i] + 1)));
                 }

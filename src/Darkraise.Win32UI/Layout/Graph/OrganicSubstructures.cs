@@ -24,14 +24,19 @@ internal static class OrganicSubstructures
         return hub;
     }
 
-    /// <summary>A hub's fan: the radius its spokes sit at and how far the fan reaches from the hub's centre.</summary>
-    internal readonly record struct Fan(float Radius, float Extent);
+    /// <summary>A hub's fan: the radius its spokes sit at, how far the fan reaches from the hub's
+    /// centre, and the least angle between neighbouring spokes the radius was sized to afford - the
+    /// angle whose chord at that radius is a spoke's diagonal.</summary>
+    internal readonly record struct Fan(float Radius, float Extent, float Step);
 
     /// <summary>
     /// Size every hub's fan up front so the core can reserve it: the least radius that fits the
     /// spokes along the arc they may use — a quarter for order-constrained spokes, a half for an
     /// east fan, the whole circle otherwise — with a sector per non-spoke neighbour, and never
-    /// less than the spring length or the hub's own half-size plus a spoke.
+    /// less than the spring length or the hub's own half-size plus a spoke. The angular step that
+    /// radius affords is recorded with it, because the placer divides the circle by the arcs the
+    /// hub's neighbours leave rather than by these slots and would otherwise crowd the spokes
+    /// closer than the radius was chosen to keep them.
     /// </summary>
     internal static Fan?[] Fans(
         int n,
@@ -82,7 +87,10 @@ internal static class OrganicSubstructures
                 radius = MathF.Max(radius, ChordRadius(diagonal, MathF.PI / 2f / (ordered + 1)));
             if (free > 0)
                 radius = MathF.Max(radius, ChordRadius(diagonal, (east ? MathF.PI : 2f * MathF.PI) / (free + busy)));
-            fans[hub] = new Fan(radius, radius + (footprint / 2f));
+            fans[hub] = new Fan(
+                radius,
+                radius + (footprint / 2f),
+                2f * MathF.Asin(MathF.Min(1f, diagonal / (2f * radius))));
         }
 
         return fans;
