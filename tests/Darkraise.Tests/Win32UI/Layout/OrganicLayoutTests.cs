@@ -1126,4 +1126,25 @@ public class OrganicLayoutTests
         Assert.Equal(first.RigidGroups.Select(group => group.BodyId), repeated.RigidGroups.Select(group => group.BodyId));
         Assert.Equal(first.RigidGroups.Select(group => group.NodeIds), repeated.RigidGroups.Select(group => group.NodeIds));
     }
+
+    [Fact]
+    public void BodyClearanceClearsTheBoxNotTheCardAndOnlyInASharedColumn()
+    {
+        // Two bodies of the shape begin.svr stacks: a wide one carrying the earlier card and a
+        // narrow one nested inside its column. Ordering alone would settle for a sixteenth of a
+        // pixel and leave the boxes on top of each other, so the clearance has to measure the box.
+        var wide = new GraphRect(-208f, -26f, 416f, 52f);
+        var narrow = new GraphRect(-96f, -26f, 192f, 52f);
+        var wideAt = new GraphPoint(582f, 12167f);
+
+        float shared = OrganicLayout.RequiredBodyClearance(
+            wide, wideAt, narrow, new GraphPoint(598f, 11933f), 8f);
+        Assert.Equal(12167f + 26f + 8f - 11933f + 26f, shared, 3f);
+
+        // A body beside it, clear of the column by the gap, constrains nothing.
+        Assert.Equal(
+            float.NegativeInfinity,
+            OrganicLayout.RequiredBodyClearance(
+                wide, wideAt, narrow, new GraphPoint(582f + 208f + 96f + 8f, 11933f), 8f));
+    }
 }

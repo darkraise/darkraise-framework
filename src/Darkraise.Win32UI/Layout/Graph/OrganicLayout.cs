@@ -678,115 +678,146 @@ public sealed class OrganicLayout : IGraphLayout
         // body translations. A remaining positive cycle cannot be satisfied without deforming a
         // body and is refused; no partially translated map is published.
         var initialBodyAt = bodyAt.ToDictionary(pair => pair.Key, pair => pair.Value);
-        var translationY = new float[decomposition.Bodies.Count];
-        bool impossibleOrder = false;
-        for (int pass = 0; pass < decomposition.Bodies.Count; pass++)
-        {
-            bool changed = false;
-            foreach (var constraint in graph.OrderConstraints)
-            {
-                int beforeCard = index[constraint.BeforeId];
-                int afterCard = index[constraint.AfterId];
-                int beforeBody = decomposition.BodyOfNode[graph.IndexOf(constraint.BeforeId)];
-                int afterBody = decomposition.BodyOfNode[graph.IndexOf(constraint.AfterId)];
-                var before = AnchorAt(beforeCard);
-                var after = AnchorAt(afterCard);
-                if (beforeBody == afterBody)
-                {
-                    if (graph.SortsBefore(constraint.BeforeId, before, constraint.AfterId, after))
-                        continue;
-                    impossibleOrder = true;
-                    break;
-                }
-                if (graph.SortsBefore(constraint.BeforeId, before, constraint.AfterId, after))
-                    continue;
-                float required = translationY[beforeBody]
-                    + before.Y - after.Y + (1f / 16f);
-                required = Finite(required);
-                if (translationY[afterBody] >= required)
-                    continue;
-                translationY[afterBody] = required;
-                changed = true;
-                if (pass == decomposition.Bodies.Count - 1)
-                    impossibleOrder = true;
-            }
-            if (!changed)
-                break;
-        }
-        if (impossibleOrder)
-            return LayoutResult.Refused("The order constraints could not be satisfied by rigid organic bodies.");
-        foreach (int body in Enumerable.Range(0, decomposition.Bodies.Count))
-            bodyAt[body] = FinitePoint(new GraphPoint(
-                bodyAt[body].X, bodyAt[body].Y + translationY[body]));
-
         OrganicBodyValidationDiagnostics finalGeometry = null!;
         string finalFailure = "unknown rigid correction failure";
-        string previousFailure = string.Empty;
-        int stalled = 0;
+        string? separationFailure = null;
         bool finalAccepted = false;
-        for (int expansion = 0; expansion <= 24; expansion++)
+        bool orderCycle = false;
+
+        // Clearing the ordered-behind body costs room, and most drawings that leave a pair
+        // overlapping are pulled apart by the expansion pass below. Charging every drawing for the
+        // clearance would move all of those; so the first attempt solves order alone, and only a
+        // drawing the expansion pass could not rescue pays for it.
+        for (int attempt = 0; attempt < 2 && !finalAccepted; attempt++)
         {
-            try
+            bool clearBodies = attempt > 0;
+            foreach (var (body, at) in initialBodyAt)
+                bodyAt[body] = at;
+            var translationY = new float[decomposition.Bodies.Count];
+            bool impossibleOrder = false;
+            for (int pass = 0; pass < decomposition.Bodies.Count; pass++)
             {
-                EnsureFinite(bodyAt.Values);
-                finalGeometry = OrganicBodyCompactor.ValidateGeometry(validationInput, bodyAt);
+                bool changed = false;
+                foreach (var constraint in graph.OrderConstraints)
+                {
+                    int beforeCard = index[constraint.BeforeId];
+                    int afterCard = index[constraint.AfterId];
+                    int beforeBody = decomposition.BodyOfNode[graph.IndexOf(constraint.BeforeId)];
+                    int afterBody = decomposition.BodyOfNode[graph.IndexOf(constraint.AfterId)];
+                    var before = AnchorAt(beforeCard);
+                    var after = AnchorAt(afterCard);
+                    if (beforeBody == afterBody)
+                    {
+                        if (graph.SortsBefore(constraint.BeforeId, before, constraint.AfterId, after))
+                            continue;
+                        impossibleOrder = true;
+                        break;
+                    }
+                    if (graph.SortsBefore(constraint.BeforeId, before, constraint.AfterId, after))
+                        continue;
+                    float required = translationY[beforeBody]
+                        + MathF.Max(
+                            before.Y - after.Y + (1f / 16f),
+                            clearBodies
+                                ? RequiredBodyClearance(
+                                    bodyBoxes[beforeBody], bodyAt[beforeBody],
+                                    bodyBoxes[afterBody], bodyAt[afterBody], rowGap)
+                                : float.NegativeInfinity);
+                    required = Finite(required);
+                    if (translationY[afterBody] >= required)
+                        continue;
+                    translationY[afterBody] = required;
+                    changed = true;
+                    if (pass == decomposition.Bodies.Count - 1)
+                        impossibleOrder = true;
+                }
+                if (!changed)
+                    break;
             }
-            catch (InvalidOperationException error)
-                when (error.InnerException is OrganicBodyGeometryBoundaryException)
+            if (impossibleOrder)
             {
-                return LayoutResult.Refused($"The final organic body geometry is non-finite: {error.Message}");
-            }
-            bool orderHolds = graph.OrderConstraints.All(constraint =>
-            {
-                var before = AnchorAt(index[constraint.BeforeId]);
-                var after = AnchorAt(index[constraint.AfterId]);
-                return graph.SortsBefore(constraint.BeforeId, before, constraint.AfterId, after);
-            });
-            if (finalGeometry.IsValid && orderHolds)
-            {
-                finalAccepted = true;
+                orderCycle = attempt == 0;
                 break;
             }
-
-            finalFailure = finalGeometry.IsValid ? "order constraints" : finalGeometry.Failure;
-
-            // A changed rotation is not a broken drawing. Body separation, edge-body clearance and
-            // edge-pair crossing all pass before the rotation check runs, so a drawing that reaches
-            // here is already planar - it simply realizes a different cyclic order than the
-            // embedding computed before the order correction moved the bodies. Holding that exact
-            // order is the compactor's contract while it optimizes toward its seed; it is not a
-            // property the finished drawing owes anyone, and demanding it refused begin.svr for a
-            // layout that had no overlap and no crossing.
-            if (orderHolds && IsRotationOnly(finalFailure))
-            {
-                finalAccepted = true;
-                break;
-            }
-
-            if (!orderHolds
-                || finalFailure.StartsWith("edges ", StringComparison.Ordinal)
-                || finalFailure.StartsWith("protected face ", StringComparison.Ordinal))
-                break;
-
-            // Doubling every body position while their sizes stay put is the only lever here, so it
-            // can only help a failure that more room resolves. When the same offenders come back
-            // twice running, more room is not resolving this one, and continuing to 24 would only
-            // hand back a drawing hundreds of times larger than it needs to be for a refusal it was
-            // always going to make.
-            stalled = string.Equals(finalFailure, previousFailure, StringComparison.Ordinal) ? stalled + 1 : 0;
-            previousFailure = finalFailure;
-            if (stalled >= 2)
-                break;
-
             foreach (int body in Enumerable.Range(0, decomposition.Bodies.Count))
+                bodyAt[body] = FinitePoint(new GraphPoint(
+                    bodyAt[body].X, bodyAt[body].Y + translationY[body]));
+
+            string previousFailure = string.Empty;
+            int stalled = 0;
+            for (int expansion = 0; expansion <= 24; expansion++)
             {
-                float x = MathF.Round(bodyAt[body].X * 32f, MidpointRounding.AwayFromZero) / 16f;
-                float y = MathF.Round(bodyAt[body].Y * 32f, MidpointRounding.AwayFromZero) / 16f;
-                bodyAt[body] = FinitePoint(new GraphPoint(x, y));
+                try
+                {
+                    EnsureFinite(bodyAt.Values);
+                    finalGeometry = OrganicBodyCompactor.ValidateGeometry(validationInput, bodyAt);
+                }
+                catch (InvalidOperationException error)
+                    when (error.InnerException is OrganicBodyGeometryBoundaryException)
+                {
+                    return LayoutResult.Refused($"The final organic body geometry is non-finite: {error.Message}");
+                }
+                bool orderHolds = graph.OrderConstraints.All(constraint =>
+                {
+                    var before = AnchorAt(index[constraint.BeforeId]);
+                    var after = AnchorAt(index[constraint.AfterId]);
+                    return graph.SortsBefore(constraint.BeforeId, before, constraint.AfterId, after);
+                });
+                if (finalGeometry.IsValid && orderHolds)
+                {
+                    finalAccepted = true;
+                    break;
+                }
+
+                finalFailure = finalGeometry.IsValid ? "order constraints" : finalGeometry.Failure;
+
+                // A changed rotation is not a broken drawing. Body separation, edge-body clearance and
+                // edge-pair crossing all pass before the rotation check runs, so a drawing that reaches
+                // here is already planar - it simply realizes a different cyclic order than the
+                // embedding computed before the order correction moved the bodies. Holding that exact
+                // order is the compactor's contract while it optimizes toward its seed; it is not a
+                // property the finished drawing owes anyone, and demanding it refused begin.svr for a
+                // layout that had no overlap and no crossing.
+                if (orderHolds && IsRotationOnly(finalFailure))
+                {
+                    finalAccepted = true;
+                    break;
+                }
+
+                if (!orderHolds
+                    || finalFailure.StartsWith("edges ", StringComparison.Ordinal)
+                    || finalFailure.StartsWith("protected face ", StringComparison.Ordinal))
+                    break;
+
+                // Doubling every body position while their sizes stay put is the only lever here, so it
+                // can only help a failure that more room resolves. When the same offenders come back
+                // twice running, more room is not resolving this one, and continuing to 24 would only
+                // hand back a drawing hundreds of times larger than it needs to be for a refusal it was
+                // always going to make.
+                stalled = string.Equals(finalFailure, previousFailure, StringComparison.Ordinal) ? stalled + 1 : 0;
+                previousFailure = finalFailure;
+                if (stalled >= 2)
+                    break;
+
+                foreach (int body in Enumerable.Range(0, decomposition.Bodies.Count))
+                {
+                    float x = MathF.Round(bodyAt[body].X * 32f, MidpointRounding.AwayFromZero) / 16f;
+                    float y = MathF.Round(bodyAt[body].Y * 32f, MidpointRounding.AwayFromZero) / 16f;
+                    bodyAt[body] = FinitePoint(new GraphPoint(x, y));
+                }
+            }
+            if (!finalAccepted && attempt == 0)
+            {
+                if (!finalFailure.StartsWith("bodies ", StringComparison.Ordinal))
+                    break;
+                separationFailure = finalFailure;
             }
         }
+        if (orderCycle)
+            return LayoutResult.Refused("The order constraints could not be satisfied by rigid organic bodies.");
         if (!finalAccepted)
-            return LayoutResult.Refused($"Rigid order correction violates the organic embedding: {finalFailure}");
+            return LayoutResult.Refused(
+                $"Rigid order correction violates the organic embedding: {separationFailure ?? finalFailure}");
 
         var repairedBodies = initialBodyAt
             .Where(pair => pair.Value != bodyAt[pair.Key])
@@ -844,6 +875,31 @@ public sealed class OrganicLayout : IGraphLayout
                 bodyAt[body].X + bodyRelative[card].X - boxX[card],
                 bodyAt[body].Y + bodyRelative[card].Y - boxY[card]));
         }
+    }
+
+    /// <summary>
+    /// How far the body carrying the later card must move down so its box clears the box it is
+    /// ordered behind, or negative infinity when the two share no column and need no clearance.
+    /// Reading order is (Y, X), so a sixteenth of a pixel below the card it follows already
+    /// satisfies the constraint - and parks the whole body on top of the one it was ordered behind
+    /// whenever the two boxes share a column. The expansion pass scales body positions, so it
+    /// separates such a pair only in proportion to how far apart they already are, and two bodies
+    /// left all but coincident stay that way.
+    /// </summary>
+    internal static float RequiredBodyClearance(
+        GraphRect beforeBox,
+        GraphPoint beforeAt,
+        GraphRect afterBox,
+        GraphPoint afterAt,
+        float gap)
+    {
+        float beforeLeft = beforeAt.X + beforeBox.X;
+        float afterLeft = afterAt.X + afterBox.X;
+        if (beforeLeft + beforeBox.Width + gap <= afterLeft + GraphGeometry.Epsilon
+            || afterLeft + afterBox.Width + gap <= beforeLeft + GraphGeometry.Epsilon)
+            return float.NegativeInfinity;
+
+        return beforeAt.Y + beforeBox.Bottom + gap - afterAt.Y - afterBox.Y;
     }
 
     /// <summary>
