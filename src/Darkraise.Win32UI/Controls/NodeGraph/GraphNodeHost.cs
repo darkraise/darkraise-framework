@@ -31,6 +31,30 @@ internal sealed class GraphNodeHost : ContainerControl
     /// </summary>
     internal bool IsInViewport { get; private set; } = true;
 
+    /// <summary>
+    /// Whether this node is drawn big enough for its content to be worth painting. Below the
+    /// graph's detail floor the host paints its own box - background, border, shape - and the
+    /// renderer skips the subtree inside it, so a card too small to read renders as its bare
+    /// silhouette rather than as a smear of unreadable label. Render-time only, like
+    /// <see cref="IsInViewport"/>: the content stays laid out, hit-testable and selectable.
+    /// </summary>
+    internal bool IsDetailVisible { get; private set; } = true;
+
+    /// <summary>
+    /// Publish a change in detail level to content that can draw at two of them. Only on a change:
+    /// a pan moves every host every frame, and the content redraws itself, so telling it the same
+    /// thing again each time would invalidate the whole graph on every mouse move.
+    /// </summary>
+    private void SetDetailVisible(bool visible)
+    {
+        if (IsDetailVisible == visible)
+            return;
+        IsDetailVisible = visible;
+        foreach (var child in Children)
+            if (child is IGraphNodeDetail detailed)
+                detailed.SetDetailVisible(visible);
+    }
+
     private float _zoom = 1f;
 
     private float _logicalWidth;
@@ -88,6 +112,7 @@ internal sealed class GraphNodeHost : ContainerControl
         // logical (rather than screen) size changes.
         SetVisualBoundsSilently(x, y, width, height);
         IsInViewport = Node.Visible && graph.IntersectsViewport(x, y, width, height);
+        SetDetailVisible(graph.DetailFloor <= 0f || height >= graph.DetailFloor);
         Visible = Node.Visible;
     }
 
