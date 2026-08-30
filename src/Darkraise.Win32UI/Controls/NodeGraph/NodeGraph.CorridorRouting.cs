@@ -22,6 +22,8 @@ public partial class NodeGraph
         get => _corridorMargin;
         set
         {
+            if (!float.IsFinite(value))
+                throw new ArgumentOutOfRangeException(nameof(value), $"CorridorMargin must be finite, not {value}.");
             float margin = MathF.Max(0.5f, value);
             if (_corridorMargin == margin)
                 return;

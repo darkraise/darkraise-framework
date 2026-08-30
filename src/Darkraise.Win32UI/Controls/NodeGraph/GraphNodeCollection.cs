@@ -17,6 +17,8 @@ public sealed class GraphNodeCollection(NodeGraph owner) : Collection<GraphNode>
     protected override void InsertItem(int index, GraphNode item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (item.Owner is not null)
+            throw new ArgumentException($"Node '{item.Id}' already belongs to a graph; remove it there first.", nameof(item));
         if (!_byId.TryAdd(item.Id, item))
             throw new ArgumentException($"A node with id '{item.Id}' is already in the graph.", nameof(item));
 

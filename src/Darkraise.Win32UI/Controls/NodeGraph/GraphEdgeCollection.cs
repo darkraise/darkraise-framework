@@ -14,6 +14,8 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
     protected override void InsertItem(int index, GraphEdge item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (item.Owner is not null)
+            throw new ArgumentException($"Edge '{item.Id}' already belongs to a graph; remove it there first.", nameof(item));
         if (!_byId.TryAdd(item.Id, item))
             throw new ArgumentException($"An edge with id '{item.Id}' is already in the graph.", nameof(item));
 
