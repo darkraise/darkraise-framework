@@ -6,11 +6,6 @@ using Darkraise.Win32UI.Theming;
 
 public partial class NodeGraph
 {
-    [ThemeExempt("routing geometry: how far a routed edge keeps from a card and from another lane, in graph units")]
-    private const float DefaultCorridorMargin = 6f;
-
-    private float _corridorMargin = DefaultCorridorMargin;
-
     /// <summary>
     /// How far a routed edge keeps from a card and from the next lane, in graph units (6 by
     /// default). A corridor narrower than twice this holds no lane, so a canvas whose cards sit
@@ -19,21 +14,9 @@ public partial class NodeGraph
     /// </summary>
     public float CorridorMargin
     {
-        get => _corridorMargin;
-        set
-        {
-            if (!float.IsFinite(value))
-                throw new ArgumentOutOfRangeException(nameof(value), $"CorridorMargin must be finite, not {value}.");
-            float margin = MathF.Max(0.5f, value);
-            if (_corridorMargin == margin)
-                return;
-            _corridorMargin = margin;
-            InvalidateEdgeGeometry();
-            Invalidate();
-        }
+        get => Options.Edges.CorridorMargin;
+        set => Options.Edges.CorridorMargin = value;
     }
-
-    private bool _routeAroundObstacles;
 
     /// <summary>
     /// Route every step edge round the cards instead of through them. The route is computed from
@@ -45,18 +28,9 @@ public partial class NodeGraph
     /// </summary>
     public bool RouteAroundObstacles
     {
-        get => _routeAroundObstacles;
-        set
-        {
-            if (_routeAroundObstacles == value)
-                return;
-            _routeAroundObstacles = value;
-            InvalidateEdgeGeometry();
-            Invalidate();
-        }
+        get => Options.Edges.RouteAroundObstacles;
+        set => Options.Edges.RouteAroundObstacles = value;
     }
-
-    private bool _bundleFanIn;
 
     /// <summary>
     /// With <see cref="RouteAroundObstacles"/>: edges arriving at one side of a node prefer the
@@ -65,15 +39,8 @@ public partial class NodeGraph
     /// </summary>
     public bool BundleFanIn
     {
-        get => _bundleFanIn;
-        set
-        {
-            if (_bundleFanIn == value)
-                return;
-            _bundleFanIn = value;
-            InvalidateEdgeGeometry();
-            Invalidate();
-        }
+        get => Options.Edges.BundleFanIn;
+        set => Options.Edges.BundleFanIn = value;
     }
 
     /// <summary>The last router build's numbers; null until the router has run, and again after any change that drops the routes.</summary>

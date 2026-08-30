@@ -91,5 +91,40 @@ public class GraphOptionsForwardingTests
         Assert.Equal(8f, graph.Options.Viewport.MaxZoom);
         Assert.Equal(0.5f, graph.MinZoom);
         Assert.Equal(8f, graph.MaxZoom);
+
+        // The property setters must route through SetZoomRange's paired validation rather than
+        // writing the group directly, so an inverted pair still throws from either side.
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.MaxZoom = 0.25f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.MinZoom = 16f);
+        Assert.Equal(0.5f, graph.Options.Viewport.MinZoom);
+        Assert.Equal(8f, graph.Options.Viewport.MaxZoom);
+    }
+
+    [Fact]
+    public void EdgePropertiesForwardBothWays()
+    {
+        var graph = Canvas();
+
+        graph.ConnectionLineRouting = GraphEdgeRouting.SmoothStep;
+        Assert.Equal(GraphEdgeRouting.SmoothStep, graph.Options.Edges.Routing);
+
+        graph.Options.Edges.Routing = GraphEdgeRouting.Bezier;
+        Assert.Equal(GraphEdgeRouting.Bezier, graph.ConnectionLineRouting);
+    }
+
+    [Fact]
+    public void RoutingPropertiesForwardBothWays()
+    {
+        var graph = Canvas();
+
+        graph.RouteAroundObstacles = true;
+        graph.BundleFanIn = true;
+        graph.CorridorMargin = 12f;
+        graph.SpreadStepEdges = true;
+
+        Assert.True(graph.Options.Edges.RouteAroundObstacles);
+        Assert.True(graph.Options.Edges.BundleFanIn);
+        Assert.Equal(12f, graph.Options.Edges.CorridorMargin);
+        Assert.True(graph.Options.Edges.SpreadStepEdges);
     }
 }

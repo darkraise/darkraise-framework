@@ -57,6 +57,14 @@ public partial class NodeGraph
                 Invalidate();
                 break;
 
+            case nameof(GraphEdgeOptions.SpreadStepEdges):
+            case nameof(GraphEdgeOptions.RouteAroundObstacles):
+            case nameof(GraphEdgeOptions.BundleFanIn):
+            case nameof(GraphEdgeOptions.CorridorMargin):
+                InvalidateEdgeGeometry();
+                Invalidate();
+                break;
+
             default:
                 break;
         }
