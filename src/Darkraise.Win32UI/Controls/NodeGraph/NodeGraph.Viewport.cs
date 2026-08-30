@@ -53,17 +53,7 @@ public partial class NodeGraph
     /// a transposed pair would otherwise turn the next pan into an exception — and because a zero
     /// minimum would make <see cref="ScreenToGraph"/> divide by zero.
     /// </summary>
-    public void SetZoomRange(float min, float max)
-    {
-        if (!float.IsFinite(min) || !float.IsFinite(max))
-            throw new ArgumentOutOfRangeException(nameof(min), $"Zoom bounds must be finite, not ({min}, {max}).");
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(min);
-        ArgumentOutOfRangeException.ThrowIfLessThan(max, min);
-
-        Options.Viewport.MinZoom = min;
-        Options.Viewport.MaxZoom = max;
-        SetViewport(_viewport);
-    }
+    public void SetZoomRange(float min, float max) => Options.Viewport.SetZoomRange(min, max);
 
     [Obsolete("Use Options.Viewport.SnapToGrid. This forwarder will be removed in a future release.")]
     public bool SnapToGrid

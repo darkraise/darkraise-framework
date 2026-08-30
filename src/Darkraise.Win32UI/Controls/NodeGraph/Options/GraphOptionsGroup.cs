@@ -20,4 +20,10 @@ public abstract class GraphOptionsGroup
         field = value;
         Changed?.Invoke(name!);
     }
+
+    /// <summary>
+    /// Announce a change a <see cref="Set{T}"/> could not make on its own — a setter that has to
+    /// assign several fields before any of them is observed.
+    /// </summary>
+    protected void Raise(string name) => Changed?.Invoke(name);
 }

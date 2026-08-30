@@ -1,5 +1,6 @@
 ﻿namespace Darkraise.Tests.Win32UI;
 
+using System.Reflection;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -71,6 +72,141 @@ public class GraphOptionsWiringTests
         graph.Options = new GraphOptions();
 
         Assert.Null(graph.MinimapForTests);
+    }
+
+    [Fact]
+    public void AZoomBoundWrittenThroughTheGroupReClampsTheViewport()
+    {
+        var graph = Canvas();
+        graph.SetViewport(new GraphViewport(0f, 0f, 3f));
+
+        graph.Options.Viewport.MaxZoom = 1.5f;
+
+        Assert.Equal(1.5f, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void AssigningOptionsWithNarrowerZoomBoundsReClampsTheViewport()
+    {
+        var graph = Canvas();
+        graph.SetZoomRange(0.25f, 8f);
+        graph.SetViewport(new GraphViewport(0f, 0f, 8f));
+
+        graph.Options = new GraphOptions();
+
+        Assert.Equal(4f, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void AssigningOneOptionsInstanceToASecondGraphThrows()
+    {
+        var preset = GraphOptions.DrawIo();
+        var first = Canvas();
+        var second = Canvas();
+        first.Options = preset;
+
+        // Sharing would move the groups' single subscription to the second graph, silently leaving
+        // the first unbound.
+        Assert.Throws<InvalidOperationException>(() => second.Options = preset);
+
+        Assert.Same(preset, first.Options);
+        first.Options.Chrome.ShowMinimap = true;
+        Assert.NotNull(first.MinimapForTests);
+    }
+
+    [Fact]
+    public void AReleasedOptionsInstanceCanBeAssignedElsewhere()
+    {
+        var preset = GraphOptions.DrawIo();
+        var first = Canvas();
+        var second = Canvas();
+        first.Options = preset;
+
+        first.Options = new GraphOptions();
+        second.Options = preset;
+
+        Assert.Same(preset, second.Options);
+        preset.Chrome.ShowMinimap = true;
+        Assert.NotNull(second.MinimapForTests);
+        Assert.Null(first.MinimapForTests);
+    }
+
+    [Fact]
+    public void ReassigningTheSameInstanceToItsOwnGraphIsAllowed()
+    {
+        var graph = Canvas();
+        var preset = GraphOptions.N8n();
+
+        graph.Options = preset;
+        graph.Options = preset;
+
+        Assert.Same(preset, graph.Options);
+    }
+
+    [Fact]
+    public void AssigningOptionsMovesALivePanelToItsNewCorner()
+    {
+        var graph = Canvas();
+        graph.Options.Chrome.ShowMinimap = true;
+        graph.Options.Chrome.MinimapPosition = GraphPanelPosition.TopLeft;
+
+        // The position the instance carries has to win over the one the graph is already using;
+        // the replay's ordering guard is asserted separately, structurally.
+        graph.Options = new GraphOptions { Chrome = { ShowMinimap = true, MinimapPosition = GraphPanelPosition.TopRight } };
+
+        var panel = graph.Panels.Single(p => ReferenceEquals(p.Content, graph.MinimapForTests));
+        Assert.Equal(GraphPanelPosition.TopRight, panel.Position);
+    }
+
+    /// <summary>
+    /// The reconcile replay visits panel visibility before panel position, because
+    /// RepositionPanelHosting returns silently on a panel that does not exist yet. Today the build
+    /// path reads the position itself, so a reorder is not observable through behaviour — which is
+    /// exactly why the order needs asserting structurally: nothing else would catch it, and the
+    /// moment a panel is built from anything but the live position the replay would break in
+    /// silence.
+    /// </summary>
+    [Fact]
+    public void TheReconcileReplaysPanelVisibilityBeforePanelPosition()
+    {
+        var replay = (string[])
+            typeof(NodeGraph).GetField("ReconciledOptions", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+
+        Assert.True(
+            Array.IndexOf(replay, nameof(GraphChromeOptions.ShowMinimap))
+                < Array.IndexOf(replay, nameof(GraphChromeOptions.MinimapPosition)),
+            "ShowMinimap must be replayed before MinimapPosition."
+        );
+        Assert.True(
+            Array.IndexOf(replay, nameof(GraphChromeOptions.ShowZoomControls))
+                < Array.IndexOf(replay, nameof(GraphChromeOptions.ZoomControlsPosition)),
+            "ShowZoomControls must be replayed before ZoomControlsPosition."
+        );
+    }
+
+    [Fact]
+    public void AssigningLockedOptionsCancelsAnActiveGesture()
+    {
+        var graph = Canvas();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        var node = graph.Nodes["a"]!;
+        var handle = node.Handles.First(h => h.Kind == HandleKind.Source);
+
+        graph.BeginConnectionForTests(node, handle, 200, 125);
+        Assert.True(graph.IsConnectingForTests);
+
+        graph.Options = new GraphOptions { Interaction = { Interactive = false } };
+
+        Assert.False(graph.IsConnectingForTests);
     }
 
     [Fact]

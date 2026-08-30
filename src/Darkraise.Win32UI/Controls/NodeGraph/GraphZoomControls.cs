@@ -32,8 +32,8 @@ internal sealed class GraphZoomControls : Stack
     }
 
     /// <summary>
-    /// Called by <see cref="NodeGraph.Interactive"/>'s setter, not only from this button, so a
-    /// programmatic lock cannot leave the icon showing the opposite state.
+    /// Called by the option change router when <c>Interaction.Interactive</c> moves, not only from
+    /// this button, so a programmatic lock cannot leave the icon showing the opposite state.
     /// </summary>
     internal void SyncLockIcon()
     {
