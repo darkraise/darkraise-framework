@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 
@@ -21,7 +21,11 @@ public partial class NodeGraph
     /// <see cref="CanvasDragMode.Pan"/> mode and toggles marquee membership in
     /// <see cref="CanvasDragMode.Marquee"/> mode.
     /// </summary>
-    public CanvasDragMode CanvasDragMode { get; set; } = CanvasDragMode.Marquee;
+    public CanvasDragMode CanvasDragMode
+    {
+        get => Options.Interaction.CanvasDragMode;
+        set => Options.Interaction.CanvasDragMode = value;
+    }
 
     /// <summary>
     /// A right press arms a pan and remembers that a release inside the click tolerance should

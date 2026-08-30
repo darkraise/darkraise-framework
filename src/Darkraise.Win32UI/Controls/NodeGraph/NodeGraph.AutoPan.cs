@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
@@ -6,7 +6,11 @@ using Darkraise.Win32UI.Theming;
 public partial class NodeGraph : IFrameTickable
 {
     /// <summary>Scroll the viewport while a pointer gesture sits near the canvas edge. Default true.</summary>
-    public bool AutoPan { get; set; } = true;
+    public bool AutoPan
+    {
+        get => Options.Interaction.AutoPan;
+        set => Options.Interaction.AutoPan = value;
+    }
 
     [ThemeExempt("band along the canvas edge, in screen pixels, that triggers auto-pan")]
     internal const float AutoPanMargin = 24f;
