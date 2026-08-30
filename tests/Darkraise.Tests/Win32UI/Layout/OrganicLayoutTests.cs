@@ -1183,6 +1183,40 @@ public class OrganicLayoutTests
     }
 
     [Fact]
+    public void FreeSpokesStayOffTheOrderedQuarter()
+    {
+        // Reference geometry (any hint source) skips the separate pass, so a free spoke laid
+        // onto an ordered spoke's angle is a refusal or an overlapping drawing, not a repaired
+        // one. Three ordered spokes fan across the first quadrant; the free arcs must treat
+        // each of those angles as busy, not just the quadrant's midpoint.
+        var nodes = new List<LayoutNode> { Node("r"), Node("s1"), Node("s2"), Node("s3") };
+        var edges = new List<LayoutEdge> { new("r", "s1"), new("r", "s2"), new("r", "s3") };
+        for (int i = 0; i < 12; i++)
+        {
+            nodes.Add(Node($"f{i}"));
+            edges.Add(new("r", $"f{i}"));
+        }
+        var graph = new LayoutGraph(nodes, edges,
+            [new LayoutOrderConstraint("s1", "s2"), new LayoutOrderConstraint("s2", "s3")]);
+        var result = new OrganicLayout { Options = new() { HintOf = _ => OrganicLayoutHint.Auto } }.Compute(graph);
+        Assert.True(result.Applied, result.Refusal ?? "");
+        var ids = nodes.Skip(1).Select(n => n.Id).ToArray();
+        foreach (var a in ids)
+        {
+            foreach (var b in ids)
+            {
+                if (string.CompareOrdinal(a, b) >= 0)
+                    continue;
+                bool apart = result.Positions[a].X + 40f <= result.Positions[b].X + 0.01f
+                    || result.Positions[b].X + 40f <= result.Positions[a].X + 0.01f
+                    || result.Positions[a].Y + 20f <= result.Positions[b].Y + 0.01f
+                    || result.Positions[b].Y + 20f <= result.Positions[a].Y + 0.01f;
+                Assert.True(apart, $"{a} and {b} overlap");
+            }
+        }
+    }
+
+    [Fact]
     public void APendingTranslationReexaminesTheConstraintsItInverts()
     {
         // Three chains joined through one shared sink: three bodies, one island. c is ordered

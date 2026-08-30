@@ -173,8 +173,8 @@ internal static class OrganicSimulation
                 .ToList();
             if (quotientBlockedAngles?.TryGetValue(hub, out var bodyDirections) == true)
                 busy.AddRange(bodyDirections);
-            if (ordered.Count > 0)
-                busy.Add(MathF.PI / 4f);
+            for (int i = 0; i < ordered.Count; i++)
+                busy.Add((MathF.PI / 2f) * (i + 1) / (ordered.Count + 1));
 
             if (span(hub) == FanSpan.East)
             {
