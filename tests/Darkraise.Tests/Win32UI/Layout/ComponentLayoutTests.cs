@@ -48,6 +48,22 @@ public class ComponentLayoutTests
     }
 
     [Fact]
+    public void ARowBandAlignsAnchorsOnOneY()
+    {
+        // b's presentation clearance extends above its anchor — a label over the card — so its
+        // footprint top differs from a's. Their anchors must still share one Y, or the (Y, X)
+        // order comparator stops falling through to X and the row is no longer order-safe.
+        var graph = new LayoutGraph(
+            [Node("a"), new LayoutNode("b", new GraphSize(40f, 20f), null, default, new GraphRect(0f, -30f, 40f, 50f))],
+            [],
+            [new LayoutOrderConstraint("a", "b")]);
+        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
+        Assert.True(result.Applied, result.Refusal ?? "");
+        Assert.Equal(result.Positions["a"].Y, result.Positions["b"].Y);
+        Assert.True(result.Positions["a"].X < result.Positions["b"].X);
+    }
+
+    [Fact]
     public void SeparateKeepsIsolatedNodesAsBands()
     {
         var graph = new LayoutGraph([Node("p"), Node("a"), Node("b")], [new("a", "b")]);
