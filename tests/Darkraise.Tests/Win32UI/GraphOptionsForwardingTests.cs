@@ -127,4 +127,33 @@ public class GraphOptionsForwardingTests
         Assert.Equal(12f, graph.Options.Edges.CorridorMargin);
         Assert.True(graph.Options.Edges.SpreadStepEdges);
     }
+
+    [Fact]
+    public void NodeAndChromePropertiesForwardBothWays()
+    {
+        var graph = Canvas();
+
+        graph.HandleVisibility = GraphHandleVisibility.Always;
+        graph.ShowMinimap = true;
+        graph.ShowZoomControls = true;
+        graph.Background = GraphBackground.Dots;
+        graph.BackgroundGap = 24f;
+
+        Assert.Equal(GraphHandleVisibility.Always, graph.Options.Nodes.HandleVisibility);
+        Assert.True(graph.Options.Chrome.ShowMinimap);
+        Assert.True(graph.Options.Chrome.ShowZoomControls);
+        Assert.Equal(GraphBackground.Dots, graph.Options.Chrome.Background);
+        Assert.Equal(24f, graph.Options.Chrome.BackgroundGap);
+
+        // The overlay flags construct and destroy real child panels, not just flip a bool.
+        Assert.NotNull(graph.MinimapForTests);
+        Assert.NotNull(graph.ZoomControlsForTests);
+
+        graph.Options.Chrome.Background = GraphBackground.None;
+        Assert.Equal(GraphBackground.None, graph.Background);
+
+        graph.Options.Chrome.ShowMinimap = false;
+        Assert.False(graph.ShowMinimap);
+        Assert.Null(graph.MinimapForTests);
+    }
 }

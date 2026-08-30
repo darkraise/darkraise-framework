@@ -93,19 +93,11 @@ public partial class NodeGraph
         set => Options.Edges.SpreadStepEdges = value;
     }
 
-    private GraphHandleVisibility _handleVisibility;
-
     /// <summary>When node handles are painted; see <see cref="GraphHandleVisibility"/>.</summary>
     public GraphHandleVisibility HandleVisibility
     {
-        get => _handleVisibility;
-        set
-        {
-            if (_handleVisibility == value)
-                return;
-            _handleVisibility = value;
-            Invalidate();
-        }
+        get => Options.Nodes.HandleVisibility;
+        set => Options.Nodes.HandleVisibility = value;
     }
 
     /// <summary>Final say on whether a proposed link may be created. Runs after structural checks.</summary>
