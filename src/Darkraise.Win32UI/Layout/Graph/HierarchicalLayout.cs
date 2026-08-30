@@ -46,7 +46,7 @@ public sealed class HierarchicalLayout : IGraphLayout
         var rank = graph.Anchors.Select(a => a.Id).ToList();
         if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
             return LayoutResult.Refused("The order constraints could not be satisfied by the hierarchical layout.");
-        LayoutOrderRepair.SeparateAcross(graph, positions, Options.NodeSpacing);
+        repaired += LayoutOrderRepair.SeparateAcross(graph, positions, Options.NodeSpacing);
         return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight, Options.EdgeStyle));
     }
 }

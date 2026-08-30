@@ -128,6 +128,7 @@ public class TreeLayoutTests
         Assert.True(result.Applied);
         Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
         Assert.True(HierarchicalLayoutTests.NoTies(result.Positions));
-        Assert.Equal(1, result.Metrics.Repaired);
+        // The repair moved one card beside its predecessor; separating the two counts the second.
+        Assert.Equal(2, result.Metrics.Repaired);
     }
 }

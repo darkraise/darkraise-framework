@@ -149,7 +149,7 @@ public sealed class ComponentLayout : IGraphLayout
         var rank = anchors.Select(a => a.Id).ToList();
         if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
             return LayoutResult.Refused("The order constraints could not be satisfied after packing the components.");
-        LayoutOrderRepair.SeparateAcross(graph, positions, MathF.Min(Options.FlowGapX, Options.FlowGapY));
+        repaired += LayoutOrderRepair.SeparateAcross(graph, positions, MathF.Min(Options.FlowGapX, Options.FlowGapY));
         return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired))
         {
             RigidGroups = rigidGroups,

@@ -122,11 +122,13 @@ public static class LayoutOrderRepair
     /// puts a violator one unit beside its predecessor and breaks ties by one unit, so a style
     /// that had to repair reaches the caller with boxes stacked. This pass separates strictly
     /// along X: two boxes overlap only when they overlap on both axes, so an X-only move always
-    /// settles it, and Y is never touched. <paramref name="gap"/> is what the push leaves between
-    /// two boxes in X; vertical overlap is the boxes' own. It is a sweep in (X, then rank) order that only ever
-    /// moves a box east, past every already-placed box it overlaps vertically: a box therefore
-    /// never passes one that started west of it, so no (Y, then X) order can change, and a tie
-    /// resolves to the later rank going east, the same way the repair breaks it. Only boxes that
+    /// settles it, and Y is never touched. It is a sweep in (anchor X, then rank) order — the
+    /// anchor, not the footprint, because the order comparator reads the anchor and a child can
+    /// hang west of it — that only ever moves a box east, past every already-placed box it
+    /// overlaps vertically and, for a box on the same anchor row, past that box's anchor by a
+    /// unit. A box therefore never passes one that started west of it, so no (Y, then X) order
+    /// can change. <paramref name="gap"/> is what the push leaves between two boxes in X; the
+    /// write-back rounds up, so a pushed box never lands short of its clearance. Only boxes that
     /// moved are written back. Returns how many anchors moved.
     /// </summary>
     internal static int SeparateAcross(LayoutGraph graph, Dictionary<string, GraphPoint> positions, float gap)
@@ -142,10 +144,14 @@ public static class LayoutOrderRepair
         var w = new float[n];
         var h = new float[n];
         var boxX = new float[n];
+        var anchorX = new float[n];
+        var anchorY = new float[n];
         for (int i = 0; i < n; i++)
         {
             var box = graph.Footprint(anchors[i].Id);
             var at = positions[anchors[i].Id];
+            anchorX[i] = at.X;
+            anchorY[i] = at.Y;
             left[i] = at.X + box.X;
             top[i] = at.Y + box.Y;
             w[i] = box.Width;
@@ -156,7 +162,7 @@ public static class LayoutOrderRepair
         var order = Enumerable.Range(0, n).ToArray();
         Array.Sort(order, (a, b) =>
         {
-            int byX = left[a].CompareTo(left[b]);
+            int byX = anchorX[a].CompareTo(anchorX[b]);
             return byX != 0 ? byX : a.CompareTo(b);
         });
 
@@ -167,20 +173,19 @@ public static class LayoutOrderRepair
             float x = left[i];
             foreach (int j in placed)
             {
-                // Vertical overlap is strict: rows a layout stacked at its own row gap are not
-                // overlapping just because that gap is smaller than the one the push leaves in X.
-                if (top[j] + h[j] <= top[i] || top[i] + h[i] <= top[j])
-                    continue;
-                float clear = left[j] + w[j] + gap;
-                if (clear > x)
-                    x = clear;
+                if (top[j] + h[j] > top[i] && top[i] + h[i] > top[j])
+                    x = MathF.Max(x, left[j] + w[j] + gap);
+                if (anchorY[j] == anchorY[i])
+                    x = MathF.Max(x, anchorX[j] + 1f + boxX[i]);
             }
 
             if (x != left[i])
             {
-                left[i] = x;
+                float at = MathF.Ceiling(x - boxX[i]);
+                anchorX[i] = at;
+                left[i] = at + boxX[i];
                 changed++;
-                positions[anchors[i].Id] = new GraphPoint(MathF.Round(x - boxX[i]), positions[anchors[i].Id].Y);
+                positions[anchors[i].Id] = new GraphPoint(at, positions[anchors[i].Id].Y);
             }
 
             placed.Add(i);
