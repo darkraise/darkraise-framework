@@ -160,5 +160,44 @@ public class GraphOptionsForwardingTests
         Assert.False(graph.ShowMinimap);
         Assert.Null(graph.MinimapForTests);
     }
+
+    [Fact]
+    public void PanelPositionPropertiesForwardBothWays()
+    {
+        var graph = Canvas();
+
+        Assert.Equal(GraphPanelPosition.BottomLeft, graph.ZoomControlsPosition);
+        Assert.Equal(GraphPanelPosition.BottomRight, graph.MinimapPosition);
+
+        graph.ZoomControlsPosition = GraphPanelPosition.TopRight;
+        graph.MinimapPosition = GraphPanelPosition.TopLeft;
+
+        Assert.Equal(GraphPanelPosition.TopRight, graph.Options.Chrome.ZoomControlsPosition);
+        Assert.Equal(GraphPanelPosition.TopLeft, graph.Options.Chrome.MinimapPosition);
+
+        graph.Options.Chrome.ZoomControlsPosition = GraphPanelPosition.BottomRight;
+        graph.Options.Chrome.MinimapPosition = GraphPanelPosition.BottomLeft;
+
+        Assert.Equal(GraphPanelPosition.BottomRight, graph.ZoomControlsPosition);
+        Assert.Equal(GraphPanelPosition.BottomLeft, graph.MinimapPosition);
+    }
+
+    [Fact]
+    public void PanelPositionWriteRepositionsALivePanel()
+    {
+        var graph = Canvas();
+
+        graph.Options.Chrome.ShowZoomControls = true;
+        graph.Options.Chrome.ShowMinimap = true;
+
+        graph.Options.Chrome.ZoomControlsPosition = GraphPanelPosition.TopRight;
+        graph.MinimapPosition = GraphPanelPosition.TopLeft;
+
+        var zoomPanel = graph.Panels.Single(p => ReferenceEquals(p.Content, graph.ZoomControlsForTests));
+        var minimapPanel = graph.Panels.Single(p => ReferenceEquals(p.Content, graph.MinimapForTests));
+
+        Assert.Equal(GraphPanelPosition.TopRight, zoomPanel.Position);
+        Assert.Equal(GraphPanelPosition.TopLeft, minimapPanel.Position);
+    }
 }
 #pragma warning restore CS0618

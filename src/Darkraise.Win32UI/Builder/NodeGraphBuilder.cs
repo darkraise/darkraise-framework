@@ -154,7 +154,7 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     /// <summary>Shows the zoom in/out, fit-view and lock cluster.</summary>
     public NodeGraphBuilder ZoomControls(bool show = true, GraphPanelPosition position = GraphPanelPosition.BottomLeft)
     {
-        Control.ZoomControlsPosition = position;
+        Control.Options.Chrome.ZoomControlsPosition = position;
         Control.Options.Chrome.ShowZoomControls = show;
         return this;
     }
@@ -162,7 +162,7 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     /// <summary>Shows the graph overview minimap.</summary>
     public NodeGraphBuilder Minimap(bool show = true, GraphPanelPosition position = GraphPanelPosition.BottomRight)
     {
-        Control.MinimapPosition = position;
+        Control.Options.Chrome.MinimapPosition = position;
         Control.Options.Chrome.ShowMinimap = show;
         return this;
     }
