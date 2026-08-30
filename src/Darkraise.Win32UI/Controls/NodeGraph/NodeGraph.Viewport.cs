@@ -67,6 +67,8 @@ public partial class NodeGraph
     /// </summary>
     public void SetZoomRange(float min, float max)
     {
+        if (!float.IsFinite(min) || !float.IsFinite(max))
+            throw new ArgumentOutOfRangeException(nameof(min), $"Zoom bounds must be finite, not ({min}, {max}).");
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(min);
         ArgumentOutOfRangeException.ThrowIfLessThan(max, min);
 
@@ -280,6 +282,8 @@ public partial class NodeGraph
         InvalidateLastGeometryMetrics();
         NodeMovedCountForTests++;
         SyncNodeHostBounds(node);
+        if (DeferGeometryChange())
+            return;
         InvalidateEdgeGeometryAround(node);
 
         // After the eviction, never before: a moved node also moves the label anchors of its

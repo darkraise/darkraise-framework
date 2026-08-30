@@ -300,23 +300,41 @@ public partial class NodeGraph
 
         // Only now is anything mutated. One selection batch so a load reports a single change
         // rather than one per object cleared.
+        // Materialisation can still throw — a registered factory, a measure, a NodeAdded handler —
+        // and that is after the clear. Keep what was there and put it back, so the promise above
+        // holds for the whole load and not only for the parse.
+        var previousNodes = Nodes.ToList();
+        var previousEdges = Edges.ToList();
+        var previousAnnotations = Annotations.ToList();
         BeginSelectionBatch();
         try
         {
-            Edges.Clear();
-            Nodes.Clear();
-            foreach (var node in nodes)
-                Nodes.Add(node);
-            foreach (var edge in edges)
-                Edges.Add(edge);
-
-            Annotations.Clear();
-            foreach (var annotation in annotations)
-                Annotations.Add(annotation);
+            try
+            {
+                Replace(nodes, edges, annotations);
+            }
+            catch
+            {
+                Replace(previousNodes, previousEdges, previousAnnotations);
+                throw;
+            }
         }
         finally
         {
             EndSelectionBatch();
+        }
+
+        void Replace(List<GraphNode> newNodes, List<GraphEdge> newEdges, List<GraphAnnotation> newAnnotations)
+        {
+            Edges.Clear();
+            Nodes.Clear();
+            Annotations.Clear();
+            foreach (var node in newNodes)
+                Nodes.Add(node);
+            foreach (var edge in newEdges)
+                Edges.Add(edge);
+            foreach (var annotation in newAnnotations)
+                Annotations.Add(annotation);
         }
 
         if (viewport is { } restored)

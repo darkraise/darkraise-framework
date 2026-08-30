@@ -325,6 +325,8 @@ public partial class NodeGraph : ContainerControl
     internal void OnEdgeChanged(GraphEdge edge)
     {
         InvalidateLastGeometryMetrics();
+        if (DeferGeometryChange())
+            return;
         _edgePaths.Remove(edge.Id);
         _renderedPaths.Remove(edge.Id);
         RemoveStrokeGeometry(edge.Id);

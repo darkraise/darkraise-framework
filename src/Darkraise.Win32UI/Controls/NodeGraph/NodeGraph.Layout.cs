@@ -42,6 +42,23 @@ public partial class NodeGraph
         if (!result.Applied)
             return result;
 
+        // One invalidation for the whole apply. Every position and each of the nine routing
+        // fields would otherwise drop the routed geometry on its own, which with the router on
+        // is the whole graph's paths, thousands of times over for a script-sized layout.
+        BeginBulkGeometryChange();
+        try
+        {
+            ApplyLayoutResult(result);
+        }
+        finally
+        {
+            EndBulkGeometryChange();
+        }
+        return result;
+    }
+
+    private void ApplyLayoutResult(LayoutResult result)
+    {
         foreach (var node in Nodes)
             if (result.Positions.TryGetValue(node.Id, out var at))
                 node.SetPosition(at.X, at.Y);
@@ -70,6 +87,36 @@ public partial class NodeGraph
             edge.TargetRotationIndex = metadata.TargetRotationIndex;
             edge.TargetRotationCount = metadata.TargetRotationCount;
         }
-        return result;
+    }
+
+    private int _bulkGeometryDepth;
+
+    private bool _bulkGeometryDirty;
+
+    /// <summary>True while an <see cref="ApplyLayout"/> is in flight: per-object notifications
+    /// only record that something changed, and the one full invalidation runs at the end.</summary>
+    private bool InBulkGeometryChange => _bulkGeometryDepth > 0;
+
+    private void BeginBulkGeometryChange() => _bulkGeometryDepth++;
+
+    private void EndBulkGeometryChange()
+    {
+        if (--_bulkGeometryDepth > 0 || !_bulkGeometryDirty)
+            return;
+        _bulkGeometryDirty = false;
+        InvalidateEdgeGeometry();
+        ReanchorToolbars();
+        Invalidate();
+        PruneGesture();
+        PruneSelection();
+        PruneHover();
+    }
+
+    private bool DeferGeometryChange()
+    {
+        if (!InBulkGeometryChange)
+            return false;
+        _bulkGeometryDirty = true;
+        return true;
     }
 }

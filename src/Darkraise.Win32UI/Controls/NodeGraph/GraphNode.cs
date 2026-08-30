@@ -38,6 +38,8 @@ public sealed class GraphNode
     /// <summary>Move both axes at once, so a diagonal move produces a single notification.</summary>
     public void SetPosition(float x, float y)
     {
+        if (!float.IsFinite(x) || !float.IsFinite(y))
+            throw new ArgumentOutOfRangeException(nameof(x), $"A node position must be finite, not ({x}, {y}).");
         if (_x == x && _y == y)
             return;
 
@@ -124,12 +126,19 @@ public sealed class GraphNode
     private float? _width;
     private float? _height;
 
+    private static void RequireSize(float? value, string name)
+    {
+        if (value is { } size && (!float.IsFinite(size) || size < 0f))
+            throw new ArgumentOutOfRangeException(name, $"{name} must be null or a non-negative finite number, not {size}.");
+    }
+
     /// <summary>Explicit width in graph units; null measures the content instead.</summary>
     public float? Width
     {
         get => _width;
         set
         {
+            RequireSize(value, nameof(Width));
             if (_width == value)
                 return;
             _width = value;
@@ -143,6 +152,7 @@ public sealed class GraphNode
         get => _height;
         set
         {
+            RequireSize(value, nameof(Height));
             if (_height == value)
                 return;
             _height = value;
