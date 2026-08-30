@@ -118,7 +118,7 @@ public sealed class ForceDirectedLayout : IGraphLayout
         if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
             return LayoutResult.Refused("The order constraints could not be satisfied by the force-directed layout.");
 
-        repaired += LayoutOrderRepair.SeparateAcross(graph, positions, MathF.Max(1f, Options.MinimumNodeDistance));
+        repaired += LayoutOrderRepair.SeparateAcross(graph, positions, Options.MinimumNodeDistance);
         return new LayoutResult(
             positions,
             LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight: true, Options.EdgeStyle));

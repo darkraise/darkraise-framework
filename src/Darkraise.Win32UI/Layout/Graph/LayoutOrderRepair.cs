@@ -138,7 +138,9 @@ public static class LayoutOrderRepair
         if (n < 2)
             return 0;
 
-        gap = MathF.Max(0f, gap);
+        // Floor of one unit, not zero: a zero-spacing option would otherwise leave two pushed
+        // boxes flush, which the geometry gate reads as an overlap.
+        gap = MathF.Max(1f, gap);
         var left = new float[n];
         var top = new float[n];
         var w = new float[n];
