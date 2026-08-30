@@ -160,7 +160,28 @@ public class LayoutOrderRepairTests
             []);
         var positions = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(3f, 0f) };
 
+        // The requested zero gap is floored to one unit, so the push lands at 10.5 + 1 rounded up.
         Assert.Equal(1, LayoutOrderRepair.SeparateAcross(graph, positions, 0f));
-        Assert.Equal(new GraphPoint(11f, 0f), positions["b"]);
+        Assert.Equal(new GraphPoint(12f, 0f), positions["b"]);
+    }
+
+    [Fact]
+    public void SeparateAcrossFloorsTheGapAtOneUnit()
+    {
+        // Zero-spacing options reach the sweep as a zero gap, and a zero gap leaves two boxes
+        // flush — an overlap to the geometry gate. The sweep owns the floor so every layout
+        // style inherits it.
+        var graph = new LayoutGraph(
+            [new LayoutNode("a", new GraphSize(40f, 20f)), new LayoutNode("b", new GraphSize(40f, 20f))],
+            []);
+        var positions = new Dictionary<string, GraphPoint>
+        {
+            ["a"] = new(0f, 0f),
+            ["b"] = new(0f, 0f),
+        };
+        int moved = LayoutOrderRepair.SeparateAcross(graph, positions, 0f);
+        float pushed = positions["b"].X;
+        Assert.Equal(1, moved);
+        Assert.True(pushed >= 41f, $"b at {pushed} is short of box width plus the floor");
     }
 }
