@@ -263,7 +263,7 @@ public class OrganicLayoutTests
         LayoutResult result = new OrganicLayout().Compute(new LayoutGraph(nodes, edges, constraints));
 
         Assert.False(result.Applied);
-        Assert.Contains("Rigid order correction", result.Refusal!, StringComparison.Ordinal);
+        Assert.Contains("The order constraints could not be satisfied by rigid organic bodies", result.Refusal!, StringComparison.Ordinal);
         Assert.Empty(result.Positions);
     }
 

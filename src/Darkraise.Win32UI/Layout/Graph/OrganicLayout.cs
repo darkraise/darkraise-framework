@@ -749,7 +749,14 @@ public sealed class OrganicLayout : IGraphLayout
                         impossibleOrder = true;
                         break;
                     }
-                    if (graph.SortsBefore(constraint.BeforeId, before, constraint.AfterId, after))
+
+                    // Judged under the translations already pending, not the untranslated seed: a
+                    // pair the seed satisfied can be inverted by a translation this same pass
+                    // assigned to its before-body, and skipping it here would refuse a layout the
+                    // difference constraints can still satisfy.
+                    var beforeTranslated = new GraphPoint(before.X, before.Y + translationY[beforeBody]);
+                    var afterTranslated = new GraphPoint(after.X, after.Y + translationY[afterBody]);
+                    if (graph.SortsBefore(constraint.BeforeId, beforeTranslated, constraint.AfterId, afterTranslated))
                         continue;
                     float required = translationY[beforeBody]
                         + MathF.Max(
