@@ -135,6 +135,14 @@ internal static class UnifiedEdgeRouter
         int spatialCandidates = 0;
         int expansions = 0;
         var chosen = new List<(EdgeRouteRequest Request, EdgeRoute Route)>();
+
+        // Selection-phase mirror of chosen's segments. Only the main loop below feeds and reads
+        // it: the bundling, lane and conflict passes that follow rewrite chosen and are not
+        // reflected here.
+        var chosenSegments = new RouteSegmentIndex(IndexCellSize);
+        var obstacleOrdinal = new Dictionary<GraphRect, int>(orderedObstacles.Count);
+        for (int i = 0; i < orderedObstacles.Count; i++)
+            obstacleOrdinal.TryAdd(orderedObstacles[i], i);
         var failures = new List<string>();
         var directFailures = new List<UnifiedRouteFailure>();
         var deferredSelfLoops = new List<EdgeRouteRequest>();
@@ -178,6 +186,7 @@ internal static class UnifiedEdgeRouter
                         0,
                         CountBends(points),
                         Length(points))));
+                chosenSegments.Add(points, request.IsResidual);
                 continue;
             }
 
@@ -199,7 +208,7 @@ internal static class UnifiedEdgeRouter
                         Consider(
                             new Candidate([source, target], port, GraphEdgeRouting.Straight, Searched: false),
                             request,
-                            chosen,
+                            chosenSegments,
                             ref best);
                     }
                 }
@@ -215,7 +224,7 @@ internal static class UnifiedEdgeRouter
                     Consider(
                         new Candidate(plain, port, PolylineRouting(request.RequestedRouting), Searched: false),
                         request,
-                        chosen,
+                        chosenSegments,
                         ref best);
                     // The pair the consumer named draws a plain step clear of every card and of
                     // every route so far: take it. Every other side pair would cost a corridor
@@ -228,9 +237,8 @@ internal static class UnifiedEdgeRouter
                 if (corridorMap is null)
                     continue;
 
-                int sourceObstacle = orderedObstacles.IndexOf(request.SourceObstacle);
-                int targetObstacle = orderedObstacles.IndexOf(request.TargetObstacle);
-                if (sourceObstacle < 0 || targetObstacle < 0)
+                if (!obstacleOrdinal.TryGetValue(request.SourceObstacle, out int sourceObstacle)
+                    || !obstacleOrdinal.TryGetValue(request.TargetObstacle, out int targetObstacle))
                     continue;
 
                 expansions++;
@@ -251,7 +259,7 @@ internal static class UnifiedEdgeRouter
                     Consider(
                         new Candidate(corridor.Points, port, PolylineRouting(request.RequestedRouting), corridor.Searched),
                         request,
-                        chosen,
+                        chosenSegments,
                         ref best);
                 }
             }
@@ -277,6 +285,7 @@ internal static class UnifiedEdgeRouter
                 {
                     Searched = winner.Searched,
             }));
+            chosenSegments.Add(winner.Points, request.IsResidual);
         }
 
         var acceptedBaselines = orderedRequests
@@ -900,31 +909,10 @@ internal static class UnifiedEdgeRouter
     private static void Consider(
         Candidate candidate,
         EdgeRouteRequest request,
-        IReadOnlyList<(EdgeRouteRequest Request, EdgeRoute Route)> chosen,
+        RouteSegmentIndex chosenSegments,
         ref Candidate? best)
     {
-        int disallowedCrossings = 0;
-        int crossings = 0;
-        int overlaps = 0;
-        foreach (var previous in chosen)
-        {
-            foreach (var (_, _, kind) in GraphGeometry.PolylineIntersections(candidate.Points, previous.Route.Points))
-            {
-                switch (kind)
-                {
-                    case SegmentIntersectionKind.SharedEndpoint:
-                        break;
-                    case SegmentIntersectionKind.Proper:
-                        crossings++;
-                        if (!request.IsResidual && !previous.Request.IsResidual)
-                            disallowedCrossings++;
-                        break;
-                    default:
-                        overlaps++;
-                        break;
-                }
-            }
-        }
+        var (disallowedCrossings, crossings, overlaps) = chosenSegments.Tally(candidate.Points, request.IsResidual);
 
         if (overlaps > 0 && candidate.Routing == GraphEdgeRouting.Straight)
             return;
@@ -1916,4 +1904,66 @@ internal static class UnifiedEdgeRouter
             return comparison != 0 ? comparison : TargetSide.CompareTo(other.TargetSide);
         }
     }
+}
+
+/// <summary>Chosen-route segments in a uniform grid, so scoring a candidate polyline visits only
+/// nearby segments instead of every segment of every chosen route. Valid only while routes are
+/// appended: the selection phase adds, the later rewrite passes do not use it.</summary>
+internal sealed class RouteSegmentIndex(float cellSize)
+{
+    private readonly GraphSpatialIndex<(GraphPoint A, GraphPoint B, bool Residual)> segments = new(cellSize);
+
+    public void Add(IReadOnlyList<GraphPoint> points, bool isResidual)
+    {
+        for (int i = 1; i < points.Count; i++)
+            segments.Add((points[i - 1], points[i], isResidual), Bounds(points[i - 1], points[i]));
+    }
+
+    public (int Disallowed, int Crossings, int Overlaps) Tally(IReadOnlyList<GraphPoint> points, bool candidateIsResidual)
+    {
+        int disallowed = 0, crossings = 0, overlaps = 0;
+        for (int i = 1; i < points.Count; i++)
+        {
+            foreach (var (a, b, residual) in segments.Query(Bounds(points[i - 1], points[i])))
+            {
+                switch (GraphGeometry.IntersectSegments(points[i - 1], points[i], a, b))
+                {
+                    case SegmentIntersectionKind.None:
+                    case SegmentIntersectionKind.SharedEndpoint:
+                        break;
+                    case SegmentIntersectionKind.Proper:
+                        crossings++;
+                        if (!candidateIsResidual && !residual)
+                            disallowed++;
+                        break;
+                    default:
+                        overlaps++;
+                        break;
+                }
+            }
+        }
+
+        return (disallowed, crossings, overlaps);
+    }
+
+    public bool AnyProperOrOverlap(IReadOnlyList<GraphPoint> points)
+    {
+        for (int i = 1; i < points.Count; i++)
+        {
+            foreach (var (a, b, _) in segments.Query(Bounds(points[i - 1], points[i])))
+            {
+                if (GraphGeometry.IntersectSegments(points[i - 1], points[i], a, b)
+                    is SegmentIntersectionKind.Proper or SegmentIntersectionKind.CollinearOverlap)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static GraphRect Bounds(GraphPoint a, GraphPoint b) => new(
+        MathF.Min(a.X, b.X),
+        MathF.Min(a.Y, b.Y),
+        MathF.Abs(a.X - b.X),
+        MathF.Abs(a.Y - b.Y));
 }
