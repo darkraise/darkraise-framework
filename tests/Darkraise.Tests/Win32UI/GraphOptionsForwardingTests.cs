@@ -83,11 +83,13 @@ public class GraphOptionsForwardingTests
     {
         var graph = Canvas();
 
-        graph.SetZoomRange(0.25f, 4f);
+        // A non-default pair: the defaults are 0.25 and 4, so asserting those would hold even if
+        // SetZoomRange stopped writing the group entirely.
+        graph.SetZoomRange(0.5f, 8f);
 
-        Assert.Equal(0.25f, graph.Options.Viewport.MinZoom);
-        Assert.Equal(4f, graph.Options.Viewport.MaxZoom);
-        Assert.Equal(0.25f, graph.MinZoom);
-        Assert.Equal(4f, graph.MaxZoom);
+        Assert.Equal(0.5f, graph.Options.Viewport.MinZoom);
+        Assert.Equal(8f, graph.Options.Viewport.MaxZoom);
+        Assert.Equal(0.5f, graph.MinZoom);
+        Assert.Equal(8f, graph.MaxZoom);
     }
 }
