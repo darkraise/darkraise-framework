@@ -353,20 +353,11 @@ internal static class OrganicBodyCompactor
                     || body == edge.TargetBody
                     || !GraphGeometry.SegmentIntersectsRect(
                         start, end, Inflate(At(input.Bodies[body], positions[body]), input.NodeGap));
-                var segmentArea = Inflate(
-                    new GraphRect(
-                        MathF.Min(start.X, end.X),
-                        MathF.Min(start.Y, end.Y),
-                        MathF.Abs(start.X - end.X),
-                        MathF.Abs(start.Y - end.Y)),
-                    input.NodeGap);
-                foreach (int body in bodyIndex.Query(segmentArea))
-                {
-                    if (!EdgeClears(body))
-                        return false;
-                }
-
-                foreach (int body in movedThisIteration)
+                // Scanned, not queried. A grid query costs the AREA of its rectangle in cells, and
+                // an edge's bounding box grows with the edge, so on a large drawing one long edge
+                // sweeps far more cells than the graph has bodies -- the index is only a saving
+                // when the rectangle stays small, as the pair check's does.
+                for (int body = 0; body < count; body++)
                 {
                     if (!EdgeClears(body))
                         return false;
