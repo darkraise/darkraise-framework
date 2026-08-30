@@ -318,17 +318,20 @@ public sealed class ComponentLayout : IGraphLayout
         return shelfWidth;
     }
 
-    /// <summary>Anchors side by side from (0, 0) with the flow gap; every one is a root.</summary>
+    /// <summary>Anchors side by side from (0, 0) with the flow gap; every one is a root. All of
+    /// them share ONE anchor Y — sized for the tallest top clearance — because the (Y, then X)
+    /// order comparator reads anchors, and a row whose anchors differ in Y is not order-safe.</summary>
     private Band RowBand(LayoutGraph graph, List<string> ids)
     {
         var placed = new Dictionary<string, GraphPoint>(ids.Count);
+        float anchorY = ids.Count == 0 ? 0f : ids.Max(id => -graph.Footprint(id).Y);
         float x = 0f, height = 0f;
         foreach (string id in ids)
         {
             var footprint = graph.Footprint(id);
-            placed[id] = new GraphPoint(x - footprint.X, -footprint.Y);
+            placed[id] = new GraphPoint(x - footprint.X, anchorY);
             x += footprint.Width + Options.FlowGapX;
-            height = MathF.Max(height, footprint.Height);
+            height = MathF.Max(height, anchorY + footprint.Y + footprint.Height);
         }
 
         return new Band(placed, x - Options.FlowGapX, height, ids.ToList());
