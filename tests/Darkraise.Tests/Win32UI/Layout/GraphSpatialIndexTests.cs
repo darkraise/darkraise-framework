@@ -40,6 +40,36 @@ public class GraphSpatialIndexTests
     }
 
     [Fact]
+    public void QueryFallsBackToAScanWhenTheAreaWouldOutcostTheIndex()
+    {
+        // Production mutation caught: a grid walk spends one lookup per cell the rectangle covers,
+        // so a rectangle far larger than the indexed extent visits astronomically more cells than
+        // the index holds rectangles and never returns. The answer must still be exact and ordered.
+        var index = new GraphSpatialIndex<string>(128f);
+        index.Add("far", new GraphRect(1_000_000f, 1_000_000f, 10f, 10f));
+        index.Add("first", new GraphRect(0f, 0f, 20f, 20f));
+        index.Add("second", new GraphRect(40f, 0f, 20f, 20f));
+
+        var query = Task.Run(() => index.Query(new GraphRect(-1e9f, -1e9f, 2e9f, 2e9f)));
+
+        Assert.True(query.Wait(TimeSpan.FromSeconds(5)), "the query walked the grid instead of scanning");
+        Assert.Equal(["far", "first", "second"], query.Result);
+    }
+
+    [Fact]
+    public void SparseQueryFallsBackToAScanWhenTheAreaWouldOutcostTheIndex()
+    {
+        // Same hazard on the sparse path, which pads its cell range and so covers even more cells.
+        var index = new GraphSpatialIndex<string>(128f);
+        index.Add("only", new GraphRect(0f, 0f, 20f, 20f));
+
+        var query = Task.Run(() => index.QuerySparse(new GraphRect(-1e9f, -1e9f, 2e9f, 2e9f)));
+
+        Assert.True(query.Wait(TimeSpan.FromSeconds(5)), "the query walked the grid instead of scanning");
+        Assert.Equal(["only"], query.Result);
+    }
+
+    [Fact]
     public void SparseQueryIncludesEpsilonCollinearSegmentAcrossCellBoundary()
     {
         // Production mutation caught: enumerating only the query's literal cell drops an exact
