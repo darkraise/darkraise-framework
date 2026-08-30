@@ -75,7 +75,7 @@ public partial class NodeGraph
     /// </summary>
     private bool UserHookAccepts((GraphNode Node, GraphHandle Handle) candidate)
     {
-        if (IsValidConnection is not { } predicate)
+        if (Options.Interaction.IsValidConnection is not { } predicate)
             return true;
         if (_connectionSourceNode is null || _connectionSourceHandle is null)
             return false;
@@ -170,7 +170,7 @@ public partial class NodeGraph
             return;
 
         var connection = Normalise(source, sourceHandle, snap.Value.Node, snap.Value.Handle);
-        if (IsValidConnection is { } predicate && !predicate(connection))
+        if (Options.Interaction.IsValidConnection is { } predicate && !predicate(connection))
             return;
 
         var creating = new GraphConnectionEventArgs(connection);

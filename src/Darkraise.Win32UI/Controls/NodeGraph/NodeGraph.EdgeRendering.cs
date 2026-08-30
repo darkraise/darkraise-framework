@@ -46,9 +46,9 @@ public partial class NodeGraph
 
     private float? StepChannelFor(GraphEdge edge)
     {
-        if (!SpreadStepEdges)
+        if (!Options.Edges.SpreadStepEdges)
             return null;
-        if (RouteAroundObstacles && RouterEligible(edge))
+        if (Options.Edges.RouteAroundObstacles && RouterEligible(edge))
         {
             // The router places this edge's channel — unless it was walled in, in which case the
             // plain path shares the gap with the other unrouted edges as before.
@@ -82,7 +82,7 @@ public partial class NodeGraph
             // An edge the router placed does not share the gap with the channels here. The routes
             // are built by StepChannelFor before it asks for channels; an eviction that only needs
             // the groups sees them as null and keeps every edge, which evicts more, never less.
-            if (RouteAroundObstacles && _corridorRoutes is { } routed && routed.ContainsKey(edge.Id))
+            if (Options.Edges.RouteAroundObstacles && _corridorRoutes is { } routed && routed.ContainsKey(edge.Id))
                 continue;
             if (EndpointFor(edge, atEnd: false) is not { } source || EndpointFor(edge, atEnd: true) is not { } target)
                 continue;
@@ -140,7 +140,7 @@ public partial class NodeGraph
     /// then the assignments themselves, so the group is re-spaced on the next route.</summary>
     private void InvalidateStepChannelGroupOf(string edgeId)
     {
-        if (!SpreadStepEdges)
+        if (!Options.Edges.SpreadStepEdges)
             return;
         if (_stepChannelGroups is null)
             BuildStepChannels();
@@ -844,7 +844,7 @@ public partial class NodeGraph
         {
             var start = HandlePosition(sourceNode, sourceHandle);
             var context = new EdgeRouteContext(start, sourceHandle.Side, _connectionFreeEnd, Opposite(sourceHandle.Side));
-            var path = RouterFor(ConnectionLineRouting).Route(context);
+            var path = RouterFor(Options.Edges.Routing).Route(context);
             var color =
                 _connectionSnap is null ? Tokens.Border
                 : _connectionSnapIsValid ? Tokens.Primary.Base

@@ -22,6 +22,7 @@ public partial class NodeGraph
     private const float CrossArm = 3f;
 
     /// <summary>The backdrop pattern. Defaults to <see cref="GraphBackground.None"/>.</summary>
+    [Obsolete("Use Options.Chrome.Background. This forwarder will be removed in a future release.")]
     public GraphBackground Background
     {
         get => Options.Chrome.Background;
@@ -29,6 +30,7 @@ public partial class NodeGraph
     }
 
     /// <summary>Pattern spacing in graph units. Null tracks <see cref="SnapGrid"/>.</summary>
+    [Obsolete("Use Options.Chrome.BackgroundGap. This forwarder will be removed in a future release.")]
     public float? BackgroundGap
     {
         get => Options.Chrome.BackgroundGap;
@@ -47,9 +49,9 @@ public partial class NodeGraph
     /// at positions nothing could snap to. An explicit BackgroundGap still applies to both axes.
     /// </summary>
     private (float X, float Y) EffectiveBackgroundGap =>
-        BackgroundGap is { } explicitGap
+        Options.Chrome.BackgroundGap is { } explicitGap
             ? (MathF.Max(1f, explicitGap), MathF.Max(1f, explicitGap))
-            : (MathF.Max(1f, SnapGrid.Width), MathF.Max(1f, SnapGrid.Height));
+            : (MathF.Max(1f, Options.Viewport.SnapGrid.Width), MathF.Max(1f, Options.Viewport.SnapGrid.Height));
 
     private void InvalidateBackground()
     {
@@ -64,7 +66,7 @@ public partial class NodeGraph
     private void PaintBackground(IDrawingContext ctx)
     {
         BackgroundDrawCountForTests = 0;
-        if (Background == GraphBackground.None)
+        if (Options.Chrome.Background == GraphBackground.None)
             return;
 
         var (gapX, gapY) = EffectiveBackgroundGap;
@@ -90,7 +92,7 @@ public partial class NodeGraph
         int columns = Math.Clamp((int)MathF.Floor((bottomRight.X - startX) / gapX + epsilon) + 1, 0, maxColumns);
         int rows = Math.Clamp((int)MathF.Floor((bottomRight.Y - startY) / gapY + epsilon) + 1, 0, maxRows);
 
-        switch (Background)
+        switch (Options.Chrome.Background)
         {
             case GraphBackground.Dots:
                 for (int i = 0; i < columns; i++)

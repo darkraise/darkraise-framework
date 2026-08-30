@@ -6,6 +6,7 @@ using Darkraise.Win32UI.Theming;
 public partial class NodeGraph : IFrameTickable
 {
     /// <summary>Scroll the viewport while a pointer gesture sits near the canvas edge. Default true.</summary>
+    [Obsolete("Use Options.Interaction.AutoPan. This forwarder will be removed in a future release.")]
     public bool AutoPan
     {
         get => Options.Interaction.AutoPan;
@@ -73,7 +74,7 @@ public partial class NodeGraph : IFrameTickable
         _lastPointerX = x;
         _lastPointerY = y;
 
-        if (!AutoPan || !ModeAutoPans || Width <= 0 || Height <= 0)
+        if (!Options.Interaction.AutoPan || !ModeAutoPans || Width <= 0 || Height <= 0)
         {
             StopAutoPan();
             return;

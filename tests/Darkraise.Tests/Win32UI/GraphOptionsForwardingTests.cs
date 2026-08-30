@@ -4,6 +4,10 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
+// Every deprecated forwarder is exercised here on purpose: these tests are what proves the
+// forwarders still reach their group.
+#pragma warning disable CS0618
+
 [Collection("ThemeManager")]
 public class GraphOptionsForwardingTests
 {
@@ -157,3 +161,4 @@ public class GraphOptionsForwardingTests
         Assert.Null(graph.MinimapForTests);
     }
 }
+#pragma warning restore CS0618

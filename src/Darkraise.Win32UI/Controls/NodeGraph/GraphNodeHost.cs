@@ -112,7 +112,7 @@ internal sealed class GraphNodeHost : ContainerControl
         // logical (rather than screen) size changes.
         SetVisualBoundsSilently(x, y, width, height);
         IsInViewport = Node.Visible && graph.IntersectsViewport(x, y, width, height);
-        SetDetailVisible(graph.DetailFloor <= 0f || height >= graph.DetailFloor);
+        SetDetailVisible(graph.Options.Viewport.DetailFloor <= 0f || height >= graph.Options.Viewport.DetailFloor);
         Visible = Node.Visible;
     }
 
@@ -153,7 +153,7 @@ internal sealed class GraphNodeHost : ContainerControl
 
         // A connection drag shows every node's handles whatever the visibility: they are the drop
         // targets, and a target the user cannot see is one they cannot aim for.
-        bool showHandles = graph.HandleVisibility == GraphHandleVisibility.Always || active || graph.IsConnecting;
+        bool showHandles = graph.Options.Nodes.HandleVisibility == GraphHandleVisibility.Always || active || graph.IsConnecting;
         if (Node.Connectable && showHandles)
             foreach (var handle in handles)
             {

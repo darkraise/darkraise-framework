@@ -37,11 +37,11 @@ internal sealed class GraphZoomControls : Stack
     /// </summary>
     internal void SyncLockIcon()
     {
-        _lock.Icon = _graph.Interactive ? IconKind.Lock : IconKind.LockOpen;
+        _lock.Icon = _graph.Options.Interaction.Interactive ? IconKind.Lock : IconKind.LockOpen;
         _lock.Invalidate();
     }
 
-    private void ToggleLock() => _graph.Interactive = !_graph.Interactive;
+    private void ToggleLock() => _graph.Options.Interaction.Interactive = !_graph.Options.Interaction.Interactive;
 
     private static Button IconButton(IconKind icon, Action onClick) =>
         new()

@@ -37,7 +37,7 @@ public partial class NodeGraph
         // more than it does from a press. Reporting the key as unhandled (rather than swallowing
         // it) lets it bubble to an ancestor instead of vanishing into a control that refuses to
         // act on it.
-        if (!Interactive)
+        if (!Options.Interaction.Interactive)
             return false;
 
         switch (keyCode)
@@ -130,10 +130,10 @@ public partial class NodeGraph
 
         float stepX,
             stepY;
-        if (SnapToGrid && SnapGrid.Width > 0 && SnapGrid.Height > 0)
+        if (Options.Viewport.SnapToGrid && Options.Viewport.SnapGrid.Width > 0 && Options.Viewport.SnapGrid.Height > 0)
         {
-            stepX = SnapGrid.Width;
-            stepY = SnapGrid.Height;
+            stepX = Options.Viewport.SnapGrid.Width;
+            stepY = Options.Viewport.SnapGrid.Height;
         }
         else
         {

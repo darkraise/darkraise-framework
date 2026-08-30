@@ -9,6 +9,7 @@ public readonly record struct AlignmentGuide(bool Vertical, float Position);
 public partial class NodeGraph
 {
     /// <summary>Show and snap to helper lines against other visible nodes during node drag and resize. Default true.</summary>
+    [Obsolete("Use Options.Interaction.AlignmentGuides. This forwarder will be removed in a future release.")]
     public bool AlignmentGuides
     {
         get => Options.Interaction.AlignmentGuides;
@@ -85,7 +86,7 @@ public partial class NodeGraph
     private (float Dx, float Dy) SnapRectToGuides(float left, float top, float width, float height, IReadOnlyList<GraphNode> exclude)
     {
         _activeGuides.Clear();
-        if (!AlignmentGuides)
+        if (!Options.Interaction.AlignmentGuides)
             return (0f, 0f);
 
         float dx = NearestGuideDelta(left, width, vertical: true, exclude) ?? 0f;
@@ -96,7 +97,7 @@ public partial class NodeGraph
     /// <summary>Snap one moving edge (a resize) against candidate lines. Appends its guide; the caller clears.</summary>
     private float? SnapValueToGuides(float value, bool vertical, IReadOnlyList<GraphNode> exclude)
     {
-        if (!AlignmentGuides)
+        if (!Options.Interaction.AlignmentGuides)
             return null;
 
         float? delta = NearestGuideDelta(value, 0f, vertical, exclude);

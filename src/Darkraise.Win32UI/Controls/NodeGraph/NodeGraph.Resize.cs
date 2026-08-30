@@ -174,16 +174,16 @@ public partial class NodeGraph
         if (movesBottom)
             bottom += dy;
 
-        if (SnapToGrid && SnapGrid.Width > 0 && SnapGrid.Height > 0)
+        if (Options.Viewport.SnapToGrid && Options.Viewport.SnapGrid.Width > 0 && Options.Viewport.SnapGrid.Height > 0)
         {
             if (movesLeft)
-                left = MathF.Round(left / SnapGrid.Width) * SnapGrid.Width;
+                left = MathF.Round(left / Options.Viewport.SnapGrid.Width) * Options.Viewport.SnapGrid.Width;
             if (movesRight)
-                right = MathF.Round(right / SnapGrid.Width) * SnapGrid.Width;
+                right = MathF.Round(right / Options.Viewport.SnapGrid.Width) * Options.Viewport.SnapGrid.Width;
             if (movesTop)
-                top = MathF.Round(top / SnapGrid.Height) * SnapGrid.Height;
+                top = MathF.Round(top / Options.Viewport.SnapGrid.Height) * Options.Viewport.SnapGrid.Height;
             if (movesBottom)
-                bottom = MathF.Round(bottom / SnapGrid.Height) * SnapGrid.Height;
+                bottom = MathF.Round(bottom / Options.Viewport.SnapGrid.Height) * Options.Viewport.SnapGrid.Height;
         }
 
         _activeGuides.Clear();
@@ -237,7 +237,7 @@ public partial class NodeGraph
         float toWidth = node.EffectiveWidth;
         float toHeight = node.EffectiveHeight;
         // Unconditional: a resize back to its origin may have built the router's map mid-gesture.
-        if (RouteAroundObstacles)
+        if (Options.Edges.RouteAroundObstacles)
             InvalidateEdgeGeometry();
         if (toWidth == _resizeOrigWidth && toHeight == _resizeOrigHeight && node.X == _resizeOrigX && node.Y == _resizeOrigY)
             return;
@@ -269,7 +269,7 @@ public partial class NodeGraph
         _resizeNode = null;
         _mode = InteractionMode.None;
         ReleaseMouseCapture();
-        if (RouteAroundObstacles)
+        if (Options.Edges.RouteAroundObstacles)
             InvalidateEdgeGeometry();
     }
 }

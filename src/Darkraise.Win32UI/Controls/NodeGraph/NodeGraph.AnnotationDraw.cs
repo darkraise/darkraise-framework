@@ -41,7 +41,7 @@ public partial class NodeGraph
     /// </summary>
     public void BeginDrawAnnotation()
     {
-        if (!Interactive)
+        if (!Options.Interaction.Interactive)
             return;
         CancelActiveGesture();
         _drawAnnotationArmed = true;

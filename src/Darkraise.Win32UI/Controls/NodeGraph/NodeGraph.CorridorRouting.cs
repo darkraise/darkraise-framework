@@ -12,6 +12,7 @@ public partial class NodeGraph
     /// closer together than that — a dense layout — sets it from its own gaps, or every port is
     /// walled in and the plain path is drawn. Changing it drops the routes.
     /// </summary>
+    [Obsolete("Use Options.Edges.CorridorMargin. This forwarder will be removed in a future release.")]
     public float CorridorMargin
     {
         get => Options.Edges.CorridorMargin;
@@ -26,6 +27,7 @@ public partial class NodeGraph
     /// endpoint, and a self-loop, are left alone. When both this and <see cref="SpreadStepEdges"/>
     /// are on, the router places the channels. Off by default.
     /// </summary>
+    [Obsolete("Use Options.Edges.RouteAroundObstacles. This forwarder will be removed in a future release.")]
     public bool RouteAroundObstacles
     {
         get => Options.Edges.RouteAroundObstacles;
@@ -37,6 +39,7 @@ public partial class NodeGraph
     /// same conceptual corridor, then occupy distinct lanes immediately after any shared endpoint.
     /// Each edge keeps its own non-overlapping path for painting, hit-testing, and selection.
     /// </summary>
+    [Obsolete("Use Options.Edges.BundleFanIn. This forwarder will be removed in a future release.")]
     public bool BundleFanIn
     {
         get => Options.Edges.BundleFanIn;
@@ -71,7 +74,7 @@ public partial class NodeGraph
     /// <summary>Build the routes now rather than on the next paint, so <see cref="LastRoutingMetrics"/> can be read after a layout. Nothing happens with the router off.</summary>
     public void EnsureEdgesRouted()
     {
-        if (!RouteAroundObstacles)
+        if (!Options.Edges.RouteAroundObstacles)
             return;
         if (_corridorRoutes is null)
             BuildCorridorRoutes();
@@ -107,7 +110,7 @@ public partial class NodeGraph
     /// <summary>The routed polyline for an edge, or null when the edge routes the plain way: router off, ineligible, moving in a gesture, or walled in.</summary>
     private EdgeRoute? CorridorRouteFor(GraphEdge edge)
     {
-        if (!RouteAroundObstacles || !RouterEligible(edge))
+        if (!Options.Edges.RouteAroundObstacles || !RouterEligible(edge))
             return null;
         if (MovingInGesture(edge.SourceId) || MovingInGesture(edge.TargetId))
             return null;
@@ -219,12 +222,12 @@ public partial class NodeGraph
         }
 
         requests = ApplyCyclicPorts(requests);
-        var result = UnifiedEdgeRouter.Compute(requests, obstacles, CorridorMargin, BundleFanIn);
+        var result = UnifiedEdgeRouter.Compute(requests, obstacles, Options.Edges.CorridorMargin, Options.Edges.BundleFanIn);
         var routes = new Dictionary<string, EdgeRoute>(result.Routes.Count);
         foreach (var route in result.Routes)
             routes[route.EdgeId] = route;
         _corridorRoutes = routes;
-        _corridorBridges = GraphGeometryValidator.BuildRenderedBridges(this, CorridorMargin);
+        _corridorBridges = GraphGeometryValidator.BuildRenderedBridges(this, Options.Edges.CorridorMargin);
         var routedIds = routes.Keys.ToHashSet(StringComparer.Ordinal);
         var occluded = requests
             .Where(request => !routedIds.Contains(request.EdgeId))
@@ -573,7 +576,7 @@ public partial class NodeGraph
     /// </summary>
     private void InvalidateEdgeGeometryAround(GraphNode node)
     {
-        if (RouteAroundObstacles && !GeometryGestureActive)
+        if (Options.Edges.RouteAroundObstacles && !GeometryGestureActive)
         {
             InvalidateEdgeGeometry();
             return;

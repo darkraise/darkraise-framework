@@ -36,7 +36,7 @@ public partial class NodeGraph
     {
         // Same gates as painting and hit-testing the edge itself: a locked graph offers no edit
         // affordance, and an edge into a hidden node paints nothing to put grips on.
-        if (!Interactive || !edge.Selected || !EdgeEndpointsVisible(edge))
+        if (!Options.Interaction.Interactive || !edge.Selected || !EdgeEndpointsVisible(edge))
             return null;
         if (edge.Routing is GraphEdgeRouting.Bezier or GraphEdgeRouting.SimpleBezier)
             return null;
@@ -112,8 +112,8 @@ public partial class NodeGraph
         }
 
         var p = ScreenToGraph(screenX, screenY);
-        if (SnapToGrid && SnapGrid.Width > 0 && SnapGrid.Height > 0)
-            p = new GraphPoint(MathF.Round(p.X / SnapGrid.Width) * SnapGrid.Width, MathF.Round(p.Y / SnapGrid.Height) * SnapGrid.Height);
+        if (Options.Viewport.SnapToGrid && Options.Viewport.SnapGrid.Width > 0 && Options.Viewport.SnapGrid.Height > 0)
+            p = new GraphPoint(MathF.Round(p.X / Options.Viewport.SnapGrid.Width) * Options.Viewport.SnapGrid.Width, MathF.Round(p.Y / Options.Viewport.SnapGrid.Height) * Options.Viewport.SnapGrid.Height);
 
         _waypointEdge.Waypoints[_waypointIndex] = p;
     }
