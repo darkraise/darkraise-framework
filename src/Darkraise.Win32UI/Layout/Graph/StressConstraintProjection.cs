@@ -45,13 +45,14 @@ internal static class StressConstraintProjection
         }
     }
 
-    /// <summary>A fix lands at y[u] + δ, and in float that difference can read a hair under δ;
-    /// without slack the same pair would be fixed every sweep until the guard ran out.</summary>
-    private const float Slack = 1e-4f;
-
+    /// <summary>A fix lands at y[u] + δ, and in float that difference can read a hair under δ —
+    /// by a few ulps of the coordinate, which past a hundred thousand units is more than any
+    /// fixed fraction of δ. Without slack the same pair would be fixed every sweep until the
+    /// guard ran out.</summary>
     public static bool Satisfied(float[] x, float[] y, int u, int v, float delta)
     {
-        float margin = delta * (1f - Slack);
+        float scale = MathF.Max(MathF.Max(MathF.Abs(x[u]), MathF.Abs(x[v])), MathF.Max(MathF.Abs(y[u]), MathF.Abs(y[v])));
+        float margin = delta - MathF.Max(delta * 1e-4f, 4f * (MathF.BitIncrement(scale) - scale));
         return y[v] - y[u] >= margin || (y[v] == y[u] && x[v] - x[u] >= margin);
     }
 
