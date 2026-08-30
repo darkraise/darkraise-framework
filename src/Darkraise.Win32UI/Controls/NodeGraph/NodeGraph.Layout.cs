@@ -41,6 +41,11 @@ public partial class NodeGraph
         var result = layout.Compute(new LayoutGraph(nodes, edges));
         if (!result.Applied)
             return result;
+        foreach (var (id, at) in result.Positions)
+        {
+            if (!float.IsFinite(at.X) || !float.IsFinite(at.Y))
+                throw new InvalidOperationException($"The layout placed '{id}' at a non-finite position ({at.X}, {at.Y}); nothing was moved.");
+        }
 
         // One invalidation for the whole apply. Every position and each of the nine routing
         // fields would otherwise drop the routed geometry on its own, which with the router on

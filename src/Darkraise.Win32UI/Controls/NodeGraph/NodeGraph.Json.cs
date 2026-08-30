@@ -313,9 +313,21 @@ public partial class NodeGraph
             {
                 Replace(nodes, edges, annotations);
             }
-            catch
+            catch (Exception loadFailure)
             {
-                Replace(previousNodes, previousEdges, previousAnnotations);
+                // The restore runs the same factories and handlers the load did, so it can fail
+                // the same way; then the caller must hear both, because the canvas is now neither.
+                try
+                {
+                    Replace(previousNodes, previousEdges, previousAnnotations);
+                }
+                catch (Exception restoreFailure)
+                {
+                    throw new AggregateException(
+                        "Loading the graph document failed, and restoring the previous contents also failed.",
+                        loadFailure,
+                        restoreFailure);
+                }
                 throw;
             }
         }

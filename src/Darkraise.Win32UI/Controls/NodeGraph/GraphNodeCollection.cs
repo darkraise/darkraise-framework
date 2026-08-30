@@ -42,6 +42,8 @@ public sealed class GraphNodeCollection(NodeGraph owner) : Collection<GraphNode>
         var existing = this[index];
         if (ReferenceEquals(existing, item))
             return;
+        if (item.Owner is not null)
+            throw new ArgumentException($"Node '{item.Id}' already belongs to a graph; remove it there first.", nameof(item));
 
         bool sameId = string.Equals(existing.Id, item.Id, StringComparison.Ordinal);
         if (!sameId && _byId.ContainsKey(item.Id))

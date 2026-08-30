@@ -42,6 +42,8 @@ public sealed class GraphHandleCollection(GraphNode node) : Collection<GraphHand
     protected override void SetItem(int index, GraphHandle item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (!ReferenceEquals(item, this[index]) && item.Owner is not null)
+            throw new ArgumentException($"Handle '{item.Id}' already belongs to a node; remove it there first.", nameof(item));
         RejectDuplicateId(item, replacing: this[index]);
         this[index].Owner = null;
         base.SetItem(index, item);
