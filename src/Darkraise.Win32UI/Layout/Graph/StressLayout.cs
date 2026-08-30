@@ -7,8 +7,7 @@ using Darkraise.Win32UI.Controls;
 /// seed, sparse stress relaxation with the order constraints projected after every step, an axis
 /// scale to the target aspect, then one uniform inflate that returns the sizes without changing
 /// a crossing or an order. The rounded result is projected once more in integer space, so the
-/// order repair every style runs at the end is expected to find nothing. See the 2026-08-30
-/// stress layout design.
+/// order repair every style runs at the end is expected to find nothing.
 /// </summary>
 public sealed class StressLayout : IGraphLayout
 {
