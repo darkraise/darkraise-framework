@@ -131,4 +131,36 @@ public class LayoutOrderRepairTests
         Assert.Equal(0, LayoutOrderRepair.SeparateAcross(graph, positions, 16f));
         Assert.Equal(new GraphPoint(0f, 24f), positions["b"]);
     }
+
+    [Fact]
+    public void SeparateAcrossSweepsByAnchorNotByAChildHangingWest()
+    {
+        // b's child hangs 60 units west of it, so b's footprint starts before a's although b's
+        // anchor is east of a's. The sweep must still treat a as the earlier card: b moves, a stays.
+        var graph = new LayoutGraph(
+            [
+                new LayoutNode("a", new GraphSize(40f, 20f)),
+                new LayoutNode("b", new GraphSize(40f, 20f)),
+                new LayoutNode("c", new GraphSize(40f, 20f), "b", new GraphPoint(-60f, 0f)),
+            ],
+            [],
+            [new("a", "b")]);
+        var positions = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(10f, 0f) };
+
+        Assert.Equal(1, LayoutOrderRepair.SeparateAcross(graph, positions, 4f));
+        Assert.Equal(new GraphPoint(0f, 0f), positions["a"]);
+        Assert.Equal(new GraphPoint(104f, 0f), positions["b"]);
+    }
+
+    [Fact]
+    public void SeparateAcrossRoundsAPushedCardUpNeverShort()
+    {
+        var graph = new LayoutGraph(
+            [new LayoutNode("a", new GraphSize(10.5f, 20f)), new LayoutNode("b", new GraphSize(10f, 20f))],
+            []);
+        var positions = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(3f, 0f) };
+
+        Assert.Equal(1, LayoutOrderRepair.SeparateAcross(graph, positions, 0f));
+        Assert.Equal(new GraphPoint(11f, 0f), positions["b"]);
+    }
 }
