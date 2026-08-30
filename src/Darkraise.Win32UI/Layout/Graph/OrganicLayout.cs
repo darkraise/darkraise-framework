@@ -726,7 +726,7 @@ public sealed class OrganicLayout : IGraphLayout
         // compact drawing there is no expansion pass to rescue it afterwards.
         for (int attempt = 0; attempt < 2 && !finalAccepted; attempt++)
         {
-            bool clearBodies = true;
+            bool clearBodies = attempt == 0;
             foreach (var (body, at) in initialBodyAt)
                 bodyAt[body] = at;
             var translationY = new float[decomposition.Bodies.Count];

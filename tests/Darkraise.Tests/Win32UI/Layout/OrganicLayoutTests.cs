@@ -1181,4 +1181,21 @@ public class OrganicLayoutTests
         Assert.Equal(0f, clear.X, 3f);
         Assert.Equal(0f, clear.Y, 3f);
     }
+
+    [Fact]
+    public void APendingTranslationReexaminesTheConstraintsItInverts()
+    {
+        // Three chains joined through one shared sink: three bodies, one island. c is ordered
+        // before a, so a translates far down; a is ordered before b by whatever small margin the
+        // seed gave it. Solving both needs b translated too — refusing is wrong.
+        var graph = new LayoutGraph(
+            [Node("a"), Node("a2"), Node("b"), Node("b2"), Node("c"), Node("c2"), Node("j")],
+            [new("a", "a2"), new("b", "b2"), new("c", "c2"),
+             new("a2", "j"), new("b2", "j"), new("c2", "j")],
+            [new LayoutOrderConstraint("c", "a"), new LayoutOrderConstraint("a", "b")]);
+        var result = new OrganicLayout().Compute(graph);
+        Assert.True(result.Applied, result.Refusal ?? "");
+        Assert.True(result.Positions["c"].Y < result.Positions["a"].Y || result.Positions["c"].X < result.Positions["a"].X);
+        Assert.True(result.Positions["a"].Y < result.Positions["b"].Y || result.Positions["a"].X < result.Positions["b"].X);
+    }
 }
