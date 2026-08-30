@@ -5,6 +5,25 @@ public partial class NodeGraph
     private GraphOptions _options = null!;
 
     /// <summary>
+    /// One name per side effect in <see cref="OnOptionChanged"/> — where several properties share
+    /// an arm, any one of them stands for the group. Ordered: a panel has to exist before its
+    /// position can be forwarded. Properties that fall through to the default arm are left out,
+    /// since replaying them would be a no-op.
+    /// </summary>
+    private static readonly string[] ReconciledOptions =
+    [
+        nameof(GraphInteractionOptions.Interactive),
+        nameof(GraphViewportOptions.DetailFloor),
+        nameof(GraphEdgeOptions.SpreadStepEdges),
+        nameof(GraphNodeOptions.HandleVisibility),
+        nameof(GraphChromeOptions.Background),
+        nameof(GraphChromeOptions.ShowZoomControls),
+        nameof(GraphChromeOptions.ShowMinimap),
+        nameof(GraphChromeOptions.ZoomControlsPosition),
+        nameof(GraphChromeOptions.MinimapPosition),
+    ];
+
+    /// <summary>
     /// Every configurable behaviour, grouped by concern. Assigning a new instance — a preset, say —
     /// rebinds notification so the control still repaints for the options that used to repaint.
     /// </summary>
@@ -22,6 +41,14 @@ public partial class NodeGraph
 
             _options = value;
             _options.Subscribe(OnOptionChanged);
+
+            // Subscribing binds future changes; it says nothing about the state that arrived with
+            // the instance. Replay every property that owns a side effect so the control reconciles
+            // to what was just assigned — otherwise a preset turning the minimap on would set the
+            // value and leave the panel unbuilt.
+            foreach (var name in ReconciledOptions)
+                OnOptionChanged(name);
+
             Invalidate();
         }
     }
@@ -77,6 +104,9 @@ public partial class NodeGraph
             case nameof(GraphChromeOptions.ShowZoomControls):
                 if (Options.Chrome.ShowZoomControls)
                 {
+                    if (_zoomControls is not null)
+                        break;
+
                     _zoomControls = new GraphZoomControls(this);
                     AddPanel(Options.Chrome.ZoomControlsPosition, _zoomControls);
                 }
@@ -100,6 +130,9 @@ public partial class NodeGraph
             case nameof(GraphChromeOptions.ShowMinimap):
                 if (Options.Chrome.ShowMinimap)
                 {
+                    if (_minimap is not null)
+                        break;
+
                     _minimap = new GraphMinimap(this);
                     AddPanel(Options.Chrome.MinimapPosition, _minimap);
                 }

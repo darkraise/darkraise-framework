@@ -50,4 +50,41 @@ public class GraphOptionsWiringTests
     {
         Assert.Throws<ArgumentNullException>(() => Canvas().Options = null!);
     }
+
+    [Fact]
+    public void AssigningOptionsWithTheMinimapOnBuildsThePanel()
+    {
+        var graph = Canvas();
+
+        graph.Options = new GraphOptions { Chrome = { ShowMinimap = true } };
+
+        Assert.NotNull(graph.MinimapForTests);
+    }
+
+    [Fact]
+    public void AssigningOptionsWithTheMinimapOffTearsThePanelDown()
+    {
+        var graph = Canvas();
+        graph.Options.Chrome.ShowMinimap = true;
+        Assert.NotNull(graph.MinimapForTests);
+
+        graph.Options = new GraphOptions();
+
+        Assert.Null(graph.MinimapForTests);
+    }
+
+    [Fact]
+    public void AssigningTwiceDoesNotBuildADuplicatePanel()
+    {
+        var graph = Canvas();
+
+        graph.Options = new GraphOptions { Chrome = { ShowMinimap = true, ShowZoomControls = true } };
+        var minimap = graph.MinimapForTests;
+        var zoom = graph.ZoomControlsForTests;
+
+        graph.Options = new GraphOptions { Chrome = { ShowMinimap = true, ShowZoomControls = true } };
+
+        Assert.Same(minimap, graph.MinimapForTests);
+        Assert.Same(zoom, graph.ZoomControlsForTests);
+    }
 }
