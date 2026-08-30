@@ -71,6 +71,7 @@ public readonly record struct KeyChord(int KeyCode, bool Ctrl, bool Shift, bool 
                 '-' => 0xBD, // VK_OEM_MINUS
                 '[' => 0xDB, // VK_OEM_4
                 ']' => 0xDD, // VK_OEM_6
+                '\\' => 0xDC, // VK_OEM_5
                 ',' => 0xBC, // VK_OEM_COMMA
                 '.' => 0xBE, // VK_OEM_PERIOD
                 ';' => 0xBA, // VK_OEM_1
