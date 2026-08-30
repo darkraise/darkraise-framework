@@ -595,6 +595,10 @@ public sealed class OrganicLayout : IGraphLayout
                             .Select(body => decomposition.Bodies[body].Kind
                                 is OrganicBodyKind.FanFull or OrganicBodyKind.Ring)
                             .ToArray(),
+                        DirectedBodyPairs = island.BodyEdges
+                            .Select(edgeId => decomposition.BodyEdges[edgeId])
+                            .Select(edge => (localOfBody[edge.SourceBody], localOfBody[edge.TargetBody]))
+                            .ToHashSet(),
                     });
                 }
                 catch (InvalidOperationException error)
@@ -707,7 +711,12 @@ public sealed class OrganicLayout : IGraphLayout
             protectedBodyFaces,
             bodyRotation,
             rowGap,
-            0);
+            0)
+        {
+            DirectedBodyPairs = decomposition.BodyEdges
+                .Select(edge => (edge.SourceBody, edge.TargetBody))
+                .ToHashSet(),
+        };
 
         // Solve order constraints as deterministic vertical difference constraints over public
         // body translations. A remaining positive cycle cannot be satisfied without deforming a

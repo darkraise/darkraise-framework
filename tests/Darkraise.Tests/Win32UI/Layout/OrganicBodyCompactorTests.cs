@@ -717,4 +717,26 @@ public class OrganicBodyCompactorTests
                     bodies, [], clear, [], new Dictionary<int, IReadOnlyList<int>>(), 4f, 0),
                 clear).Fault.Kind);
     }
+
+    [Fact]
+    public void AMutualPairKeepsItsSeedDirection()
+    {
+        // The embedding merges (A,B) and (B,A) into one representative, so mutuality can only
+        // reach the compactor through the decomposer's directed pairs. Body 1 is seeded
+        // north-west of body 0 — a direction the hooked-wedge rest abandons for east/south; a
+        // mutual pair must keep it.
+        var bodies = new GraphRect[] { new(0f, 0f, 40f, 20f), new(0f, 0f, 40f, 20f) };
+        var edges = new[] { new OrganicBodyEdge(0, 0, 1, [0], false) };
+        var seed = new Dictionary<int, GraphPoint> { [0] = new(0f, 0f), [1] = new(-160f, -120f) };
+        var rotation = new Dictionary<int, IReadOnlyList<int>> { [0] = new[] { 0 }, [1] = new[] { 0 } };
+        var input = new OrganicBodyPlacementInput(bodies, edges, seed, [], rotation, 8f, 40)
+        {
+            DirectedBodyPairs = new HashSet<(int Source, int Target)> { (0, 1), (1, 0) },
+        };
+
+        var placed = OrganicBodyCompactor.Compact(input);
+
+        Assert.True(placed[1].X < placed[0].X, $"body 1 drifted east: {placed[1].X} vs {placed[0].X}");
+        Assert.True(placed[1].Y < placed[0].Y, $"body 1 drifted south: {placed[1].Y} vs {placed[0].Y}");
+    }
 }
