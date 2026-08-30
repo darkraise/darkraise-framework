@@ -61,7 +61,10 @@ internal static class StressConstraintProjection
 
                 float downCost = y[u] + delta - y[v];
                 float rowCost = MathF.Abs(y[v] - y[u]) + MathF.Max(0f, x[u] + delta - x[v]);
-                bool down = downCost <= rowCost;
+                // A fix never moves v up. Snapping a v that already sits below u back onto u's
+                // row would re-break a pair an earlier before had just settled, and the two would
+                // trade fixes forever; monotone moves settle in at most a sweep per DAG level.
+                bool down = y[v] > y[u] || downCost <= rowCost;
                 float dx = down ? 0f : MathF.Max(0f, x[u] + delta - x[v]);
                 float dy = down ? downCost : y[u] - y[v];
 

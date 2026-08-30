@@ -104,4 +104,19 @@ public class StressConstraintProjectionTests
         Assert.Equal(MathF.Round(x[1]), x[1]);
         Assert.Equal(MathF.Round(y[1]), y[1]);
     }
+
+    [Fact]
+    public void TwoBeforesOnDifferentRowsSettleWithoutTradingFixes()
+    {
+        // t on row 0 and u on row 2, both before v; v starts at row 4 (settled for t, not for u).
+        // A row-snap for u would lift v back onto row 2 and re-break t; the fix must push down.
+        float[] x = [0f, 0f, 50f];
+        float[] y = [0f, 2f, 4f];
+        var pairs = new[] { (Before: 0, After: 2), (Before: 1, After: 2) };
+        var carry = new int[][] { [], [], [] };
+
+        Assert.True(StressConstraintProjection.Project(x, y, pairs, carry, 4f, 5, out int fixes));
+        Assert.Equal(1, fixes);
+        Assert.Equal(6f, y[2]);
+    }
 }
