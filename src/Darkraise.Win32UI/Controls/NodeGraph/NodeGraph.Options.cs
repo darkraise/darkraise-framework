@@ -78,7 +78,7 @@ public partial class NodeGraph
                 if (Options.Chrome.ShowZoomControls)
                 {
                     _zoomControls = new GraphZoomControls(this);
-                    AddPanel(ZoomControlsPosition, _zoomControls);
+                    AddPanel(Options.Chrome.ZoomControlsPosition, _zoomControls);
                 }
                 else if (_zoomControls is not null)
                 {
@@ -89,11 +89,19 @@ public partial class NodeGraph
                 Invalidate();
                 break;
 
+            case nameof(GraphChromeOptions.ZoomControlsPosition):
+                RepositionPanelHosting(_zoomControls, Options.Chrome.ZoomControlsPosition);
+                break;
+
+            case nameof(GraphChromeOptions.MinimapPosition):
+                RepositionPanelHosting(_minimap, Options.Chrome.MinimapPosition);
+                break;
+
             case nameof(GraphChromeOptions.ShowMinimap):
                 if (Options.Chrome.ShowMinimap)
                 {
                     _minimap = new GraphMinimap(this);
-                    AddPanel(MinimapPosition, _minimap);
+                    AddPanel(Options.Chrome.MinimapPosition, _minimap);
                 }
                 else if (_minimap is not null)
                 {
