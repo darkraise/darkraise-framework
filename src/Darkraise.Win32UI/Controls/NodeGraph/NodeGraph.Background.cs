@@ -21,34 +21,18 @@ public partial class NodeGraph
     [ThemeExempt("half-length of a cross tick in logical units - pattern geometry")]
     private const float CrossArm = 3f;
 
-    private GraphBackground _background = GraphBackground.None;
-
-    private float? _backgroundGap;
-
     /// <summary>The backdrop pattern. Defaults to <see cref="GraphBackground.None"/>.</summary>
     public GraphBackground Background
     {
-        get => _background;
-        set
-        {
-            if (_background == value)
-                return;
-            _background = value;
-            InvalidateBackground();
-        }
+        get => Options.Chrome.Background;
+        set => Options.Chrome.Background = value;
     }
 
     /// <summary>Pattern spacing in graph units. Null tracks <see cref="SnapGrid"/>.</summary>
     public float? BackgroundGap
     {
-        get => _backgroundGap;
-        set
-        {
-            if (_backgroundGap == value)
-                return;
-            _backgroundGap = value;
-            InvalidateBackground();
-        }
+        get => Options.Chrome.BackgroundGap;
+        set => Options.Chrome.BackgroundGap = value;
     }
 
     internal int BackgroundDrawCountForTests { get; private set; }

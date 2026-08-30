@@ -65,6 +65,45 @@ public partial class NodeGraph
                 Invalidate();
                 break;
 
+            case nameof(GraphNodeOptions.HandleVisibility):
+                Invalidate();
+                break;
+
+            case nameof(GraphChromeOptions.Background):
+            case nameof(GraphChromeOptions.BackgroundGap):
+                InvalidateBackground();
+                break;
+
+            case nameof(GraphChromeOptions.ShowZoomControls):
+                if (Options.Chrome.ShowZoomControls)
+                {
+                    _zoomControls = new GraphZoomControls(this);
+                    AddPanel(ZoomControlsPosition, _zoomControls);
+                }
+                else if (_zoomControls is not null)
+                {
+                    RemovePanelHosting(_zoomControls);
+                    _zoomControls = null;
+                }
+
+                Invalidate();
+                break;
+
+            case nameof(GraphChromeOptions.ShowMinimap):
+                if (Options.Chrome.ShowMinimap)
+                {
+                    _minimap = new GraphMinimap(this);
+                    AddPanel(MinimapPosition, _minimap);
+                }
+                else if (_minimap is not null)
+                {
+                    RemovePanelHosting(_minimap);
+                    _minimap = null;
+                }
+
+                Invalidate();
+                break;
+
             default:
                 break;
         }

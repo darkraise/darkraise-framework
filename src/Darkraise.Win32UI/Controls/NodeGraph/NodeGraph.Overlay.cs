@@ -35,32 +35,13 @@ public partial class NodeGraph
     }
 
     private GraphZoomControls? _zoomControls;
-    private bool _showZoomControls;
-
     internal GraphZoomControls? ZoomControlsForTests => _zoomControls;
 
     /// <summary>Show the zoom in/out, fit-view and lock cluster. Default false.</summary>
     public bool ShowZoomControls
     {
-        get => _showZoomControls;
-        set
-        {
-            if (_showZoomControls == value)
-                return;
-            _showZoomControls = value;
-            if (value)
-            {
-                _zoomControls = new GraphZoomControls(this);
-                AddPanel(ZoomControlsPosition, _zoomControls);
-            }
-            else if (_zoomControls is not null)
-            {
-                RemovePanelHosting(_zoomControls);
-                _zoomControls = null;
-            }
-
-            Invalidate();
-        }
+        get => Options.Chrome.ShowZoomControls;
+        set => Options.Chrome.ShowZoomControls = value;
     }
 
     private GraphPanelPosition _zoomControlsPosition = GraphPanelPosition.BottomLeft;
@@ -84,32 +65,13 @@ public partial class NodeGraph
     }
 
     private GraphMinimap? _minimap;
-    private bool _showMinimap;
-
     internal GraphMinimap? MinimapForTests => _minimap;
 
     /// <summary>Show the graph overview minimap. Default false.</summary>
     public bool ShowMinimap
     {
-        get => _showMinimap;
-        set
-        {
-            if (_showMinimap == value)
-                return;
-            _showMinimap = value;
-            if (value)
-            {
-                _minimap = new GraphMinimap(this);
-                AddPanel(MinimapPosition, _minimap);
-            }
-            else if (_minimap is not null)
-            {
-                RemovePanelHosting(_minimap);
-                _minimap = null;
-            }
-
-            Invalidate();
-        }
+        get => Options.Chrome.ShowMinimap;
+        set => Options.Chrome.ShowMinimap = value;
     }
 
     private GraphPanelPosition _minimapPosition = GraphPanelPosition.BottomRight;
