@@ -52,6 +52,11 @@ public partial class NodeGraph
                 _zoomControls?.SyncLockIcon();
                 break;
 
+            case nameof(GraphViewportOptions.DetailFloor):
+                SyncNodeHostBounds();
+                Invalidate();
+                break;
+
             default:
                 break;
         }
