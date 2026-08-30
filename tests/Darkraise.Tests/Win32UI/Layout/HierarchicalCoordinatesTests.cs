@@ -120,4 +120,23 @@ public class HierarchicalCoordinatesTests
         Assert.Equal(18f, y[0]);
         Assert.Equal(18f, y[3]);
     }
+
+    [Fact]
+    public void ACycleDetachesOnlyItsOwnBlocks()
+    {
+        // Two weak components. Left: a→b, b→c, a→c — the a→c dummy (index 6) aligns into a's
+        // block; ordering b above that dummy plus the a-before-b constraint closes a block cycle
+        // {a, b}. Right: p→m, m→q, p→q — the p→q dummy (index 7) aligns into p's block and is
+        // residual under Kahn (downstream of the cycle) but on no cycle. Only the left dummy may
+        // be detached: the right one must stay on p's centre line, nine units below its anchor.
+        var g = Build(
+            [Node("a"), Node("b"), Node("c"), Node("p"), Node("m"), Node("q")],
+            [new("a", "b"), new("b", "c"), new("a", "c"), new("p", "m"), new("m", "q"), new("p", "q")],
+            new LayoutOrderConstraint("a", "b"));
+        Order(g, 1, 1, 6, 4, 7);
+        var assigned = HierarchicalCoordinates.Assign(g, Options with { Compact = false });
+        Assert.NotNull(assigned);
+        var (_, y) = assigned!.Value;
+        Assert.Equal(9f, y[7] - y[3]);
+    }
 }
