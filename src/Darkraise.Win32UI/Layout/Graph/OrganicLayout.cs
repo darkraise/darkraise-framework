@@ -1734,25 +1734,6 @@ public sealed class OrganicLayout : IGraphLayout
                 : (edge.TargetId, edge.TargetSide, edge.SourceId, edge.SourceSide);
         }
 
-        GraphRect PhysicalRect(string id)
-        {
-            LayoutNode physical = graph[id];
-            GraphPoint offset = default;
-            LayoutNode current = physical;
-            while (current.ParentId is { } parentId)
-            {
-                offset = new GraphPoint(offset.X + current.Offset.X, offset.Y + current.Offset.Y);
-                current = graph[parentId];
-            }
-            GraphPoint anchor = positions[current.Id];
-            GraphRect own = physical.OwnClearance;
-            return new GraphRect(
-                anchor.X + offset.X + own.X,
-                anchor.Y + offset.Y + own.Y,
-                own.Width,
-                own.Height);
-        }
-
         GraphRect CardRect(string id)
         {
             LayoutNode physical = graph[id];

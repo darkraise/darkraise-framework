@@ -9,7 +9,7 @@ public enum Wedge
     Full,
 }
 
-/// <summary>Options of <see cref="StressLayout"/>. See the 2026-08-30 stress layout design, §7.</summary>
+/// <summary>Options of <see cref="StressLayout"/>.</summary>
 public sealed record StressLayoutOptions
 {
     /// <summary>Gap between footprints after inflation, in graph units.</summary>
