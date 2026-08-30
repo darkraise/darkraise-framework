@@ -38,6 +38,37 @@ public class GraphOptionsTests
     }
 
     [Fact]
+    public void ZoomBoundsWrittenThroughTheGroupAreValidatedAsAPair()
+    {
+        var options = new GraphOptions();
+
+        // An inverted pair would throw out of Math.Clamp on the next pan, and a non-positive floor
+        // would divide by zero in ScreenToGraph, so the group refuses both rather than storing them.
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.Viewport.MinZoom = 8f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.Viewport.MaxZoom = 0.1f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.Viewport.MinZoom = 0f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.Viewport.MinZoom = -1f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.Viewport.MinZoom = float.NaN);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.Viewport.MaxZoom = float.PositiveInfinity);
+
+        Assert.Equal(0.25f, options.Viewport.MinZoom);
+        Assert.Equal(4f, options.Viewport.MaxZoom);
+    }
+
+    [Fact]
+    public void ZoomBoundsThatSwapSidesMoveTogether()
+    {
+        var options = new GraphOptions();
+
+        // Neither ordering of two single writes can reach (8, 16) from (0.25, 4) without a
+        // transiently inverted pair, so the set-both path is the only way to express it.
+        options.Viewport.SetZoomRange(8f, 16f);
+
+        Assert.Equal(8f, options.Viewport.MinZoom);
+        Assert.Equal(16f, options.Viewport.MaxZoom);
+    }
+
+    [Fact]
     public void SettingAPropertyRaisesChangedWithItsName()
     {
         var options = new GraphOptions();

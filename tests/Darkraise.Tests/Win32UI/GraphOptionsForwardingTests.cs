@@ -63,6 +63,29 @@ public class GraphOptionsForwardingTests
 
         graph.Options.Interaction.IsValidConnection = null;
         Assert.Null(graph.IsValidConnection);
+
+        Func<GraphContextEventArgs, ContextMenu?> menu = _ => null;
+
+        graph.CanvasContextMenu = menu;
+        Assert.Same(menu, graph.Options.Interaction.CanvasContextMenu);
+
+        graph.Options.Interaction.CanvasContextMenu = null;
+        Assert.Null(graph.CanvasContextMenu);
+    }
+
+    [Fact]
+    public void DetailFloorForwardsBothWaysAndKeepsItsValidation()
+    {
+        var graph = Canvas();
+
+        graph.DetailFloor = 8f;
+        Assert.Equal(8f, graph.Options.Viewport.DetailFloor);
+
+        graph.Options.Viewport.DetailFloor = 0f;
+        Assert.Equal(0f, graph.DetailFloor);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.DetailFloor = -1f);
+        Assert.Equal(0f, graph.Options.Viewport.DetailFloor);
     }
 
     [Fact]

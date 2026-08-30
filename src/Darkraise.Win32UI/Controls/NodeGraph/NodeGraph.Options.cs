@@ -14,6 +14,8 @@ public partial class NodeGraph
     [
         nameof(GraphInteractionOptions.Interactive),
         nameof(GraphViewportOptions.DetailFloor),
+        nameof(GraphViewportOptions.MinZoom),
+        nameof(GraphViewportOptions.MaxZoom),
         nameof(GraphEdgeOptions.SpreadStepEdges),
         nameof(GraphNodeOptions.HandleVisibility),
         nameof(GraphChromeOptions.Background),
@@ -36,11 +38,11 @@ public partial class NodeGraph
             if (ReferenceEquals(_options, value))
                 return;
 
-            if (_options is { } previous)
-                previous.Subscribe(static _ => { });
-
+            // Claim before releasing: a rejected instance must leave the control bound to the one
+            // it already had.
+            value.BindTo(this, OnOptionChanged);
+            _options?.Release();
             _options = value;
-            _options.Subscribe(OnOptionChanged);
 
             // Subscribing binds future changes; it says nothing about the state that arrived with
             // the instance. Replay every property that owns a side effect so the control reconciles
@@ -82,6 +84,13 @@ public partial class NodeGraph
             case nameof(GraphViewportOptions.DetailFloor):
                 SyncNodeHostBounds();
                 Invalidate();
+                break;
+
+            case nameof(GraphViewportOptions.MinZoom):
+            case nameof(GraphViewportOptions.MaxZoom):
+                // A bound that moved past the current zoom leaves the viewport outside the range it
+                // is clamped against on every subsequent change; re-clamp it now.
+                SetViewport(_viewport);
                 break;
 
             case nameof(GraphEdgeOptions.SpreadStepEdges):
@@ -154,6 +163,6 @@ public partial class NodeGraph
     private void InitialiseOptions()
     {
         _options = new GraphOptions();
-        _options.Subscribe(OnOptionChanged);
+        _options.BindTo(this, OnOptionChanged);
     }
 }

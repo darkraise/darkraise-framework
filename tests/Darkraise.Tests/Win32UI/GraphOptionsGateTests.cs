@@ -30,4 +30,32 @@ public class GraphOptionsGateTests
 
         Assert.Empty(offenders);
     }
+
+    /// <summary>
+    /// NodeGraph's option change router dispatches on the changed member's name alone, with no
+    /// notion of which group it came from. A name reused across two groups would therefore run one
+    /// group's side effect for the other group's change, silently and without a compiler complaint.
+    /// </summary>
+    [Fact]
+    public void OptionNamesAreUniqueAcrossTheGroups()
+    {
+        Type[] groups =
+        [
+            typeof(GraphInteractionOptions),
+            typeof(GraphViewportOptions),
+            typeof(GraphEdgeOptions),
+            typeof(GraphNodeOptions),
+            typeof(GraphChromeOptions),
+        ];
+
+        var duplicates = groups
+            .SelectMany(g => g.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .GroupBy(p => p.Name)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .OrderBy(n => n)
+            .ToList();
+
+        Assert.Empty(duplicates);
+    }
 }

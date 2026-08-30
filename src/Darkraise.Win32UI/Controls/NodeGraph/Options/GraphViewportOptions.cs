@@ -34,11 +34,49 @@ public sealed class GraphViewportOptions : GraphOptionsGroup
     }
 
     /// <summary>
-    /// Zoom bounds are validated as a pair by the control, which re-clamps the viewport when either
-    /// moves. Setting one directly here stores it; the control's <c>SetZoomRange</c> is what
-    /// enforces the pairing, and preset factories set both together.
+    /// The zoom floor. Validated against the stored ceiling, because every viewport change runs the
+    /// pair through <see cref="Math.Clamp(float, float, float)"/>, which throws outright on an
+    /// inverted range, and because a zero minimum would make the control's screen-to-graph
+    /// transform divide by zero. Use <see cref="SetZoomRange"/> to move both at once.
     /// </summary>
-    public float MinZoom { get => _minZoom; set => Set(ref _minZoom, value); }
+    public float MinZoom
+    {
+        get => _minZoom;
+        set => SetZoomRange(value, _maxZoom);
+    }
 
-    public float MaxZoom { get => _maxZoom; set => Set(ref _maxZoom, value); }
+    /// <summary>The zoom ceiling, validated against the stored floor; see <see cref="MinZoom"/>.</summary>
+    public float MaxZoom
+    {
+        get => _maxZoom;
+        set => SetZoomRange(_minZoom, value);
+    }
+
+    /// <summary>
+    /// Move both bounds at once. Assigning them one at a time cannot express a pair that swaps
+    /// sides — the intermediate state is inverted, and validation rejects it — so the pair is
+    /// validated once and both fields are written before either notification goes out.
+    /// </summary>
+    internal void SetZoomRange(float min, float max)
+    {
+        ValidateZoomRange(min, max);
+
+        bool minChanged = _minZoom != min;
+        bool maxChanged = _maxZoom != max;
+        _minZoom = min;
+        _maxZoom = max;
+
+        if (minChanged)
+            Raise(nameof(MinZoom));
+        if (maxChanged)
+            Raise(nameof(MaxZoom));
+    }
+
+    private static void ValidateZoomRange(float min, float max)
+    {
+        if (!float.IsFinite(min) || !float.IsFinite(max))
+            throw new ArgumentOutOfRangeException(nameof(min), $"Zoom bounds must be finite, not ({min}, {max}).");
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(min);
+        ArgumentOutOfRangeException.ThrowIfLessThan(max, min);
+    }
 }
