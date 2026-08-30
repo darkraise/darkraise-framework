@@ -117,6 +117,78 @@ public static class LayoutOrderRepair
         return settled;
     }
 
+    /// <summary>
+    /// The last word on overlap, run after the order repair has moved whatever it had to. Repair
+    /// puts a violator one unit beside its predecessor and breaks ties by one unit, so a style
+    /// that had to repair reaches the caller with boxes stacked. This pass separates strictly
+    /// along X: two boxes overlap only when they overlap on both axes, so an X-only move always
+    /// settles it, and Y is never touched. <paramref name="gap"/> is what the push leaves between
+    /// two boxes in X; vertical overlap is the boxes' own. It is a sweep in (X, then rank) order that only ever
+    /// moves a box east, past every already-placed box it overlaps vertically: a box therefore
+    /// never passes one that started west of it, so no (Y, then X) order can change, and a tie
+    /// resolves to the later rank going east, the same way the repair breaks it. Only boxes that
+    /// moved are written back. Returns how many anchors moved.
+    /// </summary>
+    internal static int SeparateAcross(LayoutGraph graph, Dictionary<string, GraphPoint> positions, float gap)
+    {
+        var anchors = graph.Anchors;
+        int n = anchors.Count;
+        if (n < 2)
+            return 0;
+
+        gap = MathF.Max(0f, gap);
+        var left = new float[n];
+        var top = new float[n];
+        var w = new float[n];
+        var h = new float[n];
+        var boxX = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            var box = graph.Footprint(anchors[i].Id);
+            var at = positions[anchors[i].Id];
+            left[i] = at.X + box.X;
+            top[i] = at.Y + box.Y;
+            w[i] = box.Width;
+            h[i] = box.Height;
+            boxX[i] = box.X;
+        }
+
+        var order = Enumerable.Range(0, n).ToArray();
+        Array.Sort(order, (a, b) =>
+        {
+            int byX = left[a].CompareTo(left[b]);
+            return byX != 0 ? byX : a.CompareTo(b);
+        });
+
+        int changed = 0;
+        var placed = new List<int>(n);
+        foreach (int i in order)
+        {
+            float x = left[i];
+            foreach (int j in placed)
+            {
+                // Vertical overlap is strict: rows a layout stacked at its own row gap are not
+                // overlapping just because that gap is smaller than the one the push leaves in X.
+                if (top[j] + h[j] <= top[i] || top[i] + h[i] <= top[j])
+                    continue;
+                float clear = left[j] + w[j] + gap;
+                if (clear > x)
+                    x = clear;
+            }
+
+            if (x != left[i])
+            {
+                left[i] = x;
+                changed++;
+                positions[anchors[i].Id] = new GraphPoint(MathF.Round(x - boxX[i]), positions[anchors[i].Id].Y);
+            }
+
+            placed.Add(i);
+        }
+
+        return changed;
+    }
+
     private static Dictionary<TKey, int> RankOf<TKey>(IEnumerable<TKey> keys, IReadOnlyList<TKey> rank)
         where TKey : notnull
     {
