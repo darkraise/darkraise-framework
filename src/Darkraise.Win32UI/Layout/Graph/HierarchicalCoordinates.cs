@@ -162,11 +162,79 @@ internal static class HierarchicalCoordinates
         if (processed == blocks)
             return (y, null);
 
-        var cycle = new HashSet<int>();
-        for (int i = 0; i < n; i++)
-            if (root[i] == i && inDegree[i] > 0)
-                cycle.Add(i);
+        var cycle = CycleBlocks(n, root, outgoing);
+        if (cycle.Count == 0)
+            for (int i = 0; i < n; i++)
+                if (root[i] == i && inDegree[i] > 0)
+                    cycle.Add(i);
         return (y, cycle);
+    }
+
+    /// <summary>Blocks on an actual alignment cycle: members of strongly connected components of
+    /// two or more in the block graph. Kahn's residual set also holds everything DOWNSTREAM of a
+    /// cycle, and detaching that shatters the aligned dummies of unrelated long edges.</summary>
+    private static HashSet<int> CycleBlocks(int n, int[] root, List<(int To, float Weight)>[] outgoing)
+    {
+        var index = new int[n];
+        var low = new int[n];
+        var onStack = new bool[n];
+        Array.Fill(index, -1);
+        var stack = new Stack<int>();
+        var frames = new Stack<(int Block, int Edge)>();
+        var members = new HashSet<int>();
+        int next = 1;
+        for (int start = 0; start < n; start++)
+        {
+            if (root[start] != start || index[start] != -1)
+                continue;
+            index[start] = low[start] = next++;
+            stack.Push(start);
+            onStack[start] = true;
+            frames.Push((start, 0));
+            while (frames.Count > 0)
+            {
+                var (block, edge) = frames.Pop();
+                if (edge < outgoing[block].Count)
+                {
+                    frames.Push((block, edge + 1));
+                    int to = outgoing[block][edge].To;
+                    if (index[to] == -1)
+                    {
+                        index[to] = low[to] = next++;
+                        stack.Push(to);
+                        onStack[to] = true;
+                        frames.Push((to, 0));
+                    }
+                    else if (onStack[to])
+                    {
+                        low[block] = Math.Min(low[block], index[to]);
+                    }
+
+                    continue;
+                }
+
+                if (low[block] == index[block])
+                {
+                    var component = new List<int>();
+                    int popped;
+                    do
+                    {
+                        popped = stack.Pop();
+                        onStack[popped] = false;
+                        component.Add(popped);
+                    }
+                    while (popped != block);
+                    if (component.Count > 1)
+                        foreach (int member in component)
+                            members.Add(member);
+                }
+
+                if (frames.Count > 0)
+                    low[frames.Peek().Block] = Math.Min(low[frames.Peek().Block], low[block]);
+            }
+        }
+
+        return members;
     }
 
     private static void Balance(LayeredGraph g, int[] root, float[] offset, float[] blockY, float nodeSpacing, float separation)
