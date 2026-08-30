@@ -867,8 +867,8 @@ Append to `GraphOptionsForwardingTests.cs`:
     {
         var graph = Canvas();
 
-        graph.ConnectionLineRouting = GraphEdgeRouting.Orthogonal;
-        Assert.Equal(GraphEdgeRouting.Orthogonal, graph.Options.Edges.Routing);
+        graph.ConnectionLineRouting = GraphEdgeRouting.Step;
+        Assert.Equal(GraphEdgeRouting.Step, graph.Options.Edges.Routing);
 
         graph.Options.Edges.Routing = GraphEdgeRouting.Bezier;
         Assert.Equal(GraphEdgeRouting.Bezier, graph.ConnectionLineRouting);
@@ -1254,10 +1254,10 @@ public class GraphPresetTests
     }
 
     [Fact]
-    public void DrawIoAndUmlRouteOrthogonally()
+    public void DrawIoAndUmlRouteWithRightAngles()
     {
-        Assert.Equal(GraphEdgeRouting.Orthogonal, GraphOptions.DrawIo().Edges.Routing);
-        Assert.Equal(GraphEdgeRouting.Orthogonal, GraphOptions.Uml().Edges.Routing);
+        Assert.Equal(GraphEdgeRouting.Step, GraphOptions.DrawIo().Edges.Routing);
+        Assert.Equal(GraphEdgeRouting.Step, GraphOptions.Uml().Edges.Routing);
         Assert.True(GraphOptions.DrawIo().Viewport.SnapToGrid);
     }
 
@@ -1313,11 +1313,11 @@ public sealed partial class GraphOptions
         return options;
     }
 
-    /// <summary>Orthogonal links on a snapped grid, connect affordances on hover.</summary>
+    /// <summary>Right-angle links on a snapped grid, connect affordances on hover.</summary>
     public static GraphOptions DrawIo()
     {
         var options = new GraphOptions();
-        options.Edges.Routing = GraphEdgeRouting.Orthogonal;
+        options.Edges.Routing = GraphEdgeRouting.Step;
         options.Nodes.HandleVisibility = GraphHandleVisibility.OnHover;
         options.Viewport.SnapToGrid = true;
         options.Viewport.SnapGrid = new Size(10, 10);
@@ -1329,7 +1329,7 @@ public sealed partial class GraphOptions
     public static GraphOptions Uml()
     {
         var options = new GraphOptions();
-        options.Edges.Routing = GraphEdgeRouting.Orthogonal;
+        options.Edges.Routing = GraphEdgeRouting.Step;
         options.Nodes.HandleVisibility = GraphHandleVisibility.OnHover;
         options.Viewport.SnapToGrid = true;
         options.Viewport.SnapGrid = new Size(15, 15);
