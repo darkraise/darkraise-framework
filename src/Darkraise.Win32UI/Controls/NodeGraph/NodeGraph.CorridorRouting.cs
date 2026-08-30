@@ -149,6 +149,49 @@ public partial class NodeGraph
         return _corridorRoutes!.GetValueOrDefault(edge.Id);
     }
 
+    /// <summary>
+    /// The sides an edge end may leave or enter by, with the point on each. A perimeter node
+    /// offers all four. A fixed node offers every side that carries a handle of the right kind:
+    /// the authored handle's own point on its side, the first such handle's point on any other,
+    /// so a card with ports all round is routed by the cheapest side rather than the one the
+    /// consumer named — among the sides that face the other card, since a side turned away
+    /// only ever wraps the card. Insertion order is side order, so the router sees the same
+    /// candidates in every process.
+    /// </summary>
+    private Dictionary<HandleSide, GraphPoint> CandidatePorts(GraphNode node, HandleKind kind, (GraphPoint Point, HandleSide Side) authored, GraphPoint toward)
+    {
+        var ports = new Dictionary<HandleSide, GraphPoint>();
+        if (node.EdgeAttachment == EdgeAttachment.Perimeter)
+        {
+            foreach (var side in Enum.GetValues<HandleSide>())
+                ports[side] = side == authored.Side ? authored.Point : PerimeterPoint(node, side);
+            return ports;
+        }
+
+        ports[authored.Side] = authored.Point;
+        var centre = NodeCentre(node);
+        float dx = toward.X - centre.X;
+        float dy = toward.Y - centre.Y;
+        foreach (var side in Enum.GetValues<HandleSide>())
+        {
+            if (ports.ContainsKey(side))
+                continue;
+            bool faces = side switch
+            {
+                HandleSide.Left => dx < 0f,
+                HandleSide.Right => dx > 0f,
+                HandleSide.Top => dy < 0f,
+                _ => dy > 0f,
+            };
+            if (!faces)
+                continue;
+            var handle = node.Handles.FirstOrDefault(h => h.Kind == kind && h.Side == side);
+            if (handle is not null)
+                ports[side] = HandlePosition(node, handle);
+        }
+        return ports;
+    }
+
     private void BuildCorridorRoutes()
     {
         var clock = Stopwatch.StartNew();
@@ -169,22 +212,10 @@ public partial class NodeGraph
                 continue;
             var sourceNode = Nodes[edge.SourceId]!;
             var targetNode = Nodes[edge.TargetId]!;
-            var sourceSides = sourceNode.EdgeAttachment == EdgeAttachment.Perimeter
-                ? Enum.GetValues<HandleSide>()
-                : [source.Side];
-            var targetSides = targetNode.EdgeAttachment == EdgeAttachment.Perimeter
-                ? Enum.GetValues<HandleSide>()
-                : [target.Side];
-            var sourcePorts = sourceNode.EdgeAttachment == EdgeAttachment.Perimeter
-                ? sourceSides.ToDictionary(
-                    side => side,
-                    side => side == source.Side ? source.Point : PerimeterPoint(sourceNode, side))
-                : null;
-            var targetPorts = targetNode.EdgeAttachment == EdgeAttachment.Perimeter
-                ? targetSides.ToDictionary(
-                    side => side,
-                    side => side == target.Side ? target.Point : PerimeterPoint(targetNode, side))
-                : null;
+            var sourcePorts = CandidatePorts(sourceNode, HandleKind.Source, source, NodeCentre(targetNode));
+            var targetPorts = CandidatePorts(targetNode, HandleKind.Target, target, NodeCentre(sourceNode));
+            var sourceSides = sourcePorts.Keys.ToArray();
+            var targetSides = targetPorts.Keys.ToArray();
             var ports = new List<EdgePortCandidate>(sourceSides.Length * targetSides.Length);
             foreach (HandleSide sourceSide in sourceSides)
                 foreach (HandleSide targetSide in targetSides)
@@ -204,8 +235,10 @@ public partial class NodeGraph
                 edge.IsResidualRoute,
                 edge.SemanticRoutingPriority)
             {
-                SourcePort = sourceNode.EdgeAttachment == EdgeAttachment.Fixed ? source.Point : null,
-                TargetPort = targetNode.EdgeAttachment == EdgeAttachment.Fixed ? target.Point : null,
+                // A fixed point pins every candidate to it; only a card with one usable side
+                // keeps that, so a card with handles on several sides lets the router pick.
+                SourcePort = sourceNode.EdgeAttachment == EdgeAttachment.Fixed && sourceSides.Length == 1 ? source.Point : null,
+                TargetPort = targetNode.EdgeAttachment == EdgeAttachment.Fixed && targetSides.Length == 1 ? target.Point : null,
                 SourcePorts = sourcePorts,
                 TargetPorts = targetPorts,
                 ParallelEdgeIds = edge.ParallelRouteIds,
