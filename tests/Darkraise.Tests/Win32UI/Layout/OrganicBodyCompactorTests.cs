@@ -719,6 +719,14 @@ public class OrganicBodyCompactorTests
     }
 
     [Fact]
+    public void CompactIsDeterministicWithTheBodyIndex()
+    {
+        var first = OrganicBodyCompactor.Compact(Input());
+        var second = OrganicBodyCompactor.Compact(Input());
+        Assert.Equal(first.OrderBy(pair => pair.Key), second.OrderBy(pair => pair.Key));
+    }
+
+    [Fact]
     public void AMutualPairKeepsItsSeedDirection()
     {
         // The embedding merges (A,B) and (B,A) into one representative, so mutuality can only

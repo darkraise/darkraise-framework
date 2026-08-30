@@ -113,6 +113,13 @@ internal static class OrganicBodyCompactor
         Array.Fill(dirty, true);
         for (int iteration = 0; iteration < iterations; iteration++)
         {
+            // Start-of-iteration bounds in a grid, so a proposal's validity checks visit only
+            // nearby bodies. A body that moved within this iteration is stale in the grid, so
+            // those few are re-checked exactly from the list.
+            var bodyIndex = new GraphSpatialIndex<int>(128f);
+            for (int body = 0; body < count; body++)
+                bodyIndex.Add(body, At(input.Bodies[body], accepted[body]));
+            var movedThisIteration = new List<int>();
             float travelled = 0f;
             var moved = new bool[count];
             for (int body = 0; body < count; body++)
@@ -122,9 +129,13 @@ internal static class OrganicBodyCompactor
                 var target = RestPosition(input, accepted, incident[body], bidirectional, body);
                 float dx = target.X - accepted[body].X;
                 float dy = target.Y - accepted[body].Y;
-                float step = DescendTowards(input, accepted, body, dx, dy);
+                float step = DescendTowards(input, accepted, body, dx, dy, bodyIndex, movedThisIteration);
                 travelled += step;
-                moved[body] |= step > 0f;
+                if (step > 0f)
+                {
+                    moved[body] = true;
+                    movedThisIteration.Add(body);
+                }
             }
 
             if (travelled <= 1f)
@@ -260,7 +271,9 @@ internal static class OrganicBodyCompactor
         Dictionary<int, GraphPoint> accepted,
         int body,
         float dx,
-        float dy)
+        float dy,
+        GraphSpatialIndex<int> bodyIndex,
+        IReadOnlyList<int> movedThisIteration)
     {
         RequireFinite(dx, "descent delta X");
         RequireFinite(dy, "descent delta Y");
@@ -283,7 +296,7 @@ internal static class OrganicBodyCompactor
                 if (proposal == original)
                     break;
                 accepted[body] = proposal;
-                if (MoveIsValid(input, accepted, body))
+                if (MoveIsValid(input, accepted, body, bodyIndex, movedThisIteration))
                 {
                     travelled += Length(proposal.X - original.X, proposal.Y - original.Y, "descent travel");
                     return travelled;
@@ -305,15 +318,24 @@ internal static class OrganicBodyCompactor
     private static bool MoveIsValid(
         OrganicBodyPlacementInput input,
         Dictionary<int, GraphPoint> positions,
-        int moved)
+        int moved,
+        GraphSpatialIndex<int> bodyIndex,
+        IReadOnlyList<int> movedThisIteration)
     {
         int count = input.Bodies.Count;
         var movedBounds = At(input.Bodies[moved], positions[moved]);
-        for (int other = 0; other < count; other++)
+        bool PairHolds(int other) =>
+            other == moved
+            || SeparatedBy(movedBounds, At(input.Bodies[other], positions[other]), input.NodeGap);
+        foreach (int other in bodyIndex.Query(Inflate(movedBounds, input.NodeGap)))
         {
-            if (other == moved)
-                continue;
-            if (!SeparatedBy(movedBounds, At(input.Bodies[other], positions[other]), input.NodeGap))
+            if (!PairHolds(other))
+                return false;
+        }
+
+        foreach (int other in movedThisIteration)
+        {
+            if (!PairHolds(other))
                 return false;
         }
 
@@ -326,12 +348,27 @@ internal static class OrganicBodyCompactor
             var end = positions[edge.TargetBody];
             if (incident)
             {
-                for (int body = 0; body < count; body++)
+                bool EdgeClears(int body) =>
+                    body == edge.SourceBody
+                    || body == edge.TargetBody
+                    || !GraphGeometry.SegmentIntersectsRect(
+                        start, end, Inflate(At(input.Bodies[body], positions[body]), input.NodeGap));
+                var segmentArea = Inflate(
+                    new GraphRect(
+                        MathF.Min(start.X, end.X),
+                        MathF.Min(start.Y, end.Y),
+                        MathF.Abs(start.X - end.X),
+                        MathF.Abs(start.Y - end.Y)),
+                    input.NodeGap);
+                foreach (int body in bodyIndex.Query(segmentArea))
                 {
-                    if (body == edge.SourceBody || body == edge.TargetBody)
-                        continue;
-                    if (GraphGeometry.SegmentIntersectsRect(
-                        start, end, Inflate(At(input.Bodies[body], positions[body]), input.NodeGap)))
+                    if (!EdgeClears(body))
+                        return false;
+                }
+
+                foreach (int body in movedThisIteration)
+                {
+                    if (!EdgeClears(body))
                         return false;
                 }
 
