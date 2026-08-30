@@ -337,7 +337,10 @@ public static class SvrReader
             case "TState":
                 payload["Move"] = JsonOf(reader.ReadInt32LE());
                 payload["MoveObj"] = JsonOf(reader.ReadInt32LE());
-                payload["Attack.Items"] = ReadIdArray(ref reader);
+                // The bag shape the .rson form carries and the compiler reads — one object per
+                // target with a "Target.N" member — not the binary's flat id list, which the
+                // compiler skips entry by entry, leaving every imported state with no targets.
+                payload["Attack.Items"] = ReadTargetBags(ref reader, payload);
                 payload["TakeItem"] = JsonOf(reader.ReadInt32LE());
                 payload["TakeAllItem"] = JsonOf(ReadBoolean(ref reader));
                 // Named FMsgOut and FMsgIn in the version-5 source and OnTalk/OnActCode in the JSON
@@ -393,7 +396,10 @@ public static class SvrReader
                 break;
 
             case "TVar":
-                payload["Var.Type"] = JsonOf(reader.ReadInt32LE());
+                // The binary stores the .scr type code; every other layer — the .rson format, the
+                // schema, the inspector and the compiler — names it, so a raw code compiled as an
+                // untyped variable and showed the inspector a number.
+                payload["Var.Type"] = JsonOf(ScriptVariableTypes.NameOf(reader.ReadInt32LE()));
                 payload["Init"] = JsonOf(ReadWideString(data, ref reader));
                 payload["Global"] = JsonOf(ReadBoolean(ref reader));
                 break;
@@ -647,6 +653,28 @@ public static class SvrReader
             );
         }
         return CodeTypeNames[raw];
+    }
+
+    private static JsonElement ReadTargetBags(ref SpanReader reader, Dictionary<string, JsonElement> payload)
+    {
+        int count = reader.ReadInt32LE();
+        EnsureCountFits(count, 4, reader.Remaining, reader.Position, "Target count");
+        payload["Attack.Count"] = JsonOf(count);
+
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartArray();
+            for (int i = 0; i < count; i++)
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("Target." + i.ToString(CultureInfo.InvariantCulture), reader.ReadInt32LE());
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
+
+        return ParseJson(Encoding.UTF8.GetString(buffer.WrittenSpan));
     }
 
     private static JsonElement ReadIdArray(ref SpanReader reader)

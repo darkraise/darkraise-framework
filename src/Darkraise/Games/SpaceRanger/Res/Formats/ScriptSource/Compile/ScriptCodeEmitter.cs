@@ -176,8 +176,19 @@ public sealed class ScriptCodeEmitter
         return list;
     }
 
-    private string Block(ScriptObject node, string level, string keyword) =>
-        level + keyword + "(" + Condition(node) + ") {\r\n" + EmitChildren(node, level + Indent) + level + "}\r\n";
+    /// <summary>
+    /// A block whose condition is the bare text <c>1</c> is emitted as its body alone, at the
+    /// parent's level. That is what RScript 4.15f does, and what every shipped binary with such a
+    /// block shows: none carries an <c>if(1)</c>. Only the exact spelling folds — <c>1 </c>,
+    /// <c>(1)</c>, <c>true</c> and <c>2</c> all keep their wrapper in 4.15f's output.
+    /// </summary>
+    private string Block(ScriptObject node, string level, string keyword)
+    {
+        string condition = Condition(node);
+        if (keyword == "if" && condition == "1")
+            return EmitChildren(node, level);
+        return level + keyword + "(" + condition + ") {\r\n" + EmitChildren(node, level + Indent) + level + "}\r\n";
+    }
 
     private int RequireIndex(int index, ScriptObject target)
     {
