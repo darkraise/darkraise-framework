@@ -65,8 +65,8 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     /// <summary>Enables snapping node positions to a grid, in graph units; the default cell size is 15 by 15.</summary>
     public NodeGraphBuilder Snap(bool enabled = true, int cellWidth = 15, int cellHeight = 15)
     {
-        Control.SnapToGrid = enabled;
-        Control.SnapGrid = new Size(cellWidth, cellHeight);
+        Control.Options.Viewport.SnapToGrid = enabled;
+        Control.Options.Viewport.SnapGrid = new Size(cellWidth, cellHeight);
         return this;
     }
 
@@ -83,29 +83,29 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     /// <summary>Frames the whole graph in the viewport once it first has both a size and nodes.</summary>
     public NodeGraphBuilder FitOnLoad(bool fit = true)
     {
-        Control.FitViewOnLoad = fit;
+        Control.Options.Viewport.FitViewOnLoad = fit;
         return this;
     }
 
     /// <summary>Sets the canvas backdrop pattern; a null gap tracks the snap grid.</summary>
     public NodeGraphBuilder Background(GraphBackground background, float? gap = null)
     {
-        Control.Background = background;
-        Control.BackgroundGap = gap;
+        Control.Options.Chrome.Background = background;
+        Control.Options.Chrome.BackgroundGap = gap;
         return this;
     }
 
     /// <summary>Sets the path shape used to route edges.</summary>
     public NodeGraphBuilder ConnectionLine(GraphEdgeRouting routing)
     {
-        Control.ConnectionLineRouting = routing;
+        Control.Options.Edges.Routing = routing;
         return this;
     }
 
     /// <summary>Sets the final veto over whether a proposed link may be created, run after structural checks.</summary>
     public NodeGraphBuilder ValidateConnection(Func<GraphConnection, bool> predicate)
     {
-        Control.IsValidConnection = predicate;
+        Control.Options.Interaction.IsValidConnection = predicate;
         return this;
     }
 
@@ -155,7 +155,7 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     public NodeGraphBuilder ZoomControls(bool show = true, GraphPanelPosition position = GraphPanelPosition.BottomLeft)
     {
         Control.ZoomControlsPosition = position;
-        Control.ShowZoomControls = show;
+        Control.Options.Chrome.ShowZoomControls = show;
         return this;
     }
 
@@ -163,7 +163,7 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     public NodeGraphBuilder Minimap(bool show = true, GraphPanelPosition position = GraphPanelPosition.BottomRight)
     {
         Control.MinimapPosition = position;
-        Control.ShowMinimap = show;
+        Control.Options.Chrome.ShowMinimap = show;
         return this;
     }
 
@@ -198,28 +198,28 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     /// <summary>Makes the canvas read-only: pan, zoom and the programmatic API keep working.</summary>
     public NodeGraphBuilder Interactive(bool interactive = true)
     {
-        Control.Interactive = interactive;
+        Control.Options.Interaction.Interactive = interactive;
         return this;
     }
 
     /// <summary>What a plain left drag on blank canvas does. Marquee is the default.</summary>
     public NodeGraphBuilder DragMode(CanvasDragMode mode)
     {
-        Control.CanvasDragMode = mode;
+        Control.Options.Interaction.CanvasDragMode = mode;
         return this;
     }
 
     /// <summary>Alignment helper lines during node drag and resize. On by default.</summary>
     public NodeGraphBuilder Guides(bool enabled = true)
     {
-        Control.AlignmentGuides = enabled;
+        Control.Options.Interaction.AlignmentGuides = enabled;
         return this;
     }
 
     /// <summary>Scroll while a gesture sits at the canvas edge. On by default.</summary>
     public NodeGraphBuilder AutoPan(bool enabled = true)
     {
-        Control.AutoPan = enabled;
+        Control.Options.Interaction.AutoPan = enabled;
         return this;
     }
 

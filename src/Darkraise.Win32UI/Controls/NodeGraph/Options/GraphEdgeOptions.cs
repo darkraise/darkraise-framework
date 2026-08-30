@@ -7,7 +7,7 @@ public sealed class GraphEdgeOptions : GraphOptionsGroup
     private bool _spreadStepEdges;
     private bool _routeAroundObstacles;
     private bool _bundleFanIn;
-    private float _corridorMargin = 6f; // NodeGraph.DefaultCorridorMargin, which is private to the control
+    private float _corridorMargin = 6f; // clearance in graph units the corridor router keeps around each card
 
     /// <summary>Backs the control's <c>ConnectionLineRouting</c>, renamed.</summary>
     public GraphEdgeRouting Routing { get => _routing; set => Set(ref _routing, value); }

@@ -38,6 +38,7 @@ public partial class NodeGraph
     internal GraphZoomControls? ZoomControlsForTests => _zoomControls;
 
     /// <summary>Show the zoom in/out, fit-view and lock cluster. Default false.</summary>
+    [Obsolete("Use Options.Chrome.ShowZoomControls. This forwarder will be removed in a future release.")]
     public bool ShowZoomControls
     {
         get => Options.Chrome.ShowZoomControls;
@@ -68,6 +69,7 @@ public partial class NodeGraph
     internal GraphMinimap? MinimapForTests => _minimap;
 
     /// <summary>Show the graph overview minimap. Default false.</summary>
+    [Obsolete("Use Options.Chrome.ShowMinimap. This forwarder will be removed in a future release.")]
     public bool ShowMinimap
     {
         get => Options.Chrome.ShowMinimap;

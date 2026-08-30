@@ -110,7 +110,7 @@ public partial class NodeGraph
         // the same validation hook a brand-new connection is subject to — it is honoured for
         // line-tinting during the drag, but the commit must not silently skip it.
         var proposed = Normalise(pinnedNode, pinnedHandle, snap.Value.Node, snap.Value.Handle);
-        if (IsValidConnection is { } predicate && !predicate(proposed))
+        if (Options.Interaction.IsValidConnection is { } predicate && !predicate(proposed))
         {
             ApplyConnection(edge, original);
             return;

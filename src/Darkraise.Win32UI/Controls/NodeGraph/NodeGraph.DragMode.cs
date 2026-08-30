@@ -21,6 +21,7 @@ public partial class NodeGraph
     /// <see cref="CanvasDragMode.Pan"/> mode and toggles marquee membership in
     /// <see cref="CanvasDragMode.Marquee"/> mode.
     /// </summary>
+    [Obsolete("Use Options.Interaction.CanvasDragMode. This forwarder will be removed in a future release.")]
     public CanvasDragMode CanvasDragMode
     {
         get => Options.Interaction.CanvasDragMode;
@@ -53,7 +54,7 @@ public partial class NodeGraph
         {
             MouseButton.Right => true,
             MouseButton.Middle => true,
-            MouseButton.Left => !Interactive || space,
+            MouseButton.Left => !Options.Interaction.Interactive || space,
             _ => false,
         };
 

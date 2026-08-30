@@ -23,6 +23,7 @@ public partial class NodeGraph
     /// than a zoom threshold keeps a large node's label longer than a small one's, which is the way
     /// round that reads. Zero paints every node's content at every zoom.
     /// </summary>
+    [Obsolete("Use Options.Viewport.DetailFloor. This forwarder will be removed in a future release.")]
     public float DetailFloor
     {
         get => Options.Viewport.DetailFloor;
@@ -30,6 +31,7 @@ public partial class NodeGraph
     }
 
     /// <summary>Setting this above <see cref="MaxZoom"/> throws; use <see cref="SetZoomRange"/> to move both at once.</summary>
+    [Obsolete("Use Options.Viewport.MinZoom. This forwarder will be removed in a future release.")]
     public float MinZoom
     {
         get => Options.Viewport.MinZoom;
@@ -37,6 +39,7 @@ public partial class NodeGraph
     }
 
     /// <summary>Setting this below <see cref="MinZoom"/> throws; use <see cref="SetZoomRange"/> to move both at once.</summary>
+    [Obsolete("Use Options.Viewport.MaxZoom. This forwarder will be removed in a future release.")]
     public float MaxZoom
     {
         get => Options.Viewport.MaxZoom;
@@ -62,18 +65,21 @@ public partial class NodeGraph
         SetViewport(_viewport);
     }
 
+    [Obsolete("Use Options.Viewport.SnapToGrid. This forwarder will be removed in a future release.")]
     public bool SnapToGrid
     {
         get => Options.Viewport.SnapToGrid;
         set => Options.Viewport.SnapToGrid = value;
     }
 
+    [Obsolete("Use Options.Viewport.SnapGrid. This forwarder will be removed in a future release.")]
     public Size SnapGrid
     {
         get => Options.Viewport.SnapGrid;
         set => Options.Viewport.SnapGrid = value;
     }
 
+    [Obsolete("Use Options.Edges.Routing. This forwarder will be removed in a future release.")]
     public GraphEdgeRouting ConnectionLineRouting
     {
         get => Options.Edges.Routing;
@@ -87,6 +93,7 @@ public partial class NodeGraph
     /// the crossing runs do not cross each other. Off by default: a hand-placed diagram expects the
     /// midpoint. Edges with waypoints, a custom router, or a non-step routing are left alone.
     /// </summary>
+    [Obsolete("Use Options.Edges.SpreadStepEdges. This forwarder will be removed in a future release.")]
     public bool SpreadStepEdges
     {
         get => Options.Edges.SpreadStepEdges;
@@ -94,6 +101,7 @@ public partial class NodeGraph
     }
 
     /// <summary>When node handles are painted; see <see cref="GraphHandleVisibility"/>.</summary>
+    [Obsolete("Use Options.Nodes.HandleVisibility. This forwarder will be removed in a future release.")]
     public GraphHandleVisibility HandleVisibility
     {
         get => Options.Nodes.HandleVisibility;
@@ -101,12 +109,14 @@ public partial class NodeGraph
     }
 
     /// <summary>Final say on whether a proposed link may be created. Runs after structural checks.</summary>
+    [Obsolete("Use Options.Interaction.IsValidConnection. This forwarder will be removed in a future release.")]
     public Func<GraphConnection, bool>? IsValidConnection
     {
         get => Options.Interaction.IsValidConnection;
         set => Options.Interaction.IsValidConnection = value;
     }
 
+    [Obsolete("Use Options.Viewport.FitViewOnLoad. This forwarder will be removed in a future release.")]
     public bool FitViewOnLoad
     {
         get => Options.Viewport.FitViewOnLoad;
@@ -130,6 +140,7 @@ public partial class NodeGraph
     /// armed before the lock would still commit on release — while the keyboard guard swallows
     /// Escape, leaving the user no way to abandon it either.
     /// </summary>
+    [Obsolete("Use Options.Interaction.Interactive. This forwarder will be removed in a future release.")]
     public bool Interactive
     {
         get => Options.Interaction.Interactive;
@@ -153,7 +164,7 @@ public partial class NodeGraph
         if (!float.IsFinite(viewport.X) || !float.IsFinite(viewport.Y) || !float.IsFinite(viewport.Zoom))
             throw new ArgumentException("Viewport pan and zoom must be finite.", nameof(viewport));
 
-        float zoom = Math.Clamp(viewport.Zoom, MinZoom, MaxZoom);
+        float zoom = Math.Clamp(viewport.Zoom, Options.Viewport.MinZoom, Options.Viewport.MaxZoom);
         var clamped = viewport with { Zoom = zoom };
         if (clamped == _viewport)
             return;
@@ -170,7 +181,7 @@ public partial class NodeGraph
     /// <summary>Zoom about a screen anchor, keeping the graph point under it stationary.</summary>
     public void ZoomAt(float screenX, float screenY, float newZoom)
     {
-        float zoom = Math.Clamp(newZoom, MinZoom, MaxZoom);
+        float zoom = Math.Clamp(newZoom, Options.Viewport.MinZoom, Options.Viewport.MaxZoom);
         var anchor = ScreenToGraph(screenX, screenY);
         SetViewport(new GraphViewport(screenX - anchor.X * zoom, screenY - anchor.Y * zoom, zoom));
     }
@@ -194,13 +205,13 @@ public partial class NodeGraph
             foreach (float step in ZoomLadder)
                 if (step > current + epsilon)
                     return step;
-            return MaxZoom > current + epsilon ? MaxZoom : current;
+            return Options.Viewport.MaxZoom > current + epsilon ? Options.Viewport.MaxZoom : current;
         }
 
         for (int i = ZoomLadder.Length - 1; i >= 0; i--)
             if (ZoomLadder[i] < current - epsilon)
                 return ZoomLadder[i];
-        return MinZoom < current - epsilon ? MinZoom : current;
+        return Options.Viewport.MinZoom < current - epsilon ? Options.Viewport.MinZoom : current;
     }
 
     /// <summary>
@@ -236,7 +247,7 @@ public partial class NodeGraph
         float boundsH = Math.Max(maxY - minY, 1f);
         float availableW = Width * (1f - 2f * padding);
         float availableH = Height * (1f - 2f * padding);
-        float zoom = Math.Clamp(Math.Min(availableW / boundsW, availableH / boundsH), MinZoom, MaxZoom);
+        float zoom = Math.Clamp(Math.Min(availableW / boundsW, availableH / boundsH), Options.Viewport.MinZoom, Options.Viewport.MaxZoom);
 
         float centreX = (minX + maxX) / 2f;
         float centreY = (minY + maxY) / 2f;
@@ -268,7 +279,7 @@ public partial class NodeGraph
     {
         InvalidateLastGeometryMetrics();
         SyncNodeHostBounds(node);
-        if (RouteAroundObstacles)
+        if (Options.Edges.RouteAroundObstacles)
             InvalidateEdgeGeometry();
         Invalidate();
     }

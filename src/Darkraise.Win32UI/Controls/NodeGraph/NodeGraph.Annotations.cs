@@ -109,7 +109,7 @@ public partial class NodeGraph
 
             // Graph space under the viewport transform, so the grips scale with zoom exactly as
             // a node's resize grips do.
-            if (annotation.Selected && annotation.Resizable && Interactive)
+            if (annotation.Selected && annotation.Resizable && Options.Interaction.Interactive)
                 foreach (var handle in Enum.GetValues<GraphAnnotationHandle>())
                 {
                     var centre = AnnotationHandlePosition(annotation, handle);

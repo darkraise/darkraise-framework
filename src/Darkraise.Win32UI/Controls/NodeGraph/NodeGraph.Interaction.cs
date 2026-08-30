@@ -72,10 +72,10 @@ public partial class NodeGraph
     /// <summary>A double-click on blank canvas: on a waypoint grip it removes the waypoint; on an editable edge it opens the label editor.</summary>
     protected internal override void OnMouseDoubleClick(MouseButton button, int x, int y)
     {
-        if (Interactive && button == MouseButton.Left && RemoveWaypointAt(x, y))
+        if (Options.Interaction.Interactive && button == MouseButton.Left && RemoveWaypointAt(x, y))
             return;
 
-        if (Interactive && button == MouseButton.Left && EdgeAt(x, y) is { LabelEditable: true } editableEdge)
+        if (Options.Interaction.Interactive && button == MouseButton.Left && EdgeAt(x, y) is { LabelEditable: true } editableEdge)
         {
             BeginLabelEdit(editableEdge);
             return;
@@ -95,13 +95,13 @@ public partial class NodeGraph
             return;
 
         // A waypoint sitting over the node is removed the way it would be over blank canvas.
-        if (Interactive && RemoveWaypointAt(host.X + hostX, host.Y + hostY))
+        if (Options.Interaction.Interactive && RemoveWaypointAt(host.X + hostX, host.Y + hostY))
             return;
 
         // The press that preceded this double-click may have grabbed a connection handle or a
         // resize grip; renaming from there would hijack a gesture the user aimed at something
         // else. A Ctrl press toggled membership and is a selection gesture, not a rename.
-        if (Interactive && host.Node.LabelEditable && _mode is not (InteractionMode.Connecting or InteractionMode.Resizing) && !IsControlDown())
+        if (Options.Interaction.Interactive && host.Node.LabelEditable && _mode is not (InteractionMode.Connecting or InteractionMode.Resizing) && !IsControlDown())
         {
             BeginLabelEdit(host.Node);
             return;
@@ -117,6 +117,7 @@ public partial class NodeGraph
     /// to reach the owning window handle, so leaving it to raise the popup itself would make the
     /// notification unusable for the one thing it exists for.
     /// </summary>
+    [Obsolete("Use Options.Interaction.CanvasContextMenu. This forwarder will be removed in a future release.")]
     public Func<GraphContextEventArgs, ContextMenu?>? CanvasContextMenu
     {
         get => Options.Interaction.CanvasContextMenu;
@@ -129,7 +130,7 @@ public partial class NodeGraph
     /// </summary>
     private void RaiseContextRequested(int screenX, int screenY)
     {
-        if (ContextRequested is null && CanvasContextMenu is null)
+        if (ContextRequested is null && Options.Interaction.CanvasContextMenu is null)
             return;
 
         var node = NodeAt(screenX, screenY);
@@ -138,7 +139,7 @@ public partial class NodeGraph
 
         ContextRequested?.Invoke(this, args);
 
-        var menu = CanvasContextMenu?.Invoke(args);
+        var menu = Options.Interaction.CanvasContextMenu?.Invoke(args);
         if (menu is not { Items.Count: > 0 })
             return;
 
@@ -183,7 +184,7 @@ public partial class NodeGraph
         // Checked before HandleAt: an edge endpoint sits at the same point as its node's connection
         // handle, so without this ordering a drag on an edge end would always be swallowed by the
         // handle check below and start a fresh connection instead of repointing the edge.
-        if (Interactive && button == MouseButton.Left && ReconnectTargetAt(x, y) is { } detach)
+        if (Options.Interaction.Interactive && button == MouseButton.Left && ReconnectTargetAt(x, y) is { } detach)
         {
             BeginReconnect(detach.Edge, detach.AtEnd, x, y);
             return;
@@ -192,25 +193,25 @@ public partial class NodeGraph
         // Grips sit on the same selected edges the reconnect check just claimed the ends of, and
         // must win over EdgeAt: a press on a grip is an edit, not a reselect. A modifier means the
         // press is about selection (Ctrl toggles, Shift marquees), so it falls through untouched.
-        if (Interactive && button == MouseButton.Left && !shift && !control && WaypointGripAt(x, y) is { } grip)
+        if (Options.Interaction.Interactive && button == MouseButton.Left && !shift && !control && WaypointGripAt(x, y) is { } grip)
         {
             BeginWaypointDrag(grip.Edge, grip.Index, grip.IsMidpoint, x, y);
             return;
         }
 
-        if (Interactive && button == MouseButton.Left && HandleAt(x, y) is { } handleHit)
+        if (Options.Interaction.Interactive && button == MouseButton.Left && HandleAt(x, y) is { } handleHit)
         {
             BeginConnection(handleHit.Node, handleHit.Handle, x, y);
             return;
         }
 
-        if (Interactive && button == MouseButton.Left && ResizeHandleAt(x, y) is { } resizeHit)
+        if (Options.Interaction.Interactive && button == MouseButton.Left && ResizeHandleAt(x, y) is { } resizeHit)
         {
             BeginResize(resizeHit.Node, resizeHit.Handle, x, y);
             return;
         }
 
-        if (Interactive && button == MouseButton.Left && EdgeAt(x, y) is { } edge)
+        if (Options.Interaction.Interactive && button == MouseButton.Left && EdgeAt(x, y) is { } edge)
         {
             SelectEdge(edge, additive: control);
             _mode = InteractionMode.None;
@@ -219,7 +220,7 @@ public partial class NodeGraph
 
         // A corner grip of the selected annotation. After the edge branch, like the body press
         // below: an edge drawn across a corner still wins.
-        if (Interactive && button == MouseButton.Left && !shift && !control && AnnotationHandleAt(x, y) is { } annotationGrip)
+        if (Options.Interaction.Interactive && button == MouseButton.Left && !shift && !control && AnnotationHandleAt(x, y) is { } annotationGrip)
         {
             BeginAnnotationResize(annotationGrip.Annotation, annotationGrip.Handle, x, y);
             return;
@@ -228,7 +229,7 @@ public partial class NodeGraph
         // After the edge branch: an annotation is painted behind everything, so everything painted
         // over it wins the point. A plain press selects and arms a move; a modified press only
         // selects, because Shift and Ctrl are about the selection, not about moving.
-        if (Interactive && button == MouseButton.Left && !shift && !control)
+        if (Options.Interaction.Interactive && button == MouseButton.Left && !shift && !control)
         {
             var annotation = AnnotationAt(x, y) is { Selectable: true } bordered ? bordered : SelectedAnnotationBodyAt(x, y);
             if (annotation is not null)
@@ -237,7 +238,7 @@ public partial class NodeGraph
                 return;
             }
         }
-        else if (Interactive && button == MouseButton.Left && AnnotationAt(x, y) is { Selectable: true } modifiedAnnotation)
+        else if (Options.Interaction.Interactive && button == MouseButton.Left && AnnotationAt(x, y) is { Selectable: true } modifiedAnnotation)
         {
             SelectAnnotation(modifiedAnnotation);
             _mode = InteractionMode.None;
@@ -248,7 +249,7 @@ public partial class NodeGraph
         // plain click then clears on release, while a Ctrl-click means "modify the selection" and
         // never "replace it with nothing". Marquee mode marquees: Shift adds, Ctrl toggles, and
         // Shift wins when both are down.
-        if (CanvasDragMode == CanvasDragMode.Pan && !shift)
+        if (Options.Interaction.CanvasDragMode == CanvasDragMode.Pan && !shift)
         {
             _pressClearedSelection = !control;
             BeginPan(button, x, y);
@@ -290,7 +291,7 @@ public partial class NodeGraph
 
         // Locked graphs stay navigable (middle-drag pan above still works) but must not connect,
         // select or arm a drag — those all change the model or the selection.
-        if (!Interactive)
+        if (!Options.Interaction.Interactive)
             return;
 
         // An armed draw claims the press wherever it lands: arming is an explicit intent, and a

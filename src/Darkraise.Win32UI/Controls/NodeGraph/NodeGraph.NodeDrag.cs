@@ -145,10 +145,10 @@ public partial class NodeGraph
 
         // Snap the primary node, then shift the rest by the same offset so the
         // selection keeps its relative layout.
-        if (SnapToGrid && SnapGrid.Width > 0 && SnapGrid.Height > 0)
+        if (Options.Viewport.SnapToGrid && Options.Viewport.SnapGrid.Width > 0 && Options.Viewport.SnapGrid.Height > 0)
         {
-            targetX = MathF.Round(targetX / SnapGrid.Width) * SnapGrid.Width;
-            targetY = MathF.Round(targetY / SnapGrid.Height) * SnapGrid.Height;
+            targetX = MathF.Round(targetX / Options.Viewport.SnapGrid.Width) * Options.Viewport.SnapGrid.Width;
+            targetY = MathF.Round(targetY / Options.Viewport.SnapGrid.Height) * Options.Viewport.SnapGrid.Height;
         }
 
         // Guides win over the grid: a node aligned with its neighbour reads as intended even when
@@ -193,7 +193,7 @@ public partial class NodeGraph
 
         // The drop is where the router runs: every lane may change, not only the moved node's —
         // and a drag back to its origin may have built the map from a mid-drag rectangle.
-        if (RouteAroundObstacles)
+        if (Options.Edges.RouteAroundObstacles)
             InvalidateEdgeGeometry();
 
         if (moved)
@@ -221,7 +221,7 @@ public partial class NodeGraph
 
         // The moved edges took the plain path while the drag was live; they route again now. A
         // press that never became a drag moved nothing and keeps the routes.
-        if (wasDragging && RouteAroundObstacles)
+        if (wasDragging && Options.Edges.RouteAroundObstacles)
             InvalidateEdgeGeometry();
     }
 }

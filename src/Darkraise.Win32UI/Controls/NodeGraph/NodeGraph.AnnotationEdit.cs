@@ -37,7 +37,7 @@ public partial class NodeGraph
     /// <summary>A corner grip of the selected annotation under a screen point. Same pick radius as a node's resize grips.</summary>
     internal (GraphAnnotation Annotation, GraphAnnotationHandle Handle)? AnnotationHandleAt(float screenX, float screenY)
     {
-        if (!Interactive || _selectedAnnotation is not { Visible: true, Resizable: true } annotation)
+        if (!Options.Interaction.Interactive || _selectedAnnotation is not { Visible: true, Resizable: true } annotation)
             return null;
 
         var p = ScreenToGraph(screenX, screenY);
@@ -93,16 +93,16 @@ public partial class NodeGraph
         else
             bottom += dy;
 
-        if (SnapToGrid && SnapGrid.Width > 0 && SnapGrid.Height > 0)
+        if (Options.Viewport.SnapToGrid && Options.Viewport.SnapGrid.Width > 0 && Options.Viewport.SnapGrid.Height > 0)
         {
             if (movesLeft)
-                left = MathF.Round(left / SnapGrid.Width) * SnapGrid.Width;
+                left = MathF.Round(left / Options.Viewport.SnapGrid.Width) * Options.Viewport.SnapGrid.Width;
             else
-                right = MathF.Round(right / SnapGrid.Width) * SnapGrid.Width;
+                right = MathF.Round(right / Options.Viewport.SnapGrid.Width) * Options.Viewport.SnapGrid.Width;
             if (movesTop)
-                top = MathF.Round(top / SnapGrid.Height) * SnapGrid.Height;
+                top = MathF.Round(top / Options.Viewport.SnapGrid.Height) * Options.Viewport.SnapGrid.Height;
             else
-                bottom = MathF.Round(bottom / SnapGrid.Height) * SnapGrid.Height;
+                bottom = MathF.Round(bottom / Options.Viewport.SnapGrid.Height) * Options.Viewport.SnapGrid.Height;
         }
 
         // An annotation created smaller than the minimum keeps its size until the user grows it;
@@ -202,10 +202,10 @@ public partial class NodeGraph
 
         float x = _annotationBase.X + (screenX - _annotationStartX) / Viewport.Zoom;
         float y = _annotationBase.Y + (screenY - _annotationStartY) / Viewport.Zoom;
-        if (SnapToGrid && SnapGrid.Width > 0 && SnapGrid.Height > 0)
+        if (Options.Viewport.SnapToGrid && Options.Viewport.SnapGrid.Width > 0 && Options.Viewport.SnapGrid.Height > 0)
         {
-            x = MathF.Round(x / SnapGrid.Width) * SnapGrid.Width;
-            y = MathF.Round(y / SnapGrid.Height) * SnapGrid.Height;
+            x = MathF.Round(x / Options.Viewport.SnapGrid.Width) * Options.Viewport.SnapGrid.Width;
+            y = MathF.Round(y / Options.Viewport.SnapGrid.Height) * Options.Viewport.SnapGrid.Height;
         }
 
         _annotation.X = x;

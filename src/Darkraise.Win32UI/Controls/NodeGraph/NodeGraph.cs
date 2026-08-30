@@ -239,7 +239,7 @@ public partial class NodeGraph : ContainerControl
             ResortHosts();
 
         // A new card is a new obstacle for every routed edge.
-        if (RouteAroundObstacles)
+        if (Options.Edges.RouteAroundObstacles)
             InvalidateEdgeGeometry();
         TryFitViewOnLoad();
         Invalidate();
@@ -261,7 +261,7 @@ public partial class NodeGraph : ContainerControl
                     Edges.RemoveAt(i);
             }
 
-            if (RouteAroundObstacles)
+            if (Options.Edges.RouteAroundObstacles)
                 InvalidateEdgeGeometry();
 
             // Remove already disposes the whole subtree; disposing again here only implied it did not.
@@ -306,7 +306,7 @@ public partial class NodeGraph : ContainerControl
     {
         InvalidateLastGeometryMetrics();
         IndexEdgeEndpoints(edge);
-        if (SpreadStepEdges || RouteAroundObstacles)
+        if (Options.Edges.SpreadStepEdges || Options.Edges.RouteAroundObstacles)
             InvalidateEdgeGeometry();
         EdgeAdded?.Invoke(this, new GraphEdgeEventArgs(edge));
     }
@@ -315,7 +315,7 @@ public partial class NodeGraph : ContainerControl
     {
         InvalidateLastGeometryMetrics();
         UnindexEdgeEndpoints(edge);
-        if (SpreadStepEdges || RouteAroundObstacles)
+        if (Options.Edges.SpreadStepEdges || Options.Edges.RouteAroundObstacles)
             InvalidateEdgeGeometry();
         EdgeRemoved?.Invoke(this, new GraphEdgeEventArgs(edge));
     }
@@ -338,7 +338,7 @@ public partial class NodeGraph : ContainerControl
         _renderedPaths.Remove(edge.Id);
         RemoveStrokeGeometry(edge.Id);
         InvalidateStepChannelGroupOf(edge.Id);
-        if (RouteAroundObstacles)
+        if (Options.Edges.RouteAroundObstacles)
             InvalidateEdgeGeometry();
         Invalidate();
         PruneGesture();
@@ -513,7 +513,7 @@ public partial class NodeGraph : ContainerControl
     /// </summary>
     private void TryFitViewOnLoad()
     {
-        if (!FitViewOnLoad || _fitViewApplied || Nodes.Count == 0 || Width <= 0 || Height <= 0)
+        if (!Options.Viewport.FitViewOnLoad || _fitViewApplied || Nodes.Count == 0 || Width <= 0 || Height <= 0)
             return;
 
         if (FitView())

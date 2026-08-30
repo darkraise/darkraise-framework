@@ -52,7 +52,7 @@ public partial class NodeGraph
     public void BeginLabelEdit(GraphNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        if (!Interactive || !node.LabelEditable || !IsStillInGraph(node))
+        if (!Options.Interaction.Interactive || !node.LabelEditable || !IsStillInGraph(node))
             return;
 
         OpenLabelEditor(node, null, node.Label);
@@ -64,7 +64,7 @@ public partial class NodeGraph
 
         // An edge with no route (a hidden or missing endpoint) has nowhere to put the editor;
         // opening one would take focus into an invisible field.
-        if (!Interactive || !edge.LabelEditable || !IsStillInGraph(edge) || !EdgeEndpointsVisible(edge) || PathFor(edge) is null)
+        if (!Options.Interaction.Interactive || !edge.LabelEditable || !IsStillInGraph(edge) || !EdgeEndpointsVisible(edge) || PathFor(edge) is null)
             return;
 
         OpenLabelEditor(null, edge, edge.Label);
