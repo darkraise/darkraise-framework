@@ -74,9 +74,11 @@ public partial class NodeGraph
         set => Options.Viewport.SnapGrid = value;
     }
 
-    public GraphEdgeRouting ConnectionLineRouting { get; set; } = GraphEdgeRouting.Bezier;
-
-    private bool _spreadStepEdges;
+    public GraphEdgeRouting ConnectionLineRouting
+    {
+        get => Options.Edges.Routing;
+        set => Options.Edges.Routing = value;
+    }
 
     /// <summary>
     /// Give every step-routed edge that turns in the same gap its own channel across that gap,
@@ -87,15 +89,8 @@ public partial class NodeGraph
     /// </summary>
     public bool SpreadStepEdges
     {
-        get => _spreadStepEdges;
-        set
-        {
-            if (_spreadStepEdges == value)
-                return;
-            _spreadStepEdges = value;
-            InvalidateEdgeGeometry();
-            Invalidate();
-        }
+        get => Options.Edges.SpreadStepEdges;
+        set => Options.Edges.SpreadStepEdges = value;
     }
 
     private GraphHandleVisibility _handleVisibility;
