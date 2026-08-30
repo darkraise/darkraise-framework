@@ -15,8 +15,6 @@ public partial class NodeGraph
         set => SetViewport(value);
     }
 
-    private float _detailFloor = 20f;
-
     /// <summary>
     /// The screen height, in pixels, below which a node paints as its bare box: background, border
     /// and shape, but none of its content. A card zoomed to ten pixels renders its label and icon
@@ -27,35 +25,22 @@ public partial class NodeGraph
     /// </summary>
     public float DetailFloor
     {
-        get => _detailFloor;
-        set
-        {
-            if (!float.IsFinite(value) || value < 0f)
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The detail floor must be finite and not negative.");
-            if (_detailFloor == value)
-                return;
-            _detailFloor = value;
-            SyncNodeHostBounds();
-            Invalidate();
-        }
+        get => Options.Viewport.DetailFloor;
+        set => Options.Viewport.DetailFloor = value;
     }
-
-    private float _minZoom = 0.25f;
-
-    private float _maxZoom = 4f;
 
     /// <summary>Setting this above <see cref="MaxZoom"/> throws; use <see cref="SetZoomRange"/> to move both at once.</summary>
     public float MinZoom
     {
-        get => _minZoom;
-        set => SetZoomRange(value, _maxZoom);
+        get => Options.Viewport.MinZoom;
+        set => SetZoomRange(value, Options.Viewport.MaxZoom);
     }
 
     /// <summary>Setting this below <see cref="MinZoom"/> throws; use <see cref="SetZoomRange"/> to move both at once.</summary>
     public float MaxZoom
     {
-        get => _maxZoom;
-        set => SetZoomRange(_minZoom, value);
+        get => Options.Viewport.MaxZoom;
+        set => SetZoomRange(Options.Viewport.MinZoom, value);
     }
 
     /// <summary>
@@ -72,14 +57,22 @@ public partial class NodeGraph
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(min);
         ArgumentOutOfRangeException.ThrowIfLessThan(max, min);
 
-        _minZoom = min;
-        _maxZoom = max;
+        Options.Viewport.MinZoom = min;
+        Options.Viewport.MaxZoom = max;
         SetViewport(_viewport);
     }
 
-    public bool SnapToGrid { get; set; }
+    public bool SnapToGrid
+    {
+        get => Options.Viewport.SnapToGrid;
+        set => Options.Viewport.SnapToGrid = value;
+    }
 
-    public Size SnapGrid { get; set; } = new(15, 15);
+    public Size SnapGrid
+    {
+        get => Options.Viewport.SnapGrid;
+        set => Options.Viewport.SnapGrid = value;
+    }
 
     public GraphEdgeRouting ConnectionLineRouting { get; set; } = GraphEdgeRouting.Bezier;
 
@@ -127,7 +120,11 @@ public partial class NodeGraph
         set => Options.Interaction.IsValidConnection = value;
     }
 
-    public bool FitViewOnLoad { get; set; }
+    public bool FitViewOnLoad
+    {
+        get => Options.Viewport.FitViewOnLoad;
+        set => Options.Viewport.FitViewOnLoad = value;
+    }
 
     /// <summary>
     /// When false the graph is read-only: no dragging, connecting, marquee selection, node/edge

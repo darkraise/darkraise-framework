@@ -60,4 +60,34 @@ public class GraphOptionsForwardingTests
         graph.Options.Interaction.IsValidConnection = null;
         Assert.Null(graph.IsValidConnection);
     }
+
+    [Fact]
+    public void ViewportPropertiesForwardBothWays()
+    {
+        var graph = Canvas();
+
+        graph.SnapToGrid = true;
+        graph.SnapGrid = new Size(20, 20);
+        graph.FitViewOnLoad = true;
+
+        Assert.True(graph.Options.Viewport.SnapToGrid);
+        Assert.Equal(new Size(20, 20), graph.Options.Viewport.SnapGrid);
+        Assert.True(graph.Options.Viewport.FitViewOnLoad);
+
+        graph.Options.Viewport.SnapToGrid = false;
+        Assert.False(graph.SnapToGrid);
+    }
+
+    [Fact]
+    public void ZoomRangeKeepsItsPairedValidation()
+    {
+        var graph = Canvas();
+
+        graph.SetZoomRange(0.25f, 4f);
+
+        Assert.Equal(0.25f, graph.Options.Viewport.MinZoom);
+        Assert.Equal(4f, graph.Options.Viewport.MaxZoom);
+        Assert.Equal(0.25f, graph.MinZoom);
+        Assert.Equal(4f, graph.MaxZoom);
+    }
 }
