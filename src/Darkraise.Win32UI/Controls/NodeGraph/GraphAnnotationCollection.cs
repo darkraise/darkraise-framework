@@ -18,6 +18,8 @@ public sealed class GraphAnnotationCollection(NodeGraph owner) : Collection<Grap
     protected override void InsertItem(int index, GraphAnnotation item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (item.Owner is not null)
+            throw new ArgumentException($"Annotation '{item.Id}' already belongs to a graph; remove it there first.", nameof(item));
         if (!_byId.TryAdd(item.Id, item))
             throw new ArgumentException($"An annotation with id '{item.Id}' is already in the graph.", nameof(item));
 
@@ -41,6 +43,8 @@ public sealed class GraphAnnotationCollection(NodeGraph owner) : Collection<Grap
         var existing = this[index];
         if (ReferenceEquals(existing, item))
             return;
+        if (item.Owner is not null)
+            throw new ArgumentException($"Annotation '{item.Id}' already belongs to a graph; remove it there first.", nameof(item));
 
         if (!string.Equals(existing.Id, item.Id, StringComparison.Ordinal) && _byId.ContainsKey(item.Id))
             throw new ArgumentException($"An annotation with id '{item.Id}' is already in the graph.", nameof(item));

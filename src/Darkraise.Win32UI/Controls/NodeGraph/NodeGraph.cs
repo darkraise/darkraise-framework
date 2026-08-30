@@ -322,6 +322,12 @@ public partial class NodeGraph : ContainerControl
     internal void RaiseEdgeReplaced(GraphEdge previous, GraphEdge current) =>
         EdgeReplacedWith?.Invoke(this, new GraphEdgeReplacedEventArgs(previous, current));
 
+    internal void ReindexReplacedEdge(GraphEdge previous, GraphEdge current)
+    {
+        UnindexEdgeEndpoints(previous);
+        IndexEdgeEndpoints(current);
+    }
+
     internal void OnEdgeChanged(GraphEdge edge)
     {
         InvalidateLastGeometryMetrics();

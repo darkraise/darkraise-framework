@@ -41,6 +41,8 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
         var existing = this[index];
         if (ReferenceEquals(existing, item))
             return;
+        if (item.Owner is not null)
+            throw new ArgumentException($"Edge '{item.Id}' already belongs to a graph; remove it there first.", nameof(item));
 
         if (!string.Equals(existing.Id, item.Id, StringComparison.Ordinal) && _byId.ContainsKey(item.Id))
             throw new ArgumentException($"An edge with id '{item.Id}' is already in the graph.", nameof(item));
@@ -63,6 +65,9 @@ public sealed class GraphEdgeCollection(NodeGraph owner) : Collection<GraphEdge>
         // keyed by id cannot reconcile the two.
         if (string.Equals(existing.Id, item.Id, StringComparison.Ordinal))
         {
+            // Same id, possibly different ends: the endpoint index is keyed by node, so it must
+            // follow the new edge or a move of its real ends would leave its route untouched.
+            owner.ReindexReplacedEdge(existing, item);
             owner.RaiseEdgeReplaced(existing, item);
         }
         else
