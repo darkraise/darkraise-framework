@@ -18,6 +18,11 @@ internal sealed record OrganicBodyPlacementInput(
     /// ports — a fan or a ring. An edge touching one rests along its own direction, because a
     /// perimeter attachment draws a straight line from any angle.</summary>
     public IReadOnlyList<bool>? RadialBodies { get; init; }
+
+    /// <summary>Every directed body pair the decomposer emitted, BEFORE the planar embedding
+    /// merged opposite directions into one representative. Null derives mutuality from
+    /// <see cref="Edges"/> — which, after that merge, can never find it.</summary>
+    public IReadOnlyCollection<(int Source, int Target)>? DirectedBodyPairs { get; init; }
 }
 
 /// <summary>The kind of fault a validation failure found, where a local move could settle it.</summary>
@@ -90,9 +95,9 @@ internal static class OrganicBodyCompactor
         var incident = new List<int>[count];
         for (int body = 0; body < count; body++)
             incident[body] = [];
-        var pairs = new HashSet<(int Source, int Target)>();
-        foreach (var edge in input.Edges)
-            pairs.Add((edge.SourceBody, edge.TargetBody));
+        var pairs = input.DirectedBodyPairs is { } directed
+            ? new HashSet<(int Source, int Target)>(directed)
+            : input.Edges.Select(edge => (edge.SourceBody, edge.TargetBody)).ToHashSet();
         var bidirectional = new bool[input.Edges.Count];
         for (int edge = 0; edge < input.Edges.Count; edge++)
         {
