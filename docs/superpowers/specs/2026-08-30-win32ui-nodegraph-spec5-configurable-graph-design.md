@@ -8,11 +8,13 @@ They are specified together because the third is the spine the first two plug in
 adds options; designing the surface without its first real consumers would produce a surface that
 does not fit them.
 
-> Revised after an adversarial review. The first draft stood on three wrong premises — a
-> configuration surface of "eight properties" that is really nineteen, an "already exists" story
-> for labels and snap targets that misread what exists, and a phase 4 whose consumer's code
-> contradicts the preset meant to validate it. Every correction is folded in below; the review
-> findings are listed in the appendix so the reasoning is not lost.
+> Revised after **two** adversarial review passes. The first draft stood on three wrong premises
+> — a configuration surface of "eight properties" that is really twenty-two, an "already exists"
+> story for labels and snap targets that misread what exists, and a phase 4 whose consumer's code
+> contradicts the preset meant to validate it. The second pass found a blocker in the fix for the
+> third of those: the JSON compatibility rule protected old documents by corrupting new ones.
+> Every correction is folded in below; both passes' findings are listed in the appendix so the
+> reasoning is not lost.
 
 ## Goals
 
@@ -33,7 +35,7 @@ does not fit them.
 | Label in layout | Opt-in `LabelInFootprint` | The modder already reserves caption space by hand; the framework must be able to express that. |
 | Options API | Grouped object, preset factories, nullable per-instance overrides | Discoverable and extensible; presets stay inspectable. |
 | Repo scope | Framework, plus a **narrowed** modder adoption | The modder takes the options spine and `Center`; it keeps its own sizing and labels. |
-| RScript connect mode | `Center` | The script canvas switches over; its four-side ports become redundant there. |
+| RScript connect mode | `Center` | The script canvas switches over. Its four-side ports stay — they still anchor every `Fixed` edge; only their role as press targets ends. |
 
 ## What already exists
 
@@ -67,12 +69,18 @@ premise is the most expensive failure mode here.
 
 **False in the first draft:**
 
-- Configuration is not eight properties. It is nineteen. Beyond `AutoPan`, `CanvasDragMode`,
-  `AlignmentGuides`, `SnapToGrid`, `SnapGrid`, `ConnectionLineRouting`, `IsValidConnection` and
-  `FitViewOnLoad`, the control also exposes `HandleVisibility`, `DetailFloor`, `MinZoom`,
-  `MaxZoom`, `SpreadStepEdges`, `Interactive`, `RouteAroundObstacles`, `BundleFanIn`,
-  `CorridorMargin`, `ShowMinimap`, `ShowZoomControls` and `CanvasContextMenu` — all of which the
-  modder sets (`ScriptGraphView.cs:231-261`).
+- Configuration is not eight properties. It is **twenty-two**. Beyond `AutoPan`,
+  `CanvasDragMode`, `AlignmentGuides`, `SnapToGrid`, `SnapGrid`, `ConnectionLineRouting`,
+  `IsValidConnection` and `FitViewOnLoad`, the control also exposes `HandleVisibility`,
+  `DetailFloor`, `MinZoom`, `MaxZoom`, `SpreadStepEdges`, `Interactive`, `RouteAroundObstacles`,
+  `BundleFanIn`, `CorridorMargin`, `ShowMinimap`, `ShowZoomControls`, `CanvasContextMenu`,
+  `Background` and `BackgroundGap` (`NodeGraph.Background.cs:29, 42`). The modder sets most of
+  them, `Background` included (`ScriptGraphView.cs:231-261`, `Background` at `:243`).
+
+  The first revision said nineteen and missed `Background`/`BackgroundGap` — the same
+  undercount, one iteration later. The lesson is recorded rather than the number alone: enumerate
+  by reading every `NodeGraph.*.cs` partial for public settable members, not by pattern-matching
+  auto-properties, because several of these are properties with bodies.
 
 ## 1. The options spine
 
@@ -84,22 +92,48 @@ premise is the most expensive failure mode here.
 | `Nodes` | `Chrome`, `Padding`, `MinSize`, `LabelPlacement`, `LabelInFootprint`, `HandleVisibility` |
 | `Edges` | `Attachment` (default for new nodes), `Routing`, `SpreadStepEdges`, `RouteAroundObstacles`, `BundleFanIn`, `CorridorMargin` |
 | `Viewport` | `SnapToGrid`, `SnapGrid`, `FitViewOnLoad`, `MinZoom`, `MaxZoom`, `DetailFloor` |
-| `Chrome` | `ShowMinimap`, `ShowZoomControls`, panel positions |
+| `Chrome` | `ShowMinimap`, `ShowZoomControls`, `Background`, `BackgroundGap`, panel positions |
 
-**All nineteen migrate in phase 1.** Partial migration is what created the first draft's
-contradiction, where `HandleVisibility` appeared in a group while only eight properties were
-forwarded — two spellings, no shared backing field, exactly the drift the forwarder rule exists
-to prevent.
+`Edges.Routing` is `ConnectionLineRouting` renamed; the forwarder keeps the old name.
+
+**All twenty-two migrate in phase 1**, and the phase gate is that no public settable member
+remains on `NodeGraph` without a group behind it. Partial migration is what created the first
+draft's contradiction, where `HandleVisibility` appeared in a group while only eight properties
+were forwarded — two spellings, no shared backing field, exactly the drift the forwarder rule
+exists to prevent.
+
+`MinZoom`/`MaxZoom` keep their coupled validation: both setters route through `SetZoomRange`,
+which validates the pair and re-clamps the viewport (`NodeGraph.Viewport.cs:48-78`). The group
+form must preserve that, and preset factories set the two together rather than in sequence.
 
 **Resolution rule.** A per-instance property is nullable; `null` inherits the graph default:
 `node.Chrome ?? graph.Options.Nodes.Chrome`.
 
-**JSON compatibility rule.** Making an existing property nullable must not change what an old
-document means. The reader maps an **absent** key to its historical default, never to null:
-absent `labelPlacement` → `Inside`, absent `edgeAttachment` → `Fixed` (`NodeGraph.Json.cs:168,
-397, 419`). `null` — inherit — arises only from code that deliberately leaves a property unset.
-Without this rule, opening an existing document under a preset whose default differs would
-silently restyle it.
+**JSON compatibility rule — schema version 4.** Making an existing property nullable must not
+change what an old document means, *and* must survive a write-then-read round trip. Those two
+requirements conflict under a single rule, which is why an earlier draft's "absent always means
+the historical default" was wrong rather than merely incomplete:
+
+- The writer omits `labelPlacement` when it equals `Inside` (`NodeGraph.Json.cs:168-169`), and
+  `TryReadOptional` treats an explicit JSON `null` exactly like an absent key
+  (`NodeGraph.Json.cs:622-634`).
+- So under "absent means `Inside`", a node with `LabelPlacement = null` inheriting `Below` from
+  the n8n preset writes nothing, and reads back as a pinned `Inside` — restyled to a value that
+  is neither its rendered one nor the graph default, with its inheritance destroyed. Writing the
+  *resolved* value instead preserves pixels but converts every inherited value to an explicit
+  one, so later preset changes silently stop applying. Both directions are lossy.
+
+The rule is therefore versioned. `JsonSchemaVersion` goes from 3 to 4 (`NodeGraph.Json.cs:22`).
+
+| Document | Absent or null key means |
+| --- | --- |
+| version ≤ 3 | the historical default — `labelPlacement` → `Inside`, `edgeAttachment` → `Fixed` |
+| version 4 | **inherit** from the graph options |
+
+The writer omits a null (inherited) value and writes every non-null one, including values equal
+to a historical default. Old documents keep their exact meaning, new documents round-trip
+losslessly, and inheritance survives a save. This applies to the new `chrome`, `padding`,
+`minSize` and `labelInFootprint` keys as well as the two existing ones.
 
 **`Edges.Attachment` is a default for new nodes, not a graph-wide override.** Attachment is
 per-**node** (`GraphNode.EdgeAttachment`), and the modder switches it per node at runtime —
@@ -115,12 +149,12 @@ codebase pins invalidation counts in tests (`NodeMovedCountForTests`, `HandlePai
 so wiring propagation indiscriminately would fail them and would be a real behaviour change in a
 phase that claims none.
 
-**Migration.** All nineteen become forwarding properties onto the groups, marked `[Obsolete]`,
+**Migration.** All twenty-two become forwarding properties onto the groups, marked `[Obsolete]`,
 reading and writing the group's backing field — never a parallel copy. **Framework-internal
 readers migrate to the groups in the same phase** (`CanvasDragMode` at `Interaction.cs:247`,
 `IsValidConnection` at `Connection.cs:65,173`, and the rest); forwarders exist for external
 consumers only. Otherwise the framework builds with CS0618 warnings throughout. `NodeGraph.Json`
-never touches any of the nineteen — it serialises viewport, nodes, edges and annotations — so
+never touches any of the twenty-two — it serialises viewport, nodes, edges and annotations — so
 there is no serialisation concern here.
 
 **Files.** New `Controls/NodeGraph/Options/`: `GraphOptions.cs`, `GraphInteractionOptions.cs`,
@@ -140,16 +174,26 @@ A ring at the node's centre, painted on hover per `HandleVisibility`.
   let a large node's centre, lying beneath a small node stacked on it, steal a press aimed at the
   small node.
 - **Press arms, it does not connect.** `BeginConnection` currently enters `Connecting` on press
-  (`NodeGraph.Connection.cs:41-59`), and a release with no snap target is a no-op
-  (`:162-190`), while node selection happens only on the body-press path
-  (`Interaction.cs:343-344`). Left as is, clicking the middle of a card — the most natural place
-  to click — would neither select nor connect. So a centre press arms like `PressPending` and
-  promotes to `Connecting` only past the drag threshold; a plain release selects the node.
-- **Drop targets** already work (see *What already exists*). What is new: when the target node's
-  attachment is `Fixed`, snap to its nearest real handle rather than the synthetic perimeter grip.
-  Without this, `Normalise` records `perimeter-in`/`perimeter-out` on a Fixed node
-  (`Connection.cs:102-107`), `ResolveTargetHandle` fails and `EndpointFor` returns null — a dead
-  edge. `Center` must not require every node to be `Perimeter`.
+  (`NodeGraph.Connection.cs:41-59`), and a release with no snap target is a no-op (`:162-190`).
+  Left as is, clicking the middle of a card — the most natural place to click — would never
+  connect and, worse, would bypass the body-press path entirely. So a centre press **selects
+  immediately and arms**, exactly as `PressHost` already does (`Interaction.cs:343-353`:
+  "Selection is immediate, the drag is not"), promoting to `Connecting` only once the pointer
+  leaves the click-tolerance rectangle. Selection stays on **press**, not release — the earlier
+  draft said release, which contradicts the machinery it claimed to reuse and would have been a
+  behaviour change nobody asked for. The new pending state must also be handled by
+  `PruneGesture` (`Interaction.cs:635-654`).
+- **Drop targets** already work (see *What already exists*). What is new is `Fixed`-node
+  resolution at **both** ends. `Normalise` nulls the handle id only for `Perimeter` nodes
+  (`Connection.cs:102-107`), so a synthetic grip pinned on a `Fixed` node records
+  `perimeter-in`/`perimeter-out`, resolution fails, and `EndpointFor`
+  (`NodeGraph.Perimeter.cs:30-33`) returns null — a dead edge. The target end resolves to the
+  node's nearest real handle; **the source end resolves the same way at commit**, toward the
+  peer. Fixing only the target, as an earlier draft did, leaves the identical hole at the other
+  end. `Center` must not require every node to be `Perimeter`.
+- **When the grip is suppressed, the node falls back to `Ports`** — the same fallback
+  `PerimeterHover` uses. Without this, a node under about 17 units could be dropped on but never
+  connected from.
 - **Stacked nodes** resolve by z-order. `HandleAt` iterates `Nodes` in reverse
   (`EdgeRendering.cs:893`) while `FindSnapTarget` iterates forward and returns the first
   container (`Connection.cs:116-129`); neither consults `ZIndex`. Whole-body targets make this
@@ -184,12 +228,36 @@ shape would feel wrong to anyone who uses it.
   connect affordances; a press inside the band starts a connection, a press anywhere else drags.
 - Drop-target and attachment resolution are shared with `Center`.
 - Because the band hugs the outline, the small-node problem inverts: on a tiny node the band is
-  most of the node. The same suppression thresholds apply, falling back to `Ports`.
+  most of the node. The quantity that must clear the suppression thresholds is therefore the
+  **remaining interior core**, `min(w, h) / 2 − band`, not the band itself. Below it the node
+  falls back to `Ports`.
 
-**Press ordering.** The centre disc and hover band are checked after the edge-endpoint reconnect
-test. Note the existing comment's rationale does *not* transfer: an edge endpoint sits on the
-node's perimeter, never at its centre. For `Center` the ordering is merely harmless; for
-`PerimeterHover` it is genuinely required, since band and endpoint do coincide.
+**Band geometry is new shape work.** `IShapeGeometry` offers `Outline`, `PerimeterToward`,
+`LabelRect` and `DefaultSize` (`Shapes\IShapeGeometry.cs:10-23`) — no containment or
+distance-to-outline test. The band test is radial, built on `PerimeterToward`: a point is in-band
+when its distance from the centre lies within `[outlineDistance − band, outlineDistance]`. That
+is exact for star-convex shapes, which is nearly all of them, and an accepted approximation on
+concave art shapes such as `Cloud` and `UmlActor`, where "N units inside the outline" has no
+single meaning. Nodes cannot rotate — `GraphNode` has no rotation — so that case does not arise.
+
+**Press ordering, pinned in full.** The earlier draft pinned the centre disc only against
+reconnect, which left three real conflicts. All six resize grips sit on the perimeter
+(`NodeGraph.Resize.cs:30-46`), i.e. inside the hover band; a waypoint dragged over a node must
+stay grabbable, which the code calls out as its own invariant (`Interaction.cs:327-333`); and the
+Ctrl toggle is tested *after* `HandleAt` (`Interaction.cs:337-341`), so a disc covering a third
+of the node would swallow Ctrl+click and break deselection. The order is:
+
+```
+reconnect → handles → resize grips → waypoint grips
+          → centre disc / hover band (unmodified presses only)
+          → Ctrl toggle → body
+```
+
+Two consequences worth stating: the centre disc and band are skipped when a modifier is held, and
+a selected node stays resizable because its grips are tested first. Note the existing
+press-ordering comment's rationale does not transfer to `Center` — an edge endpoint sits on the
+perimeter, never at the centre — but it does apply to `PerimeterHover`, where band and endpoint
+genuinely coincide.
 
 **Out of scope.** Dropping on empty canvas cancels, as today. Self-connections stay banned
 (`IsStructurallyValid`, `Connection.cs:157`), so the draw.io preset will refuse self-loops that
@@ -214,8 +282,17 @@ resolvedPadding  = node.Padding ?? Options.Nodes.Padding
 resolvedMinSize  = node.MinSize ?? Options.Nodes.MinSize
 ```
 
-Because the host applies padding rather than the template, this works for built-in shapes and
-arbitrary consumer content alike, and chrome genuinely becomes paint-only.
+**Padding applies to built-in content only.** `GraphNodeHost.PerformLayout` arranges every child
+to fill the logical box (`GraphNodeHost.cs:123-129`), so insetting *all* content would squeeze
+every consumer-registered template the moment phase 3 lands — including the modder's
+`ScriptNodeCard`, whose nodes carry explicit sizes with content laid out to fill them. That would
+break the begin.svr visual check in phase 3, before any preset adoption, and directly contradict
+risk 2. So `Options.Nodes.Padding` resolves to zero for consumer-registered templates; built-in
+templates opt in. A consumer that wants host-applied padding sets `node.Padding` or the graph
+default explicitly, which is a deliberate act rather than a silent regression.
+
+With that scoping, chrome genuinely becomes paint-only for built-in content, and consumer content
+keeps measuring itself exactly as it does today.
 
 **This only preserves current sizing if template-internal padding is stripped in the same phase.**
 `BuildLabelCard` and `ShapeContent` must lose their internal padding as part of phase 3, or every
@@ -241,6 +318,11 @@ Two caveats recorded honestly:
 
 - Outside labels for **template** nodes are new machinery, not an edit (see *What already
   exists*). Today only shapes have a graph-side label path.
+- **The per-node override stays on `GraphNodeStyle`**, becoming `LabelPlacement?`. It already
+  lives there (`GraphNodeStyle.cs:82-88`) and already serialises inside the `style` object
+  (`NodeGraph.Json.cs:168`), so keeping it there leaves the JSON shape untouched and confines the
+  change to nullability — which the schema-4 rule above already covers. A new `GraphNode`
+  property would split one concept across two objects and two JSON locations.
 - The modder places labels `Below` **and `Right`**; the framework enum has no `Right`
   (`ScriptCanvasPrefs.cs:26, 64`). Closing that gap is deferred until the modder actually adopts
   framework labels — which, per the narrowed phase 4, is not in this project.
@@ -253,10 +335,21 @@ boxes (`GraphMinimap.cs:74-75, 136-137`), so labels vanish from it; and a captio
 host cannot be double-clicked to edit, because the press lands on the canvas path
 (`Interaction.cs:73-85`).
 
-So a node exposes a **visual bounds** = footprint ∪ label rect, used by `FitView`, `GraphBounds`,
-the minimap, marquee selection and label-edit hit-testing, while layout, routing, collision and
-edge anchoring keep using the footprint. This is deliberately narrow: the two-rectangle model was
-rejected for layout and is reintroduced only where the user can see the difference.
+Two more consumers belong on that list, both user-visible. `NodeAt` hit-tests the footprint
+(`NodeGraph.Hover.cs:96-112`) and feeds **both hover highlighting and the context menu**
+(`Interaction.cs:126-133`) — so a right-click on a caption would report blank canvas, and the
+modder offers "create object" precisely on blank canvas (`ScriptGraphView.cs:279-284`), meaning
+it would offer to create a node on top of an existing node's label. Node toolbars also anchor off
+`EffectiveWidth` (`NodeGraph.Overlay.cs:213`) and would collide with an `Above`/`Below` label.
+
+So a node exposes a **visual bounds** = footprint ∪ label rect, used by the content-bounds
+computation behind `FitView` (`NodeGraph.Viewport.cs:255-263`), the minimap
+(`GraphMinimap.cs:70-76`), marquee selection, label-edit hit-testing, `NodeAt` for hover and
+context, and toolbar anchoring. Layout, routing, collision, edge anchoring, alignment guides,
+z-order, annotations and serialisation all keep using the footprint. This is deliberately narrow:
+the two-rectangle model was rejected for layout and is reintroduced only where the user can see
+the difference. The boundary is testable — every consumer is named here, and adding one is a
+spec change rather than a judgement call.
 
 **Files.** New `NodeChrome.cs`; edits to `GraphNodeHost.cs`, `NodeGraph.cs` (`RemeasureContent`,
 `MaterialiseContent`, `BuildLabelCard`), `ShapeContent.cs`, `GraphNode.cs`, `NodeGraph.Json.cs`,
@@ -284,14 +377,27 @@ routing and therefore the corpus baselines. `LabelInFootprint = true` records in
 what the canvas does by hand, but has no effect while sizes are explicit. The preset changes
 exactly one thing today: `ConnectMode`.
 
+**The app applies its own prefs after the preset factory.** The RScript row pins
+`HandleVisibility = OnHover`, but the modder maps a live user pref that can be `Always`
+(`ScriptGraphView.cs:189-190`, `ScriptCanvasPrefs.cs:80`), and the same holds for `Background`,
+link style and chrome. Phase 4 assigns the preset first and then re-applies the canvas prefs, or
+it silently overrides settings the user chose.
+
 ## Testing
 
 - **Options resolution** — `null` inherits, per-instance wins, each preset factory produces its
-  documented values, and an absent JSON key still means its historical default.
-- **Connect modes** — centre press arms rather than connects, plain release selects, a 20-unit
-  node keeps a draggable margin, suppression fires on both the graph-unit and screen-projected
-  thresholds, a `Center` drop onto a `Fixed` node produces a live edge, and stacked nodes resolve
-  by z-order.
+  documented values, and no public settable member remains on `NodeGraph` without a group behind
+  it (assertable by reflection, which is what makes the phase-1 gate real rather than a promise).
+- **JSON versioning** — a v3 document's absent `labelPlacement` still loads as `Inside`; a v4
+  document round-trips an inherited (null) value as still inherited; and a v4 node whose value
+  equals a historical default survives write-then-read as explicit, not inherited.
+- **Connect modes** — centre press selects and arms rather than connecting, a 20-unit node keeps
+  a draggable margin, suppression fires on both the graph-unit and screen-projected thresholds,
+  a `Center` edge between two `Fixed` nodes is live at **both** ends, stacked nodes resolve by
+  z-order, a selected node stays resizable under `PerimeterHover`, Ctrl+click still toggles
+  membership inside the centre disc, and a waypoint over a node centre stays grabbable.
+- **Padding scope** — a consumer-registered template's size is unchanged by phase 3; a built-in
+  one keeps its current size through the padding move plus template strip.
 - **Footprint** — padding arithmetic for built-in and custom content, an outside label absent
   from the footprint but present in the visual bounds, and `LabelInFootprint` including it in
   both.
@@ -323,13 +429,17 @@ same load before attributing any of them to this work.
    (`OrganicBodyCompactor.cs:67`) and the `128f` grid cell there and in `GraphGeometryValidator`
    / `UnifiedEdgeRouter` were chosen against current dimensions. They shift only for consumers
    that actually adopt auto-shrink — not the modder.
-5. **Redundant ports in the script canvas.** RScript moving to `Center` leaves the four-side
-   ports added in `2d1e049` unused there. Whether to remove them is a phase 4 decision, not a
-   silent deletion of recent work.
+5. **The script canvas's four-side ports stay.** RScript moving to `Center` ends their role as
+   *press targets*, nothing more. They still anchor every `Fixed` edge — `EndpointFor` resolves
+   them (`NodeGraph.Perimeter.cs:30-33`) and `RouteEdges` reassigns their ids from card positions
+   after every command (`ScriptGraphProjection.cs:83-90, 634-637`). Removing them would force
+   Perimeter attachment everywhere, changing anchoring, routing and the very baselines risk 2
+   says must not move. An earlier draft left this as an open phase 4 decision, which invited
+   exactly the wrong answer.
 
 ## Phases
 
-1. **Options spine** — all nineteen properties into groups, internal readers migrated,
+1. **Options spine** — all twenty-two properties into groups, internal readers migrated,
    `[Obsolete]` forwarders, preset scaffolding. No behaviour change; invalidation semantics
    preserved exactly.
 2. **Connect modes** — `Center` and `PerimeterHover`: hit-tests, arming, hover affordances,
@@ -342,11 +452,29 @@ same load before attributing any of them to this work.
 
 ## Appendix — review findings folded in
 
-An adversarial review of the first draft raised nineteen findings. Those that changed the design:
+Two adversarial review passes. The second pass's findings, which changed the design again:
 
 | Finding | Resolution |
 | --- | --- |
-| Config surface is nineteen properties, not eight; `HandleVisibility` would drift | All nineteen migrate in phase 1 |
+| **Blocker.** The "absent key means the historical default" rule is lossy on write-then-read: the writer omits a default-valued key and the reader treats explicit null as absent, so an inherited value saves as nothing and reloads as pinned | Versioned instead: `JsonSchemaVersion` → 4; v≤3 absent means the historical default, v4 absent or null means inherit, the writer omits null |
+| Twenty-two properties, not nineteen — `Background`/`BackgroundGap` missed, the same undercount one iteration later | Count corrected, both added to `Chrome`, and the phase-1 gate restated as "no public settable member without a group behind it" |
+| Host padding would squeeze every consumer template, breaking begin.svr in phase 3 before any preset adoption | Padding resolves to zero for consumer-registered templates; built-in templates opt in |
+| The `Fixed`-node dead edge was fixed on the target side only; the source side has the identical hole | Both ends resolve to a real handle at commit |
+| Press ordering was pinned only against reconnect, leaving resize grips, waypoint grips and the Ctrl toggle in conflict | Full order pinned; centre disc and band skipped for modified presses |
+| The visual-bounds split leaks: `NodeAt` feeds hover *and* the context menu, and toolbars anchor off the footprint | Both added to the visual-bounds consumers; the full list is now exhaustive by construction |
+| `PerimeterHover` band geometry is unscoped shape work, undefined on concave shapes | Radial band test specified, with concave shapes an accepted approximation |
+| "A plain release selects" contradicts `PressHost`, which selects on press | Corrected to select on press; `PruneGesture` coverage noted |
+| `Center` had no stated fallback when the grip is suppressed | Falls back to `Ports`, matching `PerimeterHover` |
+| Removing the modder's four-side ports would move the baselines risk 2 protects | Risk 5 rewritten: the ports stay, only their role as press targets ends |
+| The RScript preset would override live user prefs | Phase 4 applies prefs after the preset factory |
+| `MinZoom`/`MaxZoom` have coupled validation via `SetZoomRange` | Preserved in the group form; presets set both together |
+| `PerimeterHover` suppression measures the wrong quantity | The interior core, `min(w,h)/2 − band`, not the band |
+
+The first pass raised nineteen findings. Those that changed the design:
+
+| Finding | Resolution |
+| --- | --- |
+| Config surface is far larger than eight; `HandleVisibility` would drift | All of it migrates in phase 1 (count corrected again in pass two) |
 | `LabelPlacement` is non-nullable, shape-only; template nodes have no label path | Recorded as new machinery; per-node override location specified |
 | Nullable-inherit would change existing documents' meaning | JSON compatibility rule: absent key → historical default |
 | Whole-body drop already ships | Claim corrected; `Center` + `Fixed` dead-edge case specified instead |
