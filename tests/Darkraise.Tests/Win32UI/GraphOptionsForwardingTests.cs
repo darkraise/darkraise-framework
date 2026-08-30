@@ -1,0 +1,63 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class GraphOptionsForwardingTests
+{
+    public GraphOptionsForwardingTests() => ThemeManager.Initialize();
+
+    private static NodeGraph Canvas(int w = 800, int h = 600)
+    {
+        var graph = new NodeGraph { Width = w, Height = h, IsVisualNode = true };
+        graph.ArrangeOverride(new Rectangle(0, 0, w, h));
+        return graph;
+    }
+
+    [Fact]
+    public void InteractionPropertiesReadThroughToTheGroup()
+    {
+        var graph = Canvas();
+
+        graph.Options.Interaction.AutoPan = false;
+        graph.Options.Interaction.AlignmentGuides = false;
+        graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
+        graph.Options.Interaction.Interactive = false;
+
+        Assert.False(graph.AutoPan);
+        Assert.False(graph.AlignmentGuides);
+        Assert.Equal(CanvasDragMode.Pan, graph.CanvasDragMode);
+        Assert.False(graph.Interactive);
+    }
+
+    [Fact]
+    public void InteractionPropertiesWriteThroughToTheGroup()
+    {
+        var graph = Canvas();
+
+        graph.AutoPan = false;
+        graph.AlignmentGuides = false;
+        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.Interactive = false;
+
+        Assert.False(graph.Options.Interaction.AutoPan);
+        Assert.False(graph.Options.Interaction.AlignmentGuides);
+        Assert.Equal(CanvasDragMode.Pan, graph.Options.Interaction.CanvasDragMode);
+        Assert.False(graph.Options.Interaction.Interactive);
+    }
+
+    [Fact]
+    public void DelegatePropertiesForwardBothWays()
+    {
+        var graph = Canvas();
+        Func<GraphConnection, bool> validator = _ => false;
+
+        graph.IsValidConnection = validator;
+        Assert.Same(validator, graph.Options.Interaction.IsValidConnection);
+
+        graph.Options.Interaction.IsValidConnection = null;
+        Assert.Null(graph.IsValidConnection);
+    }
+}

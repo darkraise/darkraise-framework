@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Layout;
 
@@ -121,7 +121,11 @@ public partial class NodeGraph
     }
 
     /// <summary>Final say on whether a proposed link may be created. Runs after structural checks.</summary>
-    public Func<GraphConnection, bool>? IsValidConnection { get; set; }
+    public Func<GraphConnection, bool>? IsValidConnection
+    {
+        get => Options.Interaction.IsValidConnection;
+        set => Options.Interaction.IsValidConnection = value;
+    }
 
     public bool FitViewOnLoad { get; set; }
 
@@ -144,30 +148,9 @@ public partial class NodeGraph
     /// </summary>
     public bool Interactive
     {
-        get => _interactive;
-        set
-        {
-            if (_interactive == value)
-                return;
-            _interactive = value;
-            if (!value)
-            {
-                CancelActiveGesture();
-
-                // Panning is deliberately not cancelled — a locked graph stays navigable — but the
-                // click-to-clear it armed at press time is a selection change, and locking is meant
-                // to freeze the selection as it stands. Disarm it or the release still clears.
-                _pressClearedSelection = false;
-                _drawAnnotationArmed = false;
-                CancelLabelEdit();
-            }
-
-            // A programmatic write must not leave the lock button painting the opposite state.
-            _zoomControls?.SyncLockIcon();
-        }
+        get => Options.Interaction.Interactive;
+        set => Options.Interaction.Interactive = value;
     }
-
-    private bool _interactive = true;
 
     internal int NodeMovedCountForTests { get; private set; }
 

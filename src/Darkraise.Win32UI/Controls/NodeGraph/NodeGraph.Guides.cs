@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
@@ -9,7 +9,11 @@ public readonly record struct AlignmentGuide(bool Vertical, float Position);
 public partial class NodeGraph
 {
     /// <summary>Show and snap to helper lines against other visible nodes during node drag and resize. Default true.</summary>
-    public bool AlignmentGuides { get; set; } = true;
+    public bool AlignmentGuides
+    {
+        get => Options.Interaction.AlignmentGuides;
+        set => Options.Interaction.AlignmentGuides = value;
+    }
 
     [ThemeExempt("snap distance in screen pixels - interaction geometry, not themed chrome")]
     internal const float GuideTolerance = 6f;

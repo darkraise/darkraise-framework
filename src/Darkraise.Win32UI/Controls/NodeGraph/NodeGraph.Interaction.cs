@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 
@@ -117,7 +117,11 @@ public partial class NodeGraph
     /// to reach the owning window handle, so leaving it to raise the popup itself would make the
     /// notification unusable for the one thing it exists for.
     /// </summary>
-    public Func<GraphContextEventArgs, ContextMenu?>? CanvasContextMenu { get; set; }
+    public Func<GraphContextEventArgs, ContextMenu?>? CanvasContextMenu
+    {
+        get => Options.Interaction.CanvasContextMenu;
+        set => Options.Interaction.CanvasContextMenu = value;
+    }
 
     /// <summary>
     /// Resolve what a context request landed on, in the precedence the rest of the control uses:

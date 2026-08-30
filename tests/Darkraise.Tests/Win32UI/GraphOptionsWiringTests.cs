@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -33,6 +33,16 @@ public class GraphOptionsWiringTests
 
         Assert.Same(replacement, graph.Options);
         Assert.Equal(GraphHandleVisibility.Always, graph.Options.Nodes.HandleVisibility);
+
+        // Storage alone would pass the assertions above even with the subscription dropped, so
+        // prove the rebind through a side effect only the control can perform: locking disarms
+        // a pending draw.
+        graph.BeginDrawAnnotation();
+        Assert.True(graph.IsDrawAnnotationArmed);
+
+        replacement.Interaction.Interactive = false;
+
+        Assert.False(graph.IsDrawAnnotationArmed);
     }
 
     [Fact]
