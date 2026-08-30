@@ -45,8 +45,15 @@ internal static class StressConstraintProjection
         }
     }
 
-    public static bool Satisfied(float[] x, float[] y, int u, int v, float delta) =>
-        y[v] - y[u] >= delta || (y[v] == y[u] && x[v] - x[u] >= delta);
+    /// <summary>A fix lands at y[u] + δ, and in float that difference can read a hair under δ;
+    /// without slack the same pair would be fixed every sweep until the guard ran out.</summary>
+    private const float Slack = 1e-4f;
+
+    public static bool Satisfied(float[] x, float[] y, int u, int v, float delta)
+    {
+        float margin = delta * (1f - Slack);
+        return y[v] - y[u] >= margin || (y[v] == y[u] && x[v] - x[u] >= margin);
+    }
 
     public static bool Project(float[] x, float[] y, (int Before, int After)[] pairs, int[][] carry, float delta, int guard, out int fixes)
     {
