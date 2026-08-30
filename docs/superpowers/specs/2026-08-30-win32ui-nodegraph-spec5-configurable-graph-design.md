@@ -361,7 +361,7 @@ spec change rather than a judgement call.
 | --- | --- | --- | --- | --- |
 | `ConnectMode` | Ports | PerimeterHover | PerimeterHover | Center |
 | `Edges.Attachment` (new-node default) | Fixed | Perimeter | Perimeter | left to the app's per-node logic |
-| `Edges.Routing` | Bezier | Orthogonal | Orthogonal | unchanged |
+| `Edges.Routing` | Bezier | Step | Step | unchanged |
 | `Nodes.Chrome` | Box | Box | Box | per the canvas pref |
 | `LabelPlacement` | Below | Inside | Inside | unchanged |
 | `LabelInFootprint` | false | false | false | true |
