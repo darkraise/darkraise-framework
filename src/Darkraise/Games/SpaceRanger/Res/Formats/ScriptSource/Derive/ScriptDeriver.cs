@@ -199,7 +199,7 @@ public static class ScriptDeriver
 
         /// <summary>The corpus spelling of each variable class, as <c>ScriptCompiler.ToScrVar</c>
         /// switches on it. "Integer" and "String" are the enum's names and appear in no source file.</summary>
-        private static string TypeName(ScrVarType type) => ScriptVariableTypes.NameOf((int)type);
+        private static string TypeName(ScrVarType type) => ScriptVariableTypes.NameOfScr((int)type);
 
         private static string InitOf(ScrVar variable) =>
             variable.Type == ScrVarType.Array

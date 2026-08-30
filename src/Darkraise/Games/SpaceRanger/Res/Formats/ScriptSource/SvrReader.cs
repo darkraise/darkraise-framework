@@ -396,10 +396,11 @@ public static class SvrReader
                 break;
 
             case "TVar":
-                // The binary stores the .scr type code; every other layer — the .rson format, the
-                // schema, the inspector and the compiler — names it, so a raw code compiled as an
-                // untyped variable and showed the inspector a number.
-                payload["Var.Type"] = JsonOf(ScriptVariableTypes.NameOf(reader.ReadInt32LE()));
+                // The binary stores the editor's own type code — Str=3, Float=4, Array=5, NOT the
+                // .scr enum. Every other layer — the .rson format, the schema, the inspector and
+                // the compiler — names it, so a raw code compiled as an untyped variable and
+                // showed the inspector a number.
+                payload["Var.Type"] = JsonOf(ScriptVariableTypes.NameOfSvr(reader.ReadInt32LE()));
                 payload["Init"] = JsonOf(ReadWideString(data, ref reader));
                 payload["Global"] = JsonOf(ReadBoolean(ref reader));
                 break;
