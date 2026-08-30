@@ -159,4 +159,42 @@ public sealed class ScriptCompilerTextTests
             StringComparison.Ordinal
         );
     }
+
+    private static ScriptSourceDocument WithOneBranch(string condition)
+    {
+        var doc = new ScriptSourceDocument { FileId = 0x22334455, FileVersion = 8, ScriptName = "Mod_Branch", TextTableName = "Mod_Branch" };
+        var root = new ScriptObject { Id = 0, Type = "Top", Category = "Statements", Name = "root", PosX = 0, PosY = 0 };
+        ScriptPayload.SetText(root.Payload, "Code", "a=1");
+        ScriptPayload.SetText(root.Payload, "Code.Type", "Init");
+        var branch = new ScriptObject { Id = 1, Type = "Tif", Category = "Statements", Name = "", PosX = 0, PosY = 10 };
+        ScriptPayload.SetText(branch.Payload, "Code", condition);
+        ScriptPayload.SetText(branch.Payload, "Code.Type", "Init");
+        var body = new ScriptObject { Id = 2, Type = "Top", Category = "Statements", Name = "", PosX = 0, PosY = 20 };
+        ScriptPayload.SetText(body.Payload, "Code", "b=2");
+        ScriptPayload.SetText(body.Payload, "Code.Type", "Init");
+        doc.Objects.Add(root);
+        doc.Objects.Add(branch);
+        doc.Objects.Add(body);
+        doc.Links.Add(new ScriptLink { Begin = 0, End = 1, Type = "TGraphLink", Arrow = true });
+        doc.Links.Add(new ScriptLink { Begin = 1, End = 2, Type = "TGraphLink", Arrow = true });
+        return doc;
+    }
+
+    /// <summary>RScript 4.15f folds an <c>if(1)</c> into its body at the parent's level and keeps
+    /// every other spelling; the community binaries carry no <c>if(1)</c> either.</summary>
+    [Theory]
+    [InlineData("1", false)]
+    [InlineData("1 ", true)]
+    [InlineData("0", true)]
+    [InlineData("true", true)]
+    [InlineData("2", true)]
+    public void ABareOneFoldsItsBlockAndNothingElseDoes(string condition, bool keepsWrapper)
+    {
+        string code = AllCode(ScriptCompiler.Compile(WithOneBranch(condition), new ScriptCompileOptions { Version = 8 }).Script);
+
+        Assert.Contains("b=2;", code, StringComparison.Ordinal);
+        Assert.Equal(keepsWrapper, code.Contains("if(" + condition + ")", StringComparison.Ordinal));
+        if (!keepsWrapper)
+            Assert.DoesNotContain("if(", code, StringComparison.Ordinal);
+    }
 }
