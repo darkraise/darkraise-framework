@@ -71,6 +71,8 @@ public class LayoutPropertyTests(ITestOutputHelper output)
         yield return ["organic", new OrganicLayout()];
         yield return ["organic-straight", new OrganicLayout { Options = new() { EdgeStyle = LayoutEdgeStyle.Straight } }];
         yield return ["component-organic", new ComponentLayout { Inner = new OrganicLayout() }];
+        yield return ["stress", new StressLayout()];
+        yield return ["component-stress", new ComponentLayout { Inner = new StressLayout() }];
     }
 
     public static IEnumerable<object[]> OrganicStyles()
