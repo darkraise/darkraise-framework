@@ -26,6 +26,8 @@ public sealed class ComponentLayout : IGraphLayout
     public LayoutResult Compute(LayoutGraph graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
+        if (!float.IsFinite(Options.AspectRatio) || Options.AspectRatio <= 0f)
+            throw new InvalidOperationException($"ComponentLayoutOptions.AspectRatio must be a positive finite number, not {Options.AspectRatio}.");
         var anchors = graph.Anchors;
         var positions = new Dictionary<string, GraphPoint>(anchors.Count);
         if (anchors.Count == 0)
@@ -90,6 +92,9 @@ public sealed class ComponentLayout : IGraphLayout
         }
 
         var bands = new List<Band>();
+        var rigidGroups = new List<LayoutRigidGroup>();
+        var edgeRouting = new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal);
+        var partition = Partition(graph, anchors, runs);
         foreach (var (members, row) in runs)
         {
             if (row)
@@ -98,10 +103,10 @@ public sealed class ComponentLayout : IGraphLayout
                 continue;
             }
 
-            var ids = members.Select(i => anchors[i].Id).ToHashSet();
-            var result = Inner.Compute(Subgraph(graph, ids));
+            var result = Inner.Compute(partition[members]);
             if (!result.Applied)
                 return result;
+            Merge(result, rigidGroups, edgeRouting);
 
             float minX = float.PositiveInfinity, minY = float.PositiveInfinity, maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
             foreach (string id in members.Select(i => anchors[i].Id))
@@ -144,7 +149,12 @@ public sealed class ComponentLayout : IGraphLayout
         var rank = anchors.Select(a => a.Id).ToList();
         if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
             return LayoutResult.Refused("The order constraints could not be satisfied after packing the components.");
-        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired));
+        LayoutOrderRepair.SeparateAcross(graph, positions, MathF.Min(Options.FlowGapX, Options.FlowGapY));
+        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired))
+        {
+            RigidGroups = rigidGroups,
+            EdgeRouting = edgeRouting,
+        };
     }
 
     private static List<List<int>> Components(int count, List<int>[] adjacent)
@@ -214,14 +224,56 @@ public sealed class ComponentLayout : IGraphLayout
         return bands;
     }
 
-    /// <summary>The band's anchors plus their attached descendants, in the graph's own list order
-    /// so rank is preserved; edges and constraints with both ends inside.</summary>
-    private static LayoutGraph Subgraph(LayoutGraph graph, HashSet<string> anchorIds)
+    /// <summary>
+    /// Every non-row band's subgraph in one sweep over the nodes, edges and constraints: the band's
+    /// anchors plus their attached descendants in the graph's own list order so rank is preserved,
+    /// and the edges and constraints with both ends inside. An edge or constraint that spans two
+    /// bands belongs to neither.
+    /// </summary>
+    private static Dictionary<List<int>, LayoutGraph> Partition(LayoutGraph graph, IReadOnlyList<LayoutNode> anchors, List<(List<int> Members, bool Row)> runs)
     {
-        var nodes = graph.Nodes.Where(n => anchorIds.Contains(graph.AnchorOf(n.Id))).ToList();
-        var edges = graph.Edges.Where(e => anchorIds.Contains(graph.AnchorOf(e.SourceId)) && anchorIds.Contains(graph.AnchorOf(e.TargetId))).ToList();
-        var constraints = graph.OrderConstraints.Where(c => anchorIds.Contains(c.BeforeId) && anchorIds.Contains(c.AfterId)).ToList();
-        return new LayoutGraph(nodes, edges, constraints);
+        var bandOf = new Dictionary<string, int>(anchors.Count);
+        var nodes = new List<List<LayoutNode>>(runs.Count);
+        var edges = new List<List<LayoutEdge>>(runs.Count);
+        var constraints = new List<List<LayoutOrderConstraint>>(runs.Count);
+        for (int b = 0; b < runs.Count; b++)
+        {
+            nodes.Add([]);
+            edges.Add([]);
+            constraints.Add([]);
+            if (runs[b].Row)
+                continue;
+            foreach (int i in runs[b].Members)
+                bandOf[anchors[i].Id] = b;
+        }
+
+        foreach (var node in graph.Nodes)
+            if (bandOf.TryGetValue(graph.AnchorOf(node.Id), out int b))
+                nodes[b].Add(node);
+        foreach (var edge in graph.Edges)
+            if (bandOf.TryGetValue(graph.AnchorOf(edge.SourceId), out int b) && bandOf.TryGetValue(graph.AnchorOf(edge.TargetId), out int other) && b == other)
+                edges[b].Add(edge);
+        foreach (var constraint in graph.OrderConstraints)
+            if (bandOf.TryGetValue(constraint.BeforeId, out int b) && bandOf.TryGetValue(constraint.AfterId, out int other) && b == other)
+                constraints[b].Add(constraint);
+
+        var partition = new Dictionary<List<int>, LayoutGraph>(ReferenceEqualityComparer.Instance);
+        for (int b = 0; b < runs.Count; b++)
+            if (!runs[b].Row)
+                partition[runs[b].Members] = new LayoutGraph(nodes[b], edges[b], constraints[b]);
+        return partition;
+    }
+
+    /// <summary>Carry an inner result's bodies and route classifications out whole. Body and
+    /// island numbers are local to the inner run, so each band's are shifted past the last.</summary>
+    private static void Merge(LayoutResult result, List<LayoutRigidGroup> rigidGroups, Dictionary<string, LayoutEdgeRoutingMetadata> edgeRouting)
+    {
+        int bodyBase = rigidGroups.Count == 0 ? 0 : rigidGroups.Max(group => group.BodyId) + 1;
+        int islandBase = rigidGroups.Count == 0 ? 0 : rigidGroups.Max(group => group.IslandId) + 1;
+        foreach (var group in result.RigidGroups)
+            rigidGroups.Add(group with { BodyId = group.BodyId + bodyBase, IslandId = group.IslandId + islandBase });
+        foreach (var (id, metadata) in result.EdgeRouting)
+            edgeRouting[id] = metadata;
     }
 
     private float PackShelves(List<Band> bands, Dictionary<string, GraphPoint> positions)

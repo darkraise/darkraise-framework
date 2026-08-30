@@ -100,4 +100,35 @@ public class LayoutOrderRepairTests
         Assert.Empty(result.Positions);
         Assert.Equal(LayoutMetrics.Empty, result.Metrics);
     }
+
+    [Fact]
+    public void SeparateAcrossPushesAStackedViolatorClearOfItsRowWithoutPassingAThird()
+    {
+        // The repair put b one unit beside a on a's row (both 100 wide), with c further east on
+        // the same row: b must clear a, and must not be pushed past c, which it was ordered before.
+        var graph = new LayoutGraph(
+            [new LayoutNode("a", new GraphSize(100f, 20f)), new LayoutNode("b", new GraphSize(100f, 20f)), new LayoutNode("c", new GraphSize(100f, 20f))],
+            [],
+            [new("a", "b"), new("b", "c")]);
+        var positions = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(1f, 0f), ["c"] = new(150f, 0f) };
+
+        int moved = LayoutOrderRepair.SeparateAcross(graph, positions, 8f);
+
+        Assert.Equal(2, moved);
+        Assert.Equal(new GraphPoint(0f, 0f), positions["a"]);
+        Assert.Equal(new GraphPoint(108f, 0f), positions["b"]);
+        Assert.Equal(new GraphPoint(216f, 0f), positions["c"]);
+    }
+
+    [Fact]
+    public void SeparateAcrossLeavesRowsStackedAtASmallerGapAlone()
+    {
+        var graph = new LayoutGraph(
+            [new LayoutNode("a", new GraphSize(100f, 20f)), new LayoutNode("b", new GraphSize(100f, 20f))],
+            []);
+        var positions = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(0f, 24f) };
+
+        Assert.Equal(0, LayoutOrderRepair.SeparateAcross(graph, positions, 16f));
+        Assert.Equal(new GraphPoint(0f, 24f), positions["b"]);
+    }
 }

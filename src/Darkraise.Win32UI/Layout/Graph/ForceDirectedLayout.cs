@@ -118,7 +118,7 @@ public sealed class ForceDirectedLayout : IGraphLayout
         if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
             return LayoutResult.Refused("The order constraints could not be satisfied by the force-directed layout.");
 
-        SeparateAcross(anchors, graph, positions);
+        LayoutOrderRepair.SeparateAcross(graph, positions, MathF.Max(1f, Options.MinimumNodeDistance));
         return new LayoutResult(
             positions,
             LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight: true, Options.EdgeStyle));
@@ -274,7 +274,9 @@ public sealed class ForceDirectedLayout : IGraphLayout
         if (n < 2)
             return;
 
-        float gap = MathF.Max(0f, Options.MinimumNodeDistance);
+        // Never zero: the geometry validator counts a tangency as an intersection, and positions
+        // are rounded to whole units, so one unit is the least gap that survives both.
+        float gap = MathF.Max(1f, Options.MinimumNodeDistance);
         for (int pass = 0; pass < SeparationPasses; pass++)
         {
             bool moved = false;
@@ -315,95 +317,6 @@ public sealed class ForceDirectedLayout : IGraphLayout
         }
 
         Inflate(n, width, height, cx, cy, gap);
-    }
-
-    /// <summary>
-    /// The last word on overlap, run after the order repair has moved whatever it had to. Repair
-    /// works down the cross axis to satisfy constraints and can stack a node onto one it clears,
-    /// so this pass separates strictly along X: two boxes overlap only when they overlap on both
-    /// axes, so an X-only push always settles it, and it cannot disturb a vertical order.
-    /// </summary>
-    private void SeparateAcross(
-        IReadOnlyList<LayoutNode> anchors,
-        LayoutGraph graph,
-        Dictionary<string, GraphPoint> positions)
-    {
-        int n = anchors.Count;
-        if (n < 2)
-            return;
-
-        var left = new float[n];
-        var top = new float[n];
-        var w = new float[n];
-        var h = new float[n];
-        for (int i = 0; i < n; i++)
-        {
-            var box = graph.Footprint(anchors[i].Id);
-            var at = positions[anchors[i].Id];
-            left[i] = at.X + box.X;
-            top[i] = at.Y + box.Y;
-            w[i] = box.Width;
-            h[i] = box.Height;
-        }
-
-        float gap = MathF.Max(0f, Options.MinimumNodeDistance);
-        for (int pass = 0; pass < SeparationPasses; pass++)
-        {
-            bool moved = false;
-            for (int i = 0; i < n; i++)
-            {
-                for (int j = i + 1; j < n; j++)
-                {
-                    if (top[i] + h[i] + gap <= top[j] || top[j] + h[j] + gap <= top[i])
-                        continue;
-                    float need = ((w[i] + w[j]) / 2f) + gap;
-                    float ux = (left[i] + (w[i] / 2f)) - (left[j] + (w[j] / 2f));
-                    float overlap = need - MathF.Abs(ux);
-                    if (overlap <= 0f)
-                        continue;
-
-                    // Two boxes on the same column have no side to leave by; the earlier anchor
-                    // takes the west so the choice stays with the graph's own rank order.
-                    float direction = MathF.Abs(ux) < 1e-4f ? -1f : (ux < 0f ? -1f : 1f);
-                    float push = (overlap / 2f) * direction;
-                    left[i] += push;
-                    left[j] -= push;
-                    moved = true;
-                }
-            }
-
-            if (!moved)
-                break;
-        }
-
-        // Local pushes alone do not always settle a crowd this size inside a bounded number of
-        // passes, and an overlap left behind is a hard failure downstream. Spread the columns about
-        // their own mean until nothing overlaps: the gaps grow, the boxes do not, and X-only
-        // scaling still cannot disturb a vertical order.
-        float mean = 0f;
-        for (int i = 0; i < n; i++)
-            mean += (left[i] + (w[i] / 2f)) / n;
-        for (int attempt = 0; attempt < 32 && Overlaps(); attempt++)
-            for (int i = 0; i < n; i++)
-                left[i] = mean + ((left[i] + (w[i] / 2f) - mean) * 1.5f) - (w[i] / 2f);
-
-        for (int i = 0; i < n; i++)
-        {
-            var box = graph.Footprint(anchors[i].Id);
-            positions[anchors[i].Id] = new GraphPoint(MathF.Round(left[i] - box.X), positions[anchors[i].Id].Y);
-        }
-
-        bool Overlaps()
-        {
-            for (int i = 0; i < n; i++)
-                for (int j = i + 1; j < n; j++)
-                    if (left[i] + w[i] + gap > left[j]
-                        && left[j] + w[j] + gap > left[i]
-                        && top[i] + h[i] + gap > top[j]
-                        && top[j] + h[j] + gap > top[i])
-                        return true;
-            return false;
-        }
     }
 
     /// <summary>The guaranteed fallback: grow the gaps, not the boxes, until nothing overlaps.</summary>

@@ -14,15 +14,18 @@ public sealed class LayoutGraph
 
     private readonly Dictionary<string, int> _index;
 
-    private readonly Dictionary<string, List<string>> _children = [];
+    private readonly Dictionary<string, string[]> _children = [];
 
     public LayoutGraph(IReadOnlyList<LayoutNode> nodes, IReadOnlyList<LayoutEdge> edges, IReadOnlyList<LayoutOrderConstraint>? orderConstraints = null)
     {
         ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(edges);
-        Nodes = nodes;
-        Edges = edges;
-        OrderConstraints = orderConstraints ?? [];
+        // Copied: the indexes and the invariants below are computed once, so a caller's list
+        // that keeps changing after construction would silently disagree with them.
+        Nodes = nodes.ToArray();
+        Edges = edges.ToArray();
+        OrderConstraints = orderConstraints is null ? [] : orderConstraints.ToArray();
+        nodes = Nodes;
 
         _index = new Dictionary<string, int>(nodes.Count);
         for (int i = 0; i < nodes.Count; i++)
@@ -34,6 +37,7 @@ public sealed class LayoutGraph
         }
 
         var anchors = new List<LayoutNode>();
+        var children = new Dictionary<string, List<string>>();
         foreach (var node in nodes)
         {
             if (node.ParentId is null)
@@ -44,11 +48,13 @@ public sealed class LayoutGraph
 
             if (!_index.ContainsKey(node.ParentId))
                 throw new ArgumentException($"Node '{node.Id}' is attached to '{node.ParentId}', which is not in the graph.", nameof(nodes));
-            if (!_children.TryGetValue(node.ParentId, out var list))
-                _children[node.ParentId] = list = [];
+            if (!children.TryGetValue(node.ParentId, out var list))
+                children[node.ParentId] = list = [];
             list.Add(node.Id);
         }
 
+        foreach (var (parentId, list) in children)
+            _children[parentId] = list.ToArray();
         Anchors = anchors;
 
         foreach (var node in nodes)
