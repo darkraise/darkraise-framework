@@ -182,8 +182,11 @@ internal static class UnifiedEdgeRouter
             }
 
             Candidate? best = null;
+            bool first = true;
             foreach (var port in OrderedPorts(request))
             {
+                bool authored = first;
+                first = false;
                 GraphPoint source = SourcePoint(request, port.Source);
                 GraphPoint target = TargetPoint(request, port.Target);
 
@@ -214,6 +217,12 @@ internal static class UnifiedEdgeRouter
                         request,
                         chosen,
                         ref best);
+                    // The pair the consumer named draws a plain step clear of every card and of
+                    // every route so far: take it. Every other side pair would cost a corridor
+                    // search, and on a script-sized graph most links are such clean ones; the
+                    // search is for the link a card blocks or another route crosses.
+                    if (authored && port.Preference == 0 && best is { Crossings: 0, Overlaps: 0 } clean && clean.Port == port)
+                        break;
                 }
 
                 if (corridorMap is null)
