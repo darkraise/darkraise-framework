@@ -21,6 +21,7 @@ public partial class NodeGraph : ContainerControl
 
     public NodeGraph()
     {
+        InitialiseOptions();
         UsesBoxModel = true;
         Focusable = true;
         Nodes = new GraphNodeCollection(this);

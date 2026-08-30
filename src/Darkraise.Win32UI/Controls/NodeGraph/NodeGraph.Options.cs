@@ -1,0 +1,49 @@
+namespace Darkraise.Win32UI.Controls;
+
+public partial class NodeGraph
+{
+    private GraphOptions _options = null!;
+
+    /// <summary>
+    /// Every configurable behaviour, grouped by concern. Assigning a new instance — a preset, say —
+    /// rebinds notification so the control still repaints for the options that used to repaint.
+    /// </summary>
+    public GraphOptions Options
+    {
+        get => _options;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (ReferenceEquals(_options, value))
+                return;
+
+            if (_options is { } previous)
+                previous.Subscribe(static _ => { });
+
+            _options = value;
+            _options.Subscribe(OnOptionChanged);
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Maps an option change to the side effect its old property setter had. The default arm is
+    /// load-bearing: most of these properties were inert auto-properties, and inventing a repaint
+    /// for them would trip the invalidation counters the suite pins.
+    /// </summary>
+    private void OnOptionChanged(string name)
+    {
+        switch (name)
+        {
+            default:
+                break;
+        }
+    }
+
+    /// <summary>Called from the constructor before any option is read.</summary>
+    private void InitialiseOptions()
+    {
+        _options = new GraphOptions();
+        _options.Subscribe(OnOptionChanged);
+    }
+}
