@@ -86,7 +86,10 @@ back edge whose length is at least three become **rings**.
 Deterministic, no randomness anywhere:
 
 - **Trees.** A tidy-tree seed: `x = depth × L` and `y` from a DFS pre-order in which each subtree
-  occupies a contiguous band of height `leaves × L`. A subtree owns an angular wedge — for
+  occupies a contiguous band of height `leaves × L`. Children are visited in **rank order**, and
+  roots in rank order too: the order constraints are chains over siblings and over code roots, so
+  a rank-ordered seed satisfies most of them before the first projection and the projection
+  starts from a shape rather than tearing one. A subtree owns an angular wedge — for
   `Wedge.East` the band is vertical and the cascade reads east; for `Wedge.Full` children are
   spread on a circle of radius `L × max(1, leaves / 4)` around the hub, each subtree owning a
   sector proportional to its leaf count. Disjoint bands and disjoint sectors give a tree **zero
@@ -112,19 +115,32 @@ Sparse stress majorisation:
 - **Constraint projection after every step** (§5.4).
 - Stop when the largest move in a step is under `L / 100`, or at `MaxIterations` (default 300).
   Small graphs converge in a handful of steps; there is no mandatory pass count.
+- **Determinism.** Points are always visited in index order and the grid is only ever *queried*
+  from that loop, never enumerated: enumerating a hash grid would tie the drawing to hash and
+  insertion order. Pivots come from farthest-first traversal seeded at the lowest-ranked anchor,
+  ties broken by index.
 
 ### 5.4 Constraint projection
 
 For a constrained pair (before `u`, after `v`), the compiler reads `u` first when
 `y_u < y_v`, or `y_u = y_v` and `x_u < x_v`. In the point model the pair is **satisfied** when
-either `y_v − y_u ≥ δ` or `|y_v − y_u| < δ` and `x_v − x_u ≥ δ`, with `δ = L / 4`.
+either `y_v − y_u ≥ δ`, or `y_v = y_u` **exactly** and `x_v − x_u ≥ δ`, with `δ = max(L / 4, 1)`.
+The same-row case demands exact equality, not nearness: a pair that is merely close in Y can
+round to different rows in the wrong order, and equal floats round to equal integers.
 
 After each majorisation step the pairs are visited in rank order (a topological order of the
-constraint DAG — cycles are refused at graph construction already). A violated pair is fixed by
-the **cheaper** of two moves, measured as displacement: push `v` down to `y_u + δ`, or, if the pair
-is already within `δ` in Y, push `v` right to `x_u + δ`. A pushed node carries its forest subtree
-with it, so a cascade stays intact. Because each fix only increases `y_v` or `x_v` and the pairs
-are visited topologically, one sweep leaves every pair satisfied; the sweep is O(constraints).
+constraint DAG — a cyclic set is refused by `LayoutGraph` at construction). A violated pair is
+fixed by the **cheaper** of two moves, measured as displacement: push `v` down to `y_u + δ`, or
+snap `v` onto `u`'s row (`y_v := y_u`) and push it right to `x_u + δ`. A pushed node carries the
+members of its forest subtree that **take part in no constraint**; a constrained member stays and
+is fixed by its own pair. Carrying constrained nodes is what would make the sweep unsound — a
+carried node can be the *before* of a pair already visited, and if it were an ancestor of `v` in
+the constraint DAG the two would chase each other without bound.
+
+Sweeps repeat until one finds nothing to fix. Every fix increases `y_v` or `x_v` against a node
+earlier in the DAG and never moves a constrained node otherwise, so on an acyclic constraint set
+the sequence of fixes is finite; a guard of `constraints + anchors` sweeps turns a violation of
+that argument into a refusal rather than a hang, mirroring `LayoutOrderRepair`.
 
 This is what makes the statement rows of the reference picture possible: a chain of statements
 can sit on one row reading east, which strict "Y increases" rules would forbid.
@@ -132,23 +148,30 @@ can sit on one row reading east, which strict "Y increases" rules would forbid.
 ### 5.5 Shape
 
 Before sizes return, the component is scaled anisotropically so its point bounding box has the
-`TargetAspect` (default 1.25, the value Organic used). Scaling by axis preserves order and
-crossings, and it is the only place aspect is decided.
+`TargetAspect` (default 1.25, the value Organic used). Scaling by axis preserves the order of Y
+values and of X values, and so every constraint, and preserves crossings; it can shrink the
+margin `δ` below one unit, which §5.7 restores. It is the only place aspect is decided.
 
 ### 5.6 Inflate — sizes return
 
 For every pair of points within `2 × maxDiagonal` (grid query), compute the uniform scale
-`s_ij` at which their footprints would clear each other by `NodeSpacing` along the axis of least
-overlap; `s = max(1, max s_ij)`. Scale every point about the component centre by `s`. Crossings
+`s_ij` at which their footprints would clear each other by `NodeSpacing`: with half-extents
+`h` and centre distances `Δx`, `Δy`, `s_ij = min` over the axes with a non-zero `Δ` of
+`(h_i + h_j + NodeSpacing) / |Δ|` — the cheaper axis is the one that clears first. A pair with
+`Δx = Δy = 0` cannot occur after §5.3's repulsion and §5.4's `δ`; `s = max(1, max s_ij)`. Scale every point about the component centre by `s`. Crossings
 and order are unchanged by construction. Then run `LayoutOrderRepair.SeparateAcross` once with
 `NodeSpacing` as the gap: after inflation it finds nothing in the common case and is the
 order-safe backstop for two very unequal cards.
 
 ### 5.7 Finish
 
-Convert centres to anchor top-left, round to whole units, run `LayoutOrderRepair.Apply` as the
-same safety net every other style runs (it is expected to report zero), and count
-`LayoutMetrics` with the existing counter.
+Convert centres to anchor top-left and round to whole units. Rounding and the axis scale of
+§5.5 can both take a margin under one unit, so the projection of §5.4 runs once more on the
+integer positions with `δ = 1` — the same rule, the same carry, and exact row equality survives
+rounding because equal floats round alike. Then `LayoutOrderRepair.Apply` runs as the safety net
+every other style runs and is **expected to report zero**; a non-zero count is a test failure
+(§8). `LayoutMetrics` come from the existing counter, which is why `EdgeStyle` is an option at
+all: the layout itself does not read it.
 
 ## 6. Complexity
 
@@ -200,8 +223,9 @@ ever reports a repair, that is a bug in §5.4 and a test failure, not a runtime 
   identical output on repeated runs and across processes; `Repaired == 0`.
 - A tree fixture (the `Wedge.East` case) has zero crossings by the straight-line counter; a ring
   fixture is a convex polygon in cycle order.
-- Density: on the `Clustered` fixtures the ratio of the longest to the median edge length is below
-  that of `OrganicLayout` on the same graph, logged and asserted as "not worse".
+- Density: on the `Clustered` seeds that Organic applies (its own table lists which), the ratio of
+  the longest to the median edge length is no greater than `OrganicLayout`'s on the same graph;
+  logged for every seed, asserted only where Organic applied.
 - Timing gate as in §6.
 - Modder: the arrange suite gains the Stress style in its per-style checks; the drawn corpus is
   run by the owner after the `begin.svr` visual check, per the standing rule.
@@ -215,3 +239,6 @@ ever reports a repair, that is a bug in §5.4 and a test failure, not a runtime 
 3. **Aspect 1.25 per component**, as Organic used; the viewport still does not enter the layout.
 4. **Hints are limited to the wedge.** Organic's `PackingHintOf` (declarations on top, world objects
    upper-left) is deliberately not carried over; `ComponentLayout`'s packing order decides.
+5. **A wide `East` hub becomes a tall column** (a dialog with thirty answers is thirty rows). The
+   reference tool fans such hubs; if the drawn corpus shows this hurting, a hub past a threshold
+   can take `Wedge.Full` automatically. Not designed in until seen.
