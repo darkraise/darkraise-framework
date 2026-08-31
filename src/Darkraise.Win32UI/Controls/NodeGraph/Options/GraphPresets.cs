@@ -59,7 +59,10 @@ public sealed partial class GraphOptions
         return options;
     }
 
-    /// <summary>As draw.io, on the coarser grid a class diagram is usually drawn to.</summary>
+    /// <summary>
+    /// As draw.io, minus its alignment guides, on the coarser grid a class diagram is usually drawn
+    /// to.
+    /// </summary>
     public static GraphOptions Uml()
     {
         var options = new GraphOptions();

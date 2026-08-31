@@ -376,7 +376,7 @@ from `ScriptCardMetrics` (`ScriptGraphProjection.cs:71-72`), so content-fitting 
 and it sets attachment per node at runtime, so a blanket `Perimeter` would change anchoring,
 routing and therefore the corpus baselines. `LabelInFootprint = true` records intent and matches
 what the canvas does by hand, but has no effect while sizes are explicit. The preset changes
-exactly one thing today: `ConnectMode`.
+exactly one thing today: `ConnectMode`. (Corrected in the errata below.)
 
 **The app applies its own prefs after the preset factory.** The RScript row pins
 `HandleVisibility = OnHover`, but the modder maps a live user pref that can be `Always`
@@ -430,7 +430,7 @@ routing hot path — plus a JSON bump to schema 5 with its own compatibility tab
 a table row, and it should be spent when a consumer actually needs perimeter anchoring by default on
 nodes that are not shapes.
 
-Two further phase 4 decisions on top of section 4, both recorded in that plan:
+Three further phase 4 decisions on top of section 4, all recorded in that plan:
 
 - The RScript preset also sets `Interaction.CenterGripRadius = 8`. At the default 12 the disc claims
   two thirds of a 36-unit script card and leaves a drag margin of 2–6 screen pixels across the whole
@@ -439,6 +439,11 @@ Two further phase 4 decisions on top of section 4, both recorded in that plan:
   graph default still resolves to zero for one. This resolves the contradiction between this spec's
   findings table and its section-3 body in favour of the body, without letting any preset squeeze a
   consumer's content.
+- The draw.io preset also sets `Interaction.AlignmentGuides = true`. That equals the framework's own
+  default, but `DrawIo()` documents alignment guides as part of what makes it draw.io, and a preset
+  writes every value its documented configuration names even when it happens to match today's
+  default. `Uml()` shares draw.io's connect mode, routing and label placement but not this line, and
+  leaves the value where it already sits.
 
 Two further corrections to this spec's own text, found while implementing this phase:
 

@@ -180,10 +180,6 @@ internal static class ScriptCanvasDemo
                 node.ShowBackground = on;
         };
 
-        var ports = new CheckBox { Text = "Ports always" };
-        ports.CheckedChanged += on =>
-            graph.Options.Nodes.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
-
         var spread = new CheckBox { Text = "Spread steps", IsChecked = true };
         spread.CheckedChanged += on => graph.Options.Edges.SpreadStepEdges = on;
 
@@ -198,7 +194,6 @@ internal static class ScriptCanvasDemo
         );
         header.Add(new Divider { Orientation = Orientation.Vertical });
         header.Add(background);
-        header.Add(ports);
         header.Add(spread);
 
         // Inside a Box, as the layout page does: a bare Inline docked at the top takes the whole

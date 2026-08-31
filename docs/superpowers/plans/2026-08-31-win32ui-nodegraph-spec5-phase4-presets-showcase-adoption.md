@@ -2479,7 +2479,11 @@ git commit -m "test(nodegraph): pin the shipped preset set"
 - **No band-width tuning for small shapes.** If Task 8's UML actor (40 × 70, interior core 12 units)
   feels unusable under `PerimeterHover`, that is recorded as a finding, not acted on: changing
   `PerimeterHoverBand`'s default would move every `PerimeterHover` consumer at once.
-- **No new test seams.** Every assertion in this phase goes through a seam that already exists.
+- **One exception to "no new test seams."** `GraphMinimap.ContentInset` and `FitPadding` move from
+  `private const` to `internal const` so `NodeGraphVisualBoundsTests` reads the values the minimap
+  actually uses instead of mirroring them as a second local copy — a stale mirror is a test that
+  silently stops testing the thing it names. Every other assertion in this phase still goes through
+  a seam that already existed.
 - **No kind-checking for `ReadDash` or the root `version` key.** `NodeGraph.Json.cs`'s `ReadDash`
   array reads (around lines 486-488) and the root `version` read (around line 304) bypass
   `TryReadOptional` entirely, so neither names the offending key when it refuses — a larger and
