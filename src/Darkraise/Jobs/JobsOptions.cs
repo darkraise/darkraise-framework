@@ -76,6 +76,17 @@ public sealed class JobsOptions
     public TimeSpan AbandonedJobTimeout { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>
+    /// Gets or sets how often abandoned jobs are swept back into the queue.
+    /// </summary>
+    /// <remarks>
+    /// Separate from <see cref="MaintenanceInterval"/> on purpose. Purging old history is
+    /// housekeeping and can be hourly; reclaiming a job whose server died is recovery, and
+    /// riding on the purge cadence meant a crash could leave a job claimed for the sum of both
+    /// intervals.
+    /// </remarks>
+    public TimeSpan AbandonedJobSweepInterval { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
     /// Gets or sets the ceiling for the exponential retry backoff. Default is 1 hour.
     /// </summary>
     public TimeSpan MaxRetryDelay { get; set; } = TimeSpan.FromHours(1);

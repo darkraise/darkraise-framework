@@ -219,6 +219,18 @@ public class FileJobStorageTests : IDisposable
         Assert.Equal(1, stats.Succeeded);
     }
 
+    [Fact]
+    public async Task GetStatisticsAsync_CountsCancelledJobs()
+    {
+        var job = CreateJob("stat-cancelled", JobState.Cancelled);
+        job.CompletedAt = DateTime.UtcNow;
+        await _storage.CreateJobAsync(job);
+
+        var stats = await _storage.GetStatisticsAsync();
+
+        Assert.Equal(1, stats.Cancelled);
+    }
+
     // --- Recurring ---
 
     [Fact]
@@ -355,5 +367,20 @@ public class FileJobStorageTests : IDisposable
         var purged = await _storage.PurgeJobsAsync(DateTime.UtcNow, DateTime.UtcNow);
         Assert.Equal(1, purged);
         Assert.Null(await _storage.GetJobAsync(deleted.Id));
+    }
+
+    [Fact]
+    public async Task PurgeJobsAsync_PurgesCancelledJobsOnTheCompletedSchedule()
+    {
+        var old = DateTime.UtcNow.AddDays(-30);
+        var job = CreateJob("purge-cancelled", JobState.Cancelled);
+        job.CreatedAt = old;
+        job.CompletedAt = old;
+        await _storage.CreateJobAsync(job);
+
+        var purged = await _storage.PurgeJobsAsync(DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(-1));
+
+        Assert.Equal(1, purged);
+        Assert.Null(await _storage.GetJobAsync("purge-cancelled"));
     }
 }

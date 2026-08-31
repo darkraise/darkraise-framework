@@ -12,9 +12,10 @@ public sealed class JobRetryAttribute : Attribute
     public int MaxRetries { get; set; }
 
     /// <summary>
-    /// Gets or sets the base delay in seconds for exponential backoff.
+    /// Gets or sets the base delay in seconds for exponential backoff. Zero, the default, means
+    /// this job expresses no preference and <see cref="JobsOptions.RetryBaseDelay"/> applies.
     /// </summary>
-    public int RetryBaseDelaySeconds { get; set; } = 30;
+    public int RetryBaseDelaySeconds { get; set; }
 
     /// <summary>
     /// Creates a new retry attribute with the specified max retries.

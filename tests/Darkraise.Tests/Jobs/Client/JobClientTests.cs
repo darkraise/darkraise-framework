@@ -188,6 +188,72 @@ public class JobClientTests : IDisposable
     }
 
     [Fact]
+    public async Task CancelAsync_ReturnsFalse_ForAnUnknownJob()
+    {
+        Assert.False(await _client.CancelAsync("nope"));
+    }
+
+    [Fact]
+    public async Task CancelAsync_MovesAnEnqueuedJobStraightToCancelled()
+    {
+        var jobId = await _client.EnqueueAsync<SimpleTestJob>();
+
+        Assert.True(await _client.CancelAsync(jobId));
+
+        var stored = await _storage.GetJobAsync(jobId);
+        Assert.Equal(JobState.Cancelled, stored!.State);
+        Assert.NotNull(stored.CancellationRequestedAt);
+        Assert.NotNull(stored.CompletedAt);
+    }
+
+    [Fact]
+    public async Task CancelAsync_ReturnsFalse_ForAJobThatAlreadyFinished()
+    {
+        var jobId = await _client.EnqueueAsync<SimpleTestJob>();
+        var job = await _storage.GetJobAsync(jobId);
+        job!.State = JobState.Succeeded;
+        await _storage.UpdateJobAsync(job, JobState.Enqueued);
+
+        Assert.False(await _client.CancelAsync(jobId));
+    }
+
+    [Fact]
+    public async Task CancelAsync_SignalsARunningJobAndRecordsTheRequest()
+    {
+        var signal = new JobCancellationSignal();
+        var client = new JobClient(_storage, new JobsOptions(), signal);
+        var jobId = await client.EnqueueAsync<SimpleTestJob>();
+        var job = await _storage.GetJobAsync(jobId);
+        job!.State = JobState.Processing;
+        job.StartedAt = DateTime.UtcNow;
+        await _storage.UpdateJobAsync(job, JobState.Enqueued);
+
+        using var cts = new CancellationTokenSource();
+        signal.Register(jobId, cts);
+
+        Assert.True(await client.CancelAsync(jobId));
+        Assert.True(cts.IsCancellationRequested);
+
+        var stored = await _storage.GetJobAsync(jobId);
+        // Still Processing: the executor owns the terminal transition once the job stops.
+        Assert.Equal(JobState.Processing, stored!.State);
+        Assert.NotNull(stored.CancellationRequestedAt);
+    }
+
+    [Fact]
+    public async Task RequeueAsync_ClearsTheCancellationMarkerOnACancelledJob()
+    {
+        var jobId = await _client.EnqueueAsync<SimpleTestJob>();
+        await _client.CancelAsync(jobId);
+
+        Assert.True(await _client.RequeueAsync(jobId));
+
+        var stored = await _storage.GetJobAsync(jobId);
+        Assert.Equal(JobState.Enqueued, stored!.State);
+        Assert.Null(stored.CancellationRequestedAt);
+    }
+
+    [Fact]
     public async Task RemoveRecurring_RemovesDefinition()
     {
         await _client.AddRecurringAsync<SimpleTestJob>("test-recurring", "* * * * *");
@@ -206,6 +272,17 @@ public class JobClientTests : IDisposable
         Assert.NotNull(job);
         Assert.Equal(5, job.MaxRetries);
         Assert.Equal(120, job.TimeoutSeconds);
+    }
+
+    [Fact]
+    public async Task EnqueueAsync_CarriesTheRetryDelayFromTheAttribute()
+    {
+        var jobId = await _client.EnqueueAsync<AttributedTestJob>();
+
+        var stored = await _storage.GetJobAsync(jobId);
+
+        Assert.Equal(5, stored!.MaxRetries);
+        Assert.Equal(60, stored.RetryBaseDelaySeconds);
     }
 
     [Fact]

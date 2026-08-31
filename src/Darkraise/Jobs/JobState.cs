@@ -12,4 +12,9 @@ public enum JobState
     Failed,
     Deleted,
     AwaitingParent,
+
+    /// <summary>
+    /// The job was cancelled by request and will not be retried.
+    /// </summary>
+    Cancelled,
 }

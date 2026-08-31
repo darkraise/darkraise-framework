@@ -136,7 +136,20 @@ public interface IJobClient
     Task<bool> DeleteAsync(string jobId);
 
     /// <summary>
-    /// Re-enqueues a failed or deleted job.
+    /// Requests cancellation of a job. A job that has not started yet becomes
+    /// <see cref="JobState.Cancelled"/> immediately. A job already running is signalled, and
+    /// reaches <see cref="JobState.Cancelled"/> when it stops.
+    /// </summary>
+    /// <param name="jobId">The job identifier.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>
+    /// True if cancellation was applied or requested; false if the job does not exist or has
+    /// already reached a terminal state.
+    /// </returns>
+    Task<bool> CancelAsync(string jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Re-enqueues a failed, deleted, or cancelled job.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>
     /// <returns>True if the job was re-enqueued.</returns>

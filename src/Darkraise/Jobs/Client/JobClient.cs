@@ -12,16 +12,19 @@ public sealed class JobClient : IJobClient
 {
     private readonly IJobStorage _storage;
     private readonly JobsOptions _options;
+    private readonly IJobCancellationSignal? _cancellationSignal;
 
     /// <summary>
     /// Creates a new job client.
     /// </summary>
     /// <param name="storage">The job storage.</param>
     /// <param name="options">The jobs options.</param>
-    public JobClient(IJobStorage storage, JobsOptions options)
+    /// <param name="cancellationSignal">Optional process-local cancellation signal.</param>
+    public JobClient(IJobStorage storage, JobsOptions options, IJobCancellationSignal? cancellationSignal = null)
     {
         _storage = storage;
         _options = options;
+        _cancellationSignal = cancellationSignal;
     }
 
     /// <inheritdoc />
@@ -177,13 +180,75 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
+    public async Task<bool> CancelAsync(string jobId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(jobId);
+
+        var job = await _storage.GetJobAsync(jobId, cancellationToken);
+        if (job is null)
+            return false;
+
+        if (job.State is JobState.Succeeded or JobState.Deleted or JobState.Cancelled)
+            return false;
+
+        var now = DateTime.UtcNow;
+        var expectedState = job.State;
+
+        if (job.State == JobState.Processing)
+        {
+            // The executor owns the terminal transition for a running job: it is the only
+            // party that knows when the job actually stopped. Record the request so callers
+            // can render a "cancelling" state, then signal the execution if it is local.
+            job.CancellationRequestedAt = now;
+            if (!await _storage.UpdateJobAsync(job, expectedState, cancellationToken))
+                return false;
+
+            await _storage.AddHistoryEntryAsync(
+                jobId,
+                new JobHistoryEntry
+                {
+                    State = JobState.Processing,
+                    Timestamp = now,
+                    ServerName = _options.ServerName,
+                    Reason = "Cancellation requested",
+                },
+                cancellationToken
+            );
+
+            _cancellationSignal?.TryCancel(jobId);
+            return true;
+        }
+
+        job.State = JobState.Cancelled;
+        job.CancellationRequestedAt = now;
+        job.CompletedAt = now;
+        job.NextRetryAt = null;
+        if (!await _storage.UpdateJobAsync(job, expectedState, cancellationToken))
+            return false;
+
+        await _storage.AddHistoryEntryAsync(
+            jobId,
+            new JobHistoryEntry
+            {
+                State = JobState.Cancelled,
+                Timestamp = now,
+                ServerName = _options.ServerName,
+                Reason = "Cancelled by client",
+            },
+            cancellationToken
+        );
+
+        return true;
+    }
+
+    /// <inheritdoc />
     public async Task<bool> RequeueAsync(string jobId)
     {
         var job = await _storage.GetJobAsync(jobId);
         if (job is null)
             return false;
 
-        if (job.State is not (JobState.Failed or JobState.Deleted))
+        if (job.State is not (JobState.Failed or JobState.Deleted or JobState.Cancelled))
             return false;
 
         var expectedState = job.State;
@@ -193,6 +258,7 @@ public sealed class JobClient : IJobClient
         job.LastError = null;
         job.LastErrorStackTrace = null;
         job.NextRetryAt = null;
+        job.CancellationRequestedAt = null;
         if (!await _storage.UpdateJobAsync(job, expectedState))
             return false;
 
@@ -231,7 +297,7 @@ public sealed class JobClient : IJobClient
 
         var id = JobIdGenerator.NewId();
         var now = DateTime.UtcNow;
-        var (maxRetries, timeoutSeconds) = JobAttributeReader.Read(jobType, _options);
+        var (maxRetries, timeoutSeconds, retryBaseDelaySeconds) = JobAttributeReader.Read(jobType, _options);
 
         var job = new JobRecord
         {
@@ -243,6 +309,7 @@ public sealed class JobClient : IJobClient
             CreatedAt = now,
             MaxRetries = maxRetries,
             TimeoutSeconds = timeoutSeconds,
+            RetryBaseDelaySeconds = retryBaseDelaySeconds,
             RecurringJobId = recurringJobId,
         };
 
@@ -276,7 +343,7 @@ public sealed class JobClient : IJobClient
     {
         var id = JobIdGenerator.NewId();
         var now = DateTime.UtcNow;
-        var (maxRetries, timeoutSeconds) = JobAttributeReader.Read(typeof(TJob), _options);
+        var (maxRetries, timeoutSeconds, retryBaseDelaySeconds) = JobAttributeReader.Read(typeof(TJob), _options);
 
         var job = new JobRecord
         {
@@ -289,6 +356,7 @@ public sealed class JobClient : IJobClient
             ScheduledAt = scheduledAt,
             MaxRetries = maxRetries,
             TimeoutSeconds = timeoutSeconds,
+            RetryBaseDelaySeconds = retryBaseDelaySeconds,
             ParentJobId = parentJobId,
         };
 

@@ -94,4 +94,17 @@ public sealed class JobRecord
     /// Gets or sets the job execution timeout in seconds.
     /// </summary>
     public int? TimeoutSeconds { get; set; }
+
+    /// <summary>
+    /// Gets or sets the base delay in seconds for this job's retry backoff, or null to use
+    /// <see cref="JobsOptions.RetryBaseDelay"/>.
+    /// </summary>
+    public int? RetryBaseDelaySeconds { get; set; }
+
+    /// <summary>
+    /// Gets or sets when cancellation was requested for this job, or null if it was never
+    /// requested. Set while the job is still running so callers can render a "cancelling"
+    /// state; the terminal <see cref="JobState.Cancelled"/> follows when the job stops.
+    /// </summary>
+    public DateTime? CancellationRequestedAt { get; set; }
 }

@@ -33,6 +33,32 @@ public class SlowJob : IJob
     }
 }
 
+/// <summary>Cooperatively cancels and returns without rethrowing.</summary>
+public class CancellationObservingJob : IJob
+{
+    public static bool ReturnedNormally;
+
+    public async Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // Cooperative: observe the cancellation and return without rethrowing.
+            ReturnedNormally = true;
+        }
+    }
+}
+
+/// <summary>Observes cancellation and rethrows, the conventional shape for a cancellable job.</summary>
+public class CancellationThrowingJob : IJob
+{
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default) =>
+        Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+}
+
 public class ExecutorTestArgs
 {
     public string Value { get; set; } = "";
@@ -51,6 +77,27 @@ public class TypedExecutorJob : IJob<ExecutorTestArgs>
     {
         ReceivedValue = args.Value;
         return Task.CompletedTask;
+    }
+}
+
+public class SlowTypedJob : IJob<ExecutorTestArgs>
+{
+    public static bool ObservedCancellation;
+
+    public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public async Task ExecuteAsync(ExecutorTestArgs args, JobContext context, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            ObservedCancellation = true;
+            throw;
+        }
     }
 }
 
@@ -73,6 +120,9 @@ public class JobExecutorTests : IDisposable
         _container.Register(typeof(FailingJob), typeof(FailingJob), ServiceLifetime.Scoped);
         _container.Register(typeof(SlowJob), typeof(SlowJob), ServiceLifetime.Scoped);
         _container.Register(typeof(TypedExecutorJob), typeof(TypedExecutorJob), ServiceLifetime.Scoped);
+        _container.Register(typeof(SlowTypedJob), typeof(SlowTypedJob), ServiceLifetime.Scoped);
+        _container.Register(typeof(CancellationObservingJob), typeof(CancellationObservingJob), ServiceLifetime.Scoped);
+        _container.Register(typeof(CancellationThrowingJob), typeof(CancellationThrowingJob), ServiceLifetime.Scoped);
 
         _executor = new JobExecutor(_container, _storage, _options, null);
         SuccessJob.Executed = false;
@@ -255,5 +305,262 @@ public class JobExecutorTests : IDisposable
         Assert.Single(history);
         Assert.Equal(JobState.Succeeded, history[0].State);
         Assert.NotNull(history[0].Duration);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MarksJobCancelled_WhenSignalledWhileRunning()
+    {
+        CancellationObservingJob.ReturnedNormally = false;
+        var signal = new JobCancellationSignal();
+        var executor = new JobExecutor(_container, _storage, _options, null, signal);
+        var job = new JobRecord
+        {
+            Id = "cancel-1",
+            JobTypeName = typeof(CancellationObservingJob).AssemblyQualifiedName!,
+            State = JobState.Processing,
+            CreatedAt = DateTime.UtcNow,
+            MaxRetries = 3,
+        };
+        await _storage.CreateJobAsync(job);
+
+        var execution = executor.ExecuteAsync(job, CancellationToken.None);
+        await CancelOnceRunningAsync(signal, "cancel-1");
+        await execution;
+
+        var stored = await _storage.GetJobAsync("cancel-1");
+        Assert.Equal(JobState.Cancelled, stored!.State);
+        Assert.Equal(0, stored.RetryCount);
+        Assert.Null(stored.NextRetryAt);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MarksJobCancelled_EvenWhenTheJobSwallowsTheCancellation()
+    {
+        CancellationObservingJob.ReturnedNormally = false;
+        var signal = new JobCancellationSignal();
+        var executor = new JobExecutor(_container, _storage, _options, null, signal);
+        var job = new JobRecord
+        {
+            Id = "cancel-2",
+            JobTypeName = typeof(CancellationObservingJob).AssemblyQualifiedName!,
+            State = JobState.Processing,
+            CreatedAt = DateTime.UtcNow,
+            MaxRetries = 3,
+        };
+        await _storage.CreateJobAsync(job);
+
+        var execution = executor.ExecuteAsync(job, CancellationToken.None);
+        await CancelOnceRunningAsync(signal, "cancel-2");
+        await execution;
+
+        Assert.True(CancellationObservingJob.ReturnedNormally);
+        var stored = await _storage.GetJobAsync("cancel-2");
+        Assert.Equal(JobState.Cancelled, stored!.State);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MarksJobCancelled_WhenTheJobLetsTheExceptionEscape()
+    {
+        // The swallow-and-return path and the rethrow path reach Cancelled through different
+        // code — CompleteAsync versus the catch filter. Without this test the filter could be
+        // omitted entirely and the suite would stay green while an escaping cancellation was
+        // still treated as a failure and retried, which is the bug being fixed.
+        var signal = new JobCancellationSignal();
+        var executor = new JobExecutor(_container, _storage, _options, null, signal);
+        var job = new JobRecord
+        {
+            Id = "cancel-throw",
+            JobTypeName = typeof(CancellationThrowingJob).AssemblyQualifiedName!,
+            State = JobState.Processing,
+            CreatedAt = DateTime.UtcNow,
+            MaxRetries = 3,
+        };
+        await _storage.CreateJobAsync(job);
+
+        var execution = executor.ExecuteAsync(job, CancellationToken.None);
+        await CancelOnceRunningAsync(signal, "cancel-throw");
+        await execution;
+
+        var stored = await _storage.GetJobAsync("cancel-throw");
+        Assert.Equal(JobState.Cancelled, stored!.State);
+        Assert.Equal(0, stored.RetryCount);
+        Assert.Null(stored.NextRetryAt);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UnregistersTheJobAfterExecution()
+    {
+        var signal = new JobCancellationSignal();
+        var executor = new JobExecutor(_container, _storage, _options, null, signal);
+        var job = new JobRecord
+        {
+            Id = "cancel-3",
+            JobTypeName = typeof(SuccessJob).AssemblyQualifiedName!,
+            State = JobState.Processing,
+            CreatedAt = DateTime.UtcNow,
+            MaxRetries = 3,
+        };
+        await _storage.CreateJobAsync(job);
+
+        await executor.ExecuteAsync(job, CancellationToken.None);
+
+        Assert.False(signal.TryCancel("cancel-3"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_HonoursCancellationRequestedBeforeSignalRegistration()
+    {
+        SuccessJob.Executed = false;
+        var signal = new JobCancellationSignal();
+        var executor = new JobExecutor(_container, _storage, _options, null, signal);
+
+        // The worker fetched this copy before CancelAsync persisted its marker. The persisted
+        // copy therefore carries the request while the executor's stale copy does not.
+        var persisted = new JobRecord
+        {
+            Id = "cancel-before-register",
+            JobTypeName = typeof(SuccessJob).AssemblyQualifiedName!,
+            State = JobState.Processing,
+            CreatedAt = DateTime.UtcNow,
+            MaxRetries = 3,
+            CancellationRequestedAt = DateTime.UtcNow,
+        };
+        await _storage.CreateJobAsync(persisted);
+
+        var staleWorkerCopy = new JobRecord
+        {
+            Id = persisted.Id,
+            JobTypeName = persisted.JobTypeName,
+            State = JobState.Processing,
+            CreatedAt = persisted.CreatedAt,
+            MaxRetries = persisted.MaxRetries,
+        };
+
+        await executor.ExecuteAsync(staleWorkerCopy, CancellationToken.None);
+
+        var stored = await _storage.GetJobAsync(persisted.Id);
+        Assert.False(SuccessJob.Executed);
+        Assert.Equal(JobState.Cancelled, stored!.State);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_TimesOutATypedJob()
+    {
+        SlowTypedJob.ObservedCancellation = false;
+        var executor = new JobExecutor(_container, _storage, _options, null);
+        var job = new JobRecord
+        {
+            Id = "typed-timeout",
+            JobTypeName = typeof(SlowTypedJob).AssemblyQualifiedName!,
+            ArgsTypeName = typeof(ExecutorTestArgs).AssemblyQualifiedName!,
+            // Serialized with the executor's own options so the round trip matches how the
+            // job server deserializes; a mismatch here binds no properties and quietly
+            // misleads whoever copies this test next.
+            SerializedArgs = System.Text.Json.JsonSerializer.Serialize(
+                new ExecutorTestArgs(),
+                Darkraise.Constants.DefaultSerializerOptions
+            ),
+            State = JobState.Processing,
+            CreatedAt = DateTime.UtcNow,
+            MaxRetries = 0,
+            TimeoutSeconds = 1,
+        };
+        await _storage.CreateJobAsync(job);
+
+        await executor.ExecuteAsync(job, CancellationToken.None);
+
+        // Before this fix the typed path never received the timeout token, so the job ran to
+        // completion and was recorded as succeeded thirty seconds later.
+        var stored = await _storage.GetJobAsync("typed-timeout");
+        Assert.Equal(JobState.Failed, stored!.State);
+        Assert.Contains("timeout", stored.LastError!, StringComparison.OrdinalIgnoreCase);
+        Assert.True(SlowTypedJob.ObservedCancellation);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_StillTimesOutAnUntypedJob()
+    {
+        var executor = new JobExecutor(_container, _storage, _options, null);
+        var job = new JobRecord
+        {
+            Id = "untyped-timeout",
+            JobTypeName = typeof(SlowJob).AssemblyQualifiedName!,
+            State = JobState.Processing,
+            CreatedAt = DateTime.UtcNow,
+            MaxRetries = 0,
+            TimeoutSeconds = 1,
+        };
+        await _storage.CreateJobAsync(job);
+
+        await executor.ExecuteAsync(job, CancellationToken.None);
+
+        var stored = await _storage.GetJobAsync("untyped-timeout");
+        Assert.Equal(JobState.Failed, stored!.State);
+    }
+
+    [Fact]
+    public async Task MarkFailed_UsesThePerJobRetryDelayWhenOneIsSet()
+    {
+        var options = new JobsOptions { MaxRetries = 3, RetryBaseDelay = TimeSpan.FromMinutes(10) };
+        var executor = new JobExecutor(_container, _storage, options, null);
+        var job = new JobRecord
+        {
+            Id = "retry-delay",
+            JobTypeName = typeof(FailingJob).AssemblyQualifiedName!,
+            State = JobState.Processing,
+            CreatedAt = DateTime.UtcNow,
+            MaxRetries = 3,
+            RetryBaseDelaySeconds = 5,
+        };
+        await _storage.CreateJobAsync(job);
+
+        var before = DateTime.UtcNow;
+        await executor.ExecuteAsync(job, CancellationToken.None);
+
+        var stored = await _storage.GetJobAsync("retry-delay");
+        Assert.NotNull(stored!.NextRetryAt);
+        // Five seconds, not the ten-minute global default.
+        Assert.True(stored.NextRetryAt!.Value < before.AddMinutes(1), $"NextRetryAt was {stored.NextRetryAt}");
+    }
+
+    [Fact]
+    public async Task MarkFailed_FallsBackToTheGlobalRetryDelay()
+    {
+        var options = new JobsOptions { MaxRetries = 3, RetryBaseDelay = TimeSpan.FromSeconds(5) };
+        var executor = new JobExecutor(_container, _storage, options, null);
+        var job = new JobRecord
+        {
+            Id = "retry-default",
+            JobTypeName = typeof(FailingJob).AssemblyQualifiedName!,
+            State = JobState.Processing,
+            CreatedAt = DateTime.UtcNow,
+            MaxRetries = 3,
+        };
+        await _storage.CreateJobAsync(job);
+
+        var before = DateTime.UtcNow;
+        await executor.ExecuteAsync(job, CancellationToken.None);
+
+        var stored = await _storage.GetJobAsync("retry-default");
+        Assert.NotNull(stored!.NextRetryAt);
+        Assert.True(stored.NextRetryAt!.Value < before.AddMinutes(1));
+    }
+
+    /// <summary>
+    /// Cancels a job as soon as its execution has registered a token source. TryCancel returns
+    /// false until the executor registers, so retrying it is both the wait and the cancel; a
+    /// fixed sleep would make this test flaky on a loaded host.
+    /// </summary>
+    private static async Task CancelOnceRunningAsync(JobCancellationSignal signal, string jobId)
+    {
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            if (signal.TryCancel(jobId))
+                return;
+
+            await Task.Delay(10);
+        }
+
+        throw new TimeoutException($"Job {jobId} never registered its cancellation source.");
     }
 }

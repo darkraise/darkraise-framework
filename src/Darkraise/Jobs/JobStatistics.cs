@@ -44,4 +44,9 @@ public sealed class JobStatistics
     /// Gets or sets the number of jobs awaiting parent completion.
     /// </summary>
     public long AwaitingParent { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of cancelled jobs.
+    /// </summary>
+    public long Cancelled { get; set; }
 }

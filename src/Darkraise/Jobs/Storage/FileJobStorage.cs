@@ -209,6 +209,9 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
                 case JobState.Deleted:
                     stats.Deleted++;
                     break;
+                case JobState.Cancelled:
+                    stats.Cancelled++;
+                    break;
                 case JobState.AwaitingParent:
                     stats.AwaitingParent++;
                     break;
@@ -304,6 +307,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
             .Values.Where(j =>
                 (j.State == JobState.Succeeded && j.CompletedAt.HasValue && j.CompletedAt.Value < completedBefore)
                 || (j.State == JobState.Failed && j.CompletedAt.HasValue && j.CompletedAt.Value < failedBefore)
+                || (j.State == JobState.Cancelled && j.CompletedAt.HasValue && j.CompletedAt.Value < completedBefore)
                 || (j.State == JobState.Deleted)
             )
             .Select(j => j.Id)
