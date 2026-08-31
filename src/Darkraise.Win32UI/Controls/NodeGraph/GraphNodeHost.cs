@@ -23,6 +23,8 @@ internal sealed class GraphNodeHost : ContainerControl
 
     internal int ResizeHandlePaintCountForTests { get; private set; }
 
+    internal int CenterGripPaintCountForTests { get; private set; }
+
     /// <summary>
     /// Render-time visibility, separate from <see cref="Control.Visible"/>. An off-screen graph
     /// node stays logically visible (so graph ownership, selection and hit-testing remain correct)
@@ -142,18 +144,24 @@ internal sealed class GraphNodeHost : ContainerControl
 
         HandlePaintCountForTests = 0;
         ResizeHandlePaintCountForTests = 0;
+        CenterGripPaintCountForTests = 0;
         float radius = NodeGraph.HandleVisualRadius * _zoom;
 
         // A node that cannot be connected has no grabbable handles at all — painting them anyway
         // would offer the user targets that NodeGraph.HandleAt and FindSnapTarget both refuse.
         bool active = Node.Selected || ReferenceEquals(graph.HoveredNode, Node);
         bool showGrips = Node.EdgeAttachment == EdgeAttachment.Perimeter && active;
-        IReadOnlyList<GraphHandle> handles =
-            Node.EdgeAttachment == EdgeAttachment.Perimeter ? (showGrips ? graph.ActiveGrips(Node) : []) : Node.Handles;
-
-        // A connection drag shows every node's handles whatever the visibility: they are the drop
-        // targets, and a target the user cannot see is one they cannot aim for.
         bool showHandles = graph.Options.Nodes.HandleVisibility == GraphHandleVisibility.Always || active || graph.IsConnecting;
+
+        // On a node that connects from its centre the ports are no longer press targets, so painting
+        // them would offer an affordance that does nothing. They come back for the length of a drag,
+        // when they are the drop targets and a target nobody can see is one nobody can aim for.
+        bool centreMode = graph.EffectiveConnectMode(Node) == GraphConnectMode.Center;
+        IReadOnlyList<GraphHandle> handles =
+            centreMode && !graph.IsConnecting ? []
+            : Node.EdgeAttachment == EdgeAttachment.Perimeter ? (showGrips ? graph.ActiveGrips(Node) : [])
+            : Node.Handles;
+
         if (Node.Connectable && showHandles)
             foreach (var handle in handles)
             {
@@ -172,6 +180,28 @@ internal sealed class GraphNodeHost : ContainerControl
                 ctx.DrawEllipse(cx - radius, cy - radius, radius * 2f, radius * 2f, Tokens.Border, 1f);
                 HandlePaintCountForTests++;
             }
+
+        if (Node.Connectable && showHandles && centreMode)
+        {
+            var centre = graph.NodeCentre(Node);
+            float ringRadius = graph.CenterGripRadiusFor(Node) * _zoom;
+            float cx = (centre.X - Node.X) * _zoom;
+            float cy = (centre.Y - Node.Y) * _zoom;
+
+            // A ring rather than a filled disc: the node's own content sits under it, and a solid
+            // patch in the middle of a card would read as damage rather than as an affordance.
+            bool armed = graph.HoveredConnectNode is { } hovered && ReferenceEquals(hovered, Node);
+            ctx.FillEllipse(cx - ringRadius, cy - ringRadius, ringRadius * 2f, ringRadius * 2f, Tokens.SurfaceRaised);
+            ctx.DrawEllipse(
+                cx - ringRadius,
+                cy - ringRadius,
+                ringRadius * 2f,
+                ringRadius * 2f,
+                armed ? Tokens.Primary.Base : Tokens.Border,
+                armed ? 2f : 1f
+            );
+            CenterGripPaintCountForTests++;
+        }
 
         // Gated on Resizable && Selected, not Connectable — a node can be resizable without being
         // connectable, and a grip painted on an unselected node would be invisible but grabbable.

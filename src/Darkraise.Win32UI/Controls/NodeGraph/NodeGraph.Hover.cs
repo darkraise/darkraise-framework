@@ -15,6 +15,8 @@ public partial class NodeGraph
 
     internal (GraphNode Node, GraphHandle Handle)? HoveredHandle => _hoveredHandle;
 
+    internal GraphNode? HoveredConnectNode { get; private set; }
+
     /// <summary>
     /// The overlay child under the pointer, if any. Resolved before graph objects because chrome
     /// paints above them: a pointer over a toolbar is over the toolbar, not over the node behind
