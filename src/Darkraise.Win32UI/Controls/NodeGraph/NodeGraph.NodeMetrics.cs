@@ -133,8 +133,8 @@ public partial class NodeGraph
     /// <summary>
     /// The rectangle the USER sees: the footprint, plus an outside caption the footprint deliberately
     /// ignores. Its consumers are exactly view fitting, the minimap, marquee selection, hover and
-    /// context hit-testing, label editing and toolbar anchoring — everywhere the difference is
-    /// visible or grabbable. Layout, routing, collision, edge anchoring, alignment guides, z-order,
+    /// context hit-testing, label editing, toolbar anchoring and viewport culling — everywhere the
+    /// difference is visible or grabbable. Layout, routing, collision, edge anchoring, alignment guides, z-order,
     /// annotations and serialisation all keep using the footprint. Adding a consumer to this list is
     /// a design change, not a judgement call: the two-rectangle model was rejected for layout and is
     /// reintroduced only where leaving it out is something the user would notice.
