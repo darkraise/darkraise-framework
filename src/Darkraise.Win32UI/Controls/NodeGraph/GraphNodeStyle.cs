@@ -12,6 +12,13 @@ public sealed class GraphNodeStyle
 {
     internal Action? Changed { get; set; }
 
+    /// <summary>
+    /// Raised instead of <see cref="Changed"/> by the one property that decides how big the node is
+    /// rather than only how it looks. Falls back to <see cref="Changed"/> when nothing subscribes,
+    /// so a style with no owner still notifies exactly as it did.
+    /// </summary>
+    internal Action? MetricsChanged { get; set; }
+
     private Color? _fill;
 
     public Color? Fill
@@ -79,12 +86,27 @@ public sealed class GraphNodeStyle
         set => Set(ref _fontSize, value);
     }
 
-    private LabelPlacement _labelPlacement;
+    private LabelPlacement? _labelPlacement;
 
-    public LabelPlacement LabelPlacement
+    /// <summary>
+    /// Where this node's name is drawn, or null to inherit the graph's
+    /// <see cref="GraphNodeOptions.LabelPlacement"/>. It stays on the style rather than moving to
+    /// <see cref="GraphNode"/> because it already serialises inside the style object — splitting the
+    /// concept across two objects would split it across two JSON locations too.
+    /// </summary>
+    public LabelPlacement? LabelPlacement
     {
         get => _labelPlacement;
-        set => Set(ref _labelPlacement, value);
+        set
+        {
+            if (_labelPlacement == value)
+                return;
+            _labelPlacement = value;
+
+            // A moved name empties or refills the built-in card, whose whole content is that name, so
+            // this is a size change and not a repaint.
+            (MetricsChanged ?? Changed)?.Invoke();
+        }
     }
 
     private void Set<T>(ref T field, T value)

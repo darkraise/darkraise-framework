@@ -74,7 +74,9 @@ internal sealed partial class ShapeContent : Control
 
         // Edges paint beneath every node host, so a filled container would hide the flows drawn
         // across it. A pool or lane therefore fills only when the author asks for a colour.
-        bool paintsFill = _node.ShowBackground && (_node.Shape is not (GraphShape.BpmnPool or GraphShape.BpmnLane) || _node.Style.Fill is not null);
+        bool paintsFill =
+            _node.ShowBackground
+            && (_node.Shape is not (GraphShape.BpmnPool or GraphShape.BpmnLane) || _node.Style.Fill is not null);
 
         if (paintsOutline)
         {
@@ -127,7 +129,10 @@ internal sealed partial class ShapeContent : Control
         if (label.Length == 0)
             return;
 
-        var rect = geometry.LabelRect(w, h, _node.Style.LabelPlacement);
+        // The node's owner is the only thing that can resolve an inherited placement; a shape built
+        // for a node not yet in a graph falls back to its own value and then to Inside.
+        var placement = _node.Owner?.ResolvedLabelPlacement(_node) ?? _node.Style.LabelPlacement ?? LabelPlacement.Inside;
+        var rect = geometry.LabelRect(w, h, placement);
         var (textW, textH) = ctx.MeasureText(label, Tokens.FontFamily, style.FontSize, 0);
         string shown = textW <= rect.Width ? label : Elide(ctx, label, rect.Width, style.FontSize);
         var (shownW, _) = ctx.MeasureText(shown, Tokens.FontFamily, style.FontSize, 0);

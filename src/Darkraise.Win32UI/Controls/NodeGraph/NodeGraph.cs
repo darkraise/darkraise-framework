@@ -40,16 +40,30 @@ public partial class NodeGraph : ContainerControl
 
     internal GraphNodeHost? HostFor(GraphNode node) => _hosts.GetValueOrDefault(node.Id);
 
-    /// <summary>Register a template that builds the content control for nodes of the given type.</summary>
+    /// <summary>
+    /// Register a template that builds the content control for nodes of the given type. Content is
+    /// arranged to fill the node's box: a consumer template measures and lays itself out exactly as
+    /// it does today, and the graph's node padding never reaches it — not through the graph default
+    /// and not through <see cref="GraphNode.Padding"/> either, because content written to fill its
+    /// own box is squeezed by an inset however that inset was configured. A template that wants the
+    /// host to inset its content builds the inset into the content, the way every other Win32UI
+    /// control does.
+    /// </summary>
     public void RegisterNodeType(
         string type,
         Func<GraphNode, Control> contentFactory,
         IReadOnlyList<GraphHandle>? defaultHandles = null
-    ) => _nodeTypes.Register(type, contentFactory, defaultHandles);
+    ) => _nodeTypes.Register(type, contentFactory, defaultHandles, appliesPadding: false);
+
+    private void RegisterPaddedNodeType(
+        string type,
+        Func<GraphNode, Control> contentFactory,
+        IReadOnlyList<GraphHandle>? defaultHandles
+    ) => _nodeTypes.Register(type, contentFactory, defaultHandles, appliesPadding: true);
 
     private void RegisterBuiltInNodeTypes()
     {
-        RegisterNodeType(
+        RegisterPaddedNodeType(
             "default",
             BuildLabelCard,
             [
@@ -67,7 +81,7 @@ public partial class NodeGraph : ContainerControl
                 },
             ]
         );
-        RegisterNodeType(
+        RegisterPaddedNodeType(
             "input",
             BuildLabelCard,
             [
@@ -79,7 +93,7 @@ public partial class NodeGraph : ContainerControl
                 },
             ]
         );
-        RegisterNodeType(
+        RegisterPaddedNodeType(
             "output",
             BuildLabelCard,
             [

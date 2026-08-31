@@ -141,7 +141,7 @@ public partial class NodeGraph
         && s.CornerRadius is null
         && s.TextColor is null
         && s.FontSize is null
-        && s.LabelPlacement == LabelPlacement.Inside;
+        && s.LabelPlacement is null;
 
     private static void WriteStyle(Utf8JsonWriter writer, GraphNodeStyle style)
     {
@@ -165,8 +165,8 @@ public partial class NodeGraph
             writer.WriteString("textColor", ToHex(text));
         if (style.FontSize is { } font)
             writer.WriteNumber("fontSize", font);
-        if (style.LabelPlacement != LabelPlacement.Inside)
-            writer.WriteString("labelPlacement", style.LabelPlacement.ToString());
+        if (style.LabelPlacement is { } placement)
+            writer.WriteString("labelPlacement", placement.ToString());
         writer.WriteEndObject();
     }
 
@@ -326,7 +326,8 @@ public partial class NodeGraph
                     throw new AggregateException(
                         "Loading the graph document failed, and restoring the previous contents also failed.",
                         loadFailure,
-                        restoreFailure);
+                        restoreFailure
+                    );
                 }
                 throw;
             }
@@ -416,7 +417,9 @@ public partial class NodeGraph
         style.CornerRadius = OptionalSingle(element, "cornerRadius");
         style.TextColor = ParseColor(OptionalString(element, "textColor"));
         style.FontSize = OptionalSingle(element, "fontSize");
-        style.LabelPlacement = ParseEnum(OptionalString(element, "labelPlacement"), LabelPlacement.Inside);
+        style.LabelPlacement = OptionalString(element, "labelPlacement") is { } placement
+            ? ParseEnum(placement, LabelPlacement.Inside)
+            : null;
     }
 
     private static GraphShapeData ReadShapeData(JsonElement element)

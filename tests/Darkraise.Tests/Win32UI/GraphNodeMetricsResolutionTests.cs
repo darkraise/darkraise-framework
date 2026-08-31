@@ -1,0 +1,146 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Layout.Graph;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class GraphNodeMetricsResolutionTests
+{
+    public GraphNodeMetricsResolutionTests() => ThemeManager.Initialize();
+
+    private static NodeGraph Canvas()
+    {
+        var graph = new NodeGraph { IsVisualNode = true };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        return graph;
+    }
+
+    private static GraphNode Card(NodeGraph graph, string id = "a")
+    {
+        var node = new GraphNode { Id = id, Label = "Hello" };
+        graph.Nodes.Add(node);
+        return node;
+    }
+
+    [Fact]
+    public void ANullOverrideInheritsTheGraphDefault()
+    {
+        var graph = Canvas();
+        var node = Card(graph);
+        graph.Options.Nodes.Chrome = NodeChrome.None;
+        graph.Options.Nodes.LabelPlacement = LabelPlacement.Below;
+        graph.Options.Nodes.LabelInFootprint = true;
+
+        Assert.Equal(NodeChrome.None, graph.ResolvedChrome(node));
+        Assert.Equal(LabelPlacement.Below, graph.ResolvedLabelPlacement(node));
+        Assert.True(graph.ResolvedLabelInFootprint(node));
+    }
+
+    [Fact]
+    public void APerNodeValueWinsOverTheGraphDefault()
+    {
+        var graph = Canvas();
+        var node = Card(graph);
+        graph.Options.Nodes.Chrome = NodeChrome.None;
+        graph.Options.Nodes.LabelPlacement = LabelPlacement.Below;
+        node.Chrome = NodeChrome.Box;
+        node.Style.LabelPlacement = LabelPlacement.Above;
+
+        Assert.Equal(NodeChrome.Box, graph.ResolvedChrome(node));
+        Assert.Equal(LabelPlacement.Above, graph.ResolvedLabelPlacement(node));
+    }
+
+    [Fact]
+    public void ABuiltInCardTakesTheThemesContainerPaddingWhenNothingOverridesIt()
+    {
+        var graph = Canvas();
+        var node = Card(graph);
+
+        Assert.Equal(ThemeManager.Current.ContainerPadding, graph.ResolvedPadding(node), 3);
+    }
+
+    [Fact]
+    public void AConsumerRegisteredTemplateGetsNoPaddingWhateverTheGraphSays()
+    {
+        var graph = Canvas();
+        graph.RegisterNodeType(
+            "custom",
+            _ => new Panel
+            {
+                Width = 40,
+                Height = 20,
+                IsVisualNode = true,
+            }
+        );
+        graph.Options.Nodes.Padding = 24f;
+
+        var node = new GraphNode { Id = "c", Type = "custom" };
+        graph.Nodes.Add(node);
+
+        Assert.Equal(0f, graph.ResolvedPadding(node));
+    }
+
+    [Fact]
+    public void AShapeGetsNoPaddingBecauseItsOutlineIsItsBox()
+    {
+        var graph = Canvas();
+        graph.Options.Nodes.Padding = 24f;
+
+        var node = new GraphNode
+        {
+            Id = "s",
+            Type = "shape",
+            Shape = GraphShape.Rectangle,
+        };
+        graph.Nodes.Add(node);
+
+        Assert.Equal(0f, graph.ResolvedPadding(node));
+    }
+
+    [Fact]
+    public void ChromeNoneZeroesBothThePaddingAndTheMinimum()
+    {
+        var graph = Canvas();
+        var node = Card(graph);
+        graph.Options.Nodes.Padding = 24f;
+        graph.Options.Nodes.MinSize = new GraphSize(120f, 60f);
+        node.Chrome = NodeChrome.None;
+
+        Assert.Equal(0f, graph.ResolvedPadding(node));
+        Assert.Equal(new GraphSize(0f, 0f), graph.ResolvedMinSize(node));
+    }
+
+    [Fact]
+    public void AnExplicitPaddingOfZeroIsHonouredRatherThanTreatedAsAbsent()
+    {
+        var graph = Canvas();
+        var node = Card(graph);
+        node.Padding = 0f;
+
+        Assert.Equal(0f, graph.ResolvedPadding(node));
+    }
+
+    [Fact]
+    public void APerNodeMetricWriteNotifiesTheGraphSoTheNodeCanBeReMeasured()
+    {
+        var graph = Canvas();
+        var node = Card(graph);
+        int before = graph.RestyleCountForTests;
+
+        node.Chrome = NodeChrome.None;
+
+        Assert.True(graph.RestyleCountForTests > before);
+    }
+
+    [Fact]
+    public void ANodeMetricRejectsAValueThatCouldNotBeAnInset()
+    {
+        var graph = Canvas();
+        var node = Card(graph);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => node.Padding = -1f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => node.MinSize = new GraphSize(float.NaN, 0f));
+    }
+}
