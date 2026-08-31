@@ -52,4 +52,17 @@ public partial class NodeGraph
             Options.Interaction.CenterGripRadius,
             CenterGripExtentFraction * MathF.Min(node.EffectiveWidth, node.EffectiveHeight)
         );
+
+    /// <summary>
+    /// The connect affordance under a point on one node, whichever mode that node effectively
+    /// carries. One entry point so the press path, the hover path and the painter cannot drift on
+    /// which affordance is live where.
+    /// </summary>
+    internal GraphHandle? ConnectAffordanceAt(GraphNode node, float screenX, float screenY) =>
+        EffectiveConnectMode(node) switch
+        {
+            GraphConnectMode.Center => CenterGripAt(node, screenX, screenY),
+            GraphConnectMode.PerimeterHover => PerimeterBandGripAt(node, screenX, screenY),
+            _ => null,
+        };
 }
