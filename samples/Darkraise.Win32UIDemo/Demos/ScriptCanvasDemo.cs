@@ -30,7 +30,13 @@ internal static class ScriptCanvasDemo
         public SquareIconContent(GraphNode node, IconKind kind, string label)
         {
             _node = node;
-            _icon = new Icon { Kind = kind, IconSize = 16, StrokeThickness = 1.6f, IsHitTestVisible = false };
+            _icon = new Icon
+            {
+                Kind = kind,
+                IconSize = 16,
+                StrokeThickness = 1.6f,
+                IsHitTestVisible = false,
+            };
             _label = label;
             Add(_icon);
             IsHitTestVisible = false;
@@ -57,23 +63,45 @@ internal static class ScriptCanvasDemo
                 ctx.DrawRoundedRect(area.X, area.Y, area.Width, area.Height, Tokens.RadiusMd, Tokens.Primary.Base, 1.5f);
             }
             else if (_node.Selected || _node.Hovered)
-                ctx.DrawRoundedRect(area.X, area.Y, area.Width, area.Height, Tokens.RadiusMd, _node.Selected ? Tokens.Primary.Base : Tokens.BorderHover, 1.5f);
+                ctx.DrawRoundedRect(
+                    area.X,
+                    area.Y,
+                    area.Width,
+                    area.Height,
+                    Tokens.RadiusMd,
+                    _node.Selected ? Tokens.Primary.Base : Tokens.BorderHover,
+                    1.5f
+                );
             var (w, h) = ctx.MeasureText(_label, Tokens.FontFamily, Tokens.FontSizeCaption, 0);
-            ctx.DrawText(_label, Tokens.FontFamily, Tokens.FontSizeCaption, 0, Tokens.Foreground, area.X + ((area.Width - w) / 2f), area.Y + area.Height + 4f, w + 1, h + 1);
+            ctx.DrawText(
+                _label,
+                Tokens.FontFamily,
+                Tokens.FontSizeCaption,
+                0,
+                Tokens.Foreground,
+                area.X + ((area.Width - w) / 2f),
+                area.Y + area.Height + 4f,
+                w + 1,
+                h + 1
+            );
         }
     }
 
     public static Control Build()
     {
-        var graph = new NodeGraph
-        {
-            Background = GraphBackground.Dots,
-            ConnectionLineRouting = GraphEdgeRouting.SmoothStep,
-            ShowMinimap = false,
-            ShowZoomControls = true,
-            FitViewOnLoad = true,
-            SpreadStepEdges = true,
-        };
+        // Populated BEFORE the graph is constructed, not after: assigning an options instance
+        // replaces the whole configuration, so anything set on the graph first would be discarded by
+        // the preset rather than refined by it. Everything the preset deliberately leaves to the app
+        // — the backdrop, the link style — is set here, on top of it.
+        var options = GraphOptions.RScript();
+        options.Chrome.Background = GraphBackground.Dots;
+        options.Chrome.ShowMinimap = false;
+        options.Chrome.ShowZoomControls = true;
+        options.Edges.Routing = GraphEdgeRouting.SmoothStep;
+        options.Edges.SpreadStepEdges = true;
+        options.Viewport.FitViewOnLoad = true;
+
+        var graph = new NodeGraph { Options = options };
         graph.RegisterNodeType("script", node => new SquareIconContent(node, (IconKind)node.Tag!, node.Label ?? node.Id));
 
         (string Id, string Label, IconKind Icon, float X, float Y)[] nodes =
@@ -101,10 +129,38 @@ internal static class ScriptCanvasDemo
                 Height = Square,
                 Tag = icon,
             };
-            node.Handles.Add(new GraphHandle { Id = "in-left", Kind = HandleKind.Target, Side = HandleSide.Left });
-            node.Handles.Add(new GraphHandle { Id = "in-top", Kind = HandleKind.Target, Side = HandleSide.Top });
-            node.Handles.Add(new GraphHandle { Id = "out-right", Kind = HandleKind.Source, Side = HandleSide.Right });
-            node.Handles.Add(new GraphHandle { Id = "out-bottom", Kind = HandleKind.Source, Side = HandleSide.Bottom });
+            node.Handles.Add(
+                new GraphHandle
+                {
+                    Id = "in-left",
+                    Kind = HandleKind.Target,
+                    Side = HandleSide.Left,
+                }
+            );
+            node.Handles.Add(
+                new GraphHandle
+                {
+                    Id = "in-top",
+                    Kind = HandleKind.Target,
+                    Side = HandleSide.Top,
+                }
+            );
+            node.Handles.Add(
+                new GraphHandle
+                {
+                    Id = "out-right",
+                    Kind = HandleKind.Source,
+                    Side = HandleSide.Right,
+                }
+            );
+            node.Handles.Add(
+                new GraphHandle
+                {
+                    Id = "out-bottom",
+                    Kind = HandleKind.Source,
+                    Side = HandleSide.Bottom,
+                }
+            );
             graph.Nodes.Add(node);
         }
 
@@ -125,13 +181,21 @@ internal static class ScriptCanvasDemo
         };
 
         var ports = new CheckBox { Text = "Ports always" };
-        ports.CheckedChanged += on => graph.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
+        ports.CheckedChanged += on =>
+            graph.Options.Nodes.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
 
         var spread = new CheckBox { Text = "Spread steps", IsChecked = true };
-        spread.CheckedChanged += on => graph.SpreadStepEdges = on;
+        spread.CheckedChanged += on => graph.Options.Edges.SpreadStepEdges = on;
 
         var header = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
-        header.Add(new Label { Text = "Script canvas", FontSizeKind = FontSize.Lg, FontWeight = 700 });
+        header.Add(
+            new Label
+            {
+                Text = "Script canvas",
+                FontSizeKind = FontSize.Lg,
+                FontWeight = 700,
+            }
+        );
         header.Add(new Divider { Orientation = Orientation.Vertical });
         header.Add(background);
         header.Add(ports);
