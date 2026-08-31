@@ -79,9 +79,22 @@ public partial class NodeGraph
             return true;
         if (_connectionSourceNode is null || _connectionSourceHandle is null)
             return false;
+        if (ResolvePinnedHandle(_connectionSourceNode, _connectionSourceHandle, candidate.Node) is not { } sourceHandle)
+            return false;
 
-        return predicate(Normalise(_connectionSourceNode, _connectionSourceHandle, candidate.Node, candidate.Handle));
+        return predicate(Normalise(_connectionSourceNode, sourceHandle, candidate.Node, candidate.Handle));
     }
+
+    /// <summary>
+    /// The pending line the user sees while dragging and the edge <see cref="CompleteConnection"/>
+    /// commits have to agree on what a body-started end resolves to, or a consumer's
+    /// <see cref="IsValidConnection"/> hook is handed one handle id while tinting the line and a
+    /// different one at the drop — accepting or rejecting a shape it never actually saw twice.
+    /// </summary>
+    private GraphHandle? ResolvePinnedHandle(GraphNode node, GraphHandle handle, GraphNode peer) =>
+        IsSyntheticPerimeterHandle(handle) && node.EdgeAttachment == EdgeAttachment.Fixed
+            ? NearestHandleToward(node, NodeCentre(peer), handle.Kind)
+            : handle;
 
     /// <summary>An edge always runs source -> target regardless of which end the drag started from.</summary>
     private static GraphConnection Normalise(
@@ -221,19 +234,12 @@ public partial class NodeGraph
         if (source is null || sourceHandle is null || snap is null)
             return;
 
-        // The source end has the identical hole the target end does: the grip a body press pinned is
-        // synthetic, and a synthetic grip recorded against a fixed node resolves to nothing at render
-        // time. Resolve it toward the peer, and abandon the connection outright if the node offers no
-        // handle of the right kind — a dead edge is worse than no edge.
-        if (IsSyntheticPerimeterHandle(sourceHandle) && source.EdgeAttachment == EdgeAttachment.Fixed)
-        {
-            if (NearestHandleToward(source, NodeCentre(snap.Value.Node), sourceHandle.Kind) is not { } resolved)
-                return;
+        // Abandon outright when the pinned end has no real handle to resolve to — a dead edge is
+        // worse than no edge.
+        if (ResolvePinnedHandle(source, sourceHandle, snap.Value.Node) is not { } resolvedSource)
+            return;
 
-            sourceHandle = resolved;
-        }
-
-        var connection = Normalise(source, sourceHandle, snap.Value.Node, snap.Value.Handle);
+        var connection = Normalise(source, resolvedSource, snap.Value.Node, snap.Value.Handle);
         if (Options.Interaction.IsValidConnection is { } predicate && !predicate(connection))
             return;
 

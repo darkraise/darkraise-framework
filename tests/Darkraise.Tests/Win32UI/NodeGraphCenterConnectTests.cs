@@ -225,12 +225,34 @@ public class NodeGraphCenterConnectTests
     public void AFixedNodeWithNoMatchingHandleCommitsNothingRatherThanADeadEdge()
     {
         var graph = TwoCards();
-        var target = graph.Nodes["b"]!;
-        foreach (var handle in target.Handles.Where(h => h.Kind == HandleKind.Target).ToList())
-            target.Handles.Remove(handle);
+        // The centre grip is synthetic and unconditional — CenterGripAt hands it out without ever
+        // checking the node's real handles — so pressing "a" still arms a drag even though "a" has
+        // no Source handle left to resolve that grip to at commit.
+        var source = graph.Nodes["a"]!;
+        foreach (var handle in source.Handles.Where(h => h.Kind == HandleKind.Source).ToList())
+            source.Handles.Remove(handle);
 
         var edge = ConnectCentreToCentre(graph);
 
         Assert.Null(edge);
+    }
+
+    [Fact]
+    public void TheValidationHookSeesTheSameHandleDuringTheDragAsAtCommit()
+    {
+        var graph = TwoCards();
+        var seen = new List<GraphConnection>();
+        graph.Options.Interaction.IsValidConnection = connection =>
+        {
+            seen.Add(connection);
+            return true;
+        };
+
+        var edge = ConnectCentreToCentre(graph);
+
+        Assert.NotNull(edge);
+        Assert.NotEmpty(seen);
+        Assert.DoesNotContain(seen, c => c.SourceHandleId == "perimeter-out");
+        Assert.Equal(edge.SourceHandleId, seen[^1].SourceHandleId);
     }
 }
