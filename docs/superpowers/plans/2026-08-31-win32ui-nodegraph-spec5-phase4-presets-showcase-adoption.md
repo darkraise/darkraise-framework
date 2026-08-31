@@ -2480,5 +2480,14 @@ git commit -m "test(nodegraph): pin the shipped preset set"
   feels unusable under `PerimeterHover`, that is recorded as a finding, not acted on: changing
   `PerimeterHoverBand`'s default would move every `PerimeterHover` consumer at once.
 - **No new test seams.** Every assertion in this phase goes through a seam that already exists.
+- **No kind-checking for `ReadDash` or the root `version` key.** `NodeGraph.Json.cs`'s `ReadDash`
+  array reads (around lines 486-488) and the root `version` read (around line 304) bypass
+  `TryReadOptional` entirely, so neither names the offending key when it refuses — a larger and
+  differently-shaped gap than the `zIndex` one this phase closed, needing kind-check plumbing for
+  arrays. Two reviewers judged leaving it out of scope defensible but said it must not be dropped.
+- **No pointer-driven interaction verification.** There is no way to drive mouse input against a
+  native custom-painted Win32 window in this environment, so hover-to-connect, mid-body drag,
+  corner resize, Ctrl+click deselect and grid-snap were verified mechanically through test seams
+  rather than by hand across the showcase tasks. Genuine feel remains an owner judgement.
 
 Task 12, Step 4 revisits this section and folds in whatever Tasks 8 and 9 actually found by eye.
