@@ -227,10 +227,11 @@ public partial class NodeGraph
         {
             if (!node.Visible)
                 continue;
-            minX = Math.Min(minX, node.X);
-            minY = Math.Min(minY, node.Y);
-            maxX = Math.Max(maxX, node.X + node.EffectiveWidth);
-            maxY = Math.Max(maxY, node.Y + node.EffectiveHeight);
+            var bounds = VisualBounds(node);
+            minX = Math.Min(minX, bounds.X);
+            minY = Math.Min(minY, bounds.Y);
+            maxX = Math.Max(maxX, bounds.Right);
+            maxY = Math.Max(maxY, bounds.Bottom);
         }
 
         if (minX > maxX || minY > maxY)

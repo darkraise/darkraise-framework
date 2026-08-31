@@ -153,14 +153,17 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// Centre chrome horizontally over a node and sit it <paramref name="gap"/> units above the
-    /// node's top edge, in canvas-local coordinates. The chrome's own size is never touched, so it
-    /// stays legible at every zoom while the node it points at does not.
+    /// Centre chrome horizontally over a node and sit it <paramref name="gap"/> units above the top
+    /// of its visual bounds, in canvas-local coordinates. The chrome's own size is never touched, so
+    /// it stays legible at every zoom while the node it points at does not.
     /// </summary>
     internal void AnchorToNode(Control chrome, GraphNode node, int gap)
     {
-        var topLeft = GraphToScreen(node.X, node.Y);
-        float screenWidth = node.EffectiveWidth * Viewport.Zoom;
+        // The visible rectangle, not the footprint: an Above caption sits between the box and where
+        // the toolbar would otherwise land, and the two would overlap.
+        var bounds = VisualBounds(node);
+        var topLeft = GraphToScreen(bounds.X, bounds.Y);
+        float screenWidth = bounds.Width * Viewport.Zoom;
         chrome.X = (int)MathF.Round(topLeft.X + (screenWidth - chrome.Width) / 2f);
         chrome.Y = (int)MathF.Round(topLeft.Y) - chrome.Height - gap;
     }

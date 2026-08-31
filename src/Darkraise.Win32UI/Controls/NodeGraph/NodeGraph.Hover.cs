@@ -102,13 +102,13 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// The topmost visible node containing a screen point, or null. Resolved through the HOSTS in
-    /// reverse child order rather than the model list, because that is the order both the renderer
-    /// and HitTestEngine use: hosts are appended as they are materialised, so after an insert into
-    /// <see cref="Nodes"/> at any position but the end, or a same-id replace, the model order and
-    /// the child order disagree, and reading the model here made hover highlight one node while a click
-    /// selected the one visibly on top of it. <see cref="EdgeAt"/> keeps the edge side honest the
-    /// same way, by testing the pass that paints last first.
+    /// The topmost visible node whose visual bounds contain a screen point, or null. Resolved
+    /// through the HOSTS in reverse child order rather than the model list, because that is the
+    /// order both the renderer and HitTestEngine use: hosts are appended as they are materialised,
+    /// so after an insert into <see cref="Nodes"/> at any position but the end, or a same-id
+    /// replace, the model order and the child order disagree, and reading the model here made hover
+    /// highlight one node while a click selected the one visibly on top of it. <see cref="EdgeAt"/>
+    /// keeps the edge side honest the same way, by testing the pass that paints last first.
     /// </summary>
     internal GraphNode? NodeAtForTests(float screenX, float screenY) => NodeAt(screenX, screenY);
 
@@ -123,7 +123,8 @@ public partial class NodeGraph
             var node = host.Node;
             if (!node.Visible)
                 continue;
-            if (p.X >= node.X && p.X <= node.X + node.EffectiveWidth && p.Y >= node.Y && p.Y <= node.Y + node.EffectiveHeight)
+            var bounds = VisualBounds(node);
+            if (p.X >= bounds.X && p.X <= bounds.Right && p.Y >= bounds.Y && p.Y <= bounds.Bottom)
                 return node;
         }
 

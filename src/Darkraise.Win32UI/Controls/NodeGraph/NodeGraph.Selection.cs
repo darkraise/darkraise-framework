@@ -355,11 +355,9 @@ public partial class NodeGraph
             if (!node.Selectable || !node.Visible)
                 continue;
 
+            var bounds = VisualBounds(node);
             bool intersects =
-                node.X < bottomRight.X
-                && node.X + node.EffectiveWidth > topLeft.X
-                && node.Y < bottomRight.Y
-                && node.Y + node.EffectiveHeight > topLeft.Y;
+                bounds.X < bottomRight.X && bounds.Right > topLeft.X && bounds.Y < bottomRight.Y && bounds.Bottom > topLeft.Y;
             if (intersects)
                 hit.Add(node);
         }

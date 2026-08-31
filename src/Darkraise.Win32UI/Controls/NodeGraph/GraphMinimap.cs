@@ -69,10 +69,11 @@ internal sealed class GraphMinimap : Control
         {
             if (!node.Visible)
                 continue;
-            minX = MathF.Min(minX, node.X);
-            minY = MathF.Min(minY, node.Y);
-            maxX = MathF.Max(maxX, node.X + node.EffectiveWidth);
-            maxY = MathF.Max(maxY, node.Y + node.EffectiveHeight);
+            var bounds = _graph.VisualBounds(node);
+            minX = MathF.Min(minX, bounds.X);
+            minY = MathF.Min(minY, bounds.Y);
+            maxX = MathF.Max(maxX, bounds.Right);
+            maxY = MathF.Max(maxY, bounds.Bottom);
         }
 
         if (minX > maxX)
@@ -129,12 +130,13 @@ internal sealed class GraphMinimap : Control
         {
             if (!node.Visible)
                 continue;
-            var topLeft = MapToMinimap(new GraphPoint(node.X, node.Y));
+            var bounds = _graph.VisualBounds(node);
+            var topLeft = MapToMinimap(new GraphPoint(bounds.X, bounds.Y));
             ctx.FillRectangle(
                 topLeft.X,
                 topLeft.Y,
-                node.EffectiveWidth * _scale,
-                node.EffectiveHeight * _scale,
+                bounds.Width * _scale,
+                bounds.Height * _scale,
                 node.Selected ? Tokens.Primary.Base : Tokens.Border
             );
             NodeRectCountForTests++;
