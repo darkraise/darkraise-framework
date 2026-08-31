@@ -183,6 +183,11 @@ public class NodeGraphConnectAffordancePaintTests
         Assert.Equal(2f, ring.Thickness);
     }
 
+    /// <summary>
+    /// Accent at rest too, not just when armed: this ring is the only affordance a centre-connect
+    /// node paints, so a border-coloured one would sink into the card it sits on. Hover is told
+    /// apart by weight and by the fill, not by the stroke colour.
+    /// </summary>
     [Fact]
     public void HoveringTheBodyAwayFromTheDiscPaintsTheUnarmedRingStroke()
     {
@@ -193,7 +198,88 @@ public class NodeGraphConnectAffordancePaintTests
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
 
         var ring = Assert.Single(ctx.Rects, r => r.Op == "DrawEllipse");
-        Assert.Equal(ThemeManager.Current.Border, ring.Color);
+        Assert.Equal(ThemeManager.Current.Primary.Base, ring.Color);
         Assert.Equal(1f, ring.Thickness);
+    }
+
+    /// <summary>Render after a hover, so the ring paints in whatever state the pointer put it in.</summary>
+    private static (RecordingDrawingContext Ctx, NodeGraph Graph) PaintedAfterHover(int x, int y)
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        graph.SelectNode(graph.Nodes["a"]!);
+        graph.UpdateHover(x, y);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+        return (ctx, graph);
+    }
+
+    [Fact]
+    public void HoveringTheCentreRingFillsItWithTheAccentTone()
+    {
+        var (ctx, graph) = PaintedAfterHover(150, 125);
+
+        Assert.Same(graph.Nodes["a"], graph.HoveredConnectNode);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillEllipse" && r.Color == ThemeManager.Current.SelectionFill);
+    }
+
+    [Fact]
+    public void AnUnhoveredCentreRingIsNotFilled()
+    {
+        var (ctx, _) = PaintedAfterHover(108, 105);
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillEllipse" && r.Color == ThemeManager.Current.SelectionFill);
+    }
+
+    /// <summary>
+    /// A press on the disc starts a connection, so the pointer has to say so first. The host carries
+    /// it too: the disc lies inside the host's own bounds, and WM_SETCURSOR reads the deepest
+    /// control the pointer is in.
+    /// </summary>
+    [Fact]
+    public void TheCentreDiscShowsTheHandCursor()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+
+        graph.UpdateHover(150, 125);
+
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+        Assert.Equal(CursorType.Hand, NodeGraphCenterConnectTests.HostOf(graph, "a").Cursor);
+    }
+
+    [Fact]
+    public void APortShowsTheHandCursor()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+
+        // The "in" port sits on the left edge at mid-height: node "a" is 100x50 at (100, 100).
+        graph.UpdateHover(100, 125);
+
+        Assert.NotNull(graph.HoveredHandle);
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+    }
+
+    [Fact]
+    public void TheNodeBodyKeepsTheArrowCursor()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+
+        graph.UpdateHover(108, 105);
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+        Assert.Equal(CursorType.Arrow, NodeGraphCenterConnectTests.HostOf(graph, "a").Cursor);
+    }
+
+    /// <summary>Moving off an affordance has to put the cursor back, or the hand strands behind.</summary>
+    [Fact]
+    public void LeavingTheDiscRestoresTheArrowCursor()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+
+        graph.UpdateHover(150, 125);
+        graph.UpdateHover(108, 105);
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+        Assert.Equal(CursorType.Arrow, NodeGraphCenterConnectTests.HostOf(graph, "a").Cursor);
     }
 }

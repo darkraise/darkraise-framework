@@ -95,10 +95,34 @@ public partial class NodeGraph
         _hoveredHandle = handle;
         _hoveredConnectNode = connect;
         RestyleHoverHosts(previousNode, node);
+        SyncConnectCursor(previousNode, node, handle is not null || connect is not null);
         SyncNodeToolbars();
         SyncEdgeToolbars();
         Invalidate();
         HoverChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// A hand over anything a press would start a connection from — a port, the centre disc, the
+    /// perimeter band — and an arrow everywhere else, so the pointer says what a click will do
+    /// before the user commits to it.
+    /// <para/>
+    /// Written to the host as well as to the graph because the two split the affordance between
+    /// them: a port straddles the node's edge, so its outer half is over the canvas while its inner
+    /// half and the whole centre disc are over the host, and WM_SETCURSOR reads whichever control
+    /// the pointer is deepest in. The node the pointer just left is reset first, so a move from one
+    /// node's port straight onto another's body does not strand a hand cursor behind it.
+    /// </summary>
+    private void SyncConnectCursor(GraphNode? previous, GraphNode? current, bool overAffordance)
+    {
+        var wanted = overAffordance ? CursorType.Hand : CursorType.Arrow;
+        Cursor = wanted;
+
+        if (previous is not null && !ReferenceEquals(previous, current) && HostFor(previous) is { } previousHost)
+            previousHost.Cursor = CursorType.Arrow;
+
+        if (current is not null && HostFor(current) is { } host)
+            host.Cursor = wanted;
     }
 
     /// <summary>
