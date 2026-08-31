@@ -1,5 +1,6 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 internal static class ShapeMath
@@ -65,5 +66,25 @@ internal static class ShapeMath
         return placement == LabelPlacement.Above
             ? new ShapeRect(x, -LabelStripGap - LabelStripHeight, width, LabelStripHeight)
             : new ShapeRect(x, h + LabelStripGap, width, LabelStripHeight);
+    }
+
+    /// <summary>
+    /// Shrinks <paramref name="text"/> one character at a time, appending an ellipsis, until it
+    /// measures within <paramref name="room"/>. Shared by every caption painter — a shape's own
+    /// label and the host's outside caption alike — so a name too wide for its strip degrades the
+    /// same way everywhere rather than one path clipping past the strip it was measured against.
+    /// </summary>
+    internal static string Elide(IDrawingContext ctx, string text, float room, float fontSize)
+    {
+        var family = ThemeManager.Current.FontFamily;
+        for (int len = text.Length - 1; len > 0; len--)
+        {
+            string candidate = string.Concat(text.AsSpan(0, len), "…");
+            var (cw, _) = ctx.MeasureText(candidate, family, fontSize, 0);
+            if (cw <= room)
+                return candidate;
+        }
+
+        return "…";
     }
 }

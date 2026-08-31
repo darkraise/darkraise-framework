@@ -64,6 +64,21 @@ public class NodeGraphOutsideLabelTests
     }
 
     [Fact]
+    public void AnOverlongCaptionIsDrawnElided()
+    {
+        const string full = "This name is far too long to fit inside a single caption strip";
+        var (graph, node) = BelowCard(full);
+        var host = graph.HostFor(node)!;
+
+        var ctx = Painted(graph);
+        var drawn = Assert.Single(ctx.Texts, t => t.Text.EndsWith('…'));
+
+        Assert.Equal(1, host.CaptionPaintCountForTests);
+        Assert.NotEqual(full, drawn.Text);
+        Assert.StartsWith(drawn.Text[..^1], full);
+    }
+
+    [Fact]
     public void TheDisplacedNameLeavesNothingBehindToMeasure()
     {
         var (graph, node) = BelowCard();
@@ -223,6 +238,40 @@ public class NodeGraphOutsideLabelTests
             caption.Y >= 0f,
             $"caption Y {caption.Y} should not go negative when an explicit height overruns its own band"
         );
+    }
+
+    [Fact]
+    public void ALabelLessIconNodeHasVisualBoundsEqualToItsFootprint()
+    {
+        var graph = NodeGraphPaddingTests.Canvas();
+        graph.RegisterNodeType(
+            "icon",
+            _ => new Panel
+            {
+                Width = 24,
+                Height = 24,
+                IsVisualNode = true,
+            }
+        );
+        graph.Options.Nodes.LabelPlacement = LabelPlacement.Below;
+        var node = new GraphNode { Id = "i", Type = "icon" };
+        graph.Nodes.Add(node);
+
+        var footprint = new GraphBounds(node.X, node.Y, node.EffectiveWidth, node.EffectiveHeight);
+
+        Assert.Equal(footprint, graph.VisualBounds(node));
+    }
+
+    [Fact]
+    public void ABuiltInCardWithANullLabelStillShowsItsIdOutside()
+    {
+        var (graph, node) = BelowCard(label: null!);
+        var host = graph.HostFor(node)!;
+
+        var ctx = Painted(graph);
+
+        Assert.Equal(1, host.CaptionPaintCountForTests);
+        Assert.Single(ctx.Texts, t => t.Text == node.Id);
     }
 
     [Fact]

@@ -160,25 +160,31 @@ internal sealed class GraphNodeHost : ContainerControl
         // graph-side label path at all, so the host draws it here: the foreground pass is not clipped
         // to the host's bounds, which is what lets a Below caption sit outside the box the same way
         // the connection handles overhang it.
-        if (Node.Shape is null && graph.HasOutsideLabel(Node) && Node.Label is { Length: > 0 } caption)
+        if (Node.Shape is null && graph.HasOutsideLabel(Node) && graph.CaptionText(Node) is { Length: > 0 } caption)
         {
             var rect = graph.CaptionRect(Node);
             float fontSize = (Node.Style.FontSize ?? Tokens.FontSizeBody) * _zoom;
+            float roomWidth = rect.Width * _zoom;
             var (textWidth, textHeight) = ctx.MeasureText(caption, Tokens.FontFamily, fontSize, 0);
-            float tx = rect.X * _zoom + (rect.Width * _zoom - textWidth) / 2f;
+
+            // A caption wider than its strip is elided the same way a shape's own label is — left
+            // full it would paint past both the strip and the visual bounds fit view and hover rely on.
+            string shown = textWidth <= roomWidth ? caption : ShapeMath.Elide(ctx, caption, roomWidth, fontSize);
+            var (shownWidth, _) = ctx.MeasureText(shown, Tokens.FontFamily, fontSize, 0);
+            float tx = rect.X * _zoom + (roomWidth - shownWidth) / 2f;
             float ty = rect.Y * _zoom + (rect.Height * _zoom - textHeight) / 2f;
 
             // Measured and drawn at the same size through the same context: the two text APIs in this
             // framework disagree about weight, and mixing them clips the tail of a string.
             ctx.DrawText(
-                caption,
+                shown,
                 Tokens.FontFamily,
                 fontSize,
                 0,
                 Node.Style.TextColor ?? Tokens.Foreground,
                 tx,
                 ty,
-                textWidth + 1f,
+                shownWidth + 1f,
                 textHeight + 1f
             );
             CaptionPaintCountForTests++;
