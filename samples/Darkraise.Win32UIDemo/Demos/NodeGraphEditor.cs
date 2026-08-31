@@ -191,14 +191,32 @@ internal static class NodeGraphEditor
             }
         );
 
+        // Assigning a preset replaces the whole options instance, so every control below has to be
+        // rewritten from the new values afterwards. Writing a control's value raises its own change
+        // event, which would write straight back into the options we are mid-way through reading —
+        // so the resync suppresses the echo rather than relying on the values happening to agree.
+        bool syncing = false;
+
         var snap = new CheckBox { Text = "Snap to grid" };
-        snap.CheckedChanged += on => graph.Options.Viewport.SnapToGrid = on;
+        snap.CheckedChanged += on =>
+        {
+            if (!syncing)
+                graph.Options.Viewport.SnapToGrid = on;
+        };
 
         var guides = new CheckBox { Text = "Guides", IsChecked = true };
-        guides.CheckedChanged += on => graph.Options.Interaction.AlignmentGuides = on;
+        guides.CheckedChanged += on =>
+        {
+            if (!syncing)
+                graph.Options.Interaction.AlignmentGuides = on;
+        };
 
         var spread = new CheckBox { Text = "Spread steps" };
-        spread.CheckedChanged += on => graph.Options.Edges.SpreadStepEdges = on;
+        spread.CheckedChanged += on =>
+        {
+            if (!syncing)
+                graph.Options.Edges.SpreadStepEdges = on;
+        };
 
         var ports = new CheckBox
         {
@@ -206,14 +224,121 @@ internal static class NodeGraphEditor
             IsChecked = graph.Options.Nodes.HandleVisibility == GraphHandleVisibility.Always,
         };
         ports.CheckedChanged += on =>
-            graph.Options.Nodes.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
+        {
+            if (!syncing)
+                graph.Options.Nodes.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
+        };
 
         var dragMode = new SegmentedControl { SizeVariant = FontSize.Sm };
         dragMode.AddItem("Select", IconKind.BoxSelect, "Drag selects; Space, middle or right drag pans");
         dragMode.AddItem("Pan", IconKind.Hand, "Drag pans; Shift drag selects");
         dragMode.SelectedIndex = 0;
         dragMode.SelectionChanged += index =>
-            graph.Options.Interaction.CanvasDragMode = index == 1 ? CanvasDragMode.Pan : CanvasDragMode.Marquee;
+        {
+            if (!syncing)
+                graph.Options.Interaction.CanvasDragMode = index == 1 ? CanvasDragMode.Pan : CanvasDragMode.Marquee;
+        };
+
+        var connect = new SegmentedControl { SizeVariant = FontSize.Sm };
+        connect.AddItem("Ports", IconKind.Circle, "Drag from one of a node's fixed ports");
+        connect.AddItem("Centre", IconKind.CircleDot, "Drag from a disc at the node's centre; the body still moves it");
+        connect.AddItem("Outline", IconKind.CircleDashed, "Drag from a band just inside the outline; the body still moves it");
+        connect.SelectionChanged += index =>
+        {
+            if (!syncing)
+                graph.Options.Interaction.ConnectMode = (GraphConnectMode)Math.Max(index, 0);
+        };
+
+        var chrome = new CheckBox { Text = "Card" };
+        View.Tooltip(chrome, "Give each node a card: a surface, a border, and the theme's padding around its content");
+        chrome.CheckedChanged += on =>
+        {
+            if (!syncing)
+                graph.Options.Nodes.Chrome = on ? NodeChrome.Box : NodeChrome.None;
+        };
+
+        var placement = new SegmentedControl { SizeVariant = FontSize.Sm };
+        placement.AddItem("Inside", null, "The name sits inside the node's box");
+        placement.AddItem("Below", null, "The name sits under the box, painted by the graph");
+        placement.AddItem("Above", null, "The name sits over the box, painted by the graph");
+        placement.SelectionChanged += index =>
+        {
+            if (!syncing)
+                graph.Options.Nodes.LabelPlacement = (LabelPlacement)Math.Max(index, 0);
+        };
+
+        var inFootprint = new CheckBox { Text = "In footprint" };
+        View.Tooltip(inFootprint, "Reserve an outside caption inside the node's box, so layout and routing see it");
+        inFootprint.CheckedChanged += on =>
+        {
+            if (!syncing)
+                graph.Options.Nodes.LabelInFootprint = on;
+        };
+
+        void SyncFromOptions()
+        {
+            var options = graph.Options;
+            syncing = true;
+            snap.IsChecked = options.Viewport.SnapToGrid;
+            guides.IsChecked = options.Interaction.AlignmentGuides;
+            spread.IsChecked = options.Edges.SpreadStepEdges;
+            ports.IsChecked = options.Nodes.HandleVisibility == GraphHandleVisibility.Always;
+            dragMode.SelectedIndex = options.Interaction.CanvasDragMode == CanvasDragMode.Pan ? 1 : 0;
+            connect.SelectedIndex = (int)options.Interaction.ConnectMode;
+            chrome.IsChecked = options.Nodes.Chrome == NodeChrome.Box;
+            placement.SelectedIndex = (int)options.Nodes.LabelPlacement;
+            inFootprint.IsChecked = options.Nodes.LabelInFootprint;
+            syncing = false;
+
+            // Centre-connect hides a node's ports at rest — they are no longer press targets, so the
+            // host stops painting an affordance that would do nothing. Leaving the toggle live would
+            // offer a control that changes nothing the user can see.
+            ports.Enabled = options.Interaction.ConnectMode != GraphConnectMode.Center;
+        }
+
+        var preset = new SegmentedControl { SizeVariant = FontSize.Sm };
+        preset.AddItem("Default", null, "The framework's own defaults");
+        preset.AddItem("n8n", null, "Fixed ports, bezier links, the name beneath an icon-sized box");
+        preset.AddItem("draw.io", null, "Connect from the outline, right-angle links, alignment guides");
+        preset.AddItem("UML", null, "As draw.io on a coarser grid, without the guides");
+        preset.AddItem("Script", null, "Connect from the card centre, no grid");
+        preset.SelectedIndex = 0;
+        preset.SelectionChanged += index =>
+        {
+            var previous = graph.Options;
+            var next = index switch
+            {
+                1 => GraphOptions.N8n(),
+                2 => GraphOptions.DrawIo(),
+                3 => GraphOptions.Uml(),
+                4 => GraphOptions.RScript(),
+                _ => new GraphOptions(),
+            };
+
+            // A preset is a whole instance, so assigning one drops everything this page set for
+            // itself — its dotted backdrop, its minimap and zoom cluster, its fit-on-load, and the
+            // context menu that is the only way to add a node where you right-click. A preset
+            // decides what kind of diagram tool the canvas is; it has no opinion on the furniture
+            // the page hangs off it, so that is carried across rather than reset. Read from the
+            // live instance, not a snapshot taken at construction: the context menu is attached
+            // after this toolbar is built, and a snapshot would carry a null over the top of it.
+            next.Chrome.Background = previous.Chrome.Background;
+            next.Chrome.BackgroundGap = previous.Chrome.BackgroundGap;
+            next.Chrome.ShowMinimap = previous.Chrome.ShowMinimap;
+            next.Chrome.ShowZoomControls = previous.Chrome.ShowZoomControls;
+            next.Chrome.MinimapPosition = previous.Chrome.MinimapPosition;
+            next.Chrome.ZoomControlsPosition = previous.Chrome.ZoomControlsPosition;
+            next.Viewport.FitViewOnLoad = previous.Viewport.FitViewOnLoad;
+            next.Interaction.CanvasContextMenu = previous.Interaction.CanvasContextMenu;
+            next.Interaction.IsValidConnection = previous.Interaction.IsValidConnection;
+
+            graph.Options = next;
+            SyncFromOptions();
+        };
+
+        // Once up front, so the controls state what the graph actually carries rather than whatever
+        // each of them happened to be constructed with.
+        SyncFromOptions();
 
         var note = IconButton(IconKind.StickyNote, "Draw a note (click or drag on the canvas)", graph.BeginDrawAnnotation);
         var toFront = IconButton(IconKind.ChevronsUp, "Bring to front", graph.BringToFront);
@@ -270,9 +395,31 @@ internal static class NodeGraphEditor
         tools.Add(backward);
         tools.Add(toBack);
 
+        // A third row for the configuration surface: a preset assigns a whole GraphOptions, and the
+        // individual controls beside it refine whatever the preset left. Kept apart from the tools
+        // row because these change what kind of diagram tool the canvas is, not what the pointer does.
+        // Two rows, not one, for the same reason the tools split off above: the demo shell leaves
+        // roughly 880 units for this header, and preset + connect + name + the two node toggles run
+        // past 1,100. An Inline does not wrap — it clips — so the split has to be made by hand.
+        var config = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        config.Add(new Label { Text = "Preset", FontSizeKind = FontSize.Sm });
+        config.Add(preset);
+        config.Add(new Divider { Orientation = Orientation.Vertical });
+        config.Add(chrome);
+        config.Add(inFootprint);
+
+        var nodeConfig = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        nodeConfig.Add(new Label { Text = "Connect", FontSizeKind = FontSize.Sm });
+        nodeConfig.Add(connect);
+        nodeConfig.Add(new Divider { Orientation = Orientation.Vertical });
+        nodeConfig.Add(new Label { Text = "Name", FontSizeKind = FontSize.Sm });
+        nodeConfig.Add(placement);
+
         var rows = new LPC.Stack { Gap = LPC.StackGap.Xs };
         rows.Add(row);
         rows.Add(tools);
+        rows.Add(config);
+        rows.Add(nodeConfig);
 
         var box = new LPC.Box { Spacing = LPC.Box.BoxPadding.Sm };
         box.Add(rows);
