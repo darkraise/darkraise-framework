@@ -88,4 +88,64 @@ public class NodeGraphConnectAffordancePaintTests
         Assert.Equal(0, host.CenterGripPaintCountForTests);
         Assert.True(host.HandlePaintCountForTests > 0);
     }
+
+    [Fact]
+    public void HoveringTheDiscMarksTheNodeAsTheHoveredAffordance()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+
+        graph.UpdateHover(150, 125);
+
+        Assert.Same(graph.Nodes["a"], graph.HoveredConnectNode);
+    }
+
+    [Fact]
+    public void HoveringTheBodyAwayFromTheDiscDoesNot()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+
+        graph.UpdateHover(108, 105);
+
+        Assert.Null(graph.HoveredConnectNode);
+        Assert.Same(graph.Nodes["a"], graph.HoveredNode);
+    }
+
+    [Fact]
+    public void HoveringTheBandMarksTheNodeUnderPerimeterHover()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.PerimeterHover);
+
+        // 193, not 197: at mid-height the band's outer edge coincides with the node's own
+        // "out" handle, which sits exactly on the outline. A point close enough to the outline
+        // to land in the band but still within the handle's own hit radius must resolve to the
+        // handle, not the band, the same way a press there does.
+        graph.UpdateHover(193, 125);
+
+        Assert.Same(graph.Nodes["a"], graph.HoveredConnectNode);
+    }
+
+    [Fact]
+    public void MovingOffTheNodeClearsTheAffordance()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        graph.UpdateHover(150, 125);
+
+        graph.UpdateHover(700, 500);
+
+        Assert.Null(graph.HoveredConnectNode);
+    }
+
+    [Fact]
+    public void TheAffordanceChangingRaisesHoverChangedExactlyOnce()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        graph.UpdateHover(108, 105);
+
+        int raised = 0;
+        graph.HoverChanged += (_, _) => raised++;
+        graph.UpdateHover(150, 125);
+        graph.UpdateHover(151, 125);
+
+        Assert.Equal(1, raised);
+    }
 }

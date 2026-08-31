@@ -15,7 +15,14 @@ public partial class NodeGraph
 
     internal (GraphNode Node, GraphHandle Handle)? HoveredHandle => _hoveredHandle;
 
-    internal GraphNode? HoveredConnectNode { get; private set; }
+    private GraphNode? _hoveredConnectNode;
+
+    /// <summary>
+    /// The node whose connect affordance the pointer is inside, if any. Distinct from the hovered
+    /// node: the pointer is over the node either way, and only the affordance changes what a press
+    /// there would do.
+    /// </summary>
+    internal GraphNode? HoveredConnectNode => _hoveredConnectNode;
 
     /// <summary>
     /// The overlay child under the pointer, if any. Resolved before graph objects because chrome
@@ -63,11 +70,20 @@ public partial class NodeGraph
         var edge = overlayChild is null && handle is null ? EdgeAt(x, y) : null;
         var node = overlayChild is null && handle is null && edge is null ? NodeAt(x, y) : handle?.Node;
 
+        // Resolved from the node the pointer is already over rather than by its own scan, for the
+        // same reason the press path scopes it: a large node's disc under a small node stacked on it
+        // must not claim the pointer.
+        var connect =
+            node is not null && overlayChild is null && handle is null && ConnectAffordanceAt(node, x, y) is not null
+                ? node
+                : null;
+
         bool changed =
             !ReferenceEquals(overlayChild, HoveredOverlayControl)
             || !ReferenceEquals(node, _hoveredNode)
             || !ReferenceEquals(edge, _hoveredEdge)
-            || !ReferenceEquals(handle?.Handle, _hoveredHandle?.Handle);
+            || !ReferenceEquals(handle?.Handle, _hoveredHandle?.Handle)
+            || !ReferenceEquals(connect, _hoveredConnectNode);
 
         if (!changed)
             return;
@@ -77,6 +93,7 @@ public partial class NodeGraph
         _hoveredNode = node;
         _hoveredEdge = edge;
         _hoveredHandle = handle;
+        _hoveredConnectNode = connect;
         RestyleHoverHosts(previousNode, node);
         SyncNodeToolbars();
         SyncEdgeToolbars();
@@ -115,7 +132,13 @@ public partial class NodeGraph
 
     private void ClearHover()
     {
-        if (_hoveredNode is null && _hoveredEdge is null && _hoveredHandle is null && HoveredOverlayControl is null)
+        if (
+            _hoveredNode is null
+            && _hoveredEdge is null
+            && _hoveredHandle is null
+            && _hoveredConnectNode is null
+            && HoveredOverlayControl is null
+        )
             return;
 
         var previousNode = _hoveredNode;
@@ -123,6 +146,7 @@ public partial class NodeGraph
         _hoveredNode = null;
         _hoveredEdge = null;
         _hoveredHandle = null;
+        _hoveredConnectNode = null;
         RestyleHoverHosts(previousNode, null);
 
         // The same two calls UpdateHover makes on every real change. Without them a toolbar shown
