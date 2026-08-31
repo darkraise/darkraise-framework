@@ -25,6 +25,21 @@ public class NodeGraphPerimeterHoverTests
     }
 
     [Fact]
+    public void APressOnAPortStillStartsAConnectionUnderPerimeterHover()
+    {
+        // Unlike Centre, a PerimeterHover node's ports still paint (GraphNodeHost's centreMode
+        // gate does not apply to it), so HandleAt must keep resolving them the way it always has —
+        // straight into Connecting, not through the click-tolerance affordance arm.
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.PerimeterHover);
+
+        // The "out" port sits at (200,125).
+        NodeGraphCenterConnectTests.PressAt(graph, "a", 200f, 125f);
+
+        Assert.True(graph.IsConnectingForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
+    }
+
+    [Fact]
     public void ASelectedNodeStaysResizableBecauseGripsAreTestedFirst()
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.PerimeterHover);

@@ -910,10 +910,13 @@ public partial class NodeGraph
         var p = ScreenToGraph(screenX, screenY);
 
         // Topmost-first, so a handle on a node stacked over another wins the point the way it wins
-        // the pixel. The first hit is returned outright, which is why the tie-break below is strict.
+        // the pixel. Returns on the first hit within radius — nothing else is compared against it.
         foreach (var node in TopmostFirst())
         {
-            if (!node.Visible || !node.Connectable)
+            // Under Center, GraphNodeHost paints no ports for this node, so none may be a press
+            // target either. They stay live drop targets during a drag through FindSnapTarget,
+            // which resolves independently of this method.
+            if (!node.Visible || !node.Connectable || EffectiveConnectMode(node) == GraphConnectMode.Center)
                 continue;
 
             foreach (var handle in node.EdgeAttachment == EdgeAttachment.Perimeter ? ActiveGrips(node) : node.Handles)

@@ -106,6 +106,36 @@ public class NodeGraphCenterConnectTests
     }
 
     [Fact]
+    public void APressWhereTheOutPortSitsDragsTheNodeInsteadOfConnecting()
+    {
+        // GraphNodeHost paints no ports on a Centre-mode node, so the strip HandleAt used to still
+        // recognise around the "out" port at (200,125) must no longer be a press target either.
+        var graph = TwoCards();
+
+        PressAt(graph, "a", 198f, 125f);
+        graph.OnMouseMove(260, 170);
+
+        Assert.False(graph.IsConnectingForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
+        Assert.NotEqual(100f, graph.Nodes["a"]!.X);
+    }
+
+    [Fact]
+    public void APressWhereTheInPortSitsAlsoDragsTheNodeInsteadOfConnecting()
+    {
+        // Same as the "out" port above, but on the "in" side — the old bug started an incoming
+        // connection from here instead of dragging the node.
+        var graph = TwoCards();
+
+        PressAt(graph, "a", 102f, 125f);
+        graph.OnMouseMove(40, 170);
+
+        Assert.False(graph.IsConnectingForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
+        Assert.NotEqual(100f, graph.Nodes["a"]!.X);
+    }
+
+    [Fact]
     public void CtrlClickInTheCentreStillTogglesMembership()
     {
         var graph = TwoCards();
