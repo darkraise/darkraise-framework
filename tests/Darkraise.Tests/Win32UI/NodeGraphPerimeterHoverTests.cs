@@ -45,7 +45,7 @@ public class NodeGraphPerimeterHoverTests
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.PerimeterHover);
         var node = graph.Nodes["a"]!;
         node.Resizable = true;
-        graph.SelectNodeForTests(node);
+        graph.SelectNode(node);
 
         // The bottom-right resize grip sits on the outline, which is inside the hover band.
         NodeGraphCenterConnectTests.PressAt(graph, "a", 200f, 150f);
@@ -72,7 +72,7 @@ public class NodeGraphPerimeterHoverTests
         // A waypoint parked on the far node's centre, exactly where its disc is.
         edge.Waypoints.Add(new GraphPoint(450f, 125f));
         graph.Edges.Add(edge);
-        graph.SelectEdgeForTests(edge);
+        graph.SelectEdge(edge);
 
         NodeGraphCenterConnectTests.PressAt(graph, "b", 450f, 125f);
 

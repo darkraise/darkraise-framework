@@ -15,7 +15,7 @@ public class NodeGraphConnectAffordancePaintTests
         var graph = NodeGraphCenterConnectTests.TwoCards(mode);
         var node = graph.Nodes["a"]!;
         if (selected)
-            graph.SelectNodeForTests(node);
+            graph.SelectNode(node);
 
         var host = NodeGraphCenterConnectTests.HostOf(graph, "a");
         VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
@@ -71,7 +71,7 @@ public class NodeGraphConnectAffordancePaintTests
         var node = graph.Nodes["a"]!;
         node.Width = 16f;
         node.Height = 16f;
-        graph.SelectNodeForTests(node);
+        graph.SelectNode(node);
 
         var host = NodeGraphCenterConnectTests.HostOf(graph, "a");
         VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);

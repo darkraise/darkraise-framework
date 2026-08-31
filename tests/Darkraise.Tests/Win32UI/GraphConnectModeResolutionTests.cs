@@ -78,7 +78,7 @@ public class GraphConnectModeResolutionTests
 
         // 0.35 x 40 = 14 graph units, which at 0.05 zoom is 0.7 screen pixels: a connect trap on a
         // pixel the user can neither see nor aim at.
-        graph.Options.Viewport.SetZoomRangeForTests(0.05f, 4f);
+        graph.Options.Viewport.SetZoomRange(0.05f, 4f);
         graph.SetZoomForTests(0.05f);
 
         Assert.Equal(GraphConnectMode.Ports, graph.EffectiveConnectModeForTests(node));

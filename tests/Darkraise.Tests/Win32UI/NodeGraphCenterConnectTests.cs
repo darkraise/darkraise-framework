@@ -139,7 +139,7 @@ public class NodeGraphCenterConnectTests
     public void CtrlClickInTheCentreStillTogglesMembership()
     {
         var graph = TwoCards();
-        graph.SelectNodeForTests(graph.Nodes["a"]!);
+        graph.SelectNode(graph.Nodes["a"]!);
 
         PressAt(graph, "a", 150f, 125f, control: true);
 
