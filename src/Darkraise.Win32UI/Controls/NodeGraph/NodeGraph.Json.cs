@@ -24,6 +24,10 @@ public partial class NodeGraph
     /// <c>chrome</c>, <c>padding</c>, <c>minSize</c> and <c>labelInFootprint</c> keys round-trip an
     /// inherited value as still inherited. Documents at version 3 and below keep the old reading, which
     /// is why the reader takes the version rather than applying one rule to both.
+    /// <c>edgeAttachment</c> stays outside the version-4 rule on purpose: there is no graph-wide
+    /// attachment default yet for an absent key to inherit, so it keeps reading as the historical
+    /// <c>Fixed</c> until that default exists — at which point inheriting from it is a new version,
+    /// not a retrofit of 4.
     /// </summary>
     public const int JsonSchemaVersion = 4;
 

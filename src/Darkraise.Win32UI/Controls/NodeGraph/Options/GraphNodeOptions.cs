@@ -75,9 +75,9 @@ public sealed class GraphNodeOptions : GraphOptionsGroup
     }
 
     /// <summary>
-    /// Whether an outside caption is part of the footprint layout and routing see, rather than paint
-    /// alone. Off by default: the tightest packing is the one that ignores a caption, and a consumer
-    /// that wants the space reserved is doing so deliberately.
+    /// Whether an outside caption is part of the footprint that layout and routing see, rather than
+    /// paint alone. Off by default: the tightest packing is the one that ignores a caption, and a
+    /// consumer that wants the space reserved is doing so deliberately.
     /// </summary>
     public bool LabelInFootprint
     {
