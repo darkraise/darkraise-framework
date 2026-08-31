@@ -143,6 +143,15 @@ public class NodeGraphJsonV4Tests
     }
 
     [Fact]
+    public void AWrongKindMinSizeIsAnErrorNotAnAbsentKey()
+    {
+        var graph = new NodeGraph();
+        Assert.Throws<ArgumentException>(() =>
+            graph.LoadJson("""{"version":4,"nodes":[{"id":"a","type":"default","x":0,"y":0,"minSize":5}],"edges":[]}""")
+        );
+    }
+
+    [Fact]
     public void ADocumentFromTheFutureIsStillRefused()
     {
         var graph = new NodeGraph();
