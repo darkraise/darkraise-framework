@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout.Graph;
 
 public partial class NodeGraph
 {
@@ -18,8 +19,13 @@ public partial class NodeGraph
     /// <c>waypoints</c>). Plan 3b added node <c>zIndex</c> and <c>labelEditable</c>, edge
     /// <c>labelEditable</c>, annotation <c>movable</c> and <c>resizable</c>, all optional, without a
     /// bump. Every addition is optional, which is what lets an older document load unchanged.
+    /// Version 4 changed what an absent or null per-node key MEANS: in a version-4 document it is an
+    /// inherited value rather than the historical default, so <c>labelPlacement</c> and the new
+    /// <c>chrome</c>, <c>padding</c>, <c>minSize</c> and <c>labelInFootprint</c> keys round-trip an
+    /// inherited value as still inherited. Documents at version 3 and below keep the old reading, which
+    /// is why the reader takes the version rather than applying one rule to both.
     /// </summary>
-    public const int JsonSchemaVersion = 3;
+    public const int JsonSchemaVersion = 4;
 
     /// <summary>
     /// Serialize the graph's model — nodes, their handles, edges and the viewport — to JSON.
@@ -110,6 +116,23 @@ public partial class NodeGraph
             writer.WriteNumber("zIndex", node.ZIndex);
         if (node.LabelEditable)
             writer.WriteBoolean("labelEditable", true);
+
+        // Omitted when null, never written as a resolved value: a node that inherits its chrome is a
+        // different node from one pinned to whatever the graph happened to resolve at save time, and
+        // writing the resolved value would silently stop a later preset change from reaching it.
+        if (node.Chrome is { } chrome)
+            writer.WriteString("chrome", chrome.ToString());
+        if (node.Padding is { } padding)
+            writer.WriteNumber("padding", padding);
+        if (node.MinSize is { } minSize)
+        {
+            writer.WriteStartObject("minSize");
+            writer.WriteNumber("width", minSize.Width);
+            writer.WriteNumber("height", minSize.Height);
+            writer.WriteEndObject();
+        }
+        if (node.LabelInFootprint is { } labelInFootprint)
+            writer.WriteBoolean("labelInFootprint", labelInFootprint);
         WriteStyle(writer, node.Style);
         if (node.ShapeData is { } data)
             WriteShapeData(writer, data);
@@ -281,7 +304,7 @@ public partial class NodeGraph
                     nameof(json)
                 );
 
-            nodes = ReadNodes(root);
+            nodes = ReadNodes(root, version);
             edges = ReadEdges(root);
             annotations = ReadAnnotations(root);
             ValidateDocument(nodes, edges, annotations);
@@ -354,7 +377,7 @@ public partial class NodeGraph
             SetViewport(restored);
     }
 
-    private static List<GraphNode> ReadNodes(JsonElement root)
+    private static List<GraphNode> ReadNodes(JsonElement root, int version)
     {
         var nodes = new List<GraphNode>();
         if (!root.TryGetProperty("nodes", out var array) || array.ValueKind != JsonValueKind.Array)
@@ -396,8 +419,18 @@ public partial class NodeGraph
 
             node.Shape = OptionalString(element, "shape") is { } shapeName ? ParseEnum(shapeName, GraphShape.Rectangle) : null;
             node.EdgeAttachment = ParseEnum(OptionalString(element, "edgeAttachment"), EdgeAttachment.Fixed);
+            node.Chrome = OptionalString(element, "chrome") is { } chromeName ? ParseEnum(chromeName, NodeChrome.Box) : null;
+            node.Padding = OptionalSingle(element, "padding");
+            node.MinSize = ReadMinSize(element);
+            node.LabelInFootprint = OptionalBoolean(element, "labelInFootprint");
             if (element.TryGetProperty("style", out var style) && style.ValueKind == JsonValueKind.Object)
-                ReadStyle(style, node.Style);
+                ReadStyle(style, node.Style, version);
+
+            // Outside ReadStyle on purpose: a version-3 document meant Inside whenever it said
+            // nothing, INCLUDING when it carried no style object at all — the case ReadStyle never
+            // sees. Pinning it here is what keeps an old document meaning what it meant.
+            if (version <= 3 && node.Style.LabelPlacement is null)
+                node.Style.LabelPlacement = LabelPlacement.Inside;
             if (element.TryGetProperty("shapeData", out var data) && data.ValueKind == JsonValueKind.Object)
                 node.ShapeData = ReadShapeData(data);
 
@@ -407,7 +440,7 @@ public partial class NodeGraph
         return nodes;
     }
 
-    private static void ReadStyle(JsonElement element, GraphNodeStyle style)
+    private static void ReadStyle(JsonElement element, GraphNodeStyle style, int version)
     {
         style.Fill = ParseColor(OptionalString(element, "fill"));
         style.Stroke = ParseColor(OptionalString(element, "stroke"));
@@ -417,8 +450,9 @@ public partial class NodeGraph
         style.CornerRadius = OptionalSingle(element, "cornerRadius");
         style.TextColor = ParseColor(OptionalString(element, "textColor"));
         style.FontSize = OptionalSingle(element, "fontSize");
-        style.LabelPlacement = OptionalString(element, "labelPlacement") is { } placement
-            ? ParseEnum(placement, LabelPlacement.Inside)
+        style.LabelPlacement =
+            OptionalString(element, "labelPlacement") is { } placementName ? ParseEnum(placementName, LabelPlacement.Inside)
+            : version <= 3 ? LabelPlacement.Inside
             : null;
     }
 
@@ -615,6 +649,16 @@ public partial class NodeGraph
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()!
             : throw new ArgumentException($"A graph object is missing its required '{name}'.");
+
+    /// <summary>A minimum travels as an object so the two axes cannot be confused with the resize
+    /// floor's flat <c>minWidth</c>/<c>minHeight</c>, which are a different bound entirely.</summary>
+    private static GraphSize? ReadMinSize(JsonElement element)
+    {
+        if (!element.TryGetProperty("minSize", out var value) || value.ValueKind != JsonValueKind.Object)
+            return null;
+
+        return new GraphSize(OptionalSingle(value, "width") ?? 0f, OptionalSingle(value, "height") ?? 0f);
+    }
 
     /// <summary>
     /// A key that is absent, or explicitly null, means "use the default". A key that is PRESENT but
