@@ -25,6 +25,8 @@ internal sealed class GraphNodeHost : ContainerControl
 
     internal int CenterGripPaintCountForTests { get; private set; }
 
+    internal int CaptionPaintCountForTests { get; private set; }
+
     /// <summary>
     /// Render-time visibility, separate from <see cref="Control.Visible"/>. An off-screen graph
     /// node stays logically visible (so graph ownership, selection and hit-testing remain correct)
@@ -152,6 +154,36 @@ internal sealed class GraphNodeHost : ContainerControl
         HandlePaintCountForTests = 0;
         ResizeHandlePaintCountForTests = 0;
         CenterGripPaintCountForTests = 0;
+        CaptionPaintCountForTests = 0;
+
+        // A shape paints its own caption from inside its content control. A card template has no
+        // graph-side label path at all, so the host draws it here: the foreground pass is not clipped
+        // to the host's bounds, which is what lets a Below caption sit outside the box the same way
+        // the connection handles overhang it.
+        if (Node.Shape is null && graph.HasOutsideLabel(Node) && Node.Label is { Length: > 0 } caption)
+        {
+            var rect = graph.CaptionRect(Node);
+            float fontSize = (Node.Style.FontSize ?? Tokens.FontSizeBody) * _zoom;
+            var (textWidth, textHeight) = ctx.MeasureText(caption, Tokens.FontFamily, fontSize, 0);
+            float tx = rect.X * _zoom + (rect.Width * _zoom - textWidth) / 2f;
+            float ty = rect.Y * _zoom + (rect.Height * _zoom - textHeight) / 2f;
+
+            // Measured and drawn at the same size through the same context: the two text APIs in this
+            // framework disagree about weight, and mixing them clips the tail of a string.
+            ctx.DrawText(
+                caption,
+                Tokens.FontFamily,
+                fontSize,
+                0,
+                Node.Style.TextColor ?? Tokens.Foreground,
+                tx,
+                ty,
+                textWidth + 1f,
+                textHeight + 1f
+            );
+            CaptionPaintCountForTests++;
+        }
+
         float radius = NodeGraph.HandleVisualRadius * _zoom;
 
         // A node that cannot be connected has no grabbable handles at all — painting them anyway

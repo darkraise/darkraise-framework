@@ -34,17 +34,16 @@ public partial class NodeGraph
     internal TextBox? LabelEditorForTests => _labelEditor;
 
     /// <summary>
-    /// Where a node's label lives, in graph units. A shape asks its geometry (so a Below/Above
-    /// placement edits under or over the outline); any other template gets the whole node, which
-    /// is where the built-in card draws its name and the only honest answer for custom content.
+    /// Where a node's label lives, in graph units. A shape has always had a caption rectangle of its
+    /// own; a template node has one now too, as soon as its name is outside the box. Anything else
+    /// edits over the whole node, which is where the built-in card draws its name and the only
+    /// honest answer for custom content.
     /// </summary>
     internal GraphBounds LabelRectFor(GraphNode node)
     {
-        if (node.Shape is { } shape)
+        if (node.Shape is not null || HasOutsideLabel(node))
         {
-            var rect = ShapeGeometryRegistry
-                .For(shape)
-                .LabelRect(node.EffectiveWidth, node.EffectiveHeight, ResolvedLabelPlacement(node));
+            var rect = CaptionRect(node);
             return new GraphBounds(node.X + rect.X, node.Y + rect.Y, rect.Width, rect.Height);
         }
 

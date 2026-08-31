@@ -134,6 +134,23 @@ public partial class NodeGraph : ContainerControl
     private readonly Dictionary<string, Label> _builtInLabels = [];
 
     /// <summary>
+    /// What a node's content measures to. A built-in card whose caption has moved outside the box has
+    /// nothing left in it — the label IS the content — so leaving it measured would reserve room for
+    /// a name drawn somewhere else, and leaving it visible would draw that name twice. Only labels
+    /// this graph's own template made are touched: a custom template's Label may well be showing
+    /// something that is not the node's name.
+    /// </summary>
+    private Size MeasureNodeContent(GraphNode node, Control content)
+    {
+        if (!_builtInLabels.TryGetValue(node.Id, out var label) || !ReferenceEquals(label, content))
+            return content.Measure(new Size(int.MaxValue, int.MaxValue));
+
+        bool outside = HasOutsideLabel(node);
+        label.Visible = !outside;
+        return outside ? new Size(0, 0) : content.Measure(new Size(int.MaxValue, int.MaxValue));
+    }
+
+    /// <summary>
     /// Re-measure a node's content and re-derive the host's bounds from it. Only auto-sized nodes
     /// need this: an explicit size is the author's answer and content must not overrule it.
     /// </summary>
@@ -142,7 +159,7 @@ public partial class NodeGraph : ContainerControl
         if (HostFor(node) is not { } host || host.Children.Count == 0)
             return;
 
-        var measured = host.Children[0].Measure(new Size(int.MaxValue, int.MaxValue));
+        var measured = MeasureNodeContent(node, host.Children[0]);
         ApplyMeasuredSize(node, measured);
         host.SyncBounds(this);
         InvalidateEdgeGeometryAround(node);
@@ -205,7 +222,7 @@ public partial class NodeGraph : ContainerControl
         // logical size is still 0, which arranges content at 0 x 0 and, for a control
         // whose MeasureOverride reads its own current Width/Height (e.g. Panel's
         // explicit-size fast path), would stomp the size we're about to measure.
-        var measured = content.Measure(new Size(int.MaxValue, int.MaxValue));
+        var measured = MeasureNodeContent(node, content);
         ApplyMeasuredSize(node, measured);
 
         host.Add(content);
