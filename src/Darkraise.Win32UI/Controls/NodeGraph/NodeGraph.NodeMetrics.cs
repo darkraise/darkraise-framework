@@ -54,6 +54,7 @@ public partial class NodeGraph
     internal void OnNodeMetricsChanged(GraphNode node)
     {
         RemeasureContent(node);
+        RelayoutContent(node);
         OnNodeRestyled(node);
     }
 
@@ -97,6 +98,7 @@ public partial class NodeGraph
         foreach (var node in Nodes)
         {
             RemeasureContent(node);
+            RelayoutContent(node);
 
             // The host caches its box style, and chrome decides what that style paints as well as
             // how much room it reserves, so a size pass alone would leave the card the graph no
@@ -106,4 +108,14 @@ public partial class NodeGraph
 
         Invalidate();
     }
+
+    /// <summary>
+    /// Re-arrange a node's content after a metric change. Distinct from a remeasure: the host only
+    /// re-lays-out when its logical size moved, and an explicitly sized node's never does — so a
+    /// padding or chrome change would otherwise leave its content pinned at the old inset. Reserved
+    /// for the metric-change paths: a node move runs through <see cref="RemeasureContent"/> and
+    /// <c>SyncBounds</c> on every drag frame, and forcing a layout pass there too would tax every
+    /// mouse move on a large graph.
+    /// </summary>
+    private void RelayoutContent(GraphNode node) => HostFor(node)?.PerformLayout();
 }
