@@ -16,9 +16,23 @@ using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 /// </summary>
 internal static class LayoutDemo
 {
-    private static readonly string[] SampleNames = ["Flow with long edges", "Tree", "Cycles and fans", "Many components", "Attachments"];
+    private static readonly string[] SampleNames =
+    [
+        "Flow with long edges",
+        "Tree",
+        "Cycles and fans",
+        "Many components",
+        "Attachments",
+    ];
 
-    private static readonly string[] StyleNames = ["Hierarchical (left to right)", "Hierarchical (top to bottom)", "Tree (layered)", "Tree (compact)", "Organic"];
+    private static readonly string[] StyleNames =
+    [
+        "Hierarchical (left to right)",
+        "Hierarchical (top to bottom)",
+        "Tree (layered)",
+        "Tree (compact)",
+        "Organic",
+    ];
 
     private static readonly string[] EdgeStyleNames = ["Orthogonal", "Straight", "Curved"];
 
@@ -28,12 +42,17 @@ internal static class LayoutDemo
     {
         var graph = new NodeGraph
         {
-            Background = GraphBackground.Dots,
-            ShowMinimap = false,
-            ShowZoomControls = true,
-            FitViewOnLoad = true,
-            SpreadStepEdges = true,
-            RouteAroundObstacles = true,
+            Options =
+            {
+                Chrome =
+                {
+                    Background = GraphBackground.Dots,
+                    ShowMinimap = false,
+                    ShowZoomControls = true,
+                },
+                Viewport = { FitViewOnLoad = true },
+                Edges = { SpreadStepEdges = true, RouteAroundObstacles = true },
+            },
         };
 
         var sample = new ComboBox { Width = 200 };
@@ -52,21 +71,29 @@ internal static class LayoutDemo
         var route = new CheckBox { Text = "Route around obstacles", IsChecked = true };
         var bundle = new CheckBox { Text = "Bundle fan-in", IsChecked = false };
         var metrics = new Label { Text = "", FontSizeKind = FontSize.Sm };
-        var apply = new Button { Text = "Apply layout", Icon = IconKind.LayoutGrid, Size = ButtonSize.Sm, Variant = ButtonVariant.Secondary };
-
-        LayoutEdgeStyle EdgeStyle() => edgeStyle.SelectedIndex switch
+        var apply = new Button
         {
-            1 => LayoutEdgeStyle.Straight,
-            2 => LayoutEdgeStyle.Curved,
-            _ => LayoutEdgeStyle.Orthogonal,
+            Text = "Apply layout",
+            Icon = IconKind.LayoutGrid,
+            Size = ButtonSize.Sm,
+            Variant = ButtonVariant.Secondary,
         };
 
-        GraphEdgeRouting Routing() => EdgeStyle() switch
-        {
-            LayoutEdgeStyle.Straight => GraphEdgeRouting.Straight,
-            LayoutEdgeStyle.Curved => GraphEdgeRouting.Bezier,
-            _ => GraphEdgeRouting.SmoothStep,
-        };
+        LayoutEdgeStyle EdgeStyle() =>
+            edgeStyle.SelectedIndex switch
+            {
+                1 => LayoutEdgeStyle.Straight,
+                2 => LayoutEdgeStyle.Curved,
+                _ => LayoutEdgeStyle.Orthogonal,
+            };
+
+        GraphEdgeRouting Routing() =>
+            EdgeStyle() switch
+            {
+                LayoutEdgeStyle.Straight => GraphEdgeRouting.Straight,
+                LayoutEdgeStyle.Curved => GraphEdgeRouting.Bezier,
+                _ => GraphEdgeRouting.SmoothStep,
+            };
 
         void Restyle()
         {
@@ -77,12 +104,15 @@ internal static class LayoutDemo
 
         void ShowMetrics(LayoutResult? result)
         {
-            string text = result is null ? "" : result.Applied
-                ? $"{result.Metrics.Crossings} crossings · {result.Metrics.StraightCrossings} straight · {result.Metrics.Occlusions} under cards · {result.Metrics.Width:0} × {result.Metrics.Height:0} · edges {result.Metrics.EdgeLength:0} · repaired {result.Metrics.Repaired}"
+            string text =
+                result is null ? ""
+                : result.Applied
+                    ? $"{result.Metrics.Crossings} crossings · {result.Metrics.StraightCrossings} straight · {result.Metrics.Occlusions} under cards · {result.Metrics.Width:0} × {result.Metrics.Height:0} · edges {result.Metrics.EdgeLength:0} · repaired {result.Metrics.Repaired}"
                 : result.Refusal!;
             graph.EnsureEdgesRouted();
             if (graph.LastRoutingMetrics is { } routed)
-                text += $"{(text.Length > 0 ? " · " : "")}drawn: {routed.Searched} searched · {routed.Occluded} occluded · {routed.Crossings} crossings · {routed.Bends} bends · {routed.ElapsedMs} ms";
+                text +=
+                    $"{(text.Length > 0 ? " · " : "")}drawn: {routed.Searched} searched · {routed.Occluded} occluded · {routed.Crossings} crossings · {routed.Bends} bends · {routed.ElapsedMs} ms";
             metrics.Text = text;
         }
 
@@ -101,9 +131,15 @@ internal static class LayoutDemo
             var edges = EdgeStyle();
             IGraphLayout inner = style.SelectedIndex switch
             {
-                1 => new HierarchicalLayout { Options = new() { Orientation = LayoutOrientation.TopToBottom, EdgeStyle = edges } },
+                1 => new HierarchicalLayout
+                {
+                    Options = new() { Orientation = LayoutOrientation.TopToBottom, EdgeStyle = edges },
+                },
                 2 => new TreeLayout { Options = new() { EdgeStyle = edges } },
-                3 => new TreeLayout { Options = new() { Placer = TreePlacer.Compact, EdgeStyle = edges } },
+                3 => new TreeLayout
+                {
+                    Options = new() { Placer = TreePlacer.Compact, EdgeStyle = edges },
+                },
                 4 => new OrganicLayout { Options = new() { EdgeStyle = edges } },
                 _ => new HierarchicalLayout { Options = new() { EdgeStyle = edges } },
             };
@@ -121,12 +157,12 @@ internal static class LayoutDemo
         };
         route.CheckedChanged += on =>
         {
-            graph.RouteAroundObstacles = on;
+            graph.Options.Edges.RouteAroundObstacles = on;
             ShowMetrics(null);
         };
         bundle.CheckedChanged += on =>
         {
-            graph.BundleFanIn = on;
+            graph.Options.Edges.BundleFanIn = on;
             ShowMetrics(null);
         };
         apply.Click += Apply;
@@ -135,7 +171,14 @@ internal static class LayoutDemo
         // Two rows inside a Box, as the editor page does: a bare Inline docked at the top takes the
         // whole height in this shell, and one row does not fit the width the shell leaves.
         var choosers = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
-        choosers.Add(new Label { Text = "Graph layout", FontSizeKind = FontSize.Lg, FontWeight = 700 });
+        choosers.Add(
+            new Label
+            {
+                Text = "Graph layout",
+                FontSizeKind = FontSize.Lg,
+                FontWeight = 700,
+            }
+        );
         choosers.Add(new Divider { Orientation = Orientation.Vertical });
         choosers.Add(sample);
         choosers.Add(style);
@@ -162,25 +205,29 @@ internal static class LayoutDemo
     {
         // Deterministic scatter: the layout has something visible to undo.
         int n = graph.Nodes.Count;
-        graph.Nodes.Add(new GraphNode
-        {
-            Id = id,
-            Label = label,
-            X = (n * 173) % 700,
-            Y = (n * 97) % 400,
-            ParentId = parent,
-        });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = id,
+                Label = label,
+                X = (n * 173) % 700,
+                Y = (n * 97) % 400,
+                ParentId = parent,
+            }
+        );
     }
 
     private static void Link(NodeGraph graph, string source, string target) =>
-        graph.Edges.Add(new GraphEdge
-        {
-            Id = $"{source}->{target}",
-            SourceId = source,
-            TargetId = target,
-            Routing = GraphEdgeRouting.SmoothStep,
-            MarkerEnd = GraphMarker.Arrow,
-        });
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = $"{source}->{target}",
+                SourceId = source,
+                TargetId = target,
+                Routing = GraphEdgeRouting.SmoothStep,
+                MarkerEnd = GraphMarker.Arrow,
+            }
+        );
 
     private static void Flow(NodeGraph graph)
     {
@@ -220,8 +267,8 @@ internal static class LayoutDemo
         for (int t = 0; t < 6; t++)
             Add(graph, $"t{t}", $"Target {t}");
         for (int s = 0; s < 3; s++)
-            for (int t = 0; t < 6; t++)
-                Link(graph, $"s{s}", $"t{t}");
+        for (int t = 0; t < 6; t++)
+            Link(graph, $"s{s}", $"t{t}");
         for (int c = 0; c < 3; c++)
             Add(graph, $"c{c}", $"Cycle {c}");
         Link(graph, "t0", "c0");

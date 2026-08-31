@@ -3,9 +3,9 @@ namespace Darkraise.Win32UIDemo.Demos;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
-using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Dialogs;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -80,7 +80,7 @@ internal static class NodeGraphEditor
             inspector.FocusName();
         };
 
-        graph.CanvasContextMenu = context => BuildContextMenu(graph, context, AddNode, inspector);
+        graph.Options.Interaction.CanvasContextMenu = context => BuildContextMenu(graph, context, AddNode, inspector);
 
         // Draw mode reports a rectangle; the editor turns it into a note and selects it so the
         // corner handles show straight away.
@@ -192,22 +192,28 @@ internal static class NodeGraphEditor
         );
 
         var snap = new CheckBox { Text = "Snap to grid" };
-        snap.CheckedChanged += on => graph.SnapToGrid = on;
+        snap.CheckedChanged += on => graph.Options.Viewport.SnapToGrid = on;
 
         var guides = new CheckBox { Text = "Guides", IsChecked = true };
-        guides.CheckedChanged += on => graph.AlignmentGuides = on;
+        guides.CheckedChanged += on => graph.Options.Interaction.AlignmentGuides = on;
 
         var spread = new CheckBox { Text = "Spread steps" };
-        spread.CheckedChanged += on => graph.SpreadStepEdges = on;
+        spread.CheckedChanged += on => graph.Options.Edges.SpreadStepEdges = on;
 
-        var ports = new CheckBox { Text = "Ports always", IsChecked = graph.HandleVisibility == GraphHandleVisibility.Always };
-        ports.CheckedChanged += on => graph.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
+        var ports = new CheckBox
+        {
+            Text = "Ports always",
+            IsChecked = graph.Options.Nodes.HandleVisibility == GraphHandleVisibility.Always,
+        };
+        ports.CheckedChanged += on =>
+            graph.Options.Nodes.HandleVisibility = on ? GraphHandleVisibility.Always : GraphHandleVisibility.OnHover;
 
         var dragMode = new SegmentedControl { SizeVariant = FontSize.Sm };
         dragMode.AddItem("Select", IconKind.BoxSelect, "Drag selects; Space, middle or right drag pans");
         dragMode.AddItem("Pan", IconKind.Hand, "Drag pans; Shift drag selects");
         dragMode.SelectedIndex = 0;
-        dragMode.SelectionChanged += index => graph.CanvasDragMode = index == 1 ? CanvasDragMode.Pan : CanvasDragMode.Marquee;
+        dragMode.SelectionChanged += index =>
+            graph.Options.Interaction.CanvasDragMode = index == 1 ? CanvasDragMode.Pan : CanvasDragMode.Marquee;
 
         var note = IconButton(IconKind.StickyNote, "Draw a note (click or drag on the canvas)", graph.BeginDrawAnnotation);
         var toFront = IconButton(IconKind.ChevronsUp, "Bring to front", graph.BringToFront);
@@ -532,35 +538,54 @@ internal static class NodeGraphEditor
             // Index 0 is "(card)": the node's own template with no shape outline.
             _shape.Items.Add("(card)");
             _shape.Items.AddRange(Enum.GetNames<GraphShape>());
-            _shape.SelectionChanged += index => WriteNode(node => node.Shape = index <= 0 ? null : Enum.GetValues<GraphShape>()[index - 1]);
+            _shape.SelectionChanged += index =>
+                WriteNode(node => node.Shape = index <= 0 ? null : Enum.GetValues<GraphShape>()[index - 1]);
             _fill.TextChanged += text => WriteNode(node => node.Style.Fill = ParseHex(text));
             _stroke.TextChanged += text => WriteNode(node => node.Style.Stroke = ParseHex(text));
-            _strokeWidth.TextChanged += text => WriteNode(node => node.Style.StrokeWidth = float.TryParse(text, out float w) ? w : null);
-            _cornerRadius.TextChanged += text => WriteNode(node => node.Style.CornerRadius = float.TryParse(text, out float r) ? r : null);
+            _strokeWidth.TextChanged += text =>
+                WriteNode(node => node.Style.StrokeWidth = float.TryParse(text, out float w) ? w : null);
+            _cornerRadius.TextChanged += text =>
+                WriteNode(node => node.Style.CornerRadius = float.TryParse(text, out float r) ? r : null);
             _labelPlacement.Items.AddRange(Enum.GetNames<LabelPlacement>());
-            _labelPlacement.SelectionChanged += index => WriteNode(node => node.Style.LabelPlacement = Enum.GetValues<LabelPlacement>()[Math.Max(index, 0)]);
+            _labelPlacement.SelectionChanged += index =>
+                WriteNode(node => node.Style.LabelPlacement = Enum.GetValues<LabelPlacement>()[Math.Max(index, 0)]);
 
             _dash.Items.AddRange(Enum.GetNames<GraphDash>());
             _dash.SelectionChanged += index => WriteEdge(edge => edge.Dash = Enum.GetValues<GraphDash>()[Math.Max(index, 0)]);
-            _dashPattern.TextChanged += text => WriteEdge(edge =>
-            {
-                var parts = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                edge.CustomDash = parts.Length == 2 && float.TryParse(parts[0], out float d) && float.TryParse(parts[1], out float g) ? DashStyle.Dash(d, g) : null;
-            });
+            _dashPattern.TextChanged += text =>
+                WriteEdge(edge =>
+                {
+                    var parts = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    edge.CustomDash =
+                        parts.Length == 2 && float.TryParse(parts[0], out float d) && float.TryParse(parts[1], out float g)
+                            ? DashStyle.Dash(d, g)
+                            : null;
+                });
             _edgeCorner.TextChanged += text => WriteEdge(edge => edge.CornerRadius = Parse(text, edge.CornerRadius));
             _edgeStroke.TextChanged += text => WriteEdge(edge => edge.StrokeWidth = Parse(text, edge.StrokeWidth));
             _markerStart.Items.AddRange(Enum.GetNames<GraphMarker>());
-            _markerStart.SelectionChanged += index => WriteEdge(edge => edge.MarkerStart = Enum.GetValues<GraphMarker>()[Math.Max(index, 0)]);
+            _markerStart.SelectionChanged += index =>
+                WriteEdge(edge => edge.MarkerStart = Enum.GetValues<GraphMarker>()[Math.Max(index, 0)]);
             _markerEnd.Items.AddRange(Enum.GetNames<GraphMarker>());
-            _markerEnd.SelectionChanged += index => WriteEdge(edge => edge.MarkerEnd = Enum.GetValues<GraphMarker>()[Math.Max(index, 0)]);
+            _markerEnd.SelectionChanged += index =>
+                WriteEdge(edge => edge.MarkerEnd = Enum.GetValues<GraphMarker>()[Math.Max(index, 0)]);
             _edgeLabelEditable.CheckedChanged += on => WriteEdge(edge => edge.LabelEditable = on);
-            _sourcePort.SelectionChanged += index => WriteEdge(edge => edge.SourceHandleId = index >= 0 && index < _sourcePort.Items.Count ? _sourcePort.Items[index] : edge.SourceHandleId);
-            _targetPort.SelectionChanged += index => WriteEdge(edge => edge.TargetHandleId = index >= 0 && index < _targetPort.Items.Count ? _targetPort.Items[index] : edge.TargetHandleId);
+            _sourcePort.SelectionChanged += index =>
+                WriteEdge(edge =>
+                    edge.SourceHandleId =
+                        index >= 0 && index < _sourcePort.Items.Count ? _sourcePort.Items[index] : edge.SourceHandleId
+                );
+            _targetPort.SelectionChanged += index =>
+                WriteEdge(edge =>
+                    edge.TargetHandleId =
+                        index >= 0 && index < _targetPort.Items.Count ? _targetPort.Items[index] : edge.TargetHandleId
+                );
 
             // The event carries both strings, which is what a consumer keying an undo step needs;
             // shown here so the round trip through the inline editor is visible, not just felt.
             graph.LabelEdited += (_, e) =>
-                _lastEdit.Text = $"Last inline edit on {(e.Node is not null ? "node " + e.Node.Id : "edge " + e.Edge!.Id)}: \"{e.Previous}\" -> \"{e.Current}\"";
+                _lastEdit.Text =
+                    $"Last inline edit on {(e.Node is not null ? "node " + e.Node.Id : "edge " + e.Edge!.Id)}: \"{e.Previous}\" -> \"{e.Current}\"";
 
             _routing.Items.AddRange(Enum.GetNames<GraphEdgeRouting>());
             _routing.SelectionChanged += index =>
@@ -676,7 +701,9 @@ internal static class NodeGraphEditor
                     _name.Text = edge.Label ?? "";
                     _routing.SelectedIndex = Array.IndexOf(Enum.GetValues<GraphEdgeRouting>(), edge.Routing);
                     _dash.SelectedIndex = Array.IndexOf(Enum.GetValues<GraphDash>(), edge.Dash);
-                    _dashPattern.Text = edge.CustomDash is { } custom ? $"{Format(custom.Describe().Dash)},{Format(custom.Describe().Gap)}" : "";
+                    _dashPattern.Text = edge.CustomDash is { } custom
+                        ? $"{Format(custom.Describe().Dash)},{Format(custom.Describe().Gap)}"
+                        : "";
                     _edgeCorner.Text = Format(edge.CornerRadius);
                     _edgeStroke.Text = Format(edge.StrokeWidth);
                     _markerStart.SelectedIndex = Array.IndexOf(Enum.GetValues<GraphMarker>(), edge.MarkerStart);
