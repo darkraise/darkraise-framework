@@ -37,8 +37,8 @@ design constraint here, not a footnote: this is the phase that touches a live co
 `ResolvedMinSize`, `ResolvedLabelPlacement`, `ResolvedLabelInFootprint`, `CaptionRect` and
 `VisualBounds` exist, and `JsonSchemaVersion` is 4.
 
-**Branch:** `feat/nodegraph-presets`, cut from `master` at `a7b79920` (this plan's own commit, which
-sits directly on phase 3 at `4b4e6ab7`).
+**Branch:** `feat/nodegraph-presets`, cut from the tip of `master`, which carries this plan and the
+spec on top of phase 3 at `4b4e6ab7`. Those are docs-only commits: the code baseline is `4b4e6ab7`.
 
 **This is the last phase of spec 5.** When it lands, the spec is done.
 
@@ -206,7 +206,7 @@ in the task that is already editing two of those files, and clearing it makes "z
   `StressLayoutTimingTests.CorpusSizedComponentLaysOutWithinBudget`,
   `NodeGraphRoutingTimingTests.LargeGraphRoutesWithinBudget`, and three `CalendarRangeFocusTests`.
   The Calendar three fail even in a small filtered run and are unrelated to NodeGraph. Baseline on
-  `master` at `4b4e6ab7`/`a7b79920` (the plan commit changes no code): **11,841 passed / 3 failed / 1 skipped**.
+  `master` at `4b4e6ab7` (the docs commits above it change no code): **11,841 passed / 3 failed / 1 skipped**.
 - **Test class convention.** NodeGraph test classes carry `[Collection("ThemeManager")]` and call
   `ThemeManager.Initialize()` in the constructor. A graph under test is constructed with
   `IsVisualNode = true` and arranged via `graph.ArrangeOverride(new Rectangle(0, 0, W, H))` before any
@@ -327,8 +327,9 @@ git checkout -b feat/nodegraph-presets master
 git log --oneline -1
 ```
 
-Expected: `a7b79920 docs(nodegraph): plan spec 5 phase 4` — the plan commit, which sits directly on
-top of phase 3 at `4b4e6ab7`.
+Expected: a `docs(nodegraph)` commit carrying this plan. The last code commit beneath it is
+`4b4e6ab7 fix(nodegraph): dbl-click still reaches edge`, which is the baseline everything below is
+measured against.
 
 - [ ] **Step 2: Framework build and suite baseline**
 
