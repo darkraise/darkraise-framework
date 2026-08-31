@@ -159,12 +159,13 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// Drop the hovered node, edge or handle if it no longer exists in the graph. Removal happens
-    /// through several paths — direct, cascade, replace — and without this a hover computed before
-    /// a delete would keep pointing at a detached object, with no <see cref="HoverChanged"/> to say
-    /// so, until the next real mouse move recomputed it. The handle is checked independently of the
-    /// node: the two are separate fields, so clearing a stale <see cref="_hoveredNode"/> does not by
-    /// itself clear a stale <see cref="_hoveredHandle"/> that pointed at the same node.
+    /// Drop the hovered node, edge, handle or connect affordance if it no longer exists in the
+    /// graph. Removal happens through several paths — direct, cascade, replace — and without this a
+    /// hover computed before a delete would keep pointing at a detached object, with no
+    /// <see cref="HoverChanged"/> to say so, until the next real mouse move recomputed it. Each
+    /// field is checked independently: they are separate fields, so clearing a stale
+    /// <see cref="_hoveredNode"/> does not by itself clear a stale <see cref="_hoveredHandle"/> or
+    /// <see cref="_hoveredConnectNode"/> that pointed at the same node.
     /// </summary>
     private void PruneHover()
     {
@@ -189,6 +190,15 @@ public partial class NodeGraph
         )
         {
             _hoveredHandle = null;
+            changed = true;
+        }
+
+        if (
+            _hoveredConnectNode is { } connectNode
+            && (Nodes[connectNode.Id] is not { } currentConnectNode || !ReferenceEquals(currentConnectNode, connectNode))
+        )
+        {
+            _hoveredConnectNode = null;
             changed = true;
         }
 

@@ -115,11 +115,12 @@ public class NodeGraphConnectAffordancePaintTests
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.PerimeterHover);
 
-        // 193, not 197: at mid-height the band's outer edge coincides with the node's own
-        // "out" handle, which sits exactly on the outline. A point close enough to the outline
-        // to land in the band but still within the handle's own hit radius must resolve to the
-        // handle, not the band, the same way a press there does.
-        graph.UpdateHover(193, 125);
+        // Mid-band on the top edge, not mid-height on a side: at mid-height the band's outer
+        // edge coincides with the node's own fixed "in"/"out" handle, which sits exactly on the
+        // outline there, so a point close enough to land in the band can also fall inside that
+        // handle's own hit radius and must resolve to the handle instead, the same way a press
+        // there does. The top edge is clear of both side ports.
+        graph.UpdateHover(150, 104);
 
         Assert.Same(graph.Nodes["a"], graph.HoveredConnectNode);
     }
@@ -147,5 +148,52 @@ public class NodeGraphConnectAffordancePaintTests
         graph.UpdateHover(151, 125);
 
         Assert.Equal(1, raised);
+    }
+
+    /// <summary>
+    /// Deleting the hovered node with no intervening mouse move must not leave
+    /// <see cref="NodeGraph.HoveredConnectNode"/> pointing at a detached object — the same
+    /// dangling-reference bug <see cref="NodeGraphHoverTests.RemovingTheHoveredNodeClearsHoverAndRaisesOnce"/>
+    /// guards against for <see cref="NodeGraph.HoveredNode"/>, since the two fields are pruned
+    /// independently.
+    /// </summary>
+    [Fact]
+    public void RemovingTheHoveredNodeClearsTheAffordance()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        graph.UpdateHover(150, 125);
+        Assert.NotNull(graph.HoveredConnectNode);
+
+        graph.Nodes.Remove(graph.Nodes["a"]!);
+
+        Assert.Null(graph.HoveredConnectNode);
+    }
+
+    [Fact]
+    public void HoveringTheDiscPaintsTheArmedRingStroke()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        graph.UpdateHover(150, 125);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var ring = Assert.Single(ctx.Rects, r => r.Op == "DrawEllipse");
+        Assert.Equal(ThemeManager.Current.Primary.Base, ring.Color);
+        Assert.Equal(2f, ring.Thickness);
+    }
+
+    [Fact]
+    public void HoveringTheBodyAwayFromTheDiscPaintsTheUnarmedRingStroke()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        graph.UpdateHover(108, 105);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var ring = Assert.Single(ctx.Rects, r => r.Op == "DrawEllipse");
+        Assert.Equal(ThemeManager.Current.Border, ring.Color);
+        Assert.Equal(1f, ring.Thickness);
     }
 }
