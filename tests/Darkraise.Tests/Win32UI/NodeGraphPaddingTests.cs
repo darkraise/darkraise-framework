@@ -163,4 +163,65 @@ public class NodeGraphPaddingTests
 
         Assert.True(node.MeasuredWidth > before, $"expected the node to grow, was {before} and is {node.MeasuredWidth}");
     }
+
+    [Fact]
+    public void AGraphWidePaddingChangeRelayoutsAnExplicitlySizedNode()
+    {
+        var graph = Canvas();
+        var node = new GraphNode
+        {
+            Id = "e",
+            Label = "Hello",
+            Width = 300f,
+            Height = 120f,
+        };
+        graph.Nodes.Add(node);
+        var content = graph.HostFor(node)!.Children[0];
+
+        // The node's effective size never moves here, so only an explicit relayout — not the size
+        // pass SyncBounds gates on a logical-size change — can move the content off the old inset.
+        graph.Options.Nodes.Padding = 4f;
+
+        Assert.Equal(4, content.X);
+        Assert.Equal(300 - 4 * 2, content.Width);
+    }
+
+    [Fact]
+    public void APerNodePaddingWriteRelayoutsAnExplicitlySizedNode()
+    {
+        var graph = Canvas();
+        var node = new GraphNode
+        {
+            Id = "e",
+            Label = "Hello",
+            Width = 300f,
+            Height = 120f,
+        };
+        graph.Nodes.Add(node);
+        var content = graph.HostFor(node)!.Children[0];
+
+        node.Padding = 4f;
+
+        Assert.Equal(4, content.X);
+        Assert.Equal(300 - 4 * 2, content.Width);
+    }
+
+    [Fact]
+    public void AnExplicitSizeSmallerThanTwiceThePaddingClampsContentToZero()
+    {
+        var graph = Canvas();
+        var node = new GraphNode
+        {
+            Id = "tiny",
+            Label = "Hello",
+            Width = 10f,
+            Height = 10f,
+        };
+
+        graph.Nodes.Add(node);
+        var content = graph.HostFor(node)!.Children[0];
+
+        Assert.Equal(0, content.Width);
+        Assert.Equal(0, content.Height);
+    }
 }
