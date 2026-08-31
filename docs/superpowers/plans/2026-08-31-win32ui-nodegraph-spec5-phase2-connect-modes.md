@@ -2275,7 +2275,9 @@ git commit -m "test(nodegraph): gate the connect modes phase"
 
 - `Options.Interaction.ConnectMode` selects between three modes, and `Ports` — the default — behaves
   exactly as it did before this phase: no existing test was modified, and no pinned invalidation or
-  paint counter moved.
+  paint counter moved. The one exception is Task 6: drop-target and handle resolution among
+  overlapping nodes now follows host z-order rather than model list order, for every mode including
+  `Ports` — see the note under "What phase 2 deliberately does not do" below.
 - A centre press selects on press and arms; it connects only once the pointer leaves the
   click-tolerance rectangle, and a plain click creates no edge.
 - Suppression fires on both the graph-unit and the screen-projected threshold, and a 20-unit node
@@ -2308,3 +2310,8 @@ git commit -m "test(nodegraph): gate the connect modes phase"
   their reasons.
 - **No self-connections.** `IsStructurallyValid` still refuses them, so a future draw.io preset will
   refuse self-loops the real tool accepts. Out of scope, per the spec.
+- **The z-order fix is not confined to the new modes.** Task 6 moves `HandleAt` and
+  `FindSnapTarget` from model list order to host z-order so a stacked node's drop and press target
+  matches what is visibly on top. Neither method reads `ConnectMode`, so the change reaches
+  `Ports` exactly as it reaches `Center` and `PerimeterHover` — the one place `Ports` is not fully
+  behaviour-frozen by this phase.
