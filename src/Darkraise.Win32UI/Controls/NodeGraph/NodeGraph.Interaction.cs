@@ -262,6 +262,27 @@ public partial class NodeGraph
             return;
         }
 
+        // A caption placed outside its box paints past its host, so a press on it arrives here
+        // rather than at the host. NodeAt already resolves it — hover and the context menu have used
+        // the visual bounds since outside labels landed — and a name you can hover, right-click and
+        // double-click but not click to select reads as a bug. After the edge branch for the reason
+        // the double-click path gives: routing anchors to the plain footprint, so an edge can
+        // legitimately pass under a caption strip and must keep the point.
+        //
+        // Selects only. Arming a move would hand the drag machinery a press point outside the host,
+        // where its own grip and handle geometry is not defined.
+        if (
+            Options.Interaction.Interactive
+            && button == MouseButton.Left
+            && !shift
+            && NodeAt(x, y) is { Selectable: true } captioned
+        )
+        {
+            SelectNode(captioned, additive: control);
+            _mode = InteractionMode.None;
+            return;
+        }
+
         // A corner grip of the selected annotation. After the edge branch, like the body press
         // below: an edge drawn across a corner still wins.
         if (
