@@ -24,6 +24,8 @@ public partial class NodeGraph
 
     internal void SelectNodeForTests(GraphNode node, bool additive = false) => SelectNode(node, additive);
 
+    internal void SelectEdgeForTests(GraphEdge edge, bool additive = false) => SelectEdge(edge, additive);
+
     public void SelectNode(GraphNode node, bool additive = false)
     {
         ArgumentNullException.ThrowIfNull(node);

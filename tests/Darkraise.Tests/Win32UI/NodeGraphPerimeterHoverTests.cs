@@ -38,4 +38,67 @@ public class NodeGraphPerimeterHoverTests
         Assert.Equal(NodeGraph.InteractionMode.Resizing, graph.CurrentModeForTests);
         Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
     }
+
+    [Fact]
+    public void AWaypointOverANodeCentreStaysGrabbable()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        var source = graph.Nodes["a"]!;
+        var target = graph.Nodes["b"]!;
+        // Waypoint grips are offered only on a polyline router; a Bezier ignores waypoints
+        // entirely (see ControlPoints), so this has to be a router that keeps them.
+        var edge = new GraphEdge
+        {
+            SourceId = source.Id,
+            TargetId = target.Id,
+            Routing = GraphEdgeRouting.Straight,
+        };
+
+        // A waypoint parked on the far node's centre, exactly where its disc is.
+        edge.Waypoints.Add(new GraphPoint(450f, 125f));
+        graph.Edges.Add(edge);
+        graph.SelectEdgeForTests(edge);
+
+        NodeGraphCenterConnectTests.PressAt(graph, "b", 450f, 125f);
+
+        Assert.Equal(NodeGraph.InteractionMode.DraggingWaypoint, graph.CurrentModeForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void ModeIsPerNodeSoOneSuppressedNodeDoesNotDisarmTheRest()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        var small = graph.Nodes["b"]!;
+        small.Width = 16f;
+        small.Height = 16f;
+
+        Assert.Equal(GraphConnectMode.Center, graph.EffectiveConnectModeForTests(graph.Nodes["a"]!));
+        Assert.Equal(GraphConnectMode.Ports, graph.EffectiveConnectModeForTests(small));
+    }
+
+    [Fact]
+    public void SwitchingModeAtRuntimeChangesWhatAPressDoesWithoutRebuildingTheGraph()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+
+        NodeGraphCenterConnectTests.PressAt(graph, "a", 150f, 125f);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
+        graph.CancelActiveGestureForTests();
+
+        graph.Options.Interaction.ConnectMode = GraphConnectMode.Center;
+
+        NodeGraphCenterConnectTests.PressAt(graph, "a", 150f, 125f);
+        Assert.Equal(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
+    }
+
+    [Fact]
+    public void AssigningAPresetLeavesTheModeAtItsDefaultUntilPhaseFourSetsIt()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+
+        graph.Options = GraphOptions.DrawIo();
+
+        Assert.Equal(GraphConnectMode.Ports, graph.Options.Interaction.ConnectMode);
+    }
 }
