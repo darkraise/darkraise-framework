@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Layout.Graph;
 
 public partial class NodeGraph
@@ -54,5 +55,55 @@ public partial class NodeGraph
     {
         RemeasureContent(node);
         OnNodeRestyled(node);
+    }
+
+    /// <summary>
+    /// Where a node's content sits inside its own box, in graph units relative to the node's
+    /// top-left. The single source of truth for the inset: the host arranges its children here and
+    /// the caption is positioned against the same rectangle, so the two cannot drift apart.
+    /// </summary>
+    internal GraphBounds ContentRect(GraphNode node)
+    {
+        float pad = ResolvedPadding(node);
+        return new GraphBounds(
+            pad,
+            pad,
+            MathF.Max(0f, node.EffectiveWidth - pad * 2f),
+            MathF.Max(0f, node.EffectiveHeight - pad * 2f)
+        );
+    }
+
+    /// <summary>
+    /// Turn a content measurement into the node's footprint. The padding the host insets by has to
+    /// come back out here, or the box would be exactly the size of its content and the inset would
+    /// clip it — which is what the built-in card did while its padding lived on the label, where
+    /// nothing measured it.
+    /// </summary>
+    private void ApplyMeasuredSize(GraphNode node, Size content)
+    {
+        float pad = ResolvedPadding(node);
+        var min = ResolvedMinSize(node);
+        node.MeasuredWidth = MathF.Max(content.Width + pad * 2f, min.Width);
+        node.MeasuredHeight = MathF.Max(content.Height + pad * 2f, min.Height);
+    }
+
+    /// <summary>
+    /// Re-derive every node's footprint. A graph-wide metric change moves the arithmetic behind all
+    /// of them at once, and a repaint alone would leave each drawn at a size nothing measures any
+    /// more.
+    /// </summary>
+    private void RemeasureAllContent()
+    {
+        foreach (var node in Nodes)
+        {
+            RemeasureContent(node);
+
+            // The host caches its box style, and chrome decides what that style paints as well as
+            // how much room it reserves, so a size pass alone would leave the card the graph no
+            // longer wants on screen.
+            HostFor(node)?.InvalidateBoxStyleForSelection();
+        }
+
+        Invalidate();
     }
 }

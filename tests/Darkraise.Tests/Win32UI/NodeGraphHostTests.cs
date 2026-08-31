@@ -120,6 +120,7 @@ public class NodeGraphHostTests
             Y = 0f,
             Width = 100f,
             Height = 50f,
+            Chrome = NodeChrome.None,
         };
         graph.Nodes.Add(node);
         var host = graph.HostFor(node)!;

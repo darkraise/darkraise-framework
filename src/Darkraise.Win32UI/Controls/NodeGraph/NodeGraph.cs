@@ -118,7 +118,10 @@ public partial class NodeGraph : ContainerControl
     /// </summary>
     private Control BuildLabelCard(GraphNode node)
     {
-        var label = View.Label(node.Label ?? node.Id).Padding(Tokens.ContainerPadding).Build();
+        // No padding of its own: the host insets this control by the node's resolved padding, and a
+        // second inset here would draw the name a container-padding further in than the box the
+        // measurement reserved for it.
+        var label = View.Label(node.Label ?? node.Id).Build();
         label.IsHitTestVisible = false;
 
         // Remembered so a later rename can reach it. Only labels THIS template made are tracked: a
@@ -140,8 +143,7 @@ public partial class NodeGraph : ContainerControl
             return;
 
         var measured = host.Children[0].Measure(new Size(int.MaxValue, int.MaxValue));
-        node.MeasuredWidth = measured.Width;
-        node.MeasuredHeight = measured.Height;
+        ApplyMeasuredSize(node, measured);
         host.SyncBounds(this);
         InvalidateEdgeGeometryAround(node);
     }
@@ -204,8 +206,7 @@ public partial class NodeGraph : ContainerControl
         // whose MeasureOverride reads its own current Width/Height (e.g. Panel's
         // explicit-size fast path), would stomp the size we're about to measure.
         var measured = content.Measure(new Size(int.MaxValue, int.MaxValue));
-        node.MeasuredWidth = measured.Width;
-        node.MeasuredHeight = measured.Height;
+        ApplyMeasuredSize(node, measured);
 
         host.Add(content);
 

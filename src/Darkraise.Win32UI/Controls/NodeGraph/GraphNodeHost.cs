@@ -119,15 +119,22 @@ internal sealed class GraphNodeHost : ContainerControl
     }
 
     /// <summary>
-    /// Children occupy the node's logical box, never the scaled one — the child render transform
-    /// does the scaling at paint time.
+    /// Children occupy the node's logical content box — the logical box less its padding — never the
+    /// scaled one; the child render transform does the scaling at paint time. A host with no graph
+    /// parent has no padding to ask about, so it falls back to the whole box.
     /// </summary>
     public override void PerformLayout()
     {
-        int w = (int)MathF.Round(_logicalWidth);
-        int h = (int)MathF.Round(_logicalHeight);
+        var content = Parent is NodeGraph graph
+            ? graph.ContentRect(Node)
+            : new GraphBounds(0f, 0f, _logicalWidth, _logicalHeight);
+
+        int x = (int)MathF.Round(content.X);
+        int y = (int)MathF.Round(content.Y);
+        int w = (int)MathF.Round(content.Width);
+        int h = (int)MathF.Round(content.Height);
         foreach (var child in Children)
-            child.ArrangeOverride(new Rectangle(0, 0, w, h));
+            child.ArrangeOverride(new Rectangle(x, y, w, h));
     }
 
     /// <summary>
