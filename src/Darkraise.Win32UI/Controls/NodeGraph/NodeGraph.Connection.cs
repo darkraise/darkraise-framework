@@ -113,7 +113,10 @@ public partial class NodeGraph
         (GraphNode Node, GraphHandle Handle)? best = null;
         float bestDistanceSquared = ConnectionRadius * ConnectionRadius;
 
-        foreach (var node in Nodes)
+        // Topmost-first. A whole-body drop target makes stacking visible in a way four small handles
+        // never did: two overlapping nodes both contain the point, and the one the user sees on top
+        // has to be the one that takes the drop.
+        foreach (var node in TopmostFirst())
         {
             if (!node.Visible || !node.Connectable)
                 continue;
@@ -125,7 +128,10 @@ public partial class NodeGraph
                 // Either kind of start can land here: the synthetic handle takes the opposite kind
                 // so Normalise orients the edge, exactly as a fixed counter-handle would.
                 if (InsideNode(node, p) && !ReferenceEquals(node, _connectionSourceNode) && _connectionSourceHandle is { } pinned)
-                    return (node, PerimeterGripFor(node, pinned.Kind == HandleKind.Source ? HandleKind.Target : HandleKind.Source));
+                    return (
+                        node,
+                        PerimeterGripFor(node, pinned.Kind == HandleKind.Source ? HandleKind.Target : HandleKind.Source)
+                    );
                 continue;
             }
 
@@ -138,7 +144,9 @@ public partial class NodeGraph
                 float dx = p.X - centre.X;
                 float dy = p.Y - centre.Y;
                 float distanceSquared = dx * dx + dy * dy;
-                if (distanceSquared <= bestDistanceSquared)
+                // Strictly nearer, not merely as near: iteration is topmost-first, so keeping the
+                // first of two equidistant handles keeps the one painted on top.
+                if (distanceSquared < bestDistanceSquared)
                 {
                     bestDistanceSquared = distanceSquared;
                     best = (node, handle);

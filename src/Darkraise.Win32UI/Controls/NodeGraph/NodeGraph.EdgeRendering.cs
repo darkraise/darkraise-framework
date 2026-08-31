@@ -72,11 +72,19 @@ public partial class NodeGraph
     private void BuildStepChannels()
     {
         var channels = new Dictionary<string, float>();
-        var groups = new Dictionary<(bool Horizontal, int Direction, int Target), List<(GraphEdge Edge, float SourceAlong, float SourceAcross, float TargetAlong, float TargetAcross)>>();
+        var groups =
+            new Dictionary<
+                (bool Horizontal, int Direction, int Target),
+                List<(GraphEdge Edge, float SourceAlong, float SourceAcross, float TargetAlong, float TargetAcross)>
+            >();
 
         foreach (var edge in Edges)
         {
-            if (edge.Routing is not (GraphEdgeRouting.Step or GraphEdgeRouting.SmoothStep) || edge.CustomRouter is not null || edge.Waypoints.Count > 0)
+            if (
+                edge.Routing is not (GraphEdgeRouting.Step or GraphEdgeRouting.SmoothStep)
+                || edge.CustomRouter is not null
+                || edge.Waypoints.Count > 0
+            )
                 continue;
 
             // An edge the router placed does not share the gap with the channels here. The routes
@@ -129,7 +137,12 @@ public partial class NodeGraph
             float lo = MathF.Min(nearest, targetAlong);
             float hi = MathF.Max(nearest, targetAlong);
             for (int i = 0; i < ordered.Count; i++)
-                channels[ordered[i].Edge.Id] = LaneSpacing.Spread(lo, hi, direction > 0 ? i : ordered.Count - 1 - i, ordered.Count);
+                channels[ordered[i].Edge.Id] = LaneSpacing.Spread(
+                    lo,
+                    hi,
+                    direction > 0 ? i : ordered.Count - 1 - i,
+                    ordered.Count
+                );
         }
 
         _stepChannels = channels;
@@ -220,7 +233,8 @@ public partial class NodeGraph
         {
             var routedPath = SmoothStepEdgeRouter.Emit(
                 new List<GraphPoint>(routed.Points),
-                routed.Routing == GraphEdgeRouting.Step ? 0f : edge.CornerRadius);
+                routed.Routing == GraphEdgeRouting.Step ? 0f : edge.CornerRadius
+            );
             _edgePaths[edge.Id] = routedPath;
             _renderedPaths[edge.Id] = Render(routedPath);
             EdgeGeometryRebuildCountForTests++;
@@ -263,8 +277,7 @@ public partial class NodeGraph
     /// <summary>The exact polyline an edge renders with, in graph coordinates, or empty for an
     /// unknown edge. Read-only: consumers use it to inspect and report on drawn routes, which the
     /// geometry counters summarize but do not expose point by point.</summary>
-    public IReadOnlyList<GraphPoint> RenderedPolylineFor(string edgeId) =>
-        Edges[edgeId] is { } edge ? PolylineFor(edge) : [];
+    public IReadOnlyList<GraphPoint> RenderedPolylineFor(string edgeId) => Edges[edgeId] is { } edge ? PolylineFor(edge) : [];
 
     private static IEdgeRouter RouterFor(GraphEdgeRouting routing) =>
         routing switch
@@ -299,7 +312,17 @@ public partial class NodeGraph
                         startsSubpath = false;
                     break;
                 case EdgeSegmentKind.CubicTo:
-                    if (AppendCubic(rendered, current, segment.Control1, segment.Control2, segment.To, BezierFlattenSteps, startsSubpath))
+                    if (
+                        AppendCubic(
+                            rendered,
+                            current,
+                            segment.Control1,
+                            segment.Control2,
+                            segment.To,
+                            BezierFlattenSteps,
+                            startsSubpath
+                        )
+                    )
                         startsSubpath = false;
                     break;
                 case EdgeSegmentKind.ArcTo:
@@ -688,11 +711,13 @@ public partial class NodeGraph
     /// </summary>
     private void PaintBridgeOverlays(IDrawingContext ctx)
     {
-        foreach (var bridge in BridgesForValidation
-            .OrderBy(mark => mark.OverEdgeId, StringComparer.Ordinal)
-            .ThenBy(mark => mark.UnderEdgeId, StringComparer.Ordinal)
-            .ThenBy(mark => mark.At.X)
-            .ThenBy(mark => mark.At.Y))
+        foreach (
+            var bridge in BridgesForValidation
+                .OrderBy(mark => mark.OverEdgeId, StringComparer.Ordinal)
+                .ThenBy(mark => mark.UnderEdgeId, StringComparer.Ordinal)
+                .ThenBy(mark => mark.At.X)
+                .ThenBy(mark => mark.At.Y)
+        )
         {
             if (Edges[bridge.OverEdgeId] is not { } edge || !EdgeEndpointsVisible(edge))
                 continue;
@@ -734,17 +759,10 @@ public partial class NodeGraph
             {
                 float nx = -uy * radius;
                 float ny = ux * radius;
-                arc.BezierTo(
-                    start.X + nx,
-                    start.Y + ny,
-                    end.X + nx,
-                    end.Y + ny,
-                    end.X,
-                    end.Y);
+                arc.BezierTo(start.X + nx, start.Y + ny, end.X + nx, end.Y + ny, end.X, end.Y);
             }
 
-            Color color = edge.Stroke
-                ?? (edge.Selected ? Tokens.Primary.Base : Tokens.Border);
+            Color color = edge.Stroke ?? (edge.Selected ? Tokens.Primary.Base : Tokens.Border);
             float width = edge.Selected ? edge.StrokeWidth * 1.25f : edge.StrokeWidth;
             ctx.StrokePath(arc, color, width);
         }
@@ -752,7 +770,8 @@ public partial class NodeGraph
 
     private static bool PointOnSegment(GraphPoint point, RenderedEdgeSegment segment)
     {
-        float cross = ((segment.End.X - segment.Start.X) * (point.Y - segment.Start.Y))
+        float cross =
+            ((segment.End.X - segment.Start.X) * (point.Y - segment.Start.Y))
             - ((segment.End.Y - segment.Start.Y) * (point.X - segment.Start.X));
         return MathF.Abs(cross) <= 1e-3f
             && point.X >= MathF.Min(segment.Start.X, segment.End.X) - 1e-3f
@@ -890,9 +909,10 @@ public partial class NodeGraph
     {
         var p = ScreenToGraph(screenX, screenY);
 
-        for (int i = Nodes.Count - 1; i >= 0; i--)
+        // Topmost-first, so a handle on a node stacked over another wins the point the way it wins
+        // the pixel. The first hit is returned outright, which is why the tie-break below is strict.
+        foreach (var node in TopmostFirst())
         {
-            var node = Nodes[i];
             if (!node.Visible || !node.Connectable)
                 continue;
 
