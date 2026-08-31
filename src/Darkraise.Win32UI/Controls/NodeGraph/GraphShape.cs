@@ -43,4 +43,8 @@ public enum GraphShape
     BpmnDataStore,
     BpmnPool,
     BpmnLane,
+
+    /// <summary>A starship in plan view, nose to the right: a hull with swept fins and a notched
+    /// tail. For domains where a node IS a ship rather than a step.</summary>
+    Starship,
 }

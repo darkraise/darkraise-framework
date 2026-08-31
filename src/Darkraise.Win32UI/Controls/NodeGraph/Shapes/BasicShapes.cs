@@ -40,8 +40,7 @@ internal sealed class RectangleGeometry : PolygonGeometry
 
     public override ShapeRect DefaultSize => new(0f, 0f, 120f, 60f);
 
-    internal override GraphPoint[] Vertices(float w, float h) =>
-        [new(0f, 0f), new(w, 0f), new(w, h), new(0f, h)];
+    internal override GraphPoint[] Vertices(float w, float h) => [new(0f, 0f), new(w, 0f), new(w, h), new(0f, h)];
 }
 
 [ThemeExempt("shape proportions and default sizes in graph units — geometry, not themed chrome")]
@@ -51,8 +50,7 @@ internal sealed class RoundedRectangleGeometry : PolygonGeometry
 
     public override ShapeRect DefaultSize => new(0f, 0f, 120f, 60f);
 
-    internal override GraphPoint[] Vertices(float w, float h) =>
-        [new(0f, 0f), new(w, 0f), new(w, h), new(0f, h)];
+    internal override GraphPoint[] Vertices(float w, float h) => [new(0f, 0f), new(w, 0f), new(w, h), new(0f, h)];
 
     /// <summary>Rounded corners via quarter arcs; the perimeter still uses the rectangle, which
     /// is within the corner radius of the true outline and never visible under an arrowhead.</summary>
@@ -89,9 +87,7 @@ internal sealed class DiamondGeometry : PolygonGeometry
         [new(w / 2f, 0f), new(w, h / 2f), new(w / 2f, h), new(0f, h / 2f)];
 
     public override ShapeRect LabelRect(float w, float h, LabelPlacement placement) =>
-        placement == LabelPlacement.Inside
-            ? ShapeMath.LabelInset(w, h, w / 4f, h / 4f)
-            : ShapeMath.LabelStrip(w, h, placement);
+        placement == LabelPlacement.Inside ? ShapeMath.LabelInset(w, h, w / 4f, h / 4f) : ShapeMath.LabelStrip(w, h, placement);
 }
 
 [ThemeExempt("shape proportions and default sizes in graph units — geometry, not themed chrome")]
@@ -139,8 +135,7 @@ internal sealed class TriangleGeometry : PolygonGeometry
 
     public override ShapeRect DefaultSize => new(0f, 0f, 100f, 80f);
 
-    internal override GraphPoint[] Vertices(float w, float h) =>
-        [new(w / 2f, 0f), new(w, h), new(0f, h)];
+    internal override GraphPoint[] Vertices(float w, float h) => [new(w / 2f, 0f), new(w, h), new(0f, h)];
 
     /// <summary>The lower half is the only part wide enough for text.</summary>
     public override ShapeRect LabelRect(float w, float h, LabelPlacement placement) =>
@@ -161,7 +156,8 @@ internal sealed class EllipseGeometry : IShapeGeometry
     /// <summary>Analytic: scale to the unit circle, normalise the direction, scale back.</summary>
     public GraphPoint PerimeterToward(float w, float h, GraphPoint target)
     {
-        float cx = w / 2f, cy = h / 2f;
+        float cx = w / 2f,
+            cy = h / 2f;
         float dx = (target.X - cx) / MathF.Max(cx, 0.001f);
         float dy = (target.Y - cy) / MathF.Max(cy, 0.001f);
         float length = MathF.Sqrt(dx * dx + dy * dy);
@@ -175,5 +171,40 @@ internal sealed class EllipseGeometry : IShapeGeometry
     public ShapeRect LabelRect(float w, float h, LabelPlacement placement) =>
         placement == LabelPlacement.Inside
             ? ShapeMath.LabelInset(w, h, w * 0.15f, h * 0.15f)
+            : ShapeMath.LabelStrip(w, h, placement);
+}
+
+/// <summary>
+/// A starship in plan view, nose to the right so it reads with the left-to-right flow of a graph:
+/// a hull that tapers to a point, two swept fins, and a notched tail. Wider than tall by default,
+/// because a ship read at node size is recognisable by its silhouette and a square one is not.
+/// </summary>
+internal sealed class StarshipGeometry : PolygonGeometry
+{
+    internal static StarshipGeometry Instance { get; } = new();
+
+    public override ShapeRect DefaultSize => new(0f, 0f, 150f, 70f);
+
+    internal override GraphPoint[] Vertices(float w, float h) =>
+        [
+            new(w, h * 0.5f), // nose
+            new(w * 0.72f, h * 0.74f),
+            new(w * 0.42f, h), // lower fin tip
+            new(w * 0.30f, h * 0.72f),
+            new(0f, h * 0.86f), // tail, lower corner
+            new(w * 0.13f, h * 0.5f), // exhaust notch
+            new(0f, h * 0.14f), // tail, upper corner
+            new(w * 0.30f, h * 0.28f),
+            new(w * 0.42f, 0f), // upper fin tip
+            new(w * 0.72f, h * 0.26f),
+        ];
+
+    /// <summary>
+    /// The label lives in the hull, not the bounding box: the fins and the tapered nose are mostly
+    /// empty, and text laid across them would overhang the silhouette on both sides.
+    /// </summary>
+    public override ShapeRect LabelRect(float w, float h, LabelPlacement placement) =>
+        placement == LabelPlacement.Inside
+            ? ShapeMath.LabelInset(w, h, w * 0.22f, h * 0.28f)
             : ShapeMath.LabelStrip(w, h, placement);
 }

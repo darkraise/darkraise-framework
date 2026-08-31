@@ -83,7 +83,11 @@ public class NodeGraphShapeModelTests
         Assert.Contains("StickyNote", names);
         Assert.Contains("UmlClass", names);
         Assert.Contains("BpmnLane", names);
-        Assert.Equal(32, names.Length);
+        Assert.Contains("Starship", names);
+
+        // A deliberate tripwire: every member needs a geometry in ShapeGeometryRegistry, and one
+        // added without it falls back to a rectangle silently. Bump this only alongside that entry.
+        Assert.Equal(33, names.Length);
     }
 
     [Fact]

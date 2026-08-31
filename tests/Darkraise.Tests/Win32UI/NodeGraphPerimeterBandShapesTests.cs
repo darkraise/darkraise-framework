@@ -128,4 +128,44 @@ public class NodeGraphPerimeterBandShapesTests
         Assert.NotNull(graph.ConnectAffordanceAt(node, node.X + 4f, node.Y + H / 2f)); // left
         Assert.NotNull(graph.ConnectAffordanceAt(node, node.X + W - 4f, node.Y + H / 2f)); // right
     }
+
+    /// <summary>
+    /// The starship is the one shape here whose outline is genuinely non-convex — swept fins and a
+    /// notched tail — so it is worth pinning that the registry resolves it and that its outline
+    /// stays inside its own box on every compass direction. A vertex escaping the box would paint
+    /// over neighbouring nodes.
+    /// </summary>
+    [Fact]
+    public void TheStarshipOutlineStaysInsideItsBox()
+    {
+        var geometry = ShapeGeometryRegistry.For(GraphShape.Starship);
+        Assert.IsType<StarshipGeometry>(geometry);
+
+        const float W = 150f;
+        const float H = 70f;
+        foreach (
+            var toward in new[]
+            {
+                new GraphPoint(W * 2f, H / 2f),
+                new GraphPoint(-W, H / 2f),
+                new GraphPoint(W / 2f, -H),
+                new GraphPoint(W / 2f, H * 2f),
+            }
+        )
+        {
+            var point = geometry.PerimeterToward(W, H, toward);
+            Assert.InRange(point.X, 0f, W);
+            Assert.InRange(point.Y, 0f, H);
+        }
+    }
+
+    /// <summary>Its label sits in the hull; the fins and the tapered nose have no room for text.</summary>
+    [Fact]
+    public void TheStarshipLabelSitsInsideItsHull()
+    {
+        var label = ShapeGeometryRegistry.For(GraphShape.Starship).LabelRect(150f, 70f, LabelPlacement.Inside);
+
+        Assert.True(label.X > 0f && label.Y > 0f, "the label must be inset from the bounding box");
+        Assert.True(label.X + label.Width < 150f, "the label must not reach the nose");
+    }
 }
