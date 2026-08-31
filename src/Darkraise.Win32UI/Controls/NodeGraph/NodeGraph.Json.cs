@@ -652,13 +652,10 @@ public partial class NodeGraph
 
     /// <summary>A minimum travels as an object so the two axes cannot be confused with the resize
     /// floor's flat <c>minWidth</c>/<c>minHeight</c>, which are a different bound entirely.</summary>
-    private static GraphSize? ReadMinSize(JsonElement element)
-    {
-        if (!element.TryGetProperty("minSize", out var value) || value.ValueKind != JsonValueKind.Object)
-            return null;
-
-        return new GraphSize(OptionalSingle(value, "width") ?? 0f, OptionalSingle(value, "height") ?? 0f);
-    }
+    private static GraphSize? ReadMinSize(JsonElement element) =>
+        TryReadOptional(element, "minSize", JsonValueKind.Object, out var value)
+            ? new GraphSize(OptionalSingle(value, "width") ?? 0f, OptionalSingle(value, "height") ?? 0f)
+            : null;
 
     /// <summary>
     /// A key that is absent, or explicitly null, means "use the default". A key that is PRESENT but
