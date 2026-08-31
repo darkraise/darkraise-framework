@@ -84,8 +84,6 @@ public sealed class GraphViewportOptions : GraphOptionsGroup
             Raise(nameof(MaxZoom));
     }
 
-    internal void SetZoomRangeForTests(float min, float max) => SetZoomRange(min, max);
-
     private static void ValidateZoomRange(float min, float max)
     {
         if (!float.IsFinite(min) || !float.IsFinite(max))

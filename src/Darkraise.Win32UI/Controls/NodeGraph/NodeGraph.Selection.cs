@@ -22,10 +22,6 @@ public partial class NodeGraph
 
     private bool IsInGraph(GraphEdge edge) => ReferenceEquals(Edges[edge.Id], edge);
 
-    internal void SelectNodeForTests(GraphNode node, bool additive = false) => SelectNode(node, additive);
-
-    internal void SelectEdgeForTests(GraphEdge edge, bool additive = false) => SelectEdge(edge, additive);
-
     public void SelectNode(GraphNode node, bool additive = false)
     {
         ArgumentNullException.ThrowIfNull(node);
