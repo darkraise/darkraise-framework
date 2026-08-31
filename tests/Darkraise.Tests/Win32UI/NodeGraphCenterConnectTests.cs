@@ -149,4 +149,88 @@ public class NodeGraphCenterConnectTests
         Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
         Assert.False(graph.IsConnectingForTests);
     }
+
+    private static GraphEdge? ConnectCentreToCentre(NodeGraph graph)
+    {
+        PressAt(graph, "a", 150f, 125f);
+        graph.OnMouseMove(450, 125);
+        graph.OnMouseUp(MouseButton.Left, 450, 125);
+        return graph.Edges.Count == 0 ? null : graph.Edges[graph.Edges.Count - 1];
+    }
+
+    [Fact]
+    public void ACentreDragBetweenTwoFixedNodesCommitsAnEdgeWithRealHandlesAtBothEnds()
+    {
+        var graph = TwoCards();
+
+        var edge = ConnectCentreToCentre(graph);
+
+        Assert.NotNull(edge);
+        Assert.Equal("a", edge.SourceId);
+        Assert.Equal("b", edge.TargetId);
+        Assert.NotNull(edge.SourceHandleId);
+        Assert.NotNull(edge.TargetHandleId);
+        Assert.DoesNotContain("perimeter", edge.SourceHandleId);
+        Assert.DoesNotContain("perimeter", edge.TargetHandleId);
+    }
+
+    [Fact]
+    public void ThatEdgeHasALiveGeometryAtBothEndsRatherThanRenderingAsNothing()
+    {
+        var graph = TwoCards();
+        var edge = ConnectCentreToCentre(graph);
+
+        Assert.NotNull(edge);
+        Assert.NotNull(graph.EndpointForTests(edge, atEnd: false));
+        Assert.NotNull(graph.EndpointForTests(edge, atEnd: true));
+    }
+
+    [Fact]
+    public void APerimeterNodeStillRecordsNoHandleAtAll()
+    {
+        var graph = TwoCards();
+        graph.Nodes["b"]!.EdgeAttachment = EdgeAttachment.Perimeter;
+
+        var edge = ConnectCentreToCentre(graph);
+
+        Assert.NotNull(edge);
+        Assert.Null(edge.TargetHandleId);
+    }
+
+    [Fact]
+    public void ADropOnTheBodyOfAFixedNodeIsATargetUnderCentreMode()
+    {
+        var graph = TwoCards();
+
+        PressAt(graph, "a", 150f, 125f);
+        graph.OnMouseMove(450, 125);
+
+        Assert.Equal("b", graph.ConnectionSnapTargetForTests?.Node.Id);
+    }
+
+    [Fact]
+    public void ADropOnTheBodyIsNotATargetUnderPortsMode()
+    {
+        var graph = TwoCards(GraphConnectMode.Ports);
+        var source = graph.Nodes["a"]!;
+        graph.BeginConnectionForTests(source, source.Handles.First(h => h.Kind == HandleKind.Source), 200, 125);
+
+        // The middle of "b", far from any of its handles.
+        graph.OnMouseMove(450, 125);
+
+        Assert.Null(graph.ConnectionSnapTargetForTests);
+    }
+
+    [Fact]
+    public void AFixedNodeWithNoMatchingHandleCommitsNothingRatherThanADeadEdge()
+    {
+        var graph = TwoCards();
+        var target = graph.Nodes["b"]!;
+        foreach (var handle in target.Handles.Where(h => h.Kind == HandleKind.Target).ToList())
+            target.Handles.Remove(handle);
+
+        var edge = ConnectCentreToCentre(graph);
+
+        Assert.Null(edge);
+    }
 }

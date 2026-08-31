@@ -2,8 +2,7 @@
 
 public partial class NodeGraph
 {
-    internal GraphPoint NodeCentre(GraphNode node) =>
-        new(node.X + node.EffectiveWidth / 2f, node.Y + node.EffectiveHeight / 2f);
+    internal GraphPoint NodeCentre(GraphNode node) => new(node.X + node.EffectiveWidth / 2f, node.Y + node.EffectiveHeight / 2f);
 
     /// <summary>
     /// The side a perimeter endpoint routes from: the outward normal's dominant axis. Ties go to
@@ -13,6 +12,8 @@ public partial class NodeGraph
         MathF.Abs(nx) >= MathF.Abs(ny)
             ? (nx >= 0f ? HandleSide.Right : HandleSide.Left)
             : (ny >= 0f ? HandleSide.Bottom : HandleSide.Top);
+
+    internal (GraphPoint Point, HandleSide Side)? EndpointForTests(GraphEdge edge, bool atEnd) => EndpointFor(edge, atEnd);
 
     /// <summary>
     /// Where an edge meets one of its nodes, and the side it leaves from. A fixed end resolves its
@@ -90,10 +91,34 @@ public partial class NodeGraph
         {
             grips =
             [
-                new GraphHandle { Id = "n", Kind = HandleKind.Source, Side = HandleSide.Top, Owner = node },
-                new GraphHandle { Id = "e", Kind = HandleKind.Source, Side = HandleSide.Right, Owner = node },
-                new GraphHandle { Id = "s", Kind = HandleKind.Source, Side = HandleSide.Bottom, Owner = node },
-                new GraphHandle { Id = "w", Kind = HandleKind.Source, Side = HandleSide.Left, Owner = node },
+                new GraphHandle
+                {
+                    Id = "n",
+                    Kind = HandleKind.Source,
+                    Side = HandleSide.Top,
+                    Owner = node,
+                },
+                new GraphHandle
+                {
+                    Id = "e",
+                    Kind = HandleKind.Source,
+                    Side = HandleSide.Right,
+                    Owner = node,
+                },
+                new GraphHandle
+                {
+                    Id = "s",
+                    Kind = HandleKind.Source,
+                    Side = HandleSide.Bottom,
+                    Owner = node,
+                },
+                new GraphHandle
+                {
+                    Id = "w",
+                    Kind = HandleKind.Source,
+                    Side = HandleSide.Left,
+                    Owner = node,
+                },
             ];
             _perimeterGrips[node.Id] = grips;
         }

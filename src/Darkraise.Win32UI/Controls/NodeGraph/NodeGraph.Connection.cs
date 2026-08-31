@@ -122,16 +122,31 @@ public partial class NodeGraph
                 continue;
 
             // A perimeter node is a drop target across its whole box: the edge will meet its outline
-            // wherever the source lies, so there is no single handle to aim for.
-            if (node.EdgeAttachment == EdgeAttachment.Perimeter)
+            // wherever the source lies, so there is no single handle to aim for. Under a body-connect
+            // mode a fixed node is one too — the user aimed at the node, not at a port — but it does
+            // have handles, so it resolves to the nearest one rather than to a synthetic grip.
+            bool wholeBody =
+                node.EdgeAttachment == EdgeAttachment.Perimeter || EffectiveConnectMode(node) != GraphConnectMode.Ports;
+            if (wholeBody)
             {
-                // Either kind of start can land here: the synthetic handle takes the opposite kind
-                // so Normalise orients the edge, exactly as a fixed counter-handle would.
-                if (InsideNode(node, p) && !ReferenceEquals(node, _connectionSourceNode) && _connectionSourceHandle is { } pinned)
-                    return (
-                        node,
-                        PerimeterGripFor(node, pinned.Kind == HandleKind.Source ? HandleKind.Target : HandleKind.Source)
-                    );
+                if (
+                    !InsideNode(node, p)
+                    || ReferenceEquals(node, _connectionSourceNode)
+                    || _connectionSourceHandle is not { } pinned
+                )
+                    continue;
+
+                // Either kind of start can land here: the counter-handle takes the opposite kind so
+                // Normalise orients the edge, exactly as a fixed counter-handle would.
+                var wanted = pinned.Kind == HandleKind.Source ? HandleKind.Target : HandleKind.Source;
+                if (node.EdgeAttachment == EdgeAttachment.Perimeter)
+                    return (node, PerimeterGripFor(node, wanted));
+
+                // A fixed node records a real handle id, so resolution at render time finds one.
+                // Aim at the drag point rather than the node centre: the user is pointing somewhere.
+                if (NearestHandleToward(node, p, wanted) is { } nearest)
+                    return (node, nearest);
+
                 continue;
             }
 
@@ -157,6 +172,35 @@ public partial class NodeGraph
         return best;
     }
 
+    /// <summary>
+    /// The node's connectable handle of the wanted kind closest to a point. A body-connect drop has
+    /// no port to aim for, and a synthetic perimeter grip recorded against a fixed node resolves to
+    /// nothing at render time — so both ends of such a connection resolve through here instead.
+    /// </summary>
+    private GraphHandle? NearestHandleToward(GraphNode node, GraphPoint aim, HandleKind kind)
+    {
+        GraphHandle? best = null;
+        float bestDistanceSquared = float.PositiveInfinity;
+
+        foreach (var handle in node.Handles)
+        {
+            if (!handle.Connectable || handle.Kind != kind)
+                continue;
+
+            var centre = HandlePosition(node, handle);
+            float dx = aim.X - centre.X;
+            float dy = aim.Y - centre.Y;
+            float distanceSquared = dx * dx + dy * dy;
+            if (distanceSquared < bestDistanceSquared)
+            {
+                bestDistanceSquared = distanceSquared;
+                best = handle;
+            }
+        }
+
+        return best;
+    }
+
     /// <summary>Strict mode: source connects to target only, and never to the same node.</summary>
     private bool IsStructurallyValid(GraphNode candidateNode, GraphHandle candidateHandle)
     {
@@ -176,6 +220,18 @@ public partial class NodeGraph
 
         if (source is null || sourceHandle is null || snap is null)
             return;
+
+        // The source end has the identical hole the target end does: the grip a body press pinned is
+        // synthetic, and a synthetic grip recorded against a fixed node resolves to nothing at render
+        // time. Resolve it toward the peer, and abandon the connection outright if the node offers no
+        // handle of the right kind — a dead edge is worse than no edge.
+        if (IsSyntheticPerimeterHandle(sourceHandle) && source.EdgeAttachment == EdgeAttachment.Fixed)
+        {
+            if (NearestHandleToward(source, NodeCentre(snap.Value.Node), sourceHandle.Kind) is not { } resolved)
+                return;
+
+            sourceHandle = resolved;
+        }
 
         var connection = Normalise(source, sourceHandle, snap.Value.Node, snap.Value.Handle);
         if (Options.Interaction.IsValidConnection is { } predicate && !predicate(connection))
