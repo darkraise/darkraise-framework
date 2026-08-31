@@ -60,6 +60,18 @@ public settable configuration property on `NodeGraph` is an `[Obsolete]` forward
   `ThemeManager.Initialize()` in the constructor. A graph under test is constructed with
   `IsVisualNode = true` and arranged via `graph.ArrangeOverride(new Rectangle(0, 0, W, H))` before
   any hit-test, or screen-to-graph mapping is meaningless.
+- **Reuse the test seams that exist; do not invent parallel ones.** `NodeGraph` already exposes
+  `CurrentModeForTests` (returning `NodeGraph.InteractionMode`), `IsConnectingForTests`,
+  `HostFor(GraphNode)`, `OnHostPressedForTests`, `OnMouseMoveForTests`, `OnMouseUpForTests`,
+  `SetDragThresholdForTests(int, int)`, `ConnectionSnapTargetForTests`, `BeginConnectionForTests`,
+  `CancelConnectionForTests`, `PaintOrderForTests`, and the paint counters. `UpdateHover(int, int)`,
+  `HoveredNode`, `HoveredHandle` and `NodeCentre` are `internal` and callable from tests directly.
+  Assert on interaction state through `CurrentModeForTests`, never through a new boolean seam.
+- **Painting is asserted through `VisualTreeRenderer.Render(graph, ctx, W, H)` with a
+  `RecordingDrawingContext`** — the recorder the Win32UI suite already uses (`ctx.Rects` entries
+  carry `Op` and `Color`). There is no `NullDrawingContext`.
+- **Pin the drag threshold** with `graph.SetDragThresholdForTests(2, 2)` in any helper whose tests
+  promote a press, rather than inheriting the host machine's mouse settings.
 
 ---
 
@@ -907,7 +919,7 @@ task that makes the two hit-tests reachable.
   `CaptureMouse()`, `IsStillInGraph(GraphNode)`.
 - Produces:
   - `InteractionMode.ConnectPressPending`
-  - `internal bool IsConnectArmedForTests` returning whether `_mode` is `ConnectPressPending`
+  - `InteractionMode.ConnectPressPending`, observable through the existing `CurrentModeForTests`
   - the press ordering below, pinned by tests
 
 **Press ordering, in full.** The centre disc and the band sit between the waypoint grips and the
@@ -962,6 +974,7 @@ public class NodeGraphCenterConnectTests
             IsVisualNode = true,
         };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.SetDragThresholdForTests(2, 2);
         graph.Options.Interaction.ConnectMode = mode;
         graph.Nodes.Add(
             new GraphNode
@@ -987,8 +1000,7 @@ public class NodeGraphCenterConnectTests
     }
 
     /// <summary>The host of a node, so a press can be routed the way the input router routes it.</summary>
-    internal static GraphNodeHost HostOf(NodeGraph graph, string id) =>
-        graph.ChildrenForTests.OfType<GraphNodeHost>().First(h => h.Node.Id == id);
+    internal static GraphNodeHost HostOf(NodeGraph graph, string id) => graph.HostFor(graph.Nodes[id]!)!;
 
     /// <summary>Press a graph-space point on a node, converting to the host-local coordinates the router uses.</summary>
     internal static void PressAt(NodeGraph graph, string id, float graphX, float graphY, bool control = false)
@@ -1005,7 +1017,7 @@ public class NodeGraphCenterConnectTests
         PressAt(graph, "a", 150f, 125f);
 
         Assert.True(graph.Nodes["a"]!.Selected);
-        Assert.True(graph.IsConnectArmedForTests);
+        Assert.Equal(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
         Assert.False(graph.IsConnectingForTests);
     }
 
@@ -1019,7 +1031,7 @@ public class NodeGraphCenterConnectTests
         graph.OnMouseUp(MouseButton.Left, 150, 125);
 
         Assert.Equal(edgesBefore, graph.Edges.Count);
-        Assert.False(graph.IsConnectArmedForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
         Assert.False(graph.IsConnectingForTests);
     }
 
@@ -1032,7 +1044,7 @@ public class NodeGraphCenterConnectTests
         graph.OnMouseMove(260, 125);
 
         Assert.True(graph.IsConnectingForTests);
-        Assert.False(graph.IsConnectArmedForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
     }
 
     [Fact]
@@ -1044,7 +1056,7 @@ public class NodeGraphCenterConnectTests
         graph.OnMouseMove(160, 160);
 
         Assert.False(graph.IsConnectingForTests);
-        Assert.False(graph.IsConnectArmedForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
         Assert.NotEqual(100f, graph.Nodes["a"]!.X);
     }
 
@@ -1057,7 +1069,7 @@ public class NodeGraphCenterConnectTests
         PressAt(graph, "a", 150f, 125f, control: true);
 
         Assert.False(graph.Nodes["a"]!.Selected);
-        Assert.False(graph.IsConnectArmedForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
     }
 
     [Fact]
@@ -1069,7 +1081,7 @@ public class NodeGraphCenterConnectTests
         graph.Nodes.Remove(graph.Nodes["a"]!);
         graph.OnMouseMove(260, 125);
 
-        Assert.False(graph.IsConnectArmedForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
         Assert.False(graph.IsConnectingForTests);
     }
 
@@ -1081,7 +1093,7 @@ public class NodeGraphCenterConnectTests
 
         graph.CancelActiveGestureForTests();
 
-        Assert.False(graph.IsConnectArmedForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
         Assert.False(graph.IsConnectingForTests);
     }
 }
@@ -1106,12 +1118,12 @@ public class NodeGraphPerimeterHoverTests
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.PerimeterHover);
 
         NodeGraphCenterConnectTests.PressAt(graph, "a", 197f, 125f);
-        Assert.True(graph.IsConnectArmedForTests);
+        Assert.Equal(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
 
         graph.CancelActiveGestureForTests();
 
         NodeGraphCenterConnectTests.PressAt(graph, "a", 150f, 125f);
-        Assert.False(graph.IsConnectArmedForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
     }
 
     [Fact]
@@ -1125,8 +1137,8 @@ public class NodeGraphPerimeterHoverTests
         // The bottom-right resize grip sits on the outline, which is inside the hover band.
         NodeGraphCenterConnectTests.PressAt(graph, "a", 200f, 150f);
 
-        Assert.True(graph.IsResizingForTests);
-        Assert.False(graph.IsConnectArmedForTests);
+        Assert.Equal(NodeGraph.InteractionMode.Resizing, graph.CurrentModeForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
     }
 }
 ```
@@ -1135,26 +1147,17 @@ public class NodeGraphPerimeterHoverTests
 
 Run: `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --filter "FullyQualifiedName~NodeGraphCenterConnectTests|FullyQualifiedName~NodeGraphPerimeterHoverTests"`
 
-Expected: build failure — `IsConnectArmedForTests`, `ChildrenForTests`, `SelectNodeForTests`,
-`CancelActiveGestureForTests` and `IsResizingForTests` do not exist.
+Expected: build failure — `InteractionMode.ConnectPressPending`, `SelectNodeForTests` and
+`CancelActiveGestureForTests` do not exist.
 
 - [ ] **Step 3: Add the missing test seams**
 
-Several of these may already exist under a different name; grep before adding, and reuse rather than
-duplicate. In `NodeGraph.Interaction.cs`, next to the existing seams:
+Interaction state is read through the existing `CurrentModeForTests`, and the host through the
+existing `HostFor(GraphNode)` — do not add parallel boolean seams for either. Only two are genuinely
+missing. In `NodeGraph.Interaction.cs`, next to the existing seams:
 
 ```csharp
-    internal bool IsConnectArmedForTests => _mode == InteractionMode.ConnectPressPending;
-
-    internal bool IsResizingForTests => _mode == InteractionMode.Resizing;
-
     internal void CancelActiveGestureForTests() => CancelActiveGesture();
-```
-
-In `NodeGraph.ZOrder.cs`, next to `PaintOrderForTests`:
-
-```csharp
-    internal IReadOnlyList<Control> ChildrenForTests => Children;
 ```
 
 In the selection partial (grep for `private void SelectNode(`), next to it:
@@ -1813,7 +1816,7 @@ public class NodeGraphConnectAffordancePaintTests
             graph.SelectNodeForTests(node);
 
         var host = NodeGraphCenterConnectTests.HostOf(graph, "a");
-        host.OnPaintForeground(new NullDrawingContext(), new Rectangle(0, 0, host.Width, host.Height));
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
         return (graph, host);
     }
 
@@ -1841,7 +1844,7 @@ public class NodeGraphConnectAffordancePaintTests
         graph.Options.Nodes.HandleVisibility = GraphHandleVisibility.Always;
 
         var host = NodeGraphCenterConnectTests.HostOf(graph, "a");
-        host.OnPaintForeground(new NullDrawingContext(), new Rectangle(0, 0, host.Width, host.Height));
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
 
         Assert.Equal(1, host.CenterGripPaintCountForTests);
     }
@@ -1854,7 +1857,7 @@ public class NodeGraphConnectAffordancePaintTests
         graph.BeginConnectionForTests(source, source.Handles.First(h => h.Kind == HandleKind.Source), 150, 125);
 
         var host = NodeGraphCenterConnectTests.HostOf(graph, "b");
-        host.OnPaintForeground(new NullDrawingContext(), new Rectangle(0, 0, host.Width, host.Height));
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
 
         Assert.True(host.HandlePaintCountForTests > 0);
     }
@@ -1869,7 +1872,7 @@ public class NodeGraphConnectAffordancePaintTests
         graph.SelectNodeForTests(node);
 
         var host = NodeGraphCenterConnectTests.HostOf(graph, "a");
-        host.OnPaintForeground(new NullDrawingContext(), new Rectangle(0, 0, host.Width, host.Height));
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
 
         Assert.Equal(0, host.CenterGripPaintCountForTests);
         Assert.True(host.HandlePaintCountForTests > 0);
@@ -1886,9 +1889,10 @@ public class NodeGraphConnectAffordancePaintTests
 }
 ```
 
-If `NullDrawingContext` does not already exist in the test project, grep the Win32UI tests for the
-recording or no-op `IDrawingContext` they use for paint-count assertions and use that one — several
-existing tests call `OnPaintForeground` the same way.
+`RecordingDrawingContext` is the recorder the Win32UI suite already uses; `NodeGraphHoverTests`
+drives paint assertions through `VisualTreeRenderer.Render(graph, ctx, 800, 600)` the same way, which
+is preferred over calling `OnPaintForeground` directly because it lays the host out and applies the
+zoom exactly as a real frame does.
 
 - [ ] **Step 2: Run it to verify it fails**
 
@@ -2013,7 +2017,7 @@ Append to `tests/Darkraise.Tests/Win32UI/NodeGraphConnectAffordancePaintTests.cs
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
 
-        graph.UpdateHoverForTests(150, 125);
+        graph.UpdateHover(150, 125);
 
         Assert.Same(graph.Nodes["a"], graph.HoveredConnectNode);
     }
@@ -2023,10 +2027,10 @@ Append to `tests/Darkraise.Tests/Win32UI/NodeGraphConnectAffordancePaintTests.cs
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
 
-        graph.UpdateHoverForTests(108, 105);
+        graph.UpdateHover(108, 105);
 
         Assert.Null(graph.HoveredConnectNode);
-        Assert.Same(graph.Nodes["a"], graph.HoveredNodeForTests);
+        Assert.Same(graph.Nodes["a"], graph.HoveredNode);
     }
 
     [Fact]
@@ -2034,7 +2038,7 @@ Append to `tests/Darkraise.Tests/Win32UI/NodeGraphConnectAffordancePaintTests.cs
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.PerimeterHover);
 
-        graph.UpdateHoverForTests(197, 125);
+        graph.UpdateHover(197, 125);
 
         Assert.Same(graph.Nodes["a"], graph.HoveredConnectNode);
     }
@@ -2043,9 +2047,9 @@ Append to `tests/Darkraise.Tests/Win32UI/NodeGraphConnectAffordancePaintTests.cs
     public void MovingOffTheNodeClearsTheAffordance()
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
-        graph.UpdateHoverForTests(150, 125);
+        graph.UpdateHover(150, 125);
 
-        graph.UpdateHoverForTests(700, 500);
+        graph.UpdateHover(700, 500);
 
         Assert.Null(graph.HoveredConnectNode);
     }
@@ -2054,12 +2058,12 @@ Append to `tests/Darkraise.Tests/Win32UI/NodeGraphConnectAffordancePaintTests.cs
     public void TheAffordanceChangingRaisesHoverChangedExactlyOnce()
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
-        graph.UpdateHoverForTests(108, 105);
+        graph.UpdateHover(108, 105);
 
         int raised = 0;
         graph.HoverChanged += (_, _) => raised++;
-        graph.UpdateHoverForTests(150, 125);
-        graph.UpdateHoverForTests(151, 125);
+        graph.UpdateHover(150, 125);
+        graph.UpdateHover(151, 125);
 
         Assert.Equal(1, raised);
     }
@@ -2069,8 +2073,7 @@ Append to `tests/Darkraise.Tests/Win32UI/NodeGraphConnectAffordancePaintTests.cs
 
 Run: `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --filter "FullyQualifiedName~NodeGraphConnectAffordancePaintTests"`
 
-Expected: `HoveredConnectNode` is always null — Task 8 left it a stub — and
-`UpdateHoverForTests` / `HoveredNodeForTests` may not exist.
+Expected: every `HoveredConnectNode` assertion fails — Task 8 left it a stub that is always null.
 
 - [ ] **Step 3: Resolve the affordance in the hover pass**
 
@@ -2087,9 +2090,6 @@ In `NodeGraph.Hover.cs`, replace the stub with a settable backing field and fold
     /// </summary>
     internal GraphNode? HoveredConnectNode => _hoveredConnectNode;
 
-    internal GraphNode? HoveredNodeForTests => _hoveredNode;
-
-    internal void UpdateHoverForTests(int x, int y) => UpdateHover(x, y);
 ```
 
 In `UpdateHover`, after `node` is resolved and before `changed` is computed:
@@ -2175,8 +2175,8 @@ Append to `tests/Darkraise.Tests/Win32UI/NodeGraphPerimeterHoverTests.cs`, insid
 
         NodeGraphCenterConnectTests.PressAt(graph, "b", 450f, 125f);
 
-        Assert.True(graph.IsDraggingWaypointForTests);
-        Assert.False(graph.IsConnectArmedForTests);
+        Assert.Equal(NodeGraph.InteractionMode.DraggingWaypoint, graph.CurrentModeForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
     }
 
     [Fact]
@@ -2197,13 +2197,13 @@ Append to `tests/Darkraise.Tests/Win32UI/NodeGraphPerimeterHoverTests.cs`, insid
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
 
         NodeGraphCenterConnectTests.PressAt(graph, "a", 150f, 125f);
-        Assert.False(graph.IsConnectArmedForTests);
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
         graph.CancelActiveGestureForTests();
 
         graph.Options.Interaction.ConnectMode = GraphConnectMode.Center;
 
         NodeGraphCenterConnectTests.PressAt(graph, "a", 150f, 125f);
-        Assert.True(graph.IsConnectArmedForTests);
+        Assert.Equal(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
     }
 
     [Fact]
@@ -2217,12 +2217,8 @@ Append to `tests/Darkraise.Tests/Win32UI/NodeGraphPerimeterHoverTests.cs`, insid
     }
 ```
 
-Add the two seams if they are not already present, next to the other mode seams in
-`NodeGraph.Interaction.cs` and the selection partial:
-
-```csharp
-    internal bool IsDraggingWaypointForTests => _mode == InteractionMode.DraggingWaypoint;
-```
+Waypoint state is read through the existing `CurrentModeForTests`. One seam is missing; add it next
+to `SelectNodeForTests` in the selection partial:
 
 ```csharp
     internal void SelectEdgeForTests(GraphEdge edge, bool additive = false) => SelectEdge(edge, additive);
