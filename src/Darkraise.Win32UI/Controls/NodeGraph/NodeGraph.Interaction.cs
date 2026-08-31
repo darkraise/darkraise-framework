@@ -468,8 +468,10 @@ public partial class NodeGraph
             _mode = InteractionMode.Connecting;
 
             // Apply this same move rather than waiting for the next one, so the pending line follows
-            // the pointer from the very message that crossed the threshold.
+            // the pointer from the very message that crossed the threshold — and let the auto-pan
+            // see the promoted mode on that same message.
             UpdateConnection(x, y);
+            TrackAutoPan(x, y);
             return;
         }
 
