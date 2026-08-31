@@ -22,6 +22,30 @@ public class NodeGraphPerimeterHoverTests
 
         NodeGraphCenterConnectTests.PressAt(graph, "a", 150f, 125f);
         Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
+
+        graph.OnMouseMove(210, 175);
+        Assert.NotEqual(100f, graph.Nodes["a"]!.X);
+    }
+
+    [Fact]
+    public void ABandDragBetweenTwoFixedNodesCommitsAnEdgeWithRealHandlesAtBothEnds()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.PerimeterHover);
+
+        // (150,104): mid-width on the top edge, 21 graph units from node "a"'s centre against a
+        // band of [17,25], and over 50 units from both the "in" (100,125) and "out" (200,125)
+        // ports — a band point HandleAt cannot mistake for either port.
+        NodeGraphCenterConnectTests.PressAt(graph, "a", 150f, 104f);
+        graph.OnMouseMove(450, 125);
+        graph.OnMouseUp(MouseButton.Left, 450, 125);
+
+        var edge = Assert.Single(graph.Edges);
+        Assert.Equal("a", edge.SourceId);
+        Assert.Equal("b", edge.TargetId);
+        Assert.NotNull(edge.SourceHandleId);
+        Assert.NotNull(edge.TargetHandleId);
+        Assert.DoesNotContain("perimeter", edge.SourceHandleId);
+        Assert.DoesNotContain("perimeter", edge.TargetHandleId);
     }
 
     [Fact]
