@@ -88,8 +88,10 @@ public partial class NodeGraph
     /// A double-click reaches here only when it misses every host's own rectangle — most often
     /// blank canvas, but also an outside caption, which paints past its host's bounds. On a
     /// waypoint grip it removes the waypoint; on a labelled node's caption or an editable edge it
-    /// opens the label editor, a node claiming the point before an edge does, matching
-    /// <see cref="RaiseContextRequested"/>.
+    /// opens the label editor. A node claims the point only when it can act on it: routing keeps
+    /// anchoring to the plain footprint rather than an outside caption's strip, so an edge can
+    /// legitimately pass under that strip, and a click there must still reach the edge whenever
+    /// the node underneath is not itself label-editable.
     /// </summary>
     protected internal override void OnMouseDoubleClick(MouseButton button, int x, int y)
     {
@@ -105,7 +107,7 @@ public partial class NodeGraph
                 return;
             }
 
-            if (node is null && EdgeAt(x, y) is { LabelEditable: true } editableEdge)
+            if (EdgeAt(x, y) is { LabelEditable: true } editableEdge)
             {
                 BeginLabelEdit(editableEdge);
                 return;

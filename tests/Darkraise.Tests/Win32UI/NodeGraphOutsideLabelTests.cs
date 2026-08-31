@@ -153,6 +153,67 @@ public class NodeGraphOutsideLabelTests
     }
 
     [Fact]
+    public void ADoubleClickOnAnEdgeUnderANonEditableCaptionStillEditsTheEdge()
+    {
+        var graph = NodeGraphPaddingTests.Canvas();
+        graph.Options.Nodes.LabelPlacement = LabelPlacement.Below;
+        var node = new GraphNode
+        {
+            Id = "a",
+            X = 100f,
+            Y = 100f,
+            Width = 100f,
+            Height = 50f,
+        };
+        graph.Nodes.Add(node);
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 400f,
+                Y = 400f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        var edge = new GraphEdge
+        {
+            Id = "e",
+            SourceId = "a",
+            TargetId = "b",
+            LabelEditable = true,
+            Routing = GraphEdgeRouting.Straight,
+        };
+        graph.Edges.Add(edge);
+
+        // Two waypoints pin a straight run of the route across the caption strip, well clear of
+        // both waypoint grips and the midpoint-insert grip between them, so the double-click can
+        // land on the plain edge line rather than on a grip — the overlap is legal because
+        // routing anchors to the plain footprint rather than the caption.
+        var caption = graph.CaptionRect(node);
+        float stripY = node.Y + caption.Y + caption.Height / 2f;
+        edge.Waypoints.Add(new GraphPoint(node.X + caption.X + 10f, stripY));
+        edge.Waypoints.Add(new GraphPoint(node.X + caption.X + caption.Width - 10f, stripY));
+        var clickAt = new GraphPoint(node.X + caption.X + 40f, stripY);
+        var point = graph.GraphToScreen(clickAt.X, clickAt.Y);
+
+        Assert.False(node.LabelEditable);
+        Assert.Same(node, graph.NodeAtForTests(point.X, point.Y));
+        Assert.Same(edge, graph.EdgeAt(point.X, point.Y));
+
+        // Win32 delivers the press before the double-click, and the press selects the edge under
+        // the pointer — confirm the click point still isn't close enough to be mistaken for one of
+        // the edge's now-visible waypoint or midpoint-insert grips, or RemoveWaypointAt would win.
+        graph.OnMouseDownForTests(MouseButton.Left, (int)point.X, (int)point.Y);
+        Assert.Null(graph.WaypointGripAtForTests(point.X, point.Y));
+
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, (int)point.X, (int)point.Y);
+
+        Assert.True(graph.IsEditingLabel);
+        graph.CancelLabelEdit();
+    }
+
+    [Fact]
     public void ReservingTheCaptionGrowsTheFootprintByTheBand()
     {
         var (graph, node) = BelowCard();
