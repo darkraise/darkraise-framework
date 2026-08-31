@@ -190,4 +190,20 @@ public class NodeGraphOutsideLabelTests
         Assert.Equal(200f, node.EffectiveWidth, 3);
         Assert.Equal(90f, node.EffectiveHeight, 3);
     }
+
+    [Fact]
+    public void AnExplicitHeightShorterThanTheBandStillClampsTheCaption()
+    {
+        var (graph, node) = BelowCard();
+        graph.Options.Nodes.LabelInFootprint = true;
+        node.Height = graph.ReservedCaptionBand(node) / 2f;
+
+        var caption = graph.CaptionRect(node);
+
+        Assert.True(caption.Height >= 0f);
+        Assert.True(
+            caption.Y >= 0f,
+            $"caption Y {caption.Y} should not go negative when an explicit height overruns its own band"
+        );
+    }
 }

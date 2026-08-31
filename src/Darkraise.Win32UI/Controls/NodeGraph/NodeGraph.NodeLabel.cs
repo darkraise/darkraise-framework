@@ -18,15 +18,17 @@ public partial class NodeGraph
     /// A reserved caption is not measured against the raw box: it shrinks the reference height by
     /// the band it claimed and, for an above placement, shifts the origin down by that same band —
     /// otherwise the strip would land where a caption drawn beyond the footprint belongs, a band past
-    /// where the box the band grew now actually ends. With nothing reserved the band is zero and this
-    /// is exactly the raw box Task 5 measured against.
+    /// where the box the band grew now actually ends. With nothing reserved the band is zero and the
+    /// reference reduces to the node's raw box, which is what an unreserved caption is measured
+    /// against. Clamped rather than left to go negative: an explicit size smaller than its own
+    /// reserved band would otherwise hand a shape's geometry a height below zero.
     /// </summary>
     internal GraphBounds CaptionRect(GraphNode node)
     {
         var placement = ResolvedLabelPlacement(node);
         float band = ReservedCaptionBand(node);
         float w = node.EffectiveWidth;
-        float h = node.EffectiveHeight - band;
+        float h = MathF.Max(0f, node.EffectiveHeight - band);
         float originY = placement == LabelPlacement.Above ? band : 0f;
         var rect = node.Shape is { } shape
             ? ShapeGeometryRegistry.For(shape).LabelRect(w, h, placement)
