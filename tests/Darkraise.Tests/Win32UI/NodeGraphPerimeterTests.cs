@@ -69,7 +69,14 @@ public class NodeGraphPerimeterTests
         var graph = Graph();
         graph.Nodes.Add(Shape("a", GraphShape.Diamond, 0f, 0f));
         graph.Nodes.Add(Shape("b", GraphShape.Diamond, 0f, 300f));
-        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "a", TargetId = "b" });
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
 
         Assert.Empty(graph.Nodes["a"]!.Handles);
         Assert.NotNull(graph.PathFor(graph.Edges["e"]!));
@@ -301,5 +308,92 @@ public class NodeGraphPerimeterTests
 
         Assert.NotSame(before, graph.PerimeterGrips(second)[0]);
         Assert.Same(second, graph.PerimeterGrips(second)[0].Owner);
+    }
+
+    /// <summary>Two FIXED-attachment cards, offset diagonally so a port and an outline point differ.</summary>
+    private static NodeGraph DiagonalFixedPair(GraphConnectMode mode)
+    {
+        var graph = Graph();
+        graph.Options.Interaction.ConnectMode = mode;
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 400f,
+                Y = 340f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
+        return graph;
+    }
+
+    /// <summary>
+    /// Centre-connect means "start the edge anywhere", so the edge has to land where it was aimed
+    /// rather than snapping back to one of four ports. The nodes here keep Fixed attachment — the
+    /// connect mode alone decides this, which is what lets a canvas adopt it without restyling
+    /// every node.
+    /// </summary>
+    [Fact]
+    public void ACentreConnectGraphAnchorsOnTheOutlineEvenWithFixedAttachment()
+    {
+        var graph = DiagonalFixedPair(GraphConnectMode.Center);
+
+        var start = graph.EndpointForTests(graph.Edges["e"]!, atEnd: false);
+
+        Assert.NotNull(start);
+        // The right port sits at the node's mid-height (125). Aiming at a target below and right
+        // pulls the outline point down off it.
+        Assert.True(
+            start!.Value.Point.Y > 125f,
+            $"expected the outline point below the port's mid-height, got {start.Value.Point.Y}"
+        );
+    }
+
+    [Fact]
+    public void APortsGraphStillAnchorsOnItsPort()
+    {
+        var graph = DiagonalFixedPair(GraphConnectMode.Ports);
+
+        var start = graph.EndpointForTests(graph.Edges["e"]!, atEnd: false);
+
+        Assert.NotNull(start);
+        Assert.Equal(125f, start!.Value.Point.Y, 3);
+    }
+
+    /// <summary>
+    /// Anchoring must not follow the camera. The effective connect mode falls back to Ports once the
+    /// centre disc is too small to hit, and if anchoring rode on that, every edge would jump as the
+    /// user zoomed through the threshold.
+    /// </summary>
+    [Fact]
+    public void CentreConnectAnchoringSurvivesAZoomThatSuppressesTheDisc()
+    {
+        var graph = DiagonalFixedPair(GraphConnectMode.Center);
+        var edge = graph.Edges["e"]!;
+        float atFullZoom = graph.EndpointForTests(edge, atEnd: false)!.Value.Point.Y;
+
+        graph.SetZoomForTests(0.05f);
+
+        Assert.Equal(GraphConnectMode.Ports, graph.EffectiveConnectModeForTests(graph.Nodes["a"]!));
+        Assert.Equal(atFullZoom, graph.EndpointForTests(edge, atEnd: false)!.Value.Point.Y, 3);
     }
 }

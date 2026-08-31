@@ -16,6 +16,20 @@ public partial class NodeGraph
     internal (GraphPoint Point, HandleSide Side)? EndpointForTests(GraphEdge edge, bool atEnd) => EndpointFor(edge, atEnd);
 
     /// <summary>
+    /// Whether this node's edges meet its outline rather than one of its ports. True for a node that
+    /// asks for it, and for every node on a centre-connect graph: a mode whose whole premise is
+    /// "start the edge anywhere" contradicts itself if the edge then snaps to one of four fixed
+    /// points.
+    /// <para/>
+    /// Reads the CONFIGURED connect mode, never <see cref="EffectiveConnectMode"/>. The effective one
+    /// falls back to <see cref="GraphConnectMode.Ports"/> when the centre disc grows too small to hit
+    /// at the current zoom, and anchoring that moved with the camera would make every edge on the
+    /// canvas jump as the user zoomed through the threshold.
+    /// </summary>
+    internal bool AnchorsOnPerimeter(GraphNode node) =>
+        node.EdgeAttachment == EdgeAttachment.Perimeter || Options.Interaction.ConnectMode == GraphConnectMode.Center;
+
+    /// <summary>
     /// Where an edge meets one of its nodes, and the side it leaves from. A fixed end resolves its
     /// handle as before; a perimeter end aims at the far side's point of interest — the opposite
     /// node's centre — and returns the outline point facing it. Null when the node or its handle
@@ -28,7 +42,7 @@ public partial class NodeGraph
         if (node is null || other is null)
             return null;
 
-        if (node.EdgeAttachment == EdgeAttachment.Fixed)
+        if (!AnchorsOnPerimeter(node))
         {
             var handle = atEnd ? ResolveTargetHandle(edge) : ResolveSourceHandle(edge);
             return handle is null ? null : (HandlePosition(node, handle), handle.Side);
@@ -53,7 +67,7 @@ public partial class NodeGraph
         if (edge.Waypoints.Count > 0)
             return atEnd ? edge.Waypoints[^1] : edge.Waypoints[0];
 
-        if (other.EdgeAttachment == EdgeAttachment.Fixed)
+        if (!AnchorsOnPerimeter(other))
         {
             var handle = atEnd ? ResolveSourceHandle(edge) : ResolveTargetHandle(edge);
             if (handle is not null)

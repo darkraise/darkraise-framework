@@ -131,7 +131,7 @@ public partial class NodeGraph
     private Dictionary<HandleSide, GraphPoint> CandidatePorts(GraphNode node, HandleKind kind, (GraphPoint Point, HandleSide Side) authored, GraphPoint toward)
     {
         var ports = new Dictionary<HandleSide, GraphPoint>();
-        if (node.EdgeAttachment == EdgeAttachment.Perimeter)
+        if (AnchorsOnPerimeter(node))
         {
             foreach (var side in Enum.GetValues<HandleSide>())
                 ports[side] = side == authored.Side ? authored.Point : PerimeterPoint(node, side);
@@ -207,8 +207,8 @@ public partial class NodeGraph
             {
                 // A fixed point pins every candidate to it; only a card with one usable side
                 // keeps that, so a card with handles on several sides lets the router pick.
-                SourcePort = sourceNode.EdgeAttachment == EdgeAttachment.Fixed && sourceSides.Length == 1 ? source.Point : null,
-                TargetPort = targetNode.EdgeAttachment == EdgeAttachment.Fixed && targetSides.Length == 1 ? target.Point : null,
+                SourcePort = !AnchorsOnPerimeter(sourceNode) && sourceSides.Length == 1 ? source.Point : null,
+                TargetPort = !AnchorsOnPerimeter(targetNode) && targetSides.Length == 1 ? target.Point : null,
                 SourcePorts = sourcePorts,
                 TargetPorts = targetPorts,
                 ParallelEdgeIds = edge.ParallelRouteIds,
@@ -368,7 +368,7 @@ public partial class NodeGraph
             foreach (string nodeId in incidencesByNode.Keys.Order(StringComparer.Ordinal))
             {
                 GraphNode? node = Nodes[nodeId];
-                if (node is null || node.EdgeAttachment != EdgeAttachment.Perimeter)
+                if (node is null || !AnchorsOnPerimeter(node))
                     continue;
                 CyclicIncidence[] incidences = incidencesByNode[nodeId]
                     .GroupBy(incidence => (incidence.Index, incidence.Count))
@@ -468,7 +468,7 @@ public partial class NodeGraph
             string nodeId = atTarget ? request.TargetNodeId : request.SourceNodeId;
             GraphNode? node = Nodes[nodeId];
             if (node is null
-                || node.EdgeAttachment != EdgeAttachment.Perimeter
+                || !AnchorsOnPerimeter(node)
                 || !orientation.Phases.ContainsKey(nodeId))
                 return;
             int index = atTarget ? request.TargetRotationIndex : request.SourceRotationIndex;
