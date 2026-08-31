@@ -14,16 +14,24 @@ public partial class NodeGraph
     /// out (<see cref="MeasureNodeContent"/>), so the box is padding on every side with nothing
     /// inside it — positioning "below the content" would then land the strip back inside that
     /// padding rather than past it.
+    /// <para/>
+    /// A reserved caption is not measured against the raw box: it shrinks the reference height by
+    /// the band it claimed and, for an above placement, shifts the origin down by that same band —
+    /// otherwise the strip would land where a caption drawn beyond the footprint belongs, a band past
+    /// where the box the band grew now actually ends. With nothing reserved the band is zero and this
+    /// is exactly the raw box Task 5 measured against.
     /// </summary>
     internal GraphBounds CaptionRect(GraphNode node)
     {
         var placement = ResolvedLabelPlacement(node);
+        float band = ReservedCaptionBand(node);
         float w = node.EffectiveWidth;
-        float h = node.EffectiveHeight;
+        float h = node.EffectiveHeight - band;
+        float originY = placement == LabelPlacement.Above ? band : 0f;
         var rect = node.Shape is { } shape
             ? ShapeGeometryRegistry.For(shape).LabelRect(w, h, placement)
             : ShapeMath.LabelStrip(w, h, placement);
 
-        return new GraphBounds(rect.X, rect.Y, rect.Width, rect.Height);
+        return new GraphBounds(rect.X, rect.Y + originY, rect.Width, rect.Height);
     }
 }

@@ -118,4 +118,76 @@ public class NodeGraphOutsideLabelTests
         Assert.Equal((int)MathF.Round(topLeft.Y), editor.Y);
         graph.CancelLabelEdit();
     }
+
+    [Fact]
+    public void ReservingTheCaptionGrowsTheFootprintByTheBand()
+    {
+        var (graph, node) = BelowCard();
+        float without = node.EffectiveHeight;
+
+        graph.Options.Nodes.LabelInFootprint = true;
+
+        Assert.Equal(without + graph.ReservedCaptionBand(node), node.EffectiveHeight, 3);
+        Assert.True(graph.ReservedCaptionBand(node) > 0f);
+    }
+
+    [Fact]
+    public void TheReservedCaptionSitsInsideTheFootprintRatherThanBeyondIt()
+    {
+        var (graph, node) = BelowCard();
+        graph.Options.Nodes.LabelInFootprint = true;
+
+        Assert.True(graph.CaptionRect(node).Bottom <= node.EffectiveHeight + 0.01f);
+    }
+
+    [Fact]
+    public void TheContentGivesUpTheBandItReserved()
+    {
+        var (graph, node) = BelowCard();
+        var host = graph.HostFor(node)!;
+        int before = host.Children[0].Height;
+
+        graph.Options.Nodes.LabelInFootprint = true;
+
+        Assert.Equal(before, host.Children[0].Height);
+        Assert.Equal(
+            (int)MathF.Round(node.EffectiveHeight - graph.ReservedCaptionBand(node)) - ThemeManager.Current.ContainerPadding * 2,
+            host.Children[0].Height
+        );
+    }
+
+    [Fact]
+    public void AnAboveCaptionPushesTheContentDownRatherThanShorteningItTwice()
+    {
+        var (graph, node) = BelowCard();
+        node.Style.LabelPlacement = LabelPlacement.Above;
+        graph.Options.Nodes.LabelInFootprint = true;
+
+        var content = graph.HostFor(node)!.Children[0];
+
+        Assert.Equal((int)MathF.Round(ThemeManager.Current.ContainerPadding + graph.ReservedCaptionBand(node)), content.Y);
+    }
+
+    [Fact]
+    public void ReservingNothingHappensWhenTheNameIsInsideAnyway()
+    {
+        var graph = NodeGraphPaddingTests.Canvas();
+        graph.Options.Nodes.LabelInFootprint = true;
+        var (node, _) = NodeGraphPaddingTests.Card(graph);
+
+        Assert.Equal(0f, graph.ReservedCaptionBand(node));
+    }
+
+    [Fact]
+    public void AnExplicitlySizedNodeIsUnmovedByAnyOfThis()
+    {
+        var (graph, node) = BelowCard();
+        node.Width = 200f;
+        node.Height = 90f;
+
+        graph.Options.Nodes.LabelInFootprint = true;
+
+        Assert.Equal(200f, node.EffectiveWidth, 3);
+        Assert.Equal(90f, node.EffectiveHeight, 3);
+    }
 }
