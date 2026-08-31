@@ -105,6 +105,14 @@ public partial class NodeGraph
                 Invalidate();
                 break;
 
+            case nameof(GraphNodeOptions.Chrome):
+            case nameof(GraphNodeOptions.Padding):
+            case nameof(GraphNodeOptions.MinSize):
+            case nameof(GraphNodeOptions.LabelPlacement):
+            case nameof(GraphNodeOptions.LabelInFootprint):
+                Invalidate();
+                break;
+
             case nameof(GraphInteractionOptions.ConnectMode):
             case nameof(GraphInteractionOptions.CenterGripRadius):
             case nameof(GraphInteractionOptions.PerimeterHoverBand):
