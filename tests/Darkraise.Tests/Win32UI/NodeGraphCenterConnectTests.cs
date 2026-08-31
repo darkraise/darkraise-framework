@@ -136,6 +136,14 @@ public class NodeGraphCenterConnectTests
         var graph = TwoCards();
         PressAt(graph, "a", 150f, 125f);
 
+        // The path a user actually takes: the real key handler, not the CancelActiveGesture seam.
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
+        Assert.False(graph.IsConnectingForTests);
+
+        PressAt(graph, "a", 150f, 125f);
+
         graph.CancelActiveGestureForTests();
 
         Assert.NotEqual(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
