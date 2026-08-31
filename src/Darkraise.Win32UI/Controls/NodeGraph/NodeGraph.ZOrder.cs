@@ -11,8 +11,22 @@ public partial class NodeGraph
 
     internal int ResortCountForTests { get; private set; }
 
-    internal IReadOnlyList<GraphNode> PaintOrderForTests =>
-        Children.OfType<GraphNodeHost>().Select(host => host.Node).ToArray();
+    internal IReadOnlyList<GraphNode> PaintOrderForTests => Children.OfType<GraphNodeHost>().Select(host => host.Node).ToArray();
+
+    internal IReadOnlyList<GraphNode> TopmostFirstForTests() => TopmostFirst().ToArray();
+
+    /// <summary>
+    /// Nodes topmost-first, which is the order a hit-test has to walk to agree with what the user
+    /// sees. Hosts are already physically reordered by (ZIndex, depth, model order), so walking the
+    /// children backwards is the whole answer — reading the model list instead would ignore stacking
+    /// entirely, which is invisible while only handles are targets and obvious once whole bodies are.
+    /// </summary>
+    internal IEnumerable<GraphNode> TopmostFirst()
+    {
+        for (int i = Children.Count - 1; i >= 0; i--)
+            if (Children[i] is GraphNodeHost host)
+                yield return host.Node;
+    }
 
     internal void OnNodeZIndexChanged(GraphNode node)
     {
@@ -51,11 +65,7 @@ public partial class NodeGraph
                 ordered.Add(host);
 
         // OrderBy is stable, so model order survives as the third key for (ZIndex, depth) ties.
-        var children = ordered
-            .OrderBy(h => h.Node.ZIndex)
-            .ThenBy(h => DepthOf(h.Node))
-            .Cast<Control>()
-            .ToList();
+        var children = ordered.OrderBy(h => h.Node.ZIndex).ThenBy(h => DepthOf(h.Node)).Cast<Control>().ToList();
         foreach (var child in Children)
             if (child is not GraphNodeHost)
                 children.Add(child);
@@ -126,11 +136,30 @@ public partial class NodeGraph
     /// on the selection, so the parameter the toolbar supplies is ignored.
     /// </summary>
     public IReadOnlyList<MenuItem> ZOrderItems =>
-        _zOrderItems ??=
-        [
-            new MenuItem { Text = "Bring to front", Icon = IconKind.ChevronsUp, Command = new Darkraise.Mvvm.RelayCommand(BringToFront) },
-            new MenuItem { Text = "Bring forward", Icon = IconKind.ChevronUp, Command = new Darkraise.Mvvm.RelayCommand(BringForward) },
-            new MenuItem { Text = "Send backward", Icon = IconKind.ChevronDown, Command = new Darkraise.Mvvm.RelayCommand(SendBackward) },
-            new MenuItem { Text = "Send to back", Icon = IconKind.ChevronsDown, Command = new Darkraise.Mvvm.RelayCommand(SendToBack) },
+        _zOrderItems ??= [
+            new MenuItem
+            {
+                Text = "Bring to front",
+                Icon = IconKind.ChevronsUp,
+                Command = new Darkraise.Mvvm.RelayCommand(BringToFront),
+            },
+            new MenuItem
+            {
+                Text = "Bring forward",
+                Icon = IconKind.ChevronUp,
+                Command = new Darkraise.Mvvm.RelayCommand(BringForward),
+            },
+            new MenuItem
+            {
+                Text = "Send backward",
+                Icon = IconKind.ChevronDown,
+                Command = new Darkraise.Mvvm.RelayCommand(SendBackward),
+            },
+            new MenuItem
+            {
+                Text = "Send to back",
+                Icon = IconKind.ChevronsDown,
+                Command = new Darkraise.Mvvm.RelayCommand(SendToBack),
+            },
         ];
 }
