@@ -224,4 +224,46 @@ public class NodeGraphPaddingTests
         Assert.Equal(0, content.Width);
         Assert.Equal(0, content.Height);
     }
+
+    [Fact]
+    public void ABoxNodePaintsItsCard()
+    {
+        var graph = Canvas();
+        var (node, _) = Card(graph);
+
+        Assert.Equal(ThemeManager.Current.SurfaceRaised, graph.HostFor(node)!.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void AChromelessNodePaintsNoSurfaceAndNoRestingBorder()
+    {
+        var graph = Canvas();
+        var (node, _) = Card(graph);
+        node.Chrome = NodeChrome.None;
+
+        var style = graph.HostFor(node)!.CurrentBoxStyle;
+        Assert.Null(style.Background);
+        Assert.Null(style.BorderColor);
+    }
+
+    [Fact]
+    public void AChromelessNodeStillShowsThatItIsSelected()
+    {
+        var graph = Canvas();
+        var (node, _) = Card(graph);
+        node.Chrome = NodeChrome.None;
+        graph.SelectNode(node);
+
+        Assert.Equal(ThemeManager.Current.Primary.Base, graph.HostFor(node)!.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void ChromeIsGraphWideAsWellAsPerNode()
+    {
+        var graph = Canvas();
+        var (node, _) = Card(graph);
+        graph.Options.Nodes.Chrome = NodeChrome.None;
+
+        Assert.Null(graph.HostFor(node)!.CurrentBoxStyle.Background);
+    }
 }
