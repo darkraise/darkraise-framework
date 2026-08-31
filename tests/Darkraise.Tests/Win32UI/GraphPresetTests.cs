@@ -166,10 +166,12 @@ public class GraphPresetTests
     }
 
     /// <summary>
-    /// A preset must be a whole configuration, not a partial one. Phase 1's gate was that no public
-    /// settable member remains on NodeGraph without a group behind it; this is its counterpart —
-    /// every factory returns an instance the graph will accept and reconcile, so a preset that left
-    /// a group in an invalid state would be caught here rather than at a consumer.
+    /// Every documented factory still exists, still runs to completion without throwing, and the
+    /// instance it returns is the exact one a live graph stores when assigned to <c>Options</c> —
+    /// not a defensive copy or a coerced replacement. It does not re-prove the group invariants
+    /// themselves: those are already enforced by property-setter guards
+    /// (<c>ThrowIfNotDrawable</c>, <c>ValidateZoomRange</c>) that run inside the factory before the
+    /// value ever reaches a graph, and no preset writes these fields anyway.
     /// </summary>
     [Theory]
     [MemberData(nameof(EveryPreset))]

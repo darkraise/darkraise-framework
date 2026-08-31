@@ -237,8 +237,9 @@ shape would feel wrong to anyone who uses it.
 distance-to-outline test. The band test is radial, built on `PerimeterToward`: a point is in-band
 when its distance from the centre lies within `[outlineDistance − band, outlineDistance]`. That
 is exact for star-convex shapes, which is nearly all of them, and an accepted approximation on
-concave art shapes such as `Cloud` and `UmlActor`, where "N units inside the outline" has no
-single meaning. Nodes cannot rotate — `GraphNode` has no rotation — so that case does not arise.
+concave art shapes such as `Cloud` and `UmlActor` (corrected in the errata below), where "N units
+inside the outline" has no single meaning. Nodes cannot rotate — `GraphNode` has no rotation — so
+that case does not arise.
 
 **Press ordering, pinned in full.** The earlier draft pinned the centre disc only against
 reconnect, which left three real conflicts. All six resize grips sit on the perimeter
@@ -349,7 +350,7 @@ context, and toolbar anchoring. Layout, routing, collision, edge anchoring, alig
 z-order, annotations and serialisation all keep using the footprint. This is deliberately narrow:
 the two-rectangle model was rejected for layout and is reintroduced only where the user can see
 the difference. The boundary is testable — every consumer is named here, and adding one is a
-spec change rather than a judgement call.
+spec change rather than a judgement call (corrected in the errata below).
 
 **Files.** New `NodeChrome.cs`; edits to `GraphNodeHost.cs`, `NodeGraph.cs` (`RemeasureContent`,
 `MaterialiseContent`, `BuildLabelCard`), `ShapeContent.cs`, `GraphNode.cs`, `NodeGraph.Json.cs`,
@@ -413,7 +414,7 @@ isolation (`StressLayoutTimingTests.CorpusSizedComponentLaysOutWithinBudget`,
 `ClipboardTests.SetHtml`). Pre-existing and load-sensitive — A/B against a stashed baseline at the
 same load before attributing any of them to this work.
 
-## Erratum — `Edges.Attachment`
+## Errata — corrections found during phase 4
 
 The phase 4 preset table above assigns `Edges.Attachment` per preset. **That option was not built,
 and the row is struck.** Attachment stays what it is: a per-node property (`GraphNode.EdgeAttachment`)
