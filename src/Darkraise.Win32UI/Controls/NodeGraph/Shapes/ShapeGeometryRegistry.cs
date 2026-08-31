@@ -26,14 +26,19 @@ public static class ShapeGeometryRegistry
             GraphShape.UmlActor => UmlActorGeometry.Instance,
             GraphShape.UmlUseCase => UmlUseCaseGeometry.Instance,
             GraphShape.UmlNote => UmlNoteGeometry.Instance,
-            GraphShape.BpmnStartEvent or GraphShape.BpmnIntermediateEvent or GraphShape.BpmnEndEvent => BpmnEventGeometry.Instance,
-            GraphShape.BpmnExclusiveGateway or GraphShape.BpmnParallelGateway or GraphShape.BpmnInclusiveGateway or GraphShape.BpmnEventGateway => BpmnGatewayGeometry.Instance,
+            GraphShape.BpmnStartEvent or GraphShape.BpmnIntermediateEvent or GraphShape.BpmnEndEvent =>
+                BpmnEventGeometry.Instance,
+            GraphShape.BpmnExclusiveGateway
+            or GraphShape.BpmnParallelGateway
+            or GraphShape.BpmnInclusiveGateway
+            or GraphShape.BpmnEventGateway => BpmnGatewayGeometry.Instance,
             GraphShape.BpmnDataObject => BpmnDataObjectGeometry.Instance,
             GraphShape.BpmnDataStore => BpmnDataStoreGeometry.Instance,
             GraphShape.BpmnTask => BpmnTaskGeometry.Instance,
             GraphShape.BpmnSubProcess => BpmnSubProcessGeometry.Instance,
             GraphShape.BpmnPool => BpmnPoolGeometry.Instance,
             GraphShape.BpmnLane => BpmnLaneGeometry.Instance,
+            GraphShape.Starship => StarshipGeometry.Instance,
             _ => RectangleGeometry.Instance,
         };
 }
