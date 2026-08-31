@@ -250,6 +250,51 @@ public class NodeGraphConnectionTests
     }
 
     [Fact]
+    public void AnUnresolvableSourceIsInvalidWithNoPredicateConfigured()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.SetDragThresholdForTests(2, 2);
+        graph.Options.Interaction.ConnectMode = GraphConnectMode.Center;
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                Type = "output",
+                X = 100f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 400f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+
+        // "output" declares only a Target "in" handle, but CenterGripAt hands out a synthetic
+        // Source grip for the centre press unconditionally — so this drag's source end has
+        // nothing real to resolve to at commit. With no IsValidConnection hook installed, the
+        // old no-predicate early exit reported this as valid anyway.
+        var host = graph.HostFor(graph.Nodes["a"]!)!;
+        graph.OnHostPressedForTests(host, MouseButton.Left, 50, 25);
+        graph.OnMouseMove(450, 125);
+
+        Assert.False(graph.ConnectionSnapIsValidForTests);
+    }
+
+    [Fact]
     public void AHookRejectedTarget_TintsTheConnectionLineDestructive()
     {
         var graph = TwoNodes();

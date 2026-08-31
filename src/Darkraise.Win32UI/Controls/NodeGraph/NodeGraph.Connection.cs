@@ -75,12 +75,15 @@ public partial class NodeGraph
     /// </summary>
     private bool UserHookAccepts((GraphNode Node, GraphHandle Handle) candidate)
     {
-        if (Options.Interaction.IsValidConnection is not { } predicate)
-            return true;
+        // Resolved before the no-predicate exit below: an unresolvable source means there is no
+        // connection to offer regardless of whether a consumer installed a hook, and without this
+        // ordering the pending line tinted "valid" for a drop CompleteConnection would then abandon.
         if (_connectionSourceNode is null || _connectionSourceHandle is null)
             return false;
         if (ResolvePinnedHandle(_connectionSourceNode, _connectionSourceHandle, candidate.Node) is not { } sourceHandle)
             return false;
+        if (Options.Interaction.IsValidConnection is not { } predicate)
+            return true;
 
         return predicate(Normalise(_connectionSourceNode, sourceHandle, candidate.Node, candidate.Handle));
     }
