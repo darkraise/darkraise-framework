@@ -416,13 +416,34 @@ public class NodeGraphOutsideLabelTests
     }
 
     [Fact]
-    public void ThePresetsStillLeaveTheNodeMetricsAtTheirDefaultsUntilPhaseFourSetsThem()
+    public void EachPresetPinsTheNodeMetricsItsTableDocuments()
     {
-        foreach (var options in new[] { GraphOptions.N8n(), GraphOptions.DrawIo(), GraphOptions.Uml(), GraphOptions.RScript() })
+        var n8n = GraphOptions.N8n();
+        Assert.Equal(NodeChrome.Box, n8n.Nodes.Chrome);
+        Assert.Equal(LabelPlacement.Below, n8n.Nodes.LabelPlacement);
+        Assert.False(n8n.Nodes.LabelInFootprint);
+
+        foreach (var options in new[] { GraphOptions.DrawIo(), GraphOptions.Uml() })
         {
             Assert.Equal(NodeChrome.Box, options.Nodes.Chrome);
             Assert.Equal(LabelPlacement.Inside, options.Nodes.LabelPlacement);
             Assert.False(options.Nodes.LabelInFootprint);
         }
+    }
+
+    /// <summary>
+    /// A preset reaches nodes that already exist: the graph replays its option side effects when the
+    /// instance is assigned, so a card built before the preset arrives still ends up captioned.
+    /// </summary>
+    [Fact]
+    public void AssigningTheN8nPresetMovesAnExistingCardsNameOutsideItsBox()
+    {
+        var graph = NodeGraphPaddingTests.Canvas();
+        var (node, _) = NodeGraphPaddingTests.Card(graph);
+
+        graph.Options = GraphOptions.N8n();
+
+        Assert.Equal(LabelPlacement.Below, graph.ResolvedLabelPlacement(node));
+        Assert.True(graph.VisualBounds(node).Height > node.EffectiveHeight);
     }
 }

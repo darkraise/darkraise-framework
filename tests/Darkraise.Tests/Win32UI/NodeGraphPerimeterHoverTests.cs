@@ -132,12 +132,22 @@ public class NodeGraphPerimeterHoverTests
     }
 
     [Fact]
-    public void AssigningAPresetLeavesTheModeAtItsDefaultUntilPhaseFourSetsIt()
+    public void EachPresetPinsTheConnectModeItsTableDocuments()
+    {
+        Assert.Equal(GraphConnectMode.Ports, GraphOptions.N8n().Interaction.ConnectMode);
+        Assert.Equal(GraphConnectMode.PerimeterHover, GraphOptions.DrawIo().Interaction.ConnectMode);
+        Assert.Equal(GraphConnectMode.PerimeterHover, GraphOptions.Uml().Interaction.ConnectMode);
+        Assert.Equal(GraphConnectMode.Center, GraphOptions.RScript().Interaction.ConnectMode);
+    }
+
+    [Fact]
+    public void AssigningTheDrawIoPresetSwitchesALiveGraphToTheHoverBand()
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
 
         graph.Options = GraphOptions.DrawIo();
 
-        Assert.Equal(GraphConnectMode.Ports, graph.Options.Interaction.ConnectMode);
+        Assert.Equal(GraphConnectMode.PerimeterHover, graph.Options.Interaction.ConnectMode);
+        Assert.Equal(GraphConnectMode.PerimeterHover, graph.EffectiveConnectModeForTests(graph.Nodes["a"]!));
     }
 }
