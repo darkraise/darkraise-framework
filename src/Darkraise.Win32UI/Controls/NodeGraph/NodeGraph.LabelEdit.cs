@@ -42,7 +42,9 @@ public partial class NodeGraph
     {
         if (node.Shape is { } shape)
         {
-            var rect = ShapeGeometryRegistry.For(shape).LabelRect(node.EffectiveWidth, node.EffectiveHeight, node.Style.LabelPlacement);
+            var rect = ShapeGeometryRegistry
+                .For(shape)
+                .LabelRect(node.EffectiveWidth, node.EffectiveHeight, ResolvedLabelPlacement(node));
             return new GraphBounds(node.X + rect.X, node.Y + rect.Y, rect.Width, rect.Height);
         }
 
@@ -64,7 +66,13 @@ public partial class NodeGraph
 
         // An edge with no route (a hidden or missing endpoint) has nowhere to put the editor;
         // opening one would take focus into an invisible field.
-        if (!Options.Interaction.Interactive || !edge.LabelEditable || !IsStillInGraph(edge) || !EdgeEndpointsVisible(edge) || PathFor(edge) is null)
+        if (
+            !Options.Interaction.Interactive
+            || !edge.LabelEditable
+            || !IsStillInGraph(edge)
+            || !EdgeEndpointsVisible(edge)
+            || PathFor(edge) is null
+        )
             return;
 
         OpenLabelEditor(null, edge, edge.Label);

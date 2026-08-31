@@ -12,7 +12,11 @@ public sealed class GraphNode
     public GraphNode()
     {
         Handles = new GraphHandleCollection(this);
-        Style = new GraphNodeStyle { Changed = () => Owner?.OnNodeRestyled(this) };
+        Style = new GraphNodeStyle
+        {
+            Changed = () => Owner?.OnNodeRestyled(this),
+            MetricsChanged = () => Owner?.OnNodeMetricsChanged(this),
+        };
     }
 
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
@@ -260,6 +264,77 @@ public sealed class GraphNode
         }
     }
 
+    private NodeChrome? _chrome;
+
+    /// <summary>
+    /// This node's box, or null to inherit <see cref="GraphNodeOptions.Chrome"/>. Chrome decides
+    /// padding and the measurement floor as well as what is painted, so a change re-derives the
+    /// footprint rather than merely repainting.
+    /// </summary>
+    public NodeChrome? Chrome
+    {
+        get => _chrome;
+        set
+        {
+            if (_chrome == value)
+                return;
+            _chrome = value;
+            Owner?.OnNodeMetricsChanged(this);
+        }
+    }
+
+    private float? _padding;
+
+    /// <summary>Space between this node's box and its content, or null to inherit. See
+    /// <see cref="GraphNodeOptions.Padding"/> for why null is not zero.</summary>
+    public float? Padding
+    {
+        get => _padding;
+        set
+        {
+            GraphNodeOptions.RequirePadding(value, nameof(Padding));
+            if (_padding == value)
+                return;
+            _padding = value;
+            Owner?.OnNodeMetricsChanged(this);
+        }
+    }
+
+    private GraphSize? _minSize;
+
+    /// <summary>
+    /// A floor on this node's MEASURED footprint, or null to inherit. Unrelated to
+    /// <see cref="MinWidth"/>/<see cref="MinHeight"/>, which bound the resize gesture and are
+    /// deliberately left alone.
+    /// </summary>
+    public GraphSize? MinSize
+    {
+        get => _minSize;
+        set
+        {
+            GraphNodeOptions.RequireMinSize(value, nameof(MinSize));
+            if (_minSize == value)
+                return;
+            _minSize = value;
+            Owner?.OnNodeMetricsChanged(this);
+        }
+    }
+
+    private bool? _labelInFootprint;
+
+    /// <summary>Whether an outside caption is part of this node's footprint, or null to inherit.</summary>
+    public bool? LabelInFootprint
+    {
+        get => _labelInFootprint;
+        set
+        {
+            if (_labelInFootprint == value)
+                return;
+            _labelInFootprint = value;
+            Owner?.OnNodeMetricsChanged(this);
+        }
+    }
+
     public object? Tag { get; set; }
 
     /// <summary>
@@ -410,7 +485,8 @@ public sealed class GraphNode
     internal float EffectiveHeight => Height ?? MeasuredHeight;
 
     /// <summary>The obstacle rectangle in graph coordinates used by corridor routing.</summary>
-    internal GraphRect ObstacleBounds => RelativeObstacle is { } relative
-        ? new GraphRect(X + relative.X, Y + relative.Y, relative.Width, relative.Height)
-        : new GraphRect(X, Y, EffectiveWidth, EffectiveHeight);
+    internal GraphRect ObstacleBounds =>
+        RelativeObstacle is { } relative
+            ? new GraphRect(X + relative.X, Y + relative.Y, relative.Width, relative.Height)
+            : new GraphRect(X, Y, EffectiveWidth, EffectiveHeight);
 }
