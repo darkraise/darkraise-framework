@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -50,16 +51,35 @@ public class NodeGraphVisualBoundsTests
     [Fact]
     public void FitViewFramesTheCaptionRatherThanClippingIt()
     {
+        // BelowCard's default node collapses to a footprint of a few padding-units square (its
+        // label is displaced outside), so an un-sized fixture zooms to MaxZoom regardless of the
+        // caption and leaves hundreds of pixels of slack either way — the fit has to be genuinely
+        // content-limited, not clamp-limited, for the caption to be the thing that decides it.
         var (graph, node) = NodeGraphOutsideLabelTests.BelowCard();
+        node.Width = 300f;
+        node.Height = 300f;
+
         graph.FitView();
 
         var visual = graph.VisualBounds(node);
-        var bottom = graph.GraphToScreen(visual.X, visual.Bottom);
 
-        Assert.True(
-            bottom.Y <= graph.Height,
-            $"caption bottom at {bottom.Y} should be on screen in a {graph.Height}-high canvas"
+        // The caption is a fixed 22 graph units (ShapeMath.LabelStripGap + LabelStripHeight) below
+        // the box regardless of the box's own height, so at this width the taller, caption-inclusive
+        // bounds bind a DIFFERENT zoom than the footprint alone would: 480 / 300 = 1.6 versus
+        // 480 / 322 ~= 1.49. A fit that dropped the caption would land on the wrong one.
+        float padding = new FitViewOptions().Padding;
+        float expectedZoom = MathF.Min(
+            graph.Width * (1f - 2f * padding) / visual.Width,
+            graph.Height * (1f - 2f * padding) / visual.Height
         );
+        Assert.Equal(expectedZoom, graph.Viewport.Zoom, 3);
+
+        // FitView always centres whatever rectangle it fit on the canvas centre, so this only holds
+        // if the rectangle it fit was the visual bounds: a fit centred on the (higher, since the
+        // caption is dropped) footprint instead would leave the visual centre off-centre here.
+        var centre = graph.GraphToScreen(visual.X + visual.Width / 2f, visual.Y + visual.Height / 2f);
+        Assert.Equal(graph.Width / 2f, centre.X, 1);
+        Assert.Equal(graph.Height / 2f, centre.Y, 1);
     }
 
     [Fact]
@@ -92,14 +112,43 @@ public class NodeGraphVisualBoundsTests
     [Fact]
     public void TheMinimapDrawsTheCaptionedNodeAtItsVisibleSize()
     {
+        // Explicit box chosen so the caption's fixed 22-unit strip flips WHICH AXIS binds the
+        // minimap's fit — width for the 310x200 footprint, height once the caption widens it to
+        // 310x222 — rather than merely changing the scale on an axis that already binds. Picking a
+        // size where both bind on height (as the FitView fixture above does) would make the drawn
+        // height equal the minimap's available height by construction regardless of which
+        // rectangle produced it, since height*[.] = available height whenever height is the
+        // binding axis; the axis has to flip for the drawn size to actually reveal which rectangle
+        // the fit used.
         var (graph, node) = NodeGraphOutsideLabelTests.BelowCard();
+        node.Width = 310f;
+        node.Height = 200f;
         graph.Options.Chrome.ShowMinimap = true;
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        var minimap = graph.MinimapForTests!;
 
-        var top = graph.MinimapForTests!.GraphToMinimap(new GraphPoint(node.X, node.Y));
-        var bottom = graph.MinimapForTests.GraphToMinimap(new GraphPoint(node.X, graph.VisualBounds(node).Bottom));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
 
-        Assert.True(bottom.Y > top.Y);
+        // The minimap's own X/Y are always (0, 0): GraphPanel.PerformLayout arranges its content at
+        // the panel's local origin and carries the actual on-screen offset itself, so isolating the
+        // minimap's screen region means reading its wrapping panel, not the minimap control.
+        var panel = graph.Panels.Single(p => ReferenceEquals(p.Content, minimap));
+        bool Inside(RecordingDrawingContext.RecordedRect r) =>
+            r.X >= panel.X && r.Y >= panel.Y && r.X + r.W <= panel.X + panel.Width && r.Y + r.H <= panel.Y + panel.Height;
+        var drawn = Assert.Single(ctx.Rects, r => Inside(r) && r.Op == "FillRectangle" && r.Color == ThemeManager.Current.Border);
+
+        // Re-derives RecomputeScale's own formula from the graph's actual visual bounds rather than
+        // calling back into the minimap: GraphToMinimap would recompute the scale through the very
+        // code under test, so a wrong fit would grade its own drawn rectangle as correct.
+        var bounds = graph.VisualBounds(node);
+        const float contentInset = 1f; // mirrors GraphMinimap.ContentInset
+        const float fitPadding = 0.1f; // mirrors GraphMinimap.FitPadding
+        float availableW = (minimap.Width - 2f * contentInset) * (1f - 2f * fitPadding);
+        float availableH = (minimap.Height - 2f * contentInset) * (1f - 2f * fitPadding);
+        float expectedScale = MathF.Min(availableW / bounds.Width, availableH / bounds.Height);
+
+        Assert.Equal(bounds.Height * expectedScale, drawn.H, 1);
     }
 
     [Fact]
