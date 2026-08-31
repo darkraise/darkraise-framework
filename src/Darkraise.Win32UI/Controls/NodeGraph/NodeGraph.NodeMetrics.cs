@@ -129,4 +129,29 @@ public partial class NodeGraph
     /// mouse move on a large graph.
     /// </summary>
     private void RelayoutContent(GraphNode node) => HostFor(node)?.PerformLayout();
+
+    /// <summary>
+    /// The rectangle the USER sees: the footprint, plus an outside caption the footprint deliberately
+    /// ignores. Its consumers are exactly view fitting, the minimap, marquee selection, hover and
+    /// context hit-testing, label editing and toolbar anchoring — everywhere the difference is
+    /// visible or grabbable. Layout, routing, collision, edge anchoring, alignment guides, z-order,
+    /// annotations and serialisation all keep using the footprint. Adding a consumer to this list is
+    /// a design change, not a judgement call: the two-rectangle model was rejected for layout and is
+    /// reintroduced only where leaving it out is something the user would notice.
+    /// </summary>
+    internal GraphBounds VisualBounds(GraphNode node)
+    {
+        var footprint = new GraphBounds(node.X, node.Y, node.EffectiveWidth, node.EffectiveHeight);
+
+        // A reserved caption is already inside the footprint, so the union would be the footprint.
+        if (!HasOutsideLabel(node) || ResolvedLabelInFootprint(node))
+            return footprint;
+
+        var caption = CaptionRect(node);
+        float left = MathF.Min(footprint.X, node.X + caption.X);
+        float top = MathF.Min(footprint.Y, node.Y + caption.Y);
+        float right = MathF.Max(footprint.Right, node.X + caption.X + caption.Width);
+        float bottom = MathF.Max(footprint.Bottom, node.Y + caption.Y + caption.Height);
+        return new GraphBounds(left, top, right - left, bottom - top);
+    }
 }
