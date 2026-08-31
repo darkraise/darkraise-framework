@@ -14,6 +14,7 @@ public sealed class JobServer : IJobServer
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly JobsOptions _options;
     private readonly ISimpleLogger? _logger;
+    private readonly IJobCancellationSignal? _cancellationSignal;
 
     private CancellationTokenSource? _cts;
     private JobWorker[]? _workers;
@@ -30,12 +31,20 @@ public sealed class JobServer : IJobServer
     /// <param name="scopeFactory">The service scope factory for creating per-job scopes.</param>
     /// <param name="options">The jobs options.</param>
     /// <param name="logger">Optional logger.</param>
-    public JobServer(IJobStorage storage, IServiceScopeFactory scopeFactory, JobsOptions options, ISimpleLogger? logger = null)
+    /// <param name="cancellationSignal">Optional process-local cancellation signal.</param>
+    public JobServer(
+        IJobStorage storage,
+        IServiceScopeFactory scopeFactory,
+        JobsOptions options,
+        ISimpleLogger? logger = null,
+        IJobCancellationSignal? cancellationSignal = null
+    )
     {
         _storage = storage;
         _scopeFactory = scopeFactory;
         _options = options;
         _logger = logger;
+        _cancellationSignal = cancellationSignal;
     }
 
     /// <inheritdoc />
@@ -59,7 +68,7 @@ public sealed class JobServer : IJobServer
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = _cts.Token;
 
-        var executor = new JobExecutor(_scopeFactory, _storage, _options, _logger);
+        var executor = new JobExecutor(_scopeFactory, _storage, _options, _logger, _cancellationSignal);
 
         // Start workers
         _workers = new JobWorker[_options.WorkerCount];

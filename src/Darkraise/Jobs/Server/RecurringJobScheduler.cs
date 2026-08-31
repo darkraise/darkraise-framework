@@ -99,7 +99,7 @@ internal sealed class RecurringJobScheduler
         }
 
         var id = JobIdGenerator.NewId();
-        var (maxRetries, timeoutSeconds) = JobAttributeReader.Read(jobType, _options);
+        var (maxRetries, timeoutSeconds, retryBaseDelaySeconds) = JobAttributeReader.Read(jobType, _options);
 
         var job = new JobRecord
         {
@@ -111,6 +111,7 @@ internal sealed class RecurringJobScheduler
             CreatedAt = now,
             MaxRetries = maxRetries,
             TimeoutSeconds = timeoutSeconds,
+            RetryBaseDelaySeconds = retryBaseDelaySeconds,
             RecurringJobId = recurring.Id,
         };
 

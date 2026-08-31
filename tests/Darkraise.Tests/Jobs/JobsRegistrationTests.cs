@@ -121,6 +121,20 @@ public class JobsRegistrationTests : IDisposable
     }
 
     [Fact]
+    public void AddJobs_RegistersCancellationSignalAsSingleton()
+    {
+        var container = new ServiceContainer();
+        container.AddJobs().ConfigureFileStorage(fs => fs.Directory = _testDir);
+
+        var first = container.GetRequiredService<IJobCancellationSignal>();
+        var second = container.GetRequiredService<IJobCancellationSignal>();
+
+        Assert.True(container.IsRegistered(typeof(IJobCancellationSignal)));
+        Assert.IsType<JobCancellationSignal>(first);
+        Assert.Same(first, second);
+    }
+
+    [Fact]
     public void AddJob_RegistersJobType()
     {
         var container = new ServiceContainer();

@@ -26,7 +26,7 @@ internal sealed class MaintenanceTask
     /// <param name="cancellationToken">Cancellation token.</param>
     public void Start(CancellationToken cancellationToken)
     {
-        _maintenanceTask = RunAsync(cancellationToken);
+        _maintenanceTask = Task.WhenAll(RunPurgeAsync(cancellationToken), RunSweepAsync(cancellationToken));
     }
 
     /// <summary>
@@ -44,9 +44,9 @@ internal sealed class MaintenanceTask
         }
     }
 
-    private async Task RunAsync(CancellationToken cancellationToken)
+    private async Task RunPurgeAsync(CancellationToken cancellationToken)
     {
-        _logger?.Debug("Maintenance task started");
+        _logger?.Debug("Maintenance purge started");
 
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -55,16 +55,12 @@ internal sealed class MaintenanceTask
                 await Task.Delay(_options.MaintenanceInterval, cancellationToken);
 
                 var now = DateTime.UtcNow;
-                var completedBefore = now - _options.CompletedJobRetention;
-                var failedBefore = now - _options.FailedJobRetention;
-
-                var purged = await _storage.PurgeJobsAsync(completedBefore, failedBefore);
+                var purged = await _storage.PurgeJobsAsync(
+                    now - _options.CompletedJobRetention,
+                    now - _options.FailedJobRetention
+                );
                 if (purged > 0)
-                {
                     _logger?.Information($"Maintenance purged {purged} old jobs");
-                }
-
-                await RequeueAbandonedJobsAsync(now, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -72,11 +68,35 @@ internal sealed class MaintenanceTask
             }
             catch (Exception ex)
             {
-                _logger?.Error($"Maintenance task error: {ex.Message}", ex);
+                _logger?.Error($"Maintenance purge error: {ex.Message}", ex);
             }
         }
 
-        _logger?.Debug("Maintenance task stopped");
+        _logger?.Debug("Maintenance purge stopped");
+    }
+
+    private async Task RunSweepAsync(CancellationToken cancellationToken)
+    {
+        _logger?.Debug("Abandoned job sweep started");
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(_options.AbandonedJobSweepInterval, cancellationToken);
+                await SweepAbandonedJobsAsync(DateTime.UtcNow, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger?.Error($"Abandoned job sweep error: {ex.Message}", ex);
+            }
+        }
+
+        _logger?.Debug("Abandoned job sweep stopped");
     }
 
     /// <summary>
@@ -84,7 +104,7 @@ internal sealed class MaintenanceTask
     /// configured timeout. Nothing else recovers them: the owning server may have crashed, or
     /// its own failure handling may have thrown, and the job would stay claimed forever.
     /// </summary>
-    private async Task RequeueAbandonedJobsAsync(DateTime now, CancellationToken cancellationToken)
+    internal async Task SweepAbandonedJobsAsync(DateTime now, CancellationToken cancellationToken)
     {
         var abandonedBefore = now - _options.AbandonedJobTimeout;
         var processing = await _storage.GetJobsByStateAsync(JobState.Processing, 0, int.MaxValue, cancellationToken);
@@ -98,6 +118,10 @@ internal sealed class MaintenanceTask
             job.State = JobState.Enqueued;
             job.StartedAt = null;
             job.ServerName = null;
+            // The requested cancellation never took effect — the server carrying it died. Leaving
+            // the marker set would let the re-run finish and record Succeeded on a job the caller
+            // was told had been cancelled.
+            job.CancellationRequestedAt = null;
 
             if (!await _storage.UpdateJobAsync(job, expectedState, cancellationToken))
                 continue;

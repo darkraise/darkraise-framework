@@ -5,6 +5,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `IJobClient.CancelAsync(string jobId)` cancels a job. A job that has not started becomes
+  `Cancelled` immediately; a running job is signalled and reaches `Cancelled` when it stops.
+- `JobState.Cancelled`, `JobRecord.CancellationRequestedAt`, and `JobStatistics.Cancelled`.
+- `IJobCancellationSignal`, the process-local registry that lets a cancellation request reach
+  a running job.
+- `JobRecord.RetryBaseDelaySeconds`, carrying a per-job retry delay.
+- `JobsOptions.AbandonedJobSweepInterval` (default one minute).
+
+### Changed
+
+- `JobRetryAttribute.RetryBaseDelaySeconds` now defaults to `0`, meaning "no preference", rather
+  than `30`. The property was previously never read, so no behaviour depended on the old
+  default; keeping it would have made every `[JobRetry(n)]` job start overriding a configured
+  `JobsOptions.RetryBaseDelay` the moment the property became live.
+- `IJobClient.CancelAsync` takes a `CancellationToken`. New API, no migration.
+- **Behaviour change:** `JobTimeoutAttribute` and `JobsOptions.JobTimeout` now apply to
+  `IJob<TArgs>` implementations, which they never did. `JobTimeout` defaults to 30 minutes, so
+  any typed job that has been quietly running longer will now be cancelled and retried. Set an
+  explicit `[JobTimeout]` or raise the option before upgrading.
+
+### Fixed
+
+- A job that observed cancellation and returned was recorded as `Succeeded`. It is now
+  recorded as `Cancelled`.
+- A job that let `OperationCanceledException` escape was treated as a failure and retried.
+  Cancellation is now terminal and is never retried.
+- A cancellation request made after a worker claimed a job but before the executor registered
+  its in-process signal could be lost. The executor now reconciles the persisted request before
+  invoking the job body.
+- `JobTimeoutAttribute` and `JobsOptions.JobTimeout` had no effect on `IJob<TArgs>`
+  implementations: the typed path invoked the job before the timeout wrapper and handed the
+  wrapper an already-running Task, so the timeout token never reached the job. Typed jobs now
+  time out like untyped ones.
+- `JobRetryAttribute.RetryBaseDelaySeconds` was never read; backoff always used the global
+  `JobsOptions.RetryBaseDelay`. It is now honoured, falling back to the global value.
+- Abandoned jobs were swept only inside the hourly purge loop, so a crashed server could leave
+  a job claimed for up to the sum of `MaintenanceInterval` and `AbandonedJobTimeout`. The
+  sweep now runs on its own interval.
+
 ### Darkraise.Win32UI — 1.0 polish
 
 A framework-wide conformance pass bringing every control up to the published design

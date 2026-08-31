@@ -36,6 +36,14 @@ public static class JobsRegistration
         // Register options
         registry.RegisterInstance(typeof(JobsOptions), options);
 
+        // Register the in-process cancellation signal. Both the client (which requests
+        // cancellation) and the executor (which registers each running job) must share one
+        // instance, so it is a singleton and registered before either of them.
+        if (!registry.IsRegistered(typeof(IJobCancellationSignal)))
+        {
+            registry.Register(typeof(IJobCancellationSignal), _ => new JobCancellationSignal(), ServiceLifetime.Singleton);
+        }
+
         // Register file storage as default if no storage registered
         if (!registry.IsRegistered(typeof(IJobStorage)))
         {
@@ -59,7 +67,8 @@ public static class JobsRegistration
                 {
                     var storage = r.GetRequiredService<IJobStorage>();
                     var opts = r.GetRequiredService<JobsOptions>();
-                    return new JobClient(storage, opts);
+                    var signal = r.GetService<IJobCancellationSignal>();
+                    return new JobClient(storage, opts, signal);
                 },
                 ServiceLifetime.Singleton
             );
@@ -90,7 +99,8 @@ public static class JobsRegistration
                     var scopeFactory = r.GetRequiredService<IServiceScopeFactory>();
                     var opts = r.GetRequiredService<JobsOptions>();
                     var logger = r.GetService<ISimpleLoggerFactory>()?.CreateLogger("Jobs.Server");
-                    return new JobServer(storage, scopeFactory, opts, logger);
+                    var signal = r.GetService<IJobCancellationSignal>();
+                    return new JobServer(storage, scopeFactory, opts, logger, signal);
                 },
                 ServiceLifetime.Singleton
             );

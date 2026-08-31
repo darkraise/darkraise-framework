@@ -256,6 +256,9 @@ public sealed class EfCoreJobStorage : IJobStorage
                 case JobState.Deleted:
                     stats.Deleted = group.Count;
                     break;
+                case JobState.Cancelled:
+                    stats.Cancelled = group.Count;
+                    break;
                 case JobState.AwaitingParent:
                     stats.AwaitingParent = group.Count;
                     break;
@@ -374,6 +377,7 @@ public sealed class EfCoreJobStorage : IJobStorage
             .Where(j =>
                 (j.State == JobState.Succeeded && j.CompletedAt != null && j.CompletedAt < completedBefore)
                 || (j.State == JobState.Failed && j.CompletedAt != null && j.CompletedAt < failedBefore)
+                || (j.State == JobState.Cancelled && j.CompletedAt != null && j.CompletedAt < completedBefore)
                 || (j.State == JobState.Deleted)
             )
             .Select(j => j.Id)

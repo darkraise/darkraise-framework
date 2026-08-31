@@ -288,6 +288,27 @@ await client.ScheduleAsync<MyJob>(TimeSpan.FromMinutes(30));
 await client.AddRecurringAsync<MyJob>("daily", CronExpression.Predefined.Daily);
 ```
 
+### Job cancellation
+
+- `IJobClient.CancelAsync(jobId)` is the only supported way to cancel a job.
+- Cancellation is **terminal**: a cancelled job is never retried. Use `RequeueAsync` to run it again.
+- A job body should observe its `CancellationToken` and return, or let `OperationCanceledException`
+  propagate. Both reach `JobState.Cancelled`.
+- `IJobCancellationSignal` is **process-local**. Cancelling a job running on another server records
+  `CancellationRequestedAt` but does not interrupt it. Add a storage-polling signal when a
+  multi-server deployment actually needs one.
+
+### Job timeouts and retries
+
+- `[JobTimeout(seconds)]` applies to both `IJob` and `IJob<TArgs>`. A typed job's `ExecuteAsync`
+  is invoked *inside* the timeout wrapper so it receives the timeout-linked token; do not
+  refactor that invocation back out, which is what silently disabled the timeout before.
+- A timed-out job is a **failure** and is retried; a cancelled job is terminal and is not.
+- `[JobRetry(maxRetries, RetryBaseDelaySeconds = n)]` sets the per-job backoff base. Omit it and
+  `JobsOptions.RetryBaseDelay` applies.
+- Recovery of a job whose server died is bounded by `AbandonedJobSweepInterval` plus
+  `AbandonedJobTimeout`, not by `MaintenanceInterval`.
+
 ### HTML Parsing + XPath
 
 ```csharp
