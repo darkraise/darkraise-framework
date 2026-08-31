@@ -128,24 +128,9 @@ public class NodeGraphJsonV3Tests
     public void ZIndexAndLabelEditableRoundTrip()
     {
         var graph = new NodeGraph();
-        graph.Nodes.Add(
-            new GraphNode
-            {
-                Id = "a",
-                ZIndex = 7,
-                LabelEditable = true,
-            }
-        );
+        graph.Nodes.Add(new GraphNode { Id = "a", ZIndex = 7, LabelEditable = true });
         graph.Nodes.Add(new GraphNode { Id = "b" });
-        graph.Edges.Add(
-            new GraphEdge
-            {
-                Id = "e",
-                SourceId = "a",
-                TargetId = "b",
-                LabelEditable = true,
-            }
-        );
+        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "a", TargetId = "b", LabelEditable = true });
 
         string json = graph.ToJson();
         Assert.Contains("\"zIndex\":7", json);
@@ -174,14 +159,7 @@ public class NodeGraphJsonV3Tests
     public void AnnotationMovableAndResizableRoundTrip()
     {
         var graph = new NodeGraph();
-        graph.Annotations.Add(
-            new GraphAnnotation
-            {
-                Id = "g",
-                Movable = false,
-                Resizable = false,
-            }
-        );
+        graph.Annotations.Add(new GraphAnnotation { Id = "g", Movable = false, Resizable = false });
         var copy = new NodeGraph();
         copy.LoadJson(graph.ToJson());
         Assert.False(copy.Annotations["g"]!.Movable);
