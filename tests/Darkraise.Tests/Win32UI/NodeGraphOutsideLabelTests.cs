@@ -206,4 +206,95 @@ public class NodeGraphOutsideLabelTests
             $"caption Y {caption.Y} should not go negative when an explicit height overruns its own band"
         );
     }
+
+    [Fact]
+    public void AnIconOnlyNodeIsExactlyItsIconWithNoChrome()
+    {
+        var graph = NodeGraphPaddingTests.Canvas();
+        graph.RegisterNodeType(
+            "icon",
+            _ => new Panel
+            {
+                Width = 24,
+                Height = 24,
+                IsVisualNode = true,
+            }
+        );
+        var node = new GraphNode
+        {
+            Id = "i",
+            Type = "icon",
+            Chrome = NodeChrome.None,
+        };
+        graph.Nodes.Add(node);
+
+        Assert.Equal(24f, node.EffectiveWidth, 3);
+        Assert.Equal(24f, node.EffectiveHeight, 3);
+        Assert.Null(graph.HostFor(node)!.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void TheN8nShapeIsAnIconBoxWithTheNameBeneathIt()
+    {
+        var graph = NodeGraphPaddingTests.Canvas();
+        graph.RegisterNodeType(
+            "icon",
+            _ => new Panel
+            {
+                Width = 24,
+                Height = 24,
+                IsVisualNode = true,
+            }
+        );
+        graph.Options.Nodes.LabelPlacement = LabelPlacement.Below;
+        var node = new GraphNode
+        {
+            Id = "i",
+            Type = "icon",
+            Label = "HTTP Request",
+        };
+        graph.Nodes.Add(node);
+
+        // The box is the icon; the name lives under it and only the visual bounds know about it.
+        Assert.Equal(24f, node.EffectiveHeight, 3);
+        Assert.True(graph.VisualBounds(node).Height > node.EffectiveHeight);
+    }
+
+    [Fact]
+    public void ChangingTheGraphDefaultRestylesEveryNodeWithoutRebuildingTheGraph()
+    {
+        var graph = NodeGraphPaddingTests.Canvas();
+        var (first, _) = NodeGraphPaddingTests.Card(graph, "a");
+        var (second, _) = NodeGraphPaddingTests.Card(graph, "b", "Something else");
+        float beforeFirst = first.EffectiveWidth;
+        float beforeSecond = second.EffectiveWidth;
+
+        graph.Options.Nodes.Chrome = NodeChrome.None;
+
+        Assert.True(first.EffectiveWidth < beforeFirst);
+        Assert.True(second.EffectiveWidth < beforeSecond);
+    }
+
+    [Fact]
+    public void APerNodeOverrideSurvivesAPresetAssignment()
+    {
+        var graph = NodeGraphPaddingTests.Canvas();
+        var (node, _) = NodeGraphPaddingTests.Card(graph);
+        node.Chrome = NodeChrome.None;
+
+        graph.Options = GraphOptions.DrawIo();
+
+        Assert.Equal(NodeChrome.None, graph.ResolvedChrome(node));
+    }
+
+    [Fact]
+    public void ThePresetsStillLeaveTheNodeMetricsAtTheirDefaultsUntilPhaseFourSetsThem()
+    {
+        foreach (var options in new[] { GraphOptions.N8n(), GraphOptions.DrawIo(), GraphOptions.Uml(), GraphOptions.RScript() })
+        {
+            Assert.Equal(NodeChrome.Box, options.Nodes.Chrome);
+            Assert.Equal(LabelPlacement.Inside, options.Nodes.LabelPlacement);
+            Assert.False(options.Nodes.LabelInFootprint);
+        }
+    }
 }
