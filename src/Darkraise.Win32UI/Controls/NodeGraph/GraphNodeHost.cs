@@ -250,12 +250,21 @@ internal sealed class GraphNodeHost : ContainerControl
             // A ring rather than a filled disc: the node's own content sits under it, and a solid
             // patch in the middle of a card would read as damage rather than as an affordance.
             bool armed = graph.HoveredConnectNode is { } hovered && ReferenceEquals(hovered, Node);
+
+            // Accent whether armed or not. This ring is the ONLY affordance a centre-connect node
+            // offers — its ports are not painted at rest — so drawing it in the border colour would
+            // sink it into the card it sits on and leave the node looking like it cannot be
+            // connected at all. Hover then fills it at selection strength: enough to confirm the
+            // target, sheer enough that the content underneath still reads.
+            if (armed)
+                ctx.FillEllipse(cx - ringRadius, cy - ringRadius, ringRadius * 2f, ringRadius * 2f, Tokens.SelectionFill);
+
             ctx.DrawEllipse(
                 cx - ringRadius,
                 cy - ringRadius,
                 ringRadius * 2f,
                 ringRadius * 2f,
-                armed ? Tokens.Primary.Base : Tokens.Border,
+                Tokens.Primary.Base,
                 armed ? 2f : 1f
             );
             CenterGripPaintCountForTests++;
