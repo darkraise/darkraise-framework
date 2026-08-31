@@ -43,11 +43,12 @@ public partial class NodeGraph : ContainerControl
     /// <summary>
     /// Register a template that builds the content control for nodes of the given type. Content is
     /// arranged to fill the node's box: a consumer template measures and lays itself out exactly as
-    /// it does today, and the graph's node padding never reaches it — not through the graph default
-    /// and not through <see cref="GraphNode.Padding"/> either, because content written to fill its
-    /// own box is squeezed by an inset however that inset was configured. A template that wants the
-    /// host to inset its content builds the inset into the content, the way every other Win32UI
-    /// control does.
+    /// it does today, and the graph-wide node padding never reaches it, because an inset it never
+    /// asked for would squeeze content written to fill its own box the moment some unrelated option
+    /// changed. An explicit per-node <see cref="GraphNode.Padding"/> write does reach it, though:
+    /// writing it on one node is that consumer asking for the inset rather than inheriting it by
+    /// accident. A template that wants the host to inset its content some other way builds the inset
+    /// into the content, the way every other Win32UI control does.
     /// </summary>
     public void RegisterNodeType(
         string type,
