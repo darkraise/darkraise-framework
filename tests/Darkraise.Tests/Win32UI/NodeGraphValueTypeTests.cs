@@ -30,10 +30,11 @@ public class NodeGraphValueTypeTests
         Assert.Equal(-2.5f, p.Y);
     }
 
+    /// <summary>Thin on purpose: a fit is meant to fill the canvas, not to frame it.</summary>
     [Fact]
-    public void FitViewOptions_DefaultsToTenPercentPadding()
+    public void FitViewOptions_DefaultsToAThinPaddingOnEachSide()
     {
-        Assert.Equal(0.1f, new FitViewOptions().Padding, 4);
+        Assert.Equal(0.04f, new FitViewOptions().Padding, 4);
     }
 
     [Fact]
