@@ -32,9 +32,14 @@ public settable configuration property on `NodeGraph` is an `[Obsolete]` forward
 - **Zero third-party dependencies.** `Darkraise.Win32UI` uses the .NET BCL and the framework's own
   code only.
 - **Build command:** `dotnet build "Darkraise Framework.slnx"`. **Test command:**
-  `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj`. **Format:** `csharpier format .`
-  (the standalone global tool — **not** `dotnet csharpier`, which fails here: there is no tool
-  manifest in this repo).
+  `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj`.
+- **Format only the files you touched:** `csharpier format <path> <path> ...`, naming them
+  explicitly. Use the standalone global tool — **not** `dotnet csharpier`, which fails here: there
+  is no tool manifest in this repo. **Never run `csharpier format .`**: the installed csharpier
+  disagrees with how roughly 180 already-committed files are formatted, so a repo-wide run buries
+  the task's diff in unrelated churn. That drift is pre-existing and is not yours to fix.
+- **`git add` explicit paths, never a directory.** For the same reason: a directory-level add can
+  sweep in files you did not intend to touch. Each task's commit step names its paths.
 - **After any build or test session run `dotnet build-server shutdown`.** The .NET toolchain leaves
   VBCSCompiler, MSBuild workers and `testhost` processes behind otherwise.
 - **File-scoped namespaces, nullable enabled, primary constructors, collection expressions.**
@@ -43,9 +48,10 @@ public settable configuration property on `NodeGraph` is an `[Obsolete]` forward
 - **English only** in code, comments, tests and commit messages.
 - **Commit format:** `<type>(<scope>): <subject>`, subject no longer than 50 characters, imperative,
   no trailing period. Scope is `nodegraph` throughout this phase.
-- **New geometry constants need `[ThemeExempt("...")]`** with a reason string, the way
-  `HandleHitRadius` and `ResizeHandleHitRadius` already do. A bare numeric constant in this control
-  trips the theming analyzer.
+- **New numeric constants AND field initialisers need `[ThemeExempt("...")]`** with a reason
+  string, the way `HandleHitRadius` and `ResizeHandleHitRadius` already do. The `DRUI020` analyzer
+  is enforced at error severity in this control, and it fires on a bare numeric default in an
+  options group's backing field just as it does on a `const`.
 - **Do not modify an existing test to accommodate this phase.** A pinned invalidation or paint
   counter that moves is a regression to investigate, not a number to update. The one deliberate
   exception is called out explicitly in Task 6, and it is a tie-break comparison, not a count.
@@ -326,8 +332,8 @@ new names may collide with a member of another group.
 - [ ] **Step 8: Format and commit**
 
 ```bash
-csharpier format .
-git add src/Darkraise.Win32UI/Controls/NodeGraph tests/Darkraise.Tests/Win32UI/GraphConnectModeOptionsTests.cs
+csharpier format <the files you changed>
+git add <the files you changed>
 git commit -m "feat(nodegraph): add the connect mode options"
 ```
 
@@ -564,8 +570,8 @@ Expected: PASS, 6 tests.
 - [ ] **Step 6: Format and commit**
 
 ```bash
-csharpier format .
-git add src/Darkraise.Win32UI tests/Darkraise.Tests/Win32UI/GraphConnectModeResolutionTests.cs
+csharpier format <the files you changed>
+git add <the files you changed>
 git commit -m "feat(nodegraph): resolve the per node connect mode"
 ```
 
@@ -706,8 +712,8 @@ Expected: PASS, 11 tests.
 - [ ] **Step 5: Format and commit**
 
 ```bash
-csharpier format .
-git add src/Darkraise.Win32UI tests/Darkraise.Tests/Win32UI/GraphConnectModeResolutionTests.cs
+csharpier format <the files you changed>
+git add <the files you changed>
 git commit -m "feat(nodegraph): hit test the centre grip"
 ```
 
@@ -894,8 +900,8 @@ investigated before continuing.
 - [ ] **Step 7: Format and commit**
 
 ```bash
-csharpier format .
-git add src/Darkraise.Win32UI tests/Darkraise.Tests/Win32UI/GraphConnectModeResolutionTests.cs
+csharpier format <the files you changed>
+git add <the files you changed>
 git commit -m "feat(nodegraph): hit test the perimeter band"
 ```
 
@@ -1290,8 +1296,8 @@ for them — a failure here means the branch is reachable when it should not be.
 - [ ] **Step 11: Format and commit**
 
 ```bash
-csharpier format .
-git add src/Darkraise.Win32UI tests/Darkraise.Tests/Win32UI
+csharpier format <the files you changed>
+git add <the files you changed>
 git commit -m "feat(nodegraph): arm a connection from the body"
 ```
 
@@ -1528,8 +1534,8 @@ order change or the tie-break caused it. Do not edit the test.
 - [ ] **Step 8: Format and commit**
 
 ```bash
-csharpier format .
-git add src/Darkraise.Win32UI tests/Darkraise.Tests/Win32UI/NodeGraphConnectZOrderTests.cs
+csharpier format <the files you changed>
+git add <the files you changed>
 git commit -m "fix(nodegraph): resolve drop targets by z order"
 ```
 
@@ -1762,8 +1768,8 @@ reduces to the old perimeter-only condition.
 - [ ] **Step 8: Format and commit**
 
 ```bash
-csharpier format .
-git add src/Darkraise.Win32UI tests/Darkraise.Tests/Win32UI/NodeGraphCenterConnectTests.cs
+csharpier format <the files you changed>
+git add <the files you changed>
 git commit -m "fix(nodegraph): resolve fixed node ends of a body link"
 ```
 
@@ -1981,8 +1987,8 @@ computed exactly as before.
 - [ ] **Step 6: Format and commit**
 
 ```bash
-csharpier format .
-git add src/Darkraise.Win32UI tests/Darkraise.Tests/Win32UI/NodeGraphConnectAffordancePaintTests.cs
+csharpier format <the files you changed>
+git add <the files you changed>
 git commit -m "feat(nodegraph): paint the centre connect ring"
 ```
 
@@ -2136,8 +2142,8 @@ null there and the extra clause in `changed` can never fire.
 - [ ] **Step 6: Format and commit**
 
 ```bash
-csharpier format .
-git add src/Darkraise.Win32UI tests/Darkraise.Tests/Win32UI/NodeGraphConnectAffordancePaintTests.cs
+csharpier format <the files you changed>
+git add <the files you changed>
 git commit -m "feat(nodegraph): track the hovered connect affordance"
 ```
 
@@ -2258,8 +2264,8 @@ Run: `dotnet build-server shutdown`
 - [ ] **Step 6: Format and commit**
 
 ```bash
-csharpier format .
-git add tests/Darkraise.Tests/Win32UI src/Darkraise.Win32UI
+csharpier format <the files you changed>
+git add <the files you changed>
 git commit -m "test(nodegraph): gate the connect modes phase"
 ```
 
