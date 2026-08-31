@@ -191,7 +191,6 @@ internal sealed class GraphNodeHost : ContainerControl
             // A ring rather than a filled disc: the node's own content sits under it, and a solid
             // patch in the middle of a card would read as damage rather than as an affordance.
             bool armed = graph.HoveredConnectNode is { } hovered && ReferenceEquals(hovered, Node);
-            ctx.FillEllipse(cx - ringRadius, cy - ringRadius, ringRadius * 2f, ringRadius * 2f, Tokens.SurfaceRaised);
             ctx.DrawEllipse(
                 cx - ringRadius,
                 cy - ringRadius,
