@@ -18,9 +18,9 @@ internal sealed class GraphMinimap : Control
     private const int DefaultHeight = 120;
 
     // Named FitPadding, not Padding — Control already declares a public Padding property (the box
-    // model's inner spacing), and a same-named private const here would silently hide it (CS0108).
+    // model's inner spacing), and a same-named internal const here would silently hide it (CS0108).
     [ThemeExempt("free space around the fitted graph inside the minimap, as a fraction")]
-    private const float FitPadding = 0.1f;
+    internal const float FitPadding = 0.1f;
 
     private readonly NodeGraph _graph;
     private float _scale = 1f;
@@ -55,7 +55,7 @@ internal sealed class GraphMinimap : Control
     /// mapping have to agree about it — folding it into the offsets here rather than adding it at
     /// paint time is what keeps a click landing on what it looks like it hits.
     /// </summary>
-    private const float ContentInset = 1f;
+    internal const float ContentInset = 1f;
 
     /// <summary>Recompute the fit. Mirrors FitView's bounds maths rather than duplicating intent.</summary>
     private void RecomputeScale()

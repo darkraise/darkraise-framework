@@ -157,4 +157,26 @@ public class NodeGraphJsonV4Tests
         var graph = new NodeGraph();
         Assert.Throws<ArgumentException>(() => graph.LoadJson("""{ "version": 99, "nodes": [], "edges": [] }"""));
     }
+
+    /// <summary>
+    /// Every other key refuses a wrong-kind value with an ArgumentException naming it. zIndex read
+    /// its own way and surfaced a JSON-internal exception instead, which is the same refusal wearing
+    /// a message that does not say which key was wrong.
+    /// </summary>
+    [Fact]
+    public void AWrongKindZIndexIsRefusedTheWayEveryOtherKeyIs()
+    {
+        const string Document = """
+            {
+              "version": 4,
+              "nodes": [ { "id": "a", "type": "default", "zIndex": "top" } ],
+              "edges": []
+            }
+            """;
+        var graph = new NodeGraph { IsVisualNode = true };
+
+        var error = Assert.Throws<ArgumentException>(() => graph.LoadJson(Document));
+
+        Assert.Contains("zIndex", error.Message, StringComparison.Ordinal);
+    }
 }
