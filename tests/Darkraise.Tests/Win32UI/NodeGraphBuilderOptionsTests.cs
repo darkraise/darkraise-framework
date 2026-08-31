@@ -9,12 +9,18 @@ public class NodeGraphBuilderOptionsTests
 {
     public NodeGraphBuilderOptionsTests() => ThemeManager.Initialize();
 
+    // The no-arguments path and a freshly-constructed GraphOptions() are equal by value, so
+    // comparing a value between them proves nothing — there is nothing for it to discriminate. What
+    // can actually go wrong here is a shared or static default: GraphOptions refuses to be bound to
+    // two graphs at once, so a second builder taking the first one's instance would start throwing
+    // rather than silently drifting.
     [Fact]
-    public void ABuilderWithNoOptionsKeepsTheGraphsOwnDefaults()
+    public void EachBuilderWithNoOptionsGetsADistinctGraphOptionsInstance()
     {
-        var graph = View.NodeGraph().Build();
+        var first = View.NodeGraph().Build();
+        var second = View.NodeGraph().Build();
 
-        Assert.Equal(new GraphOptions().Interaction.ConnectMode, graph.Options.Interaction.ConnectMode);
+        Assert.NotSame(first.Options, second.Options);
     }
 
     [Fact]

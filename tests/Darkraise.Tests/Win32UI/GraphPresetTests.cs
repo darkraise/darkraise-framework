@@ -44,9 +44,10 @@ public class GraphPresetTests
     }
 
     [Fact]
-    public void UmlMatchesDrawIoOnACoarserGrid()
+    public void UmlMatchesDrawIoOnACoarserGridWithoutItsAlignmentGuides()
     {
         var options = GraphOptions.Uml();
+        var untouched = new GraphOptions();
 
         Assert.Equal(GraphConnectMode.PerimeterHover, options.Interaction.ConnectMode);
         Assert.Equal(GraphEdgeRouting.Step, options.Edges.Routing);
@@ -55,6 +56,7 @@ public class GraphPresetTests
         Assert.Equal(GraphHandleVisibility.OnHover, options.Nodes.HandleVisibility);
         Assert.True(options.Viewport.SnapToGrid);
         Assert.Equal(new Size(15, 15), options.Viewport.SnapGrid);
+        Assert.Equal(untouched.Interaction.AlignmentGuides, options.Interaction.AlignmentGuides);
     }
 
     [Fact]
@@ -139,12 +141,14 @@ public class GraphPresetTests
     }
 
     /// <summary>
-    /// The preset table has no attachment row: attachment is per node, and the shape builders that
-    /// draw.io and UML diagrams are made of already set it. Pinned here so striking the row from the
-    /// table does not leave the behaviour it stood for untested.
+    /// Not a test of the builder — <c>.Perimeter()</c> writing <see cref="EdgeAttachment.Perimeter"/>
+    /// is proven the line before this reads it back. What this guards is a preset: none of them may
+    /// introduce a graph-wide attachment default, because that would run after node construction and
+    /// silently overwrite what the node itself asked for. If a future preset adds one, this is where
+    /// it shows up.
     /// </summary>
     [Fact]
-    public void AShapeNodeAlreadyAttachesOnItsPerimeterWithoutAGraphDefault()
+    public void NoPresetOverwritesANodesOwnPerimeterAttachmentWithAGraphDefault()
     {
         var graph = new NodeGraph { IsVisualNode = true };
         graph.ArrangeOverride(new Rectangle(0, 0, 400, 300));

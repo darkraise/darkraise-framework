@@ -6,14 +6,17 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// <see cref="NodeGraph.InPerimeterBand"/> is a radial test built on <c>IShapeGeometry.PerimeterToward</c>:
-/// exact for star-convex shapes, and — per the design that introduced
-/// <see cref="GraphConnectMode.PerimeterHover"/> — only an accepted approximation on concave art
-/// shapes such as <see cref="GraphShape.UmlActor"/>. <see cref="NodeGraphPerimeterHoverTests"/>
-/// already covers the band on a plain rectangle; this file exercises the actual shape geometries
-/// and the actual declared sizes that <c>DiagramDemos.Flowchart()</c> and
-/// <c>DiagramDemos.UmlClasses()</c> ship on the <c>DrawIo()</c>/<c>Uml()</c> presets, since those
-/// two diagrams are what first puts the approximation in front of a real user on real concave
-/// geometry.
+/// exact for star-convex shapes, and an accepted approximation on genuinely concave ones such as
+/// <see cref="GraphShape.Cloud"/>. <see cref="GraphShape.UmlActor"/> paints a concave stick figure,
+/// but <c>UmlActorGeometry</c> overrides only <c>Outline()</c> — its <c>Vertices()</c> and
+/// <c>PerimeterToward</c> are inherited from the polygon base and answer from the node's plain
+/// bounding box, the same four corners a <c>Rectangle</c> node uses. So the band test on an actor
+/// is exact too; the concavity is only in what is painted, never in what the ray test walks.
+/// <see cref="NodeGraphPerimeterHoverTests"/> already covers the band on a plain rectangle; this
+/// file exercises the actual shape geometries and the actual declared sizes that
+/// <c>DiagramDemos.Flowchart()</c> and <c>DiagramDemos.UmlClasses()</c> ship on the
+/// <c>DrawIo()</c>/<c>Uml()</c> presets, since those two diagrams are what first puts the
+/// approximation in front of a real user on real concave geometry.
 /// </summary>
 [Collection("ThemeManager")]
 public class NodeGraphPerimeterBandShapesTests
