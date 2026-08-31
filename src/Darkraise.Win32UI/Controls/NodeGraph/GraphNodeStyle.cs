@@ -6,7 +6,9 @@ using Darkraise.Win32UI.Graphics;
 /// How a <c>"shape"</c> node paints. Every colour and metric is nullable and a null resolves to
 /// the theme at paint time, so an unstyled shape follows a theme switch and a styled one keeps
 /// its author's choice. Setters notify through <see cref="Changed"/>, which <see cref="GraphNode"/>
-/// wires to its own restyle notification — nothing repaints on its own in a retained tree.
+/// wires to its own restyle notification — nothing repaints on its own in a retained tree — except
+/// <see cref="LabelPlacement"/>, which decides the node's size and notifies through
+/// <see cref="MetricsChanged"/> instead.
 /// </summary>
 public sealed class GraphNodeStyle
 {

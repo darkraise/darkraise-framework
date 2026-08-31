@@ -53,6 +53,28 @@ public class GraphNodeMetricsResolutionTests
     }
 
     [Fact]
+    public void APerNodeMinSizeWinsOverTheGraphDefault()
+    {
+        var graph = Canvas();
+        var node = Card(graph);
+        graph.Options.Nodes.MinSize = new GraphSize(120f, 60f);
+        node.MinSize = new GraphSize(200f, 100f);
+
+        Assert.Equal(new GraphSize(200f, 100f), graph.ResolvedMinSize(node));
+    }
+
+    [Fact]
+    public void APerNodeLabelInFootprintWinsOverTheGraphDefault()
+    {
+        var graph = Canvas();
+        var node = Card(graph);
+        graph.Options.Nodes.LabelInFootprint = true;
+        node.LabelInFootprint = false;
+
+        Assert.False(graph.ResolvedLabelInFootprint(node));
+    }
+
+    [Fact]
     public void ABuiltInCardTakesTheThemesContainerPaddingWhenNothingOverridesIt()
     {
         var graph = Canvas();
@@ -80,6 +102,20 @@ public class GraphNodeMetricsResolutionTests
         graph.Nodes.Add(node);
 
         Assert.Equal(0f, graph.ResolvedPadding(node));
+    }
+
+    [Fact]
+    public void AnUnregisteredTypeResolvesPaddingLikeTheDefaultTemplate()
+    {
+        var graph = Canvas();
+        var knownDefault = Card(graph, "known");
+        var unregistered = new GraphNode { Id = "unregistered", Type = "no-such-type" };
+        graph.Nodes.Add(unregistered);
+
+        // MaterialiseContent already falls back to the "default" template to render this node's
+        // content, so the padding answer has to follow that template rather than the type string
+        // that failed to resolve.
+        Assert.Equal(graph.ResolvedPadding(knownDefault), graph.ResolvedPadding(unregistered));
     }
 
     [Fact]
@@ -132,6 +168,34 @@ public class GraphNodeMetricsResolutionTests
         node.Chrome = NodeChrome.None;
 
         Assert.True(graph.RestyleCountForTests > before);
+    }
+
+    [Fact]
+    public void ALabelPlacementWriteRemeasuresRatherThanOnlyRestyling()
+    {
+        var graph = Canvas();
+        var a = Card(graph, "a");
+        var b = Card(graph, "b");
+        b.X = 300f;
+        var edge = new GraphEdge
+        {
+            Id = "e",
+            SourceId = "a",
+            TargetId = "b",
+        };
+        graph.Edges.Add(edge);
+
+        // A restyle (e.g. Fill or Stroke) never touches this cache, so populating it and watching
+        // it get rebuilt is the one observable that tells a remeasure apart from a plain repaint:
+        // OnNodeMetricsChanged's RemeasureContent calls InvalidateEdgeGeometryAround, which evicts
+        // the cached route for every edge touching the node; OnNodeRestyled alone does not.
+        graph.PathFor(edge);
+        int before = graph.EdgeGeometryRebuildCountForTests;
+
+        a.Style.LabelPlacement = LabelPlacement.Below;
+        graph.PathFor(edge);
+
+        Assert.Equal(before + 1, graph.EdgeGeometryRebuildCountForTests);
     }
 
     [Fact]
