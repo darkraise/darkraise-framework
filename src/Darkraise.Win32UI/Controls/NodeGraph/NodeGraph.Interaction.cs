@@ -20,6 +20,13 @@ public partial class NodeGraph
         DraggingAnnotation,
         ResizingAnnotation,
         DrawingAnnotation,
+
+        /// <summary>
+        /// A connect affordance was pressed and the node selected, but the pointer has not yet left
+        /// the click-tolerance rectangle. The mirror of <see cref="PressPending"/> for a connection:
+        /// a plain click in the middle of a card must select it, not start and abandon an edge.
+        /// </summary>
+        ConnectPressPending,
     }
 
     private InteractionMode _mode = InteractionMode.None;
@@ -46,13 +53,21 @@ public partial class NodeGraph
         PressCanvas(button, x, y, IsShiftDown(), IsControlDown(), IsSpaceDown());
 
     /// <summary>Test seam: headless callers have no real keyboard state to synthesise modifiers from.</summary>
-    internal void OnMouseDownForTests(MouseButton button, int x, int y, bool shift = false, bool control = false, bool space = false) =>
-        PressCanvas(button, x, y, shift, control, space);
+    internal void OnMouseDownForTests(
+        MouseButton button,
+        int x,
+        int y,
+        bool shift = false,
+        bool control = false,
+        bool space = false
+    ) => PressCanvas(button, x, y, shift, control, space);
 
     /// <summary>Test seams for the move and release halves of a gesture.</summary>
     internal void OnMouseMoveForTests(int x, int y) => OnMouseMove(x, y);
 
     internal void OnMouseUpForTests(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
+
+    internal void CancelActiveGestureForTests() => CancelActiveGesture();
 
     /// <summary>
     /// Raised when a node is double-clicked. The canvas has no opinion on what "open" means — a
@@ -101,7 +116,12 @@ public partial class NodeGraph
         // The press that preceded this double-click may have grabbed a connection handle or a
         // resize grip; renaming from there would hijack a gesture the user aimed at something
         // else. A Ctrl press toggled membership and is a selection gesture, not a rename.
-        if (Options.Interaction.Interactive && host.Node.LabelEditable && _mode is not (InteractionMode.Connecting or InteractionMode.Resizing) && !IsControlDown())
+        if (
+            Options.Interaction.Interactive
+            && host.Node.LabelEditable
+            && _mode is not (InteractionMode.Connecting or InteractionMode.Resizing)
+            && !IsControlDown()
+        )
         {
             BeginLabelEdit(host.Node);
             return;
@@ -193,7 +213,13 @@ public partial class NodeGraph
         // Grips sit on the same selected edges the reconnect check just claimed the ends of, and
         // must win over EdgeAt: a press on a grip is an edit, not a reselect. A modifier means the
         // press is about selection (Ctrl toggles, Shift marquees), so it falls through untouched.
-        if (Options.Interaction.Interactive && button == MouseButton.Left && !shift && !control && WaypointGripAt(x, y) is { } grip)
+        if (
+            Options.Interaction.Interactive
+            && button == MouseButton.Left
+            && !shift
+            && !control
+            && WaypointGripAt(x, y) is { } grip
+        )
         {
             BeginWaypointDrag(grip.Edge, grip.Index, grip.IsMidpoint, x, y);
             return;
@@ -220,7 +246,13 @@ public partial class NodeGraph
 
         // A corner grip of the selected annotation. After the edge branch, like the body press
         // below: an edge drawn across a corner still wins.
-        if (Options.Interaction.Interactive && button == MouseButton.Left && !shift && !control && AnnotationHandleAt(x, y) is { } annotationGrip)
+        if (
+            Options.Interaction.Interactive
+            && button == MouseButton.Left
+            && !shift
+            && !control
+            && AnnotationHandleAt(x, y) is { } annotationGrip
+        )
         {
             BeginAnnotationResize(annotationGrip.Annotation, annotationGrip.Handle, x, y);
             return;
@@ -238,7 +270,11 @@ public partial class NodeGraph
                 return;
             }
         }
-        else if (Options.Interaction.Interactive && button == MouseButton.Left && AnnotationAt(x, y) is { Selectable: true } modifiedAnnotation)
+        else if (
+            Options.Interaction.Interactive
+            && button == MouseButton.Left
+            && AnnotationAt(x, y) is { Selectable: true } modifiedAnnotation
+        )
         {
             SelectAnnotation(modifiedAnnotation);
             _mode = InteractionMode.None;
@@ -263,8 +299,14 @@ public partial class NodeGraph
         PressHost(host, button, hostX, hostY, IsControlDown(), IsSpaceDown());
 
     /// <summary>Test seam: headless callers have no real keyboard state to synthesise modifiers from.</summary>
-    internal void OnHostPressedForTests(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control = false, bool space = false) =>
-        PressHost(host, button, hostX, hostY, control, space);
+    internal void OnHostPressedForTests(
+        GraphNodeHost host,
+        MouseButton button,
+        int hostX,
+        int hostY,
+        bool control = false,
+        bool space = false
+    ) => PressHost(host, button, hostX, hostY, control, space);
 
     private void PressHost(GraphNodeHost host, MouseButton button, int hostX, int hostY, bool control, bool space)
     {
@@ -337,6 +379,30 @@ public partial class NodeGraph
             return;
         }
 
+        // Between the waypoint grips and the Ctrl toggle on purpose. Ahead of it: the resize grips
+        // sit on the perimeter and so inside the hover band, and a waypoint dragged over a node has
+        // to stay grabbable. Behind it: Ctrl+click is about the selection, and a disc covering a
+        // third of the node would otherwise swallow every deselection.
+        if (!control && ConnectAffordanceAt(host.Node, screenX, screenY) is { } connectGrip)
+        {
+            if (!host.Node.Selected)
+                SelectNode(host.Node);
+
+            // Arm rather than connect, for the same reason the body press below arms rather than
+            // drags: a plain click in the middle of a card must leave the node selected and the
+            // graph unchanged, not start an edge that the release then silently throws away.
+            _connectionSourceNode = host.Node;
+            _connectionSourceHandle = connectGrip;
+            _connectionSnap = null;
+            _connectionFreeEnd = ScreenToGraph(screenX, screenY);
+            _gestureButton = button;
+            _pressX = screenX;
+            _pressY = screenY;
+            _mode = InteractionMode.ConnectPressPending;
+            CaptureMouse();
+            return;
+        }
+
         // Ctrl+click toggles membership and must never start a drag — a toggle that also armed
         // a drag would move the very node the user is trying to deselect.
         if (control)
@@ -383,6 +449,27 @@ public partial class NodeGraph
             // auto-pan see the promoted mode on that same message.
             UpdateNodeDrag(x, y);
             TrackAutoPan(x, y);
+            return;
+        }
+
+        if (_mode == InteractionMode.ConnectPressPending)
+        {
+            if (!ExceedsDragThreshold(x, y))
+                return;
+
+            // The press only holds a reference: a SelectionChanged handler may have removed the node
+            // in the meantime, the same hazard PromoteToNodeDrag guards against.
+            if (_connectionSourceNode is not { } armed || !IsStillInGraph(armed))
+            {
+                ResetConnectionState();
+                return;
+            }
+
+            _mode = InteractionMode.Connecting;
+
+            // Apply this same move rather than waiting for the next one, so the pending line follows
+            // the pointer from the very message that crossed the threshold.
+            UpdateConnection(x, y);
             return;
         }
 
@@ -504,6 +591,17 @@ public partial class NodeGraph
             _pendingDragNode = null;
             _mode = InteractionMode.None;
             ReleaseMouseCapture();
+            return;
+        }
+
+        if (_mode == InteractionMode.ConnectPressPending)
+        {
+            if (button != _gestureButton)
+                return;
+
+            // Released inside the tolerance rectangle: a click, not a connection. The node was
+            // already selected on the way down, so there is nothing further to report.
+            ResetConnectionState();
             return;
         }
 
@@ -645,6 +743,7 @@ public partial class NodeGraph
             InteractionMode.DraggingNodes => _draggingNodes.Any(node => !IsStillInGraph(node)),
             InteractionMode.Resizing => _resizeNode is { } resizing && !IsStillInGraph(resizing),
             InteractionMode.Connecting => _connectionSourceNode is { } source && !IsStillInGraph(source),
+            InteractionMode.ConnectPressPending => _connectionSourceNode is { } armed && !IsStillInGraph(armed),
             InteractionMode.Reconnecting => _reconnectingEdge is { } edge && !IsStillInGraph(edge),
             InteractionMode.DraggingWaypoint => _waypointEdge is { } waypointEdge && !IsStillInGraph(waypointEdge),
             InteractionMode.AnnotationPressPending or InteractionMode.DraggingAnnotation or InteractionMode.ResizingAnnotation =>

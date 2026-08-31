@@ -210,6 +210,7 @@ public partial class NodeGraph
                 CancelNodeDrag();
                 break;
             case InteractionMode.Connecting:
+            case InteractionMode.ConnectPressPending:
                 CancelConnection();
                 break;
             case InteractionMode.Reconnecting:
