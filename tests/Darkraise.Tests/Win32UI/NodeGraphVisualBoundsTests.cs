@@ -142,8 +142,10 @@ public class NodeGraphVisualBoundsTests
         // calling back into the minimap: GraphToMinimap would recompute the scale through the very
         // code under test, so a wrong fit would grade its own drawn rectangle as correct.
         var bounds = graph.VisualBounds(node);
-        const float contentInset = 1f; // mirrors GraphMinimap.ContentInset
-        const float fitPadding = 0.1f; // mirrors GraphMinimap.FitPadding
+        // Read from GraphMinimap rather than restated here: a mirrored constant is a test that
+        // silently stops testing what it names the day the original moves.
+        const float contentInset = GraphMinimap.ContentInset;
+        const float fitPadding = GraphMinimap.FitPadding;
         float availableW = (minimap.Width - 2f * contentInset) * (1f - 2f * fitPadding);
         float availableH = (minimap.Height - 2f * contentInset) * (1f - 2f * fitPadding);
         float expectedScale = MathF.Min(availableW / bounds.Width, availableH / bounds.Height);

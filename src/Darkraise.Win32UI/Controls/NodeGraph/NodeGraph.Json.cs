@@ -685,7 +685,7 @@ public partial class NodeGraph
         TryReadOptional(element, name, JsonValueKind.String, out var value) ? value.GetString() : null;
 
     private static int? OptionalInt32(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value.GetInt32() : null;
+        TryReadOptional(element, name, JsonValueKind.Number, out var value) ? value.GetInt32() : null;
 
     private static float? OptionalSingle(JsonElement element, string name) =>
         TryReadOptional(element, name, JsonValueKind.Number, out var value) ? value.GetSingle() : null;
