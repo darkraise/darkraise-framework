@@ -36,6 +36,11 @@ public sealed class GraphNodeOptions : GraphOptionsGroup
     /// "whatever the chrome implies", which is the theme's container padding for a box and nothing
     /// for a node without one. Left null a theme change moves the padding with it, which is why it
     /// is not simply defaulted to a number here.
+    /// <para/>
+    /// Applies only to the built-in card templates. A consumer-registered template
+    /// (<see cref="NodeGraph.RegisterNodeType"/>) resolves this to zero — at the graph level and
+    /// through the per-node <see cref="GraphNode.Padding"/> override alike — because its content is
+    /// laid out to fill the box it is given, and an inset it never asked for would squeeze it.
     /// </summary>
     public float? Padding
     {

@@ -285,8 +285,12 @@ public sealed class GraphNode
 
     private float? _padding;
 
-    /// <summary>Space between this node's box and its content, or null to inherit. See
-    /// <see cref="GraphNodeOptions.Padding"/> for why null is not zero.</summary>
+    /// <summary>
+    /// Space between this node's box and its content, or null to inherit. See
+    /// <see cref="GraphNodeOptions.Padding"/> for why null is not zero — and for why setting this
+    /// does nothing on a consumer-registered template (<see cref="NodeGraph.RegisterNodeType"/>):
+    /// only the built-in card templates apply it.
+    /// </summary>
     public float? Padding
     {
         get => _padding;
