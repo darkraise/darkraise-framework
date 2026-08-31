@@ -1,5 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Linq;
+using System.Reflection;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -113,12 +115,14 @@ public class GraphPresetTests
         var graph = SquareCardCanvas();
         var node = graph.Nodes["s"]!;
 
-        // Twelve units in from the top-left corner along the diagonal is 8.49 units from the
-        // centre — just outside the eight-unit disc but inside the framework's twelve-unit
-        // default, so this point actually discriminates the preset's radius rather than merely
-        // landing in the much larger margin the corner itself provides. Still outside the
-        // six-unit hit circles of the left and top ports and outside the corner resize grip.
-        graph.OnHostPressedForTests(graph.HostFor(node)!, MouseButton.Left, 12, 12);
+        // Eleven units in from the top-left corner along the diagonal is 9.90 units from the
+        // centre — 1.90 above the eight-unit disc and 2.10 below the framework's twelve-unit
+        // default, nearly centred in the band that actually discriminates the preset's radius
+        // rather than merely landing in the much larger margin the corner itself provides. Still
+        // 13.04 units from the six-unit hit circles of the left and top ports, and 15.56 units
+        // from the corner resize grip (which in any case only exists on a selected node, and this
+        // one is not).
+        graph.OnHostPressedForTests(graph.HostFor(node)!, MouseButton.Left, 11, 11);
 
         Assert.Equal(NodeGraph.InteractionMode.PressPending, graph.CurrentModeForTests);
     }
@@ -159,6 +163,49 @@ public class GraphPresetTests
         graph.Nodes.Add(node);
 
         Assert.Equal(EdgeAttachment.Perimeter, node.EdgeAttachment);
+    }
+
+    /// <summary>
+    /// A preset must be a whole configuration, not a partial one. Phase 1's gate was that no public
+    /// settable member remains on NodeGraph without a group behind it; this is its counterpart —
+    /// every factory returns an instance the graph will accept and reconcile, so a preset that left
+    /// a group in an invalid state would be caught here rather than at a consumer.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(EveryPreset))]
+    public void EveryPresetProducesAnInstanceALiveGraphAccepts(string name)
+    {
+        var factory = typeof(GraphOptions).GetMethod(name, BindingFlags.Public | BindingFlags.Static)!;
+        var options = (GraphOptions)factory.Invoke(null, null)!;
+        var graph = new NodeGraph { IsVisualNode = true };
+        graph.ArrangeOverride(new Rectangle(0, 0, 400, 300));
+
+        graph.Options = options;
+
+        Assert.Same(options, graph.Options);
+        Assert.True(graph.Options.Viewport.MinZoom > 0f);
+        Assert.True(graph.Options.Viewport.MaxZoom >= graph.Options.Viewport.MinZoom);
+        Assert.True(graph.Options.Interaction.CenterGripRadius > 0f);
+        Assert.True(graph.Options.Interaction.PerimeterHoverBand > 0f);
+    }
+
+    public static TheoryData<string> EveryPreset() => new() { "N8n", "DrawIo", "Uml", "RScript" };
+
+    /// <summary>
+    /// The four factories the spec ships, by name. A fifth appearing without a documented row — or
+    /// one of these quietly disappearing — is a spec change, and this is where it shows up.
+    /// </summary>
+    [Fact]
+    public void TheShippedPresetsAreExactlyTheFourTheSpecNames()
+    {
+        var factories = typeof(GraphOptions)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.ReturnType == typeof(GraphOptions) && m.GetParameters().Length == 0)
+            .Select(m => m.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(new[] { "DrawIo", "N8n", "RScript", "Uml" }, factories);
     }
 
     /// <summary>A 36-unit square card under the RScript preset, at graph (100, 100), zoom 1.</summary>

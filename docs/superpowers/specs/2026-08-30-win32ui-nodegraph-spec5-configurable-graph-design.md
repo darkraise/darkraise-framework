@@ -413,6 +413,55 @@ isolation (`StressLayoutTimingTests.CorpusSizedComponentLaysOutWithinBudget`,
 `ClipboardTests.SetHtml`). Pre-existing and load-sensitive — A/B against a stashed baseline at the
 same load before attributing any of them to this work.
 
+## Erratum — `Edges.Attachment`
+
+The phase 4 preset table above assigns `Edges.Attachment` per preset. **That option was not built,
+and the row is struck.** Attachment stays what it is: a per-node property (`GraphNode.EdgeAttachment`)
+that the shape builders set for every shape node they create and that the modder varies at runtime.
+
+The reasoning is recorded in full in the phase 4 plan
+(`docs/superpowers/plans/2026-08-31-win32ui-nodegraph-spec5-phase4-presets-showcase-adoption.md`,
+"The one genuinely open design call, settled"). In short: phase 2's `EffectiveConnectMode` already
+gives `PerimeterHover` nodes whole-body drop targets and both-ends handle resolution without it; the
+shape nodes draw.io and UML diagrams are made of already carry `Perimeter`; and real inheritance
+means nullable `EdgeAttachment` through fourteen production read sites — five of them on the modder's
+routing hot path — plus a JSON bump to schema 5 with its own compatibility table. That is a phase, not
+a table row, and it should be spent when a consumer actually needs perimeter anchoring by default on
+nodes that are not shapes.
+
+Two further phase 4 decisions on top of section 4, both recorded in that plan:
+
+- The RScript preset also sets `Interaction.CenterGripRadius = 8`. At the default 12 the disc claims
+  two thirds of a 36-unit script card and leaves a drag margin of 2–6 screen pixels across the whole
+  working zoom band, which would make positioning — compiled semantics on that canvas — unreachable.
+- `GraphNode.Padding` now reaches a consumer-registered template when written per node, while the
+  graph default still resolves to zero for one. This resolves the contradiction between this spec's
+  findings table and its section-3 body in favour of the body, without letting any preset squeeze a
+  consumer's content.
+
+Two further corrections to this spec's own text, found while implementing this phase:
+
+- **The concave-shape caveat above is half wrong.** Section 3 calls the perimeter hover band's radial
+  test "exact for star-convex shapes... and an accepted approximation on concave art shapes such as
+  `Cloud` and `UmlActor`." The `UmlActor` half does not hold and is struck; the `Cloud` half stands.
+  `UmlActorGeometry` (`Shapes/UmlShapes.cs`) overrides only `Outline()` — the stick figure it paints —
+  and `LabelRect()`. It does not override `PerimeterToward` (not `virtual` on `PolygonGeometry`, so it
+  cannot be), and its own `Vertices()` returns the plain bounding rectangle, the same four corners
+  every ordinary rectangular shape returns. The inherited `PolygonGeometry.PerimeterToward` therefore
+  runs its ray test against that rectangle, never against the figure, so the band test on an actor is
+  exact, not approximate — the concavity exists only in what is painted, never in what an edge attaches
+  to. `CloudGeometry` (`Shapes/CurvedShapes.cs`) is genuinely different: its `Vertices()` is a lobed,
+  non-convex 72-point polygon, and the type's own doc comment states that the outline and the perimeter
+  are the same curve, so the approximation this caveat describes is real there.
+- **The visual-bounds consumer list grew from six to eight.** Section 3 names six consumers of a
+  node's visual bounds and states that "adding one is a spec change rather than a judgement call."
+  Phase 4 added two, each already reflected in `VisualBounds`'s own doc comment
+  (`NodeGraph.NodeMetrics.cs`): viewport culling, so a node scrolled toward the canvas edge does not
+  have its still-on-screen caption culled along with an off-screen footprint (`GraphNodeHost.cs`); and
+  press selection, so a left click landing on an outside caption selects the node it belongs to instead
+  of falling through to arm a marquee (`NodeGraph.Interaction.cs`). The list above now reads eight,
+  matching the code.
+
 ## Risks
 
 1. **Template-padding strip.** Phase 3 preserves Box sizing only if `BuildLabelCard` and
