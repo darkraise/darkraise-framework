@@ -29,6 +29,13 @@ public partial class NodeGraph
     /// <summary>
     /// Every configurable behaviour, grouped by concern. Assigning a new instance — a preset, say —
     /// rebinds notification so the control still repaints for the options that used to repaint.
+    /// <para/>
+    /// It replaces the configuration wholesale rather than merging into it, so a caller swapping a
+    /// preset onto a graph it has already configured must carry its own settings across afterwards;
+    /// the backdrop, the overlay panels and the canvas context menu all live here and would go with
+    /// the old instance. A graph being built rather than reconfigured should take its options at
+    /// construction instead — <c>View.NodeGraph(GraphOptions.N8n())</c> — where the ordering hazard
+    /// cannot arise.
     /// </summary>
     public GraphOptions Options
     {

@@ -5,6 +5,11 @@ namespace Darkraise.Win32UI.Controls;
 /// behaves like, grouped by concern. Presets are factories returning a populated instance —
 /// inspect one, assign it, then override what you like.
 /// <para/>
+/// Assigning to <see cref="NodeGraph.Options"/> replaces the whole instance, so anything the caller
+/// had already set on the graph goes with it. When a graph is being built rather than reconfigured,
+/// hand the instance to the builder instead — <c>View.NodeGraph(GraphOptions.DrawIo())</c> takes it
+/// at construction, where a later fluent call refines the preset rather than being discarded by it.
+/// <para/>
 /// An instance belongs to one graph at a time. The groups carry a single change subscription, so a
 /// second graph taking the same instance would take that subscription with it and leave the first
 /// silently unbound. Assigning a bound instance to another control therefore throws; give the
