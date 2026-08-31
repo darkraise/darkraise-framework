@@ -18,6 +18,7 @@ public partial class NodeGraph
         nameof(GraphViewportOptions.MaxZoom),
         nameof(GraphEdgeOptions.SpreadStepEdges),
         nameof(GraphNodeOptions.HandleVisibility),
+        nameof(GraphNodeOptions.Chrome),
         nameof(GraphChromeOptions.Background),
         nameof(GraphChromeOptions.ShowZoomControls),
         nameof(GraphChromeOptions.ShowMinimap),
@@ -110,7 +111,8 @@ public partial class NodeGraph
             case nameof(GraphNodeOptions.MinSize):
             case nameof(GraphNodeOptions.LabelPlacement):
             case nameof(GraphNodeOptions.LabelInFootprint):
-                Invalidate();
+                // These decide how big a node is, not only how it looks, so a repaint is not enough.
+                RemeasureAllContent();
                 break;
 
             case nameof(GraphInteractionOptions.ConnectMode):
