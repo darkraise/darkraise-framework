@@ -287,9 +287,9 @@ public sealed class GraphNode
 
     /// <summary>
     /// Space between this node's box and its content, or null to inherit. See
-    /// <see cref="GraphNodeOptions.Padding"/> for why null is not zero — and for why setting this
-    /// does nothing on a consumer-registered template (<see cref="NodeGraph.RegisterNodeType"/>):
-    /// only the built-in card templates apply it.
+    /// <see cref="GraphNodeOptions.Padding"/> for why null is not zero — and for why this reaches a
+    /// consumer-registered template (<see cref="NodeGraph.RegisterNodeType"/>) even though the
+    /// graph-wide default does not: writing it here is that consumer's own deliberate request.
     /// </summary>
     public float? Padding
     {
