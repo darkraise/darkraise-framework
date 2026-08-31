@@ -254,7 +254,9 @@ public class NodeGraphPaddingTests
         node.Chrome = NodeChrome.None;
         graph.SelectNode(node);
 
-        Assert.Equal(ThemeManager.Current.Primary.Base, graph.HostFor(node)!.CurrentBoxStyle.BorderColor);
+        var style = graph.HostFor(node)!.CurrentBoxStyle;
+        Assert.Null(style.Background);
+        Assert.Equal(ThemeManager.Current.Primary.Base, style.BorderColor);
     }
 
     [Fact]
