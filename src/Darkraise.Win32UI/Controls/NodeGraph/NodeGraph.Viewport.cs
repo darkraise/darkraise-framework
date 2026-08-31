@@ -168,6 +168,9 @@ public partial class NodeGraph
         Invalidate();
     }
 
+    /// <summary>Test seam: set the camera scale without going through a wheel event or a fit.</summary>
+    internal void SetZoomForTests(float zoom) => SetViewport(_viewport with { Zoom = zoom });
+
     /// <summary>Zoom about a screen anchor, keeping the graph point under it stationary.</summary>
     public void ZoomAt(float screenX, float screenY, float newZoom)
     {
@@ -237,7 +240,11 @@ public partial class NodeGraph
         float boundsH = Math.Max(maxY - minY, 1f);
         float availableW = Width * (1f - 2f * padding);
         float availableH = Height * (1f - 2f * padding);
-        float zoom = Math.Clamp(Math.Min(availableW / boundsW, availableH / boundsH), Options.Viewport.MinZoom, Options.Viewport.MaxZoom);
+        float zoom = Math.Clamp(
+            Math.Min(availableW / boundsW, availableH / boundsH),
+            Options.Viewport.MinZoom,
+            Options.Viewport.MaxZoom
+        );
 
         float centreX = (minX + maxX) / 2f;
         float centreY = (minY + maxY) / 2f;

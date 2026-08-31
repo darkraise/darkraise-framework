@@ -12,11 +12,23 @@ public sealed class GraphViewportOptions : GraphOptionsGroup
     private float _minZoom = 0.25f;
     private float _maxZoom = 4f;
 
-    public bool SnapToGrid { get => _snapToGrid; set => Set(ref _snapToGrid, value); }
+    public bool SnapToGrid
+    {
+        get => _snapToGrid;
+        set => Set(ref _snapToGrid, value);
+    }
 
-    public Size SnapGrid { get => _snapGrid; set => Set(ref _snapGrid, value); }
+    public Size SnapGrid
+    {
+        get => _snapGrid;
+        set => Set(ref _snapGrid, value);
+    }
 
-    public bool FitViewOnLoad { get => _fitViewOnLoad; set => Set(ref _fitViewOnLoad, value); }
+    public bool FitViewOnLoad
+    {
+        get => _fitViewOnLoad;
+        set => Set(ref _fitViewOnLoad, value);
+    }
 
     /// <summary>
     /// Validation lives here, not on the control's forwarder: a consumer writing this group
@@ -71,6 +83,8 @@ public sealed class GraphViewportOptions : GraphOptionsGroup
         if (maxChanged)
             Raise(nameof(MaxZoom));
     }
+
+    internal void SetZoomRangeForTests(float min, float max) => SetZoomRange(min, max);
 
     private static void ValidateZoomRange(float min, float max)
     {
