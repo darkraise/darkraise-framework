@@ -9,11 +9,10 @@ public partial class NodeGraph
     internal NodeChrome ResolvedChrome(GraphNode node) => node.Chrome ?? Options.Nodes.Chrome;
 
     /// <summary>
-    /// The inset between this node's box and its content, in graph units. Zero for every template
-    /// the graph did not register itself: a consumer's content is laid out to fill the box it is
-    /// given, so insetting it would squeeze content that was never written to be squeezed — and it
-    /// would do so the moment a graph-wide default changed, which is not a change any consumer asked
-    /// for. Zero for a node with no chrome as well, since there is no box to be inside of.
+    /// The inset between this node's box and its content, in graph units. Zero for a node with no
+    /// chrome, since there is no box to be inside of. On a template the graph did not register
+    /// itself, a graph-wide default and a per-node write are held to different rules — see
+    /// <see cref="GraphNodeOptions.Padding"/> and <see cref="GraphNode.Padding"/> for why.
     /// <para/>
     /// Falls back to the <c>"default"</c> registration for a <see cref="GraphNode.Type"/> nobody
     /// registered, matching <see cref="MaterialiseContent"/>: the padding answer has to follow the
@@ -21,16 +20,19 @@ public partial class NodeGraph
     /// </summary>
     internal float ResolvedPadding(GraphNode node)
     {
-        if (
-            (!_nodeTypes.TryGet(node.Type, out var registration) && !_nodeTypes.TryGet("default", out registration))
-            || !registration.AppliesPadding
-        )
-            return 0f;
-
         if (ResolvedChrome(node) == NodeChrome.None)
             return 0f;
 
-        return node.Padding ?? Options.Nodes.Padding ?? Tokens.ContainerPadding;
+        bool appliesPadding =
+            (_nodeTypes.TryGet(node.Type, out var registration) || _nodeTypes.TryGet("default", out registration))
+            && registration.AppliesPadding;
+
+        // The graph default and the per-node value are held to different rules on a template the
+        // framework did not build. A default reaching every node would squeeze content that is laid
+        // out to fill the box it was given, and a consumer would see its cards change the moment
+        // some unrelated option was set. A value written on ONE node is that consumer saying so
+        // about its own content, which is a request rather than an accident.
+        return appliesPadding ? node.Padding ?? Options.Nodes.Padding ?? Tokens.ContainerPadding : node.Padding ?? 0f;
     }
 
     /// <summary>

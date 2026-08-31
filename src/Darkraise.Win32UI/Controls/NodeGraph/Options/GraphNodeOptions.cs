@@ -38,9 +38,10 @@ public sealed class GraphNodeOptions : GraphOptionsGroup
     /// is not simply defaulted to a number here.
     /// <para/>
     /// Applies only to the built-in card templates. A consumer-registered template
-    /// (<see cref="NodeGraph.RegisterNodeType"/>) resolves this to zero — at the graph level and
-    /// through the per-node <see cref="GraphNode.Padding"/> override alike — because its content is
-    /// laid out to fill the box it is given, and an inset it never asked for would squeeze it.
+    /// (<see cref="NodeGraph.RegisterNodeType"/>) resolves this graph-wide value to zero, because its
+    /// content is laid out to fill the box it is given and an inset it never asked for would squeeze
+    /// it. The per-node <see cref="GraphNode.Padding"/> override does reach one: writing it on a
+    /// single node is that consumer asking for the inset rather than inheriting it by accident.
     /// </summary>
     public float? Padding
     {

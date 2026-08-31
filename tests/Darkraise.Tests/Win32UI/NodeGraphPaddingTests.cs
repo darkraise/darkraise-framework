@@ -268,4 +268,71 @@ public class NodeGraphPaddingTests
 
         Assert.Null(graph.HostFor(node)!.CurrentBoxStyle.Background);
     }
+
+    /// <summary>A 140 x 70 consumer template registered as "custom".</summary>
+    private static (NodeGraph Graph, GraphNode Node) CustomCard(string id = "c")
+    {
+        var graph = Canvas();
+        graph.RegisterNodeType(
+            "custom",
+            _ => new Panel
+            {
+                Width = 140,
+                Height = 70,
+                IsVisualNode = true,
+            }
+        );
+        var node = new GraphNode { Id = id, Type = "custom" };
+        graph.Nodes.Add(node);
+        return (graph, node);
+    }
+
+    [Fact]
+    public void AGraphWidePaddingStillCannotReachAConsumerTemplate()
+    {
+        var (graph, node) = CustomCard();
+        float before = node.EffectiveWidth;
+
+        graph.Options.Nodes.Padding = 12f;
+
+        Assert.Equal(before, node.EffectiveWidth, 3);
+        Assert.Equal(0f, graph.ResolvedPadding(node), 3);
+    }
+
+    [Fact]
+    public void AnExplicitPerNodePaddingDoesReachAConsumerTemplate()
+    {
+        var (graph, node) = CustomCard();
+        float before = node.EffectiveWidth;
+
+        node.Padding = 12f;
+
+        Assert.Equal(12f, graph.ResolvedPadding(node), 3);
+        Assert.Equal(before + 24f, node.EffectiveWidth, 3);
+    }
+
+    [Fact]
+    public void AnExplicitZeroOnAConsumerTemplateIsStillZero()
+    {
+        var (graph, node) = CustomCard();
+
+        node.Padding = 0f;
+
+        Assert.Equal(0f, graph.ResolvedPadding(node), 3);
+    }
+
+    /// <summary>
+    /// Chrome still wins: a node with no box has no padding whatever anyone wrote, because the whole
+    /// point of dropping the box is that the content alone decides the size.
+    /// </summary>
+    [Fact]
+    public void ChromeNoneStillOverridesAnExplicitPerNodePadding()
+    {
+        var (graph, node) = CustomCard();
+        node.Padding = 12f;
+
+        node.Chrome = NodeChrome.None;
+
+        Assert.Equal(0f, graph.ResolvedPadding(node), 3);
+    }
 }
