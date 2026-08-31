@@ -218,6 +218,18 @@ public class NodeGraphAutoPanTests
     }
 
     [Fact]
+    public void PromotingAnArmedConnectionArmsTheAutoPanOnThatMessage()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards();
+        NodeGraphCenterConnectTests.PressAt(graph, "a", 150f, 125f);
+
+        graph.OnMouseMoveForTests(790, 125); // crosses the tolerance rectangle inside the margin
+
+        Assert.True(graph.IsConnectingForTests);
+        Assert.True(graph.AutoPanVelocityForTests.X > 0f);
+    }
+
+    [Fact]
     public void LockingMidGestureStopsThePan()
     {
         var graph = Fixture();
