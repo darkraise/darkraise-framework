@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout.Graph;
 using Darkraise.Win32UI.Theming;
 
@@ -201,4 +202,108 @@ public class NodeGraphJsonV4Tests
 
         Assert.Contains("zIndex", error.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// A dash the reader cannot understand used to be dropped on the floor: the edge loaded looking
+    /// fine, minus the pattern its document asked for. Silent loss is worse than a refusal, and it
+    /// is the one thing every other key in this file is already protected against.
+    /// </summary>
+    [Fact]
+    public void AWrongKindCustomDashIsRefusedRatherThanSilentlyDropped()
+    {
+        var error = Assert.Throws<ArgumentException>(() => new NodeGraph().LoadJson(EdgeWithDash("\"solid\"")));
+
+        Assert.Contains("customDash", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATooShortCustomDashIsRefusedRatherThanSilentlyDropped()
+    {
+        var error = Assert.Throws<ArgumentException>(() => new NodeGraph().LoadJson(EdgeWithDash("[4]")));
+
+        Assert.Contains("customDash", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A bad entry names its index, so a three-number pattern says which one was wrong.</summary>
+    [Fact]
+    public void AWrongKindCustomDashEntryIsRefusedByName()
+    {
+        var error = Assert.Throws<ArgumentException>(() => new NodeGraph().LoadJson(EdgeWithDash("[6, \"wide\"]")));
+
+        Assert.Contains("customDash[1]", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AValidCustomDashStillLoads()
+    {
+        var graph = new NodeGraph();
+
+        graph.LoadJson(EdgeWithDash("[6, 3, 1]"));
+
+        Assert.Equal(DashStyle.Dash(6f, 3f, 1f), graph.Edges["e"]!.CustomDash);
+    }
+
+    [Fact]
+    public void AnAbsentCustomDashStillMeansNoCustomDash()
+    {
+        var graph = new NodeGraph();
+
+        graph.LoadJson(TwoNodeEdgeDocument(string.Empty));
+
+        Assert.Null(graph.Edges["e"]!.CustomDash);
+    }
+
+    /// <summary>
+    /// The version decides how every other key is read, so a version that is not a whole number has
+    /// to name itself rather than surface as the generic document-shape error.
+    /// </summary>
+    [Fact]
+    public void AWrongKindVersionIsRefusedByName()
+    {
+        const string Document = """
+            {"version":"four","nodes":[],"edges":[]}
+            """;
+
+        var error = Assert.Throws<ArgumentException>(() => new NodeGraph().LoadJson(Document));
+
+        Assert.Contains("version", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFractionalVersionIsRefusedByName()
+    {
+        const string Document = """
+            {"version":4.5,"nodes":[],"edges":[]}
+            """;
+
+        var error = Assert.Throws<ArgumentException>(() => new NodeGraph().LoadJson(Document));
+
+        Assert.Contains("version", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A document written before the key existed is this build's own schema by definition.</summary>
+    [Fact]
+    public void AnAbsentVersionStillMeansTheCurrentSchema()
+    {
+        var graph = new NodeGraph();
+
+        graph.LoadJson("""{"nodes":[{"id":"a","type":"default","x":0,"y":0}],"edges":[]}""");
+
+        Assert.Single(graph.Nodes);
+    }
+
+    /// <summary>Two connected nodes plus one edge, with whatever edge styling the caller wants spliced in.</summary>
+    private static string TwoNodeEdgeDocument(string edgeExtra) =>
+        $$"""
+            {
+              "version": 4,
+              "nodes": [
+                { "id": "a", "type": "default", "x": 0, "y": 0 },
+                { "id": "b", "type": "default", "x": 200, "y": 0 }
+              ],
+              "edges": [ { "id": "e", "source": "a", "target": "b"{{edgeExtra}} } ]
+            }
+            """;
+
+    private static string EdgeWithDash(string dashJson) => TwoNodeEdgeDocument($", \"customDash\": {dashJson}");
 }

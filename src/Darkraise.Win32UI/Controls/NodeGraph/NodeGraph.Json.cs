@@ -301,7 +301,7 @@ public partial class NodeGraph
             if (root.ValueKind != JsonValueKind.Object)
                 throw new ArgumentException("The graph document must be a JSON object.", nameof(json));
 
-            int version = root.TryGetProperty("version", out var versionElement) ? versionElement.GetInt32() : JsonSchemaVersion;
+            int version = ReadVersion(root);
             if (version > JsonSchemaVersion)
                 throw new ArgumentException(
                     $"The graph document is schema version {version}; this build understands up to {JsonSchemaVersion}.",
@@ -478,15 +478,50 @@ public partial class NodeGraph
         return data;
     }
 
+    /// <summary>
+    /// The document's schema version. Absent means this build's own — a document written before the
+    /// key existed is current by definition — but a version that is present and not a whole number
+    /// is refused by name rather than through the generic shape error, because it decides how every
+    /// other key in the document is interpreted.
+    /// </summary>
+    private static int ReadVersion(JsonElement root)
+    {
+        if (!TryReadOptional(root, "version", JsonValueKind.Number, out var value))
+            return JsonSchemaVersion;
+
+        return value.TryGetInt32(out int version) ? version : throw new ArgumentException("'version' is not a 32-bit integer.");
+    }
+
+    /// <summary>
+    /// A dash pattern travels as <c>[length, gap]</c> or <c>[length, gap, offset]</c>. Absent or null
+    /// means the edge has no custom dash; anything else present is refused rather than dropped. The
+    /// difference matters: dropping it loads an edge that silently lacks the pattern its document
+    /// asked for, which is the same quiet corruption <see cref="TryReadOptional"/> refuses a
+    /// wrong-kind value for everywhere else in this file.
+    /// </summary>
     private static DashStyle? ReadDash(JsonElement element, string name)
     {
-        if (!element.TryGetProperty(name, out var array) || array.ValueKind != JsonValueKind.Array || array.GetArrayLength() < 2)
+        if (!TryReadOptional(element, name, JsonValueKind.Array, out var array))
             return null;
 
-        float length = array[0].GetSingle();
-        float gap = array[1].GetSingle();
-        float offset = array.GetArrayLength() > 2 ? array[2].GetSingle() : 0f;
+        // Two entries is the floor, not a preference: a dash with no gap is a solid line, and a gap
+        // with no length is nothing at all.
+        if (array.GetArrayLength() < 2)
+            throw new ArgumentException($"'{name}' needs at least a length and a gap.");
+
+        float length = DashNumber(array, 0, name);
+        float gap = DashNumber(array, 1, name);
+        float offset = array.GetArrayLength() > 2 ? DashNumber(array, 2, name) : 0f;
         return DashStyle.Dash(length, gap, offset);
+    }
+
+    /// <summary>One element of a dash array, named by its index so a refusal says which entry was wrong.</summary>
+    private static float DashNumber(JsonElement array, int index, string name)
+    {
+        var value = array[index];
+        return value.ValueKind == JsonValueKind.Number && value.TryGetSingle(out float number)
+            ? number
+            : throw new ArgumentException($"'{name}[{index}]' is not a number.");
     }
 
     private static GraphHandle ReadHandle(JsonElement element) =>
