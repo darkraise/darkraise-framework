@@ -123,9 +123,9 @@ public class NodeGraphViewportTests
 
         graph.FitView();
 
-        // Graph bounds are 400 x 200. With 10% padding the usable viewport is 640 x 480,
-        // so the limiting axis is x: 640 / 400 = 1.6.
-        Assert.Equal(1.6f, graph.Viewport.Zoom, 2);
+        // Graph bounds are 400 x 200. With 4% padding a side the usable viewport is 736 x 552,
+        // so the limiting axis is x: 736 / 400 = 1.84.
+        Assert.Equal(1.84f, graph.Viewport.Zoom, 2);
 
         // The graph's centre (200, 100) must land at the viewport centre (400, 300).
         var centre = graph.GraphToScreen(200f, 100f);
