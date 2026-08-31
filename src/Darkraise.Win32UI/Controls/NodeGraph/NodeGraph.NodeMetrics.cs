@@ -13,10 +13,17 @@ public partial class NodeGraph
     /// given, so insetting it would squeeze content that was never written to be squeezed — and it
     /// would do so the moment a graph-wide default changed, which is not a change any consumer asked
     /// for. Zero for a node with no chrome as well, since there is no box to be inside of.
+    /// <para/>
+    /// Falls back to the <c>"default"</c> registration for a <see cref="GraphNode.Type"/> nobody
+    /// registered, matching <see cref="MaterialiseContent"/>: the padding answer has to follow the
+    /// template that is actually built for the node, not the type string that failed to resolve.
     /// </summary>
     internal float ResolvedPadding(GraphNode node)
     {
-        if (!_nodeTypes.TryGet(node.Type, out var registration) || !registration.AppliesPadding)
+        if (
+            (!_nodeTypes.TryGet(node.Type, out var registration) && !_nodeTypes.TryGet("default", out registration))
+            || !registration.AppliesPadding
+        )
             return 0f;
 
         if (ResolvedChrome(node) == NodeChrome.None)
