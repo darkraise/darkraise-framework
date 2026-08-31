@@ -47,6 +47,14 @@ public partial class NodeGraph
     internal bool ResolvedLabelInFootprint(GraphNode node) => node.LabelInFootprint ?? Options.Nodes.LabelInFootprint;
 
     /// <summary>
+    /// The vertical space a node sets aside inside its own footprint for a caption drawn outside its
+    /// content. Zero unless the caption is both outside and opted in: reserving space for something
+    /// paint already places beyond the box would leave a gap nothing draws in.
+    /// </summary>
+    internal float ReservedCaptionBand(GraphNode node) =>
+        ResolvedLabelInFootprint(node) && HasOutsideLabel(node) ? ShapeMath.LabelStripHeight + ShapeMath.LabelStripGap : 0f;
+
+    /// <summary>
     /// A metric that decides how big the node is, rather than only how it looks. Re-derives the
     /// footprint before restyling: the host's box style is computed from a size the measurement has
     /// to have settled first.
@@ -66,11 +74,14 @@ public partial class NodeGraph
     internal GraphBounds ContentRect(GraphNode node)
     {
         float pad = ResolvedPadding(node);
+        float band = ReservedCaptionBand(node);
+        float top = pad + (ResolvedLabelPlacement(node) == LabelPlacement.Above ? band : 0f);
+
         return new GraphBounds(
             pad,
-            pad,
+            top,
             MathF.Max(0f, node.EffectiveWidth - pad * 2f),
-            MathF.Max(0f, node.EffectiveHeight - pad * 2f)
+            MathF.Max(0f, node.EffectiveHeight - pad * 2f - band)
         );
     }
 
@@ -85,7 +96,7 @@ public partial class NodeGraph
         float pad = ResolvedPadding(node);
         var min = ResolvedMinSize(node);
         node.MeasuredWidth = MathF.Max(content.Width + pad * 2f, min.Width);
-        node.MeasuredHeight = MathF.Max(content.Height + pad * 2f, min.Height);
+        node.MeasuredHeight = MathF.Max(content.Height + pad * 2f + ReservedCaptionBand(node), min.Height);
     }
 
     /// <summary>
