@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -116,6 +117,23 @@ public class NodeGraphOutsideLabelTests
 
         Assert.Equal((int)MathF.Round(topLeft.X), editor.X);
         Assert.Equal((int)MathF.Round(topLeft.Y), editor.Y);
+        graph.CancelLabelEdit();
+    }
+
+    [Fact]
+    public void DoubleClickingTheCaptionOfAnEditableNodeOpensTheEditor()
+    {
+        var (graph, node) = BelowCard();
+        node.LabelEditable = true;
+        var caption = graph.CaptionRect(node);
+        // The caption sits outside the host's own rectangle, so a real click there is routed to
+        // the canvas, never the host — this drives the same seam a real double-click would reach.
+        var point = graph.GraphToScreen(node.X + caption.X + caption.Width / 2f, node.Y + caption.Y + caption.Height / 2f);
+
+        graph.OnMouseDownForTests(MouseButton.Left, (int)point.X, (int)point.Y);
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, (int)point.X, (int)point.Y);
+
+        Assert.True(graph.IsEditingLabel);
         graph.CancelLabelEdit();
     }
 
