@@ -95,4 +95,60 @@ public class GraphConnectModeResolutionTests
         var roomy = GraphWith(GraphConnectMode.PerimeterHover, 100f, 50f);
         Assert.Equal(GraphConnectMode.PerimeterHover, roomy.EffectiveConnectModeForTests(roomy.Nodes["a"]!));
     }
+
+    [Fact]
+    public void TheDiscAnswersAtTheCentreAndNotAtTheCorner()
+    {
+        var graph = GraphWith(GraphConnectMode.Center, 100f, 50f);
+        var node = graph.Nodes["a"]!;
+
+        // The node spans (100,100)-(200,150) in graph units, and the identity viewport makes those
+        // screen coordinates too.
+        Assert.NotNull(graph.CenterGripAtForTests(node, 150f, 125f));
+        Assert.Null(graph.CenterGripAtForTests(node, 105f, 105f));
+    }
+
+    [Fact]
+    public void TheDiscEdgeIsInclusiveAndOneUnitFurtherIsNot()
+    {
+        var graph = GraphWith(GraphConnectMode.Center, 100f, 50f);
+        var node = graph.Nodes["a"]!;
+        float radius = graph.CenterGripRadiusForTests(node);
+
+        Assert.NotNull(graph.CenterGripAtForTests(node, 150f + radius, 125f));
+        Assert.Null(graph.CenterGripAtForTests(node, 150f + radius + 1f, 125f));
+    }
+
+    [Fact]
+    public void ASuppressedNodeOffersNoDiscAtAll()
+    {
+        var graph = GraphWith(GraphConnectMode.Center, 16f, 16f);
+        var node = graph.Nodes["a"]!;
+
+        Assert.Null(graph.CenterGripAtForTests(node, node.X + 8f, node.Y + 8f));
+    }
+
+    [Fact]
+    public void AnUnconnectableNodeOffersNoDisc()
+    {
+        var graph = GraphWith(GraphConnectMode.Center, 100f, 50f);
+        var node = graph.Nodes["a"]!;
+        node.Connectable = false;
+
+        Assert.Null(graph.CenterGripAtForTests(node, 150f, 125f));
+    }
+
+    [Fact]
+    public void TheGripIsTheSyntheticSourceHandleSoTheStateMachineHasSomethingToPin()
+    {
+        var graph = GraphWith(GraphConnectMode.Center, 100f, 50f);
+        var node = graph.Nodes["a"]!;
+
+        var grip = graph.CenterGripAtForTests(node, 150f, 125f);
+
+        Assert.NotNull(grip);
+        Assert.Equal("perimeter-out", grip.Id);
+        Assert.Equal(HandleKind.Source, grip.Kind);
+        Assert.Same(node, grip.Owner);
+    }
 }
