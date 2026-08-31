@@ -684,8 +684,19 @@ public partial class NodeGraph
     private static string? OptionalString(JsonElement element, string name) =>
         TryReadOptional(element, name, JsonValueKind.String, out var value) ? value.GetString() : null;
 
-    private static int? OptionalInt32(JsonElement element, string name) =>
-        TryReadOptional(element, name, JsonValueKind.Number, out var value) ? value.GetInt32() : null;
+    /// <summary>
+    /// A fractional or out-of-range value is still a valid JSON <see cref="JsonValueKind.Number"/>,
+    /// so the kind check above lets it through; only <see cref="JsonElement.TryGetInt32"/> can tell
+    /// it isn't a 32-bit integer, and only checking it here keeps the message naming the key instead
+    /// of falling through to the generic "unexpected shape" refusal.
+    /// </summary>
+    private static int? OptionalInt32(JsonElement element, string name)
+    {
+        if (!TryReadOptional(element, name, JsonValueKind.Number, out var value))
+            return null;
+
+        return value.TryGetInt32(out int result) ? result : throw new ArgumentException($"'{name}' is not a 32-bit integer.");
+    }
 
     private static float? OptionalSingle(JsonElement element, string name) =>
         TryReadOptional(element, name, JsonValueKind.Number, out var value) ? value.GetSingle() : null;

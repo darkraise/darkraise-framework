@@ -173,7 +173,29 @@ public class NodeGraphJsonV4Tests
               "edges": []
             }
             """;
-        var graph = new NodeGraph { IsVisualNode = true };
+        var graph = new NodeGraph();
+
+        var error = Assert.Throws<ArgumentException>(() => graph.LoadJson(Document));
+
+        Assert.Contains("zIndex", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A fractional zIndex is a well-formed JSON Number, so the kind check alone waves it through;
+    /// it takes TryGetInt32 to catch it, and without that the refusal falls back to the same
+    /// key-less "unexpected shape" message a wrong-kind value used to produce.
+    /// </summary>
+    [Fact]
+    public void AFractionalZIndexIsRefusedTheWayEveryOtherKeyIs()
+    {
+        const string Document = """
+            {
+              "version": 4,
+              "nodes": [ { "id": "a", "type": "default", "zIndex": 1.5 } ],
+              "edges": []
+            }
+            """;
+        var graph = new NodeGraph();
 
         var error = Assert.Throws<ArgumentException>(() => graph.LoadJson(Document));
 
