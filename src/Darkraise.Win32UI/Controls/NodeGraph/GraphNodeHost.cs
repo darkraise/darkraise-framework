@@ -115,7 +115,21 @@ internal sealed class GraphNodeHost : ContainerControl
         // graph invalidates once after the batch instead. Content still lays out above whenever its
         // logical (rather than screen) size changes.
         SetVisualBoundsSilently(x, y, width, height);
-        IsInViewport = Node.Visible && graph.IntersectsViewport(x, y, width, height);
+
+        // Culled on the rectangle the user can SEE, not the one layout reserves: an outside caption
+        // paints past its host, so a node whose box has just left the canvas is often still showing
+        // its name. The two rectangles are the same for every node without one, so this costs
+        // nothing where there is nothing extra to keep.
+        var visual = graph.VisualBounds(Node);
+        var visualOrigin = graph.GraphToScreen(visual.X, visual.Y);
+        IsInViewport =
+            Node.Visible
+            && graph.IntersectsViewport(
+                (int)MathF.Round(visualOrigin.X),
+                (int)MathF.Round(visualOrigin.Y),
+                (int)MathF.Round(visual.Width * _zoom),
+                (int)MathF.Round(visual.Height * _zoom)
+            );
         SetDetailVisible(graph.Options.Viewport.DetailFloor <= 0f || height >= graph.Options.Viewport.DetailFloor);
         Visible = Node.Visible;
     }
