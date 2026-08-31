@@ -2,7 +2,8 @@ namespace Darkraise.Win32UI.Controls;
 
 /// <summary>
 /// A registered node template: the factory that builds its content, its default handles, and
-/// whether the host insets that content by the node's resolved padding.
+/// whether the graph-wide padding default reaches this template's content. An explicit per-node
+/// <see cref="GraphNode.Padding"/> override reaches every template regardless of this flag.
 /// </summary>
 internal readonly record struct NodeTypeRegistration(
     Func<GraphNode, Control> Factory,
