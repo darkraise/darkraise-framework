@@ -9,6 +9,16 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     public NodeGraphBuilder()
         : base(new NodeGraph()) { }
 
+    /// <summary>
+    /// Starts from a configured <see cref="GraphOptions"/> — a preset, usually. Taken here rather
+    /// than offered as a fluent step because every other method on this builder writes INTO the
+    /// options: a chain that assigned a whole instance halfway through would silently discard
+    /// everything before it, and nothing at the call site would say so. Taken first, a later call
+    /// refines the preset instead.
+    /// </summary>
+    public NodeGraphBuilder(GraphOptions options)
+        : base(new NodeGraph { Options = options }) { }
+
     /// <summary>Add a node to the graph.</summary>
     public NodeGraphBuilder Node(GraphNode node)
     {
