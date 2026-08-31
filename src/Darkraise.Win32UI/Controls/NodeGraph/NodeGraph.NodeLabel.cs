@@ -6,6 +6,16 @@ public partial class NodeGraph
     internal bool HasOutsideLabel(GraphNode node) => ResolvedLabelPlacement(node) != LabelPlacement.Inside;
 
     /// <summary>
+    /// What a node's caption should actually read, once it moves outside the box. A node whose
+    /// content this graph's own template built falls back to the id the way that content already
+    /// does (<see cref="BuildLabelCard"/>), so hiding the name inside does not also erase it
+    /// outside. A custom template's content is not the graph's to name, so it gets
+    /// <see cref="GraphNode.Label"/> alone, unfilled — the same string <see cref="ShapeContent"/>
+    /// paints for a shape.
+    /// </summary>
+    internal string? CaptionText(GraphNode node) => _builtInLabels.ContainsKey(node.Id) ? node.Label ?? node.Id : node.Label;
+
+    /// <summary>
     /// Where a node's name is drawn, in graph units relative to the node's top-left. A shape asks its
     /// own geometry, which knows that a diamond's caption cannot sit where a rectangle's does; every
     /// other template gets the same strip the shapes use for an outside caption, so a name reads the

@@ -134,24 +134,10 @@ internal sealed partial class ShapeContent : Control
         var placement = _node.Owner?.ResolvedLabelPlacement(_node) ?? _node.Style.LabelPlacement ?? LabelPlacement.Inside;
         var rect = geometry.LabelRect(w, h, placement);
         var (textW, textH) = ctx.MeasureText(label, Tokens.FontFamily, style.FontSize, 0);
-        string shown = textW <= rect.Width ? label : Elide(ctx, label, rect.Width, style.FontSize);
+        string shown = textW <= rect.Width ? label : ShapeMath.Elide(ctx, label, rect.Width, style.FontSize);
         var (shownW, _) = ctx.MeasureText(shown, Tokens.FontFamily, style.FontSize, 0);
         float x = rect.X + (rect.Width - shownW) / 2f;
         float y = rect.Y + (rect.Height - textH) / 2f;
         ctx.DrawText(shown, Tokens.FontFamily, style.FontSize, 0, style.TextColor, x, y, shownW + 1f, textH + 1f);
-    }
-
-    private static string Elide(IDrawingContext ctx, string text, float room, float fontSize)
-    {
-        var family = ThemeManager.Current.FontFamily;
-        for (int len = text.Length - 1; len > 0; len--)
-        {
-            string candidate = string.Concat(text.AsSpan(0, len), "…");
-            var (cw, _) = ctx.MeasureText(candidate, family, fontSize, 0);
-            if (cw <= room)
-                return candidate;
-        }
-
-        return "…";
     }
 }

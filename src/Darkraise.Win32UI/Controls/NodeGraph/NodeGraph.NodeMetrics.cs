@@ -144,7 +144,9 @@ public partial class NodeGraph
         var footprint = new GraphBounds(node.X, node.Y, node.EffectiveWidth, node.EffectiveHeight);
 
         // A reserved caption is already inside the footprint, so the union would be the footprint.
-        if (!HasOutsideLabel(node) || ResolvedLabelInFootprint(node))
+        // With nothing to caption, there is nothing for the strip's own floor (see LabelStrip's
+        // MinLabelStripWidth) to claim beyond the content it was never given.
+        if (!HasOutsideLabel(node) || ResolvedLabelInFootprint(node) || CaptionText(node) is not { Length: > 0 })
             return footprint;
 
         var caption = CaptionRect(node);
