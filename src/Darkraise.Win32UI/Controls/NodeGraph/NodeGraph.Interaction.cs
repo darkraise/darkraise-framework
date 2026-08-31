@@ -84,16 +84,32 @@ public partial class NodeGraph
     /// </summary>
     public event EventHandler<GraphContextEventArgs>? ContextRequested;
 
-    /// <summary>A double-click on blank canvas: on a waypoint grip it removes the waypoint; on an editable edge it opens the label editor.</summary>
+    /// <summary>
+    /// A double-click reaches here only when it misses every host's own rectangle — most often
+    /// blank canvas, but also an outside caption, which paints past its host's bounds. On a
+    /// waypoint grip it removes the waypoint; on a labelled node's caption or an editable edge it
+    /// opens the label editor, a node claiming the point before an edge does, matching
+    /// <see cref="RaiseContextRequested"/>.
+    /// </summary>
     protected internal override void OnMouseDoubleClick(MouseButton button, int x, int y)
     {
         if (Options.Interaction.Interactive && button == MouseButton.Left && RemoveWaypointAt(x, y))
             return;
 
-        if (Options.Interaction.Interactive && button == MouseButton.Left && EdgeAt(x, y) is { LabelEditable: true } editableEdge)
+        if (Options.Interaction.Interactive && button == MouseButton.Left)
         {
-            BeginLabelEdit(editableEdge);
-            return;
+            var node = NodeAt(x, y);
+            if (node is { LabelEditable: true })
+            {
+                BeginLabelEdit(node);
+                return;
+            }
+
+            if (node is null && EdgeAt(x, y) is { LabelEditable: true } editableEdge)
+            {
+                BeginLabelEdit(editableEdge);
+                return;
+            }
         }
 
         base.OnMouseDoubleClick(button, x, y);
