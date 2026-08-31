@@ -105,6 +105,15 @@ public partial class NodeGraph
                 Invalidate();
                 break;
 
+            case nameof(GraphInteractionOptions.ConnectMode):
+            case nameof(GraphInteractionOptions.CenterGripRadius):
+            case nameof(GraphInteractionOptions.PerimeterHoverBand):
+                // The affordance is painted, so a live change has to reach the screen. Left out of
+                // ReconciledOptions on purpose: the Options setter already invalidates once at the
+                // end, so replaying these would only repaint the same frame twice.
+                Invalidate();
+                break;
+
             case nameof(GraphChromeOptions.Background):
             case nameof(GraphChromeOptions.BackgroundGap):
                 InvalidateBackground();
