@@ -235,7 +235,14 @@ internal sealed class GraphNodeHost : ContainerControl
             return new() { ClipChildren = false };
 
         bool hovered = Parent is NodeGraph graph && ReferenceEquals(graph.HoveredNode, Node);
-        if (!Node.ShowBackground)
+
+        // Two different jobs, deliberately not merged. ShowBackground is paint-only and leaves the
+        // node exactly the size it was; Chrome also drops the padding and the measurement floor, so
+        // a node without it occupies only its content. Either one alone means "no card", and the
+        // selection ring survives both — a node the user selected has to look selected even when
+        // there is no box to draw it on.
+        bool boxless = !Node.ShowBackground || (Parent as NodeGraph)?.ResolvedChrome(Node) == NodeChrome.None;
+        if (boxless)
             return new()
             {
                 BorderColor =
