@@ -55,7 +55,7 @@ public partial class NodeGraph
                     CancelMarquee();
                 else if (_mode == InteractionMode.DraggingWaypoint)
                     CancelWaypointDrag();
-                else if (_mode == InteractionMode.Connecting)
+                else if (_mode is InteractionMode.Connecting or InteractionMode.ConnectPressPending)
                     CancelConnection();
                 else if (_mode == InteractionMode.Reconnecting)
                     CancelReconnect();

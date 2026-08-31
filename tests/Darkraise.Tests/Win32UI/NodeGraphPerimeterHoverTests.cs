@@ -13,7 +13,9 @@ public class NodeGraphPerimeterHoverTests
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.PerimeterHover);
 
-        NodeGraphCenterConnectTests.PressAt(graph, "a", 197f, 125f);
+        // On the top edge, well clear of the corner and top-mid resize grips and of both side
+        // ports ("in" at 100,125 and "out" at 200,125) — a clean band press.
+        NodeGraphCenterConnectTests.PressAt(graph, "a", 130f, 104f);
         Assert.Equal(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
 
         graph.CancelActiveGestureForTests();
