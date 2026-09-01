@@ -4,8 +4,13 @@ namespace Darkraise.Win32UI.Graphics;
 /// Parses SVG path <c>d</c> attribute strings and converts them to Direct2D path operations.
 /// Handles the SVG command subset used by Lucide icons: M, L, H, V, C, Q, A, Z
 /// (both absolute and relative variants).
+/// <para>
+/// Public because <see cref="Controls.GraphNode.Geometry"/> invites a consumer to supply its own
+/// <see cref="Controls.IShapeGeometry"/>, whose <c>Outline</c> is handed an <see cref="IPathBuilder"/>.
+/// Without this the only way to author that outline is to hand-call the path primitives.
+/// </para>
 /// </summary>
-internal static class SvgPathParser
+public static class SvgPathParser
 {
     /// <summary>
     /// Parse an SVG path data string and add the resulting geometry to an <see cref="IPathBuilder"/>.
