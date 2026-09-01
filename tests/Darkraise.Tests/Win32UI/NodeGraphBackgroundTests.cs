@@ -33,6 +33,77 @@ public class NodeGraphBackgroundTests
         Assert.Equal(0, graph.BackgroundDrawCountForTests);
     }
 
+    /// <summary>
+    /// The pattern reaches the device as a handful of tile blits, not as one draw per dot. One
+    /// ellipse per dot ran to tens of thousands of calls a frame just above the legibility cutoff,
+    /// which is what made pan and zoom crawl; the dot count below is the pattern, the blit count is
+    /// the cost.
+    /// </summary>
+    [Fact]
+    public void DotsReachTheDeviceAsTilesNotAsOneDrawPerDot()
+    {
+        var graph = Canvas();
+        graph.Background = GraphBackground.Dots;
+        graph.BackgroundGap = 20f;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Equal(41 * 31, graph.BackgroundDrawCountForTests);
+        Assert.InRange(graph.BackgroundBlitCountForTests, 1, 64);
+    }
+
+    /// <summary>A pan inside one cell reuses the tile; only the blit origin moves.</summary>
+    [Fact]
+    public void PanningDoesNotRebuildTheTile()
+    {
+        var graph = Canvas();
+        graph.Background = GraphBackground.Dots;
+        graph.BackgroundGap = 20f;
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+        int before = graph.BackgroundBlitCountForTests;
+
+        graph.Viewport = new GraphViewport(7f, 3f, 1f);
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+
+        Assert.InRange(graph.BackgroundBlitCountForTests, before - 1, before + 1);
+    }
+
+    /// <summary>
+    /// The zoom band the tiling exists for. At a gap that survives the legibility cutoff but spreads
+    /// the pattern across a wide board, the dot count runs to tens of thousands and the blit count
+    /// must not follow it.
+    /// </summary>
+    [Fact]
+    public void ADenseZoomedOutPatternStaysCheap()
+    {
+        var graph = Canvas();
+        graph.Background = GraphBackground.Dots;
+        graph.BackgroundGap = 20f;
+        graph.Viewport = new GraphViewport(0f, 0f, 0.3f);
+
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+
+        Assert.True(graph.BackgroundDrawCountForTests > 10_000);
+        Assert.InRange(graph.BackgroundBlitCountForTests, 1, 200);
+    }
+
+    /// <summary>Nothing to paint, nothing blitted — the legibility cutoff still short-circuits.
+    /// Expressed through the gap rather than the zoom, because the viewport clamps zoom to the
+    /// configured range and would not accept one low enough.</summary>
+    [Fact]
+    public void BelowTheLegibilityFloorNothingIsBlitted()
+    {
+        var graph = Canvas();
+        graph.Background = GraphBackground.Dots;
+        graph.BackgroundGap = 2f;
+
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+
+        Assert.Equal(0, graph.BackgroundDrawCountForTests);
+        Assert.Equal(0, graph.BackgroundBlitCountForTests);
+    }
+
     [Fact]
     public void DotsPaintOnAGridAcrossTheVisibleArea()
     {
