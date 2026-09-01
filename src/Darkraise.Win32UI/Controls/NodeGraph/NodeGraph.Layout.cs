@@ -20,11 +20,14 @@ public partial class NodeGraph
         foreach (var node in Nodes)
         {
             var parent = ParentOf(node);
-            nodes.Add(new LayoutNode(
-                node.Id,
-                new GraphSize(node.EffectiveWidth, node.EffectiveHeight),
-                parent?.Id,
-                parent is null ? default : new GraphPoint(node.X - parent.X, node.Y - parent.Y)));
+            nodes.Add(
+                new LayoutNode(
+                    node.Id,
+                    new GraphSize(node.EffectiveWidth, node.EffectiveHeight),
+                    parent?.Id,
+                    parent is null ? default : new GraphPoint(node.X - parent.X, node.Y - parent.Y)
+                )
+            );
         }
 
         var edges = new List<LayoutEdge>(Edges.Count);
@@ -32,10 +35,12 @@ public partial class NodeGraph
         {
             if (Nodes[edge.SourceId] is null || Nodes[edge.TargetId] is null)
                 continue;
-            edges.Add(new LayoutEdge(edge.SourceId, edge.TargetId, ResolveSourceHandle(edge)?.Side, ResolveTargetHandle(edge)?.Side)
-            {
-                Id = edge.Id,
-            });
+            edges.Add(
+                new LayoutEdge(edge.SourceId, edge.TargetId, ResolveSourceHandle(edge)?.Side, ResolveTargetHandle(edge)?.Side)
+                {
+                    Id = edge.Id,
+                }
+            );
         }
 
         var result = layout.Compute(new LayoutGraph(nodes, edges));
@@ -44,7 +49,9 @@ public partial class NodeGraph
         foreach (var (id, at) in result.Positions)
         {
             if (!float.IsFinite(at.X) || !float.IsFinite(at.Y))
-                throw new InvalidOperationException($"The layout placed '{id}' at a non-finite position ({at.X}, {at.Y}); nothing was moved.");
+                throw new InvalidOperationException(
+                    $"The layout placed '{id}' at a non-finite position ({at.X}, {at.Y}); nothing was moved."
+                );
         }
 
         // One invalidation for the whole apply. Every position and each of the nine routing

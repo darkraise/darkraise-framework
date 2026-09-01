@@ -18,7 +18,7 @@ public partial class NodeGraph
     {
         float w = node.EffectiveWidth;
         float h = node.EffectiveHeight;
-        var geometry = ShapeGeometryRegistry.For(node.Shape ?? GraphShape.Rectangle);
+        var geometry = node.ResolvedGeometry;
         var local = geometry.PerimeterToward(w, h, new GraphPoint(p.X - node.X, p.Y - node.Y));
 
         float outlineDistance = MathF.Sqrt((local.X - w / 2f) * (local.X - w / 2f) + (local.Y - h / 2f) * (local.Y - h / 2f));

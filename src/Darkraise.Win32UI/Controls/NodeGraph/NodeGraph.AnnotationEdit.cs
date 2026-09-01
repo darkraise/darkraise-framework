@@ -30,7 +30,10 @@ public partial class NodeGraph
         {
             GraphAnnotationHandle.TopLeft => new GraphPoint(annotation.X, annotation.Y),
             GraphAnnotationHandle.TopRight => new GraphPoint(annotation.X + annotation.Width, annotation.Y),
-            GraphAnnotationHandle.BottomRight => new GraphPoint(annotation.X + annotation.Width, annotation.Y + annotation.Height),
+            GraphAnnotationHandle.BottomRight => new GraphPoint(
+                annotation.X + annotation.Width,
+                annotation.Y + annotation.Height
+            ),
             _ => new GraphPoint(annotation.X, annotation.Y + annotation.Height),
         };
 

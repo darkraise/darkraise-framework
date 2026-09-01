@@ -30,7 +30,13 @@ internal static class LaneSpacing
             if (lanes[i].Fixed is null)
                 free++;
 
-        if (free == 1 && n == 1 && lanes[0].Preferred is { } preferred && preferred >= lanes[0].UsableLo && preferred <= lanes[0].UsableHi)
+        if (
+            free == 1
+            && n == 1
+            && lanes[0].Preferred is { } preferred
+            && preferred >= lanes[0].UsableLo
+            && preferred <= lanes[0].UsableHi
+        )
         {
             positions[0] = preferred;
             return positions;

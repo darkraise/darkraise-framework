@@ -175,7 +175,8 @@ public sealed class GraphLabelEditedEventArgs(GraphNode? node, GraphEdge? edge, 
 }
 
 /// <summary>A z-order command changed the ZIndex of the selection. Both lists align with <see cref="Nodes"/>.</summary>
-public sealed class GraphZOrderEventArgs(IReadOnlyList<GraphNode> nodes, IReadOnlyList<int> from, IReadOnlyList<int> to) : EventArgs
+public sealed class GraphZOrderEventArgs(IReadOnlyList<GraphNode> nodes, IReadOnlyList<int> from, IReadOnlyList<int> to)
+    : EventArgs
 {
     public IReadOnlyList<GraphNode> Nodes { get; } = nodes;
 
@@ -185,7 +186,8 @@ public sealed class GraphZOrderEventArgs(IReadOnlyList<GraphNode> nodes, IReadOn
 }
 
 /// <summary>An edge's waypoints were edited by a gesture. Carries both lists so a command stack can restore the previous one.</summary>
-public sealed class GraphEdgeWaypointsEventArgs(GraphEdge edge, IReadOnlyList<GraphPoint> from, IReadOnlyList<GraphPoint> to) : EventArgs
+public sealed class GraphEdgeWaypointsEventArgs(GraphEdge edge, IReadOnlyList<GraphPoint> from, IReadOnlyList<GraphPoint> to)
+    : EventArgs
 {
     public GraphEdge Edge { get; } = edge;
 

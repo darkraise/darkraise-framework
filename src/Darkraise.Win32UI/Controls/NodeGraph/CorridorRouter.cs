@@ -76,18 +76,18 @@ internal static class CorridorRouter
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(requests);
 
-        var ordered = requests
-            .OrderBy(r => r.Order)
-            .ThenBy(r => r.EdgeId, StringComparer.Ordinal)
-            .ToList();
+        var ordered = requests.OrderBy(r => r.Order).ThenBy(r => r.EdgeId, StringComparer.Ordinal).ToList();
         var uses = new int[map.Cells.Count];
         var plans = new List<Plan>(ordered.Count);
-        int searched = 0, occluded = 0;
+        int searched = 0,
+            occluded = 0;
         var occludedIds = new List<string>();
         var walledIn = new List<string>();
         foreach (var request in ordered)
         {
-            var plain = SmoothStepEdgeRouter.Polyline(new EdgeRouteContext(request.Source, request.SourceSide, request.Target, request.TargetSide));
+            var plain = SmoothStepEdgeRouter.Polyline(
+                new EdgeRouteContext(request.Source, request.SourceSide, request.Target, request.TargetSide)
+            );
             var plan = new Plan { Request = request, Plain = plain };
             int c0 = map.PortCell(request.Source, request.SourceSide, request.SourceObstacle);
             int ck = map.PortCell(request.Target, request.TargetSide, request.TargetObstacle);
@@ -129,7 +129,14 @@ internal static class CorridorRouter
         }
 
         int crossings = CountCrossings(routes);
-        return new Result(routes, new EdgeRoutingMetrics(ordered.Count, searched, occluded, crossings, bends, 0) { OccludedEdges = occludedIds, WalledIn = walledIn });
+        return new Result(
+            routes,
+            new EdgeRoutingMetrics(ordered.Count, searched, occluded, crossings, bends, 0)
+            {
+                OccludedEdges = occludedIds,
+                WalledIn = walledIn,
+            }
+        );
     }
 
     /// <summary>
@@ -157,14 +164,28 @@ internal static class CorridorRouter
             if (first || last)
             {
                 float fixedAt = vertical ? a.X : a.Y;
-                runs.Add(new Run { Cell = first ? c0 : ck, Vertical = vertical, Fixed = fixedAt });
+                runs.Add(
+                    new Run
+                    {
+                        Cell = first ? c0 : ck,
+                        Vertical = vertical,
+                        Fixed = fixedAt,
+                    }
+                );
                 continue;
             }
 
             int cell = map.CellOfRun(a, b);
             if (cell < 0)
                 return false;
-            runs.Add(new Run { Cell = cell, Vertical = vertical, Preferred = vertical ? a.X : a.Y });
+            runs.Add(
+                new Run
+                {
+                    Cell = cell,
+                    Vertical = vertical,
+                    Preferred = vertical ? a.X : a.Y,
+                }
+            );
         }
 
         if (!SetUsable(map, runs))
@@ -182,7 +203,8 @@ internal static class CorridorRouter
             var rect = map.Cells[runs[i].Cell].Rect;
             var p = map.Cells[runs[i - 1].Cell].Rect;
             var q = map.Cells[runs[i + 1].Cell].Rect;
-            float lo, hi;
+            float lo,
+                hi;
             if (runs[i].Vertical)
             {
                 lo = MathF.Max(rect.X, MathF.Max(p.X, q.X)) + m;
@@ -227,7 +249,8 @@ internal static class CorridorRouter
     private static bool IsAdjacent(CorridorMap map, int a, int b)
     {
         var list = map.Adjacent[a];
-        int lo = 0, hi = list.Count - 1;
+        int lo = 0,
+            hi = list.Count - 1;
         while (lo <= hi)
         {
             int mid = (lo + hi) / 2;
@@ -262,7 +285,15 @@ internal static class CorridorRouter
 
         if (c0 == ck && sourceHorizontal == targetHorizontal && MathF.Abs(sourceCoord - targetCoord) < 0.001f && FacesForward(r))
         {
-            plan.Runs = [new Run { Cell = c0, Vertical = !sourceHorizontal, Fixed = sourceCoord }];
+            plan.Runs =
+            [
+                new Run
+                {
+                    Cell = c0,
+                    Vertical = !sourceHorizontal,
+                    Fixed = sourceCoord,
+                },
+            ];
             plan.Searched = true;
             return true;
         }
@@ -275,8 +306,18 @@ internal static class CorridorRouter
             {
                 plan.Runs =
                 [
-                    new Run { Cell = c0, Vertical = !sourceHorizontal, Fixed = sourceCoord },
-                    new Run { Cell = ck, Vertical = !targetHorizontal, Fixed = targetCoord },
+                    new Run
+                    {
+                        Cell = c0,
+                        Vertical = !sourceHorizontal,
+                        Fixed = sourceCoord,
+                    },
+                    new Run
+                    {
+                        Cell = ck,
+                        Vertical = !targetHorizontal,
+                        Fixed = targetCoord,
+                    },
                 ];
                 plan.Searched = true;
                 return true;
@@ -351,10 +392,25 @@ internal static class CorridorRouter
             path.Add(c);
         path.Reverse();
 
-        var runs = new List<Run>(path.Count + 2) { new Run { Cell = c0, Vertical = !sourceHorizontal, Fixed = sourceCoord } };
+        var runs = new List<Run>(path.Count + 2)
+        {
+            new Run
+            {
+                Cell = c0,
+                Vertical = !sourceHorizontal,
+                Fixed = sourceCoord,
+            },
+        };
         foreach (int c in path)
             runs.Add(new Run { Cell = c, Vertical = cells[c].Vertical });
-        runs.Add(new Run { Cell = ck, Vertical = !targetHorizontal, Fixed = targetCoord });
+        runs.Add(
+            new Run
+            {
+                Cell = ck,
+                Vertical = !targetHorizontal,
+                Fixed = targetCoord,
+            }
+        );
         if (!SetUsable(map, runs))
             return false;
         plan.Runs = runs;
@@ -406,9 +462,11 @@ internal static class CorridorRouter
                 .ThenBy(m => m.Plan.Request.EdgeId, StringComparer.Ordinal)
                 .ToList();
             var lanes = ordered
-                .Select(m => m.Run.Fixed is { } at
-                    ? new LaneSpacing.Lane(at, null, at, at)
-                    : new LaneSpacing.Lane(null, m.Run.Preferred, m.Run.UsableLo, m.Run.UsableHi))
+                .Select(m =>
+                    m.Run.Fixed is { } at
+                        ? new LaneSpacing.Lane(at, null, at, at)
+                        : new LaneSpacing.Lane(null, m.Run.Preferred, m.Run.UsableLo, m.Run.UsableHi)
+                )
                 .ToList();
             var positions = LaneSpacing.Assign(lanes, lo, hi, map.Margin);
             for (int i = 0; i < ordered.Count; i++)

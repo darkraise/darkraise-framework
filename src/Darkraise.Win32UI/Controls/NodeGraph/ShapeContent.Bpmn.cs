@@ -20,7 +20,14 @@ internal sealed partial class ShapeContent
                 PaintEventIcon(ctx, w, h, style);
                 break;
             case GraphShape.BpmnIntermediateEvent:
-                ctx.DrawEllipse(InnerRingInset, InnerRingInset, w - InnerRingInset * 2f, h - InnerRingInset * 2f, style.Stroke, style.StrokeWidth);
+                ctx.DrawEllipse(
+                    InnerRingInset,
+                    InnerRingInset,
+                    w - InnerRingInset * 2f,
+                    h - InnerRingInset * 2f,
+                    style.Stroke,
+                    style.StrokeWidth
+                );
                 PaintEventIcon(ctx, w, h, style);
                 break;
             case GraphShape.BpmnEndEvent:
@@ -80,7 +87,8 @@ internal sealed partial class ShapeContent
     [ThemeExempt("glyph proportions of the node size — geometry, not themed spacing")]
     private static void PaintGatewayCross(IDrawingContext ctx, float w, float h, ResolvedStyle style, bool rotated)
     {
-        float cx = w / 2f, cy = h / 2f;
+        float cx = w / 2f,
+            cy = h / 2f;
         float r = MathF.Min(w, h) * 0.2f;
         float width = style.StrokeWidth * 1.5f;
         if (rotated)

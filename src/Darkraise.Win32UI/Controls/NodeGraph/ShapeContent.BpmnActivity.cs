@@ -86,7 +86,17 @@ internal sealed partial class ShapeContent
         ctx.Translate(-px, -py);
         ctx.Rotate(-90f);
         ctx.Translate(px, py);
-        ctx.DrawText(title, Tokens.FontFamily, size, 0, style.TextColor, bandWidth / 2f - tw / 2f, h / 2f - th / 2f, tw + 1f, th + 1f);
+        ctx.DrawText(
+            title,
+            Tokens.FontFamily,
+            size,
+            0,
+            style.TextColor,
+            bandWidth / 2f - tw / 2f,
+            h / 2f - th / 2f,
+            tw + 1f,
+            th + 1f
+        );
         ctx.RestoreState(state);
     }
 }

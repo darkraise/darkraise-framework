@@ -63,16 +63,16 @@ public partial class NodeGraph
             Span<float> theirs = [cStart, cStart + cExtent / 2f, cStart + cExtent];
 
             foreach (float line in theirs)
-                foreach (float own in mine)
+            foreach (float own in mine)
+            {
+                float distance = MathF.Abs(line - own);
+                if (distance <= tolerance && distance < best)
                 {
-                    float distance = MathF.Abs(line - own);
-                    if (distance <= tolerance && distance < best)
-                    {
-                        best = distance;
-                        bestDelta = line - own;
-                        bestLine = line;
-                    }
+                    best = distance;
+                    bestDelta = line - own;
+                    bestLine = line;
                 }
+            }
         }
 
         if (best == float.MaxValue)
@@ -83,7 +83,13 @@ public partial class NodeGraph
     }
 
     /// <summary>Snap a whole rectangle (a dragged node) on both axes. Clears and re-records the guides.</summary>
-    private (float Dx, float Dy) SnapRectToGuides(float left, float top, float width, float height, IReadOnlyList<GraphNode> exclude)
+    private (float Dx, float Dy) SnapRectToGuides(
+        float left,
+        float top,
+        float width,
+        float height,
+        IReadOnlyList<GraphNode> exclude
+    )
     {
         _activeGuides.Clear();
         if (!Options.Interaction.AlignmentGuides)

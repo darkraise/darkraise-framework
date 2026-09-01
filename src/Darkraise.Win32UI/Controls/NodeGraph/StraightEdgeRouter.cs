@@ -46,5 +46,6 @@ public sealed class StraightEdgeRouter : IEdgeRouter
         return points[^1];
     }
 
-    private static float Distance(GraphPoint a, GraphPoint b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+    private static float Distance(GraphPoint a, GraphPoint b) =>
+        MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 }

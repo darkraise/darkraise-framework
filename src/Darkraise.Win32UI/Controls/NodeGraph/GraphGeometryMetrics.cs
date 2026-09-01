@@ -12,11 +12,7 @@ public enum GraphGeometryIssueKind
 }
 
 /// <summary>A deterministic, graph-space diagnostic for one whole-graph geometry conflict.</summary>
-public sealed record GraphGeometryIssue(
-    GraphGeometryIssueKind Kind,
-    string PrimaryId,
-    string SecondaryId,
-    GraphPoint At);
+public sealed record GraphGeometryIssue(GraphGeometryIssueKind Kind, string PrimaryId, string SecondaryId, GraphPoint At);
 
 /// <summary>Authoritative counts over every visible node and every rendered edge path.</summary>
 public sealed record GraphGeometryMetrics(
@@ -30,4 +26,5 @@ public sealed record GraphGeometryMetrics(
     int Bends,
     float EdgeLength,
     long ElapsedMs,
-    IReadOnlyList<GraphGeometryIssue> Issues);
+    IReadOnlyList<GraphGeometryIssue> Issues
+);

@@ -113,7 +113,10 @@ public partial class NodeGraph
 
         var p = ScreenToGraph(screenX, screenY);
         if (Options.Viewport.SnapToGrid && Options.Viewport.SnapGrid.Width > 0 && Options.Viewport.SnapGrid.Height > 0)
-            p = new GraphPoint(MathF.Round(p.X / Options.Viewport.SnapGrid.Width) * Options.Viewport.SnapGrid.Width, MathF.Round(p.Y / Options.Viewport.SnapGrid.Height) * Options.Viewport.SnapGrid.Height);
+            p = new GraphPoint(
+                MathF.Round(p.X / Options.Viewport.SnapGrid.Width) * Options.Viewport.SnapGrid.Width,
+                MathF.Round(p.Y / Options.Viewport.SnapGrid.Height) * Options.Viewport.SnapGrid.Height
+            );
 
         _waypointEdge.Waypoints[_waypointIndex] = p;
     }
@@ -176,14 +179,33 @@ public partial class NodeGraph
             for (int i = 1; i < points.Count; i++)
             {
                 var mid = GraphToScreen((points[i - 1].X + points[i].X) / 2f, (points[i - 1].Y + points[i].Y) / 2f);
-                ctx.FillEllipse(mid.X - WaypointGripRadius, mid.Y - WaypointGripRadius, WaypointGripRadius * 2f, WaypointGripRadius * 2f, Tokens.SurfaceRaised);
-                ctx.DrawEllipse(mid.X - WaypointGripRadius, mid.Y - WaypointGripRadius, WaypointGripRadius * 2f, WaypointGripRadius * 2f, Tokens.Primary.Base, 1f);
+                ctx.FillEllipse(
+                    mid.X - WaypointGripRadius,
+                    mid.Y - WaypointGripRadius,
+                    WaypointGripRadius * 2f,
+                    WaypointGripRadius * 2f,
+                    Tokens.SurfaceRaised
+                );
+                ctx.DrawEllipse(
+                    mid.X - WaypointGripRadius,
+                    mid.Y - WaypointGripRadius,
+                    WaypointGripRadius * 2f,
+                    WaypointGripRadius * 2f,
+                    Tokens.Primary.Base,
+                    1f
+                );
             }
 
             foreach (var waypoint in edge.Waypoints)
             {
                 var at = GraphToScreen(waypoint.X, waypoint.Y);
-                ctx.FillEllipse(at.X - WaypointGripRadius, at.Y - WaypointGripRadius, WaypointGripRadius * 2f, WaypointGripRadius * 2f, Tokens.Primary.Base);
+                ctx.FillEllipse(
+                    at.X - WaypointGripRadius,
+                    at.Y - WaypointGripRadius,
+                    WaypointGripRadius * 2f,
+                    WaypointGripRadius * 2f,
+                    Tokens.Primary.Base
+                );
             }
         }
     }

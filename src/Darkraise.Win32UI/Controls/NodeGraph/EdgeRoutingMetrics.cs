@@ -37,7 +37,9 @@ public sealed record EdgeRoutingMetrics(int Routed, int Searched, int Occluded, 
         && OccludedEdges.SequenceEqual(other.OccludedEdges)
         && WalledIn.SequenceEqual(other.WalledIn);
 
-    public override int GetHashCode() => HashCode.Combine(
-        HashCode.Combine(Routed, Searched, Occluded, Crossings, Bends, ElapsedMs),
-        HashCode.Combine(ConflictCandidates, BridgeCandidates, OccludedEdges.Count, WalledIn.Count));
+    public override int GetHashCode() =>
+        HashCode.Combine(
+            HashCode.Combine(Routed, Searched, Occluded, Crossings, Bends, ElapsedMs),
+            HashCode.Combine(ConflictCandidates, BridgeCandidates, OccludedEdges.Count, WalledIn.Count)
+        );
 }

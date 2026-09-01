@@ -128,7 +128,12 @@ public partial class NodeGraph
     /// only ever wraps the card. Insertion order is side order, so the router sees the same
     /// candidates in every process.
     /// </summary>
-    private Dictionary<HandleSide, GraphPoint> CandidatePorts(GraphNode node, HandleKind kind, (GraphPoint Point, HandleSide Side) authored, GraphPoint toward)
+    private Dictionary<HandleSide, GraphPoint> CandidatePorts(
+        GraphNode node,
+        HandleKind kind,
+        (GraphPoint Point, HandleSide Side) authored,
+        GraphPoint toward
+    )
     {
         var ports = new Dictionary<HandleSide, GraphPoint>();
         if (AnchorsOnPerimeter(node))
@@ -188,37 +193,39 @@ public partial class NodeGraph
             var targetSides = targetPorts.Keys.ToArray();
             var ports = new List<EdgePortCandidate>(sourceSides.Length * targetSides.Length);
             foreach (HandleSide sourceSide in sourceSides)
-                foreach (HandleSide targetSide in targetSides)
-                    ports.Add(new EdgePortCandidate(
-                        sourceSide,
-                        targetSide,
-                        sourceSide == source.Side && targetSide == target.Side ? 0 : 1));
+            foreach (HandleSide targetSide in targetSides)
+                ports.Add(
+                    new EdgePortCandidate(sourceSide, targetSide, sourceSide == source.Side && targetSide == target.Side ? 0 : 1)
+                );
 
-            requests.Add(new EdgeRouteRequest(
-                edge.Id,
-                edge.SourceId,
-                edge.TargetId,
-                sourceNode.ObstacleBounds,
-                targetNode.ObstacleBounds,
-                edge.Routing,
-                ports,
-                edge.IsResidualRoute,
-                edge.SemanticRoutingPriority)
-            {
-                // A fixed point pins every candidate to it; only a card with one usable side
-                // keeps that, so a card with handles on several sides lets the router pick.
-                SourcePort = !AnchorsOnPerimeter(sourceNode) && sourceSides.Length == 1 ? source.Point : null,
-                TargetPort = !AnchorsOnPerimeter(targetNode) && targetSides.Length == 1 ? target.Point : null,
-                SourcePorts = sourcePorts,
-                TargetPorts = targetPorts,
-                ParallelEdgeIds = edge.ParallelRouteIds,
-                IsSelfLoop = edge.IsSelfLoopRoute,
-                IsPlanarAccepted = edge.IsPlanarAcceptedRoute,
-                SourceRotationIndex = edge.SourceRotationIndex,
-                SourceRotationCount = edge.SourceRotationCount,
-                TargetRotationIndex = edge.TargetRotationIndex,
-                TargetRotationCount = edge.TargetRotationCount,
-            });
+            requests.Add(
+                new EdgeRouteRequest(
+                    edge.Id,
+                    edge.SourceId,
+                    edge.TargetId,
+                    sourceNode.ObstacleBounds,
+                    targetNode.ObstacleBounds,
+                    edge.Routing,
+                    ports,
+                    edge.IsResidualRoute,
+                    edge.SemanticRoutingPriority
+                )
+                {
+                    // A fixed point pins every candidate to it; only a card with one usable side
+                    // keeps that, so a card with handles on several sides lets the router pick.
+                    SourcePort = !AnchorsOnPerimeter(sourceNode) && sourceSides.Length == 1 ? source.Point : null,
+                    TargetPort = !AnchorsOnPerimeter(targetNode) && targetSides.Length == 1 ? target.Point : null,
+                    SourcePorts = sourcePorts,
+                    TargetPorts = targetPorts,
+                    ParallelEdgeIds = edge.ParallelRouteIds,
+                    IsSelfLoop = edge.IsSelfLoopRoute,
+                    IsPlanarAccepted = edge.IsPlanarAcceptedRoute,
+                    SourceRotationIndex = edge.SourceRotationIndex,
+                    SourceRotationCount = edge.SourceRotationCount,
+                    TargetRotationIndex = edge.TargetRotationIndex,
+                    TargetRotationCount = edge.TargetRotationCount,
+                }
+            );
         }
 
         requests = ApplyCyclicPorts(requests);
@@ -240,7 +247,8 @@ public partial class NodeGraph
             occluded.Count,
             result.Routes.Sum(route => route.Crossings) / 2,
             result.Routes.Sum(route => route.Bends),
-            clock.ElapsedMilliseconds)
+            clock.ElapsedMilliseconds
+        )
         {
             OccludedEdges = occluded,
             WalledIn = result.WalledIn,
@@ -293,13 +301,12 @@ public partial class NodeGraph
                 }
             }
 
-            EdgeRouteRequest[] component = componentRequestIndices
-                .Select(requestIndex => accepted[requestIndex])
-                .ToArray();
+            EdgeRouteRequest[] component = componentRequestIndices.Select(requestIndex => accepted[requestIndex]).ToArray();
             var incidencesByNode = componentNodes.ToDictionary(
                 nodeId => nodeId,
                 _ => new List<CyclicIncidence>(),
-                StringComparer.Ordinal);
+                StringComparer.Ordinal
+            );
             foreach (EdgeRouteRequest request in component)
             {
                 incidencesByNode[request.SourceNodeId].AddRange(IncidencesAt(request, request.SourceNodeId));
@@ -307,13 +314,11 @@ public partial class NodeGraph
             }
             CyclicOrientation positive = Evaluate(incidencesByNode, orientation: 1);
             CyclicOrientation negative = Evaluate(incidencesByNode, orientation: -1);
-            CyclicOrientation? selected = positive.Valid && negative.Valid
-                ? (positive.Score <= negative.Score ? positive : negative)
-                : positive.Valid
-                    ? positive
-                    : negative.Valid
-                        ? negative
-                        : null;
+            CyclicOrientation? selected =
+                positive.Valid && negative.Valid ? (positive.Score <= negative.Score ? positive : negative)
+                : positive.Valid ? positive
+                : negative.Valid ? negative
+                : null;
             if (selected is null)
                 continue;
             foreach (EdgeRouteRequest request in component)
@@ -323,27 +328,28 @@ public partial class NodeGraph
             }
         }
 
-        return requests.Select(request =>
-        {
-            bool hasSource = choice.TryGetValue((request.EdgeId, false), out var source);
-            bool hasTarget = choice.TryGetValue((request.EdgeId, true), out var target);
-            if (!hasSource && !hasTarget)
-                return request;
-            EdgePortCandidate[] ports = request.Ports
-                .Where(port => (!hasSource || port.Source == source.Side)
-                    && (!hasTarget || port.Target == target.Side))
-                .ToArray();
-            if (ports.Length == 0)
-                return request;
-            return request with
+        return requests
+            .Select(request =>
             {
-                Ports = ports,
-                SourcePort = hasSource ? source.Point : request.SourcePort,
-                TargetPort = hasTarget ? target.Point : request.TargetPort,
-                SourcePortIsCyclic = hasSource,
-                TargetPortIsCyclic = hasTarget,
-            };
-        }).ToList();
+                bool hasSource = choice.TryGetValue((request.EdgeId, false), out var source);
+                bool hasTarget = choice.TryGetValue((request.EdgeId, true), out var target);
+                if (!hasSource && !hasTarget)
+                    return request;
+                EdgePortCandidate[] ports = request
+                    .Ports.Where(port => (!hasSource || port.Source == source.Side) && (!hasTarget || port.Target == target.Side))
+                    .ToArray();
+                if (ports.Length == 0)
+                    return request;
+                return request with
+                {
+                    Ports = ports,
+                    SourcePort = hasSource ? source.Point : request.SourcePort,
+                    TargetPort = hasTarget ? target.Point : request.TargetPort,
+                    SourcePortIsCyclic = hasSource,
+                    TargetPortIsCyclic = hasTarget,
+                };
+            })
+            .ToList();
 
         void AddNeighbor(string node, string neighbor)
         {
@@ -359,9 +365,7 @@ public partial class NodeGraph
             indices.Add(requestIndex);
         }
 
-        CyclicOrientation Evaluate(
-            IReadOnlyDictionary<string, List<CyclicIncidence>> incidencesByNode,
-            int orientation)
+        CyclicOrientation Evaluate(IReadOnlyDictionary<string, List<CyclicIncidence>> incidencesByNode, int orientation)
         {
             var phases = new Dictionary<string, float>(StringComparer.Ordinal);
             double total = 0d;
@@ -375,8 +379,7 @@ public partial class NodeGraph
                     .Select(group => group.OrderBy(value => value.EdgeId, StringComparer.Ordinal).First())
                     .OrderBy(incidence => incidence.EdgeId, StringComparer.Ordinal)
                     .ToArray();
-                if (incidences.Length == 0
-                    || incidences.Select(incidence => incidence.Count).Distinct().Count() != 1)
+                if (incidences.Length == 0 || incidences.Select(incidence => incidence.Count).Distinct().Count() != 1)
                     continue;
                 if (!CyclicOrderMatches(incidences, orientation))
                     return new CyclicOrientation(orientation, double.PositiveInfinity, phases, Valid: false);
@@ -385,10 +388,14 @@ public partial class NodeGraph
                 double bestScore = double.PositiveInfinity;
                 string bestEdge = "";
                 var candidates = incidences
-                    .Select(incidence => (
-                        Phase: NormalizeAngle(incidence.Bearing
-                            - (orientation * MathF.Tau * incidence.Index / incidence.Count)),
-                        incidence.EdgeId))
+                    .Select(incidence =>
+                        (
+                            Phase: NormalizeAngle(
+                                incidence.Bearing - (orientation * MathF.Tau * incidence.Index / incidence.Count)
+                            ),
+                            incidence.EdgeId
+                        )
+                    )
                     .OrderBy(candidate => candidate.Phase)
                     .ThenBy(candidate => candidate.EdgeId, StringComparer.Ordinal)
                     .ToArray();
@@ -418,13 +425,16 @@ public partial class NodeGraph
                     int upper = lower + count;
                     double windowSum = sum[upper] - sum[lower];
                     double windowSquared = squared[upper] - squared[lower];
-                    double score = Math.Max(
-                        0d,
-                        windowSquared - (2d * phase * windowSum) + (count * phase * phase));
-                    if (score < bestScore
+                    double score = Math.Max(0d, windowSquared - (2d * phase * windowSum) + (count * phase * phase));
+                    if (
+                        score < bestScore
                         || (score == bestScore && phase < bestPhase)
-                        || (score == bestScore && phase == bestPhase
-                            && StringComparer.Ordinal.Compare(candidate.EdgeId, bestEdge) < 0))
+                        || (
+                            score == bestScore
+                            && phase == bestPhase
+                            && StringComparer.Ordinal.Compare(candidate.EdgeId, bestEdge) < 0
+                        )
+                    )
                     {
                         bestScore = score;
                         bestPhase = candidate.Phase;
@@ -460,16 +470,15 @@ public partial class NodeGraph
                 otherId,
                 index,
                 count,
-                MathF.Atan2(otherCentre.Y - centre.Y, otherCentre.X - centre.X));
+                MathF.Atan2(otherCentre.Y - centre.Y, otherCentre.X - centre.X)
+            );
         }
 
         void AddChoice(EdgeRouteRequest request, bool atTarget, CyclicOrientation orientation)
         {
             string nodeId = atTarget ? request.TargetNodeId : request.SourceNodeId;
             GraphNode? node = Nodes[nodeId];
-            if (node is null
-                || !AnchorsOnPerimeter(node)
-                || !orientation.Phases.ContainsKey(nodeId))
+            if (node is null || !AnchorsOnPerimeter(node) || !orientation.Phases.ContainsKey(nodeId))
                 return;
             int index = atTarget ? request.TargetRotationIndex : request.SourceRotationIndex;
             int count = atTarget ? request.TargetRotationCount : request.SourceRotationCount;
@@ -478,19 +487,13 @@ public partial class NodeGraph
                 return;
 
             GraphPoint centre = NodeCentre(node);
-            float angle = orientation.Phases[nodeId]
-                + (orientation.Sign * MathF.Tau * index / count);
+            float angle = orientation.Phases[nodeId] + (orientation.Sign * MathF.Tau * index / count);
             float width = node.EffectiveWidth;
             float height = node.EffectiveHeight;
-            var toward = new GraphPoint(
-                (width / 2f) + (MathF.Cos(angle) * 1000f),
-                (height / 2f) + (MathF.Sin(angle) * 1000f));
-            GraphPoint local = ShapeGeometryRegistry.For(node.Shape ?? GraphShape.Rectangle)
-                .PerimeterToward(width, height, toward);
+            var toward = new GraphPoint((width / 2f) + (MathF.Cos(angle) * 1000f), (height / 2f) + (MathF.Sin(angle) * 1000f));
+            GraphPoint local = node.ResolvedGeometry.PerimeterToward(width, height, toward);
             var point = new GraphPoint(node.X + local.X, node.Y + local.Y);
-            choice[(request.EdgeId, atTarget)] = (
-                point,
-                SideFromNormal(point.X - centre.X, point.Y - centre.Y));
+            choice[(request.EdgeId, atTarget)] = (point, SideFromNormal(point.X - centre.X, point.Y - centre.Y));
         }
 
         static float NormalizeAngle(float angle)
@@ -503,10 +506,12 @@ public partial class NodeGraph
         {
             CyclicIncidence[] sectors = incidences
                 .GroupBy(incidence => incidence.OtherId, StringComparer.Ordinal)
-                .Select(group => group
-                    .OrderBy(incidence => incidence.Index)
-                    .ThenBy(incidence => incidence.EdgeId, StringComparer.Ordinal)
-                    .First())
+                .Select(group =>
+                    group
+                        .OrderBy(incidence => incidence.Index)
+                        .ThenBy(incidence => incidence.EdgeId, StringComparer.Ordinal)
+                        .First()
+                )
                 .ToArray();
             if (sectors.Length < 2)
                 return true;
@@ -516,9 +521,7 @@ public partial class NodeGraph
                 .ThenBy(incidence => incidence.EdgeId, StringComparer.Ordinal)
                 .Select(incidence => incidence.Index)
                 .ToArray();
-            int[] expected = sectors.OrderBy(incidence => incidence.Index)
-                .Select(incidence => incidence.Index)
-                .ToArray();
+            int[] expected = sectors.OrderBy(incidence => incidence.Index).Select(incidence => incidence.Index).ToArray();
             if (orientation < 0)
                 Array.Reverse(expected);
             return CircularSequenceMatches(actual, expected);
@@ -556,18 +559,9 @@ public partial class NodeGraph
         }
     }
 
-    private readonly record struct CyclicIncidence(
-        string EdgeId,
-        string OtherId,
-        int Index,
-        int Count,
-        float Bearing);
+    private readonly record struct CyclicIncidence(string EdgeId, string OtherId, int Index, int Count, float Bearing);
 
-    private sealed record CyclicOrientation(
-        int Sign,
-        double Score,
-        IReadOnlyDictionary<string, float> Phases,
-        bool Valid);
+    private sealed record CyclicOrientation(int Sign, double Score, IReadOnlyDictionary<string, float> Phases, bool Valid);
 
     /// <summary>
     /// A node's geometry changed. With the router on and no gesture in flight that is a whole

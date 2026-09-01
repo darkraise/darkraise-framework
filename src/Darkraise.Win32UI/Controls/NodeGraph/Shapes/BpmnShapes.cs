@@ -13,7 +13,8 @@ internal sealed class BpmnEventGeometry : IShapeGeometry
 
     public void Outline(IPathBuilder path, float w, float h, float cornerRadius) => path.AddEllipse(0f, 0f, w, h);
 
-    public GraphPoint PerimeterToward(float w, float h, GraphPoint target) => EllipseGeometry.Instance.PerimeterToward(w, h, target);
+    public GraphPoint PerimeterToward(float w, float h, GraphPoint target) =>
+        EllipseGeometry.Instance.PerimeterToward(w, h, target);
 
     /// <summary>Events are labelled below: the circle holds an icon, not text.</summary>
     public ShapeRect LabelRect(float w, float h, LabelPlacement placement) =>
@@ -59,9 +60,11 @@ internal sealed class BpmnDataStoreGeometry : IShapeGeometry
 
     public ShapeRect DefaultSize => new(0f, 0f, 50f, 50f);
 
-    public void Outline(IPathBuilder path, float w, float h, float cornerRadius) => CylinderGeometry.Instance.Outline(path, w, h, cornerRadius);
+    public void Outline(IPathBuilder path, float w, float h, float cornerRadius) =>
+        CylinderGeometry.Instance.Outline(path, w, h, cornerRadius);
 
-    public GraphPoint PerimeterToward(float w, float h, GraphPoint target) => CylinderGeometry.Instance.PerimeterToward(w, h, target);
+    public GraphPoint PerimeterToward(float w, float h, GraphPoint target) =>
+        CylinderGeometry.Instance.PerimeterToward(w, h, target);
 
     public ShapeRect LabelRect(float w, float h, LabelPlacement placement) =>
         ShapeMath.LabelStrip(w, h, placement == LabelPlacement.Above ? LabelPlacement.Above : LabelPlacement.Below);
@@ -75,11 +78,14 @@ internal sealed class BpmnTaskGeometry : IShapeGeometry
 
     public ShapeRect DefaultSize => new(0f, 0f, 120f, 70f);
 
-    public void Outline(IPathBuilder path, float w, float h, float cornerRadius) => RoundedRectangleGeometry.Instance.Outline(path, w, h, cornerRadius);
+    public void Outline(IPathBuilder path, float w, float h, float cornerRadius) =>
+        RoundedRectangleGeometry.Instance.Outline(path, w, h, cornerRadius);
 
-    public GraphPoint PerimeterToward(float w, float h, GraphPoint target) => RoundedRectangleGeometry.Instance.PerimeterToward(w, h, target);
+    public GraphPoint PerimeterToward(float w, float h, GraphPoint target) =>
+        RoundedRectangleGeometry.Instance.PerimeterToward(w, h, target);
 
-    public ShapeRect LabelRect(float w, float h, LabelPlacement placement) => RoundedRectangleGeometry.Instance.LabelRect(w, h, placement);
+    public ShapeRect LabelRect(float w, float h, LabelPlacement placement) =>
+        RoundedRectangleGeometry.Instance.LabelRect(w, h, placement);
 }
 
 /// <summary>A collapsed sub-process: a task whose label sits above the bottom marker.</summary>
@@ -92,9 +98,11 @@ internal sealed class BpmnSubProcessGeometry : IShapeGeometry
 
     public ShapeRect DefaultSize => new(0f, 0f, 120f, 70f);
 
-    public void Outline(IPathBuilder path, float w, float h, float cornerRadius) => RoundedRectangleGeometry.Instance.Outline(path, w, h, cornerRadius);
+    public void Outline(IPathBuilder path, float w, float h, float cornerRadius) =>
+        RoundedRectangleGeometry.Instance.Outline(path, w, h, cornerRadius);
 
-    public GraphPoint PerimeterToward(float w, float h, GraphPoint target) => RoundedRectangleGeometry.Instance.PerimeterToward(w, h, target);
+    public GraphPoint PerimeterToward(float w, float h, GraphPoint target) =>
+        RoundedRectangleGeometry.Instance.PerimeterToward(w, h, target);
 
     public ShapeRect LabelRect(float w, float h, LabelPlacement placement) =>
         placement == LabelPlacement.Inside
@@ -117,7 +125,12 @@ internal sealed class BpmnPoolGeometry : PolygonGeometry
 
     public override ShapeRect LabelRect(float w, float h, LabelPlacement placement) =>
         placement == LabelPlacement.Inside
-            ? new ShapeRect(BandWidth + ShapeMath.LabelPad, ShapeMath.LabelPad, w - BandWidth - ShapeMath.LabelPad * 2f, ShapeMath.LabelStripHeight)
+            ? new ShapeRect(
+                BandWidth + ShapeMath.LabelPad,
+                ShapeMath.LabelPad,
+                w - BandWidth - ShapeMath.LabelPad * 2f,
+                ShapeMath.LabelStripHeight
+            )
             : ShapeMath.LabelStrip(w, h, placement);
 }
 
@@ -135,6 +148,11 @@ internal sealed class BpmnLaneGeometry : PolygonGeometry
 
     public override ShapeRect LabelRect(float w, float h, LabelPlacement placement) =>
         placement == LabelPlacement.Inside
-            ? new ShapeRect(BandWidth + ShapeMath.LabelPad, ShapeMath.LabelPad, w - BandWidth - ShapeMath.LabelPad * 2f, ShapeMath.LabelStripHeight)
+            ? new ShapeRect(
+                BandWidth + ShapeMath.LabelPad,
+                ShapeMath.LabelPad,
+                w - BandWidth - ShapeMath.LabelPad * 2f,
+                ShapeMath.LabelStripHeight
+            )
             : ShapeMath.LabelStrip(w, h, placement);
 }

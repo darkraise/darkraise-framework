@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
 {
@@ -50,7 +50,7 @@ public partial class NodeGraph
 
         var aim = AimPointFor(edge, atEnd, other);
         var centre = NodeCentre(node);
-        var geometry = ShapeGeometryRegistry.For(node.Shape ?? GraphShape.Rectangle);
+        var geometry = node.ResolvedGeometry;
         var local = geometry.PerimeterToward(
             node.EffectiveWidth,
             node.EffectiveHeight,
@@ -156,7 +156,7 @@ public partial class NodeGraph
             HandleSide.Left => new GraphPoint(-1000f, h / 2f),
             _ => new GraphPoint(w + 1000f, h / 2f),
         };
-        var local = ShapeGeometryRegistry.For(node.Shape ?? GraphShape.Rectangle).PerimeterToward(w, h, toward);
+        var local = node.ResolvedGeometry.PerimeterToward(w, h, toward);
         return new GraphPoint(node.X + local.X, node.Y + local.Y);
     }
 

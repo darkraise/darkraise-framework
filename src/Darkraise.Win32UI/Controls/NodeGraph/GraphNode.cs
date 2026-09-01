@@ -224,6 +224,33 @@ public sealed class GraphNode
         }
     }
 
+    private IShapeGeometry? _geometry;
+
+    /// <summary>
+    /// Geometry the shape registry did not author. When set it wins over <see cref="Shape"/> for
+    /// the outline, edge attachment, hover and routing, so a consumer can bring a shape vocabulary
+    /// of its own without adding members to <see cref="GraphShape"/>. A change moves the perimeter,
+    /// so incident edge geometry is evicted the same way a <see cref="Shape"/> change evicts it.
+    /// </summary>
+    public IShapeGeometry? Geometry
+    {
+        get => _geometry;
+        set
+        {
+            if (ReferenceEquals(_geometry, value))
+                return;
+            _geometry = value;
+            Owner?.OnNodeShapeChanged(this);
+        }
+    }
+
+    /// <summary>
+    /// The geometry every part of the graph must ask for: the custom one, else the shape's, else
+    /// the rectangle. Resolving an outline any other way silently ignores <see cref="Geometry"/>,
+    /// which shows up as edges attaching to a bounding box while the host paints something else.
+    /// </summary>
+    internal IShapeGeometry ResolvedGeometry => _geometry ?? ShapeGeometryRegistry.For(Shape ?? GraphShape.Rectangle);
+
     /// <summary>Paint style for a <c>"shape"</c> node. Always present; every field nullable.</summary>
     public GraphNodeStyle Style { get; }
 

@@ -153,7 +153,13 @@ public partial class NodeGraph
 
         // Guides win over the grid: a node aligned with its neighbour reads as intended even when
         // that neighbour is off-grid.
-        var (guideDx, guideDy) = SnapRectToGuides(targetX, targetY, _dragPrimary.EffectiveWidth, _dragPrimary.EffectiveHeight, _draggingNodes);
+        var (guideDx, guideDy) = SnapRectToGuides(
+            targetX,
+            targetY,
+            _dragPrimary.EffectiveWidth,
+            _dragPrimary.EffectiveHeight,
+            _draggingNodes
+        );
         targetX += guideDx;
         targetY += guideDy;
 
