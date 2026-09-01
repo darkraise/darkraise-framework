@@ -291,8 +291,14 @@ internal sealed class GraphNodeHost : ContainerControl
     protected override BoxStyle ComputeBoxStyle()
     {
         // A shape paints its own outline and its own selection ring; the card chrome would frame
-        // a circle with a rectangle. Children are left unclipped so a Below/Above label shows.
-        if (Node.Shape is not null)
+        // a circle with a rectangle. Children are left unclipped so a Below/Above label shows, and
+        // so does anything else a shaped node hangs outside its box — a badge above the top edge,
+        // a port dot overhanging a side.
+        //
+        // Geometry counts as a shape here. It is the outline for painting, edge attachment, hover
+        // and routing everywhere else, so a consumer that brings its own shape vocabulary rather
+        // than picking from the registry was getting a card drawn behind every node it painted.
+        if (Node.IsShaped)
             return new() { ClipChildren = false };
 
         bool hovered = Parent is NodeGraph graph && ReferenceEquals(graph.HoveredNode, Node);

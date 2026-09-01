@@ -41,7 +41,7 @@ public partial class NodeGraph
         float h = MathF.Max(0f, node.EffectiveHeight - band);
         float originY = placement == LabelPlacement.Above ? band : 0f;
         var rect =
-            node.Geometry is not null || node.Shape is not null
+            node.IsShaped
                 ? node.ResolvedGeometry.LabelRect(w, h, placement)
                 : ShapeMath.LabelStrip(w, h, placement);
 

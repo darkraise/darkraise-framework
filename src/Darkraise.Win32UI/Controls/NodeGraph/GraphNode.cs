@@ -251,6 +251,15 @@ public sealed class GraphNode
     /// </summary>
     internal IShapeGeometry ResolvedGeometry => _geometry ?? ShapeGeometryRegistry.For(Shape ?? GraphShape.Rectangle);
 
+    /// <summary>
+    /// Whether this node carries an outline of its own — a registry shape or geometry the consumer
+    /// brought. Everything that asks "does this node paint its own border" must ask it this way:
+    /// <see cref="ResolvedGeometry"/> is never null, so testing that instead answers yes for every
+    /// node, and testing <see cref="Shape"/> alone answers no for a custom-geometry node and hands
+    /// it card chrome its own outline is already drawing.
+    /// </summary>
+    internal bool IsShaped => _geometry is not null || _shape is not null;
+
     /// <summary>Paint style for a <c>"shape"</c> node. Always present; every field nullable.</summary>
     public GraphNodeStyle Style { get; }
 
