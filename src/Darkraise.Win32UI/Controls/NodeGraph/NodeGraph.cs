@@ -501,20 +501,99 @@ public partial class NodeGraph : ContainerControl
     /// </summary>
     public override void PerformLayout()
     {
+        if (_syncingHostBounds)
+        {
+            _hostBoundsResyncPending = true;
+            return;
+        }
+
         SyncNodeHostBounds();
         SyncOverlayBounds();
     }
 
+    private bool _syncingHostBounds;
+
+    private bool _hostBoundsResyncPending;
+
+    /// <summary>How many times one sync will re-run when the pass itself asked for another. Detail
+    /// visibility is a pure function of zoom, card height and the floor, none of which a pass can
+    /// change, so the second pass settles it; the third exists only so a consumer that does move
+    /// something cannot spin here forever.</summary>
+    private const int MaxHostBoundsSyncPasses = 3;
+
+    internal int HostBoundsSyncPassCountForTests { get; private set; }
+
+    /// <summary>
+    /// Position every host from the model, at most once at a time.
+    /// <para/>
+    /// The re-entrancy guard is load-bearing, not defensive. A host's <see cref="GraphNodeHost.SyncBounds"/>
+    /// writes <c>Visible</c> and tells its content whether the card still clears the detail floor;
+    /// both reach <see cref="Control.Visible"/>, whose setter calls <c>RequestHostLayout</c>, which
+    /// walks to the nearest non-visual ancestor — this graph — and calls <see cref="PerformLayout"/>
+    /// on it synchronously. Without the guard that restarts the loop from the top, the next host to
+    /// flip restarts it again, and the nesting is one level per flipping node: a 241-node script
+    /// crossing the floor on one zoom step recursed 241 deep and overflowed the stack. Coalescing
+    /// into one more pass is what makes a flip storm cost two passes instead of N frames.
+    /// </summary>
     private void SyncNodeHostBounds()
     {
-        foreach (var host in _hosts.Values)
-            host.SyncBounds(this);
+        if (_syncingHostBounds)
+        {
+            _hostBoundsResyncPending = true;
+            return;
+        }
+
+        _syncingHostBounds = true;
+        try
+        {
+            for (int pass = 0; pass < MaxHostBoundsSyncPasses; pass++)
+            {
+                _hostBoundsResyncPending = false;
+                HostBoundsSyncPassCountForTests++;
+                foreach (var host in _hosts.Values)
+                    host.SyncBounds(this);
+                if (!_hostBoundsResyncPending)
+                    break;
+            }
+        }
+        finally
+        {
+            _syncingHostBounds = false;
+            _hostBoundsResyncPending = false;
+        }
     }
+
+    internal void ResetHostBoundsSyncPassCountForTests() => HostBoundsSyncPassCountForTests = 0;
 
     private void SyncNodeHostBounds(GraphNode node)
     {
-        if (_hosts.TryGetValue(node.Id, out var host))
+        if (_syncingHostBounds)
+        {
+            _hostBoundsResyncPending = true;
+            return;
+        }
+
+        if (!_hosts.TryGetValue(node.Id, out var host))
+            return;
+
+        _syncingHostBounds = true;
+        try
+        {
             host.SyncBounds(this);
+        }
+        finally
+        {
+            _syncingHostBounds = false;
+        }
+
+        // One host's sync can still ask the graph to lay out again — its content flipped something
+        // whose setter reports upward. Answer that once, over the whole graph, rather than leaving
+        // the request dropped.
+        if (_hostBoundsResyncPending)
+        {
+            _hostBoundsResyncPending = false;
+            SyncNodeHostBounds();
+        }
     }
 
     /// <summary>
