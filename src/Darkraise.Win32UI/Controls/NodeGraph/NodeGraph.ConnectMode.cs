@@ -28,12 +28,7 @@ public partial class NodeGraph
         if (mode == GraphConnectMode.Ports)
             return GraphConnectMode.Ports;
 
-        // Two different quantities, because the affordances shrink from opposite directions: the
-        // disc is what the user aims at, while for the band it is the interior left over that has
-        // to stay big enough — a band on a tiny node is most of the node.
-        float extent = MathF.Min(node.EffectiveWidth, node.EffectiveHeight);
-        float affordance =
-            mode == GraphConnectMode.Center ? CenterGripRadiusFor(node) : extent / 2f - Options.Interaction.PerimeterHoverBand;
+        float affordance = ConnectAffordanceExtent(node, mode);
 
         // The graph-unit floor is about the node, the screen floor about the camera: a node big
         // enough on paper is still unhittable at a hundredth of its size.
@@ -41,6 +36,37 @@ public partial class NodeGraph
             return GraphConnectMode.Ports;
 
         return mode;
+    }
+
+    /// <summary>
+    /// Two different quantities, because the affordances shrink from opposite directions: the disc
+    /// is what the user aims at, while for the band it is the interior left over that has to stay
+    /// big enough — a band on a tiny node is most of the node.
+    /// </summary>
+    private float ConnectAffordanceExtent(GraphNode node, GraphConnectMode mode) =>
+        mode == GraphConnectMode.Center
+            ? CenterGripRadiusFor(node)
+            : (MathF.Min(node.EffectiveWidth, node.EffectiveHeight) / 2f) - Options.Interaction.PerimeterHoverBand;
+
+    /// <summary>
+    /// Whether this node's configured affordance is big enough on the node but too small on SCREEN
+    /// at the current zoom.
+    /// <para/>
+    /// <see cref="EffectiveConnectMode"/> falls back to ports for both floors, because a press has
+    /// to resolve to something either way. Painting is the one caller that must tell them apart. A
+    /// node too small in graph units keeps its ports and they are worth drawing — the node is small,
+    /// the camera is not. A node the CAMERA has shrunk past aiming has ports exactly as unhittable
+    /// as the ring it gave up, so drawing them adds four dots per node to a view whose cards are
+    /// already down to their outline.
+    /// </summary>
+    internal bool ConnectAffordanceLostToZoom(GraphNode node)
+    {
+        var mode = Options.Interaction.ConnectMode;
+        if (mode == GraphConnectMode.Ports)
+            return false;
+
+        float affordance = ConnectAffordanceExtent(node, mode);
+        return affordance >= MinConnectAffordance && affordance * _viewport.Zoom < MinConnectAffordanceScreen;
     }
 
     /// <summary>

@@ -33,10 +33,18 @@ public partial class NodeGraph
 
     internal (GraphNode Node, GraphHandle Handle)? ConnectionSnapTargetForTests => _connectionSnap;
 
+    /// <summary>The node a drop would land on right now, or null. Distinct from
+    /// <see cref="IsConnecting"/>, which is true of the GRAPH for the length of a drag and so cannot
+    /// tell one node from another.</summary>
+    internal GraphNode? ConnectionSnapNode => _connectionSnap?.Node;
+
     internal bool ConnectionSnapIsValidForTests => _connectionSnapIsValid;
 
     internal void BeginConnectionForTests(GraphNode node, GraphHandle handle, int screenX, int screenY) =>
         BeginConnection(node, handle, screenX, screenY);
+
+    /// <summary>Test seam: drag the free end, which is what resolves the drop target.</summary>
+    internal void UpdateConnectionForTests(int screenX, int screenY) => UpdateConnection(screenX, screenY);
 
     private void BeginConnection(GraphNode node, GraphHandle handle, int screenX, int screenY)
     {

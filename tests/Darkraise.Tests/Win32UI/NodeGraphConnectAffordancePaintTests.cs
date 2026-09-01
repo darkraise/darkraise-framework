@@ -51,17 +51,59 @@ public class NodeGraphConnectAffordancePaintTests
         Assert.Equal(1, host.CenterGripPaintCountForTests);
     }
 
+    /// <summary>
+    /// A centre-connect node never paints ports, drag or no drag. The ring is already the drop
+    /// affordance; four dots as well said it twice, on a card usually too small to hold them.
+    /// </summary>
     [Fact]
-    public void PortsComeBackWhileAConnectionIsInFlightBecauseTheyAreTheDropTargets()
+    public void ACentreModeNodePaintsNoPortsEvenMidDrag()
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
         var source = graph.Nodes["a"]!;
         graph.BeginConnectionForTests(source, source.Handles.First(h => h.Kind == HandleKind.Source), 150, 125);
+        graph.UpdateConnectionForTests(450, 125);
 
         var host = NodeGraphCenterConnectTests.HostOf(graph, "b");
         VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
 
-        Assert.True(host.HandlePaintCountForTests > 0);
+        Assert.Equal(0, host.HandlePaintCountForTests);
+    }
+
+    /// <summary>
+    /// The drag lights up the node it would land on, and only that one. Keying this on the graph's
+    /// own IsConnecting painted an affordance on every node at once, which on a large script buried
+    /// the one that mattered among hundreds that did not.
+    /// </summary>
+    [Fact]
+    public void OnlyTheDropCandidatePaintsItsRingMidDrag()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        var source = graph.Nodes["a"]!;
+        graph.BeginConnectionForTests(source, source.Handles.First(h => h.Kind == HandleKind.Source), 150, 125);
+        graph.UpdateConnectionForTests(450, 125);
+        Assert.Same(graph.Nodes["b"], graph.ConnectionSnapNode);
+
+        var host = NodeGraphCenterConnectTests.HostOf(graph, "b");
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+
+        Assert.Equal(1, host.CenterGripPaintCountForTests);
+    }
+
+    /// <summary>And a node the drag is nowhere near stays quiet.</summary>
+    [Fact]
+    public void ANodeTheDragIsNotOverPaintsNothing()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        var source = graph.Nodes["a"]!;
+        graph.BeginConnectionForTests(source, source.Handles.First(h => h.Kind == HandleKind.Source), 150, 125);
+        graph.UpdateConnectionForTests(700, 500);
+        Assert.Null(graph.ConnectionSnapNode);
+
+        var host = NodeGraphCenterConnectTests.HostOf(graph, "b");
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+
+        Assert.Equal(0, host.CenterGripPaintCountForTests);
+        Assert.Equal(0, host.HandlePaintCountForTests);
     }
 
     [Fact]

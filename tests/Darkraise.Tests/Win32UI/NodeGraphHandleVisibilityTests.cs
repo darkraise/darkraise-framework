@@ -68,16 +68,28 @@ public class NodeGraphHandleVisibilityTests
         Assert.True(HandlesPainted(graph, "b") >= 2);
     }
 
-    /// <summary>The drop targets of a connection drag must be visible on every node, or the user
-    /// is dragging toward ports they cannot see.</summary>
+    /// <summary>
+    /// A connection drag shows the drop target its handles, and shows them to no one else. Painting
+    /// every node's handles for the length of a drag -- which is what keying on the graph's own
+    /// IsConnecting did -- made the node the drop would actually land on indistinguishable from the
+    /// rest of the graph.
+    /// </summary>
     [Fact]
-    public void AConnectionDragShowsHandlesOnEveryNode()
+    public void AConnectionDragShowsHandlesOnTheDropTargetOnly()
     {
         var graph = TwoNodes();
         var a = graph.Nodes["a"]!;
         var source = a.Handles.First(h => h.Kind == HandleKind.Source);
 
         graph.BeginConnectionForTests(a, source, 200, 125);
+        graph.UpdateConnectionForTests(700, 500);
+        Assert.Null(graph.ConnectionSnapNode);
+        Assert.Equal(0, HandlesPainted(graph, "b"));
+
+        // Onto b's left port. Under Ports mode a drop resolves to a HANDLE, not to the body, so the
+        // node centre is not a drop target here.
+        graph.UpdateConnectionForTests(400, 125);
+        Assert.Same(graph.Nodes["b"], graph.ConnectionSnapNode);
         Assert.True(HandlesPainted(graph, "b") >= 2);
 
         graph.CancelConnectionForTests();
