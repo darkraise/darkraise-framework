@@ -210,18 +210,32 @@ internal sealed class GraphNodeHost : ContainerControl
         // would offer the user targets that NodeGraph.HandleAt and FindSnapTarget both refuse.
         bool active = Node.Selected || ReferenceEquals(graph.HoveredNode, Node);
         bool showGrips = Node.EdgeAttachment == EdgeAttachment.Perimeter && active;
-        bool showHandles = graph.Options.Nodes.HandleVisibility == GraphHandleVisibility.Always || active || graph.IsConnecting;
 
-        // On a node that connects from its centre the ports are no longer press targets, so painting
-        // them would offer an affordance that does nothing. They come back for the length of a drag,
-        // when they are the drop targets and a target nobody can see is one nobody can aim for.
+        // A drag lights up the node it would land on, not the whole graph. IsConnecting is true of
+        // the GRAPH, so keying on it painted an affordance on every node at once — on a 241-node
+        // script the canvas filled with rings and ports the moment a link was picked up, and the one
+        // that mattered was indistinguishable from the 240 that did not.
+        bool dropCandidate = graph.IsConnecting && ReferenceEquals(graph.ConnectionSnapNode, Node);
+        bool showHandles = graph.Options.Nodes.HandleVisibility == GraphHandleVisibility.Always || active || dropCandidate;
+
+        // A node that connects from its centre never paints ports. They are not press targets at
+        // rest, and during a drag the ring is already the drop affordance — four dots as well only
+        // told the user a second time, on top of a card too small to hold them.
         bool centreMode = graph.EffectiveConnectMode(Node) == GraphConnectMode.Center;
+
+        // The camera, not the node, took the affordance away. Hit-testing keeps the fallback -- a
+        // press still resolves to a port -- but PAINTING the ports it fell back to is noise at this
+        // size: they are as unhittable as the ring they replaced, and they smear the outline that is
+        // all a card zoomed this far out still has to say. A node that is merely SMALL keeps its
+        // ports, because there the node shrank and the camera did not.
+        bool belowAimingFloor = graph.ConnectAffordanceLostToZoom(Node);
+
         IReadOnlyList<GraphHandle> handles =
-            centreMode && !graph.IsConnecting ? []
+            centreMode ? []
             : Node.EdgeAttachment == EdgeAttachment.Perimeter ? (showGrips ? graph.ActiveGrips(Node) : [])
             : Node.Handles;
 
-        if (Node.Connectable && showHandles)
+        if (Node.Connectable && showHandles && !belowAimingFloor)
             foreach (var handle in handles)
             {
                 if (!handle.Connectable)
