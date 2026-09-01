@@ -10,13 +10,29 @@ public sealed class GraphEdgeOptions : GraphOptionsGroup
     private float _corridorMargin = 6f; // clearance in graph units the corridor router keeps around each card
 
     /// <summary>Backs the control's <c>ConnectionLineRouting</c>, renamed.</summary>
-    public GraphEdgeRouting Routing { get => _routing; set => Set(ref _routing, value); }
+    public GraphEdgeRouting Routing
+    {
+        get => _routing;
+        set => Set(ref _routing, value);
+    }
 
-    public bool SpreadStepEdges { get => _spreadStepEdges; set => Set(ref _spreadStepEdges, value); }
+    public bool SpreadStepEdges
+    {
+        get => _spreadStepEdges;
+        set => Set(ref _spreadStepEdges, value);
+    }
 
-    public bool RouteAroundObstacles { get => _routeAroundObstacles; set => Set(ref _routeAroundObstacles, value); }
+    public bool RouteAroundObstacles
+    {
+        get => _routeAroundObstacles;
+        set => Set(ref _routeAroundObstacles, value);
+    }
 
-    public bool BundleFanIn { get => _bundleFanIn; set => Set(ref _bundleFanIn, value); }
+    public bool BundleFanIn
+    {
+        get => _bundleFanIn;
+        set => Set(ref _bundleFanIn, value);
+    }
 
     /// <summary>
     /// Validation and the half-unit floor live here, not on the control's forwarder, so a direct

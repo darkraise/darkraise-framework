@@ -129,9 +129,11 @@ internal sealed class UmlUseCaseGeometry : IShapeGeometry
 
     public ShapeRect DefaultSize => new(0f, 0f, 150f, 70f);
 
-    public void Outline(IPathBuilder path, float w, float h, float cornerRadius) => EllipseGeometry.Instance.Outline(path, w, h, cornerRadius);
+    public void Outline(IPathBuilder path, float w, float h, float cornerRadius) =>
+        EllipseGeometry.Instance.Outline(path, w, h, cornerRadius);
 
-    public GraphPoint PerimeterToward(float w, float h, GraphPoint target) => EllipseGeometry.Instance.PerimeterToward(w, h, target);
+    public GraphPoint PerimeterToward(float w, float h, GraphPoint target) =>
+        EllipseGeometry.Instance.PerimeterToward(w, h, target);
 
     public ShapeRect LabelRect(float w, float h, LabelPlacement placement) => EllipseGeometry.Instance.LabelRect(w, h, placement);
 }

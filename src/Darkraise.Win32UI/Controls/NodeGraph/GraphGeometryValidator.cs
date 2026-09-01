@@ -25,7 +25,13 @@ internal static class GraphGeometryValidator
         }
 
         int nodeOverlaps = ReportNodeOverlaps(nodes, contentIndex, ContentBounds, GraphGeometryIssueKind.NodeNode, issues);
-        int footprintOverlaps = ReportNodeOverlaps(nodes, obstacleIndex, node => node.ObstacleBounds, GraphGeometryIssueKind.FootprintFootprint, issues);
+        int footprintOverlaps = ReportNodeOverlaps(
+            nodes,
+            obstacleIndex,
+            node => node.ObstacleBounds,
+            GraphGeometryIssueKind.FootprintFootprint,
+            issues
+        );
 
         var rendered = new List<RenderedEdge>(visibleEdges.Count);
         int edgeNodeIntersections = 0;
@@ -45,15 +51,14 @@ internal static class GraphGeometryValidator
         var bridgeMarks = graph.BridgesForValidation;
         var usedBridgeMarks = new bool[bridgeMarks.Count];
         int unmarkedCrossings = 0;
-        var pointContacts = contacts
-            .Where(contact => contact.Kind != SegmentIntersectionKind.CollinearOverlap)
-            .ToList();
+        var pointContacts = contacts.Where(contact => contact.Kind != SegmentIntersectionKind.CollinearOverlap).ToList();
         var bridgeOwner = Enumerable.Repeat(-1, bridgeMarks.Count).ToArray();
         var contactBridge = Enumerable.Repeat(-1, pointContacts.Count).ToArray();
 
         bool AssignBridge(int contactIndex, bool[] visited)
         {
-            var candidates = Enumerable.Range(0, bridgeMarks.Count)
+            var candidates = Enumerable
+                .Range(0, bridgeMarks.Count)
                 .Where(bridge => Matches(pointContacts[contactIndex], bridgeMarks[bridge]))
                 .OrderBy(bridge => DistanceSquared(pointContacts[contactIndex].At, bridgeMarks[bridge].At))
                 .ThenBy(bridge => bridge)
@@ -80,7 +85,9 @@ internal static class GraphGeometryValidator
 
         foreach (var contact in contacts.Where(contact => contact.Kind == SegmentIntersectionKind.CollinearOverlap))
         {
-            issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.EdgeOverlap, contact.Primary.Id, contact.Secondary.Id, contact.At));
+            issues.Add(
+                new GraphGeometryIssue(GraphGeometryIssueKind.EdgeOverlap, contact.Primary.Id, contact.Secondary.Id, contact.At)
+            );
         }
         // An unmarked crossing is a broken promise, so it can only be raised against a layout that
         // made one. A layout that classified its routes did: an accepted pair lies in a planar
@@ -90,16 +97,23 @@ internal static class GraphGeometryValidator
         // not planar and reporting each of its crossings refused a drawing that was otherwise
         // clean. Marking them instead was measured and rejected: on a dense graph it manufactures
         // a jump per crossing and cost 3.5x the routing budget.
-        bool claimsPlanarity = bridgeMarks.Count > 0
-            || graph.Edges.Any(edge =>
-                (edge.IsPlanarAcceptedRoute || edge.IsResidualRoute) && graph.EdgeEndpointsVisible(edge));
+        bool claimsPlanarity =
+            bridgeMarks.Count > 0
+            || graph.Edges.Any(edge => (edge.IsPlanarAcceptedRoute || edge.IsResidualRoute) && graph.EdgeEndpointsVisible(edge));
         for (int contact = 0; claimsPlanarity && contact < pointContacts.Count; contact++)
         {
             if (contactBridge[contact] < 0)
             {
                 unmarkedCrossings++;
                 LogicalContact missing = pointContacts[contact];
-                issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.UnmarkedCrossing, missing.Primary.Id, missing.Secondary.Id, missing.At));
+                issues.Add(
+                    new GraphGeometryIssue(
+                        GraphGeometryIssueKind.UnmarkedCrossing,
+                        missing.Primary.Id,
+                        missing.Secondary.Id,
+                        missing.At
+                    )
+                );
             }
         }
 
@@ -109,11 +123,9 @@ internal static class GraphGeometryValidator
                 continue;
             unmarkedCrossings++;
             GraphBridge extra = bridgeMarks[bridge];
-            issues.Add(new GraphGeometryIssue(
-                GraphGeometryIssueKind.UnmarkedCrossing,
-                extra.OverEdgeId,
-                extra.UnderEdgeId,
-                extra.At));
+            issues.Add(
+                new GraphGeometryIssue(GraphGeometryIssueKind.UnmarkedCrossing, extra.OverEdgeId, extra.UnderEdgeId, extra.At)
+            );
         }
 
         int edgeOverlaps = contacts.Count(contact => contact.Kind == SegmentIntersectionKind.CollinearOverlap);
@@ -130,7 +142,8 @@ internal static class GraphGeometryValidator
             bends,
             edgeLength,
             clock.ElapsedMilliseconds,
-            issues);
+            issues
+        );
     }
 
     /// <summary>
@@ -142,21 +155,20 @@ internal static class GraphGeometryValidator
     {
         if (!graph.Edges.Any(edge => edge.IsResidualRoute && graph.EdgeEndpointsVisible(edge)))
             return [];
-        var rendered = graph.Edges
-            .Where(graph.EdgeEndpointsVisible)
+        var rendered = graph
+            .Edges.Where(graph.EdgeEndpointsVisible)
             .Select(edge => new RenderedEdge(edge, graph.RenderedPathFor(edge)))
             .ToList();
         return FindContacts(rendered)
-            .Where(contact => contact.Kind != SegmentIntersectionKind.CollinearOverlap
-                && (contact.Primary.IsResidualRoute || contact.Secondary.IsResidualRoute))
+            .Where(contact =>
+                contact.Kind != SegmentIntersectionKind.CollinearOverlap
+                && (contact.Primary.IsResidualRoute || contact.Secondary.IsResidualRoute)
+            )
             .Select(contact =>
             {
-                GraphEdge over = CompareBridgePriority(contact.Primary, contact.Secondary) <= 0
-                    ? contact.Primary
-                    : contact.Secondary;
-                GraphEdge under = ReferenceEquals(over, contact.Primary)
-                    ? contact.Secondary
-                    : contact.Primary;
+                GraphEdge over =
+                    CompareBridgePriority(contact.Primary, contact.Secondary) <= 0 ? contact.Primary : contact.Secondary;
+                GraphEdge under = ReferenceEquals(over, contact.Primary) ? contact.Secondary : contact.Primary;
                 return new GraphBridge(over.Id, under.Id, contact.At, radius);
             })
             .OrderBy(bridge => bridge.OverEdgeId, StringComparer.Ordinal)
@@ -180,13 +192,15 @@ internal static class GraphGeometryValidator
                     if (ReferenceEquals(previous.Edge, current.Edge))
                         continue;
 
-                    RouteSegment primary = StringComparer.Ordinal.Compare(previous.Edge.Id, current.Edge.Id) <= 0
-                        ? previous
-                        : current;
-                    RouteSegment secondary = ReferenceEquals(primary, previous)
-                        ? current
-                        : previous;
-                    SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(primary.A, primary.B, secondary.A, secondary.B);
+                    RouteSegment primary =
+                        StringComparer.Ordinal.Compare(previous.Edge.Id, current.Edge.Id) <= 0 ? previous : current;
+                    RouteSegment secondary = ReferenceEquals(primary, previous) ? current : previous;
+                    SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(
+                        primary.A,
+                        primary.B,
+                        secondary.A,
+                        secondary.B
+                    );
                     if (kind is SegmentIntersectionKind.None or SegmentIntersectionKind.SharedEndpoint)
                         continue;
                     if (kind == SegmentIntersectionKind.CollinearOverlap)
@@ -197,7 +211,8 @@ internal static class GraphGeometryValidator
                             primary,
                             secondary,
                             kind,
-                            GraphGeometry.Contact(primary.A, primary.B, secondary.A, secondary.B, kind));
+                            GraphGeometry.Contact(primary.A, primary.B, secondary.A, secondary.B, kind)
+                        );
                 }
                 segmentIndex.Add(current, Bounds(current.A, current.B));
             }
@@ -208,18 +223,20 @@ internal static class GraphGeometryValidator
     private static int CompareBridgePriority(GraphEdge left, GraphEdge right)
     {
         int priority = right.SemanticRoutingPriority.CompareTo(left.SemanticRoutingPriority);
-        return priority != 0
-            ? priority
-            : StringComparer.Ordinal.Compare(left.Id, right.Id);
+        return priority != 0 ? priority : StringComparer.Ordinal.Compare(left.Id, right.Id);
     }
 
     private static bool Matches(LogicalContact contact, GraphBridge bridge)
     {
         bool samePair =
-            (string.Equals(contact.Primary.Id, bridge.OverEdgeId, StringComparison.Ordinal)
-                && string.Equals(contact.Secondary.Id, bridge.UnderEdgeId, StringComparison.Ordinal))
-            || (string.Equals(contact.Primary.Id, bridge.UnderEdgeId, StringComparison.Ordinal)
-                && string.Equals(contact.Secondary.Id, bridge.OverEdgeId, StringComparison.Ordinal));
+            (
+                string.Equals(contact.Primary.Id, bridge.OverEdgeId, StringComparison.Ordinal)
+                && string.Equals(contact.Secondary.Id, bridge.UnderEdgeId, StringComparison.Ordinal)
+            )
+            || (
+                string.Equals(contact.Primary.Id, bridge.UnderEdgeId, StringComparison.Ordinal)
+                && string.Equals(contact.Secondary.Id, bridge.OverEdgeId, StringComparison.Ordinal)
+            );
         return samePair
             && MathF.Abs(contact.At.X - bridge.At.X) <= BridgeTolerance
             && MathF.Abs(contact.At.Y - bridge.At.Y) <= BridgeTolerance;
@@ -237,7 +254,8 @@ internal static class GraphGeometryValidator
         GraphSpatialIndex<int> index,
         Func<GraphNode, GraphRect> bounds,
         GraphGeometryIssueKind kind,
-        List<GraphGeometryIssue> issues)
+        List<GraphGeometryIssue> issues
+    )
     {
         int count = 0;
         for (int i = 0; i < nodes.Count; i++)
@@ -261,7 +279,8 @@ internal static class GraphGeometryValidator
         RenderedEdgePath path,
         IReadOnlyList<GraphNode> nodes,
         GraphSpatialIndex<int> obstacleIndex,
-        List<GraphGeometryIssue> issues)
+        List<GraphGeometryIssue> issues
+    )
     {
         int count = 0;
         var reported = new HashSet<int>();
@@ -279,7 +298,14 @@ internal static class GraphGeometryValidator
 
                 reported.Add(nodeIndex);
                 count++;
-                issues.Add(new GraphGeometryIssue(GraphGeometryIssueKind.EdgeNode, edge.Id, node.Id, SegmentRectanglePoint(a, b, node.ObstacleBounds)));
+                issues.Add(
+                    new GraphGeometryIssue(
+                        GraphGeometryIssueKind.EdgeNode,
+                        edge.Id,
+                        node.Id,
+                        SegmentRectanglePoint(a, b, node.ObstacleBounds)
+                    )
+                );
             }
         }
 
@@ -343,15 +369,14 @@ internal static class GraphGeometryValidator
 
     private static GraphRect ContentBounds(GraphNode node) => new(node.X, node.Y, node.EffectiveWidth, node.EffectiveHeight);
 
-    private static GraphRect Bounds(GraphPoint a, GraphPoint b) => new(
-        MathF.Min(a.X, b.X),
-        MathF.Min(a.Y, b.Y),
-        MathF.Abs(b.X - a.X),
-        MathF.Abs(b.Y - a.Y));
+    private static GraphRect Bounds(GraphPoint a, GraphPoint b) =>
+        new(MathF.Min(a.X, b.X), MathF.Min(a.Y, b.Y), MathF.Abs(b.X - a.X), MathF.Abs(b.Y - a.Y));
 
-    private static GraphPoint OverlapPoint(GraphRect a, GraphRect b) => new(
-        MathF.Max(MathF.Min(a.X, a.Right), MathF.Min(b.X, b.Right)),
-        MathF.Max(MathF.Min(a.Y, a.Bottom), MathF.Min(b.Y, b.Bottom)));
+    private static GraphPoint OverlapPoint(GraphRect a, GraphRect b) =>
+        new(
+            MathF.Max(MathF.Min(a.X, a.Right), MathF.Min(b.X, b.Right)),
+            MathF.Max(MathF.Min(a.Y, a.Bottom), MathF.Min(b.Y, b.Bottom))
+        );
 
     private static GraphPoint SegmentRectanglePoint(GraphPoint a, GraphPoint b, GraphRect rect)
     {
@@ -412,12 +437,14 @@ internal static class GraphGeometryValidator
         RouteSegment primary,
         RouteSegment secondary,
         SegmentIntersectionKind kind,
-        GraphContact point)
+        GraphContact point
+    )
     {
         LogicalContact? duplicate = contacts.FirstOrDefault(contact =>
             ReferenceEquals(contact.Primary, primary.Edge)
             && ReferenceEquals(contact.Secondary, secondary.Edge)
-            && contact.Identity == point.Identity);
+            && contact.Identity == point.Identity
+        );
         if (duplicate is not null)
         {
             if (kind > duplicate.Kind)
@@ -433,11 +460,14 @@ internal static class GraphGeometryValidator
         var span = OverlapSpan(primary.A, primary.B, secondary.A, secondary.B);
         foreach (var contact in contacts)
         {
-            if (!ReferenceEquals(contact.Primary, primary.Edge)
+            if (
+                !ReferenceEquals(contact.Primary, primary.Edge)
                 || !ReferenceEquals(contact.Secondary, secondary.Edge)
                 || contact.Kind != SegmentIntersectionKind.CollinearOverlap
                 || contact.Span is null
-                || GraphGeometry.IntersectSegments(contact.Span.Start, contact.Span.End, span.Start, span.End) == SegmentIntersectionKind.None)
+                || GraphGeometry.IntersectSegments(contact.Span.Start, contact.Span.End, span.Start, span.End)
+                    == SegmentIntersectionKind.None
+            )
                 continue;
 
             contact.Span = UnionSpan(contact.Span, span);
@@ -445,7 +475,9 @@ internal static class GraphGeometryValidator
             return;
         }
 
-        contacts.Add(new LogicalContact(primary.Edge, secondary.Edge, SegmentIntersectionKind.CollinearOverlap, span.Start) { Span = span });
+        contacts.Add(
+            new LogicalContact(primary.Edge, secondary.Edge, SegmentIntersectionKind.CollinearOverlap, span.Start) { Span = span }
+        );
     }
 
     private static ContactSpan OverlapSpan(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d)
@@ -466,7 +498,8 @@ internal static class GraphGeometryValidator
         var points = new[] { first.Start, first.End, second.Start, second.End };
         return new ContactSpan(
             points.OrderBy(point => useX ? point.X : point.Y).First(),
-            points.OrderByDescending(point => useX ? point.X : point.Y).First());
+            points.OrderByDescending(point => useX ? point.X : point.Y).First()
+        );
     }
 
     private static GraphPoint PointAt(GraphPoint a, GraphPoint b, bool useX, float value)

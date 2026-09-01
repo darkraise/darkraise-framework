@@ -158,7 +158,15 @@ internal sealed class CorridorMap
                 {
                     var cell = open[match];
                     open.RemoveAt(match);
-                    stillOpen.Add((MathF.Max(cell.Top, top), MathF.Min(cell.Bottom, bottom), cell.OriginalTop, cell.OriginalBottom, cell.Left));
+                    stillOpen.Add(
+                        (
+                            MathF.Max(cell.Top, top),
+                            MathF.Min(cell.Bottom, bottom),
+                            cell.OriginalTop,
+                            cell.OriginalBottom,
+                            cell.Left
+                        )
+                    );
                 }
                 else
                 {

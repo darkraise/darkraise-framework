@@ -39,7 +39,17 @@ internal sealed partial class ShapeContent
         string shown = _node.ShapeData?.Stereotype is { Length: > 0 } custom ? $"«{custom}»" : text;
         float size = Tokens.FontSizeCaption;
         var (tw, th) = ctx.MeasureText(shown, Tokens.FontFamily, size, 0);
-        ctx.DrawText(shown, Tokens.FontFamily, size, 0, style.TextColor, (w - tw) / 2f, ShapeMath.LabelPad / 2f, tw + 1f, th + 1f);
+        ctx.DrawText(
+            shown,
+            Tokens.FontFamily,
+            size,
+            0,
+            style.TextColor,
+            (w - tw) / 2f,
+            ShapeMath.LabelPad / 2f,
+            tw + 1f,
+            th + 1f
+        );
     }
 
     /// <summary>Divider under the name, then each compartment's lines with a divider between compartments.</summary>

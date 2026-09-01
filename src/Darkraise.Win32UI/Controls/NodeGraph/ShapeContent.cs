@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -31,7 +31,7 @@ internal sealed partial class ShapeContent : Control
 
     internal static ShapeContent For(GraphNode node) => new(node);
 
-    private IShapeGeometry Geometry => ShapeGeometryRegistry.For(_node.Shape ?? GraphShape.Rectangle);
+    private IShapeGeometry Geometry => _node.ResolvedGeometry;
 
     public override Size MeasureOverride(Size available)
     {

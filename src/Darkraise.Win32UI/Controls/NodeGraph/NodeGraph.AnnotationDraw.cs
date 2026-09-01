@@ -109,6 +109,14 @@ public partial class NodeGraph
         float w = MathF.Abs(_drawCurrentX - _pressX);
         float h = MathF.Abs(_drawCurrentY - _pressY);
         ctx.FillRectangle(x, y, w, h, Tokens.SelectionFill);
-        ctx.DrawRectangle(x, y, w, h, Tokens.Primary.Base, PendingAnnotationBorderWidth, DashStyle.Dash(PendingAnnotationDashLength, PendingAnnotationDashLength));
+        ctx.DrawRectangle(
+            x,
+            y,
+            w,
+            h,
+            Tokens.Primary.Base,
+            PendingAnnotationBorderWidth,
+            DashStyle.Dash(PendingAnnotationDashLength, PendingAnnotationDashLength)
+        );
     }
 }

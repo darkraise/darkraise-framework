@@ -48,8 +48,8 @@ internal sealed class RectGrid
         {
             var (c0, c1, r0, r1) = Range(rects[i]);
             for (int r = r0; r <= r1; r++)
-                for (int c = c0; c <= c1; c++)
-                    _bins[(r * _columns) + c].Add(i);
+            for (int c = c0; c <= c1; c++)
+                _bins[(r * _columns) + c].Add(i);
         }
     }
 

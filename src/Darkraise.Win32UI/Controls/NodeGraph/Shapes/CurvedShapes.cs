@@ -140,8 +140,7 @@ internal sealed class TextGeometry : PolygonGeometry
 
     public override ShapeRect DefaultSize => new(0f, 0f, 120f, 32f);
 
-    internal override GraphPoint[] Vertices(float w, float h) =>
-        [new(0f, 0f), new(w, 0f), new(w, h), new(0f, h)];
+    internal override GraphPoint[] Vertices(float w, float h) => [new(0f, 0f), new(w, 0f), new(w, h), new(0f, h)];
 }
 
 /// <summary>A sticky note: a rectangle with a folded bottom-right corner.</summary>
