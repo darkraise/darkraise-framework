@@ -77,7 +77,7 @@ public class NodeGraphZoomControlsTests
         Assert.Empty(graph.SelectedNodes);
         Assert.True(node.Draggable); // flag untouched
 
-        graph.OnMouseDown(MouseButton.Left, 400, 400);
+        graph.OnMouseDownForTests(MouseButton.Left, 400, 400);
         graph.OnMouseMove(440, 430);
         graph.OnMouseUp(MouseButton.Left, 440, 430);
         Assert.Equal(40f, graph.Viewport.X, 3); // pan still works
@@ -109,7 +109,7 @@ public class NodeGraphZoomControlsTests
         graph.SelectNode(node);
         graph.Options.Interaction.Interactive = false;
 
-        graph.OnMouseDown(MouseButton.Left, 500, 500);
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 500);
         graph.OnMouseUp(MouseButton.Left, 500, 500);
 
         Assert.Contains(node, graph.SelectedNodes);

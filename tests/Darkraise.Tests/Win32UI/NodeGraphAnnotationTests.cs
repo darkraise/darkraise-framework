@@ -330,7 +330,7 @@ public class NodeGraphAnnotationTests
         int changes = 0;
         graph.SelectionChanged += (_, _) => changes++;
 
-        graph.OnMouseDown(MouseButton.Left, 2, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 2, 150);
 
         Assert.Same(graph.Annotations["group"], graph.SelectedAnnotation);
         Assert.True(graph.Annotations["group"]!.Selected);
@@ -438,7 +438,7 @@ public class NodeGraphAnnotationTests
         annotation.Selectable = false;
         graph.Annotations.Add(annotation);
 
-        graph.OnMouseDown(MouseButton.Left, 2, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 2, 150);
 
         Assert.Null(graph.SelectedAnnotation);
     }
