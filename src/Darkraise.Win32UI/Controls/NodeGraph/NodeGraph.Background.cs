@@ -48,7 +48,18 @@ public partial class NodeGraph
     /// buys back the crispness that resampling a stretched tile would have cost. Dot centres sit at
     /// the middle of their cell, so no dot straddles a tile edge and the raster needs no wraparound.
     /// </summary>
-    private void PaintDots(IDrawingContext ctx, float startX, float startY, float gapX, float gapY, int columns, int rows, Color color)
+    private void PaintDots(
+        IDrawingContext ctx,
+        GraphPoint canvasTopLeft,
+        GraphPoint canvasBottomRight,
+        float startX,
+        float startY,
+        float gapX,
+        float gapY,
+        int columns,
+        int rows,
+        Color color
+    )
     {
         BackgroundBlitCountForTests = 0;
         if (columns <= 0 || rows <= 0)
@@ -58,6 +69,13 @@ public partial class NodeGraph
         // translation, so the graph origin's image and the zoom are between them the whole mapping.
         var (deviceOriginX, deviceOriginY) = ctx.TransformPoint(0f, 0f);
         float zoom = Viewport.Zoom;
+
+        // The canvas's own corners in device space. Width and Height are logical and canvas-relative;
+        // once the transform is reset the loop runs in window-relative device pixels, so a canvas
+        // mounted away from the window origin, or shown on a scaled display, must be bounded by
+        // these and not by its size.
+        var (deviceLeft, deviceTop) = ctx.TransformPoint(canvasTopLeft.X, canvasTopLeft.Y);
+        var (deviceRight, deviceBottom) = ctx.TransformPoint(canvasBottomRight.X, canvasBottomRight.Y);
 
         int gapDeviceX = Math.Max(1, (int)MathF.Round(gapX * zoom));
         int gapDeviceY = Math.Max(1, (int)MathF.Round(gapY * zoom));
@@ -82,9 +100,9 @@ public partial class NodeGraph
 
         // The pattern starts at or before the visible area by construction, but a tile spans several
         // cells, so step back to the first tile that can still touch the canvas.
-        while (tileOriginX > 0)
+        while (tileOriginX > deviceLeft)
             tileOriginX -= tileWidth;
-        while (tileOriginY > 0)
+        while (tileOriginY > deviceTop)
             tileOriginY -= tileHeight;
 
         uint state = ctx.SaveState();
@@ -93,9 +111,9 @@ public partial class NodeGraph
             // Device space, so the tile blits one pixel to one pixel. The clip the caller set is in
             // this same space, so the canvas still bounds the pattern.
             ctx.ResetTransform();
-            for (int y = tileOriginY; y < Height; y += tileHeight)
+            for (int y = tileOriginY; y < deviceBottom; y += tileHeight)
             {
-                for (int x = tileOriginX; x < Width; x += tileWidth)
+                for (int x = tileOriginX; x < deviceRight; x += tileWidth)
                 {
                     ctx.DrawImageData(_dotTile, tileWidth, tileHeight, x, y, tileWidth, tileHeight);
                     BackgroundBlitCountForTests++;
@@ -216,7 +234,7 @@ public partial class NodeGraph
                 // The count still reports the PATTERN — how many dots the backdrop contains — because
                 // that is the geometry worth pinning. What reaches the device is counted separately.
                 BackgroundDrawCountForTests = columns * rows;
-                PaintDots(ctx, startX, startY, gapX, gapY, columns, rows, color);
+                PaintDots(ctx, topLeft, bottomRight, startX, startY, gapX, gapY, columns, rows, color);
                 break;
 
             case GraphBackground.Lines:
