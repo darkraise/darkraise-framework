@@ -90,7 +90,7 @@ public class NodeGraphDetailFloorTests
     public void AZeroFloorKeepsEveryCardsDetailAtEveryZoom()
     {
         var (graph, spy) = Graph();
-        graph.DetailFloor = 0f;
+        graph.Options.Viewport.DetailFloor = 0f;
         graph.Viewport = new GraphViewport(0f, 0f, 0.25f);
 
         Assert.True(spy.DetailVisible);
@@ -114,7 +114,7 @@ public class NodeGraphDetailFloorTests
     {
         var (graph, _) = Graph();
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => graph.DetailFloor = -1f);
-        Assert.Throws<ArgumentOutOfRangeException>(() => graph.DetailFloor = float.NaN);
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.Options.Viewport.DetailFloor = -1f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.Options.Viewport.DetailFloor = float.NaN);
     }
 }

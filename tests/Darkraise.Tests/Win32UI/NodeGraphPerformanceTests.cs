@@ -31,8 +31,7 @@ public class NodeGraphPerformanceTests
             Width = 800,
             Height = 600,
             IsVisualNode = true,
-            Background = GraphBackground.Dots,
-            ShowMinimap = true,
+            Options = { Chrome = { Background = GraphBackground.Dots, ShowMinimap = true } },
         };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
 

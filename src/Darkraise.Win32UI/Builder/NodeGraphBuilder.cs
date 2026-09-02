@@ -97,11 +97,10 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
         return this;
     }
 
-    /// <summary>Sets the canvas backdrop pattern; a null gap tracks the snap grid.</summary>
-    public NodeGraphBuilder Background(GraphBackground background, float? gap = null)
+    /// <summary>Sets the canvas backdrop pattern, spaced by the snap grid.</summary>
+    public NodeGraphBuilder Background(GraphBackground background)
     {
         Control.Options.Chrome.Background = background;
-        Control.Options.Chrome.BackgroundGap = gap;
         return this;
     }
 
@@ -223,13 +222,6 @@ public class NodeGraphBuilder : ViewBuilder<NodeGraph, NodeGraphBuilder>
     public NodeGraphBuilder Guides(bool enabled = true)
     {
         Control.Options.Interaction.AlignmentGuides = enabled;
-        return this;
-    }
-
-    /// <summary>Scroll while a gesture sits at the canvas edge. On by default.</summary>
-    public NodeGraphBuilder AutoPan(bool enabled = true)
-    {
-        Control.Options.Interaction.AutoPan = enabled;
         return this;
     }
 

@@ -369,7 +369,7 @@ public class NodeGraphResizeTests
     {
         var graph = SelectedResizableNode();
         var node = graph.Nodes["a"]!;
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
 
         graph.OnMouseDown(MouseButton.Left, 200, 150);
         graph.OnMouseMove(240, 180);
@@ -392,7 +392,7 @@ public class NodeGraphResizeTests
 
         graph.OnMouseDown(MouseButton.Left, 200, 150);
         graph.OnMouseMove(240, 180);
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         graph.OnMouseUp(MouseButton.Left, 240, 180);
 
         Assert.Equal(100f, node.Width);
@@ -425,7 +425,7 @@ public class NodeGraphResizeTests
     public void SnapToGridQuantisesAResize()
     {
         var graph = SelectedResizableNode();
-        graph.SnapToGrid = true;
+        graph.Options.Viewport.SnapToGrid = true;
         var node = graph.Nodes["a"]!;
 
         graph.OnMouseDown(MouseButton.Left, 200, 150);

@@ -17,7 +17,7 @@ public class NodeGraphCorridorRoutingTests
             Width = 800,
             Height = 600,
             IsVisualNode = true,
-            RouteAroundObstacles = route,
+            Options = { Edges = { RouteAroundObstacles = route } },
         };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         return graph;
@@ -220,7 +220,7 @@ public class NodeGraphCorridorRoutingTests
     public void TheRouterWinsOverSpreadStepEdges()
     {
         var graph = Graph();
-        graph.SpreadStepEdges = true;
+        graph.Options.Edges.SpreadStepEdges = true;
         graph.Nodes.Add(Node("a", 0f, 0f));
         graph.Nodes.Add(Node("b", 0f, 100f));
         graph.Nodes.Add(Node("c", 0f, 200f));
@@ -242,7 +242,7 @@ public class NodeGraphCorridorRoutingTests
     public void BundleFanInSharesACorridorConceptWithoutSharedInteriorSegments()
     {
         var graph = Graph();
-        graph.BundleFanIn = true;
+        graph.Options.Edges.BundleFanIn = true;
         graph.Nodes.Add(Node("a", 0f, 0f));
         graph.Nodes.Add(Node("b", 0f, 100f));
         graph.Nodes.Add(Node("c", 0f, 200f));
@@ -286,12 +286,12 @@ public class NodeGraphCorridorRoutingTests
         graph.EnsureEdgesRouted();
         Assert.Equal(1, graph.LastRoutingMetrics!.Occluded);
 
-        graph.CorridorMargin = 2f;
+        graph.Options.Edges.CorridorMargin = 2f;
         Assert.Null(graph.LastRoutingMetrics);
         graph.EnsureEdgesRouted();
         Assert.Equal(0, graph.LastRoutingMetrics!.Occluded);
         Assert.False(RunsUnder(graph, "e", "b"));
-        Assert.Equal(2f, graph.CorridorMargin);
+        Assert.Equal(2f, graph.Options.Edges.CorridorMargin);
     }
 
     [Fact]

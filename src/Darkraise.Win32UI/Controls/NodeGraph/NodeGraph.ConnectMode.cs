@@ -13,6 +13,9 @@ public partial class NodeGraph
     [ThemeExempt("connect-affordance geometry, not themed chrome — the same floor projected to screen pixels")]
     private const float MinConnectAffordanceScreen = 4f;
 
+    [ThemeExempt("connect-affordance geometry, not themed chrome — how far inside the outline the connect band reaches, in graph units")]
+    internal const float PerimeterHoverBand = 8f;
+
     internal GraphConnectMode EffectiveConnectModeForTests(GraphNode node) => EffectiveConnectMode(node);
 
     internal float CenterGripRadiusForTests(GraphNode node) => CenterGripRadiusFor(node);
@@ -46,7 +49,7 @@ public partial class NodeGraph
     private float ConnectAffordanceExtent(GraphNode node, GraphConnectMode mode) =>
         mode == GraphConnectMode.Center
             ? CenterGripRadiusFor(node)
-            : (MathF.Min(node.EffectiveWidth, node.EffectiveHeight) / 2f) - Options.Interaction.PerimeterHoverBand;
+            : (MathF.Min(node.EffectiveWidth, node.EffectiveHeight) / 2f) - PerimeterHoverBand;
 
     /// <summary>
     /// Whether this node's configured affordance is big enough on the node but too small on SCREEN

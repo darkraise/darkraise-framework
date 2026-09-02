@@ -323,7 +323,6 @@ internal static class NodeGraphEditor
             // live instance, not a snapshot taken at construction: the context menu is attached
             // after this toolbar is built, and a snapshot would carry a null over the top of it.
             next.Chrome.Background = previous.Chrome.Background;
-            next.Chrome.BackgroundGap = previous.Chrome.BackgroundGap;
             next.Chrome.ShowMinimap = previous.Chrome.ShowMinimap;
             next.Chrome.ShowZoomControls = previous.Chrome.ShowZoomControls;
             next.Chrome.MinimapPosition = previous.Chrome.MinimapPosition;

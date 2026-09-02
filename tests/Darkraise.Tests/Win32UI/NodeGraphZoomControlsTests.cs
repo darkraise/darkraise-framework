@@ -66,7 +66,7 @@ public class NodeGraphZoomControlsTests
     {
         var graph = TwoNodes();
         var node = graph.Nodes["a"]!;
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         var host = graph.HostFor(node)!;
 
         graph.OnHostPressedForTests(host, MouseButton.Left, 10, 10);
@@ -87,8 +87,8 @@ public class NodeGraphZoomControlsTests
     public void UnlockingRestoresDragging()
     {
         var graph = TwoNodes();
-        graph.Interactive = false;
-        graph.Interactive = true;
+        graph.Options.Interaction.Interactive = false;
+        graph.Options.Interaction.Interactive = true;
         var node = graph.Nodes["a"]!;
 
         graph.OnHostPressedForTests(graph.HostFor(node)!, MouseButton.Left, 10, 10);
@@ -107,7 +107,7 @@ public class NodeGraphZoomControlsTests
         var graph = TwoNodes();
         var node = graph.Nodes["a"]!;
         graph.SelectNode(node);
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
 
         graph.OnMouseDown(MouseButton.Left, 500, 500);
         graph.OnMouseUp(MouseButton.Left, 500, 500);
@@ -129,7 +129,7 @@ public class NodeGraphZoomControlsTests
         var graph = TwoNodes();
         var node = graph.Nodes["a"]!;
         graph.SelectNode(node);
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
 
         bool handled = graph.HandleKeyForTests(VkDelete, shift: false);
 
@@ -144,7 +144,7 @@ public class NodeGraphZoomControlsTests
         var graph = TwoNodes();
         var node = graph.Nodes["a"]!;
         graph.SelectNode(node);
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
 
         graph.HandleKeyForTests(VkRight, shift: false);
 
@@ -155,7 +155,7 @@ public class NodeGraphZoomControlsTests
     public void LockedGraph_CtrlA_SelectsNothing()
     {
         var graph = TwoNodes();
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
 
         graph.HandleKeyForTests(VkA, shift: false, control: true);
 
@@ -172,7 +172,7 @@ public class NodeGraphZoomControlsTests
         var graph = TwoNodes();
         var node = graph.Nodes["a"]!;
         graph.SelectNode(node);
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
 
         graph.DeleteSelection();
 
@@ -184,7 +184,7 @@ public class NodeGraphZoomControlsTests
     public void ZoomControlsAppearBottomLeftWhenEnabled()
     {
         var graph = Canvas();
-        graph.ShowZoomControls = true;
+        graph.Options.Chrome.ShowZoomControls = true;
         graph.PerformLayout();
 
         var panel = Assert.Single(graph.Panels);
@@ -207,7 +207,7 @@ public class NodeGraphZoomControlsTests
     public void TheClusterContainsExactlyTheFourExpectedButtons()
     {
         var graph = Canvas();
-        graph.ShowZoomControls = true;
+        graph.Options.Chrome.ShowZoomControls = true;
 
         var icons = graph.ZoomControlsForTests!.Children.OfType<Button>().Select(b => b.Icon).ToList();
 
@@ -218,7 +218,7 @@ public class NodeGraphZoomControlsTests
     public void ZoomInButtonStepsTheZoomLadder()
     {
         var graph = Canvas();
-        graph.ShowZoomControls = true;
+        graph.Options.Chrome.ShowZoomControls = true;
 
         Click(ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Plus));
 
@@ -229,7 +229,7 @@ public class NodeGraphZoomControlsTests
     public void ZoomOutButtonStepsTheZoomLadderDown()
     {
         var graph = Canvas();
-        graph.ShowZoomControls = true;
+        graph.Options.Chrome.ShowZoomControls = true;
         graph.SetViewport(new GraphViewport(0f, 0f, 1f));
 
         Click(ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Minus));
@@ -241,7 +241,7 @@ public class NodeGraphZoomControlsTests
     public void FitViewButtonFramesTheGraph()
     {
         var graph = TwoNodes();
-        graph.ShowZoomControls = true;
+        graph.Options.Chrome.ShowZoomControls = true;
         var awayFromFit = new GraphViewport(0f, 0f, 1f);
         graph.SetViewport(awayFromFit);
 
@@ -254,12 +254,12 @@ public class NodeGraphZoomControlsTests
     public void TheLockButtonTogglesInteractiveAndSwapsItsOwnIcon()
     {
         var graph = Canvas();
-        graph.ShowZoomControls = true;
+        graph.Options.Chrome.ShowZoomControls = true;
         var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Lock);
 
         Click(lockButton);
 
-        Assert.False(graph.Interactive);
+        Assert.False(graph.Options.Interaction.Interactive);
         Assert.Equal(IconKind.LockOpen, lockButton.Icon);
     }
 
@@ -270,14 +270,14 @@ public class NodeGraphZoomControlsTests
     public void SettingInteractiveFromCodeSwapsTheLockIconToo()
     {
         var graph = Canvas();
-        graph.ShowZoomControls = true;
+        graph.Options.Chrome.ShowZoomControls = true;
         var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Lock);
 
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
 
         Assert.Equal(IconKind.LockOpen, lockButton.Icon);
 
-        graph.Interactive = true;
+        graph.Options.Interaction.Interactive = true;
 
         Assert.Equal(IconKind.Lock, lockButton.Icon);
     }
@@ -291,9 +291,9 @@ public class NodeGraphZoomControlsTests
     public void ZoomControlsAddedToAnAlreadyLockedGraph_ShowTheLockedIcon()
     {
         var graph = Canvas();
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
 
-        graph.ShowZoomControls = true;
+        graph.Options.Chrome.ShowZoomControls = true;
 
         var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.LockOpen);
         Assert.Equal(IconKind.LockOpen, lockButton.Icon);

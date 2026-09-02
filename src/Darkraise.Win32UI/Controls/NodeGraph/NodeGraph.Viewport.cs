@@ -16,37 +16,6 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// The screen height, in pixels, below which a node paints as its bare box: background, border
-    /// and shape, but none of its content. A card zoomed to ten pixels renders its label and icon
-    /// as noise - a 241-node script at fit-to-view sits near a quarter zoom, where nothing inside a
-    /// card is legible and the detail only muddies the shapes. A floor on rendered height rather
-    /// than a zoom threshold keeps a large node's label longer than a small one's, which is the way
-    /// round that reads. Zero paints every node's content at every zoom.
-    /// </summary>
-    [Obsolete("Use Options.Viewport.DetailFloor. This forwarder will be removed in a future release.")]
-    public float DetailFloor
-    {
-        get => Options.Viewport.DetailFloor;
-        set => Options.Viewport.DetailFloor = value;
-    }
-
-    /// <summary>Setting this above <see cref="MaxZoom"/> throws; use <see cref="SetZoomRange"/> to move both at once.</summary>
-    [Obsolete("Use Options.Viewport.MinZoom. This forwarder will be removed in a future release.")]
-    public float MinZoom
-    {
-        get => Options.Viewport.MinZoom;
-        set => SetZoomRange(value, Options.Viewport.MaxZoom);
-    }
-
-    /// <summary>Setting this below <see cref="MinZoom"/> throws; use <see cref="SetZoomRange"/> to move both at once.</summary>
-    [Obsolete("Use Options.Viewport.MaxZoom. This forwarder will be removed in a future release.")]
-    public float MaxZoom
-    {
-        get => Options.Viewport.MaxZoom;
-        set => SetZoomRange(Options.Viewport.MinZoom, value);
-    }
-
-    /// <summary>
     /// Set both zoom bounds together, re-clamping the current viewport into the new range. The
     /// bounds are validated because every viewport change runs them through
     /// <see cref="Math.Clamp(float, float, float)"/>, which throws outright on an inverted range —
@@ -54,88 +23,6 @@ public partial class NodeGraph
     /// minimum would make <see cref="ScreenToGraph"/> divide by zero.
     /// </summary>
     public void SetZoomRange(float min, float max) => Options.Viewport.SetZoomRange(min, max);
-
-    [Obsolete("Use Options.Viewport.SnapToGrid. This forwarder will be removed in a future release.")]
-    public bool SnapToGrid
-    {
-        get => Options.Viewport.SnapToGrid;
-        set => Options.Viewport.SnapToGrid = value;
-    }
-
-    [Obsolete("Use Options.Viewport.SnapGrid. This forwarder will be removed in a future release.")]
-    public Size SnapGrid
-    {
-        get => Options.Viewport.SnapGrid;
-        set => Options.Viewport.SnapGrid = value;
-    }
-
-    [Obsolete("Use Options.Edges.Routing. This forwarder will be removed in a future release.")]
-    public GraphEdgeRouting ConnectionLineRouting
-    {
-        get => Options.Edges.Routing;
-        set => Options.Edges.Routing = value;
-    }
-
-    /// <summary>
-    /// Give every step-routed edge that turns in the same gap its own channel across that gap,
-    /// instead of all of them turning on the midpoint and drawing one line over another. Edges are
-    /// grouped by the node side they arrive at; within a group the channels run in source order so
-    /// the crossing runs do not cross each other. Off by default: a hand-placed diagram expects the
-    /// midpoint. Edges with waypoints, a custom router, or a non-step routing are left alone.
-    /// </summary>
-    [Obsolete("Use Options.Edges.SpreadStepEdges. This forwarder will be removed in a future release.")]
-    public bool SpreadStepEdges
-    {
-        get => Options.Edges.SpreadStepEdges;
-        set => Options.Edges.SpreadStepEdges = value;
-    }
-
-    /// <summary>When node handles are painted; see <see cref="GraphHandleVisibility"/>.</summary>
-    [Obsolete("Use Options.Nodes.HandleVisibility. This forwarder will be removed in a future release.")]
-    public GraphHandleVisibility HandleVisibility
-    {
-        get => Options.Nodes.HandleVisibility;
-        set => Options.Nodes.HandleVisibility = value;
-    }
-
-    /// <summary>Final say on whether a proposed link may be created. Runs after structural checks.</summary>
-    [Obsolete("Use Options.Interaction.IsValidConnection. This forwarder will be removed in a future release.")]
-    public Func<GraphConnection, bool>? IsValidConnection
-    {
-        get => Options.Interaction.IsValidConnection;
-        set => Options.Interaction.IsValidConnection = value;
-    }
-
-    [Obsolete("Use Options.Viewport.FitViewOnLoad. This forwarder will be removed in a future release.")]
-    public bool FitViewOnLoad
-    {
-        get => Options.Viewport.FitViewOnLoad;
-        set => Options.Viewport.FitViewOnLoad = value;
-    }
-
-    /// <summary>
-    /// When false the graph is read-only: no dragging, connecting, marquee selection, node/edge
-    /// selection or keyboard commands (delete, select-all, nudge). Pan, zoom and fit-view keep
-    /// working, and every programmatic API (including <see cref="DeleteSelection"/>,
-    /// <see cref="SelectAll"/>, <see cref="ClearSelection"/>) is unaffected — this gates user
-    /// interaction, not the API surface. Per-object Draggable/Connectable/Selectable flags are not
-    /// written, so restoring this restores the consumer's configuration exactly. Interaction
-    /// features added later are expected to honour this flag as they land.
-    /// <para/>
-    /// Locking also cancels an open inline label edit, discarding what was typed: a lock means the
-    /// model must not change, and a commit is a change.
-    /// <para/>
-    /// Locking cancels whatever gesture is in flight. Without that the read-only promise is only
-    /// half kept: the mouse-up handlers do not consult this flag, so a drag, resize or reconnect
-    /// armed before the lock would still commit on release — while the keyboard guard swallows
-    /// Escape, leaving the user no way to abandon it either.
-    /// </summary>
-    [Obsolete("Use Options.Interaction.Interactive. This forwarder will be removed in a future release.")]
-    public bool Interactive
-    {
-        get => Options.Interaction.Interactive;
-        set => Options.Interaction.Interactive = value;
-    }
 
     internal int NodeMovedCountForTests { get; private set; }
 

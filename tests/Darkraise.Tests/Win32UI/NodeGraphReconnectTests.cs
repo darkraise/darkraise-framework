@@ -224,7 +224,7 @@ public class NodeGraphReconnectTests
 
         graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
 
         Assert.Equal("b", edge.TargetId);
@@ -427,7 +427,7 @@ public class NodeGraphReconnectTests
         var graph = ThreeNodes();
         var edge = graph.Edges["e"]!;
         graph.SelectEdge(edge);
-        graph.IsValidConnection = _ => false;
+        graph.Options.Interaction.IsValidConnection = _ => false;
         var targetHandle = graph.HandlePosition(
             graph.Nodes["b"]!,
             graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)

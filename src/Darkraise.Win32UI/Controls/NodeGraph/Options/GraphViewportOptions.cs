@@ -12,12 +12,17 @@ public sealed class GraphViewportOptions : GraphOptionsGroup
     private float _minZoom = 0.25f;
     private float _maxZoom = 4f;
 
+    /// <summary>Snap node, annotation and waypoint moves, resizes and nudges to <see cref="SnapGrid"/>. Off by default.</summary>
     public bool SnapToGrid
     {
         get => _snapToGrid;
         set => Set(ref _snapToGrid, value);
     }
 
+    /// <summary>
+    /// The grid cell in graph units. Also spaces the backdrop pattern, whether or not snapping is
+    /// on, so the marks always sit where a snap would land.
+    /// </summary>
     public Size SnapGrid
     {
         get => _snapGrid;
@@ -31,8 +36,12 @@ public sealed class GraphViewportOptions : GraphOptionsGroup
     }
 
     /// <summary>
-    /// Validation lives here, not on the control's forwarder: a consumer writing this group
-    /// directly must be held to the same contract as one writing the old property.
+    /// The screen height, in pixels, below which a node paints as its bare box: background, border
+    /// and shape, but none of its content. A card zoomed to ten pixels renders its label and icon
+    /// as noise - a 241-node script at fit-to-view sits near a quarter zoom, where nothing inside a
+    /// card is legible and the detail only muddies the shapes. A floor on rendered height rather
+    /// than a zoom threshold keeps a large node's label longer than a small one's, which is the way
+    /// round that reads. Zero paints every node's content at every zoom.
     /// </summary>
     public float DetailFloor
     {

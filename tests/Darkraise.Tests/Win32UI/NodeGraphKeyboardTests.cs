@@ -144,7 +144,7 @@ public class NodeGraphKeyboardTests
     public void WithSnapping_ArrowMovesExactlyOneCellAndShiftChangesNothing()
     {
         var graph = TwoConnected();
-        graph.SnapToGrid = true;
+        graph.Options.Viewport.SnapToGrid = true;
         graph.SelectNode(graph.Nodes["a"]!);
 
         graph.HandleKeyForTests(VkRight, shift: false);

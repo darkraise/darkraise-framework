@@ -8,14 +8,15 @@ public sealed class GraphChromeOptions : GraphOptionsGroup
     private GraphPanelPosition _zoomControlsPosition = GraphPanelPosition.BottomLeft;
     private GraphPanelPosition _minimapPosition = GraphPanelPosition.BottomRight;
     private GraphBackground _background;
-    private float? _backgroundGap;
 
+    /// <summary>Show the graph overview minimap. Default false.</summary>
     public bool ShowMinimap
     {
         get => _showMinimap;
         set => Set(ref _showMinimap, value);
     }
 
+    /// <summary>Show the zoom in/out, fit-view and lock cluster. Default false.</summary>
     public bool ShowZoomControls
     {
         get => _showZoomControls;
@@ -36,16 +37,13 @@ public sealed class GraphChromeOptions : GraphOptionsGroup
         set => Set(ref _minimapPosition, value);
     }
 
+    /// <summary>
+    /// The backdrop pattern, spaced by <see cref="GraphViewportOptions.SnapGrid"/> whether or not
+    /// snapping is on. Defaults to <see cref="GraphBackground.None"/>.
+    /// </summary>
     public GraphBackground Background
     {
         get => _background;
         set => Set(ref _background, value);
-    }
-
-    /// <summary>Pattern spacing in graph units. Null tracks the snap grid.</summary>
-    public float? BackgroundGap
-    {
-        get => _backgroundGap;
-        set => Set(ref _backgroundGap, value);
     }
 }

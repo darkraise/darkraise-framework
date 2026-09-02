@@ -78,7 +78,7 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// Run the user's <see cref="IsValidConnection"/> against a structurally valid snap target,
+    /// Run the user's <see cref="GraphInteractionOptions.IsValidConnection"/> against a structurally valid snap target,
     /// per move, so the pending line can tint invalid targets before the drop silently fails.
     /// </summary>
     private bool UserHookAccepts((GraphNode Node, GraphHandle Handle) candidate)
@@ -99,7 +99,7 @@ public partial class NodeGraph
     /// <summary>
     /// The pending line the user sees while dragging and the edge <see cref="CompleteConnection"/>
     /// commits have to agree on what a body-started end resolves to, or a consumer's
-    /// <see cref="IsValidConnection"/> hook is handed one handle id while tinting the line and a
+    /// <see cref="GraphInteractionOptions.IsValidConnection"/> hook is handed one handle id while tinting the line and a
     /// different one at the drop — accepting or rejecting a shape it never actually saw twice.
     /// </summary>
     private GraphHandle? ResolvePinnedHandle(GraphNode node, GraphHandle handle, GraphNode peer) =>

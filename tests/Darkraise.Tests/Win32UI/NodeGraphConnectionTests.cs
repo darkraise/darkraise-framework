@@ -132,7 +132,7 @@ public class NodeGraphConnectionTests
     public void IsValidConnectionCanVeto()
     {
         var graph = TwoNodes();
-        graph.IsValidConnection = _ => false;
+        graph.Options.Interaction.IsValidConnection = _ => false;
 
         Connect(graph, 400, 125);
 
@@ -144,7 +144,7 @@ public class NodeGraphConnectionTests
     {
         var graph = TwoNodes();
         GraphConnection? seen = null;
-        graph.IsValidConnection = c =>
+        graph.Options.Interaction.IsValidConnection = c =>
         {
             seen = c;
             return true;
@@ -209,7 +209,7 @@ public class NodeGraphConnectionTests
     {
         var graph = TwoNodes();
         GraphConnection? seen = null;
-        graph.IsValidConnection = c =>
+        graph.Options.Interaction.IsValidConnection = c =>
         {
             seen = c;
             return false;
@@ -228,7 +228,7 @@ public class NodeGraphConnectionTests
     public void AnAcceptedSnapTarget_IsMarkedValidDuringTheDrag()
     {
         var graph = TwoNodes();
-        graph.IsValidConnection = _ => true;
+        graph.Options.Interaction.IsValidConnection = _ => true;
         var (node, handle) = SourceOf(graph, "a");
 
         graph.BeginConnectionForTests(node, handle, 200, 125);
@@ -298,7 +298,7 @@ public class NodeGraphConnectionTests
     public void AHookRejectedTarget_TintsTheConnectionLineDestructive()
     {
         var graph = TwoNodes();
-        graph.IsValidConnection = _ => false;
+        graph.Options.Interaction.IsValidConnection = _ => false;
         var (node, handle) = SourceOf(graph, "a");
 
         graph.BeginConnectionForTests(node, handle, 200, 125);

@@ -114,7 +114,7 @@ public class NodeGraphPaddingTests
         var graph = Canvas();
         var (node, _) = Card(graph);
 
-        graph.Options.Nodes.MinSize = new GraphSize(200f, 100f);
+        node.MinSize = new GraphSize(200f, 100f);
 
         Assert.Equal(200f, node.MeasuredWidth, 3);
         Assert.Equal(100f, node.MeasuredHeight, 3);
@@ -123,13 +123,13 @@ public class NodeGraphPaddingTests
     }
 
     [Fact]
-    public void AGraphWidePaddingChangeReMeasuresEveryNodeRatherThanOnlyRepainting()
+    public void APerNodePaddingChangeReMeasuresTheNodeRatherThanOnlyRepainting()
     {
         var graph = Canvas();
         var (node, content) = Card(graph);
         var measured = content.Measure(new Size(int.MaxValue, int.MaxValue));
 
-        graph.Options.Nodes.Padding = 4f;
+        node.Padding = 4f;
 
         Assert.Equal((float)(measured.Width + 8), node.MeasuredWidth, 3);
     }
@@ -165,7 +165,7 @@ public class NodeGraphPaddingTests
     }
 
     [Fact]
-    public void AGraphWidePaddingChangeRelayoutsAnExplicitlySizedNode()
+    public void APerNodePaddingChangeRelayoutsAnExplicitlySizedNode()
     {
         var graph = Canvas();
         var node = new GraphNode
@@ -180,26 +180,6 @@ public class NodeGraphPaddingTests
 
         // The node's effective size never moves here, so only an explicit relayout — not the size
         // pass SyncBounds gates on a logical-size change — can move the content off the old inset.
-        graph.Options.Nodes.Padding = 4f;
-
-        Assert.Equal(4, content.X);
-        Assert.Equal(300 - 4 * 2, content.Width);
-    }
-
-    [Fact]
-    public void APerNodePaddingWriteRelayoutsAnExplicitlySizedNode()
-    {
-        var graph = Canvas();
-        var node = new GraphNode
-        {
-            Id = "e",
-            Label = "Hello",
-            Width = 300f,
-            Height = 120f,
-        };
-        graph.Nodes.Add(node);
-        var content = graph.HostFor(node)!.Children[0];
-
         node.Padding = 4f;
 
         Assert.Equal(4, content.X);
@@ -285,18 +265,6 @@ public class NodeGraphPaddingTests
         var node = new GraphNode { Id = id, Type = "custom" };
         graph.Nodes.Add(node);
         return (graph, node);
-    }
-
-    [Fact]
-    public void AGraphWidePaddingStillCannotReachAConsumerTemplate()
-    {
-        var (graph, node) = CustomCard();
-        float before = node.EffectiveWidth;
-
-        graph.Options.Nodes.Padding = 12f;
-
-        Assert.Equal(before, node.EffectiveWidth, 3);
-        Assert.Equal(0f, graph.ResolvedPadding(node), 3);
     }
 
     [Fact]

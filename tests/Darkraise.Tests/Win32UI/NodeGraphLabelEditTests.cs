@@ -138,7 +138,7 @@ public class NodeGraphLabelEditTests
     public void ALockedGraphNeverEdits()
     {
         var (graph, node) = EditableNode();
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         graph.BeginLabelEdit(node);
         Assert.False(graph.IsEditingLabel);
     }
@@ -149,7 +149,7 @@ public class NodeGraphLabelEditTests
         var (graph, node) = EditableNode();
         graph.BeginLabelEdit(node);
         graph.LabelEditorForTests!.Text = "Beta";
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         Assert.False(graph.IsEditingLabel);
         Assert.Equal("Alpha", node.Label);
     }

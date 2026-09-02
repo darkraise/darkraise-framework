@@ -11,7 +11,6 @@ public class GraphConnectModeOptionsTests
 
         Assert.Equal(GraphConnectMode.Ports, options.Interaction.ConnectMode);
         Assert.Equal(12f, options.Interaction.CenterGripRadius);
-        Assert.Equal(8f, options.Interaction.PerimeterHoverBand);
     }
 
     [Fact]
@@ -23,9 +22,8 @@ public class GraphConnectModeOptionsTests
 
         options.Interaction.ConnectMode = GraphConnectMode.Center;
         options.Interaction.CenterGripRadius = 20f;
-        options.Interaction.PerimeterHoverBand = 5f;
 
-        Assert.Equal(["ConnectMode", "CenterGripRadius", "PerimeterHoverBand"], raised);
+        Assert.Equal(["ConnectMode", "CenterGripRadius"], raised);
     }
 
     [Fact]
@@ -51,6 +49,5 @@ public class GraphConnectModeOptionsTests
         var options = new GraphOptions();
 
         Assert.Throws<ArgumentOutOfRangeException>(() => options.Interaction.CenterGripRadius = value);
-        Assert.Throws<ArgumentOutOfRangeException>(() => options.Interaction.PerimeterHoverBand = value);
     }
 }

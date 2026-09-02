@@ -192,7 +192,6 @@ public class GraphPresetTests
         Assert.True(graph.Options.Viewport.MinZoom > 0f);
         Assert.True(graph.Options.Viewport.MaxZoom >= graph.Options.Viewport.MinZoom);
         Assert.True(graph.Options.Interaction.CenterGripRadius > 0f);
-        Assert.True(graph.Options.Interaction.PerimeterHoverBand > 0f);
     }
 
     public static TheoryData<string> EveryPreset() => new() { "N8n", "DrawIo", "Uml", "RScript" };

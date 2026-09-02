@@ -322,17 +322,21 @@ public sealed class GraphNode
     private float? _padding;
 
     /// <summary>
-    /// Space between this node's box and its content, or null to inherit. See
-    /// <see cref="GraphNodeOptions.Padding"/> for why null is not zero — and for why this reaches a
-    /// consumer-registered template (<see cref="NodeGraph.RegisterNodeType"/>) even though the
-    /// graph-wide default does not: writing it here is that consumer's own deliberate request.
+    /// Space between this node's box and its content, in graph units. Null does not mean zero: it
+    /// means "whatever the chrome implies" — the theme's container padding for a built-in box, and
+    /// nothing for a node without one or for a consumer-registered template
+    /// (<see cref="NodeGraph.RegisterNodeType"/>), whose content is laid out to fill the box it is
+    /// given. A value written here reaches such a template all the same: it is that consumer asking
+    /// for the inset rather than inheriting it by accident. A negative padding is not a smaller
+    /// inset, it is content pushed outside its own box, so it is rejected.
     /// </summary>
     public float? Padding
     {
         get => _padding;
         set
         {
-            GraphNodeOptions.RequirePadding(value, nameof(Padding));
+            if (value is { } padding && (!float.IsFinite(padding) || padding < 0f))
+                throw new ArgumentOutOfRangeException(nameof(value), padding, "Node padding must be finite and non-negative.");
             if (_padding == value)
                 return;
             _padding = value;
@@ -343,16 +347,24 @@ public sealed class GraphNode
     private GraphSize? _minSize;
 
     /// <summary>
-    /// A floor on this node's MEASURED footprint, or null to inherit. Unrelated to
-    /// <see cref="MinWidth"/>/<see cref="MinHeight"/>, which bound the resize gesture and are
-    /// deliberately left alone.
+    /// A floor on this node's MEASURED footprint, or null for none, so a node that sets nothing gets
+    /// exactly what its content measures. Unrelated to <see cref="MinWidth"/>/<see cref="MinHeight"/>,
+    /// which bound the resize gesture and are deliberately left alone.
     /// </summary>
     public GraphSize? MinSize
     {
         get => _minSize;
         set
         {
-            GraphNodeOptions.RequireMinSize(value, nameof(MinSize));
+            if (
+                value is { } size
+                && (!float.IsFinite(size.Width) || !float.IsFinite(size.Height) || size.Width < 0f || size.Height < 0f)
+            )
+                throw new ArgumentOutOfRangeException(
+                    nameof(value),
+                    size,
+                    "A node minimum size must be finite and non-negative."
+                );
             if (_minSize == value)
                 return;
             _minSize = value;

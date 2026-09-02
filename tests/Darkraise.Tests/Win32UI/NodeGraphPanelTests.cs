@@ -79,12 +79,12 @@ public class NodeGraphPanelTests
     public void MovingTheMinimapWhileItIsShowing_RepositionsItImmediately()
     {
         var graph = Canvas();
-        graph.ShowMinimap = true;
+        graph.Options.Chrome.ShowMinimap = true;
         graph.PerformLayout();
         var panel = graph.OverlayForTests!.Children.OfType<GraphPanel>().Single();
         int before = panel.X;
 
-        graph.MinimapPosition = GraphPanelPosition.TopLeft;
+        graph.Options.Chrome.MinimapPosition = GraphPanelPosition.TopLeft;
 
         Assert.NotEqual(before, panel.X);
         Assert.Equal(GraphPanelPosition.TopLeft, panel.Position);

@@ -388,7 +388,7 @@ public class NodeGraphMarqueeTests
     public void InteractionMatrix(CanvasDragMode mode, MouseButton button, string modifier, bool moved, string expectedGesture, int expectedSelected)
     {
         var graph = Fixture();
-        graph.CanvasDragMode = mode;
+        graph.Options.Interaction.CanvasDragMode = mode;
         graph.SelectNode(graph.Nodes["a"]!);
         int raised = 0;
         graph.ContextRequested += (_, _) => raised++;
@@ -416,7 +416,7 @@ public class NodeGraphMarqueeTests
     {
         var graph = Fixture();
         graph.SelectNode(graph.Nodes["a"]!);
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
 
         graph.OnMouseDownForTests(MouseButton.Left, 790, 590, shift: modifier == "shift", control: modifier == "control");
         Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);

@@ -20,7 +20,7 @@ public class NodeGraphPanZoomTests
         graph.ArrangeOverride(new Rectangle(0, 0, w, h));
 
         // These tests drive the pan with the left button, the pre-Spec 3 default.
-        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
         return graph;
     }
 
@@ -109,11 +109,11 @@ public class NodeGraphPanZoomTests
 
         for (int i = 0; i < 40; i++)
             graph.OnMouseWheelForTests(delta: 120, x: 400, y: 300);
-        Assert.Equal(graph.MaxZoom, graph.Viewport.Zoom, 3);
+        Assert.Equal(graph.Options.Viewport.MaxZoom, graph.Viewport.Zoom, 3);
 
         for (int i = 0; i < 80; i++)
             graph.OnMouseWheelForTests(delta: -120, x: 400, y: 300);
-        Assert.Equal(graph.MinZoom, graph.Viewport.Zoom, 3);
+        Assert.Equal(graph.Options.Viewport.MinZoom, graph.Viewport.Zoom, 3);
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public class NodeGraphPanZoomTests
             Width = 800,
             Height = 600,
             IsVisualNode = true,
-            FitViewOnLoad = true,
+            Options = { Viewport = { FitViewOnLoad = true } },
         };
 
         // Empty graph at first arrange: FitView has nothing to fit, so the latch must stay open
@@ -226,7 +226,7 @@ public class NodeGraphPanZoomTests
         };
         graph.Nodes.Add(node);
 
-        Assert.Equal(graph.MaxZoom, graph.Viewport.Zoom, 3);
+        Assert.Equal(graph.Options.Viewport.MaxZoom, graph.Viewport.Zoom, 3);
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public class NodeGraphPanZoomTests
     {
         var graph = Canvas();
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => graph.MinZoom = 8f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.Options.Viewport.MinZoom = 8f);
 
         graph.OnMouseDown(MouseButton.Left, 100, 100);
         graph.OnMouseMove(140, 130);
@@ -282,7 +282,7 @@ public class NodeGraphPanZoomTests
     public void WheelAtTheZoomLimit_IsNotConsumed()
     {
         var graph = Canvas();
-        graph.ZoomAt(400f, 300f, graph.MaxZoom);
+        graph.ZoomAt(400f, 300f, graph.Options.Viewport.MaxZoom);
 
         Assert.False(graph.OnMouseWheelForTests(120, 400, 300));
         Assert.True(graph.OnMouseWheelForTests(-120, 400, 300));

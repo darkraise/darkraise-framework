@@ -10,9 +10,8 @@ public partial class NodeGraph
 
     /// <summary>
     /// The inset between this node's box and its content, in graph units. Zero for a node with no
-    /// chrome, since there is no box to be inside of. On a template the graph did not register
-    /// itself, a graph-wide default and a per-node write are held to different rules — see
-    /// <see cref="GraphNodeOptions.Padding"/> and <see cref="GraphNode.Padding"/> for why.
+    /// chrome, since there is no box to be inside of; see <see cref="GraphNode.Padding"/> for what
+    /// a template the graph did not register itself gets.
     /// <para/>
     /// Falls back to the <c>"default"</c> registration for a <see cref="GraphNode.Type"/> nobody
     /// registered, matching <see cref="MaterialiseContent"/>: the padding answer has to follow the
@@ -27,20 +26,18 @@ public partial class NodeGraph
             (_nodeTypes.TryGet(node.Type, out var registration) || _nodeTypes.TryGet("default", out registration))
             && registration.AppliesPadding;
 
-        // The graph default and the per-node value are held to different rules on a template the
-        // framework did not build. A default reaching every node would squeeze content that is laid
-        // out to fill the box it was given, and a consumer would see its cards change the moment
-        // some unrelated option was set. A value written on ONE node is that consumer saying so
-        // about its own content, which is a request rather than an accident.
-        return appliesPadding ? node.Padding ?? Options.Nodes.Padding ?? Tokens.ContainerPadding : node.Padding ?? 0f;
+        // A template the framework did not build gets no inset it never asked for: its content is
+        // laid out to fill the box it was given. A value written on the node is that consumer
+        // saying so about its own content, which is a request rather than an accident.
+        return appliesPadding ? node.Padding ?? Tokens.ContainerPadding : node.Padding ?? 0f;
     }
 
     /// <summary>
-    /// The floor on this node's measured footprint. A node with no chrome has none whatever the graph
+    /// The floor on this node's measured footprint. A node with no chrome has none whatever it
     /// says: the whole point of dropping the box is that the content alone decides the size.
     /// </summary>
     internal GraphSize ResolvedMinSize(GraphNode node) =>
-        ResolvedChrome(node) == NodeChrome.None ? default : node.MinSize ?? Options.Nodes.MinSize;
+        ResolvedChrome(node) == NodeChrome.None ? default : node.MinSize ?? default;
 
     /// <summary>Where this node's name is drawn.</summary>
     internal LabelPlacement ResolvedLabelPlacement(GraphNode node) => node.Style.LabelPlacement ?? Options.Nodes.LabelPlacement;

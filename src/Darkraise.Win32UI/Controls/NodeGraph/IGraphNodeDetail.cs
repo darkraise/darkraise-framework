@@ -2,7 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 /// <summary>
 /// Implemented by a graph node's content when it can draw itself at two levels of detail. The
-/// graph tells it which to use as the node's drawn size crosses <see cref="NodeGraph.DetailFloor"/>.
+/// graph tells it which to use as the node's drawn size crosses <see cref="GraphViewportOptions.DetailFloor"/>.
 /// <para>
 /// The framework cannot make this choice on the content's behalf. A card paints its own fill,
 /// outline, label and icon, and only the card knows which of those is the silhouette that still

@@ -10,7 +10,6 @@ public class GraphOptionsTests
     {
         var options = new GraphOptions();
 
-        Assert.True(options.Interaction.AutoPan);
         Assert.True(options.Interaction.AlignmentGuides);
         Assert.Equal(CanvasDragMode.Marquee, options.Interaction.CanvasDragMode);
         Assert.True(options.Interaction.Interactive);

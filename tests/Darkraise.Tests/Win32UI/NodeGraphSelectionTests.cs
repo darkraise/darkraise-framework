@@ -201,7 +201,7 @@ public class NodeGraphSelectionTests
     public void PressingBlankCanvas_ClearsTheSelection()
     {
         var graph = ThreeNodes();
-        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
         graph.SelectNode(graph.Nodes["a"]!);
 
         graph.OnMouseDown(MouseButton.Left, 700, 500);
@@ -498,11 +498,11 @@ public class NodeGraphSelectionTests
     public void LockingBetweenPressAndRelease_DoesNotClearTheSelection()
     {
         var graph = ThreeNodes();
-        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
         graph.SelectNode(graph.Nodes["a"]!);
 
         graph.OnMouseDown(MouseButton.Left, 700, 500); // blank canvas
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         graph.OnMouseUp(MouseButton.Left, 700, 500);
 
         Assert.Single(graph.SelectedNodes);
@@ -515,7 +515,7 @@ public class NodeGraphSelectionTests
         graph.SelectNode(graph.Nodes["a"]!);
 
         graph.OnMouseDown(MouseButton.Left, 700, 500); // blank canvas: marquee by default
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         graph.OnMouseUp(MouseButton.Left, 700, 500);
 
         Assert.Single(graph.SelectedNodes);

@@ -149,20 +149,6 @@ public partial class NodeGraph
     }
 
     /// <summary>
-    /// Supplies the menu for a right-click (release without movement), built against what the
-    /// pointer landed on. The canvas
-    /// shows whatever comes back, the way DataGrid does for a cell: a consumer has no supported way
-    /// to reach the owning window handle, so leaving it to raise the popup itself would make the
-    /// notification unusable for the one thing it exists for.
-    /// </summary>
-    [Obsolete("Use Options.Interaction.CanvasContextMenu. This forwarder will be removed in a future release.")]
-    public Func<GraphContextEventArgs, ContextMenu?>? CanvasContextMenu
-    {
-        get => Options.Interaction.CanvasContextMenu;
-        set => Options.Interaction.CanvasContextMenu = value;
-    }
-
-    /// <summary>
     /// Resolve what a context request landed on, in the precedence the rest of the control uses:
     /// a node claims the point before an edge does.
     /// </summary>

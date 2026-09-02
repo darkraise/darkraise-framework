@@ -35,7 +35,7 @@ public class NodeGraphHandleVisibilityTests
     {
         var graph = TwoNodes();
 
-        Assert.Equal(GraphHandleVisibility.OnHover, graph.HandleVisibility);
+        Assert.Equal(GraphHandleVisibility.OnHover, graph.Options.Nodes.HandleVisibility);
         Assert.Equal(0, HandlesPainted(graph, "a"));
 
         graph.UpdateHover(150, 125);
@@ -62,7 +62,7 @@ public class NodeGraphHandleVisibilityTests
     public void AlwaysShowsEveryNodeHandles()
     {
         var graph = TwoNodes();
-        graph.HandleVisibility = GraphHandleVisibility.Always;
+        graph.Options.Nodes.HandleVisibility = GraphHandleVisibility.Always;
 
         Assert.True(HandlesPainted(graph, "a") >= 2);
         Assert.True(HandlesPainted(graph, "b") >= 2);
