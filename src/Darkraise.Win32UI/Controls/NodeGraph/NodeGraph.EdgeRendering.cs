@@ -824,10 +824,15 @@ public partial class NodeGraph
         // and replay a fresh Direct2D geometry per edge per frame.
         var geometry = StrokeGeometryFor(ctx, edge, RenderedPathFor(edge));
         var dash = GraphDashStyles.Resolve(edge.Dash, edge.CustomDash);
+
+        // The floor is a device measure applied to the line alone: the markers below and the
+        // retained geometry keep graph units, so neither depends on the zoom.
+        float floor = Options.Edges.MinStrokeDevicePixels;
+        float lineWidth = floor > 0f ? MathF.Max(width, floor / Viewport.Zoom) : width;
         if (dash.Equals(DashStyle.Solid))
-            ctx.StrokePath(geometry, color, width);
+            ctx.StrokePath(geometry, color, lineWidth);
         else
-            ctx.StrokePath(geometry, color, width, dash);
+            ctx.StrokePath(geometry, color, lineWidth, dash);
 
         // Same resolved width the line was stroked with: a selected edge thickens by 1.25x, and
         // arrowheads left at the plain width read as thinner tips on a heavier line.

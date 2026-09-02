@@ -109,6 +109,12 @@ public partial class NodeGraph
                 Invalidate();
                 break;
 
+            case nameof(GraphEdgeOptions.MinStrokeDevicePixels):
+                // A paint-time floor: the routes and the retained stroke geometry stand. Left out of
+                // ReconciledOptions like ConnectMode — the Options setter already invalidates once.
+                Invalidate();
+                break;
+
             case nameof(GraphNodeOptions.HandleVisibility):
                 Invalidate();
                 break;

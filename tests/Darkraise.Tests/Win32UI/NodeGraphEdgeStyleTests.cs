@@ -109,4 +109,71 @@ public class NodeGraphEdgeStyleTests
         var edge = new GraphEdge { SourceId = "a", TargetId = "b" };
         Assert.Throws<ArgumentOutOfRangeException>(() => edge.CornerRadius = -1f);
     }
+
+    private static RecordingDrawingContext Paint(NodeGraph graph)
+    {
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+        return ctx;
+    }
+
+    private static float EdgeStrokeThickness(NodeGraph graph) =>
+        Assert.Single(Paint(graph).Rects, r => r.Op == "StrokePath").Thickness;
+
+    /// <summary>
+    /// Zoomed out, a one-unit line falls below a device pixel and drops out of the raster; the
+    /// floor keeps it at one pixel (four graph units at a quarter zoom) and stops mattering once
+    /// the zoom carries the unit width past a pixel on its own.
+    /// </summary>
+    [Theory]
+    [InlineData(0.25f, 4f)]
+    [InlineData(1f, 1f)]
+    [InlineData(2f, 1f)]
+    public void AOneUnitStrokeNeverPaintsThinnerThanADevicePixel(float zoom, float expectedGraphUnits)
+    {
+        var graph = TwoNodes();
+        graph.Edges["e"]!.StrokeWidth = 1f;
+        graph.SetViewport(new GraphViewport(0f, 0f, zoom));
+
+        Assert.Equal(expectedGraphUnits, EdgeStrokeThickness(graph), 3);
+    }
+
+    [Theory]
+    [InlineData(0.25f)]
+    [InlineData(2f)]
+    public void AZeroFloorPaintsTheGraphUnitWidthAtEveryZoom(float zoom)
+    {
+        var graph = TwoNodes();
+        graph.Options.Edges.MinStrokeDevicePixels = 0f;
+        graph.Edges["e"]!.StrokeWidth = 1f;
+        graph.SetViewport(new GraphViewport(0f, 0f, zoom));
+
+        Assert.Equal(1f, EdgeStrokeThickness(graph), 3);
+    }
+
+    [Fact]
+    public void TheFloorLeavesTheMarkerAtTheGraphUnitWidth()
+    {
+        var graph = TwoNodes();
+        var edge = graph.Edges["e"]!;
+        edge.StrokeWidth = 1f;
+        edge.MarkerEnd = GraphMarker.Arrow;
+        graph.SetViewport(new GraphViewport(0f, 0f, 0.25f));
+
+        var ctx = Paint(graph);
+
+        Assert.Equal(4f, Assert.Single(ctx.Rects, r => r.Op == "StrokePath").Thickness, 3);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Border && r.Thickness == 1f);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.Thickness == 4f);
+    }
+
+    [Fact]
+    public void MinStrokeDevicePixelsDefaultsToOneAndRejectsANegativeValue()
+    {
+        var options = new GraphEdgeOptions();
+
+        Assert.Equal(1f, options.MinStrokeDevicePixels);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MinStrokeDevicePixels = -1f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MinStrokeDevicePixels = float.NaN);
+    }
 }
