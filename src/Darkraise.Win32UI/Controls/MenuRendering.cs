@@ -170,7 +170,12 @@ internal static class MenuRendering
                     MenuRowFill(item, Tokens, host)
                 );
 
-            if (item.Icon.HasValue)
+            if (item.CustomIcon is { } custom)
+            {
+                var (ix, iy) = IconSlot(4, y, itemHeight);
+                custom(ctx, ix, iy, ItemIconSize, fgColor);
+            }
+            else if (item.Icon.HasValue)
             {
                 var pathData = IconData.GetPathData(item.Icon.Value);
                 if (pathData is not null)
@@ -228,12 +233,15 @@ internal static class MenuRendering
         }
     }
 
+    private const float ItemIconSize = 16f; // the Lucide glyph's edge inside the 28px icon column
+
+    private static (float X, float Y) IconSlot(int x, int y, int itemHeight) =>
+        (x + (IconAreaWidth - ItemIconSize) / 2f, y + (itemHeight - ItemIconSize) / 2f);
+
     private static void DrawIcon(IDrawingContext ctx, string pathData, int x, int y, int itemHeight, Color color)
     {
-        float iconSize = 16f;
-        float ix = x + (IconAreaWidth - iconSize) / 2f;
-        float iy = y + (itemHeight - iconSize) / 2f;
-        float scale = iconSize / 24f;
+        var (ix, iy) = IconSlot(x, y, itemHeight);
+        float scale = ItemIconSize / 24f;
 
         var state = ctx.SaveState();
         ctx.Translate(ix, iy);
