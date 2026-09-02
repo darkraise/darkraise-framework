@@ -711,6 +711,9 @@ public partial class NodeGraph
     /// </summary>
     private void PaintBridgeOverlays(IDrawingContext ctx)
     {
+        if (!Options.Edges.ShowBridges)
+            return;
+
         foreach (
             var bridge in BridgesForValidation
                 .OrderBy(mark => mark.OverEdgeId, StringComparer.Ordinal)

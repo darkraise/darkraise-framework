@@ -545,4 +545,43 @@ public class NodeGraphEdgeRenderingTests
 
         Assert.True(deviation > 0.2f, $"the fillet flattened to a chord (max deviation {deviation:0.###})");
     }
+
+    /// <summary>
+    /// A bridge is paint, and paint alone. Turning it off must remove the overlay strokes and leave
+    /// the marks — and therefore what ValidateGeometry reports — exactly as they were, so a consumer
+    /// that measures how many crossings are marked is unaffected by how they are drawn.
+    /// </summary>
+    [Fact]
+    public void ShowBridgesOffDropsTheOverlayAndKeepsTheMarks()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.CustomRouter = new BridgeTestRouter(new GraphPoint(0f, 100f), new GraphPoint(400f, 100f));
+        edge.BridgeMarks = [new GraphBridge(edge.Id, edge.Id, new GraphPoint(200f, 100f), 6f)];
+
+        Assert.True(graph.Options.Edges.ShowBridges, "bridges are on by default");
+
+        var on = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, on, 800, 600);
+
+        graph.Options.Edges.ShowBridges = false;
+        var off = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, off, 800, 600);
+
+        int onStrokes = on.Rects.Count(r => r.Op == "StrokePath");
+        int offStrokes = off.Rects.Count(r => r.Op == "StrokePath");
+        Assert.True(onStrokes > offStrokes, $"the overlay still painted ({onStrokes} vs {offStrokes})");
+        Assert.Single(edge.BridgeMarks);
+    }
+
+    private sealed class BridgeTestRouter(GraphPoint start, GraphPoint end) : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, start));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, end));
+            return path;
+        }
+    }
 }
