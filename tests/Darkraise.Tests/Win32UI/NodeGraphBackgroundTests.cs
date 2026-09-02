@@ -231,4 +231,34 @@ public class NodeGraphBackgroundTests
             Assert.Equal(0, graph.BackgroundDrawCountForTests);
         }
     }
+
+    /// <summary>
+    /// The tiles are blitted in device space, so their bounds must be the canvas's device-space
+    /// corners, not its logical size. A canvas mounted anywhere but the window origin (or shown on a
+    /// scaled display) otherwise loses the pattern past its logical width, measured from the wrong
+    /// edge.
+    /// </summary>
+    [Fact]
+    public void DotTilesCoverACanvasMountedAwayFromTheWindowOrigin()
+    {
+        const float originX = 300f;
+        const float originY = 100f;
+        var graph = Canvas(400, 300);
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(20, 20);
+
+        var ctx = new RecordingDrawingContext();
+        ctx.Translate(originX, originY);
+        VisualTreeRenderer.Render(graph, ctx, 400, 300);
+
+        var tiles = ctx.Images.Where(i => i.Op == "DrawImageData").ToList();
+        Assert.NotEmpty(tiles);
+        float tileWidth = tiles[0].DestW;
+        float tileHeight = tiles[0].DestH;
+
+        Assert.True(tiles.Max(t => t.DestX + t.DestW) >= originX + 400, "the pattern stops short of the canvas's right edge");
+        Assert.True(tiles.Max(t => t.DestY + t.DestH) >= originY + 300, "the pattern stops short of the canvas's bottom edge");
+        Assert.True(tiles.Min(t => t.DestX) > originX - tileWidth, "tiles are blitted left of the canvas");
+        Assert.True(tiles.Min(t => t.DestY) > originY - tileHeight, "tiles are blitted above the canvas");
+    }
 }
