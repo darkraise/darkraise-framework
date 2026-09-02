@@ -6,6 +6,9 @@ public class MenuItem
 {
     public string Text { get; set; } = "";
     public IconKind? Icon { get; set; }
+
+    /// <summary>Paints the icon column in place of <see cref="Icon"/>; wins over it when both are set.</summary>
+    public CustomIconPainter? CustomIcon { get; set; }
     public string? ShortcutText { get; set; }
     public ICommand? Command { get; set; }
     public object? CommandParameter { get; set; }
