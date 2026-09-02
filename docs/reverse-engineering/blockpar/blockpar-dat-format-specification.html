@@ -1,0 +1,2044 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Developer specification for the Space Rangers BlockPar DAT formats implemented by BlockParEditor 2.1.">
+  <title>BlockPar DAT Format — Developer Specification</title>
+  <style>
+    :root {
+      --page: #f4f6f8;
+      --paper: #ffffff;
+      --ink: #17202a;
+      --muted: #5f6b76;
+      --line: #d8dee5;
+      --line-strong: #bcc6d0;
+      --navy: #102a43;
+      --blue: #1769aa;
+      --blue-soft: #eaf4fc;
+      --green: #18794e;
+      --green-soft: #eaf7f0;
+      --amber: #8a5a00;
+      --amber-soft: #fff6dc;
+      --red: #a33a2b;
+      --red-soft: #fff0ed;
+      --violet: #6950a1;
+      --violet-soft: #f2effa;
+      --code: #101820;
+      --code-ink: #dce7f1;
+      --shadow: 0 18px 48px rgba(16, 42, 67, 0.10);
+      --radius: 12px;
+      --content: 1180px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 28px;
+    }
+
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.62;
+    }
+
+    a {
+      color: var(--blue);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      color: #0b4f86;
+    }
+
+    .skip-link {
+      position: fixed;
+      top: 8px;
+      left: 8px;
+      z-index: 100;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--navy);
+      color: #fff;
+      transform: translateY(-150%);
+      transition: transform 120ms ease;
+    }
+
+    .skip-link:focus {
+      transform: translateY(0);
+    }
+
+    .hero {
+      background:
+        radial-gradient(circle at 92% 18%, rgba(93, 173, 226, 0.24), transparent 28rem),
+        linear-gradient(135deg, #0c2238 0%, #153f5f 58%, #176b87 100%);
+      color: #fff;
+      padding: 54px 24px 46px;
+    }
+
+    .hero-inner {
+      width: min(100%, var(--content));
+      margin: 0 auto;
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: #9dd7f4;
+      font-size: 0.78rem;
+      font-weight: 750;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4 {
+      color: var(--navy);
+      font-weight: 760;
+      line-height: 1.22;
+      letter-spacing: -0.018em;
+    }
+
+    h1 {
+      max-width: 900px;
+      margin: 0;
+      color: #fff;
+      font-size: clamp(2.25rem, 5vw, 4.25rem);
+      letter-spacing: -0.045em;
+    }
+
+    h2 {
+      margin: 0 0 18px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--line);
+      font-size: clamp(1.65rem, 3vw, 2.2rem);
+    }
+
+    h3 {
+      margin: 34px 0 10px;
+      font-size: 1.34rem;
+    }
+
+    h4 {
+      margin: 24px 0 8px;
+      font-size: 1.05rem;
+    }
+
+    p,
+    ul,
+    ol {
+      margin-top: 0;
+      margin-bottom: 16px;
+    }
+
+    li + li {
+      margin-top: 5px;
+    }
+
+    .subtitle {
+      max-width: 850px;
+      margin: 18px 0 22px;
+      color: #d9edf8;
+      font-size: 1.12rem;
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      align-items: center;
+    }
+
+    .hero-chip {
+      display: inline-flex;
+      align-items: center;
+      min-height: 32px;
+      padding: 5px 10px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.10);
+      color: #f6fbff;
+      font-size: 0.82rem;
+      font-weight: 650;
+    }
+
+    .print-button {
+      margin-left: auto;
+      padding: 7px 13px;
+      border: 1px solid rgba(255, 255, 255, 0.42);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .print-button:hover,
+    .print-button:focus-visible {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 254px minmax(0, 1fr);
+      gap: 28px;
+      width: min(calc(100% - 36px), var(--content));
+      margin: 28px auto 60px;
+      align-items: start;
+    }
+
+    .toc {
+      position: sticky;
+      top: 18px;
+      max-height: calc(100vh - 36px);
+      overflow: auto;
+      padding: 18px 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 8px 25px rgba(16, 42, 67, 0.06);
+    }
+
+    .toc-title {
+      margin: 0 0 10px;
+      color: var(--navy);
+      font-size: 0.77rem;
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+
+    .toc ol {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      counter-reset: toc;
+    }
+
+    .toc li {
+      margin: 0;
+      counter-increment: toc;
+    }
+
+    .toc a {
+      display: grid;
+      grid-template-columns: 1.6rem 1fr;
+      gap: 2px;
+      padding: 5px 4px;
+      border-radius: 5px;
+      color: #415161;
+      font-size: 0.82rem;
+      line-height: 1.34;
+      text-decoration: none;
+    }
+
+    .toc a::before {
+      content: counter(toc, decimal-leading-zero);
+      color: #82909c;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .toc a:hover,
+    .toc a.active {
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    main {
+      min-width: 0;
+    }
+
+    .section {
+      margin-bottom: 24px;
+      padding: clamp(24px, 4vw, 42px);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--paper);
+      box-shadow: var(--shadow);
+    }
+
+    .lead {
+      color: #304253;
+      font-size: 1.08rem;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      margin: 0 5px 3px 0;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 760;
+      line-height: 1.55;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    .tag.verified {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .tag.static {
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    .tag.legacy {
+      background: var(--violet-soft);
+      color: var(--violet);
+    }
+
+    .tag.guidance {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .callout {
+      margin: 20px 0;
+      padding: 15px 17px;
+      border-left: 4px solid var(--blue);
+      border-radius: 0 8px 8px 0;
+      background: var(--blue-soft);
+    }
+
+    .callout strong:first-child {
+      color: var(--navy);
+    }
+
+    .callout.warning {
+      border-left-color: #d49500;
+      background: var(--amber-soft);
+    }
+
+    .callout.danger {
+      border-left-color: var(--red);
+      background: var(--red-soft);
+    }
+
+    .callout.success {
+      border-left-color: var(--green);
+      background: var(--green-soft);
+    }
+
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 24px 0;
+    }
+
+    .pipeline-step {
+      position: relative;
+      min-height: 118px;
+      padding: 15px;
+      border: 1px solid #bfd5e5;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #f8fcff, #edf6fc);
+    }
+
+    .pipeline-step:not(:last-child)::after {
+      content: "→";
+      position: absolute;
+      top: 40%;
+      right: -18px;
+      z-index: 2;
+      width: 25px;
+      color: var(--blue);
+      font-size: 1.25rem;
+      font-weight: 850;
+      text-align: center;
+    }
+
+    .pipeline-number {
+      color: var(--blue);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .pipeline-step strong {
+      display: block;
+      margin: 4px 0;
+      color: var(--navy);
+    }
+
+    .pipeline-step span:last-child {
+      display: block;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.4;
+    }
+
+    .table-wrap {
+      margin: 18px 0 22px;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.91rem;
+    }
+
+    th,
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #eef3f7;
+      color: var(--navy);
+      font-size: 0.79rem;
+      font-weight: 780;
+      letter-spacing: 0.025em;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    tbody tr:nth-child(even) td {
+      background: #fbfcfd;
+    }
+
+    code,
+    kbd {
+      font-family: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+
+    :not(pre) > code {
+      padding: 0.12em 0.34em;
+      border: 1px solid #d9e1e8;
+      border-radius: 4px;
+      background: #f1f4f7;
+      color: #1f3d55;
+      font-size: 0.91em;
+      overflow-wrap: anywhere;
+    }
+
+    pre {
+      margin: 18px 0 22px;
+      padding: 17px 18px;
+      overflow-x: auto;
+      border: 1px solid #293b4c;
+      border-radius: 9px;
+      background: var(--code);
+      color: var(--code-ink);
+      font-size: 0.84rem;
+      line-height: 1.55;
+      tab-size: 4;
+    }
+
+    pre code {
+      color: inherit;
+      font-size: inherit;
+    }
+
+    .hex {
+      color: #b8e7ff;
+    }
+
+    .field-map {
+      display: grid;
+      gap: 3px;
+      margin: 18px 0 22px;
+      padding: 5px;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: #f3f6f9;
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 0.84rem;
+    }
+
+    .field {
+      display: grid;
+      grid-template-columns: 75px 75px minmax(160px, 1fr) minmax(220px, 1.7fr);
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 6px;
+      background: #fff;
+    }
+
+    .field.header {
+      background: var(--navy);
+      color: #fff;
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 780;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .field .offset,
+    .field .size {
+      color: var(--blue);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .field.header .offset,
+    .field.header .size {
+      color: #fff;
+    }
+
+    .byte-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin: 12px 0 20px;
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 0.79rem;
+    }
+
+    .byte {
+      min-width: 2.1em;
+      padding: 4px 5px;
+      border: 1px solid #cdd7e0;
+      border-radius: 4px;
+      background: #f6f8fa;
+      text-align: center;
+    }
+
+    .byte.meta { background: #fff3ce; border-color: #e8ce79; }
+    .byte.kind { background: #e8f4fd; border-color: #a9cfe9; }
+    .byte.text { background: #ebf8ef; border-color: #add8bc; }
+
+    .two-column {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin: 20px 0;
+    }
+
+    .card {
+      padding: 17px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fbfcfd;
+    }
+
+    .card h3,
+    .card h4 {
+      margin-top: 0;
+    }
+
+    .checklist {
+      padding-left: 0;
+      list-style: none;
+    }
+
+    .checklist li {
+      position: relative;
+      padding-left: 27px;
+    }
+
+    .checklist li::before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      color: var(--green);
+      font-weight: 850;
+    }
+
+    dl {
+      display: grid;
+      grid-template-columns: minmax(150px, 0.32fr) 1fr;
+      gap: 9px 18px;
+      margin: 16px 0 22px;
+    }
+
+    dt {
+      color: var(--navy);
+      font-weight: 750;
+    }
+
+    dd {
+      margin: 0;
+    }
+
+    details {
+      margin: 14px 0;
+      padding: 12px 15px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfd;
+    }
+
+    summary {
+      color: var(--navy);
+      font-weight: 730;
+      cursor: pointer;
+    }
+
+    .caption {
+      margin: -11px 0 20px;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .source-list code {
+      overflow-wrap: anywhere;
+    }
+
+    footer {
+      width: min(calc(100% - 36px), var(--content));
+      margin: 0 auto 44px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      text-align: center;
+    }
+
+    @media (max-width: 980px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .toc {
+        position: static;
+        max-height: none;
+      }
+
+      .toc ol {
+        columns: 2;
+        column-gap: 20px;
+      }
+
+      .pipeline {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .pipeline-step:nth-child(2)::after {
+        display: none;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .hero {
+        padding: 38px 18px 34px;
+      }
+
+      .hero-meta {
+        align-items: stretch;
+      }
+
+      .print-button {
+        width: 100%;
+        margin: 6px 0 0;
+      }
+
+      .layout {
+        width: min(calc(100% - 20px), var(--content));
+        margin-top: 10px;
+      }
+
+      .section {
+        padding: 21px 17px;
+      }
+
+      .toc ol {
+        columns: 1;
+      }
+
+      .pipeline,
+      .two-column {
+        grid-template-columns: 1fr;
+      }
+
+      .pipeline-step::after {
+        display: none;
+      }
+
+      .field {
+        grid-template-columns: 60px 60px minmax(120px, 1fr);
+      }
+
+      .field > :last-child {
+        grid-column: 1 / -1;
+        padding-top: 5px;
+        border-top: 1px dashed var(--line);
+      }
+
+      .field.header > :last-child {
+        display: none;
+      }
+
+      dl {
+        grid-template-columns: 1fr;
+        gap: 2px;
+      }
+
+      dd {
+        margin-bottom: 10px;
+      }
+    }
+
+    @media print {
+      @page {
+        size: A4;
+        margin: 15mm 14mm 17mm;
+      }
+
+      body {
+        background: #fff;
+        color: #000;
+        font-size: 10pt;
+      }
+
+      .hero {
+        padding: 0 0 18px;
+        background: none;
+        color: #000;
+      }
+
+      .hero h1,
+      .hero .eyebrow,
+      .hero .subtitle {
+        color: #000;
+      }
+
+      .hero-chip {
+        border-color: #888;
+        background: none;
+        color: #000;
+      }
+
+      .print-button,
+      .toc,
+      .skip-link {
+        display: none;
+      }
+
+      .layout {
+        display: block;
+        width: 100%;
+        margin: 0;
+      }
+
+      .section {
+        margin: 0;
+        padding: 14px 0;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        break-before: auto;
+      }
+
+      .section + .section {
+        border-top: 1px solid #aaa;
+      }
+
+      h2,
+      h3,
+      h4 {
+        break-after: avoid;
+        color: #000;
+      }
+
+      pre,
+      table,
+      .callout,
+      .field-map,
+      .card {
+        break-inside: avoid;
+      }
+
+      pre {
+        border-color: #777;
+        background: #f3f3f3;
+        color: #000;
+        white-space: pre-wrap;
+      }
+
+      a {
+        color: #000;
+        text-decoration: none;
+      }
+
+      footer {
+        width: 100%;
+        margin: 20px 0 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to specification</a>
+
+  <header class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">Reverse-engineered binary format reference</p>
+      <h1>BlockPar DAT Format</h1>
+      <p class="subtitle">
+        A developer-oriented specification of every format variant recognized by BlockParEditor 2.1,
+        including binary trees, compression, protection, signatures, text conversion, detection, and conformance tests.
+      </p>
+      <div class="hero-meta">
+        <span class="hero-chip">Specification 1.0</span>
+        <span class="hero-chip">BlockParEditor 2.1.0.0</span>
+        <span class="hero-chip">2,298 DAT files validated</span>
+        <span class="hero-chip">Last updated 2026-08-30</span>
+        <button class="print-button" type="button" onclick="window.print()">Print / Save PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="toc" aria-label="Document contents">
+      <p class="toc-title">Contents</p>
+      <ol>
+        <li><a href="#status">Status and scope</a></li>
+        <li><a href="#model">Layered format model</a></li>
+        <li><a href="#variants">Versions and variants</a></li>
+        <li><a href="#primitives">Binary primitives</a></li>
+        <li><a href="#signature">Outer signature wrapper</a></li>
+        <li><a href="#protection">Protection envelope</a></li>
+        <li><a href="#cipher">XOR stream cipher</a></li>
+        <li><a href="#compression">ZL01 compression</a></li>
+        <li><a href="#main-tree">Main/Lang tree</a></li>
+        <li><a href="#cache-tree">CacheData tree</a></li>
+        <li><a href="#detection">Detection algorithm</a></li>
+        <li><a href="#encoding">Writer algorithm</a></li>
+        <li><a href="#text">Text representation</a></li>
+        <li><a href="#cli">CLI and GUI behavior</a></li>
+        <li><a href="#vectors">Conformance vectors</a></li>
+        <li><a href="#errors">Validation and safety</a></li>
+        <li><a href="#quirks">Compatibility quirks</a></li>
+        <li><a href="#implementation">Implementation checklist</a></li>
+        <li><a href="#evidence">Evidence and coverage</a></li>
+      </ol>
+    </nav>
+
+    <main id="content">
+      <section class="section" id="status">
+        <h2>1. Status and scope</h2>
+        <p class="lead">
+          This document specifies the family of <strong>BlockPar DAT</strong> files read and written by
+          <code>BlockParEditor.exe</code> version <code>2.1.0.0</code>. It is intended to be sufficient for an
+          independent implementation without access to the editor's source code.
+        </p>
+
+        <div class="two-column">
+          <div class="card">
+            <h3>Analyzed target</h3>
+            <dl>
+              <dt>File</dt>
+              <dd><code>BlockParEditor_2.1\BlockParEditor.exe</code></dd>
+              <dt>SHA-256</dt>
+              <dd><code>84D1FA626451F165135139EC9D00306207BA765B2CA3071591009F831B5711FA</code></dd>
+              <dt>Architecture</dt>
+              <dd>PE32, x86, Windows GUI</dd>
+              <dt>Compiler</dt>
+              <dd>Embarcadero Delphi 10.1 Berlin, compiler 31.0</dd>
+            </dl>
+          </div>
+          <div class="card">
+            <h3>Confidence labels</h3>
+            <p><span class="tag verified">Corpus verified</span> Confirmed by decoding and structurally parsing real files.</p>
+            <p><span class="tag static">Static exact</span> Recovered directly from version 2.1 machine code or resources.</p>
+            <p><span class="tag legacy">Legacy corroboration</span> Confirmed by the older editor or adjacent readable source.</p>
+            <p><span class="tag guidance">Guidance</span> Defensive behavior recommended for new implementations.</p>
+          </div>
+        </div>
+
+        <p>
+          The terms <strong>MUST</strong>, <strong>MUST NOT</strong>, <strong>SHOULD</strong>, and
+          <strong>MAY</strong> describe conformance requirements. “Editor-compatible” means reproducing
+          BlockParEditor 2.1 behavior, including its quirks. “Strict” means validating all available integrity
+          fields and rejecting ambiguous or malformed input.
+        </p>
+
+        <div class="callout success">
+          <strong>Validation result.</strong> A fresh read-only verifier decoded, CRC-checked, zlib-decoded, and
+          parsed all <strong>2,298 of 2,298</strong> targeted DAT files beneath the SRHD corpus, with zero failures
+          and exact end-of-buffer consumption.
+        </div>
+      </section>
+
+      <section class="section" id="model">
+        <h2>2. Layered format model</h2>
+        <p>
+          A DAT is not one monolithic structure. It is a BlockPar tree wrapped in up to three independent
+          transformation layers. Implementations SHOULD represent these axes separately.
+        </p>
+
+        <div class="pipeline" aria-label="DAT encoding pipeline">
+          <div class="pipeline-step">
+            <span class="pipeline-number">Layer 1</span>
+            <strong>BlockPar tree</strong>
+            <span>Main/Lang or CacheData serialization.</span>
+          </div>
+          <div class="pipeline-step">
+            <span class="pipeline-number">Layer 2 · optional</span>
+            <strong>ZL01</strong>
+            <span>Size-prefixed zlib compression.</span>
+          </div>
+          <div class="pipeline-step">
+            <span class="pipeline-number">Layer 3 · optional</span>
+            <strong>Protection</strong>
+            <span>CRC, masked seed, Park–Miller XOR stream.</span>
+          </div>
+          <div class="pipeline-step">
+            <span class="pipeline-number">Layer 4 · optional</span>
+            <strong>SRHD wrapper</strong>
+            <span>Eight-byte length/checksum prefix.</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Physical profile</th>
+                <th>Byte sequence</th>
+                <th>Version 2.1 support</th>
+                <th>Corpus observation</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Raw tree</td>
+                <td><code>Tree</code></td>
+                <td>Read/write</td>
+                <td>Not observed in targeted files</td>
+              </tr>
+              <tr>
+                <td>Compressed only</td>
+                <td><code>ZL01(Tree)</code></td>
+                <td>Read/write</td>
+                <td>Not observed</td>
+              </tr>
+              <tr>
+                <td>Protected raw</td>
+                <td><code>Protect(Tree)</code></td>
+                <td>Read/write</td>
+                <td>Not observed</td>
+              </tr>
+              <tr>
+                <td>Protected compressed</td>
+                <td><code>Protect(ZL01(Tree))</code></td>
+                <td>Read/write</td>
+                <td>1,989 files without outer wrapper</td>
+              </tr>
+              <tr>
+                <td>Signed protected compressed</td>
+                <td><code>Sign(Protect(ZL01(Tree)))</code></td>
+                <td>Read; internal writer can produce</td>
+                <td>309 files</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout warning">
+          <strong>Do not conflate tree type with encryption key.</strong> The editor exposes “Type” and
+          “Encryption” as separate controls. A CacheData tree can technically be paired with a Main/Lang key,
+          and vice versa. Filenames and keys are hints, not a grammar discriminator.
+        </div>
+      </section>
+
+      <section class="section" id="variants">
+        <h2>3. Versions and variants</h2>
+        <p>
+          Version labels select a 32-bit XOR mask used to recover the actual PRNG seed. Version 2.1 stores six
+          masks contiguously and tries all six while loading protected data.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Internal index</th>
+                <th>Editor/legacy label</th>
+                <th>Key, hexadecimal</th>
+                <th>Signed decimal</th>
+                <th>2.1 UI</th>
+                <th>Validated corpus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>0</td>
+                <td>Main, Lang – 2.0</td>
+                <td><code>0xBE970BF1</code></td>
+                <td><code>-1097397263</code></td>
+                <td>Selectable</td>
+                <td>0 observed</td>
+              </tr>
+              <tr>
+                <td>1</td>
+                <td>CacheData – 2.0</td>
+                <td><code>0xF2FDE658</code></td>
+                <td><code>-218241448</code></td>
+                <td>Selectable</td>
+                <td>0 observed</td>
+              </tr>
+              <tr>
+                <td>2</td>
+                <td>1.4–1.8.1</td>
+                <td><code>0x00000000</code></td>
+                <td><code>0</code></td>
+                <td>Selectable</td>
+                <td>0 observed</td>
+              </tr>
+              <tr>
+                <td>3</td>
+                <td>Main, Lang – HD</td>
+                <td><code>0xB1E8C689</code></td>
+                <td><code>-1310144887</code></td>
+                <td>Selectable; default</td>
+                <td>1,699 files</td>
+              </tr>
+              <tr>
+                <td>4</td>
+                <td>CacheData – HD</td>
+                <td><code>0xEA8F3F37</code></td>
+                <td><code>-359710921</code></td>
+                <td>Selectable</td>
+                <td>598 files</td>
+              </tr>
+              <tr>
+                <td>5</td>
+                <td>M,L,C – ENG HD</td>
+                <td><code>0x7CDE1C5F</code></td>
+                <td><code>2094931039</code></td>
+                <td>Hidden; auto-detected</td>
+                <td>1 file</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="caption">
+          <span class="tag static">Static exact</span> All six keys occur in BlockParEditor 2.1 at virtual address
+          <code>0x00605310</code>. <span class="tag legacy">Legacy corroboration</span> The older editor contains the
+          identical table and supplies the English-HD label.
+        </p>
+
+        <h3>GUI ordering</h3>
+        <p>The five visible radio choices map to internal indices as follows:</p>
+        <pre><code>GUI 0  Main, Lang - HD    → internal 3
+GUI 1  Main, Lang - 2.0   → internal 0
+GUI 2  1.4 - 1.8.1        → internal 2
+GUI 3  CacheData - HD     → internal 4
+GUI 4  CacheData - 2.0    → internal 1</code></pre>
+
+        <p>
+          The internal-to-GUI mapping is <code>[1, 4, 2, 0, 3, -1]</code>; <code>-1</code> makes English HD
+          detection-only in version 2.1.
+        </p>
+      </section>
+
+      <section class="section" id="primitives">
+        <h2>4. Binary primitives</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Size</th>
+                <th>Encoding</th>
+                <th>Conformance rule</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>u8</code></td>
+                <td>1 byte</td>
+                <td>Unsigned</td>
+                <td>Used for flags and element kinds.</td>
+              </tr>
+              <tr>
+                <td><code>u32le</code></td>
+                <td>4 bytes</td>
+                <td>Unsigned little-endian</td>
+                <td>Counts, CRCs, sizes, metadata, and bit-pattern keys.</td>
+              </tr>
+              <tr>
+                <td><code>i32le</code></td>
+                <td>4 bytes</td>
+                <td>Two's-complement little-endian</td>
+                <td>The recovered PRNG seed MUST use signed arithmetic.</td>
+              </tr>
+              <tr>
+                <td><code>utf16z</code></td>
+                <td>Variable</td>
+                <td>UTF-16LE code units followed by <code>00 00</code></td>
+                <td>No length prefix. Embedded U+0000 cannot be represented.</td>
+              </tr>
+              <tr>
+                <td><code>bytes[n]</code></td>
+                <td><code>n</code></td>
+                <td>Opaque byte sequence</td>
+                <td>Length is supplied by the enclosing structure.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <ul>
+          <li>All multi-byte fields are little-endian unless explicitly stated otherwise.</li>
+          <li>Counts are non-negative 32-bit values. A defensive reader MUST impose a practical allocation limit.</li>
+          <li>Binary tree data has no final terminator and no tree-level checksum. Successful parsing MUST end exactly at the payload boundary.</li>
+          <li>Strings are compared as UTF-16 code units by the legacy ordinal comparator; no case folding is applied.</li>
+        </ul>
+      </section>
+
+      <section class="section" id="signature">
+        <h2>5. Optional outer signature wrapper</h2>
+        <p>
+          The so-called “signature” is an eight-byte length/checksum prefix around a complete ordinary payload
+          <code>I</code>. It is not cryptographic authentication: every constant is public and no secret is involved.
+        </p>
+
+        <div class="field-map" role="table" aria-label="Outer signature layout">
+          <div class="field header" role="row">
+            <span>Offset</span><span>Size</span><span>Field</span><span>Meaning</span>
+          </div>
+          <div class="field" role="row">
+            <span class="offset">0x00</span><span class="size">4</span><span>length_word</span><span><code>length(I) XOR 0xB589026E</code></span>
+          </div>
+          <div class="field" role="row">
+            <span class="offset">0x04</span><span class="size">4</span><span>checksum_word</span><span>Nested CRC expression defined below</span>
+          </div>
+          <div class="field" role="row">
+            <span class="offset">0x08</span><span class="size">N</span><span>inner payload I</span><span>Usually the complete protected envelope</span>
+          </div>
+        </div>
+
+        <h3>Writer formula</h3>
+        <pre><code>const uint SIGN_KEY_1 = 0xC83FCBF3;
+const uint SIGN_KEY_2 = 0x7DB6C99D;
+const uint LENGTH_XOR = SIGN_KEY_1 ^ SIGN_KEY_2; // 0xB589026E
+
+uint word0 = length(I) ^ LENGTH_XOR;
+uint h1    = CRC32(I) ^ SIGN_KEY_2;
+uint word1 = CRC32(LE32(h1) || I) ^ SIGN_KEY_1;
+
+result = LE32(word0) || LE32(word1) || I;</code></pre>
+
+        <h3>Reader behavior</h3>
+        <div class="two-column">
+          <div class="card">
+            <h4>BlockParEditor 2.1 compatible</h4>
+            <ol>
+              <li>Require at least eight bytes.</li>
+              <li>Compute <code>word0 XOR 0xB589026E</code>.</li>
+              <li>If it equals <code>file_length - 8</code>, treat the file as wrapped.</li>
+              <li>Ignore <code>word1</code> and continue with bytes at offset eight.</li>
+            </ol>
+          </div>
+          <div class="card">
+            <h4>Strict implementation</h4>
+            <ol>
+              <li>Perform the same length test.</li>
+              <li>Recalculate <code>word1</code> using the complete inner payload.</li>
+              <li>Reject a mismatch before decryption.</li>
+              <li>Expose whether the input was wrapped in result metadata.</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="callout danger">
+          <strong>Editor validation weakness.</strong> Version 2.1 never reads the stored checksum word. A file with
+          the correct first word and an arbitrary second word is displayed as signed. The protected layer's CRC may
+          still detect payload corruption, but the outer checksum itself supplies no editor-enforced integrity.
+        </div>
+      </section>
+
+      <section class="section" id="protection">
+        <h2>6. Protection envelope</h2>
+        <p>
+          Protection adds an eight-byte header and XOR-encrypts the clear payload <code>P</code>. The payload may be
+          either a ZL01 frame or a raw BlockPar tree.
+        </p>
+
+        <div class="field-map" role="table" aria-label="Protection envelope layout">
+          <div class="field header" role="row">
+            <span>Offset</span><span>Size</span><span>Field</span><span>Meaning</span>
+          </div>
+          <div class="field" role="row">
+            <span class="offset">0x00</span><span class="size">4</span><span>clear_crc</span><span><code>CRC32(P)</code></span>
+          </div>
+          <div class="field" role="row">
+            <span class="offset">0x04</span><span class="size">4</span><span>stored_seed</span><span><code>actual_seed XOR format_key</code></span>
+          </div>
+          <div class="field" role="row">
+            <span class="offset">0x08</span><span class="size">N</span><span>ciphertext</span><span><code>XorStream(P, actual_seed)</code></span>
+          </div>
+        </div>
+
+        <p>
+          CRC-32 is the standard reflected CRC used by zlib: polynomial <code>0xEDB88320</code>, initial state
+          <code>0xFFFFFFFF</code>, and final XOR <code>0xFFFFFFFF</code>. The stored CRC covers the entire clear
+          payload. For compressed files, that includes the four <code>ZL01</code> bytes, the declared size, and the
+          complete zlib stream.
+        </p>
+
+        <h3>Protection writer</h3>
+        <pre><code>Protect(payload P, uint32 formatKey, int32 actualSeed):
+    crc        = CRC32(P)
+    storedSeed = bitpattern(actualSeed) XOR formatKey
+    ciphertext = XorStream(P, actualSeed)
+    return LE32(crc) || LE32(storedSeed) || ciphertext</code></pre>
+
+        <h3>Protection reader</h3>
+        <pre><code>TryUnprotect(bytes E, uint32 formatKey):
+    require length(E) &gt;= 8
+    expectedCrc = ReadU32LE(E, 0)
+    storedSeed  = ReadU32LE(E, 4)
+    actualSeed  = AsSigned32(storedSeed XOR formatKey)
+    clear       = XorStream(E[8..], actualSeed)
+
+    if CRC32(clear) != expectedCrc:
+        return NoMatch
+    return Match(clear, actualSeed)</code></pre>
+
+        <p>
+          The editor's random-key option selects a value using Delphi <code>Random(2,000,000,000)</code> and coerces
+          zero to one. A compatible writer SHOULD therefore generate an actual seed in the range
+          <code>1..1,999,999,999</code>. Readers MUST accept the full signed 32-bit range because real recovered seeds
+          may be negative after XOR unmasking.
+        </p>
+      </section>
+
+      <section class="section" id="cipher">
+        <h2>7. XOR stream cipher</h2>
+        <p>
+          The cipher uses the Park–Miller “minimal standard” recurrence expressed with the Schrage method. Only the
+          low byte of <code>seed - 1</code> is used. Encryption and decryption are identical.
+        </p>
+
+        <pre><code>NextSeed(int32 seed):
+    q = trunc_toward_zero(seed / 127773)
+    r = seed - q * 127773
+    seed = r * 16807 - q * 2836
+
+    if seed &lt; 1:
+        seed = seed + 2147483647
+
+    return seed
+
+XorStream(bytes input, int32 seed):
+    output = byte[length(input)]
+    for i from 0 to length(input) - 1:
+        seed = NextSeed(seed)
+        output[i] = input[i] XOR ((seed - 1) AND 0xFF)
+    return output</code></pre>
+
+        <h3>C# reference implementation</h3>
+        <pre><code>static int NextSeed(int seed)
+{
+    int quotient = seed / 127773;
+    int remainder = seed - quotient * 127773;
+    int next = remainder * 16807 - quotient * 2836;
+
+    if (next &lt; 1)
+        next += 2147483647;
+
+    return next;
+}
+
+static byte[] XorStream(ReadOnlySpan&lt;byte&gt; input, int seed)
+{
+    var output = new byte[input.Length];
+    for (int i = 0; i &lt; input.Length; i++)
+    {
+        seed = NextSeed(seed);
+        output[i] = (byte)(input[i] ^ ((seed - 1) &amp; 0xFF));
+    }
+    return output;
+}</code></pre>
+
+        <div class="callout warning">
+          <strong>Division semantics are normative.</strong> Delphi, C, and C# signed integer division truncate
+          toward zero. Python <code>//</code> and <code>divmod</code> floor negative values and can produce a different
+          first keystream byte. See the negative-seed conformance vector in section 15.
+        </div>
+      </section>
+
+      <section class="section" id="compression">
+        <h2>8. ZL01 compression</h2>
+        <p>
+          ZL01 is a small wrapper around an RFC 1950 zlib stream. Version 2.1 embeds zlib 1.2.8 and writes compression
+          level 9. The decompressor recognizes <code>ZL01</code>; <code>ZL02</code> is outside this editor's format.
+        </p>
+
+        <div class="field-map" role="table" aria-label="ZL01 layout">
+          <div class="field header" role="row">
+            <span>Offset</span><span>Size</span><span>Field</span><span>Meaning</span>
+          </div>
+          <div class="field" role="row">
+            <span class="offset">0x00</span><span class="size">4</span><span>magic</span><span>ASCII <code>"ZL01"</code>, bytes <code>5A 4C 30 31</code></span>
+          </div>
+          <div class="field" role="row">
+            <span class="offset">0x04</span><span class="size">4</span><span>raw_size</span><span>Expected uncompressed byte count, little-endian</span>
+          </div>
+          <div class="field" role="row">
+            <span class="offset">0x08</span><span class="size">N</span><span>zlib_stream</span><span>RFC 1950 header, DEFLATE body, Adler-32 trailer</span>
+          </div>
+        </div>
+
+        <pre><code>PackZL01(bytes raw):
+    compressed = ZlibCompress(raw, level = 9, windowBits = 15)
+    return ASCII("ZL01") || LE32(length(raw)) || compressed
+
+UnpackZL01(bytes frame):
+    require length(frame) &gt;= 8
+    require frame[0..4] == ASCII("ZL01")
+    expected = ReadU32LE(frame, 4)
+    raw = ZlibDecompress(frame[8..])
+    require length(raw) == expected
+    require zlib stream reaches end and has no trailing bytes
+    return raw</code></pre>
+
+        <p>
+          A different zlib version may produce different—but valid—compressed bytes. Decoder conformance depends on
+          the decompressed result and size, not on reproducing the exact DEFLATE block choices.
+        </p>
+      </section>
+
+      <section class="section" id="main-tree">
+        <h2>9. Main/Lang BlockPar serialization</h2>
+        <p>
+          Main/Lang serialization is recursive. The root is a bare block body: there is no root element kind and no
+          root name. Parameters and child blocks share one element sequence.
+        </p>
+
+        <pre><code>MainBlock :=
+    u8     sorted
+    u32le  element_count
+    MainElement[element_count]
+
+MainElement :=
+    if parent.sorted != 0:
+        u32le duplicate_index
+        u32le duplicate_count
+
+    u8     kind
+    utf16z name
+
+    if kind == 1:
+        utf16z value
+    else if kind == 2:
+        MainBlock child
+    else:
+        invalid</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Kind</th><th>Name</th><th>Payload</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>1</code></td>
+                <td>Parameter</td>
+                <td><code>utf16z value</code></td>
+                <td>Name and value may be empty; embedded NUL is not representable.</td>
+              </tr>
+              <tr>
+                <td><code>2</code></td>
+                <td>Block</td>
+                <td>Recursive <code>MainBlock</code></td>
+                <td>The child independently carries its own sorted flag.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Sorted flag</h3>
+        <ul>
+          <li><code>0</code>: preserve insertion order; no duplicate metadata is present.</li>
+          <li><code>1</code>: serialize in the editor's sorted lookup order; every element has eight metadata bytes.</li>
+          <li>Canonical writers MUST emit only zero or one. Readers SHOULD reject other values.</li>
+        </ul>
+
+        <h3>Duplicate-run metadata</h3>
+        <p>
+          In a sorted block, equal names form a contiguous run. The first element records the run length; later
+          elements record their zero-based offset from the first element.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Run position</th><th><code>duplicate_index</code></th><th><code>duplicate_count</code></th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Unique element</td><td>0</td><td>1</td></tr>
+              <tr><td>First of N duplicates</td><td>0</td><td>N</td></tr>
+              <tr><td>Second</td><td>1</td><td>0</td></tr>
+              <tr><td>Third</td><td>2</td><td>0</td></tr>
+              <tr><td>Position j</td><td>j</td><td>0</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          This metadata accelerates binary lookup. The editor trusts it when operating on loaded data. A strict reader
+          SHOULD verify that equal names are contiguous and that each run follows the pattern above. A writer creating
+          a sorted block SHOULD sort names using ordinal, case-sensitive UTF-16 code-unit ordering and preserve the
+          relative insertion order of equal names.
+        </p>
+
+        <h3>Minimal encodings</h3>
+        <pre><code>Empty unsorted Main block:
+00 00 00 00 00
+
+Empty sorted Main block:
+01 00 00 00 00
+
+Unsorted Main block containing A=B:
+00                         sorted = false
+01 00 00 00                element_count = 1
+01                         kind = parameter
+41 00 00 00                name = "A"
+42 00 00 00                value = "B"
+
+Complete hex:
+00 01 00 00 00 01 41 00 00 00 42 00 00 00</code></pre>
+
+        <h3>Observed root prefix</h3>
+        <p>The decompressed base-game Main tree starts with:</p>
+        <div class="byte-line" aria-label="Main tree root bytes">
+          <span class="byte kind">01</span>
+          <span class="byte kind">07</span><span class="byte kind">00</span><span class="byte kind">00</span><span class="byte kind">00</span>
+          <span class="byte meta">00</span><span class="byte meta">00</span><span class="byte meta">00</span><span class="byte meta">00</span>
+          <span class="byte meta">01</span><span class="byte meta">00</span><span class="byte meta">00</span><span class="byte meta">00</span>
+          <span class="byte kind">02</span>
+          <span class="byte text">42</span><span class="byte text">00</span><span class="byte text">56</span><span class="byte text">00</span><span class="byte text">00</span><span class="byte text">00</span>
+        </div>
+        <p class="caption">
+          Decodes as: sorted root, seven elements, first duplicate tuple <code>(0,1)</code>, child-block kind,
+          name <code>BV</code>. The child block header follows immediately.
+        </p>
+      </section>
+
+      <section class="section" id="cache-tree">
+        <h2>10. CacheData BlockPar serialization</h2>
+        <p>
+          CacheData uses the same kinds and strings but removes the sorted flag and all duplicate metadata from every
+          block. The editor treats this form as its separate DAT type.
+        </p>
+
+        <pre><code>CacheBlock :=
+    u32le element_count
+    CacheElement[element_count]
+
+CacheElement :=
+    u8     kind
+    utf16z name
+
+    if kind == 1:
+        utf16z value
+    else if kind == 2:
+        CacheBlock child
+    else:
+        invalid</code></pre>
+
+        <h3>Minimal encodings</h3>
+        <pre><code>Empty CacheData block:
+00 00 00 00
+
+CacheData block containing A=B:
+01 00 00 00                element_count = 1
+01                         kind = parameter
+41 00 00 00                name = "A"
+42 00 00 00                value = "B"
+
+Complete hex:
+01 00 00 00 01 41 00 00 00 42 00 00 00</code></pre>
+
+        <h3>Observed root prefix</h3>
+        <pre><code>07 00 00 00                root element_count = 7
+02                         kind = child block
+41 00 42 00 4D 00 61 00
+70 00 00 00                name = "ABMap"
+22 00 00 00                child element_count = 34</code></pre>
+
+        <div class="callout">
+          <strong>Type detection.</strong> CacheData is identified from the tree grammar, not from the encryption key
+          or filename. A parser MUST consume the complete buffer before accepting a grammar match.
+        </div>
+      </section>
+
+      <section class="section" id="detection">
+        <h2>11. Robust reader and detection algorithm</h2>
+        <p>
+          Version 2.1 auto-detects wrappers, protection keys, compression, and tree type. A clean implementation
+          SHOULD return all detected properties rather than collapsing them into one enum.
+        </p>
+
+        <h3>Recommended data model</h3>
+        <pre><code>DecodedDat:
+    root: Block
+    treeType: MainLang | CacheData
+    compression: None | ZL01
+    protection: None | Protected
+    keyIndex: 0..5 | None
+    actualSeed: int32 | None
+    outerWrapper: Present | Absent
+    outerChecksumValid: bool | NotApplicable
+    originalBytes: optional</code></pre>
+
+        <h3>Decoder flow</h3>
+        <pre><code>DecodeDat(fileBytes, mode = Strict):
+    require fileBytes is not empty
+
+    // 1. Optional outer wrapper
+    if length(fileBytes) &gt;= 8 and
+       (ReadU32LE(fileBytes, 0) XOR 0xB589026E) == length(fileBytes) - 8:
+        if mode == Strict:
+            verify outer checksum word
+        inner = fileBytes[8..]
+        outerWrapper = Present
+    else:
+        inner = fileBytes
+        outerWrapper = Absent
+
+    // 2. Generate clear-payload candidates
+    candidates = []
+
+    if LooksLikeZL01OrTree(inner):
+        candidates.add(Unprotected(inner))
+
+    if length(inner) &gt;= 8:
+        for keyIndex, key in AllSixKeys:
+            result = TryUnprotect(inner, key)
+            if result.CrcMatches:
+                candidates.add(Protected(result.Clear, keyIndex, result.Seed))
+
+    require exactly one credible clear candidate
+
+    // 3. Optional decompression
+    if clear starts with ASCII "ZL01":
+        serialized = UnpackZL01(clear)
+        compression = ZL01
+    else:
+        serialized = clear
+        compression = None
+
+    // 4. Independently test tree grammars
+    mainResult  = TryParseMainLang(serialized, requireExactEnd = true)
+    cacheResult = TryParseCacheData(serialized, requireExactEnd = true)
+
+    if exactly one parse succeeds:
+        select it
+    else if both succeed:
+        require an explicit caller hint; do not silently guess
+    else:
+        reject as invalid BlockPar
+
+    return all detected properties and root</code></pre>
+
+        <h3>Candidate acceptance</h3>
+        <ul>
+          <li>A protected candidate MUST match the stored CRC before it is considered.</li>
+          <li>A ZL01 candidate MUST have valid magic, a terminating zlib stream, exact declared output size, and no trailing bytes.</li>
+          <li>A tree candidate MUST use valid kinds, terminated strings, bounded counts/depth, and consume the complete payload.</li>
+          <li>A filename MAY break a caller-approved ambiguity but MUST NOT override failed structural validation.</li>
+        </ul>
+
+        <div class="callout warning">
+          <strong>Filename exception observed.</strong> A real file named <code>CacheData.dat</code> uses the HD
+          Main/Lang key and Main/Lang serialization. Another <code>Lang.dat</code> uses the hidden English-HD key.
+          Trusting the basename would misclassify both.
+        </div>
+      </section>
+
+      <section class="section" id="encoding">
+        <h2>12. Writer algorithm</h2>
+        <p>
+          A writer needs independent options for tree grammar, compression, protection key, seed selection, and outer
+          wrapper. This matches the editor's internal model more closely than a single combined format enum.
+        </p>
+
+        <pre><code>EncodeDat(document, options):
+    require options.treeType is MainLang or CacheData
+
+    if options.treeType == MainLang:
+        bytes = SerializeMainLang(document.root)
+    else:
+        bytes = SerializeCacheData(document.root)
+
+    if options.compress:
+        bytes = PackZL01(bytes)
+
+    if options.protect:
+        require options.keyIndex in 0..5
+        seed = options.seed ?? RandomNonZeroBelow2Billion()
+        bytes = Protect(bytes, KeyTable[options.keyIndex], seed)
+
+    if options.addOuterWrapper:
+        bytes = Sign(bytes)
+
+    return bytes</code></pre>
+
+        <h3>Canonicalization requirements</h3>
+        <ul>
+          <li>Main/Lang writers MUST emit a sorted flag for every block.</li>
+          <li>Sorted Main/Lang writers MUST generate correct duplicate metadata for every element.</li>
+          <li>CacheData writers MUST omit both the flag and metadata at every nesting level.</li>
+          <li>All strings MUST be UTF-16LE and NUL-terminated.</li>
+          <li>Writers MUST reject names or values containing U+0000.</li>
+          <li>The protected CRC MUST be calculated before encryption.</li>
+          <li>The stored seed is the actual PRNG seed XOR the selected format key; encryption itself starts from the unmasked actual seed.</li>
+          <li>The outer checksum covers the entire post-protection payload.</li>
+        </ul>
+
+        <h3>Editor-compatible save profile</h3>
+        <p>
+          CLI text-to-DAT conversion uses Main/Lang-HD or CacheData-HD, enables compression and protection, chooses a
+          fresh random seed, and writes no outer wrapper. Normal GUI save also clears the loaded signature state, so
+          editing and saving a wrapped file removes its wrapper.
+        </p>
+      </section>
+
+      <section class="section" id="text">
+        <h2>13. Text representation</h2>
+        <p>
+          The text format is a brace-based representation of the BlockPar tree. Comments are text-only metadata and
+          are not present in the binary tree.
+        </p>
+
+        <pre><code>Data ^{
+    Script ^{
+        Enabled=1
+        Handler=Script.Example
+    }
+
+    OrderedItems ~{
+        Item=First
+        Item=Second
+    }
+}
+
+// full-line comment</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Construct</th><th>Canonical syntax</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Parameter</td><td><code>name=value</code></td><td>Binary kind 1. Split at the first equals sign.</td></tr>
+              <tr><td>Sorted block</td><td><code>name ^{</code></td><td>Binary kind 2 with child sorted flag 1.</td></tr>
+              <tr><td>Unsorted block</td><td><code>name ~{</code></td><td>Binary kind 2 with child sorted flag 0.</td></tr>
+              <tr><td>Block close</td><td><code>}</code></td><td>Returns to the parent block.</td></tr>
+              <tr><td>Comment</td><td><code>// text</code></td><td>Ignored by binary serialization.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Version 2.1 writer output</h3>
+        <ul>
+          <li>UTF-16LE with initial BOM <code>FF FE</code>.</li>
+          <li>CRLF line endings.</li>
+          <li>Four ASCII spaces per nesting level.</li>
+          <li>Explicit <code>^</code> or <code>~</code> marker on blocks.</li>
+        </ul>
+
+        <h3>Reader compatibility</h3>
+        <p>
+          Version 2.1 contains UTF-8 and UTF-16 detection paths. Adjacent legacy code falls back to the active ANSI
+          code page. The examined text companions comprised ASCII, Windows-1251, and UTF-16LE. A broadly compatible
+          implementation SHOULD attempt, in order: UTF-16 BOM, UTF-8 BOM, strict UTF-8, then a caller-selected legacy
+          code page such as Windows-1251.
+        </p>
+
+        <div class="callout">
+          <strong>Non-normative extensions.</strong> Adjacent legacy source supports external block inclusion, and a
+          separate Python helper supports <code>&lt;&lt;&lt; ... &gt;&gt;&gt;</code> multiline values. Neither extension was
+          proven as BlockParEditor 2.1 behavior or observed in 250 examined text companions. Do not require them for
+          2.1 compatibility.
+        </div>
+      </section>
+
+      <section class="section" id="cli">
+        <h2>14. CLI and GUI behavior</h2>
+        <h3>Command line</h3>
+        <pre><code>BlockParEditor.exe --cli --convert source_file [destination_file]</code></pre>
+
+        <ul>
+          <li><code>.dat → .txt</code>: load, auto-detect all layers, and write canonical UTF-16LE text.</li>
+          <li><code>.txt → .dat</code>: parse text, compress, protect, and save unsigned.</li>
+          <li>If destination is omitted, replace <code>.dat</code> with <code>.txt</code> or vice versa beside the source.</li>
+          <li>An unsupported extension produces <code>Error: &lt;extension&gt;</code>.</li>
+          <li>If either relevant basename is case-insensitively <code>CacheData</code>, use CacheData tree type and HD CacheData key.</li>
+          <li>All other names use Main/Lang tree type and the HD Main/Lang key.</li>
+        </ul>
+
+        <h3>GUI option mapping</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Control</th><th>Internal field</th><th>Behavior</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Type</td><td>Main/Lang or CacheData</td><td>Selects only the tree grammar.</td></tr>
+              <tr><td>Encryption</td><td>Key index</td><td>Selects only the protection key.</td></tr>
+              <tr><td>Compress</td><td>Boolean</td><td>Applies/removes ZL01 independently.</td></tr>
+              <tr><td>Protect</td><td>Boolean</td><td>Applies/removes CRC/seed/XOR envelope.</td></tr>
+              <tr><td>Random key</td><td>Seed regeneration</td><td>Generates a fresh actual seed before saving.</td></tr>
+              <tr><td>Sign</td><td>Loaded wrapper state</td><td>Display-only at runtime; save always clears it.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" id="vectors">
+        <h2>15. Conformance vectors</h2>
+        <p>
+          These vectors permit independent testing of tree serialization, compression, protection, negative-seed
+          arithmetic, and the outer wrapper.
+        </p>
+
+        <h3>15.1 Full synthetic stack</h3>
+        <p>
+          Input is an empty unsorted Main/Lang root, compressed with zlib level 9, protected using HD Main/Lang and
+          actual seed <code>0x12345678</code>, then wrapped.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <tbody>
+              <tr><th>Tree type</th><td>Main/Lang</td></tr>
+              <tr><th>Serialized tree</th><td><code>00 00 00 00 00</code></td></tr>
+              <tr><th>Actual seed</th><td><code>0x12345678</code> / 305419896</td></tr>
+              <tr><th>Format key</th><td><code>0xB1E8C689</code></td></tr>
+              <tr><th>Stored seed</th><td><code>0xA3DC90F1</code></td></tr>
+              <tr><th>Clear-payload CRC</th><td><code>0xBC79E591</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>ZL01 clear payload</h4>
+        <pre><code>5A 4C 30 31 05 00 00 00
+78 DA 63 60 60 60 60 00 00 00 05 00 01</code></pre>
+
+        <h4>Ciphertext</h4>
+        <pre><code>C7 E4 C9 AB 04 3A A8 36 EC FC 68 D5 84 71 7E 38 2E 42 EA 44 30</code></pre>
+
+        <h4>Unsigned protected DAT</h4>
+        <pre><code>91 E5 79 BC F1 90 DC A3
+C7 E4 C9 AB 04 3A A8 36 EC FC 68 D5 84 71 7E 38 2E 42 EA 44 30</code></pre>
+
+        <h4>Outer wrapper</h4>
+        <pre><code>73 02 89 B5 5A 3D 5B 24</code></pre>
+
+        <h4>Complete wrapped DAT</h4>
+        <pre><code>73 02 89 B5 5A 3D 5B 24
+91 E5 79 BC F1 90 DC A3
+C7 E4 C9 AB 04 3A A8 36 EC FC 68 D5 84 71 7E 38 2E 42 EA 44 30</code></pre>
+
+        <p class="caption">
+          The compressed bytes are an exact zlib level-9 vector. Another conforming compressor may produce a
+          different valid stream and therefore a different protected result.
+        </p>
+
+        <h3>15.2 Negative-seed division trap</h3>
+        <p>This vector distinguishes truncation toward zero from Python floor division.</p>
+        <div class="table-wrap">
+          <table>
+            <tbody>
+              <tr><th>Initial signed seed</th><td><code>-2145183579</code></td></tr>
+              <tr><th>Seed bit pattern</th><td><code>0x802318A5</code></td></tr>
+              <tr><th>Clear bytes</th><td><code>5A 4C 30 31</code> (<code>ZL01</code>)</td></tr>
+              <tr><th>Correct ciphertext</th><td><code>57 78 EA 84</code></td></tr>
+              <tr><th>Incorrect floor-division result</th><td><code>56 78 EA 84</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>15.3 Real base-game Main.dat</h3>
+        <div class="table-wrap">
+          <table>
+            <tbody>
+              <tr><th>Path</th><td><code>_BaseGame_2.1.2468\CFG\Main.dat</code></td></tr>
+              <tr><th>File size</th><td>96,440 bytes</td></tr>
+              <tr><th>SHA-256</th><td><code>BCE43269B2A8CC7C4513073ECAADBFA2EEE003105119B8C8D8E1E4AF48E8FDAB</code></td></tr>
+              <tr><th>Outer word 0</th><td><code>0xB5887ADE</code> → inner length 96,432</td></tr>
+              <tr><th>Outer word 1</th><td><code>0xF3269AAA</code></td></tr>
+              <tr><th>Inner clear CRC</th><td><code>0xE0915FB7</code></td></tr>
+              <tr><th>Stored seed bytes</th><td><code>F9 0C 6E 00</code></td></tr>
+              <tr><th>Recovered seed</th><td><code>0xB186CA70</code> / <code>-1316566416</code></td></tr>
+              <tr><th>Decrypted prefix</th><td><code>5A 4C 30 31 FA DE 15 00 78 DA</code></td></tr>
+              <tr><th>Declared tree size</th><td><code>0x0015DEFA</code> / 1,433,338 bytes</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" id="errors">
+        <h2>16. Validation, errors, and safety limits</h2>
+        <p>
+          The original editor assumes mostly trusted game data. A reusable library should retain compatibility while
+          adding explicit resource and structural limits.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Condition</th><th>Required response</th><th>Reason</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Truncated fixed header</td><td>Reject</td><td>Offsets cannot be interpreted safely.</td></tr>
+              <tr><td>Outer checksum mismatch</td><td>Reject in strict mode; report in editor mode</td><td>2.1 ignores this word.</td></tr>
+              <tr><td>No protection key produces matching CRC</td><td>Reject protected interpretation</td><td>Wrong key or corrupted data.</td></tr>
+              <tr><td>Multiple keys match</td><td>Reject or require caller decision</td><td>CRC collision or malformed adversarial input.</td></tr>
+              <tr><td>Unknown compression magic</td><td>Try raw tree only</td><td>Compression is optional.</td></tr>
+              <tr><td>Zlib output exceeds configured limit</td><td>Abort</td><td>Prevents decompression bombs.</td></tr>
+              <tr><td>Declared and actual raw sizes differ</td><td>Reject</td><td>ZL01 invariant failure.</td></tr>
+              <tr><td>Invalid sorted flag or element kind</td><td>Reject candidate grammar</td><td>Prevents desynchronization.</td></tr>
+              <tr><td>Unterminated UTF-16 string</td><td>Reject</td><td>String would consume unrelated fields.</td></tr>
+              <tr><td>Tree depth/count exceeds configured limit</td><td>Abort</td><td>Prevents stack and allocation exhaustion.</td></tr>
+              <tr><td>Trailing tree bytes</td><td>Reject candidate grammar</td><td>Exact boundary is part of detection.</td></tr>
+              <tr><td>Both tree grammars parse exactly</td><td>Require explicit type hint</td><td>Do not guess from filename or key.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Suggested default limits</h3>
+        <p class="tag guidance">Guidance</p>
+        <ul>
+          <li>Maximum decompressed size: caller-configurable; 256 MiB is a practical library default.</li>
+          <li>Maximum nesting depth: 256, with lower application-specific limits encouraged.</li>
+          <li>Maximum elements per block and total elements: caller-configurable and checked before allocation.</li>
+          <li>Maximum UTF-16 string length: caller-configurable; scan without unbounded temporary allocation.</li>
+          <li>CRC and wrapper checksum are corruption checks, not authenticity or security boundaries.</li>
+        </ul>
+      </section>
+
+      <section class="section" id="quirks">
+        <h2>17. Compatibility quirks and implementation hazards</h2>
+        <ol>
+          <li>
+            <strong>The signature checksum is ignored.</strong> Version 2.1 validates only the length word when
+            unwrapping. Strict readers should validate both words but may offer an editor-compatible mode.
+          </li>
+          <li>
+            <strong>Normal save strips signatures.</strong> The Sign checkbox is populated from the loaded file,
+            immediately disabled, and the save-state collector unconditionally clears the model flag.
+          </li>
+          <li>
+            <strong>Tree type and key are independent.</strong> Modeling “HD Main” as one inseparable enum prevents
+            representation of combinations the GUI can construct.
+          </li>
+          <li>
+            <strong>Basenames are only a CLI convention.</strong> Auto-detection must inspect bytes.
+          </li>
+          <li>
+            <strong>Negative signed division matters.</strong> A Python helper using <code>divmod</code> is subtly
+            incompatible with some seeds.
+          </li>
+          <li>
+            <strong>Sorted metadata must use the current name group.</strong> Counting the previous group's name writes
+            invalid first records such as <code>(0,0)</code>.
+          </li>
+          <li>
+            <strong>Round trips may not be byte-identical.</strong> Fresh seeds and different valid zlib encodings alter
+            bytes without changing the tree. Preserve original bytes or seed/compression choices when byte stability matters.
+          </li>
+          <li>
+            <strong>Comments are not a DAT feature.</strong> Binary serialization drops text comments.
+          </li>
+        </ol>
+
+        <h3>Current Darkraise integration notes</h3>
+        <ul>
+          <li>
+            <a href="../../../src/Darkraise/Games/SpaceRanger/Cryptography/DatCryptor.cs">DatCryptor.cs</a>
+            already implements the HD PRNG, XOR, signature writer, and protected envelope structure.
+          </li>
+          <li>
+            <a href="../../../src/Darkraise/Games/SpaceRanger/Enums/SupportedFormats.cs">SupportedFormats.cs</a>
+            uses 2.0/Reload constants that do not match either recovered editor key and omits English HD.
+          </li>
+          <li>
+            <a href="../../../src/Darkraise/Games/SpaceRanger/Extensions/DatItemExtensions.cs">DatItemExtensions.cs</a>
+            calculates the first duplicate count from the previous name group.
+          </li>
+          <li>
+            <a href="../../../src/Darkraise/Games/SpaceRanger/Loaders/DatItemLoader.cs">DatItemLoader.cs</a>
+            discards duplicate metadata and derives the tree grammar from the encryption-format enum.
+          </li>
+          <li>
+            The existing top-level loader requires protected data to decrypt directly to ZL01, while the editor also
+            accepts uncompressed protected and unprotected profiles.
+          </li>
+        </ul>
+      </section>
+
+      <section class="section" id="implementation">
+        <h2>18. Implementation checklist</h2>
+        <div class="two-column">
+          <div class="card">
+            <h3>Reader</h3>
+            <ul class="checklist">
+              <li>Represent wrapper, protection, compression, key, and tree type independently.</li>
+              <li>Implement strict and editor-compatible outer-wrapper validation.</li>
+              <li>Try all six keys using signed truncating arithmetic.</li>
+              <li>Verify the clear CRC before inspecting decrypted contents.</li>
+              <li>Support direct raw, direct ZL01, protected raw, and protected ZL01.</li>
+              <li>Parse both tree grammars to exact end-of-buffer.</li>
+              <li>Preserve detected seed, key, flags, and optional raw metadata.</li>
+              <li>Enforce size, count, string, and recursion limits.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Writer</h3>
+            <ul class="checklist">
+              <li>Expose Main/Lang and CacheData as separate serialization choices.</li>
+              <li>Generate canonical sorted duplicate runs.</li>
+              <li>Write all integers and strings in little-endian form.</li>
+              <li>Offer optional ZL01 level-9 compression.</li>
+              <li>Offer all six protection keys and an explicit seed override.</li>
+              <li>Calculate CRC on clear bytes, then encrypt.</li>
+              <li>Offer optional full outer-wrapper generation.</li>
+              <li>Provide an Editor 2.1 CLI-compatible preset.</li>
+            </ul>
+          </div>
+        </div>
+
+        <h3>Minimum automated tests</h3>
+        <ul class="checklist">
+          <li>Empty and one-parameter Main/Lang trees, sorted and unsorted.</li>
+          <li>Empty and one-parameter CacheData trees.</li>
+          <li>Duplicate runs of one, two, and at least three equal names.</li>
+          <li>Nested mixed blocks and parameters with non-ASCII names/values.</li>
+          <li>Positive and negative PRNG seeds, including the division-trap vector.</li>
+          <li>Every key table entry, even when no public fixture is available.</li>
+          <li>All four compression/protection profiles.</li>
+          <li>Wrapped and unwrapped files; corrupt each wrapper word independently.</li>
+          <li>CRC corruption, invalid zlib size, invalid kinds, missing NUL, excessive depth, and trailing bytes.</li>
+          <li>The complete synthetic vector and at least one real Main and CacheData fixture.</li>
+        </ul>
+
+        <div class="callout success">
+          <strong>Definition of conformance.</strong> An implementation is BlockParEditor 2.1 compatible when it can
+          decode every valid profile above, reproduce the canonical tree bytes, pass the supplied cipher and wrapper
+          vectors, and create HD Main/Lang and CacheData files that version 2.1 can open.
+        </div>
+      </section>
+
+      <section class="section" id="evidence">
+        <h2>19. Evidence and validation coverage</h2>
+        <h3>Corpus coverage</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Classification</th><th>Unwrapped</th><th>Wrapped</th><th>Total</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>HD Main/Lang key + Main/Lang tree</td><td>1,507</td><td>192</td><td>1,699</td></tr>
+              <tr><td>HD CacheData key + CacheData tree</td><td>481</td><td>117</td><td>598</td></tr>
+              <tr><td>English-HD key + Main/Lang tree</td><td>1</td><td>0</td><td>1</td></tr>
+              <tr><th>Total</th><th>1,989</th><th>309</th><th>2,298</th></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <ul>
+          <li>2,298/2,298 protected CRCs matched.</li>
+          <li>2,298/2,298 clear payloads were valid ZL01 frames.</li>
+          <li>2,298/2,298 zlib streams terminated cleanly and matched the declared size.</li>
+          <li>309/309 outer checksum words matched the full writer formula.</li>
+          <li>1,700/1,700 Main/Lang trees consumed their entire buffers.</li>
+          <li>598/598 CacheData trees consumed their entire buffers.</li>
+          <li>1,468,653 total elements and 269,255 blocks were structurally parsed.</li>
+          <li>Maximum observed nesting depth was 20; maximum observed duplicate run was 127.</li>
+        </ul>
+
+        <h3>Key static-analysis anchors</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Virtual address</th><th>Recovered routine</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>0x005EB5B0</code></td><td>CRC-32</td></tr>
+              <tr><td><code>0x005EB67C</code></td><td>Park–Miller XOR stream</td></tr>
+              <tr><td><code>0x005EB6FC / 0x005EB854</code></td><td>ZL01 pack / unpack</td></tr>
+              <tr><td><code>0x005EC7C8 / 0x005EC8F4</code></td><td>BlockPar binary reader / writer</td></tr>
+              <tr><td><code>0x005EC9C0 / 0x005ECDD8</code></td><td>Text parser / writer</td></tr>
+              <tr><td><code>0x005ED038</code></td><td>Clear-payload/tree-type detector</td></tr>
+              <tr><td><code>0x005ED178 / 0x005ED1E4</code></td><td>Outer unwrap / wrapper writer</td></tr>
+              <tr><td><code>0x005ED370 / 0x005ED38C</code></td><td>Key selection / reverse lookup</td></tr>
+              <tr><td><code>0x005ED418</code></td><td>Protected DAT loader and six-key probe</td></tr>
+              <tr><td><code>0x005ED6B4</code></td><td>Serialize → compress → protect → sign pipeline</td></tr>
+              <tr><td><code>0x005EDB48</code></td><td>CLI conversion dispatcher</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Readable corroborating artifacts</h3>
+        <ul class="source-list">
+          <li><code>SRHD\_tools\rscript\EC_BlockPar.pas</code> — recursive BlockPar binary and text serialization.</li>
+          <li><code>SRHD\_tools\HowToReverse\scr_dump\rangers\blockpar.py</code> — partial HD Main DAT reader.</li>
+          <li><code>SRHD\_tools\HowToReverse\scr_dump\rangers\buffer.py</code> — ZL01, CRC, and PRNG implementation.</li>
+          <li><code>SRHD\_tools\BlockParEditor\BlockParEditor.exe</code> — older VB6 editor with identical six-key table.</li>
+          <li><code>SRHD\_tools\BlockParEditor\BlockParEditor.dll</code> — native CRC and zlib helper used by the older editor.</li>
+        </ul>
+
+        <details>
+          <summary>What remains unverified by real fixtures?</summary>
+          <p>
+            The 2.0 Main key, 2.0 CacheData key, and zero key are exact static recoveries found independently in both
+            editors, but no matching file appeared in the examined corpus. The transform algorithm is shared across
+            all six entries; only the XOR mask changes. Compatibility tests for those three entries therefore need
+            fixtures from the corresponding game releases or cross-testing against the editor.
+          </p>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    Derived through static native reverse engineering and read-only corpus analysis. This document describes file
+    interoperability; the checksum and XOR layers are not security mechanisms.
+  </footer>
+
+  <script>
+    (() => {
+      const links = [...document.querySelectorAll('.toc a')];
+      const linkById = new Map(links.map(link => [link.getAttribute('href').slice(1), link]));
+      const sections = [...document.querySelectorAll('main > section[id]')];
+
+      if (!('IntersectionObserver' in window)) return;
+
+      const observer = new IntersectionObserver(entries => {
+        const visible = entries
+          .filter(entry => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+
+        if (!visible.length) return;
+
+        links.forEach(link => link.classList.remove('active'));
+        const active = linkById.get(visible[0].target.id);
+        if (active) active.classList.add('active');
+      }, { rootMargin: '-10% 0px -78% 0px', threshold: [0, 1] });
+
+      sections.forEach(section => observer.observe(section));
+    })();
+  </script>
+</body>
+</html>
