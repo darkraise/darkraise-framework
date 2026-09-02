@@ -394,4 +394,77 @@ public class NodeGraphMarkerTests
         Assert.Equal(expected, NodeGraph.MarkerExtent(marker, 2f), 3);
         Assert.Equal(expected * 2f, NodeGraph.MarkerExtent(marker, 4f), 3);
     }
+
+    // ── Eviction: the trim depends on the painted width, so width and selection rebuild it ──
+
+    private static void RenderOnce(NodeGraph graph) => VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+
+    private static void AssertLastStrokePointIs(NodeGraph graph, GraphEdge edge, RecordingDrawingContext ctx, float extent)
+    {
+        var expected = PointBackFromEnd(graph.RenderedPathFor(edge), extent);
+        var last = EdgeStrokePoints(ctx)[^1];
+        Assert.Equal(expected.X, last.X, 2);
+        Assert.Equal(expected.Y, last.Y, 2);
+    }
+
+    [Fact]
+    public void ChangingTheStrokeWidthRebuildsTheTrimmedStroke()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Routing = GraphEdgeRouting.Straight;
+        edge.MarkerEnd = GraphMarker.ArrowClosed;
+        RenderOnce(graph);
+        int builds = graph.EdgeStrokeGeometryBuildCountForTests;
+        RenderOnce(graph);
+        Assert.Equal(builds, graph.EdgeStrokeGeometryBuildCountForTests);
+
+        edge.StrokeWidth = 4f;
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        Assert.Equal(builds + 1, graph.EdgeStrokeGeometryBuildCountForTests);
+        AssertLastStrokePointIs(graph, edge, ctx, 20f);
+    }
+
+    [Fact]
+    public void SelectingAndDeselectingTheEdgeRebuildsTheTrimmedStroke()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Routing = GraphEdgeRouting.Straight;
+        edge.MarkerEnd = GraphMarker.ArrowClosed;
+        RenderOnce(graph);
+        int builds = graph.EdgeStrokeGeometryBuildCountForTests;
+
+        graph.SelectEdge(edge);
+        var selected = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, selected, 800, 600);
+
+        Assert.Equal(builds + 1, graph.EdgeStrokeGeometryBuildCountForTests);
+        AssertLastStrokePointIs(graph, edge, selected, 12.5f);
+
+        graph.ClearSelection();
+        var cleared = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, cleared, 800, 600);
+
+        Assert.Equal(builds + 2, graph.EdgeStrokeGeometryBuildCountForTests);
+        AssertLastStrokePointIs(graph, edge, cleared, 10f);
+    }
+
+    [Fact]
+    public void AWidthChangeIsStillARestyleNotAReroute()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        _ = graph.PathFor(edge);
+        int reroutes = graph.EdgeGeometryRebuildCountForTests;
+        int restyles = graph.RestyleCountForTests;
+
+        edge.StrokeWidth = 3f;
+        _ = graph.PathFor(edge);
+
+        Assert.Equal(reroutes, graph.EdgeGeometryRebuildCountForTests);
+        Assert.Equal(restyles + 1, graph.RestyleCountForTests);
+    }
 }

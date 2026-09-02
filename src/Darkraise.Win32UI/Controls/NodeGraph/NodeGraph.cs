@@ -392,6 +392,13 @@ public partial class NodeGraph : ContainerControl
     }
 
     /// <summary>
+    /// The retained stroke geometry is cut back under the marker heads by the width the line is
+    /// painted at, so a change to that width — the authored one, or the selection multiplier —
+    /// has to rebuild it. The route itself stands; this is narrower than <see cref="OnEdgeDecorated"/>.
+    /// </summary>
+    internal void OnEdgeStrokeWidthChanged(GraphEdge edge) => RemoveStrokeGeometry(edge.Id);
+
+    /// <summary>
     /// A paint-only change on an edge. Colour, width and the label chip move no point of the route,
     /// so the cached geometry stands — evicting it would make restyling an edge cost as much as
     /// rerouting it, on a path consumers drive from validation passes and hover effects.
