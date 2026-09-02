@@ -44,7 +44,7 @@ public class GraphPresetTests
     }
 
     [Fact]
-    public void UmlMatchesDrawIoOnACoarserGridWithoutItsAlignmentGuides()
+    public void UmlMatchesDrawIoOnACoarserGridAndLeavesGuidesAtTheDefault()
     {
         var options = GraphOptions.Uml();
         var untouched = new GraphOptions();

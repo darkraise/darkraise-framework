@@ -300,7 +300,7 @@ internal static class NodeGraphEditor
         preset.AddItem("Default", null, "The framework's own defaults");
         preset.AddItem("n8n", null, "Fixed ports, bezier links, the name beneath an icon-sized box");
         preset.AddItem("draw.io", null, "Connect from the outline, right-angle links, alignment guides");
-        preset.AddItem("UML", null, "As draw.io on a coarser grid, without the guides");
+        preset.AddItem("UML", null, "As draw.io on a coarser grid");
         preset.AddItem("Script", null, "Connect from the card centre, no grid");
         preset.SelectedIndex = 0;
         preset.SelectionChanged += index =>
