@@ -205,7 +205,7 @@ public class NodeGraphMarqueeTests
         var viewportBefore = graph.Viewport;
 
         graph.BeginMarqueeForTests(0, 0);
-        graph.OnMouseDown(MouseButton.Middle, 400, 400);
+        graph.OnMouseDownForTests(MouseButton.Middle, 400, 400);
 
         Assert.Equal(NodeGraph.InteractionMode.Marquee, graph.CurrentModeForTests);
         Assert.True(graph.IsMarqueeActiveForTests);

@@ -345,7 +345,7 @@ public class NodeGraphConnectionTests
     {
         var graph = TwoNodes();
 
-        graph.OnMouseDown(MouseButton.Left, 200, 125);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 125);
         graph.OnMouseMove(220, 125);
 
         Assert.True(graph.IsConnectingForTests);
@@ -357,7 +357,7 @@ public class NodeGraphConnectionTests
     {
         var graph = TwoNodes();
 
-        graph.OnMouseDown(MouseButton.Left, 200, 125);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 125);
         graph.OnMouseMove(400, 125);
         graph.OnMouseUp(MouseButton.Right, 400, 125);
 
@@ -376,7 +376,7 @@ public class NodeGraphConnectionTests
 
         // Leaves _gestureButton set to Middle from an earlier pan; nothing resets it until the
         // next gesture assigns it again.
-        graph.OnMouseDown(MouseButton.Middle, 10, 10);
+        graph.OnMouseDownForTests(MouseButton.Middle, 10, 10);
         graph.OnMouseUp(MouseButton.Middle, 10, 10);
 
         var node = graph.Nodes["a"]!;
@@ -422,7 +422,7 @@ public class NodeGraphConnectionTests
         var from = graph.HandlePosition(source, source.Handles.First(h => h.Kind == HandleKind.Source));
         var to = graph.HandlePosition(graph.Nodes["b"]!, graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target));
 
-        graph.OnMouseDown(MouseButton.Left, (int)from.X, (int)from.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)from.X, (int)from.Y);
         graph.OnMouseMove((int)to.X, (int)to.Y);
         graph.Nodes.Remove(source);
         graph.OnMouseUp(MouseButton.Left, (int)to.X, (int)to.Y);

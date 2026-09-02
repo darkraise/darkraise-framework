@@ -86,7 +86,7 @@ public class NodeGraphReconnectTests
         );
         var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
         graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
 
@@ -105,7 +105,7 @@ public class NodeGraphReconnectTests
             graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
         );
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove(700, 500);
         graph.OnMouseUp(MouseButton.Left, 700, 500);
 
@@ -126,7 +126,7 @@ public class NodeGraphReconnectTests
         );
         var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
         graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
 
@@ -159,7 +159,7 @@ public class NodeGraphReconnectTests
         );
         var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
         graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
 
@@ -184,7 +184,7 @@ public class NodeGraphReconnectTests
         );
         var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
         graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
 
@@ -203,7 +203,7 @@ public class NodeGraphReconnectTests
             graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
         );
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
 
         Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
     }
@@ -222,7 +222,7 @@ public class NodeGraphReconnectTests
         );
         var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
         graph.Options.Interaction.Interactive = false;
         graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
@@ -242,7 +242,7 @@ public class NodeGraphReconnectTests
             graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
         );
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove(600, 400);
         graph.HandleKeyForTests(0x1B, shift: false);
 
@@ -322,7 +322,7 @@ public class NodeGraphReconnectTests
         var in1 = graph.HandlePosition(b, b.Handles.First(h => h.Id == "in1"));
         var in2 = graph.HandlePosition(b, b.Handles.First(h => h.Id == "in2"));
 
-        graph.OnMouseDown(MouseButton.Left, (int)in1.X, (int)in1.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)in1.X, (int)in1.Y);
         graph.OnMouseMove((int)in2.X, (int)in2.Y);
         graph.OnMouseUp(MouseButton.Left, (int)in2.X, (int)in2.Y);
 
@@ -410,7 +410,7 @@ public class NodeGraphReconnectTests
         var bHandle = graph.HandlePosition(b, b.Handles[0]);
         var cHandle = graph.HandlePosition(c, c.Handles[0]);
 
-        graph.OnMouseDown(MouseButton.Left, (int)bHandle.X, (int)bHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)bHandle.X, (int)bHandle.Y);
         graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
         graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
 
@@ -434,7 +434,7 @@ public class NodeGraphReconnectTests
         );
         var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
         graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);
 
@@ -458,7 +458,7 @@ public class NodeGraphReconnectTests
             graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
         );
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
 
         Assert.True(graph.IsConnectingForTests);
         Assert.NotEqual(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
@@ -510,7 +510,7 @@ public class NodeGraphReconnectTests
             graph.Nodes["b"]!.Handles.First(h => h.Kind == HandleKind.Target)
         );
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove(600, 300);
 
         int duringStart = graph.EdgePaintCountForTests;
@@ -542,7 +542,7 @@ public class NodeGraphReconnectTests
         );
         var cHandle = graph.HandlePosition(graph.Nodes["c"]!, graph.Nodes["c"]!.Handles.First(h => h.Kind == HandleKind.Target));
 
-        graph.OnMouseDown(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)targetHandle.X, (int)targetHandle.Y);
         graph.OnMouseMove((int)cHandle.X, (int)cHandle.Y);
         graph.Edges.Remove(edge);
         graph.OnMouseUp(MouseButton.Left, (int)cHandle.X, (int)cHandle.Y);

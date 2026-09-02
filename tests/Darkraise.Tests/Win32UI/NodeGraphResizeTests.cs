@@ -75,7 +75,7 @@ public class NodeGraphResizeTests
     {
         var grip = NodeGraph.ResizeHandlePosition(node, handle);
         var screen = graph.GraphToScreen(grip.X, grip.Y);
-        graph.OnMouseDown(MouseButton.Left, (int)MathF.Round(screen.X), (int)MathF.Round(screen.Y));
+        graph.OnMouseDownForTests(MouseButton.Left, (int)MathF.Round(screen.X), (int)MathF.Round(screen.Y));
     }
 
     /// <summary>
@@ -254,7 +254,7 @@ public class NodeGraphResizeTests
         var graph = SelectedResizableNode();
         var node = graph.Nodes["a"]!;
 
-        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 150);
         graph.OnMouseMove(240, 180);
         graph.OnMouseUp(MouseButton.Left, 240, 180);
 
@@ -269,7 +269,7 @@ public class NodeGraphResizeTests
         var graph = SelectedResizableNode();
         var node = graph.Nodes["a"]!;
 
-        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100);
         graph.OnMouseMove(120, 110);
         graph.OnMouseUp(MouseButton.Left, 120, 110);
 
@@ -286,7 +286,7 @@ public class NodeGraphResizeTests
         var node = graph.Nodes["a"]!;
         node.MinWidth = 60f;
 
-        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 150);
         graph.OnMouseMove(100, 150);
         graph.OnMouseUp(MouseButton.Left, 100, 150);
 
@@ -299,7 +299,7 @@ public class NodeGraphResizeTests
         var graph = SelectedResizableNode();
         var node = graph.Nodes["a"]!;
 
-        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 150);
         graph.OnMouseMove(300, 250);
         graph.HandleKeyForTests(0x1B, shift: false);
 
@@ -315,7 +315,7 @@ public class NodeGraphResizeTests
         int fired = 0;
         graph.NodeResized += (_, _) => fired++;
 
-        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 150);
         graph.OnMouseUp(MouseButton.Left, 200, 150);
 
         Assert.Equal(0, fired);
@@ -328,7 +328,7 @@ public class NodeGraphResizeTests
         GraphNodeResizeEventArgs? seen = null;
         graph.NodeResized += (_, e) => seen = e;
 
-        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 150);
         graph.OnMouseMove(240, 180);
         graph.OnMouseUp(MouseButton.Left, 240, 180);
 
@@ -349,7 +349,7 @@ public class NodeGraphResizeTests
         GraphNodeResizeEventArgs? seen = null;
         graph.NodeResized += (_, e) => seen = e;
 
-        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100);
         graph.OnMouseMove(120, 110);
         graph.OnMouseUp(MouseButton.Left, 120, 110);
 
@@ -371,7 +371,7 @@ public class NodeGraphResizeTests
         var node = graph.Nodes["a"]!;
         graph.Options.Interaction.Interactive = false;
 
-        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 150);
         graph.OnMouseMove(240, 180);
         graph.OnMouseUp(MouseButton.Left, 240, 180);
 
@@ -390,7 +390,7 @@ public class NodeGraphResizeTests
         int fired = 0;
         graph.NodeResized += (_, _) => fired++;
 
-        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 150);
         graph.OnMouseMove(240, 180);
         graph.Options.Interaction.Interactive = false;
         graph.OnMouseUp(MouseButton.Left, 240, 180);
@@ -411,7 +411,7 @@ public class NodeGraphResizeTests
         int fired = 0;
         graph.NodeResized += (_, _) => fired++;
 
-        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 150);
         graph.OnMouseMove(240, 180);
         graph.OnMouseMove(200, 150); // back to the press point
         graph.OnMouseUp(MouseButton.Left, 200, 150);
@@ -428,7 +428,7 @@ public class NodeGraphResizeTests
         graph.Options.Viewport.SnapToGrid = true;
         var node = graph.Nodes["a"]!;
 
-        graph.OnMouseDown(MouseButton.Left, 200, 150);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 150);
         graph.OnMouseMove(208, 150);
         graph.OnMouseUp(MouseButton.Left, 208, 150);
 

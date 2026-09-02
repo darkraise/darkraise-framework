@@ -204,7 +204,7 @@ public class NodeGraphSelectionTests
         graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
         graph.SelectNode(graph.Nodes["a"]!);
 
-        graph.OnMouseDown(MouseButton.Left, 700, 500);
+        graph.OnMouseDownForTests(MouseButton.Left, 700, 500);
         graph.OnMouseUp(MouseButton.Left, 700, 500);
 
         Assert.Empty(graph.SelectedNodes);
@@ -216,7 +216,7 @@ public class NodeGraphSelectionTests
         var graph = ThreeNodes();
 
         // The straight edge runs from (100, 25) to (200, 25).
-        graph.OnMouseDown(MouseButton.Left, 150, 25);
+        graph.OnMouseDownForTests(MouseButton.Left, 150, 25);
         graph.OnMouseUp(MouseButton.Left, 150, 25);
 
         Assert.Single(graph.SelectedEdges);
@@ -501,7 +501,7 @@ public class NodeGraphSelectionTests
         graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
         graph.SelectNode(graph.Nodes["a"]!);
 
-        graph.OnMouseDown(MouseButton.Left, 700, 500); // blank canvas
+        graph.OnMouseDownForTests(MouseButton.Left, 700, 500); // blank canvas
         graph.Options.Interaction.Interactive = false;
         graph.OnMouseUp(MouseButton.Left, 700, 500);
 
@@ -514,7 +514,7 @@ public class NodeGraphSelectionTests
         var graph = ThreeNodes();
         graph.SelectNode(graph.Nodes["a"]!);
 
-        graph.OnMouseDown(MouseButton.Left, 700, 500); // blank canvas: marquee by default
+        graph.OnMouseDownForTests(MouseButton.Left, 700, 500); // blank canvas: marquee by default
         graph.Options.Interaction.Interactive = false;
         graph.OnMouseUp(MouseButton.Left, 700, 500);
 

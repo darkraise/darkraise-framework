@@ -224,7 +224,7 @@ public class NodeGraphDragTests
         var viewportBefore = graph.Viewport;
 
         graph.BeginNodeDragForTests(node, 110, 110);
-        graph.OnMouseDown(MouseButton.Middle, 400, 400);
+        graph.OnMouseDownForTests(MouseButton.Middle, 400, 400);
 
         Assert.Equal(NodeGraph.InteractionMode.DraggingNodes, graph.CurrentModeForTests);
         Assert.Equal(viewportBefore, graph.Viewport);

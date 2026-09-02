@@ -175,13 +175,13 @@ public class NodeGraphEdgeModelTests
         var edge = graph.Edges["e"]!;
         graph.PathFor(edge);
 
-        graph.OnMouseDown(MouseButton.Left, 250, 25);
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 25);
         graph.OnMouseUp(MouseButton.Left, 250, 25);
         Assert.Empty(graph.SelectedEdges);
 
         edge.TargetId = "c";
 
-        graph.OnMouseDown(MouseButton.Left, 250, 25);
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 25);
         graph.OnMouseUp(MouseButton.Left, 250, 25);
         Assert.Single(graph.SelectedEdges);
         Assert.Equal("e", graph.SelectedEdges[0].Id);

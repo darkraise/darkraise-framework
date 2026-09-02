@@ -29,7 +29,7 @@ public class NodeGraphPanZoomTests
     {
         var graph = Canvas();
 
-        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100);
         graph.OnMouseMove(140, 130);
         graph.OnMouseUp(MouseButton.Left, 140, 130);
 
@@ -42,7 +42,7 @@ public class NodeGraphPanZoomTests
     {
         var graph = Canvas();
 
-        graph.OnMouseDown(MouseButton.Middle, 10, 10);
+        graph.OnMouseDownForTests(MouseButton.Middle, 10, 10);
         graph.OnMouseMove(0, 25);
         graph.OnMouseUp(MouseButton.Middle, 0, 25);
 
@@ -56,7 +56,7 @@ public class NodeGraphPanZoomTests
         var graph = Canvas();
         graph.SetViewport(new GraphViewport(0f, 0f, 2f));
 
-        graph.OnMouseDown(MouseButton.Left, 50, 50);
+        graph.OnMouseDownForTests(MouseButton.Left, 50, 50);
         graph.OnMouseMove(60, 50);
         graph.OnMouseUp(MouseButton.Left, 60, 50);
 
@@ -69,7 +69,7 @@ public class NodeGraphPanZoomTests
     {
         var graph = Canvas();
 
-        graph.OnMouseDown(MouseButton.Left, 50, 50);
+        graph.OnMouseDownForTests(MouseButton.Left, 50, 50);
         graph.OnMouseUp(MouseButton.Left, 50, 50);
         graph.OnMouseMove(200, 200);
 
@@ -130,7 +130,7 @@ public class NodeGraphPanZoomTests
         };
         graph.Nodes.Add(node);
 
-        graph.OnMouseDown(MouseButton.Left, 0, 0);
+        graph.OnMouseDownForTests(MouseButton.Left, 0, 0);
         graph.OnMouseMove(25, 35);
         graph.OnMouseUp(MouseButton.Left, 25, 35);
 
@@ -143,7 +143,7 @@ public class NodeGraphPanZoomTests
     {
         var graph = Canvas();
 
-        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100);
         graph.OnMouseWheelForTests(delta: 120, x: 100, y: 100);
         var afterWheel = graph.Viewport;
 
@@ -162,7 +162,7 @@ public class NodeGraphPanZoomTests
     {
         var graph = Canvas();
 
-        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100);
         graph.OnMouseMove(120, 100);
         graph.OnMouseUp(MouseButton.Middle, 120, 100);
 
@@ -257,7 +257,7 @@ public class NodeGraphPanZoomTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => graph.Options.Viewport.MinZoom = 8f);
 
-        graph.OnMouseDown(MouseButton.Left, 100, 100);
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100);
         graph.OnMouseMove(140, 130);
         graph.OnMouseUp(MouseButton.Left, 140, 130);
         Assert.Equal(40f, graph.Viewport.X, 3);
