@@ -131,12 +131,25 @@ public sealed class GraphEdge
         }
     }
 
+    private bool _selected;
+
     /// <summary>
     /// Whether this edge is in <see cref="NodeGraph.SelectedEdges"/>. Set only through
     /// <see cref="NodeGraph.SelectEdge"/> and its siblings — see <see cref="GraphNode.Selected"/>
-    /// for why an externally set flag would strand itself.
+    /// for why an externally set flag would strand itself. A selected edge paints 1.25x wider, and
+    /// the stroke geometry is trimmed for that width, so the flip evicts it.
     /// </summary>
-    public bool Selected { get; internal set; }
+    public bool Selected
+    {
+        get => _selected;
+        internal set
+        {
+            if (_selected == value)
+                return;
+            _selected = value;
+            Owner?.OnEdgeStrokeWidthChanged(this);
+        }
+    }
 
     public bool Deletable { get; set; } = true;
 
@@ -181,6 +194,7 @@ public sealed class GraphEdge
             if (_strokeWidth == value)
                 return;
             _strokeWidth = value;
+            Owner?.OnEdgeStrokeWidthChanged(this);
             Owner?.OnEdgeRestyled();
         }
     }
