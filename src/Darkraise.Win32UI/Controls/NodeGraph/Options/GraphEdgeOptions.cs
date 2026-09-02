@@ -7,6 +7,7 @@ public sealed class GraphEdgeOptions : GraphOptionsGroup
     private bool _spreadStepEdges;
     private bool _routeAroundObstacles;
     private bool _bundleFanIn;
+    private bool _showBridges = true;
     private float _corridorMargin = 6f; // clearance in graph units the corridor router keeps around each card
 
     /// <summary>The path shape an edge is drawn with; see <see cref="GraphEdgeRouting"/>.</summary>
@@ -52,6 +53,23 @@ public sealed class GraphEdgeOptions : GraphOptionsGroup
     {
         get => _bundleFanIn;
         set => Set(ref _bundleFanIn, value);
+    }
+
+    /// <summary>
+    /// Whether a crossing is drawn as a jump: a gap knocked out of the under-edge and an arc on the
+    /// over-edge. On by default, which is right for a diagram of a few dozen edges. Turn it off for a
+    /// dense graph, where the arcs outnumber the nodes and each one reads as a third object at the
+    /// crossing; the edges then simply cross.
+    /// <para>
+    /// Paint only. The bridge MARKS are still computed and still reported by
+    /// <c>ValidateGeometry</c>, so a consumer measuring how many crossings are marked sees the same
+    /// numbers either way.
+    /// </para>
+    /// </summary>
+    public bool ShowBridges
+    {
+        get => _showBridges;
+        set => Set(ref _showBridges, value);
     }
 
     /// <summary>
