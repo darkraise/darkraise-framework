@@ -15,7 +15,9 @@ public class EpubPackageTests
 
         Assert.Equal("Lazy Book", package.Title);
         Assert.Equal("Darkhold Tests", Assert.Single(package.Authors));
-        Assert.Equal("OEBPS/chapter.xhtml", Assert.Single(package.ReadingOrder).AbsolutePath);
+        var spineItem = Assert.Single(package.ReadingOrder);
+        Assert.Equal("OEBPS/chapter.xhtml", spineItem.AbsolutePath);
+        Assert.Equal(70, spineItem.Length);
         Assert.Equal(0, package.ExpandedBytesRead);
         Assert.True(stream.BytesRead < 64 * 1024, $"Package open read {stream.BytesRead} compressed bytes.");
     }

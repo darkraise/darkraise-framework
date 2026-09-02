@@ -8,6 +8,7 @@ public sealed record EpubPackageItem(
     string AbsolutePath,
     string MediaType,
     EpubContentType ContentType,
+    long Length,
     IReadOnlyList<string> Properties,
     IReadOnlyList<string> SpineProperties,
     bool Linear
