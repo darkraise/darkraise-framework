@@ -376,6 +376,43 @@ public class NodeGraphMarkerTests
         Assert.Equal((100f, 100f), points[1]);
     }
 
+    /// <summary>Mirrors <see cref="TwoSubpathRouter"/> on the start side: a real MoveTo boundary,
+    /// with the FIRST subpath short enough that the whole start trim budget is spent inside it,
+    /// leaving nothing to bleed into the second subpath.</summary>
+    private sealed class ShortLeadingSubpathRouter : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, new GraphPoint(0f, 100f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(3f, 100f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, new GraphPoint(200f, 100f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(300f, 100f)));
+            return path;
+        }
+    }
+
+    [Fact]
+    public void TrimAtASubpathBoundaryLeavesTheLaterSubpathUntouched()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.CustomRouter = new ShortLeadingSubpathRouter();
+        edge.MarkerStart = GraphMarker.ArrowClosed;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var rendered = graph.RenderedPathFor(edge);
+        Assert.Equal(2, rendered.Segments.Count);
+        Assert.True(rendered.Segments[1].StartsSubpath);
+
+        var points = EdgeStrokePoints(ctx);
+        Assert.Equal(2, points.Count);
+        Assert.Equal((200f, 100f), points[0]);
+        Assert.Equal((300f, 100f), points[1]);
+    }
+
     [Theory]
     [InlineData(GraphMarker.None, 0f)]
     [InlineData(GraphMarker.Arrow, 10f)]

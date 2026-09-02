@@ -42,13 +42,17 @@ public class ButtonCustomIconTests
     [Fact]
     public void CustomIcon_ReceivesTheIconSlotAndForeground()
     {
-        float seenSize = 0f;
+        float seenX = -1f,
+            seenY = -1f,
+            seenSize = 0f;
         Color seen = default;
         var button = new Button
         {
             Text = "Add",
             CustomIcon = (ctx, x, y, size, foreground) =>
             {
+                seenX = x;
+                seenY = y;
                 seenSize = size;
                 seen = foreground;
             },
@@ -56,6 +60,11 @@ public class ButtonCustomIconTests
 
         Render(button);
 
+        // Leading icon, centred as an icon+text group in the content area: with "Add" measured at
+        // this font, the group starts 12.8px in; vertically the 16px icon centres in the button's
+        // content height, 8px down.
+        Assert.Equal(12.8f, seenX, 2);
+        Assert.Equal(8f, seenY, 2);
         Assert.Equal(button.IconSize, seenSize);
         Assert.NotEqual(default(Color), seen);
     }

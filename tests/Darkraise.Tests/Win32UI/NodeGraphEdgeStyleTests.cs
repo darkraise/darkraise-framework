@@ -162,8 +162,23 @@ public class NodeGraphEdgeStyleTests
 
         var ctx = Paint(graph);
 
+        // The marker is two DrawLine arms meeting at the tip; constrain the match to a line whose
+        // bounding box touches that tip (in the same screen space the recorder stores DrawLine
+        // points in) so unrelated Border-coloured chrome elsewhere can't satisfy it.
+        var graphTip = graph.MarkerPlacementForTests(edge, atEnd: true)!.Value.Tip;
+        var tip = graph.GraphToScreen(graphTip.X, graphTip.Y);
         Assert.Equal(4f, Assert.Single(ctx.Rects, r => r.Op == "StrokePath").Thickness, 3);
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color == ThemeManager.Current.Border && r.Thickness == 1f);
+        Assert.Contains(
+            ctx.Rects,
+            r =>
+                r.Op == "DrawLine"
+                && r.Color == ThemeManager.Current.Border
+                && r.Thickness == 1f
+                && tip.X >= r.X - 0.01f
+                && tip.X <= r.X + r.W + 0.01f
+                && tip.Y >= r.Y - 0.01f
+                && tip.Y <= r.Y + r.H + 0.01f
+        );
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.Thickness == 4f);
     }
 
