@@ -1,5 +1,6 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -58,13 +59,14 @@ public class ButtonCustomIconTests
             },
         };
 
-        Render(button);
+        var recorder = Render(button);
 
-        // Leading icon, centred as an icon+text group in the content area: with "Add" measured at
-        // this font, the group starts 12.8px in; vertically the 16px icon centres in the button's
-        // content height, 8px down.
-        Assert.Equal(12.8f, seenX, 2);
-        Assert.Equal(8f, seenY, 2);
+        // Pin the layout contract, not the metrics. An absolute x here would encode the machine's
+        // installed font: MeasureOverride sizes the button through DirectWrite while the paint path
+        // measures the text again through the drawing context, which is a stub under test.
+        var text = recorder.Texts.Single(t => t.Text == "Add");
+        Assert.Equal(seenX + button.IconSize + ThemeManager.Current.SpacingSm, text.X, 2);
+        Assert.Equal(button.Height / 2f, seenY + (button.IconSize / 2f), 1);
         Assert.Equal(button.IconSize, seenSize);
         Assert.NotEqual(default(Color), seen);
     }

@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout.Graph;
@@ -932,8 +932,8 @@ public partial class NodeGraph
         var geometry = StrokeGeometryFor(ctx, edge, RenderedPathFor(edge));
         var dash = GraphDashStyles.Resolve(edge.Dash, edge.CustomDash);
 
-        // The floor is a device measure applied to the line alone: the markers below and the
-        // retained geometry keep graph units, so neither depends on the zoom.
+        // The markers below and the retained geometry keep graph units, so neither depends on the
+        // zoom; the bridge arcs share this floored width — see PaintedLineWidth.
         float lineWidth = PaintedLineWidth(edge);
         if (dash.Equals(DashStyle.Solid))
             ctx.StrokePath(geometry, color, lineWidth);
