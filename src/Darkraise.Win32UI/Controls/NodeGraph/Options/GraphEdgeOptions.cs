@@ -9,6 +9,7 @@ public sealed class GraphEdgeOptions : GraphOptionsGroup
     private bool _bundleFanIn;
     private bool _showBridges = true;
     private float _corridorMargin = 6f; // clearance in graph units the corridor router keeps around each card
+    private float _minStrokeDevicePixels = 1f; // the thinnest an edge line is painted, in device pixels
 
     /// <summary>The path shape an edge is drawn with; see <see cref="GraphEdgeRouting"/>.</summary>
     public GraphEdgeRouting Routing
@@ -70,6 +71,27 @@ public sealed class GraphEdgeOptions : GraphOptionsGroup
     {
         get => _showBridges;
         set => Set(ref _showBridges, value);
+    }
+
+    /// <summary>
+    /// The thinnest an edge line is painted, in device pixels (1 by default). A one-unit stroke
+    /// zoomed out to a quarter would cover a quarter of a pixel and drop out of the raster; with
+    /// the floor it stays a pixel wide until zooming in thickens it past that. Paint-time only:
+    /// markers, hit-testing and the retained stroke geometry keep the edge's graph-unit width.
+    /// 0 turns the floor off.
+    /// </summary>
+    public float MinStrokeDevicePixels
+    {
+        get => _minStrokeDevicePixels;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0f)
+                throw new ArgumentOutOfRangeException(
+                    nameof(value),
+                    $"MinStrokeDevicePixels must be zero or positive, not {value}."
+                );
+            Set(ref _minStrokeDevicePixels, value);
+        }
     }
 
     /// <summary>
