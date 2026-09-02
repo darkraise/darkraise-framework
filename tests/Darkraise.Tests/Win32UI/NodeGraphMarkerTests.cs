@@ -339,6 +339,43 @@ public class NodeGraphMarkerTests
         Assert.Equal(0f, trimmed[1].End.Y, 3);
     }
 
+    /// <summary>Two subpaths built the way NodeGraphGeometryValidatorTests.MultiMoveRouter does — a
+    /// real MoveTo boundary, not a hand-set flag. The second subpath is shorter than the end
+    /// marker's extent, so the walk must stop there instead of eating into the first.</summary>
+    private sealed class TwoSubpathRouter : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, new GraphPoint(0f, 100f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(100f, 100f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, new GraphPoint(300f, 100f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(303f, 100f)));
+            return path;
+        }
+    }
+
+    [Fact]
+    public void TrimAtASubpathBoundaryLeavesTheEarlierSubpathUntouched()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.CustomRouter = new TwoSubpathRouter();
+        edge.MarkerEnd = GraphMarker.ArrowClosed;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var rendered = graph.RenderedPathFor(edge);
+        Assert.Equal(2, rendered.Segments.Count);
+        Assert.True(rendered.Segments[1].StartsSubpath);
+
+        var points = EdgeStrokePoints(ctx);
+        Assert.Equal(2, points.Count);
+        Assert.Equal((0f, 100f), points[0]);
+        Assert.Equal((100f, 100f), points[1]);
+    }
+
     [Theory]
     [InlineData(GraphMarker.None, 0f)]
     [InlineData(GraphMarker.Arrow, 10f)]
