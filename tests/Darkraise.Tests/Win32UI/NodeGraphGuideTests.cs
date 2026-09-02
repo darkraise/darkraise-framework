@@ -36,7 +36,7 @@ public class NodeGraphGuideTests
     [Fact]
     public void GuidesAreOnByDefault()
     {
-        Assert.True(TwoNodes().AlignmentGuides);
+        Assert.True(TwoNodes().Options.Interaction.AlignmentGuides);
     }
 
     [Fact]
@@ -125,8 +125,8 @@ public class NodeGraphGuideTests
     public void GuidesBeatTheGrid()
     {
         var graph = TwoNodes();
-        graph.SnapToGrid = true;
-        graph.SnapGrid = new Size(15, 15);
+        graph.Options.Viewport.SnapToGrid = true;
+        graph.Options.Viewport.SnapGrid = new Size(15, 15);
         graph.Nodes["a"]!.SetPosition(103f, 100f);
         var b = graph.Nodes["b"]!;
         Drag(graph, b, 108, 300); // grid would give 105; a's left 103 is within tolerance -> 103
@@ -137,7 +137,7 @@ public class NodeGraphGuideTests
     public void DisabledGuidesNeverSnap()
     {
         var graph = TwoNodes();
-        graph.AlignmentGuides = false;
+        graph.Options.Interaction.AlignmentGuides = false;
         var b = graph.Nodes["b"]!;
         Drag(graph, b, 104, 300);
         Assert.Equal(104f, b.X, 3);

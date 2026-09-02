@@ -128,7 +128,7 @@ public class NodeGraphApplyLayoutTests
     [Fact]
     public void OrganicApplyPublishesAndActivatesPlanarRoutingMetadataByStableEdgeId()
     {
-        var graph = new NodeGraph { RouteAroundObstacles = true };
+        var graph = new NodeGraph { Options = { Edges = { RouteAroundObstacles = true } } };
         for (int node = 0; node < 5; node++)
         {
             graph.Nodes.Add(new GraphNode

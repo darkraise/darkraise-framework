@@ -41,9 +41,8 @@ public class NodeGraphPerimeterBandShapesTests
     }
 
     /// <summary>
-    /// One node of the given shape and size, on <see cref="GraphConnectMode.PerimeterHover"/> at
-    /// the framework's default <c>PerimeterHoverBand</c> (8 graph units) — neither demo overrides
-    /// it, so this is what a user of either preset actually gets.
+    /// One node of the given shape and size, on <see cref="GraphConnectMode.PerimeterHover"/> with
+    /// the framework's connect band (8 graph units), which is what a user of either preset gets.
     /// </summary>
     private static (NodeGraph Graph, GraphNode Node) OneNode(GraphShape shape, float w, float h)
     {

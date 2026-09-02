@@ -53,11 +53,10 @@ public class GraphNodeMetricsResolutionTests
     }
 
     [Fact]
-    public void APerNodeMinSizeWinsOverTheGraphDefault()
+    public void APerNodeMinSizeIsResolved()
     {
         var graph = Canvas();
         var node = Card(graph);
-        graph.Options.Nodes.MinSize = new GraphSize(120f, 60f);
         node.MinSize = new GraphSize(200f, 100f);
 
         Assert.Equal(new GraphSize(200f, 100f), graph.ResolvedMinSize(node));
@@ -84,7 +83,7 @@ public class GraphNodeMetricsResolutionTests
     }
 
     [Fact]
-    public void AConsumerRegisteredTemplateGetsNoPaddingWhateverTheGraphSays()
+    public void AConsumerRegisteredTemplateGetsNoPaddingByDefault()
     {
         var graph = Canvas();
         graph.RegisterNodeType(
@@ -96,7 +95,6 @@ public class GraphNodeMetricsResolutionTests
                 IsVisualNode = true,
             }
         );
-        graph.Options.Nodes.Padding = 24f;
 
         var node = new GraphNode { Id = "c", Type = "custom" };
         graph.Nodes.Add(node);
@@ -122,8 +120,6 @@ public class GraphNodeMetricsResolutionTests
     public void AShapeGetsNoPaddingBecauseItsOutlineIsItsBox()
     {
         var graph = Canvas();
-        graph.Options.Nodes.Padding = 24f;
-
         var node = new GraphNode
         {
             Id = "s",
@@ -140,8 +136,8 @@ public class GraphNodeMetricsResolutionTests
     {
         var graph = Canvas();
         var node = Card(graph);
-        graph.Options.Nodes.Padding = 24f;
-        graph.Options.Nodes.MinSize = new GraphSize(120f, 60f);
+        node.Padding = 24f;
+        node.MinSize = new GraphSize(120f, 60f);
         node.Chrome = NodeChrome.None;
 
         Assert.Equal(0f, graph.ResolvedPadding(node));

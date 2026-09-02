@@ -21,22 +21,6 @@ public partial class NodeGraph
     [ThemeExempt("half-length of a cross tick in logical units - pattern geometry")]
     private const float CrossArm = 3f;
 
-    /// <summary>The backdrop pattern. Defaults to <see cref="GraphBackground.None"/>.</summary>
-    [Obsolete("Use Options.Chrome.Background. This forwarder will be removed in a future release.")]
-    public GraphBackground Background
-    {
-        get => Options.Chrome.Background;
-        set => Options.Chrome.Background = value;
-    }
-
-    /// <summary>Pattern spacing in graph units. Null tracks <see cref="SnapGrid"/>.</summary>
-    [Obsolete("Use Options.Chrome.BackgroundGap. This forwarder will be removed in a future release.")]
-    public float? BackgroundGap
-    {
-        get => Options.Chrome.BackgroundGap;
-        set => Options.Chrome.BackgroundGap = value;
-    }
-
     internal int BackgroundDrawCountForTests { get; private set; }
 
     /// <summary>What actually reached the device for the dot pattern: tile blits, not dots. The dot
@@ -182,12 +166,10 @@ public partial class NodeGraph
     /// The pattern's spacing per axis. Spec 2 6.1's whole point is that the default gap follows
     /// SnapGrid so what the user sees is what snapping does — which a single scalar broke on any
     /// non-square grid: a 20x10 grid tiled 20x20 while snapping moved 20x10, so half the marks sat
-    /// at positions nothing could snap to. An explicit BackgroundGap still applies to both axes.
+    /// at positions nothing could snap to.
     /// </summary>
     private (float X, float Y) EffectiveBackgroundGap =>
-        Options.Chrome.BackgroundGap is { } explicitGap
-            ? (MathF.Max(1f, explicitGap), MathF.Max(1f, explicitGap))
-            : (MathF.Max(1f, Options.Viewport.SnapGrid.Width), MathF.Max(1f, Options.Viewport.SnapGrid.Height));
+        (MathF.Max(1f, Options.Viewport.SnapGrid.Width), MathF.Max(1f, Options.Viewport.SnapGrid.Height));
 
     private void InvalidateBackground()
     {

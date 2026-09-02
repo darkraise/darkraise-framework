@@ -115,7 +115,7 @@ public class NodeGraphHandleTests
     public void HostPaintsOneCirclePerHandle()
     {
         var graph = OneNode();
-        graph.HandleVisibility = GraphHandleVisibility.Always;
+        graph.Options.Nodes.HandleVisibility = GraphHandleVisibility.Always;
         var ctx = new RecordingDrawingContext();
 
         VisualTreeRenderer.Render(graph, ctx, 800, 600);

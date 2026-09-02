@@ -279,7 +279,7 @@ public class NodeGraphPerimeterTests
         graph.Nodes.Add(Shape("a", GraphShape.Rectangle, 0f, 0f));
         graph.Nodes.Add(Shape("b", GraphShape.Rectangle, 300f, 0f));
         var seen = new List<GraphConnection>();
-        graph.IsValidConnection = c =>
+        graph.Options.Interaction.IsValidConnection = c =>
         {
             seen.Add(c);
             return true;

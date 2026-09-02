@@ -61,18 +61,17 @@ public class NodeGraphBuilderTests
     {
         var graph = View.NodeGraph().Snap(true, 20, 25).Build();
 
-        Assert.True(graph.SnapToGrid);
-        Assert.Equal(20, graph.SnapGrid.Width);
-        Assert.Equal(25, graph.SnapGrid.Height);
+        Assert.True(graph.Options.Viewport.SnapToGrid);
+        Assert.Equal(20, graph.Options.Viewport.SnapGrid.Width);
+        Assert.Equal(25, graph.Options.Viewport.SnapGrid.Height);
     }
 
     [Fact]
-    public void BackgroundBuilderSetsTheVariantAndGap()
+    public void BackgroundBuilderSetsTheVariant()
     {
-        var graph = View.NodeGraph().Background(GraphBackground.Cross, gap: 25f).Build();
+        var graph = View.NodeGraph().Background(GraphBackground.Cross).Build();
 
-        Assert.Equal(GraphBackground.Cross, graph.Background);
-        Assert.Equal(25f, graph.BackgroundGap);
+        Assert.Equal(GraphBackground.Cross, graph.Options.Chrome.Background);
     }
 
     [Fact]
@@ -80,9 +79,9 @@ public class NodeGraphBuilderTests
     {
         var graph = View.NodeGraph().ZoomRange(0.5f, 3f).FitOnLoad().Build();
 
-        Assert.Equal(0.5f, graph.MinZoom, 3);
-        Assert.Equal(3f, graph.MaxZoom, 3);
-        Assert.True(graph.FitViewOnLoad);
+        Assert.Equal(0.5f, graph.Options.Viewport.MinZoom, 3);
+        Assert.Equal(3f, graph.Options.Viewport.MaxZoom, 3);
+        Assert.True(graph.Options.Viewport.FitViewOnLoad);
     }
 
     [Fact]
@@ -101,8 +100,8 @@ public class NodeGraphBuilderTests
     {
         var graph = View.NodeGraph().ConnectionLine(GraphEdgeRouting.SmoothStep).ValidateConnection(_ => false).Build();
 
-        Assert.Equal(GraphEdgeRouting.SmoothStep, graph.ConnectionLineRouting);
-        Assert.NotNull(graph.IsValidConnection);
+        Assert.Equal(GraphEdgeRouting.SmoothStep, graph.Options.Edges.Routing);
+        Assert.NotNull(graph.Options.Interaction.IsValidConnection);
     }
 
     [Fact]
@@ -300,10 +299,9 @@ public class NodeGraphBuilderTests
     [Fact]
     public void InteractionHelpersConfigureTheGraph()
     {
-        var graph = View.NodeGraph().DragMode(CanvasDragMode.Pan).Guides(false).AutoPan(false).Build();
-        Assert.Equal(CanvasDragMode.Pan, graph.CanvasDragMode);
-        Assert.False(graph.AlignmentGuides);
-        Assert.False(graph.AutoPan);
+        var graph = View.NodeGraph().DragMode(CanvasDragMode.Pan).Guides(false).Build();
+        Assert.Equal(CanvasDragMode.Pan, graph.Options.Interaction.CanvasDragMode);
+        Assert.False(graph.Options.Interaction.AlignmentGuides);
     }
 
     [Fact]

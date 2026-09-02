@@ -29,7 +29,7 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
             Width = 800,
             Height = 600,
             IsVisualNode = true,
-            RouteAroundObstacles = true,
+            Options = { Edges = { RouteAroundObstacles = true } },
         };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         int n = Columns * Rows;
@@ -67,7 +67,7 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
             Width = 800,
             Height = 600,
             IsVisualNode = true,
-            RouteAroundObstacles = true,
+            Options = { Edges = { RouteAroundObstacles = true } },
         };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         for (int edge = 0; edge < EdgeCount; edge++)

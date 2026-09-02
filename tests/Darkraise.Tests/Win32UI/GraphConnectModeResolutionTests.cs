@@ -175,18 +175,6 @@ public class GraphConnectModeResolutionTests
     }
 
     [Fact]
-    public void AWiderBandReachesFurtherIn()
-    {
-        var graph = GraphWith(GraphConnectMode.PerimeterHover, 100f, 100f);
-        var node = graph.Nodes["a"]!;
-        Assert.False(graph.InPerimeterBandForTests(node, new GraphPoint(180f, 150f)));
-
-        graph.Options.Interaction.PerimeterHoverBand = 25f;
-
-        Assert.True(graph.InPerimeterBandForTests(node, new GraphPoint(180f, 150f)));
-    }
-
-    [Fact]
     public void ABandPressOnASuppressedNodeYieldsNoGrip()
     {
         var graph = GraphWith(GraphConnectMode.PerimeterHover, 20f, 20f);

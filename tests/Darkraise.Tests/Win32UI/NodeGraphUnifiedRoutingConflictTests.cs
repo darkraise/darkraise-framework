@@ -1140,7 +1140,7 @@ public class NodeGraphUnifiedRoutingConflictTests
                 Width = 2400,
                 Height = 1600,
                 IsVisualNode = true,
-                RouteAroundObstacles = true,
+                Options = { Edges = { RouteAroundObstacles = true } },
             };
             graph.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 2400, 1600));
             IEnumerable<string> nodeIds = reverse

@@ -11,8 +11,6 @@ public class GraphNodeMetricsOptionsTests
         var options = new GraphOptions();
 
         Assert.Equal(NodeChrome.Box, options.Nodes.Chrome);
-        Assert.Null(options.Nodes.Padding);
-        Assert.Equal(new GraphSize(0f, 0f), options.Nodes.MinSize);
         Assert.Equal(LabelPlacement.Inside, options.Nodes.LabelPlacement);
         Assert.False(options.Nodes.LabelInFootprint);
     }
@@ -25,12 +23,10 @@ public class GraphNodeMetricsOptionsTests
         options.Nodes.Changed = raised.Add;
 
         options.Nodes.Chrome = NodeChrome.None;
-        options.Nodes.Padding = 4f;
-        options.Nodes.MinSize = new GraphSize(80f, 40f);
         options.Nodes.LabelPlacement = LabelPlacement.Below;
         options.Nodes.LabelInFootprint = true;
 
-        Assert.Equal(["Chrome", "Padding", "MinSize", "LabelPlacement", "LabelInFootprint"], raised);
+        Assert.Equal(["Chrome", "LabelPlacement", "LabelInFootprint"], raised);
     }
 
     [Fact]
@@ -42,7 +38,6 @@ public class GraphNodeMetricsOptionsTests
         List<string> raised = [];
         options.Nodes.Changed = raised.Add;
         options.Nodes.Chrome = NodeChrome.None;
-        options.Nodes.Padding = null;
 
         Assert.Empty(raised);
     }
@@ -50,22 +45,22 @@ public class GraphNodeMetricsOptionsTests
     [Fact]
     public void ZeroPaddingIsAValueButANegativeOrNonFiniteOneIsNot()
     {
-        var options = new GraphOptions();
+        var node = new GraphNode { Id = "a" };
 
-        options.Nodes.Padding = 0f;
-        Assert.Equal(0f, options.Nodes.Padding);
+        node.Padding = 0f;
+        Assert.Equal(0f, node.Padding);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => options.Nodes.Padding = -1f);
-        Assert.Throws<ArgumentOutOfRangeException>(() => options.Nodes.Padding = float.NaN);
-        Assert.Throws<ArgumentOutOfRangeException>(() => options.Nodes.Padding = float.PositiveInfinity);
+        Assert.Throws<ArgumentOutOfRangeException>(() => node.Padding = -1f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => node.Padding = float.NaN);
+        Assert.Throws<ArgumentOutOfRangeException>(() => node.Padding = float.PositiveInfinity);
     }
 
     [Fact]
     public void AMinimumThatCouldNotBoundAMeasurementIsRejected()
     {
-        var options = new GraphOptions();
+        var node = new GraphNode { Id = "a" };
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => options.Nodes.MinSize = new GraphSize(-1f, 0f));
-        Assert.Throws<ArgumentOutOfRangeException>(() => options.Nodes.MinSize = new GraphSize(0f, float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => node.MinSize = new GraphSize(-1f, 0f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => node.MinSize = new GraphSize(0f, float.NaN));
     }
 }

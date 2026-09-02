@@ -37,46 +37,8 @@ public partial class NodeGraph
     private GraphZoomControls? _zoomControls;
     internal GraphZoomControls? ZoomControlsForTests => _zoomControls;
 
-    /// <summary>Show the zoom in/out, fit-view and lock cluster. Default false.</summary>
-    [Obsolete("Use Options.Chrome.ShowZoomControls. This forwarder will be removed in a future release.")]
-    public bool ShowZoomControls
-    {
-        get => Options.Chrome.ShowZoomControls;
-        set => Options.Chrome.ShowZoomControls = value;
-    }
-
-    /// <summary>
-    /// Which corner the zoom cluster pins to. Applies immediately: the position used to be read
-    /// only while the cluster was being created, so writing it on a graph already showing one did
-    /// nothing until the feature was toggled off and on again — while GraphPanel.Position, the same
-    /// setting one level down, has always taken effect on the next layout.
-    /// </summary>
-    [Obsolete("Use Options.Chrome.ZoomControlsPosition. This forwarder will be removed in a future release.")]
-    public GraphPanelPosition ZoomControlsPosition
-    {
-        get => Options.Chrome.ZoomControlsPosition;
-        set => Options.Chrome.ZoomControlsPosition = value;
-    }
-
     private GraphMinimap? _minimap;
     internal GraphMinimap? MinimapForTests => _minimap;
-
-    /// <summary>Show the graph overview minimap. Default false.</summary>
-    [Obsolete("Use Options.Chrome.ShowMinimap. This forwarder will be removed in a future release.")]
-    public bool ShowMinimap
-    {
-        get => Options.Chrome.ShowMinimap;
-        set => Options.Chrome.ShowMinimap = value;
-    }
-
-    /// <summary>Which corner the minimap pins to. Applies immediately, as
-    /// <see cref="GraphChromeOptions.ZoomControlsPosition"/> does.</summary>
-    [Obsolete("Use Options.Chrome.MinimapPosition. This forwarder will be removed in a future release.")]
-    public GraphPanelPosition MinimapPosition
-    {
-        get => Options.Chrome.MinimapPosition;
-        set => Options.Chrome.MinimapPosition = value;
-    }
 
     private void RepositionPanelHosting(Control? content, GraphPanelPosition position)
     {

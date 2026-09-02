@@ -6,46 +6,6 @@ using Darkraise.Win32UI.Theming;
 
 public partial class NodeGraph
 {
-    /// <summary>
-    /// How far a routed edge keeps from a card and from the next lane, in graph units (6 by
-    /// default). A corridor narrower than twice this holds no lane, so a canvas whose cards sit
-    /// closer together than that — a dense layout — sets it from its own gaps, or every port is
-    /// walled in and the plain path is drawn. Changing it drops the routes.
-    /// </summary>
-    [Obsolete("Use Options.Edges.CorridorMargin. This forwarder will be removed in a future release.")]
-    public float CorridorMargin
-    {
-        get => Options.Edges.CorridorMargin;
-        set => Options.Edges.CorridorMargin = value;
-    }
-
-    /// <summary>
-    /// Route every step edge round the cards instead of through them. The route is computed from
-    /// the live node rectangles on the first paint after any geometry change and cached until the
-    /// next one; during a node drag or resize the moved node's edges take the plain path and the
-    /// rest keep theirs. An edge with waypoints, a custom router, a non-step routing or a hidden
-    /// endpoint, and a self-loop, are left alone. When both this and <see cref="SpreadStepEdges"/>
-    /// are on, the router places the channels. Off by default.
-    /// </summary>
-    [Obsolete("Use Options.Edges.RouteAroundObstacles. This forwarder will be removed in a future release.")]
-    public bool RouteAroundObstacles
-    {
-        get => Options.Edges.RouteAroundObstacles;
-        set => Options.Edges.RouteAroundObstacles = value;
-    }
-
-    /// <summary>
-    /// With <see cref="RouteAroundObstacles"/>: edges arriving at one side of a node prefer the
-    /// same conceptual corridor, then occupy distinct lanes immediately after any shared endpoint.
-    /// Each edge keeps its own non-overlapping path for painting, hit-testing, and selection.
-    /// </summary>
-    [Obsolete("Use Options.Edges.BundleFanIn. This forwarder will be removed in a future release.")]
-    public bool BundleFanIn
-    {
-        get => Options.Edges.BundleFanIn;
-        set => Options.Edges.BundleFanIn = value;
-    }
-
     /// <summary>The last router build's numbers; null until the router has run, and again after any change that drops the routes.</summary>
     public EdgeRoutingMetrics? LastRoutingMetrics { get; private set; }
 

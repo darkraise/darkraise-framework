@@ -67,7 +67,7 @@ public class NodeGraphMinimapTests
     {
         var graph = ThreeNodes();
         graph.Nodes["c"]!.Visible = false;
-        graph.ShowMinimap = true;
+        graph.Options.Chrome.ShowMinimap = true;
         graph.PerformLayout();
         var ctx = new RecordingDrawingContext();
 
@@ -87,7 +87,7 @@ public class NodeGraphMinimapTests
     public void MinimapDoesNotPaintEdges()
     {
         var graph = ThreeNodes(); // has edge "e"
-        graph.ShowMinimap = true;
+        graph.Options.Chrome.ShowMinimap = true;
         graph.PerformLayout();
         var minimap = graph.MinimapForTests!;
         var ctx = new RecordingDrawingContext();
@@ -111,7 +111,7 @@ public class NodeGraphMinimapTests
     public void MinimapRoundTripsAPointThroughItsScale()
     {
         var graph = ThreeNodes();
-        graph.ShowMinimap = true;
+        graph.Options.Chrome.ShowMinimap = true;
         graph.PerformLayout();
         var minimap = graph.MinimapForTests!;
 
@@ -140,7 +140,7 @@ public class NodeGraphMinimapTests
     public void MinimapPaintsEveryNodeUnderOneConsistentScale()
     {
         var graph = ThreeNodes();
-        graph.ShowMinimap = true;
+        graph.Options.Chrome.ShowMinimap = true;
         graph.PerformLayout();
         var ctx = new RecordingDrawingContext();
 
@@ -174,7 +174,7 @@ public class NodeGraphMinimapTests
     public void PressingInsideTheMinimapCentresTheViewportThere()
     {
         var graph = ThreeNodes();
-        graph.ShowMinimap = true;
+        graph.Options.Chrome.ShowMinimap = true;
         graph.PerformLayout();
         var minimap = graph.MinimapForTests!;
         var target = minimap.GraphToMinimap(new GraphPoint(250f, 25f));
@@ -190,7 +190,7 @@ public class NodeGraphMinimapTests
     public void DraggingKeepsRecentring()
     {
         var graph = ThreeNodes();
-        graph.ShowMinimap = true;
+        graph.Options.Chrome.ShowMinimap = true;
         graph.PerformLayout();
         var minimap = graph.MinimapForTests!;
         var first = minimap.GraphToMinimap(new GraphPoint(0f, 0f));
@@ -217,7 +217,7 @@ public class NodeGraphMinimapTests
     public void ReleasingEndsTheDrag()
     {
         var graph = ThreeNodes();
-        graph.ShowMinimap = true;
+        graph.Options.Chrome.ShowMinimap = true;
         graph.PerformLayout();
         var minimap = graph.MinimapForTests!;
 
@@ -233,7 +233,7 @@ public class NodeGraphMinimapTests
     public void PressingInsideTheMinimapDoesNotChangeTheZoom()
     {
         var graph = ThreeNodes();
-        graph.ShowMinimap = true;
+        graph.Options.Chrome.ShowMinimap = true;
         graph.PerformLayout();
         var minimap = graph.MinimapForTests!;
         float zoomBefore = graph.Viewport.Zoom;

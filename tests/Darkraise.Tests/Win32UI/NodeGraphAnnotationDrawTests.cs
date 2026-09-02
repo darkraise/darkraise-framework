@@ -13,7 +13,7 @@ public class NodeGraphAnnotationDrawTests
     private static NodeGraph Fixture()
     {
         var graph = NodeGraphDragModeTests.Canvas();
-        graph.AlignmentGuides = false;
+        graph.Options.Interaction.AlignmentGuides = false;
         return graph;
     }
 
@@ -111,7 +111,7 @@ public class NodeGraphAnnotationDrawTests
     public void ALockedGraphDisarmsInsteadOfDrawing()
     {
         var graph = Fixture();
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         graph.BeginDrawAnnotation();
         Assert.False(graph.IsDrawAnnotationArmed);
     }

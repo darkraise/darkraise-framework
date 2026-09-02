@@ -43,8 +43,8 @@ public class NodeGraphBackgroundTests
     public void DotsReachTheDeviceAsTilesNotAsOneDrawPerDot()
     {
         var graph = Canvas();
-        graph.Background = GraphBackground.Dots;
-        graph.BackgroundGap = 20f;
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(20, 20);
         var ctx = new RecordingDrawingContext();
 
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
@@ -58,8 +58,8 @@ public class NodeGraphBackgroundTests
     public void PanningDoesNotRebuildTheTile()
     {
         var graph = Canvas();
-        graph.Background = GraphBackground.Dots;
-        graph.BackgroundGap = 20f;
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(20, 20);
         VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
         int before = graph.BackgroundBlitCountForTests;
 
@@ -78,8 +78,8 @@ public class NodeGraphBackgroundTests
     public void ADenseZoomedOutPatternStaysCheap()
     {
         var graph = Canvas();
-        graph.Background = GraphBackground.Dots;
-        graph.BackgroundGap = 20f;
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(20, 20);
         graph.Viewport = new GraphViewport(0f, 0f, 0.3f);
 
         VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
@@ -95,8 +95,8 @@ public class NodeGraphBackgroundTests
     public void BelowTheLegibilityFloorNothingIsBlitted()
     {
         var graph = Canvas();
-        graph.Background = GraphBackground.Dots;
-        graph.BackgroundGap = 2f;
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(2, 2);
 
         VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
 
@@ -108,8 +108,8 @@ public class NodeGraphBackgroundTests
     public void DotsPaintOnAGridAcrossTheVisibleArea()
     {
         var graph = Canvas();
-        graph.Background = GraphBackground.Dots;
-        graph.BackgroundGap = 100f; // 800x600 canvas at zoom 1 => 9 x 7 = 63 dots
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(100, 100); // 800x600 canvas at zoom 1 => 9 x 7 = 63 dots
         var ctx = new RecordingDrawingContext();
 
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
@@ -125,8 +125,8 @@ public class NodeGraphBackgroundTests
     public void DotsStopPaintingOnceTheOnScreenGapIsIllegible()
     {
         var graph = Canvas();
-        graph.Background = GraphBackground.Dots;
-        graph.BackgroundGap = 10f;
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(10, 10);
         graph.SetZoomRange(0.05f, 4f);
         graph.SetViewport(new GraphViewport(0f, 0f, 0.3f)); // 10 * 0.3 = 3 < 4
         var ctx = new RecordingDrawingContext();
@@ -137,11 +137,11 @@ public class NodeGraphBackgroundTests
     }
 
     [Fact]
-    public void BackgroundGapDefaultsToTheSnapGrid()
+    public void DotsAreSpacedByTheSnapGrid()
     {
         var graph = Canvas();
-        graph.SnapGrid = new Size(40, 40);
-        graph.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(40, 40);
+        graph.Options.Chrome.Background = GraphBackground.Dots;
         var ctx = new RecordingDrawingContext();
 
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
@@ -160,8 +160,8 @@ public class NodeGraphBackgroundTests
     public void PaintingTerminatesAtAnExtremePan()
     {
         var graph = Canvas();
-        graph.Background = GraphBackground.Dots;
-        graph.BackgroundGap = 4f;
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(4, 4);
         graph.SetViewport(new GraphViewport(-100_000_000f, 0f, 1f));
         var ctx = new RecordingDrawingContext();
 
@@ -177,13 +177,13 @@ public class NodeGraphBackgroundTests
     }
 
     [Fact]
-    public void SettingBackgroundGapAloneInvalidates()
+    public void ChangingTheSnapGridInvalidatesTheBackdrop()
     {
         var graph = Canvas();
-        graph.Background = GraphBackground.Dots;
+        graph.Options.Chrome.Background = GraphBackground.Dots;
         int before = graph.BackgroundInvalidateCountForTests;
 
-        graph.BackgroundGap = 50f;
+        graph.Options.Viewport.SnapGrid = new Size(50, 50);
 
         Assert.True(graph.BackgroundInvalidateCountForTests > before);
     }
@@ -192,8 +192,8 @@ public class NodeGraphBackgroundTests
     public void LinesPaintOneStrokePerRowAndColumn()
     {
         var graph = Canvas();
-        graph.Background = GraphBackground.Lines;
-        graph.BackgroundGap = 100f;
+        graph.Options.Chrome.Background = GraphBackground.Lines;
+        graph.Options.Viewport.SnapGrid = new Size(100, 100);
         var ctx = new RecordingDrawingContext();
 
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
@@ -205,8 +205,8 @@ public class NodeGraphBackgroundTests
     public void CrossPaintsTwoTicksPerIntersection()
     {
         var graph = Canvas();
-        graph.Background = GraphBackground.Cross;
-        graph.BackgroundGap = 100f;
+        graph.Options.Chrome.Background = GraphBackground.Cross;
+        graph.Options.Viewport.SnapGrid = new Size(100, 100);
         var ctx = new RecordingDrawingContext();
 
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
@@ -220,8 +220,8 @@ public class NodeGraphBackgroundTests
         foreach (var variant in new[] { GraphBackground.Dots, GraphBackground.Lines, GraphBackground.Cross })
         {
             var graph = Canvas();
-            graph.Background = variant;
-            graph.BackgroundGap = 10f;
+            graph.Options.Chrome.Background = variant;
+            graph.Options.Viewport.SnapGrid = new Size(10, 10);
             graph.SetZoomRange(0.05f, 4f);
             graph.SetViewport(new GraphViewport(0f, 0f, 0.3f));
             var ctx = new RecordingDrawingContext();

@@ -27,7 +27,7 @@ public class NodeGraphDragModeTests
     [Fact]
     public void DefaultModeIsMarquee()
     {
-        Assert.Equal(CanvasDragMode.Marquee, Canvas().CanvasDragMode);
+        Assert.Equal(CanvasDragMode.Marquee, Canvas().Options.Interaction.CanvasDragMode);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class NodeGraphDragModeTests
     public void LeftDragPansWhenTheModeIsPan()
     {
         var graph = Canvas();
-        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
         graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
         Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
         graph.OnMouseMoveForTests(520, 430);
@@ -141,7 +141,7 @@ public class NodeGraphDragModeTests
     public void AWheelMidLeftDragPanDoesNotClearTheSelection()
     {
         var graph = Canvas();
-        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
         graph.SelectNode(graph.Nodes["a"]!);
         graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
         graph.OnMouseMoveForTests(600, 400);
@@ -163,7 +163,7 @@ public class NodeGraphDragModeTests
     public void ALockedGraphNeverMarqueesEvenWithShift()
     {
         var graph = Canvas();
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         graph.OnMouseDownForTests(MouseButton.Left, 50, 50, shift: true);
         Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
         graph.OnMouseMoveForTests(500, 400);
@@ -223,7 +223,7 @@ public class NodeGraphDragModeTests
     public void ALockedGraphStillOpensTheMenuOnRightRelease()
     {
         var graph = Canvas();
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         int raised = 0;
         graph.ContextRequested += (_, _) => raised++;
 
@@ -238,7 +238,7 @@ public class NodeGraphDragModeTests
     {
         // A locked graph cannot marquee-select, so the plain left drag falls back to a pan.
         var graph = Canvas();
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
         Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
         graph.OnMouseMoveForTests(510, 400);
@@ -251,7 +251,7 @@ public class NodeGraphDragModeTests
     {
         var graph = NodeGraphEdgeStyleTests.TwoNodes();
         graph.SetDragThresholdForTests(4, 4);
-        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
         var anchor = graph.GraphToScreen(graph.PathFor(graph.Edges["e"]!)!.LabelAnchor.X, graph.PathFor(graph.Edges["e"]!)!.LabelAnchor.Y);
 
         graph.OnMouseDownForTests(MouseButton.Left, (int)anchor.X, (int)anchor.Y);

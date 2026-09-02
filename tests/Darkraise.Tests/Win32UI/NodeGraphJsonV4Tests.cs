@@ -132,7 +132,6 @@ public class NodeGraphJsonV4Tests
     {
         var graph = new NodeGraph();
         graph.Options.Nodes.Chrome = NodeChrome.None;
-        graph.Options.Nodes.Padding = 7f;
         graph.Nodes.Add(new GraphNode { Id = "a" });
 
         string json = graph.ToJson();

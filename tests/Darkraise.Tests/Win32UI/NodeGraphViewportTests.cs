@@ -48,10 +48,10 @@ public class NodeGraphViewportTests
         var graph = Canvas();
 
         graph.SetViewport(new GraphViewport(0f, 0f, 99f));
-        Assert.Equal(graph.MaxZoom, graph.Viewport.Zoom, 3);
+        Assert.Equal(graph.Options.Viewport.MaxZoom, graph.Viewport.Zoom, 3);
 
         graph.SetViewport(new GraphViewport(0f, 0f, 0.001f));
-        Assert.Equal(graph.MinZoom, graph.Viewport.Zoom, 3);
+        Assert.Equal(graph.Options.Viewport.MinZoom, graph.Viewport.Zoom, 3);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class NodeGraphViewportTests
         for (int i = 0; i < 20; i++)
             graph.ZoomIn();
 
-        Assert.Equal(graph.MaxZoom, graph.Viewport.Zoom, 3);
+        Assert.Equal(graph.Options.Viewport.MaxZoom, graph.Viewport.Zoom, 3);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class NodeGraphViewportTests
         for (int i = 0; i < 20; i++)
             graph.ZoomOut();
 
-        Assert.Equal(graph.MinZoom, graph.Viewport.Zoom, 3);
+        Assert.Equal(graph.Options.Viewport.MinZoom, graph.Viewport.Zoom, 3);
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public class NodeGraphViewportTests
 
         graph.FitView();
 
-        Assert.Equal(graph.MaxZoom, graph.Viewport.Zoom, 3);
+        Assert.Equal(graph.Options.Viewport.MaxZoom, graph.Viewport.Zoom, 3);
     }
 
     [Fact]
@@ -181,14 +181,14 @@ public class NodeGraphViewportTests
     {
         var graph = Canvas();
 
-        Assert.Equal(0.25f, graph.MinZoom, 3);
-        Assert.Equal(4f, graph.MaxZoom, 3);
-        Assert.False(graph.SnapToGrid);
-        Assert.Equal(15, graph.SnapGrid.Width);
-        Assert.Equal(15, graph.SnapGrid.Height);
-        Assert.Equal(GraphEdgeRouting.Bezier, graph.ConnectionLineRouting);
-        Assert.False(graph.FitViewOnLoad);
-        Assert.Null(graph.IsValidConnection);
+        Assert.Equal(0.25f, graph.Options.Viewport.MinZoom, 3);
+        Assert.Equal(4f, graph.Options.Viewport.MaxZoom, 3);
+        Assert.False(graph.Options.Viewport.SnapToGrid);
+        Assert.Equal(15, graph.Options.Viewport.SnapGrid.Width);
+        Assert.Equal(15, graph.Options.Viewport.SnapGrid.Height);
+        Assert.Equal(GraphEdgeRouting.Bezier, graph.Options.Edges.Routing);
+        Assert.False(graph.Options.Viewport.FitViewOnLoad);
+        Assert.Null(graph.Options.Interaction.IsValidConnection);
     }
 
     /// <summary>

@@ -24,7 +24,7 @@ public class NodeGraphScaleTests(ITestOutputHelper output)
         {
             Width = 1600,
             Height = 1000,
-            FitViewOnLoad = false,
+            Options = { Viewport = { FitViewOnLoad = false } },
             IsVisualNode = true,
         };
         graph.ArrangeOverride(new Rectangle(0, 0, 1600, 1000));

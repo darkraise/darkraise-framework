@@ -16,19 +16,6 @@ public enum CanvasDragMode
 public partial class NodeGraph
 {
     /// <summary>
-    /// The plain-left-drag behaviour on blank canvas. Pan is always available regardless of the
-    /// mode: Space + left drag, middle drag and right drag all pan; Ctrl + left drag pans in
-    /// <see cref="CanvasDragMode.Pan"/> mode and toggles marquee membership in
-    /// <see cref="CanvasDragMode.Marquee"/> mode.
-    /// </summary>
-    [Obsolete("Use Options.Interaction.CanvasDragMode. This forwarder will be removed in a future release.")]
-    public CanvasDragMode CanvasDragMode
-    {
-        get => Options.Interaction.CanvasDragMode;
-        set => Options.Interaction.CanvasDragMode = value;
-    }
-
-    /// <summary>
     /// A right press arms a pan and remembers that a release inside the click tolerance should
     /// open the menu instead. The menu used to open on press, which made a right drag impossible;
     /// consumers keep their menus, they appear on release.

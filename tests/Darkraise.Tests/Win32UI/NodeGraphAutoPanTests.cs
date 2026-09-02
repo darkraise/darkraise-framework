@@ -12,14 +12,13 @@ public class NodeGraphAutoPanTests
     private static NodeGraph Fixture()
     {
         var graph = NodeGraphGuideTests.TwoNodes();
-        graph.AlignmentGuides = false;
+        graph.Options.Interaction.AlignmentGuides = false;
         return graph;
     }
 
     [Fact]
-    public void AutoPanIsOnByDefault()
+    public void NothingIsArmedBeforeAGesture()
     {
-        Assert.True(Fixture().AutoPan);
         Assert.Equal((0f, 0f), Fixture().AutoPanVelocityForTests);
     }
 
@@ -96,16 +95,6 @@ public class NodeGraphAutoPanTests
         var graph = Fixture();
         graph.OnMouseDownForTests(MouseButton.Middle, 400, 300);
         graph.OnMouseMoveForTests(798, 300);
-        Assert.Equal((0f, 0f), graph.AutoPanVelocityForTests);
-    }
-
-    [Fact]
-    public void DisabledAutoPanNeverArms()
-    {
-        var graph = Fixture();
-        graph.AutoPan = false;
-        graph.BeginNodeDragForTests(graph.Nodes["b"]!, 310, 310);
-        graph.OnMouseMoveForTests(798, 310);
         Assert.Equal((0f, 0f), graph.AutoPanVelocityForTests);
     }
 
@@ -235,7 +224,7 @@ public class NodeGraphAutoPanTests
         var graph = Fixture();
         graph.BeginNodeDragForTests(graph.Nodes["b"]!, 310, 310);
         graph.OnMouseMoveForTests(795, 310);
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         Assert.Equal((0f, 0f), graph.AutoPanVelocityForTests);
         var before = graph.Viewport;
         graph.OnFrameTickForTests(100f);

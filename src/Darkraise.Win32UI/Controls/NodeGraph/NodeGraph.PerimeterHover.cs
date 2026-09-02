@@ -26,7 +26,7 @@ public partial class NodeGraph
         var centre = NodeCentre(node);
         float distance = MathF.Sqrt((p.X - centre.X) * (p.X - centre.X) + (p.Y - centre.Y) * (p.Y - centre.Y));
 
-        return distance <= outlineDistance && distance >= outlineDistance - Options.Interaction.PerimeterHoverBand;
+        return distance <= outlineDistance && distance >= outlineDistance - PerimeterHoverBand;
     }
 
     /// <summary>

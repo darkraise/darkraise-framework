@@ -114,8 +114,6 @@ public partial class NodeGraph
                 break;
 
             case nameof(GraphNodeOptions.Chrome):
-            case nameof(GraphNodeOptions.Padding):
-            case nameof(GraphNodeOptions.MinSize):
             case nameof(GraphNodeOptions.LabelPlacement):
             case nameof(GraphNodeOptions.LabelInFootprint):
                 // These decide how big a node is, not only how it looks, so a repaint is not enough.
@@ -124,7 +122,6 @@ public partial class NodeGraph
 
             case nameof(GraphInteractionOptions.ConnectMode):
             case nameof(GraphInteractionOptions.CenterGripRadius):
-            case nameof(GraphInteractionOptions.PerimeterHoverBand):
                 // The affordance is painted, so a live change has to reach the screen. Left out of
                 // ReconciledOptions on purpose: the Options setter already invalidates once at the
                 // end, so replaying these would only repaint the same frame twice.
@@ -132,7 +129,8 @@ public partial class NodeGraph
                 break;
 
             case nameof(GraphChromeOptions.Background):
-            case nameof(GraphChromeOptions.BackgroundGap):
+            case nameof(GraphViewportOptions.SnapGrid):
+                // The backdrop is spaced by the snap grid, so a grid change moves the pattern.
                 InvalidateBackground();
                 break;
 

@@ -72,7 +72,7 @@ public class NodeGraphDragTests
 
         graph.BeginNodeDragForTests(node, 110, 110);
         graph.OnMouseMove(150, 130);
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         graph.OnMouseUp(MouseButton.Left, 150, 130);
 
         Assert.Equal(100f, node.X, 3);
@@ -129,7 +129,7 @@ public class NodeGraphDragTests
     public void SnapToGrid_QuantisesThePrimaryNode()
     {
         var graph = TwoNodes();
-        graph.SnapToGrid = true;
+        graph.Options.Viewport.SnapToGrid = true;
         var node = graph.Nodes["a"]!;
 
         graph.BeginNodeDragForTests(node, 110, 110);
@@ -144,7 +144,7 @@ public class NodeGraphDragTests
     public void SnapToGrid_PreservesRelativeLayoutOfTheSelection()
     {
         var graph = TwoNodes();
-        graph.SnapToGrid = true;
+        graph.Options.Viewport.SnapToGrid = true;
         graph.SelectNode(graph.Nodes["a"]!);
         graph.SelectNode(graph.Nodes["b"]!, additive: true);
         float before = graph.Nodes["b"]!.X - graph.Nodes["a"]!.X;

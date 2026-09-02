@@ -190,10 +190,10 @@ public class NodeGraphCorridorInvalidationTests
     {
         var graph = Row();
         Builds(graph);
-        graph.RouteAroundObstacles = false;
+        graph.Options.Edges.RouteAroundObstacles = false;
         Assert.True(RunsUnder(graph, "e", "b"));
         Assert.Equal(1, graph.CorridorBuildCountForTests);
-        graph.RouteAroundObstacles = true;
+        graph.Options.Edges.RouteAroundObstacles = true;
         Assert.Equal(2, Builds(graph));
     }
 }

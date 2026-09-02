@@ -40,7 +40,7 @@ public class NodeGraphStepChannelTests
     private static NodeGraph FanIn(bool spread)
     {
         var graph = Graph();
-        graph.SpreadStepEdges = spread;
+        graph.Options.Edges.SpreadStepEdges = spread;
         graph.Nodes.Add(Node("a", 0f, 0f));
         graph.Nodes.Add(Node("b", 0f, 100f));
         graph.Nodes.Add(Node("c", 0f, 200f));

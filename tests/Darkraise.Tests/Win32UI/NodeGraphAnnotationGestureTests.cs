@@ -107,7 +107,7 @@ public class NodeGraphAnnotationGestureTests
     public void ALockedGraphDoesNotDragAnnotations()
     {
         var (graph, annotation) = Selected();
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
         graph.OnMouseMoveForTests(300, 260);
         graph.OnMouseUpForTests(MouseButton.Left, 300, 260);
@@ -141,8 +141,8 @@ public class NodeGraphAnnotationGestureTests
     public void DraggingSnapsToTheGridWhenEnabled()
     {
         var (graph, annotation) = Selected();
-        graph.SnapToGrid = true;
-        graph.SnapGrid = new Size(15, 15);
+        graph.Options.Viewport.SnapToGrid = true;
+        graph.Options.Viewport.SnapGrid = new Size(15, 15);
         graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
         graph.OnMouseMoveForTests(258, 200); // 108 -> 105
         Assert.Equal(105f, annotation.X, 3);
@@ -247,8 +247,8 @@ public class NodeGraphAnnotationGestureTests
     public void ResizeSnapsMovingEdgesToTheGrid()
     {
         var (graph, annotation) = Selected();
-        graph.SnapToGrid = true;
-        graph.SnapGrid = new Size(15, 15);
+        graph.Options.Viewport.SnapToGrid = true;
+        graph.Options.Viewport.SnapGrid = new Size(15, 15);
         PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight);
         graph.OnMouseMoveForTests(452, 300); // right 452 -> 450
         Assert.Equal(350f, annotation.Width, 3);
@@ -303,7 +303,7 @@ public class NodeGraphAnnotationGestureTests
         graph.AnnotationResized += (_, _) => raised++;
         PressHandle(graph, annotation, GraphAnnotationHandle.BottomRight);
         graph.OnMouseMoveForTests(450, 340);
-        graph.Interactive = false;
+        graph.Options.Interaction.Interactive = false;
         Assert.Equal(new GraphBounds(100f, 100f, 300f, 200f), annotation.Bounds);
         Assert.Equal(0, raised);
     }
@@ -382,7 +382,7 @@ public class NodeGraphAnnotationGestureTests
     public void InPanModeAPlainPressStillReachesTheAnnotation()
     {
         var (graph, annotation) = Selected();
-        graph.CanvasDragMode = CanvasDragMode.Pan;
+        graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
         graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
         Assert.Equal(NodeGraph.InteractionMode.AnnotationPressPending, graph.CurrentModeForTests);
         graph.OnMouseMoveForTests(270, 230);

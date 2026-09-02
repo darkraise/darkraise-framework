@@ -8,14 +8,6 @@ public readonly record struct AlignmentGuide(bool Vertical, float Position);
 
 public partial class NodeGraph
 {
-    /// <summary>Show and snap to helper lines against other visible nodes during node drag and resize. Default true.</summary>
-    [Obsolete("Use Options.Interaction.AlignmentGuides. This forwarder will be removed in a future release.")]
-    public bool AlignmentGuides
-    {
-        get => Options.Interaction.AlignmentGuides;
-        set => Options.Interaction.AlignmentGuides = value;
-    }
-
     [ThemeExempt("snap distance in screen pixels - interaction geometry, not themed chrome")]
     internal const float GuideTolerance = 6f;
 
