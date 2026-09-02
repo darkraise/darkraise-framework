@@ -487,10 +487,16 @@ public partial class NodeGraph
         }
     }
 
-    private static void Replay(RenderedEdgePath path, IPathBuilder builder, float scale, float offsetX, float offsetY)
+    private static void Replay(
+        IReadOnlyList<RenderedEdgeSegment> segments,
+        IPathBuilder builder,
+        float scale,
+        float offsetX,
+        float offsetY
+    )
     {
         bool positioned = false;
-        foreach (var segment in path.Segments)
+        foreach (var segment in segments)
         {
             if (!positioned || segment.StartsSubpath)
             {
@@ -502,21 +508,99 @@ public partial class NodeGraph
         }
     }
 
+    private static float ResolvedStrokeWidth(GraphEdge edge) => edge.Selected ? edge.StrokeWidth * 1.25f : edge.StrokeWidth;
+
     /// <summary>
     /// Returns a retained stroke geometry for a routed edge. The geometry remains in graph space,
     /// so the existing viewport transform continues to move and scale it without a rebuild.
+    /// <para/>
+    /// It is cut back under each marker head by the graph-unit width the head is drawn for — never
+    /// the device-pixel floor <see cref="PaintEdge"/> applies to the line — so the cache stays
+    /// zoom-independent. The rendered path itself is untouched: hit-testing, marker placement,
+    /// bridges and the validator keep the full route.
     /// </summary>
     private IPathBuilder StrokeGeometryFor(IDrawingContext ctx, GraphEdge edge, RenderedEdgePath path)
     {
         if (_edgeStrokePaths.TryGetValue(edge.Id, out var cached))
             return cached;
 
+        float width = ResolvedStrokeWidth(edge);
+        var segments = TrimForMarkers(path.Segments, MarkerExtent(edge.MarkerStart, width), MarkerExtent(edge.MarkerEnd, width));
         var geometry = ctx.CreatePath();
-        Replay(path, geometry, 1f, 0f, 0f);
+        Replay(segments, geometry, 1f, 0f, 0f);
         _edgeStrokePaths.Add(edge.Id, geometry);
         EdgeStrokeGeometryBuildCountForTests++;
         return geometry;
     }
+
+    [ThemeExempt("trim guard in graph units: a path this much longer than both trims keeps some line between the heads")]
+    private const float MinTrimmedStrokeLength = 1f;
+
+    /// <summary>
+    /// The painted segments with <paramref name="startTrim"/> and <paramref name="endTrim"/> graph
+    /// units removed from the two ends, walking whole segments off before shortening the one the
+    /// cut lands in. A path too short to keep any line between the heads comes back untrimmed
+    /// rather than reduced to a dot or turned inside out.
+    /// </summary>
+    internal static IReadOnlyList<RenderedEdgeSegment> TrimForMarkers(
+        IReadOnlyList<RenderedEdgeSegment> segments,
+        float startTrim,
+        float endTrim
+    )
+    {
+        if (segments.Count == 0 || (startTrim <= 0f && endTrim <= 0f))
+            return segments;
+
+        float total = 0f;
+        foreach (var segment in segments)
+            total += SegmentLength(segment);
+        if (total < startTrim + endTrim + MinTrimmedStrokeLength)
+            return segments;
+
+        var trimmed = new List<RenderedEdgeSegment>(segments);
+
+        float remaining = endTrim;
+        while (remaining > 0f && trimmed.Count > 0)
+        {
+            var last = trimmed[^1];
+            float length = SegmentLength(last);
+            if (length > remaining)
+            {
+                trimmed[^1] = last with { End = PointToward(last.End, last.Start, remaining / length) };
+                break;
+            }
+
+            remaining -= length;
+            trimmed.RemoveAt(trimmed.Count - 1);
+        }
+
+        remaining = startTrim;
+        while (remaining > 0f && trimmed.Count > 0)
+        {
+            var first = trimmed[0];
+            float length = SegmentLength(first);
+            if (length > remaining)
+            {
+                trimmed[0] = first with { Start = PointToward(first.Start, first.End, remaining / length) };
+                break;
+            }
+
+            remaining -= length;
+            trimmed.RemoveAt(0);
+        }
+
+        return trimmed;
+    }
+
+    private static float SegmentLength(RenderedEdgeSegment segment)
+    {
+        float dx = segment.End.X - segment.Start.X;
+        float dy = segment.End.Y - segment.Start.Y;
+        return MathF.Sqrt((dx * dx) + (dy * dy));
+    }
+
+    private static GraphPoint PointToward(GraphPoint from, GraphPoint to, float t) =>
+        new(from.X + ((to.X - from.X) * t), from.Y + ((to.Y - from.Y) * t));
 
     /// <summary>
     /// Tests a path's conservative control hull against the visible graph-space viewport. Cubic
@@ -766,7 +850,7 @@ public partial class NodeGraph
             }
 
             Color color = edge.Stroke ?? (edge.Selected ? Tokens.Primary.Base : Tokens.Border);
-            float width = edge.Selected ? edge.StrokeWidth * 1.25f : edge.StrokeWidth;
+            float width = ResolvedStrokeWidth(edge);
             ctx.StrokePath(arc, color, width);
         }
     }
@@ -817,7 +901,7 @@ public partial class NodeGraph
                 : hovered ? Tokens.BorderHover
                 : Tokens.Border
             );
-        float width = edge.Selected ? edge.StrokeWidth * 1.25f : edge.StrokeWidth;
+        float width = ResolvedStrokeWidth(edge);
 
         // The context already carries the viewport transform here, so the retained path is built
         // in graph space. Panning/zooming therefore only changes the transform; it does not create

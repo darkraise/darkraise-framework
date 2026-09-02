@@ -41,6 +41,31 @@ public partial class NodeGraph
     [ThemeExempt("the stroke width the marker constants were drawn for; markers scale relative to it")]
     private const float MarkerReferenceWidth = 2f;
 
+    [ThemeExempt("how far back the open arrow's arms start, in head lengths - edge geometry, not themed chrome")]
+    private const float OpenArrowDepth = 1.4f;
+
+    /// <summary>
+    /// How far back from the tip a marker reaches along the line, in graph units — the distance the
+    /// stroke stops short so it cannot show through an open head or poke out beside a tapered one.
+    /// Mirrors the <c>Back(...)</c> distances <see cref="PaintMarker"/> draws with; <see cref="GraphMarker.Bar"/>
+    /// and <see cref="GraphMarker.CrowsFoot"/> sit across the line and want it to reach the end.
+    /// </summary>
+    [ThemeExempt("marker proportions relative to the base arrowhead - edge geometry, not themed chrome")]
+    internal static float MarkerExtent(GraphMarker marker, float strokeWidth)
+    {
+        float scale = strokeWidth / MarkerReferenceWidth;
+        float length = MarkerLength * scale;
+        float half = MarkerHalfWidth * scale;
+        return marker switch
+        {
+            GraphMarker.Arrow or GraphMarker.ArrowClosed or GraphMarker.TriangleHollow => length,
+            GraphMarker.ArrowOpen => length * OpenArrowDepth,
+            GraphMarker.DiamondFilled or GraphMarker.DiamondHollow => length * 2f,
+            GraphMarker.Circle or GraphMarker.CircleHollow or GraphMarker.Square => half * 2f,
+            _ => 0f,
+        };
+    }
+
     [ThemeExempt("marker proportions relative to the base arrowhead - edge geometry, not themed chrome")]
     private void PaintMarker(IDrawingContext ctx, GraphEdge edge, bool atEnd, Color color, float thickness)
     {
@@ -74,7 +99,7 @@ public partial class NodeGraph
 
             case GraphMarker.ArrowOpen:
             {
-                var farBase = Back(length * 1.4f);
+                var farBase = Back(length * OpenArrowDepth);
                 var l = Across(farBase, half);
                 var r = Across(farBase, -half);
                 ctx.DrawLine(l.X, l.Y, tip.X, tip.Y, color, thickness);
