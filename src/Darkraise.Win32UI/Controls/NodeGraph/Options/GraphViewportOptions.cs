@@ -78,7 +78,7 @@ public sealed class GraphViewportOptions : GraphOptionsGroup
     /// sides — the intermediate state is inverted, and validation rejects it — so the pair is
     /// validated once and both fields are written before either notification goes out.
     /// </summary>
-    internal void SetZoomRange(float min, float max)
+    public void SetZoomRange(float min, float max)
     {
         ValidateZoomRange(min, max);
 
