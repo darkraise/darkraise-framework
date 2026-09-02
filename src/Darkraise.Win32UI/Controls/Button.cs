@@ -358,8 +358,8 @@ public class Button : Control, IFrameTickable
             float iconY = contentArea.Y + (contentArea.Height - IconSize) / 2f;
             if (_customIcon is { } custom)
                 custom(ctx, iconX, iconY, IconSize, fg);
-            else
-                IconPainter.Stroke(ctx, Icon.Value, iconX, iconY, IconSize, fg);
+            else if (Icon is { } icon)
+                IconPainter.Stroke(ctx, icon, iconX, iconY, IconSize, fg);
         }
         if (hasText)
         {
