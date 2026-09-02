@@ -176,4 +176,43 @@ public class NodeGraphEdgeStyleTests
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MinStrokeDevicePixels = -1f);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MinStrokeDevicePixels = float.NaN);
     }
+
+    /// <summary>
+    /// The bridge jump arc strokes at the edge's plain graph-unit width with no floor of its own.
+    /// Zoomed out enough, that drops the arc below a device pixel while the line beside it stays
+    /// floored at one, so every crossing shows a gap with no arc drawn over it. The floor has to
+    /// reach the arc the same way it reaches the line.
+    /// </summary>
+    [Fact]
+    public void TheFloorAlsoAppliesToTheBridgeArc()
+    {
+        var graph = TwoNodes();
+        var edge = graph.Edges["e"]!;
+        edge.CustomRouter = new BridgeTestRouter(new GraphPoint(0f, 100f), new GraphPoint(400f, 100f));
+        edge.StrokeWidth = 1f;
+        edge.BridgeMarks = [new GraphBridge(edge.Id, edge.Id, new GraphPoint(200f, 100f), 6f)];
+        graph.SetViewport(new GraphViewport(0f, 0f, 0.25f));
+
+        var ctx = Paint(graph);
+
+        // The gap-erase stroke is Tokens.SurfaceSunken; the line and the arc share the edge's own
+        // colour, so filtering the erase stroke out leaves exactly those two.
+        var strokes = ctx.Rects.Where(r => r.Op == "StrokePath" && r.Color != ThemeManager.Current.SurfaceSunken).ToList();
+        Assert.Equal(2, strokes.Count);
+        float lineThickness = strokes[0].Thickness;
+        float arcThickness = strokes[1].Thickness;
+        Assert.Equal(4f, lineThickness, 3);
+        Assert.Equal(lineThickness, arcThickness, 3);
+    }
+
+    private sealed class BridgeTestRouter(GraphPoint start, GraphPoint end) : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, start));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, end));
+            return path;
+        }
+    }
 }

@@ -399,9 +399,11 @@ public partial class NodeGraph : ContainerControl
     internal void OnEdgeStrokeWidthChanged(GraphEdge edge) => RemoveStrokeGeometry(edge.Id);
 
     /// <summary>
-    /// A paint-only change on an edge. Colour, width and the label chip move no point of the route,
-    /// so the cached geometry stands — evicting it would make restyling an edge cost as much as
-    /// rerouting it, on a path consumers drive from validation passes and hover effects.
+    /// A paint-only change on an edge. Colour and the label chip move no point of the route, so it
+    /// stands — evicting it would make restyling an edge cost as much as rerouting it, on a path
+    /// consumers drive from validation passes and hover effects. A width change also touches the
+    /// retained stroke geometry, trimmed for the painted width; see
+    /// <see cref="OnEdgeStrokeWidthChanged"/> for that half.
     /// </summary>
     internal void OnEdgeRestyled()
     {
