@@ -572,6 +572,11 @@ public partial class NodeGraph
 
             remaining -= length;
             trimmed.RemoveAt(trimmed.Count - 1);
+
+            // Consuming a subpath's own first segment exhausts that subpath. Crossing further back
+            // would carry the leftover budget into a disconnected, invisible-gap subpath instead.
+            if (last.StartsSubpath)
+                break;
         }
 
         remaining = startTrim;
@@ -587,6 +592,11 @@ public partial class NodeGraph
 
             remaining -= length;
             trimmed.RemoveAt(0);
+
+            // The new first segment starting a subpath means the one just consumed was the last of
+            // its own subpath; the same disconnected-gap guard as the end walk, run forward.
+            if (trimmed.Count > 0 && trimmed[0].StartsSubpath)
+                break;
         }
 
         return trimmed;
