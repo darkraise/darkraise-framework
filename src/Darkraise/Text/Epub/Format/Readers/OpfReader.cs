@@ -111,6 +111,7 @@ internal static class OpfReader
             },
             Spine = new OpfSpine
             {
+                PageProgressionDirection = spine?.Attribute(OpfSpine.Attributes.PageProgressionDirection)?.Value,
                 ItemRefs = spine
                     ?.Elements(OpfElements.ItemRef)
                     .AsObjectList(elem => new OpfSpineItemRef
