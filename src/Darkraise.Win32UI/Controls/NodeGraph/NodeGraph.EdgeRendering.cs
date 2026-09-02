@@ -511,6 +511,20 @@ public partial class NodeGraph
     private static float ResolvedStrokeWidth(GraphEdge edge) => edge.Selected ? edge.StrokeWidth * 1.25f : edge.StrokeWidth;
 
     /// <summary>
+    /// The device-pixel floor applied to whatever paints as the edge's line — the main stroke and
+    /// the bridge jump arc alike. Both are the same visual line at different points along it, so
+    /// zoomed out enough that a floored line stays a pixel wide, an unfloored arc over it would
+    /// drop below that and leave a hole. Markers and the retained trimmed geometry stay off this
+    /// floor and keep <see cref="ResolvedStrokeWidth"/> in graph units.
+    /// </summary>
+    private float PaintedLineWidth(GraphEdge edge)
+    {
+        float width = ResolvedStrokeWidth(edge);
+        float floor = Options.Edges.MinStrokeDevicePixels;
+        return floor > 0f ? MathF.Max(width, floor / Viewport.Zoom) : width;
+    }
+
+    /// <summary>
     /// Returns a retained stroke geometry for a routed edge. The geometry remains in graph space,
     /// so the existing viewport transform continues to move and scale it without a rebuild.
     /// <para/>
@@ -860,8 +874,7 @@ public partial class NodeGraph
             }
 
             Color color = edge.Stroke ?? (edge.Selected ? Tokens.Primary.Base : Tokens.Border);
-            float width = ResolvedStrokeWidth(edge);
-            ctx.StrokePath(arc, color, width);
+            ctx.StrokePath(arc, color, PaintedLineWidth(edge));
         }
     }
 
@@ -921,8 +934,7 @@ public partial class NodeGraph
 
         // The floor is a device measure applied to the line alone: the markers below and the
         // retained geometry keep graph units, so neither depends on the zoom.
-        float floor = Options.Edges.MinStrokeDevicePixels;
-        float lineWidth = floor > 0f ? MathF.Max(width, floor / Viewport.Zoom) : width;
+        float lineWidth = PaintedLineWidth(edge);
         if (dash.Equals(DashStyle.Solid))
             ctx.StrokePath(geometry, color, lineWidth);
         else

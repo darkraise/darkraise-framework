@@ -74,11 +74,12 @@ public sealed class GraphEdgeOptions : GraphOptionsGroup
     }
 
     /// <summary>
-    /// The thinnest an edge line is painted, in device pixels (1 by default). A one-unit stroke
-    /// zoomed out to a quarter would cover a quarter of a pixel and drop out of the raster; with
-    /// the floor it stays a pixel wide until zooming in thickens it past that. Paint-time only:
-    /// markers, hit-testing and the retained stroke geometry keep the edge's graph-unit width.
-    /// 0 turns the floor off.
+    /// The thinnest an edge line is painted, in device pixels (1 by default) — covering both the
+    /// main stroke and a bridge jump arc over it, which is the same line at a crossing. A one-unit
+    /// stroke zoomed out to a quarter would cover a quarter of a pixel and drop out of the raster;
+    /// with the floor it stays a pixel wide until zooming in thickens it past that. Paint-time
+    /// only: markers, hit-testing and the retained stroke geometry keep the edge's graph-unit
+    /// width. 0 turns the floor off.
     /// </summary>
     public float MinStrokeDevicePixels
     {
