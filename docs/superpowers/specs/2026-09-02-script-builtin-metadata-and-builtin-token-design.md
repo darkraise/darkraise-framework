@@ -85,3 +85,53 @@ has, so the two cannot drift silently.
 
 - Hover, signature help and completion providers (modder).
 - Translating anything but the builtin descriptions.
+
+## Errata from the plan (2026-09-02)
+
+Written while `docs/superpowers/plans/2026-09-02-script-builtin-metadata.md` was drafted against
+the real data; the extractor was prototyped and run over both sources, so every count below is
+measured. The plan is authoritative where the two differ.
+
+- **The registration count is 645, not 647.** Two of the counted `va.Add` lines in
+  `aScriptFun.pas` are commented out (`HaveCommunicator`, `ScenarioState`); the extractor's
+  regex does not check for a leading `//`. The plan leaves the behaviour alone, because the
+  figure 647 is cited by this spec, the class doc comment and the modder plan, and uses
+  `HaveCommunicator` as its "no description anywhere" fixture.
+- **The Russian list has a fourth block type, `Важно:`** (33 occurrences), skipped like
+  `Примечание:`.
+- **Parameter lines need an ordinal-sequence guard.** A naive "tab plus digit" rule swallows the
+  difficulty codes `GalaxyDiffLevels` enumerates and the 18 project codes after
+  `PlanetCurInvention`'s real parameters. Ordinals must run 1, 2, 3 in sequence; anything out of
+  sequence closes the list. No arity cap is applied: the 27 builtins still exceeding their
+  `MaxArity` are cases where the list is right and the `.pas` figure is understated.
+- **Matching is exact-case.** The list holds both `Rnd` and `rnd` as separate entries and only
+  `Rnd` is registered; a case-insensitive match lets `rnd` overwrite it. `CurInfo` appears
+  twice, and the first entry wins.
+- **Coverage:** 641 distinct registered names carry an entry. Six have none —
+  `FindBonusByCustomTag`, `FindBonusByName`, `HaveCommunicator`, `ScenarioState`,
+  `ShipCanRepairEq`, `ShipCanUseEq`.
+- **`cfg.txt` holds 65 rows but 60 distinct names, 59 registered.** `EndState` is unregistered
+  and dropped. Five names have a getter row and a setter row; the plan takes the longest
+  argument list and the first non-empty return type. An empty return type means void, which is
+  not the same as absent. Argument splitting must be angle-bracket-depth aware, and square
+  brackets marking optional arguments nest messily.
+- **The spec's precedence loses parameters for 14 builtins** where `cfg.txt` lists fewer
+  arguments than the Russian list, `Rnd`'s optional seed among them. The plan follows the spec.
+  Appending the surplus is not safely correct, because `StatusPlayer`'s two extra "parameters"
+  in the list are return values.
+- **`Dist` and `ChangeState` are confirmed as the test examples**, and `Dist`'s signature matches
+  the spec's example character for character.
+- **`TokenKind.Builtin` cannot join `ThemeTokens.SyntaxTokens`.** `docs/win32ui/design/code.md`
+  documents a nine-hue hard cap and the record has nine members. The colour is authored on
+  `SyntaxTheme` only, beside the bracket-rainbow exemption, and the plan amends that paragraph.
+  Dark `#FF79C6` and light `#A01060`, measured at 8.04:1 and 6.72:1 against `SurfaceSunken`.
+- **Two of the three named test classes do not exist.** `SrScriptTokenizerTests` does;
+  `ScriptBuiltinsTests` and `SrConfigTokenizerTests` are created by the plan. SrConfig is covered
+  today by a single case inside `TokenizerSemanticTests`.
+- **There is no existing generated-file verification to follow.** The plan adds a Python golden
+  runner, `tools/test-extract-script-builtins.py`, over `tools/fixtures`, and a
+  `.csharpierignore` (the repo has none) so formatting does not fight regeneration.
+- **Parameter names are synthesised** where neither source names them: a typed argument takes a
+  positional name, a bare-word argument is its own name. Optional parameters are bracketed in
+  `Signature`, and `Optional` is the union of the cfg brackets, the `Опционально` block and an
+  index at or beyond the registered `MinArity`.

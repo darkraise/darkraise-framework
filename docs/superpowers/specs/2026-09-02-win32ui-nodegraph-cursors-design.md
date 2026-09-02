@@ -167,3 +167,41 @@ Escape and every gesture end restore the hover resolution (rows 1-17) or Idle.
 - A `.cur`/`.ani` loader and shipped custom cursors (decision 1).
 - A distinct "over attach candidate" cursor; the attachment code has no drop-candidate state
   to key it on.
+
+## Errata from the plan (2026-09-02)
+
+Written while `docs/superpowers/plans/2026-09-02-nodegraph-cursors.md` was drafted against the
+code. The plan is authoritative where the two differ; its own "Deviations from the spec" section
+carries the full reasoning.
+
+- **No `SetCursor` recording seam exists.** `NativeMethods.SetCursor` is a bare `LibraryImport`
+  that `Popover`, `MenuPopup` and `NotificationBanner` call directly, and `WindowCursorTests`
+  today covers only the pure `ResolveSetCursorId`. The plan adds `Window.SetCursorForTest` and
+  routes both the `WM_SETCURSOR` path and `RefreshCursor` through one private setter.
+- **`RefreshCursor` loads Arrow itself.** `ResolveCursorTarget` returns "defer to the OS" for
+  Arrow, and under capture nothing runs after the refresh, so the refresh path loads `IDC_ARROW`
+  explicitly. The `WM_SETCURSOR` path keeps deferring.
+- **Two slots are not created: 22, not 24.** No mapping row consumes `EdgeDrag` and there is no
+  edge-drag gesture; row 35 leaves the label editor's cursor to `TextBox`, which rewrites
+  `Cursor = IBeam` on two internal paths, so a `LabelEdit` slot could not be honoured.
+- **Row 17 is decided on the minimap, not in `OverlayChildAt`.** `GraphMinimap` is hit-test
+  visible with its own mouse handlers and never forwards moves, so `UpdateHover` never runs over
+  it. The `Minimap` slot is written onto the control at construction, on a slot write and on an
+  options replacement. Other overlay children read `Idle`.
+- **Hover follows the canvas grip order.** `PressCanvas` and `PressHost` test the grips in
+  different orders; the hover resolution follows `PressCanvas` (reconnect, waypoint, handle,
+  resize, edge). The two disagree only where a waypoint grip coincides with a port or a resize
+  grip inside a host.
+- **The cursor is applied on every hover move, not only on a hover change.** The new grips are
+  not hover objects, so `HoverChanged` would not fire moving between a grip and the body under
+  it. `HoverChanged` cardinality and hover painting are still unchanged.
+- **Restores re-resolve at the pointer's last position** rather than reusing the hover fields,
+  which freeze at press time; `UpdateHover` records the position so a click without a move still
+  restores correctly.
+- **Restores run before `ReleaseMouseCapture()`**, because `RefreshCursor` is a no-op without
+  capture and `WM_SETCURSOR` waits for the next mouse message.
+- **Row 23 needs no code** (the press lands on an affordance already painted Hand, and promotion
+  goes straight into `UpdateConnection`), and **row 32** reaches each host through the hover pass
+  rather than a second host list.
+- **Row 14 covers the border and caption bands only.** A selected annotation's interior reads
+  `Idle` at rest, as the row states.
