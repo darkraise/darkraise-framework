@@ -157,4 +157,204 @@ public class NodeGraphMarkerTests
         Assert.NotNull(placement);
         Assert.Equal(MathF.PI / 4f, placement!.Value.AngleRadians, 3);
     }
+
+    // ── Stroke trimmed under the marker head (spec item 8) ──
+
+    /// <summary>
+    /// The edge stroke is the first StrokePath op in a two-node render (nodes paint no paths). The
+    /// fake's PathPoints run parallel to its path ops, so walk the ops counting only path ops.
+    /// </summary>
+    private static IReadOnlyList<(float X, float Y)> EdgeStrokePoints(RecordingDrawingContext ctx)
+    {
+        int pathIndex = 0;
+        foreach (var rect in ctx.Rects)
+        {
+            if (rect.Op is not ("StrokePath" or "FillPath"))
+                continue;
+            if (rect.Op == "StrokePath")
+                return ctx.PathPoints[pathIndex];
+            pathIndex++;
+        }
+
+        throw new Xunit.Sdk.XunitException("No edge stroke was recorded.");
+    }
+
+    private static GraphPoint PointBackFromEnd(RenderedEdgePath path, float distance)
+    {
+        for (int i = path.Segments.Count - 1; i >= 0; i--)
+        {
+            var segment = path.Segments[i];
+            float dx = segment.End.X - segment.Start.X;
+            float dy = segment.End.Y - segment.Start.Y;
+            float length = MathF.Sqrt(dx * dx + dy * dy);
+            if (length > distance)
+            {
+                float t = distance / length;
+                return new GraphPoint(segment.End.X - dx * t, segment.End.Y - dy * t);
+            }
+
+            distance -= length;
+        }
+
+        throw new Xunit.Sdk.XunitException("The rendered path is shorter than the trim.");
+    }
+
+    private static GraphPoint PointForwardFromStart(RenderedEdgePath path, float distance)
+    {
+        foreach (var segment in path.Segments)
+        {
+            float dx = segment.End.X - segment.Start.X;
+            float dy = segment.End.Y - segment.Start.Y;
+            float length = MathF.Sqrt(dx * dx + dy * dy);
+            if (length > distance)
+            {
+                float t = distance / length;
+                return new GraphPoint(segment.Start.X + dx * t, segment.Start.Y + dy * t);
+            }
+
+            distance -= length;
+        }
+
+        throw new Xunit.Sdk.XunitException("The rendered path is shorter than the trim.");
+    }
+
+    /// <summary>
+    /// Default width 2 gives a 10-unit head; the open arrow's arms start 1.4 heads back, so the
+    /// line stops there rather than showing between them. The route is untouched: the tip still
+    /// sits on the rendered endpoint.
+    /// </summary>
+    [Theory]
+    [InlineData(GraphEdgeRouting.Straight, GraphMarker.ArrowClosed, 10f)]
+    [InlineData(GraphEdgeRouting.Bezier, GraphMarker.ArrowClosed, 10f)]
+    [InlineData(GraphEdgeRouting.Step, GraphMarker.ArrowClosed, 10f)]
+    [InlineData(GraphEdgeRouting.SmoothStep, GraphMarker.ArrowClosed, 10f)]
+    [InlineData(GraphEdgeRouting.Straight, GraphMarker.ArrowOpen, 14f)]
+    [InlineData(GraphEdgeRouting.Bezier, GraphMarker.ArrowOpen, 14f)]
+    [InlineData(GraphEdgeRouting.Step, GraphMarker.ArrowOpen, 14f)]
+    [InlineData(GraphEdgeRouting.SmoothStep, GraphMarker.ArrowOpen, 14f)]
+    public void TheStrokeStopsShortOfTheEndMarker(GraphEdgeRouting routing, GraphMarker marker, float extent)
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Routing = routing;
+        edge.MarkerEnd = marker;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var rendered = graph.RenderedPathFor(edge);
+        var expected = PointBackFromEnd(rendered, extent);
+        var last = EdgeStrokePoints(ctx)[^1];
+        Assert.Equal(expected.X, last.X, 2);
+        Assert.Equal(expected.Y, last.Y, 2);
+        Assert.Equal(rendered.Segments[^1].End, graph.MarkerPlacementForTests(edge, atEnd: true)!.Value.Tip);
+    }
+
+    [Fact]
+    public void TheStrokeStartsPastTheStartMarker()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Routing = GraphEdgeRouting.Straight;
+        edge.MarkerStart = GraphMarker.ArrowClosed;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var rendered = graph.RenderedPathFor(edge);
+        var expected = PointForwardFromStart(rendered, 10f);
+        var first = EdgeStrokePoints(ctx)[0];
+        Assert.Equal(expected.X, first.X, 2);
+        Assert.Equal(expected.Y, first.Y, 2);
+        Assert.Equal(rendered.Segments[0].Start, graph.MarkerPlacementForTests(edge, atEnd: false)!.Value.Tip);
+    }
+
+    [Theory]
+    [InlineData(GraphEdgeRouting.Straight)]
+    [InlineData(GraphEdgeRouting.Bezier)]
+    [InlineData(GraphEdgeRouting.Step)]
+    [InlineData(GraphEdgeRouting.SmoothStep)]
+    public void ABarMarkerLeavesTheStrokeAtTheEndpoint(GraphEdgeRouting routing)
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.Routing = routing;
+        edge.MarkerEnd = GraphMarker.Bar;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var end = graph.RenderedPathFor(edge).Segments[^1].End;
+        var last = EdgeStrokePoints(ctx)[^1];
+        Assert.Equal(end.X, last.X, 3);
+        Assert.Equal(end.Y, last.Y, 3);
+    }
+
+    /// <summary>A two-unit route: shorter than two heads plus the one-unit guard, so it is stroked whole.</summary>
+    private sealed class TwoUnitRouter : IEdgeRouter
+    {
+        public EdgePath Route(in EdgeRouteContext context)
+        {
+            var path = new EdgePath();
+            path.Add(new EdgeSegment(EdgeSegmentKind.MoveTo, new GraphPoint(150f, 100f)));
+            path.Add(new EdgeSegment(EdgeSegmentKind.LineTo, new GraphPoint(152f, 100f)));
+            return path;
+        }
+    }
+
+    [Fact]
+    public void APathShorterThanBothHeadsIsStrokedUntrimmed()
+    {
+        var graph = TwoConnectedNodes();
+        var edge = graph.Edges["e"]!;
+        edge.CustomRouter = new TwoUnitRouter();
+        edge.MarkerStart = GraphMarker.ArrowClosed;
+        edge.MarkerEnd = GraphMarker.ArrowClosed;
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var points = EdgeStrokePoints(ctx);
+        Assert.Equal(2, points.Count);
+        Assert.Equal((150f, 100f), points[0]);
+        Assert.Equal((152f, 100f), points[1]);
+    }
+
+    /// <summary>The cut walks whole segments off the end before shortening the one it lands in.</summary>
+    [Fact]
+    public void TrimForMarkersWalksAcrossShortTrailingSegments()
+    {
+        RenderedEdgeSegment[] segments =
+        [
+            new(new GraphPoint(0f, 0f), new GraphPoint(10f, 0f), StartsSubpath: true),
+            new(new GraphPoint(10f, 0f), new GraphPoint(14f, 0f), StartsSubpath: false),
+            new(new GraphPoint(14f, 0f), new GraphPoint(16f, 0f), StartsSubpath: false),
+        ];
+
+        var trimmed = NodeGraph.TrimForMarkers(segments, startTrim: 0f, endTrim: 5f);
+
+        Assert.Equal(2, trimmed.Count);
+        Assert.Equal(new GraphPoint(10f, 0f), trimmed[1].Start);
+        Assert.Equal(11f, trimmed[1].End.X, 3);
+        Assert.Equal(0f, trimmed[1].End.Y, 3);
+    }
+
+    [Theory]
+    [InlineData(GraphMarker.None, 0f)]
+    [InlineData(GraphMarker.Arrow, 10f)]
+    [InlineData(GraphMarker.ArrowOpen, 14f)]
+    [InlineData(GraphMarker.ArrowClosed, 10f)]
+    [InlineData(GraphMarker.TriangleHollow, 10f)]
+    [InlineData(GraphMarker.DiamondFilled, 20f)]
+    [InlineData(GraphMarker.DiamondHollow, 20f)]
+    [InlineData(GraphMarker.Circle, 10f)]
+    [InlineData(GraphMarker.CircleHollow, 10f)]
+    [InlineData(GraphMarker.Square, 10f)]
+    [InlineData(GraphMarker.Bar, 0f)]
+    [InlineData(GraphMarker.CrowsFoot, 0f)]
+    public void MarkerExtentMatchesThePainterAtTheReferenceWidth(GraphMarker marker, float expected)
+    {
+        Assert.Equal(expected, NodeGraph.MarkerExtent(marker, 2f), 3);
+        Assert.Equal(expected * 2f, NodeGraph.MarkerExtent(marker, 4f), 3);
+    }
 }
