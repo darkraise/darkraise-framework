@@ -322,6 +322,7 @@ public sealed class EpubPackage : IDisposable
                     absolutePath,
                     item.MediaType,
                     contentType,
+                    _entries[absolutePath].Length,
                     item.Properties.ToArray(),
                     [],
                     linear
