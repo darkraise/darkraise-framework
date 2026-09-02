@@ -101,3 +101,32 @@ aiming floor today.
 - Port visuals beyond one dot per handle (hover grow, plus glyph): the consumer paints or a
   later spec adds it.
 - Any change to routers, corridors or `RouteAroundObstacles`.
+
+## Errata from the plan (2026-09-02)
+
+Written while `docs/superpowers/plans/2026-09-02-nodegraph-edge-attachment-seams.md` was drafted
+against the code. The plan is authoritative where the two differ.
+
+- **Change 1, `FindSnapTarget`'s whole-body test stays on the node rule.** The spec has it read
+  the new `AnchorsOnPerimeter(edge, atEnd)` form. A fresh connection drag has no edge yet, so
+  there is no override to consult; only `EndpointFor` and `AimPointFor` take the overload. The
+  node-level overload also stays for the corridor-routing callers.
+- **Change 1, an explicit override beats the centre-mode clause.** `Fixed` on an end anchors at
+  the handle even under `GraphConnectMode.Center`; the clause survives only as the fallback the
+  spec describes, and it reads the configured mode, never `EffectiveConnectMode`.
+- **Change 2, reconnect needs a pinned role.** `Normalise` cannot orient by drag order alone
+  once both ends may be `Both`: reconnecting the source end of a Both-to-Both edge would flip
+  the edge. The connection state machine records `_connectionPinnedRole` (`Source` or `Target`,
+  never `Both`), set by `BeginConnection` from the handle's kind and by `BeginReconnect` from
+  the end grabbed, and `Normalise` takes it as a parameter. One predicate `Serves(handle,
+  wanted)` replaces every counter-kind comparison.
+- **Change 3, the body pass also requires `EdgeAttachment.Fixed`.** A perimeter node already
+  accepts a body drop through the existing whole-body test, so the new pass skips it.
+- **Change 5, both seams already exist.** `GraphNodeHost.HandlePaintCountForTests`
+  (`GraphNodeHost.cs:22`) and the stored detail decision `IsDetailVisible` (`GraphNodeHost.cs:45`,
+  assigned by `SyncBounds` at `:133`) are in the code; the task only gates painting on the flag.
+  The framework's default `DetailFloor` is `20f` — the floor of `14` in the spec is the modder's
+  setting.
+- **Change 5, one existing test moves.** `NodeGraphConnectAffordancePaintTests`'
+  `ASuppressedNodePaintsNoRingAndKeepsItsPorts` pinned the old below-floor port painting and is
+  rewritten with the change.
