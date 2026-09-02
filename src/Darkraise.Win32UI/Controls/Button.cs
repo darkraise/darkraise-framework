@@ -108,6 +108,7 @@ public class Button : Control, IFrameTickable
     private IconKind? _icon;
     private IconPlacement _iconPosition = IconPlacement.Leading;
     private float _iconSize = 16f;
+    private CustomIconPainter? _customIcon;
 
     /// <summary>Optional icon rendered inside the button, beside the text.</summary>
     public IconKind? Icon
@@ -150,7 +151,23 @@ public class Button : Control, IFrameTickable
         }
     }
 
-    private bool IsIconOnly => Icon.HasValue && string.IsNullOrEmpty(Text);
+    /// <summary>Paints the icon slot in place of <see cref="Icon"/>; wins over it when both are set.</summary>
+    public CustomIconPainter? CustomIcon
+    {
+        get => _customIcon;
+        set
+        {
+            if (ReferenceEquals(_customIcon, value))
+                return;
+            _customIcon = value;
+            Invalidate();
+            RequestHostLayout(); // takes the icon's place in the measured width (and icon-only squares)
+        }
+    }
+
+    private bool HasIcon => _customIcon is not null || Icon.HasValue;
+
+    private bool IsIconOnly => HasIcon && string.IsNullOrEmpty(Text);
 
     private bool _isBusy;
     private readonly BusySpinner _busySpinner = new();
@@ -301,7 +318,7 @@ public class Button : Control, IFrameTickable
         }
 
         bool hasText = !string.IsNullOrEmpty(Text);
-        bool hasIcon = Icon.HasValue;
+        bool hasIcon = HasIcon;
         if (!hasText && !hasIcon)
             return;
 
@@ -336,10 +353,13 @@ public class Button : Control, IFrameTickable
         float iconX = IconPosition == IconPlacement.Leading ? startX : startX + tw + gap;
         float textX = IconPosition == IconPlacement.Leading ? startX + iconW + gap : startX;
 
-        if (Icon is { } icon)
+        if (hasIcon)
         {
             float iconY = contentArea.Y + (contentArea.Height - IconSize) / 2f;
-            IconPainter.Stroke(ctx, icon, iconX, iconY, IconSize, fg);
+            if (_customIcon is { } custom)
+                custom(ctx, iconX, iconY, IconSize, fg);
+            else
+                IconPainter.Stroke(ctx, Icon.Value, iconX, iconY, IconSize, fg);
         }
         if (hasText)
         {
@@ -555,8 +575,8 @@ public class Button : Control, IFrameTickable
         if (IsIconOnly)
             return new Size(HasExplicitWidth ? AuthoredWidth : h, h);
         var textW = string.IsNullOrEmpty(Text) ? 0 : (int)Renderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold).Width;
-        int iconW = Icon.HasValue ? (int)MathF.Ceiling(IconSize) : 0;
-        int gap = Icon.HasValue && !string.IsNullOrEmpty(Text) ? Tokens.SpacingSm : 0;
+        int iconW = HasIcon ? (int)MathF.Ceiling(IconSize) : 0;
+        int gap = HasIcon && !string.IsNullOrEmpty(Text) ? Tokens.SpacingSm : 0;
         int contentW = textW + iconW + gap + padX * 2;
         // actions.md anatomy: "minimum text-button width 2 × Cell (64px)" — anchored to the md
         // Cell token at every size (not per-size), applied after content measurement. Explicit
