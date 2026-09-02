@@ -60,8 +60,8 @@ public sealed partial class GraphOptions
     }
 
     /// <summary>
-    /// As draw.io, minus its alignment guides, on the coarser grid a class diagram is usually drawn
-    /// to.
+    /// As draw.io, on the coarser grid a class diagram is usually drawn to. It says nothing about
+    /// alignment guides — the one draw.io line it does not repeat — so the framework default applies.
     /// </summary>
     public static GraphOptions Uml()
     {
