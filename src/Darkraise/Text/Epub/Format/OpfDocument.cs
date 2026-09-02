@@ -270,9 +270,11 @@ public class OpfSpine
 {
     internal static class Attributes
     {
+        public static readonly XName PageProgressionDirection = "page-progression-direction";
         public static readonly XName Toc = "toc";
     }
 
+    public string PageProgressionDirection { get; internal set; }
     public string Toc { get; internal set; }
     public IList<OpfSpineItemRef> ItemRefs { get; internal set; } = new List<OpfSpineItemRef>();
 }

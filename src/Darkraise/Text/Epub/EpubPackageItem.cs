@@ -9,5 +9,6 @@ public sealed record EpubPackageItem(
     string MediaType,
     EpubContentType ContentType,
     IReadOnlyList<string> Properties,
+    IReadOnlyList<string> SpineProperties,
     bool Linear
 );

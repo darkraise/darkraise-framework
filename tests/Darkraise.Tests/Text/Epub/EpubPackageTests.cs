@@ -251,6 +251,27 @@ public class EpubPackageTests
         Assert.Equal("/OEBPS/chapter.xhtml", legacyChapter.AbsolutePath);
     }
 
+    [Fact]
+    public void OpenExposesRenditionAndReadingDirectionMetadata()
+    {
+        var opf = EpubPackageFixture.DefaultOpfXml
+            .Replace(
+                "<dc:language>en</dc:language>",
+                "<dc:language>en</dc:language><meta property=\"rendition:layout\">pre-paginated</meta>"
+            )
+            .Replace("<spine>", "<spine page-progression-direction=\"rtl\">")
+            .Replace("idref=\"chapter\"", "idref=\"chapter\" properties=\"rendition:layout-pre-paginated\"");
+        using var package = EpubPackage.Open(
+            new MemoryStream(EpubPackageFixture.CreateWithPackageDocuments(opfXml: opf)),
+            leaveOpen: false
+        );
+
+        Assert.Equal("pre-paginated", package.RenditionLayout);
+        Assert.Equal("rtl", package.PageProgressionDirection);
+        Assert.Equal("en", Assert.Single(package.Languages));
+        Assert.Contains("rendition:layout-pre-paginated", Assert.Single(package.ReadingOrder).SpineProperties);
+    }
+
     [Theory]
     [InlineData(0, 1, 1, 1)]
     [InlineData(1, 0, 1, 1)]

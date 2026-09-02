@@ -53,6 +53,18 @@ public sealed class EpubPackage : IDisposable
     public EpubPackageOptions Options { get; }
     public string? Title => Format.Opf.Metadata.Titles.FirstOrDefault();
     public IReadOnlyList<string> Authors => Format.Opf.Metadata.Creators.Select(creator => creator.Text).ToArray();
+    public IReadOnlyList<string> Languages => Format.Opf.Metadata.Languages.ToArray();
+    public string RenditionLayout =>
+        Format.Opf.Metadata.Metas.FirstOrDefault(meta => meta.Property == "rendition:layout")?.Text
+        ?? (Format.Opf.Metadata.Metas.Any(meta => meta.Name == "fixed-layout" && meta.Text == "true")
+            ? "pre-paginated"
+            : "reflowable");
+    public string PageProgressionDirection => Format.Opf.Spine.PageProgressionDirection switch
+    {
+        "ltr" => "ltr",
+        "rtl" => "rtl",
+        _ => "default",
+    };
     public IReadOnlyList<EpubPackageItem> Manifest { get; }
     public IReadOnlyList<EpubPackageItem> ReadingOrder { get; }
     public IReadOnlyList<EpubChapter> TableOfContents { get; }
@@ -311,6 +323,7 @@ public sealed class EpubPackage : IDisposable
                     item.MediaType,
                     contentType,
                     item.Properties.ToArray(),
+                    [],
                     linear
                 );
             })
@@ -332,7 +345,7 @@ public sealed class EpubPackage : IDisposable
             }
             if (reference.Linear)
             {
-                readingOrder.Add(item);
+                readingOrder.Add(item with { SpineProperties = reference.Properties.ToArray() });
             }
         }
         return readingOrder;
