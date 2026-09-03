@@ -121,9 +121,11 @@ public class NodeGraphConnectionTests
         var (node, handle) = SourceOf(graph, "a");
 
         graph.BeginConnectionForTests(node, handle, 200, 125);
-        // Node b's source handle is at graph (500, 125).
-        graph.OnMouseMove(500, 125);
-        graph.OnMouseUp(MouseButton.Left, 500, 125);
+        // Node b's source handle is at graph (500, 125), on its right edge. Released just OUTSIDE
+        // the body: still inside the connection radius of that handle, so the refusal is what is
+        // under test, but clear of the body drop, which would legitimately land on b's "in".
+        graph.OnMouseMove(510, 125);
+        graph.OnMouseUp(MouseButton.Left, 510, 125);
 
         Assert.Empty(graph.Edges);
     }
@@ -540,8 +542,9 @@ public class NodeGraphConnectionTests
         graph.Nodes.Add(FourWayCard("a", 100f, 100f));
 
         graph.BeginConnectionForTests(graph.Nodes["a"]!, HandleOf(graph, "a", "e"), 200, 125);
-        // b's "out" (Source) handle at (500,125): a Both start is a source, and a source cannot end on a source.
-        graph.OnMouseMove(500, 125);
+        // b's "out" (Source) handle at (500,125): a Both start is a source, and a source cannot end
+        // on a source. Just outside b's body, so the body drop does not rescue the refusal.
+        graph.OnMouseMove(510, 125);
 
         Assert.Null(graph.ConnectionSnapTargetForTests);
     }
@@ -564,5 +567,96 @@ public class NodeGraphConnectionTests
         Assert.NotNull(graph.PathFor(edge));
         Assert.Equal("n", graph.ResolveSourceHandle(edge)!.Id);
         Assert.Equal("n", graph.ResolveTargetHandle(edge)!.Id);
+    }
+
+    // ── Body drop in Ports mode ──
+
+    [Fact]
+    public void ADropOnANodeBodyUnderPortsModeSnapsToTheHandleFacingTheSource()
+    {
+        var graph = TwoFourWayCards();
+
+        graph.BeginConnectionForTests(graph.Nodes["a"]!, HandleOf(graph, "a", "e"), 200, 125);
+        // Inside b, nearer its "e" (500,125) and "s" (450,150) than its "w" (400,125), and outside the
+        // 20-unit snap radius of all three — so only the body can take this.
+        graph.OnMouseMove(480, 140);
+
+        var snap = graph.ConnectionSnapTargetForTests;
+        Assert.NotNull(snap);
+        Assert.Equal("b", snap.Value.Node.Id);
+        Assert.Equal("w", snap.Value.Handle.Id);
+        Assert.Equal(new GraphPoint(400f, 125f), graph.ConnectionFreeEndForTests);
+
+        graph.OnMouseUp(MouseButton.Left, 480, 140);
+
+        var edge = Assert.Single(graph.Edges);
+        Assert.Equal("a", edge.SourceId);
+        Assert.Equal("e", edge.SourceHandleId);
+        Assert.Equal("b", edge.TargetId);
+        Assert.Equal("w", edge.TargetHandleId);
+    }
+
+    [Fact]
+    public void APortInReachStillWinsOverTheBodyUnderIt()
+    {
+        var graph = TwoFourWayCards();
+
+        graph.BeginConnectionForTests(graph.Nodes["a"]!, HandleOf(graph, "a", "e"), 200, 125);
+        // Ten units from b's "e" (500,125), inside b: the port wins even though "w" faces the source.
+        graph.OnMouseMove(490, 125);
+
+        Assert.Equal("e", graph.ConnectionSnapTargetForTests!.Value.Handle.Id);
+    }
+
+    [Fact]
+    public void ADropOnTheSourceNodesOwnBodyIsRefused()
+    {
+        var graph = TwoFourWayCards();
+
+        graph.BeginConnectionForTests(graph.Nodes["a"]!, HandleOf(graph, "a", "e"), 200, 125);
+        // a's centre: 25 units from its "n" and "s", 50 from "e" and "w" — inside a, near no port.
+        graph.OnMouseMove(150, 125);
+
+        Assert.Null(graph.ConnectionSnapTargetForTests);
+
+        graph.OnMouseUp(MouseButton.Left, 150, 125);
+
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void ABodyDropHonoursIsValidConnection()
+    {
+        var graph = TwoFourWayCards();
+        GraphConnection? seen = null;
+        graph.Options.Interaction.IsValidConnection = c =>
+        {
+            seen = c;
+            return false;
+        };
+
+        graph.BeginConnectionForTests(graph.Nodes["a"]!, HandleOf(graph, "a", "e"), 200, 125);
+        graph.OnMouseMove(480, 140);
+
+        Assert.Equal(new GraphConnection("a", "e", "b", "w"), seen);
+        Assert.NotNull(graph.ConnectionSnapTargetForTests);
+        Assert.False(graph.ConnectionSnapIsValidForTests);
+
+        graph.OnMouseUp(MouseButton.Left, 480, 140);
+
+        Assert.Empty(graph.Edges);
+    }
+
+    [Fact]
+    public void ABodyDropOnADefaultCardLandsOnItsInPort()
+    {
+        var graph = TwoNodes();
+
+        // The middle of b, 50 units from either of its ports.
+        Connect(graph, 450, 125);
+
+        var edge = Assert.Single(graph.Edges);
+        Assert.Equal("b", edge.TargetId);
+        Assert.Equal("in", edge.TargetHandleId);
     }
 }

@@ -146,9 +146,18 @@ public partial class NodeGraph
         );
     }
 
-    /// <summary>The nearest valid counter-handle within the connection radius.</summary>
+    /// <summary>
+    /// The nearest valid counter-handle within the connection radius. Failing that, under
+    /// <see cref="GraphConnectMode.Ports"/>, the node under the pointer takes the drop on the handle
+    /// facing the pinned end: a user releasing in the middle of a card is pointing at the card, and
+    /// the edge should enter it from the side it arrives on rather than the side nearest the pointer.
+    /// </summary>
     private (GraphNode Node, GraphHandle Handle)? FindSnapTarget(GraphPoint p)
     {
+        if (_connectionSourceNode is null || _connectionSourceHandle is null)
+            return null;
+
+        var wanted = WantedCounterKind;
         (GraphNode Node, GraphHandle Handle)? best = null;
         float bestDistanceSquared = ConnectionRadius * ConnectionRadius;
 
@@ -164,16 +173,13 @@ public partial class NodeGraph
             // wherever the source lies, so there is no single handle to aim for. Under a body-connect
             // mode a fixed node is one too — the user aimed at the node, not at a port — but it does
             // have handles, so it resolves to the nearest one rather than to a synthetic grip.
-            bool wholeBody =
-                node.EdgeAttachment == EdgeAttachment.Perimeter || EffectiveConnectMode(node) != GraphConnectMode.Ports;
-            if (wholeBody)
+            if (WholeBodyTarget(node))
             {
-                if (!InsideNode(node, p) || ReferenceEquals(node, _connectionSourceNode) || _connectionSourceHandle is null)
+                if (!InsideNode(node, p) || ReferenceEquals(node, _connectionSourceNode))
                     continue;
 
                 // Either kind of start can land here: the counter-handle takes the opposite kind so
                 // Normalise orients the edge, exactly as a fixed counter-handle would.
-                var wanted = WantedCounterKind;
                 if (node.EdgeAttachment == EdgeAttachment.Perimeter)
                     return (node, PerimeterGripFor(node, wanted));
 
@@ -204,8 +210,29 @@ public partial class NodeGraph
             }
         }
 
-        return best;
+        if (best is not null)
+            return best;
+
+        // No port in reach. A Ports-mode body still takes the drop, on the handle nearest the PINNED
+        // end rather than the pointer, so the edge enters the side facing where it came from.
+        // Topmost-first again, for the reason above; a node with no handle of the wanted kind lets
+        // the drop fall through to whatever lies under it, as the whole-body branch does.
+        var origin = HandlePosition(_connectionSourceNode, _connectionSourceHandle);
+        foreach (var node in TopmostFirst())
+        {
+            if (!node.Visible || !node.Connectable || WholeBodyTarget(node))
+                continue;
+            if (ReferenceEquals(node, _connectionSourceNode) || !InsideNode(node, p))
+                continue;
+            if (NearestHandleToward(node, origin, wanted) is { } facing)
+                return (node, facing);
+        }
+
+        return null;
     }
+
+    private bool WholeBodyTarget(GraphNode node) =>
+        node.EdgeAttachment == EdgeAttachment.Perimeter || EffectiveConnectMode(node) != GraphConnectMode.Ports;
 
     /// <summary>
     /// The node's connectable handle of the wanted kind closest to a point. A body-connect drop has

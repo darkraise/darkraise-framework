@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -238,17 +238,25 @@ public class NodeGraphCenterConnectTests
         Assert.Equal("b", graph.ConnectionSnapTargetForTests?.Node.Id);
     }
 
+    /// <summary>
+    /// Ports mode used to take a drop only within reach of a port. A body drop now resolves to the
+    /// port facing the pinned end, so the contrast with Center mode is WHICH handle the drop names,
+    /// not whether the body is a target.
+    /// </summary>
     [Fact]
-    public void ADropOnTheBodyIsNotATargetUnderPortsMode()
+    public void ADropOnTheBodyUnderPortsModeSnapsToThePortFacingTheSource()
     {
         var graph = TwoCards(GraphConnectMode.Ports);
         var source = graph.Nodes["a"]!;
         graph.BeginConnectionForTests(source, source.Handles.First(h => h.Kind == HandleKind.Source), 200, 125);
 
-        // The middle of "b", far from any of its handles.
+        // The middle of "b", 50 units from either of its ports — past the snap radius.
         graph.OnMouseMove(450, 125);
 
-        Assert.Null(graph.ConnectionSnapTargetForTests);
+        var snap = graph.ConnectionSnapTargetForTests;
+        Assert.NotNull(snap);
+        Assert.Equal("b", snap.Value.Node.Id);
+        Assert.Equal("in", snap.Value.Handle.Id);
     }
 
     [Fact]

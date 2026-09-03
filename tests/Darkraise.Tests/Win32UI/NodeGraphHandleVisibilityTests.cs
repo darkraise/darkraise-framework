@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -19,8 +19,26 @@ public class NodeGraphHandleVisibilityTests
             IsVisualNode = true,
         };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
-        graph.Nodes.Add(new GraphNode { Id = "a", X = 100f, Y = 100f, Width = 100f, Height = 50f });
-        graph.Nodes.Add(new GraphNode { Id = "b", X = 400f, Y = 100f, Width = 100f, Height = 50f });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 400f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
         return graph;
     }
 
@@ -86,8 +104,7 @@ public class NodeGraphHandleVisibilityTests
         Assert.Null(graph.ConnectionSnapNode);
         Assert.Equal(0, HandlesPainted(graph, "b"));
 
-        // Onto b's left port. Under Ports mode a drop resolves to a HANDLE, not to the body, so the
-        // node centre is not a drop target here.
+        // Onto b's left port.
         graph.UpdateConnectionForTests(400, 125);
         Assert.Same(graph.Nodes["b"], graph.ConnectionSnapNode);
         Assert.True(HandlesPainted(graph, "b") >= 2);
