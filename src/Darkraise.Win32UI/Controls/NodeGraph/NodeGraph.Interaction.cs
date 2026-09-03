@@ -703,6 +703,7 @@ public partial class NodeGraph
                 return;
 
             _mode = InteractionMode.None;
+            RestoreCursor();
             ReleaseMouseCapture();
             EndResize();
             return;
