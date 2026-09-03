@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
 """Generate ScriptBuiltins.Generated.cs from RScript's aScriptFun.pas.
 
-The .pas file ships with the Space Rangers Universe sources and is not vendored into
-either repository, so the generated table is committed and this script is re-run only
-when the .pas file changes.
+Names and arity come from the .pas registration table. Three optional inputs add metadata:
+the Russian "Script functions list.txt" (descriptions), RScript's cfg.txt Function block
+(parameter names and types), and tools/script-builtin-translations.json (the English column).
+None of them is vendored into the repository, so the generated table is committed and this
+script is re-run only when one of the sources changes.
 
 Usage:
     python tools/extract-script-builtins.py \
         "D:/Repositories/Personal/Space-Rangers-Universe-Sources/aScriptFun.pas" \
-        src/Darkraise/Games/SpaceRanger/Res/Formats/ScriptLang/ScriptBuiltins.Generated.cs
+        src/Darkraise/Games/SpaceRanger/Res/Formats/ScriptLang/ScriptBuiltins.Generated.cs \
+        --list "D:/Repositories/Personal/Space-Rangers-Universe-Sources/Script functions list.txt" \
+        --cfg "D:/Games Modding/SRHD/_tools/RScript_4.15f/cfg.txt" \
+        --translations tools/script-builtin-translations.json
 """
 
+import argparse
 import re
 import sys
 
@@ -25,6 +31,13 @@ EXACT = re.compile(r"[Hh]igh\(av\)\s*<>\s*(\d+)")
 MINIMUM = re.compile(r"[Hh]igh\(av\)\s*<\s*(\d+)")
 ABOVE = re.compile(r"[Hh]igh\(av\)\s*>\s*(\d+)")
 AT_LEAST = re.compile(r"[Hh]igh\(av\)\s*>=\s*(\d+)")
+
+# "Script functions list.txt" (UTF-16, LF): a `Name - description:` line at column 0, then
+# `\tN - parameter;` lines. `  Опционально:` flips the rest of the list to optional; a
+# `  Примечание:`/`  Важно:` block or any other two-space sub-header ends it.
+OPTIONAL_MARK = "\u041e\u043f\u0446\u0438\u043e\u043d\u0430\u043b\u044c\u043d\u043e:"
+LIST_ENTRY = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s+-\s+(.+)$")
+LIST_PARAM = re.compile(r"^\t(\d+)[^\-]*?\s+-\s+(.+)$")
 
 
 def bodies(source):
@@ -56,14 +69,150 @@ def arity(body):
     return low, max([low] + optional)
 
 
-def main():
-    if len(sys.argv) != 3:
-        print(__doc__)
-        return 2
+def positional_name(index):
+    return chr(ord("a") + index) if index < 26 else "p%d" % (index + 1)
 
-    pas_path, target_path = sys.argv[1], sys.argv[2]
+
+def trim(text):
+    return text.rstrip().rstrip(";.:").rstrip()
+
+
+def parse_list(path):
+    """{name: (description, [(parameter description, optional)])} from the Russian list."""
+    with open(path, encoding="utf-16") as handle:
+        lines = handle.read().replace("\r\n", "\n").split("\n")
+
+    entries = {}
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        index += 1
+        if not line or line[0].isspace():
+            continue
+        match = LIST_ENTRY.match(line)
+        if match is None:
+            continue
+        name = match.group(1)
+        description = trim(match.group(2))
+        params, optional, closed = [], False, False
+        # The entry owns every following indented line, up to the next column-0 line or a blank.
+        while index < len(lines) and lines[index] and lines[index][0] in " \t":
+            indented = lines[index]
+            index += 1
+            if closed:
+                continue
+            if indented.strip() == OPTIONAL_MARK:
+                optional = True
+                continue
+            param = LIST_PARAM.match(indented)
+            if param is not None:
+                # Parameter ordinals run 1, 2, 3 ...; a number out of sequence is a value
+                # enumeration (`\t0 - пираты;` under GalaxyDiffLevels), not an argument.
+                if int(param.group(1)) != len(params) + 1:
+                    closed = True
+                    continue
+                params.append((trim(param.group(2)), optional))
+                continue
+            if indented.startswith("\t"):
+                continue
+            # A two-space sub-header ("  Типы проектов:", "  Примечание: …") ends the arguments.
+            closed = True
+        # CurInfo is listed twice; the first entry wins.
+        entries.setdefault(name, (description, params))
+    return entries
+
+
+def build(entries, listed, cfg):
+    """Merge the sources into [(name, min, max, return, ru, [(name, type, ru, optional)])]."""
+    merged = []
+    for name, low, high in entries:
+        description, list_params = listed.get(name, (None, []))
+        returns = None
+        shape = [(positional_name(i), None, opt) for i, (_, opt) in enumerate(list_params)]
+
+        params = []
+        for index, (param_name, param_type, optional) in enumerate(shape):
+            russian = list_params[index][0] if index < len(list_params) else None
+            if index < len(list_params) and list_params[index][1]:
+                optional = True
+            # Everything at or past the registered minimum arity is optional by construction.
+            if low >= 0 and index >= low:
+                optional = True
+            params.append((param_name, param_type, russian, optional))
+        merged.append((name, low, high, returns, description, params))
+    return merged
+
+
+def literal(text):
+    if text is None:
+        return "null"
+    return '"%s"' % text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def render(merged, translations):
+    lines = [
+        "// <auto-generated />",
+        "// Generated by tools/extract-script-builtins.py. Do not edit by hand.",
+        "// Sources: aScriptFun.pas (names, arity), Script functions list.txt (Russian text),",
+        "// RScript cfg.txt Function block (parameter names and types),",
+        "// tools/script-builtin-translations.json (English text).",
+        "namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptLang;",
+        "",
+        "internal static class ScriptBuiltinTable",
+        "{",
+        "    internal static readonly ScriptBuiltin[] Entries =",
+        "    [",
+    ]
+    for name, low, high, returns, russian, params in merged:
+        entry = translations.get(name, {})
+        english = entry.get("description")
+        english_params = entry.get("params", [])
+        header = '        new("%s", %d, %d)' % (name, low, high)
+        members = []
+        if returns is not None:
+            members.append("            ReturnType = %s," % literal(returns))
+        if english is not None:
+            members.append("            DescriptionEn = %s," % literal(english))
+        if russian is not None:
+            members.append("            DescriptionRu = %s," % literal(russian))
+        if bool(entry.get("verified", False)):
+            members.append("            EnglishVerified = true,")
+        if params:
+            members.append("            Parameters =")
+            members.append("            [")
+            for index, (param_name, param_type, param_ru, optional) in enumerate(params):
+                param_en = english_params[index] if index < len(english_params) else None
+                members.append(
+                    "                new(%s, %s, %s, %s, %s),"
+                    % (
+                        literal(param_name),
+                        literal(param_type),
+                        literal(param_en),
+                        literal(param_ru),
+                        "true" if optional else "false",
+                    )
+                )
+            members.append("            ],")
+        if not members:
+            lines.append(header + ",")
+            continue
+        lines.append(header)
+        lines.append("        {")
+        lines.extend(members)
+        lines.append("        },")
+    lines += ["    ];", "}", ""]
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Generate ScriptBuiltins.Generated.cs.")
+    parser.add_argument("pas", help="path to aScriptFun.pas")
+    parser.add_argument("target", help="path of the generated .cs file")
+    parser.add_argument("--list", dest="list_path", help="path to 'Script functions list.txt' (UTF-16)")
+    args = parser.parse_args()
+
     # The .pas file is CP1251: its comments are Russian and a UTF-8 read raises.
-    with open(pas_path, encoding="cp1251", errors="replace") as handle:
+    with open(args.pas, encoding="cp1251", errors="replace") as handle:
         source = handle.read()
 
     spans = bodies(source)
@@ -73,27 +222,24 @@ def main():
         entries.append((name, low, high))
     entries.sort(key=lambda entry: entry[0])
 
-    lines = [
-        "// <auto-generated />",
-        "// Generated by tools/extract-script-builtins.py from aScriptFun.pas. Do not edit by hand.",
-        "namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptLang;",
-        "",
-        "internal static class ScriptBuiltinTable",
-        "{",
-        "    internal static readonly ScriptBuiltin[] Entries =",
-        "    [",
-    ]
-    for name, low, high in entries:
-        lines.append(f'        new("{name}", {low}, {high}),')
-    lines += ["    ];", "}", ""]
+    listed = parse_list(args.list_path) if args.list_path else {}
+    # A name either source knows but the .pas never registers is not part of the language.
+    registered = {name for name, _low, _high in entries}
+    listed = {name: value for name, value in listed.items() if name in registered}
 
-    with open(target_path, "w", encoding="utf-8", newline="\r\n") as handle:
-        handle.write("\n".join(lines))
+    merged = build(entries, listed, {})
 
-    fixed_count = sum(1 for _, low, high in entries if low >= 0 and low == high)
-    ranged = sum(1 for _, low, high in entries if low >= 0 and low != high)
-    unknown = sum(1 for _, low, _ in entries if low < 0)
-    print(f"{len(entries)} builtins: {fixed_count} fixed, {ranged} ranged, {unknown} unknown")
+    with open(args.target, "w", encoding="utf-8", newline="\r\n") as handle:
+        handle.write(render(merged, {}))
+
+    fixed_count = sum(1 for _n, low, high, _r, _d, _p in merged if low >= 0 and low == high)
+    ranged = sum(1 for _n, low, high, _r, _d, _p in merged if low >= 0 and low != high)
+    unknown = sum(1 for _n, low, _h, _r, _d, _p in merged if low < 0)
+    described = sum(1 for _n, _l, _h, _r, description, _p in merged if description is not None)
+    print(
+        "%d builtins: %d fixed, %d ranged, %d unknown; %d described"
+        % (len(merged), fixed_count, ranged, unknown, described)
+    )
     return 0
 
 
