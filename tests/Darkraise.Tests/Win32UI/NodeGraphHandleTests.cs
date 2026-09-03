@@ -84,6 +84,24 @@ public class NodeGraphHandleTests
         Assert.NotNull(graph.HandleAt(410f, 250f));
     }
 
+    /// <summary>
+    /// Six graph units at a tenth zoom is well under a pixel, so ports vanished as press targets
+    /// exactly when the canvas was zoomed out enough to need them; the radius floors at six device
+    /// pixels, the same shape the waypoint grips already use.
+    /// </summary>
+    [Fact]
+    public void ZoomedFarOutAPortIsStillFoundWithinSixDevicePixels()
+    {
+        var graph = OneNode();
+        graph.Options.Viewport.MinZoom = 0.1f;
+        graph.SetViewport(new GraphViewport(0f, 0f, 0.1f));
+
+        // The right handle (200,125) sits at screen (20, 12.5); five device pixels is fifty graph
+        // units, seven is seventy.
+        Assert.NotNull(graph.HandleAt(25f, 12.5f));
+        Assert.Null(graph.HandleAt(27f, 12.5f));
+    }
+
     [Fact]
     public void PointsFarFromAnyHandleFindNothing()
     {
