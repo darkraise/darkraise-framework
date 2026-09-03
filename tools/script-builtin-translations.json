@@ -1,0 +1,301 @@
+{
+  "ABShipModifiers": {
+    "description": "Returns or sets a ship's modifiers for arcade battle",
+    "params": [
+      "the ship",
+      "the modifier as a string",
+      "the value to set (in theory it even accepts negative values, but how the arcade battle code will handle them is unknown)"
+    ],
+    "verified": false
+  },
+  "AddDialogBlock": {
+    "description": "Searches the answer options for an answer with specific text and either removes or blocks it",
+    "params": [
+      "the answer text to search for",
+      "what to do"
+    ],
+    "verified": false
+  },
+  "AddDialogInject": {
+    "description": "Adds new answer options to the standard starting dialogue, adds the required text to the interlocutor's greeting line, removes all standard text from the interlocutor's greeting line (without touching the text of other injects)",
+    "params": [
+      "the name of the dialogue (as a string) that will start when this answer is chosen (a dialogue from another script can be added*)",
+      "the text that will be added to the interlocutor's greeting line (if no text is needed, just leave an empty string '' here)",
+      "the text of the answer option being added",
+      "the priority (the larger the number, the higher the dialogue sits in the list relative to other injects; the game's standard answers have no priority at all)",
+      "the marker for clearing all the other text of the line (including the original text, as well as text added by other AddDialogInject() calls with a lower priority)",
+      "the value that will be assigned to the local script variable GAnswerData (has type dword)",
+      "the executable code as a string that fires when the player clicks this answer"
+    ],
+    "verified": false
+  },
+  "AddDialogOverride": {
+    "description": "Replaces the interlocutor's standard starting line in a dialogue with a script dialogue",
+    "params": [
+      "the name of the dialogue (as a string) that will replace the standard one (a dialogue from another script can be added*)",
+      "the priority (it matters when several such operations are applied to the starting line at once, to choose which one is actually performed)",
+      "the value that will be assigned to the local script variable GAnswerData (has type dword)"
+    ],
+    "verified": false
+  },
+  "AddItemToPlanet": {
+    "description": "Adds an item to the surface of an uninhabited planet (it can add to an inhabited one too, but there is no point in that)",
+    "params": [
+      "the planet",
+      "the item"
+    ],
+    "verified": false
+  },
+  "AddItemToShip": {
+    "description": "Adds an item to a ship's hold",
+    "params": [
+      "the ship",
+      "the item"
+    ],
+    "verified": false
+  },
+  "AddItemToShop": {
+    "description": "Adds an item to a shop",
+    "params": [
+      "the shop (a planet or a station)",
+      "the item (by default it works only for equipment, but graphical resources can be added to display any other item in the shop)"
+    ],
+    "verified": false
+  },
+  "AddItemToStorage": {
+    "description": "Adds an item to a storage (returns nothing)",
+    "params": [
+      "the storage (a planet or a station)",
+      "the item"
+    ],
+    "verified": false
+  },
+  "AddJournalRecord": {
+    "description": "Adds a new record to the player's log book",
+    "params": [
+      "the record text",
+      "the date (turn number) at which the record is added (by default it sets the current one)"
+    ],
+    "verified": false
+  },
+  "AddPlanetNews": {
+    "description": "Adds a new galactic news item in the info centre",
+    "params": [
+      "the text of the galactic news item"
+    ],
+    "verified": false
+  },
+  "AllShipOut": {
+    "description": "Takes no arguments, removes all ships from all groups in the current script (in effect it is the function for switching the script off completely)",
+    "params": [],
+    "verified": false
+  },
+  "Angle": {
+    "description": "Returns the clockwise angle between two objects (in degrees), where the zero angle is south (as float)",
+    "params": [
+      "the first object",
+      "the second object"
+    ],
+    "verified": false
+  },
+  "ArrangeItems": {
+    "description": "Makes a ship inspect its equipment and the items in its hold (for example, so that it immediately equips, sells or drops an item it was given)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ArrayAdd": {
+    "description": "Adds a new element (the next by numbering) to an array and returns the array's new size after the element is added (it cannot be used straight after free() until the zero element is restored)",
+    "params": [
+      "the array",
+      "the value being added (it copies the received variable into the array in full, but for a ref pointer it takes the final value rather than the pointer itself)",
+      "the name of the new array element as a string (afterwards such an element can be called by its name, for example: Array['ElName'])"
+    ],
+    "verified": false
+  },
+  "ArrayClear": {
+    "description": "Clears an array of data, removing every element except the zero one, which is assigned the type unknown (it may be applied to an array whose structure has been removed completely)",
+    "params": [
+      "the array"
+    ],
+    "verified": false
+  },
+  "ArrayDelete": {
+    "description": "Removes an element from an array, shifting all the remaining contents",
+    "params": [
+      "the array",
+      "the number or name of the element to remove (for multidimensional arrays it removes the specified element and all its sub-elements)"
+    ],
+    "verified": false
+  },
+  "ArrayDim": {
+    "description": "Returns an array's size (when checking an array whose structure has been removed completely, it returns 0)",
+    "params": [
+      "the array"
+    ],
+    "verified": false
+  },
+  "ArrayFind": {
+    "description": "Searches an array for the number of the element with the specified contents",
+    "params": [
+      "the array",
+      "the contents of the element to find (it searches by the 4 main types, dword, int, str and float)"
+    ],
+    "verified": false
+  },
+  "ArrayFindInSorted": {
+    "description": "Searches an array for the number of the element with the specified contents, assuming the given array has already been sorted (it works faster than ArrayFind(), which can be useful for large arrays)",
+    "params": [
+      "the array",
+      "the contents of the element to find (before the search it is converted to type int in any case)"
+    ],
+    "verified": false
+  },
+  "ArrayRandomize": {
+    "description": "Randomly shuffles the contents of one or several arrays (when several arrays are given, their contents are shuffled consistently with each other)",
+    "params": [
+      "how many random swaps of two random array elements to perform (yes, Dab wrote this function EXACTLY LIKE THAT)"
+    ],
+    "verified": false
+  },
+  "ArraySort": {
+    "description": "Sorts an array's contents by value from smallest to largest (the values must be int or dword)",
+    "params": [
+      "the array by whose values the contents will be sorted",
+      "additional arrays whose variable order will be rearranged in the same way as the first sorted array"
+    ],
+    "verified": false
+  },
+  "ArraySortPartial": {
+    "description": "Partially sorts an array or several arrays (not especially relevant, but if there is a really huge array its sorting can be done in parts so as not to provoke a turn delay, for which it is called first with the first argument 1, then 2, and so on up to N, where N is the number of elements in the array counting from the zero one)",
+    "params": [],
+    "verified": false
+  },
+  "ArtTranclucatorToShip": {
+    "description": "Returns the Tranclucator's ship from a Tranclucator artifact",
+    "params": [
+      "the artifact (an inactive Tranclucator)"
+    ],
+    "verified": false
+  },
+  "ArtefactTypeBoosted": {
+    "description": "Returns the current compatibility status (0/1) of the artifacts of a specific type equipped on a ship",
+    "params": [
+      "the ship",
+      "the artifact type, or the artifact whose type is to be checked"
+    ],
+    "verified": false
+  },
+  "ArtefactTypeInUse": {
+    "description": "Returns the number of equipped and unbroken artifacts of the specified type on a ship",
+    "params": [
+      "the ship",
+      "the artifact type (int) or the artifact itself (dword) whose type is to be checked (by passing str it is also possible to check custom artifact types)"
+    ],
+    "verified": false
+  },
+  "AsteroidGraph": {
+    "description": "Returns or sets an asteroid's appearance",
+    "params": [
+      "the asteroid",
+      "the path to the asteroid's new animation in Main.dat ('Data.SE')"
+    ],
+    "verified": false
+  },
+  "AsteroidMinerals": {
+    "description": "Returns or sets the amount of minerals in an asteroid (the possible range in one asteroid is 20-99)",
+    "params": [
+      "the asteroid (returns the value)",
+      "the amount of minerals to set (returns the amount before the change)"
+    ],
+    "verified": false
+  },
+  "AsteroidRespawn": {
+    "description": "Respawns (in effect, destroys without an explosion) the specified asteroid",
+    "params": [
+      "the asteroid"
+    ],
+    "verified": false
+  },
+  "AutoBattle": {
+    "description": "The function that activates auto-battle for the player",
+    "params": [
+      "the ship the player is to auto-battle, or 0 to cancel the auto-battle (auto-battling oneself is allowed)"
+    ],
+    "verified": false
+  },
+  "Blazer": {
+    "description": "Takes no arguments, returns Blazer (if he is alive, otherwise 0)",
+    "params": [],
+    "verified": false
+  },
+  "BlazerLanding": {
+    "description": "Lands Blazer for cooperation with the Coalition",
+    "params": [
+      "the planet Id"
+    ],
+    "verified": false
+  },
+  "BlazerSelfDestruction": {
+    "description": "Takes no arguments, Blazer self-destructs",
+    "params": [],
+    "verified": false
+  },
+  "BlockExist": {
+    "description": "Checks for the presence of the specified section in Lang (by default)",
+    "params": [
+      "the path to the section in Lang.dat or another dat file (for example: 'Artefacts.CustomArtefacts.EMP_bomb')",
+      "which file to look for the specified block in"
+    ],
+    "verified": false
+  },
+  "BonusCount": {
+    "description": "Takes no arguments, returns the total number of all micromodules and acrins in the game (more precisely, of all those loaded into the Galaxy)",
+    "params": [],
+    "verified": false
+  },
+  "BonusCustomTag": {
+    "description": "Returns the string tag of the specified bonus (the 'CustomTag' parameter)",
+    "params": [
+      "the bonus number (if the bonus has no tag, or the bonus number is invalid, it returns '')"
+    ],
+    "verified": false
+  },
+  "BonusIsSpecial": {
+    "description": "Checks that a bonus is an acrin (has the parameter Special=1 in its section in Lang)",
+    "params": [
+      "the bonus number"
+    ],
+    "verified": false
+  },
+  "BonusName": {
+    "description": "Returns a bonus's name (the Name() parameter)",
+    "params": [
+      "the bonus number"
+    ],
+    "verified": false
+  },
+  "BonusNumInCfg": {
+    "description": "Returns, as a string, the name of the Lang section in which the information about a specific bonus is written",
+    "params": [
+      "the bonus number (if the bonus number is invalid it returns '')"
+    ],
+    "verified": false
+  },
+  "BonusPriority": {
+    "description": "Returns the priority value of the specified bonus (from 0 to 100)",
+    "params": [
+      "the bonus number"
+    ],
+    "verified": false
+  },
+  "BonusText": {
+    "description": "Returns the full description of the specified bonus (the 'Text' parameter)",
+    "params": [
+      "the bonus number",
+      "the marker (!= 0) for requesting the bonus text from the 'ExText' parameter (by default it requests from 'Text'), which can be used when the description for a special acrin is needed"
+    ],
+    "verified": false
+  }
+}
