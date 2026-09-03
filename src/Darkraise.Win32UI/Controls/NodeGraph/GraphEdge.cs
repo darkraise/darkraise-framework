@@ -100,6 +100,39 @@ public sealed class GraphEdge
         }
     }
 
+    private EdgeAttachmentOverride _sourceAttachment;
+    private EdgeAttachmentOverride _targetAttachment;
+
+    /// <summary>
+    /// How this edge meets its source node, overriding <see cref="GraphNode.EdgeAttachment"/> for
+    /// this edge alone; <see cref="EdgeAttachmentOverride.Inherit"/> follows the node. Moves the
+    /// endpoint, so it reroutes rather than restyles.
+    /// </summary>
+    public EdgeAttachmentOverride SourceAttachment
+    {
+        get => _sourceAttachment;
+        set
+        {
+            if (_sourceAttachment == value)
+                return;
+            _sourceAttachment = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
+    /// <summary>How this edge meets its target node. See <see cref="SourceAttachment"/>.</summary>
+    public EdgeAttachmentOverride TargetAttachment
+    {
+        get => _targetAttachment;
+        set
+        {
+            if (_targetAttachment == value)
+                return;
+            _targetAttachment = value;
+            Owner?.OnEdgeChanged(this);
+        }
+    }
+
     private GraphEdgeRouting _routing = GraphEdgeRouting.Bezier;
 
     /// <summary>The requested path policy. <see cref="GraphEdgeRouting.Auto"/> may resolve to a
