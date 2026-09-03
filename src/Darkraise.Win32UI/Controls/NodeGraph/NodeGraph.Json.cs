@@ -28,6 +28,8 @@ public partial class NodeGraph
     /// attachment default yet for an absent key to inherit, so it keeps reading as the historical
     /// <c>Fixed</c> until that default exists — at which point inheriting from it is a new version,
     /// not a retrofit of 4.
+    /// The edge keys <c>sourceAttachment</c> and <c>targetAttachment</c> are optional and read as
+    /// <c>Inherit</c> when absent, so they too arrived without a bump.
     /// </summary>
     public const int JsonSchemaVersion = 4;
 
@@ -240,6 +242,10 @@ public partial class NodeGraph
             writer.WriteString("sourceHandle", sourceHandle);
         if (edge.TargetHandleId is { } targetHandle)
             writer.WriteString("targetHandle", targetHandle);
+        if (edge.SourceAttachment != EdgeAttachmentOverride.Inherit)
+            writer.WriteString("sourceAttachment", edge.SourceAttachment.ToString());
+        if (edge.TargetAttachment != EdgeAttachmentOverride.Inherit)
+            writer.WriteString("targetAttachment", edge.TargetAttachment.ToString());
         writer.WriteString("routing", edge.Routing.ToString());
         if (edge.Label is { } label)
             writer.WriteString("label", label);
@@ -644,6 +650,8 @@ public partial class NodeGraph
                 TargetId = RequiredString(element, "target"),
                 SourceHandleId = OptionalString(element, "sourceHandle"),
                 TargetHandleId = OptionalString(element, "targetHandle"),
+                SourceAttachment = ParseEnum(OptionalString(element, "sourceAttachment"), EdgeAttachmentOverride.Inherit),
+                TargetAttachment = ParseEnum(OptionalString(element, "targetAttachment"), EdgeAttachmentOverride.Inherit),
                 Routing = ParseEnum(OptionalString(element, "routing"), GraphEdgeRouting.Bezier),
                 Label = OptionalString(element, "label"),
                 LabelBackground = OptionalBoolean(element, "labelBackground") ?? true,
