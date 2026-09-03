@@ -121,6 +121,10 @@ public partial class NodeGraph
             // answers over an outside caption, and an edge running under one belongs to the edge.
             if (node is not null && InsideNode(node, ScreenToGraph(x, y)))
             {
+                // The press Win32 delivers before this one armed a node drag and took capture. End
+                // it exactly as OpenLabelEditor does, or a consumer that opens a modal dialog here
+                // never sees the matching mouse-up and the node follows the pointer once it closes.
+                CancelActiveGesture();
                 NodeActivated?.Invoke(this, new GraphNodeEventArgs(node));
                 return;
             }
@@ -171,6 +175,9 @@ public partial class NodeGraph
             return;
         }
 
+        // Same reason the canvas path cancels: the preceding press armed a gesture and took capture,
+        // and a consumer that opens a modal dialog from here never sees the matching mouse-up.
+        CancelActiveGesture();
         NodeActivated?.Invoke(this, new GraphNodeEventArgs(host.Node));
     }
 
