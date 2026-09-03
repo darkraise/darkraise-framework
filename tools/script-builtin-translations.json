@@ -4349,5 +4349,325 @@
       "which maximum access level to set (from 1 to 8)"
     ],
     "verified": false
+  },
+  "ShipTurnBeforeEndOrder": {
+    "description": "An analogue of CountTurn(), but without the second argument; it simply counts how many days a ship's current order will take to carry out (but only approximately, since Dab himself does not know how many days the orders he set take to carry out in his game)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipType": {
+    "description": "Returns the string name of a ship's or station's type (diplomat, Ranger, Dominator and so on)",
+    "params": [
+      "the ship or station",
+      "change the ship type's string name to another one"
+    ],
+    "verified": false
+  },
+  "ShipTypeN": {
+    "description": "Returns the main numeric type of a ship or station (variables such as t_Pirate, t_PB may be substituted)",
+    "params": [
+      "the ship or station"
+    ],
+    "verified": false
+  },
+  "ShipWealth": {
+    "description": "Returns the current capital of a specific ship",
+    "params": [
+      "the ship; its capital is made up of"
+    ],
+    "verified": false
+  },
+  "ShipWeapon": {
+    "description": "Returns the specified weapon equipped on a ship (or 0 if no weapon under that number is installed on the ship)",
+    "params": [
+      "the ship",
+      "the weapon's number (1-5)"
+    ],
+    "verified": false
+  },
+  "ShopItems": {
+    "description": "Returns the number of items in an equipment shop, or a specific item from that list",
+    "params": [
+      "the shop (a planet or a station)",
+      "the item's number in the list"
+    ],
+    "verified": false
+  },
+  "ShortName": {
+    "description": "An analogue of Name(); if the object is a ship/station it returns the short name (without the type name prefix)",
+    "params": [
+      "the object"
+    ],
+    "verified": false
+  },
+  "ShowEffect": {
+    "description": "Used in OnUseCode and OnActCode, plays the visual effect of a shot (visuals only!)",
+    "params": [
+      "the path string to the shot effect of a specific weapon in Main.dat\\SE (so that there is no shot effect (if, for example, only the damage figures need to be drawn), 'Weapon.NoGraph' must be set)",
+      "the number of the effect's palette for the weapon starting from 0, as the ShotVisual parameter in Lang (when used with 'Weapon.NoGraph', or if the effect has no palettes - simply set it to 0)",
+      "the target object for playing the animation (a ship, a base and so on)",
+      "the effect's dealer (the one supposedly firing at the target, may be 0)",
+      "how much damage to deal (the figures shown); no real damage is dealt to the target, that has to be done with the DealDamageToShip() function or written through HullHP()",
+      "whether or not to show the explosion animation. If the value is greater than 0, an explosion is shown with the \"exploded\" ship fading away smoothly; the figures from 1 to 7 determine which explosion animation exactly is shown (of these 1 - a ship explosion, 2 - a Kvark explosion, 3 - a missile explosion, 4 - an asteroid hit, 5 - a large ship/station explosion, 6 - a Klig explosion, 7 - a smooth disappearance with no explosion animation, 8 - an instantaneous disappearance with no explosion animation)",
+      "whether or not (0/1) to play the shot sound (relevant for effects in Main.dat\\SE\\Weapon\\***)",
+      "the RGB colour for showing the damage (if it is set to 0,0,0 the damage figures are not shown; by default the damage figure's colour equals the colour of the target ship's race)"
+    ],
+    "verified": false
+  },
+  "ShowStaticEffect": {
+    "description": "Plays a GAI effect (it can be run even outside the playing of the game film)",
+    "params": [
+      "the string in Main.dat ('Data.SE.Effect')",
+      "the X coordinate",
+      "the Y coordinate (IMPORTANT! Do not play the effect when the player is not in the system, since this can lead to a crash with a division-by-zero error!)",
+      "the duration of the animation's playing relative to the set duration of the game turn's playing (the film in space) as a percentage (by default the animation is stretched to 100% (it can be set not only lower but also higher), that is to the duration of one game turn)"
+    ],
+    "verified": false
+  },
+  "SkipGreeting": {
+    "description": "Takes no arguments, switches off the standard greeting text for script dialogues on bases/planets/ships (only for dialogues connected to an object by means of its script group's properties)",
+    "params": [],
+    "verified": false
+  },
+  "Sound": {
+    "description": "Plays the specified sound",
+    "params": [
+      "the path string to the sound in 'CacheData.Bm', for example: Sound('Sound.QuestOk') plays the sound of a completed task"
+    ],
+    "verified": false
+  },
+  "SpawnMissile": {
+    "description": "Spawns a missile in a system and returns a pointer to it",
+    "params": [
+      "the system",
+      "the missile's target",
+      "the missile's place of appearance, the X coordinate",
+      "the missile's place of appearance, the Y coordinate",
+      "the missile's starting rotation angle",
+      "the minimum damage",
+      "the maximum damage",
+      "the missile's speed",
+      "the type of the weapon the missile was supposedly launched from, which affects the damage type, the splash, the missile's \"shootability\" and so on (the type number, or the type string for a custom weapon)",
+      "the micromodule number for the weapon the missile was supposedly launched from (if it is not needed, -1 may be substituted)",
+      "the acrin number for the weapon the missile was supposedly launched from (if it is not needed, -1 may be substituted)"
+    ],
+    "verified": false
+  },
+  "SpecialToEquipment": {
+    "description": "Applies or removes an acrin from equipment taking the Cost and Size modifiers into account (if they are written in the bonus)",
+    "params": [
+      "the bonus number (if -1, remove the acrin) or the equipment (a random compatible acrin will be applied to the equipment, after which the function returns the number of the applied acrin or -1)",
+      "the equipment (on acrinating an already acrinated item again, it applies the Cost and Size modifiers on top of the already changed stats), or the tech level against which the availability of applying a random acrin is to be checked, if equipment was given as the first argument (by default it checks against the current Galactic tech level)"
+    ],
+    "verified": false
+  },
+  "StarAddCustomStarInfo": {
+    "description": "Adds a custom info item for a system (it returns a direct pointer to it)",
+    "params": [
+      "the system",
+      "the info item's string label for later finding its number in the system's list of custom info items (the station's type and Id can be added here, for example, so that such an info item can conveniently be removed later if the station dies)",
+      "the object's name in the system's list of objects (it sits to the left of the main icon)",
+      "the distance of the object depicted by the info item from the centre of the system; it determines the custom info item's position in the system's list of objects",
+      "the path to the object's main icon from CacheData (usually the icon of the planet/station itself) as a string of the form: 'Bm.YourPath' (it will be scaled automatically to the required size if a large picture is passed)",
+      "the text to the right of the main icon, or the path to additional pictures in GI or PNG format (for a planet the pictures of the race, the attitude and so on are usually substituted here)"
+    ],
+    "verified": false
+  },
+  "StarAngle": {
+    "description": "The angle determining the direction from one system to another",
+    "params": [],
+    "verified": false
+  },
+  "StarAngleBetween": {
+    "description": "The angle formed by three systems",
+    "params": [],
+    "verified": false
+  },
+  "StarAsteroids": {
+    "description": "Returns the number of asteroids in a system, or a specific asteroid in it",
+    "params": [
+      "the system (it returns the quantity)",
+      "the asteroid's number in the system's list of asteroids (it returns the specified asteroid)"
+    ],
+    "verified": false
+  },
+  "StarBattle": {
+    "description": "Checks whether a battle is under way in a system",
+    "params": [
+      "the system"
+    ],
+    "verified": false
+  },
+  "StarCustomFaction": {
+    "description": "Returns or sets a system's current custom owner as a string (for example, 'Klissan')",
+    "params": [
+      "the system",
+      "which faction name to set"
+    ],
+    "verified": false
+  },
+  "StarCustomStarInfoData": {
+    "description": "Returns/sets the required value in a star's custom info item",
+    "params": [
+      "the system",
+      "the custom info item's number",
+      "the requested parameter",
+      "the parameter's new value"
+    ],
+    "verified": false
+  },
+  "StarCustomStarInfosCount": {
+    "description": "Returns the total number of a system's custom info items (one object in the system's list (a planet/station and so on) is one info item)",
+    "params": [
+      "the system"
+    ],
+    "verified": false
+  },
+  "StarDeleteCustomStarInfo": {
+    "description": "Removes a custom info item for a system",
+    "params": [
+      "the system",
+      "the custom info item's number, or its string label (if it is not found, it simply does not remove anything - there will be no crash)"
+    ],
+    "verified": false
+  },
+  "StarEnemyThreatLevel": {
+    "description": "Returns the current level of threat hanging over a system",
+    "params": [
+      "the system",
+      "if the marker 1 is present, add the pirates to the check condition as a hostile race as well"
+    ],
+    "verified": false
+  },
+  "StarFindCustomStarInfoByType": {
+    "description": "Searches for the number of a system's custom info item by its text label (if it is not found, it returns -1)",
+    "params": [
+      "the system",
+      "the info item's string label"
+    ],
+    "verified": false
+  },
+  "StarFonImage": {
+    "description": "Sets a system's background",
+    "params": [
+      "the reference to the system",
+      "the new background's number (take it from the BGO section of CacheData; give only the number)"
+    ],
+    "verified": false
+  },
+  "StarHoles": {
+    "description": "Returns the number of black holes in a system, or a specific black hole from that list",
+    "params": [
+      "the system",
+      "the black hole's number in the list"
+    ],
+    "verified": false
+  },
+  "StarItems": {
+    "description": "Returns the number of items floating about in a system, or a specific item from that list",
+    "params": [
+      "the system",
+      "the item's number from the system's list of items"
+    ],
+    "verified": false
+  },
+  "StarListToPlanetList": {
+    "description": "An auxiliary function for the pirate storyline; from a list of systems it builds a list of planets by criteria which I no longer remember myself (evilcoward)",
+    "params": [],
+    "verified": false
+  },
+  "StarListToTransitPlanetList": {
+    "description": "An auxiliary function for the pirate storyline; it compiles a list of planets lying somewhere along the way from one system to another, taking into account modifiers which I no longer remember (evilcoward), an example",
+    "params": [],
+    "verified": false
+  },
+  "StarMapBlinkingMessage": {
+    "description": "Shows at the top of the screen on the 'StarMap' form a blinking line, similar to the lines shown when an unsuitable target is chosen, when landing is impossible and so on",
+    "params": [
+      "the string that is to be shown on the screen"
+    ],
+    "verified": false
+  },
+  "StarMapCenterView": {
+    "description": "Centres the camera on a certain point in space (without sound)",
+    "params": [
+      "the X coordinate",
+      "the Y coordinate",
+      "the number of cycles of the animation of the circle converging on the target point, 0 by default (an awful lot can be given, but then it will play for a very long time)"
+    ],
+    "verified": false
+  },
+  "StarMapCurPosX": {
+    "description": "Takes no arguments, returns the current X coordinate of the camera's position on the 'StarMap' form (in space)",
+    "params": [],
+    "verified": false
+  },
+  "StarMapCurPosY": {
+    "description": "Takes no arguments, returns the current Y coordinate of the camera's position on the 'StarMap' form (in space)",
+    "params": [],
+    "verified": false
+  },
+  "StarMapCustomSelectionMode": {
+    "description": "Starts a custom weapon-aiming mode (analogous to the vanilla gun aiming on the 'StarMap' form); when the cursor is moved over any available target it raises the actcode event t_OnCustomTargettingCheck, and according to the results of the target choice it raises the event t_OnCustomTargetting on the specified info item or item",
+    "params": [
+      "the name of the info item hung on the player (!), or the item with the actcode for handling the event (if the specified info item or item is not found on the player, it shows the message about an unsuitable target)",
+      "the radius of the available aiming area",
+      "the name of the cursor that will be chosen as the sight when a suitable target is aimed at (the standard sight cursor for a valid target is called 'FireFull')",
+      "the name of the cursor that will be chosen as the general sight (the standard sight cursor is called 'FireSmall')",
+      "the message shown to the player on a successful target choice (if the t_OnCustomTargetting event returned 1)",
+      "the message shown to the player when a target outside the aiming area is chosen",
+      "the message shown to the player when an unsuitable target is chosen (if the t_OnCustomTargetting event returned 0)",
+      "the RGB colour for drawing the circle bounding the aiming area"
+    ],
+    "verified": false
+  },
+  "StarMapLabel": {
+    "description": "Adds a text label to a system's name on the galaxy map",
+    "params": [
+      "the system",
+      "the string label"
+    ],
+    "verified": false
+  },
+  "StarMissiles": {
+    "description": "Returns the number of missiles in a system, or a specific missile in it",
+    "params": [
+      "the system (it returns the quantity)",
+      "the missile's number in the system's list of missiles (it returns the missile)"
+    ],
+    "verified": false
+  },
+  "StarName": {
+    "description": "Returns a system's name (an obsolete function, since Name() can simply be called instead)",
+    "params": [
+      "the system (the str data type)"
+    ],
+    "verified": false
+  },
+  "StarNearbyStars": {
+    "description": "Returns a system at a certain distance from the source one",
+    "params": [
+      "the source system",
+      "the number by distance for returning another system (the source system itself is at number zero)"
+    ],
+    "verified": false
+  },
+  "StarNearbyStarsDist": {
+    "description": "The same, but it returns not the star itself but the distance to it in parsecs",
+    "params": [
+      "the source system",
+      "the number by distance for returning the distance in parsecs from the source system (the source system itself is at number zero, so 0 is returned)"
+    ],
+    "verified": false
+  },
+  "StarOwner": {
+    "description": "Returns or sets a system's current owner",
+    "params": [
+      "the system",
+      "set a new owner"
+    ],
+    "verified": false
   }
 }
