@@ -200,7 +200,7 @@ public partial class NodeGraph
             return null;
         return edge.SourceHandleId is { } id
             ? node.Handles.FirstOrDefault(h => h.Id == id)
-            : node.Handles.FirstOrDefault(h => h.Kind == HandleKind.Source);
+            : node.Handles.FirstOrDefault(h => Serves(h, HandleKind.Source));
     }
 
     internal GraphHandle? ResolveTargetHandle(GraphEdge edge)
@@ -210,7 +210,7 @@ public partial class NodeGraph
             return null;
         return edge.TargetHandleId is { } id
             ? node.Handles.FirstOrDefault(h => h.Id == id)
-            : node.Handles.FirstOrDefault(h => h.Kind == HandleKind.Target);
+            : node.Handles.FirstOrDefault(h => Serves(h, HandleKind.Target));
     }
 
     /// <summary>The edge's path in graph space. Cached; pan and zoom never invalidate it.</summary>

@@ -430,4 +430,139 @@ public class NodeGraphConnectionTests
         Assert.Empty(graph.Edges);
         Assert.Equal(0, created);
     }
+
+    // ── HandleKind.Both ──
+
+    /// <summary>A 100x50 card with one Both handle per side: n (top), e (right), s (bottom), w (left).</summary>
+    private static GraphNode FourWayCard(string id, float x, float y)
+    {
+        var node = new GraphNode
+        {
+            Id = id,
+            X = x,
+            Y = y,
+            Width = 100f,
+            Height = 50f,
+        };
+        foreach (
+            var (handleId, side) in new[]
+            {
+                ("n", HandleSide.Top),
+                ("e", HandleSide.Right),
+                ("s", HandleSide.Bottom),
+                ("w", HandleSide.Left),
+            }
+        )
+            node.Handles.Add(
+                new GraphHandle
+                {
+                    Id = handleId,
+                    Kind = HandleKind.Both,
+                    Side = side,
+                }
+            );
+        return node;
+    }
+
+    /// <summary>
+    /// "a" at (100,100) and "b" at (400,100), each with four Both handles. a's are n (150,100),
+    /// e (200,125), s (150,150), w (100,125); b's are n (450,100), e (500,125), s (450,150), w (400,125).
+    /// </summary>
+    private static NodeGraph TwoFourWayCards()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.Nodes.Add(FourWayCard("a", 100f, 100f));
+        graph.Nodes.Add(FourWayCard("b", 400f, 100f));
+        return graph;
+    }
+
+    private static GraphHandle HandleOf(NodeGraph graph, string nodeId, string handleId) =>
+        graph.Nodes[nodeId]!.Handles.First(h => h.Id == handleId);
+
+    [Fact]
+    public void ADragFromABothHandleCanEndOnABothHandleOfAnotherNode()
+    {
+        var graph = TwoFourWayCards();
+
+        graph.BeginConnectionForTests(graph.Nodes["a"]!, HandleOf(graph, "a", "e"), 200, 125);
+        graph.OnMouseMove(400, 125);
+        graph.OnMouseUp(MouseButton.Left, 400, 125);
+
+        var edge = Assert.Single(graph.Edges);
+        Assert.Equal("a", edge.SourceId);
+        Assert.Equal("e", edge.SourceHandleId);
+        Assert.Equal("b", edge.TargetId);
+        Assert.Equal("w", edge.TargetHandleId);
+    }
+
+    /// <summary>Neither handle says which end it is, so the handle the drag began on is the source.</summary>
+    [Fact]
+    public void AnEdgeBetweenBothHandlesRunsInDragOrder()
+    {
+        var graph = TwoFourWayCards();
+
+        graph.BeginConnectionForTests(graph.Nodes["b"]!, HandleOf(graph, "b", "w"), 400, 125);
+        graph.OnMouseMove(200, 125);
+        graph.OnMouseUp(MouseButton.Left, 200, 125);
+
+        var edge = Assert.Single(graph.Edges);
+        Assert.Equal("b", edge.SourceId);
+        Assert.Equal("w", edge.SourceHandleId);
+        Assert.Equal("a", edge.TargetId);
+        Assert.Equal("e", edge.TargetHandleId);
+    }
+
+    [Fact]
+    public void ABothHandleAcceptsADragStartedFromAPlainSourceHandle()
+    {
+        var graph = TwoNodes();
+        graph.Nodes.Remove(graph.Nodes["b"]!);
+        graph.Nodes.Add(FourWayCard("b", 400f, 100f));
+
+        Connect(graph, 400, 125);
+
+        var edge = Assert.Single(graph.Edges);
+        Assert.Equal("out", edge.SourceHandleId);
+        Assert.Equal("w", edge.TargetHandleId);
+    }
+
+    [Fact]
+    public void ADragFromABothHandleStillRefusesAPlainSourceHandle()
+    {
+        var graph = TwoNodes();
+        graph.Nodes.Remove(graph.Nodes["a"]!);
+        graph.Nodes.Add(FourWayCard("a", 100f, 100f));
+
+        graph.BeginConnectionForTests(graph.Nodes["a"]!, HandleOf(graph, "a", "e"), 200, 125);
+        // b's "out" (Source) handle at (500,125): a Both start is a source, and a source cannot end on a source.
+        graph.OnMouseMove(500, 125);
+
+        Assert.Null(graph.ConnectionSnapTargetForTests);
+    }
+
+    [Fact]
+    public void AnEdgeWithNoHandleIdsResolvesToABothHandle()
+    {
+        var graph = TwoFourWayCards();
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+                Routing = GraphEdgeRouting.Straight,
+            }
+        );
+        var edge = graph.Edges["e"]!;
+
+        Assert.NotNull(graph.PathFor(edge));
+        Assert.Equal("n", graph.ResolveSourceHandle(edge)!.Id);
+        Assert.Equal("n", graph.ResolveTargetHandle(edge)!.Id);
+    }
 }

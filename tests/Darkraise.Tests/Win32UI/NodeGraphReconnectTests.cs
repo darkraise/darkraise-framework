@@ -74,6 +74,72 @@ public class NodeGraphReconnectTests
         return graph;
     }
 
+    /// <summary>A 100x50 card with one Both handle per side: n (top), e (right), s (bottom), w (left).</summary>
+    private static GraphNode FourWayCard(string id, float x, float y)
+    {
+        var node = new GraphNode
+        {
+            Id = id,
+            X = x,
+            Y = y,
+            Width = 100f,
+            Height = 50f,
+        };
+        foreach (
+            var (handleId, side) in new[]
+            {
+                ("n", HandleSide.Top),
+                ("e", HandleSide.Right),
+                ("s", HandleSide.Bottom),
+                ("w", HandleSide.Left),
+            }
+        )
+            node.Handles.Add(
+                new GraphHandle
+                {
+                    Id = handleId,
+                    Kind = HandleKind.Both,
+                    Side = side,
+                }
+            );
+        return node;
+    }
+
+    /// <summary>
+    /// A Both handle does not say which end of the edge it is, so a reconnect has to remember which
+    /// end it pinned. Read off the handle instead, the pinned target of a Both-to-Both edge counted
+    /// as a source, and dragging the SOURCE end elsewhere flipped the edge to run out of its target.
+    /// </summary>
+    [Fact]
+    public void ReconnectingTheSourceEndOfABothToBothEdgeKeepsItsDirection()
+    {
+        var graph = EmptyGraph();
+        graph.Nodes.Add(FourWayCard("a", 0f, 0f));
+        graph.Nodes.Add(FourWayCard("b", 200f, 0f));
+        graph.Nodes.Add(FourWayCard("c", 400f, 0f));
+        var edge = new GraphEdge
+        {
+            Id = "e",
+            SourceId = "a",
+            SourceHandleId = "e",
+            TargetId = "b",
+            TargetHandleId = "w",
+            Routing = GraphEdgeRouting.Straight,
+        };
+        graph.Edges.Add(edge);
+        graph.SelectEdge(edge);
+
+        // Grab the source end on a's "e" (100,25) and drop it on c's "w" (400,25).
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 25);
+        graph.OnMouseMove(400, 25);
+        graph.OnMouseUp(MouseButton.Left, 400, 25);
+
+        Assert.Equal("c", edge.SourceId);
+        Assert.Equal("w", edge.SourceHandleId);
+        Assert.Equal("b", edge.TargetId);
+        Assert.Equal("w", edge.TargetHandleId);
+    }
+
     [Fact]
     public void DraggingAnEdgeEndOntoAnotherHandleRepointsIt()
     {

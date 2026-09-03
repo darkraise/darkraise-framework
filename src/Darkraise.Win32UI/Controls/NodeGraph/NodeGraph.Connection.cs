@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Theming;
 
@@ -18,6 +18,19 @@ public partial class NodeGraph
     private (GraphNode Node, GraphHandle Handle)? _connectionSnap;
 
     private bool _connectionSnapIsValid;
+
+    /// <summary>
+    /// Which end of the edge the pinned handle stands for. A Source or Target handle says so itself,
+    /// a <see cref="HandleKind.Both"/> handle does not, and a reconnect pins whichever end the drag
+    /// did not grab — so the role is fixed when the gesture starts rather than read off the handle,
+    /// or reconnecting the source end of a Both-to-Both edge would flip the edge round.
+    /// </summary>
+    private HandleKind _connectionPinnedRole = HandleKind.Source;
+
+    private HandleKind WantedCounterKind => _connectionPinnedRole == HandleKind.Target ? HandleKind.Source : HandleKind.Target;
+
+    /// <summary>A Both handle stands in for either kind wherever a search wants one.</summary>
+    private static bool Serves(GraphHandle handle, HandleKind wanted) => handle.Kind == HandleKind.Both || handle.Kind == wanted;
 
     public event EventHandler<GraphConnectionEventArgs>? ConnectionCreating;
 
@@ -50,6 +63,7 @@ public partial class NodeGraph
     {
         _connectionSourceNode = node;
         _connectionSourceHandle = handle;
+        _connectionPinnedRole = handle.Kind == HandleKind.Target ? HandleKind.Target : HandleKind.Source;
         _connectionSnap = null;
         _connectionFreeEnd = ScreenToGraph(screenX, screenY);
         _mode = InteractionMode.Connecting;
@@ -93,7 +107,7 @@ public partial class NodeGraph
         if (Options.Interaction.IsValidConnection is not { } predicate)
             return true;
 
-        return predicate(Normalise(_connectionSourceNode, sourceHandle, candidate.Node, candidate.Handle));
+        return predicate(Normalise(_connectionSourceNode, sourceHandle, _connectionPinnedRole, candidate.Node, candidate.Handle));
     }
 
     /// <summary>
@@ -104,19 +118,20 @@ public partial class NodeGraph
     /// </summary>
     private GraphHandle? ResolvePinnedHandle(GraphNode node, GraphHandle handle, GraphNode peer) =>
         IsSyntheticPerimeterHandle(handle) && node.EdgeAttachment == EdgeAttachment.Fixed
-            ? NearestHandleToward(node, NodeCentre(peer), handle.Kind)
+            ? NearestHandleToward(node, NodeCentre(peer), _connectionPinnedRole)
             : handle;
 
     /// <summary>An edge always runs source -> target regardless of which end the drag started from.</summary>
     private static GraphConnection Normalise(
         GraphNode grabbed,
         GraphHandle grabbedHandle,
+        HandleKind grabbedRole,
         GraphNode other,
         GraphHandle otherHandle
     )
     {
         var (fromNode, fromHandle, toNode, toHandle) =
-            grabbedHandle.Kind == HandleKind.Source
+            grabbedRole == HandleKind.Source
                 ? (grabbed, grabbedHandle, other, otherHandle)
                 : (other, otherHandle, grabbed, grabbedHandle);
 
@@ -153,16 +168,12 @@ public partial class NodeGraph
                 node.EdgeAttachment == EdgeAttachment.Perimeter || EffectiveConnectMode(node) != GraphConnectMode.Ports;
             if (wholeBody)
             {
-                if (
-                    !InsideNode(node, p)
-                    || ReferenceEquals(node, _connectionSourceNode)
-                    || _connectionSourceHandle is not { } pinned
-                )
+                if (!InsideNode(node, p) || ReferenceEquals(node, _connectionSourceNode) || _connectionSourceHandle is null)
                     continue;
 
                 // Either kind of start can land here: the counter-handle takes the opposite kind so
                 // Normalise orients the edge, exactly as a fixed counter-handle would.
-                var wanted = pinned.Kind == HandleKind.Source ? HandleKind.Target : HandleKind.Source;
+                var wanted = WantedCounterKind;
                 if (node.EdgeAttachment == EdgeAttachment.Perimeter)
                     return (node, PerimeterGripFor(node, wanted));
 
@@ -208,7 +219,7 @@ public partial class NodeGraph
 
         foreach (var handle in node.Handles)
         {
-            if (!handle.Connectable || handle.Kind != kind)
+            if (!handle.Connectable || !Serves(handle, kind))
                 continue;
 
             var centre = HandlePosition(node, handle);
@@ -225,14 +236,14 @@ public partial class NodeGraph
         return best;
     }
 
-    /// <summary>Strict mode: source connects to target only, and never to the same node.</summary>
+    /// <summary>Strict mode: an end must serve the kind opposite the pinned end's role, and never sit on the same node.</summary>
     private bool IsStructurallyValid(GraphNode candidateNode, GraphHandle candidateHandle)
     {
         if (_connectionSourceNode is null || _connectionSourceHandle is null)
             return false;
         if (ReferenceEquals(candidateNode, _connectionSourceNode))
             return false;
-        return candidateHandle.Kind != _connectionSourceHandle.Kind;
+        return Serves(candidateHandle, WantedCounterKind);
     }
 
     private void CompleteConnection()
@@ -240,6 +251,7 @@ public partial class NodeGraph
         var source = _connectionSourceNode;
         var sourceHandle = _connectionSourceHandle;
         var snap = _connectionSnap;
+        var role = _connectionPinnedRole;
         ResetConnectionState();
 
         if (source is null || sourceHandle is null || snap is null)
@@ -250,7 +262,7 @@ public partial class NodeGraph
         if (ResolvePinnedHandle(source, sourceHandle, snap.Value.Node) is not { } resolvedSource)
             return;
 
-        var connection = Normalise(source, resolvedSource, snap.Value.Node, snap.Value.Handle);
+        var connection = Normalise(source, resolvedSource, role, snap.Value.Node, snap.Value.Handle);
         if (Options.Interaction.IsValidConnection is { } predicate && !predicate(connection))
             return;
 
@@ -283,6 +295,7 @@ public partial class NodeGraph
     {
         _connectionSourceNode = null;
         _connectionSourceHandle = null;
+        _connectionPinnedRole = HandleKind.Source;
         _connectionSnap = null;
         _connectionSnapIsValid = false;
         _mode = InteractionMode.None;
