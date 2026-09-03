@@ -349,4 +349,45 @@ public class NodeGraphCursorTests
 
         Assert.Equal(CursorType.Arrow, graph.Cursor);
     }
+
+    // ── The minimap owns its cursor: row 17 ──
+
+    [Fact]
+    public void TheMinimapCarriesTheMinimapSlot()
+    {
+        var graph = BlankCanvas();
+        graph.Options.Chrome.ShowMinimap = true;
+
+        Assert.Equal(CursorType.Hand, graph.MinimapForTests!.Cursor);
+    }
+
+    [Fact]
+    public void WritingTheMinimapSlotReachesALiveMinimap()
+    {
+        var graph = BlankCanvas();
+        graph.Options.Chrome.ShowMinimap = true;
+        using var custom = CustomCursor.FromBgra(SolidBgra(16, 16), 16, 16, 0, 0);
+
+        graph.Options.Cursors.Minimap = new GraphCursor(CursorType.SizeAll, custom);
+
+        Assert.Equal(CursorType.SizeAll, graph.MinimapForTests!.Cursor);
+        Assert.Same(custom, graph.MinimapForTests!.CustomCursor);
+    }
+
+    [Fact]
+    public void ReplacingOptionsCarriesTheMinimapSlotOntoAnExistingMinimap()
+    {
+        var graph = BlankCanvas();
+        graph.Options.Chrome.ShowMinimap = true;
+        var minimap = graph.MinimapForTests!;
+
+        graph.Options = new GraphOptions
+        {
+            Chrome = { ShowMinimap = true },
+            Cursors = { Minimap = new GraphCursor(CursorType.Cross) },
+        };
+
+        Assert.Same(minimap, graph.MinimapForTests);
+        Assert.Equal(CursorType.Cross, minimap.Cursor);
+    }
 }
