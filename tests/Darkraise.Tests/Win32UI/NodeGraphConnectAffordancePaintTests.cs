@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -111,6 +111,9 @@ public class NodeGraphConnectAffordancePaintTests
     {
         var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
         var node = graph.Nodes["a"]!;
+        // A 16-pixel card is under the 20-pixel detail floor, which hides ports for its own reason;
+        // this test is about the aiming floor, so the detail floor is switched off.
+        graph.Options.Viewport.DetailFloor = 0f;
         node.Width = 16f;
         node.Height = 16f;
         graph.SelectNode(node);
