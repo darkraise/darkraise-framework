@@ -297,5 +297,351 @@
       "the marker (!= 0) for requesting the bonus text from the 'ExText' parameter (by default it requests from 'Text'), which can be used when the description for a special acrin is needed"
     ],
     "verified": false
+  },
+  "BonusValue": {
+    "description": "Returns the value of one specific boost/penalty in a bonus",
+    "params": [
+      "the bonus number",
+      "which boost/penalty value to return (for example, bonSpeed)"
+    ],
+    "verified": false
+  },
+  "BuildCustomRuins": {
+    "description": "Creates a custom base (returns the created one)",
+    "params": [
+      "the system",
+      "the custom type as a string (the graphics from the 'Ruins' section in Main.dat with the same type name will be used automatically, and if there is none, the default graphics 'Ruins.RC')",
+      "whose this base is considered to be (the Standing type)"
+    ],
+    "verified": false
+  },
+  "BuildListOfMMByPriority": {
+    "description": "Writes into an array the list of micromodule bonus numbers (bonuses with the tag Special=1 do not count as micromodules) within the specified range of their priority values, then returns the size of the resulting array; by default it does not add micromodules that have the RacialRestriction parameter set",
+    "params": [
+      "the array (it will be cleared automatically), or a variable of type unknown (it will be turned into an array)",
+      "the starting priority of the modules to add",
+      "the ending priority of the modules to add",
+      "the marker (0/1) that allows modules with RacialRestriction to be added to the array"
+    ],
+    "verified": false
+  },
+  "BuildListOfNewShips": {
+    "description": "Walks the Galaxy and fills an array only with ships and stations born from a certain moment onwards, and if there are none, leaves the array with one empty element. The function fills the array starting from the element numbered zero, and at the end returns the number of ships written into the array (if there are none it returns 0)",
+    "params": [
+      "the array to fill (it will be cleared automatically), or a variable of type unknown (it will be turned into an array)",
+      "the Id of the oldest ship from which (inclusive) the entering of new ships into the array begins",
+      "the set of numeric ship types (if 0 or absent, it searches for all of them except Tranclucators, since searching for the latter is laborious for the hardcode)",
+      "the set of races (if 0 or absent, it searches for all of them)",
+      "whether to add script ships, 1 or not 0 (ships with OrderLock() set will also count as script ships)",
+      "the custom faction filter of the form 'S1,S2,S3', in which an empty string '' counts as a filter for adding ONLY ships without a custom faction (a filter of the form ',S1,S2' can also be composed)",
+      "the filter of string ship types (ShipType()), working in the same way as the faction filter: ',Ranger,Pirate,Klissan'"
+    ],
+    "verified": false
+  },
+  "BuildListOfQuestPossibleLocations": {
+    "description": "Writes into an array the list of Coalition systems located at a certain distance from the specified system, skipping systems where a battle is under way or where Dominators are flying",
+    "params": [
+      "the array to write the results into (it will be cleared automatically), or a variable of type unknown (it will be turned into an array)",
+      "the system",
+      "the minimum distance",
+      "the maximum distance"
+    ],
+    "verified": false
+  },
+  "BuildRuins": {
+    "description": "Creates a base (returns the created one)",
+    "params": [
+      "the system",
+      "the base type"
+    ],
+    "verified": false
+  },
+  "ButtonClick": {
+    "description": "Runs the code handler for a click on the specified button (it does not change the button's pressed state, for which the UICheckElement() function must be used)",
+    "params": [
+      "the form name as a string (or '', if an element on an open custom form is being checked)",
+      "the button name as a string"
+    ],
+    "verified": false
+  },
+  "BuyBigWarrior": {
+    "description": "Spawns a flagship",
+    "params": [
+      "the planet to spawn on",
+      "the modifier (as a percentage, 100% by default) of the flagship's starting capital relative to a share of the current capital of the richest Ranger (if the Coalition has been defeated, then at the very least the player themselves remains active and the richest among the Rangers)"
+    ],
+    "verified": false
+  },
+  "BuyDomik": {
+    "description": "Spawns a Dominator, the obsolete algorithm",
+    "params": [
+      "the planet to spawn on"
+    ],
+    "verified": false
+  },
+  "BuyDomikExtremal": {
+    "description": "Spawns a Dominator, the standard algorithm",
+    "params": [
+      "the planet to spawn on",
+      "the Dominator's ShipSubType() subtype",
+      "the Dominator's series (by default it takes the system's Dominator series, which is always present even for free systems)"
+    ],
+    "verified": false
+  },
+  "BuyPirate": {
+    "description": "Spawns a wandering pirate (an ordinary Coalition one or one with a clan owner, depending on the spawn planet)",
+    "params": [
+      "the planet to spawn the ship on",
+      "the modifier (as a percentage, 100% by default) of the pirate's starting capital relative to a share of the current capital of the richest Ranger (if the Coalition has been defeated, then at the very least the player themselves remains active and the richest among the Rangers)"
+    ],
+    "verified": false
+  },
+  "BuyRanger": {
+    "description": "Spawns a Ranger",
+    "params": [
+      "the planet to spawn on",
+      "the modifier (as a percentage, 100% by default) of the Ranger's starting capital relative to the Rangers' current average capital, or a share of the richest Ranger's capital (the smaller variant is chosen, that is, usually the average Ranger capital), and if the Coalition has been defeated, the average capital of all wandering clan pirates and all Rangers still existing in the Galaxy, including the player, will be taken, or a share of the richest Ranger's capital"
+    ],
+    "verified": false
+  },
+  "BuyTranclucator": {
+    "description": "Spawns a Tranclucator",
+    "params": [
+      "the planet to spawn on",
+      "the Tranclucator's strength marker"
+    ],
+    "verified": false
+  },
+  "BuyTransport": {
+    "description": "Spawns a civilian vessel (not only a transport)",
+    "params": [
+      "the planet to spawn the ship on",
+      "the civilian type",
+      "the modifier (as a percentage, 100% by default) of the civilian's starting capital relative to a share of the current capital of the richest Ranger (if the Coalition has been defeated, then at the very least the player themselves remains active and the richest among the Rangers)"
+    ],
+    "verified": false
+  },
+  "BuyWarrior": {
+    "description": "Spawns a warship or a clan pirate warship (depends on the planet's owner)",
+    "params": [
+      "the planet to spawn on",
+      "the modifier (as a percentage, 100% by default) of the warship's starting capital relative to a share of the current capital of the richest Ranger (if the Coalition has been defeated, then at the very least the player themselves remains active and the richest among the Rangers)"
+    ],
+    "verified": false
+  },
+  "CT": {
+    "description": "Returns the value of the specified parameter (always as a string) from Lang.dat (it has an alternative query when a second argument is present)",
+    "params": [
+      "the path to the parameter in Lang, for example: CT('Items.Engine.Type.8') returns the word 'Temporal'",
+      "a variable of type unknown (it will be turned into an array) or a ready array (it will be cleared automatically), which will be filled with the names of all the parameters and/or blocks found at the path given in the first argument (naturally, in that case the path must be given down to a block, not to a parameter), after which the function returns the number of parameters and/or blocks found at that path as int"
+    ],
+    "verified": false
+  },
+  "CanSellItem": {
+    "description": "Checks/enables/disables the possibility of selling an item in a script object (by default selling is not allowed)",
+    "params": [
+      "the script object or an item in it",
+      "set/clear the permission to sell, 0/1"
+    ],
+    "verified": false
+  },
+  "CapitalShipStats": {
+    "description": "Checks for the presence of, or adds/changes, the bridge for the specified hull",
+    "params": [
+      "the hull itself or the ship using it (returns the number of the installed bridge, or 0 if no bridge is installed)",
+      "which bridge number to install"
+    ],
+    "verified": false
+  },
+  "Chameleon": {
+    "description": "Changes/refreshes a ship's visual skin",
+    "params": [
+      "the ship or base (if this is the only argument, it resets the skin to the base appearance for the current hull or acrin)",
+      "the path in 'main.dat/Data/SE' to the required skin (for example, a string of the form 'Ship.Gaal.Transport' changes the skin to a Gaal transport), or the string 'GraphName' to return the full path to the skin already set on the ship",
+      "if the value is greater than 0, an automatic re-entry to the 'StarMap' form is performed for an instant visual change of the hull skin. It makes sense to apply this marker only if the player is on the 'StarMap' form and has direct visual contact with the ship changing its skin. In all other cases simply ignore this argument"
+    ],
+    "verified": false
+  },
+  "ChanceToWin": {
+    "description": "Returns (as int from 0 to 100) the chance of one ship winning over another",
+    "params": [
+      "one ship",
+      "the other ship",
+      "an optional flag (any number above 0) to make the function return the calculation not as a percentage but in its original form with type float, where every value from 4 whole units upwards is already treated by the game as a 100% chance of winning"
+    ],
+    "verified": false
+  },
+  "ChangeGlobalRelationsPlanets": {
+    "description": "Changes the attitude of all the specified inhabited planets towards a Ranger",
+    "params": [
+      "the Ranger's ship",
+      "in which place to change the planets' attitude",
+      "the type of change",
+      "the value itself",
+      "the set of races of those planets whose overall attitude is to be changed"
+    ],
+    "verified": false
+  },
+  "ChangeGlobalRelationsShips": {
+    "description": "Changes the attitude of all the specified ship types towards a Ranger",
+    "params": [
+      "the Ranger's ship",
+      "in which place to change the ships' attitude",
+      "the type of change",
+      "the value itself",
+      "the set of numeric ship types (it skips changing the ships' attitude if 0 is given)",
+      "the set of races of the ships' pilots whose attitude is to be changed"
+    ],
+    "verified": false
+  },
+  "ChangeState": {
+    "description": "Switches a ship's State to another one, ignoring the normal transition scheme",
+    "params": [
+      "the state (a name as str or a number as int)",
+      "the ship (by default the state changes for the ship in the current CurShip state)"
+    ],
+    "verified": false
+  },
+  "CloseCustomForm": {
+    "description": "Closes an open custom form",
+    "params": [],
+    "verified": false
+  },
+  "CoalitionDefeated": {
+    "description": "Checks whether the Coalition has been defeated, or changes that status",
+    "params": [
+      "which status to set (0 - the Coalition is not defeated, 1 - defeated)"
+    ],
+    "verified": false
+  },
+  "ConChangeRelationToRanger": {
+    "description": "Changes the attitude towards a Ranger on all the planets of the specified sector",
+    "params": [
+      "the sector",
+      "the Ranger's ship",
+      "by how much to change the current attitude towards the Ranger (+20, -45 and so on)"
+    ],
+    "verified": false
+  },
+  "ConName": {
+    "description": "Returns a sector's name",
+    "params": [
+      "the sector"
+    ],
+    "verified": false
+  },
+  "ConNear": {
+    "description": "Checks whether the sectors listed from the second argument onwards are next to the sector given in the first argument",
+    "params": [
+      "the target sector",
+      "the sectors to check"
+    ],
+    "verified": false
+  },
+  "ConStar": {
+    "description": "Returns a specific system of a sector",
+    "params": [
+      "the sector",
+      "the number of the system in that sector's list of systems"
+    ],
+    "verified": false
+  },
+  "ConStars": {
+    "description": "Returns the total number of systems in a sector",
+    "params": [
+      "the sector"
+    ],
+    "verified": false
+  },
+  "ContainerFuel": {
+    "description": "Returns/sets the amount of fuel in a tank/cistern",
+    "params": [
+      "the tank/cistern",
+      "the amount of fuel to set"
+    ],
+    "verified": false
+  },
+  "ControlledSystems": {
+    "description": "Returns the number of systems controlled by one of the sides of the conflict at the current moment",
+    "params": [
+      "the side of the conflict"
+    ],
+    "verified": false
+  },
+  "ConvertToABShip": {
+    "description": "Creates (and returns a pointer for changing modifiers) a ship for arcade battle from the template of a real in-game ship",
+    "params": [
+      "the template ship",
+      "whose side the ship will fight on (1 - the player's allies, 0, 2, 3, 4 and so on - other sides hostile to the player)",
+      "the percentage modifier of the ship's maximum HP (100% by default)",
+      "the percentage modifier of the damage dealt (100% by default)",
+      "a string label for the ship (so that its destruction/survival can be tracked through the galactic events LabeledShipKilledInAB/LabeledShipSurvivedInAB)",
+      "what drops from this ship when it is destroyed, a pointer to an item, or -1 to set the standard drop as in the original game (by default nothing drops)"
+    ],
+    "verified": false
+  },
+  "CoordX": {
+    "description": "Returns/sets the X coordinate value for the specified object",
+    "params": [
+      "the object, the possible types",
+      "the new X coordinate value"
+    ],
+    "verified": false
+  },
+  "CoordY": {
+    "description": "Returns/sets the Y coordinate value for the specified object",
+    "params": [
+      "the object, the possible types",
+      "the new Y coordinate value"
+    ],
+    "verified": false
+  },
+  "CountBox": {
+    "description": "Calls up an interface with a slider and a yes/no choice (as when dropping goods into space or buying/selling them; if the player pressed the cancel button it returns 'Cancel', otherwise it returns the chosen number, including 0)",
+    "params": [
+      "the path string to an image in CacheData.dat (for example, a string of the form 'Bm.Items.2Minerals' adds a picture of minerals to the interface)",
+      "the text displayed above the counter",
+      "the minimum value",
+      "the maximum value",
+      "the price per unit; if != 0, a cost counter appears as well",
+      "the step by which the value changes, 1 by default (optional, but it does not work in any case (evidently a relic of SR1, where the step was a multiple of 5))",
+      "the maximum number of units above which the affirmative choice is blocked",
+      "the maximum number of units above which the unit counter turns red",
+      "the maximum number of credits above which the credit counter turns red",
+      "the number preset on the counter by default (within the range of the minimum and maximum values)"
+    ],
+    "verified": false
+  },
+  "CountIn": {
+    "description": "Counts the number of ships of the specified script group in a certain place",
+    "params": [
+      null,
+      null
+    ],
+    "verified": false
+  },
+  "CountReward": {
+    "description": "Returns all of a ship's medals as a string of numbers (from Lang) separated by commas, or the number of medals of a certain type",
+    "params": [
+      "the ship (returns a string)",
+      "the medal type as a number (what it was awarded for)"
+    ],
+    "verified": false
+  },
+  "CountRewardByNom": {
+    "description": "Returns the total number of a ship's medals, or the number of specific medals by their number from Lang",
+    "params": [
+      "the ship",
+      "the number of the specific medal from Lang"
+    ],
+    "verified": false
+  },
+  "CountTurn": {
+    "description": "Returns the number of turns a ship needs to reach the specified object (but only approximately, since Dab himself does not know how many days the orders he set take to carry out in his game)",
+    "params": [
+      "the ship",
+      "the object (the possible object types: a script place, a planet, a ship/station)"
+    ],
+    "verified": false
   }
 }
