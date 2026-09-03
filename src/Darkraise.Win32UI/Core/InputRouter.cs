@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Core;
+﻿namespace Darkraise.Win32UI.Core;
 
 using Darkraise.Win32UI.Controls;
 
@@ -107,6 +107,9 @@ internal sealed class InputRouter
 
     /// <summary>True when <paramref name="control"/> currently owns the mouse capture.</summary>
     internal bool IsCapturedBy(Control control) => _capturedControl == control;
+
+    /// <summary>The control holding the mouse capture, or null.</summary>
+    internal Control? CapturedControl => _capturedControl;
 
     /// <summary>
     /// The control hover is moving TO, readable only from inside an <see cref="Control.OnMouseLeave"/>
