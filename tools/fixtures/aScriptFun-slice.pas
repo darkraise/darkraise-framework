@@ -1,10 +1,12 @@
-// Excerpt of aScriptFun.pas: four registrations plus the bodies behind them, and one
-// commented-out registration the current REGISTRATION regex still picks up.
+// Excerpt of aScriptFun.pas: six registrations plus the bodies behind them, and one
+// commented-out registration that must NOT be picked up.
   va.Add('ChangeState',vtExternFun).VExternFun:=SF_ChangeState;
   va.Add('Dist',vtExternFun).VExternFun:=SF_Dist;
   va.Add('GRun',vtExternFun).VExternFun:=SF_GRun;
   //va.Add('HaveCommunicator',vtExternFun).VExternFun:=SF_HaveCommunicator;
   va.Add('ShipMoney',vtExternFun).VExternFun:=SF_ShipMoney;
+  va.Add('OrphanFn',vtExternFun).VExternFun:=SF_OrphanFn;
+  va.Add('DefaultArgs',vtExternFun).VExternFun:=SF_DefaultArgs;
 
 procedure SF_ChangeState(av:array of TVarEC; code:TCodeEC);
 var st:ScriptSnapState;
@@ -54,4 +56,18 @@ begin
     if High(av)>=2 then begin
         ship.SMoney:=max(0,av[2].VInt);
     end;
+end;
+
+procedure SF_OrphanFn(av:array of TVarEC; code:TCodeEC);
+begin
+  GScriptSomething:=true;
+end;
+
+procedure SF_DefaultArgs(av:array of TVarEC; code:TCodeEC);
+var a,b:integer;
+begin
+    if High(av)<1 then raise Exception.Create('Error.Script DefaultArgs');
+    if High(av)<2 then a:=0 else a:=av[2].VInt;
+    if High(av)<3 then b:=0 else b:=av[3].VInt;
+    av[0].VInt:=av[1].VInt+a+b;
 end;

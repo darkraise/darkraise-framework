@@ -18,7 +18,8 @@ public sealed record ScriptBuiltinParameter(
 
 /// <summary>
 /// One script-visible builtin. <see cref="MinArity"/> and <see cref="MaxArity"/> are both -1 when the
-/// Pascal body carries no <c>High(av)</c> guard at all — 64 of the 647 — which means "unknown",
+/// Pascal body carries no <c>High(av)</c> guard at all and indexes no argument slot — 53 of the
+/// 645 — which means "unknown",
 /// never "takes none". A body with only upper-bound guards records a minimum of 0, because nothing
 /// in it raises on too few arguments.
 /// <para/>
@@ -94,7 +95,7 @@ public sealed record ScriptBuiltin(string Name, int MinArity, int MaxArity)
 }
 
 /// <summary>
-/// The 647 builtins RScript's runtime registers, extracted from <c>aScriptFun.pas</c>'s
+/// The 645 builtins RScript's runtime registers, extracted from <c>aScriptFun.pas</c>'s
 /// <c>va.Add(..., vtExternFun)</c> table. This supersedes RScript's own <c>CFG.TXT</c>, whose
 /// Function section holds 65 entries and misses almost everything real scripts call.
 /// <para/>
@@ -112,7 +113,7 @@ public static class ScriptBuiltins
 
     /// <summary>
     /// Look a builtin up by name. Case-insensitive: the corpus spells every call exactly as
-    /// registered, and no two of the 647 names collide under case folding (measured), so being
+    /// registered, and no two of the 645 names collide under case folding (measured), so being
     /// forgiving here costs nothing and helps a modder who typed <c>changestate</c>.
     /// </summary>
     public static ScriptBuiltin? Find(string name) =>
