@@ -1,4 +1,4 @@
-namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Schema;
+﻿namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Schema;
 
 using System;
 using System.Collections.Generic;
@@ -31,7 +31,28 @@ public enum ScriptFieldKind
 
     /// <summary>TState.Attack.Items — an array of bags whose "Target.N" entries are object ids.</summary>
     AttackTargets,
+
+    /// <summary>An integer enumeration. The stored value is the integer; <see cref="ScriptField.Choices"/>
+    /// names them.</summary>
+    Choice,
+
+    /// <summary>A bitmask whose bit 0 is a "Use" flag. <see cref="ScriptField.Bits"/> names the rest by
+    /// 1-based bit index; a bit with no entry is preserved and shown as its number.</summary>
+    Flags,
+
+    /// <summary>An open sysname set — text storage, free text allowed, with
+    /// <see cref="ScriptField.Category"/> naming the catalog that suggests values.</summary>
+    Catalog,
 }
+
+/// <summary>
+/// One named value of a <see cref="ScriptFieldKind.Choice"/> field, or one bit of a
+/// <see cref="ScriptFieldKind.Flags"/> field. <paramref name="Value"/> is the stored integer for a
+/// choice and the 1-BASED BIT INDEX for a flag. <paramref name="Key"/> is the stable identifier the
+/// game's own data uses; the two labels are what a person reads, and <paramref name="Icon"/> is an
+/// atlas key or null.
+/// </summary>
+public sealed record ScriptChoice(int Value, string Key, string LabelEn, string? LabelRu, string? Icon);
 
 /// <summary>
 /// One editable payload field.
@@ -59,6 +80,37 @@ public sealed record ScriptField(string Key, string Label, ScriptFieldKind Kind)
     /// <c>TVar.Init</c> uses it, and only for validation: the stored shape is a string whatever the
     /// declared type says, in all 5,435 corpus variables.</summary>
     public string? TypedBy { get; init; }
+
+    /// <summary>Named values for <see cref="ScriptFieldKind.Choice"/>. Null when
+    /// <see cref="ChoicesBy"/> supplies the table instead.</summary>
+    public IReadOnlyList<ScriptChoice>? Choices { get; init; }
+
+    /// <summary>Named bits for <see cref="ScriptFieldKind.Flags"/>, by 1-based index. Bit 0 is the
+    /// Use flag and is never listed.</summary>
+    public IReadOnlyList<ScriptChoice>? Bits { get; init; }
+
+    /// <summary>The catalog a <see cref="ScriptFieldKind.Catalog"/> field draws suggestions from —
+    /// <c>useless</c>, <c>hull</c>, <c>micromodule</c>, <c>artefact</c> or <c>goods</c>.</summary>
+    public string? Category { get; init; }
+
+    /// <summary>The sibling field whose value selects this field's option table out of
+    /// <see cref="ChoicesBy"/>. Only <c>TItem.Item.Type</c> uses it, keyed on <c>Class</c>.</summary>
+    public string? OptionsBy { get; init; }
+
+    /// <summary>One option table per value of the <see cref="OptionsBy"/> sibling.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<ScriptChoice>>? ChoicesBy { get; init; }
+
+    /// <summary>
+    /// For an <see cref="ScriptFieldKind.ObjectRef"/>, the object <c>Type</c> the reference may point
+    /// at per value of the <see cref="PresentWhen"/> sibling — the original forms fill the target list
+    /// from the movement kind or the place type rather than offering every object. A value with no
+    /// entry falls back to <see cref="RefType"/>, and null there means any object.
+    /// </summary>
+    public IReadOnlyDictionary<int, string>? RefTypeBy { get; init; }
+
+    /// <summary>A heading the editor groups this field under. Presence is still
+    /// <see cref="PresentWhen"/>; a section is only layout.</summary>
+    public string? Section { get; init; }
 
     /// <summary>Shown but never typed. The dialog ordinals are maintained by insertion and deletion.</summary>
     public bool ReadOnly { get; init; }
