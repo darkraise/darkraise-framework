@@ -3,18 +3,94 @@ namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptLang;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
+
+/// <summary>One parameter of a <see cref="ScriptBuiltin"/>. <see cref="Type"/> is RScript's own
+/// notation — an alternation such as <c>&lt;Ship,Place,Star,Planet&gt;</c> or a primitive like
+/// <c>int</c> — and is null for a parameter only the Russian reference list describes.</summary>
+public sealed record ScriptBuiltinParameter(
+    string Name,
+    string? Type,
+    string? DescriptionEn,
+    string? DescriptionRu,
+    bool Optional
+);
 
 /// <summary>
 /// One script-visible builtin. <see cref="MinArity"/> and <see cref="MaxArity"/> are both -1 when the
 /// Pascal body carries no <c>High(av)</c> guard at all — 64 of the 647 — which means "unknown",
 /// never "takes none". A body with only upper-bound guards records a minimum of 0, because nothing
 /// in it raises on too few arguments.
+/// <para/>
+/// The metadata members are filled by <c>tools/extract-script-builtins.py</c> from RScript's
+/// reference sources and are all optional: a builtin neither reference documents keeps them null.
+/// <see cref="DescriptionEn"/> is a machine translation until an owner review flips
+/// <see cref="EnglishVerified"/>, so a consumer may show it but must not treat it as authoritative.
 /// </summary>
 public sealed record ScriptBuiltin(string Name, int MinArity, int MaxArity)
 {
     public bool ArityKnown => MinArity >= 0;
 
     public bool ArityIsFixed => MinArity >= 0 && MinArity == MaxArity;
+
+    /// <summary>RScript's declared return type (<c>int</c>, <c>str</c>, <c>dword</c>, <c>boolean</c>), or null for a
+    /// void builtin and for every builtin cfg.txt does not list.</summary>
+    public string? ReturnType { get; init; }
+
+    public IReadOnlyList<ScriptBuiltinParameter> Parameters { get; init; } = [];
+
+    public string? DescriptionEn { get; init; }
+
+    public string? DescriptionRu { get; init; }
+
+    /// <summary>False while <see cref="DescriptionEn"/> is still the committed machine translation.</summary>
+    public bool EnglishVerified { get; init; }
+
+    /// <summary>
+    /// The builtin as one line, e.g. <c>int Dist(&lt;Ship,Place,Star,Planet&gt; a, &lt;Ship,Place,Star,Planet&gt; b)</c>.
+    /// Optional parameters are bracketed. Recomputed per read rather than cached: a record's generated
+    /// equality compares every instance field, so a lazily populated cache field would make two
+    /// otherwise-equal builtins compare unequal once one of them had been rendered.
+    /// </summary>
+    public string Signature
+    {
+        get
+        {
+            var builder = new StringBuilder();
+            if (!string.IsNullOrEmpty(ReturnType))
+            {
+                builder.Append(ReturnType).Append(' ');
+            }
+
+            builder.Append(Name).Append('(');
+            for (int i = 0; i < Parameters.Count; i++)
+            {
+                if (i > 0)
+                {
+                    builder.Append(", ");
+                }
+
+                var parameter = Parameters[i];
+                if (parameter.Optional)
+                {
+                    builder.Append('[');
+                }
+
+                if (!string.IsNullOrEmpty(parameter.Type))
+                {
+                    builder.Append(parameter.Type).Append(' ');
+                }
+
+                builder.Append(parameter.Name);
+                if (parameter.Optional)
+                {
+                    builder.Append(']');
+                }
+            }
+
+            return builder.Append(')').ToString();
+        }
+    }
 }
 
 /// <summary>
