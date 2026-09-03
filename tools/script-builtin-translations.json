@@ -1544,5 +1544,318 @@
       "the number of the variable whose value is to be returned (0-3)"
     ],
     "verified": false
+  },
+  "GetEquipmentStats": {
+    "description": "Returns a specific parameter of an item",
+    "params": [
+      "the item",
+      "the parameter"
+    ],
+    "verified": false
+  },
+  "GetGameOptions": {
+    "description": "Returns the value of the specified parameter (always as a string) from the general game config CFG.TXT",
+    "params": [
+      "the parameter name"
+    ],
+    "verified": false
+  },
+  "GetItemFromPlanet": {
+    "description": "Takes an item from a planet's surface (it returns a pointer to the item taken)",
+    "params": [
+      "the planet",
+      "the item's number in the planet's list of items"
+    ],
+    "verified": false
+  },
+  "GetItemFromShip": {
+    "description": "Takes an item out of a ship's hold (it returns a pointer to the item taken)",
+    "params": [
+      "the ship",
+      "the item itself (when a variable of type dword is passed) or the item's number (when a variable of type int is passed) in the ship's list of items (the hull is always at number zero)"
+    ],
+    "verified": false
+  },
+  "GetItemFromShop": {
+    "description": "Takes an item out of a shop (it returns a pointer to the item taken)",
+    "params": [
+      "the shop (a planet or a base)",
+      "the item itself (when a variable of type dword is passed) or the item's number (when a variable of type int is passed) in the shop's list of items"
+    ],
+    "verified": false
+  },
+  "GetItemFromStar": {
+    "description": "Takes an item lying as loot in open space in a certain system (it returns a pointer to the item taken)",
+    "params": [
+      "the system",
+      "the item itself (when a variable of type dword is passed) or the item's number (when a variable of type int is passed) in the system's list of items"
+    ],
+    "verified": false
+  },
+  "GetItemFromStorage": {
+    "description": "Takes an item out of storage (it returns a pointer to the item taken)",
+    "params": [
+      "the item's number in the player's storage list (the player's storage is a single array in which each item is additionally assigned its specific location (a planet or a station))"
+    ],
+    "verified": false
+  },
+  "GetItemFromVault": {
+    "description": "Takes/returns a pointer to an item from the invisible vault (it returns 0 if there is no item under the specified label)",
+    "params": [
+      "the string label denoting the specific item in the vault",
+      "the marker for extracting the item from the vault"
+    ],
+    "verified": false
+  },
+  "GetMainData": {
+    "description": "A function analogous to CT(); it allows the value of a parameter to be obtained (always as a string) by the address of its element in Main.dat (it has an alternative query when a second argument is present)",
+    "params": [
+      "the path to the parameter in Main, for example: GetMainData('Data.SE.Planet.001.BG') - returns '312'",
+      "a variable of type unknown (it will be turned into an array) or a ready array (it will be cleared automatically), which will be filled with the names of all the parameters and/or blocks found at the path given in the first argument (naturally, in that case the path must be given down to a block, not to a parameter), after which the function returns the number of parameters and/or blocks found at that path as int"
+    ],
+    "verified": false
+  },
+  "GetNodesFromShip": {
+    "description": "Returns the total number of nodes on a ship, or removes a certain quantity of them",
+    "params": [
+      "the ship (it returns the quantity)",
+      "how many nodes to take"
+    ],
+    "verified": false
+  },
+  "GetNodesFromStorage": {
+    "description": "Returns the total number of nodes in (the player's) storage, or removes a certain quantity of them",
+    "params": [
+      "the planet/station; it returns the number of nodes at the specific base/planet",
+      "how many nodes to take from the planet's/station's storage"
+    ],
+    "verified": false
+  },
+  "GetOwner": {
+    "description": "Returns a ship's main race (not the pilot's race, though as a rule they coincide)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "GetProgramm": {
+    "description": "Returns the number of anti-Dominator programs of the specified type the player has",
+    "params": [
+      "the program number"
+    ],
+    "verified": false
+  },
+  "GetRelationPlanet": {
+    "description": "Returns a planet's attitude towards a ship (not only towards a Ranger, but for all the other types and races the planet's attitude is fixed)",
+    "params": [
+      "the planet",
+      "the ship"
+    ],
+    "verified": false
+  },
+  "GetShipExpByType": {
+    "description": "Returns the amount of experience a ship has earned over the whole game (for Rangers it determines their place in the rating)",
+    "params": [
+      "the ship",
+      "the specific experience type (it only makes sense to specify this for the player; for bots this argument is ignored)"
+    ],
+    "verified": false
+  },
+  "GetShipHomePlanet": {
+    "description": "Returns a ship's home planet",
+    "params": [
+      "a non-Dominator ship (for a Dominator it returns 0)"
+    ],
+    "verified": false
+  },
+  "GetShipPirateRank": {
+    "description": "Returns a ship's current pirate rank as a number",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "GetShipPlanet": {
+    "description": "Returns the planet the ship is currently on (if the ship is not on a planet, it returns 0)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "GetShipRuins": {
+    "description": "Returns the station/ship the ship is currently on (if the ship is not on a station/ship, it returns 0)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "GetTalkShip": {
+    "description": "Takes no arguments; during a conversation in space it returns the interlocutor's ship (in all other cases it returns 0)",
+    "params": [],
+    "verified": false
+  },
+  "GetTalkType": {
+    "description": "Takes no arguments, returns the type of dialogue with an NPC (when the call comes from the NPC itself) in space, the variants",
+    "params": [],
+    "verified": false
+  },
+  "GetValueFromScript": {
+    "description": "Allows the value of a specific variable to be found out (including returning a script object for an item, but not a script group of ships, since a script group is simply an in-script dword number), or of an array element from a specific script (if the script is absent it returns unknown). It works from actcode as well",
+    "params": [
+      "the script name as a string (if the script is absent or not running, it returns unknown)",
+      "the name of the variable or array as a string (do not give global variables, otherwise it will crash; general game variables such as t_Weapon1 may however be given)",
+      "the array index, if an array is being checked (the cell number as a number or the name assigned to it as a string)",
+      "additional indices for multidimensional arrays"
+    ],
+    "verified": false
+  },
+  "GetVariableName": {
+    "description": "Returns the name of any variable, or the name of a cell of the specified array (which is in fact mostly what it is used for), as a string",
+    "params": [
+      "a variable, an array or a standard pointer to an array element (for example: arr[0, 'Name', 1])"
+    ],
+    "verified": false
+  },
+  "GetVariableType": {
+    "description": "Returns the type of any variable as a number (for a specific array cell it returns that cell's type, not the Array type)",
+    "params": [
+      "a variable, an array or a standard pointer to an array element"
+    ],
+    "verified": false
+  },
+  "GiveReward": {
+    "description": "Awards a ship (but never a Dominator) a random medal by its type",
+    "params": [
+      "the ship",
+      "who awarded it (the race)",
+      "the medal type as a number"
+    ],
+    "verified": false
+  },
+  "GiveRewardByNom": {
+    "description": "Awards a ship a specific medal by its number in Lang",
+    "params": [
+      "the ship",
+      "the number of the specific medal from Lang"
+    ],
+    "verified": false
+  },
+  "GlobalRelationsPlanets": {
+    "description": "Returns the global average attitude of all the specified inhabited planets towards a Ranger",
+    "params": [
+      "the Ranger's ship",
+      "in which place to check the planets' attitude",
+      "the set of races of those planets whose overall attitude is to be checked (for example - the overall attitude of all the Maloc and Gaal planets will be 17)"
+    ],
+    "verified": false
+  },
+  "GlobalRelationsShips": {
+    "description": "Returns the average attitude of all the specified ship types towards a Ranger",
+    "params": [
+      "the Ranger's ship",
+      "in which place to check the ships' attitude",
+      "the set of numeric ship types (it skips changing the ships' attitude if 0 is given)",
+      "the set of races of the ships' pilots whose attitude is to be checked"
+    ],
+    "verified": false
+  },
+  "GoodsAdd": {
+    "description": "Adds or removes the specified quantity of a certain type of goods in a shop or in a ship's hold (it returns the total quantity of goods after the change)",
+    "params": [
+      "the planet, station or ship (for a ship it checks/changes its hold)",
+      "the goods type",
+      "by how much to change the quantity of goods in the shop or hold (if 0 is substituted, it returns the existing quantity without changing it)"
+    ],
+    "verified": false
+  },
+  "GoodsBuyPrice": {
+    "description": "Returns/sets the price (per unit of goods) at which a planet or station sells the specified goods",
+    "params": [
+      "the planet or station",
+      "the goods type",
+      "set a new price"
+    ],
+    "verified": false
+  },
+  "GoodsCost": {
+    "description": "Returns the total overall value of a certain type of goods in a ship's hold or a station's hold (not in its storage)",
+    "params": [
+      "the ship",
+      "the goods type"
+    ],
+    "verified": false
+  },
+  "GoodsCount": {
+    "description": "Returns the quantity of a certain type of goods in a ship's hold or a station's hold (not in its storage)",
+    "params": [
+      "the ship",
+      "the goods type"
+    ],
+    "verified": false
+  },
+  "GoodsDrop": {
+    "description": "Makes a ship drop goods (note that goods do not exist on a ship as an item, so they cannot be dropped with any other function)",
+    "params": [
+      "the ship (it does not work with the player's ship)",
+      "the goods type",
+      "how much to drop",
+      "the script object (the dropped goods will be entered into the specified script object)"
+    ],
+    "verified": false
+  },
+  "GoodsRuinsForBuy": {
+    "description": "A station offers a lot of a certain type of goods cheaply",
+    "params": [
+      "the station",
+      "the goods type"
+    ],
+    "verified": false
+  },
+  "GoodsSellPrice": {
+    "description": "Returns/sets the price (per unit of goods) at which a planet or station buys the specified goods",
+    "params": [
+      "the planet or station",
+      "the goods type",
+      "set a new price"
+    ],
+    "verified": false
+  },
+  "GotoGov": {
+    "description": "Forcibly moves the player to the government form ('Gov' for inhabited planets and 'RuinsTalk' for stations) and sets a ban on leaving it",
+    "params": [
+      "set/clear the ban"
+    ],
+    "verified": false
+  },
+  "GroupCount": {
+    "description": "Counts the number of ships in a certain script group",
+    "params": [
+      "the variable name or the group number"
+    ],
+    "verified": false
+  },
+  "GroupIn": {
+    "description": "Checks whether a script group is in a certain place (all the ships of the group must be present in the one place at once)",
+    "params": [
+      "the variable name or the group number (if there are no ships in the group, it returns 0)",
+      "the place, the possible types"
+    ],
+    "verified": false
+  },
+  "GroupIs": {
+    "description": "Checks whether a ship's group is the specified group(s) of the current script (if the ship is not in the current script, it returns 0)",
+    "params": [
+      "the ship (on receiving a non-script one it returns 0 in any case)",
+      "the group numbers (substitute the group variable) to check"
+    ],
+    "verified": false
+  },
+  "GroupSetBad": {
+    "description": "Assigns the current enemy to all the ships of a group",
+    "params": [
+      "the variable name or the group number",
+      "the enemy ship"
+    ],
+    "verified": false
   }
 }
