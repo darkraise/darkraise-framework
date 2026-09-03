@@ -2488,5 +2488,318 @@
       "the new rotation angle in degrees"
     ],
     "verified": false
+  },
+  "MissileLive": {
+    "description": "Returns/changes a missile's/torpedo's flight time, which is 1000 (5 days) by default",
+    "params": [
+      "the missile",
+      "the value to change the missile's/torpedo's flight time to"
+    ],
+    "verified": false
+  },
+  "MissileMaxDamage": {
+    "description": "Returns/sets a missile's maximum damage",
+    "params": [
+      "the missile",
+      "set a new maximum damage value"
+    ],
+    "verified": false
+  },
+  "MissileMinDamage": {
+    "description": "Returns/sets a missile's minimum damage",
+    "params": [
+      "the missile",
+      "set a new minimum damage value"
+    ],
+    "verified": false
+  },
+  "MissileOwner": {
+    "description": "Returns or sets the ship that fired a missile",
+    "params": [
+      "the missile",
+      "the ship that will be considered the missile's owner"
+    ],
+    "verified": false
+  },
+  "MissileSpeed": {
+    "description": "Returns/sets a missile's current speed",
+    "params": [
+      "the missile",
+      "which speed to set"
+    ],
+    "verified": false
+  },
+  "MissileStar": {
+    "description": "Returns the system the missile is in",
+    "params": [
+      "the missile"
+    ],
+    "verified": false
+  },
+  "MissileTarget": {
+    "description": "Returns or sets a missile's target",
+    "params": [
+      "the missile",
+      "set a new target"
+    ],
+    "verified": false
+  },
+  "MissileType": {
+    "description": "Returns the type of the weapon (only an original one as a number, or t_CustomWeapon for any custom weapon) from which this missile was fired",
+    "params": [
+      "the missile"
+    ],
+    "verified": false
+  },
+  "MissileWeaponID": {
+    "description": "Returns a missile's Id, which always equals the Id of the weapon that fired the missile (missiles born through SpawnMissile() have a zero Id)",
+    "params": [
+      "the missile"
+    ],
+    "verified": false
+  },
+  "MissilesToRearm": {
+    "description": "Returns the number of charges a missile weapon is short of a full complement, or replenishes its ammunition",
+    "params": [
+      "the weapon",
+      "by how much to replenish the ammunition (to discharge the weapon a negative value must be given)"
+    ],
+    "verified": false
+  },
+  "ModuleToEquipment": {
+    "description": "The same as SpecialToEquipment(), only for installing/removing a micromodule, and it really does change the item's stats according to the bonus (normal micromodule installation)",
+    "params": [
+      "the bonus number (if -1, remove the micromodule) or the equipment (a random compatible micromodule will be applied to the equipment, after which the function returns the number of the installed micromodule or -1)",
+      "the equipment, or the object against which the validity of applying a random micromodule with the 'RacialRestriction' parameter will be checked: a ship, station or planet (by default micromodules with 'RacialRestriction' are always skipped)",
+      "the tech level against which the availability of applying a random micromodule is to be checked, if equipment was given as the first argument (by default it checks against the current Galactic tech level)"
+    ],
+    "verified": false
+  },
+  "MsgAdd": {
+    "description": "Adds to the notes panel a notification about negotiations between the player and one of the ships of the specified script group",
+    "params": [
+      "the message text",
+      "the group number; it also checks whether the operation completed successfully, the success conditions"
+    ],
+    "verified": false
+  },
+  "Name": {
+    "description": "Returns an object's name",
+    "params": [
+      "the object"
+    ],
+    "verified": false
+  },
+  "NearCivilPlanet": {
+    "description": "Returns the inhabited planet nearest to a ship/station in the system it is in",
+    "params": [
+      "the ship/station"
+    ],
+    "verified": false
+  },
+  "NearestGroup": {
+    "description": "Checks which of the listed script groups is closer to a certain ship",
+    "params": [
+      "the ship",
+      "the minimum distance to check; 3, 4, 5 and so on - the numbers of the groups to check"
+    ],
+    "verified": false
+  },
+  "NewsAdd": {
+    "description": "Adds a news notification (identical to the function Ether(0, '', 'text'))",
+    "params": [
+      "the news text"
+    ],
+    "verified": false
+  },
+  "NoComeKlingToStar": {
+    "description": "Checks, sets or clears the ban on Dominators attacking the specified system (it also blocks the possibility of the system being captured by any other side!)",
+    "params": [
+      "the system",
+      "if the value is greater than 0, forbid attacking the system"
+    ],
+    "verified": false
+  },
+  "NoDropItem": {
+    "description": "Checks, sets and clears the ban on dropping/moving an item",
+    "params": [
+      "the item (it returns the state of the ban)",
+      "forbid (if != 0, it returns the state of the ban before the change) / allow dropping the item: the argument may take values 0-255, and if a value above 1 is given, then instead of the standard message about being unable to drop a quest item at the path 'FormShip.NoDrop', the message 'FormShip.NoDropN' will be shown, where N is the number you substituted*"
+    ],
+    "verified": false
+  },
+  "NoDropToShip": {
+    "description": "A ban on a ship dropping any items when it dies",
+    "params": [
+      "the ship",
+      "allow/forbid (0/1) the drop"
+    ],
+    "verified": false
+  },
+  "NoJump": {
+    "description": "Checks, sets and clears the ban on the player making jumps",
+    "params": [
+      "forbid/allow the player to make jumps"
+    ],
+    "verified": false
+  },
+  "NoLanding": {
+    "description": "Checks, sets and clears the ban on the player landing on a specific planet or station",
+    "params": [
+      "the planet/station (it checks the state of the ban)",
+      "forbid/allow the player to land on the specified object"
+    ],
+    "verified": false
+  },
+  "NoScanToShip": {
+    "description": "Checks, sets and clears the ban on scanning a ship",
+    "params": [
+      "the ship (or the marker 0/1 for the player)",
+      "forbid/allow scanning the ship"
+    ],
+    "verified": false
+  },
+  "NoShopUpdate": {
+    "description": "Checks, sets and clears the ban on the game automatically refreshing the equipment and/or goods shop",
+    "params": [
+      "the shop (a planet or a station)",
+      "set or clear the ban on the automatic refreshing of the assortment"
+    ],
+    "verified": false
+  },
+  "NoTalkToShip": {
+    "description": "Checks, sets and clears the ban on talking to the specified ship",
+    "params": [
+      "the ship (or the marker 0/1 for the player)",
+      "forbid/allow negotiations"
+    ],
+    "verified": false
+  },
+  "NoTargetToShip": {
+    "description": "Checks, sets and clears the ban on attacking the specified ship",
+    "params": [
+      "the ship",
+      "change the state of the ban"
+    ],
+    "verified": false
+  },
+  "NumberBox": {
+    "description": "The same as CountBox(), except that all the numeric arguments and the returned value are now dword instead of int, and the displayed value counter is centred by default (if the player pressed the cancel button it returns 'Cancel', otherwise it returns the chosen number, including 0)",
+    "params": [
+      "the path to the icon, for example: 'Bm.Items.2Minerals'",
+      "the text displayed above the counter",
+      "the minimum value",
+      "the maximum value",
+      "the maximum value allowed to be chosen (when it is exceeded the affirmative answer is blocked and the counter turns red)",
+      "a custom picture for the strip on which the counter sits (when this argument is added the counter loses its centring and takes the appearance of an ordinary counter from CountBox()); leave it as an empty string '' if no replacement is required",
+      "the number preset on the counter by default (within the range of the minimum and maximum values)",
+      "the array whose values (starting from element 0) will be used as substitutions under the NumberBox() value scroller instead of the standard numbers (that is, strings with any text can be supplied there, for example)",
+      "parameters with values that can be substituted in the same way as the array values in the 8th argument, which are taken into account if what was passed as the 8th argument was not an array"
+    ],
+    "verified": false
+  },
+  "ObjectType": {
+    "description": "Returns the type of the specified object",
+    "params": [
+      "the object"
+    ],
+    "verified": false
+  },
+  "OnUseCodeBlackHole": {
+    "description": "Takes no arguments, the function for opening a black hole with the Subportal, returns the created black hole (called from the Subportal's usecode)",
+    "params": [],
+    "verified": false
+  },
+  "OnUseCodeMissileDef": {
+    "description": "Takes no arguments, activates the Rocketang's active property - the destruction of one's own missiles (it must be called from the Rocketang's usecode)",
+    "params": [],
+    "verified": false
+  },
+  "OnUseCodeTranclucator": {
+    "description": "Takes no arguments, launches a Tranclucator and returns its pointer",
+    "params": [],
+    "verified": false
+  },
+  "OnUseCodeTransmitter": {
+    "description": "Activates a transfactor beacon",
+    "params": [
+      "the specific beacon; it activates the given transfactor beacon",
+      "the marker for turning off the sound and the message about the transfactor beacon's activation (if 0, the message and the sound will not be played)"
+    ],
+    "verified": false
+  },
+  "OpenCustomForm": {
+    "description": "Opens a custom form: the path to the custom form starting from the \"Main.ML\" folder (if the custom form is written straight into the 'ML' section, simply give its name)",
+    "params": [],
+    "verified": false
+  },
+  "OrderFollowShip": {
+    "description": "An order for a ship to follow another ship",
+    "params": [
+      "the ship",
+      "the target ship",
+      "the type of following",
+      "the order's priority"
+    ],
+    "verified": false
+  },
+  "OrderForsage": {
+    "description": "Checks whether a ship's afterburner is switched on, or switches it on/off",
+    "params": [
+      "the ship",
+      "if the value is greater than 0, switch the afterburner on"
+    ],
+    "verified": false
+  },
+  "OrderJump": {
+    "description": "Makes a ship jump to another system ignoring the capabilities of its engine and tank",
+    "params": [
+      "the ship",
+      "the destination system",
+      "the order's priority (non-script ships may ignore it all the same, but they will not be distracted by trifles)"
+    ],
+    "verified": false
+  },
+  "OrderJumpHole": {
+    "description": "An order for a ship to fly into a black hole",
+    "params": [
+      "the ship",
+      "the black hole",
+      "the order's priority"
+    ],
+    "verified": false
+  },
+  "OrderLanding": {
+    "description": "Makes a ship land",
+    "params": [
+      "the ship",
+      "the object to land on (a planet or a station)",
+      "the order's priority"
+    ],
+    "verified": false
+  },
+  "OrderLock": {
+    "description": "Blocks/unblocks the possibility of giving any orders (except script ones) for a specific ship",
+    "params": [
+      "the ship",
+      "block/unblock the giving of orders: 1/0"
+    ],
+    "verified": false
+  },
+  "OrderMove": {
+    "description": "An order for a ship to move to the specified coordinates",
+    "params": [
+      "the ship",
+      "the X coordinate, or the name of a script place variable (without quotes), if the order is called from a specific script",
+      "the Y coordinate"
+    ],
+    "verified": false
+  },
+  "OrderNone": {
+    "description": "Cancels a ship's current order and combat targets",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
   }
 }
