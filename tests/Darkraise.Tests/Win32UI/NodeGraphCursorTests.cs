@@ -551,4 +551,135 @@ public class NodeGraphCursorTests
 
         Assert.Equal(CursorType.Arrow, graph.Cursor);
     }
+
+    // ── Connecting and reconnecting: rows 23-27 ──
+
+    /// <summary>
+    /// TwoCards(Ports): a's out port is (200,125), b's in port is (400,125). The snap radius is 20,
+    /// so (300,125) snaps to nothing.
+    /// </summary>
+    [Fact]
+    public void AConnectionStartsFreeThenFollowsTheSnap()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+        var source = graph.Nodes["a"]!;
+
+        graph.BeginConnectionForTests(source, source.Handles.First(h => h.Kind == HandleKind.Source), 200, 125);
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+        Assert.Equal(CursorType.Cross, NodeGraphCenterConnectTests.HostOf(graph, "a").Cursor);
+
+        graph.UpdateConnectionForTests(300, 125);
+        Assert.Null(graph.ConnectionSnapTargetForTests);
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+
+        graph.UpdateConnectionForTests(400, 125);
+        Assert.NotNull(graph.ConnectionSnapTargetForTests);
+        Assert.True(graph.ConnectionSnapIsValidForTests);
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+        Assert.Equal(CursorType.Hand, NodeGraphCenterConnectTests.HostOf(graph, "b").Cursor);
+    }
+
+    [Fact]
+    public void ASnapTheHookRejectsReadsConnectInvalid()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+        graph.Options.Interaction.IsValidConnection = _ => false;
+        var source = graph.Nodes["a"]!;
+        graph.BeginConnectionForTests(source, source.Handles.First(h => h.Kind == HandleKind.Source), 200, 125);
+
+        graph.UpdateConnectionForTests(400, 125);
+
+        Assert.NotNull(graph.ConnectionSnapTargetForTests);
+        Assert.False(graph.ConnectionSnapIsValidForTests);
+        Assert.Equal(CursorType.No, graph.Cursor);
+    }
+
+    [Fact]
+    public void DroppingAConnectionRestoresTheHoverCursor()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+        var source = graph.Nodes["a"]!;
+        graph.BeginConnectionForTests(source, source.Handles.First(h => h.Kind == HandleKind.Source), 200, 125);
+        graph.UpdateConnectionForTests(400, 125);
+
+        graph.OnMouseUp(MouseButton.Left, 400, 125);
+
+        // The pointer rests on b's in port after the drop, so the hover resolution says Port.
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+        Assert.Equal(CursorType.Hand, NodeGraphCenterConnectTests.HostOf(graph, "b").Cursor);
+    }
+
+    [Fact]
+    public void CancellingAConnectionOverNothingRestoresIdle()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+        var source = graph.Nodes["a"]!;
+        graph.BeginConnectionForTests(source, source.Handles.First(h => h.Kind == HandleKind.Source), 200, 125);
+        graph.UpdateConnectionForTests(300, 300);
+
+        graph.CancelConnectionForTests();
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+        Assert.Equal(CursorType.Arrow, NodeGraphCenterConnectTests.HostOf(graph, "a").Cursor);
+    }
+
+    [Fact]
+    public void AConnectPressPendingKeepsTheHandUntilPromotion()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Center);
+        graph.UpdateHover(150, 125);
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+
+        NodeGraphCenterConnectTests.PressAt(graph, "a", 150f, 125f);
+        Assert.Equal(NodeGraph.InteractionMode.ConnectPressPending, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+
+        graph.OnMouseMove(300, 125);
+        Assert.True(graph.IsConnectingForTests);
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+    }
+
+    /// <summary>
+    /// EdgeGraph: edge "e" a->b. Selecting it and pressing b's in port grabs the target end;
+    /// dragging to blank canvas and back to the same port runs free then valid.
+    /// </summary>
+    [Fact]
+    public void ReconnectingRunsTheConnectCursorsAndRestoresOnRelease()
+    {
+        var graph = EdgeGraph();
+        graph.SelectEdge(graph.Edges["e"]!);
+        var target = Port(graph, "b", HandleKind.Target);
+        Hover(graph, target);
+
+        graph.OnMouseDownForTests(MouseButton.Left, (int)target.X, (int)target.Y);
+        Assert.Equal(NodeGraph.InteractionMode.Reconnecting, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+
+        graph.OnMouseMove(600, 500);
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+
+        graph.OnMouseMove((int)target.X, (int)target.Y);
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+
+        graph.OnMouseUp(MouseButton.Left, (int)target.X, (int)target.Y);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+
+        // Released on the still-selected edge's endpoint: the reconnect grip is what the pointer rests on.
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+    }
+
+    [Fact]
+    public void EscapeDuringAReconnectRestoresTheHoverCursor()
+    {
+        var graph = EdgeGraph();
+        graph.SelectEdge(graph.Edges["e"]!);
+        var target = Port(graph, "b", HandleKind.Target);
+        graph.OnMouseDownForTests(MouseButton.Left, (int)target.X, (int)target.Y);
+        graph.OnMouseMove(600, 500);
+
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
 }

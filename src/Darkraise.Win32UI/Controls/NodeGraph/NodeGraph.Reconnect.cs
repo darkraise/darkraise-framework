@@ -85,6 +85,7 @@ public partial class NodeGraph
         // armed this gesture, not whatever a previous gesture left behind.
         _gestureButton = MouseButton.Left;
         CaptureMouse();
+        ApplyCursor(Options.Cursors.ConnectFree, HoveredHost);
     }
 
     private void CompleteReconnect()
