@@ -2801,5 +2801,313 @@
       "the ship"
     ],
     "verified": false
+  },
+  "OrderTakeOff": {
+    "description": "Gives a ship the order to take off",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "OrderTeleport": {
+    "description": "An order for a ship/station to teleport to the specified system at the specified coordinates",
+    "params": [
+      "the ship/station (if the station has special graphics in CacheData, its own teleportation effect will be used)",
+      "the target system",
+      "the X coordinate in the target system",
+      "the Y coordinate in the target system",
+      "the order's priority (useless in this case)",
+      "how long the ship/station stays in hyperspace, in days (0 may be set for an instantaneous transfer)"
+    ],
+    "verified": false
+  },
+  "PirateType": {
+    "description": "Returns a pirate's subtype",
+    "params": [
+      "the pirate ship"
+    ],
+    "verified": false
+  },
+  "PirateWin": {
+    "description": "Returns or sets the type of ending of the pirate (from HD) storyline",
+    "params": [
+      "which status of the pirate storyline to set (positive/negative is meant from the pirates' point of view)"
+    ],
+    "verified": false
+  },
+  "PlanetBoostInventions": {
+    "description": "Increases the speed of project development on a planet, once",
+    "params": [
+      "the planet",
+      "how many daily project research quotas to add"
+    ],
+    "verified": false
+  },
+  "PlanetCurInvention": {
+    "description": "Returns or sets the project a planet is currently researching",
+    "params": [
+      "the planet",
+      "the project type (as a number)"
+    ],
+    "verified": false
+  },
+  "PlanetCurInventionPoints": {
+    "description": "Returns or sets the research level of a planet's current project",
+    "params": [
+      "the planet",
+      "the project type (as a number)",
+      "which research level of the current project to set (from 0 to 100)"
+    ],
+    "verified": false
+  },
+  "PlanetCustomFaction": {
+    "description": "Returns/sets a custom faction for a planet (for uninhabited planets the icon will not be displayed in any case)",
+    "params": [
+      "the planet",
+      "which custom faction to set, as a string"
+    ],
+    "verified": false
+  },
+  "PlanetEco": {
+    "description": "Returns or sets a planet's economy type",
+    "params": [
+      "the planet",
+      "which type to set, the economy types"
+    ],
+    "verified": false
+  },
+  "PlanetExtraFlags": {
+    "description": "Checks or changes the current set of various flags (markers) for the specified planet",
+    "params": [
+      "the planet",
+      "the set of flags (the effect is described for the case where the flag is set)"
+    ],
+    "verified": false
+  },
+  "PlanetGetGraph": {
+    "description": "Returns a planet's animation in space from Main.dat (the 'Data.SE.Planet' section)",
+    "params": [
+      "the planet (it returns the animation number as str, for example '001')"
+    ],
+    "verified": false
+  },
+  "PlanetGov": {
+    "description": "Returns or sets the form of government on a planet",
+    "params": [
+      "the planet",
+      "which form of government to set"
+    ],
+    "verified": false
+  },
+  "PlanetInventionLevel": {
+    "description": "Returns or sets the current tech level of a certain project of a planet",
+    "params": [
+      "the planet",
+      "the project type (as a number)",
+      "which tech level of the project to set (from 1 to 8)"
+    ],
+    "verified": false
+  },
+  "PlanetItems": {
+    "description": "Returns the number of items on a planet's surface (what is collected from uninhabited planets), or a specific item from that list",
+    "params": [
+      "the planet (it returns the quantity)",
+      "the item's number in the list (it returns the item)"
+    ],
+    "verified": false
+  },
+  "PlanetName": {
+    "description": "Returns a planet's name (an obsolete function, since Name() does exactly the same)",
+    "params": [
+      "the planet (the str data type)"
+    ],
+    "verified": false
+  },
+  "PlanetNews": {
+    "description": "Takes no arguments, returns the total number of current galactic news items in the info centre",
+    "params": [],
+    "verified": false
+  },
+  "PlanetNewsDate": {
+    "description": "Returns the date of a galactic news item",
+    "params": [
+      "the galactic news item's number"
+    ],
+    "verified": false
+  },
+  "PlanetNewsText": {
+    "description": "Returns or changes the text of the specified galactic news item",
+    "params": [
+      "the galactic news item's number (starting from 0)",
+      "the new text"
+    ],
+    "verified": false
+  },
+  "PlanetNewsType": {
+    "description": "Returns the type of a galactic news item as a number",
+    "params": [
+      "the galactic news item's number, the possible types"
+    ],
+    "verified": false
+  },
+  "PlanetOrbitRadius": {
+    "description": "Returns or sets the radius of a planet's orbit",
+    "params": [
+      "the planet",
+      "the new radius"
+    ],
+    "verified": false
+  },
+  "PlanetOrbitalVelocity": {
+    "description": "Returns or sets the speed and direction of a planet's rotation in degrees per 10 turns",
+    "params": [
+      "the planet",
+      "set a new speed (in degrees per 10 turns) and/or direction (it returns the speed before the change)"
+    ],
+    "verified": false
+  },
+  "PlanetOwner": {
+    "description": "Returns a planet's current owner race or sets it",
+    "params": [
+      "the planet",
+      "which owner to assign"
+    ],
+    "verified": false
+  },
+  "PlanetPirateClan": {
+    "description": "Takes no arguments, returns Rodgeria",
+    "params": [],
+    "verified": false
+  },
+  "PlanetPopulation": {
+    "description": "Returns or sets a planet's population",
+    "params": [
+      "the planet",
+      "which population size to set"
+    ],
+    "verified": false
+  },
+  "PlanetRace": {
+    "description": "Returns or sets a planet's native race",
+    "params": [
+      "the planet",
+      "which race to set"
+    ],
+    "verified": false
+  },
+  "PlanetSetGoods": {
+    "description": "Sets the quantity of a certain type of goods on a planet",
+    "params": [
+      "the planet",
+      "the goods type",
+      "which quantity to set"
+    ],
+    "verified": false
+  },
+  "PlanetSetGraph": {
+    "description": "Changes a planet's animation in space from Main.dat (the 'Data.SE.Planet' section)",
+    "params": [
+      "the planet",
+      "the path to the planet's new animation, to be passed as the animation number as str (for example: '001'), or as int"
+    ],
+    "verified": false
+  },
+  "PlanetSize": {
+    "description": "Returns or sets a planet's size",
+    "params": [
+      "the planet",
+      "the distance from the star, the orbit (if the orbit of an already existing planet is given, the new one is placed after it in the system's list)"
+    ],
+    "verified": false
+  },
+  "PlanetTerrain": {
+    "description": "Returns and sets the explorable territories of an uninhabited planet",
+    "params": [
+      "the planet",
+      "the terrain type",
+      "which area of the specified terrain to set for the planet"
+    ],
+    "verified": false
+  },
+  "PlanetTerrainExplored": {
+    "description": "Returns or sets the already explored territories of an uninhabited planet",
+    "params": [
+      "the planet",
+      "the terrain type",
+      "what part of the territory of the specified terrain to make explored"
+    ],
+    "verified": false
+  },
+  "PlanetToStar": {
+    "description": "Returns a planet's system",
+    "params": [
+      "the planet"
+    ],
+    "verified": false
+  },
+  "PlanetWarriors": {
+    "description": "Returns the number of warships assigned to a planet (even if they are currently out on a sortie)",
+    "params": [
+      "the planet",
+      "the specific ship from the list"
+    ],
+    "verified": false
+  },
+  "Player": {
+    "description": "Takes no arguments, returns the player's ship",
+    "params": [],
+    "verified": false
+  },
+  "PlayerBridge": {
+    "description": "Returns the number of the bridge the player is on, or moves the player to it",
+    "params": [
+      "the number of the bridge the player is to be moved to (if 0, leave the bridge)",
+      "which background to set for the bridge the player will be moved to"
+    ],
+    "verified": false
+  },
+  "PlayerChameleonCharges": {
+    "description": "Returns or sets the number of camouflage activations available to the player",
+    "params": [
+      "the series",
+      "how many activations to set"
+    ],
+    "verified": false
+  },
+  "PlayerChameleonCurType": {
+    "description": "Returns/sets the active Dominator camouflage on the player's ship (it does not refresh the player's ship skin, it only activates the camouflage mode itself)",
+    "params": [
+      "set or remove the camouflage"
+    ],
+    "verified": false
+  },
+  "PlayerChameleonDetected": {
+    "description": "Checks, sets and clears the marker for the Dominators having uncovered the player's camouflage",
+    "params": [
+      "the camouflage series",
+      "set a new detection marker (1 - the player is uncovered, 0 - the player is not uncovered)"
+    ],
+    "verified": false
+  },
+  "PlayerDebt": {
+    "description": "Returns or sets the player's outstanding loan debt",
+    "params": [
+      "set the debt amount"
+    ],
+    "verified": false
+  },
+  "PlayerDebtCnt": {
+    "description": "Returns or sets the number of overdue loan payments",
+    "params": [
+      "sets the number"
+    ],
+    "verified": false
+  },
+  "PlayerDebtDate": {
+    "description": "Returns or sets the loan repayment date (0 means there is no loan)",
+    "params": [
+      "sets the date"
+    ],
+    "verified": false
   }
 }
