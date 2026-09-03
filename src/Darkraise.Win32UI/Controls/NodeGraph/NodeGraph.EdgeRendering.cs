@@ -17,6 +17,11 @@ public partial class NodeGraph
     [ThemeExempt("edge-geometry constant, not themed UI chrome — deliberately larger than the visual radius")]
     internal const float HandleHitRadius = 6f;
 
+    [ThemeExempt(
+        "edge-geometry constant, not themed UI chrome — the least a handle's hit disc spans on screen, in device pixels"
+    )]
+    internal const float MinHandleHitDevicePixels = 6f;
+
     private readonly Dictionary<string, EdgePath> _edgePaths = [];
 
     private readonly Dictionary<string, RenderedEdgePath> _renderedPaths = [];
@@ -1023,6 +1028,11 @@ public partial class NodeGraph
     {
         var p = ScreenToGraph(screenX, screenY);
 
+        // Graph units at rest, device pixels once zoomed out: six graph units at a tenth zoom is
+        // under a pixel, the same trap the waypoint grips divide their way out of.
+        float hit = MathF.Max(HandleHitRadius, MinHandleHitDevicePixels / Viewport.Zoom);
+        float hitSquared = hit * hit;
+
         // Topmost-first, so a handle on a node stacked over another wins the point the way it wins
         // the pixel. Returns on the first hit within radius — nothing else is compared against it.
         foreach (var node in TopmostFirst())
@@ -1041,7 +1051,7 @@ public partial class NodeGraph
                 var centre = HandlePosition(node, handle);
                 float dx = p.X - centre.X;
                 float dy = p.Y - centre.Y;
-                if (dx * dx + dy * dy <= HandleHitRadius * HandleHitRadius)
+                if (dx * dx + dy * dy <= hitSquared)
                     return (node, handle);
             }
         }
