@@ -24,6 +24,7 @@ public partial class NodeGraph
         nameof(GraphChromeOptions.ShowMinimap),
         nameof(GraphChromeOptions.ZoomControlsPosition),
         nameof(GraphChromeOptions.MinimapPosition),
+        nameof(GraphCursorOptions.Minimap),
     ];
 
     /// <summary>
@@ -171,7 +172,6 @@ public partial class NodeGraph
                 {
                     if (_minimap is not null)
                         break;
-
                     _minimap = new GraphMinimap(this);
                     AddPanel(Options.Chrome.MinimapPosition, _minimap);
                 }
@@ -182,6 +182,16 @@ public partial class NodeGraph
                 }
 
                 Invalidate();
+                break;
+
+            case nameof(GraphCursorOptions.Minimap):
+                // The minimap is a hit-test target of its own, so the slot lives on that control; the
+                // other slots are read at resolve time and need no replay.
+                if (_minimap is { } minimap)
+                {
+                    minimap.Cursor = Options.Cursors.Minimap.Type;
+                    minimap.CustomCursor = Options.Cursors.Minimap.Custom;
+                }
                 break;
 
             default:

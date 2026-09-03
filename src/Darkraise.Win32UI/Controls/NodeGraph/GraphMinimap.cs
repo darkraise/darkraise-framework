@@ -35,6 +35,8 @@ internal sealed class GraphMinimap : Control
         UsesBoxModel = true;
         Width = DefaultWidth;
         Height = DefaultHeight;
+        Cursor = graph.Options.Cursors.Minimap.Type;
+        CustomCursor = graph.Options.Cursors.Minimap.Custom;
     }
 
     internal int NodeRectCountForTests { get; private set; }
