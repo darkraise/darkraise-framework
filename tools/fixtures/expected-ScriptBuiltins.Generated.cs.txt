@@ -19,6 +19,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the ship (by default the state changes for the ship in the current CurShip state)", "корабль (по умолчанию стэйт будет изменён для корабля в текущем стэйте CurShip)", true),
             ],
         },
+        new("DefaultArgs", 1, 3),
         new("Dist", 2, 2)
         {
             ReturnType = "int",
@@ -36,7 +37,7 @@ internal static class ScriptBuiltinTable
             DescriptionEn = "Takes no arguments, runs the current script (global code only)",
             DescriptionRu = "без аргументов, запускает текущий скрипт (работает только из глобал-кода скрипта)",
         },
-        new("HaveCommunicator", -1, -1),
+        new("OrphanFn", -1, -1),
         new("ShipMoney", 1, 2)
         {
             ReturnType = "int",

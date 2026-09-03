@@ -23,15 +23,21 @@ import sys
 
 # The script-visible name and the Pascal procedure behind it. This registration table, not the
 # procedure declarations, is what the language actually exposes.
-REGISTRATION = re.compile(r"va\.Add\('([^']+)',vtExternFun\)\.VExternFun:=(SF_\w+)")
+REGISTRATION = re.compile(r"^\s*va\.Add\('([^']+)',vtExternFun\)\.VExternFun:=(SF_\w+)", re.M)
 DECLARATION = re.compile(r"^procedure (SF_\w+)\(av:array of TVarEC; code:TCodeEC\);", re.M)
 
 # av[0] is the RETURN slot -- SF_Rnd writes av[0].VInt and reads av[1], av[2] -- so High(av) is the
 # argument count itself, not the count minus one.
 EXACT = re.compile(r"[Hh]igh\(av\)\s*<>\s*(\d+)")
+# A `< n` guard proves an argument is REQUIRED only when the body raises on it. The same shape
+# applies a default -- `if High(av)<2 then flags:=... else flags:=av[2].VInt` -- which proves the
+# opposite, so counting every `< n` as a raise makes an optional argument look mandatory.
+REQUIRED = re.compile(r"[Hh]igh\(av\)\s*<\s*(\d+)\s*\)?\s*then\s+raise")
 MINIMUM = re.compile(r"[Hh]igh\(av\)\s*<\s*(\d+)")
 ABOVE = re.compile(r"[Hh]igh\(av\)\s*>\s*(\d+)")
 AT_LEAST = re.compile(r"[Hh]igh\(av\)\s*>=\s*(\d+)")
+# Reading av[n] is itself proof that n is an argument the body accepts. av[0] is the return slot.
+SLOT = re.compile(r"av\[(\d+)\]")
 
 # "Script functions list.txt" (UTF-16, LF): a `Name - description:` line at column 0, then
 # `\tN - parameter;` lines. `  Опционально:` flips the rest of the list to optional; a
@@ -60,18 +66,23 @@ def arity(body):
         n = max(exact)
         return n, n
 
-    lower = [int(v) for v in MINIMUM.findall(body)]
-    # "> n" reads av[n + 1]; ">= n" reads av[n]. Both mark an argument the body can use.
-    optional = [int(v) + 1 for v in ABOVE.findall(body)] + [int(v) for v in AT_LEAST.findall(body)]
+    required = [int(v) for v in REQUIRED.findall(body)]
 
-    if not lower:
-        # No lower-bound guard: the body never raises on too few arguments, so nothing is required.
-        # With an upper bound that still yields a real range (SF_PlayerBridge is 0..2); with no
-        # guard at all it is genuinely unknown.
-        return (0, max(optional)) if optional else (-1, -1)
+    # Every slot the body guards or indexes is an argument it accepts. "> n" reads av[n + 1];
+    # ">= n" and a bare `< n` default guard both read av[n].
+    readable = (
+        [int(v) for v in MINIMUM.findall(body)]
+        + [int(v) + 1 for v in ABOVE.findall(body)]
+        + [int(v) for v in AT_LEAST.findall(body)]
+        + [n for n in (int(v) for v in SLOT.findall(body)) if n > 0]
+    )
 
-    low = max(lower)
-    return low, max([low] + optional)
+    if not required and not readable:
+        # Nothing raises and nothing is indexed: the arity is genuinely unknown, never "takes none".
+        return -1, -1
+
+    low = max(required) if required else 0
+    return low, max([low] + readable)
 
 
 def positional_name(index):

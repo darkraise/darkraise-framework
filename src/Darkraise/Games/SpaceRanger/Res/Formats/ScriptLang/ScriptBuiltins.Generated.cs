@@ -96,7 +96,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the item", "предмет", false),
             ],
         },
-        new("AddJournalRecord", 1, 1)
+        new("AddJournalRecord", 1, 2)
         {
             DescriptionEn = "Adds a new record to the player's log book",
             DescriptionRu = "добавляет новую запись в бортовой журнал игрока",
@@ -198,26 +198,26 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the contents of the element to find (before the search it is converted to type int in any case)", "содержимое элемента, который необходимо найти (перед поиском будет в любом случае переведено в тип int)", false),
             ],
         },
-        new("ArrayRandomize", -1, -1)
+        new("ArrayRandomize", 0, 2)
         {
             DescriptionEn = "Randomly shuffles the contents of one or several arrays (when several arrays are given, their contents are shuffled consistently with each other)",
             DescriptionRu = "случайно перемешивает содержание одного или нескольких массивов (при указании нескольких массивов, содержимое в них будет перемешано взаимосогласованно)",
             Parameters =
             [
-                new("a", null, "how many random swaps of two random array elements to perform (yes, Dab wrote this function EXACTLY LIKE THAT)", "сколько случайных перестановок двух случайных элементов массива выполнить (да, Даб написал эту функцию именно ВОТ ТАК)", false),
+                new("a", null, "how many random swaps of two random array elements to perform (yes, Dab wrote this function EXACTLY LIKE THAT)", "сколько случайных перестановок двух случайных элементов массива выполнить (да, Даб написал эту функцию именно ВОТ ТАК)", true),
             ],
         },
-        new("ArraySort", -1, -1)
+        new("ArraySort", 0, 1)
         {
             DescriptionEn = "Sorts an array's contents by value from smallest to largest (the values must be int or dword)",
             DescriptionRu = "сортирует содержимое массива по значениям от меньшего к большему (значения должны быть int либо dword)",
             Parameters =
             [
-                new("a", null, "the array by whose values the contents will be sorted", "массив, по значениям которого будет отсортировано содержимое", false),
+                new("a", null, "the array by whose values the contents will be sorted", "массив, по значениям которого будет отсортировано содержимое", true),
                 new("b", null, "additional arrays whose variable order will be rearranged in the same way as the first sorted array", "дополнительные массивы, порядок расположения переменных которых будет перестроен аналогично первому сортируемому массиву", true),
             ],
         },
-        new("ArraySortPartial", -1, -1)
+        new("ArraySortPartial", 0, 2)
         {
             DescriptionEn = "Partially sorts an array or several arrays (not especially relevant, but if there is a really huge array its sorting can be done in parts so as not to provoke a turn delay, for which it is called first with the first argument 1, then 2, and so on up to N, where N is the number of elements in the array counting from the zero one)",
             DescriptionRu = "частично сортирует массив или несколько массивов (не слишком актуально, но если есть ну очень большой массив, то его сортировку можно делать по частям, чтобы не провоцировать задержку хода, для чего сперва вызывается с первым аргументом 1, потом 2, и так далее до N, где N - количество элементов в массиве, начиная с нулевого)",
@@ -308,7 +308,7 @@ internal static class ScriptBuiltinTable
             DescriptionEn = "Takes no arguments, Blazer self-destructs",
             DescriptionRu = "без аргументов, Блазер самоуничтожается",
         },
-        new("BlockExist", 2, 2)
+        new("BlockExist", 1, 2)
         {
             DescriptionEn = "Checks for the presence of the specified section in Lang (by default)",
             DescriptionRu = "проверяет наличие указанного раздела в Lang (по умолчанию)",
@@ -477,7 +477,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the planet to spawn on", "планета для спавна", false),
             ],
         },
-        new("BuyDomikExtremal", 1, 1)
+        new("BuyDomikExtremal", 1, 3)
         {
             DescriptionEn = "Spawns a Dominator, the standard algorithm",
             DescriptionRu = "спавнит доминатора, стандартный алгоритм",
@@ -773,7 +773,7 @@ internal static class ScriptBuiltinTable
                 new("b", "<Star,Planet,Place>", null, null, true),
             ],
         },
-        new("CountReward", 1, 1)
+        new("CountReward", 1, 2)
         {
             DescriptionEn = "Returns all of a ship's medals as a string of numbers (from Lang) separated by commas, or the number of medals of a certain type",
             DescriptionRu = "возвращает все медали корабля в виде строки с номерами (из Lang) через запятую медалей корабля или количество медалей определённого типа",
@@ -937,7 +937,7 @@ internal static class ScriptBuiltinTable
                 new("c", null, "the appearance in space (0 - a container, 1 - nodes)", "вид в космосе (0 - контейнер, 1 - ноды)", true),
             ],
         },
-        new("CreatePlanet", 2, 2)
+        new("CreatePlanet", 1, 2)
         {
             DescriptionEn = "Creates a new planet",
             DescriptionRu = "создаёт новую планету",
@@ -947,7 +947,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the radius of the planet's orbit", "радиус орбиты планеты", true),
             ],
         },
-        new("CreateQuestItem", 1, 1)
+        new("CreateQuestItem", 1, 2)
         {
             DescriptionEn = "Creates a UselessItem (debris, quest items and other useless items)",
             DescriptionRu = "создаёт UselessItem (ошмёток, квестовые предметы и прочие юзлесы)",
@@ -991,7 +991,7 @@ internal static class ScriptBuiltinTable
             DescriptionEn = "Returns the currently open form as a string (all the game forms are written in Main.dat, in the ML section)",
             DescriptionRu = "возвращает текущую открытую форму строкой (все игровые формы прописаны в Main.dat, в разделе ML)",
         },
-        new("CurrentMods", 1, 1)
+        new("CurrentMods", 0, 1)
         {
             DescriptionEn = "Returns the total number of connected mods, or the path to a specific connected mod (from the ModCFG.txt file)",
             DescriptionRu = "возвращает общее количество подключённых модов или путь к конкретному подключённому моду (из файла ModCFG.txt)",
@@ -1125,13 +1125,13 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the custom weapon as an item", "кастомное оружие в виде предмета", false),
             ],
         },
-        new("CustomWeaponTypes", 1, 1)
+        new("CustomWeaponTypes", 0, 1)
         {
             DescriptionEn = "Returns the total number of custom weapons existing (declared) in the Galaxy",
             DescriptionRu = "возвращает общее количество существующих в Галактике (объявленных) кастомных орудий",
             Parameters =
             [
-                new("a", null, "the weapon's number in the list; it returns the custom type as a string", "номер орудия в списке, вернёт строковый кастомный тип", false),
+                new("a", null, "the weapon's number in the list; it returns the custom type as a string", "номер орудия в списке, вернёт строковый кастомный тип", true),
             ],
         },
         new("CustomWin", 1, 2)
@@ -1293,13 +1293,13 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the system", "система", false),
             ],
         },
-        new("DomikKilledInCurSystem", 1, 1)
+        new("DomikKilledInCurSystem", 0, 1)
         {
             DescriptionEn = "The number of Dominators killed in the current system (it is reset on a jump)",
             DescriptionRu = "количество домиков, убитых в текущей системе (обнуляется при прыжке)",
             Parameters =
             [
-                new("a", null, "the ship", "корабль", false),
+                new("a", null, "the ship", "корабль", true),
             ],
         },
         new("DomikProgramm", 1, 3)
@@ -1323,7 +1323,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "until which date the currently active program is to run (relevant for the W-Coder, the Gatrix Matrix and the Shocker-5300)", "до какого числа должна действовать текущая активная программа (актуально для W-Кодера, Гатрикс матрицы и Шоккера-5300)", true),
             ],
         },
-        new("DomiksDefeated", 1, 1)
+        new("DomiksDefeated", 0, 1)
         {
             DescriptionEn = "Checks whether the Dominators have been defeated",
             DescriptionRu = "проверяет, не побеждены ли доминаторы",
@@ -1344,7 +1344,7 @@ internal static class ScriptBuiltinTable
                 new("d", "<Item>", "the script object into which the dropped item will be entered automatically", "скриптовый объект, в который будет автоматически занесён выброшенный предмет", true),
             ],
         },
-        new("DropItemInSystem", 6, 6)
+        new("DropItemInSystem", 4, 6)
         {
             DescriptionEn = "Drops an item (not necessarily from a hold or from storage) into space in a certain system at certain coordinates",
             DescriptionRu = "выбрасывает (не обязательно из трюма или из хранилища) предмет в космосе в определённой системе по определённым координатам",
@@ -1485,7 +1485,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the string with the code", "строка с кодом", false),
             ],
         },
-        new("ExistingZonds", 1, 2)
+        new("ExistingZonds", 0, 2)
         {
             DescriptionEn = "With no argument it returns the total number of the player's probes",
             DescriptionRu = "без аргумента возвращает общее количество зондов у игрока",
@@ -1618,7 +1618,7 @@ internal static class ScriptBuiltinTable
             DescriptionEn = "Takes no arguments, returns the ship for which the 'Ship' or 'Scaner' form is currently open (it helps to determine that the 'Ship' form is open for a station or a Tranclucator rather than for the player's ship)",
             DescriptionRu = "без аргументов, возвращает корабль, для которого в данный момент открыта форма 'Ship' или 'Scaner' (помогает определить, что форма 'Ship' открыта для станции или транклюкатора, а не для корабля игрока)",
         },
-        new("FormShipCurItem", 1, 1)
+        new("FormShipCurItem", 0, 3)
         {
             DescriptionEn = "Allows interaction with the item held \"in hand\" (picked up)",
             DescriptionRu = "позволяет взаимодействовать с предметом, находящимся \"в руке\" (поднятом)",
@@ -1699,7 +1699,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "set a new value", "установить новое значение", true),
             ],
         },
-        new("GalaxyDominatorResearchPercent", 1, 2)
+        new("GalaxyDominatorResearchPercent", 0, 2)
         {
             DescriptionEn = "Returns/sets the percentage of research into anti-Dominator technologies at a Research Station (it returns the value as float)",
             DescriptionRu = "возвращает/устанавливает процент исследования антидоминаторских технологий на НБ (возвращает значение в float)",
@@ -1752,7 +1752,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the data type number (it returns the value of the specified string data type of the event)", "номер типа данных (возвращает значение указанного типа строковых данных события)", true),
             ],
         },
-        new("GalaxyHoles", -1, -1)
+        new("GalaxyHoles", 0, 1)
         {
             DescriptionEn = "Returns the number of black holes in the galaxy, or a specific black hole from that list",
             DescriptionRu = "возвращает количество ЧД в галактике, либо конкретную ЧД из этого списка",
@@ -1772,12 +1772,12 @@ internal static class ScriptBuiltinTable
                 new("type2", null, "the race modifier (used for determining the cost of equipment, for example)", "модификатор расы (используется для определения стоимости оборудования, например)", true),
             ],
         },
-        new("GalaxyPtr", 1, 1)
+        new("GalaxyPtr", 0, 1)
         {
             DescriptionEn = "Takes no arguments, returns a pointer to the current object of the game Galaxy",
             DescriptionRu = "без аргументов, возвращает указатель на текущий объект игровой Галактики",
         },
-        new("GalaxyRangers", -1, -1)
+        new("GalaxyRangers", 0, 1)
         {
             DescriptionEn = "Returns the total number of Rangers in the Galaxy (including all those excluded from the rating), or a specific Ranger among them",
             DescriptionRu = "возвращает общее количество рейнджеров в Галактике (включая всех исключённых из рейтинга), или конкретного рейнджера из их числа",
@@ -1786,7 +1786,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the Ranger's number in the list (it returns the specific Ranger, including those excluded from the rating)", "номер рейнджера в списке (вернёт конкретного рейнджера, включая исключённых из рейтинга)", true),
             ],
         },
-        new("GalaxySectors", -1, -1)
+        new("GalaxySectors", 0, 1)
         {
             DescriptionEn = "Returns the total number of sectors in the Galaxy, or a specific sector from the list by its number (starting from 0)",
             DescriptionRu = "возвращает общее количество секторов в Галактике или конкретный сектор из списка по его номеру (начиная с 0)",
@@ -1979,7 +1979,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the item's number in the player's storage list (the player's storage is a single array in which each item is additionally assigned its specific location (a planet or a station))", "номер предмета в списке склада игрока (склад игрока это единый массив, где каждому предмету дополнительно присвоено его конкретное местонахождение (планета или станция))", false),
             ],
         },
-        new("GetItemFromVault", 2, 2)
+        new("GetItemFromVault", 1, 2)
         {
             DescriptionEn = "Takes/returns a pointer to an item from the invisible vault (it returns 0 if there is no item under the specified label)",
             DescriptionRu = "изымает/возвращает указатель на предмет из невидимого хранилища (возвращает 0, если по указанной метке предмета не оказалось)",
@@ -2047,7 +2047,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the ship", "корабль", false),
             ],
         },
-        new("GetShipExpByType", 1, 1)
+        new("GetShipExpByType", 1, 2)
         {
             DescriptionEn = "Returns the amount of experience a ship has earned over the whole game (for Rangers it determines their place in the rating)",
             DescriptionRu = "возвращает количество заработанного кораблём опыта за всю игру (для рейнджеров определяет их место в рейтинге)",
@@ -2103,14 +2103,14 @@ internal static class ScriptBuiltinTable
             DescriptionEn = "Takes no arguments, returns the type of dialogue with an NPC (when the call comes from the NPC itself) in space, the variants",
             DescriptionRu = "без аргументов, возвращает тип диалога с NPC (при вызове, исходящем от самого NPC) в космосе, варианты",
         },
-        new("GetValueFromScript", -1, -1)
+        new("GetValueFromScript", 0, 2)
         {
             DescriptionEn = "Allows the value of a specific variable to be found out (including returning a script object for an item, but not a script group of ships, since a script group is simply an in-script dword number), or of an array element from a specific script (if the script is absent it returns unknown). It works from actcode as well",
             DescriptionRu = "позволяет узнать значение конкретной переменной (в т.ч. вернуть скриптовый объект для предмета, но не скриптовую группу кораблей, т.к. скриптовая группа - это просто внутрискриптовый номер dword) или элемента массива из конкретного скрипта (в случае отсутствия скрипта вернёт unknown). Работает в том числе и из акткода",
             Parameters =
             [
-                new("a", null, "the script name as a string (if the script is absent or not running, it returns unknown)", "название скрипта строкой (если скрипт отсутствует или не запущен, вернёт unknown)", false),
-                new("b", null, "the name of the variable or array as a string (do not give global variables, otherwise it will crash; general game variables such as t_Weapon1 may however be given)", "название переменной или массива строкой (не указывать глобалки, иначе крашнет, однако можно указывать общие игровые переменные типа t_Weapon1)", false),
+                new("a", null, "the script name as a string (if the script is absent or not running, it returns unknown)", "название скрипта строкой (если скрипт отсутствует или не запущен, вернёт unknown)", true),
+                new("b", null, "the name of the variable or array as a string (do not give global variables, otherwise it will crash; general game variables such as t_Weapon1 may however be given)", "название переменной или массива строкой (не указывать глобалки, иначе крашнет, однако можно указывать общие игровые переменные типа t_Weapon1)", true),
                 new("c", null, "the array index, if an array is being checked (the cell number as a number or the name assigned to it as a string)", "индекс массива, если проверяется массив (номер ячейки числом или присвоенное ей имя строкой)", true),
                 new("d", null, "additional indices for multidimensional arrays", "дополнительные индексы для многомерных массивов", true),
             ],
@@ -2324,7 +2324,6 @@ internal static class ScriptBuiltinTable
                 new("a", "<Group>", "the variable name or the group number", "название переменной или номер группы", false),
             ],
         },
-        new("HaveCommunicator", -1, -1),
         new("HaveProgramm", 1, 1)
         {
             DescriptionEn = "Checks whether the player has the specified anti-Dominator program",
@@ -2334,14 +2333,14 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the program number", "номер программы", false),
             ],
         },
-        new("Hit", 2, 3)
+        new("Hit", 0, 3)
         {
             ReturnType = "int",
             DescriptionEn = "Checks whether the player attacked or was attacked by a script ship (once set, the marker is never reset again)",
             DescriptionRu = "проверяет, атаковал/был ли атакован игрок скриптовым кораблём (после выставления маркер уже не обнуляется)",
             Parameters =
             [
-                new("a", "<Ship>", "the script ship (it returns 1 if the player, their Tranclucator or their partner dealt damage to this script ship)", "скриптовый корабль (вернёт 1, если игрок, его транк или партнёр нанесли урон по данному скриптовому кораблю)", false),
+                new("a", "<Ship>", "the script ship (it returns 1 if the player, their Tranclucator or their partner dealt damage to this script ship)", "скриптовый корабль (вернёт 1, если игрок, его транк или партнёр нанесли урон по данному скриптовому кораблю)", true),
             ],
         },
         new("Hitpoints", 1, 1)
@@ -2364,7 +2363,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the script place for creating the black hole's exit", "скриптовое место для создания выхода из ЧД", false),
             ],
         },
-        new("HoleCreate2", 3, 3)
+        new("HoleCreate2", 2, 3)
         {
             DescriptionEn = "Creates and returns a \"black hole\", but by the normal scheme now, with a specific entry and exit system given, the entry and exit coordinates being determined automatically (after creation they can be moved with the HoleX, HoleY functions)",
             DescriptionRu = "создаёт и возвращает \"чёрную дыру\", но уже по нормальной схеме, с указанием конкретной системы входа и выхода, при этом координаты входа и выхода будут определены автоматически (после создания можно переставить функциями HoleX, HoleY)",
@@ -2769,7 +2768,7 @@ internal static class ScriptBuiltinTable
                 new("a", "<Item>", "the script object (the name without quotes, since it is a variable)", "скриптовый объект (название без кавычек, т.к. это переменная)", false),
             ],
         },
-        new("ItemExtraSpecials", 2, 2)
+        new("ItemExtraSpecials", 1, 2)
         {
             DescriptionEn = "Returns the total number of all the special acrynic bonuses on an item, or a specific special acrynic bonus",
             DescriptionRu = "возвращает общее количество всех спецакринов на предмете, либо конкретный спецакрин",
@@ -2988,13 +2987,13 @@ internal static class ScriptBuiltinTable
             DescriptionEn = "Takes no arguments, sends Keller to the Klissans",
             DescriptionRu = "без аргументов, отправляет Келлера к клиссанам",
         },
-        new("KellerNewResearch", -1, -1)
+        new("KellerNewResearch", 0, 1)
         {
             DescriptionEn = "Takes no arguments, Keller cooperates with the pirates on new research",
             DescriptionRu = "без аргументов, Келлер сотрудничает с пиратами в новых исследованиях",
             Parameters =
             [
-                new("a", null, "the Id of the system for the research", "Id системы для исследований", false),
+                new("a", null, "the Id of the system for the research", "Id системы для исследований", true),
             ],
         },
         new("LaunchMissile", 3, 4)
@@ -3009,7 +3008,7 @@ internal static class ScriptBuiltinTable
                 new("d", null, "the missile's ordinal number (starting from 0); it is needed so that \"fan\" launches can be performed, for which the function must be called several times, giving the next number each time", "порядковый номер ракеты (начиная с 0), нужен чтобы можно было производить \"веерные\" запуски, для чего необходимо вызвать функцию несколько раз, каждый раз задавая последующий номер", true),
             ],
         },
-        new("LinkItemToScript", 2, 2)
+        new("LinkItemToScript", 1, 2)
         {
             DescriptionEn = "Enters an item into a script object",
             DescriptionRu = "занести предмет в скриптовый объект",
@@ -3019,7 +3018,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the script object (it need only be given if there is a need to enter the item into an object created in the script beforehand)", "скриптовый объект (нужно указывать только в случае, если есть необходимость занести предмет в заранее созданный в скрипте объект)", true),
             ],
         },
-        new("ListBox", 4, 4)
+        new("ListBox", 2, 4)
         {
             DescriptionEn = "Calls up a block with a list of answers built from the elements of the specified array (it takes the elements' values as str). After a specific option is chosen and \"Yes\" is pressed, it returns the index of the corresponding array element, and if the answer \"No\" was chosen it returns -1",
             DescriptionRu = "вызывает блок со списком ответов, созданного из элементов указанного массива (будет брать значение элементов в виде str). После выбора конкретного варианта и нажатия \"Да\", возвращает индекс соответствующего элемента массива, а если был выбран ответ \"Нет\", то вернёт -1",
@@ -3061,7 +3060,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the equipment", "оборудование", false),
             ],
         },
-        new("MessageBox", 4, 4)
+        new("MessageBox", 1, 4)
         {
             DescriptionEn = "Calls up a message with a button (as, for example, when the afterburner is switched on); it can be called from a dialogue, state code or OnUseCode",
             DescriptionRu = "вызывает сообщение с кнопкой (как, например, при включении форсажа) может быть вызвана из диалога, стэйт кода или OnUseCode",
@@ -3073,7 +3072,7 @@ internal static class ScriptBuiltinTable
                 new("d", null, "the offset from the MessageBox window's base position at the centre of the screen along the Y axis", "смещение от базовой позиции окна MessageBox по центру экрана по оси Y", true),
             ],
         },
-        new("MessageBoxYesNo", 4, 4)
+        new("MessageBoxYesNo", 1, 4)
         {
             DescriptionEn = "Calls up a message with a yes/no choice (on choosing yes it returns 1, on no 0)",
             DescriptionRu = "вызывает сообщение с выбором да/нет (при выборе да возвращает 1, при нет 0)",
@@ -3300,13 +3299,13 @@ internal static class ScriptBuiltinTable
                 new("b", null, "forbid/allow the player to land on the specified object", "запретить/разрешить игроку посадку на указанный объект", true),
             ],
         },
-        new("NoScanToShip", 1, 2)
+        new("NoScanToShip", 0, 2)
         {
             DescriptionEn = "Checks, sets and clears the ban on scanning a ship",
             DescriptionRu = "проверяет, устанавливает и снимает запрет сканировать корабль",
             Parameters =
             [
-                new("a", null, "the ship (or the marker 0/1 for the player)", "корабль (либо маркер 0/1 для игрока)", false),
+                new("a", null, "the ship (or the marker 0/1 for the player)", "корабль (либо маркер 0/1 для игрока)", true),
                 new("b", null, "forbid/allow scanning the ship", "запретить/разрешить сканировать корабль", true),
             ],
         },
@@ -3320,13 +3319,13 @@ internal static class ScriptBuiltinTable
                 new("b", null, "set or clear the ban on the automatic refreshing of the assortment", "установить или снять запрет на автоматическое обновление ассортимента", true),
             ],
         },
-        new("NoTalkToShip", 1, 2)
+        new("NoTalkToShip", 0, 2)
         {
             DescriptionEn = "Checks, sets and clears the ban on talking to the specified ship",
             DescriptionRu = "проверяет, устанавливает и снимает запрет разговаривать с указанным кораблём",
             Parameters =
             [
-                new("a", null, "the ship (or the marker 0/1 for the player)", "корабль (либо маркер 0/1 для игрока)", false),
+                new("a", null, "the ship (or the marker 0/1 for the player)", "корабль (либо маркер 0/1 для игрока)", true),
                 new("b", null, "forbid/allow negotiations", "запретить/разрешить переговоры", true),
             ],
         },
@@ -3613,7 +3612,7 @@ internal static class ScriptBuiltinTable
                 new("c", null, "which tech level of the project to set (from 1 to 8)", "какой технический уровень проекта установить (от 1 до 8)", true),
             ],
         },
-        new("PlanetItems", 1, 1)
+        new("PlanetItems", 1, 2)
         {
             DescriptionEn = "Returns the number of items on a planet's surface (what is collected from uninhabited planets), or a specific item from that list",
             DescriptionRu = "возвращает количество предметов на поверхности планеты (то, что собирают с незаселёнок) или конкретный предмет из этого списка",
@@ -3782,7 +3781,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the planet", "планета", false),
             ],
         },
-        new("PlanetWarriors", 1, 1)
+        new("PlanetWarriors", 1, 2)
         {
             DescriptionEn = "Returns the number of warships assigned to a planet (even if they are currently out on a sortie)",
             DescriptionRu = "возвращает число военных кораблей, приписанных планете (даже если они в данный момент находятся на вылете)",
@@ -3909,7 +3908,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "set a new number of destroyed Dominator subtypes", "установить новое число уничтоженных подтипов доминаторов", true),
             ],
         },
-        new("PlayerEqSet", 1, 2)
+        new("PlayerEqSet", 0, 2)
         {
             DescriptionEn = "Returns the number of the currently active loadout of the player's ship, or checks for the presence of other loadouts",
             DescriptionRu = "возвращает номер текущей активной комплектации корабля игрока или проверяет наличие других комплектаций",
@@ -3952,7 +3951,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "set the number of days", "установить количество дней", true),
             ],
         },
-        new("PlayerPirates", 1, 1)
+        new("PlayerPirates", 0, 1)
         {
             DescriptionEn = "Returns the number of pirate partners the player has",
             DescriptionRu = "возвращает количество пиратов-партнёров у игрока",
@@ -4160,27 +4159,26 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the mode in which the 'Galaxy' form is to be opened (for other forms this argument is not used)", "режим, в котором должна быть открыта форма 'Galaxy' (для других форм этот аргумент не используется)", true),
             ],
         },
-        new("RunFunctionFromScript", -1, -1)
+        new("RunFunctionFromScript", 0, 2)
         {
             DescriptionEn = "Runs the specified script function (and returns its result) from the specified script, provided the called function is marked in its name with the special prefix 'g_'",
             DescriptionRu = "запускает указанную скриптовую функцию (и возвращает её результат) из указанного скрипта, при условии, что вызываемая функция помечена в названии специальной приставкой 'g_'",
             Parameters =
             [
-                new("a", null, "the script name as a string (if the specified script is absent or not running, it returns unknown)", "название скрипта строкой (если указанный скрипт отсутствует или не запущен, вернёт unknown)", false),
-                new("b", null, "the function name as a string without the 'g_' prefix (if the function is absent or not marked as 'g_', it causes a crash)", "название функции строкой без приставки 'g_' (если функция отсутствует или не помечена как 'g_', то вызовет краш)", false),
+                new("a", null, "the script name as a string (if the specified script is absent or not running, it returns unknown)", "название скрипта строкой (если указанный скрипт отсутствует или не запущен, вернёт unknown)", true),
+                new("b", null, "the function name as a string without the 'g_' prefix (if the function is absent or not marked as 'g_', it causes a crash)", "название функции строкой без приставки 'g_' (если функция отсутствует или не помечена как 'g_', то вызовет краш)", true),
                 new("c", null, "the values of the called function's arguments", "значение аргументов вызываемой функции", true),
             ],
         },
-        new("SFT", 1, 1)
+        new("SFT", 0, 1)
         {
             DescriptionEn = "Writes any value to the log file (########.log in the game folder in \"Documents\") (for example, SFT('Hello World!') writes the player's name to the log); many arguments are allowed, an indispensable function for debugging",
             DescriptionRu = "выводит в лог-файл (########.log в папке игры в \"Документах\") любое значение (например, SFT('Hello World!') выведет в лог имя игрока), допускается множество аргументов, незаменимая функция для отладки",
             Parameters =
             [
-                new("a", null, "which value or string to write to the game log", "какое значение или строку вывести в игровой лог", false),
+                new("a", null, "which value or string to write to the game log", "какое значение или строку вывести в игровой лог", true),
             ],
         },
-        new("ScenarioState", -1, -1),
         new("ScriptActionsRun", -1, -1)
         {
             DescriptionEn = "Forces the processing of the requested script actions that are carried out in another thread. Quests, planetary battles, take-offs and so on. Everything that is ordered by functions containing GScriptThread.MakeRun(); Intended for use from OnUseCode (in the other cases the processing starts by itself anyway)",
@@ -4485,7 +4483,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the ship", "корабль", false),
             ],
         },
-        new("ShipArts", 1, 1)
+        new("ShipArts", 1, 2)
         {
             DescriptionEn = "The same as ShipItems(), only for artifacts, since they sit on a ship as a separate list; it returns the number of artifacts in the hold, or a specific artifact from the hold",
             DescriptionRu = "аналогично ShipItems(), только для артефактов, т.к. они находятся на корабле отдельным списком, возвращает количество артов в трюме, или конкретный арт из трюма",
@@ -4640,7 +4638,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the destination system, or the string marker for returning the date of the move", "система назначения, либо строковый маркер возвращения даты перемещения", true),
             ],
         },
-        new("ShipDestroy", 1, 1)
+        new("ShipDestroy", 1, 2)
         {
             DescriptionEn = "Hangs/removes the marker for the unconditional destruction of a ship at the end of the turn (when a new one is set it also returns the marker's previous value)",
             DescriptionRu = "вешает/снимает маркер для безусловного уничтожения корабля в конце хода (при установке нового также возвращает предыдущее значение маркера)",
@@ -4667,7 +4665,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the ship", "корабль", false),
             ],
         },
-        new("ShipEqInSlot", 3, 3)
+        new("ShipEqInSlot", 2, 3)
         {
             DescriptionEn = "Returns the equipment/weapon installed in a slot (if there is none it returns 0)",
             DescriptionRu = "возвращает установленное в слоте оборудование/оружие (при его отсутствии вернёт 0)",
@@ -4711,7 +4709,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "which amount to set", "какое количество установить", true),
             ],
         },
-        new("ShipFreeFlight", 2, 2)
+        new("ShipFreeFlight", 1, 2)
         {
             DescriptionEn = "Runs a ship's own class logic once (the logic of the script state is not taken into account), allowing it to choose its own plan of action",
             DescriptionRu = "разово запускает собственную классовую логику корабля (логика скриптового стейта в расчёт не принимается), позволяя ему выбрать свой план действий",
@@ -4927,7 +4925,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "how many days of \"sentence\" to set", "сколько дней \"отсидки\" установить", true),
             ],
         },
-        new("ShipInScript", 1, 1)
+        new("ShipInScript", 1, 2)
         {
             ReturnType = "boolean",
             DescriptionEn = "Checks whether a ship is in one of the script groups in any script and/or has OrderLock() switched on",
@@ -4967,7 +4965,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the ship", "корабль", false),
             ],
         },
-        new("ShipItems", 1, 1)
+        new("ShipItems", 1, 2)
         {
             DescriptionEn = "Returns the total number, or a specific item from the hold",
             DescriptionRu = "возвращает общее количество, или конкретный предмет из трюма",
@@ -4977,7 +4975,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the item's number in the ship's list of items (note that the ship's hull is always at number 0 and must always be there)", "номер предмета в списке предметов корабля (учтите, что под номером 0 всегда находится и всегда должен находиться корпус корабля)", true),
             ],
         },
-        new("ShipJoin", 3, 7)
+        new("ShipJoin", 2, 7)
         {
             DescriptionEn = "Enters the specified ship into a script group",
             DescriptionRu = "заносит указанный корабль в скриптовую группу",
@@ -5104,7 +5102,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "which object to replace the ship's order object with", "на какой объект заменить объект приказа корабля", true),
             ],
         },
-        new("ShipOut", 1, 1)
+        new("ShipOut", 0, 1)
         {
             DescriptionEn = "Removes a ship from its current script group (any NPC can be recorded in only one script group at a time, so it need not be given)",
             DescriptionRu = "выводит корабль из его текущей скриптовой группы (любой NPC может быть одновременно записан лишь в одну скриптовую группу, так что указывать её не требуется)",
@@ -5129,7 +5127,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the partner's number in the list (it returns the partner's ship)", "номер партнёра в списке (возвращает корабль партнёра)", true),
             ],
         },
-        new("ShipPicksItem", 2, 2)
+        new("ShipPicksItem", 2, 3)
         {
             DescriptionEn = "Returns/sets a ship's marker for picking up an item in space, or forbids it picking it up",
             DescriptionRu = "возвращает/выставляет кораблю маркер на подбор предмета в космосе, либо запрещает его подбор",
@@ -5456,7 +5454,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the weapon's number (1-5)", "номер орудия (1-5)", false),
             ],
         },
-        new("ShopItems", 1, 1)
+        new("ShopItems", 1, 2)
         {
             DescriptionEn = "Returns the number of items in an equipment shop, or a specific item from that list",
             DescriptionRu = "возвращает количество предметов в магазине оборудования или конкретный предмет из этого списка",
@@ -5518,7 +5516,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the path string to the sound in 'CacheData.Bm', for example: Sound('Sound.QuestOk') plays the sound of a completed task", "строка пути к звуку в 'CacheData.Bm', пример: Sound('Sound.QuestOk') воспроизведёт звук выполненного задания", false),
             ],
         },
-        new("SpawnMissile", 9, 10)
+        new("SpawnMissile", 9, 11)
         {
             DescriptionEn = "Spawns a missile in a system and returns a pointer to it",
             DescriptionRu = "спавнит ракету в системе, и возвращает указатель на неё",
@@ -5571,7 +5569,7 @@ internal static class ScriptBuiltinTable
             DescriptionEn = "The angle formed by three systems",
             DescriptionRu = "угол, образованный тремя системами",
         },
-        new("StarAsteroids", 1, 1)
+        new("StarAsteroids", 1, 2)
         {
             DescriptionEn = "Returns the number of asteroids in a system, or a specific asteroid in it",
             DescriptionRu = "возвращает количество астероидов в системе, или конкретный астероид в ней",
@@ -5671,7 +5669,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the black hole's number in the list", "номер ЧД в списке", true),
             ],
         },
-        new("StarItems", 1, 1)
+        new("StarItems", 1, 2)
         {
             DescriptionEn = "Returns the number of items floating about in a system, or a specific item from that list",
             DescriptionRu = "возвращает количество предметов, болтающихся в системе, или конкретный предмет из этого списка",
@@ -5700,7 +5698,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the string that is to be shown on the screen", "строка, которую необходимо вывести на экран", false),
             ],
         },
-        new("StarMapCenterView", 3, 3)
+        new("StarMapCenterView", 2, 3)
         {
             DescriptionEn = "Centres the camera on a certain point in space (without sound)",
             DescriptionRu = "центрирует камеру на определённой точке космоса (без звука)",
@@ -5747,7 +5745,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the string label", "строковая метка", true),
             ],
         },
-        new("StarMissiles", 1, 1)
+        new("StarMissiles", 1, 2)
         {
             DescriptionEn = "Returns the number of missiles in a system, or a specific missile in it",
             DescriptionRu = "возвращает количество ракет в системе, или конкретную ракету в ней",
@@ -5796,7 +5794,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "set a new owner", "установить нового владельца", true),
             ],
         },
-        new("StarPlanets", 1, 1)
+        new("StarPlanets", 1, 2)
         {
             DescriptionEn = "Returns the number of planets in a system, or a specific planet in it",
             DescriptionRu = "возвращает количество планет в системе, или конкретную планету в ней",
@@ -5806,7 +5804,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the planet's number in the system's list of planets (it returns the planet)", "номер планеты в списке планет системы (вернёт планету)", true),
             ],
         },
-        new("StarRuins", 1, 1)
+        new("StarRuins", 1, 2)
         {
             DescriptionEn = "Returns the number of stations in a system, or a specific station from that list",
             DescriptionRu = "возвращает количество станций в системе, либо конкретную станцию из этого списка",
@@ -5836,7 +5834,7 @@ internal static class ScriptBuiltinTable
                 new("b", null, "the path to the new star in Main.dat at the path 'Data.SE.Star. ...'", "путь к новой звезде в Main.dat по пути 'Data.SE.Star. ...'", false),
             ],
         },
-        new("StarShips", 1, 1)
+        new("StarShips", 1, 2)
         {
             DescriptionEn = "Returns the number of ships and stations (!) in a system",
             DescriptionRu = "возвращает количество кораблей и станций (!) в системе",
@@ -5944,7 +5942,7 @@ internal static class ScriptBuiltinTable
                 new("a", null, "the item's number in the storage's list of items", "номер предмета в списке предметов склада", false),
             ],
         },
-        new("StorageItems", 1, 1)
+        new("StorageItems", 0, 1)
         {
             DescriptionEn = "Returns the number of items in storage (which is common to all the planets and bases in the Galaxy), or a specific item",
             DescriptionRu = "возвращает количество предметов на складе (общего для всех планет и баз в Галактике) или конкретный предмет",
@@ -5998,7 +5996,7 @@ internal static class ScriptBuiltinTable
             DescriptionEn = "Takes no arguments, switches off all of Terron's weapons (the result of the Submodem firing)",
             DescriptionRu = "без аргументов, отключает всё оружие Террона (результат срабатывания Сабмодема)",
         },
-        new("TextBox", 5, 5)
+        new("TextBox", 1, 5)
         {
             DescriptionEn = "Calls up an interface for entering text, returns a string with the text entered",
             DescriptionRu = "вызывает интерфейс для ввода текста, возвращает строку с введённым текстом",

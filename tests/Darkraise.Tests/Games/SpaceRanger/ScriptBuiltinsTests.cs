@@ -90,7 +90,7 @@ public sealed class ScriptBuiltinsTests
     [Fact]
     public void EveryRegisteredBuiltinRendersASignature()
     {
-        Assert.Equal(647, ScriptBuiltins.All.Count);
+        Assert.Equal(645, ScriptBuiltins.All.Count);
         foreach (var builtin in ScriptBuiltins.All)
         {
             Assert.False(string.IsNullOrWhiteSpace(builtin.Signature), builtin.Name);
@@ -154,15 +154,46 @@ public sealed class ScriptBuiltinsTests
     [Fact]
     public void ABuiltinNeitherReferenceDescribesHasNullTextAndStillRendersASignature()
     {
-        var orphan = ScriptBuiltins.Find("HaveCommunicator");
+        var orphan = ScriptBuiltins.Find("ShipCanUseEq");
 
         Assert.NotNull(orphan);
         Assert.Null(orphan.DescriptionEn);
         Assert.Null(orphan.DescriptionRu);
         Assert.Null(orphan.ReturnType);
         Assert.Empty(orphan.Parameters);
-        Assert.False(orphan.ArityKnown);
-        Assert.Equal("HaveCommunicator()", orphan.Signature);
-        Assert.Equal("arity unknown", ScriptBuiltins.ArityText(orphan));
+
+        // Arity comes from the Pascal body, so it is known even when neither reference names the
+        // arguments; with no parameter metadata the signature still renders, just empty-handed.
+        Assert.True(orphan.ArityKnown);
+        Assert.Equal("ShipCanUseEq()", orphan.Signature);
+        Assert.Equal("2 arguments", ScriptBuiltins.ArityText(orphan));
+    }
+
+    [Fact]
+    public void ACommentedOutRegistrationIsNotABuiltin()
+    {
+        // Both lines exist in aScriptFun.pas as `//va.Add(...)`, so the engine never exposes them.
+        Assert.Null(ScriptBuiltins.Find("HaveCommunicator"));
+        Assert.Null(ScriptBuiltins.Find("ScenarioState"));
+    }
+
+    [Fact]
+    public void AGuardThatAppliesADefaultDoesNotMakeAnArgumentRequired()
+    {
+        // SF_MessageBox raises only on `High(av) < 1`; its `< 2`, `< 3` and `< 4` guards each apply
+        // a default, which proves those arguments are optional rather than mandatory.
+        var messageBox = ScriptBuiltins.Find("MessageBox");
+
+        Assert.NotNull(messageBox);
+        Assert.Equal(1, messageBox.MinArity);
+        Assert.Equal(4, messageBox.MaxArity);
+        Assert.Equal("1-4 arguments", ScriptBuiltins.ArityText(messageBox));
+
+        // SF_Hit raises on nothing at all, yet reads av[3].
+        var hit = ScriptBuiltins.Find("Hit");
+
+        Assert.NotNull(hit);
+        Assert.Equal(0, hit.MinArity);
+        Assert.Equal(3, hit.MaxArity);
     }
 }
