@@ -235,7 +235,11 @@ internal sealed class GraphNodeHost : ContainerControl
             : Node.EdgeAttachment == EdgeAttachment.Perimeter ? (showGrips ? graph.ActiveGrips(Node) : [])
             : Node.Handles;
 
-        if (Node.Connectable && showHandles && !belowAimingFloor)
+        // Below the detail floor the card is its outline and nothing else. Four dots on a ten-pixel
+        // box are noise, and unlike the aiming floor above this one is reached under Ports mode too,
+        // where ConnectAffordanceLostToZoom is always false. Hit-testing keeps the ports, as it does
+        // below the aiming floor.
+        if (Node.Connectable && showHandles && !belowAimingFloor && IsDetailVisible)
             foreach (var handle in handles)
             {
                 if (!handle.Connectable)

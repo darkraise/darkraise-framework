@@ -1,6 +1,7 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -32,21 +33,28 @@ public class NodeGraphDetailFloorTests
 
     private static (NodeGraph Graph, DetailSpy Spy) Graph(float height = CardHeight, float zoom = 1f)
     {
-        var graph = new NodeGraph { Width = 800, Height = 600, IsVisualNode = true };
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         var spy = new DetailSpy();
         graph.RegisterNodeType("card", _ => spy);
         graph.Viewport = new GraphViewport(0f, 0f, zoom);
-        graph.Nodes.Add(new GraphNode
-        {
-            Id = "n",
-            Type = "card",
-            Label = "readable",
-            X = 40f,
-            Y = 40f,
-            Width = 146f,
-            Height = height,
-        });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "n",
+                Type = "card",
+                Label = "readable",
+                X = 40f,
+                Y = 40f,
+                Width = 146f,
+                Height = height,
+            }
+        );
         return (graph, spy);
     }
 
@@ -116,5 +124,76 @@ public class NodeGraphDetailFloorTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => graph.Options.Viewport.DetailFloor = -1f);
         Assert.Throws<ArgumentOutOfRangeException>(() => graph.Options.Viewport.DetailFloor = float.NaN);
+    }
+
+    /// <summary>
+    /// The Graph helper's "card" type registers no default handles, so the port is added by hand
+    /// before the node joins the graph. Ports mode with Always visibility: the one combination in
+    /// which the aiming floor never hides a port, so only the detail floor can.
+    /// </summary>
+    private static (NodeGraph Graph, GraphNodeHost Host) GraphWithPort(float zoom, float detailFloor = 20f)
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.RegisterNodeType("card", _ => new DetailSpy());
+        graph.Options.Nodes.HandleVisibility = GraphHandleVisibility.Always;
+        graph.Options.Viewport.DetailFloor = detailFloor;
+        graph.Viewport = new GraphViewport(0f, 0f, zoom);
+        var node = new GraphNode
+        {
+            Id = "n",
+            Type = "card",
+            X = 40f,
+            Y = 40f,
+            Width = 146f,
+            Height = CardHeight,
+        };
+        node.Handles.Add(
+            new GraphHandle
+            {
+                Id = "out",
+                Kind = HandleKind.Source,
+                Side = HandleSide.Right,
+            }
+        );
+        graph.Nodes.Add(node);
+        return (graph, graph.HostFor(node)!);
+    }
+
+    [Fact]
+    public void AHostBelowTheFloorPaintsNoHandles()
+    {
+        var (graph, host) = GraphWithPort(zoom: 0.25f);
+
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+
+        Assert.False(host.IsDetailVisible);
+        Assert.Equal(0, host.HandlePaintCountForTests);
+    }
+
+    [Fact]
+    public void AHostAboveTheFloorPaintsItsHandles()
+    {
+        var (graph, host) = GraphWithPort(zoom: 1f);
+
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+
+        Assert.True(host.IsDetailVisible);
+        Assert.Equal(1, host.HandlePaintCountForTests);
+    }
+
+    [Fact]
+    public void AZeroFloorKeepsTheHandlesAtEveryZoom()
+    {
+        var (graph, host) = GraphWithPort(zoom: 0.25f, detailFloor: 0f);
+
+        VisualTreeRenderer.Render(graph, new RecordingDrawingContext(), 800, 600);
+
+        Assert.Equal(1, host.HandlePaintCountForTests);
     }
 }
