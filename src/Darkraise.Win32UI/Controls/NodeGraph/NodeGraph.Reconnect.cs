@@ -76,6 +76,7 @@ public partial class NodeGraph
         _connectionSourceHandle =
             (atEnd ? ResolveSourceHandle(edge) : ResolveTargetHandle(edge))
             ?? PerimeterGripFor(_connectionSourceNode, atEnd ? HandleKind.Source : HandleKind.Target);
+        _connectionPinnedRole = atEnd ? HandleKind.Source : HandleKind.Target;
         _connectionSnap = null;
         _connectionFreeEnd = ScreenToGraph(screenX, screenY);
         _mode = InteractionMode.Reconnecting;
@@ -93,6 +94,7 @@ public partial class NodeGraph
         var pinnedNode = _connectionSourceNode;
         var pinnedHandle = _connectionSourceHandle;
         var snap = _connectionSnap;
+        var role = _connectionPinnedRole;
         _reconnectingEdge = null;
         ResetConnectionState();
 
@@ -109,7 +111,7 @@ public partial class NodeGraph
         // consistent regardless of which end this drag actually grabbed, then gate the mutation on
         // the same validation hook a brand-new connection is subject to — it is honoured for
         // line-tinting during the drag, but the commit must not silently skip it.
-        var proposed = Normalise(pinnedNode, pinnedHandle, snap.Value.Node, snap.Value.Handle);
+        var proposed = Normalise(pinnedNode, pinnedHandle, role, snap.Value.Node, snap.Value.Handle);
         if (Options.Interaction.IsValidConnection is { } predicate && !predicate(proposed))
         {
             ApplyConnection(edge, original);

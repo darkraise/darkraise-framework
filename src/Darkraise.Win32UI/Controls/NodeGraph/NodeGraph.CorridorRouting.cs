@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Diagnostics;
 using Darkraise.Win32UI.Layout.Graph;
@@ -120,7 +120,7 @@ public partial class NodeGraph
             };
             if (!faces)
                 continue;
-            var handle = node.Handles.FirstOrDefault(h => h.Kind == kind && h.Side == side);
+            var handle = node.Handles.FirstOrDefault(h => Serves(h, kind) && h.Side == side);
             if (handle is not null)
                 ports[side] = HandlePosition(node, handle);
         }
