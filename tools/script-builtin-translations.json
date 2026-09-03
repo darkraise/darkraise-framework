@@ -1857,5 +1857,318 @@
       "the enemy ship"
     ],
     "verified": false
+  },
+  "GroupShip": {
+    "description": "Returns a specific ship from a script group",
+    "params": [
+      "the variable name or the group number",
+      "the ship's number in the script group (starting from 0)"
+    ],
+    "verified": false
+  },
+  "GroupToShip": {
+    "description": "Returns the first ship in the chosen group of the current script",
+    "params": [
+      "the variable name or the group number"
+    ],
+    "verified": false
+  },
+  "HaveProgramm": {
+    "description": "Checks whether the player has the specified anti-Dominator program",
+    "params": [
+      "the program number"
+    ],
+    "verified": false
+  },
+  "Hit": {
+    "description": "Checks whether the player attacked or was attacked by a script ship (once set, the marker is never reset again)",
+    "params": [
+      "the script ship (it returns 1 if the player, their Tranclucator or their partner dealt damage to this script ship)"
+    ],
+    "verified": false
+  },
+  "Hitpoints": {
+    "description": "Returns a ship's current structure value (an obsolete function)",
+    "params": [
+      "the hull itself or the ship using it"
+    ],
+    "verified": false
+  },
+  "HoleCreate": {
+    "description": "An obsolete, inconvenient function; it creates and returns a \"black hole\" with a random entry and exit system, the coordinates of the entry and exit points having to be given by means of script places declared in advance in the script calling the function",
+    "params": [
+      "the script place for creating the black hole's entrance",
+      "the script place for creating the black hole's exit"
+    ],
+    "verified": false
+  },
+  "HoleCreate2": {
+    "description": "Creates and returns a \"black hole\", but by the normal scheme now, with a specific entry and exit system given, the entry and exit coordinates being determined automatically (after creation they can be moved with the HoleX, HoleY functions)",
+    "params": [
+      "the system with the entrance to the black hole",
+      "the system with the exit from the black hole",
+      "the path to the skin for the black hole being created ('Hole.00' by default)"
+    ],
+    "verified": false
+  },
+  "HoleGraph": {
+    "description": "Returns or sets the skin of the specified black hole",
+    "params": [
+      "the black hole",
+      "the path to the new skin"
+    ],
+    "verified": false
+  },
+  "HoleMamaCreate": {
+    "description": "Takes no arguments, left over from SR1, Mahpella's black hole",
+    "params": [],
+    "verified": false
+  },
+  "HoleMap": {
+    "description": "Returns or sets the arcade battle map for a black hole",
+    "params": [
+      "the black hole",
+      "the path and name of the arcade battle map ('ABMap.Map_name'), or a special marker"
+    ],
+    "verified": false
+  },
+  "HoleStar1": {
+    "description": "Returns or sets the system with the entrance to a specific black hole",
+    "params": [
+      "the black hole",
+      "the system to move the entry point to"
+    ],
+    "verified": false
+  },
+  "HoleStar2": {
+    "description": "Returns or sets the system with the exit from a specific black hole",
+    "params": [
+      "the black hole",
+      "the system to move the black hole's exit point to"
+    ],
+    "verified": false
+  },
+  "HoleTurnCreate": {
+    "description": "Returns or sets the turn on which a black hole was created (in effect it determines the day on which it closes)",
+    "params": [
+      "the black hole",
+      "which creation turn to set"
+    ],
+    "verified": false
+  },
+  "HoleX1": {
+    "description": "Returns or sets the X coordinate of a black hole's entrance",
+    "params": [
+      "the black hole",
+      "the new X coordinate"
+    ],
+    "verified": false
+  },
+  "HoleX2": {
+    "description": "Returns or sets the X coordinate of a black hole's exit",
+    "params": [
+      "the black hole",
+      "the new X coordinate"
+    ],
+    "verified": false
+  },
+  "HoleY1": {
+    "description": "Returns or sets the Y coordinate of a black hole's entrance",
+    "params": [
+      "the black hole",
+      "the new Y coordinate"
+    ],
+    "verified": false
+  },
+  "HoleY2": {
+    "description": "Returns or sets the Y coordinate of a black hole's exit",
+    "params": [
+      "the black hole",
+      "the new Y coordinate"
+    ],
+    "verified": false
+  },
+  "HullDamage": {
+    "description": "Returns the current damage percentage of a ship's hull (from 0 to 100, where 0 is a completely intact hull)",
+    "params": [
+      "the hull itself or the ship using it"
+    ],
+    "verified": false
+  },
+  "HullDamageSuspectibility": {
+    "description": "Returns a hull's current susceptibility to a certain damage type (taking all the applied bonuses into account)",
+    "params": [
+      "the hull itself or the ship using it",
+      "the susceptibility type as a number, or the whole damage set for automatically determining the main type of \"incoming\" damage"
+    ],
+    "verified": false
+  },
+  "HullHP": {
+    "description": "Returns or sets a hull's durability reserve",
+    "params": [
+      "the hull itself or the ship using it",
+      "how many HP to set for the hull as a number, or a percentage as a string (it also returns the number of HP before the change)"
+    ],
+    "verified": false
+  },
+  "HullSeries": {
+    "description": "Returns (-1 when there is no series) or sets a hull's series",
+    "params": [
+      "the hull",
+      "the number of the series to set (-1 - remove the series)"
+    ],
+    "verified": false
+  },
+  "HullSpecial": {
+    "description": "Returns/applies an acrin to a hull (it returns -1 if there is no acrin)",
+    "params": [
+      "the hull itself or the ship using it",
+      "which acrin to apply (-1 - remove the acrin)"
+    ],
+    "verified": false
+  },
+  "HullType": {
+    "description": "Returns or sets the type of the specified hull",
+    "params": [
+      "the hull itself or the ship using it",
+      "which type to set"
+    ],
+    "verified": false
+  },
+  "Id": {
+    "description": "Returns the Id of any object that has an Id",
+    "params": [
+      "the object"
+    ],
+    "verified": false
+  },
+  "IdToItem": {
+    "description": "Returns an item by its Id (including an item that is in storage)",
+    "params": [
+      "the item Id (if 0 is passed it returns 0)"
+    ],
+    "verified": false
+  },
+  "IdToPlanet": {
+    "description": "Returns a planet by its Id",
+    "params": [
+      "the planet Id (values below 1 must not be substituted)"
+    ],
+    "verified": false
+  },
+  "IdToShip": {
+    "description": "Returns a ship by its Id",
+    "params": [
+      "the ship Id (values below 1 must not be substituted)",
+      "the marker (not 0) for making the game crash when zero is received as the first argument"
+    ],
+    "verified": false
+  },
+  "ImportAll": {
+    "description": "Automatically declares and loads into variables all the functions from a dll library declared in Main",
+    "params": [
+      "the library name as a string"
+    ],
+    "verified": false
+  },
+  "ImportedFunction": {
+    "description": "Performs a simplified declaration of a new function from a dll, provided the library and the required function from it have been specified beforehand in Main.dat",
+    "params": [
+      "the name of the library declared in Main as a string",
+      "the name of the specific function as a string (for example: unknown PortionInDiapason = ImportedFunction('UtilityFunctions', 'PortionInDiapason');)"
+    ],
+    "verified": false
+  },
+  "InjectAnswer": {
+    "description": "Adds an answer to a script dialogue (!!!AddDialogInject() or a dialogue object is required first!!!)",
+    "params": [
+      "the name of the dialogue (as a string) that will start when this answer is chosen (a dialogue from another script can be added*)",
+      "the answer text",
+      "the value that will be assigned to the local script variable GAnswerData (has type dword)",
+      "the executable code as a string that fires when the player clicks this answer"
+    ],
+    "verified": false
+  },
+  "InterfaceImage": {
+    "description": "Returns/sets an element's picture (it hangs an override); if the image in the element was not previously changed by this function, it returns an empty string",
+    "params": [
+      "the form name as a string",
+      "the element name (only for the GI, GAI or Image classes, or any element in the case of replacing a parameter)",
+      "the path to the new image, or a pointer to the replacement of a specific parameter of the chosen element, details below"
+    ],
+    "verified": false
+  },
+  "InterfacePos": {
+    "description": "Sets (hangs an override with) the new coordinates of the specified element",
+    "params": [
+      "the form name as a string",
+      "the element name",
+      "the offset along the X axis",
+      "the offset along the Y axis (offset means the offset relative to the element's current location)",
+      "the element's position along the Z axis (here it is always an exact position, not an offset)"
+    ],
+    "verified": false
+  },
+  "InterfaceSize": {
+    "description": "Sets (hangs an override on) an element's Size parameter",
+    "params": [
+      "the form name as a string",
+      "the element name",
+      "the size along the X axis",
+      "the size along the Y axis"
+    ],
+    "verified": false
+  },
+  "InterfaceState": {
+    "description": "Adds a script state override to an element (Panel, GraphButton, Image and so on), or returns the state of an override that is already there",
+    "params": [
+      "the form name as a string",
+      "the element name",
+      "set the override"
+    ],
+    "verified": false
+  },
+  "InterfaceText": {
+    "description": "Returns/sets an element's text (it hangs an override); if the text in the element was not previously changed by this function, it returns an empty string",
+    "params": [
+      "the form name as a string",
+      "the element name (only for the Label and Edit types)",
+      "the new text"
+    ],
+    "verified": false
+  },
+  "InventNewCustomWeapon": {
+    "description": "Creates a new weapon type with the specified name and writes it into the save, returns a pointer to the type object",
+    "params": [
+      "the name",
+      "the type of the base gun whose stats will initially be copied (by default - the industrial laser)"
+    ],
+    "verified": false
+  },
+  "IsChameleon": {
+    "description": "Checks whether a chameleon is currently applied to a ship (not camouflage, but specifically a \"chameleon\", that is a visual change of the hull's appearance)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "IsFilm": {
+    "description": "Checks whether the display of a turn is currently playing (that is, whether ships are flying/shooting across the screen); if they are flying, operations changing skins may work incorrectly",
+    "params": [],
+    "verified": false
+  },
+  "IsPlayer": {
+    "description": "Checks whether a ship is the player (the same can be checked as if(ship == Player()), but IsPlayer() is more efficient)",
+    "params": [
+      "the ship (on receiving 0 it returns 0)"
+    ],
+    "verified": false
+  },
+  "IsScriptActive": {
+    "description": "Checks whether the specified script exists and is active",
+    "params": [
+      "the script name as a string"
+    ],
+    "verified": false
   }
 }
