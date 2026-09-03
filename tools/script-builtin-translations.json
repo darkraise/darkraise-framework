@@ -1285,5 +1285,264 @@
     "description": "Takes no arguments, returns the amount of money in the player's account at the moment the game began",
     "params": [],
     "verified": false
+  },
+  "ForceNextDay": {
+    "description": "Takes no arguments, forcibly starts the next turn",
+    "params": [],
+    "verified": false
+  },
+  "FormChange": {
+    "description": "Performs a transition to another form",
+    "params": [
+      "the form name as a string",
+      "the specific ship/station, if the opening of the 'Ship' or 'Scaner' form is being called (the 'Ship' or 'Scaner' form will be opened for the specified ship)"
+    ],
+    "verified": false
+  },
+  "FormCurShip": {
+    "description": "Takes no arguments, returns the ship for which the 'Ship' or 'Scaner' form is currently open (it helps to determine that the 'Ship' form is open for a station or a Tranclucator rather than for the player's ship)",
+    "params": [],
+    "verified": false
+  },
+  "FormShipCurItem": {
+    "description": "Allows interaction with the item held \"in hand\" (picked up)",
+    "params": [
+      "the type of check or action with the item in hand",
+      "a pointer to the new item, if the 'Replace' action was chosen in the first argument"
+    ],
+    "verified": false
+  },
+  "Format": {
+    "description": "Searches the first argument (a string) for the character combination from the second argument and replaces it with the third; using many replacements in a single operation is allowed",
+    "params": [
+      "the source string (or, if this is the only argument, it allows a string to be assembled in it using the standard replacement tags '<br>', '<ll>', '<Player>' and '<PlayerFull>' without additional re-substitution manipulations)",
+      "what to replace in the source string",
+      "what to replace it with"
+    ],
+    "verified": false
+  },
+  "FreeItem": {
+    "description": "Removes an item from the game and frees the memory allocated for it",
+    "params": [
+      "the item"
+    ],
+    "verified": false
+  },
+  "GAllCntRun": {
+    "description": "Returns the total number of active scripts",
+    "params": [
+      "the script type number (written when the script is declared in Main); it returns the number of active scripts with this class"
+    ],
+    "verified": false
+  },
+  "GCntRun": {
+    "description": "Returns the total number of launches of the specified script over the whole of the current game session",
+    "params": [
+      "the script name as a string (it is convenient to substitute the GScriptName variable)"
+    ],
+    "verified": false
+  },
+  "GLastTurnRun": {
+    "description": "Returns the turn on which the script was last launched (if the script has not been launched yet, it returns 0)",
+    "params": [
+      "the script name as a string (it is convenient to substitute the GScriptName variable)",
+      "the new value (by default it returns 0) that this function will return if the specified script has not been launched yet"
+    ],
+    "verified": false
+  },
+  "GRun": {
+    "description": "Takes no arguments, runs the current script (works only from the script's global code)",
+    "params": [],
+    "verified": false
+  },
+  "GalaxyDiffLevels": {
+    "description": "Returns the average game difficulty, or the value of one of the specific settings (from 50 to 500); with no arguments it returns the overall difficulty, the numbers of the individual settings",
+    "params": [],
+    "verified": false
+  },
+  "GalaxyDominatorResearchMaterial": {
+    "description": "Returns/sets the amount of material for researching anti-Dominator technologies at a scientific base",
+    "params": [
+      "a number; it returns the amount of material (in tons) for researching a specific Dominator series",
+      "set a new value"
+    ],
+    "verified": false
+  },
+  "GalaxyDominatorResearchPercent": {
+    "description": "Returns/sets the percentage of research into anti-Dominator technologies at a scientific base (it returns the value as float)",
+    "params": [
+      "a number; it returns the research percentage for a specific Dominator series",
+      "set a new value"
+    ],
+    "verified": false
+  },
+  "GalaxyEventData": {
+    "description": "Returns the numeric data of a galactic event",
+    "params": [
+      "the event number from the list (it returns the number of data types available for this event)",
+      "the data type number (it returns the value of the specified data type of the event)"
+    ],
+    "verified": false
+  },
+  "GalaxyEventDate": {
+    "description": "Returns the date of a galactic event",
+    "params": [
+      "the event number from the list"
+    ],
+    "verified": false
+  },
+  "GalaxyEventType": {
+    "description": "Returns the type of a galactic event as a string",
+    "params": [
+      "the event number from the list"
+    ],
+    "verified": false
+  },
+  "GalaxyEvents": {
+    "description": "Takes no arguments, returns all the most recent galactic events saved in memory (the oldest of them are gradually removed)",
+    "params": [],
+    "verified": false
+  },
+  "GalaxyEventsTextData": {
+    "description": "Returns the text data of a galactic event",
+    "params": [
+      "the event number from the list (it returns the number of string data types available for this event)",
+      "the data type number (it returns the value of the specified string data type of the event)"
+    ],
+    "verified": false
+  },
+  "GalaxyHoles": {
+    "description": "Returns the number of black holes in the galaxy, or a specific black hole from that list",
+    "params": [
+      "the black hole's number in the list; it returns the specific black hole"
+    ],
+    "verified": false
+  },
+  "GalaxyMoney": {
+    "description": "Returns the current average galactic amount of money (the result is counted from the Rangers' average capital) in gradations from insignificant to enormous",
+    "params": [
+      "the amount modifier (substituted as a natural-number division)",
+      "the race modifier (used for determining the cost of equipment, for example)"
+    ],
+    "verified": false
+  },
+  "GalaxyPtr": {
+    "description": "Takes no arguments, returns a pointer to the current object of the game Galaxy",
+    "params": [],
+    "verified": false
+  },
+  "GalaxyRangers": {
+    "description": "Returns the total number of Rangers in the Galaxy (including all those excluded from the rating), or a specific Ranger among them",
+    "params": [
+      "the Ranger's number in the list (it returns the specific Ranger, including those excluded from the rating)"
+    ],
+    "verified": false
+  },
+  "GalaxySectors": {
+    "description": "Returns the total number of sectors in the Galaxy, or a specific sector from the list by its number (starting from 0)",
+    "params": [
+      "the sector number (it always equals the sector Id minus 1)"
+    ],
+    "verified": false
+  },
+  "GalaxyShipId": {
+    "description": "Takes no arguments, returns the Id that will be assigned to the next ship born",
+    "params": [],
+    "verified": false
+  },
+  "GalaxyStar": {
+    "description": "Returns a specific system by its number (starting from 0)",
+    "params": [
+      "the system's number in the Galaxy's list of systems (it always equals the system Id minus 1)"
+    ],
+    "verified": false
+  },
+  "GalaxyStars": {
+    "description": "Takes no arguments, returns the total number of systems in the Galaxy",
+    "params": [],
+    "verified": false
+  },
+  "GalaxyTechLevel": {
+    "description": "Returns the current Galactic tech level (GTL) from 1 to 8 (by default the GTL is 3 at the start of the game)",
+    "params": [],
+    "verified": false
+  },
+  "GameDateTxtByTurn": {
+    "description": "Returns a string with the date of the specified turn (for example - 21 April 3301)",
+    "params": [
+      "the turn number"
+    ],
+    "verified": false
+  },
+  "GenerateCodeStringFromBlock": {
+    "description": "Compresses the code from a Lang block into a single continuous string, thereby preparing it for execution by a script",
+    "params": [
+      "the path to the section with the code (ActCode or UseCode) in Lang"
+    ],
+    "verified": false
+  },
+  "GetAchievementCOALLITION": {
+    "description": "Takes no arguments, grants the achievement \"For the Coalition!\"",
+    "params": [],
+    "verified": false
+  },
+  "GetAchievementGIRLSHIRE": {
+    "description": "Takes no arguments, grants the achievement \"If I were a sultan...\"",
+    "params": [],
+    "verified": false
+  },
+  "GetAchievementGIRLSQUEST": {
+    "description": "Takes no arguments, grants the achievement \"Henpecked\"",
+    "params": [],
+    "verified": false
+  },
+  "GetAchievementHULL": {
+    "description": "Takes no arguments, grants the achievement \"Peace and order!\"",
+    "params": [],
+    "verified": false
+  },
+  "GetAchievementPIRATEWIN": {
+    "description": "Takes no arguments, grants the achievement \"Rachehan and all, all, all\"",
+    "params": [],
+    "verified": false
+  },
+  "GetAchievementSHU": {
+    "description": "Takes no arguments, grants the achievement \"Clone slayer\"",
+    "params": [],
+    "verified": false
+  },
+  "GetArtFromShip": {
+    "description": "The same as GetItemFromShip(), but it takes an artifact out of a ship's hold, since all artifacts are stored on a ship as a separate list (it returns a pointer to the artifact taken out)",
+    "params": [
+      "the ship",
+      "the artifact itself (when a variable of type dword is passed) or the artifact's number (when a variable of type int is passed) in the ship's list of artifacts"
+    ],
+    "verified": false
+  },
+  "GetCustomWeaponData": {
+    "description": "Returns various parameters for a specific type of custom or original (!) weapon",
+    "params": [],
+    "verified": false
+  },
+  "GetCustomWeaponInfo": {
+    "description": "Returns a pointer to the section with a custom gun's stats",
+    "params": [
+      "the name of the custom weapon type"
+    ],
+    "verified": false
+  },
+  "GetCustomWeaponPrimaryDamageType": {
+    "description": "Returns the base damage type for the specified type of custom or original (!) weapon",
+    "params": [
+      "the custom weapon type (to obtain the damage type of an original weapon its numeric type must be substituted here as int, and for a custom one the string type as str)"
+    ],
+    "verified": false
+  },
+  "GetData": {
+    "description": "Gets numeric data of type dword (4 variables per script ship) for a script ship (one that is in a group)",
+    "params": [
+      "the number of the variable whose value is to be returned (0-3)"
+    ],
+    "verified": false
   }
 }
