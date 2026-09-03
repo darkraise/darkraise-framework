@@ -70,6 +70,9 @@ public partial class NodeGraph
         if (!Options.Interaction.Interactive)
             return cursors.Idle;
 
+        if (_drawAnnotationArmed)
+            return cursors.Draw;
+
         if (ReconnectTargetAt(x, y) is not null)
             return cursors.Reconnect;
         if (WaypointGripAt(x, y) is { } grip)

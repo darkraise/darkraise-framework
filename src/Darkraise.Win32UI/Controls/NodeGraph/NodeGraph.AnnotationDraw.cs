@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -33,26 +33,29 @@ public partial class NodeGraph
     /// <summary>Whether the next left press will draw an annotation rather than select or pan.</summary>
     public bool IsDrawAnnotationArmed => _drawAnnotationArmed;
 
-    /// <summary>
-    /// Arm a one-shot draw: the next left press-drag-release, on blank canvas or over a node,
-    /// raises <see cref="AnnotationDrawn"/> and the mode clears. A press without a drag reports a
-    /// 200 x 120 rectangle at the press point. Escape or <see cref="CancelDrawAnnotation"/> disarms.
-    /// A locked graph never arms: it could not create what the gesture reports.
-    /// </summary>
     public void BeginDrawAnnotation()
     {
         if (!Options.Interaction.Interactive)
             return;
         CancelActiveGesture();
         _drawAnnotationArmed = true;
+
+        // The hovered host now; every other host picks the cursor up from hover as the pointer
+        // reaches it, the same way it would for any other at-rest cursor.
+        ApplyCursor(Options.Cursors.Draw, HoveredHost);
     }
 
     public void CancelDrawAnnotation()
     {
         _drawAnnotationArmed = false;
-        if (_mode == InteractionMode.DrawingAnnotation)
-        {
+        bool drawing = _mode == InteractionMode.DrawingAnnotation;
+        if (drawing)
             _mode = InteractionMode.None;
+
+        RestoreCursor();
+
+        if (drawing)
+        {
             ReleaseMouseCapture();
             Invalidate();
         }
@@ -67,6 +70,7 @@ public partial class NodeGraph
         _gestureButton = MouseButton.Left;
         _mode = InteractionMode.DrawingAnnotation;
         CaptureMouse();
+        ApplyCursor(Options.Cursors.Draw, HoveredHost);
     }
 
     private void UpdateAnnotationDraw(int screenX, int screenY)
@@ -82,6 +86,7 @@ public partial class NodeGraph
         bool moved = _drawMoved || ExceedsDragThreshold(screenX, screenY);
         var a = ScreenToGraph(_pressX, _pressY);
         _mode = InteractionMode.None;
+        RestoreCursor();
         ReleaseMouseCapture();
         Invalidate();
 
