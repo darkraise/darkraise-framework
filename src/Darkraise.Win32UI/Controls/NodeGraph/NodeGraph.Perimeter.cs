@@ -30,6 +30,25 @@ public partial class NodeGraph
         node.EdgeAttachment == EdgeAttachment.Perimeter || Options.Interaction.ConnectMode == GraphConnectMode.Center;
 
     /// <summary>
+    /// Whether one end of an edge meets its node's outline. The edge's own override for that end
+    /// wins outright — over the node and over the centre-mode clause, so one edge can be pinned to a
+    /// port on a canvas whose nodes otherwise anchor anywhere — and only an Inherit end asks the node.
+    /// </summary>
+    internal bool AnchorsOnPerimeter(GraphEdge edge, bool atEnd)
+    {
+        var node = Nodes[atEnd ? edge.TargetId : edge.SourceId];
+        if (node is null)
+            return false;
+
+        return (atEnd ? edge.TargetAttachment : edge.SourceAttachment) switch
+        {
+            EdgeAttachmentOverride.Fixed => false,
+            EdgeAttachmentOverride.Perimeter => true,
+            _ => AnchorsOnPerimeter(node),
+        };
+    }
+
+    /// <summary>
     /// Where an edge meets one of its nodes, and the side it leaves from. A fixed end resolves its
     /// handle as before; a perimeter end aims at the far side's point of interest — the opposite
     /// node's centre — and returns the outline point facing it. Null when the node or its handle
@@ -42,7 +61,7 @@ public partial class NodeGraph
         if (node is null || other is null)
             return null;
 
-        if (!AnchorsOnPerimeter(node))
+        if (!AnchorsOnPerimeter(edge, atEnd))
         {
             var handle = atEnd ? ResolveTargetHandle(edge) : ResolveSourceHandle(edge);
             return handle is null ? null : (HandlePosition(node, handle), handle.Side);
@@ -67,7 +86,7 @@ public partial class NodeGraph
         if (edge.Waypoints.Count > 0)
             return atEnd ? edge.Waypoints[^1] : edge.Waypoints[0];
 
-        if (!AnchorsOnPerimeter(other))
+        if (!AnchorsOnPerimeter(edge, !atEnd))
         {
             var handle = atEnd ? ResolveSourceHandle(edge) : ResolveTargetHandle(edge);
             if (handle is not null)
