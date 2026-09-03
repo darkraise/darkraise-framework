@@ -1,0 +1,303 @@
+﻿namespace Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Schema;
+
+using System.Collections.Generic;
+
+/// <summary>
+/// Every enumeration and bitmask a script payload stores as a bare integer, transcribed from the
+/// 2004 RScript forms that authored the corpus (<c>Form_Planet</c>, <c>Form_StarShip</c>,
+/// <c>Form_Item</c>, <c>Form_State</c>, <c>Form_Place</c>, <c>Form_Ether</c>, <c>Form_GroupLink</c>)
+/// and cross-checked against the modding reference's §8.1 and §8.3.
+/// <para/>
+/// Two conventions run through the file. In a BIT table (<see cref="Race"/>, <see cref="Owner"/>,
+/// <see cref="Economy"/>, <see cref="Government"/>, <see cref="ShipType"/>) a
+/// <see cref="ScriptChoice.Value"/> is the 1-based bit index, because bit 0 of each of those masks
+/// is a "Use" flag rather than a member. In every other table it is the stored integer.
+/// <para/>
+/// Russian labels exist only for the seven race and owner names, which are the game's own strings.
+/// The 2004 tool is English-only and no other Russian source is in reach; the rest stay null until
+/// a later sub-project overlays Lang data.
+/// </summary>
+public static class ScriptValueTables
+{
+    /// <summary>Planet race bits. Form_Planet.pas:360-365.</summary>
+    public static IReadOnlyList<ScriptChoice> Race { get; } =
+    [
+        new(1, "Maloc", "Maloc", "Малоки", "Race/2EmMaloc"),
+        new(2, "Peleng", "Peleng", "Пеленги", "Race/2EmPeleng"),
+        new(3, "People", "People", "Люди", "Race/2EmPeople"),
+        new(4, "Fei", "Fei", "Фэяне", "Race/2EmFei"),
+        new(5, "Gaal", "Gaal", "Гаальцы", "Race/2EmGaal"),
+    ];
+
+    /// <summary>
+    /// Owner bits on TPlanet, TStarShip and TGroup — the race bits plus Kling, None and ByPlayer.
+    /// Form_Planet.pas:367-375. The ship and group forms leave bit 7 (None) off their page, but the
+    /// mask is the same one, so the table is shared.
+    /// </summary>
+    public static IReadOnlyList<ScriptChoice> Owner { get; } =
+    [
+        new(1, "Maloc", "Maloc", "Малоки", "Race/2EmMaloc"),
+        new(2, "Peleng", "Peleng", "Пеленги", "Race/2EmPeleng"),
+        new(3, "People", "People", "Люди", "Race/2EmPeople"),
+        new(4, "Fei", "Fei", "Фэяне", "Race/2EmFei"),
+        new(5, "Gaal", "Gaal", "Гаальцы", "Race/2EmGaal"),
+        new(6, "Kling", "Kling", "Доминаторы", "Race/2EmKling"),
+        new(7, "None", "None", "Неизвестно", "Race/2EmNone"),
+        new(8, "ByPlayer", "As player", null, null),
+    ];
+
+    /// <summary>TItem.Owner is an INDEX, not a mask. Modding reference §8.1.</summary>
+    public static IReadOnlyList<ScriptChoice> OwnerIndex { get; } =
+    [
+        new(0, "Maloc", "Maloc", "Малоки", "Race/2EmMaloc"),
+        new(1, "Peleng", "Peleng", "Пеленги", "Race/2EmPeleng"),
+        new(2, "People", "People", "Люди", "Race/2EmPeople"),
+        new(3, "Fei", "Fei", "Фэяне", "Race/2EmFei"),
+        new(4, "Gaal", "Gaal", "Гаальцы", "Race/2EmGaal"),
+        new(5, "Kling", "Kling", "Доминаторы", "Race/2EmKling"),
+        new(6, "None", "None", "Неизвестно", "Race/2EmNone"),
+        new(7, "PirateClan", "Pirate clan", null, null),
+    ];
+
+    /// <summary>Planet economy bits. Form_Planet.pas:377-380.</summary>
+    public static IReadOnlyList<ScriptChoice> Economy { get; } =
+    [
+        new(1, "Agricultural", "Agricultural", null, null),
+        new(2, "Industrial", "Industrial", null, null),
+        new(3, "Mixed", "Mixed", null, null),
+    ];
+
+    /// <summary>Planet government bits. Form_Planet.pas:382-387.</summary>
+    public static IReadOnlyList<ScriptChoice> Government { get; } =
+    [
+        new(1, "Anarchy", "Anarchy", null, null),
+        new(2, "Dictatorship", "Dictatorship", null, null),
+        new(3, "Monarchy", "Monarchy", null, null),
+        new(4, "Republic", "Republic", null, null),
+        new(5, "Democracy", "Democracy", null, null),
+    ];
+
+    /// <summary>
+    /// Ship.Type and Group.Type share one mask. Bits 1-25 from Form_StarShip.pas:390-415 and its
+    /// Info label array at :281; the six Dominator tiers run clan-major (all six Blazers, then
+    /// Keller, then Terron). Bits 26-30 appear in HD values with no known meaning, so they carry
+    /// their own number as a label rather than a guess.
+    /// </summary>
+    public static IReadOnlyList<ScriptChoice> ShipType { get; } =
+    [
+        new(1, "Ranger", "Ranger", null, null),
+        new(2, "Warrior", "Warrior", null, null),
+        new(3, "Pirate", "Pirate", null, null),
+        new(4, "Transport", "Transport", null, null),
+        new(5, "Liner", "Liner", null, null),
+        new(6, "Diplomat", "Diplomat", null, null),
+        new(7, "BlazerK0", "K0 Blazer", null, null),
+        new(8, "BlazerK1", "K1 Blazer", null, null),
+        new(9, "BlazerK2", "K2 Blazer", null, null),
+        new(10, "BlazerK3", "K3 Blazer", null, null),
+        new(11, "BlazerK4", "K4 Blazer", null, null),
+        new(12, "BlazerK5", "K5 Blazer", null, null),
+        new(13, "KellerK0", "K0 Keller", null, null),
+        new(14, "KellerK1", "K1 Keller", null, null),
+        new(15, "KellerK2", "K2 Keller", null, null),
+        new(16, "KellerK3", "K3 Keller", null, null),
+        new(17, "KellerK4", "K4 Keller", null, null),
+        new(18, "KellerK5", "K5 Keller", null, null),
+        new(19, "TerronK0", "K0 Terron", null, null),
+        new(20, "TerronK1", "K1 Terron", null, null),
+        new(21, "TerronK2", "K2 Terron", null, null),
+        new(22, "TerronK3", "K3 Terron", null, null),
+        new(23, "TerronK4", "K4 Terron", null, null),
+        new(24, "TerronK5", "K5 Terron", null, null),
+        new(25, "Tranclucator", "Tranclucator", null, null),
+        new(26, "Bit26", "Bit 26", null, null),
+        new(27, "Bit27", "Bit 27", null, null),
+        new(28, "Bit28", "Bit 28", null, null),
+        new(29, "Bit29", "Bit 29", null, null),
+        new(30, "Bit30", "Bit 30", null, null),
+    ];
+
+    /// <summary>TItem.Class. Form_Item.dfm's class combo; modding reference §8.1.</summary>
+    public static IReadOnlyList<ScriptChoice> ItemClass { get; } =
+    [
+        new(0, "Equipment", "Equipment", null, null),
+        new(1, "Weapon", "Weapon", null, null),
+        new(2, "Goods", "Goods", null, null),
+        new(3, "Artifact", "Artifact", null, null),
+        new(4, "Useless", "Useless", null, null),
+        new(5, "Unknown", "Unknown", null, null),
+    ];
+
+    /// <summary>Item.Type for Class 0. Form_Item.dfm's Equipment page.</summary>
+    public static IReadOnlyList<ScriptChoice> EquipmentType { get; } =
+    [
+        new(0, "FuelTanks", "FuelTanks", null, null),
+        new(1, "Engine", "Engine", null, null),
+        new(2, "Radar", "Radar", null, null),
+        new(3, "Scaner", "Scaner", null, null),
+        new(4, "RepairRobot", "RepairRobot", null, null),
+        new(5, "CargoHook", "CargoHook", null, null),
+        new(6, "DefGenerator", "DefGenerator", null, null),
+    ];
+
+    /// <summary>
+    /// Item.Type for Class 1. The 2004 form lists fifteen weapons (Form_Item.pas:188); HD ships
+    /// eighteen (modding reference §8.1, Lang.dat Items.Weapon.Name.1..18), so the last three are
+    /// named by their 1-based weapon number the way the form numbers the rest.
+    /// </summary>
+    public static IReadOnlyList<ScriptChoice> WeaponType { get; } =
+    [
+        new(0, "Weapon1", "Photon gun", null, null),
+        new(1, "Weapon2", "Industrial laser", null, null),
+        new(2, "Weapon3", "Zipgun", null, null),
+        new(3, "Weapon4", "Graviton beamer", null, null),
+        new(4, "Weapon5", "Retractor", null, null),
+        new(5, "Weapon6", "Keller's phaser", null, null),
+        new(6, "Weapon7", "Aeonic blaster", null, null),
+        new(7, "Weapon8", "X-defibrillator", null, null),
+        new(8, "Weapon9", "Submesonic cannon", null, null),
+        new(9, "Weapon10", "Field annihilator", null, null),
+        new(10, "Weapon11", "Tachyon blade", null, null),
+        new(11, "Weapon12", "Vortex projector", null, null),
+        new(12, "Weapon13", "Ultimate matrix", null, null),
+        new(13, "Weapon14", "Hellwave", null, null),
+        new(14, "Weapon15", "Eyes of Machpella", null, null),
+        new(15, "Weapon16", "Weapon 16", null, null),
+        new(16, "Weapon17", "Weapon 17", null, null),
+        new(17, "Weapon18", "Weapon 18", null, null),
+    ];
+
+    /// <summary>Item.Type for Class 2. Form_Item.dfm's Goods page.</summary>
+    public static IReadOnlyList<ScriptChoice> GoodsType { get; } =
+    [
+        new(0, "Food", "Food", null, null),
+        new(1, "Medicine", "Medicine", null, null),
+        new(2, "Technics", "Technics", null, null),
+        new(3, "Luxury", "Luxury", null, null),
+        new(4, "Minerals", "Minerals", null, null),
+        new(5, "MineralsNatural", "Minerals (natural)", null, null),
+        new(6, "Alcohol", "Alcohol", null, null),
+        new(7, "Arms", "Arms", null, null),
+        new(8, "Narcotics", "Narcotics", null, null),
+        new(9, "Protoplasm", "Protoplasm", null, null),
+    ];
+
+    /// <summary>
+    /// Item.Type for Class 3. The sixteen 2004 artefacts (Form_Item.pas:190) are named by their own
+    /// sysname, which is how Lang.dat keys them; HD extends the space to 30 with no published names.
+    /// </summary>
+    public static IReadOnlyList<ScriptChoice> ArtifactType { get; } =
+    [
+        new(0, "ArtefactHull", "ArtefactHull", null, null),
+        new(1, "ArtefactFuel", "ArtefactFuel", null, null),
+        new(2, "ArtefactSpeed", "ArtefactSpeed", null, null),
+        new(3, "ArtefactPower", "ArtefactPower", null, null),
+        new(4, "ArtefactRadar", "ArtefactRadar", null, null),
+        new(5, "ArtefactScaner", "ArtefactScaner", null, null),
+        new(6, "ArtefactDroid", "ArtefactDroid", null, null),
+        new(7, "ArtefactNano", "ArtefactNano", null, null),
+        new(8, "ArtefactHook", "ArtefactHook", null, null),
+        new(9, "ArtefactDef", "ArtefactDef", null, null),
+        new(10, "ArtefactAnalyzer", "ArtefactAnalyzer", null, null),
+        new(11, "ArtefactMiniExpl", "ArtefactMiniExpl", null, null),
+        new(12, "ArtefactAntigrav", "ArtefactAntigrav", null, null),
+        new(13, "ArtefactTransmitter", "ArtefactTransmitter", null, null),
+        new(14, "ArtefactBomb", "ArtefactBomb", null, null),
+        new(15, "ArtefactTranclucator", "ArtefactTranclucator", null, null),
+        new(16, "Artefact16", "Artefact 16", null, null),
+        new(17, "Artefact17", "Artefact 17", null, null),
+        new(18, "Artefact18", "Artefact 18", null, null),
+        new(19, "Artefact19", "Artefact 19", null, null),
+        new(20, "Artefact20", "Artefact 20", null, null),
+        new(21, "Artefact21", "Artefact 21", null, null),
+        new(22, "Artefact22", "Artefact 22", null, null),
+        new(23, "Artefact23", "Artefact 23", null, null),
+        new(24, "Artefact24", "Artefact 24", null, null),
+        new(25, "Artefact25", "Artefact 25", null, null),
+        new(26, "Artefact26", "Artefact 26", null, null),
+        new(27, "Artefact27", "Artefact 27", null, null),
+        new(28, "Artefact28", "Artefact 28", null, null),
+        new(29, "Artefact29", "Artefact 29", null, null),
+        new(30, "Artefact30", "Artefact 30", null, null),
+    ];
+
+    /// <summary>Item.Type per Class. Classes 4 and 5 have no type space at all.</summary>
+    public static IReadOnlyDictionary<int, IReadOnlyList<ScriptChoice>> ItemTypeByClass { get; } =
+        new Dictionary<int, IReadOnlyList<ScriptChoice>>
+        {
+            [0] = EquipmentType,
+            [1] = WeaponType,
+            [2] = GoodsType,
+            [3] = ArtifactType,
+        };
+
+    /// <summary>
+    /// TState.Move. Form_State.dfm:78-93 offers 0-4; 5 (Free) is an HD addition the compiler already
+    /// knows about — it and None are the two kinds that write no target.
+    /// </summary>
+    public static IReadOnlyList<ScriptChoice> Move { get; } =
+    [
+        new(0, "None", "None", null, null),
+        new(1, "Move", "Move", null, null),
+        new(2, "Follow", "Follow", null, null),
+        new(3, "Jump", "Jump", null, null),
+        new(4, "Landing", "Landing", null, null),
+        new(5, "Free", "Free", null, null),
+    ];
+
+    /// <summary>
+    /// TPlace.Place.Type. Form_Place.dfm's type combo covers 0-5; type 6 exists only as a branch in
+    /// ScriptCompiler.WritePlaces, which writes Obj1, Obj2 and Radius and stops, so it is listed by
+    /// its number rather than a name the sources never gave it.
+    /// </summary>
+    public static IReadOnlyList<ScriptChoice> PlaceType { get; } =
+    [
+        new(0, "Free", "Free", null, null),
+        new(1, "NearPlanet", "Near planet", null, null),
+        new(2, "InPlanet", "In planet", null, null),
+        new(3, "ToStar", "To star", null, null),
+        new(4, "NearItem", "Near item", null, null),
+        new(5, "FromGroup", "From group", null, null),
+        new(6, "Type6", "Type 6", null, null),
+    ];
+
+    /// <summary>TEther.Ether.Type and TState.EType. Form_Ether.dfm:97-112.</summary>
+    public static IReadOnlyList<ScriptChoice> EtherType { get; } =
+    [
+        new(0, "Galaxy", "Galaxy", null, null),
+        new(1, "Ether", "Ether", null, null),
+        new(2, "Ship", "Ship", null, null),
+        new(3, "Quest", "Quest", null, null),
+        new(4, "QuestOk", "QuestOk", null, null),
+        new(5, "QuestCancel", "QuestCancel", null, null),
+    ];
+
+    /// <summary>Ship and group weapon filter. Form_StarShip.dfm:118-130 leaves value 0 blank; blank
+    /// there means "do not filter on it".</summary>
+    public static IReadOnlyList<ScriptChoice> Weapon { get; } =
+    [new(0, "Any", "Any", null, null), new(1, "Yes", "Yes", null, null), new(2, "No", "No", null, null)];
+
+    /// <summary>Ship and group cargo-hook filter. Form_StarShip.dfm:131-148; 0 is the blank row.</summary>
+    public static IReadOnlyList<ScriptChoice> CargoHook { get; } =
+    [
+        new(0, "Any", "Any", null, null),
+        new(1, "Level1", "1", null, null),
+        new(2, "Level2", "2", null, null),
+        new(3, "Level3", "3", null, null),
+        new(4, "Level4", "4", null, null),
+        new(5, "Level5", "5", null, null),
+        new(6, "Level6", "6", null, null),
+        new(7, "Level7", "7", null, null),
+    ];
+
+    /// <summary>TGroupLink.Rel1 and Rel2. Form_GroupLink.dfm:82-96.</summary>
+    public static IReadOnlyList<ScriptChoice> Relation { get; } =
+    [
+        new(0, "War", "War", null, null),
+        new(1, "Bad", "Bad", null, null),
+        new(2, "Normal", "Normal", null, null),
+        new(3, "Good", "Good", null, null),
+        new(4, "Best", "Best", null, null),
+        new(5, "NoChange", "No change", null, null),
+    ];
+}
