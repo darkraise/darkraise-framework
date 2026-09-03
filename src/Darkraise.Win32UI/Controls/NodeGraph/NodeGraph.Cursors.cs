@@ -55,10 +55,10 @@ public partial class NodeGraph
     private void RestoreCursor() => ApplyHoverCursor(_lastPointerX, _lastPointerY);
 
     /// <summary>
-    /// The at-rest cursor for a point, in the order the press path tests the same things. The
-    /// overlay's buttons and the minimap are hit-test targets of their own and carry their own
-    /// cursors; a pointer resolved to another overlay child (a toolbar's reach strip) is over
-    /// chrome, not canvas, and reads Idle.
+    /// The at-rest cursor for a point, in the order <c>PressCanvas</c> tests the same things, so the
+    /// pointer says what a press will do before the user commits to it. The overlay's buttons and
+    /// the minimap are hit-test targets of their own and carry their own cursors; a pointer resolved
+    /// to another overlay child (a toolbar's reach strip) is over chrome, not canvas, and reads Idle.
     /// </summary>
     private GraphCursor ResolveHoverCursor(int x, int y, in HoverTargets targets)
     {
@@ -70,14 +70,37 @@ public partial class NodeGraph
         if (!Options.Interaction.Interactive)
             return cursors.Idle;
 
+        if (ReconnectTargetAt(x, y) is not null)
+            return cursors.Reconnect;
+        if (WaypointGripAt(x, y) is { } grip)
+            return grip.IsMidpoint ? cursors.WaypointInsert : cursors.Waypoint;
         if (targets.Handle is not null)
             return cursors.Port;
+        if (ResizeHandleAt(x, y) is { } resize)
+            return ResizeCursorFor(resize.Handle);
         if (targets.Edge is not null)
             return cursors.Edge;
         if (targets.Connect is not null)
             return cursors.Port;
         if (targets.Node is not null)
             return cursors.NodeHover;
+        if (AnnotationHandleAt(x, y) is { } corner)
+            return AnnotationResizeCursorFor(corner.Handle);
+        if (AnnotationAt(x, y) is not null)
+            return cursors.Annotation;
         return cursors.Idle;
     }
+
+    private GraphCursor ResizeCursorFor(GraphResizeHandle handle) =>
+        handle switch
+        {
+            GraphResizeHandle.Top or GraphResizeHandle.Bottom => Options.Cursors.ResizeNS,
+            GraphResizeHandle.TopLeft or GraphResizeHandle.BottomRight => Options.Cursors.ResizeNWSE,
+            _ => Options.Cursors.ResizeNESW,
+        };
+
+    private GraphCursor AnnotationResizeCursorFor(GraphAnnotationHandle handle) =>
+        handle is GraphAnnotationHandle.TopLeft or GraphAnnotationHandle.BottomRight
+            ? Options.Cursors.AnnotationResizeNWSE
+            : Options.Cursors.AnnotationResizeNESW;
 }

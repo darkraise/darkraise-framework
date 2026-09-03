@@ -234,4 +234,119 @@ public class NodeGraphCursorTests
         Assert.Equal(CursorType.Arrow, HostOf(graph, "a").Cursor);
         Assert.Equal(afterPort + 1, hoverChanges);
     }
+
+    // ── Press-only grips at rest: rows 8-15 ──
+
+    /// <summary>The endpoint of a selected edge sits on b's in port; the reconnect grip must win over the port.</summary>
+    [Fact]
+    public void AReconnectGripOnASelectedEdgeReadsReconnect()
+    {
+        var graph = EdgeGraph();
+        graph.SelectEdge(graph.Edges["e"]!);
+
+        Hover(graph, Port(graph, "b", HandleKind.Target));
+
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+        Assert.Equal(CursorType.SizeAll, HostOf(graph, "b").Cursor);
+    }
+
+    [Fact]
+    public void AnUnselectedEdgesEndpointStillReadsPort()
+    {
+        var graph = EdgeGraph();
+
+        Hover(graph, Port(graph, "b", HandleKind.Target));
+
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+    }
+
+    [Fact]
+    public void AFilledWaypointGripReadsWaypoint()
+    {
+        var graph = EdgeGraph();
+        var edge = graph.Edges["e"]!;
+        edge.Waypoints.Add(new GraphPoint(200f, 60f));
+        graph.SelectEdge(edge);
+
+        graph.UpdateHover(200, 60);
+
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+    }
+
+    /// <summary>(200,125) is the midpoint of the straight route; the hollow grip beats the edge stroke under it.</summary>
+    [Fact]
+    public void AMidpointGripReadsWaypointInsert()
+    {
+        var graph = EdgeGraph();
+        graph.SelectEdge(graph.Edges["e"]!);
+
+        graph.UpdateHover(200, 125);
+
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+    }
+
+    [Theory]
+    [InlineData(GraphResizeHandle.Top, CursorType.SizeNS)]
+    [InlineData(GraphResizeHandle.Bottom, CursorType.SizeNS)]
+    [InlineData(GraphResizeHandle.TopLeft, CursorType.SizeNWSE)]
+    [InlineData(GraphResizeHandle.BottomRight, CursorType.SizeNWSE)]
+    [InlineData(GraphResizeHandle.TopRight, CursorType.SizeNESW)]
+    [InlineData(GraphResizeHandle.BottomLeft, CursorType.SizeNESW)]
+    public void AResizeGripReadsItsDirection(GraphResizeHandle handle, CursorType expected)
+    {
+        var graph = ResizableNode();
+
+        Hover(graph, NodeGraph.ResizeHandlePosition(graph.Nodes["a"]!, handle));
+
+        Assert.Equal(expected, graph.Cursor);
+        Assert.Equal(expected, HostOf(graph, "a").Cursor);
+    }
+
+    [Fact]
+    public void AnUnselectedNodesCornerReadsNodeHover()
+    {
+        var graph = ResizableNode();
+        graph.ClearSelection();
+
+        graph.UpdateHover(100, 100);
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Theory]
+    [InlineData(102, 200)] // left border band
+    [InlineData(250, 104)] // caption band along the top
+    public void AnAnnotationBorderOrCaptionBandReadsAnnotation(int x, int y)
+    {
+        var (graph, _) = NodeGraphAnnotationGestureTests.Selected();
+
+        graph.UpdateHover(x, y);
+
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+    }
+
+    [Theory]
+    [InlineData(GraphAnnotationHandle.TopLeft, CursorType.SizeNWSE)]
+    [InlineData(GraphAnnotationHandle.BottomRight, CursorType.SizeNWSE)]
+    [InlineData(GraphAnnotationHandle.TopRight, CursorType.SizeNESW)]
+    [InlineData(GraphAnnotationHandle.BottomLeft, CursorType.SizeNESW)]
+    public void AnAnnotationCornerReadsItsDirection(GraphAnnotationHandle handle, CursorType expected)
+    {
+        var (graph, annotation) = NodeGraphAnnotationGestureTests.Selected();
+
+        Hover(graph, NodeGraph.AnnotationHandlePosition(annotation, handle));
+
+        Assert.Equal(expected, graph.Cursor);
+    }
+
+    [Fact]
+    public void ALockedGraphReadsIdleOverAResizeGrip()
+    {
+        var graph = ResizableNode();
+        graph.Options.Interaction.Interactive = false;
+
+        Hover(graph, NodeGraph.ResizeHandlePosition(graph.Nodes["a"]!, GraphResizeHandle.Top));
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
 }
