@@ -86,4 +86,83 @@ public sealed class ScriptBuiltinsTests
         Assert.Equal(first.ReturnType, second.ReturnType);
         Assert.Equal(first.Signature, second.Signature);
     }
+
+    [Fact]
+    public void EveryRegisteredBuiltinRendersASignature()
+    {
+        Assert.Equal(647, ScriptBuiltins.All.Count);
+        foreach (var builtin in ScriptBuiltins.All)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(builtin.Signature), builtin.Name);
+            Assert.Contains(builtin.Name + "(", builtin.Signature, StringComparison.Ordinal);
+            Assert.EndsWith(")", builtin.Signature, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void MostBuiltinsCarryARussianDescriptionAndSomeCarryTypes()
+    {
+        Assert.Equal(641, ScriptBuiltins.All.Count(b => b.DescriptionRu is not null));
+        Assert.Equal(641, ScriptBuiltins.All.Count(b => b.DescriptionEn is not null));
+        Assert.Equal(568, ScriptBuiltins.All.Count(b => b.Parameters.Count > 0));
+        Assert.Equal(49, ScriptBuiltins.All.Count(b => b.Parameters.Any(p => p.Type is not null)));
+        Assert.Equal(39, ScriptBuiltins.All.Count(b => b.ReturnType is not null));
+        Assert.All(ScriptBuiltins.All, b => Assert.False(b.EnglishVerified));
+    }
+
+    [Fact]
+    public void DistTakesTwoTypedParametersFromCfgTxt()
+    {
+        var dist = ScriptBuiltins.Find("Dist");
+
+        Assert.NotNull(dist);
+        Assert.Equal("int", dist.ReturnType);
+        Assert.Equal(2, dist.Parameters.Count);
+        Assert.Equal("a", dist.Parameters[0].Name);
+        Assert.Equal("b", dist.Parameters[1].Name);
+        Assert.All(dist.Parameters, p => Assert.Equal("<Ship,Place,Star,Planet>", p.Type));
+        Assert.All(dist.Parameters, p => Assert.False(p.Optional));
+        Assert.All(dist.Parameters, p => Assert.NotNull(p.DescriptionRu));
+        Assert.All(dist.Parameters, p => Assert.NotNull(p.DescriptionEn));
+        Assert.Equal("int Dist(<Ship,Place,Star,Planet> a, <Ship,Place,Star,Planet> b)", dist.Signature);
+    }
+
+    [Fact]
+    public void ChangeStateTakesItsParametersFromTheRussianListWithTheOptionalBlockApplied()
+    {
+        var changeState = ScriptBuiltins.Find("ChangeState");
+
+        Assert.NotNull(changeState);
+        Assert.Null(changeState.ReturnType);
+        Assert.Equal(2, changeState.Parameters.Count);
+        Assert.All(changeState.Parameters, p => Assert.Null(p.Type));
+        Assert.False(changeState.Parameters[0].Optional);
+        Assert.True(changeState.Parameters[1].Optional);
+        Assert.All(changeState.Parameters, p => Assert.NotNull(p.DescriptionRu));
+        Assert.Equal("ChangeState(a, [b])", changeState.Signature);
+    }
+
+    [Fact]
+    public void ShipMoneyMergesTheCfgTypesWithTheRussianText()
+    {
+        var shipMoney = ScriptBuiltins.Find("ShipMoney");
+
+        Assert.NotNull(shipMoney);
+        Assert.Equal("int ShipMoney(<Ship> a, [int b])", shipMoney.Signature);
+    }
+
+    [Fact]
+    public void ABuiltinNeitherReferenceDescribesHasNullTextAndStillRendersASignature()
+    {
+        var orphan = ScriptBuiltins.Find("HaveCommunicator");
+
+        Assert.NotNull(orphan);
+        Assert.Null(orphan.DescriptionEn);
+        Assert.Null(orphan.DescriptionRu);
+        Assert.Null(orphan.ReturnType);
+        Assert.Empty(orphan.Parameters);
+        Assert.False(orphan.ArityKnown);
+        Assert.Equal("HaveCommunicator()", orphan.Signature);
+        Assert.Equal("arity unknown", ScriptBuiltins.ArityText(orphan));
+    }
 }
