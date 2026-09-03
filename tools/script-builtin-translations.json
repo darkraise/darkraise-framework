@@ -643,5 +643,332 @@
       "the object (the possible object types: a script place, a planet, a ship/station)"
     ],
     "verified": false
+  },
+  "CreateABShip": {
+    "description": "Creates (and returns a pointer for changing modifiers) a standard ship for arcade battle",
+    "params": [
+      "the path to the ship's animation in 'Main.dat\\Data\\SE' (for example, 'Ship.Fei.Liner' creates a Fei liner in the arcade battle, and 'Ruins.Blazer' creates Blazer)",
+      "whose side the ship will fight on (1 - the player's allies, 0, 2, 3, 4 and so on - other sides hostile to the player)",
+      "the percentage modifier of the ship's maximum HP (100% by default)",
+      "the percentage modifier of the damage dealt (100% by default)",
+      "a string label for the ship (so that its destruction/survival can be tracked through the galactic events LabeledShipKilledInAB/LabeledShipSurvivedInAB)",
+      "what drops from this ship when it is destroyed, a pointer to an item, or -1 to set the standard drop as in the original game (by default nothing drops)"
+    ],
+    "verified": false
+  },
+  "CreateActCodeEvent": {
+    "description": "Manually launches the given actcode event of a specific info item or item",
+    "params": [],
+    "verified": false
+  },
+  "CreateArt": {
+    "description": "Creates an original artifact",
+    "params": [
+      "the artifact type",
+      "the manufacturing race"
+    ],
+    "verified": false
+  },
+  "CreateCustomArt": {
+    "description": "Creates a custom artifact",
+    "params": [
+      "the system name of the custom artifact (as a string)",
+      "the size",
+      "the price",
+      "the manufacturing race"
+    ],
+    "verified": false
+  },
+  "CreateCustomCountableItem": {
+    "description": "Creates a custom bulk (divisible) item",
+    "params": [
+      "the item's system name from Lang as a string",
+      "the quantity",
+      "the kind of animation for the item in space, if the item is meant to be added directly there or into a ship's drop"
+    ],
+    "verified": false
+  },
+  "CreateCustomWeapon": {
+    "description": "Creates a custom weapon",
+    "params": [
+      "the custom weapon type",
+      "the size",
+      "the tech level",
+      "the manufacturing race"
+    ],
+    "verified": false
+  },
+  "CreateEquipment": {
+    "description": "Creates equipment/a weapon (original only) or a cistern (but not a hull!), and returns a pointer",
+    "params": [
+      "the equipment/weapon type (the full list is at the end of the list)",
+      "the equipment size",
+      "the tech level (or the current amount of fuel for a cistern, if you are creating a cistern)",
+      "the manufacturing race"
+    ],
+    "verified": false
+  },
+  "CreateEquipmentWithSpecial": {
+    "description": "Creates equipment/a weapon (original only) with the specified acrin, the type of the equipment created being taken automatically from the acrin's section in Lang (if the acrin can sit on several equipment types, a random type from that list is chosen)",
+    "params": [
+      "the bonus number (when a bonus intended only for custom weapons is substituted, it returns 0)",
+      "the equipment size",
+      "the tech level",
+      "the manufacturing race"
+    ],
+    "verified": false
+  },
+  "CreateGoods": {
+    "description": "Creates goods",
+    "params": [
+      "the goods type",
+      "the quantity of goods",
+      "the marker (0/1) that makes the created items take the appearance of their own native container by default rather than a crate (for example, if the item is added straight into space)"
+    ],
+    "verified": false
+  },
+  "CreateHull": {
+    "description": "Creates a standard hull and returns a reference to it",
+    "params": [
+      "the hull type",
+      "the size",
+      "the tech level",
+      "the manufacturing race",
+      "the series number (-1 for no series; by default a random series suitable for the hull type is chosen)",
+      "the flag (0/1) saying that the hull is to be considered a clan one (a clan emblem symbol appears in the colour of the manufacturing race)"
+    ],
+    "verified": false
+  },
+  "CreateMM": {
+    "description": "Creates a micromodule as an item and returns a reference to it",
+    "params": [
+      "the bonus number for creating the micromodule"
+    ],
+    "verified": false
+  },
+  "CreateNodes": {
+    "description": "Creates nodes and returns a reference to them",
+    "params": [
+      "the quantity",
+      "the Dominator series (0 - 2)",
+      "the appearance in space (0 - a container, 1 - nodes)"
+    ],
+    "verified": false
+  },
+  "CreatePlanet": {
+    "description": "Creates a new planet",
+    "params": [
+      "the system",
+      "the radius of the planet's orbit"
+    ],
+    "verified": false
+  },
+  "CreateQuestItem": {
+    "description": "Creates a UselessItem (a scrap, quest items and other useless items)",
+    "params": [
+      "the item's system name as a string (the list is in 'Lang.dat/UselessItems')",
+      "the manufacturing race (by default it is set to unknown)"
+    ],
+    "verified": false
+  },
+  "CreateZond": {
+    "description": "Creates a probe and returns a reference to it",
+    "params": [
+      "the tech level (0 to 5 in the original, up to 7 in the EvoSB mod)",
+      "the manufacturing race",
+      "the water exploration speed",
+      "the plains exploration speed",
+      "the mountains exploration speed"
+    ],
+    "verified": false
+  },
+  "CurInfo": {
+    "description": "Returns a direct pointer to the current info item (only for actcode in info items)",
+    "params": [],
+    "verified": false
+  },
+  "CurItem": {
+    "description": "Used in OnUseCode and OnActCode, returns the current item (the item for which this code fired)",
+    "params": [],
+    "verified": false
+  },
+  "CurTurn": {
+    "description": "Takes no arguments, returns the current turn",
+    "params": [],
+    "verified": false
+  },
+  "CurrentForm": {
+    "description": "Returns the currently open form as a string (all the game forms are written in Main.dat, in the ML section)",
+    "params": [],
+    "verified": false
+  },
+  "CurrentMods": {
+    "description": "Returns the total number of connected mods, or the path to a specific connected mod (from the ModCFG.txt file)",
+    "params": [
+      "the return marker"
+    ],
+    "verified": false
+  },
+  "CustomArtData": {
+    "description": "Allows the values of three variables of type int to be requested/changed, with the option of substituting them into a custom artifact's description with the tags '<Data1>', '<Data2>', '<Data3>'",
+    "params": [
+      "the custom artifact",
+      "the variable number (1-3)",
+      "the value to set"
+    ],
+    "verified": false
+  },
+  "CustomArtTextData": {
+    "description": "Allows the values of three variables of type str to be requested/changed, with the option of substituting them into a custom artifact's description with the tags '<TextData1>', '<TextData2>', '<TextData3>'",
+    "params": [
+      "the custom artifact",
+      "the variable number (1-3)",
+      "the value to set"
+    ],
+    "verified": false
+  },
+  "CustomEther": {
+    "description": "Adds a message of a certain type to the notes panel with a changed message image,",
+    "params": [
+      "the name of the custom image from the 'Bm.MsgPlayer' folder (one of the original ones can be substituted as well)",
+      "the message type, to be substituted as a number",
+      "the message's unique identifier (if it is not needed, leave an empty string '')",
+      "the message text (if '' is passed here when updating an already existing Ether, the text it holds will not be changed)",
+      "the ships that will be centred on when the Ether is clicked"
+    ],
+    "verified": false
+  },
+  "CustomInterfaceImage": {
+    "description": "Returns/sets the picture of an element on the currently open custom form; if the image was not changed by a mod, it returns an empty string",
+    "params": [
+      "the element name (only for the GI, GAI or Image classes, or any element in the case of replacing a parameter)",
+      "the path to the new image, or a pointer to the replacement of a specific parameter of the chosen element, details below"
+    ],
+    "verified": false
+  },
+  "CustomInterfacePos": {
+    "description": "Returns/sets the new coordinates of an element on the currently open custom form",
+    "params": [
+      "the element name",
+      "the offset along the X axis",
+      "the offset along the Y axis"
+    ],
+    "verified": false
+  },
+  "CustomInterfacePosZ": {
+    "description": "Returns/sets the position of an element on the currently open custom form along the Z axis (the layer)",
+    "params": [
+      "the element name",
+      "the element's position along the Z axis"
+    ],
+    "verified": false
+  },
+  "CustomInterfaceSize": {
+    "description": "Sets the Size parameter of an element on the currently open custom form",
+    "params": [
+      "the element name",
+      "the size along the X axis",
+      "the size along the Y axis"
+    ],
+    "verified": false
+  },
+  "CustomInterfaceState": {
+    "description": "Adds a script state override to an element on the currently open custom form (Panel, GraphButton, Image and so on), or returns the state of the existing override",
+    "params": [
+      "the element name as a string",
+      "set the override"
+    ],
+    "verified": false
+  },
+  "CustomInterfaceText": {
+    "description": "Returns the text of an element on the currently open custom form; if the text was not changed by a mod, it returns an empty string",
+    "params": [
+      "the element name (only for the Label and Edit types)",
+      "the new text"
+    ],
+    "verified": false
+  },
+  "CustomLose": {
+    "description": "Ends the game session and shows a custom defeat",
+    "params": [
+      "the text that will be shown on the defeat screen",
+      "the name or number of the picture that will be set on the defeat screen (by default the standard racial one is used)"
+    ],
+    "verified": false
+  },
+  "CustomMissileType": {
+    "description": "Returns the type of the custom weapon (as a string; for original weapons it returns 'W01', 'W02' and so on) from which a missile was fired",
+    "params": [
+      "the missile"
+    ],
+    "verified": false
+  },
+  "CustomWeaponType": {
+    "description": "Returns the string type of a custom weapon (for original weapon types it returns '')",
+    "params": [
+      "the custom weapon as an item"
+    ],
+    "verified": false
+  },
+  "CustomWeaponTypes": {
+    "description": "Returns the total number of custom weapons existing (declared) in the Galaxy",
+    "params": [
+      "the weapon's number in the list; it returns the custom type as a string"
+    ],
+    "verified": false
+  },
+  "CustomWin": {
+    "description": "Ends the game session and shows a custom ending",
+    "params": [
+      "the text that will be shown on the victory screen",
+      "the name or number of the picture that will be set on the victory screen (by default the standard racial one is used)"
+    ],
+    "verified": false
+  },
+  "DAdd": {
+    "description": "Adds an answer by its number in a script dialogue",
+    "params": [
+      "the DialogAnswer answer number (identical to pointing the arrow directly at the required answer)"
+    ],
+    "verified": false
+  },
+  "DAddText": {
+    "description": "Adds extra text to an already filled dialogue window (called from the code of a DialogMsg line, but only after DText())",
+    "params": [
+      "the text"
+    ],
+    "verified": false
+  },
+  "DAnswer": {
+    "description": "The answer-adding function used by default by the compiler in RScript",
+    "params": [
+      "the text of the answer being added"
+    ],
+    "verified": false
+  },
+  "DChange": {
+    "description": "Used to move a dialogue to a specific line of the interlocutor",
+    "params": [
+      "the DialogMsg interlocutor line number (identical to pointing the arrow directly at the required line)"
+    ],
+    "verified": false
+  },
+  "DText": {
+    "description": "Shows text in the currently empty dialogue window (called from the code of a DialogMsg line)",
+    "params": [
+      "the text"
+    ],
+    "verified": false
+  },
+  "DealDamageToShip": {
+    "description": "Deals damage to a ship ignoring armour and the shield generator, but taking into account the percentage modifiers of artifacts and weapon modifications, as well as the hull's resistances",
+    "params": [
+      "the target (a ship/station)",
+      "the damage source, the possible types",
+      "the damage",
+      "the damage set (1 is set by default - pure energy damage)",
+      "the splash damage radius"
+    ],
+    "verified": false
   }
 }
