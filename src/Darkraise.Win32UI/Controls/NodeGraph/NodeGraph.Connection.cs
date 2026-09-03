@@ -57,7 +57,14 @@ public partial class NodeGraph
         BeginConnection(node, handle, screenX, screenY);
 
     /// <summary>Test seam: drag the free end, which is what resolves the drop target.</summary>
-    internal void UpdateConnectionForTests(int screenX, int screenY) => UpdateConnection(screenX, screenY);
+    internal void UpdateConnectionForTests(int screenX, int screenY)
+    {
+        // The router records the pointer before dispatching a move, and the cursor restored on drop
+        // is resolved from it; a seam that skipped that would restore for wherever the pointer last
+        // really was.
+        TrackAutoPan(screenX, screenY);
+        UpdateConnection(screenX, screenY);
+    }
 
     private void BeginConnection(GraphNode node, GraphHandle handle, int screenX, int screenY)
     {
@@ -78,6 +85,7 @@ public partial class NodeGraph
         // Under OnHover visibility every host paints its handles for the length of the drag, so
         // they all need a repaint now, not on the first move.
         Invalidate();
+        ApplyCursor(Options.Cursors.ConnectFree, HostFor(node));
     }
 
     private void UpdateConnection(int screenX, int screenY)
@@ -88,8 +96,15 @@ public partial class NodeGraph
         if (_connectionSnap is { } snap)
             _connectionFreeEnd = HandlePosition(snap.Node, snap.Handle);
 
+        ApplyCursor(ConnectionCursor, _connectionSnap is { } target ? HostFor(target.Node) : null);
         Invalidate();
     }
+
+    /// <summary>What the pending line's free end is over, as a cursor: nothing, a target the drop will take, or one the consumer's hook refuses.</summary>
+    private GraphCursor ConnectionCursor =>
+        _connectionSnap is null ? Options.Cursors.ConnectFree
+        : _connectionSnapIsValid ? Options.Cursors.ConnectValid
+        : Options.Cursors.ConnectInvalid;
 
     /// <summary>
     /// Run the user's <see cref="GraphInteractionOptions.IsValidConnection"/> against a structurally valid snap target,
@@ -326,6 +341,7 @@ public partial class NodeGraph
         _connectionSnap = null;
         _connectionSnapIsValid = false;
         _mode = InteractionMode.None;
+        RestoreCursor();
         ReleaseMouseCapture();
         Invalidate();
     }
