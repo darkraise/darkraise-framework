@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
@@ -1281,13 +1281,12 @@ public class Window : ContainerControl
             );
             if (resolution.CustomHandle is { } customHandle)
             {
-                NativeMethods.SetCursor(customHandle);
+                SetCursorHandle(customHandle);
                 return (IntPtr)1;
             }
             if (resolution.StockId is { } id)
             {
-                // id == 0 is the CursorType.None suppress sentinel: SetCursor(NULL) hides the system cursor.
-                NativeMethods.SetCursor(id == 0 ? IntPtr.Zero : NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)id));
+                SetCursorHandle(StockCursorHandle(id));
                 return (IntPtr)1;
             }
         }
@@ -1683,6 +1682,41 @@ public class Window : ContainerControl
             _ => NativeConstants.IDC_ARROW,
         };
 
+    /// <summary>
+    /// Re-run the client-area cursor resolution for the control holding the mouse capture and apply
+    /// it now. Windows sends WM_SETCURSOR only for mouse messages delivered without capture, so a
+    /// cursor a control writes mid-gesture would otherwise wait for the release. A no-op without
+    /// capture: the next mouse message applies the property through the normal path, and outside a
+    /// gesture the pointer may be over a border or another window where our cursor does not belong.
+    /// </summary>
+    internal void RefreshCursor()
+    {
+        if (_inputRouter?.CapturedControl is not { } captured)
+            return;
+
+        var resolution = ResolveCursorTarget(
+            NativeConstants.HTCLIENT,
+            _titleBar is not null,
+            captured.Cursor,
+            captured.CustomCursor?.Handle
+        );
+
+        // Arrow resolves to "defer to the OS"; under capture nothing runs after this, so load it.
+        SetCursorHandle(resolution.CustomHandle ?? StockCursorHandle(resolution.StockId ?? NativeConstants.IDC_ARROW));
+    }
+
+    /// <summary>The shared HCURSOR for an <c>IDC_*</c> id. <c>0</c> is the <see cref="CursorType.None"/> suppress sentinel and yields a null cursor.</summary>
+    internal static IntPtr StockCursorHandle(int stockId) =>
+        stockId == 0 ? IntPtr.Zero : NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)stockId);
+
+    private void SetCursorHandle(IntPtr handle)
+    {
+        if (SetCursorForTest is { } record)
+            record(handle);
+        else
+            NativeMethods.SetCursor(handle);
+    }
+
     private IntPtr HandleNcLButtonDown(IntPtr wParam, IntPtr lParam)
     {
         if (_titleBar is null)
@@ -1880,6 +1914,9 @@ public class Window : ContainerControl
     /// <summary>Test seam — wires an <see cref="InputRouter"/> without a real HWND's
     /// <c>OnHandleCreated</c>, so keyboard-bubbling tests can drive a Window's routing directly.</summary>
     internal void SetInputRouterForTest(InputRouter router) => _inputRouter = router;
+
+    /// <summary>Test seam — receives the HCURSOR a cursor apply would hand to <c>SetCursor</c>, on a Window with no HWND.</summary>
+    internal Action<IntPtr>? SetCursorForTest { get; set; }
 
     /// <summary>Test seam — wires a <see cref="FrameScheduler"/> without a real HWND's <c>Show()</c>,
     /// so animation-tempo tests can drive <c>Transition.Tick</c> deterministically.</summary>
