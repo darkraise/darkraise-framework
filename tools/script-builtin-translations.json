@@ -3732,5 +3732,308 @@
       "the string with the system name (a search by name will be performed), the info item's number, or a direct CurInfo() pointer"
     ],
     "verified": false
+  },
+  "ShipDestination": {
+    "description": "Moves the player to another system immediately after they take off from a station (a function recreating the portal jump from the pirate dominions; set it only while the player is on the station), or checks/changes a station's current jump destination system (only for a military base or a dominion)",
+    "params": [
+      "the player or the station (with a single argument it returns the current destination system, if one is set)",
+      "the destination system, or the string marker for returning the date of the move"
+    ],
+    "verified": false
+  },
+  "ShipDestroy": {
+    "description": "Hangs/removes the marker for the unconditional destruction of a ship at the end of the turn (when a new one is set it also returns the marker's previous value)",
+    "params": [
+      "the ship (it automatically sets the destruction marker if the second argument is not given)"
+    ],
+    "verified": false
+  },
+  "ShipDestroyType": {
+    "description": "Destroys all the Blazeroids in the Galaxy; it was created specially for Blazer's script, so that all his ships can be destroyed quickly when an anti-Dominator program is used",
+    "params": [
+      "the destruction marker, it must equal 1"
+    ],
+    "verified": false
+  },
+  "ShipDroidRepair": {
+    "description": "Returns the effectiveness of a ship's droid taking all the applied bonuses and penalties into account",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipEqInSlot": {
+    "description": "Returns the equipment/weapon installed in a slot (if there is none it returns 0)",
+    "params": [],
+    "verified": false
+  },
+  "ShipFace": {
+    "description": "Returns the already initialised portrait or sets a new portrait for a ship (if the portrait is not yet initialised, it returns -1)",
+    "params": [
+      "the ship (it simply returns the number of the current portrait, or -1 if that is not yet initialised)",
+      "the new portrait's number in the list as a number, or 'New' for a forced reinitialisation (including of an already initialised portrait), or 'Init' to return the current portrait's number and initialise it beforehand if it has not been initialised yet, or 'Path' to return the portrait's path in CacheData (it also initialises it automatically if the portrait is not yet initialised)"
+    ],
+    "verified": false
+  },
+  "ShipFind": {
+    "description": "Searches the system the player is in for a ship of a certain type",
+    "params": [
+      "the numeric ship type"
+    ],
+    "verified": false
+  },
+  "ShipFindCustomShipInfoByType": {
+    "description": "Returns an info item's number by its name in a ship's list of info items",
+    "params": [
+      "the ship",
+      "the info item's system name"
+    ],
+    "verified": false
+  },
+  "ShipFreeExp": {
+    "description": "Returns or sets a ship's amount of unallocated experience",
+    "params": [
+      "the ship",
+      "which amount to set"
+    ],
+    "verified": false
+  },
+  "ShipFreeFlight": {
+    "description": "Runs a ship's own class logic once (the logic of the script state is not taken into account), allowing it to choose its own plan of action",
+    "params": [
+      "the ship",
+      "the marker requesting which logic exactly is to be run (useful for the purpose of optimising the call)"
+    ],
+    "verified": false
+  },
+  "ShipFreeSpace": {
+    "description": "Returns the free space in a ship's hold (including a negative value if there is an overload)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipFuel": {
+    "description": "Returns and sets the amount of fuel in the installed fuel tank",
+    "params": [
+      "the ship",
+      "which amount of fuel to set; if the amount of fuel was changed, it returns the amount before the change"
+    ],
+    "verified": false
+  },
+  "ShipFuelLow": {
+    "description": "Checks whether a fuel tank is absent from a ship, and if it is not absent, whether it is fully fuelled",
+    "params": [
+      "the ship (it returns 1 if the tank is underfuelled or absent, otherwise 0)"
+    ],
+    "verified": false
+  },
+  "ShipGetBad": {
+    "description": "Returns a ship's current object of hostility",
+    "params": [
+      "the ship (checking hostility by the Relation towards the player alone is incorrect, since even with hostile behaviour a ship's attitude may be above 10)"
+    ],
+    "verified": false
+  },
+  "ShipGoods": {
+    "description": "An analogue of GoodsAdd(), but it changes the quantity of goods exclusively in a ship's hold or a station's hold (and it returns nothing)",
+    "params": [
+      "the ship",
+      "the goods type",
+      "by how much to change the quantity of goods in the hold"
+    ],
+    "verified": false
+  },
+  "ShipGoodsIllegalOnPlanet": {
+    "description": "Checks the legality of certain goods on a planet for a specific ship",
+    "params": [
+      "the ship",
+      "the goods type",
+      "the planet"
+    ],
+    "verified": false
+  },
+  "ShipGroup": {
+    "description": "Returns a ship's script group number (it only makes sense to call it from the same script the ship itself is in)",
+    "params": [
+      "the ship (if the ship is not in a group, it returns -1)"
+    ],
+    "verified": false
+  },
+  "ShipHealthFactor": {
+    "description": "Returns/sets the duration of a disease/stimulant",
+    "params": [
+      "the ship, or 0 if the standard duration for this type of disease/stimulant simply needs to be returned",
+      "the disease's/stimulant's number",
+      "which duration to set (the number of turns), or -1 if the standard duration for this type of disease/stimulant simply needs to be set"
+    ],
+    "verified": false
+  },
+  "ShipHealthFactorStatus": {
+    "description": "Returns a disease's viral period (put simply, its timer until full infection)",
+    "params": [
+      "the ship",
+      "the disease type",
+      "which viral period to set (0 - no virus, 1-99 there is a virus, 100 - a full-blown disease)"
+    ],
+    "verified": false
+  },
+  "ShipHookPower": {
+    "description": "Returns a ship's grappler power taking all the applied bonuses and penalties into account",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipHookRange": {
+    "description": "Returns a ship's grappler radius taking all the applied bonuses and penalties into account",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipImproveItems": {
+    "description": "Improves the equipment on a ship (any equipment except that with the race None), and also eliminates the overload (expands the hull) if there is one",
+    "params": [
+      "the ship",
+      "how many times to improve (one pass over the ship is the improvement of one random item or the insertion of a random micromodule into it)"
+    ],
+    "verified": false
+  },
+  "ShipInCurScript": {
+    "description": "Checks whether a ship is in one of the script groups in the current script (naturally, it must be called from a specific script)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipInFear": {
+    "description": "Checks whether a ship is currently in a state of fright",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipInGameEvent": {
+    "description": "Checks whether a warship or a military base is taking part in an operation to liberate a system (there is no way to interfere with this from a script)",
+    "params": [
+      "the warship or the military base"
+    ],
+    "verified": false
+  },
+  "ShipInHole": {
+    "description": "Checks whether a ship is in a black hole",
+    "params": [
+      "the ship",
+      "the marker which, when set, makes the function return true even if the ship being checked is itself on a station that is currently in a black hole (by default the function returns false in that case)"
+    ],
+    "verified": false
+  },
+  "ShipInHyperSpace": {
+    "description": "Checks whether a ship is in hyperspace",
+    "params": [
+      "the ship",
+      "the marker which, when set, makes the function return true even if the ship being checked is sitting on a station that is in hyperspace (by default the function returns false in that case)"
+    ],
+    "verified": false
+  },
+  "ShipInNormalSpace": {
+    "description": "Checks that a ship is in normal space (not in hyperspace, not in an arcade battle, not on a planet and so on)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipInPirateClan": {
+    "description": "Checks whether a ship belongs to a pirate clan, and for the player - whether they joined a clan in this session at all",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipInPlanet": {
+    "description": "Checks whether a ship is on a planet",
+    "params": [
+      "the ship",
+      "the planet"
+    ],
+    "verified": false
+  },
+  "ShipInPrison": {
+    "description": "Checks (it returns the remaining time of the sentence) and starts/ends the time of a Ranger's or a pirate's prison \"sentence\"",
+    "params": [
+      "the Ranger's or pirate's ship (if the \"sentence\" time of a ship of any other type is requested, it returns 0)",
+      "how many days of \"sentence\" to set"
+    ],
+    "verified": false
+  },
+  "ShipInScript": {
+    "description": "Checks whether a ship is in one of the script groups in any script and/or has OrderLock() switched on",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipInStar": {
+    "description": "Checks whether the specified ship is in a certain system",
+    "params": [
+      "the ship",
+      "the system"
+    ],
+    "verified": false
+  },
+  "ShipIsPartner": {
+    "description": "Checks whether a ship is subordinate to another, returning the employer's ship, or 0 (or the number of turns until the contract expires, if the second argument is present)",
+    "params": [
+      "the ship",
+      "the marker for returning the number of turns until the partner's contract expires (on the day the term ends, or if the ship is not a partner, it returns 0)"
+    ],
+    "verified": false
+  },
+  "ShipIsTakeoff": {
+    "description": "Checks whether a ship is currently taking off from a planet/station (it simply checks whether the OrderTakeOff() order is set)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipItems": {
+    "description": "Returns the total number, or a specific item from the hold",
+    "params": [
+      "the ship",
+      "the item's number in the ship's list of items (note that the ship's hull is always at number 0 and must always be there)"
+    ],
+    "verified": false
+  },
+  "ShipJoin": {
+    "description": "Enters the specified ship into a script group",
+    "params": [
+      "the variable name or the group number (the code identifies all the groups by their internal number in the specific script)",
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipJoinsClan": {
+    "description": "A ship joins a pirate clan",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipJump": {
+    "description": "Returns a ship's maximum jump distance (by the engine only!) taking all the bonuses into account (it also takes into account the installed hypergenerator summed with the acrins, if there is one)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipKillFactionInCurSystem": {
+    "description": "Returns/sets the number of specific ships and stations destroyed by a ship in the current system (the counters are reset if the ship went into hyperspace or landed in prison, and also immediately after the system is captured or StarCustomFaction() is removed from it)",
+    "params": [
+      "the ship",
+      "the type of ships it destroyed",
+      "which number of destroyed ships of this type to set"
+    ],
+    "verified": false
   }
 }
