@@ -32,8 +32,12 @@ ship verbatim.
 | `Syntax.Operator`    | Operator      | `#B4B4B4` | `#57606E` | Between `Foreground` and `ForegroundMuted` (VS light has no distinct operator hue) |
 
 **Nine hues, hard cap.** VS colours control-flow keywords (`if`/`for`/`return`/`await`/…) distinctly from declaration
-keywords, so `ControlKeyword` is its own ninth hue rather than collapsing into `Keyword`. Every remaining `TokenKind`
-still maps onto these — more hues makes snippets noisy, not clearer:
+keywords, so `ControlKeyword` is its own ninth hue rather than collapsing into `Keyword`. `Builtin` is the one
+exception and is deliberately NOT part of this group: a host application registers the names of its runtime library
+(`SyntaxTokenizers.RegisterKnownNames`) and those are coloured with an authored magenta carried by `SyntaxTheme` alone
+— dark `#FF79C6` (8.04:1 on `SurfaceSunken`), light `#A01060` (6.72:1) — because VS 2022 has no builtin category to
+borrow a hex from and widening `ThemeTokens.SyntaxTokens` would change every consumer of this table. Every remaining
+`TokenKind` still maps onto the nine — more hues makes snippets noisy, not clearer:
 `Tag` → Keyword · `DocComment` → Comment · `StringEscape`, `Regex` → Number · `Property` → Function ·
 `Constant` → Number · `Punctuation` → Operator · `Attribute` → Type · `Preprocessor`, `Annotation` → Keyword ·
 `Invalid` → `Destructive` base. Weight is 400 for all tokens — hierarchy comes from hue only.

@@ -241,4 +241,29 @@ public class SyntaxTokensTests
         };
         Assert.Equal(expected, palette.Resolve(kind));
     }
+
+    // -- Builtin is a tenth hue on SyntaxTheme only: ThemeTokens.SyntaxTokens still holds nine --
+
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void Resolve_Builtin_MapsToItsOwnHue_DistinctFromFunctionAndKeyword(AppTheme mode)
+    {
+        ThemeManager.Initialize(mode, AccentPreset.Blue, SurfacePalette.Neutral);
+        var palette = SyntaxTheme.ForTheme(mode);
+
+        Assert.Equal(palette.Builtin, palette.Resolve(TokenKind.Builtin));
+        Assert.NotEqual(palette.Function, palette.Resolve(TokenKind.Builtin));
+        Assert.NotEqual(palette.Keyword, palette.Resolve(TokenKind.Builtin));
+        Assert.NotEqual(palette.ControlKeyword, palette.Resolve(TokenKind.Builtin));
+    }
+
+    [Fact]
+    public void SyntaxTheme_BuiltinHexes_ArePinnedPerMode()
+    {
+        ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+
+        Assert.Equal(new Color(0xFF, 0x79, 0xC6), SyntaxTheme.Dark.Builtin);
+        Assert.Equal(new Color(0xA0, 0x10, 0x60), SyntaxTheme.Light.Builtin);
+    }
 }

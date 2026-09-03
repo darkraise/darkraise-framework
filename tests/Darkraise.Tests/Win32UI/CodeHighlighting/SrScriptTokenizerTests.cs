@@ -17,8 +17,7 @@ public class SrScriptTokenizerTests
     [InlineData("int")]
     [InlineData("dword")]
     [InlineData("array")]
-    public void Type_names_are_types(string word) =>
-        Assert.Equal(TokenKind.Type, Tok.KindOf(Lang, $"{word} x;", word));
+    public void Type_names_are_types(string word) => Assert.Equal(TokenKind.Type, Tok.KindOf(Lang, $"{word} x;", word));
 
     [Fact]
     public void Line_comment_runs_to_end_of_line() =>
@@ -106,4 +105,43 @@ public class SrScriptTokenizerTests
     [Fact]
     public void Whitespace_before_paren_is_still_a_call() =>
         Assert.Equal(TokenKind.Function, Tok.KindOf(Lang, "Foo (x);", "Foo"));
+
+    // Process-wide and idempotent, so a static constructor is enough: whichever test runs first
+    // registers, and every other class sees the same set. The names below appear in no other
+    // tokenizer assertion, so nothing else changes colour because of this.
+    static SrScriptTokenizerTests() =>
+        SyntaxTokenizers.RegisterKnownNames(
+            CodeLanguage.SrScript,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Dist", "StarShips" },
+            StringComparer.OrdinalIgnoreCase
+        );
+
+    [Fact]
+    public void A_registered_builtin_call_is_a_builtin() =>
+        Assert.Equal(TokenKind.Builtin, Tok.KindOf(Lang, "d = Dist(a, b);", "Dist"));
+
+    [Fact]
+    public void A_registered_builtin_without_a_call_is_still_a_builtin() =>
+        Assert.Equal(TokenKind.Builtin, Tok.KindOf(Lang, "x = Dist;", "Dist"));
+
+    [Fact]
+    public void A_registered_builtin_matches_case_insensitively() =>
+        Assert.Equal(TokenKind.Builtin, Tok.KindOf(Lang, "d = starships(s);", "starships"));
+
+    [Fact]
+    public void An_unregistered_call_site_is_still_a_function() =>
+        Assert.Equal(TokenKind.Function, Tok.KindOf(Lang, "  MyFunc();", "MyFunc"));
+
+    [Fact]
+    public void An_unregistered_bare_identifier_is_still_default() =>
+        Assert.Equal(TokenKind.Default, Tok.KindOf(Lang, "x = MyFunc;", "MyFunc"));
+
+    [Fact]
+    public void A_keyword_wins_over_the_registry() => Assert.Equal(TokenKind.Keyword, Tok.KindOf(Lang, "if (x) { }", "if"));
+
+    // C# classifies any capitalised identifier as a type before it ever looks for a call site, so
+    // Type — not Function — is what this line yields with the registry out of the picture.
+    [Fact]
+    public void An_unregistered_language_classifies_as_before() =>
+        Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.CSharp, "var d = Dist(a, b);", "Dist"));
 }
