@@ -49,9 +49,11 @@ public sealed record ScriptBuiltin(string Name, int MinArity, int MaxArity)
 
     /// <summary>
     /// The builtin as one line, e.g. <c>int Dist(&lt;Ship,Place,Star,Planet&gt; a, &lt;Ship,Place,Star,Planet&gt; b)</c>.
-    /// Optional parameters are bracketed. Recomputed per read rather than cached: a record's generated
-    /// equality compares every instance field, so a lazily populated cache field would make two
-    /// otherwise-equal builtins compare unequal once one of them had been rendered.
+    /// Optional parameters are bracketed. Recomputed per read rather than cached: the table is built
+    /// once at type load and read a handful of times per keystroke, so the string costs less than the
+    /// mutable state would. Note that two builtins with equal metadata are NOT equal records anyway —
+    /// <see cref="Parameters"/> is an interface reference and the generated equality compares it by
+    /// identity — so nothing here may lean on record equality.
     /// </summary>
     public string Signature
     {

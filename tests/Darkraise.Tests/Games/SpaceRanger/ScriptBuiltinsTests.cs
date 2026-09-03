@@ -76,15 +76,36 @@ public sealed class ScriptBuiltinsTests
     }
 
     [Fact]
-    public void TwoBuiltinsWithTheSameMetadataStayEqualAfterReadingTheSignature()
+    public void ReadingTheSignatureChangesNothingAboutTheBuiltin()
+    {
+        var builtin = new ScriptBuiltin("Dist", 2, 2)
+        {
+            ReturnType = "int",
+            Parameters = [new("a", "<Ship>", null, null, false)],
+        };
+
+        string first = builtin.Signature;
+        string second = builtin.Signature;
+
+        // Recomputed per read, so the two must agree and nothing else may have moved.
+        Assert.Equal(first, second);
+        Assert.Equal("int", builtin.ReturnType);
+        Assert.Single(builtin.Parameters);
+    }
+
+    [Fact]
+    public void TwoBuiltinsWithTheSameMetadataAreNotEqualRecords()
     {
         var first = new ScriptBuiltin("Dist", 2, 2) { ReturnType = "int", Parameters = [new("a", "<Ship>", null, null, false)] };
         var second = new ScriptBuiltin("Dist", 2, 2) { ReturnType = "int", Parameters = [new("a", "<Ship>", null, null, false)] };
 
-        _ = first.Signature;
-
-        Assert.Equal(first.ReturnType, second.ReturnType);
+        // Parameters is an interface reference, so the generated equality compares it by identity.
+        // Pinned because it is surprising, and because nothing may be built on record equality here.
+        Assert.NotEqual(first, second);
         Assert.Equal(first.Signature, second.Signature);
+
+        // A builtin with no parameters uses the same empty array, so that pair does compare equal.
+        Assert.Equal(new ScriptBuiltin("GRun", -1, -1), new ScriptBuiltin("GRun", -1, -1));
     }
 
     [Fact]

@@ -149,6 +149,41 @@ public class NodeGraphHandleTests
         Assert.True(half - hit >= hit - 0.001f, $"centre disc {half - hit} should be at least {hit}");
     }
 
+    /// <summary>
+    /// A Fixed attachment naming a handle the node does not carry used to return a null endpoint,
+    /// which dropped the edge out of PathFor: unpainted, and unreachable because ReconnectHit needs
+    /// a path to grab. Perimeter nodes commonly declare no handles, so the end falls back to the
+    /// outline instead — visibly wrong beats invisibly gone.
+    /// </summary>
+    [Fact]
+    public void AFixedEndOnANodeWithNoHandleFallsBackToThePerimeter()
+    {
+        var graph = OneNode();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 400f,
+                Y = 100f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+
+        // Neither node declares a handle, and the edge pins an end that therefore cannot resolve.
+        var edge = new GraphEdge
+        {
+            Id = "e",
+            SourceId = "a",
+            TargetId = "b",
+            SourceAttachment = EdgeAttachmentOverride.Fixed,
+        };
+        graph.Edges.Add(edge);
+
+        Assert.NotNull(graph.EndpointFor(edge, atEnd: false));
+        Assert.NotNull(graph.PathFor(edge));
+    }
+
     /// <summary>The cap tracks the short axis, so a tall thin card yields on its width.</summary>
     [Fact]
     public void TheCapFollowsWhicheverAxisIsShorter()

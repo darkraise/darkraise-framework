@@ -47,6 +47,13 @@ LIST_ENTRY = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s+-\s+(.+)$")
 LIST_PARAM = re.compile(r"^\t(\d+)[^\-]*?\s+-\s+(.+)$")
 CYRILLIC = re.compile(r"[\u0400-\u04ff]")
 
+# The share of registered names the Russian list must describe before its output is believed.
+# Without a floor a list that moved, or whose names no longer match the registration table,
+# parses to nothing and the generator writes a table with no descriptions at all and exits 0.
+# The fixture slice describes five of its six names, so a share rather than a count keeps the
+# golden honest too.
+MIN_DESCRIBED_SHARE = 0.5
+
 # cfg.txt Function block rows: `\t3=<ret>\t~<Name>\t~<args>\t~<trailing note>`.
 CFG_PRIMITIVES = {"str", "int", "dword", "float", "boolean"}
 
@@ -379,6 +386,17 @@ def main():
             handle.write("\n")
         print("%d entries still need English -> %s" % (len(pending), args.dump_path))
         return 0
+
+    if args.list_path:
+        share = len(listed) / len(registered) if registered else 0.0
+        if share < MIN_DESCRIBED_SHARE:
+            print(
+                "error: %s described only %d of %d registered builtins (%.0f%%); expected at least %.0f%%."
+                % (args.list_path, len(listed), len(registered), share * 100, MIN_DESCRIBED_SHARE * 100),
+                file=sys.stderr,
+            )
+            print("error: the list is missing, truncated, or no longer matches the .pas registrations.", file=sys.stderr)
+            return 1
 
     if listed:
         problems = check_translations(merged, translations)
