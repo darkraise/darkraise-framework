@@ -970,5 +970,320 @@
       "the splash damage radius"
     ],
     "verified": false
+  },
+  "DecayGoods": {
+    "description": "A shortage of a certain type of goods begins on a planet; it automatically cancels a sale of those goods if one is running",
+    "params": [
+      "the planet",
+      "the goods type"
+    ],
+    "verified": false
+  },
+  "DeleteEquipment": {
+    "description": "Removes the specified equipment installed in a slot from a ship",
+    "params": [
+      "the ship",
+      "the equipment type"
+    ],
+    "verified": false
+  },
+  "DeleteRewardByNom": {
+    "description": "Removes a specific medal from a ship by its number in Lang and returns the number of medals removed",
+    "params": [
+      "the ship",
+      "the number of the specific medal from Lang (if -1 is given, all the medals in the list are selected at once)",
+      "how many medals with this number to remove (by default it removes only one)"
+    ],
+    "verified": false
+  },
+  "DeleteTags": {
+    "description": "Removes all tags from a string, for example colour tags",
+    "params": [
+      "the source string"
+    ],
+    "verified": false
+  },
+  "DeltaWin": {
+    "description": "Returns or changes a side's hidden indicator of overall galactic strength, its \"delta\"",
+    "params": [
+      "the side of the conflict",
+      "which \"delta\" to set for this side (there are no hard limits, but, for example, while the Dominators are actively capturing many systems in a row their \"delta\" can grow to several dozen)"
+    ],
+    "verified": false
+  },
+  "Dialog": {
+    "description": "Starts a conversation with the player (works only in space); to begin the conversation at least the ship of the NPC calling the player must be given",
+    "params": [
+      "the ship that is to start the conversation with the player (it can also be called from actcode), or the name of a dialogue variable (it works only when called from the script holding that dialogue)",
+      "the list of potential ships to converse with the player, if a dialogue was given as the first argument"
+    ],
+    "verified": false
+  },
+  "Dist": {
+    "description": "Returns the distance between two objects in a system",
+    "params": [
+      "the first object",
+      "the second object"
+    ],
+    "verified": false
+  },
+  "Dist2Star": {
+    "description": "Returns the square of the number of parsecs between two systems on the galaxy map (to obtain the real in-game number of parsecs between them the formula round(sqrt(Dist2Star(star1, star2))) must be applied)",
+    "params": [
+      "the first system",
+      "the second system"
+    ],
+    "verified": false
+  },
+  "DistToNearestEnemySystem": {
+    "description": "Returns the distance from the specified system to the nearest Dominator system (one whose StarOwner() equals 1)",
+    "params": [
+      "the system"
+    ],
+    "verified": false
+  },
+  "DomikKilledInCurSystem": {
+    "description": "The number of Dominators killed in the current system (it is reset on a jump)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "DomikProgramm": {
+    "description": "Returns/applies the specified anti-Dominator program to a Dominator ship (the program is activated on the same turn)",
+    "params": [
+      "the Dominator ship (with a single argument it returns the program currently acting on the Dominator, or 0)",
+      "the program number (if a program is already active it is replaced with the specified one)",
+      "the maximum number of items to drop when the \"Emergency Signal\" is activated (by default it drops the standard number)"
+    ],
+    "verified": false
+  },
+  "DomikProgrammDate": {
+    "description": "Returns the activation date (when the program was applied) of the anti-Dominator program currently active on a Dominator, or sets the duration of that current program (one of the programs must first be applied to it with DomikProgramm(); if there is no active program on the Dominator, or its term has expired, it returns 0)",
+    "params": [
+      "the Dominator ship",
+      "until which date the currently active program is to run (relevant for the W-Coder, the Gatrix Matrix and the Shocker-5300)"
+    ],
+    "verified": false
+  },
+  "DomiksDefeated": {
+    "description": "Checks whether the Dominators have been defeated",
+    "params": [
+      "it returns the type of victory over the specific boss"
+    ],
+    "verified": false
+  },
+  "DropItem": {
+    "description": "Makes a ship drop the specified (or a random) item",
+    "params": [
+      "the ship",
+      "the item (or an item type, in which case a random item of the specified type is dropped)",
+      "where to drop the item from (if a specific item rather than a type was given for the drop, this works as the 4th argument)",
+      "the script object into which the dropped item will be entered automatically"
+    ],
+    "verified": false
+  },
+  "DropItemInSystem": {
+    "description": "Drops an item (not necessarily from a hold or from storage) into space in a certain system at certain coordinates",
+    "params": [
+      "the system",
+      "the item",
+      "the X coordinate of appearance (and also the point from which the item starts moving when the optional coordinates are given)",
+      "the Y coordinate of appearance",
+      "the final X coordinate (the end point of the item's movement, the place where it stops)",
+      "the final Y coordinate"
+    ],
+    "verified": false
+  },
+  "DropScriptItem": {
+    "description": "Makes a ship throw overboard an item held in a script object",
+    "params": [
+      "the ship",
+      "the script object or an item in it"
+    ],
+    "verified": false
+  },
+  "EndGame": {
+    "description": "Ends the game session and shows the pirate ending (for the HD pirate storyline)",
+    "params": [
+      "the type of pirate victory ending shown on the screen (numbers 5-18)"
+    ],
+    "verified": false
+  },
+  "EnginePower": {
+    "description": "Returns an engine's current overheating (from 0 to 100)",
+    "params": [
+      "the specific engine or the ship using it",
+      "the overheating value to set"
+    ],
+    "verified": false
+  },
+  "EqCustomFaction": {
+    "description": "Returns or sets a custom faction for any item",
+    "params": [
+      "the item",
+      "the system name of the faction to be set for the item (the faction icon is taken from 'Data.Race.Emblem.2your_faction_name' in Main.dat; it likewise has to be written for the cache, in Png format)"
+    ],
+    "verified": false
+  },
+  "EqModule": {
+    "description": "The same as EqSpecial(), only for checking/installing/removing a micromodule. It does not (!) change any of the item's stats, but it blocks further improvements at a scientific base (the game will think the stats were lowered relative to their base value)",
+    "params": [
+      "the equipment, or a micromodule as an item (in the latter case it returns that micromodule's bonus number)",
+      "the bonus number (if -1, remove the micromodule); it also returns the bonus number before the change"
+    ],
+    "verified": false
+  },
+  "EqSpecial": {
+    "description": "Returns (-1 if there is no acrin), applies or removes an acrin from equipment without taking the size and cost modifiers into account",
+    "params": [
+      "the equipment",
+      "the bonus number (if -1, remove the acrin); it also returns the bonus number before the change"
+    ],
+    "verified": false
+  },
+  "EquipmentImageName": {
+    "description": "Returns or changes the system name (from Lang), and along with it the item's picture; it works with items or with a Tranclucator's ship, and for custom artifacts it changes the artifact type",
+    "params": [
+      "the item as dword (or an item type as int, to return the standard section name in Lang, for example: EquipmentImageName(t_ArtefactBomb) returns 'ArtBomb'; or the string 'GetImagePath', to return the current path to the item's shop graphics (in that case the item is substituted as the second argument))",
+      "the new system name, or the path to a hull skin section (in the format 'MimicHull_Fei_D', where Hull_Fei_D is the name of the path parameter to the specific hull icon in the 'Bm.Items' section in CacheData), so that the item can be \"disguised\" as the desired hull"
+    ],
+    "verified": false
+  },
+  "Ether": {
+    "description": "Adds a notification of a certain type to the notification panel (if exactly the same notification with identical text is already present on the notification panel, its duplicate is not shown)",
+    "params": [
+      "the message type, to be substituted as a number",
+      "the message's unique identifier (if it is not needed, leave an empty string '')",
+      "the message text (if '' is passed here when updating an already existing Ether, the text it holds will not be changed)",
+      "the ships, stations or planets the camera will centre on when the Ether is clicked"
+    ],
+    "verified": false
+  },
+  "EtherDelete": {
+    "description": "Removes an Ether by its identifier",
+    "params": [
+      "the notification identifier as a string"
+    ],
+    "verified": false
+  },
+  "EtherIdAdd": {
+    "description": "Attaches a notification with the specified identifier to a script (it is assumed that it will have been detached from the previous script beforehand)",
+    "params": [
+      "the notification identifier as a string"
+    ],
+    "verified": false
+  },
+  "EtherIdDelete": {
+    "description": "Detaches a quest notification from a script, so that when the script ends the status of such a notification does not become failed",
+    "params": [
+      "the notification identifier as a string"
+    ],
+    "verified": false
+  },
+  "EtherState": {
+    "description": "Returns a message's type by its identifier",
+    "params": [
+      "the notification identifier as a string (if there is no message with such an identifier, it returns -1)"
+    ],
+    "verified": false
+  },
+  "ExecuteCodeFromString": {
+    "description": "Executes code from a string; it allows code to be passed between scripts using global variables, or a fully fledged global function to be created that way",
+    "params": [
+      "the string with the code"
+    ],
+    "verified": false
+  },
+  "ExistingZonds": {
+    "description": "With no argument it returns the total number of the player's probes",
+    "params": [
+      "it returns a probe by number (starting from 0) if it is currently in orbit around a planet, while all non-working probes are always at the end of the \"list\" and return 0",
+      "the marker (!= 0) for returning the planet at which the probe is currently operating (the probe's status (exploring/broken and so on) does not matter here)"
+    ],
+    "verified": false
+  },
+  "ExtremalTakeOff": {
+    "description": "Takes no arguments, forces the player to take off from their current planet/station and immediately starts the next turn",
+    "params": [],
+    "verified": false
+  },
+  "FilmFlags": {
+    "description": "Checks and sets various conditions for automatically interrupting the film (the display of a turn) between turns",
+    "params": [
+      "the flag type, or the system in which it is to be set (it only makes sense to set the system the player is in, so it need not be given)",
+      "turn the flag on/off (0 or 1), or the flag type",
+      "only turn the flag on/off (0 or 1)"
+    ],
+    "verified": false
+  },
+  "FilmSound": {
+    "description": "Used in OnUse and OnActcode, plays a sound, allowing its source to be given",
+    "params": [
+      "the path string to the sound (for example, 'Sound.Drop')",
+      "the sound source (an object)"
+    ],
+    "verified": false
+  },
+  "FindBonusByNameInCfg": {
+    "description": "Searches for a bonus by the name of its section in Lang (the sections of all the original bonuses have purely numeric names), which makes this function extremely useful for finding bonuses from the original game, most of which have no custom tags at all",
+    "params": [
+      "the name of the bonus's section in Lang (on failure it returns -1)"
+    ],
+    "verified": false
+  },
+  "FindItemInShip": {
+    "description": "Searches for a specific item/artifact on a ship and on success returns its number (on failure it returns -1) in the ship's list of items/artifacts",
+    "params": [
+      "the ship",
+      "the item"
+    ],
+    "verified": false
+  },
+  "FindItemInStorage": {
+    "description": "Returns an item's number in a storage's list of items (it returns -1 if the item is not in the storage)",
+    "params": [
+      "the item"
+    ],
+    "verified": false
+  },
+  "FindPlanet": {
+    "description": "Searches for and returns a random planet in a system by the given criteria (the system seed is used for randomisation, not the galactic one)",
+    "params": [
+      "the system",
+      "the race filter as a string (several values can be given separated by commas without spaces, and if no filter is needed simply leave it empty '')",
+      "the first relative boundary of the planet's location within the system, where 0 is the centre of the system and 100 is its very edge",
+      "the second relative boundary of the planet's location within the system"
+    ],
+    "verified": false
+  },
+  "FindPlanetByAdvancement": {
+    "description": "Returns a planet by its degree of technical development (it can be useful, for example, for spawning ships)",
+    "params": [
+      "the degree of development (from 0 to 100) relative to all the other planets in the Galaxy",
+      "the owner of the systems in which the planets will be searched for"
+    ],
+    "verified": false
+  },
+  "FindSeriesByName": {
+    "description": "Searches for a series number by its name",
+    "params": [
+      "the name of the required series"
+    ],
+    "verified": false
+  },
+  "FireWeapon": {
+    "description": "A fully fledged shot; it accepts any targets and applies and draws all the effects itself",
+    "params": [
+      "the firing ship/station",
+      "the target object (a ship/station, an asteroid, an item or a missile)",
+      "the specific weapon that fires the shot (it can be anywhere in the Galaxy (or in storage), but it must exist as an item; the weapon's degree of wear does not matter)"
+    ],
+    "verified": false
+  },
+  "FirstGiveMoney": {
+    "description": "Takes no arguments, returns the amount of money in the player's account at the moment the game began",
+    "params": [],
+    "verified": false
   }
 }
