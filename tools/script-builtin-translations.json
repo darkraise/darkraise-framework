@@ -81,7 +81,8 @@
   "AddPlanetNews": {
     "description": "Adds a new galactic news item in the info centre",
     "params": [
-      "the text of the galactic news item"
+      "the text of the galactic news item",
+      "the type of the news item being added, as a number; the list of the existing original types is below (0 is chosen by default)"
     ],
     "verified": false
   },
@@ -794,7 +795,9 @@
   },
   "CurTurn": {
     "description": "Takes no arguments, returns the current turn",
-    "params": [],
+    "params": [
+      "set a new turn number"
+    ],
     "verified": false
   },
   "CurrentForm": {
@@ -1541,7 +1544,8 @@
   "GetData": {
     "description": "Gets numeric data of type dword (4 variables per script ship) for a script ship (one that is in a group)",
     "params": [
-      "the number of the variable whose value is to be returned (0-3)"
+      "the number of the variable whose value is to be returned (0-3)",
+      "the ship (it need not be given when called from state code)"
     ],
     "verified": false
   },
@@ -1883,7 +1887,9 @@
   "Hit": {
     "description": "Checks whether the player attacked or was attacked by a script ship (once set, the marker is never reset again)",
     "params": [
-      "the script ship (it returns 1 if the player, their Tranclucator or their partner dealt damage to this script ship)"
+      "the script ship (it returns 1 if the player, their Tranclucator or their partner dealt damage to this script ship)",
+      "which marker exactly to return/change (by default it checks the state of both)",
+      "which value to set for the marker chosen above (it also returns that value before the change)"
     ],
     "verified": false
   },
@@ -2189,7 +2195,8 @@
   "ItemCost": {
     "description": "Returns an item's current price or sets it",
     "params": [
-      "the item (it returns the cost)"
+      "the item (it returns the cost)",
+      "which price to set (it returns the cost before the change)"
     ],
     "verified": false
   },
@@ -3306,7 +3313,8 @@
     "description": "Returns a pseudorandom whole number from a range (without the setting for full randomness enabled, this function uses the common galactic seed, so every call to the function affects the outcome of all the global events in the game world)",
     "params": [
       "the lower bound of the range",
-      "the upper bound of the range (the bounds may be negative)"
+      "the upper bound of the range (the bounds may be negative)",
+      "set your own seed for the current \"roll\""
     ],
     "verified": false
   },
@@ -3527,7 +3535,8 @@
     "description": "Sets numeric data of type dword for a script ship (one that is in a group)",
     "params": [
       "the variable's new value (if the second argument is not given, it sets the value of the first variable, number 0)",
-      "the number of the variable whose value is to be set (0-3); by default it returns the value from 0"
+      "the number of the variable whose value is to be set (0-3); by default it returns the value from 0",
+      "the ship (it need not be given when called from state code)"
     ],
     "verified": false
   },
@@ -3744,7 +3753,8 @@
   "ShipDestroy": {
     "description": "Hangs/removes the marker for the unconditional destruction of a ship at the end of the turn (when a new one is set it also returns the marker's previous value)",
     "params": [
-      "the ship (it automatically sets the destruction marker if the second argument is not given)"
+      "the ship (it automatically sets the destruction marker if the second argument is not given)",
+      "the action marker"
     ],
     "verified": false
   },
@@ -3840,7 +3850,8 @@
     "params": [
       "the ship",
       "the goods type",
-      "by how much to change the quantity of goods in the hold"
+      "by how much to change the quantity of goods in the hold",
+      "which price to set for the whole stack of goods being added/removed (together with the goods it is summed with the price of the existing stack of that type, if the hold already holds one); by default it sets the average galactic one"
     ],
     "verified": false
   },
@@ -3970,7 +3981,8 @@
   "ShipInScript": {
     "description": "Checks whether a ship is in one of the script groups in any script and/or has OrderLock() switched on",
     "params": [
-      "the ship"
+      "the ship",
+      "if 0, switch off the OrderLock() check, leaving only the check for membership of a script group (the OrderLock() check is on by default!)"
     ],
     "verified": false
   },
@@ -4009,7 +4021,9 @@
     "description": "Enters the specified ship into a script group",
     "params": [
       "the variable name or the group number (the code identifies all the groups by their internal number in the specific script)",
-      "the ship"
+      "the ship",
+      "the marker (substitute anything other than a string) forbidding the automatic move of the ship into the first state bound to the group, which implies moving it into some state manually later through ChangeState(); or, if a non-empty string was passed, the move of the ship straight into the state named by that string; or, if an empty string '' was passed, the standard default state is assigned",
+      "the starting values of this script ship's GetData() / SetData() variables (they are 0 by default), of type dword"
     ],
     "verified": false
   },
@@ -4107,7 +4121,9 @@
   },
   "ShipOut": {
     "description": "Removes a ship from its current script group (any NPC can be recorded in only one script group at a time, so it need not be given)",
-    "params": [],
+    "params": [
+      "the ship (if the player is given, they are removed from their current group in this particular script)"
+    ],
     "verified": false
   },
   "ShipOwner": {
@@ -4916,7 +4932,8 @@
   "UseTranclucator": {
     "description": "Activates and returns the address of one Tranclucator on any ship",
     "params": [
-      "the ship (the ship that launched the Tranclucator automatically becomes its owner)"
+      "the ship (the ship that launched the Tranclucator automatically becomes its owner)",
+      "the Tranclucator artifact that is to be activated"
     ],
     "verified": false
   },

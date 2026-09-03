@@ -104,7 +104,7 @@ public sealed class ScriptBuiltinsTests
     {
         Assert.Equal(641, ScriptBuiltins.All.Count(b => b.DescriptionRu is not null));
         Assert.Equal(641, ScriptBuiltins.All.Count(b => b.DescriptionEn is not null));
-        Assert.Equal(568, ScriptBuiltins.All.Count(b => b.Parameters.Count > 0));
+        Assert.Equal(570, ScriptBuiltins.All.Count(b => b.Parameters.Count > 0));
         Assert.Equal(49, ScriptBuiltins.All.Count(b => b.Parameters.Any(p => p.Type is not null)));
         Assert.Equal(39, ScriptBuiltins.All.Count(b => b.ReturnType is not null));
         Assert.All(ScriptBuiltins.All, b => Assert.False(b.EnglishVerified));
@@ -167,6 +167,26 @@ public sealed class ScriptBuiltinsTests
         Assert.True(orphan.ArityKnown);
         Assert.Equal("ShipCanUseEq()", orphan.Signature);
         Assert.Equal("2 arguments", ScriptBuiltins.ArityText(orphan));
+    }
+
+    [Fact]
+    public void TheRussianListExtendsTheShapeCfgTxtStopsShortOf()
+    {
+        // cfg.txt names one argument for Hit; the Russian list documents three, and the registered
+        // arity reaches three too. The shorter reference must not truncate the longer one.
+        var hit = ScriptBuiltins.Find("Hit");
+
+        Assert.NotNull(hit);
+        Assert.Equal(3, hit.Parameters.Count);
+
+        // cfg still wins where it speaks: only the argument it names carries a type.
+        Assert.Equal("<Ship>", hit.Parameters[0].Type);
+        Assert.Null(hit.Parameters[1].Type);
+        Assert.Null(hit.Parameters[2].Type);
+
+        // And the recovered arguments keep the text that documents them, in both languages.
+        Assert.All(hit.Parameters, p => Assert.NotNull(p.DescriptionRu));
+        Assert.All(hit.Parameters, p => Assert.NotNull(p.DescriptionEn));
     }
 
     [Fact]
