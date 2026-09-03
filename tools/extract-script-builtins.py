@@ -17,6 +17,7 @@ Usage:
 """
 
 import argparse
+import json
 import re
 import sys
 
@@ -38,6 +39,7 @@ AT_LEAST = re.compile(r"[Hh]igh\(av\)\s*>=\s*(\d+)")
 OPTIONAL_MARK = "\u041e\u043f\u0446\u0438\u043e\u043d\u0430\u043b\u044c\u043d\u043e:"
 LIST_ENTRY = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s+-\s+(.+)$")
 LIST_PARAM = re.compile(r"^\t(\d+)[^\-]*?\s+-\s+(.+)$")
+CYRILLIC = re.compile(r"[\u0400-\u04ff]")
 
 # cfg.txt Function block rows: `\t3=<ret>\t~<Name>\t~<args>\t~<trailing note>`.
 CFG_PRIMITIVES = {"str", "int", "dword", "float", "boolean"}
@@ -213,6 +215,52 @@ def build(entries, listed, cfg):
     return merged
 
 
+def skeleton(merged):
+    """The side-file shape for every builtin the Russian list describes."""
+    return {
+        name: {
+            "description": description,
+            "verified": False,
+            "params": [russian for _, _, russian, _ in params],
+        }
+        for name, _low, _high, _returns, description, params in merged
+        if description is not None
+    }
+
+
+def check_translations(merged, translations):
+    known = {name for name, _l, _h, _r, _d, _p in merged}
+    problems = []
+    for name in sorted(translations):
+        if name not in known:
+            problems.append("%s: not a registered builtin" % name)
+    for name, _low, _high, _returns, description, params in merged:
+        if description is None:
+            continue
+        entry = translations.get(name)
+        if entry is None:
+            problems.append("%s: missing from the side file" % name)
+            continue
+        english = entry.get("description")
+        if not isinstance(english, str) or not english.strip():
+            problems.append("%s: 'description' must be a non-empty string" % name)
+        elif CYRILLIC.search(english):
+            problems.append("%s: 'description' still holds Cyrillic text" % name)
+        english_params = entry.get("params", [])
+        if not isinstance(english_params, list) or len(english_params) != len(params):
+            found = len(english_params) if isinstance(english_params, list) else "a non-list"
+            problems.append("%s: 'params' must hold %d entries, found %s" % (name, len(params), found))
+            continue
+        for index, value in enumerate(english_params):
+            if value is None:
+                continue
+            if not isinstance(value, str):
+                problems.append("%s: params[%d] must be a string or null" % (name, index))
+            elif CYRILLIC.search(value):
+                problems.append("%s: params[%d] still holds Cyrillic text" % (name, index))
+    return problems
+
+
 def literal(text):
     if text is None:
         return "null"
@@ -280,6 +328,8 @@ def main():
     parser.add_argument("target", help="path of the generated .cs file")
     parser.add_argument("--list", dest="list_path", help="path to 'Script functions list.txt' (UTF-16)")
     parser.add_argument("--cfg", dest="cfg_path", help="path to RScript's cfg.txt")
+    parser.add_argument("--translations", dest="translations_path", help="path to the English side file")
+    parser.add_argument("--dump-untranslated", dest="dump_path", help="write the entries still needing English and stop")
     args = parser.parse_args()
 
     # The .pas file is CP1251: its comments are Russian and a UTF-8 read raises.
@@ -302,8 +352,31 @@ def main():
 
     merged = build(entries, listed, cfg)
 
+    translations = {}
+    if args.translations_path:
+        with open(args.translations_path, encoding="utf-8") as handle:
+            translations = json.load(handle)
+
+    if args.dump_path:
+        pending = {name: value for name, value in skeleton(merged).items() if name not in translations}
+        with open(args.dump_path, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(pending, handle, ensure_ascii=False, indent=2, sort_keys=True)
+            handle.write("\n")
+        print("%d entries still need English -> %s" % (len(pending), args.dump_path))
+        return 0
+
+    if listed:
+        problems = check_translations(merged, translations)
+        if problems:
+            for problem in problems[:20]:
+                print("error: " + problem, file=sys.stderr)
+            if len(problems) > 20:
+                print("error: ... and %d more" % (len(problems) - 20), file=sys.stderr)
+            print("Run again with --dump-untranslated to write the entries still needing English.", file=sys.stderr)
+            return 1
+
     with open(args.target, "w", encoding="utf-8", newline="\r\n") as handle:
-        handle.write(render(merged, {}))
+        handle.write(render(merged, translations))
 
     fixed_count = sum(1 for _n, low, high, _r, _d, _p in merged if low >= 0 and low == high)
     ranged = sum(1 for _n, low, high, _r, _d, _p in merged if low >= 0 and low != high)
