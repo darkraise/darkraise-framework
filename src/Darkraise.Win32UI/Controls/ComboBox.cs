@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
@@ -64,6 +64,22 @@ public class ComboBox : Control, IFrameTickable
     }
 
     public event Action<int>? SelectionChanged;
+
+    /// <summary>
+    /// Custom painter for each dropdown row, the same delegate shape <see cref="ListBox.ItemTemplate"/>
+    /// takes. When set it replaces the row's text draw; the highlight, selection fill, check glyph and
+    /// scrollbar still paint underneath it. <see cref="ListBoxItemContext.Index"/> is the index into
+    /// <see cref="Items"/>, not the on-screen row, so a caller's parallel list stays aligned while a
+    /// <see cref="Searchable"/> filter is active.
+    /// </summary>
+    public Action<IDrawingContext, ListBoxItemContext>? ItemTemplate { get; set; }
+
+    /// <summary>
+    /// Custom painter for the closed trigger, called with the text slot and <see cref="SelectedIndex"/>.
+    /// It replaces the selected item's text only: the placeholder still paints when nothing is
+    /// selected, and a live search filter still shows what is being typed.
+    /// </summary>
+    public Action<IDrawingContext, Layout.Rectangle, int>? SelectedTemplate { get; set; }
 
     private bool _searchable;
     private string _filter = "";
@@ -333,6 +349,10 @@ public class ComboBox : Control, IFrameTickable
                 hAlign: 0,
                 vAlign: 1
             );
+        }
+        else if (SelectedTemplate is { } selected && _selectedIndex >= 0)
+        {
+            selected(ctx, new Layout.Rectangle(textX, contentArea.Y, (int)textW, h), _selectedIndex);
         }
         else if (SelectedItem is { } text)
         {
@@ -807,19 +827,44 @@ public class ComboBox : Control, IFrameTickable
                 // Reserve room for the trailing check glyph so a long selected label never runs under it.
                 float checkReserve = isSelected ? CheckGlyphSize + tokens.SpacingSm : 0f;
 
-                ThemeRenderer.Instance.DrawText(
-                    ctx,
-                    _owner.VisibleItem(i),
-                    tokens.Foreground,
+                var textSlot = new Layout.Rectangle(
                     contentArea.X + padding,
                     itemY,
-                    w - padding * 2 - reserve - checkReserve,
-                    itemHeight,
-                    tokens.FontSizeMd,
-                    tokens.FontWeightNormal,
-                    hAlign: 0,
-                    vAlign: 1
+                    (int)(w - padding * 2 - reserve - checkReserve),
+                    itemHeight
                 );
+
+                if (_owner.ItemTemplate is { } template)
+                {
+                    template(
+                        ctx,
+                        new ListBoxItemContext
+                        {
+                            Index = _owner.SourceIndex(i),
+                            Text = _owner.VisibleItem(i),
+                            Bounds = textSlot,
+                            IsSelected = isSelected,
+                            IsHovered = isHighlighted,
+                            Tokens = tokens,
+                        }
+                    );
+                }
+                else
+                {
+                    ThemeRenderer.Instance.DrawText(
+                        ctx,
+                        _owner.VisibleItem(i),
+                        tokens.Foreground,
+                        textSlot.X,
+                        textSlot.Y,
+                        textSlot.Width,
+                        textSlot.Height,
+                        tokens.FontSizeMd,
+                        tokens.FontWeightNormal,
+                        hAlign: 0,
+                        vAlign: 1
+                    );
+                }
 
                 if (isSelected)
                 {

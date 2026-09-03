@@ -14,7 +14,10 @@ public record struct ListBoxItemContext
     public bool IsSelected { get; init; }
     public bool IsHovered { get; init; }
     public ThemeTokens Tokens { get; init; }
-    internal ListBox Owner { get; init; }
+
+    // Null when the row belongs to something that is not a ListBox — ComboBox's dropdown reuses
+    // this context for its own rows, and it has no action regions to register.
+    internal ListBox? Owner { get; init; }
 
     /// <summary>
     /// The row's resolved foreground color. Selected rows paint the translucent <c>SelectionFill</c>
@@ -29,7 +32,7 @@ public record struct ListBoxItemContext
     /// When clicked, <see cref="ListBox.ItemAction"/> fires with the actionId.
     /// </summary>
     public void AddAction(string actionId, float x, float y, float w, float h) =>
-        Owner.RegisterAction(Index, actionId, x, y, w, h);
+        Owner?.RegisterAction(Index, actionId, x, y, w, h);
 
     /// <summary>Draw an icon at the given position using theme stroke style.</summary>
     public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, float strokeWidth = 2f) =>
