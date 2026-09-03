@@ -4035,5 +4035,319 @@
       "which number of destroyed ships of this type to set"
     ],
     "verified": false
+  },
+  "ShipMoney": {
+    "description": "Returns or sets a ship's current money",
+    "params": [
+      "the ship",
+      "which amount of money to set; if the amount of money was changed, it returns the amount of money before the change"
+    ],
+    "verified": false
+  },
+  "ShipName": {
+    "description": "Returns a ship's non-full name (without the type prefix) (to return the full one use Name())",
+    "params": [
+      "the ship (for example, from \"Lyakusha Losharik\" it returns only \"Losharik\")"
+    ],
+    "verified": false
+  },
+  "ShipNextPirateRankPoints": {
+    "description": "Returns the number of pirate rating points needed to receive the next rank (not how many the ship still needs, but how many are needed in total)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipNextRankPoints": {
+    "description": "Returns the number of Coalition rating points needed to receive the next rank (not how many the ship still needs, but how many it needs in total)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipOnSidePirateClan": {
+    "description": "Checks whether a ship belongs to a pirate clan at the current moment (it can also be checked with ShipOwner(ship) == PirateClan)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipOrder": {
+    "description": "Returns or sets the current order for a ship",
+    "params": [
+      "the ship",
+      "which order to set as a number, or 'X' or 'Y' as a string to return the coordinate of the current order (for example, the coordinates of the point where the jump is made, if a jump order is set)",
+      "if 'X' or 'Y' is the second argument, set the new value of the corresponding order coordinate"
+    ],
+    "verified": false
+  },
+  "ShipOrderData1": {
+    "description": "The first variable, holding the duration of a jump/teleport/black-hole jump",
+    "params": [
+      "the ship",
+      "set a new duration"
+    ],
+    "verified": false
+  },
+  "ShipOrderData2": {
+    "description": "The second variable, holding the second part of the duration of a jump and a teleport (for black-hole jumps the markers for flying out of a particular end of the black hole are set here)",
+    "params": [
+      "the ship",
+      "set a new duration"
+    ],
+    "verified": false
+  },
+  "ShipOrderObj": {
+    "description": "Returns or changes the object of a ship's current order (if the ship is in an auto-battle the object is its target, if it is making a jump then the target system, if it is flying into/is in a black hole then the black hole, and so on)",
+    "params": [
+      "the ship",
+      "which object to replace the ship's order object with"
+    ],
+    "verified": false
+  },
+  "ShipOut": {
+    "description": "Removes a ship from its current script group (any NPC can be recorded in only one script group at a time, so it need not be given)",
+    "params": [],
+    "verified": false
+  },
+  "ShipOwner": {
+    "description": "Returns or sets a ship's race (but not the pilot's)",
+    "params": [
+      "the ship",
+      "which race to set"
+    ],
+    "verified": false
+  },
+  "ShipPartners": {
+    "description": "Returns the number of Ranger partners a ship has, or a specific ship from that list",
+    "params": [
+      "the employer's ship (it returns the quantity)",
+      "the partner's number in the list (it returns the partner's ship)"
+    ],
+    "verified": false
+  },
+  "ShipPicksItem": {
+    "description": "Returns/sets a ship's marker for picking up an item in space, or forbids it picking it up",
+    "params": [
+      "the ship",
+      "the item",
+      "which marker to set"
+    ],
+    "verified": false
+  },
+  "ShipPilotRace": {
+    "description": "Returns/sets the race of a ship's pilot",
+    "params": [
+      "the ship",
+      "which race to set"
+    ],
+    "verified": false
+  },
+  "ShipPirateRankPoints": {
+    "description": "Returns or sets the current total number of pirate rating points",
+    "params": [
+      "the ship",
+      "which number of points to set"
+    ],
+    "verified": false
+  },
+  "ShipProtectability": {
+    "description": "Returns the percentage of damage blocked by a ship's shield generator taking all the applied bonuses and penalties into account",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipRadarRange": {
+    "description": "Returns a ship's radar radius taking all the applied bonuses and penalties into account",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipRaiseRank": {
+    "description": "Raises a ship's current military rank by one (when only one argument is given, it works only if the ship has enough points)",
+    "params": [
+      "the ship",
+      "which military rank to set (the rank can be both raised and lowered)"
+    ],
+    "verified": false
+  },
+  "ShipRank": {
+    "description": "Returns a ship's current military rank as a number",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipRankPoints": {
+    "description": "Returns or sets the current total number of Coalition (military) rating points",
+    "params": [
+      "the ship",
+      "which number of points to set"
+    ],
+    "verified": false
+  },
+  "ShipRefit": {
+    "description": "Refreshes the equipment on a ship (it makes the ship take a fresh inventory from its source/shop, Coalition or pirate things only) if it is on a planet or a station (otherwise it does nothing)",
+    "params": [
+      "the ship",
+      "the minimum hull size that is to be set for the ship (it automatically raises the number of HP as well)",
+      "the minimum amount of money that is to be set for the ship"
+    ],
+    "verified": false
+  },
+  "ShipRefuel": {
+    "description": "Replenishes the fuel reserve in the fuel tank installed on a ship to the maximum",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipRepairEq": {
+    "description": "Fully repairs all the equipment and artifacts equipped on a ship (it does not repair the hull or the equipment in the hold)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipScanerPower": {
+    "description": "Returns a ship's scanner power taking all the applied bonuses and penalties into account (to scan a target it must equal or exceed that target's ShipProtectability())",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipSetBad": {
+    "description": "Assigns the current enemy to a ship/station",
+    "params": [
+      "the ship",
+      "the enemy (another ship or a station)"
+    ],
+    "verified": false
+  },
+  "ShipSetCoords": {
+    "description": "Sets a ship's/station's coordinates (in practice it can work as an instantaneous teleport within a system)",
+    "params": [
+      "the ship",
+      "the new X coordinate",
+      "the new Y coordinate"
+    ],
+    "verified": false
+  },
+  "ShipSetPartner": {
+    "description": "Assigns a partner to a ship",
+    "params": [
+      "the mercenary ship",
+      "the employer ship",
+      "the contract's duration in days (to break off the business relationship simply substitute 0 into the 2nd and 3rd arguments)"
+    ],
+    "verified": false
+  },
+  "ShipSkill": {
+    "description": "Returns or sets the value of a certain skill of a ship",
+    "params": [
+      "the ship",
+      "the skill type",
+      "which skill level to set"
+    ],
+    "verified": false
+  },
+  "ShipSlots": {
+    "description": "Returns the number of open slots of a certain type in the specified ship's hull (taking all the applied penalties and bonuses into account)",
+    "params": [
+      "the ship",
+      "the slot type number"
+    ],
+    "verified": false
+  },
+  "ShipSpecialBonuses": {
+    "description": "Returns the magnitude of an acrin bonus of a certain type (or the sum of all the bonuses of this type for the ship) for the specified ship, or sets that magnitude (these are the values of additional script bonuses applying to the whole ship, not those added by acrin equipment)",
+    "params": [
+      "the ship",
+      "the bonus type as a number (for example: bonSpeed)",
+      "which bonus value to set, or the string 'Total' to request the current overall sum of this bonus across the whole ship, including all the acrins and micromodules"
+    ],
+    "verified": false
+  },
+  "ShipSpeed": {
+    "description": "Returns a ship's current actual speed",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipStanding": {
+    "description": "Returns/changes a ship's or station's status in the confrontation between the pirates and the Coalition",
+    "params": [
+      "the ship",
+      "which status (Standing) to set"
+    ],
+    "verified": false
+  },
+  "ShipStar": {
+    "description": "Returns the system the specified ship is in (every ship has a pointer to its own current system)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipStatistic": {
+    "description": "Returns/changes the specified statistical data of a ship",
+    "params": [
+      "the ship",
+      "the statistic type",
+      "the new value of the chosen statistic"
+    ],
+    "verified": false
+  },
+  "ShipStatus": {
+    "description": "Returns or sets a Ranger's character status (from 0 to 100)",
+    "params": [
+      "the Ranger",
+      "the status type",
+      "which value of this status type to set (from 0 to 100)"
+    ],
+    "verified": false
+  },
+  "ShipStatusEffect": {
+    "description": "Checks and changes the power of the effects currently applied to a ship (0 - there is no effect)",
+    "params": [
+      "the ship",
+      "the effect type",
+      "by which value to change the effect's power (it is summed with the already existing value and may be negative)",
+      "the ship/station that will be considered to have applied the effect (it will be applied only if the effect's power was increased compared with the previous value)"
+    ],
+    "verified": false
+  },
+  "ShipStrengthInAverageRanger": {
+    "description": "Returns a ship's relative strength compared with the average Ranger (it is used in all the calculations of ships' relative strength)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipStrengthInBestRanger": {
+    "description": "Returns a ship's relative strength compared with the best Ranger",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipSubType": {
+    "description": "Returns or sets a ship's subtype (all stations have the subtype 0)",
+    "params": [
+      "the ship (it returns the current subtype)",
+      "which subtype to set"
+    ],
+    "verified": false
+  },
+  "ShipTechLevelKnowledge": {
+    "description": "Returns/sets a ship's permission to use Dominator equipment of the specified level regardless of the Galactic tech level (by default each tech level of Dominator equipment is unlocked for all the other ships only as the Galactic tech level grows)",
+    "params": [
+      "the ship",
+      "which maximum access level to set (from 1 to 8)"
+    ],
+    "verified": false
   }
 }
