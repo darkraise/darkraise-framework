@@ -2170,5 +2170,323 @@
       "the script name as a string"
     ],
     "verified": false
+  },
+  "ItemCanBeBroken": {
+    "description": "Checks whether an item has a wear scale (it returns 1 if it has)",
+    "params": [
+      "the item"
+    ],
+    "verified": false
+  },
+  "ItemCharge": {
+    "description": "Returns/sets the charge for items with a charge, for example for transfactor beacons",
+    "params": [
+      "the item",
+      "the charge that is to be set"
+    ],
+    "verified": false
+  },
+  "ItemCost": {
+    "description": "Returns an item's current price or sets it",
+    "params": [
+      "the item (it returns the cost)"
+    ],
+    "verified": false
+  },
+  "ItemCount": {
+    "description": "Returns the number of items of the specified type on a ship",
+    "params": [
+      "the ship",
+      "the item type"
+    ],
+    "verified": false
+  },
+  "ItemDestroy": {
+    "description": "Sets/checks the marker for destroying an item in space",
+    "params": [
+      "the item (it returns the marker)",
+      "the explosion type"
+    ],
+    "verified": false
+  },
+  "ItemDurability": {
+    "description": "Returns an item's current wear as a percentage (from 0 to 100, where 0 is a completely worn-out item), or sets that percentage",
+    "params": [
+      "the item",
+      "which wear percentage to set"
+    ],
+    "verified": false
+  },
+  "ItemExist": {
+    "description": "Checks whether an item exists in a script object",
+    "params": [
+      "the script object (the name without quotes, since it is a variable)"
+    ],
+    "verified": false
+  },
+  "ItemExtraSpecials": {
+    "description": "Returns the total number of all the special acrins on an item, or a specific special acrin",
+    "params": [
+      "the item",
+      "the number of the special acrin on the item (it returns the special acrin's bonus number)"
+    ],
+    "verified": false
+  },
+  "ItemExtraSpecialsAddByType": {
+    "description": "Adds a special acrin to an item",
+    "params": [
+      "the item",
+      "the special acrin's bonus number (it must be valid; -1 must not be substituted either)",
+      "how many of the specified special acrins to add (by default 1 is added)"
+    ],
+    "verified": false
+  },
+  "ItemExtraSpecialsCountByType": {
+    "description": "Returns the number of specific special acrins on an item",
+    "params": [
+      "the item",
+      "the bonus number of the special acrin whose count on the item is to be returned"
+    ],
+    "verified": false
+  },
+  "ItemExtraSpecialsDeleteByType": {
+    "description": "Removes a special acrin from an item",
+    "params": [
+      "the item",
+      "the special acrin's bonus number (if this bonus is not on the item, nothing is removed)",
+      "how many of the specified special acrins to remove (by default only 1 is removed)"
+    ],
+    "verified": false
+  },
+  "ItemFragility": {
+    "description": "Returns an item's current \"fragility\" indicator taking all the penalties/bonuses into account, as float",
+    "params": [
+      "the item"
+    ],
+    "verified": false
+  },
+  "ItemFullName": {
+    "description": "Returns an item's full name, including with an installed micromodule",
+    "params": [
+      "the item"
+    ],
+    "verified": false
+  },
+  "ItemImprovement": {
+    "description": "Checks whether this item is improved (the value of one of the main parameters is above or below the norm for this tech level), or improves it",
+    "params": [
+      "the item (it checks whether it is improved, which is expressed as a comparison of the item's standard stats for this tech level with its current parameters)",
+      "the degree of improvement",
+      "which parameter to improve, if the item has several characteristics",
+      "the item Id/seed for determining the random modifier in the improvement formula (it can be used to \"standardise\" the degree of improvement for different items)"
+    ],
+    "verified": false
+  },
+  "ItemIn": {
+    "description": "Checks whether an item is in the specified place",
+    "params": [
+      "the item (if 0 is passed, it returns 0)",
+      "the place"
+    ],
+    "verified": false
+  },
+  "ItemInScript": {
+    "description": "Checks whether an item has been entered into a script object",
+    "params": [
+      "the item"
+    ],
+    "verified": false
+  },
+  "ItemIsBroken": {
+    "description": "Checks for the presence of the fully-broken flag on an item (not identical to the check ItemDurability(item) == 0)",
+    "params": [
+      "the item (0 - not broken, 1 - broken)"
+    ],
+    "verified": false
+  },
+  "ItemIsInSet": {
+    "description": "Checks whether an item is used in any of the sets",
+    "params": [
+      "the item",
+      "which set to attach the item to"
+    ],
+    "verified": false
+  },
+  "ItemIsInUse": {
+    "description": "Checks whether an item is equipped on a ship/station, or equips it",
+    "params": [
+      "the item (it returns the number of the slot (for most equipment this is 1) in which the item is equipped, or 0)",
+      "the ship (it returns the number of the slot in which the item is equipped, which is relevant for weapons (1-5) and artifacts (1-4 (or 1-16 when the ExtraArtSlots mod is connected)), while for all other items it always returns 1)",
+      "0/1 to unequip/equip the specified item",
+      "the number of the slot the item is to be equipped into (relevant for weapons (1-5) and artifacts (1-4); 1 can also (but need not) be substituted for all other item types)"
+    ],
+    "verified": false
+  },
+  "ItemLevel": {
+    "description": "Returns/sets equipment's tech level",
+    "params": [
+      "the equipment (including a hull); on receiving 0 it returns 0",
+      "which tech level to set (from 1 to 8)"
+    ],
+    "verified": false
+  },
+  "ItemName": {
+    "description": "Returns an item's general name, for example for any engine it returns the string 'Engine'",
+    "params": [
+      "the item"
+    ],
+    "verified": false
+  },
+  "ItemOnActCode": {
+    "description": "Returns the OnActCode string of a script object (!!!) or sets it (on setting, the old actcode string is deleted)",
+    "params": [
+      "the script object or an item in it",
+      "the string with the code, to be set on the object as its OnActCode (from this actcode it will be possible to see and change the values of variables in the corresponding script)",
+      "the filter string for actcode events, identical to the value of the OnActCodeTypes parameter (it is permitted to write the full filter string of the form 't_OnStep|0,1,2' here at once)",
+      "the filter string for the steps of the actcode's t_OnStep event, identical to the value of the OnActStepTypes parameter (instead of setting the step filter here, it can be written straight into the argument above, as shown in the example)"
+    ],
+    "verified": false
+  },
+  "ItemOnUseCode": {
+    "description": "Returns the OnUseCode string of a script object (!!!) or sets it (on setting, the old usecode string is deleted)",
+    "params": [
+      "the script object or an item in it",
+      "the string with the code, to be set on the object as its OnUseCode (from this usecode it will be possible to see and change the values of variables in the corresponding script)"
+    ],
+    "verified": false
+  },
+  "ItemOwner": {
+    "description": "Returns an item's manufacturer or sets it",
+    "params": [
+      "the item (it returns the manufacturer); on receiving 0 it returns 0",
+      "which manufacturer to set (it returns the manufacturer before the change)"
+    ],
+    "verified": false
+  },
+  "ItemSize": {
+    "description": "Returns an item's current size or sets a new one (it also automatically corrects the price of any bulk item in proportion to its new quantity)",
+    "params": [
+      "the item (it returns the size)",
+      "which size to set (it returns the size before the change), or the marker 'Count' for requesting the quantity (not the size!) of a bulk item (original or custom t_UselessCountableItem)",
+      "the marker 'Count' for setting the quantity (not the size!) of a bulk item"
+    ],
+    "verified": false
+  },
+  "ItemSubrace": {
+    "description": "Returns or sets an item's Dominator series",
+    "params": [
+      "the item (it returns the series)",
+      "which series to set (it returns the series before the change)"
+    ],
+    "verified": false
+  },
+  "ItemType": {
+    "description": "Returns an item's type (the list of all the types is at the end of the document)",
+    "params": [
+      "the item (on receiving 0 it returns 0)"
+    ],
+    "verified": false
+  },
+  "Keller": {
+    "description": "Takes no arguments, returns Keller (if he is alive, otherwise 0)",
+    "params": [],
+    "verified": false
+  },
+  "KellerKill": {
+    "description": "Takes no arguments, destroys Keller in the arcade battle",
+    "params": [],
+    "verified": false
+  },
+  "KellerLeave": {
+    "description": "Takes no arguments, sends Keller to the Klissans",
+    "params": [],
+    "verified": false
+  },
+  "KellerNewResearch": {
+    "description": "Takes no arguments, Keller cooperates with the pirates on new research",
+    "params": [
+      "the Id of the system for the research"
+    ],
+    "verified": false
+  },
+  "LaunchMissile": {
+    "description": "Launches a missile/torpedo from the specified missile weapon and returns a pointer to the missile fired (it neither spends nor checks the current ammunition, but that can be done manually)",
+    "params": [
+      "the firing ship/station",
+      "the target object (a ship/station, an asteroid, an item or a missile)",
+      "the specific missile weapon (not tested with other types) that fires the shot (it can be anywhere in the Galaxy (or in storage), but it must exist as an item; the weapon's degree of wear does not matter)",
+      "the missile's ordinal number (starting from 0); it is needed so that \"fan\" launches can be performed, for which the function must be called several times, giving the next number each time"
+    ],
+    "verified": false
+  },
+  "LinkItemToScript": {
+    "description": "Enters an item into a script object",
+    "params": [
+      "the item",
+      "the script object (it need only be given if there is a need to enter the item into an object created in the script beforehand)"
+    ],
+    "verified": false
+  },
+  "ListBox": {
+    "description": "Calls up a block with a list of answers built from the elements of the specified array (it takes the elements' values as str). After a specific option is chosen and \"Yes\" is pressed, it returns the index of the corresponding array element, and if the answer \"No\" was chosen it returns -1",
+    "params": [
+      "the panel's title text",
+      "the array of strings from which the list will be formed (starting from the element at index 0), or the first list option as a string"
+    ],
+    "verified": false
+  },
+  "MakeShipEnterStar": {
+    "description": "Moves a ship into hyperspace, into the state of flying to the specified system, as though it had made a full jump",
+    "params": [
+      "the ship",
+      "the system the jump is made to",
+      "the system the jump is made from (it determines the exit point from hyperspace)",
+      "the time the ship spends in hyperspace before coming out"
+    ],
+    "verified": false
+  },
+  "MarkRobotsMapAsUsed": {
+    "description": "Marks a specific planetary battle as already completed by the player",
+    "params": [
+      "the map name (for example: 'something.cmap')",
+      "the marker for resetting the planetary battle issue timer (so that a new battle task is not issued at the government on the same turn)"
+    ],
+    "verified": false
+  },
+  "MayAddBonusToEq": {
+    "description": "Checks whether a bonus (an acrin or a micromodule) can be installed on the specified equipment (the equipment's type and manufacturing race are taken into account)",
+    "params": [
+      "the bonus number",
+      "the equipment"
+    ],
+    "verified": false
+  },
+  "MessageBox": {
+    "description": "Calls up a message with a button (as, for example, when the afterburner is switched on); it can be called from a dialogue, state code or OnUseCode",
+    "params": [
+      "the message text",
+      "the set of settings for the message's appearance",
+      "the offset from the MessageBox window's base position at the centre of the screen along the X axis",
+      "the offset from the MessageBox window's base position at the centre of the screen along the Y axis"
+    ],
+    "verified": false
+  },
+  "MessageBoxYesNo": {
+    "description": "Calls up a message with a yes/no choice (on choosing yes it returns 1, on no 0)",
+    "params": [
+      "the message text",
+      "the set of settings for the message's appearance",
+      "the offset from the MessageBoxYesNo window's base position at the centre of the screen along the X axis",
+      "the offset from the MessageBoxYesNo window's base position at the centre of the screen along the Y axis"
+    ],
+    "verified": false
+  },
+  "MissileAngle": {
+    "description": "Returns/sets the clockwise angle of a missile's nose direction (where north is the zero angle) as float (int can be passed as well)",
+    "params": [
+      "the missile",
+      "the new rotation angle in degrees"
+    ],
+    "verified": false
   }
 }
