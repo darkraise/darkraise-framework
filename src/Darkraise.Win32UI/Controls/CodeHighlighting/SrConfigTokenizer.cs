@@ -107,9 +107,13 @@ public sealed class SrConfigTokenizer : ISyntaxTokenizer
             // Classify by what follows (key before '=', section name before '{'/'^'/'~').
             c.SkipWhitespace();
             var kind =
-                !c.Eof && c.Current == '=' ? TokenKind.Property
-                : !c.Eof && c.Current is '{' or '^' or '~' ? TokenKind.Type
-                : TokenKind.Default;
+                !c.Eof && c.Current == '='
+                    ? SyntaxTokenizers.IsKnownName(CodeLanguage.SrConfig, line.Substring(nameStart, nameLen))
+                        ? TokenKind.Builtin
+                        : TokenKind.Property
+                    : !c.Eof && c.Current is '{' or '^' or '~'
+                        ? TokenKind.Type
+                        : TokenKind.Default;
             output.Add(new CodeToken(nameStart, nameLen, kind));
         }
 
