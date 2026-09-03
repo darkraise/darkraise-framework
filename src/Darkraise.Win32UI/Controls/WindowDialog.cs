@@ -621,7 +621,26 @@ public class WindowDialog : Window, IFrameTickable
                 contentH += MeasureBodyChild(c, new Size(innerW, MeasureMaxH)).Height;
 
         int height = Math.Max(titleH + padV + contentH + ncLoss.Height, MinDialogHeight);
+        // Not redundant with the OS clamp in Window.HandleGetMinMaxInfo: this measured height is also
+        // the MINIMUM ShowCore pins under Resizable, and a minimum taller than the screen is one the
+        // user can never resize back down to. The monitor asked is the one LayoutDpi resolves against
+        // — the owner's — because an owned window opens there rather than on the primary.
+        height = ClampToWorkArea(height, ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle).Height, LayoutDpi);
         return new Size(width, height);
+    }
+
+    /// <summary>
+    /// Cap a measured dialog height at what the monitor can actually show, in LOGICAL pixels — the
+    /// work area arrives in physical ones, and clamping before the conversion would let a dialog on a
+    /// 150% display measure half again as tall as the screen. Pure so it is testable without a real
+    /// monitor; <see cref="Dialogs.MessageDialog"/> derives its own cap from the work area the same way.
+    /// </summary>
+    internal static int ClampToWorkArea(int height, int workAreaHeightPhysical, uint dpi)
+    {
+        if (workAreaHeightPhysical <= 0 || dpi == 0)
+            return height;
+        int logical = (int)(workAreaHeightPhysical * 96.0 / dpi);
+        return Math.Max(MinDialogHeight, Math.Min(height, logical));
     }
 
     // ── Show / lifecycle ──

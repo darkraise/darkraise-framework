@@ -25,7 +25,23 @@ internal static class ScreenArea
     }
 
     /// <summary>
-    /// Pure resolution step, split out from <see cref="GetWorkArea"/> so it is unit-testable without
+    /// The work area of the monitor <paramref name="hwnd"/> sits on. An owned window opens on its
+    /// OWNER's monitor, so a dialog sizing itself against the screen must ask about that monitor and
+    /// not the primary one — the two differ on every multi-monitor desktop. Falls back to the primary
+    /// lookup when there is no window yet to ask about.
+    /// </summary>
+    public static RECT GetWorkArea(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return GetWorkArea();
+        var monitor = NativeMethods.MonitorFromWindow(hwnd, NativeConstants.MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+        bool ok = monitor != IntPtr.Zero && NativeMethods.GetMonitorInfo(monitor, ref info);
+        return Resolve(ok, info);
+    }
+
+    /// <summary>
+    /// Pure resolution step, split out from <see cref="GetWorkArea()"/> so it is unit-testable without
     /// a real monitor: <paramref name="info"/>'s work area when the lookup succeeded, otherwise the
     /// full-screen fallback.
     /// </summary>
