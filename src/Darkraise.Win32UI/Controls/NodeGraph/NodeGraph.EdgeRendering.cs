@@ -22,6 +22,13 @@ public partial class NodeGraph
     )]
     internal const float MinHandleHitDevicePixels = 6f;
 
+    // A quarter, not the centre disc's 0.35: a centre grip is one blob in the middle, while ports
+    // come in opposing pairs, so the same fraction claims twice the card. At a quarter the four
+    // half-discs of a square card leave a free central disc of the same radius to drag by, and the
+    // total they claim matches what CenterGripRadiusFor already concedes to the centre grip.
+    [ThemeExempt("edge-geometry constant, not themed UI chrome — the share of a node's short axis a handle's hit disc may claim")]
+    private const float HandleHitExtentFraction = 0.25f;
+
     private readonly Dictionary<string, EdgePath> _edgePaths = [];
 
     private readonly Dictionary<string, RenderedEdgePath> _renderedPaths = [];
@@ -1023,15 +1030,26 @@ public partial class NodeGraph
             _ => HandleSide.Top,
         };
 
+    /// <summary>
+    /// The press radius of a handle on this node. Graph units at rest, device pixels once zoomed
+    /// out — six graph units at a tenth zoom is under a pixel, the same trap the waypoint grips
+    /// divide their way out of — then capped against the node's short axis for the reason
+    /// <see cref="CenterGripRadiusFor"/> caps the centre disc: the body must keep a margin to drag by.
+    /// <para/>
+    /// The cap wins when the two disagree. Zoomed far enough out a card is smaller than the floored
+    /// disc itself, and there is no arrangement in which a port that size is both aimable and leaves
+    /// somewhere to press for a drag; a port the card cannot even paint is the one to give up.
+    /// </summary>
+    internal float HandleHitRadiusFor(GraphNode node) =>
+        MathF.Min(
+            MathF.Max(HandleHitRadius, MinHandleHitDevicePixels / Viewport.Zoom),
+            HandleHitExtentFraction * MathF.Min(node.EffectiveWidth, node.EffectiveHeight)
+        );
+
     /// <summary>The connectable handle within the press radius of a screen point, or null.</summary>
     internal (GraphNode Node, GraphHandle Handle)? HandleAt(float screenX, float screenY)
     {
         var p = ScreenToGraph(screenX, screenY);
-
-        // Graph units at rest, device pixels once zoomed out: six graph units at a tenth zoom is
-        // under a pixel, the same trap the waypoint grips divide their way out of.
-        float hit = MathF.Max(HandleHitRadius, MinHandleHitDevicePixels / Viewport.Zoom);
-        float hitSquared = hit * hit;
 
         // Topmost-first, so a handle on a node stacked over another wins the point the way it wins
         // the pixel. Returns on the first hit within radius — nothing else is compared against it.
@@ -1042,6 +1060,9 @@ public partial class NodeGraph
             // which resolves independently of this method.
             if (!node.Visible || !node.Connectable || EffectiveConnectMode(node) == GraphConnectMode.Center)
                 continue;
+
+            float hit = HandleHitRadiusFor(node);
+            float hitSquared = hit * hit;
 
             foreach (var handle in node.EdgeAttachment == EdgeAttachment.Perimeter ? ActiveGrips(node) : node.Handles)
             {
