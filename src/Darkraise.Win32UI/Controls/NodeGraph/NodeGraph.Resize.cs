@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Theming;
 
@@ -135,6 +135,7 @@ public partial class NodeGraph
         // would make the OnMouseUp guard reject the legitimate left release.
         _gestureButton = MouseButton.Left;
         CaptureMouse();
+        ApplyCursor(ResizeCursorFor(handle), HostFor(node));
     }
 
     /// <summary>
@@ -217,6 +218,8 @@ public partial class NodeGraph
             _resizeNode.Width = right - left;
         if (movesTop || movesBottom)
             _resizeNode.Height = bottom - top;
+
+        ApplyCursor(ResizeCursorFor(_resizeHandle), HostFor(_resizeNode));
     }
 
     /// <summary>
@@ -268,6 +271,7 @@ public partial class NodeGraph
 
         _resizeNode = null;
         _mode = InteractionMode.None;
+        RestoreCursor();
         ReleaseMouseCapture();
         if (Options.Edges.RouteAroundObstacles)
             InvalidateEdgeGeometry();

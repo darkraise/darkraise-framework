@@ -682,4 +682,100 @@ public class NodeGraphCursorTests
 
         Assert.Equal(CursorType.Arrow, graph.Cursor);
     }
+
+    // ── Waypoints and resizing: rows 28-29 ──
+
+    [Fact]
+    public void DraggingAMidpointAppliesWaypointNotWaypointInsert()
+    {
+        var graph = EdgeGraph();
+        graph.SelectEdge(graph.Edges["e"]!);
+        graph.UpdateHover(200, 125);
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 125);
+        Assert.Equal(NodeGraph.InteractionMode.DraggingWaypoint, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+
+        graph.OnMouseMove(200, 60);
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+
+        // Released on the waypoint the drag inserted: the filled grip is what the pointer rests on.
+        graph.OnMouseUp(MouseButton.Left, 200, 60);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Single(graph.Edges["e"]!.Waypoints);
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+
+        graph.UpdateHover(600, 500);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Fact]
+    public void EscapeDuringAWaypointDragRestoresTheHoverCursor()
+    {
+        var graph = EdgeGraph();
+        graph.SelectEdge(graph.Edges["e"]!);
+        graph.OnMouseDownForTests(MouseButton.Left, 200, 125);
+        graph.OnMouseMove(200, 60);
+
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        // The insert is undone and the pointer at (200,60) rests on nothing.
+        Assert.Empty(graph.Edges["e"]!.Waypoints);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Theory]
+    [InlineData(GraphResizeHandle.Top, CursorType.SizeNS)]
+    [InlineData(GraphResizeHandle.TopLeft, CursorType.SizeNWSE)]
+    [InlineData(GraphResizeHandle.BottomLeft, CursorType.SizeNESW)]
+    public void ResizingAppliesTheGripsDirectionOnTheCanvasAndTheHost(GraphResizeHandle handle, CursorType expected)
+    {
+        var graph = ResizableNode();
+        var node = graph.Nodes["a"]!;
+        var grip = NodeGraph.ResizeHandlePosition(node, handle);
+
+        graph.OnMouseDownForTests(MouseButton.Left, (int)grip.X, (int)grip.Y);
+        Assert.Equal(NodeGraph.InteractionMode.Resizing, graph.CurrentModeForTests);
+        Assert.Equal(expected, graph.Cursor);
+        Assert.Equal(expected, HostOf(graph, "a").Cursor);
+
+        graph.OnMouseMove((int)grip.X - 20, (int)grip.Y - 20);
+        Assert.Equal(expected, graph.Cursor);
+    }
+
+    /// <summary>The grip follows the pointer, so after the release the pointer still rests on it and the hover resolution keeps its cursor.</summary>
+    [Fact]
+    public void ReleasingAResizeRestoresTheHoverCursorAtTheGrip()
+    {
+        var graph = ResizableNode();
+        var node = graph.Nodes["a"]!;
+
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100); // TopLeft
+        graph.OnMouseMove(80, 80);
+        graph.OnMouseUp(MouseButton.Left, 80, 80);
+
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Equal(80f, node.X, 3);
+        Assert.Equal(CursorType.SizeNWSE, graph.Cursor);
+
+        graph.UpdateHover(600, 500);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    /// <summary>Escape puts the node back, so the pointer at (150,90) is ten units above the restored top edge and rests on nothing.</summary>
+    [Fact]
+    public void EscapeDuringAResizeRestoresIdle()
+    {
+        var graph = ResizableNode();
+        graph.OnMouseDownForTests(MouseButton.Left, 150, 100); // Top
+        graph.OnMouseMove(150, 90);
+        Assert.Equal(CursorType.SizeNS, graph.Cursor);
+
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.Equal(100f, graph.Nodes["a"]!.Y, 3);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+        Assert.Equal(CursorType.Arrow, HostOf(graph, "a").Cursor);
+    }
 }

@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
@@ -95,6 +95,7 @@ public partial class NodeGraph
         _gestureButton = MouseButton.Left;
         _mode = InteractionMode.DraggingWaypoint;
         CaptureMouse();
+        ApplyCursor(Options.Cursors.Waypoint, HoveredHost);
     }
 
     private void UpdateWaypointDrag(int screenX, int screenY)
@@ -147,6 +148,7 @@ public partial class NodeGraph
         _waypointsBefore = [];
         _waypointInsertPending = false;
         _mode = InteractionMode.None;
+        RestoreCursor();
         ReleaseMouseCapture();
         Invalidate();
     }
