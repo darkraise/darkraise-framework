@@ -251,7 +251,7 @@
     "verified": false
   },
   "BonusCount": {
-    "description": "Takes no arguments, returns the total number of all micromodules and acrins in the game (more precisely, of all those loaded into the Galaxy)",
+    "description": "Takes no arguments, returns the total number of all micromodules and acrynic bonuses in the game (more precisely, of all those loaded into the Galaxy)",
     "params": [],
     "verified": false
   },
@@ -263,7 +263,7 @@
     "verified": false
   },
   "BonusIsSpecial": {
-    "description": "Checks that a bonus is an acrin (has the parameter Special=1 in its section in Lang)",
+    "description": "Checks that a bonus is an acrynic bonus (has the parameter Special=1 in its section in Lang)",
     "params": [
       "the bonus number"
     ],
@@ -294,7 +294,7 @@
     "description": "Returns the full description of the specified bonus (the 'Text' parameter)",
     "params": [
       "the bonus number",
-      "the marker (!= 0) for requesting the bonus text from the 'ExText' parameter (by default it requests from 'Text'), which can be used when the description for a special acrin is needed"
+      "the marker (!= 0) for requesting the bonus text from the 'ExText' parameter (by default it requests from 'Text'), which can be used when the description for a special acrynic bonus is needed"
     ],
     "verified": false
   },
@@ -456,7 +456,7 @@
   "Chameleon": {
     "description": "Changes/refreshes a ship's visual skin",
     "params": [
-      "the ship or base (if this is the only argument, it resets the skin to the base appearance for the current hull or acrin)",
+      "the ship or base (if this is the only argument, it resets the skin to the base appearance for the current hull or acrynic bonus)",
       "the path in 'main.dat/Data/SE' to the required skin (for example, a string of the form 'Ship.Gaal.Transport' changes the skin to a Gaal transport), or the string 'GraphName' to return the full path to the skin already set on the ship",
       "if the value is greater than 0, an automatic re-entry to the 'StarMap' form is performed for an instant visual change of the hull skin. It makes sense to apply this marker only if the player is on the 'StarMap' form and has direct visual contact with the ship changing its skin. In all other cases simply ignore this argument"
     ],
@@ -709,7 +709,7 @@
     "verified": false
   },
   "CreateEquipmentWithSpecial": {
-    "description": "Creates equipment/a weapon (original only) with the specified acrin, the type of the equipment created being taken automatically from the acrin's section in Lang (if the acrin can sit on several equipment types, a random type from that list is chosen)",
+    "description": "Creates equipment/a weapon (original only) with the specified acrynic bonus, the type of the equipment created being taken automatically from the acrynic bonus's section in Lang (if the acrynic bonus can sit on several equipment types, a random type from that list is chosen)",
     "params": [
       "the bonus number (when a bonus intended only for custom weapons is substituted, it returns 0)",
       "the equipment size",
@@ -764,7 +764,7 @@
     "verified": false
   },
   "CreateQuestItem": {
-    "description": "Creates a UselessItem (a scrap, quest items and other useless items)",
+    "description": "Creates a UselessItem (debris, quest items and other useless items)",
     "params": [
       "the item's system name as a string (the list is in 'Lang.dat/UselessItems')",
       "the manufacturing race (by default it is set to unknown)"
@@ -1127,7 +1127,7 @@
     "verified": false
   },
   "EqModule": {
-    "description": "The same as EqSpecial(), only for checking/installing/removing a micromodule. It does not (!) change any of the item's stats, but it blocks further improvements at a scientific base (the game will think the stats were lowered relative to their base value)",
+    "description": "The same as EqSpecial(), only for checking/installing/removing a micromodule. It does not (!) change any of the item's stats, but it blocks further improvements at a Research Station (the game will think the stats were lowered relative to their base value)",
     "params": [
       "the equipment, or a micromodule as an item (in the latter case it returns that micromodule's bonus number)",
       "the bonus number (if -1, remove the micromodule); it also returns the bonus number before the change"
@@ -1135,10 +1135,10 @@
     "verified": false
   },
   "EqSpecial": {
-    "description": "Returns (-1 if there is no acrin), applies or removes an acrin from equipment without taking the size and cost modifiers into account",
+    "description": "Returns (-1 if there is no acrynic bonus), applies or removes an acrynic bonus from equipment without taking the size and cost modifiers into account",
     "params": [
       "the equipment",
-      "the bonus number (if -1, remove the acrin); it also returns the bonus number before the change"
+      "the bonus number (if -1, remove the acrynic bonus); it also returns the bonus number before the change"
     ],
     "verified": false
   },
@@ -1361,7 +1361,7 @@
     "verified": false
   },
   "GalaxyDominatorResearchMaterial": {
-    "description": "Returns/sets the amount of material for researching anti-Dominator technologies at a scientific base",
+    "description": "Returns/sets the amount of material for researching anti-Dominator technologies at a Research Station",
     "params": [
       "a number; it returns the amount of material (in tons) for researching a specific Dominator series",
       "set a new value"
@@ -1369,7 +1369,7 @@
     "verified": false
   },
   "GalaxyDominatorResearchPercent": {
-    "description": "Returns/sets the percentage of research into anti-Dominator technologies at a scientific base (it returns the value as float)",
+    "description": "Returns/sets the percentage of research into anti-Dominator technologies at a Research Station (it returns the value as float)",
     "params": [
       "a number; it returns the research percentage for a specific Dominator series",
       "set a new value"
@@ -1482,12 +1482,12 @@
     "verified": false
   },
   "GetAchievementCOALLITION": {
-    "description": "Takes no arguments, grants the achievement \"For the Coalition!\"",
+    "description": "Takes no arguments, grants the achievement \"For Coalition!\"",
     "params": [],
     "verified": false
   },
   "GetAchievementGIRLSHIRE": {
-    "description": "Takes no arguments, grants the achievement \"If I were a sultan...\"",
+    "description": "Takes no arguments, grants the achievement \"Ranger's Angels\"",
     "params": [],
     "verified": false
   },
@@ -1497,17 +1497,17 @@
     "verified": false
   },
   "GetAchievementHULL": {
-    "description": "Takes no arguments, grants the achievement \"Peace and order!\"",
+    "description": "Takes no arguments, grants the achievement \"Power Overwhelming\"",
     "params": [],
     "verified": false
   },
   "GetAchievementPIRATEWIN": {
-    "description": "Takes no arguments, grants the achievement \"Rachehan and all, all, all\"",
+    "description": "Takes no arguments, grants the achievement \"Galaxy in Flames\"",
     "params": [],
     "verified": false
   },
   "GetAchievementSHU": {
-    "description": "Takes no arguments, grants the achievement \"Clone slayer\"",
+    "description": "Takes no arguments, grants the achievement \"Copyright\"",
     "params": [],
     "verified": false
   },
@@ -1745,7 +1745,7 @@
     "params": [
       "the Ranger's ship",
       "in which place to check the planets' attitude",
-      "the set of races of those planets whose overall attitude is to be checked (for example - the overall attitude of all the Maloc and Gaal planets will be 17)"
+      "the set of races of those planets whose overall attitude is to be checked (for example - the overall attitude of all the Maloq and Gaal planets will be 17)"
     ],
     "verified": false
   },
@@ -1920,7 +1920,7 @@
     "verified": false
   },
   "HoleMamaCreate": {
-    "description": "Takes no arguments, left over from SR1, Mahpella's black hole",
+    "description": "Takes no arguments, left over from SR1, Makhpella's black hole",
     "params": [],
     "verified": false
   },
@@ -2020,10 +2020,10 @@
     "verified": false
   },
   "HullSpecial": {
-    "description": "Returns/applies an acrin to a hull (it returns -1 if there is no acrin)",
+    "description": "Returns/applies an acrynic bonus to a hull (it returns -1 if there is no acrynic bonus)",
     "params": [
       "the hull itself or the ship using it",
-      "which acrin to apply (-1 - remove the acrin)"
+      "which acrynic bonus to apply (-1 - remove the acrynic bonus)"
     ],
     "verified": false
   },
@@ -2225,36 +2225,36 @@
     "verified": false
   },
   "ItemExtraSpecials": {
-    "description": "Returns the total number of all the special acrins on an item, or a specific special acrin",
+    "description": "Returns the total number of all the special acrynic bonuses on an item, or a specific special acrynic bonus",
     "params": [
       "the item",
-      "the number of the special acrin on the item (it returns the special acrin's bonus number)"
+      "the number of the special acrynic bonus on the item (it returns the special acrynic bonus's bonus number)"
     ],
     "verified": false
   },
   "ItemExtraSpecialsAddByType": {
-    "description": "Adds a special acrin to an item",
+    "description": "Adds a special acrynic bonus to an item",
     "params": [
       "the item",
-      "the special acrin's bonus number (it must be valid; -1 must not be substituted either)",
-      "how many of the specified special acrins to add (by default 1 is added)"
+      "the special acrynic bonus's bonus number (it must be valid; -1 must not be substituted either)",
+      "how many of the specified special acrynic bonuses to add (by default 1 is added)"
     ],
     "verified": false
   },
   "ItemExtraSpecialsCountByType": {
-    "description": "Returns the number of specific special acrins on an item",
+    "description": "Returns the number of specific special acrynic bonuses on an item",
     "params": [
       "the item",
-      "the bonus number of the special acrin whose count on the item is to be returned"
+      "the bonus number of the special acrynic bonus whose count on the item is to be returned"
     ],
     "verified": false
   },
   "ItemExtraSpecialsDeleteByType": {
-    "description": "Removes a special acrin from an item",
+    "description": "Removes a special acrynic bonus from an item",
     "params": [
       "the item",
-      "the special acrin's bonus number (if this bonus is not on the item, nothing is removed)",
-      "how many of the specified special acrins to remove (by default only 1 is removed)"
+      "the special acrynic bonus's bonus number (if this bonus is not on the item, nothing is removed)",
+      "how many of the specified special acrynic bonuses to remove (by default only 1 is removed)"
     ],
     "verified": false
   },
@@ -2454,7 +2454,7 @@
     "verified": false
   },
   "MayAddBonusToEq": {
-    "description": "Checks whether a bonus (an acrin or a micromodule) can be installed on the specified equipment (the equipment's type and manufacturing race are taken into account)",
+    "description": "Checks whether a bonus (an acrynic bonus or a micromodule) can be installed on the specified equipment (the equipment's type and manufacturing race are taken into account)",
     "params": [
       "the bonus number",
       "the equipment"
@@ -2975,7 +2975,7 @@
     "verified": false
   },
   "PlanetPirateClan": {
-    "description": "Takes no arguments, returns Rodgeria",
+    "description": "Takes no arguments, returns Rogeria",
     "params": [],
     "verified": false
   },
@@ -3303,7 +3303,7 @@
     "verified": false
   },
   "Rnd": {
-    "description": "Returns a pseudorandom whole number from a range (without the fine-tuning option for full randomness enabled, this function uses the common galactic seed, so every call to the function affects the outcome of all the global events in the game world)",
+    "description": "Returns a pseudorandom whole number from a range (without the setting for full randomness enabled, this function uses the common galactic seed, so every call to the function affects the outcome of all the global events in the game world)",
     "params": [
       "the lower bound of the range",
       "the upper bound of the range (the bounds may be negative)"
@@ -3332,7 +3332,7 @@
     "verified": false
   },
   "RuinsMicromoduleChain": {
-    "description": "Returns a suitable* micromodule (the bonus number) from the chain currently offered by a station (any station, not necessarily a research centre)",
+    "description": "Returns a suitable* micromodule (the bonus number) from the chain currently offered by a station (any station, not necessarily one that normally offers them)",
     "params": [
       "the station",
       "the level of the micromodule that is to be returned",
@@ -3506,7 +3506,7 @@
     "params": [
       "the custom weapon's section",
       "the shot type (a string: 'Normal', 'Splash', 'Exploder', 'AreaDamage', 'Torpedo', 'Missile', 'Rocket', 'Chain'); if there is more than 1 shot in a salvo the number can be increased (for example 'Rocket3' (it does not work for torpedoes))",
-      "the speed at which the shot is made (from 0 to 100, where 0 is the speed of the Rocket Launcher and the Lirecron, and 100 is the speed of the Turbograver)",
+      "the speed at which the shot is made (from 0 to 100, where 0 is the speed of the Missile Launcher and the Lirecron, and 100 is the speed of the Turbogravitron)",
       "the average radius",
       "the secondary average radius (the splash radius)",
       "how much ore remains after a shot at an asteroid",
@@ -4021,7 +4021,7 @@
     "verified": false
   },
   "ShipJump": {
-    "description": "Returns a ship's maximum jump distance (by the engine only!) taking all the bonuses into account (it also takes into account the installed hypergenerator summed with the acrins, if there is one)",
+    "description": "Returns a ship's maximum jump distance (by the engine only!) taking all the bonuses into account (it also takes into account the installed hypergenerator summed with the acrynic bonuses, if there is one)",
     "params": [
       "the ship"
     ],
@@ -4262,11 +4262,11 @@
     "verified": false
   },
   "ShipSpecialBonuses": {
-    "description": "Returns the magnitude of an acrin bonus of a certain type (or the sum of all the bonuses of this type for the ship) for the specified ship, or sets that magnitude (these are the values of additional script bonuses applying to the whole ship, not those added by acrin equipment)",
+    "description": "Returns the magnitude of an acrynic bonus bonus of a certain type (or the sum of all the bonuses of this type for the ship) for the specified ship, or sets that magnitude (these are the values of additional script bonuses applying to the whole ship, not those added by acrynic bonus equipment)",
     "params": [
       "the ship",
       "the bonus type as a number (for example: bonSpeed)",
-      "which bonus value to set, or the string 'Total' to request the current overall sum of this bonus across the whole ship, including all the acrins and micromodules"
+      "which bonus value to set, or the string 'Total' to request the current overall sum of this bonus across the whole ship, including all the acrynic bonuses and micromodules"
     ],
     "verified": false
   },
@@ -4410,7 +4410,7 @@
       "the target object for playing the animation (a ship, a base and so on)",
       "the effect's dealer (the one supposedly firing at the target, may be 0)",
       "how much damage to deal (the figures shown); no real damage is dealt to the target, that has to be done with the DealDamageToShip() function or written through HullHP()",
-      "whether or not to show the explosion animation. If the value is greater than 0, an explosion is shown with the \"exploded\" ship fading away smoothly; the figures from 1 to 7 determine which explosion animation exactly is shown (of these 1 - a ship explosion, 2 - a Kvark explosion, 3 - a missile explosion, 4 - an asteroid hit, 5 - a large ship/station explosion, 6 - a Klig explosion, 7 - a smooth disappearance with no explosion animation, 8 - an instantaneous disappearance with no explosion animation)",
+      "whether or not to show the explosion animation. If the value is greater than 0, an explosion is shown with the \"exploded\" ship fading away smoothly; the figures from 1 to 7 determine which explosion animation exactly is shown (of these 1 - a ship explosion, 2 - a quark explosion, 3 - a missile explosion, 4 - an asteroid hit, 5 - a large ship/station explosion, 6 - a Klig explosion, 7 - a smooth disappearance with no explosion animation, 8 - an instantaneous disappearance with no explosion animation)",
       "whether or not (0/1) to play the shot sound (relevant for effects in Main.dat\\SE\\Weapon\\***)",
       "the RGB colour for showing the damage (if it is set to 0,0,0 the damage figures are not shown; by default the damage figure's colour equals the colour of the target ship's race)"
     ],
@@ -4451,15 +4451,15 @@
       "the missile's speed",
       "the type of the weapon the missile was supposedly launched from, which affects the damage type, the splash, the missile's \"shootability\" and so on (the type number, or the type string for a custom weapon)",
       "the micromodule number for the weapon the missile was supposedly launched from (if it is not needed, -1 may be substituted)",
-      "the acrin number for the weapon the missile was supposedly launched from (if it is not needed, -1 may be substituted)"
+      "the acrynic bonus number for the weapon the missile was supposedly launched from (if it is not needed, -1 may be substituted)"
     ],
     "verified": false
   },
   "SpecialToEquipment": {
-    "description": "Applies or removes an acrin from equipment taking the Cost and Size modifiers into account (if they are written in the bonus)",
+    "description": "Applies or removes an acrynic bonus from equipment taking the Cost and Size modifiers into account (if they are written in the bonus)",
     "params": [
-      "the bonus number (if -1, remove the acrin) or the equipment (a random compatible acrin will be applied to the equipment, after which the function returns the number of the applied acrin or -1)",
-      "the equipment (on acrinating an already acrinated item again, it applies the Cost and Size modifiers on top of the already changed stats), or the tech level against which the availability of applying a random acrin is to be checked, if equipment was given as the first argument (by default it checks against the current Galactic tech level)"
+      "the bonus number (if -1, remove the acrynic bonus) or the equipment (a random compatible acrynic bonus will be applied to the equipment, after which the function returns the number of the applied acrynic bonus or -1)",
+      "the equipment (on applying an acrynic bonus to an item that already carries one, it applies the Cost and Size modifiers on top of the already changed stats), or the tech level against which the availability of applying a random acrynic bonus is to be checked, if equipment was given as the first argument (by default it checks against the current Galactic tech level)"
     ],
     "verified": false
   },
@@ -4748,7 +4748,7 @@
     "description": "Starts a text quest (for an instantaneous start the player must also be moved to any other form)",
     "params": [
       "the quest name as a string",
-      "the text on victory (it may be left as '', in which case 'Task completed' is shown by default)",
+      "the text on victory (it may be left as '', in which case 'Mission accomplished' is shown by default)",
       "the text on defeat (it may be left as '', in which case 'Quest failed' is shown by default)"
     ],
     "verified": false
@@ -4805,7 +4805,7 @@
     "description": "Used for smoothly changing a ship's/station's animation right before the player's eyes",
     "params": [
       "the ship/station",
-      "the number of the acrin whose animation is to be switched to (the hull acrin itself will also be replaced, and Chameleon() MUST NOT be hanging on the ship, since it overrides any other graphics), or the path to a specific skin as a string (in this case a new skin is applied to the ship after the switch, as when it is applied with the Chameleon() function)"
+      "the number of the acrynic bonus whose animation is to be switched to (the hull acrynic bonus itself will also be replaced, and Chameleon() MUST NOT be hanging on the ship, since it overrides any other graphics), or the path to a specific skin as a string (in this case a new skin is applied to the ship after the switch, as when it is applied with the Chameleon() function)"
     ],
     "verified": false
   },
@@ -4964,7 +4964,7 @@
     "verified": false
   },
   "WeaponMaxAmmunition": {
-    "description": "Returns/sets the maximum number of charges in a missile weapon (it takes the installed acrins and micromodules into account)",
+    "description": "Returns/sets the maximum number of charges in a missile weapon (it takes the installed acrynic bonuses and micromodules into account)",
     "params": [
       "the weapon",
       "which maximum number of charges to set"

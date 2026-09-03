@@ -320,7 +320,7 @@ internal static class ScriptBuiltinTable
         },
         new("BonusCount", -1, -1)
         {
-            DescriptionEn = "Takes no arguments, returns the total number of all micromodules and acrins in the game (more precisely, of all those loaded into the Galaxy)",
+            DescriptionEn = "Takes no arguments, returns the total number of all micromodules and acrynic bonuses in the game (more precisely, of all those loaded into the Galaxy)",
             DescriptionRu = "без аргументов, возвращает общее количество всех ММ и акринов в игре (а точнее всех загруженных в Галактику)",
         },
         new("BonusCustomTag", 1, 1)
@@ -334,7 +334,7 @@ internal static class ScriptBuiltinTable
         },
         new("BonusIsSpecial", 1, 1)
         {
-            DescriptionEn = "Checks that a bonus is an acrin (has the parameter Special=1 in its section in Lang)",
+            DescriptionEn = "Checks that a bonus is an acrynic bonus (has the parameter Special=1 in its section in Lang)",
             DescriptionRu = "проверяет, что бонус это акрин (имеет параметр Special=1 в разделе в Lang)",
             Parameters =
             [
@@ -375,7 +375,7 @@ internal static class ScriptBuiltinTable
             Parameters =
             [
                 new("a", null, "the bonus number", "номер бонуса", false),
-                new("b", null, "the marker (!= 0) for requesting the bonus text from the 'ExText' parameter (by default it requests from 'Text'), which can be used when the description for a special acrin is needed", "маркер (!= 0) запроса текста бонуса из параметра 'ExText' (по умолчанию запрашивает из 'Text'), что можно использовать, если необходимо запросить описание для спецакрина", true),
+                new("b", null, "the marker (!= 0) for requesting the bonus text from the 'ExText' parameter (by default it requests from 'Text'), which can be used when the description for a special acrynic bonus is needed", "маркер (!= 0) запроса текста бонуса из параметра 'ExText' (по умолчанию запрашивает из 'Text'), что можно использовать, если необходимо запросить описание для спецакрина", true),
             ],
         },
         new("BonusValue", 2, 2)
@@ -575,7 +575,7 @@ internal static class ScriptBuiltinTable
             DescriptionRu = "меняет/обновляет визуальный скин корабля",
             Parameters =
             [
-                new("a", null, "the ship or base (if this is the only argument, it resets the skin to the base appearance for the current hull or acrin)", "корабль или база (если это единственный аргумент, то сбрасывает скин на базовый вид для текущего корпуса или акрина)", false),
+                new("a", null, "the ship or base (if this is the only argument, it resets the skin to the base appearance for the current hull or acrynic bonus)", "корабль или база (если это единственный аргумент, то сбрасывает скин на базовый вид для текущего корпуса или акрина)", false),
                 new("b", null, "the path in 'main.dat/Data/SE' to the required skin (for example, a string of the form 'Ship.Gaal.Transport' changes the skin to a Gaal transport), or the string 'GraphName' to return the full path to the skin already set on the ship", "путь в 'main.dat/Data/SE' к нужному скину (например, строка вида 'Ship.Gaal.Transport' поменяет скин на гаальский транспорт) или строка 'GraphName' для возврата полного пути к уже установленному на корабле скину", true),
                 new("c", null, "if the value is greater than 0, an automatic re-entry to the 'StarMap' form is performed for an instant visual change of the hull skin. It makes sense to apply this marker only if the player is on the 'StarMap' form and has direct visual contact with the ship changing its skin. In all other cases simply ignore this argument", "если значение больше 0, то выполнится автоматический перезаход на форму 'StarMap' для моментальной визуальной смены скина корпуса. Имеет смысл применять данный маркер только если игрок находится на форме 'StarMap' и имеет прямой визуальный контакт на корабль, меняющий скин. Во всех остальных случаях просто игнорируйте этот аргумент", true),
             ],
@@ -882,7 +882,7 @@ internal static class ScriptBuiltinTable
         },
         new("CreateEquipmentWithSpecial", 1, 4)
         {
-            DescriptionEn = "Creates equipment/a weapon (original only) with the specified acrin, the type of the equipment created being taken automatically from the acrin's section in Lang (if the acrin can sit on several equipment types, a random type from that list is chosen)",
+            DescriptionEn = "Creates equipment/a weapon (original only) with the specified acrynic bonus, the type of the equipment created being taken automatically from the acrynic bonus's section in Lang (if the acrynic bonus can sit on several equipment types, a random type from that list is chosen)",
             DescriptionRu = "создаёт оборудование/оружие (только оригинальное) с указанным акрином, при этом тип создаваемого оборудования будет автоматически взят из раздела акрина в Lang (если акрин может висеть на нескольких типах оборудования, выбирается случайный тип из этого списка)",
             Parameters =
             [
@@ -949,7 +949,7 @@ internal static class ScriptBuiltinTable
         },
         new("CreateQuestItem", 1, 1)
         {
-            DescriptionEn = "Creates a UselessItem (a scrap, quest items and other useless items)",
+            DescriptionEn = "Creates a UselessItem (debris, quest items and other useless items)",
             DescriptionRu = "создаёт UselessItem (ошмёток, квестовые предметы и прочие юзлесы)",
             Parameters =
             [
@@ -1399,7 +1399,7 @@ internal static class ScriptBuiltinTable
         },
         new("EqModule", 1, 2)
         {
-            DescriptionEn = "The same as EqSpecial(), only for checking/installing/removing a micromodule. It does not (!) change any of the item's stats, but it blocks further improvements at a scientific base (the game will think the stats were lowered relative to their base value)",
+            DescriptionEn = "The same as EqSpecial(), only for checking/installing/removing a micromodule. It does not (!) change any of the item's stats, but it blocks further improvements at a Research Station (the game will think the stats were lowered relative to their base value)",
             DescriptionRu = "аналогично EqSpecial(), только для проверки/установки/изъятия ММ. Не изменяет (!) никакие статы предмета, однако блокирует дальнейшие улучшения на НБ (игра будет думать, что статы были занижены относительно их базового значения)",
             Parameters =
             [
@@ -1409,12 +1409,12 @@ internal static class ScriptBuiltinTable
         },
         new("EqSpecial", 1, 2)
         {
-            DescriptionEn = "Returns (-1 if there is no acrin), applies or removes an acrin from equipment without taking the size and cost modifiers into account",
+            DescriptionEn = "Returns (-1 if there is no acrynic bonus), applies or removes an acrynic bonus from equipment without taking the size and cost modifiers into account",
             DescriptionRu = "возвращает (-1, если акрина нет), накладывает или снимает акрин с оборудования без учёта модификаторов на размер и стоимость",
             Parameters =
             [
                 new("a", null, "the equipment", "оборудование", false),
-                new("b", null, "the bonus number (if -1, remove the acrin); it also returns the bonus number before the change", "номер бонуса (если -1, то снять акрин), также вернёт номер бонуса до изменения", true),
+                new("b", null, "the bonus number (if -1, remove the acrynic bonus); it also returns the bonus number before the change", "номер бонуса (если -1, то снять акрин), также вернёт номер бонуса до изменения", true),
             ],
         },
         new("EquipmentImageName", 2, 2)
@@ -1691,7 +1691,7 @@ internal static class ScriptBuiltinTable
         },
         new("GalaxyDominatorResearchMaterial", 1, 2)
         {
-            DescriptionEn = "Returns/sets the amount of material for researching anti-Dominator technologies at a scientific base",
+            DescriptionEn = "Returns/sets the amount of material for researching anti-Dominator technologies at a Research Station",
             DescriptionRu = "возвращает/устанавливает количество материала для исследования антидоминаторских технологий на НБ",
             Parameters =
             [
@@ -1701,7 +1701,7 @@ internal static class ScriptBuiltinTable
         },
         new("GalaxyDominatorResearchPercent", 1, 2)
         {
-            DescriptionEn = "Returns/sets the percentage of research into anti-Dominator technologies at a scientific base (it returns the value as float)",
+            DescriptionEn = "Returns/sets the percentage of research into anti-Dominator technologies at a Research Station (it returns the value as float)",
             DescriptionRu = "возвращает/устанавливает процент исследования антидоминаторских технологий на НБ (возвращает значение в float)",
             Parameters =
             [
@@ -1840,12 +1840,12 @@ internal static class ScriptBuiltinTable
         },
         new("GetAchievementCOALLITION", -1, -1)
         {
-            DescriptionEn = "Takes no arguments, grants the achievement \"For the Coalition!\"",
+            DescriptionEn = "Takes no arguments, grants the achievement \"For Coalition!\"",
             DescriptionRu = "без аргументов, получить достижение \"За коалицию!\"",
         },
         new("GetAchievementGIRLSHIRE", -1, -1)
         {
-            DescriptionEn = "Takes no arguments, grants the achievement \"If I were a sultan...\"",
+            DescriptionEn = "Takes no arguments, grants the achievement \"Ranger's Angels\"",
             DescriptionRu = "без аргументов, получить достижение \"Если б я был султан...\"",
         },
         new("GetAchievementGIRLSQUEST", -1, -1)
@@ -1855,17 +1855,17 @@ internal static class ScriptBuiltinTable
         },
         new("GetAchievementHULL", -1, -1)
         {
-            DescriptionEn = "Takes no arguments, grants the achievement \"Peace and order!\"",
+            DescriptionEn = "Takes no arguments, grants the achievement \"Power Overwhelming\"",
             DescriptionRu = "без аргументов, получить достижение \"Мир и порядок!\"",
         },
         new("GetAchievementPIRATEWIN", -1, -1)
         {
-            DescriptionEn = "Takes no arguments, grants the achievement \"Rachehan and all, all, all\"",
+            DescriptionEn = "Takes no arguments, grants the achievement \"Galaxy in Flames\"",
             DescriptionRu = "без аргументов, получить достижение \"Рачехан и все-все-все\"",
         },
         new("GetAchievementSHU", -1, -1)
         {
-            DescriptionEn = "Takes no arguments, grants the achievement \"Clone slayer\"",
+            DescriptionEn = "Takes no arguments, grants the achievement \"Copyright\"",
             DescriptionRu = "без аргументов, получить достижение \"Клонобоец\"",
         },
         new("GetArtFromShip", 2, 2)
@@ -2163,7 +2163,7 @@ internal static class ScriptBuiltinTable
             [
                 new("a", "<Ship>", "the Ranger's ship", "корабль рейнджера", false),
                 new("b", "<Star>", "in which place to check the planets' attitude", "в каком месте проверять отношение планет", true),
-                new("setowner", null, "the set of races of those planets whose overall attitude is to be checked (for example - the overall attitude of all the Maloc and Gaal planets will be 17)", "сет рас тех планет, общее отношение которых нужно проверить (пример - общее отношение всех планет малоков и гаальцев будет равно 17)", false),
+                new("setowner", null, "the set of races of those planets whose overall attitude is to be checked (for example - the overall attitude of all the Maloq and Gaal planets will be 17)", "сет рас тех планет, общее отношение которых нужно проверить (пример - общее отношение всех планет малоков и гаальцев будет равно 17)", false),
             ],
         },
         new("GlobalRelationsShips", 4, 4)
@@ -2387,7 +2387,7 @@ internal static class ScriptBuiltinTable
         },
         new("HoleMamaCreate", -1, -1)
         {
-            DescriptionEn = "Takes no arguments, left over from SR1, Mahpella's black hole",
+            DescriptionEn = "Takes no arguments, left over from SR1, Makhpella's black hole",
             DescriptionRu = "без аргументов, осталось от КР1, чёрная дыра Махпеллы",
         },
         new("HoleMap", 1, 2)
@@ -2512,12 +2512,12 @@ internal static class ScriptBuiltinTable
         },
         new("HullSpecial", 1, 2)
         {
-            DescriptionEn = "Returns/applies an acrin to a hull (it returns -1 if there is no acrin)",
+            DescriptionEn = "Returns/applies an acrynic bonus to a hull (it returns -1 if there is no acrynic bonus)",
             DescriptionRu = "возвращает/накладывает акрин на корпус (вернёт -1, если акрина нет)",
             Parameters =
             [
                 new("a", null, "the hull itself or the ship using it", "сам корпус или использующий его корабль", false),
-                new("b", null, "which acrin to apply (-1 - remove the acrin)", "какой акрин наложить (-1 - снять акрин)", true),
+                new("b", null, "which acrynic bonus to apply (-1 - remove the acrynic bonus)", "какой акрин наложить (-1 - снять акрин)", true),
             ],
         },
         new("HullType", 1, 2)
@@ -2771,44 +2771,44 @@ internal static class ScriptBuiltinTable
         },
         new("ItemExtraSpecials", 2, 2)
         {
-            DescriptionEn = "Returns the total number of all the special acrins on an item, or a specific special acrin",
+            DescriptionEn = "Returns the total number of all the special acrynic bonuses on an item, or a specific special acrynic bonus",
             DescriptionRu = "возвращает общее количество всех спецакринов на предмете, либо конкретный спецакрин",
             Parameters =
             [
                 new("a", null, "the item", "предмет", false),
-                new("b", null, "the number of the special acrin on the item (it returns the special acrin's bonus number)", "номер спецакрина на предмете (вернёт номер бонуса спецакрина)", true),
+                new("b", null, "the number of the special acrynic bonus on the item (it returns the special acrynic bonus's bonus number)", "номер спецакрина на предмете (вернёт номер бонуса спецакрина)", true),
             ],
         },
         new("ItemExtraSpecialsAddByType", 2, 3)
         {
-            DescriptionEn = "Adds a special acrin to an item",
+            DescriptionEn = "Adds a special acrynic bonus to an item",
             DescriptionRu = "добавляет спецакрин на предмет",
             Parameters =
             [
                 new("a", null, "the item", "предмет", false),
-                new("b", null, "the special acrin's bonus number (it must be valid; -1 must not be substituted either)", "номер бонуса спецакрина (обязательно должен быть валидным, подставлять -1 также нельзя)", false),
-                new("c", null, "how many of the specified special acrins to add (by default 1 is added)", "сколько указанных спецакринов добавить (по умолчанию будет добавлен 1)", true),
+                new("b", null, "the special acrynic bonus's bonus number (it must be valid; -1 must not be substituted either)", "номер бонуса спецакрина (обязательно должен быть валидным, подставлять -1 также нельзя)", false),
+                new("c", null, "how many of the specified special acrynic bonuses to add (by default 1 is added)", "сколько указанных спецакринов добавить (по умолчанию будет добавлен 1)", true),
             ],
         },
         new("ItemExtraSpecialsCountByType", 2, 2)
         {
-            DescriptionEn = "Returns the number of specific special acrins on an item",
+            DescriptionEn = "Returns the number of specific special acrynic bonuses on an item",
             DescriptionRu = "возвращает количество конкретных спецакринов на предмете",
             Parameters =
             [
                 new("a", null, "the item", "предмет", false),
-                new("b", null, "the bonus number of the special acrin whose count on the item is to be returned", "номер бонуса спецакрина, количество которых на предмете необходимо вернуть", false),
+                new("b", null, "the bonus number of the special acrynic bonus whose count on the item is to be returned", "номер бонуса спецакрина, количество которых на предмете необходимо вернуть", false),
             ],
         },
         new("ItemExtraSpecialsDeleteByType", 2, 3)
         {
-            DescriptionEn = "Removes a special acrin from an item",
+            DescriptionEn = "Removes a special acrynic bonus from an item",
             DescriptionRu = "удаляет спецакрин с предмета",
             Parameters =
             [
                 new("a", null, "the item", "предмет", false),
-                new("b", null, "the special acrin's bonus number (if this bonus is not on the item, nothing is removed)", "номер бонуса спецакрина (если данного бонуса на предмете нет, то не удалит ничего)", false),
-                new("c", null, "how many of the specified special acrins to remove (by default only 1 is removed)", "сколько указанных спецакринов удалить (по умолчанию будет удалён только 1)", true),
+                new("b", null, "the special acrynic bonus's bonus number (if this bonus is not on the item, nothing is removed)", "номер бонуса спецакрина (если данного бонуса на предмете нет, то не удалит ничего)", false),
+                new("c", null, "how many of the specified special acrynic bonuses to remove (by default only 1 is removed)", "сколько указанных спецакринов удалить (по умолчанию будет удалён только 1)", true),
             ],
         },
         new("ItemFragility", 1, 1)
@@ -3053,7 +3053,7 @@ internal static class ScriptBuiltinTable
         },
         new("MayAddBonusToEq", 2, 2)
         {
-            DescriptionEn = "Checks whether a bonus (an acrin or a micromodule) can be installed on the specified equipment (the equipment's type and manufacturing race are taken into account)",
+            DescriptionEn = "Checks whether a bonus (an acrynic bonus or a micromodule) can be installed on the specified equipment (the equipment's type and manufacturing race are taken into account)",
             DescriptionRu = "проверяет, можно ли установить бонус (акрин или ММ) на указанное оборудование (учитываются тип и раса-производитель оборудования)",
             Parameters =
             [
@@ -3697,7 +3697,7 @@ internal static class ScriptBuiltinTable
         },
         new("PlanetPirateClan", -1, -1)
         {
-            DescriptionEn = "Takes no arguments, returns Rodgeria",
+            DescriptionEn = "Takes no arguments, returns Rogeria",
             DescriptionRu = "без аргументов, возвращает Роджерию",
         },
         new("PlanetPopulation", 1, 2)
@@ -4105,7 +4105,7 @@ internal static class ScriptBuiltinTable
         new("Rnd", 2, 3)
         {
             ReturnType = "int",
-            DescriptionEn = "Returns a pseudorandom whole number from a range (without the fine-tuning option for full randomness enabled, this function uses the common galactic seed, so every call to the function affects the outcome of all the global events in the game world)",
+            DescriptionEn = "Returns a pseudorandom whole number from a range (without the setting for full randomness enabled, this function uses the common galactic seed, so every call to the function affects the outcome of all the global events in the game world)",
             DescriptionRu = "возвращает псевдослучайное целое число из диапазона (без включения ТН на полный рандом, данная функция использует общее галактическое зерно, так что каждый вызов функции будет влиять на исход всех глобальных событий в игровом мире)",
             Parameters =
             [
@@ -4140,7 +4140,7 @@ internal static class ScriptBuiltinTable
         },
         new("RuinsMicromoduleChain", 2, 4)
         {
-            DescriptionEn = "Returns a suitable* micromodule (the bonus number) from the chain currently offered by a station (any station, not necessarily a research centre)",
+            DescriptionEn = "Returns a suitable* micromodule (the bonus number) from the chain currently offered by a station (any station, not necessarily one that normally offers them)",
             DescriptionRu = "возвращает подходящий* микромодуль (номер бонуса) из цепочки предлагаемых станцией (любой, не обязательно ЦР) на текущий момент",
             Parameters =
             [
@@ -4347,7 +4347,7 @@ internal static class ScriptBuiltinTable
             [
                 new("a", null, "the custom weapon's section", "раздел кастомного оружия", false),
                 new("b", null, "the shot type (a string: 'Normal', 'Splash', 'Exploder', 'AreaDamage', 'Torpedo', 'Missile', 'Rocket', 'Chain'); if there is more than 1 shot in a salvo the number can be increased (for example 'Rocket3' (it does not work for torpedoes))", "тип выстрела (строка: 'Normal', 'Splash', 'Exploder', 'AreaDamage', 'Torpedo', 'Missile', 'Rocket', 'Chain') если в залпе больше 1 выстрела, то можно увеличить число (например 'Rocket3' (не работает для торпед))", false),
-                new("c", null, "the speed at which the shot is made (from 0 to 100, where 0 is the speed of the Rocket Launcher and the Lirecron, and 100 is the speed of the Turbograver)", "скорость произведения выстрела (от 0 до 100, где 0 - скорость Ракетомёта и Лирекрона, а 100 - скорость Турбогравира)", true),
+                new("c", null, "the speed at which the shot is made (from 0 to 100, where 0 is the speed of the Missile Launcher and the Lirecron, and 100 is the speed of the Turbogravitron)", "скорость произведения выстрела (от 0 до 100, где 0 - скорость Ракетомёта и Лирекрона, а 100 - скорость Турбогравира)", true),
                 new("d", null, "the average radius", "средний радиус", true),
                 new("e", null, "the secondary average radius (the splash radius)", "вторичный средний радиус (радиус сплеша)", true),
                 new("f", null, "how much ore remains after a shot at an asteroid", "сколько руды останется после выстрела по астероиду", true),
@@ -4998,7 +4998,7 @@ internal static class ScriptBuiltinTable
         },
         new("ShipJump", 1, 1)
         {
-            DescriptionEn = "Returns a ship's maximum jump distance (by the engine only!) taking all the bonuses into account (it also takes into account the installed hypergenerator summed with the acrins, if there is one)",
+            DescriptionEn = "Returns a ship's maximum jump distance (by the engine only!) taking all the bonuses into account (it also takes into account the installed hypergenerator summed with the acrynic bonuses, if there is one)",
             DescriptionRu = "возвращает расстояние максимального прыжка корабля (только по двигателю!) с учётом всех бонусов (также учитывает установленный и суммированный с акринами гипергенератор, если есть)",
             Parameters =
             [
@@ -5300,13 +5300,13 @@ internal static class ScriptBuiltinTable
         },
         new("ShipSpecialBonuses", 2, 3)
         {
-            DescriptionEn = "Returns the magnitude of an acrin bonus of a certain type (or the sum of all the bonuses of this type for the ship) for the specified ship, or sets that magnitude (these are the values of additional script bonuses applying to the whole ship, not those added by acrin equipment)",
+            DescriptionEn = "Returns the magnitude of an acrynic bonus bonus of a certain type (or the sum of all the bonuses of this type for the ship) for the specified ship, or sets that magnitude (these are the values of additional script bonuses applying to the whole ship, not those added by acrynic bonus equipment)",
             DescriptionRu = "возвращает величину акринового бонуса определённого типа (либо сумму всех бонусов данного типа для корабля) для указанного корабля или устанавливает эту величину (это значения дополнительных скриптовых бонусов на весь корабль, а не тех, что добавляются акриновым оборудованием)",
             Parameters =
             [
                 new("a", null, "the ship", "корабль", false),
                 new("b", null, "the bonus type as a number (for example: bonSpeed)", "тип бонуса числом (пример: bonSpeed)", false),
-                new("c", null, "which bonus value to set, or the string 'Total' to request the current overall sum of this bonus across the whole ship, including all the acrins and micromodules", "какое значение бонуса установить, либо строка 'Total' для запроса общей текущей суммы данного бонуса на всём корабле, включая все акрины и ММ", true),
+                new("c", null, "which bonus value to set, or the string 'Total' to request the current overall sum of this bonus across the whole ship, including all the acrynic bonuses and micromodules", "какое значение бонуса установить, либо строка 'Total' для запроса общей текущей суммы данного бонуса на всём корабле, включая все акрины и ММ", true),
             ],
         },
         new("ShipSpeed", 1, 1)
@@ -5487,7 +5487,7 @@ internal static class ScriptBuiltinTable
                 new("c", null, "the target object for playing the animation (a ship, a base and so on)", "объект-цель для воспроизведения анимации (корабль, база и т.д.)", false),
                 new("d", null, "the effect's dealer (the one supposedly firing at the target, may be 0)", "диллер эффекта (тот, кто якобы стреляет по цели, может быть 0)", true),
                 new("e", null, "how much damage to deal (the figures shown); no real damage is dealt to the target, that has to be done with the DealDamageToShip() function or written through HullHP()", "сколько урона нанести (выводимые цифры), реальный урон цели не наносится, это нужно делать функцией DealDamageToShip() или прописывать через HullHP()", true),
-                new("f", null, "whether or not to show the explosion animation. If the value is greater than 0, an explosion is shown with the \"exploded\" ship fading away smoothly; the figures from 1 to 7 determine which explosion animation exactly is shown (of these 1 - a ship explosion, 2 - a Kvark explosion, 3 - a missile explosion, 4 - an asteroid hit, 5 - a large ship/station explosion, 6 - a Klig explosion, 7 - a smooth disappearance with no explosion animation, 8 - an instantaneous disappearance with no explosion animation)", "показать или нет анимацию взрыва. Если значение больше 0, то будет показан взрыв с плавным исчезанием \"взорванного\" корабля, цифры от 1 до 7 определяют, какая именно анимация взрыва будет показана (из них 1 - взрыв корабля, 2 - взрыв кварки, 3 - взрыв ракеты, 4 - попадание астероида, 5 - взрыв большого корабля/станции, 6 - взрыв клига, 7 - плавное исчезновение без анимации взрыва, 8 - моментальное исчезновение без анимации взрыва)", true),
+                new("f", null, "whether or not to show the explosion animation. If the value is greater than 0, an explosion is shown with the \"exploded\" ship fading away smoothly; the figures from 1 to 7 determine which explosion animation exactly is shown (of these 1 - a ship explosion, 2 - a quark explosion, 3 - a missile explosion, 4 - an asteroid hit, 5 - a large ship/station explosion, 6 - a Klig explosion, 7 - a smooth disappearance with no explosion animation, 8 - an instantaneous disappearance with no explosion animation)", "показать или нет анимацию взрыва. Если значение больше 0, то будет показан взрыв с плавным исчезанием \"взорванного\" корабля, цифры от 1 до 7 определяют, какая именно анимация взрыва будет показана (из них 1 - взрыв корабля, 2 - взрыв кварки, 3 - взрыв ракеты, 4 - попадание астероида, 5 - взрыв большого корабля/станции, 6 - взрыв клига, 7 - плавное исчезновение без анимации взрыва, 8 - моментальное исчезновение без анимации взрыва)", true),
                 new("g", null, "whether or not (0/1) to play the shot sound (relevant for effects in Main.dat\\SE\\Weapon\\***)", "воспроизвести или нет (0/1) звук выстрела (актуально для эффектов в Main.dat\\SE\\Weapon\\***)", true),
                 new("h", null, "the RGB colour for showing the damage (if it is set to 0,0,0 the damage figures are not shown; by default the damage figure's colour equals the colour of the target ship's race)", "RGB цвета для показа урона (если выставить на 0,0,0, то цифры урона показаны не будут, а по умолчанию цвет цифры урона будет равен цвету расы корабля-цели)", true),
             ],
@@ -5534,17 +5534,17 @@ internal static class ScriptBuiltinTable
                 new("h", null, "the missile's speed", "скорость ракеты", false),
                 new("i", null, "the type of the weapon the missile was supposedly launched from, which affects the damage type, the splash, the missile's \"shootability\" and so on (the type number, or the type string for a custom weapon)", "тип оружия, из которого якобы была запущена ракета, что влияет на тип урона, сплеш, \"сбиваемость\" ракеты и т.д. (номер типа или строка типа для кастомного оружия)", false),
                 new("j", null, "the micromodule number for the weapon the missile was supposedly launched from (if it is not needed, -1 may be substituted)", "номер ММ для оружия, из которого якобы запускалась ракета (если не нужен, можно подставить -1)", true),
-                new("k", null, "the acrin number for the weapon the missile was supposedly launched from (if it is not needed, -1 may be substituted)", "номер акрина для оружия, из которого якобы запускалась ракета (если не нужен, можно подставить -1)", true),
+                new("k", null, "the acrynic bonus number for the weapon the missile was supposedly launched from (if it is not needed, -1 may be substituted)", "номер акрина для оружия, из которого якобы запускалась ракета (если не нужен, можно подставить -1)", true),
             ],
         },
         new("SpecialToEquipment", 1, 2)
         {
-            DescriptionEn = "Applies or removes an acrin from equipment taking the Cost and Size modifiers into account (if they are written in the bonus)",
+            DescriptionEn = "Applies or removes an acrynic bonus from equipment taking the Cost and Size modifiers into account (if they are written in the bonus)",
             DescriptionRu = "накладывает или снимает акрин с оборудования с учётом модификаторов Cost и Size (если прописаны в бонусе)",
             Parameters =
             [
-                new("a", null, "the bonus number (if -1, remove the acrin) or the equipment (a random compatible acrin will be applied to the equipment, after which the function returns the number of the applied acrin or -1)", "номер бонуса (если -1, то снять акрин) или оборудование (на оборудование будет наложен случайный совместимый акрин, после чего функция вернёт номер наложенного акрина или -1)", false),
-                new("b", null, "the equipment (on acrinating an already acrinated item again, it applies the Cost and Size modifiers on top of the already changed stats), or the tech level against which the availability of applying a random acrin is to be checked, if equipment was given as the first argument (by default it checks against the current Galactic tech level)", "оборудование (при повторной акринации акринированного предмета, наложит модификаторы Cost и Size поверх уже изменённых статов), либо ТУ, по которому необходимо проверять доступность наложения случайного акрина, если первым аргументом было указано оборудование (по умолчанию будет проверить по текущему ГТУ)", true),
+                new("a", null, "the bonus number (if -1, remove the acrynic bonus) or the equipment (a random compatible acrynic bonus will be applied to the equipment, after which the function returns the number of the applied acrynic bonus or -1)", "номер бонуса (если -1, то снять акрин) или оборудование (на оборудование будет наложен случайный совместимый акрин, после чего функция вернёт номер наложенного акрина или -1)", false),
+                new("b", null, "the equipment (on applying an acrynic bonus to an item that already carries one, it applies the Cost and Size modifiers on top of the already changed stats), or the tech level against which the availability of applying a random acrynic bonus is to be checked, if equipment was given as the first argument (by default it checks against the current Galactic tech level)", "оборудование (при повторной акринации акринированного предмета, наложит модификаторы Cost и Size поверх уже изменённых статов), либо ТУ, по которому необходимо проверять доступность наложения случайного акрина, если первым аргументом было указано оборудование (по умолчанию будет проверить по текущему ГТУ)", true),
             ],
         },
         new("StarAddCustomStarInfo", 3, 6)
@@ -5895,7 +5895,7 @@ internal static class ScriptBuiltinTable
             Parameters =
             [
                 new("a", null, "the quest name as a string", "имя квеста строкой", false),
-                new("b", null, "the text on victory (it may be left as '', in which case 'Task completed' is shown by default)", "текст при победе (можно оставить '', тогда по умолчанию будет выводить 'Задание выполнено')", true),
+                new("b", null, "the text on victory (it may be left as '', in which case 'Mission accomplished' is shown by default)", "текст при победе (можно оставить '', тогда по умолчанию будет выводить 'Задание выполнено')", true),
                 new("c", null, "the text on defeat (it may be left as '', in which case 'Quest failed' is shown by default)", "текст при поражении (можно оставить '', тогда по умолчанию будет выводить 'Квест провален')", true),
             ],
         },
@@ -5965,7 +5965,7 @@ internal static class ScriptBuiltinTable
             Parameters =
             [
                 new("a", null, "the ship/station", "корабль/станция", false),
-                new("b", null, "the number of the acrin whose animation is to be switched to (the hull acrin itself will also be replaced, and Chameleon() MUST NOT be hanging on the ship, since it overrides any other graphics), or the path to a specific skin as a string (in this case a new skin is applied to the ship after the switch, as when it is applied with the Chameleon() function)", "номер акрина, на анимацию которого необходимо переключится (также будет заменён и сам корпусной акрин, при этом на корабле НЕ ДОЛЖЕН висеть Chameleon(), т.к. он оверрайдит любую другую графику), либо путь до конкретного скина строкой (в этом случае на корабль после переключения будет наложен новый скин, как при наложении его функцией Chameleon())", false),
+                new("b", null, "the number of the acrynic bonus whose animation is to be switched to (the hull acrynic bonus itself will also be replaced, and Chameleon() MUST NOT be hanging on the ship, since it overrides any other graphics), or the path to a specific skin as a string (in this case a new skin is applied to the ship after the switch, as when it is applied with the Chameleon() function)", "номер акрина, на анимацию которого необходимо переключится (также будет заменён и сам корпусной акрин, при этом на корабле НЕ ДОЛЖЕН висеть Chameleon(), т.к. он оверрайдит любую другую графику), либо путь до конкретного скина строкой (в этом случае на корабль после переключения будет наложен новый скин, как при наложении его функцией Chameleon())", false),
             ],
         },
         new("TalkByAI", -1, -1)
@@ -6152,7 +6152,7 @@ internal static class ScriptBuiltinTable
         },
         new("WeaponMaxAmmunition", 1, 2)
         {
-            DescriptionEn = "Returns/sets the maximum number of charges in a missile weapon (it takes the installed acrins and micromodules into account)",
+            DescriptionEn = "Returns/sets the maximum number of charges in a missile weapon (it takes the installed acrynic bonuses and micromodules into account)",
             DescriptionRu = "возвращает/устанавливает максимальное число зарядов в ракетном оружии (учитывает установленные акрины и ММ)",
             Parameters =
             [
