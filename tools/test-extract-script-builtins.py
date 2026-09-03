@@ -31,6 +31,8 @@ def main():
             os.path.join(FIXTURES, "script-functions-list-slice.txt"),
             "--cfg",
             os.path.join(FIXTURES, "cfg-slice.txt"),
+            "--translations",
+            os.path.join(FIXTURES, "script-builtin-translations.json"),
         ]
         result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
         if result.returncode != 0:

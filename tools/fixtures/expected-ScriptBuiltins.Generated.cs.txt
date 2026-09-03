@@ -11,36 +11,41 @@ internal static class ScriptBuiltinTable
     [
         new("ChangeState", 1, 2)
         {
+            DescriptionEn = "Switches a ship's State to another one, ignoring the normal transition scheme",
             DescriptionRu = "сменить State корабля на другой, игнорируя обычную схему переходов",
             Parameters =
             [
-                new("a", null, null, "стэйт (название как str или номер как int)", false),
-                new("b", null, null, "корабль (по умолчанию стэйт будет изменён для корабля в текущем стэйте CurShip)", true),
+                new("a", null, "the state (a name as str or a number as int)", "стэйт (название как str или номер как int)", false),
+                new("b", null, "the ship (by default the state changes for the ship in the current CurShip state)", "корабль (по умолчанию стэйт будет изменён для корабля в текущем стэйте CurShip)", true),
             ],
         },
         new("Dist", 2, 2)
         {
             ReturnType = "int",
+            DescriptionEn = "Returns the distance between two objects in a system",
             DescriptionRu = "возвращает расстояние между двумя объектами в системе",
+            EnglishVerified = true,
             Parameters =
             [
-                new("a", "<Ship,Place,Star,Planet>", null, "первый объект", false),
-                new("b", "<Ship,Place,Star,Planet>", null, "второй объект", false),
+                new("a", "<Ship,Place,Star,Planet>", "the first object", "первый объект", false),
+                new("b", "<Ship,Place,Star,Planet>", "the second object", "второй объект", false),
             ],
         },
         new("GRun", -1, -1)
         {
+            DescriptionEn = "Takes no arguments, runs the current script (global code only)",
             DescriptionRu = "без аргументов, запускает текущий скрипт (работает только из глобал-кода скрипта)",
         },
         new("HaveCommunicator", -1, -1),
         new("ShipMoney", 1, 2)
         {
             ReturnType = "int",
+            DescriptionEn = "Returns or sets a ship's current money",
             DescriptionRu = "возвращает или устанавливает текущее количество денег корабля",
             Parameters =
             [
-                new("a", "<Ship>", null, "корабль", false),
-                new("b", "int", null, "какое количество денег установить", true),
+                new("a", "<Ship>", "the ship", "корабль", false),
+                new("b", "int", "the amount of money to set", "какое количество денег установить", true),
             ],
         },
     ];

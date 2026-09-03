@@ -1,0 +1,25 @@
+{
+  "ChangeState": {
+    "description": "Switches a ship's State to another one, ignoring the normal transition scheme",
+    "params": [
+      "the state (a name as str or a number as int)",
+      "the ship (by default the state changes for the ship in the current CurShip state)"
+    ],
+    "verified": false
+  },
+  "Dist": {
+    "description": "Returns the distance between two objects in a system",
+    "params": ["the first object", "the second object"],
+    "verified": true
+  },
+  "GRun": {
+    "description": "Takes no arguments, runs the current script (global code only)",
+    "params": [],
+    "verified": false
+  },
+  "ShipMoney": {
+    "description": "Returns or sets a ship's current money",
+    "params": ["the ship", "the amount of money to set"],
+    "verified": false
+  }
+}
