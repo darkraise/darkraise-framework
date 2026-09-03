@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
@@ -226,7 +226,16 @@ public class NodeGraphLabelEditTests
     public void StartingASecondEditCommitsTheFirst()
     {
         var (graph, node) = EditableNode();
-        var other = new GraphNode { Id = "b", Label = "B", LabelEditable = true, X = 300f, Y = 300f, Width = 80f, Height = 40f };
+        var other = new GraphNode
+        {
+            Id = "b",
+            Label = "B",
+            LabelEditable = true,
+            X = 300f,
+            Y = 300f,
+            Width = 80f,
+            Height = 40f,
+        };
         graph.Nodes.Add(other);
         graph.BeginLabelEdit(node);
         graph.LabelEditorForTests!.Text = "Changed";
@@ -262,7 +271,16 @@ public class NodeGraphLabelEditTests
     {
         var (graph, node) = EditableNode();
         graph.BeginLabelEdit(node);
-        graph.Nodes[0] = new GraphNode { Id = "a", Label = "Alpha", LabelEditable = true, X = 100f, Y = 100f, Width = 80f, Height = 40f };
+        graph.Nodes[0] = new GraphNode
+        {
+            Id = "a",
+            Label = "Alpha",
+            LabelEditable = true,
+            X = 100f,
+            Y = 100f,
+            Width = 80f,
+            Height = 40f,
+        };
         Assert.False(graph.IsEditingLabel);
     }
 
@@ -330,5 +348,78 @@ public class NodeGraphLabelEditTests
 
         Assert.False(graph.IsEditingLabel);
         graph.OnMouseUpForTests(MouseButton.Left, (int)s.X, (int)s.Y);
+    }
+
+    /// <summary>
+    /// The edge mirror of NodeActivated. A canvas that wants a dialog rather than an inline rename
+    /// turns LabelEditable off and gets the gesture reported instead of consumed.
+    /// </summary>
+    [Fact]
+    public void DoubleClickingANonEditableEdgeRaisesEdgeActivated()
+    {
+        var graph = NodeGraphEdgeStyleTests.TwoNodes();
+        graph.SetDragThresholdForTests(4, 4);
+        var edge = graph.Edges["e"]!;
+        edge.Label = "flow";
+        edge.LabelEditable = false;
+        var anchor = graph.GraphToScreen(graph.PathFor(edge)!.LabelAnchor.X, graph.PathFor(edge)!.LabelAnchor.Y);
+        GraphEdge? raised = null;
+        graph.EdgeActivated += (_, e) => raised = e.Edge;
+
+        graph.OnMouseDownForTests(MouseButton.Left, (int)anchor.X, (int)anchor.Y);
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, (int)anchor.X, (int)anchor.Y);
+
+        Assert.Same(edge, raised);
+        Assert.False(graph.IsEditingLabel);
+    }
+
+    [Fact]
+    public void DoubleClickingAnEditableEdgeEditsItAndRaisesNothing()
+    {
+        var graph = NodeGraphEdgeStyleTests.TwoNodes();
+        graph.SetDragThresholdForTests(4, 4);
+        var edge = graph.Edges["e"]!;
+        edge.Label = "flow";
+        edge.LabelEditable = true;
+        var anchor = graph.GraphToScreen(graph.PathFor(edge)!.LabelAnchor.X, graph.PathFor(edge)!.LabelAnchor.Y);
+        int raised = 0;
+        graph.EdgeActivated += (_, _) => raised++;
+
+        graph.OnMouseDownForTests(MouseButton.Left, (int)anchor.X, (int)anchor.Y);
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, (int)anchor.X, (int)anchor.Y);
+
+        Assert.True(graph.IsEditingLabel);
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void ADoubleClickOnBlankCanvasRaisesNoEdgeActivation()
+    {
+        var graph = NodeGraphEdgeStyleTests.TwoNodes();
+        graph.SetDragThresholdForTests(4, 4);
+        graph.Edges["e"]!.LabelEditable = false;
+        int raised = 0;
+        graph.EdgeActivated += (_, _) => raised++;
+
+        graph.OnMouseDownForTests(MouseButton.Left, 700, 500);
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, 700, 500);
+
+        Assert.Equal(0, raised);
+    }
+
+    /// <summary>
+    /// The hover pair is what a consumer's hover card reads when HoverChanged fires. Reflection is
+    /// the only honest check: this assembly is a friend, so an internal accessor would compile here
+    /// just as happily, and Type.GetProperty with default bindings finds public members only.
+    /// </summary>
+    [Fact]
+    public void TheHoveredNodeAndEdgeArePubliclyReadable()
+    {
+        Assert.NotNull(typeof(NodeGraph).GetProperty("HoveredNode"));
+        Assert.NotNull(typeof(NodeGraph).GetProperty("HoveredEdge"));
+
+        var graph = NodeGraphEdgeStyleTests.TwoNodes();
+        Assert.Null(graph.HoveredNode);
+        Assert.Null(graph.HoveredEdge);
     }
 }

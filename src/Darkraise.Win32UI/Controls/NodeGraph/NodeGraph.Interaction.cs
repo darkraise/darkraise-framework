@@ -77,6 +77,13 @@ public partial class NodeGraph
     public event EventHandler<GraphNodeEventArgs>? NodeActivated;
 
     /// <summary>
+    /// Raised when an edge that is not label-editable is double-clicked — the mirror of
+    /// <see cref="NodeActivated"/>. An editable edge opens the inline label editor instead, so a
+    /// consumer picks between the two by setting <see cref="GraphEdge.LabelEditable"/>.
+    /// </summary>
+    public event EventHandler<GraphEdgeEventArgs>? EdgeActivated;
+
+    /// <summary>
     /// Raised on a right-click anywhere on the canvas — a right press released inside the click
     /// tolerance; a right drag pans instead — carrying the graph-space point of the press and
     /// whatever was under it. The canvas shows no menu of its own: what belongs on one is the
@@ -107,9 +114,17 @@ public partial class NodeGraph
                 return;
             }
 
-            if (EdgeAt(x, y) is { LabelEditable: true } editableEdge)
+            if (EdgeAt(x, y) is { } edge)
             {
-                BeginLabelEdit(editableEdge);
+                if (edge.LabelEditable)
+                {
+                    BeginLabelEdit(edge);
+                }
+                else
+                {
+                    EdgeActivated?.Invoke(this, new GraphEdgeEventArgs(edge));
+                }
+
                 return;
             }
         }

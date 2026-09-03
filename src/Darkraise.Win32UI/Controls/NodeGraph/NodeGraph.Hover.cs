@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
 {
@@ -9,9 +9,11 @@ public partial class NodeGraph
     /// <summary>Raised when any of the hovered node, edge or handle changes. Never for a no-op move.</summary>
     public event EventHandler<EventArgs>? HoverChanged;
 
-    internal GraphNode? HoveredNode => _hoveredNode;
+    /// <summary>The node under the pointer, or null. Read it from <see cref="HoverChanged"/>.</summary>
+    public GraphNode? HoveredNode => _hoveredNode;
 
-    internal GraphEdge? HoveredEdge => _hoveredEdge;
+    /// <summary>The edge under the pointer, or null when a node claimed the point or it was blank.</summary>
+    public GraphEdge? HoveredEdge => _hoveredEdge;
 
     internal (GraphNode Node, GraphHandle Handle)? HoveredHandle => _hoveredHandle;
 
