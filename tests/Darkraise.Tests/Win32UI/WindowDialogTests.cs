@@ -399,6 +399,78 @@ public class WindowDialogTests
         Assert.True(scroll.MaxScrollY > 0, $"capped body must overflow and scroll; MaxScrollY={scroll.MaxScrollY}");
     }
 
+    // ── Custom content that hugs its own height ──
+    // The preset MaxBodyHeight cap covers the built-in message body only; custom Content is measured
+    // by the generic child.Measure path, where a plain ScrollViewer reports the whole 4096 measure
+    // budget and grows the dialog to the work-area clamp. ScrollViewer.HugContent is the opt-in that
+    // makes such a body content-driven.
+    private static (WindowDialog Dialog, ScrollViewer Scroll) HuggingBodyDialog(int childHeight, int footerHeight = 40)
+    {
+        var scroll = new ScrollViewer { HugContent = true, MaxHeight = 620 };
+        scroll.Add(new Panel { Height = childHeight });
+
+        var footer = new Panel { Height = footerHeight };
+        var body = new Panel();
+        var dock = new DockLayout();
+        dock.SetDockPosition(footer, DockPosition.Bottom);
+        body.Add(footer);
+        dock.SetDockPosition(scroll, DockPosition.Fill);
+        body.Add(scroll);
+        body.Layout = dock;
+
+        return (
+            new WindowDialog
+            {
+                Title = "Editor",
+                Content = body,
+                Buttons = null,
+            },
+            scroll
+        );
+    }
+
+    [Fact]
+    public void HuggingCustomBody_SizesDialogToContent_NotToTheMeasureBudget()
+    {
+        var (d, _) = HuggingBodyDialog(childHeight: 300);
+        var shortH = d.MeasureDialog().Height;
+
+        // Without hug this body reports the whole 4096 budget and the dialog grows until the OS
+        // work-area clamp catches it.
+        Assert.True(shortH < 600, $"dialog should fit its content; height={shortH}");
+
+        // The docked footer is real estate the body needs ON TOP OF the scroller, not beside it:
+        // a taller footer must move the dialog by exactly its own extra height.
+        var (taller, _) = HuggingBodyDialog(childHeight: 300, footerHeight: 90);
+        Assert.Equal(shortH + 50, taller.MeasureDialog().Height);
+    }
+
+    [Fact]
+    public void HuggingCustomBody_ShortContent_FillsWithoutScrolling()
+    {
+        var (d, scroll) = HuggingBodyDialog(childHeight: 300);
+        var size = d.MeasureDialog();
+
+        ArrangeAsShown(d, size);
+
+        Assert.Equal(300, scroll.Height);
+        Assert.Equal(0, scroll.MaxScrollY);
+    }
+
+    [Fact]
+    public void HuggingCustomBody_TallContent_CapsAtMaxHeightAndScrolls()
+    {
+        var (d, scroll) = HuggingBodyDialog(childHeight: 3000);
+        var size = d.MeasureDialog();
+
+        Assert.True(size.Height < 900, $"capped body should keep the dialog small; height={size.Height}");
+
+        ArrangeAsShown(d, size);
+
+        Assert.Equal(620, scroll.Height); // MaxHeight, via Control.Measure's clamp
+        Assert.True(scroll.MaxScrollY > 0, $"capped body must scroll; MaxScrollY={scroll.MaxScrollY}");
+    }
+
     [Fact]
     public void ShortMessage_BodyDoesNotScroll()
     {

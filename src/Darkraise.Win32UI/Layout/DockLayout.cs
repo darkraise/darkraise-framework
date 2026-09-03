@@ -46,10 +46,21 @@ public class DockLayout : ILayoutManager
     private DockPosition EffectiveDock(IReadOnlyList<Controls.Control> children, int index) =>
         LastChildFill && index == LastVisibleIndex(children) ? DockPosition.Fill : GetDockPosition(children[index]);
 
+    /// <remarks>
+    /// Two quantities per axis, as WPF's <c>DockPanel</c> keeps them. The ACCUMULATED extent is the
+    /// band a docked child consumed and nothing after it may reuse; the DESIRED extent is the widest
+    /// (tallest) any single child reached. A child is therefore measured against what its own axis
+    /// has left, and contributes accumulated + its own on the axis it does not consume — a Fill child
+    /// most of all, since it sits BESIDE nothing and BELOW everything already docked. Collapsing the
+    /// two into one running total is what made a docked footer free: the container reported the fill
+    /// child's height alone, and Arrange then took the footer's band back out of it.
+    /// </remarks>
     public Size Measure(IReadOnlyList<Controls.Control> children, Size available, Padding padding)
     {
-        int usedWidth = padding.Horizontal;
-        int usedHeight = padding.Vertical;
+        int consumedWidth = padding.Horizontal;
+        int consumedHeight = padding.Vertical;
+        int desiredWidth = padding.Horizontal;
+        int desiredHeight = padding.Vertical;
         int remainingW = available.Width - padding.Horizontal;
         int remainingH = available.Height - padding.Vertical;
 
@@ -66,24 +77,26 @@ public class DockLayout : ILayoutManager
             {
                 case DockPosition.Top:
                 case DockPosition.Bottom:
-                    usedHeight += desired.Height;
+                    consumedHeight += desired.Height;
                     remainingH -= desired.Height;
-                    usedWidth = Math.Max(usedWidth, desired.Width + padding.Horizontal);
+                    desiredHeight = Math.Max(desiredHeight, consumedHeight);
+                    desiredWidth = Math.Max(desiredWidth, consumedWidth + desired.Width);
                     break;
                 case DockPosition.Left:
                 case DockPosition.Right:
-                    usedWidth += desired.Width;
+                    consumedWidth += desired.Width;
                     remainingW -= desired.Width;
-                    usedHeight = Math.Max(usedHeight, desired.Height + padding.Vertical);
+                    desiredWidth = Math.Max(desiredWidth, consumedWidth);
+                    desiredHeight = Math.Max(desiredHeight, consumedHeight + desired.Height);
                     break;
                 case DockPosition.Fill:
-                    usedWidth = Math.Max(usedWidth, desired.Width + padding.Horizontal);
-                    usedHeight = Math.Max(usedHeight, desired.Height + padding.Vertical);
+                    desiredWidth = Math.Max(desiredWidth, consumedWidth + desired.Width);
+                    desiredHeight = Math.Max(desiredHeight, consumedHeight + desired.Height);
                     break;
             }
         }
 
-        return new Size(usedWidth, usedHeight);
+        return new Size(desiredWidth, desiredHeight);
     }
 
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
