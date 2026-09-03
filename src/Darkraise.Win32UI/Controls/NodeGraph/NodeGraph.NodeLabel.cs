@@ -40,10 +40,7 @@ public partial class NodeGraph
         float w = node.EffectiveWidth;
         float h = MathF.Max(0f, node.EffectiveHeight - band);
         float originY = placement == LabelPlacement.Above ? band : 0f;
-        var rect =
-            node.IsShaped
-                ? node.ResolvedGeometry.LabelRect(w, h, placement)
-                : ShapeMath.LabelStrip(w, h, placement);
+        var rect = node.IsShaped ? node.ResolvedGeometry.LabelRect(w, h, placement) : ShapeMath.LabelStrip(w, h, placement);
 
         return new GraphBounds(rect.X, rect.Y + originY, rect.Width, rect.Height);
     }
