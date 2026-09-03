@@ -130,12 +130,12 @@ public static class ScriptSchema
     /// <summary>Ship statuses: six integer fields that repeat verbatim on TGroup and TStarShip.</summary>
     private static IEnumerable<ScriptField> Statuses() =>
         [
-            new("StatusTraderMin", "Trader status min", ScriptFieldKind.Int),
-            new("StatusTraderMax", "Trader status max", ScriptFieldKind.Int),
-            new("StatusWarriorMin", "Warrior status min", ScriptFieldKind.Int),
-            new("StatusWarriorMax", "Warrior status max", ScriptFieldKind.Int),
-            new("StatusPirateMin", "Pirate status min", ScriptFieldKind.Int),
-            new("StatusPirateMax", "Pirate status max", ScriptFieldKind.Int),
+            new("StatusTraderMin", "Trader status min", ScriptFieldKind.Int) { Section = "Status" },
+            new("StatusTraderMax", "Trader status max", ScriptFieldKind.Int) { Section = "Status" },
+            new("StatusWarriorMin", "Warrior status min", ScriptFieldKind.Int) { Section = "Status" },
+            new("StatusWarriorMax", "Warrior status max", ScriptFieldKind.Int) { Section = "Status" },
+            new("StatusPirateMin", "Pirate status min", ScriptFieldKind.Int) { Section = "Status" },
+            new("StatusPirateMax", "Pirate status max", ScriptFieldKind.Int) { Section = "Status" },
         ];
 
     private static ScriptTypeSchema Code(string type, ScriptFieldKind codeKind) =>
@@ -147,6 +147,16 @@ public static class ScriptSchema
                 new("Total.Lines", "Lines", ScriptFieldKind.Int) { ReadOnly = true },
             ]
         );
+
+    /// <summary>What a place's Obj1/Obj2 may point at, per place type. Form_Place.pas:261-310.</summary>
+    private static readonly Dictionary<int, string> PlaceObjectTypes = new()
+    {
+        [1] = "TPlanet",
+        [2] = "TPlanet",
+        [3] = "TStar",
+        [4] = "TItem",
+        [5] = "TGroup",
+    };
 
     public static IReadOnlyList<ScriptTypeSchema> ObjectTypes { get; } =
     [
@@ -187,12 +197,21 @@ public static class ScriptSchema
         new(
             "TState",
             [
-                new("Move", "Movement", ScriptFieldKind.Int),
-                // NONE (0) and FREE (5) carry no target; every other movement kind names one.
+                new("Move", "Movement", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Move },
+                // NONE (0) and FREE (5) carry no target; every other movement kind names one, and each
+                // names a different KIND of one — Form_State.pas:304-401 fills the list from a
+                // different class per movement.
                 new("MoveObj", "Movement target", ScriptFieldKind.ObjectRef)
                 {
                     PresentWhen = "Move",
                     PresentWhenValues = [1, 2, 3, 4],
+                    RefTypeBy = new Dictionary<int, string>
+                    {
+                        [1] = "TPlace",
+                        [2] = "TGroup",
+                        [3] = "TStar",
+                        [4] = "TPlanet",
+                    },
                 },
                 new("Attack.Count", "Attack count", ScriptFieldKind.Int) { ReadOnly = true },
                 new("Attack.Items", "Attack targets", ScriptFieldKind.AttackTargets),
@@ -200,7 +219,7 @@ public static class ScriptSchema
                 new("TakeAllItem", "Take all items", ScriptFieldKind.Bool),
                 new("OnTalk", "On talk", ScriptFieldKind.DialogNameOrCode),
                 new("OnActCode", "On action", ScriptFieldKind.DialogNameOrCode),
-                new("EType", "Ether type", ScriptFieldKind.Int),
+                new("EType", "Ether type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType },
                 new("EUnique", "Ether unique", ScriptFieldKind.Text),
                 new("EMsg", "Ether message", ScriptFieldKind.Text),
             ]
@@ -208,29 +227,37 @@ public static class ScriptSchema
         new(
             "TGroup",
             [
-                new("Owner", "Owner", ScriptFieldKind.Int),
+                new("Owner", "Owner", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Owner, Section = "Ownership" },
                 // A bitmask in the corpus (126, 33554433, 1409286144), not an enumeration.
-                new("Group.Type", "Type mask", ScriptFieldKind.Int),
-                new("CntShipMin", "Ships min", ScriptFieldKind.Int),
-                new("CntShipMax", "Ships max", ScriptFieldKind.Int),
-                new("SpeedMin", "Speed min", ScriptFieldKind.Int),
-                new("SpeedMax", "Speed max", ScriptFieldKind.Int),
-                new("Weapon", "Weapon", ScriptFieldKind.Int),
-                new("CargoHook", "Cargo hook", ScriptFieldKind.Int),
-                new("EmptySpace", "Empty space", ScriptFieldKind.Int),
-                new("AddPlayer", "Add player", ScriptFieldKind.Bool),
+                new("Group.Type", "Type mask", ScriptFieldKind.Flags)
+                {
+                    Bits = ScriptValueTables.ShipType,
+                    Section = "Ownership",
+                },
+                new("CntShipMin", "Ships min", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("CntShipMax", "Ships max", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("SpeedMin", "Speed min", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("Weapon", "Weapon", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Weapon, Section = "Fleet" },
+                new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.CargoHook,
+                    Section = "Fleet",
+                },
+                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("AddPlayer", "Add player", ScriptFieldKind.Bool) { Section = "Fleet" },
                 .. Statuses(),
-                new("DistSearch", "Search distance", ScriptFieldKind.Int),
-                new("Dialog", "Dialog", ScriptFieldKind.ObjectRef) { RefType = "TDialog" },
-                new("StrengthMin", "Strength min", ScriptFieldKind.Float),
-                new("StrengthMax", "Strength max", ScriptFieldKind.Float),
-                new("Ruins", "Ruins", ScriptFieldKind.Text),
+                new("DistSearch", "Search distance", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("Dialog", "Dialog", ScriptFieldKind.ObjectRef) { RefType = "TDialog", Section = "Fleet" },
+                new("StrengthMin", "Strength min", ScriptFieldKind.Float) { Section = "Strength" },
+                new("StrengthMax", "Strength max", ScriptFieldKind.Float) { Section = "Strength" },
+                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership" },
             ]
         ),
         new(
             "TEther",
             [
-                new("Ether.Type", "Type", ScriptFieldKind.Int),
+                new("Ether.Type", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType },
                 new("Unique", "Unique", ScriptFieldKind.Text),
                 new("Msg", "Message", ScriptFieldKind.Text),
                 // Spliced into the emitted call as raw expressions, not resolved as names.
@@ -242,13 +269,18 @@ public static class ScriptSchema
         new(
             "TPlanet",
             [
-                new("Race", "Race", ScriptFieldKind.Int),
-                new("Owner", "Owner", ScriptFieldKind.Int),
-                new("Economy", "Economy", ScriptFieldKind.Int),
-                new("Goverment", "Government", ScriptFieldKind.Int),
-                new("RangeMin", "Range min", ScriptFieldKind.Int),
-                new("RangeMax", "Range max", ScriptFieldKind.Int),
-                new("Dialog", "Dialog", ScriptFieldKind.ObjectRef) { RefType = "TDialog" },
+                new("Race", "Race", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Race, Section = "Population" },
+                new("Owner", "Owner", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Owner, Section = "Population" },
+                new("Economy", "Economy", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Economy, Section = "Population" },
+                // The corpus spelling of "Government"; the correct one does not appear in any file.
+                new("Goverment", "Government", ScriptFieldKind.Flags)
+                {
+                    Bits = ScriptValueTables.Government,
+                    Section = "Population",
+                },
+                new("RangeMin", "Range min", ScriptFieldKind.Int) { Section = "Population" },
+                new("RangeMax", "Range max", ScriptFieldKind.Int) { Section = "Population" },
+                new("Dialog", "Dialog", ScriptFieldKind.ObjectRef) { RefType = "TDialog", Section = "Dialog" },
             ]
         ),
         new(
@@ -263,47 +295,78 @@ public static class ScriptSchema
         new(
             "TStarShip",
             [
-                new("Count", "Count", ScriptFieldKind.Int),
-                new("Owner", "Owner", ScriptFieldKind.Int),
-                new("Ship.Type", "Ship type", ScriptFieldKind.Int),
-                new("Player", "Player", ScriptFieldKind.Bool),
-                new("SpeedMin", "Speed min", ScriptFieldKind.Int),
-                new("SpeedMax", "Speed max", ScriptFieldKind.Int),
-                new("Weapon", "Weapon", ScriptFieldKind.Int),
-                new("CargoHook", "Cargo hook", ScriptFieldKind.Int),
-                new("EmptySpace", "Empty space", ScriptFieldKind.Int),
+                new("Count", "Count", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("Owner", "Owner", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Owner, Section = "Ownership" },
+                new("Ship.Type", "Ship type", ScriptFieldKind.Flags) { Bits = ScriptValueTables.ShipType, Section = "Ownership" },
+                new("Player", "Player", ScriptFieldKind.Bool) { Section = "Fleet" },
+                new("SpeedMin", "Speed min", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("Weapon", "Weapon", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Weapon, Section = "Fleet" },
+                new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.CargoHook,
+                    Section = "Fleet",
+                },
+                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet" },
                 .. Statuses(),
-                new("StrengthMin", "Strength min", ScriptFieldKind.Float),
-                new("StrengthMax", "Strength max", ScriptFieldKind.Float),
-                new("Ruins", "Ruins", ScriptFieldKind.Text),
+                new("StrengthMin", "Strength min", ScriptFieldKind.Float) { Section = "Strength" },
+                new("StrengthMax", "Strength max", ScriptFieldKind.Float) { Section = "Strength" },
+                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership" },
             ]
         ),
         new(
             "TItem",
             [
-                new("Class", "Class", ScriptFieldKind.Int),
-                new("Item.Type", "Item type", ScriptFieldKind.Int),
-                new("Size", "Size", ScriptFieldKind.Int),
-                new("Level", "Level", ScriptFieldKind.Int),
-                new("Radius", "Radius", ScriptFieldKind.Int),
-                new("Owner", "Owner", ScriptFieldKind.Int),
+                new("Class", "Class", ScriptFieldKind.Choice) { Choices = ScriptValueTables.ItemClass },
+                // Presence here mirrors the pages of the 2004 Form_Item, not the compiler: WriteItems
+                // writes all seven fields for every class, so a field a class does not offer is still
+                // stored and still round-trips. Hiding it is what stops a Goods item from claiming a
+                // radius the game will never read.
+                new("Item.Type", "Item type", ScriptFieldKind.Choice)
+                {
+                    OptionsBy = "Class",
+                    ChoicesBy = ScriptValueTables.ItemTypeByClass,
+                    PresentWhen = "Class",
+                    PresentWhenValues = [0, 1, 2, 3],
+                },
+                new("Size", "Size", ScriptFieldKind.Int) { PresentWhen = "Class", PresentWhenValues = [0, 1, 2] },
+                new("Level", "Level", ScriptFieldKind.Int) { PresentWhen = "Class", PresentWhenValues = [0, 1] },
+                new("Radius", "Radius", ScriptFieldKind.Int) { PresentWhen = "Class", PresentWhenValues = [1] },
+                new("Owner", "Owner", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.OwnerIndex,
+                    PresentWhen = "Class",
+                    PresentWhenValues = [0, 1, 3],
+                },
                 // An item NAME, not a flag: the corpus holds 'dbomb', 'Capsule', 'OperatedProbe'.
-                new("Useless", "Useless item", ScriptFieldKind.Text),
+                new("Useless", "Useless item", ScriptFieldKind.Catalog)
+                {
+                    Category = "useless",
+                    PresentWhen = "Class",
+                    PresentWhenValues = [4],
+                },
             ]
         ),
         new(
             "TPlace",
             [
-                new("Place.Type", "Type", ScriptFieldKind.Int),
+                new("Place.Type", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.PlaceType },
                 // Presence mirrors ScriptCompiler.WritePlaces branch for branch. Type 6 writes
                 // Obj1, Obj2 and Radius and stops; type 0 writes Angle; 0, 3 and 5 write Dist;
-                // every type but 2 writes Radius; every type but 0 writes Obj1.
+                // every type but 2 writes Radius; every type but 0 writes Obj1. Type 6's two names
+                // are VARIABLES holding coordinates, not objects, so it names no reference type.
                 new("Obj1", "Object 1", ScriptFieldKind.ObjectRef)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [1, 2, 3, 4, 5, 6],
+                    RefTypeBy = PlaceObjectTypes,
                 },
-                new("Obj2", "Object 2", ScriptFieldKind.ObjectRef) { PresentWhen = "Place.Type", PresentWhenValues = [6] },
+                new("Obj2", "Object 2", ScriptFieldKind.ObjectRef)
+                {
+                    PresentWhen = "Place.Type",
+                    PresentWhenValues = [6],
+                    RefTypeBy = PlaceObjectTypes,
+                },
                 new("Angle", "Angle", ScriptFieldKind.Float) { PresentWhen = "Place.Type", PresentWhenValues = [0, 3, 5] },
                 new("Dist", "Distance", ScriptFieldKind.Float) { PresentWhen = "Place.Type", PresentWhenValues = [0, 3, 5] },
                 new("Radius", "Radius", ScriptFieldKind.Int)
@@ -337,8 +400,8 @@ public static class ScriptSchema
         new(
             "TGroupLink",
             [
-                new("Rel1", "Relation 1", ScriptFieldKind.Int),
-                new("Rel2", "Relation 2", ScriptFieldKind.Int),
+                new("Rel1", "Relation 1", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Relation },
+                new("Rel2", "Relation 2", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Relation },
                 new("WarWeightMin", "War weight min", ScriptFieldKind.Float),
                 new("WarWeightMax", "War weight max", ScriptFieldKind.Float),
             ]

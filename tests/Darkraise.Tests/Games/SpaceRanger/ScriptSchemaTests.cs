@@ -210,4 +210,153 @@ public class ScriptSchemaTests
         Assert.Equal("None", At(ScriptValueTables.OwnerIndex, 6).LabelEn);
         Assert.Equal("PirateClan", At(ScriptValueTables.OwnerIndex, 7).Key);
     }
+
+    private static ScriptField Field(string type, string key) =>
+        Assert.Single(ScriptSchema.ForType(type)!.Fields, f => f.Key == key);
+
+    private static ScriptField LinkField(string type, string key) =>
+        Assert.Single(ScriptSchema.ForLinkType(type)!.Fields, f => f.Key == key);
+
+    [Fact]
+    public void ThePlanetMasksAreFlagsAndSitUnderSections()
+    {
+        Assert.Same(ScriptValueTables.Race, Field("TPlanet", "Race").Bits);
+        Assert.Same(ScriptValueTables.Owner, Field("TPlanet", "Owner").Bits);
+        Assert.Same(ScriptValueTables.Economy, Field("TPlanet", "Economy").Bits);
+        Assert.Same(ScriptValueTables.Government, Field("TPlanet", "Goverment").Bits);
+
+        foreach (string key in new[] { "Race", "Owner", "Economy", "Goverment" })
+        {
+            Assert.Equal(ScriptFieldKind.Flags, Field("TPlanet", key).Kind);
+            Assert.Equal("Population", Field("TPlanet", key).Section);
+        }
+
+        Assert.Equal("Population", Field("TPlanet", "RangeMin").Section);
+        Assert.Equal("Dialog", Field("TPlanet", "Dialog").Section);
+    }
+
+    [Fact]
+    public void ShipsAndGroupsShareTheOwnerAndTypeMasksAndTheirFourSections()
+    {
+        foreach (string type in new[] { "TStarShip", "TGroup" })
+        {
+            Assert.Equal(ScriptFieldKind.Flags, Field(type, "Owner").Kind);
+            Assert.Same(ScriptValueTables.Owner, Field(type, "Owner").Bits);
+            Assert.Equal(ScriptFieldKind.Choice, Field(type, "Weapon").Kind);
+            Assert.Same(ScriptValueTables.Weapon, Field(type, "Weapon").Choices);
+            Assert.Same(ScriptValueTables.CargoHook, Field(type, "CargoHook").Choices);
+            Assert.Equal("Status", Field(type, "StatusPirateMax").Section);
+            Assert.Equal("Strength", Field(type, "StrengthMin").Section);
+            Assert.Equal("Ownership", Field(type, "Ruins").Section);
+            Assert.Equal("Fleet", Field(type, "EmptySpace").Section);
+        }
+
+        Assert.Same(ScriptValueTables.ShipType, Field("TStarShip", "Ship.Type").Bits);
+        Assert.Same(ScriptValueTables.ShipType, Field("TGroup", "Group.Type").Bits);
+        Assert.Equal("Ownership", Field("TStarShip", "Ship.Type").Section);
+        Assert.Equal("Ownership", Field("TGroup", "Group.Type").Section);
+    }
+
+    [Fact]
+    public void TheItemPagesBecomePresenceRules()
+    {
+        Assert.Same(ScriptValueTables.ItemClass, Field("TItem", "Class").Choices);
+
+        var type = Field("TItem", "Item.Type");
+        Assert.Equal(ScriptFieldKind.Choice, type.Kind);
+        Assert.Equal("Class", type.OptionsBy);
+        Assert.Same(ScriptValueTables.ItemTypeByClass, type.ChoicesBy);
+        Assert.Equal("Class", type.PresentWhen);
+        Assert.Equal([0, 1, 2, 3], type.PresentWhenValues);
+
+        Assert.Equal([0, 1, 2], Field("TItem", "Size").PresentWhenValues);
+        Assert.Equal([0, 1], Field("TItem", "Level").PresentWhenValues);
+        Assert.Equal([1], Field("TItem", "Radius").PresentWhenValues);
+        Assert.Equal([0, 1, 3], Field("TItem", "Owner").PresentWhenValues);
+        Assert.Same(ScriptValueTables.OwnerIndex, Field("TItem", "Owner").Choices);
+
+        var useless = Field("TItem", "Useless");
+        Assert.Equal(ScriptFieldKind.Catalog, useless.Kind);
+        Assert.Equal("useless", useless.Category);
+        Assert.Equal([4], useless.PresentWhenValues);
+        Assert.All(
+            new[] { "Item.Type", "Size", "Level", "Radius", "Owner", "Useless" },
+            key => Assert.Equal("Class", Field("TItem", key).PresentWhen)
+        );
+    }
+
+    [Fact]
+    public void MovementPicksBothTheTargetListAndItsObjectType()
+    {
+        Assert.Same(ScriptValueTables.Move, Field("TState", "Move").Choices);
+
+        var target = Field("TState", "MoveObj");
+        Assert.Equal("Move", target.PresentWhen);
+        Assert.Equal([1, 2, 3, 4], target.PresentWhenValues);
+        Assert.Equal("TPlace", target.RefTypeBy![1]);
+        Assert.Equal(4, target.RefTypeBy!.Count);
+        Assert.Equal("TGroup", target.RefTypeBy[2]);
+        Assert.Equal("TStar", target.RefTypeBy[3]);
+        Assert.Equal("TPlanet", target.RefTypeBy[4]);
+
+        Assert.Same(ScriptValueTables.EtherType, Field("TState", "EType").Choices);
+        Assert.Same(ScriptValueTables.EtherType, Field("TEther", "Ether.Type").Choices);
+    }
+
+    [Fact]
+    public void PlacesNameTheirTypeAndWhatEachTypePointsAt()
+    {
+        Assert.Same(ScriptValueTables.PlaceType, Field("TPlace", "Place.Type").Choices);
+
+        foreach (string key in new[] { "Obj1", "Obj2" })
+        {
+            var field = Field("TPlace", key);
+            Assert.Equal("Place.Type", field.PresentWhen);
+            Assert.Equal("TPlanet", field.RefTypeBy![1]);
+            Assert.Equal("TPlanet", field.RefTypeBy[2]);
+            Assert.Equal("TStar", field.RefTypeBy[3]);
+            Assert.Equal("TItem", field.RefTypeBy[4]);
+            Assert.Equal("TGroup", field.RefTypeBy[5]);
+            Assert.False(field.RefTypeBy.ContainsKey(6));
+        }
+    }
+
+    [Fact]
+    public void GroupRelationsAreChoices()
+    {
+        Assert.Same(ScriptValueTables.Relation, LinkField("TGroupLink", "Rel1").Choices);
+        Assert.Same(ScriptValueTables.Relation, LinkField("TGroupLink", "Rel2").Choices);
+        Assert.Equal(ScriptFieldKind.Choice, LinkField("TGroupLink", "Rel2").Kind);
+    }
+
+    [Fact]
+    public void EveryChoiceAndFlagsFieldHasATable()
+    {
+        var all = ScriptSchema.ObjectTypes.Concat(ScriptSchema.LinkTypes).SelectMany(s => s.Fields.Select(f => (s.Type, f)));
+
+        foreach ((string type, var field) in all)
+        {
+            if (field.Kind == ScriptFieldKind.Choice)
+                Assert.True(field.Choices is not null || field.ChoicesBy is not null, $"{type}.{field.Key}");
+            if (field.Kind == ScriptFieldKind.Flags)
+                Assert.True(field.Bits is not null, $"{type}.{field.Key}");
+            if (field.Kind == ScriptFieldKind.Catalog)
+                Assert.False(string.IsNullOrEmpty(field.Category), $"{type}.{field.Key}");
+            if (field.ChoicesBy is not null)
+                Assert.NotNull(field.OptionsBy);
+            if (field.RefTypeBy is not null)
+                Assert.Equal(ScriptFieldKind.ObjectRef, field.Kind);
+        }
+    }
+
+    [Fact]
+    public void TheTypesThisPlanDoesNotTouchKeepTheirKinds()
+    {
+        Assert.Equal(ScriptFieldKind.Enum, Field("TVar", "Var.Type").Kind);
+        Assert.Equal(ScriptFieldKind.Int, Field("TStar", "Constellation").Kind);
+        Assert.Equal(ScriptFieldKind.Int, Field("TState", "Attack.Count").Kind);
+        Assert.Equal(ScriptFieldKind.Int, Field("TStarShip", "Count").Kind);
+        Assert.Equal(ScriptFieldKind.Float, Field("TPlace", "Angle").Kind);
+        Assert.Equal(ScriptFieldKind.Int, LinkField("TStarLink", "DistMin").Kind);
+    }
 }
