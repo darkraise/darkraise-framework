@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls.Scrolling;
@@ -551,9 +551,23 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     // ── Layout ──
 
     /// <summary>
+    /// Grow to the content's natural height instead of filling the offered one, up to whatever
+    /// the offer and <see cref="Control.MaxHeight"/> allow. Off by default, because filling is the
+    /// right contract for a scroller that owns a region; turn it on for one whose own height is
+    /// supposed to be the answer — a dialog body that should fit short content, cap, then scroll.
+    /// </summary>
+    /// <remarks>
+    /// Governs the HEIGHT axis only, the one a vertical scroller's owner sizes itself from.
+    /// An authored <see cref="Control.Height"/> still wins; <see cref="Control.MaxHeight"/> supplies
+    /// the cap through <see cref="Control.Measure"/>'s clamp, so no cap API is needed here.
+    /// </remarks>
+    public bool HugContent { get; set; }
+
+    /// <summary>
     /// ScrollViewer is a fill-type control: it claims all available space.
     /// When available height is finite (inside a fixed-height Card), it fills that height.
     /// When available height is unlimited (inside another ScrollViewer), it reports content height.
+    /// Under <see cref="HugContent"/> the height instead hugs the content, bounded by the offer.
     /// </summary>
     public override Size MeasureOverride(Size available)
     {
@@ -564,10 +578,23 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             : 0;
         var h =
             HasExplicitHeight ? AuthoredHeight
+            : HugContent ? HugHeight(w, available.Height)
             : available.Height < int.MaxValue / 2 ? available.Height // finite → fill
             : _contentHeight > 0 ? _contentHeight // measured content
             : 0;
         return new Size(w, h);
+    }
+
+    // The same child measure PerformLayout runs, but during measure — _contentHeight is only
+    // filled in by PerformLayout, which is far too late for an owner sizing itself from this.
+    private int HugHeight(int width, int availableHeight)
+    {
+        int measureW = HorizontalScrollEnabled ? int.MaxValue : width;
+        int natural = 0;
+        foreach (var child in Children)
+            if (child.Visible)
+                natural += child.Measure(new Size(measureW, int.MaxValue)).Height;
+        return availableHeight < int.MaxValue / 2 ? Math.Min(natural, availableHeight) : natural;
     }
 
     /// <summary>
