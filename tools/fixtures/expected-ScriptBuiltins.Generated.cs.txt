@@ -20,11 +20,12 @@ internal static class ScriptBuiltinTable
         },
         new("Dist", 2, 2)
         {
+            ReturnType = "int",
             DescriptionRu = "возвращает расстояние между двумя объектами в системе",
             Parameters =
             [
-                new("a", null, null, "первый объект", false),
-                new("b", null, null, "второй объект", false),
+                new("a", "<Ship,Place,Star,Planet>", null, "первый объект", false),
+                new("b", "<Ship,Place,Star,Planet>", null, "второй объект", false),
             ],
         },
         new("GRun", -1, -1)
@@ -34,11 +35,12 @@ internal static class ScriptBuiltinTable
         new("HaveCommunicator", -1, -1),
         new("ShipMoney", 1, 2)
         {
+            ReturnType = "int",
             DescriptionRu = "возвращает или устанавливает текущее количество денег корабля",
             Parameters =
             [
-                new("a", null, null, "корабль", false),
-                new("b", null, null, "какое количество денег установить", true),
+                new("a", "<Ship>", null, "корабль", false),
+                new("b", "int", null, "какое количество денег установить", true),
             ],
         },
     ];
