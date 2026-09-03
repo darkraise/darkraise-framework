@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -1192,21 +1192,23 @@ public abstract partial class Control : IDisposable
         // Only override cursor in client area (HTCLIENT = 1).
         // Let Windows handle non-client areas (borders, title bar) for resize cursors.
         int hitTest = (short)(lParam.ToInt64() & 0xFFFF);
-        if (hitTest != 1) // HTCLIENT
+        if (hitTest != NativeConstants.HTCLIENT)
             return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_SETCURSOR, Handle, lParam);
 
-        var cursorId = Cursor switch
-        {
-            CursorType.Hand => NativeConstants.IDC_HAND,
-            CursorType.IBeam => NativeConstants.IDC_IBEAM,
-            CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
-            CursorType.SizeNS => NativeConstants.IDC_SIZENS,
-            CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
-            CursorType.Wait => NativeConstants.IDC_WAIT,
-            _ => NativeConstants.IDC_ARROW,
-        };
-        NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
+        NativeMethods.SetCursor(ResolveClientCursorHandle());
         return (IntPtr)1;
+    }
+
+    /// <summary>
+    /// The HCURSOR the per-HWND WM_SETCURSOR path applies over this control's client area: the same
+    /// resolution the retained-mode window runs, so directional, No, None and custom cursors work
+    /// for HWND-hosted controls too. Arrow is loaded rather than deferred, as the old switch did,
+    /// because a child HWND's class cursor is not guaranteed to be one.
+    /// </summary>
+    internal IntPtr ResolveClientCursorHandle()
+    {
+        var resolution = Window.ResolveCursorTarget(NativeConstants.HTCLIENT, hasTitleBar: false, Cursor, CustomCursor?.Handle);
+        return resolution.CustomHandle ?? Window.StockCursorHandle(resolution.StockId ?? NativeConstants.IDC_ARROW);
     }
 
     // ── Virtual event methods ──
