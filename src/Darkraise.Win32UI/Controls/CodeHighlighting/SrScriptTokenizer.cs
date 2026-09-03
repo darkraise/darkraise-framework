@@ -29,16 +29,7 @@ public sealed class SrScriptTokenizer : ISyntaxTokenizer
         "throw",
     };
 
-    private static readonly HashSet<string> _types = new()
-    {
-        "unknown",
-        "int",
-        "dword",
-        "float",
-        "str",
-        "ref",
-        "array",
-    };
+    private static readonly HashSet<string> _types = new() { "unknown", "int", "dword", "float", "str", "ref", "array" };
 
     public CodeLanguage Language => CodeLanguage.SrScript;
 
@@ -177,6 +168,10 @@ public sealed class SrScriptTokenizer : ISyntaxTokenizer
             return TokenKind.Keyword;
         if (_types.Contains(text))
             return TokenKind.Type;
+        // A builtin reads as a builtin even without the parentheses: script sources pass them by name
+        // (ImportedFunction('Dist')) as often as they call them.
+        if (SyntaxTokenizers.IsKnownName(CodeLanguage.SrScript, text))
+            return TokenKind.Builtin;
         if (NextNonSpaceIsCall(in c))
             return TokenKind.Function;
         return TokenKind.Default;

@@ -21,6 +21,11 @@ public sealed class SyntaxTheme
     public Color ControlKeyword { get; init; }
     public Color Type { get; init; }
     public Color Function { get; init; }
+
+    /// <summary>Runtime-library builtin hue - a tenth colour outside code.md's nine-hue token group,
+    /// carried by <see cref="SyntaxTheme"/> alone so <see cref="ThemeTokens.SyntaxTokens"/> stays the
+    /// nine authored VS 2022 hexes.</summary>
+    public Color Builtin { get; init; }
     public Color Variable { get; init; }
     public Color Number { get; init; }
     public Color String { get; init; }
@@ -63,6 +68,7 @@ public sealed class SyntaxTheme
             TokenKind.Keyword or TokenKind.Preprocessor or TokenKind.Annotation => Keyword,
             TokenKind.Tag => Keyword,
             TokenKind.Type or TokenKind.Attribute => Type,
+            TokenKind.Builtin => Builtin,
             TokenKind.Function or TokenKind.Property => Function,
             TokenKind.Variable => Variable,
             TokenKind.Number or TokenKind.StringEscape or TokenKind.Constant or TokenKind.Regex => Number,
@@ -113,6 +119,7 @@ public sealed class SyntaxTheme
             ControlKeyword = hues.ControlKeyword,
             Type = hues.Type,
             Function = hues.Function,
+            Builtin = flavor == AppTheme.Dark ? DarkBuiltin : LightBuiltin,
             Variable = hues.Variable,
             Number = hues.Number,
             String = hues.String,
@@ -145,4 +152,15 @@ public sealed class SyntaxTheme
             + "depth-cycled hues have no token equivalent"
     )]
     private static readonly Color[] LightBracketColors = [new(4, 49, 250), new(49, 147, 49), new(123, 56, 20)];
+
+    // The builtin hue is authored per mode like the nine syntax hues, but lives here rather than in
+    // SyntaxTokens: VS 2022 has no builtin category, so there is no reference hex to add to that
+    // group, and widening it would change every consumer of the code.md palette. Magenta is the one
+    // family the VS scheme leaves free in both modes - dark #FF79C6 clears 8.04:1 against
+    // SurfaceSunken and light #A01060 clears 6.72:1, both well over the §10 4.5:1 floor.
+    [ThemeExempt("authored builtin hue, dark - outside the nine-hue SyntaxTokens group by design")]
+    private static readonly Color DarkBuiltin = new(0xFF, 0x79, 0xC6);
+
+    [ThemeExempt("authored builtin hue, light - outside the nine-hue SyntaxTokens group by design")]
+    private static readonly Color LightBuiltin = new(0xA0, 0x10, 0x60);
 }

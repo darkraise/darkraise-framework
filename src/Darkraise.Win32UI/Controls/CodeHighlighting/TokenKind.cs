@@ -20,6 +20,11 @@ public enum TokenKind
     /// <summary>Identifier in a call/definition position (function or method name).</summary>
     Function,
 
+    /// <summary>Identifier naming a builtin of the host language's runtime library - a name registered
+    /// through <see cref="SyntaxTokenizers.RegisterKnownNames"/>, coloured apart from a user-defined
+    /// <see cref="Function"/> so a script author can see at a glance which calls the engine provides.</summary>
+    Builtin,
+
     /// <summary>Variable / parameter identifier.</summary>
     Variable,
 

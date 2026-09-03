@@ -1,5 +1,9 @@
 namespace Darkraise.Win32UI.Controls.CodeHighlighting;
 
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+
 /// <summary>
 /// Registry of built-in tokenizers. Each is stateless (carry-state is passed per call), so a
 /// single shared instance per language is reused.
@@ -42,6 +46,24 @@ public static class SyntaxTokenizers
     private static readonly LuaTokenizer _lua = new();
 
     /// <summary>The tokenizer for <paramref name="language"/> (plain text for unknown values).</summary>
+    private static readonly ConcurrentDictionary<CodeLanguage, IReadOnlySet<string>> _knownNames = new();
+
+    /// <summary>
+    /// Register the names a host application's runtime library exposes for <paramref name="language"/>,
+    /// so its tokenizer can colour them <see cref="TokenKind.Builtin"/>. Process-wide and idempotent:
+    /// a later call for the same language replaces the set, and the framework never inspects the names,
+    /// which is what keeps the tokenizers independent of any game or host library.
+    /// </summary>
+    public static void RegisterKnownNames(CodeLanguage language, IReadOnlySet<string> names, StringComparer comparer)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        ArgumentNullException.ThrowIfNull(comparer);
+        _knownNames[language] = new HashSet<string>(names, comparer);
+    }
+
+    internal static bool IsKnownName(CodeLanguage language, string name) =>
+        _knownNames.TryGetValue(language, out var names) && names.Contains(name);
+
     public static ISyntaxTokenizer For(CodeLanguage language) =>
         language switch
         {
