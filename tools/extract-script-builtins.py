@@ -39,6 +39,9 @@ OPTIONAL_MARK = "\u041e\u043f\u0446\u0438\u043e\u043d\u0430\u043b\u044c\u043d\u0
 LIST_ENTRY = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s+-\s+(.+)$")
 LIST_PARAM = re.compile(r"^\t(\d+)[^\-]*?\s+-\s+(.+)$")
 
+# cfg.txt Function block rows: `\t3=<ret>\t~<Name>\t~<args>\t~<trailing note>`.
+CFG_PRIMITIVES = {"str", "int", "dword", "float", "boolean"}
+
 
 def bodies(source):
     marks = [(m.group(1), m.start()) for m in DECLARATION.finditer(source)]
@@ -122,13 +125,80 @@ def parse_list(path):
     return entries
 
 
+def split_cfg_args(text):
+    """Split a cfg argument list on top-level commas, reporting which tokens were bracketed."""
+    tokens, buffer, angle, square, opened_at = [], "", 0, 0, 0
+    for char in text:
+        if char == "," and angle == 0:
+            tokens.append((buffer, opened_at))
+            buffer, opened_at = "", square
+            continue
+        if char == "<":
+            angle += 1
+        elif char == ">":
+            angle = max(0, angle - 1)
+        elif char == "[":
+            square += 1
+            if buffer.strip() == "":
+                opened_at = square
+        elif char == "]":
+            square = max(0, square - 1)
+        buffer += char
+    tokens.append((buffer, opened_at))
+
+    result = []
+    for token, depth in tokens:
+        cleaned = token.replace("[", "").replace("]", "").strip()
+        if cleaned:
+            result.append((cleaned, depth > 0))
+    return result
+
+
+def parse_cfg(path):
+    """{name: (return type or None, [(name, type or None, optional)])} from cfg.txt."""
+    with open(path, encoding="cp1251") as handle:
+        lines = handle.read().replace("\r\n", "\n").split("\n")
+
+    rows = {}
+    inside = False
+    for line in lines:
+        stripped = line.strip()
+        if not inside:
+            inside = stripped == "Function {"
+            continue
+        if stripped == "}":
+            break
+        fields = line.split("~")
+        if len(fields) < 3 or "=" not in fields[0]:
+            continue
+        rows.setdefault(fields[1].strip(), []).append((fields[0].split("=", 1)[1].strip(), split_cfg_args(fields[2])))
+
+    signatures = {}
+    for name, variants in rows.items():
+        # ShipMoney, GetData, SetData, CountIn and ItemCost each get a getter row and a setter row.
+        # The longest argument list is the fullest signature; the return type is whichever row has one.
+        _, args = max(variants, key=lambda variant: len(variant[1]))
+        returns = next((ret for ret, _ in variants if ret), None)
+        params = []
+        for index, (token, optional) in enumerate(args):
+            if token.startswith("<") or token in CFG_PRIMITIVES:
+                params.append((positional_name(index), token, optional))
+            else:
+                params.append((token, None, optional))
+        signatures[name] = (returns, params)
+    return signatures
+
+
 def build(entries, listed, cfg):
     """Merge the sources into [(name, min, max, return, ru, [(name, type, ru, optional)])]."""
     merged = []
     for name, low, high in entries:
         description, list_params = listed.get(name, (None, []))
-        returns = None
-        shape = [(positional_name(i), None, opt) for i, (_, opt) in enumerate(list_params)]
+        if name in cfg:
+            returns, shape = cfg[name]
+        else:
+            returns = None
+            shape = [(positional_name(i), None, opt) for i, (_, opt) in enumerate(list_params)]
 
         params = []
         for index, (param_name, param_type, optional) in enumerate(shape):
@@ -209,6 +279,7 @@ def main():
     parser.add_argument("pas", help="path to aScriptFun.pas")
     parser.add_argument("target", help="path of the generated .cs file")
     parser.add_argument("--list", dest="list_path", help="path to 'Script functions list.txt' (UTF-16)")
+    parser.add_argument("--cfg", dest="cfg_path", help="path to RScript's cfg.txt")
     args = parser.parse_args()
 
     # The .pas file is CP1251: its comments are Russian and a UTF-8 read raises.
@@ -223,11 +294,13 @@ def main():
     entries.sort(key=lambda entry: entry[0])
 
     listed = parse_list(args.list_path) if args.list_path else {}
+    cfg = parse_cfg(args.cfg_path) if args.cfg_path else {}
     # A name either source knows but the .pas never registers is not part of the language.
     registered = {name for name, _low, _high in entries}
     listed = {name: value for name, value in listed.items() if name in registered}
+    cfg = {name: value for name, value in cfg.items() if name in registered}
 
-    merged = build(entries, listed, {})
+    merged = build(entries, listed, cfg)
 
     with open(args.target, "w", encoding="utf-8", newline="\r\n") as handle:
         handle.write(render(merged, {}))
@@ -237,8 +310,8 @@ def main():
     unknown = sum(1 for _n, low, _h, _r, _d, _p in merged if low < 0)
     described = sum(1 for _n, _l, _h, _r, description, _p in merged if description is not None)
     print(
-        "%d builtins: %d fixed, %d ranged, %d unknown; %d described"
-        % (len(merged), fixed_count, ranged, unknown, described)
+        "%d builtins: %d fixed, %d ranged, %d unknown; %d described, %d typed from cfg.txt"
+        % (len(merged), fixed_count, ranged, unknown, described, len(cfg))
     )
     return 0
 
