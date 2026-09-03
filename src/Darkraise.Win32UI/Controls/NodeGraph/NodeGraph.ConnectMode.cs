@@ -13,7 +13,9 @@ public partial class NodeGraph
     [ThemeExempt("connect-affordance geometry, not themed chrome — the same floor projected to screen pixels")]
     private const float MinConnectAffordanceScreen = 4f;
 
-    [ThemeExempt("connect-affordance geometry, not themed chrome — how far inside the outline the connect band reaches, in graph units")]
+    [ThemeExempt(
+        "connect-affordance geometry, not themed chrome — how far inside the outline the connect band reaches, in graph units"
+    )]
     internal const float PerimeterHoverBand = 8f;
 
     internal GraphConnectMode EffectiveConnectModeForTests(GraphNode node) => EffectiveConnectMode(node);

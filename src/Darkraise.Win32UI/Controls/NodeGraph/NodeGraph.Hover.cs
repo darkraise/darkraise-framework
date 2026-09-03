@@ -60,12 +60,20 @@ public partial class NodeGraph
         return null;
     }
 
+    /// <summary>What the pointer is over, in one shot: the fields <see cref="UpdateHover"/> compares and the cursor resolution reads.</summary>
+    private readonly record struct HoverTargets(
+        Control? OverlayChild,
+        (GraphNode Node, GraphHandle Handle)? Handle,
+        GraphEdge? Edge,
+        GraphNode? Node,
+        GraphNode? Connect
+    );
+
     /// <summary>
     /// Resolve what the pointer is over, in the same precedence the press path uses: overlay chrome
-    /// beats a handle, which beats an edge, which beats a node. Raises at most once per real change,
-    /// because it drives both repaints and toolbar lifetime and a per-move event would thrash both.
+    /// beats a handle, which beats an edge, which beats a node.
     /// </summary>
-    internal void UpdateHover(int x, int y)
+    private HoverTargets ResolveHoverTargets(int x, int y)
     {
         var overlayChild = OverlayChildAt(x, y);
         var handle = overlayChild is null ? HandleAt(x, y) : null;
@@ -80,51 +88,45 @@ public partial class NodeGraph
                 ? node
                 : null;
 
+        return new HoverTargets(overlayChild, handle, edge, node, connect);
+    }
+
+    /// <summary>
+    /// Track the idle pointer. Raises at most once per real change, because it drives both repaints
+    /// and toolbar lifetime and a per-move event would thrash both. The cursor, by contrast, is
+    /// written on every move: the grips that decide it sit inside the hovered objects, so the
+    /// pointer crosses one without any of them changing.
+    /// </summary>
+    internal void UpdateHover(int x, int y)
+    {
+        // Recorded here as well as by the auto-pan tracker, so a gesture that ends without a further
+        // move (a click) restores the cursor for where the pointer actually is.
+        _lastPointerX = x;
+        _lastPointerY = y;
+
+        var targets = ApplyHoverCursor(x, y);
+
         bool changed =
-            !ReferenceEquals(overlayChild, HoveredOverlayControl)
-            || !ReferenceEquals(node, _hoveredNode)
-            || !ReferenceEquals(edge, _hoveredEdge)
-            || !ReferenceEquals(handle?.Handle, _hoveredHandle?.Handle)
-            || !ReferenceEquals(connect, _hoveredConnectNode);
+            !ReferenceEquals(targets.OverlayChild, HoveredOverlayControl)
+            || !ReferenceEquals(targets.Node, _hoveredNode)
+            || !ReferenceEquals(targets.Edge, _hoveredEdge)
+            || !ReferenceEquals(targets.Handle?.Handle, _hoveredHandle?.Handle)
+            || !ReferenceEquals(targets.Connect, _hoveredConnectNode);
 
         if (!changed)
             return;
 
         var previousNode = _hoveredNode;
-        HoveredOverlayControl = overlayChild;
-        _hoveredNode = node;
-        _hoveredEdge = edge;
-        _hoveredHandle = handle;
-        _hoveredConnectNode = connect;
-        RestyleHoverHosts(previousNode, node);
-        SyncConnectCursor(previousNode, node, handle is not null || connect is not null);
+        HoveredOverlayControl = targets.OverlayChild;
+        _hoveredNode = targets.Node;
+        _hoveredEdge = targets.Edge;
+        _hoveredHandle = targets.Handle;
+        _hoveredConnectNode = targets.Connect;
+        RestyleHoverHosts(previousNode, targets.Node);
         SyncNodeToolbars();
         SyncEdgeToolbars();
         Invalidate();
         HoverChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>
-    /// A hand over anything a press would start a connection from — a port, the centre disc, the
-    /// perimeter band — and an arrow everywhere else, so the pointer says what a click will do
-    /// before the user commits to it.
-    /// <para/>
-    /// Written to the host as well as to the graph because the two split the affordance between
-    /// them: a port straddles the node's edge, so its outer half is over the canvas while its inner
-    /// half and the whole centre disc are over the host, and WM_SETCURSOR reads whichever control
-    /// the pointer is deepest in. The node the pointer just left is reset first, so a move from one
-    /// node's port straight onto another's body does not strand a hand cursor behind it.
-    /// </summary>
-    private void SyncConnectCursor(GraphNode? previous, GraphNode? current, bool overAffordance)
-    {
-        var wanted = overAffordance ? CursorType.Hand : CursorType.Arrow;
-        Cursor = wanted;
-
-        if (previous is not null && !ReferenceEquals(previous, current) && HostFor(previous) is { } previousHost)
-            previousHost.Cursor = CursorType.Arrow;
-
-        if (current is not null && HostFor(current) is { } host)
-            host.Cursor = wanted;
     }
 
     /// <summary>
@@ -159,6 +161,10 @@ public partial class NodeGraph
 
     private void ClearHover()
     {
+        // Ahead of the early return: a grip or an annotation band sets a cursor without hovering
+        // any object, so the pointer can leave with every field null and the cursor still set.
+        ApplyCursor(Options.Cursors.Idle, null);
+
         if (
             _hoveredNode is null
             && _hoveredEdge is null
@@ -249,6 +255,11 @@ public partial class NodeGraph
         SyncEdgeToolbars();
         Invalidate();
         HoverChanged?.Invoke(this, EventArgs.Empty);
+
+        // Idle outright, not a re-resolve: a prune runs while the graph is still mid-way through
+        // forgetting the object, so NodeAt and HandleAt still answer with the node that just went
+        // and RestoreCursor would put its cursor straight back. The next real move re-resolves.
+        ApplyCursor(Options.Cursors.Idle, null);
     }
 
     /// <summary>

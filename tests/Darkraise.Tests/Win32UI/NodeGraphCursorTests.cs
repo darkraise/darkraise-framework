@@ -1,0 +1,237 @@
+﻿namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class NodeGraphCursorTests
+{
+    public NodeGraphCursorTests() => ThemeManager.Initialize();
+
+    // ── Fixtures ──
+
+    /// <summary>
+    /// a (0,0) 100x50 and b (300,200) 100x50 with a straight edge "e" from a's out port (100,25) to
+    /// b's in port (300,225). Zoom 1, no pan: screen and graph coordinates coincide.
+    /// </summary>
+    private static NodeGraph EdgeGraph()
+    {
+        var graph = NodeGraphEdgeStyleTests.TwoNodes();
+        graph.SetDragThresholdForTests(4, 4);
+        return graph;
+    }
+
+    private static NodeGraph BlankCanvas(CanvasDragMode mode = CanvasDragMode.Marquee)
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.SetDragThresholdForTests(4, 4);
+        graph.Options.Interaction.CanvasDragMode = mode;
+        return graph;
+    }
+
+    /// <summary>One node "a" at (100,100) 100x50, selected and resizable, so its six grips are live.</summary>
+    private static NodeGraph ResizableNode()
+    {
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
+        graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        graph.SetDragThresholdForTests(4, 4);
+        var node = new GraphNode
+        {
+            Id = "a",
+            X = 100f,
+            Y = 100f,
+            Width = 100f,
+            Height = 50f,
+            Resizable = true,
+        };
+        graph.Nodes.Add(node);
+        graph.SelectNode(node);
+        return graph;
+    }
+
+    private static GraphNodeHost HostOf(NodeGraph graph, string id) => graph.HostFor(graph.Nodes[id]!)!;
+
+    private static GraphPoint Port(NodeGraph graph, string id, HandleKind kind)
+    {
+        var node = graph.Nodes[id]!;
+        return graph.HandlePosition(node, node.Handles.First(h => h.Kind == kind));
+    }
+
+    private static void Hover(NodeGraph graph, GraphPoint p) => graph.UpdateHover((int)MathF.Round(p.X), (int)MathF.Round(p.Y));
+
+    private static byte[] SolidBgra(int w, int h)
+    {
+        var buf = new byte[w * h * 4];
+        for (int i = 0; i < buf.Length; i += 4)
+        {
+            buf[i + 2] = 0xFF;
+            buf[i + 3] = 0xFF;
+        }
+        return buf;
+    }
+
+    // ── At rest: rows 1-7 and 36 ──
+
+    [Fact]
+    public void BlankCanvasReadsIdle()
+    {
+        var graph = EdgeGraph();
+
+        graph.UpdateHover(600, 500);
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+        Assert.Null(graph.CustomCursor);
+    }
+
+    [Fact]
+    public void ANodeBodyReadsNodeHoverOnTheCanvasAndTheHost()
+    {
+        var graph = EdgeGraph();
+        graph.Options.Cursors.NodeHover = new GraphCursor(CursorType.SizeAll);
+
+        graph.UpdateHover(50, 40);
+
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+        Assert.Equal(CursorType.SizeAll, HostOf(graph, "a").Cursor);
+    }
+
+    [Fact]
+    public void APortReadsPortOnTheCanvasAndTheHost()
+    {
+        var graph = EdgeGraph();
+
+        Hover(graph, Port(graph, "a", HandleKind.Target));
+
+        Assert.NotNull(graph.HoveredHandle);
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+        Assert.Equal(CursorType.Hand, HostOf(graph, "a").Cursor);
+    }
+
+    /// <summary>The band is the strip inside the outline; (150,104) is four units under a's top edge and clear of both ports.</summary>
+    [Fact]
+    public void ThePerimeterBandReadsPort()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.PerimeterHover);
+
+        graph.UpdateHover(150, 104);
+
+        Assert.Same(graph.Nodes["a"], graph.HoveredConnectNode);
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+        Assert.Equal(CursorType.Hand, NodeGraphCenterConnectTests.HostOf(graph, "a").Cursor);
+    }
+
+    /// <summary>(150,75) is a quarter of the way along the straight route from (100,25) to (300,225).</summary>
+    [Fact]
+    public void AnEdgeReadsEdge()
+    {
+        var graph = EdgeGraph();
+
+        graph.UpdateHover(150, 75);
+
+        Assert.Same(graph.Edges["e"], graph.HoveredEdge);
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+    }
+
+    [Fact]
+    public void AConsumerOverrideOfASlotIsHonoured()
+    {
+        var graph = EdgeGraph();
+        graph.Options.Cursors.Edge = new GraphCursor(CursorType.Cross);
+
+        graph.UpdateHover(150, 75);
+
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+    }
+
+    [Fact]
+    public void ACustomCursorInASlotReachesTheCanvasAndTheHostAndLeavesWithThePointer()
+    {
+        var graph = EdgeGraph();
+        using var custom = CustomCursor.FromBgra(SolidBgra(16, 16), 16, 16, 0, 0);
+        graph.Options.Cursors.Port = new GraphCursor(CursorType.Hand, custom);
+
+        Hover(graph, Port(graph, "a", HandleKind.Target));
+
+        Assert.Same(custom, graph.CustomCursor);
+        Assert.Same(custom, HostOf(graph, "a").CustomCursor);
+
+        graph.UpdateHover(600, 500);
+
+        Assert.Null(graph.CustomCursor);
+        Assert.Null(HostOf(graph, "a").CustomCursor);
+    }
+
+    /// <summary>A locked graph offers nothing to press but a pan, so at rest it reads Idle even over a port.</summary>
+    [Fact]
+    public void ALockedGraphReadsIdleOverAPort()
+    {
+        var graph = EdgeGraph();
+        graph.Options.Interaction.Interactive = false;
+
+        Hover(graph, Port(graph, "a", HandleKind.Target));
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+        Assert.Equal(CursorType.Arrow, HostOf(graph, "a").Cursor);
+    }
+
+    // ── Leaving and pruning ──
+
+    [Fact]
+    public void LeavingTheCanvasRestoresIdleOnTheCanvasAndTheHost()
+    {
+        var graph = EdgeGraph();
+        Hover(graph, Port(graph, "a", HandleKind.Target));
+
+        graph.OnMouseLeave();
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+        Assert.Equal(CursorType.Arrow, HostOf(graph, "a").Cursor);
+    }
+
+    [Fact]
+    public void RemovingTheHoveredNodeRestoresIdle()
+    {
+        var graph = EdgeGraph();
+        Hover(graph, Port(graph, "a", HandleKind.Target));
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+
+        graph.Nodes.Remove(graph.Nodes["a"]!);
+
+        Assert.Null(graph.HoveredHandle);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    /// <summary>
+    /// The cursor is applied on every move, not only on a hover change: a move from a's port to a's
+    /// body changes no hover object of interest to HoverChanged's subscribers when the handle is
+    /// the only difference, yet the cursor must still flip.
+    /// </summary>
+    [Fact]
+    public void MovingWithinTheSameNodeStillUpdatesTheCursor()
+    {
+        var graph = EdgeGraph();
+        int hoverChanges = 0;
+        graph.HoverChanged += (_, _) => hoverChanges++;
+
+        Hover(graph, Port(graph, "a", HandleKind.Target));
+        int afterPort = hoverChanges;
+        graph.UpdateHover(50, 40);
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+        Assert.Equal(CursorType.Arrow, HostOf(graph, "a").Cursor);
+        Assert.Equal(afterPort + 1, hoverChanges);
+    }
+}
