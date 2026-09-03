@@ -778,4 +778,166 @@ public class NodeGraphCursorTests
         Assert.Equal(CursorType.Arrow, graph.Cursor);
         Assert.Equal(CursorType.Arrow, HostOf(graph, "a").Cursor);
     }
+
+    // ── Annotations: rows 30-33 ──
+
+    [Fact]
+    public void DraggingASelectedAnnotationAppliesAnnotationDragAndRestoresIdleOnRelease()
+    {
+        var (graph, _) = NodeGraphAnnotationGestureTests.Selected();
+        graph.UpdateHover(250, 200); // interior: not a border, so Idle at rest
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        Assert.Equal(NodeGraph.InteractionMode.AnnotationPressPending, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+
+        graph.OnMouseMoveForTests(270, 230);
+        Assert.Equal(NodeGraph.InteractionMode.DraggingAnnotation, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+
+        graph.OnMouseUpForTests(MouseButton.Left, 270, 230);
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Fact]
+    public void EscapeDuringAnAnnotationDragRestoresTheHoverCursor()
+    {
+        var (graph, annotation) = NodeGraphAnnotationGestureTests.Selected();
+        graph.OnMouseDownForTests(MouseButton.Left, 250, 200);
+        graph.OnMouseMoveForTests(300, 260);
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.Equal(100f, annotation.X, 3);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Theory]
+    [InlineData(GraphAnnotationHandle.TopLeft, CursorType.SizeNWSE)]
+    [InlineData(GraphAnnotationHandle.TopRight, CursorType.SizeNESW)]
+    public void ResizingAnAnnotationAppliesTheCornersDirection(GraphAnnotationHandle handle, CursorType expected)
+    {
+        var (graph, annotation) = NodeGraphAnnotationGestureTests.Selected();
+        var corner = NodeGraph.AnnotationHandlePosition(annotation, handle);
+
+        graph.OnMouseDownForTests(MouseButton.Left, (int)corner.X, (int)corner.Y);
+        Assert.Equal(NodeGraph.InteractionMode.ResizingAnnotation, graph.CurrentModeForTests);
+        Assert.Equal(expected, graph.Cursor);
+
+        graph.OnMouseMoveForTests((int)corner.X, (int)corner.Y - 20);
+        Assert.Equal(expected, graph.Cursor);
+    }
+
+    /// <summary>Escape restores the bounds; the pointer at (90,90) is then fourteen units from the corner and two outside the border band, so it rests on nothing.</summary>
+    [Fact]
+    public void EscapeDuringAnAnnotationResizeRestoresIdle()
+    {
+        var (graph, annotation) = NodeGraphAnnotationGestureTests.Selected();
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100);
+        graph.OnMouseMoveForTests(90, 90);
+        Assert.Equal(CursorType.SizeNWSE, graph.Cursor);
+
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.Equal(new GraphBounds(100f, 100f, 300f, 200f), annotation.Bounds);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Fact]
+    public void ArmingADrawAppliesDrawToTheCanvasAndTheHoveredHost()
+    {
+        var graph = NodeGraphDragModeTests.Canvas();
+        graph.UpdateHover(120, 110); // over node "a"
+
+        graph.BeginDrawAnnotation();
+
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+        Assert.Equal(CursorType.Cross, HostOf(graph, "a").Cursor);
+    }
+
+    [Fact]
+    public void WhileArmedEveryHostThePointerReachesReadsDraw()
+    {
+        var graph = NodeGraphDragModeTests.Canvas();
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Y = 300f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        graph.UpdateHover(500, 400);
+        graph.BeginDrawAnnotation();
+
+        graph.UpdateHover(120, 110);
+        Assert.Equal(CursorType.Cross, HostOf(graph, "a").Cursor);
+
+        graph.UpdateHover(320, 310);
+        Assert.Equal(CursorType.Cross, HostOf(graph, "b").Cursor);
+        Assert.Equal(CursorType.Arrow, HostOf(graph, "a").Cursor);
+    }
+
+    [Fact]
+    public void DrawingKeepsDrawAndTheReleaseRestoresIdle()
+    {
+        var graph = NodeGraphDragModeTests.Canvas();
+        graph.UpdateHover(500, 400);
+        graph.BeginDrawAnnotation();
+
+        graph.OnMouseDownForTests(MouseButton.Left, 500, 400);
+        Assert.Equal(NodeGraph.InteractionMode.DrawingAnnotation, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+
+        graph.OnMouseMoveForTests(300, 250);
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+
+        graph.OnMouseUpForTests(MouseButton.Left, 300, 250);
+        Assert.False(graph.IsDrawAnnotationArmed);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Fact]
+    public void CancellingAnArmedDrawRestoresTheHoverCursor()
+    {
+        var graph = NodeGraphDragModeTests.Canvas();
+        graph.UpdateHover(500, 400);
+        graph.BeginDrawAnnotation();
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+
+        graph.CancelDrawAnnotation();
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Fact]
+    public void EscapeWhileArmedRestoresTheHoverCursor()
+    {
+        var graph = NodeGraphDragModeTests.Canvas();
+        graph.UpdateHover(500, 400);
+        graph.BeginDrawAnnotation();
+
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.False(graph.IsDrawAnnotationArmed);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Fact]
+    public void LockingTheGraphWhileArmedRestoresIdle()
+    {
+        var graph = NodeGraphDragModeTests.Canvas();
+        graph.UpdateHover(500, 400);
+        graph.BeginDrawAnnotation();
+
+        graph.Options.Interaction.Interactive = false;
+
+        Assert.False(graph.IsDrawAnnotationArmed);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
 }

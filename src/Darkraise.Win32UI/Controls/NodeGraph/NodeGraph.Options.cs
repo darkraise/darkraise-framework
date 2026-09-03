@@ -82,7 +82,7 @@ public partial class NodeGraph
                     // click-to-clear it armed at press time is a selection change, and locking is meant
                     // to freeze the selection as it stands. Disarm it or the release still clears.
                     _pressClearedSelection = false;
-                    _drawAnnotationArmed = false;
+                    CancelDrawAnnotation();
                     CancelLabelEdit();
                 }
 

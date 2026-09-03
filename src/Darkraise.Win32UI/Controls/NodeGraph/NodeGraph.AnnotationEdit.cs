@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Theming;
@@ -69,6 +69,7 @@ public partial class NodeGraph
         _gestureButton = MouseButton.Left;
         _mode = InteractionMode.ResizingAnnotation;
         CaptureMouse();
+        ApplyCursor(AnnotationResizeCursorFor(handle), null);
     }
 
     /// <summary>Same edge arithmetic as <see cref="UpdateResize"/>: move only the grabbed corner's two edges, snap them, clamp them against the anchored ones.</summary>
@@ -196,6 +197,7 @@ public partial class NodeGraph
         _annotationStartX = _pressX;
         _annotationStartY = _pressY;
         _mode = InteractionMode.DraggingAnnotation;
+        ApplyCursor(Options.Cursors.AnnotationDrag, null);
     }
 
     private void UpdateAnnotationDrag(int screenX, int screenY)
@@ -235,6 +237,7 @@ public partial class NodeGraph
     {
         _annotation = null;
         _mode = InteractionMode.None;
+        RestoreCursor();
         ReleaseMouseCapture();
         Invalidate();
     }
