@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -292,6 +292,73 @@ public class NodeGraphJsonV4Tests
     }
 
     /// <summary>Two connected nodes plus one edge, with whatever edge styling the caller wants spliced in.</summary>
+    [Fact]
+    public void TheEdgeAttachmentOverridesRoundTrip()
+    {
+        var source = new NodeGraph();
+        source.Nodes.Add(new GraphNode { Id = "a" });
+        source.Nodes.Add(new GraphNode { Id = "b", X = 200f });
+        source.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+                SourceAttachment = EdgeAttachmentOverride.Perimeter,
+                TargetAttachment = EdgeAttachmentOverride.Fixed,
+            }
+        );
+
+        var loaded = new NodeGraph();
+        loaded.LoadJson(source.ToJson());
+
+        Assert.Equal(EdgeAttachmentOverride.Perimeter, loaded.Edges["e"]!.SourceAttachment);
+        Assert.Equal(EdgeAttachmentOverride.Fixed, loaded.Edges["e"]!.TargetAttachment);
+    }
+
+    [Fact]
+    public void AnInheritedAttachmentIsOmittedFromTheDocument()
+    {
+        var graph = new NodeGraph();
+        graph.Nodes.Add(new GraphNode { Id = "a" });
+        graph.Nodes.Add(new GraphNode { Id = "b", X = 200f });
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
+
+        string json = graph.ToJson();
+
+        Assert.DoesNotContain("\"sourceAttachment\"", json);
+        Assert.DoesNotContain("\"targetAttachment\"", json);
+    }
+
+    /// <summary>A document written before the keys existed carries no override, at any version.</summary>
+    [Fact]
+    public void AnEdgeWithoutAttachmentKeysLoadsAsInherit()
+    {
+        var graph = new NodeGraph();
+
+        graph.LoadJson(TwoNodeEdgeDocument(string.Empty).Replace("\"version\": 4", "\"version\": 3"));
+
+        Assert.Equal(EdgeAttachmentOverride.Inherit, graph.Edges["e"]!.SourceAttachment);
+        Assert.Equal(EdgeAttachmentOverride.Inherit, graph.Edges["e"]!.TargetAttachment);
+    }
+
+    [Fact]
+    public void AnUnknownAttachmentNameIsRefusedByType()
+    {
+        var error = Assert.Throws<ArgumentException>(() =>
+            new NodeGraph().LoadJson(TwoNodeEdgeDocument(", \"targetAttachment\": \"Anywhere\""))
+        );
+
+        Assert.Contains("EdgeAttachmentOverride", error.Message, StringComparison.Ordinal);
+    }
+
     private static string TwoNodeEdgeDocument(string edgeExtra) =>
         $$"""
             {
