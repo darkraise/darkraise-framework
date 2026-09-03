@@ -390,4 +390,165 @@ public class NodeGraphCursorTests
         Assert.Same(minimap, graph.MinimapForTests);
         Assert.Equal(CursorType.Cross, minimap.Cursor);
     }
+
+    // ── Node drag, pan, marquee: rows 18-22 and 36 ──
+
+    [Fact]
+    public void APendingPressLeavesTheHoverCursorAlone()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+        graph.UpdateHover(108, 105);
+
+        NodeGraphCenterConnectTests.PressAt(graph, "a", 108f, 105f);
+
+        Assert.Equal(NodeGraph.InteractionMode.PressPending, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Fact]
+    public void PromotingAPressToADragAppliesNodeDragToTheCanvasAndTheHost()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+        graph.UpdateHover(108, 105);
+        NodeGraphCenterConnectTests.PressAt(graph, "a", 108f, 105f);
+
+        graph.OnMouseMove(128, 125);
+
+        Assert.Equal(NodeGraph.InteractionMode.DraggingNodes, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+        Assert.Equal(CursorType.SizeAll, NodeGraphCenterConnectTests.HostOf(graph, "a").Cursor);
+    }
+
+    [Fact]
+    public void ReleasingADragRestoresTheHoverCursor()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+        graph.UpdateHover(108, 105);
+        NodeGraphCenterConnectTests.PressAt(graph, "a", 108f, 105f);
+        graph.OnMouseMove(128, 125);
+
+        graph.OnMouseUp(MouseButton.Left, 128, 125);
+
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+        Assert.Equal(CursorType.Arrow, NodeGraphCenterConnectTests.HostOf(graph, "a").Cursor);
+    }
+
+    [Fact]
+    public void EscapeDuringADragRestoresTheHoverCursor()
+    {
+        var graph = EdgeGraph();
+        graph.BeginNodeDragForTests(graph.Nodes["a"]!, 50, 40);
+        graph.OnMouseMove(70, 60);
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+        Assert.Equal(CursorType.Arrow, HostOf(graph, "a").Cursor);
+    }
+
+    [Fact]
+    public void ACustomNodeDragCursorReachesTheCanvasAndLeavesOnRelease()
+    {
+        var graph = EdgeGraph();
+        using var custom = CustomCursor.FromBgra(SolidBgra(16, 16), 16, 16, 0, 0);
+        graph.Options.Cursors.NodeDrag = new GraphCursor(CursorType.SizeAll, custom);
+
+        graph.BeginNodeDragForTests(graph.Nodes["a"]!, 50, 40);
+        Assert.Same(custom, graph.CustomCursor);
+        Assert.Same(custom, HostOf(graph, "a").CustomCursor);
+
+        graph.OnMouseUp(MouseButton.Left, 50, 40);
+        Assert.Null(graph.CustomCursor);
+        Assert.Null(HostOf(graph, "a").CustomCursor);
+    }
+
+    [Theory]
+    [InlineData(MouseButton.Left)]
+    [InlineData(MouseButton.Middle)]
+    [InlineData(MouseButton.Right)]
+    public void PanningAppliesPanAndReleaseRestoresIdle(MouseButton button)
+    {
+        var graph = BlankCanvas(CanvasDragMode.Pan);
+        graph.UpdateHover(100, 100);
+
+        graph.OnMouseDownForTests(button, 100, 100);
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+
+        graph.OnMouseMove(140, 130);
+        graph.OnMouseUp(button, 140, 130);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Fact]
+    public void ASpacePanFromAHostAppliesPanToTheHost()
+    {
+        var graph = NodeGraphCenterConnectTests.TwoCards(GraphConnectMode.Ports);
+        graph.UpdateHover(108, 105);
+        var host = NodeGraphCenterConnectTests.HostOf(graph, "a");
+
+        graph.OnHostPressedForTests(host, MouseButton.Left, 8, 5, space: true);
+
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.SizeAll, host.Cursor);
+    }
+
+    [Fact]
+    public void AConsumerPanCursorIsHonoured()
+    {
+        var graph = BlankCanvas(CanvasDragMode.Pan);
+        graph.Options.Cursors.Pan = new GraphCursor(CursorType.Hand);
+
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100);
+
+        Assert.Equal(CursorType.Hand, graph.Cursor);
+    }
+
+    [Fact]
+    public void ALockedGraphPansWithPanAndRestsWithIdle()
+    {
+        var graph = EdgeGraph();
+        graph.Options.Interaction.Interactive = false;
+        Hover(graph, Port(graph, "a", HandleKind.Target));
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+
+        graph.OnMouseDownForTests(MouseButton.Left, 0, 25);
+        Assert.Equal(NodeGraph.InteractionMode.Panning, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.SizeAll, graph.Cursor);
+
+        graph.OnMouseUp(MouseButton.Left, 0, 25);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Fact]
+    public void AMarqueeAppliesMarqueeAndReleaseRestoresIdle()
+    {
+        var graph = BlankCanvas();
+        graph.UpdateHover(100, 100);
+
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100);
+        Assert.Equal(NodeGraph.InteractionMode.Marquee, graph.CurrentModeForTests);
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+
+        graph.OnMouseMove(200, 180);
+        Assert.Equal(CursorType.Cross, graph.Cursor);
+
+        graph.OnMouseUp(MouseButton.Left, 200, 180);
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
+
+    [Fact]
+    public void EscapeDuringAMarqueeRestoresIdle()
+    {
+        var graph = BlankCanvas();
+        graph.UpdateHover(100, 100);
+        graph.OnMouseDownForTests(MouseButton.Left, 100, 100);
+        graph.OnMouseMove(200, 180);
+
+        graph.HandleKeyForTests(0x1B, shift: false);
+
+        Assert.Equal(CursorType.Arrow, graph.Cursor);
+    }
 }

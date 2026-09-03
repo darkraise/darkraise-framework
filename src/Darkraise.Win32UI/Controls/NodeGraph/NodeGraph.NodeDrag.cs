@@ -128,6 +128,7 @@ public partial class NodeGraph
         _dragStartY = screenY;
         _mode = InteractionMode.DraggingNodes;
         CaptureMouse();
+        ApplyCursor(Options.Cursors.NodeDrag, HostFor(node));
     }
 
     private void UpdateNodeDrag(int screenX, int screenY)
@@ -223,6 +224,7 @@ public partial class NodeGraph
         _dragBaseline.Clear();
         _dragPrimary = null;
         _mode = InteractionMode.None;
+        RestoreCursor();
         ReleaseMouseCapture();
 
         // The moved edges took the plain path while the drag was live; they route again now. A
