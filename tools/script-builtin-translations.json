@@ -3109,5 +3109,285 @@
       "sets the date"
     ],
     "verified": false
+  },
+  "PlayerDeposit": {
+    "description": "Returns or sets the initial (whole) sum in the player's deposit",
+    "params": [
+      "which sum to set"
+    ],
+    "verified": false
+  },
+  "PlayerDepositDate": {
+    "description": "Returns or sets the date the deposit was opened",
+    "params": [
+      "sets the date"
+    ],
+    "verified": false
+  },
+  "PlayerDepositDay": {
+    "description": "Returns or sets how many days have passed since the deposit was opened",
+    "params": [
+      "sets the number of days"
+    ],
+    "verified": false
+  },
+  "PlayerDepositPercent": {
+    "description": "Returns or sets the deposit's %",
+    "params": [
+      "sets the percentage (as a whole number as well)"
+    ],
+    "verified": false
+  },
+  "PlayerDominatorStatistic": {
+    "description": "Returns/changes the number of Dominators of a specific subtype destroyed by the player",
+    "params": [
+      "the Dominator subtypes",
+      "set a new number of destroyed Dominator subtypes"
+    ],
+    "verified": false
+  },
+  "PlayerEqSet": {
+    "description": "Returns the number of the currently active loadout of the player's ship, or checks for the presence of other loadouts",
+    "params": [
+      "the number of the specific loadout to get information about (1-9)",
+      "what to do with the loadout under the specified number"
+    ],
+    "verified": false
+  },
+  "PlayerImmunity": {
+    "description": "Returns/changes the player's current resistance (immunity) to diseases (it decreases on its own over time and rises with treatment at a medical centre)",
+    "params": [
+      "which immunity value to set (0-100)"
+    ],
+    "verified": false
+  },
+  "PlayerLogicChameleon": {
+    "description": "A special script disguise that allows a function analogous to the in-game camouflage to be activated, but with new additional possibilities (the Dominator ship's appearance is not applied, and Coalition and pirate ships do not consider the player a Dominator)",
+    "params": [
+      "the Dominator series; without a second argument it simply returns the status of the special camouflage",
+      "which status of the special camouflage to set for the specified Dominator series"
+    ],
+    "verified": false
+  },
+  "PlayerMayTakeSubCrack": {
+    "description": "Takes no arguments, checks whether the player can currently buy a submodem at a planetary battle",
+    "params": [],
+    "verified": false
+  },
+  "PlayerMedPolicy": {
+    "description": "Returns or sets the number of days until the player's medical policy expires",
+    "params": [
+      "set the number of days"
+    ],
+    "verified": false
+  },
+  "PlayerPirates": {
+    "description": "Returns the number of pirate partners the player has",
+    "params": [
+      "the partner's number in the list (it returns the partner's ship)"
+    ],
+    "verified": false
+  },
+  "PlayerPlanetaryBattlesCompleted": {
+    "description": "Takes no arguments, returns the number of planetary battles the player has completed successfully",
+    "params": [],
+    "verified": false
+  },
+  "PlayerQuestInProgress": {
+    "description": "Takes no arguments, checks whether the player has unfinished government tasks",
+    "params": [],
+    "verified": false
+  },
+  "PlayerQuestsCompleted": {
+    "description": "Returns the number of government tasks the player has completed",
+    "params": [
+      "a certain type of task"
+    ],
+    "verified": false
+  },
+  "PlayerTranclucators": {
+    "description": "Returns the number of the player's active Tranclucators, or the ship of a specific active Tranclucator",
+    "params": [
+      "the Tranclucator's number, starting from 0"
+    ],
+    "verified": false
+  },
+  "PutItemInVault": {
+    "description": "Places an item into the invisible vault",
+    "params": [
+      "the string label that will denote the item being moved into the vault (it is convenient to give the item Id, possibly together with a check word)",
+      "the item (if 0 is passed, it clears the whole variable and deletes the item recorded under this marker)"
+    ],
+    "verified": false
+  },
+  "QuestsStatusByNom": {
+    "description": "Returns the status of the specified government task or text quest (including storyline text quests)",
+    "params": [
+      "the quest type",
+      "the quest number (it is in Lang in the Quest section)"
+    ],
+    "verified": false
+  },
+  "RaisePirateRank": {
+    "description": "Raises a ship's current pirate rank by one (it works only if the ship has enough points)",
+    "params": [
+      "the ship",
+      "which pirate rank to set (the rank can be both raised and lowered)"
+    ],
+    "verified": false
+  },
+  "RangerBaseNodes": {
+    "description": "Returns or changes the state of a Ranger's node account",
+    "params": [
+      "the Ranger (it returns the current state of the node account)",
+      "which state of the node account to set"
+    ],
+    "verified": false
+  },
+  "RangerExcludedFromRating": {
+    "description": "Checks/changes a Ranger's status in the single Ranger rating (exclusion also removes the Ranger's capital from the average capital of all Rangers)",
+    "params": [
+      "the Ranger",
+      "change the Ranger's status"
+    ],
+    "verified": false
+  },
+  "RangerPlaceInRating": {
+    "description": "A Ranger's current position in the Ranger rating (the first position is 1)",
+    "params": [
+      "the Ranger"
+    ],
+    "verified": false
+  },
+  "RangerStatus": {
+    "description": "Returns the current character status of any Ranger (including the player)",
+    "params": [
+      "the Ranger's ship"
+    ],
+    "verified": false
+  },
+  "RangersCapital": {
+    "description": "Takes no arguments, returns the total galaxy-wide capital of all the Rangers (including the player), except those that were excluded from the Ranger rating (it is used in all the in-game calculations and in effect determines the in-game inflation)",
+    "params": [],
+    "verified": false
+  },
+  "RelationToRanger": {
+    "description": "Returns or sets an object's attitude towards a Ranger (from 0 to 100)",
+    "params": [
+      "the object (a ship, station or planet)",
+      "the Ranger's ship",
+      "which attitude to set"
+    ],
+    "verified": false
+  },
+  "RelationToShip": {
+    "description": "Returns an object's attitude towards the specified ship (from 0 to 100, where < 10 is a hostile attitude)",
+    "params": [
+      "the object (a ship, station or planet)",
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ReleaseItemFromScript": {
+    "description": "Removes an item from a script object (takes the script off it)",
+    "params": [
+      "the script object or an item in it"
+    ],
+    "verified": false
+  },
+  "ResourceExist": {
+    "description": "Searches CacheData for the specified resource (not the path to a file, but an already declared resource) and on success returns 1",
+    "params": [
+      "the path to the section in CacheData.dat, starting from the very root (for example, 'Bm.FormShip2.YourResourceName')"
+    ],
+    "verified": false
+  },
+  "Rnd": {
+    "description": "Returns a pseudorandom whole number from a range (without the fine-tuning option for full randomness enabled, this function uses the common galactic seed, so every call to the function affects the outcome of all the global events in the game world)",
+    "params": [
+      "the lower bound of the range",
+      "the upper bound of the range (the bounds may be negative)"
+    ],
+    "verified": false
+  },
+  "RobotSupport": {
+    "description": "Takes no arguments, returns 1 if planetary battles are supported on the player's computer (on especially weak machines they may not work)",
+    "params": [],
+    "verified": false
+  },
+  "RuinsAllowModernization": {
+    "description": "Checks or sets the player's permission to modernise a base",
+    "params": [
+      "the base (it checks for the presence of the permission)",
+      "allow/forbid the player to modernise the base"
+    ],
+    "verified": false
+  },
+  "RuinsChangeType": {
+    "description": "Changes a station's main type (ShipTypeN())",
+    "params": [
+      "the base",
+      "the new station type (as a number or a string)"
+    ],
+    "verified": false
+  },
+  "RuinsMicromoduleChain": {
+    "description": "Returns a suitable* micromodule (the bonus number) from the chain currently offered by a station (any station, not necessarily a research centre)",
+    "params": [
+      "the station",
+      "the level of the micromodule that is to be returned",
+      "the micromodule's number in the current chain (0-50), *by default it returns the micromodule suitable for the player by the hardcoded issue conditions (it checks the ship's contents)",
+      "the marker (0/1) for returning a micromodule from the alternative chain"
+    ],
+    "verified": false
+  },
+  "RunChildForm": {
+    "description": "Performs a transition to another form, which will be considered a child of the current one, and on closing it returns to that same one. It is used for transitions to forms that initially have no possibility of opening one after another (for example, from 'Ship' to 'Galaxy')",
+    "params": [
+      "the form as a string",
+      "the mode in which the 'Galaxy' form is to be opened (for other forms this argument is not used)"
+    ],
+    "verified": false
+  },
+  "RunFunctionFromScript": {
+    "description": "Runs the specified script function (and returns its result) from the specified script, provided the called function is marked in its name with the special prefix 'g_'",
+    "params": [
+      "the script name as a string (if the specified script is absent or not running, it returns unknown)",
+      "the function name as a string without the 'g_' prefix (if the function is absent or not marked as 'g_', it causes a crash)",
+      "the values of the called function's arguments"
+    ],
+    "verified": false
+  },
+  "SFT": {
+    "description": "Writes any value to the log file (########.log in the game folder in \"Documents\") (for example, SFT('Hello World!') writes the player's name to the log); many arguments are allowed, an indispensable function for debugging",
+    "params": [
+      "which value or string to write to the game log"
+    ],
+    "verified": false
+  },
+  "ScriptActionsRun": {
+    "description": "Forces the processing of the requested script actions that are carried out in another thread. Quests, planetary battles, take-offs and so on. Everything that is ordered by functions containing GScriptThread.MakeRun(); Intended for use from OnUseCode (in the other cases the processing starts by itself anyway)",
+    "params": [],
+    "verified": false
+  },
+  "ScriptItemActObject1": {
+    "description": "Used in OnActCode, returns the first object of the action (details below)",
+    "params": [],
+    "verified": false
+  },
+  "ScriptItemActObject2": {
+    "description": "Used in OnActCode, returns the second object of the action (details below)",
+    "params": [],
+    "verified": false
+  },
+  "ScriptItemActParam": {
+    "description": "Used in OnActCode, returns and/or changes the current parameter of the actcode event; after the change it returns the already changed value (details below)",
+    "params": [],
+    "verified": false
+  },
+  "ScriptItemActShip": {
+    "description": "Used in OnActCode, returns the current ship (the ship on which this actcode fired)",
+    "params": [],
+    "verified": false
   }
 }
