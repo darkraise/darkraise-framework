@@ -122,6 +122,29 @@ public class NodeGraphLabelEditTests
         Assert.Equal("Alpha", node.Label);
     }
 
+    /// <summary>
+    /// The path the running app actually takes, and the one nothing else covered. OnHostPressed ends
+    /// in CaptureMouse() on the GRAPH, and the router resolves a double-click as
+    /// `_capturedControl ?? HitTest(...)`, so once a card has been pressed the graph receives the
+    /// double-click and the host never does. Every other test here drives OnHostDoubleClickedForTests,
+    /// which bypasses capture and so cannot see this.
+    /// </summary>
+    [Fact]
+    public void ANonEditableNodeActivatesThroughTheCanvasPathToo()
+    {
+        var (graph, node) = EditableNode();
+        node.LabelEditable = false;
+        int activated = 0;
+        graph.NodeActivated += (_, _) => activated++;
+
+        var centre = graph.GraphToScreen(node.X + (node.EffectiveWidth / 2f), node.Y + (node.EffectiveHeight / 2f));
+        graph.OnMouseDownForTests(MouseButton.Left, (int)centre.X, (int)centre.Y);
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, (int)centre.X, (int)centre.Y);
+
+        Assert.Equal(1, activated);
+        Assert.False(graph.IsEditingLabel);
+    }
+
     [Fact]
     public void ANonEditableNodeStillActivatesOnDoubleClick()
     {

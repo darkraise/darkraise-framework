@@ -114,6 +114,17 @@ public partial class NodeGraph
                 return;
             }
 
+            // Both entry points must agree, because which one runs is not a property of the gesture:
+            // OnHostPressed captures to the GRAPH, and the router resolves a double-click as
+            // `_capturedControl ?? HitTest(...)`, so a card that has been pressed sends its
+            // double-click here and never to its host. Only the BODY activates, though — NodeAt also
+            // answers over an outside caption, and an edge running under one belongs to the edge.
+            if (node is not null && InsideNode(node, ScreenToGraph(x, y)))
+            {
+                NodeActivated?.Invoke(this, new GraphNodeEventArgs(node));
+                return;
+            }
+
             if (EdgeAt(x, y) is { } edge)
             {
                 if (edge.LabelEditable)
