@@ -3389,5 +3389,348 @@
     "description": "Used in OnActCode, returns the current ship (the ship on which this actcode fired)",
     "params": [],
     "verified": false
+  },
+  "ScriptItemActionType": {
+    "description": "Used in OnActCode, returns the type of the actcode event that has just fired",
+    "params": [],
+    "verified": false
+  },
+  "ScriptItemData": {
+    "description": "Returns/sets numeric data for a script object (not for an item in it!)",
+    "params": [
+      "the script object or an item in it",
+      "the number of the variable (1-3) for a record of type int (Data1, Data2, Data3)",
+      "which value of the variable to set"
+    ],
+    "verified": false
+  },
+  "ScriptItemTextData": {
+    "description": "Returns/sets text data for a script object (not for an item in it!)",
+    "params": [
+      "the script object or an item in it",
+      "the number of the variable (1-3) for a record of type str (TextData1, TextData2, TextData3)",
+      "which value of the variable to set"
+    ],
+    "verified": false
+  },
+  "ScriptItemToItem": {
+    "description": "Returns the item itself that has been entered into a script object",
+    "params": [
+      "the script object"
+    ],
+    "verified": false
+  },
+  "ScriptRun": {
+    "description": "Runs the script with the specific name (it returns 1 if the script was started successfully)",
+    "params": [
+      "the launch system",
+      "the launch planet",
+      "the script name as a string"
+    ],
+    "verified": false
+  },
+  "SectorVisible": {
+    "description": "Checks whether the player has the maps of the specified sector, or opens it",
+    "params": [
+      "the sector",
+      "if the value is != 0, open the sector (when a hidden pirate sector is opened, the borders that were hidden until then are also drawn)"
+    ],
+    "verified": false
+  },
+  "SeriesCount": {
+    "description": "Takes no arguments, returns the total number of available hull series",
+    "params": [],
+    "verified": false
+  },
+  "SeriesNumInCfg": {
+    "description": "Returns the Lang section in which a certain series is written",
+    "params": [
+      "the series number (for a non-existent series number it returns '')"
+    ],
+    "verified": false
+  },
+  "SetCustomMissileWeaponStats": {
+    "description": "Sets the missile/torpedo stats for a custom weapon of the missile type",
+    "params": [
+      "the custom weapon's section",
+      "the missile's radius",
+      "the maximum speed",
+      "the minimum speed",
+      "the chance of the missile being shot down when fired at (from 0 to 100)"
+    ],
+    "verified": false
+  },
+  "SetCustomWeaponAvailability": {
+    "description": "Sets where a custom gun is sold",
+    "params": [
+      "the custom weapon's section",
+      "the string"
+    ],
+    "verified": false
+  },
+  "SetCustomWeaponDamageData": {
+    "description": "Sets a custom gun's damage parameters",
+    "params": [
+      "the custom weapon's section",
+      "the minimum damage",
+      "the maximum damage",
+      "the damage set as a number, or as a string analogous to the original form: 'Splinter,Acid,NoDelta' (without spaces and case-sensitive)",
+      "the first float argument from the list, or the whole string at once, of the form: '1.00,1.10,1.15,1.20,1.25,1.30,1.35,1.40' without spaces (all the levels need not be given)",
+      "the other mWeaponDamage parameters as float (one argument per level; all 8 need not be substituted either)"
+    ],
+    "verified": false
+  },
+  "SetCustomWeaponPrimaryData": {
+    "description": "Sets the sales data for a custom weapon",
+    "params": [
+      "the custom weapon's section",
+      "the Galactic tech level at which the possibility of using/repairing is unlocked and the gun starts appearing in shops (it starts appearing in planets' shops once the planet itself reaches the tech level given in the argument)",
+      "the number of the vanilla weapon whose tech level will be inherited for raising this custom gun's tech level on planets",
+      "the number of the vanilla weapon whose effect will be inherited by the custom gun in the arcade battle"
+    ],
+    "verified": false
+  },
+  "SetCustomWeaponSE": {
+    "description": "Sets a custom weapon's graphical effects",
+    "params": [
+      "the custom weapon's section",
+      "the shot animation",
+      "the splash animation",
+      "the missile detonation animation",
+      "the palette number for the shot animation"
+    ],
+    "verified": false
+  },
+  "SetCustomWeaponShotData": {
+    "description": "Sets a custom gun's shot type",
+    "params": [
+      "the custom weapon's section",
+      "the shot type (a string: 'Normal', 'Splash', 'Exploder', 'AreaDamage', 'Torpedo', 'Missile', 'Rocket', 'Chain'); if there is more than 1 shot in a salvo the number can be increased (for example 'Rocket3' (it does not work for torpedoes))",
+      "the speed at which the shot is made (from 0 to 100, where 0 is the speed of the Rocket Launcher and the Lirecron, and 100 is the speed of the Turbograver)",
+      "the average radius",
+      "the secondary average radius (the splash radius)",
+      "how much ore remains after a shot at an asteroid",
+      "the number of shots per turn"
+    ],
+    "verified": false
+  },
+  "SetCustomWeaponSizeAndCost": {
+    "description": "Sets a custom gun's price and weight (the order of the arguments does not match the name!!!)",
+    "params": [
+      "the custom weapon's section",
+      "the cost coefficient (float values are allowed)",
+      "the average weight"
+    ],
+    "verified": false
+  },
+  "SetData": {
+    "description": "Sets numeric data of type dword for a script ship (one that is in a group)",
+    "params": [
+      "the variable's new value (if the second argument is not given, it sets the value of the first variable, number 0)",
+      "the number of the variable whose value is to be set (0-3); by default it returns the value from 0"
+    ],
+    "verified": false
+  },
+  "SetEquipmentStats": {
+    "description": "By analogy with GetEquipmentStats(), sets the values of an item's parameters",
+    "params": [
+      "the item",
+      "the new value",
+      "the parameter (!!!Note that the order of the arguments here is idiotic!!!)"
+    ],
+    "verified": false
+  },
+  "SetFocus": {
+    "description": "Sets the focus on the specified element (in particular an element of the Edit type)",
+    "params": [
+      "the form name as a string (or '', if an element on an open custom form is being checked)",
+      "the element name"
+    ],
+    "verified": false
+  },
+  "SetName": {
+    "description": "Assigns a name to a ship or object",
+    "params": [
+      "a ship, planet, system or item",
+      "the string with the new name"
+    ],
+    "verified": false
+  },
+  "SetProgramm": {
+    "description": "Sets the number of anti-Dominator programs of the specified type the player has",
+    "params": [
+      "the program number",
+      "the new number of programs of the specified type"
+    ],
+    "verified": false
+  },
+  "SetRelationGroup": {
+    "description": "Sets the attitude of a script group of ships towards a script group of Ranger ships",
+    "params": [
+      "the group of ships whose attitude is being set",
+      "the group of Rangers",
+      "which attitude level to set (0-4)"
+    ],
+    "verified": false
+  },
+  "SetRelationPlanet": {
+    "description": "Sets a planet's attitude towards a script group of Ranger ships",
+    "params": [
+      "the group of Rangers",
+      "the planet",
+      "which attitude level to set (0-4)"
+    ],
+    "verified": false
+  },
+  "ShipAddCustomShipInfo": {
+    "description": "Adds a custom info item to a ship/station and returns its pointer in the same way as the CurInfo() function",
+    "params": [
+      "the ship",
+      "the string with the info item's system name (from Lang)",
+      "the string with the info item's description (it replaces the description from Lang) or with the marker 'NoShow' (it will not be displayed in the ship's status section); it can also be left empty '' if the standard description of this info item from its section in Lang ('Description') need not be changed",
+      "the info item's numeric variable number 1 (type int)",
+      "the info item's numeric variable number 2",
+      "the info item's numeric variable number 3",
+      "the info item's string variable number 1 (type str)",
+      "the info item's string variable number 2",
+      "the info item's string variable number 3"
+    ],
+    "verified": false
+  },
+  "ShipAddDropItem": {
+    "description": "Adds the specified item to a ship's drop list; all the items from this list are guaranteed to drop from the ship when it dies (except when ShipDestroy() is set on the ship); items from the drop list take up no space on the ship and are not shown in its hold (moreover, the actcode attached to items in the drop list is not processed until the moment of the drop (during which the t_OnDropItem event also fires))",
+    "params": [
+      "the ship",
+      "the item"
+    ],
+    "verified": false
+  },
+  "ShipAngle": {
+    "description": "Returns/sets the clockwise angle of a ship's nose direction (in degrees), where the zero angle is north (as float, although the new value may also be passed as int)",
+    "params": [
+      "the ship (or a station, if a hai animation is set on it)",
+      "the new rotation angle in degrees (it points the ship in another direction)"
+    ],
+    "verified": false
+  },
+  "ShipArmor": {
+    "description": "Returns a ship's armour taking all the applied bonuses and penalties into account",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipArts": {
+    "description": "The same as ShipItems(), only for artifacts, since they sit on a ship as a separate list; it returns the number of artifacts in the hold, or a specific artifact from the hold",
+    "params": [
+      "the ship (it returns the quantity)",
+      "the artifact's number in the ship's list of artifacts (it returns the specific artifact)"
+    ],
+    "verified": false
+  },
+  "ShipAverageDamage": {
+    "description": "Returns a ship's average (or minimum/maximum) damage against a single target taking all the weapons and all the applied bonuses and penalties into account",
+    "params": [
+      "the ship (it returns the average damage)",
+      "output the limit damage value"
+    ],
+    "verified": false
+  },
+  "ShipCalcParam": {
+    "description": "Makes a ship forcibly recalculate all its parameters (it makes sense to add it, for example, after artificially kitting out a bot and before running ShipFreeSpace(), since until the ship's hold has been processed by the turn code it does not yet know itself that it has received the kit)",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipCanJump": {
+    "description": "Checks whether a ship can make a jump (by default it checks only by the engine's range) from one system to another system(s)",
+    "params": [
+      "the ship",
+      "the system to jump from",
+      "the following systems that are to be checked for the possibility of a jump (in effect the route is checked); at least one system (3) must be given, after which the number of systems to check is unlimited. Besides a system, the marker 1 can be given as the next argument in the queue so that the function checks the possibility of the jump not only by the engine but also by the remaining fuel for the whole route built"
+    ],
+    "verified": false
+  },
+  "ShipChangeStar": {
+    "description": "Changes a ship's current system binding, which has to be done manually only when ships are moved non-standardly from code (it is also important for the ShipStar() function to return correctly)",
+    "params": [
+      "the ship",
+      "the new system binding"
+    ],
+    "verified": false
+  },
+  "ShipCntWeapon": {
+    "description": "Returns the total number of weapons equipped on a ship",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipConnect": {
+    "description": "Allows the graphics of a ship just added to a system (through TransferShip()) to be connected right during the showing of the film (in the middle of a turn) with a smooth fade-in effect, and also recalculates its path so that it can begin active operations immediately after connecting",
+    "params": [
+      "the ship/station"
+    ],
+    "verified": false
+  },
+  "ShipCustomFaction": {
+    "description": "Returns/sets/removes a custom faction for a ship (to receive a custom faction the ship must be in a script group!)",
+    "params": [
+      "the ship",
+      "the custom faction's name as a string ('' - remove the custom faction)"
+    ],
+    "verified": false
+  },
+  "ShipCustomShipInfoData": {
+    "description": "Returns or sets the numeric data of a variable (type int) for an info item",
+    "params": [
+      "the ship",
+      "the info item's number or name (or the info item itself, CurInfo(), when called from the info item's actcode, in which case 0 can be put instead of the ship)",
+      "the variable number (1-3)",
+      "which value to set; it also returns the value before the change (when a tag of the form <Data1> is substituted into this info item's description, it automatically substitutes the value of the corresponding data cell in that place)"
+    ],
+    "verified": false
+  },
+  "ShipCustomShipInfoDescription": {
+    "description": "Returns or sets an info item's description",
+    "params": [
+      "the ship",
+      "the info item's number or system name",
+      "the new description"
+    ],
+    "verified": false
+  },
+  "ShipCustomShipInfoTextData": {
+    "description": "Returns or sets the text data of a variable (type str) for an info item",
+    "params": [
+      "the ship",
+      "the info item's number or name",
+      "the variable number (1-3)",
+      "which value to set; it also returns the value before the change (when a tag of the form <TextData1> is substituted into this info item's description, it automatically substitutes the value of the corresponding text data cell in that place)"
+    ],
+    "verified": false
+  },
+  "ShipCustomShipInfosCount": {
+    "description": "Returns the total number of custom info items on a ship",
+    "params": [
+      "the ship"
+    ],
+    "verified": false
+  },
+  "ShipData": {
+    "description": "The same as GetData() / SetData(), but combined in one function and only for the first variable",
+    "params": [
+      "set the first variable's new value"
+    ],
+    "verified": false
+  },
+  "ShipDeleteCustomShipInfo": {
+    "description": "Removes one specified custom info item from a ship (several identical info items may be hanging there)",
+    "params": [
+      "the ship (0 may be given if the second argument is a direct pointer to the info item)",
+      "the string with the system name (a search by name will be performed), the info item's number, or a direct CurInfo() pointer"
+    ],
+    "verified": false
   }
 }
