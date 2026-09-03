@@ -45,7 +45,6 @@ public static class SyntaxTokenizers
     private static readonly PowerShellTokenizer _powershell = new();
     private static readonly LuaTokenizer _lua = new();
 
-    /// <summary>The tokenizer for <paramref name="language"/> (plain text for unknown values).</summary>
     private static readonly ConcurrentDictionary<CodeLanguage, IReadOnlySet<string>> _knownNames = new();
 
     /// <summary>
@@ -64,6 +63,7 @@ public static class SyntaxTokenizers
     internal static bool IsKnownName(CodeLanguage language, string name) =>
         _knownNames.TryGetValue(language, out var names) && names.Contains(name);
 
+    /// <summary>The tokenizer for <paramref name="language"/> (plain text for unknown values).</summary>
     public static ISyntaxTokenizer For(CodeLanguage language) =>
         language switch
         {
