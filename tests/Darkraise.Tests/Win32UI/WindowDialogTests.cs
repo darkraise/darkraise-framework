@@ -399,6 +399,44 @@ public class WindowDialogTests
         Assert.True(scroll.MaxScrollY > 0, $"capped body must overflow and scroll; MaxScrollY={scroll.MaxScrollY}");
     }
 
+    // ── Work-area clamp ──
+    // The measured height is also the MINIMUM pinned under Resizable, so a dialog that measures
+    // taller than the monitor can show would pin a minimum the user can never resize back down to.
+    // The clamp is exercised through its pure step so the assertions do not depend on the monitor
+    // the suite happens to run on.
+
+    [Fact]
+    public void WorkAreaClamp_LeavesADialogThatAlreadyFits()
+    {
+        Assert.Equal(400, WindowDialog.ClampToWorkArea(400, workAreaHeightPhysical: 1040, dpi: 96));
+    }
+
+    [Fact]
+    public void WorkAreaClamp_CapsADialogTallerThanTheMonitor()
+    {
+        Assert.Equal(1040, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1040, dpi: 96));
+    }
+
+    [Fact]
+    public void WorkAreaClamp_ConvertsTheWorkAreaToLogicalPixels()
+    {
+        // 1440 physical at 150% is 960 logical — clamping in physical units would let the dialog
+        // measure half again as tall as the screen can show.
+        Assert.Equal(960, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1440, dpi: 144));
+    }
+
+    [Fact]
+    public void WorkAreaClamp_NeverGoesBelowTheDialogMinimum()
+    {
+        Assert.Equal(140, WindowDialog.ClampToWorkArea(400, workAreaHeightPhysical: 60, dpi: 96));
+    }
+
+    [Fact]
+    public void WorkAreaClamp_IgnoresAnUnusableWorkArea()
+    {
+        Assert.Equal(4200, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 0, dpi: 96));
+    }
+
     // ── Custom content that hugs its own height ──
     // The preset MaxBodyHeight cap covers the built-in message body only; custom Content is measured
     // by the generic child.Measure path, where a plain ScrollViewer reports the whole 4096 measure
