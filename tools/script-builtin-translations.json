@@ -4669,5 +4669,314 @@
       "set a new owner"
     ],
     "verified": false
+  },
+  "StarPlanets": {
+    "description": "Returns the number of planets in a system, or a specific planet in it",
+    "params": [
+      "the system (it returns the quantity)",
+      "the planet's number in the system's list of planets (it returns the planet)"
+    ],
+    "verified": false
+  },
+  "StarRuins": {
+    "description": "Returns the number of stations in a system, or a specific station from that list",
+    "params": [
+      "the system (it returns the number of stations in the system)",
+      "if a number, it returns the station with the specified number from the list, and if a string, it returns the station of the specified type (or 0 if there is no such station)"
+    ],
+    "verified": false
+  },
+  "StarSeries": {
+    "description": "Returns or sets the Dominator series owning a system (or that owned it previously)",
+    "params": [
+      "the system",
+      "the new Dominator series"
+    ],
+    "verified": false
+  },
+  "StarSetGraph": {
+    "description": "Sets a new visual shell for a star",
+    "params": [
+      "the star",
+      "the path to the new star in Main.dat at the path 'Data.SE.Star. ...'"
+    ],
+    "verified": false
+  },
+  "StarShips": {
+    "description": "Returns the number of ships and stations (!) in a system",
+    "params": [
+      "the system (it returns the quantity)",
+      "the ship's number in the system's list of ships and stations (!) (it returns the ship)"
+    ],
+    "verified": false
+  },
+  "StarToCon": {
+    "description": "Returns a system's sector",
+    "params": [
+      "the system"
+    ],
+    "verified": false
+  },
+  "StartAB": {
+    "description": "Starts an arcade battle with the conditions set above",
+    "params": [
+      "the arcade battle map's name, a number, or a path string in CacheData of the form 'ABMap.Map_name'",
+      "the background used, as a number (from 1 to 4, where 4 is the special sky background from SR:HD) or the full address in CacheData as a string"
+    ],
+    "verified": false
+  },
+  "StartMusic": {
+    "description": "Starts playing one random music track from the specified playlist, automatically silencing the track currently playing",
+    "params": [
+      "the name of the target playlist from the 'Music' folder in Main.dat"
+    ],
+    "verified": false
+  },
+  "StartRobots": {
+    "description": "Starts a planetary battle",
+    "params": [
+      "the name of the planetary battle's map file together with its extension (for example: 'SeaBattle.cmap')",
+      "the starting text",
+      "the text on victory",
+      "the text on defeat",
+      "the venue as a string (in case the name of the planet is substituted in the texts)",
+      "additional settings as a string (they may also be substituted as a number) of three digits, of the form '621'"
+    ],
+    "verified": false
+  },
+  "StartTextQuest": {
+    "description": "Starts a text quest (for an instantaneous start the player must also be moved to any other form)",
+    "params": [
+      "the quest name as a string",
+      "the text on victory (it may be left as '', in which case 'Task completed' is shown by default)",
+      "the text on defeat (it may be left as '', in which case 'Quest failed' is shown by default)"
+    ],
+    "verified": false
+  },
+  "StartVideo": {
+    "description": "Adds a video clip to the list for playing, or returns the number of clips in the queue",
+    "params": [
+      "the path to the video file",
+      "the name (path) of the sound track in the 'Bm.Sound' section (for example: StartVideo('data\\record.vdo', 'Record'))"
+    ],
+    "verified": false
+  },
+  "StateIs": {
+    "description": "Checks for the presence of a script ship in a certain state/states (it returns 1 if the ship is in one of those listed)",
+    "params": [
+      "the ship in a script group (for non-script ships it always returns 0)",
+      "the numbers, or the names as strings, of the states the ship's presence in which is to be checked"
+    ],
+    "verified": false
+  },
+  "StatusPlayer": {
+    "description": "Takes no arguments, returns the player's current character status (an obsolete function)",
+    "params": [],
+    "verified": false
+  },
+  "StopMovingItem": {
+    "description": "Stops an item moving across a system (it is meant to be used straight after DropItemInSystem())",
+    "params": [
+      "the system",
+      "the item"
+    ],
+    "verified": false
+  },
+  "StorageItemLocation": {
+    "description": "Returns an item's location in storage (the planet or the base)",
+    "params": [
+      "the item's number in the storage's list of items"
+    ],
+    "verified": false
+  },
+  "StorageItems": {
+    "description": "Returns the number of items in storage (which is common to all the planets and bases in the Galaxy), or a specific item",
+    "params": [
+      "the item's number in the storage's list of items (it returns the specific item)"
+    ],
+    "verified": false
+  },
+  "SubCrackCost": {
+    "description": "Takes no arguments, returns the submodem's current cost",
+    "params": [],
+    "verified": false
+  },
+  "SwitchToMirrorImage": {
+    "description": "Used for smoothly changing a ship's/station's animation right before the player's eyes",
+    "params": [
+      "the ship/station",
+      "the number of the acrin whose animation is to be switched to (the hull acrin itself will also be replaced, and Chameleon() MUST NOT be hanging on the ship, since it overrides any other graphics), or the path to a specific skin as a string (in this case a new skin is applied to the ship after the switch, as when it is applied with the Chameleon() function)"
+    ],
+    "verified": false
+  },
+  "TalkByAI": {
+    "description": "Takes no arguments, a check that the dialogue with the player was initiated by an NPC (1 - yes, 0 - no)",
+    "params": [],
+    "verified": false
+  },
+  "Terron": {
+    "description": "Takes no arguments, returns Terron (if he is alive, otherwise 0)",
+    "params": [],
+    "verified": false
+  },
+  "TerronGrowLock": {
+    "description": "Takes no arguments, switches off the spawning of new Dominators for Terron",
+    "params": [],
+    "verified": false
+  },
+  "TerronLandingLock": {
+    "description": "Takes no arguments, allows a landing on Terron for conducting a planetary battle",
+    "params": [],
+    "verified": false
+  },
+  "TerronToStar": {
+    "description": "Takes no arguments, sends Terron off to transform a star",
+    "params": [],
+    "verified": false
+  },
+  "TerronWeaponLock": {
+    "description": "Takes no arguments, switches off all of Terron's weapons (the result of the Submodem firing)",
+    "params": [],
+    "verified": false
+  },
+  "TextBox": {
+    "description": "Calls up an interface for entering text, returns a string with the text entered",
+    "params": [
+      "the text above the entry field",
+      "the preset text in the entry field",
+      "the maximum number of characters to enter (30 by default, but more can be set)",
+      "the offset from the TextBox window's base position at the centre of the screen along the X axis",
+      "the offset from the TextBox window's base position at the centre of the screen along the Y axis"
+    ],
+    "verified": false
+  },
+  "Tips": {
+    "description": "Shows a hint notification (they are used at the start of the game) by its number in Lang (the 'Tips' section)",
+    "params": [
+      "the number of the hint that is to be shown"
+    ],
+    "verified": false
+  },
+  "TipsState": {
+    "description": "Checks (it returns 0/1) whether the hint under the specified number in Lang (the 'Tips' section) has already been shown",
+    "params": [
+      "the number of the hint that is to be checked"
+    ],
+    "verified": false
+  },
+  "TranclucatorData": {
+    "description": "Returns or sets a certain parameter of a Tranclucator",
+    "params": [
+      "the Tranclucator",
+      "the parameter (as a string or a number)",
+      "the parameter's new value"
+    ],
+    "verified": false
+  },
+  "TransferShip": {
+    "description": "Moves (it does not teleport, it simply transfers instantaneously) a ship/station to the given object",
+    "params": [
+      "the ship/station",
+      "the object the ship is to be moved to, the possible object types"
+    ],
+    "verified": false
+  },
+  "TruceBetweenShips": {
+    "description": "Ships make peace",
+    "params": [
+      "the first ship",
+      "the second ship"
+    ],
+    "verified": false
+  },
+  "UICheckElement": {
+    "description": "Checks an element's current state (Panel, GraphButton, Image and so on)",
+    "params": [
+      "the form name as a string (or '', if an element on an open custom form is being checked)",
+      "the element name",
+      "the check type",
+      "sets the text or the path to the image for the element, if 'Text', 'Image' or 'Rescale' was chosen as the 3rd argument, or changes the button's pressed state, if 'IsDown' was chosen (the handler bound to the button is not executed on such a switch)",
+      "with the operation type 'Rescale' it determines the format of the image passed in the 4th argument - 'GI' for images in GI format and 'PNG' or '' for images in PNG format"
+    ],
+    "verified": false
+  },
+  "UpdateFormShip": {
+    "description": "Takes no arguments, refreshes the 'Ship' form. It is used for quickly refreshing the ship form after various actions (for example, after an item is dropped into space)",
+    "params": [],
+    "verified": false
+  },
+  "UpsurgeGoods": {
+    "description": "A sale of certain goods begins on a planet (if the specified goods have run out, it may automatically add another 200-300 units to the storages while the sale continues); it automatically cancels a shortage of those goods if there is one",
+    "params": [
+      "the planet",
+      "the goods type"
+    ],
+    "verified": false
+  },
+  "UseTranclucator": {
+    "description": "Activates and returns the address of one Tranclucator on any ship",
+    "params": [
+      "the ship (the ship that launched the Tranclucator automatically becomes its owner)"
+    ],
+    "verified": false
+  },
+  "UselessItemCreate": {
+    "description": "Creates a Useless item and immediately enters it into the script (it is used only from a script's code)",
+    "params": [
+      "the item's system name as a string (the list is in 'Lang.dat/UselessItems')",
+      "the name of the script object the item is to be placed into",
+      "the script place in which this item will appear"
+    ],
+    "verified": false
+  },
+  "UselessItemData": {
+    "description": "Returns/sets the value of an internal int variable for a t_UselessItem item",
+    "params": [
+      "the item",
+      "the variable number (from 1 to 3)",
+      "which value of the variable to set (when a tag of the form <Data1> is substituted into this item's description, the game automatically substitutes the value of the corresponding variable in that place)"
+    ],
+    "verified": false
+  },
+  "UselessItemText": {
+    "description": "Returns (only if it was set by this function, but not the default one!) or sets the description for a t_UselessItem or t_UselessCountableItem item",
+    "params": [
+      "the item",
+      "which description to set"
+    ],
+    "verified": false
+  },
+  "WeaponAmmunition": {
+    "description": "Returns/sets the current number of charges in a missile weapon",
+    "params": [
+      "the weapon",
+      "set a new value"
+    ],
+    "verified": false
+  },
+  "WeaponHit": {
+    "description": "A specific ship fires a shot at a specific target (it draws no effects)",
+    "params": [
+      "the firing ship/station",
+      "the target object (only a ship/station or a missile)",
+      "the specific weapon that fires the shot (it can be anywhere in the Galaxy (or in storage), but it must exist as an item; the weapon's degree of wear does not matter)"
+    ],
+    "verified": false
+  },
+  "WeaponMaxAmmunition": {
+    "description": "Returns/sets the maximum number of charges in a missile weapon (it takes the installed acrins and micromodules into account)",
+    "params": [
+      "the weapon",
+      "which maximum number of charges to set"
+    ],
+    "verified": false
+  },
+  "WeaponTarget": {
+    "description": "Returns or sets a weapon's target",
+    "params": [
+      "the weapon",
+      "which target to set"
+    ],
+    "verified": false
   }
 }
