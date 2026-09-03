@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -89,5 +89,68 @@ public class GraphOptionsTests
         options.Nodes.HandleVisibility = options.Nodes.HandleVisibility;
 
         Assert.Empty(seen);
+    }
+
+    [Fact]
+    public void CursorDefaultsFollowTheMappingTable()
+    {
+        var cursors = new GraphOptions().Cursors;
+
+        Assert.Equal(new GraphCursor(CursorType.Arrow), cursors.Idle);
+        Assert.Equal(new GraphCursor(CursorType.Arrow), cursors.NodeHover);
+        Assert.Equal(new GraphCursor(CursorType.SizeAll), cursors.NodeDrag);
+        Assert.Equal(new GraphCursor(CursorType.SizeAll), cursors.Pan);
+        Assert.Equal(new GraphCursor(CursorType.Cross), cursors.Marquee);
+        Assert.Equal(new GraphCursor(CursorType.Hand), cursors.Port);
+        Assert.Equal(new GraphCursor(CursorType.Hand), cursors.Edge);
+        Assert.Equal(new GraphCursor(CursorType.Cross), cursors.ConnectFree);
+        Assert.Equal(new GraphCursor(CursorType.Hand), cursors.ConnectValid);
+        Assert.Equal(new GraphCursor(CursorType.No), cursors.ConnectInvalid);
+        Assert.Equal(new GraphCursor(CursorType.SizeAll), cursors.Reconnect);
+        Assert.Equal(new GraphCursor(CursorType.SizeAll), cursors.Waypoint);
+        Assert.Equal(new GraphCursor(CursorType.Cross), cursors.WaypointInsert);
+        Assert.Equal(new GraphCursor(CursorType.SizeNS), cursors.ResizeNS);
+        Assert.Equal(new GraphCursor(CursorType.SizeNWSE), cursors.ResizeNWSE);
+        Assert.Equal(new GraphCursor(CursorType.SizeNESW), cursors.ResizeNESW);
+        Assert.Equal(new GraphCursor(CursorType.SizeAll), cursors.Annotation);
+        Assert.Equal(new GraphCursor(CursorType.SizeAll), cursors.AnnotationDrag);
+        Assert.Equal(new GraphCursor(CursorType.SizeNWSE), cursors.AnnotationResizeNWSE);
+        Assert.Equal(new GraphCursor(CursorType.SizeNESW), cursors.AnnotationResizeNESW);
+        Assert.Equal(new GraphCursor(CursorType.Cross), cursors.Draw);
+        Assert.Equal(new GraphCursor(CursorType.Hand), cursors.Minimap);
+    }
+
+    [Fact]
+    public void SettingACursorSlotRaisesChangedWithItsNameOnce()
+    {
+        var options = new GraphOptions();
+        var seen = new List<string>();
+        options.Cursors.Changed = seen.Add;
+
+        options.Cursors.Pan = new GraphCursor(CursorType.Hand);
+        options.Cursors.Pan = new GraphCursor(CursorType.Hand);
+
+        Assert.Equal(["Pan"], seen);
+    }
+
+    /// <summary>
+    /// A GraphCursor is a value: the same type and the same custom instance compare equal, so a
+    /// no-op rewrite raises nothing, while a different custom instance is a change.
+    /// </summary>
+    [Fact]
+    public void ACursorSlotComparesTypeAndCustomInstance()
+    {
+        Assert.Equal(new GraphCursor(CursorType.Hand), new GraphCursor(CursorType.Hand, null));
+        Assert.NotEqual(new GraphCursor(CursorType.Hand), new GraphCursor(CursorType.Arrow));
+    }
+
+    [Fact]
+    public void PresetsLeaveEveryCursorSlotAtItsDefault()
+    {
+        var defaults = new GraphOptions().Cursors;
+
+        foreach (var preset in new[] { GraphOptions.N8n(), GraphOptions.DrawIo(), GraphOptions.Uml(), GraphOptions.RScript() })
+        foreach (var slot in typeof(GraphCursorOptions).GetProperties())
+            Assert.Equal(slot.GetValue(defaults), slot.GetValue(preset.Cursors));
     }
 }

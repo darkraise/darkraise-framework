@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 /// <summary>
 /// Every knob a consumer turns to decide what kind of diagram tool a <see cref="NodeGraph"/>
@@ -29,6 +29,8 @@ public sealed partial class GraphOptions
     public GraphNodeOptions Nodes { get; } = new();
 
     public GraphChromeOptions Chrome { get; } = new();
+
+    public GraphCursorOptions Cursors { get; } = new();
 
     /// <summary>
     /// Claim this instance for one control and route every group's notification to its handler.
@@ -61,5 +63,6 @@ public sealed partial class GraphOptions
         Edges.Changed = changed;
         Nodes.Changed = changed;
         Chrome.Changed = changed;
+        Cursors.Changed = changed;
     }
 }
