@@ -207,11 +207,15 @@ def build(entries, listed, cfg):
     merged = []
     for name, low, high in entries:
         description, list_params = listed.get(name, (None, []))
-        if name in cfg:
-            returns, shape = cfg[name]
-        else:
-            returns = None
-            shape = [(positional_name(i), None, opt) for i, (_, opt) in enumerate(list_params)]
+        returns, cfg_shape = cfg.get(name, (None, []))
+
+        # cfg.txt carries the types and the real argument names, but it is the older and shorter
+        # reference: for thirteen builtins it stops before the Russian list does (Hit documents
+        # three arguments where cfg names one). Take cfg's shape as far as it goes and let the list
+        # extend it, rather than letting the shorter source truncate the longer one.
+        shape = list(cfg_shape)
+        for index in range(len(cfg_shape), len(list_params)):
+            shape.append((positional_name(index), None, list_params[index][1]))
 
         params = []
         for index, (param_name, param_type, optional) in enumerate(shape):

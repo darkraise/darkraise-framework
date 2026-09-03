@@ -7,9 +7,21 @@
     ],
     "verified": false
   },
+  "DefaultArgs": {
+    "description": "A test function",
+    "params": [
+      "the required argument",
+      "the first optional argument",
+      "the second optional argument"
+    ],
+    "verified": false
+  },
   "Dist": {
     "description": "Returns the distance between two objects in a system",
-    "params": ["the first object", "the second object"],
+    "params": [
+      "the first object",
+      "the second object"
+    ],
     "verified": true
   },
   "GRun": {
@@ -19,7 +31,10 @@
   },
   "ShipMoney": {
     "description": "Returns or sets a ship's current money",
-    "params": ["the ship", "the amount of money to set"],
+    "params": [
+      "the ship",
+      "the amount of money to set"
+    ],
     "verified": false
   }
 }

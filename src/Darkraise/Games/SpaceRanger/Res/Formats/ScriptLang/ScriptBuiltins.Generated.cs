@@ -113,6 +113,7 @@ internal static class ScriptBuiltinTable
             Parameters =
             [
                 new("a", "str", "the text of the galactic news item", "текст галановости", false),
+                new("b", null, "the type of the news item being added, as a number; the list of the existing original types is below (0 is chosen by default)", "тип добавляемой новости числом, список существующих оригинальных типов ниже (по умолчанию выбирается 0)", true),
             ],
         },
         new("AllShipOut", -1, -1)
@@ -985,6 +986,10 @@ internal static class ScriptBuiltinTable
             ReturnType = "int",
             DescriptionEn = "Takes no arguments, returns the current turn",
             DescriptionRu = "без аргументов, возвращает текущий ход",
+            Parameters =
+            [
+                new("a", null, "set a new turn number", "установить новый номер хода", true),
+            ],
         },
         new("CurrentForm", -1, -1)
         {
@@ -1909,6 +1914,7 @@ internal static class ScriptBuiltinTable
             Parameters =
             [
                 new("a", "int", "the number of the variable whose value is to be returned (0-3)", "номер переменной, значение которой нужно вернуть (0-3)", true),
+                new("b", null, "the ship (it need not be given when called from state code)", "корабль (при вызове из стейткода можно не указывать)", true),
             ],
         },
         new("GetEquipmentStats", 1, 2)
@@ -2341,6 +2347,8 @@ internal static class ScriptBuiltinTable
             Parameters =
             [
                 new("a", "<Ship>", "the script ship (it returns 1 if the player, their Tranclucator or their partner dealt damage to this script ship)", "скриптовый корабль (вернёт 1, если игрок, его транк или партнёр нанесли урон по данному скриптовому кораблю)", true),
+                new("b", null, "which marker exactly to return/change (by default it checks the state of both)", "какой конкретно маркер вернуть/изменить (по умолчанию проверяет состояние обоих)", true),
+                new("c", null, "which value to set for the marker chosen above (it also returns that value before the change)", "какое значение выбранного выше маркера установить (также вернёт его значение до изменения)", true),
             ],
         },
         new("Hitpoints", 1, 1)
@@ -2725,6 +2733,7 @@ internal static class ScriptBuiltinTable
             Parameters =
             [
                 new("a", "<Item>", "the item (it returns the cost)", "предмет (вернёт стоимость)", false),
+                new("b", null, "which price to set (it returns the cost before the change)", "какую цену установить (вернёт стоимость до изменения)", true),
             ],
         },
         new("ItemCount", 2, 2)
@@ -4110,6 +4119,7 @@ internal static class ScriptBuiltinTable
             [
                 new("min", null, "the lower bound of the range", "нижняя граница диапазона", false),
                 new("max", null, "the upper bound of the range (the bounds may be negative)", "верхняя граница диапазона (границы могут быть отрицательными)", false),
+                new("c", null, "set your own seed for the current \"roll\"", "задать своё зерно для текущего \"броска\"", true),
             ],
         },
         new("RobotSupport", -1, -1)
@@ -4371,6 +4381,7 @@ internal static class ScriptBuiltinTable
             [
                 new("a", "dword", "the variable's new value (if the second argument is not given, it sets the value of the first variable, number 0)", "новое значение переменной (если не указан второй аргумент, то задаёт значение первой переменной под номером 0)", false),
                 new("b", "int", "the number of the variable whose value is to be set (0-3); by default it returns the value from 0", "номер переменной, значение которой нужно задать (0-3), по умолчанию вернёт значение из 0", true),
+                new("c", null, "the ship (it need not be given when called from state code)", "корабль (при вызове из стейткода можно не указывать)", true),
             ],
         },
         new("SetEquipmentStats", 2, 3)
@@ -4645,6 +4656,7 @@ internal static class ScriptBuiltinTable
             Parameters =
             [
                 new("a", "<Ship>", "the ship (it automatically sets the destruction marker if the second argument is not given)", "корабль (автоматически выставит маркер уничтожения, если не указывать второй аргумент)", false),
+                new("b", null, "the action marker", "маркер действия", true),
             ],
         },
         new("ShipDestroyType", 1, 1)
@@ -4765,6 +4777,7 @@ internal static class ScriptBuiltinTable
                 new("a", "<Ship>", "the ship", "корабль", false),
                 new("type", null, "the goods type", "тип товара", false),
                 new("cnt", null, "by how much to change the quantity of goods in the hold", "на сколько изменить количество товара в трюме", false),
+                new("d", null, "which price to set for the whole stack of goods being added/removed (together with the goods it is summed with the price of the existing stack of that type, if the hold already holds one); by default it sets the average galactic one", "какую цену задать всему добавляемому/вычитаемому стаку товара (вместе с товаром будет суммирована с ценой уже имеющегося стака товара данного типа, если такой в трюме есть), по умолчанию выставляет среднюю галактическую", true),
             ],
         },
         new("ShipGoodsIllegalOnPlanet", 3, 3)
@@ -4933,6 +4946,7 @@ internal static class ScriptBuiltinTable
             Parameters =
             [
                 new("a", "<Ship>", "the ship", "корабль", false),
+                new("b", null, "if 0, switch off the OrderLock() check, leaving only the check for membership of a script group (the OrderLock() check is on by default!)", "если 0, то отключить проверку на OrderLock(), оставив проверку только на нахождение в скриптовой группе (по умолчанию проверка на OrderLock() включена!)", true),
             ],
         },
         new("ShipInStar", 2, 2)
@@ -4983,6 +4997,8 @@ internal static class ScriptBuiltinTable
             [
                 new("a", "<Group>", "the variable name or the group number (the code identifies all the groups by their internal number in the specific script)", "название переменной или номер группы (код определяет все группы по их внутреннему номеру в конкретном скрипте)", false),
                 new("b", "<Ship>", "the ship", "корабль", false),
+                new("c", null, "the marker (substitute anything other than a string) forbidding the automatic move of the ship into the first state bound to the group, which implies moving it into some state manually later through ChangeState(); or, if a non-empty string was passed, the move of the ship straight into the state named by that string; or, if an empty string '' was passed, the standard default state is assigned", "маркер (если подставить что угодно, кроме строки) запрета на автоматический перевод корабля в первый привязанный к группе стейт, что подразумевает дальнейший его перевод в какой-либо стейт вручную через ChangeState(), либо, если была передана не пустая строка, перевод корабля сразу в указанный (строкой) стейт, либо, если была передана пустая строка '', то будет присвоен стандартный стейт по умолчанию", true),
+                new("d", null, "the starting values of this script ship's GetData() / SetData() variables (they are 0 by default), of type dword", "стартовые значения переменных в GetData() / SetData() данного скриптового корабля (по умолчанию имеют 0), тип dword", true),
             ],
         },
         new("ShipJoinsClan", 1, 1)
@@ -5106,6 +5122,10 @@ internal static class ScriptBuiltinTable
         {
             DescriptionEn = "Removes a ship from its current script group (any NPC can be recorded in only one script group at a time, so it need not be given)",
             DescriptionRu = "выводит корабль из его текущей скриптовой группы (любой NPC может быть одновременно записан лишь в одну скриптовую группу, так что указывать её не требуется)",
+            Parameters =
+            [
+                new("a", null, "the ship (if the player is given, they are removed from their current group in this particular script)", "корабль (если указать игрока, то он будет выведен из своей текущей группы в данном конкретном скрипте)", true),
+            ],
         },
         new("ShipOwner", 1, 2)
         {
@@ -6093,6 +6113,7 @@ internal static class ScriptBuiltinTable
             Parameters =
             [
                 new("a", "<Ship>", "the ship (the ship that launched the Tranclucator automatically becomes its owner)", "корабль (корабль, запустивший транклюкатора, автоматически становится его хозяином)", false),
+                new("b", null, "the Tranclucator artifact that is to be activated", "артефакт-транклюкатор, который нужно активировать", true),
             ],
         },
         new("UselessItemCreate", 3, 3)

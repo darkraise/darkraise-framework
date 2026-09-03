@@ -8,4 +8,5 @@ Function {
 	3=int		~ShipMoney			~<Ship>								~
 	3=		~ShipMoney			~<Ship>,int							~
 	3=		~GRun				~									~
+	3=int		~DefaultArgs			~<Ship>								~
 }
