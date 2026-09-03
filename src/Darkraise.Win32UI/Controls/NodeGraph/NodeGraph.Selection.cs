@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 public partial class NodeGraph
 {
@@ -282,6 +282,7 @@ public partial class NodeGraph
         _marqueeStartY = _marqueeCurrentY = y;
         _mode = InteractionMode.Marquee;
         CaptureMouse();
+        ApplyCursor(Options.Cursors.Marquee, null);
     }
 
     private void UpdateMarquee(int x, int y)
@@ -305,6 +306,7 @@ public partial class NodeGraph
         _marqueeActive = false;
         _marqueePending = false;
         _mode = InteractionMode.None;
+        RestoreCursor();
         ReleaseMouseCapture();
         Invalidate();
     }

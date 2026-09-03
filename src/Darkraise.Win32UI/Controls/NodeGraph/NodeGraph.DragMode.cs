@@ -55,6 +55,7 @@ public partial class NodeGraph
         _panMoved = false;
         _mode = InteractionMode.Panning;
         CaptureMouse();
+        ApplyCursor(Options.Cursors.Pan, HoveredHost);
     }
 
     /// <summary>
@@ -73,6 +74,7 @@ public partial class NodeGraph
         _panMoved = false;
         _pressClearedSelection = false;
         _mode = InteractionMode.None;
+        RestoreCursor();
         ReleaseMouseCapture();
 
         // Reported at the PRESS point: that is where the user aimed, and the release may sit a

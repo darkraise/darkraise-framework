@@ -689,6 +689,7 @@ public partial class NodeGraph
             // handler that throws would otherwise leave the mode stuck and the capture held, and
             // one that re-enters the graph would observe a gesture that has already ended.
             _mode = InteractionMode.None;
+            RestoreCursor();
             ReleaseMouseCapture();
             EndNodeDrag();
             return;
@@ -713,6 +714,7 @@ public partial class NodeGraph
                 return;
 
             _mode = InteractionMode.None;
+            RestoreCursor();
             ReleaseMouseCapture();
             CommitMarquee();
             return;
