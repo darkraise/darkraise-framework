@@ -137,12 +137,20 @@ public class NodeGraphLabelEditTests
         int activated = 0;
         graph.NodeActivated += (_, _) => activated++;
 
+        // The real mix: with no capture yet the press hit-tests to the HOST, which arms a node drag
+        // and captures to the graph; the double-click that follows is then resolved by capture and
+        // lands on the CANVAS.
         var centre = graph.GraphToScreen(node.X + (node.EffectiveWidth / 2f), node.Y + (node.EffectiveHeight / 2f));
-        graph.OnMouseDownForTests(MouseButton.Left, (int)centre.X, (int)centre.Y);
+        graph.OnHostPressedForTests(graph.HostFor(node)!, MouseButton.Left, 10, 10);
         graph.OnMouseDoubleClickForTests(MouseButton.Left, (int)centre.X, (int)centre.Y);
 
         Assert.Equal(1, activated);
         Assert.False(graph.IsEditingLabel);
+
+        // The press Win32 delivers first armed a node drag and captured the mouse. Activating has to
+        // end that gesture the way opening the label editor does, or the node follows the pointer as
+        // soon as the dialog closes.
+        Assert.Equal(NodeGraph.InteractionMode.None, graph.CurrentModeForTests);
     }
 
     [Fact]
