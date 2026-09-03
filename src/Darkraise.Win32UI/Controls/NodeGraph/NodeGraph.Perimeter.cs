@@ -51,8 +51,8 @@ public partial class NodeGraph
     /// <summary>
     /// Where an edge meets one of its nodes, and the side it leaves from. A fixed end resolves its
     /// handle as before; a perimeter end aims at the far side's point of interest — the opposite
-    /// node's centre — and returns the outline point facing it. Null when the node or its handle
-    /// does not resolve, which is what a caller that used to check the handle for null expects.
+    /// node's centre — and returns the outline point facing it. Null only when a node does not
+    /// resolve, which every caller reads as "this edge has no drawable end" and skips.
     /// </summary>
     internal (GraphPoint Point, HandleSide Side)? EndpointFor(GraphEdge edge, bool atEnd)
     {
@@ -64,7 +64,13 @@ public partial class NodeGraph
         if (!AnchorsOnPerimeter(edge, atEnd))
         {
             var handle = atEnd ? ResolveTargetHandle(edge) : ResolveSourceHandle(edge);
-            return handle is null ? null : (HandlePosition(node, handle), handle.Side);
+            if (handle is not null)
+                return (HandlePosition(node, handle), handle.Side);
+
+            // A Fixed override naming a handle this node does not carry used to return null, and a
+            // null end drops the edge from PathFor — unpainted AND unreachable, because ReconnectHit
+            // needs a path to grab. Perimeter-attached nodes commonly declare no handles at all, so
+            // fall through to the outline: a visibly wrong end can be dragged somewhere right.
         }
 
         var aim = AimPointFor(edge, atEnd, other);

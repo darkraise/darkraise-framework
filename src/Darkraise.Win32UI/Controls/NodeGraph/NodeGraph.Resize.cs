@@ -55,12 +55,16 @@ public partial class NodeGraph
             if (!node.Visible || !node.Resizable || !node.Selected)
                 continue;
 
+            // Floored and capped like the connection handles: a corner grip that stays six graph
+            // units is a sub-pixel target zoomed out, which is when a resize is hardest to aim.
+            float hit = HandleHitRadiusFor(node);
+
             foreach (var handle in Enum.GetValues<GraphResizeHandle>())
             {
                 var centre = ResizeHandlePosition(node, handle);
                 float dx = p.X - centre.X;
                 float dy = p.Y - centre.Y;
-                if (dx * dx + dy * dy <= ResizeHandleHitRadius * ResizeHandleHitRadius)
+                if (dx * dx + dy * dy <= hit * hit)
                     return (node, handle);
             }
         }

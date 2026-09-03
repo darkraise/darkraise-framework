@@ -42,21 +42,35 @@ public partial class NodeGraph
         if (!edge.Reconnectable || PathFor(edge) is null)
             return null;
 
-        if (EndpointFor(edge, atEnd: true) is { } target && WithinHandleRadius(p, target.Point))
+        if (
+            Nodes[edge.TargetId] is { } targetNode
+            && EndpointFor(edge, atEnd: true) is { } target
+            && WithinHandleRadius(targetNode, p, target.Point)
+        )
             return (edge, true);
 
-        if (EndpointFor(edge, atEnd: false) is { } source && WithinHandleRadius(p, source.Point))
+        if (
+            Nodes[edge.SourceId] is { } sourceNode
+            && EndpointFor(edge, atEnd: false) is { } source
+            && WithinHandleRadius(sourceNode, p, source.Point)
+        )
             return (edge, false);
 
         return null;
     }
 
-    /// <summary>Same radius the connection handles use, so grabbing an edge end feels identical.</summary>
-    private static bool WithinHandleRadius(GraphPoint p, GraphPoint centre)
+    /// <summary>
+    /// Same radius the connection handles use, so grabbing an edge end feels identical — including
+    /// the zoom floor. Without it the grip stayed six graph units while the port disc under it grew,
+    /// and since reconnect is tested BEFORE the ports, pressing a selected edge's end started a new
+    /// edge instead of detaching the existing one.
+    /// </summary>
+    private bool WithinHandleRadius(GraphNode node, GraphPoint p, GraphPoint centre)
     {
+        float hit = HandleHitRadiusFor(node);
         float dx = p.X - centre.X;
         float dy = p.Y - centre.Y;
-        return dx * dx + dy * dy <= HandleHitRadius * HandleHitRadius;
+        return dx * dx + dy * dy <= hit * hit;
     }
 
     /// <summary>
