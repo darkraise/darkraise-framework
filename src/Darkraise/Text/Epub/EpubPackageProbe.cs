@@ -1,5 +1,5 @@
-using System.IO.Compression;
 using System.Globalization;
+using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
 using Darkraise.Text.Epub.Format;
@@ -104,9 +104,14 @@ public sealed class EpubPackageProbe
             var compatibilityFindings = new List<EpubProbeFinding>();
             var strictFindings = new List<EpubProbeFinding>();
             var compatibility = Classify(version, opf.EpubVersion, compatibilityFindings, strictFindings);
-            if (opf.EpubVersion == EpubVersion.Epub3 && !metadata.Metas.Any(meta => string.Equals(meta.Property, "dcterms:modified", StringComparison.Ordinal)))
+            if (
+                opf.EpubVersion == EpubVersion.Epub3
+                && !metadata.Metas.Any(meta => string.Equals(meta.Property, "dcterms:modified", StringComparison.Ordinal))
+            )
             {
-                strictFindings.Add(new EpubProbeFinding("MissingModifiedMetadata", "The EPUB 3 package is missing dcterms:modified metadata."));
+                strictFindings.Add(
+                    new EpubProbeFinding("MissingModifiedMetadata", "The EPUB 3 package is missing dcterms:modified metadata.")
+                );
             }
 
             return new EpubPackageProbeResult
@@ -119,7 +124,11 @@ public sealed class EpubPackageProbe
                     Subjects = EpubPackageMetadata.ReadOnly(metadata.Subjects),
                     Languages = EpubPackageMetadata.ReadOnly(metadata.Languages),
                     Identifiers = EpubPackageMetadata.ReadOnly(
-                        metadata.Identifiers.Select(identifier => new EpubPackageIdentifier(identifier.Text, identifier.Id, identifier.Scheme))
+                        metadata.Identifiers.Select(identifier => new EpubPackageIdentifier(
+                            identifier.Text,
+                            identifier.Id,
+                            identifier.Scheme
+                        ))
                     ),
                     OpfPath = opfPath,
                     ModifiedUtc = ParseModifiedUtc(metadata),
@@ -257,14 +266,16 @@ public sealed class EpubPackageProbe
 
     private static DateTimeOffset? ParseModifiedUtc(OpfMetadata metadata)
     {
-        var value = metadata.Metas.FirstOrDefault(meta =>
-            string.Equals(meta.Property, "dcterms:modified", StringComparison.Ordinal))?.Text;
+        var value = metadata
+            .Metas.FirstOrDefault(meta => string.Equals(meta.Property, "dcterms:modified", StringComparison.Ordinal))
+            ?.Text;
         return DateTimeOffset.TryParseExact(
             value,
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
             CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-            out var modifiedUtc)
+            out var modifiedUtc
+        )
             ? modifiedUtc
             : null;
     }
@@ -286,14 +297,21 @@ public sealed class EpubPackageProbe
         if (declaredVersion != "3.3")
         {
             strictFindings.Add(
-                new EpubProbeFinding("EpubVersionNot33", $"The package declares EPUB {declaredVersion ?? "(missing)"}, not EPUB 3.3.")
+                new EpubProbeFinding(
+                    "EpubVersionNot33",
+                    $"The package declares EPUB {declaredVersion ?? "(missing)"}, not EPUB 3.3."
+                )
             );
         }
 
         return EpubPackageCompatibility.Compatible;
     }
 
-    private static EpubPackageProbeResult Unreadable(string code, string message, EpubPackageKind packageKind = EpubPackageKind.Unknown) =>
+    private static EpubPackageProbeResult Unreadable(
+        string code,
+        string message,
+        EpubPackageKind packageKind = EpubPackageKind.Unknown
+    ) =>
         new()
         {
             PackageKind = packageKind,

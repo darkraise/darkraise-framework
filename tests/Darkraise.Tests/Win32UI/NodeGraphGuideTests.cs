@@ -22,8 +22,26 @@ public class NodeGraphGuideTests
         };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         graph.SetDragThresholdForTests(4, 4);
-        graph.Nodes.Add(new GraphNode { Id = "a", X = 100f, Y = 100f, Width = 80f, Height = 40f });
-        graph.Nodes.Add(new GraphNode { Id = "b", X = 300f, Y = 300f, Width = 80f, Height = 40f });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Y = 300f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
         return graph;
     }
 

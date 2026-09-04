@@ -60,7 +60,8 @@ public sealed class EpubPackageProbeTests : IDisposable
             _temporaryDirectory,
             "Timestamped",
             packageVersion: "3.3",
-            modified: "2026-08-26T18:20:30Z");
+            modified: "2026-08-26T18:20:30Z"
+        );
 
         var result = await new EpubPackageProbe().ProbeAsync(path, CancellationToken.None);
 
@@ -85,9 +86,10 @@ public sealed class EpubPackageProbeTests : IDisposable
     {
         var path = await EpubFixture.WriteWrappedAsync(_temporaryDirectory, "Too large");
 
-        var result = await new EpubPackageProbe(
-            new EpubPackageProbeOptions { MaximumWrapperUncompressedBytes = 1 }
-        ).ProbeAsync(path, CancellationToken.None);
+        var result = await new EpubPackageProbe(new EpubPackageProbeOptions { MaximumWrapperUncompressedBytes = 1 }).ProbeAsync(
+            path,
+            CancellationToken.None
+        );
 
         Assert.Equal(EpubPackageKind.Unknown, result.PackageKind);
         Assert.Equal(EpubPackageCompatibility.Unreadable, result.Compatibility);
@@ -127,7 +129,8 @@ public sealed class EpubPackageProbeTests : IDisposable
             string directory,
             string title,
             string packageVersion = "2.0",
-            string? modified = null)
+            string? modified = null
+        )
         {
             var path = Path.Combine(directory, $"{Guid.NewGuid():N}.epub");
             await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -200,7 +203,9 @@ public sealed class EpubPackageProbeTests : IDisposable
                     <dc:subject>Horror</dc:subject>
                     <dc:language>en</dc:language>
                     <dc:identifier id="book-id">urn:test:1</dc:identifier>
-                    {(!string.IsNullOrWhiteSpace(modified) ? $"<meta property=\"dcterms:modified\">{modified}</meta>" : string.Empty)}
+                    {(
+                    !string.IsNullOrWhiteSpace(modified) ? $"<meta property=\"dcterms:modified\">{modified}</meta>" : string.Empty
+                )}
                   </metadata>
                   <manifest><item id="chapter" href="missing.xhtml" media-type="application/xhtml+xml" /></manifest>
                   <spine><itemref idref="chapter" /></spine>

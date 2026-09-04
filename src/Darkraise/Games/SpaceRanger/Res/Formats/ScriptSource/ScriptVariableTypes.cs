@@ -39,15 +39,16 @@ public static class ScriptVariableTypes
         };
     }
 
-    public static string NameOfSvr(int code) => code switch
-    {
-        1 => "Int",
-        2 => "Dword",
-        3 => "Str",
-        4 => "Float",
-        5 => "Array",
-        _ => "Unknown",
-    };
+    public static string NameOfSvr(int code) =>
+        code switch
+        {
+            1 => "Int",
+            2 => "Dword",
+            3 => "Str",
+            4 => "Float",
+            5 => "Array",
+            _ => "Unknown",
+        };
 
     /// <summary>The .svr code for a name; a number is accepted as is.</summary>
     public static int SvrCodeOf(string value)

@@ -113,7 +113,10 @@ public class NodeGraphBpmnShapeTests
         var (graph, _) = Node(GraphShape.BpmnSubProcess, 120f, 70f);
         var ctx = Paint(graph);
         // The marker box is a DrawRectangle roughly 12x12 near the bottom centre (node at 50,50; centre x = 110).
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && r.W < 16f && r.H < 16f && MathF.Abs(r.X + r.W / 2f - 110f) < 2f && r.Y > 100f);
+        Assert.Contains(
+            ctx.Rects,
+            r => r.Op == "DrawRectangle" && r.W < 16f && r.H < 16f && MathF.Abs(r.X + r.W / 2f - 110f) < 2f && r.Y > 100f
+        );
     }
 
     [Fact]

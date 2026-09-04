@@ -122,11 +122,7 @@ internal sealed class GraphSpatialIndex<T>
         long rows = (long)y1 - y0 + 1;
         // Compared before multiplying: either side alone can already exceed the entry count, and
         // the product of two unclamped cell spans would overflow.
-        return columns <= 0
-            || rows <= 0
-            || columns > _entries.Count
-            || rows > _entries.Count
-            || columns * rows > _entries.Count;
+        return columns <= 0 || rows <= 0 || columns > _entries.Count || rows > _entries.Count || columns * rows > _entries.Count;
     }
 
     /// <summary>Every entry touching the area, in insertion order — the fallback the grid replaces.</summary>
@@ -152,7 +148,8 @@ internal sealed class GraphSpatialIndex<T>
             (int)MathF.Floor(minX / _cellSize),
             (int)MathF.Floor(maxX / _cellSize),
             (int)MathF.Floor(minY / _cellSize),
-            (int)MathF.Floor(maxY / _cellSize));
+            (int)MathF.Floor(maxY / _cellSize)
+        );
     }
 
     private static bool RectanglesIntersect(GraphRect a, GraphRect b) => a.Overlaps(b);

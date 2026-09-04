@@ -82,8 +82,12 @@ public class GraphSpatialIndexTests
         Assert.Equal(
             SegmentIntersectionKind.CollinearOverlap,
             GraphGeometry.IntersectSegments(
-                new GraphPoint(0f, below.Y), new GraphPoint(20f, below.Y),
-                new GraphPoint(0f, above.Y), new GraphPoint(20f, above.Y)));
+                new GraphPoint(0f, below.Y),
+                new GraphPoint(20f, below.Y),
+                new GraphPoint(0f, above.Y),
+                new GraphPoint(20f, above.Y)
+            )
+        );
         Assert.Equal(["above"], index.QuerySparse(below));
     }
 }

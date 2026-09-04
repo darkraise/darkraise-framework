@@ -101,7 +101,13 @@ internal static class HierarchicalCoordinates
         return (x, y);
     }
 
-    private static List<(int From, int To, float Weight)> BlockEdges(LayeredGraph g, int[] root, float[] offset, float nodeSpacing, float separation)
+    private static List<(int From, int To, float Weight)> BlockEdges(
+        LayeredGraph g,
+        int[] root,
+        float[] offset,
+        float nodeSpacing,
+        float separation
+    )
     {
         var edges = new List<(int From, int To, float Weight)>();
         foreach (var members in g.Layers)
@@ -119,7 +125,13 @@ internal static class HierarchicalCoordinates
         return edges;
     }
 
-    private static (float[] Y, HashSet<int>? Cycle) Compact(LayeredGraph g, int[] root, float[] offset, float nodeSpacing, float separation)
+    private static (float[] Y, HashSet<int>? Cycle) Compact(
+        LayeredGraph g,
+        int[] root,
+        float[] offset,
+        float nodeSpacing,
+        float separation
+    )
     {
         int n = g.Count;
         var outgoing = new List<(int To, float Weight)>[n];
@@ -222,8 +234,7 @@ internal static class HierarchicalCoordinates
                         popped = stack.Pop();
                         onStack[popped] = false;
                         component.Add(popped);
-                    }
-                    while (popped != block);
+                    } while (popped != block);
                     if (component.Count > 1)
                         foreach (int member in component)
                             members.Add(member);
@@ -256,7 +267,12 @@ internal static class HierarchicalCoordinates
         }
 
         // Bottom-most blocks first, so a block that moves down frees slack for the ones above it.
-        var order = Enumerable.Range(0, g.RealCount).Where(i => root[i] == i).OrderByDescending(i => blockY[i]).ThenBy(i => i).ToList();
+        var order = Enumerable
+            .Range(0, g.RealCount)
+            .Where(i => root[i] == i)
+            .OrderByDescending(i => blockY[i])
+            .ThenBy(i => i)
+            .ToList();
         foreach (int block in order)
         {
             var centres = new List<float>();

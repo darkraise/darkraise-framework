@@ -23,10 +23,24 @@ public class NodeGraphCorridorRoutingTests
         return graph;
     }
 
-    internal static GraphNode Node(string id, float x, float y) => new() { Id = id, X = x, Y = y, Width = 100f, Height = 40f };
+    internal static GraphNode Node(string id, float x, float y) =>
+        new()
+        {
+            Id = id,
+            X = x,
+            Y = y,
+            Width = 100f,
+            Height = 40f,
+        };
 
     internal static GraphEdge Edge(string id, string from, string to) =>
-        new() { Id = id, SourceId = from, TargetId = to, Routing = GraphEdgeRouting.SmoothStep };
+        new()
+        {
+            Id = id,
+            SourceId = from,
+            TargetId = to,
+            Routing = GraphEdgeRouting.SmoothStep,
+        };
 
     /// <summary>a → c in a row with b between them.</summary>
     internal static NodeGraph Row(bool route = true)
@@ -71,11 +85,37 @@ public class NodeGraphCorridorRoutingTests
         var graph = Graph();
         var a = Node("a", 0f, 0f);
         var b = Node("b", 122f, 0f);
-        a.Handles.Add(new GraphHandle { Id = "out", Kind = HandleKind.Source, Side = HandleSide.Right, Offset = new GraphPoint(-12f, 0f) });
-        b.Handles.Add(new GraphHandle { Id = "in", Kind = HandleKind.Target, Side = HandleSide.Left, Offset = new GraphPoint(12f, 0f) });
+        a.Handles.Add(
+            new GraphHandle
+            {
+                Id = "out",
+                Kind = HandleKind.Source,
+                Side = HandleSide.Right,
+                Offset = new GraphPoint(-12f, 0f),
+            }
+        );
+        b.Handles.Add(
+            new GraphHandle
+            {
+                Id = "in",
+                Kind = HandleKind.Target,
+                Side = HandleSide.Left,
+                Offset = new GraphPoint(12f, 0f),
+            }
+        );
         graph.Nodes.Add(a);
         graph.Nodes.Add(b);
-        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "a", TargetId = "b", SourceHandleId = "out", TargetHandleId = "in", Routing = GraphEdgeRouting.SmoothStep });
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+                SourceHandleId = "out",
+                TargetHandleId = "in",
+                Routing = GraphEdgeRouting.SmoothStep,
+            }
+        );
         graph.EnsureEdgesRouted();
         Assert.Equal(0, graph.LastRoutingMetrics!.Occluded);
         Assert.Empty(graph.LastRoutingMetrics.WalledIn);
@@ -90,15 +130,46 @@ public class NodeGraphCorridorRoutingTests
         // link leaves through the bottom edge into a 16-px row gap and the router gives up.
         var graph = Graph();
         for (int c = 0; c < 2; c++)
-            for (int r = 0; r < 8; r++)
+        for (int r = 0; r < 8; r++)
+        {
+            var node = new GraphNode
             {
-                var node = new GraphNode { Id = $"n{c}{r}", X = 100f + (c * (232f + 32f)), Y = 100f + (r * (58f + 16f)), Width = 232f, Height = 58f };
-                node.Handles.Add(new GraphHandle { Id = "in", Kind = HandleKind.Target, Side = HandleSide.Left });
-                node.Handles.Add(new GraphHandle { Id = "out", Kind = HandleKind.Source, Side = HandleSide.Right });
-                graph.Nodes.Add(node);
-            }
+                Id = $"n{c}{r}",
+                X = 100f + (c * (232f + 32f)),
+                Y = 100f + (r * (58f + 16f)),
+                Width = 232f,
+                Height = 58f,
+            };
+            node.Handles.Add(
+                new GraphHandle
+                {
+                    Id = "in",
+                    Kind = HandleKind.Target,
+                    Side = HandleSide.Left,
+                }
+            );
+            node.Handles.Add(
+                new GraphHandle
+                {
+                    Id = "out",
+                    Kind = HandleKind.Source,
+                    Side = HandleSide.Right,
+                }
+            );
+            graph.Nodes.Add(node);
+        }
 
-        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "n00", TargetId = "n16", SourceHandleId = "out", TargetHandleId = "in", Routing = GraphEdgeRouting.SmoothStep });
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "n00",
+                TargetId = "n16",
+                SourceHandleId = "out",
+                TargetHandleId = "in",
+                Routing = GraphEdgeRouting.SmoothStep,
+            }
+        );
         graph.EnsureEdgesRouted();
         Assert.Equal(0, graph.LastRoutingMetrics!.Occluded);
         Assert.False(RunsUnder(graph, "e", "n01"));
@@ -198,7 +269,15 @@ public class NodeGraphCorridorRoutingTests
         var graph = Row();
         graph.Edges["e"]!.Waypoints.Add(new GraphPoint(250f, 100f));
         graph.Edges.Add(Edge("loop", "a", "a"));
-        graph.Edges.Add(new GraphEdge { Id = "bez", SourceId = "a", TargetId = "c", Routing = GraphEdgeRouting.Bezier });
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "bez",
+                SourceId = "a",
+                TargetId = "c",
+                Routing = GraphEdgeRouting.Bezier,
+            }
+        );
         graph.EnsureEdgesRouted();
         Assert.Equal(0, graph.LastRoutingMetrics!.Routed);
     }
@@ -211,7 +290,8 @@ public class NodeGraphCorridorRoutingTests
         graph.Nodes.Add(Node("b", 200f, 100f));
         graph.Edges.Add(Edge("e1", "a", "b"));
         graph.Edges.Add(Edge("e2", "a", "b"));
-        float x1 = VerticalRunX(graph, "e1"), x2 = VerticalRunX(graph, "e2");
+        float x1 = VerticalRunX(graph, "e1"),
+            x2 = VerticalRunX(graph, "e2");
         Assert.False(float.IsNaN(x1) || float.IsNaN(x2));
         Assert.NotEqual(x1, x2);
     }
@@ -251,14 +331,13 @@ public class NodeGraphCorridorRoutingTests
         graph.Edges.Add(Edge("e1", "a", "t"));
         graph.Edges.Add(Edge("e2", "b", "t"));
         graph.Edges.Add(Edge("e3", "c", "t"));
-        var routes = new[] { "e1", "e2", "e3" }
-            .Select(id => graph.PolylineFor(graph.Edges[id]!))
-            .ToList();
+        var routes = new[] { "e1", "e2", "e3" }.Select(id => graph.PolylineFor(graph.Edges[id]!)).ToList();
         foreach (var pair in routes.SelectMany((route, index) => routes.Skip(index + 1).Select(other => (route, other))))
         {
             Assert.DoesNotContain(
                 GraphGeometry.PolylineIntersections(pair.route, pair.other),
-                intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap);
+                intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap
+            );
         }
     }
 
@@ -321,17 +400,17 @@ public class NodeGraphCorridorRoutingTests
         var graph = Graph();
         graph.Nodes.Add(Node("a", 0f, 0f));
         graph.Nodes.Add(Node("b", 240f, 120f));
-        graph.Edges.Add(new GraphEdge
-        {
-            Id = "auto",
-            SourceId = "a",
-            TargetId = "b",
-            Routing = GraphEdgeRouting.Auto,
-        });
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "auto",
+                SourceId = "a",
+                TargetId = "b",
+                Routing = GraphEdgeRouting.Auto,
+            }
+        );
 
-        Assert.Equal(
-            [new GraphPoint(100f, 20f), new GraphPoint(240f, 140f)],
-            graph.PolylineFor(graph.Edges["auto"]!));
+        Assert.Equal([new GraphPoint(100f, 20f), new GraphPoint(240f, 140f)], graph.PolylineFor(graph.Edges["auto"]!));
         Assert.Equal(1, graph.LastRoutingMetrics!.Routed);
         Assert.Equal(0, graph.LastRoutingMetrics.Occluded);
     }
@@ -413,8 +492,22 @@ public class NodeGraphCorridorRoutingTests
         var graph = Graph();
         GraphNode PortNode(string id, float x, float y, HandleSide side, HandleKind kind)
         {
-            var node = new GraphNode { Id = id, X = x, Y = y, Width = 40f, Height = 40f };
-            node.Handles.Add(new GraphHandle { Id = "port", Side = side, Kind = kind });
+            var node = new GraphNode
+            {
+                Id = id,
+                X = x,
+                Y = y,
+                Width = 40f,
+                Height = 40f,
+            };
+            node.Handles.Add(
+                new GraphHandle
+                {
+                    Id = "port",
+                    Side = side,
+                    Kind = kind,
+                }
+            );
             return node;
         }
 
@@ -422,15 +515,25 @@ public class NodeGraphCorridorRoutingTests
         graph.Nodes.Add(PortNode("right", 120f, -20f, HandleSide.Left, HandleKind.Target));
         graph.Nodes.Add(PortNode("top", -20f, -120f, HandleSide.Bottom, HandleKind.Source));
         graph.Nodes.Add(PortNode("bottom", -20f, 120f, HandleSide.Top, HandleKind.Target));
-        graph.Edges.Add(new GraphEdge { Id = "horizontal", SourceId = "left", TargetId = "right", Routing = GraphEdgeRouting.Straight });
-        graph.Edges.Add(new GraphEdge
-        {
-            Id = "vertical",
-            SourceId = "top",
-            TargetId = "bottom",
-            Routing = GraphEdgeRouting.Straight,
-            IsResidualRoute = true,
-        });
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "horizontal",
+                SourceId = "left",
+                TargetId = "right",
+                Routing = GraphEdgeRouting.Straight,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "vertical",
+                SourceId = "top",
+                TargetId = "bottom",
+                Routing = GraphEdgeRouting.Straight,
+                IsResidualRoute = true,
+            }
+        );
 
         graph.EnsureEdgesRouted();
         var geometry = graph.ValidateGeometry();
@@ -457,24 +560,37 @@ public class NodeGraphCorridorRoutingTests
     public void PerimeterEllipseKeepsItsExactOutlineEndpoint()
     {
         var graph = Graph();
-        graph.Nodes.Add(new GraphNode
-        {
-            Id = "ellipse",
-            X = 0f,
-            Y = 0f,
-            Width = 120f,
-            Height = 80f,
-            Shape = GraphShape.Ellipse,
-            EdgeAttachment = EdgeAttachment.Perimeter,
-        });
-        graph.Nodes.Add(new GraphNode { Id = "target", X = 300f, Y = 140f, Width = 40f, Height = 40f });
-        graph.Edges.Add(new GraphEdge
-        {
-            Id = "edge",
-            SourceId = "ellipse",
-            TargetId = "target",
-            Routing = GraphEdgeRouting.Auto,
-        });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "ellipse",
+                X = 0f,
+                Y = 0f,
+                Width = 120f,
+                Height = 80f,
+                Shape = GraphShape.Ellipse,
+                EdgeAttachment = EdgeAttachment.Perimeter,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "target",
+                X = 300f,
+                Y = 140f,
+                Width = 40f,
+                Height = 40f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "edge",
+                SourceId = "ellipse",
+                TargetId = "target",
+                Routing = GraphEdgeRouting.Auto,
+            }
+        );
 
         var points = graph.PolylineFor(graph.Edges["edge"]!);
 
@@ -485,25 +601,38 @@ public class NodeGraphCorridorRoutingTests
     public void RelativeObstacleDoesNotReplaceTheShapeOutlineEndpoint()
     {
         var graph = Graph();
-        graph.Nodes.Add(new GraphNode
-        {
-            Id = "source",
-            X = 0f,
-            Y = 0f,
-            Width = 100f,
-            Height = 40f,
-            EdgeAttachment = EdgeAttachment.Perimeter,
-            RelativeObstacle = new GraphRect(20f, -10f, 60f, 60f),
-        });
-        graph.Nodes.Add(new GraphNode { Id = "blocker", X = 90f, Y = -20f, Width = 60f, Height = 80f });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "source",
+                X = 0f,
+                Y = 0f,
+                Width = 100f,
+                Height = 40f,
+                EdgeAttachment = EdgeAttachment.Perimeter,
+                RelativeObstacle = new GraphRect(20f, -10f, 60f, 60f),
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "blocker",
+                X = 90f,
+                Y = -20f,
+                Width = 60f,
+                Height = 80f,
+            }
+        );
         graph.Nodes.Add(Node("target", 300f, 0f));
-        graph.Edges.Add(new GraphEdge
-        {
-            Id = "edge",
-            SourceId = "source",
-            TargetId = "target",
-            Routing = GraphEdgeRouting.Auto,
-        });
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "edge",
+                SourceId = "source",
+                TargetId = "target",
+                Routing = GraphEdgeRouting.Auto,
+            }
+        );
 
         var points = graph.PolylineFor(graph.Edges["edge"]!);
 
@@ -516,16 +645,18 @@ public class NodeGraphCorridorRoutingTests
         static NodeGraph Create(bool reverse)
         {
             var graph = Graph();
-            graph.Nodes.Add(new GraphNode
-            {
-                Id = "hub",
-                X = 300f,
-                Y = 260f,
-                Width = 120f,
-                Height = 80f,
-                Shape = GraphShape.Ellipse,
-                EdgeAttachment = EdgeAttachment.Perimeter,
-            });
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = "hub",
+                    X = 300f,
+                    Y = 260f,
+                    Width = 120f,
+                    Height = 80f,
+                    Shape = GraphShape.Ellipse,
+                    EdgeAttachment = EdgeAttachment.Perimeter,
+                }
+            );
             (string Id, float X, float Y, int Rotation)[] leaves =
             [
                 ("east", 620f, 280f, 0),
@@ -535,38 +666,43 @@ public class NodeGraphCorridorRoutingTests
             ];
             foreach (var leaf in leaves)
             {
-                graph.Nodes.Add(new GraphNode
-                {
-                    Id = leaf.Id,
-                    X = leaf.X,
-                    Y = leaf.Y,
-                    Width = 40f,
-                    Height = 40f,
-                    EdgeAttachment = EdgeAttachment.Perimeter,
-                });
+                graph.Nodes.Add(
+                    new GraphNode
+                    {
+                        Id = leaf.Id,
+                        X = leaf.X,
+                        Y = leaf.Y,
+                        Width = 40f,
+                        Height = 40f,
+                        EdgeAttachment = EdgeAttachment.Perimeter,
+                    }
+                );
             }
 
             foreach (var leaf in (reverse ? leaves.Reverse() : leaves))
             {
-                graph.Edges.Add(new GraphEdge
-                {
-                    Id = $"hub-{leaf.Id}",
-                    SourceId = "hub",
-                    TargetId = leaf.Id,
-                    Routing = GraphEdgeRouting.Auto,
-                    IsPlanarAcceptedRoute = true,
-                    SourceRotationIndex = leaf.Rotation,
-                    SourceRotationCount = leaves.Length,
-                });
+                graph.Edges.Add(
+                    new GraphEdge
+                    {
+                        Id = $"hub-{leaf.Id}",
+                        SourceId = "hub",
+                        TargetId = leaf.Id,
+                        Routing = GraphEdgeRouting.Auto,
+                        IsPlanarAcceptedRoute = true,
+                        SourceRotationIndex = leaf.Rotation,
+                        SourceRotationCount = leaves.Length,
+                    }
+                );
             }
             graph.EnsureEdgesRouted();
             return graph;
         }
 
-        static (string EdgeId, GraphPoint Point)[] Ports(NodeGraph graph) => graph.Edges
-            .Select(edge => (edge.Id, graph.PolylineFor(edge)[0]))
-            .OrderBy(item => item.Id, StringComparer.Ordinal)
-            .ToArray();
+        static (string EdgeId, GraphPoint Point)[] Ports(NodeGraph graph) =>
+            graph
+                .Edges.Select(edge => (edge.Id, graph.PolylineFor(edge)[0]))
+                .OrderBy(item => item.Id, StringComparer.Ordinal)
+                .ToArray();
 
         NodeGraph forward = Create(reverse: false);
         NodeGraph reversed = Create(reverse: true);
@@ -575,12 +711,15 @@ public class NodeGraphCorridorRoutingTests
         Assert.Equal(ports, Ports(reversed));
         Assert.Equal(4, forward.LastRoutingMetrics!.Routed);
         Assert.Equal(0, forward.LastRoutingMetrics.Occluded);
-        Assert.All(ports, item =>
-        {
-            float nx = (item.Point.X - 360f) / 60f;
-            float ny = (item.Point.Y - 300f) / 40f;
-            Assert.InRange(MathF.Abs((nx * nx) + (ny * ny) - 1f), 0f, 0.001f);
-        });
+        Assert.All(
+            ports,
+            item =>
+            {
+                float nx = (item.Point.X - 360f) / 60f;
+                float ny = (item.Point.Y - 300f) / 40f;
+                Assert.InRange(MathF.Abs((nx * nx) + (ny * ny) - 1f), 0f, 0.001f);
+            }
+        );
 
         var rotation = new Dictionary<string, int>(StringComparer.Ordinal)
         {
@@ -592,14 +731,18 @@ public class NodeGraphCorridorRoutingTests
         var angles = ports.ToDictionary(
             item => item.EdgeId,
             item => Normalize(MathF.Atan2(item.Point.Y - 300f, item.Point.X - 360f)),
-            StringComparer.Ordinal);
+            StringComparer.Ordinal
+        );
         float phase = angles["hub-east"];
-        Assert.All(angles, pair => Assert.InRange(
-            MathF.Abs(CircularDifference(
-                pair.Value,
-                phase + (MathF.Tau * rotation[pair.Key] / rotation.Count))),
-            0f,
-            0.001f));
+        Assert.All(
+            angles,
+            pair =>
+                Assert.InRange(
+                    MathF.Abs(CircularDifference(pair.Value, phase + (MathF.Tau * rotation[pair.Key] / rotation.Count))),
+                    0f,
+                    0.001f
+                )
+        );
 
         static float Normalize(float angle)
         {

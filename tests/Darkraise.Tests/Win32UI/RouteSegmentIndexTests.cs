@@ -23,7 +23,9 @@ public class RouteSegmentIndexTests
 
             var candidate = RandomPolyline(random);
             bool candidateResidual = random.Next(2) == 0;
-            int disallowed = 0, crossings = 0, overlaps = 0;
+            int disallowed = 0,
+                crossings = 0,
+                overlaps = 0;
             bool anyProperOrOverlap = false;
             foreach (var (points, residual) in previous)
             {

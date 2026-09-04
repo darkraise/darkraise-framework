@@ -266,7 +266,16 @@ public class NodeGraphMarqueeTests
     private static NodeGraph Fixture()
     {
         var graph = NodeGraphDragModeTests.Canvas();
-        graph.Nodes.Add(new GraphNode { Id = "b", X = 300f, Y = 300f, Width = 80f, Height = 40f });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Y = 300f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
         return graph;
     }
 
@@ -349,7 +358,14 @@ public class NodeGraphMarqueeTests
     /// </summary>
     public static IEnumerable<object[]> MatrixCells()
     {
-        var rows = new (CanvasDragMode Mode, MouseButton Button, string Modifier, string Gesture, int AfterSweep, int AfterClick)[]
+        var rows = new (
+            CanvasDragMode Mode,
+            MouseButton Button,
+            string Modifier,
+            string Gesture,
+            int AfterSweep,
+            int AfterClick
+        )[]
         {
             (CanvasDragMode.Marquee, MouseButton.Left, "", "Marquee", 0, 0),
             (CanvasDragMode.Marquee, MouseButton.Left, "shift", "Marquee", 1, 1),
@@ -385,7 +401,14 @@ public class NodeGraphMarqueeTests
 
     [Theory]
     [MemberData(nameof(MatrixCells))]
-    public void InteractionMatrix(CanvasDragMode mode, MouseButton button, string modifier, bool moved, string expectedGesture, int expectedSelected)
+    public void InteractionMatrix(
+        CanvasDragMode mode,
+        MouseButton button,
+        string modifier,
+        bool moved,
+        string expectedGesture,
+        int expectedSelected
+    )
     {
         var graph = Fixture();
         graph.Options.Interaction.CanvasDragMode = mode;
@@ -393,7 +416,14 @@ public class NodeGraphMarqueeTests
         int raised = 0;
         graph.ContextRequested += (_, _) => raised++;
 
-        graph.OnMouseDownForTests(button, 790, 590, shift: modifier == "shift", control: modifier == "control", space: modifier == "space");
+        graph.OnMouseDownForTests(
+            button,
+            790,
+            590,
+            shift: modifier == "shift",
+            control: modifier == "control",
+            space: modifier == "space"
+        );
         Assert.Equal(expectedGesture, graph.CurrentModeForTests.ToString());
 
         int end = moved ? 700 : 790;

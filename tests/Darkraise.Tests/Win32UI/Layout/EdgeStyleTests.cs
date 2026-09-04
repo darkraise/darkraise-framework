@@ -37,7 +37,10 @@ public class EdgeStyleTests
     {
         var wide = new TreeLayout { Options = new() { Placer = TreePlacer.Compact } }.Compute(Fan(6));
         Assert.Equal(96f, wide.Positions["c0"].X);
-        var straight = new TreeLayout { Options = new() { Placer = TreePlacer.Compact, EdgeStyle = LayoutEdgeStyle.Curved } }.Compute(Fan(6));
+        var straight = new TreeLayout
+        {
+            Options = new() { Placer = TreePlacer.Compact, EdgeStyle = LayoutEdgeStyle.Curved },
+        }.Compute(Fan(6));
         Assert.Equal(80f, straight.Positions["c0"].X);
     }
 
@@ -53,7 +56,12 @@ public class EdgeStyleTests
     public void TheCounterMeasuresStraightSegmentsInStraightMode()
     {
         var graph = new LayoutGraph([Node("a"), Node("b"), Node("c")], [new("a", "c")]);
-        var at = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(80f, 0f), ["c"] = new(160f, 0f) };
+        var at = new Dictionary<string, GraphPoint>
+        {
+            ["a"] = new(0f, 0f),
+            ["b"] = new(80f, 0f),
+            ["c"] = new(160f, 0f),
+        };
         var step = LayoutMetricsCounter.Count(graph, at, 0);
         var straight = LayoutMetricsCounter.Count(graph, at, 0, true, LayoutEdgeStyle.Straight);
         Assert.Equal(1, step.Occlusions);
@@ -64,7 +72,13 @@ public class EdgeStyleTests
 
         // A crossing the step path has that the straight one does not.
         var cross = new LayoutGraph([Node("a"), Node("b"), Node("c"), Node("d")], [new("a", "b"), new("c", "d")]);
-        var crossAt = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 4f), ["b"] = new(160f, 60f), ["c"] = new(0f, 60f), ["d"] = new(80f, 0f) };
+        var crossAt = new Dictionary<string, GraphPoint>
+        {
+            ["a"] = new(0f, 4f),
+            ["b"] = new(160f, 60f),
+            ["c"] = new(0f, 60f),
+            ["d"] = new(80f, 0f),
+        };
         var stepCross = LayoutMetricsCounter.Count(cross, crossAt, 0);
         var straightCross = LayoutMetricsCounter.Count(cross, crossAt, 0, true, LayoutEdgeStyle.Straight);
         Assert.Equal(stepCross.StraightCrossings, straightCross.Crossings);

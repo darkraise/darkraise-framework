@@ -118,7 +118,9 @@ public sealed class RsonRoundTripTests
 
         string back = RsonWriter.Write(doc);
         Assert.Contains("\"ConstellationCount\"", back, StringComparison.Ordinal);
-        Assert.True(back.IndexOf("ConstellationCount", StringComparison.Ordinal) < back.IndexOf("\"Variables\"", StringComparison.Ordinal));
+        Assert.True(
+            back.IndexOf("ConstellationCount", StringComparison.Ordinal) < back.IndexOf("\"Variables\"", StringComparison.Ordinal)
+        );
         Assert.Single(RsonReader.Read(back).Objects);
     }
 }

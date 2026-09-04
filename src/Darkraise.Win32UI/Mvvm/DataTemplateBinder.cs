@@ -112,7 +112,8 @@ public static class DataTemplateBinder
     /// Creates a view from an explicit <see cref="RegisterAot{TViewModel,TView}"/> mapping. A missing mapping is an
     /// error rather than a convention/reflection fallback: a NativeAOT build must root every reachable view explicitly.
     /// </summary>
-    public static Control CreateRegisteredViewForModel(DarkraiseScreen viewModel) => CreateRegisteredViewWithInstance(viewModel).Root;
+    public static Control CreateRegisteredViewForModel(DarkraiseScreen viewModel) =>
+        CreateRegisteredViewWithInstance(viewModel).Root;
 
     /// <summary>NativeAOT-safe counterpart of <see cref="CreateViewWithInstance"/>.</summary>
     public static (Control Root, object View) CreateRegisteredViewWithInstance(DarkraiseScreen viewModel)
@@ -134,7 +135,9 @@ public static class DataTemplateBinder
     /// a silent null here used to surface as an inexplicably blank window.
     /// </summary>
     [RequiresUnreferencedCode("View creation uses reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
-    [RequiresDynamicCode("Convention-based view creation can close generic view types at runtime. Use RegisterAot for NativeAOT compatibility.")]
+    [RequiresDynamicCode(
+        "Convention-based view creation can close generic view types at runtime. Use RegisterAot for NativeAOT compatibility."
+    )]
     public static Control? CreateViewForModel(DarkraiseScreen viewModel) => CreateViewWithInstance(viewModel).Root;
 
     /// <summary>
@@ -144,7 +147,9 @@ public static class DataTemplateBinder
     /// configure the Window before the body is attached.
     /// </summary>
     [RequiresUnreferencedCode("View creation uses reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
-    [RequiresDynamicCode("Convention-based view creation can close generic view types at runtime. Use RegisterAot for NativeAOT compatibility.")]
+    [RequiresDynamicCode(
+        "Convention-based view creation can close generic view types at runtime. Use RegisterAot for NativeAOT compatibility."
+    )]
     public static (Control? Root, object? View) CreateViewWithInstance(DarkraiseScreen viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);

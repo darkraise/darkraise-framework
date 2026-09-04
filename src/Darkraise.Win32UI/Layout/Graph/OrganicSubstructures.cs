@@ -49,7 +49,8 @@ internal static class OrganicSubstructures
         Func<int, FanSpan> span,
         float columnGap,
         float rowGap,
-        float spring)
+        float spring
+    )
     {
         var spokesOf = new List<int>[n];
         for (int i = 0; i < n; i++)
@@ -87,10 +88,7 @@ internal static class OrganicSubstructures
                 radius = MathF.Max(radius, ChordRadius(diagonal, MathF.PI / 2f / (ordered + 1)));
             if (free > 0)
                 radius = MathF.Max(radius, ChordRadius(diagonal, (east ? MathF.PI : 2f * MathF.PI) / (free + busy)));
-            fans[hub] = new Fan(
-                radius,
-                radius + (footprint / 2f),
-                2f * MathF.Asin(MathF.Min(1f, diagonal / (2f * radius))));
+            fans[hub] = new Fan(radius, radius + (footprint / 2f), 2f * MathF.Asin(MathF.Min(1f, diagonal / (2f * radius))));
         }
 
         return fans;
@@ -138,8 +136,7 @@ internal static class OrganicSubstructures
                 popped = stack.Pop();
                 onStack.Remove(popped);
                 component.Add(popped);
-            }
-            while (popped != v);
+            } while (popped != v);
             component.Sort();
             result.Add(component);
         }
@@ -234,9 +231,9 @@ internal static class OrganicSubstructures
         var members = ids.ToHashSet();
         var inDegree = ids.ToDictionary(id => id, _ => 0);
         foreach (int id in ids)
-            foreach (int target in outgoing[id])
-                if (members.Contains(target))
-                    inDegree[target]++;
+        foreach (int target in outgoing[id])
+            if (members.Contains(target))
+                inDegree[target]++;
 
         var depth = ids.ToDictionary(id => id, _ => 0);
         var remaining = new HashSet<int>(ids);

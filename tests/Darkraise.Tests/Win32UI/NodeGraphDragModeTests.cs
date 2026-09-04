@@ -20,7 +20,16 @@ public class NodeGraphDragModeTests
         };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         graph.SetDragThresholdForTests(4, 4);
-        graph.Nodes.Add(new GraphNode { Id = "a", X = 100f, Y = 100f, Width = 80f, Height = 40f });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 100f,
+                Y = 100f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
         return graph;
     }
 
@@ -252,7 +261,10 @@ public class NodeGraphDragModeTests
         var graph = NodeGraphEdgeStyleTests.TwoNodes();
         graph.SetDragThresholdForTests(4, 4);
         graph.Options.Interaction.CanvasDragMode = CanvasDragMode.Pan;
-        var anchor = graph.GraphToScreen(graph.PathFor(graph.Edges["e"]!)!.LabelAnchor.X, graph.PathFor(graph.Edges["e"]!)!.LabelAnchor.Y);
+        var anchor = graph.GraphToScreen(
+            graph.PathFor(graph.Edges["e"]!)!.LabelAnchor.X,
+            graph.PathFor(graph.Edges["e"]!)!.LabelAnchor.Y
+        );
 
         graph.OnMouseDownForTests(MouseButton.Left, (int)anchor.X, (int)anchor.Y);
         graph.OnMouseUpForTests(MouseButton.Left, (int)anchor.X, (int)anchor.Y);

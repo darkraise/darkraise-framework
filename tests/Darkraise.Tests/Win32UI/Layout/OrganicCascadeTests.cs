@@ -7,11 +7,32 @@ public class OrganicCascadeTests
 {
     private static int[] Rank(int n) => Enumerable.Range(0, n).ToArray();
 
-    private static Dictionary<int, (float X, float Y)> Place(int n, List<int>[] o, List<int>[] i, HashSet<int>? pinned = null, float edgeSpacing = 0f, int fold = 8, float minimumGap = 0f)
+    private static Dictionary<int, (float X, float Y)> Place(
+        int n,
+        List<int>[] o,
+        List<int>[] i,
+        HashSet<int>? pinned = null,
+        float edgeSpacing = 0f,
+        int fold = 8,
+        float minimumGap = 0f
+    )
     {
         var ids = Enumerable.Range(0, n).ToList();
         var depth = OrganicSubstructures.Depths(ids, o, Rank(n));
-        return OrganicCascade.Place(ids, o, i, Rank(n), depth, _ => (40f, 20f), 40f, 16f, edgeSpacing, pinned ?? [], fold, minimumGap);
+        return OrganicCascade.Place(
+            ids,
+            o,
+            i,
+            Rank(n),
+            depth,
+            _ => (40f, 20f),
+            40f,
+            16f,
+            edgeSpacing,
+            pinned ?? [],
+            fold,
+            minimumGap
+        );
     }
 
     private static (List<int>[] Outgoing, List<int>[] Incoming) Chain(int n) =>
@@ -21,13 +42,13 @@ public class OrganicCascadeTests
     {
         var ids = at.Keys.OrderBy(id => id).ToList();
         for (int a = 0; a < ids.Count; a++)
-            for (int b = a + 1; b < ids.Count; b++)
-            {
-                var p = at[ids[a]];
-                var q = at[ids[b]];
-                bool overlap = p.X < q.X + 40f && q.X < p.X + 40f && p.Y < q.Y + 20f && q.Y < p.Y + 20f;
-                Assert.False(overlap, $"{ids[a]} at {p} overlaps {ids[b]} at {q}");
-            }
+        for (int b = a + 1; b < ids.Count; b++)
+        {
+            var p = at[ids[a]];
+            var q = at[ids[b]];
+            bool overlap = p.X < q.X + 40f && q.X < p.X + 40f && p.Y < q.Y + 20f && q.Y < p.Y + 20f;
+            Assert.False(overlap, $"{ids[a]} at {p} overlaps {ids[b]} at {q}");
+        }
     }
 
     [Fact]
@@ -178,7 +199,10 @@ public class OrganicCascadeTests
             {
                 var a = at[children[k - 1]];
                 var b = at[children[k]];
-                Assert.True(b.Y > a.Y || (b.Y == a.Y && b.X > a.X), $"{children[k]} does not sort after {children[k - 1]} under {parent}");
+                Assert.True(
+                    b.Y > a.Y || (b.Y == a.Y && b.X > a.X),
+                    $"{children[k]} does not sort after {children[k - 1]} under {parent}"
+                );
             }
     }
 

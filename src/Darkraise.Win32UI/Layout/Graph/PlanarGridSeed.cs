@@ -4,7 +4,8 @@ using Darkraise.Win32UI.Controls;
 
 internal sealed record PlanarSeedResult(
     IReadOnlyDictionary<int, GraphPoint> Positions,
-    IReadOnlyList<IReadOnlyList<int>> ProtectedFaces);
+    IReadOnlyList<IReadOnlyList<int>> ProtectedFaces
+);
 
 /// <summary>
 /// Constructs a deterministic straight-line integer-grid drawing from a planar rotation system.
@@ -17,7 +18,8 @@ internal static class PlanarGridSeed
         int nodeCount,
         IReadOnlyList<PlanarEdge> edges,
         IReadOnlyDictionary<int, IReadOnlyList<int>> rotation,
-        IReadOnlyList<int> rank)
+        IReadOnlyList<int> rank
+    )
     {
         Validate(nodeCount, edges, rotation, rank);
         if (nodeCount == 0)
@@ -25,7 +27,8 @@ internal static class PlanarGridSeed
 
         var orderedEdges = edges
             .Select(edge => edge.A < edge.B ? edge : edge with { A = edge.B, B = edge.A })
-            .OrderBy(edge => edge.Id).ToArray();
+            .OrderBy(edge => edge.Id)
+            .ToArray();
         var edgeById = orderedEdges.ToDictionary(edge => edge.Id);
         var positioned = new SortedDictionary<int, GridPoint>();
         long componentX = 0;
@@ -33,8 +36,7 @@ internal static class PlanarGridSeed
         foreach (var component in ConnectedComponents(nodeCount, orderedEdges, rank))
         {
             var member = component.ToHashSet();
-            var componentEdges = orderedEdges
-                .Where(edge => member.Contains(edge.A) && member.Contains(edge.B)).ToArray();
+            var componentEdges = orderedEdges.Where(edge => member.Contains(edge.A) && member.Contains(edge.B)).ToArray();
             Dictionary<int, GridPoint> local;
             if (component.Length == 1)
             {
@@ -42,11 +44,7 @@ internal static class PlanarGridSeed
             }
             else if (component.Length == 2)
             {
-                local = new()
-                {
-                    [component[0]] = new(0, 0),
-                    [component[1]] = new(1, 0),
-                };
+                local = new() { [component[0]] = new(0, 0), [component[1]] = new(1, 0) };
             }
             else
             {
@@ -62,7 +60,9 @@ internal static class PlanarGridSeed
                 }
                 if (!RotationMatches(local, componentEdges, rotation, component))
                     throw new ArgumentException(
-                        "The supplied rotation is not compatible with its planar edge set.", nameof(rotation));
+                        "The supplied rotation is not compatible with its planar edge set.",
+                        nameof(rotation)
+                    );
             }
 
             long minX = local.Values.Min(point => point.X);
@@ -71,8 +71,7 @@ internal static class PlanarGridSeed
             foreach (int vertex in component)
             {
                 var point = local[vertex];
-                positioned.Add(vertex, new GridPoint(
-                    checked(componentX + point.X - minX), checked(point.Y - minY)));
+                positioned.Add(vertex, new GridPoint(checked(componentX + point.X - minX), checked(point.Y - minY)));
             }
             componentX = checked(componentX + maxX - minX + 2);
         }
@@ -85,17 +84,20 @@ internal static class PlanarGridSeed
             .Select(face => OrientAndNormalize(face, result, rank))
             .OrderBy(face => face.Min(vertex => rank[vertex]))
             .ThenBy(face => string.Join(",", face))
-            .Select(face => (IReadOnlyList<int>)new StableList<int>(face)).ToArray();
+            .Select(face => (IReadOnlyList<int>)new StableList<int>(face))
+            .ToArray();
         return new(
             new StableDictionary<int, GraphPoint>(result.OrderBy(pair => pair.Key)),
-            new StableList<IReadOnlyList<int>>(protectedFaces));
+            new StableList<IReadOnlyList<int>>(protectedFaces)
+        );
     }
 
     private static void Validate(
         int nodeCount,
         IReadOnlyList<PlanarEdge> edges,
         IReadOnlyDictionary<int, IReadOnlyList<int>> rotation,
-        IReadOnlyList<int> rank)
+        IReadOnlyList<int> rank
+    )
     {
         if (nodeCount < 0)
             throw new ArgumentOutOfRangeException(nameof(nodeCount), nodeCount, "Node count cannot be negative.");
@@ -105,38 +107,48 @@ internal static class PlanarGridSeed
         if (rank.Count != nodeCount)
             throw new ArgumentException($"Rank must contain exactly {nodeCount} entries.", nameof(rank));
 
-        var duplicateIds = edges.GroupBy(edge => edge.Id).Where(group => group.Count() > 1)
-            .Select(group => group.Key).OrderBy(id => id).ToArray();
+        var duplicateIds = edges
+            .GroupBy(edge => edge.Id)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .OrderBy(id => id)
+            .ToArray();
         if (duplicateIds.Length > 0)
             throw new ArgumentException(
-                $"Edge ids must be unique. Duplicate ids: {string.Join(", ", duplicateIds)}.", nameof(edges));
+                $"Edge ids must be unique. Duplicate ids: {string.Join(", ", duplicateIds)}.",
+                nameof(edges)
+            );
 
         var pairs = new HashSet<(int A, int B)>();
         foreach (var edge in edges.OrderBy(edge => edge.Id))
         {
             if ((uint)edge.A >= (uint)nodeCount || (uint)edge.B >= (uint)nodeCount)
-                throw new ArgumentOutOfRangeException(nameof(edges),
-                    $"Edge {edge.Id} has endpoint ({edge.A}, {edge.B}) outside [0, {nodeCount}).");
+                throw new ArgumentOutOfRangeException(
+                    nameof(edges),
+                    $"Edge {edge.Id} has endpoint ({edge.A}, {edge.B}) outside [0, {nodeCount})."
+                );
             if (edge.A == edge.B)
                 throw new ArgumentException($"Accepted planar edges cannot contain self-loop {edge.Id}.", nameof(edges));
             if (!pairs.Add((Math.Min(edge.A, edge.B), Math.Max(edge.A, edge.B))))
                 throw new ArgumentException("Accepted planar edges must be a simple graph.", nameof(edges));
         }
 
-        var expected = Enumerable.Range(0, nodeCount).ToDictionary(
-            node => node,
-            node => edges.Where(edge => edge.A == node || edge.B == node)
-                .Select(edge => edge.Id).OrderBy(id => id).ToArray());
+        var expected = Enumerable
+            .Range(0, nodeCount)
+            .ToDictionary(
+                node => node,
+                node => edges.Where(edge => edge.A == node || edge.B == node).Select(edge => edge.Id).OrderBy(id => id).ToArray()
+            );
         if (rotation.Count != nodeCount || !Enumerable.Range(0, nodeCount).All(rotation.ContainsKey))
             throw new ArgumentException("Rotation must contain exactly one entry for every node.", nameof(rotation));
         for (int node = 0; node < nodeCount; node++)
         {
-            var around = rotation[node]
-                ?? throw new ArgumentException($"Rotation at node {node} is null.", nameof(rotation));
-            if (!around.OrderBy(id => id).SequenceEqual(expected[node])
-                || around.Distinct().Count() != around.Count)
+            var around = rotation[node] ?? throw new ArgumentException($"Rotation at node {node} is null.", nameof(rotation));
+            if (!around.OrderBy(id => id).SequenceEqual(expected[node]) || around.Distinct().Count() != around.Count)
                 throw new ArgumentException(
-                    $"Rotation at node {node} does not contain every incident edge exactly once.", nameof(rotation));
+                    $"Rotation at node {node} does not contain every incident edge exactly once.",
+                    nameof(rotation)
+                );
         }
         if (edges.Count > 0)
             ValidateCellularRotation(nodeCount, edges, rotation);
@@ -145,14 +157,18 @@ internal static class PlanarGridSeed
     private static void ValidateCellularRotation(
         int nodeCount,
         IReadOnlyList<PlanarEdge> edges,
-        IReadOnlyDictionary<int, IReadOnlyList<int>> rotation)
+        IReadOnlyDictionary<int, IReadOnlyList<int>> rotation
+    )
     {
         var faces = EnumerateFaces(
-            Enumerable.Range(0, nodeCount), edges.ToDictionary(edge => edge.Id),
-            rotation.ToDictionary(pair => pair.Key, pair => pair.Value.ToList()));
+            Enumerable.Range(0, nodeCount),
+            edges.ToDictionary(edge => edge.Id),
+            rotation.ToDictionary(pair => pair.Key, pair => pair.Value.ToList())
+        );
         var components = ConnectedComponents(nodeCount, edges, Enumerable.Range(0, nodeCount).ToArray());
-        int isolates = components.Count(component => component.Length == 1
-            && !edges.Any(edge => edge.A == component[0] || edge.B == component[0]));
+        int isolates = components.Count(component =>
+            component.Length == 1 && !edges.Any(edge => edge.A == component[0] || edge.B == component[0])
+        );
         if (nodeCount - edges.Count + faces.Count != (2 * components.Count) - isolates)
             throw new ArgumentException("Rotation is not a cellular planar embedding.", nameof(rotation));
     }
@@ -173,8 +189,7 @@ internal static class PlanarGridSeed
         if (faces.Count == 0)
             throw new ArgumentException("Embedding has no edge-bearing face.", nameof(embedding));
 
-        var outer = faces.OrderByDescending(face => face.Count)
-            .ThenBy(face => CycleKey(face, rank)).First();
+        var outer = faces.OrderByDescending(face => face.Count).ThenBy(face => CycleKey(face, rank)).First();
         foreach (var face in faces.OrderBy(face => CycleKey(face, rank)))
             TriangulateFace(embedding, face[0], face[1]);
         int v1 = outer[0];
@@ -186,7 +201,8 @@ internal static class PlanarGridSeed
         MutableEmbedding embedding,
         int startingVertex,
         int outgoingVertex,
-        HashSet<(int From, int To)> counted)
+        HashSet<(int From, int To)> counted
+    )
     {
         if (!counted.Add((startingVertex, outgoingVertex)))
             return [];
@@ -250,7 +266,8 @@ internal static class PlanarGridSeed
     private static CanonicalEntry[] CanonicalOrdering(
         MutableEmbedding embedding,
         IReadOnlyList<int> outerFace,
-        IReadOnlyList<int> rank)
+        IReadOnlyList<int> rank
+    )
     {
         int v1 = outerFace[0];
         int v2 = outerFace[1];
@@ -268,9 +285,12 @@ internal static class PlanarGridSeed
         for (int k = embedding.Vertices.Length - 1; k >= 2; k--)
         {
             var outerSet = outer.ToHashSet();
-            int candidate = outer.Where(vertex => vertex != v1 && vertex != v2)
+            int candidate = outer
+                .Where(vertex => vertex != v1 && vertex != v2)
                 .Where(vertex => embedding.Rotation[vertex].Count(outerSet.Contains) == 2)
-                .OrderBy(vertex => rank[vertex]).ThenBy(vertex => vertex).FirstOrDefault(-1);
+                .OrderBy(vertex => rank[vertex])
+                .ThenBy(vertex => vertex)
+                .FirstOrDefault(-1);
             if (candidate < 0)
                 throw new InvalidOperationException("Triangulated embedding has no canonical-order candidate.");
 
@@ -370,30 +390,28 @@ internal static class PlanarGridSeed
         int nodeCount,
         IReadOnlyList<PlanarEdge> edges,
         IReadOnlyDictionary<int, IReadOnlyList<int>> rotation,
-        IReadOnlyList<int> rank)
+        IReadOnlyList<int> rank
+    )
     {
         var result = new List<int[]>();
         foreach (var block in FindBlocks(nodeCount, edges, rank).Where(block => block.Edges.Length >= 3))
         {
             var ids = block.Edges.Select(edge => edge.Id).ToHashSet();
             var blockRotation = block.Vertices.ToDictionary(
-                vertex => vertex, vertex => rotation[vertex].Where(ids.Contains).ToList());
-            foreach (var face in EnumerateFaces(
-                         block.Vertices, block.Edges.ToDictionary(edge => edge.Id), blockRotation))
+                vertex => vertex,
+                vertex => rotation[vertex].Where(ids.Contains).ToList()
+            );
+            foreach (var face in EnumerateFaces(block.Vertices, block.Edges.ToDictionary(edge => edge.Id), blockRotation))
             {
                 if (face.Vertices.Count < 3 || face.Vertices.Count != face.Vertices.Distinct().Count())
                     throw new ArgumentException("Biconnected block has a repeated face vertex.", nameof(rotation));
                 result.Add(CanonicalUndirectedCycle(face.Vertices, rank));
             }
         }
-        return result.Distinct(CycleComparer.Instance)
-            .OrderBy(face => CycleKey(face, rank)).Cast<IReadOnlyList<int>>().ToArray();
+        return result.Distinct(CycleComparer.Instance).OrderBy(face => CycleKey(face, rank)).Cast<IReadOnlyList<int>>().ToArray();
     }
 
-    private static IReadOnlyList<EdgeBlock> FindBlocks(
-        int nodeCount,
-        IReadOnlyList<PlanarEdge> edges,
-        IReadOnlyList<int> rank)
+    private static IReadOnlyList<EdgeBlock> FindBlocks(int nodeCount, IReadOnlyList<PlanarEdge> edges, IReadOnlyList<int> rank)
     {
         var adjacency = Enumerable.Range(0, nodeCount).Select(_ => new List<int>()).ToArray();
         for (int edge = 0; edge < edges.Count; edge++)
@@ -402,11 +420,14 @@ internal static class PlanarGridSeed
             adjacency[edges[edge].B].Add(edge);
         }
         for (int node = 0; node < nodeCount; node++)
-            adjacency[node].Sort((left, right) =>
-            {
-                int compared = CompareVertex(Other(edges[left], node), Other(edges[right], node), rank);
-                return compared != 0 ? compared : edges[left].Id.CompareTo(edges[right].Id);
-            });
+            adjacency[node]
+                .Sort(
+                    (left, right) =>
+                    {
+                        int compared = CompareVertex(Other(edges[left], node), Other(edges[right], node), rank);
+                        return compared != 0 ? compared : edges[left].Id.CompareTo(edges[right].Id);
+                    }
+                );
 
         int time = 0;
         var discovery = Enumerable.Repeat(-1, nodeCount).ToArray();
@@ -417,12 +438,19 @@ internal static class PlanarGridSeed
             if (discovery[root] < 0 && adjacency[root].Count > 0)
                 Visit(root, -1);
 
-        return found.Select(block => new EdgeBlock(
+        return found
+            .Select(block => new EdgeBlock(
                 block,
-                block.SelectMany(edge => new[] { edge.A, edge.B }).Distinct()
-                    .OrderBy(vertex => rank[vertex]).ThenBy(vertex => vertex).ToArray()))
+                block
+                    .SelectMany(edge => new[] { edge.A, edge.B })
+                    .Distinct()
+                    .OrderBy(vertex => rank[vertex])
+                    .ThenBy(vertex => vertex)
+                    .ToArray()
+            ))
             .OrderBy(block => block.Vertices.Min(vertex => rank[vertex]))
-            .ThenBy(block => block.Edges.Min(edge => edge.Id)).ToArray();
+            .ThenBy(block => block.Edges.Min(edge => edge.Id))
+            .ToArray();
 
         void Visit(int node, int parentEdge)
         {
@@ -456,8 +484,7 @@ internal static class PlanarGridSeed
             {
                 edgeIndex = stack.Pop();
                 block.Add(edges[edgeIndex]);
-            }
-            while (edgeIndex != stop);
+            } while (edgeIndex != stop);
             return block.OrderBy(edge => edge.Id).ToArray();
         }
     }
@@ -465,7 +492,8 @@ internal static class PlanarGridSeed
     private static IReadOnlyList<FaceWalk> EnumerateFaces(
         IEnumerable<int> vertices,
         IReadOnlyDictionary<int, PlanarEdge> edges,
-        IReadOnlyDictionary<int, List<int>> rotation)
+        IReadOnlyDictionary<int, List<int>> rotation
+    )
     {
         var visited = new HashSet<(int Vertex, int Edge)>();
         var faces = new List<FaceWalk>();
@@ -492,8 +520,7 @@ internal static class PlanarGridSeed
                     edgeId = around[(incoming + 1) % around.Count];
                     if (!visited.Add((vertex, edgeId)) && (vertex != startVertex || edgeId != startEdge))
                         throw new ArgumentException("Rotation closes a face walk at the wrong half-edge.", nameof(rotation));
-                }
-                while (vertex != startVertex || edgeId != startEdge);
+                } while (vertex != startVertex || edgeId != startEdge);
                 faces.Add(new(faceVertices, faceEdges));
             }
         }
@@ -503,7 +530,8 @@ internal static class PlanarGridSeed
     private static IReadOnlyList<int[]> ConnectedComponents(
         int nodeCount,
         IReadOnlyList<PlanarEdge> edges,
-        IReadOnlyList<int> rank)
+        IReadOnlyList<int> rank
+    )
     {
         var adjacency = Enumerable.Range(0, nodeCount).Select(_ => new List<int>()).ToArray();
         foreach (var edge in edges)
@@ -525,8 +553,7 @@ internal static class PlanarGridSeed
             {
                 int node = stack.Pop();
                 component.Add(node);
-                foreach (int next in adjacency[node]
-                             .OrderByDescending(vertex => rank[vertex]).ThenByDescending(vertex => vertex))
+                foreach (int next in adjacency[node].OrderByDescending(vertex => rank[vertex]).ThenByDescending(vertex => vertex))
                 {
                     if (seen[next])
                         continue;
@@ -543,7 +570,8 @@ internal static class PlanarGridSeed
         IReadOnlyDictionary<int, GridPoint> positions,
         IReadOnlyList<PlanarEdge> edges,
         IReadOnlyDictionary<int, IReadOnlyList<int>> rotation,
-        IEnumerable<int> vertices)
+        IEnumerable<int> vertices
+    )
     {
         var byId = edges.ToDictionary(edge => edge.Id);
         var available = byId.Keys.ToHashSet();
@@ -575,9 +603,7 @@ internal static class PlanarGridSeed
         return true;
     }
 
-    private static bool HasInvalidIntersection(
-        IReadOnlyDictionary<int, GraphPoint> positions,
-        IReadOnlyList<PlanarEdge> edges)
+    private static bool HasInvalidIntersection(IReadOnlyDictionary<int, GraphPoint> positions, IReadOnlyList<PlanarEdge> edges)
     {
         for (int first = 0; first < edges.Count; first++)
         {
@@ -586,10 +612,11 @@ internal static class PlanarGridSeed
                 var a = edges[first];
                 var b = edges[second];
                 bool shared = a.A == b.A || a.A == b.B || a.B == b.A || a.B == b.B;
-                var kind = GraphGeometry.IntersectSegments(
-                    positions[a.A], positions[a.B], positions[b.A], positions[b.B]);
-                if ((!shared && kind != SegmentIntersectionKind.None)
-                    || (shared && kind != SegmentIntersectionKind.SharedEndpoint))
+                var kind = GraphGeometry.IntersectSegments(positions[a.A], positions[a.B], positions[b.A], positions[b.B]);
+                if (
+                    (!shared && kind != SegmentIntersectionKind.None)
+                    || (shared && kind != SegmentIntersectionKind.SharedEndpoint)
+                )
                     return true;
             }
         }
@@ -599,7 +626,8 @@ internal static class PlanarGridSeed
     private static IReadOnlyList<int> OrientAndNormalize(
         IReadOnlyList<int> face,
         IReadOnlyDictionary<int, GraphPoint> positions,
-        IReadOnlyList<int> rank)
+        IReadOnlyList<int> rank
+    )
     {
         var result = face.ToList();
         double area = 0;
@@ -613,8 +641,11 @@ internal static class PlanarGridSeed
             throw new InvalidOperationException("Protected face collapsed in the canonical grid drawing.");
         if (area < 0)
             result.Reverse();
-        int start = Enumerable.Range(0, result.Count)
-            .OrderBy(index => rank[result[index]]).ThenBy(index => result[index]).First();
+        int start = Enumerable
+            .Range(0, result.Count)
+            .OrderBy(index => rank[result[index]])
+            .ThenBy(index => result[index])
+            .First();
         return result.Skip(start).Concat(result.Take(start)).ToArray();
     }
 
@@ -676,8 +707,7 @@ internal static class PlanarGridSeed
 
     private static int[] CanonicalDirected(IReadOnlyList<int> face, IReadOnlyList<int> rank)
     {
-        int start = Enumerable.Range(0, face.Count)
-            .OrderBy(index => rank[face[index]]).ThenBy(index => face[index]).First();
+        int start = Enumerable.Range(0, face.Count).OrderBy(index => rank[face[index]]).ThenBy(index => face[index]).First();
         return face.Skip(start).Concat(face.Take(start)).ToArray();
     }
 
@@ -700,17 +730,16 @@ internal static class PlanarGridSeed
 
     private static string CycleKey(IReadOnlyList<int> face, IReadOnlyList<int> rank) =>
         string.Join(",", CanonicalUndirectedCycle(face, rank).Select(vertex => $"{rank[vertex]}:{vertex}"));
+
     private static int HalfPlane(long x, long y) => y > 0 || (y == 0 && x >= 0) ? 0 : 1;
+
     private static int Other(PlanarEdge edge, int vertex) => edge.A == vertex ? edge.B : edge.A;
 
     private sealed class MutableEmbedding
     {
         private readonly HashSet<(int A, int B)> _edges;
 
-        private MutableEmbedding(
-            int[] vertices,
-            Dictionary<int, List<int>> rotation,
-            HashSet<(int A, int B)> edges)
+        private MutableEmbedding(int[] vertices, Dictionary<int, List<int>> rotation, HashSet<(int A, int B)> edges)
         {
             Vertices = vertices;
             Rotation = rotation;
@@ -725,19 +754,19 @@ internal static class PlanarGridSeed
             IReadOnlyList<int> vertices,
             IReadOnlyList<PlanarEdge> edges,
             IReadOnlyDictionary<int, PlanarEdge> edgeById,
-            IReadOnlyDictionary<int, IReadOnlyList<int>> sourceRotation)
+            IReadOnlyDictionary<int, IReadOnlyList<int>> sourceRotation
+        )
         {
             var ids = edges.Select(edge => edge.Id).ToHashSet();
             var rotation = vertices.ToDictionary(
                 vertex => vertex,
-                vertex => sourceRotation[vertex].Where(ids.Contains)
-                    .Select(edgeId => Other(edgeById[edgeId], vertex)).ToList());
+                vertex => sourceRotation[vertex].Where(ids.Contains).Select(edgeId => Other(edgeById[edgeId], vertex)).ToList()
+            );
             var pairs = edges.Select(edge => (Math.Min(edge.A, edge.B), Math.Max(edge.A, edge.B))).ToHashSet();
             return new MutableEmbedding(vertices.ToArray(), rotation, pairs);
         }
 
-        public bool HasEdge(int first, int second) =>
-            _edges.Contains((Math.Min(first, second), Math.Max(first, second)));
+        public bool HasEdge(int first, int second) => _edges.Contains((Math.Min(first, second), Math.Max(first, second)));
 
         public (int Previous, int Next) NextFace(int previous, int current)
         {
@@ -763,15 +792,19 @@ internal static class PlanarGridSeed
     }
 
     private sealed record EdgeBlock(PlanarEdge[] Edges, int[] Vertices);
+
     private sealed record FaceWalk(List<int> Vertices, List<int> Edges);
+
     private sealed record CanonicalEntry(int Vertex, List<int> Contour);
+
     private readonly record struct GridPoint(long X, long Y);
 
     private sealed class CycleComparer : IEqualityComparer<int[]>
     {
         public static CycleComparer Instance { get; } = new();
-        public bool Equals(int[]? first, int[]? second) =>
-            first is not null && second is not null && first.SequenceEqual(second);
+
+        public bool Equals(int[]? first, int[]? second) => first is not null && second is not null && first.SequenceEqual(second);
+
         public int GetHashCode(int[] values)
         {
             var hash = new HashCode();
@@ -786,9 +819,13 @@ internal static class PlanarGridSeed
         private readonly T[] _values = values.ToArray();
         public int Count => _values.Length;
         public T this[int index] => _values[index];
+
         public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)_values).GetEnumerator();
+
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _values.GetEnumerator();
+
         public override bool Equals(object? obj) => obj is IReadOnlyList<T> other && _values.SequenceEqual(other);
+
         public override int GetHashCode()
         {
             var hash = new HashCode();
@@ -799,7 +836,8 @@ internal static class PlanarGridSeed
     }
 
     private sealed class StableDictionary<TKey, TValue>(IEnumerable<KeyValuePair<TKey, TValue>> values)
-        : IReadOnlyDictionary<TKey, TValue> where TKey : notnull
+        : IReadOnlyDictionary<TKey, TValue>
+        where TKey : notnull
     {
         private readonly KeyValuePair<TKey, TValue>[] _ordered = values.ToArray();
         private readonly Dictionary<TKey, TValue> _values = values.ToDictionary(pair => pair.Key, pair => pair.Value);
@@ -807,13 +845,18 @@ internal static class PlanarGridSeed
         public IEnumerable<TKey> Keys => _ordered.Select(pair => pair.Key);
         public IEnumerable<TValue> Values => _ordered.Select(pair => pair.Value);
         public TValue this[TKey key] => _values[key];
+
         public bool ContainsKey(TKey key) => _values.ContainsKey(key);
+
         public bool TryGetValue(TKey key, out TValue value) => _values.TryGetValue(key, out value!);
+
         public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() =>
             ((IEnumerable<KeyValuePair<TKey, TValue>>)_ordered).GetEnumerator();
+
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _ordered.GetEnumerator();
-        public override bool Equals(object? obj) =>
-            obj is IReadOnlyDictionary<TKey, TValue> other && this.SequenceEqual(other);
+
+        public override bool Equals(object? obj) => obj is IReadOnlyDictionary<TKey, TValue> other && this.SequenceEqual(other);
+
         public override int GetHashCode()
         {
             var hash = new HashCode();

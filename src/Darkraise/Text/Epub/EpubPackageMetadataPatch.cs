@@ -15,8 +15,4 @@ public sealed record EpubPackageMetadataPatch(
     EpubPatchValue<DateTimeOffset> ModifiedUtc
 );
 
-public sealed record EpubPackageEditResult(
-    EpubPackageKind PackageKind,
-    string OpfPath,
-    EpubPackageMetadata Metadata
-);
+public sealed record EpubPackageEditResult(EpubPackageKind PackageKind, string OpfPath, EpubPackageMetadata Metadata);

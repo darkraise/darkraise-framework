@@ -12,8 +12,8 @@ public class CorridorMapTests
     {
         var rects = new List<GraphRect>();
         for (int c = 0; c < 3; c++)
-            for (int r = 0; r < 3; r++)
-                rects.Add(Card(c * 200f, r * 100f));
+        for (int r = 0; r < 3; r++)
+            rects.Add(Card(c * 200f, r * 100f));
         return rects;
     }
 
@@ -47,8 +47,8 @@ public class CorridorMapTests
         var map = CorridorMap.Build(Grid(), 6f);
         Assert.NotEmpty(map.Cells);
         foreach (var cell in map.Cells)
-            foreach (var obstacle in map.Obstacles)
-                Assert.False(Overlaps(cell.Rect, obstacle), $"{cell} overlaps {obstacle}");
+        foreach (var obstacle in map.Obstacles)
+            Assert.False(Overlaps(cell.Rect, obstacle), $"{cell} overlaps {obstacle}");
     }
 
     [Fact]
@@ -84,13 +84,18 @@ public class CorridorMapTests
         var rects = Grid();
         // Nudge every card by up to 1.5 units: the boundaries no longer line up exactly.
         for (int i = 0; i < rects.Count; i++)
-            rects[i] = new GraphRect(rects[i].X + ((i * 7) % 4) - 1.5f, rects[i].Y + ((i * 5) % 4) - 1.5f, rects[i].Width, rects[i].Height);
+            rects[i] = new GraphRect(
+                rects[i].X + ((i * 7) % 4) - 1.5f,
+                rects[i].Y + ((i * 5) % 4) - 1.5f,
+                rects[i].Width,
+                rects[i].Height
+            );
         var aligned = CorridorMap.Build(Grid(), 6f);
         var jittered = CorridorMap.Build(rects, 6f);
         Assert.Equal(aligned.Cells.Count, jittered.Cells.Count);
         foreach (var cell in jittered.Cells)
-            foreach (var obstacle in jittered.Obstacles)
-                Assert.False(Overlaps(cell.Rect, obstacle));
+        foreach (var obstacle in jittered.Obstacles)
+            Assert.False(Overlaps(cell.Rect, obstacle));
     }
 
     [Fact]

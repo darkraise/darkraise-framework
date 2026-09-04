@@ -57,7 +57,10 @@ public class UiThreadWatchdogTests : IDisposable
 
         var stall = _stalls.First(s => !s.Recovered);
         Assert.Equal(0x0113u, stall.Message);
-        Assert.True(stall.Duration >= Threshold, $"reported duration {stall.Duration.TotalMilliseconds}ms is below the threshold");
+        Assert.True(
+            stall.Duration >= Threshold,
+            $"reported duration {stall.Duration.TotalMilliseconds}ms is below the threshold"
+        );
     }
 
     [Fact]

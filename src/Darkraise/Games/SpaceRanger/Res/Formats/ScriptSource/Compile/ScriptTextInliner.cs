@@ -373,9 +373,7 @@ public sealed class ScriptTextInliner
 
             // Only an UNFOLDED wrapper matters. A folded one is rewritten before the extractor ever
             // sees its argument literals, so they cannot reach the guard.
-            if (end >= 0
-                && arguments.Count > 0
-                && !Placeholders(inlinedCode[(quoteStart + 1)..quoteEnd], arguments))
+            if (end >= 0 && arguments.Count > 0 && !Placeholders(inlinedCode[(quoteStart + 1)..quoteEnd], arguments))
             {
                 for (int i = 0; i + 1 < arguments.Count; i += 2)
                 {
@@ -413,11 +411,7 @@ public sealed class ScriptTextInliner
     /// carries a &lt;1&gt; its call never fills, but that call does not fold — the formatHead branch
     /// keeps the row — so it round-trips untouched and must not be reported here.
     /// </summary>
-    public static IReadOnlyList<int> UnreproducibleRows(
-        string code,
-        IReadOnlyDictionary<int, string> rows,
-        string textPath
-    )
+    public static IReadOnlyList<int> UnreproducibleRows(string code, IReadOnlyDictionary<int, string> rows, string textPath)
     {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(rows);
@@ -493,7 +487,7 @@ public sealed class ScriptTextInliner
             int close = rowText.IndexOf('>', i + 1);
             if (close < 0)
                 break; // ScriptTextExtractor.Hoist and Substitute both stop here too and copy the
-                       // rest of the text verbatim, so nothing past this point can be unreproducible.
+            // rest of the text verbatim, so nothing past this point can be unreproducible.
 
             string run = rowText[i..(close + 1)];
             i = close;

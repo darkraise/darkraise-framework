@@ -26,8 +26,10 @@ public readonly record struct GraphRect(float X, float Y, float Width, float Hei
         float otherMaxX = MathF.Max(other.X, other.Right);
         float otherMinY = MathF.Min(other.Y, other.Bottom);
         float otherMaxY = MathF.Max(other.Y, other.Bottom);
-        return minX <= otherMaxX + GraphGeometry.Epsilon && otherMinX <= maxX + GraphGeometry.Epsilon
-            && minY <= otherMaxY + GraphGeometry.Epsilon && otherMinY <= maxY + GraphGeometry.Epsilon;
+        return minX <= otherMaxX + GraphGeometry.Epsilon
+            && otherMinX <= maxX + GraphGeometry.Epsilon
+            && minY <= otherMaxY + GraphGeometry.Epsilon
+            && otherMinY <= maxY + GraphGeometry.Epsilon;
     }
 
     public GraphRect Union(GraphRect other)

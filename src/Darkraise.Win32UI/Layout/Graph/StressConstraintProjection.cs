@@ -10,8 +10,8 @@ namespace Darkraise.Win32UI.Layout.Graph;
 internal static class StressConstraintProjection
 {
     public static (int Before, int After)[] Pairs(StressStructure s, LayoutGraph graph) =>
-        graph.OrderConstraints
-            .Select(c => (Before: s.Index[c.BeforeId], After: s.Index[c.AfterId]))
+        graph
+            .OrderConstraints.Select(c => (Before: s.Index[c.BeforeId], After: s.Index[c.AfterId]))
             .OrderBy(p => s.RankOf[p.Before])
             .ThenBy(p => s.RankOf[p.After])
             .ToArray();
@@ -56,7 +56,15 @@ internal static class StressConstraintProjection
         return y[v] - y[u] >= margin || (y[v] == y[u] && x[v] - x[u] >= margin);
     }
 
-    public static bool Project(float[] x, float[] y, (int Before, int After)[] pairs, int[][] carry, float delta, int guard, out int fixes)
+    public static bool Project(
+        float[] x,
+        float[] y,
+        (int Before, int After)[] pairs,
+        int[][] carry,
+        float delta,
+        int guard,
+        out int fixes
+    )
     {
         fixes = 0;
         for (int sweep = 0; sweep <= guard; sweep++)

@@ -20,7 +20,16 @@ public class NodeGraphZOrderTests
         };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         foreach (string id in new[] { "a", "b", "c" })
-            graph.Nodes.Add(new GraphNode { Id = id, X = 100f, Y = 100f, Width = 80f, Height = 40f });
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = id,
+                    X = 100f,
+                    Y = 100f,
+                    Width = 80f,
+                    Height = 40f,
+                }
+            );
         return graph;
     }
 
@@ -69,7 +78,16 @@ public class NodeGraphZOrderTests
     {
         var graph = Stacked();
         graph.Nodes["a"]!.ZIndex = 1;
-        graph.Nodes.Add(new GraphNode { Id = "d", X = 100f, Y = 100f, Width = 80f, Height = 40f });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "d",
+                X = 100f,
+                Y = 100f,
+                Width = 80f,
+                Height = 40f,
+            }
+        );
         Assert.Equal("bcda", Order(graph));
     }
 
@@ -95,7 +113,15 @@ public class NodeGraphZOrderTests
     {
         var graph = Stacked();
         graph.Nodes["a"]!.ZIndex = 1;
-        graph.Nodes[1] = new GraphNode { Id = "b", X = 100f, Y = 100f, Width = 80f, Height = 40f, ZIndex = 2 };
+        graph.Nodes[1] = new GraphNode
+        {
+            Id = "b",
+            X = 100f,
+            Y = 100f,
+            Width = 80f,
+            Height = 40f,
+            ZIndex = 2,
+        };
         Assert.Equal("cab", Order(graph));
     }
 
@@ -112,7 +138,16 @@ public class NodeGraphZOrderTests
     {
         var graph = Stacked();
         for (int i = 0; i < 50; i++)
-            graph.Nodes.Add(new GraphNode { Id = $"n{i}", X = i * 10f, Y = 0f, Width = 10f, Height = 10f });
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = $"n{i}",
+                    X = i * 10f,
+                    Y = 0f,
+                    Width = 10f,
+                    Height = 10f,
+                }
+            );
         Assert.Equal(0, graph.ResortCountForTests);
     }
 

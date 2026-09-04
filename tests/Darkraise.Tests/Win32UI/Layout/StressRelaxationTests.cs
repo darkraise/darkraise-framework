@@ -7,7 +7,10 @@ public class StressRelaxationTests
 {
     private static LayoutNode Node(string id) => new(id, new GraphSize(40f, 20f));
 
-    private static (float[] X, float[] Y, StressStructure S, int Iterations) Relax(LayoutGraph graph, StressLayoutOptions? options = null)
+    private static (float[] X, float[] Y, StressStructure S, int Iterations) Relax(
+        LayoutGraph graph,
+        StressLayoutOptions? options = null
+    )
     {
         options ??= new StressLayoutOptions();
         var s = StressStructure.Build(graph);
@@ -26,9 +29,7 @@ public class StressRelaxationTests
     [Fact]
     public void APathSettlesNearItsIdealLengths()
     {
-        var graph = new LayoutGraph(
-            [Node("a"), Node("b"), Node("c"), Node("d")],
-            [new("a", "b"), new("b", "c"), new("c", "d")]);
+        var graph = new LayoutGraph([Node("a"), Node("b"), Node("c"), Node("d")], [new("a", "b"), new("b", "c"), new("c", "d")]);
         var (x, y, s, iterations) = Relax(graph);
 
         Assert.True(iterations < 300, $"did not converge: {iterations}");
@@ -45,7 +46,8 @@ public class StressRelaxationTests
         var (x, y, s, _) = Relax(graph);
         foreach (var c in graph.OrderConstraints)
         {
-            int u = s.Index[c.BeforeId], v = s.Index[c.AfterId];
+            int u = s.Index[c.BeforeId],
+                v = s.Index[c.AfterId];
             Assert.True(StressConstraintProjection.Satisfied(x, y, u, v, 25f), $"{c.BeforeId} before {c.AfterId}");
         }
     }
@@ -56,8 +58,8 @@ public class StressRelaxationTests
         var graph = LayoutTestGraphs.Random(5, 40, 60, 0, 0);
         var (x, y, s, _) = Relax(graph);
         for (int i = 0; i < s.Count; i++)
-            for (int j = i + 1; j < s.Count; j++)
-                Assert.True(Distance(x, y, i, j) > 10f, $"{i} and {j} collapsed");
+        for (int j = i + 1; j < s.Count; j++)
+            Assert.True(Distance(x, y, i, j) > 10f, $"{i} and {j} collapsed");
     }
 
     [Fact]

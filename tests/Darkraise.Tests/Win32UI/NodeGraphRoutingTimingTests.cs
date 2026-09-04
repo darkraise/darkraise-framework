@@ -37,14 +37,16 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
         {
             float dx = jitter == 0f ? 0f : (((i * 7) % 7) - 3f) * (jitter / 3f);
             float dy = jitter == 0f ? 0f : (((i * 11) % 7) - 3f) * (jitter / 3f);
-            graph.Nodes.Add(new GraphNode
-            {
-                Id = $"n{i}",
-                X = ((i % Columns) * 150f) + dx,
-                Y = ((i / Columns) * 80f) + dy,
-                Width = 100f,
-                Height = 40f,
-            });
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = $"n{i}",
+                    X = ((i % Columns) * 150f) + dx,
+                    Y = ((i / Columns) * 80f) + dy,
+                    Width = 100f,
+                    Height = 40f,
+                }
+            );
         }
 
         for (int i = 0; i < EdgeCount; i++)
@@ -53,7 +55,15 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
             int target = Math.Min(n - 1, source + 1 + ((i * 31) % 12));
             if (target == source)
                 target = (source + 1) % n;
-            graph.Edges.Add(new GraphEdge { Id = $"e{i}", SourceId = $"n{source}", TargetId = $"n{target}", Routing = GraphEdgeRouting.SmoothStep });
+            graph.Edges.Add(
+                new GraphEdge
+                {
+                    Id = $"e{i}",
+                    SourceId = $"n{source}",
+                    TargetId = $"n{target}",
+                    Routing = GraphEdgeRouting.SmoothStep,
+                }
+            );
         }
 
         return graph;
@@ -74,29 +84,35 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
         {
             int column = edge % Columns;
             int row = edge / Columns;
-            graph.Nodes.Add(new GraphNode
-            {
-                Id = $"m{edge}a",
-                X = column * 300f,
-                Y = row * 80f,
-                Width = 100f,
-                Height = 40f,
-            });
-            graph.Nodes.Add(new GraphNode
-            {
-                Id = $"m{edge}b",
-                X = (column * 300f) + 150f,
-                Y = row * 80f,
-                Width = 100f,
-                Height = 40f,
-            });
-            graph.Edges.Add(new GraphEdge
-            {
-                Id = $"e{edge}",
-                SourceId = $"m{edge}a",
-                TargetId = $"m{edge}b",
-                Routing = GraphEdgeRouting.SmoothStep,
-            });
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = $"m{edge}a",
+                    X = column * 300f,
+                    Y = row * 80f,
+                    Width = 100f,
+                    Height = 40f,
+                }
+            );
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = $"m{edge}b",
+                    X = (column * 300f) + 150f,
+                    Y = row * 80f,
+                    Width = 100f,
+                    Height = 40f,
+                }
+            );
+            graph.Edges.Add(
+                new GraphEdge
+                {
+                    Id = $"e{edge}",
+                    SourceId = $"m{edge}a",
+                    TargetId = $"m{edge}b",
+                    Routing = GraphEdgeRouting.SmoothStep,
+                }
+            );
         }
         return graph;
     }
@@ -117,7 +133,9 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
             metrics = graph.LastRoutingMetrics!;
         }
 
-        output.WriteLine($"{label}: best of 3 = {best} ms (routing {metrics.ElapsedMs} ms), routed={metrics.Routed} searched={metrics.Searched} occluded={metrics.Occluded} crossings={metrics.Crossings} bends={metrics.Bends}");
+        output.WriteLine(
+            $"{label}: best of 3 = {best} ms (routing {metrics.ElapsedMs} ms), routed={metrics.Routed} searched={metrics.Searched} occluded={metrics.Occluded} crossings={metrics.Crossings} bends={metrics.Bends}"
+        );
         Assert.Equal(EdgeCount, metrics.Routed);
         Assert.Equal(0, metrics.Occluded);
         return best;
@@ -127,7 +145,7 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
     public void LargeGraphRoutesWithinBudget()
     {
         var grid = Build(0f);
-        grid.EnsureEdgesRouted();   // warm-up: JIT
+        grid.EnsureEdgesRouted(); // warm-up: JIT
         long onGrid = BestOfThree(grid, "1,250 cards / 1,200 edges, aligned");
         var jittered = Build(3f);
         long onJitter = BestOfThree(jittered, "1,250 cards / 1,200 edges, jittered ±3");
@@ -164,19 +182,27 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
                 node => node.Id,
                 node =>
                 {
-                    int index = int.Parse(node.Id.AsSpan(1, node.Id.Length - 2), System.Globalization.CultureInfo.InvariantCulture);
+                    int index = int.Parse(
+                        node.Id.AsSpan(1, node.Id.Length - 2),
+                        System.Globalization.CultureInfo.InvariantCulture
+                    );
                     float x = ((index % Columns) * 300f) + (node.Id[^1] == 'b' ? 150f : 0f);
                     return new GraphPoint(x, (index / Columns) * 80f);
                 },
-                StringComparer.Ordinal);
-            var metadata = graph.Edges
-                .Select((edge, index) => new LayoutEdgeRoutingMetadata(
-                    edge.Id!,
-                    IsPlanarAccepted: index % 10 != 0,
-                    IsResidual: index % 10 == 0,
-                    ParallelEdgeIds: [],
-                    IsSelfLoop: false,
-                    SemanticPriority: EdgeCount - index))
+                StringComparer.Ordinal
+            );
+            var metadata = graph
+                .Edges.Select(
+                    (edge, index) =>
+                        new LayoutEdgeRoutingMetadata(
+                            edge.Id!,
+                            IsPlanarAccepted: index % 10 != 0,
+                            IsResidual: index % 10 == 0,
+                            ParallelEdgeIds: [],
+                            IsSelfLoop: false,
+                            SemanticPriority: EdgeCount - index
+                        )
+                )
                 .ToDictionary(item => item.EdgeId, StringComparer.Ordinal);
             return new LayoutResult(positions, LayoutMetrics.Empty) { EdgeRouting = metadata };
         }

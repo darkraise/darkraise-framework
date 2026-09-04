@@ -21,7 +21,8 @@ internal static class OrganicSimulation
         float columnGap,
         float rowGap,
         Func<int, int, bool>? alongX = null,
-        Dictionary<int, (float X, float Y)>? reference = null)
+        Dictionary<int, (float X, float Y)>? reference = null
+    )
     {
         var order = placed.Keys.OrderBy(id => rank[id]).ThenBy(id => id).ToList();
         for (int pass = 0; pass < OverlapPasses; pass++)
@@ -75,14 +76,20 @@ internal static class OrganicSimulation
         float rightW = right.Count == 0 ? 0f : right.Max(id => size(id).W);
         float leftH = left.Sum(id => size(id).H) + ((left.Count - 1) * rowGap);
         float rightH = right.Count == 0 ? 0f : right.Sum(id => size(id).H) + ((right.Count - 1) * rowGap);
-        return (
-            leftW + (right.Count == 0 ? 0f : columnGap + rightW),
-            MathF.Max(leftH, rightH));
+        return (leftW + (right.Count == 0 ? 0f : columnGap + rightW), MathF.Max(leftH, rightH));
     }
 
     /// <summary>Members on the racetrack centred at (cx, cy): down the left column in link order,
     /// back up the right, each card centred in its column, the columns centred on each other.</summary>
-    internal static void LayRing(Dictionary<int, (float X, float Y)> placed, List<int> order, float cx, float cy, Func<int, (float W, float H)> size, float columnGap, float rowGap)
+    internal static void LayRing(
+        Dictionary<int, (float X, float Y)> placed,
+        List<int> order,
+        float cx,
+        float cy,
+        Func<int, (float W, float H)> size,
+        float columnGap,
+        float rowGap
+    )
     {
         var (left, right) = RingColumns(order);
         float leftW = left.Max(id => size(id).W);
@@ -132,7 +139,8 @@ internal static class OrganicSimulation
         int[] rank,
         Func<int, (float W, float H)> size,
         Func<int, FanSpan> span,
-        IReadOnlyDictionary<int, IReadOnlyList<float>>? quotientBlockedAngles = null)
+        IReadOnlyDictionary<int, IReadOnlyList<float>>? quotientBlockedAngles = null
+    )
     {
         (float X, float Y) Centre(int id)
         {
@@ -143,10 +151,15 @@ internal static class OrganicSimulation
         void Put(int id, float cx, float cy, float radius, float angle)
         {
             var (w, h) = size(id);
-            placed[id] = (MathF.Round(cx + (radius * MathF.Cos(angle)) - (w / 2f)), MathF.Round(cy + (radius * MathF.Sin(angle)) - (h / 2f)));
+            placed[id] = (
+                MathF.Round(cx + (radius * MathF.Cos(angle)) - (w / 2f)),
+                MathF.Round(cy + (radius * MathF.Sin(angle)) - (h / 2f))
+            );
         }
 
-        foreach (int hub in spokeHubs.Where(h => placed.ContainsKey(h) && fans[h] is not null).OrderBy(h => rank[h]).ThenBy(h => h))
+        foreach (
+            int hub in spokeHubs.Where(h => placed.ContainsKey(h) && fans[h] is not null).OrderBy(h => rank[h]).ThenBy(h => h)
+        )
         {
             var spokes = spokesOf[hub];
             float radius = fans[hub]!.Value.Radius;
@@ -163,7 +176,10 @@ internal static class OrganicSimulation
             if (free.Count == 0)
                 continue;
 
-            var busy = outgoing[hub].Concat(incoming[hub]).Distinct().OrderBy(m => m)
+            var busy = outgoing[hub]
+                .Concat(incoming[hub])
+                .Distinct()
+                .OrderBy(m => m)
                 .Where(m => m != hub && placed.ContainsKey(m) && hubOf[m] < 0)
                 .Select(m =>
                 {
@@ -223,7 +239,8 @@ internal static class OrganicSimulation
                 var count = Enumerable.Repeat(0, arcs.Count).ToList();
                 for (int placedCount = 0; placedCount < group.Count; placedCount++)
                 {
-                    int best = Enumerable.Range(0, arcs.Count)
+                    int best = Enumerable
+                        .Range(0, arcs.Count)
                         .OrderByDescending(i => MathF.Max(arcs[i].Length - (2f * margin), 0f) / (count[i] + 2))
                         .ThenByDescending(i => arcs[i].Length)
                         .ThenBy(i => i)

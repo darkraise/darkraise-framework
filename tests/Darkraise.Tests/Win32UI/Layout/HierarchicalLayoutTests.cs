@@ -5,8 +5,14 @@ using Darkraise.Win32UI.Layout.Graph;
 
 public class HierarchicalLayoutTests
 {
-    private static LayoutNode Node(string id, float w = 40f, float h = 20f, string? parent = null, float ox = 0f, float oy = 0f) =>
-        new(id, new GraphSize(w, h), parent, new GraphPoint(ox, oy));
+    private static LayoutNode Node(
+        string id,
+        float w = 40f,
+        float h = 20f,
+        string? parent = null,
+        float ox = 0f,
+        float oy = 0f
+    ) => new(id, new GraphSize(w, h), parent, new GraphPoint(ox, oy));
 
     internal static bool Holds(LayoutGraph graph, IReadOnlyDictionary<string, GraphPoint> positions)
     {
@@ -64,7 +70,10 @@ public class HierarchicalLayoutTests
     [Fact]
     public void TopToBottomTransposesTheResult()
     {
-        var graph = new LayoutGraph([Node("a", 40f, 20f), Node("b", 40f, 20f), Node("c", 40f, 20f)], [new("a", "b"), new("b", "c")]);
+        var graph = new LayoutGraph(
+            [Node("a", 40f, 20f), Node("b", 40f, 20f), Node("c", 40f, 20f)],
+            [new("a", "b"), new("b", "c")]
+        );
         var result = new HierarchicalLayout { Options = new() { Orientation = LayoutOrientation.TopToBottom } }.Compute(graph);
         Assert.Equal(new GraphPoint(0f, 0f), result.Positions["a"]);
         Assert.Equal(new GraphPoint(0f, 60f), result.Positions["b"]);
@@ -93,7 +102,16 @@ public class HierarchicalLayoutTests
     public void ConstraintsHoldAndNothingTies()
     {
         LayoutNode[] nodes = [Node("r"), Node("s"), Node("t"), Node("u"), Node("v"), Node("w")];
-        LayoutEdge[] edges = [new("r", "s"), new("r", "t"), new("s", "u"), new("t", "u"), new("u", "v"), new("w", "v"), new("t", "w")];
+        LayoutEdge[] edges =
+        [
+            new("r", "s"),
+            new("r", "t"),
+            new("s", "u"),
+            new("t", "u"),
+            new("u", "v"),
+            new("w", "v"),
+            new("t", "w"),
+        ];
         LayoutOrderConstraint[] constraints = [new("t", "s"), new("w", "u"), new("v", "w")];
         var graph = new LayoutGraph(nodes, edges, constraints);
         var result = new HierarchicalLayout().Compute(graph);
@@ -107,7 +125,16 @@ public class HierarchicalLayoutTests
     public void ResultIsDeterministic()
     {
         LayoutNode[] nodes = [Node("a"), Node("b"), Node("c"), Node("d"), Node("e"), Node("f")];
-        LayoutEdge[] edges = [new("a", "e"), new("a", "f"), new("b", "d"), new("b", "f"), new("c", "d"), new("c", "e"), new("f", "a")];
+        LayoutEdge[] edges =
+        [
+            new("a", "e"),
+            new("a", "f"),
+            new("b", "d"),
+            new("b", "f"),
+            new("c", "d"),
+            new("c", "e"),
+            new("f", "a"),
+        ];
         var first = new HierarchicalLayout().Compute(new LayoutGraph(nodes, edges));
         var second = new HierarchicalLayout().Compute(new LayoutGraph(nodes, edges));
         Assert.Equal(first.Positions.OrderBy(p => p.Key), second.Positions.OrderBy(p => p.Key));

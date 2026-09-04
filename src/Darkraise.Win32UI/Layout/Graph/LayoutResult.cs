@@ -9,7 +9,8 @@ public sealed record LayoutEdgeRoutingMetadata(
     bool IsResidual,
     IReadOnlyList<string> ParallelEdgeIds,
     bool IsSelfLoop,
-    int SemanticPriority)
+    int SemanticPriority
+)
 {
     /// <summary>Zero-based accepted-edge incidence in the source endpoint's cyclic rotation.</summary>
     public int SourceRotationIndex { get; init; } = -1;
@@ -29,18 +30,23 @@ public sealed record LayoutEdgeRoutingMetadata(
 /// <see cref="Refusal"/> means the order constraints could not be satisfied; then
 /// <see cref="Positions"/> is empty and nothing should be applied.
 /// </summary>
-public sealed record LayoutResult(IReadOnlyDictionary<string, GraphPoint> Positions, LayoutMetrics Metrics, string? Refusal = null)
+public sealed record LayoutResult(
+    IReadOnlyDictionary<string, GraphPoint> Positions,
+    LayoutMetrics Metrics,
+    string? Refusal = null
+)
 {
     private static readonly IReadOnlyDictionary<string, GraphPoint> None = new Dictionary<string, GraphPoint>();
-    private static readonly IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> NoRouting
-        = new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> NoRouting = new Dictionary<
+        string,
+        LayoutEdgeRoutingMetadata
+    >(StringComparer.Ordinal);
 
     /// <summary>The deterministic organic bodies that placement must preserve as units.</summary>
     public IReadOnlyList<LayoutRigidGroup> RigidGroups { get; init; } = [];
 
     /// <summary>Topology classifications keyed by <see cref="LayoutEdge.Id"/>.</summary>
-    public IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> EdgeRouting { get; init; }
-        = NoRouting;
+    public IReadOnlyDictionary<string, LayoutEdgeRoutingMetadata> EdgeRouting { get; init; } = NoRouting;
 
     public bool Applied => Refusal is null;
 

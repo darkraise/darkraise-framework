@@ -310,7 +310,11 @@ public class NodeGraphBuilderTests
         var node = new GraphNode().ZIndex(3).LabelEditable();
         Assert.Equal(3, node.ZIndex);
         Assert.True(node.LabelEditable);
-        Assert.True(new GraphEdge { SourceId = "a", TargetId = "b" }.LabelEditable().LabelEditable);
+        Assert.True(
+            new GraphEdge { SourceId = "a", TargetId = "b" }
+                .LabelEditable()
+                .LabelEditable
+        );
         var annotation = new GraphAnnotation().Locked();
         Assert.False(annotation.Movable);
         Assert.False(annotation.Resizable);
@@ -326,7 +330,16 @@ public class NodeGraphBuilderTests
             .OnAnnotationMoved((_, _) => hits++)
             .OnAnnotationResized((_, _) => hits++)
             .OnZOrderChanged((_, _) => hits++)
-            .Node(new GraphNode { Id = "a", Label = "A", LabelEditable = true, Width = 80f, Height = 40f })
+            .Node(
+                new GraphNode
+                {
+                    Id = "a",
+                    Label = "A",
+                    LabelEditable = true,
+                    Width = 80f,
+                    Height = 40f,
+                }
+            )
             .Build();
         graph.Width = 800;
         graph.Height = 600;

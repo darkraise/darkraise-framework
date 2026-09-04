@@ -16,7 +16,11 @@ using Darkraise.Win32UI.Controls;
 /// </summary>
 public static class LayoutOrderRepair
 {
-    public static bool Apply<TKey>(IDictionary<TKey, (int X, int Y)> positions, IReadOnlyList<(TKey Before, TKey After)> constraints, IReadOnlyList<TKey> rank)
+    public static bool Apply<TKey>(
+        IDictionary<TKey, (int X, int Y)> positions,
+        IReadOnlyList<(TKey Before, TKey After)> constraints,
+        IReadOnlyList<TKey> rank
+    )
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(positions);
@@ -67,7 +71,14 @@ public static class LayoutOrderRepair
 
     /// <param name="rowStep">When given, a violator goes to the row below <c>before</c> — its top plus
     /// this much — instead of beside it, so a card of the same size does not land on top of it.</param>
-    internal static bool Apply(Dictionary<string, GraphPoint> positions, IReadOnlyList<LayoutOrderConstraint> constraints, IReadOnlyList<string> rank, float unit, out int repaired, Func<string, float>? rowStep = null)
+    internal static bool Apply(
+        Dictionary<string, GraphPoint> positions,
+        IReadOnlyList<LayoutOrderConstraint> constraints,
+        IReadOnlyList<string> rank,
+        float unit,
+        out int repaired,
+        Func<string, float>? rowStep = null
+    )
     {
         var rankOf = RankOf(positions.Keys, rank);
         var pairs = constraints
@@ -89,7 +100,9 @@ public static class LayoutOrderRepair
                 var pv = positions[pair.AfterId];
                 if (pv.Y > pu.Y || (pv.Y == pu.Y && pv.X > pu.X))
                     continue;
-                positions[pair.AfterId] = rowStep is null ? new GraphPoint(pu.X + unit, pu.Y) : new GraphPoint(pu.X, pu.Y + rowStep(pair.BeforeId));
+                positions[pair.AfterId] = rowStep is null
+                    ? new GraphPoint(pu.X + unit, pu.Y)
+                    : new GraphPoint(pu.X, pu.Y + rowStep(pair.BeforeId));
                 changed = true;
             }
 
@@ -162,11 +175,14 @@ public static class LayoutOrderRepair
         }
 
         var order = Enumerable.Range(0, n).ToArray();
-        Array.Sort(order, (a, b) =>
-        {
-            int byX = anchorX[a].CompareTo(anchorX[b]);
-            return byX != 0 ? byX : a.CompareTo(b);
-        });
+        Array.Sort(
+            order,
+            (a, b) =>
+            {
+                int byX = anchorX[a].CompareTo(anchorX[b]);
+                return byX != 0 ? byX : a.CompareTo(b);
+            }
+        );
 
         int changed = 0;
         var placed = new List<int>(n);

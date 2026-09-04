@@ -132,9 +132,7 @@ public class OrganicSimulationTests
     [Fact]
     public void FullFanRadiusKeepsNineTallSpokeFootprintsClearMutation()
     {
-        var links = Enumerable.Range(1, 9).Select(spoke => (spoke, 0))
-            .Concat([(10, 0), (11, 0)])
-            .ToArray();
+        var links = Enumerable.Range(1, 9).Select(spoke => (spoke, 0)).Concat([(10, 0), (11, 0)]).ToArray();
         var (outgoing, incoming) = Adjacency(12, links);
         int[] hub = Enumerable.Repeat(-1, 12).ToArray();
         foreach (int spoke in Enumerable.Range(1, 9))
@@ -153,7 +151,8 @@ public class OrganicSimulationTests
             _ => FanSpan.Full,
             40f,
             8f,
-            52f);
+            52f
+        );
         for (int firstBlock = 0; firstBlock < 16; firstBlock++)
         for (int secondBlock = firstBlock + 1; secondBlock < 16; secondBlock++)
         {
@@ -170,10 +169,8 @@ public class OrganicSimulationTests
                 Rank(12),
                 Tall,
                 _ => FanSpan.Full,
-                new Dictionary<int, IReadOnlyList<float>>
-                {
-                    [0] = [firstBlock * MathF.PI / 8f, secondBlock * MathF.PI / 8f],
-                });
+                new Dictionary<int, IReadOnlyList<float>> { [0] = [firstBlock * MathF.PI / 8f, secondBlock * MathF.PI / 8f] }
+            );
 
             for (int first = 1; first <= 9; first++)
             for (int second = first + 1; second <= 9; second++)
@@ -181,8 +178,7 @@ public class OrganicSimulationTests
                 var a = new GraphRect(placed[first].X, placed[first].Y, 36f, 55f);
                 var b = new GraphRect(placed[second].X, placed[second].Y, 36f, 55f);
                 bool overlaps = a.X < b.Right && a.Right > b.X && a.Y < b.Bottom && a.Bottom > b.Y;
-                Assert.False(overlaps,
-                    $"blocked {firstBlock}/{secondBlock}, spokes {first}/{second}: {a} / {b}");
+                Assert.False(overlaps, $"blocked {firstBlock}/{secondBlock}, spokes {first}/{second}: {a} / {b}");
             }
         }
     }
@@ -195,9 +191,7 @@ public class OrganicSimulationTests
         // spokes; PlaceSpokes must deliver that separation whatever directions the neighbours
         // block. It is judged by the predicate the body freeze uses, which counts cards that
         // merely touch - a shared border is a collision no later stage can undo.
-        var links = Enumerable.Range(1, 9).Select(spoke => (spoke, 0))
-            .Concat([(10, 0), (11, 0)])
-            .ToArray();
+        var links = Enumerable.Range(1, 9).Select(spoke => (spoke, 0)).Concat([(10, 0), (11, 0)]).ToArray();
         var (outgoing, incoming) = Adjacency(12, links);
         int[] hub = Enumerable.Repeat(-1, 12).ToArray();
         foreach (int spoke in Enumerable.Range(1, 9))
@@ -206,27 +200,44 @@ public class OrganicSimulationTests
         inCore[0] = inCore[10] = inCore[11] = true;
         (float W, float H) Wide(int _) => (138f, 38f);
         var fans = OrganicSubstructures.Fans(
-            12, hub, inCore, outgoing, incoming, new bool[12], Wide, _ => FanSpan.Full, 16f, 8f, 154f);
+            12,
+            hub,
+            inCore,
+            outgoing,
+            incoming,
+            new bool[12],
+            Wide,
+            _ => FanSpan.Full,
+            16f,
+            8f,
+            154f
+        );
 
         for (int firstBlock = 0; firstBlock < 16; firstBlock++)
         for (int secondBlock = firstBlock + 1; secondBlock < 16; secondBlock++)
         {
             var placed = new Dictionary<int, (float X, float Y)> { [0] = (100f, 100f) };
             OrganicSimulation.PlaceSpokes(
-                placed, hub, SpokesOf(hub), [0], fans, outgoing, incoming, new bool[12],
-                Rank(12), Wide, _ => FanSpan.Full,
-                new Dictionary<int, IReadOnlyList<float>>
-                {
-                    [0] = [firstBlock * MathF.PI / 8f, secondBlock * MathF.PI / 8f],
-                });
+                placed,
+                hub,
+                SpokesOf(hub),
+                [0],
+                fans,
+                outgoing,
+                incoming,
+                new bool[12],
+                Rank(12),
+                Wide,
+                _ => FanSpan.Full,
+                new Dictionary<int, IReadOnlyList<float>> { [0] = [firstBlock * MathF.PI / 8f, secondBlock * MathF.PI / 8f] }
+            );
 
             for (int first = 1; first <= 9; first++)
             for (int second = first + 1; second <= 9; second++)
             {
                 var a = new GraphRect(placed[first].X, placed[first].Y, 138f, 38f);
                 var b = new GraphRect(placed[second].X, placed[second].Y, 138f, 38f);
-                Assert.False(a.Overlaps(b),
-                    $"blocked {firstBlock}/{secondBlock}, spokes {first}/{second}: {a} / {b}");
+                Assert.False(a.Overlaps(b), $"blocked {firstBlock}/{secondBlock}, spokes {first}/{second}: {a} / {b}");
             }
         }
     }

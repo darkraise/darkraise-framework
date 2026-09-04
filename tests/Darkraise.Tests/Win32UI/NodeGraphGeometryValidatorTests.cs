@@ -19,8 +19,10 @@ public class NodeGraphGeometryValidatorTests
         var metrics = graph.ValidateGeometry();
 
         Assert.Equal(1, metrics.EdgeNodeIntersections);
-        Assert.Contains(metrics.Issues, i =>
-            i.Kind == GraphGeometryIssueKind.EdgeNode && i.PrimaryId == "e" && i.SecondaryId == "middle");
+        Assert.Contains(
+            metrics.Issues,
+            i => i.Kind == GraphGeometryIssueKind.EdgeNode && i.PrimaryId == "e" && i.SecondaryId == "middle"
+        );
         Assert.Same(metrics, graph.LastGeometryMetrics);
     }
 
@@ -49,7 +51,8 @@ public class NodeGraphGeometryValidatorTests
                 (GraphGeometryIssueKind.FootprintFootprint, "a", "b"),
                 (GraphGeometryIssueKind.FootprintFootprint, "b", "c"),
             ],
-            metrics.Issues.Select(i => (i.Kind, i.PrimaryId, i.SecondaryId)));
+            metrics.Issues.Select(i => (i.Kind, i.PrimaryId, i.SecondaryId))
+        );
     }
 
     [Theory]
@@ -87,12 +90,22 @@ public class NodeGraphGeometryValidatorTests
         graph.Nodes.Add(Node("source", 300f, 0f));
         graph.Nodes.Add(Node("middle", 0f, lowerEdge - 10f, obstacle));
         graph.Nodes.Add(Node("target", 500f, 0f));
-        graph.Edges.Add(Edge("e", "source", "target", GraphEdgeRouting.Bezier,
-            new FixedLineRouter(new GraphPoint(0f, upperEdge), new GraphPoint(20f, upperEdge))));
-        Assert.True(GraphGeometry.SegmentIntersectsRect(
-            new GraphPoint(0f, upperEdge),
-            new GraphPoint(20f, upperEdge),
-            new GraphRect(0f, lowerEdge - 10f, 20f, 10f)));
+        graph.Edges.Add(
+            Edge(
+                "e",
+                "source",
+                "target",
+                GraphEdgeRouting.Bezier,
+                new FixedLineRouter(new GraphPoint(0f, upperEdge), new GraphPoint(20f, upperEdge))
+            )
+        );
+        Assert.True(
+            GraphGeometry.SegmentIntersectsRect(
+                new GraphPoint(0f, upperEdge),
+                new GraphPoint(20f, upperEdge),
+                new GraphRect(0f, lowerEdge - 10f, 20f, 10f)
+            )
+        );
 
         GraphGeometryMetrics metrics = graph.ValidateGeometry();
 
@@ -112,21 +125,24 @@ public class NodeGraphGeometryValidatorTests
             new GraphPoint(0f, upperEdge),
             new GraphPoint(100f, upperEdge),
             SegmentIntersectionKind.CollinearOverlap,
-            expectBridge: false);
+            expectBridge: false
+        );
         AssertContact(
             new GraphPoint(0f, lowerEdge),
             new GraphPoint(100f, lowerEdge),
             new GraphPoint(50f, upperEdge),
             new GraphPoint(50f, upperEdge + 20f),
             SegmentIntersectionKind.EndpointOnInterior,
-            expectBridge: true);
+            expectBridge: true
+        );
         AssertContact(
             new GraphPoint(0f, boundary),
             new GraphPoint(100f, boundary),
             new GraphPoint(50f, boundary - 20f),
             new GraphPoint(50f, boundary + 20f),
             SegmentIntersectionKind.Proper,
-            expectBridge: true);
+            expectBridge: true
+        );
 
         static void AssertContact(
             GraphPoint a,
@@ -134,7 +150,8 @@ public class NodeGraphGeometryValidatorTests
             GraphPoint c,
             GraphPoint d,
             SegmentIntersectionKind expected,
-            bool expectBridge)
+            bool expectBridge
+        )
         {
             Assert.Equal(expected, GraphGeometry.IntersectSegments(a, b, c, d));
             var graph = RoutedPair(new FixedLineRouter(a, b), new FixedLineRouter(c, d));
@@ -153,12 +170,16 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = RoutedPair(
             new FixedLineRouter(new(0f, 200f), new(100f, 200f)),
-            new FixedLineRouter(new(50f, 200f), new(150f, 200f)));
+            new FixedLineRouter(new(50f, 200f), new(150f, 200f))
+        );
 
         var metrics = graph.ValidateGeometry();
 
         Assert.Equal(1, metrics.EdgeOverlaps);
-        Assert.Contains(metrics.Issues, i => i.Kind == GraphGeometryIssueKind.EdgeOverlap && i.PrimaryId == "e1" && i.SecondaryId == "e2");
+        Assert.Contains(
+            metrics.Issues,
+            i => i.Kind == GraphGeometryIssueKind.EdgeOverlap && i.PrimaryId == "e1" && i.SecondaryId == "e2"
+        );
     }
 
     [Fact]
@@ -168,13 +189,23 @@ public class NodeGraphGeometryValidatorTests
         graph.Nodes.Add(Node("source", 300f, 0f));
         graph.Nodes.Add(Node("middle", 40f, 70f, new GraphRect(0f, 0f, 20f, 10f)));
         graph.Nodes.Add(Node("target", 500f, 0f));
-        graph.Edges.Add(Edge("e", "source", "target", GraphEdgeRouting.Bezier,
-            new FixedPolylineRouter(new(0f, 0f), new(100f, 100f), new(50f, 75f))));
+        graph.Edges.Add(
+            Edge(
+                "e",
+                "source",
+                "target",
+                GraphEdgeRouting.Bezier,
+                new FixedPolylineRouter(new(0f, 0f), new(100f, 100f), new(50f, 75f))
+            )
+        );
 
         var metrics = graph.ValidateGeometry();
 
         Assert.Equal(1, metrics.EdgeNodeIntersections);
-        Assert.Contains(metrics.Issues, i => i.Kind == GraphGeometryIssueKind.EdgeNode && i.PrimaryId == "e" && i.SecondaryId == "middle");
+        Assert.Contains(
+            metrics.Issues,
+            i => i.Kind == GraphGeometryIssueKind.EdgeNode && i.PrimaryId == "e" && i.SecondaryId == "middle"
+        );
     }
 
     /// <summary>Two edges a planar embedding accepted must not cross. That crossing is a broken
@@ -184,7 +215,8 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = RoutedPair(
             new FixedLineRouter(new(0f, 200f), new(100f, 300f)),
-            new FixedLineRouter(new(0f, 300f), new(100f, 200f)));
+            new FixedLineRouter(new(0f, 300f), new(100f, 200f))
+        );
         graph.Edges["e1"]!.IsPlanarAcceptedRoute = true;
         graph.Edges["e2"]!.IsPlanarAcceptedRoute = true;
 
@@ -192,7 +224,10 @@ public class NodeGraphGeometryValidatorTests
 
         Assert.Equal(1, metrics.Crossings);
         Assert.Equal(1, metrics.UnmarkedCrossings);
-        Assert.Contains(metrics.Issues, i => i.Kind == GraphGeometryIssueKind.UnmarkedCrossing && i.PrimaryId == "e1" && i.SecondaryId == "e2");
+        Assert.Contains(
+            metrics.Issues,
+            i => i.Kind == GraphGeometryIssueKind.UnmarkedCrossing && i.PrimaryId == "e1" && i.SecondaryId == "e2"
+        );
     }
 
     /// <summary>A layout that publishes no planarity classification claims nothing about which
@@ -207,7 +242,8 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = RoutedPair(
             new FixedLineRouter(new(0f, 200f), new(100f, 300f)),
-            new FixedLineRouter(new(0f, 300f), new(100f, 200f)));
+            new FixedLineRouter(new(0f, 300f), new(100f, 200f))
+        );
 
         GraphGeometryMetrics metrics = graph.ValidateGeometry();
 
@@ -222,7 +258,8 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = RoutedPair(
             new FixedLineRouter(new(0f, 200f), new(100f, 300f)),
-            new FixedLineRouter(new(0f, 300f), new(100f, 200f)));
+            new FixedLineRouter(new(0f, 300f), new(100f, 200f))
+        );
         graph.Edges["e1"]!.IsPlanarAcceptedRoute = true;
 
         GraphGeometryMetrics metrics = graph.ValidateGeometry();
@@ -238,7 +275,8 @@ public class NodeGraphGeometryValidatorTests
         var vertical = (A: new GraphPoint(0.02f, -0.001f), B: new GraphPoint(0.02f, 0.001f));
         Assert.Equal(
             SegmentIntersectionKind.Proper,
-            GraphGeometry.IntersectSegments(horizontal.A, horizontal.B, vertical.A, vertical.B));
+            GraphGeometry.IntersectSegments(horizontal.A, horizontal.B, vertical.A, vertical.B)
+        );
 
         GraphPoint? canonical = null;
         foreach (bool reverseHorizontal in new[] { false, true })
@@ -320,7 +358,8 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = RoutedPair(
             new FixedPolylineRouter(new(-1f, 0f), new(0f, 0f), new(1f, 0f)),
-            new FixedLineRouter(new(0f, -1f), new(0f, 1f)));
+            new FixedLineRouter(new(0f, -1f), new(0f, 1f))
+        );
         graph.Edges["e2"]!.IsResidualRoute = true;
 
         GraphBridge bridge = Assert.Single(GraphGeometryValidator.BuildRenderedBridges(graph, 6f));
@@ -336,19 +375,19 @@ public class NodeGraphGeometryValidatorTests
         var horizontal = (A: new GraphPoint(0f, 0f), B: new GraphPoint(0.04f, 0f));
         var vertical = (A: new GraphPoint(0.02f, -0.001f), B: new GraphPoint(0.02f, 0.001f));
         NodeGraph graph = ShortCrossingGraph(horizontal, vertical, reverseInsertion: false);
-        graph.Edges["e1"]!.BridgeMarks =
-        [
-            new GraphBridge("e1", "e2", horizontal.B, 6f),
-        ];
+        graph.Edges["e1"]!.BridgeMarks = [new GraphBridge("e1", "e2", horizontal.B, 6f)];
 
         GraphGeometryMetrics metrics = graph.ValidateGeometry();
 
         Assert.Equal(1, metrics.Crossings);
         Assert.True(metrics.UnmarkedCrossings > 0);
-        Assert.Contains(metrics.Issues, issue =>
-            issue.Kind == GraphGeometryIssueKind.UnmarkedCrossing
-            && MathF.Abs(issue.At.X - 0.02f) <= 0.000001f
-            && MathF.Abs(issue.At.Y) <= 0.000001f);
+        Assert.Contains(
+            metrics.Issues,
+            issue =>
+                issue.Kind == GraphGeometryIssueKind.UnmarkedCrossing
+                && MathF.Abs(issue.At.X - 0.02f) <= 0.000001f
+                && MathF.Abs(issue.At.Y) <= 0.000001f
+        );
     }
 
     [Fact]
@@ -356,14 +395,18 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = RoutedPair(
             new FixedLineRouter(new(0f, 200f), new(100f, 200f)),
-            new FixedLineRouter(new(50f, 100f), new(50f, 200f)));
+            new FixedLineRouter(new(50f, 100f), new(50f, 200f))
+        );
         graph.Edges["e1"]!.IsPlanarAcceptedRoute = true;
 
         var metrics = graph.ValidateGeometry();
 
         Assert.Equal(1, metrics.Crossings);
         Assert.Equal(1, metrics.UnmarkedCrossings);
-        Assert.Contains(metrics.Issues, i => i.Kind == GraphGeometryIssueKind.UnmarkedCrossing && i.PrimaryId == "e1" && i.SecondaryId == "e2");
+        Assert.Contains(
+            metrics.Issues,
+            i => i.Kind == GraphGeometryIssueKind.UnmarkedCrossing && i.PrimaryId == "e1" && i.SecondaryId == "e2"
+        );
     }
 
     [Fact]
@@ -387,8 +430,10 @@ public class NodeGraphGeometryValidatorTests
     [Fact]
     public void CustomCubicValidationUsesThePaintedTessellation()
     {
-        var graph = FixedRouteGraph(new CubicRouter(
-            new(0f, 0f), new(0f, 100f), new(100f, 100f), new(100f, 0f)), new GraphRect(45f, 70f, 10f, 10f));
+        var graph = FixedRouteGraph(
+            new CubicRouter(new(0f, 0f), new(0f, 100f), new(100f, 100f), new(100f, 0f)),
+            new GraphRect(45f, 70f, 10f, 10f)
+        );
 
         var rendered = graph.RenderedPathFor(graph.Edges["e"]!);
         var metrics = graph.ValidateGeometry();
@@ -418,7 +463,8 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = FixedRouteGraph(
             new MultiMoveRouter(new(0f, 200f), new(100f, 200f), new(0f, 300f), new(100f, 300f)),
-            new GraphRect(45f, 245f, 10f, 10f));
+            new GraphRect(45f, 245f, 10f, 10f)
+        );
 
         var rendered = graph.RenderedPathFor(graph.Edges["e"]!);
         var metrics = graph.ValidateGeometry();
@@ -433,7 +479,8 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = RoutedPair(
             new FixedPolylineRouter(new(0f, 200f), new(50f, 200f), new(100f, 200f)),
-            new FixedLineRouter(new(50f, 100f), new(50f, 300f)));
+            new FixedLineRouter(new(50f, 100f), new(50f, 300f))
+        );
 
         // Claimed, so the coalescing is observable on the unmarked count too: one logical contact
         // must raise one issue, not one per touching segment.
@@ -450,7 +497,8 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = RoutedPair(
             new FixedLineRouter(new(0f, 200f), new(100f, 200f)),
-            new FixedPolylineRouter(new(25f, 200f), new(50f, 200f), new(75f, 200f)));
+            new FixedPolylineRouter(new(25f, 200f), new(50f, 200f), new(75f, 200f))
+        );
 
         var metrics = graph.ValidateGeometry();
 
@@ -462,7 +510,8 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = RoutedPair(
             new FixedPolylineRouter(new(0f, 100f), new(100f, 100f), new(0f, 300f)),
-            new FixedLineRouter(new(50f, 50f), new(50f, 350f)));
+            new FixedLineRouter(new(50f, 50f), new(50f, 350f))
+        );
         graph.Edges["e1"]!.IsPlanarAcceptedRoute = true;
 
         var metrics = graph.ValidateGeometry();
@@ -476,7 +525,8 @@ public class NodeGraphGeometryValidatorTests
     {
         var graph = RoutedPair(
             new FixedPolylineRouter(new(0f, 200f), new(0f, 200f), new(100f, 200f)),
-            new FixedLineRouter(new(50f, 100f), new(50f, 300f)));
+            new FixedLineRouter(new(50f, 100f), new(50f, 300f))
+        );
 
         var rendered = graph.RenderedPathFor(graph.Edges["e1"]!);
         var metrics = graph.ValidateGeometry();
@@ -503,7 +553,10 @@ public class NodeGraphGeometryValidatorTests
         yield return [new Action<NodeGraph>(graph => graph.Nodes["middle"]!.Visible = false)];
         yield return [new Action<NodeGraph>(graph => graph.Nodes.Add(Node("added", 500f, 200f)))];
         yield return [new Action<NodeGraph>(graph => graph.Nodes.Remove(graph.Nodes["middle"]!))];
-        yield return [new Action<NodeGraph>(graph => graph.Edges.Add(Edge("added-edge", "source", "target", GraphEdgeRouting.Straight)))];
+        yield return
+        [
+            new Action<NodeGraph>(graph => graph.Edges.Add(Edge("added-edge", "source", "target", GraphEdgeRouting.Straight))),
+        ];
         yield return [new Action<NodeGraph>(graph => graph.Edges.Remove(graph.Edges["e"]!))];
         yield return [new Action<NodeGraph>(graph => graph.Edges["e"]!.CustomRouter = StraightEdgeRouter.Instance)];
         yield return [new Action<NodeGraph>(graph => graph.Edges["e"]!.Waypoints.Add(new GraphPoint(200f, 100f)))];
@@ -515,14 +568,16 @@ public class NodeGraphGeometryValidatorTests
         graph.Nodes.Add(Node("source", 0f, 0f));
         graph.Nodes.Add(Node("middle", 150f, 0f));
         graph.Nodes.Add(Node("target", 300f, 0f));
-        graph.Edges.Add(new GraphEdge
-        {
-            Id = "e",
-            SourceId = "source",
-            TargetId = "target",
-            Routing = routing,
-            CustomRouter = customRouter,
-        });
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "source",
+                TargetId = "target",
+                Routing = routing,
+                CustomRouter = customRouter,
+            }
+        );
         return graph;
     }
 
@@ -553,20 +608,17 @@ public class NodeGraphGeometryValidatorTests
     private static NodeGraph ShortCrossingGraph(
         (GraphPoint A, GraphPoint B) horizontal,
         (GraphPoint A, GraphPoint B) vertical,
-        bool reverseInsertion)
+        bool reverseInsertion
+    )
     {
         var graph = Graph();
         graph.Nodes.Add(Node("a", 300f, 0f));
         graph.Nodes.Add(Node("b", 500f, 0f));
         graph.Nodes.Add(Node("c", 300f, 100f));
         graph.Nodes.Add(Node("d", 500f, 100f));
-        GraphEdge accepted = Edge(
-            "e1", "a", "b", GraphEdgeRouting.Bezier,
-            new FixedLineRouter(horizontal.A, horizontal.B));
+        GraphEdge accepted = Edge("e1", "a", "b", GraphEdgeRouting.Bezier, new FixedLineRouter(horizontal.A, horizontal.B));
         accepted.IsPlanarAcceptedRoute = true;
-        GraphEdge residual = Edge(
-            "e2", "c", "d", GraphEdgeRouting.Bezier,
-            new FixedLineRouter(vertical.A, vertical.B));
+        GraphEdge residual = Edge("e2", "c", "d", GraphEdgeRouting.Bezier, new FixedLineRouter(vertical.A, vertical.B));
         residual.IsResidualRoute = true;
         if (reverseInsertion)
         {
@@ -583,29 +635,63 @@ public class NodeGraphGeometryValidatorTests
 
     private static NodeGraph Graph()
     {
-        var graph = new NodeGraph { Width = 800, Height = 600, IsVisualNode = true };
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
         graph.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         return graph;
     }
 
     private static GraphNode Node(string id, float x, float y, GraphRect? obstacle = null)
     {
-        var node = new GraphNode { Id = id, X = x, Y = y, Width = 100f, Height = 40f, RelativeObstacle = obstacle };
-        node.Handles.Add(new GraphHandle { Id = "out", Kind = HandleKind.Source, Side = HandleSide.Right });
-        node.Handles.Add(new GraphHandle { Id = "in", Kind = HandleKind.Target, Side = HandleSide.Left });
+        var node = new GraphNode
+        {
+            Id = id,
+            X = x,
+            Y = y,
+            Width = 100f,
+            Height = 40f,
+            RelativeObstacle = obstacle,
+        };
+        node.Handles.Add(
+            new GraphHandle
+            {
+                Id = "out",
+                Kind = HandleKind.Source,
+                Side = HandleSide.Right,
+            }
+        );
+        node.Handles.Add(
+            new GraphHandle
+            {
+                Id = "in",
+                Kind = HandleKind.Target,
+                Side = HandleSide.Left,
+            }
+        );
         return node;
     }
 
-    private static GraphEdge Edge(string id, string source, string target, GraphEdgeRouting routing, IEdgeRouter? router = null) => new()
-    {
-        Id = id,
-        SourceId = source,
-        TargetId = target,
-        SourceHandleId = "out",
-        TargetHandleId = "in",
-        Routing = routing,
-        CustomRouter = router,
-    };
+    private static GraphEdge Edge(
+        string id,
+        string source,
+        string target,
+        GraphEdgeRouting routing,
+        IEdgeRouter? router = null
+    ) =>
+        new()
+        {
+            Id = id,
+            SourceId = source,
+            TargetId = target,
+            SourceHandleId = "out",
+            TargetHandleId = "in",
+            Routing = routing,
+            CustomRouter = router,
+        };
 
     private sealed class FixedLineRouter(GraphPoint start, GraphPoint end) : IEdgeRouter
     {
@@ -641,7 +727,8 @@ public class NodeGraphGeometryValidatorTests
         }
     }
 
-    private sealed class MultiMoveRouter(GraphPoint firstStart, GraphPoint firstEnd, GraphPoint secondStart, GraphPoint secondEnd) : IEdgeRouter
+    private sealed class MultiMoveRouter(GraphPoint firstStart, GraphPoint firstEnd, GraphPoint secondStart, GraphPoint secondEnd)
+        : IEdgeRouter
     {
         public EdgePath Route(in EdgeRouteContext context)
         {

@@ -5,7 +5,12 @@ public readonly struct DashStyle : IEquatable<DashStyle>
 {
     /// <summary>Value equality over the pattern and offset, so a resolved dash can be compared to <see cref="Solid"/>.</summary>
     public bool Equals(DashStyle other) =>
-        Offset == other.Offset && (_pattern is null ? other._pattern is null : other._pattern is not null && _pattern.AsSpan().SequenceEqual(other._pattern));
+        Offset == other.Offset
+        && (
+            _pattern is null
+                ? other._pattern is null
+                : other._pattern is not null && _pattern.AsSpan().SequenceEqual(other._pattern)
+        );
 
     public override bool Equals(object? obj) => obj is DashStyle other && Equals(other);
 

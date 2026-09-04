@@ -15,8 +15,19 @@ public class GraphOptionsGateTests
     {
         string[] notConfiguration =
         [
-            "Options", "Nodes", "Edges", "Annotations", "Viewport", "Selection",
-            "Width", "Height", "Name", "Tag", "Parent", "IsVisualNode", "OwnerWindow",
+            "Options",
+            "Nodes",
+            "Edges",
+            "Annotations",
+            "Viewport",
+            "Selection",
+            "Width",
+            "Height",
+            "Name",
+            "Tag",
+            "Parent",
+            "IsVisualNode",
+            "OwnerWindow",
         ];
 
         var offenders = typeof(NodeGraph)

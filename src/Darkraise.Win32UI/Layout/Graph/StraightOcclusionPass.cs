@@ -14,7 +14,14 @@ internal static class StraightOcclusionPass
 {
     internal const int DefaultPasses = 4;
 
-    internal static int Run(LayoutGraph graph, Dictionary<string, GraphPoint> positions, bool leftToRight, float nodeSpacing, float clearance, int passes)
+    internal static int Run(
+        LayoutGraph graph,
+        Dictionary<string, GraphPoint> positions,
+        bool leftToRight,
+        float nodeSpacing,
+        float clearance,
+        int passes
+    )
     {
         var anchors = graph.Anchors;
         int n = anchors.Count;
@@ -90,14 +97,19 @@ internal static class StraightOcclusionPass
                 var ca = Centre(Rect(a));
                 var cb = Centre(Rect(b));
                 if (MathF.Abs(cb.X - ca.X) < 0.001f)
-                    continue;   // a vertical line: no move along the free axis clears it
+                    continue; // a vertical line: no move along the free axis clears it
 
                 for (int k = 0; k < n; k++)
                 {
                     if (k == a || k == b)
                         continue;
                     var rect = Rect(k);
-                    var grown = new GraphRect(rect.X - clearance, rect.Y - clearance, rect.Width + (2f * clearance), rect.Height + (2f * clearance));
+                    var grown = new GraphRect(
+                        rect.X - clearance,
+                        rect.Y - clearance,
+                        rect.Width + (2f * clearance),
+                        rect.Height + (2f * clearance)
+                    );
                     if (!LayoutMetricsCounter.SegmentHitsRect(ca, cb, grown))
                         continue;
 
@@ -130,7 +142,9 @@ internal static class StraightOcclusionPass
                     }
 
                     float least = float.IsNegativeInfinity(ceiling) ? float.NegativeInfinity : ceiling + nodeSpacing - rect.Y;
-                    float most = float.IsPositiveInfinity(floor) ? float.PositiveInfinity : floor - nodeSpacing - rect.Height - rect.Y;
+                    float most = float.IsPositiveInfinity(floor)
+                        ? float.PositiveInfinity
+                        : floor - nodeSpacing - rect.Height - rect.Y;
 
                     bool applied = false;
                     foreach (float delta in MathF.Abs(up) <= MathF.Abs(down) ? new[] { up, down } : new[] { down, up })
@@ -151,7 +165,7 @@ internal static class StraightOcclusionPass
                     {
                         moved++;
                         any = true;
-                        break;   // the edge's other hits are re-examined next pass on fresh geometry
+                        break; // the edge's other hits are re-examined next pass on fresh geometry
                     }
                 }
             }

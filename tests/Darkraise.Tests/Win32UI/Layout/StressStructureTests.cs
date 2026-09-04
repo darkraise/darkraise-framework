@@ -11,9 +11,7 @@ public class StressStructureTests
     public void ForestFollowsRankAndChildrenAreInRankOrder()
     {
         // r links to b and a; a ranks before b, so a is the first child.
-        var graph = new LayoutGraph(
-            [Node("r", 0), Node("b", 2), Node("a", 1)],
-            [new("r", "b"), new("r", "a")]);
+        var graph = new LayoutGraph([Node("r", 0), Node("b", 2), Node("a", 1)], [new("r", "b"), new("r", "a")]);
         var s = StressStructure.Build(graph);
 
         Assert.Equal(3, s.Count);
@@ -32,7 +30,8 @@ public class StressStructureTests
     {
         var graph = new LayoutGraph(
             [Node("a"), Node("b"), new LayoutNode("c", new GraphSize(10f, 10f), "b", new GraphPoint(50f, 0f))],
-            [new("a", "c"), new("a", "b"), new("b", "a"), new("a", "a")]);
+            [new("a", "c"), new("a", "b"), new("b", "a"), new("a", "a")]
+        );
         var s = StressStructure.Build(graph);
 
         Assert.Equal(2, s.Count);
@@ -50,7 +49,8 @@ public class StressStructureTests
         // adjacent and the last closes back to the first.
         var graph = new LayoutGraph(
             [Node("a"), Node("b"), Node("c"), Node("d")],
-            [new("a", "b"), new("b", "c"), new("c", "d"), new("d", "a")]);
+            [new("a", "b"), new("b", "c"), new("c", "d"), new("d", "a")]
+        );
         var s = StressStructure.Build(graph);
 
         var ring = Assert.Single(s.Rings);
@@ -58,7 +58,10 @@ public class StressStructureTests
         Assert.Equal(0, ring[0]);
         Assert.Equal(new[] { 0, 1, 2, 3 }, ring.OrderBy(i => i).ToArray());
         for (int k = 0; k < ring.Length; k++)
-            Assert.True(s.AreAdjacent(ring[k], ring[(k + 1) % ring.Length]), $"ring members {ring[k]} and {ring[(k + 1) % ring.Length]} are not linked");
+            Assert.True(
+                s.AreAdjacent(ring[k], ring[(k + 1) % ring.Length]),
+                $"ring members {ring[k]} and {ring[(k + 1) % ring.Length]} are not linked"
+            );
     }
 
     [Fact]

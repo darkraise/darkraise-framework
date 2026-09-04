@@ -209,7 +209,12 @@ public static class RsonWriter
     /// checked (both fixtures plus 14 sampled from outside this repo), so it is treated as a stable
     /// rule rather than one more fixture-specific quirk. That single wrapping object is why it is
     /// never simply "the object graph".</summary>
-    private static void WriteVisualObjects(StringBuilder sb, RsonNumberPadding padding, ScriptSourceDocument doc, List<ScriptObject> objects)
+    private static void WriteVisualObjects(
+        StringBuilder sb,
+        RsonNumberPadding padding,
+        ScriptSourceDocument doc,
+        List<ScriptObject> objects
+    )
     {
         WriteArrayHeader(sb, 2, "Visual.Objects");
         WriteIndent(sb, 4);
@@ -219,7 +224,11 @@ public static class RsonWriter
         // reference writes "ConstellationCount" before "DialogAnswers", which is where that order
         // puts it.
         var groups = objects.GroupBy(o => o.Category).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
-        var keys = groups.Keys.Concat(doc.UnknownObjectGroupFields.Keys).Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        var keys = groups
+            .Keys.Concat(doc.UnknownObjectGroupFields.Keys)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
         for (int g = 0; g < keys.Count; g++)
         {
             bool last = g == keys.Count - 1;

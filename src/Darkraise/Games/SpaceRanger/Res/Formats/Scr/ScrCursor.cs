@@ -27,8 +27,11 @@ internal static class ScrCursor
     {
         if (count < 0 || (long)count * minElementSize > remaining)
         {
-            throw new ResFormatException(FormatName, position,
-                $"{what} ({count}) is impossible: only {remaining} bytes remain and each element needs at least {minElementSize}.");
+            throw new ResFormatException(
+                FormatName,
+                position,
+                $"{what} ({count}) is impossible: only {remaining} bytes remain and each element needs at least {minElementSize}."
+            );
         }
     }
 
@@ -57,6 +60,5 @@ internal static class ScrCursor
 
     /// <summary>Reads an 8-byte little-endian double. <see cref="SpanReader"/> has no built-in
     /// double reader, so this decodes the raw bytes directly.</summary>
-    internal static double ReadFloat64(ref SpanReader reader) =>
-        BinaryPrimitives.ReadDoubleLittleEndian(reader.ReadBytes(8));
+    internal static double ReadFloat64(ref SpanReader reader) => BinaryPrimitives.ReadDoubleLittleEndian(reader.ReadBytes(8));
 }

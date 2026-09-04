@@ -55,12 +55,15 @@ internal sealed class StressStructure
             index[anchors[i].Id] = i;
 
         var rankOrder = Enumerable.Range(0, n).ToArray();
-        Array.Sort(rankOrder, (a, b) =>
-        {
-            int ra = anchors[a].PlacementRank ?? a;
-            int rb = anchors[b].PlacementRank ?? b;
-            return ra != rb ? ra.CompareTo(rb) : a.CompareTo(b);
-        });
+        Array.Sort(
+            rankOrder,
+            (a, b) =>
+            {
+                int ra = anchors[a].PlacementRank ?? a;
+                int rb = anchors[b].PlacementRank ?? b;
+                return ra != rb ? ra.CompareTo(rb) : a.CompareTo(b);
+            }
+        );
         var rankOf = new int[n];
         for (int r = 0; r < n; r++)
             rankOf[rankOrder[r]] = r;
@@ -150,7 +153,8 @@ internal sealed class StressStructure
                     continue;
                 var up = new List<int>();
                 var down = new List<int>();
-                int a = u, b = v;
+                int a = u,
+                    b = v;
                 while (a != b)
                 {
                     if (depth[a] >= depth[b])

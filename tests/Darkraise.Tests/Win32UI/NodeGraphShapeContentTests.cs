@@ -56,7 +56,10 @@ public class NodeGraphShapeContentTests
         VisualTreeRenderer.Render(graph, ctx, 800, 600);
 
         // The host's rounded card would be a FillRoundedRect of the node's exact size.
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && MathF.Abs(r.W - 120f) < 0.5f && MathF.Abs(r.H - 60f) < 0.5f);
+        Assert.DoesNotContain(
+            ctx.Rects,
+            r => r.Op == "FillRoundedRect" && MathF.Abs(r.W - 120f) < 0.5f && MathF.Abs(r.H - 60f) < 0.5f
+        );
     }
 
     [Fact]

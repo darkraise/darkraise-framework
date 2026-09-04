@@ -5,8 +5,14 @@ using Darkraise.Win32UI.Layout.Graph;
 
 public class LayoutGraphTests
 {
-    internal static LayoutNode Node(string id, float w = 40f, float h = 20f, string? parent = null, float ox = 0f, float oy = 0f) =>
-        new(id, new GraphSize(w, h), parent, new GraphPoint(ox, oy));
+    internal static LayoutNode Node(
+        string id,
+        float w = 40f,
+        float h = 20f,
+        string? parent = null,
+        float ox = 0f,
+        float oy = 0f
+    ) => new(id, new GraphSize(w, h), parent, new GraphPoint(ox, oy));
 
     [Fact]
     public void RejectsDuplicateIds()
@@ -16,8 +22,7 @@ public class LayoutGraphTests
     }
 
     [Fact]
-    public void RejectsEmptyId() =>
-        Assert.Throws<ArgumentException>(() => new LayoutGraph([Node("")], []));
+    public void RejectsEmptyId() => Assert.Throws<ArgumentException>(() => new LayoutGraph([Node("")], []));
 
     [Fact]
     public void RejectsDanglingParent()
@@ -67,9 +72,7 @@ public class LayoutGraphTests
     public void RepeatedMissingEdgeIdsRemainSourceCompatible()
     {
         // Production mutation caught: applying uniqueness to null/default ids breaks legacy layout-only consumers.
-        var graph = new LayoutGraph(
-            [Node("a"), Node("b")],
-            [new LayoutEdge("a", "b"), new LayoutEdge("b", "a")]);
+        var graph = new LayoutGraph([Node("a"), Node("b")], [new LayoutEdge("a", "b"), new LayoutEdge("b", "a")]);
 
         Assert.Equal(2, graph.Edges.Count);
         Assert.All(graph.Edges, edge => Assert.Null(edge.Id));
@@ -78,7 +81,9 @@ public class LayoutGraphTests
     [Fact]
     public void RejectsConstraintOnAttachedNode()
     {
-        var ex = Assert.Throws<ArgumentException>(() => new LayoutGraph([Node("a"), Node("b", parent: "a")], [], [new LayoutOrderConstraint("a", "b")]));
+        var ex = Assert.Throws<ArgumentException>(() =>
+            new LayoutGraph([Node("a"), Node("b", parent: "a")], [], [new LayoutOrderConstraint("a", "b")])
+        );
         Assert.Contains("attached", ex.Message);
     }
 
@@ -93,10 +98,9 @@ public class LayoutGraphTests
     [Fact]
     public void RejectsConstraintCycle()
     {
-        var ex = Assert.Throws<ArgumentException>(() => new LayoutGraph(
-            [Node("a"), Node("b"), Node("c")],
-            [],
-            [new("a", "b"), new("b", "c"), new("c", "a")]));
+        var ex = Assert.Throws<ArgumentException>(() =>
+            new LayoutGraph([Node("a"), Node("b"), Node("c")], [], [new("a", "b"), new("b", "c"), new("c", "a")])
+        );
         Assert.Contains("cycle", ex.Message);
     }
 
@@ -114,9 +118,7 @@ public class LayoutGraphTests
     [Fact]
     public void FootprintUnionsAttachedDescendants()
     {
-        var graph = new LayoutGraph(
-            [Node("a"), Node("b", parent: "a", ox: 48f), Node("c", 20f, 10f, parent: "b", oy: 28f)],
-            []);
+        var graph = new LayoutGraph([Node("a"), Node("b", parent: "a", ox: 48f), Node("c", 20f, 10f, parent: "b", oy: 28f)], []);
         Assert.Equal(new GraphRect(0f, 0f, 88f, 38f), graph.Footprint("a"));
         Assert.Equal(new GraphRect(0f, 0f, 40f, 38f), graph.Footprint("b"));
         Assert.Equal(new GraphRect(0f, 0f, 20f, 10f), graph.Footprint("c"));
@@ -132,8 +134,7 @@ public class LayoutGraphTests
     [Fact]
     public void FootprintUsesClearanceRelativeToCardTopLeft()
     {
-        var graph = new LayoutGraph(
-            [new LayoutNode("a", new(36, 36), Clearance: new GraphRect(-12, 0, 60, 55))], []);
+        var graph = new LayoutGraph([new LayoutNode("a", new(36, 36), Clearance: new GraphRect(-12, 0, 60, 55))], []);
         Assert.Equal(new GraphRect(-12, 0, 60, 55), graph.ClearanceOf("a"));
         Assert.Equal(new GraphRect(-12, 0, 60, 55), graph.Footprint("a"));
     }
@@ -141,10 +142,10 @@ public class LayoutGraphTests
     [Fact]
     public void AttachedClearancesUnionAtTheirStoredOffsets()
     {
-        var graph = new LayoutGraph([
-            new LayoutNode("a", new(40, 20)),
-            new LayoutNode("label", new(10, 10), "a", new(-15, 25), new(-2, -1, 14, 12)),
-        ], []);
+        var graph = new LayoutGraph(
+            [new LayoutNode("a", new(40, 20)), new LayoutNode("label", new(10, 10), "a", new(-15, 25), new(-2, -1, 14, 12))],
+            []
+        );
         Assert.Equal(new GraphRect(-17, 0, 57, 36), graph.Footprint("a"));
     }
 

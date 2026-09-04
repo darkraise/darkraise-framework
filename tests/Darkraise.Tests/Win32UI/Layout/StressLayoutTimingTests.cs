@@ -25,7 +25,7 @@ public class StressLayoutTimingTests(ITestOutputHelper output)
     public void CorpusSizedComponentLaysOutWithinBudget()
     {
         var graph = LayoutTestGraphs.Clustered(7, 1, 1250, 1500, 300);
-        new StressLayout().Compute(graph);   // warm-up: JIT
+        new StressLayout().Compute(graph); // warm-up: JIT
         long best = BestOfThree(() => new StressLayout().Compute(graph));
         output.WriteLine($"1,250 nodes / 1,500 edges / 300 constraints: best of 3 = {best} ms");
 
@@ -38,8 +38,8 @@ public class StressLayoutTimingTests(ITestOutputHelper output)
     {
         static float Spread(LayoutGraph graph, IReadOnlyDictionary<string, GraphPoint> positions)
         {
-            var lengths = graph.Edges
-                .Select(e => (A: positions[graph.AnchorOf(e.SourceId)], B: positions[graph.AnchorOf(e.TargetId)]))
+            var lengths = graph
+                .Edges.Select(e => (A: positions[graph.AnchorOf(e.SourceId)], B: positions[graph.AnchorOf(e.TargetId)]))
                 .Select(p => MathF.Sqrt(((p.A.X - p.B.X) * (p.A.X - p.B.X)) + ((p.A.Y - p.B.Y) * (p.A.Y - p.B.Y))))
                 .Where(l => l > 0f)
                 .OrderBy(l => l)
@@ -54,9 +54,15 @@ public class StressLayoutTimingTests(ITestOutputHelper output)
             var stress = new StressLayout().Compute(graph);
             Assert.True(stress.Applied, stress.Refusal);
             float stressSpread = Spread(graph, stress.Positions);
-            output.WriteLine($"seed {seed}: stress spread {stressSpread:0.00}" + (organic.Applied ? $", organic {Spread(graph, organic.Positions):0.00}" : ", organic refused"));
+            output.WriteLine(
+                $"seed {seed}: stress spread {stressSpread:0.00}"
+                    + (organic.Applied ? $", organic {Spread(graph, organic.Positions):0.00}" : ", organic refused")
+            );
             if (organic.Applied)
-                Assert.True(stressSpread <= Spread(graph, organic.Positions) + 1e-3f, $"seed {seed}: stress is sparser than organic");
+                Assert.True(
+                    stressSpread <= Spread(graph, organic.Positions) + 1e-3f,
+                    $"seed {seed}: stress is sparser than organic"
+                );
         }
     }
 }

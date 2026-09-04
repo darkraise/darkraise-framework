@@ -9,16 +9,18 @@ public class StressLayoutTests
 
     private static bool NoFootprintOverlaps(LayoutGraph graph, IReadOnlyDictionary<string, GraphPoint> positions)
     {
-        var rects = graph.Anchors.Select(a =>
-        {
-            var f = graph.Footprint(a.Id);
-            var p = positions[a.Id];
-            return new GraphRect(p.X + f.X, p.Y + f.Y, f.Width, f.Height);
-        }).ToArray();
+        var rects = graph
+            .Anchors.Select(a =>
+            {
+                var f = graph.Footprint(a.Id);
+                var p = positions[a.Id];
+                return new GraphRect(p.X + f.X, p.Y + f.Y, f.Width, f.Height);
+            })
+            .ToArray();
         for (int i = 0; i < rects.Length; i++)
-            for (int j = i + 1; j < rects.Length; j++)
-                if (rects[i].Overlaps(rects[j]))
-                    return false;
+        for (int j = i + 1; j < rects.Length; j++)
+            if (rects[i].Overlaps(rects[j]))
+                return false;
         return true;
     }
 
@@ -108,8 +110,12 @@ public class StressLayoutTests
     public void AspectFollowsTheOption()
     {
         var graph = LayoutTestGraphs.Random(6, 40, 55, 0, 0);
-        var wide = new StressLayout { Options = new() { TargetAspect = 3f } }.Compute(graph).Metrics;
-        var tall = new StressLayout { Options = new() { TargetAspect = 0.5f } }.Compute(graph).Metrics;
+        var wide = new StressLayout { Options = new() { TargetAspect = 3f } }
+            .Compute(graph)
+            .Metrics;
+        var tall = new StressLayout { Options = new() { TargetAspect = 0.5f } }
+            .Compute(graph)
+            .Metrics;
         Assert.True(wide.Width / wide.Height > tall.Width / tall.Height);
     }
 }

@@ -484,7 +484,8 @@ public sealed class ScriptTextInlinerTests
     }
 
     [Fact]
-    public void CodeWithNoWrapperIsNotReported() => Assert.False(ScriptTextInliner.HasUnfoldedBareMarkerWrapper("CT(\"Script.T.5\")"));
+    public void CodeWithNoWrapperIsNotReported() =>
+        Assert.False(ScriptTextInliner.HasUnfoldedBareMarkerWrapper("CT(\"Script.T.5\")"));
 
     [Fact]
     public void TheRealShuMiniBossFragmentIsReported()

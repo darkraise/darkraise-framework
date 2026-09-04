@@ -449,7 +449,7 @@ public class WindowDialog : Window, IFrameTickable
             Variant = variant,
             Width = ButtonWidth,
             Height = ThemeManager.Current.ControlHeight,
-            Command = new RelayCommand(() => Close(result)),
+            Command = new RelayCommand(() => RequestClose(result)),
         };
         if (result == DefaultResult)
         {
@@ -880,14 +880,17 @@ public class WindowDialog : Window, IFrameTickable
         if (msg == NativeConstants.WM_KEYDOWN && !IsBusy) // busy suspends both keyboard close paths
         {
             int vk = (int)wParam;
+            // These arms still pre-empt the focused control — the dialog key-routing work removes
+            // that — but a close they trigger must ask like every other one, or a Closing handler
+            // would gate the buttons and the X while Escape discarded silently.
             if (vk == 0x1B && Dismissible) // VK_ESCAPE
             {
-                Close(CancelResult);
+                RequestClose(CancelResult);
                 return IntPtr.Zero;
             }
             if (vk == 0x0D && DefaultResult != DialogResult.None) // VK_RETURN
             {
-                Close(DefaultResult);
+                RequestClose(DefaultResult);
                 return IntPtr.Zero;
             }
         }

@@ -33,6 +33,7 @@ internal sealed class ResizableHandle : Control
 
     private readonly Resizable _owner;
     private bool _hover;
+
     // A real drag is in progress — distinguishes a drag-ending mouse-up from the double-click-reset
     // press, which returns before arming this.
     private bool _dragging;

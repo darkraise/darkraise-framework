@@ -26,9 +26,10 @@ internal static class StressSeed
         for (int k = s.BfsOrder.Length - 1; k >= 0; k--)
         {
             int i = s.BfsOrder[k];
-            band[i] = wedge[i] == Wedge.Full && s.Children[i].Length > 0
-                ? MathF.Max(L, 2f * Radius(s, i, L) * s.Height[i])
-                : MathF.Max(L, s.Children[i].Sum(c => band[c]));
+            band[i] =
+                wedge[i] == Wedge.Full && s.Children[i].Length > 0
+                    ? MathF.Max(L, 2f * Radius(s, i, L) * s.Height[i])
+                    : MathF.Max(L, s.Children[i].Sum(c => band[c]));
         }
 
         float top = 0f;
@@ -45,7 +46,17 @@ internal static class StressSeed
     private static float Radius(StressStructure s, int hub, float L) => L * MathF.Max(1f, s.Leaves[hub] / 4f);
 
     /// <summary>Node at (left, band centre); East children stacked below one another in the band.</summary>
-    private static void PlaceEast(StressStructure s, int node, float left, float top, Wedge[] wedge, float[] band, float L, float[] x, float[] y)
+    private static void PlaceEast(
+        StressStructure s,
+        int node,
+        float left,
+        float top,
+        Wedge[] wedge,
+        float[] band,
+        float L,
+        float[] x,
+        float[] y
+    )
     {
         x[node] = left;
         y[node] = top + (band[node] / 2f);
@@ -98,7 +109,8 @@ internal static class StressSeed
 
     private static void LayRing(StressStructure s, int[] ring, float L, float[] x, float[] y)
     {
-        float cx = 0f, cy = 0f;
+        float cx = 0f,
+            cy = 0f;
         foreach (int i in ring)
         {
             cx += x[i] / ring.Length;

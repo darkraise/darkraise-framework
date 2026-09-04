@@ -15,18 +15,15 @@ internal static class ExactSegmentOracle
     private static readonly BigInteger Epsilon = FloatUnits(GraphGeometry.Epsilon);
     private static readonly BigInteger EpsilonSquared = Epsilon * Epsilon;
 
-    public static SegmentIntersectionKind IntersectSegments(
-        GraphPoint a,
-        GraphPoint b,
-        GraphPoint c,
-        GraphPoint d)
+    public static SegmentIntersectionKind IntersectSegments(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d)
     {
         var first = ExactSegment.From(a, b);
         var second = ExactSegment.From(c, d);
         if (IsDegenerate(first) || IsDegenerate(second))
             throw new ArgumentException("The high-dynamic oracle corpus requires nondegenerate segments.");
 
-        bool sharedEndpoint = SamePoint(first.A, second.A)
+        bool sharedEndpoint =
+            SamePoint(first.A, second.A)
             || SamePoint(first.A, second.B)
             || SamePoint(first.B, second.A)
             || SamePoint(first.B, second.B);
@@ -41,19 +38,15 @@ internal static class ExactSegmentOracle
             return SegmentIntersectionKind.Proper;
         if (sharedEndpoint)
             return SegmentIntersectionKind.SharedEndpoint;
-        return OnSegment(first, second.A) || OnSegment(first, second.B)
-            || OnSegment(second, first.A) || OnSegment(second, first.B)
-                ? SegmentIntersectionKind.EndpointOnInterior
-                : SegmentIntersectionKind.None;
+        return
+            OnSegment(first, second.A) || OnSegment(first, second.B) || OnSegment(second, first.A) || OnSegment(second, first.B)
+            ? SegmentIntersectionKind.EndpointOnInterior
+            : SegmentIntersectionKind.None;
     }
 
-    public static bool IsNondegenerate(GraphPoint a, GraphPoint b) =>
-        !IsDegenerate(ExactSegment.From(a, b));
+    public static bool IsNondegenerate(GraphPoint a, GraphPoint b) => !IsDegenerate(ExactSegment.From(a, b));
 
-    private static SegmentIntersectionKind ClassifyCollinear(
-        ExactSegment first,
-        ExactSegment second,
-        bool sharedEndpoint)
+    private static SegmentIntersectionKind ClassifyCollinear(ExactSegment first, ExactSegment second, bool sharedEndpoint)
     {
         BigInteger minX = Min(Min(first.A.X, first.B.X), Min(second.A.X, second.B.X));
         BigInteger maxX = Max(Max(first.A.X, first.B.X), Max(second.A.X, second.B.X));
@@ -73,10 +66,10 @@ internal static class ExactSegmentOracle
             return SegmentIntersectionKind.CollinearOverlap;
         if (sharedEndpoint)
             return SegmentIntersectionKind.SharedEndpoint;
-        return OnSegment(first, second.A) || OnSegment(first, second.B)
-            || OnSegment(second, first.A) || OnSegment(second, first.B)
-                ? SegmentIntersectionKind.EndpointOnInterior
-                : SegmentIntersectionKind.None;
+        return
+            OnSegment(first, second.A) || OnSegment(first, second.B) || OnSegment(second, first.A) || OnSegment(second, first.B)
+            ? SegmentIntersectionKind.EndpointOnInterior
+            : SegmentIntersectionKind.None;
     }
 
     private static int Orientation(ExactPoint a, ExactPoint b, ExactPoint point)
@@ -86,8 +79,7 @@ internal static class ExactSegmentOracle
         BigInteger pointX = point.X - a.X;
         BigInteger pointY = point.Y - a.Y;
         BigInteger cross = (deltaX * pointY) - (deltaY * pointX);
-        BigInteger thresholdSquared = EpsilonSquared
-            * ((deltaX * deltaX) + (deltaY * deltaY));
+        BigInteger thresholdSquared = EpsilonSquared * ((deltaX * deltaX) + (deltaY * deltaY));
         if ((cross * cross) <= thresholdSquared)
             return 0;
         return cross.Sign;
@@ -101,27 +93,25 @@ internal static class ExactSegmentOracle
         && point.Y <= Max(segment.A.Y, segment.B.Y) + Epsilon;
 
     private static bool IsDegenerate(ExactSegment segment) =>
-        Abs(segment.A.X - segment.B.X) <= Epsilon
-        && Abs(segment.A.Y - segment.B.Y) <= Epsilon;
+        Abs(segment.A.X - segment.B.X) <= Epsilon && Abs(segment.A.Y - segment.B.Y) <= Epsilon;
 
     private static bool SamePoint(ExactPoint first, ExactPoint second) =>
-        Abs(first.X - second.X) <= Epsilon
-        && Abs(first.Y - second.Y) <= Epsilon;
+        Abs(first.X - second.X) <= Epsilon && Abs(first.Y - second.Y) <= Epsilon;
 
     private static BigInteger Abs(BigInteger value) => BigInteger.Abs(value);
+
     private static BigInteger Min(BigInteger first, BigInteger second) => BigInteger.Min(first, second);
+
     private static BigInteger Max(BigInteger first, BigInteger second) => BigInteger.Max(first, second);
 
     private readonly record struct ExactSegment(ExactPoint A, ExactPoint B)
     {
-        public static ExactSegment From(GraphPoint a, GraphPoint b) =>
-            new(ExactPoint.From(a), ExactPoint.From(b));
+        public static ExactSegment From(GraphPoint a, GraphPoint b) => new(ExactPoint.From(a), ExactPoint.From(b));
     }
 
     private readonly record struct ExactPoint(BigInteger X, BigInteger Y)
     {
-        public static ExactPoint From(GraphPoint point) =>
-            new(FloatUnits(point.X), FloatUnits(point.Y));
+        public static ExactPoint From(GraphPoint point) => new(FloatUnits(point.X), FloatUnits(point.Y));
     }
 
     private static BigInteger FloatUnits(float value)
@@ -134,9 +124,7 @@ internal static class ExactSegmentOracle
         if (exponentBits == 0 && fraction == 0)
             return BigInteger.Zero;
 
-        BigInteger units = exponentBits == 0
-            ? fraction
-            : new BigInteger((1 << 23) | fraction) << (exponentBits - 1);
+        BigInteger units = exponentBits == 0 ? fraction : new BigInteger((1 << 23) | fraction) << (exponentBits - 1);
         return bits < 0 ? -units : units;
     }
 }

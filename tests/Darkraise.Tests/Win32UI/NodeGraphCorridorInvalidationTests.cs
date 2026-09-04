@@ -158,7 +158,17 @@ public class NodeGraphCorridorInvalidationTests
     public void ADescendantRidingAlongTakesThePlainPathMidDrag()
     {
         var graph = Row();
-        graph.Nodes.Add(new GraphNode { Id = "x", X = 0f, Y = 50f, Width = 100f, Height = 40f, ParentId = "a" });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "x",
+                X = 0f,
+                Y = 50f,
+                Width = 100f,
+                Height = 40f,
+                ParentId = "a",
+            }
+        );
         graph.Edges.Add(Edge("f", "x", "c"));
         Builds(graph);
         Assert.False(RunsUnder(graph, "f", "b"));

@@ -50,7 +50,10 @@ public class NodeGraphAnnotationDrawTests
         graph.OnMouseUpForTests(MouseButton.Left, 501, 400);
 
         Assert.NotNull(drawn);
-        Assert.Equal(new GraphBounds(200f, 200f, NodeGraph.DefaultAnnotationWidth, NodeGraph.DefaultAnnotationHeight), drawn.Bounds);
+        Assert.Equal(
+            new GraphBounds(200f, 200f, NodeGraph.DefaultAnnotationWidth, NodeGraph.DefaultAnnotationHeight),
+            drawn.Bounds
+        );
     }
 
     [Fact]

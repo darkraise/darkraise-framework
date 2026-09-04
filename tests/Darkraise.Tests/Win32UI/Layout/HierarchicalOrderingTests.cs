@@ -24,8 +24,8 @@ public class HierarchicalOrderingTests
         HierarchicalOrdering.Run(g, 4);
         Assert.Equal(0, HierarchicalOrdering.CountCrossings(g));
         for (int l = 0; l < g.Layers.Count; l++)
-            for (int i = 0; i < g.Layers[l].Count; i++)
-                Assert.Equal(i, g.Position[g.Layers[l][i]]);
+        for (int i = 0; i < g.Layers[l].Count; i++)
+            Assert.Equal(i, g.Position[g.Layers[l][i]]);
     }
 
     [Fact]
@@ -33,7 +33,11 @@ public class HierarchicalOrderingTests
     {
         // The twist would be undone by swapping b1/b2, but b1 must stay before b2, so the sweep
         // has to swap the sources instead.
-        var g = Build([Node("a1"), Node("a2"), Node("b1"), Node("b2")], [new("a1", "b2"), new("a2", "b1")], new LayoutOrderConstraint("b1", "b2"));
+        var g = Build(
+            [Node("a1"), Node("a2"), Node("b1"), Node("b2")],
+            [new("a1", "b2"), new("a2", "b1")],
+            new LayoutOrderConstraint("b1", "b2")
+        );
         HierarchicalOrdering.Run(g, 4);
         Assert.Equal(0, HierarchicalOrdering.CountCrossings(g));
         Assert.True(g.Position[2] < g.Position[3]);
@@ -57,7 +61,12 @@ public class HierarchicalOrderingTests
     public void PrecedenceIsTransitiveThroughOtherLayers()
     {
         // b1 before x (layer 0) and x before b2: b1 must precede b2 in layer 1 even though no pair says so directly.
-        var g = Build([Node("x"), Node("b1"), Node("b2")], [new("x", "b1"), new("x", "b2")], new LayoutOrderConstraint("b1", "x"), new LayoutOrderConstraint("x", "b2"));
+        var g = Build(
+            [Node("x"), Node("b1"), Node("b2")],
+            [new("x", "b1"), new("x", "b2")],
+            new LayoutOrderConstraint("b1", "x"),
+            new LayoutOrderConstraint("x", "b2")
+        );
         var precedence = HierarchicalOrdering.SameLayerPrecedence(g);
         Assert.Contains((1, 2), precedence.Pairs);
         Assert.Equal([2], precedence.Successors[1]);

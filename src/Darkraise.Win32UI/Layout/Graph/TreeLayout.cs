@@ -11,7 +11,12 @@ using Darkraise.Win32UI.Controls;
 /// </summary>
 public sealed class TreeLayout : IGraphLayout
 {
-    private sealed record Placed(Dictionary<int, GraphPoint> At, List<(float Top, float Bottom)> Contour, float Width, float Height);
+    private sealed record Placed(
+        Dictionary<int, GraphPoint> At,
+        List<(float Top, float Bottom)> Contour,
+        float Width,
+        float Height
+    );
 
     public TreeLayoutOptions Options { get; init; } = new();
 
@@ -96,7 +101,10 @@ public sealed class TreeLayout : IGraphLayout
         float top = 0f;
         foreach (int root in roots)
         {
-            var placed = Options.Placer == TreePlacer.Layered ? PlaceLayered(root, children, outgoing, width, height) : PlaceCompact(root, children, width, height);
+            var placed =
+                Options.Placer == TreePlacer.Layered
+                    ? PlaceLayered(root, children, outgoing, width, height)
+                    : PlaceCompact(root, children, width, height);
             foreach (var (node, at) in placed.At)
             {
                 x[node] = at.X;
@@ -114,13 +122,23 @@ public sealed class TreeLayout : IGraphLayout
         }
 
         if (Options.EdgeStyle != LayoutEdgeStyle.Orthogonal)
-            StraightOcclusionPass.Run(graph, positions, leftToRight, Options.NodeSpacing, Options.EdgeStyle == LayoutEdgeStyle.Curved ? Options.NodeSpacing : 0f, StraightOcclusionPass.DefaultPasses);
+            StraightOcclusionPass.Run(
+                graph,
+                positions,
+                leftToRight,
+                Options.NodeSpacing,
+                Options.EdgeStyle == LayoutEdgeStyle.Curved ? Options.NodeSpacing : 0f,
+                StraightOcclusionPass.DefaultPasses
+            );
 
         var rank = anchors.Select(a => a.Id).ToList();
         if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
             return LayoutResult.Refused("The order constraints could not be satisfied by the tree layout.");
         repaired += LayoutOrderRepair.SeparateAcross(graph, positions, Options.NodeSpacing);
-        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight, Options.EdgeStyle));
+        return new LayoutResult(
+            positions,
+            LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight, Options.EdgeStyle)
+        );
     }
 
     /// <summary>The gap before a column that <paramref name="arriving"/> edges enter: a channel each plus one, when the edges are orthogonal.</summary>
@@ -154,9 +172,9 @@ public sealed class TreeLayout : IGraphLayout
         // Every edge into a node of this tree counts toward its column's channels, tree edge or not.
         var arriving = new int[depthWidth.Count];
         foreach (var (node, _) in depthOf.OrderBy(p => p.Key))
-            foreach (int target in outgoing[node])
-                if (depthOf.TryGetValue(target, out int depth))
-                    arriving[depth]++;
+        foreach (int target in outgoing[node])
+            if (depthOf.TryGetValue(target, out int depth))
+                arriving[depth]++;
 
         var columnX = new float[depthWidth.Count];
         for (int d = 1; d < columnX.Length; d++)
@@ -199,9 +217,10 @@ public sealed class TreeLayout : IGraphLayout
                 lastChildBottom = sub.Contour[0].Bottom + shift;
             }
 
-            float parentY = Options.ParentAlignment == ParentAlignment.Centre
-                ? ((firstChildTop + lastChildBottom) / 2f) - (height[node] / 2f)
-                : firstChildTop;
+            float parentY =
+                Options.ParentAlignment == ParentAlignment.Centre
+                    ? ((firstChildTop + lastChildBottom) / 2f) - (height[node] / 2f)
+                    : firstChildTop;
 
             // A parent taller than its children's span would poke above the subtree: push everything down.
             float lift = MathF.Max(0f, -parentY);

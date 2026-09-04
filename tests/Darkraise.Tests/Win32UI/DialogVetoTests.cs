@@ -1,5 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Collections.Generic;
+using System.Linq;
 using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
@@ -228,5 +230,53 @@ public class DialogVetoTests
         dialog.Close(DialogResult.Cancel); // e.g. the CancellationToken registration
 
         Assert.Equal(DialogResult.Cancel, dialog.Result);
+    }
+
+    private static IEnumerable<Control> Flatten(Control? c)
+    {
+        if (c is not ContainerControl container)
+            yield break;
+        foreach (var child in container.Children)
+        {
+            yield return child;
+            foreach (var g in Flatten(child))
+                yield return g;
+        }
+    }
+
+    private static Button PresetButton(WindowDialog d, string text) =>
+        Flatten(d.ContentRoot).OfType<Button>().Single(b => b.Text == text);
+
+    [Fact]
+    public void PresetButton_HonoursAVeto()
+    {
+        var dialog = new WindowDialog { Buttons = DialogButtons.OKCancel };
+        dialog.Closing += a => a.Cancel = true;
+
+        PresetButton(dialog, "OK").OnClick();
+
+        Assert.Equal(DialogResult.None, dialog.Result);
+    }
+
+    [Fact]
+    public void EscapeArm_HonoursAVeto()
+    {
+        var dialog = new WindowDialog { Buttons = DialogButtons.OKCancel };
+        dialog.Closing += a => a.Cancel = true;
+
+        dialog.HandleMessage(NativeConstants.WM_KEYDOWN, (IntPtr)0x1B, IntPtr.Zero);
+
+        Assert.Equal(DialogResult.None, dialog.Result);
+    }
+
+    [Fact]
+    public void EnterArm_HonoursAVeto()
+    {
+        var dialog = new WindowDialog { Buttons = DialogButtons.OKCancel };
+        dialog.Closing += a => a.Cancel = true;
+
+        dialog.HandleMessage(NativeConstants.WM_KEYDOWN, (IntPtr)0x0D, IntPtr.Zero);
+
+        Assert.Equal(DialogResult.None, dialog.Result);
     }
 }

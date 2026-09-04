@@ -78,7 +78,9 @@ public static class ViewLocator
     [RequiresUnreferencedCode(
         "View resolution uses reflection to scan assemblies. Use Register<TViewModel, TView>() for NativeAOT compatibility."
     )]
-    [RequiresDynamicCode("Convention-based generic view resolution creates runtime generic instantiations. Use explicit NativeAOT view mappings.")]
+    [RequiresDynamicCode(
+        "Convention-based generic view resolution creates runtime generic instantiations. Use explicit NativeAOT view mappings."
+    )]
     public static Type? ResolveViewType(Type viewModelType) => _cache.GetOrAdd(viewModelType, ResolveCore);
 
     /// <summary>

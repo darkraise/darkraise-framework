@@ -32,7 +32,11 @@ public class ComponentLayoutTests
     public void WideShelfKeepsBandsSideBySide()
     {
         var graph = new LayoutGraph([Node("a"), Node("b"), Node("c"), Node("d")], [new("a", "b"), new("c", "d")]);
-        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
+        var result = new ComponentLayout
+        {
+            Inner = new HierarchicalLayout(),
+            Options = new() { ShelfWidth = 400f },
+        }.Compute(graph);
         Assert.Equal(new GraphPoint(152f, 0f), result.Positions["c"]);
     }
 
@@ -56,8 +60,13 @@ public class ComponentLayoutTests
         var graph = new LayoutGraph(
             [Node("a"), new LayoutNode("b", new GraphSize(40f, 20f), null, default, new GraphRect(0f, -30f, 40f, 50f))],
             [],
-            [new LayoutOrderConstraint("a", "b")]);
-        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
+            [new LayoutOrderConstraint("a", "b")]
+        );
+        var result = new ComponentLayout
+        {
+            Inner = new HierarchicalLayout(),
+            Options = new() { ShelfWidth = 400f },
+        }.Compute(graph);
         Assert.True(result.Applied, result.Refusal ?? "");
         Assert.Equal(result.Positions["a"].Y, result.Positions["b"].Y);
         Assert.True(result.Positions["a"].X < result.Positions["b"].X);
@@ -67,7 +76,11 @@ public class ComponentLayoutTests
     public void SeparateKeepsIsolatedNodesAsBands()
     {
         var graph = new LayoutGraph([Node("p"), Node("a"), Node("b")], [new("a", "b")]);
-        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { IsolatedNodes = IsolatedNodePlacement.Separate, ShelfWidth = 400f } }.Compute(graph);
+        var result = new ComponentLayout
+        {
+            Inner = new HierarchicalLayout(),
+            Options = new() { IsolatedNodes = IsolatedNodePlacement.Separate, ShelfWidth = 400f },
+        }.Compute(graph);
         Assert.Equal(new GraphPoint(0f, 0f), result.Positions["a"]);
         Assert.Equal(new GraphPoint(152f, 0f), result.Positions["p"]);
     }
@@ -80,8 +93,13 @@ public class ComponentLayoutTests
         var graph = new LayoutGraph(
             [Node("a"), Node("c"), Node("d"), Node("b")],
             [new("a", "b"), new("c", "d")],
-            [new("a", "d"), new("b", "c")]);
-        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
+            [new("a", "d"), new("b", "c")]
+        );
+        var result = new ComponentLayout
+        {
+            Inner = new HierarchicalLayout(),
+            Options = new() { ShelfWidth = 400f },
+        }.Compute(graph);
         Assert.Equal(0f, result.Positions["a"].X);
         Assert.Equal(0f, result.Positions["c"].X);
         Assert.Equal(36f, result.Positions["c"].Y);
@@ -96,8 +114,13 @@ public class ComponentLayoutTests
         var graph = new LayoutGraph(
             [Node("a"), Node("c"), Node("d"), Node("b")],
             [new("a", "b"), new("c", "d")],
-            [new("a", "b"), new("c", "d")]);
-        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
+            [new("a", "b"), new("c", "d")]
+        );
+        var result = new ComponentLayout
+        {
+            Inner = new HierarchicalLayout(),
+            Options = new() { ShelfWidth = 400f },
+        }.Compute(graph);
         Assert.Equal(new GraphPoint(0f, 0f), result.Positions["a"]);
         Assert.Equal(new GraphPoint(152f, 0f), result.Positions["c"]);
         Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
@@ -112,8 +135,13 @@ public class ComponentLayoutTests
         var graph = new LayoutGraph(
             [Node("r"), Node("c"), Node("d"), Node("s")],
             [new("c", "d")],
-            [new("r", "s"), new("c", "d")]);
-        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 600f } }.Compute(graph);
+            [new("r", "s"), new("c", "d")]
+        );
+        var result = new ComponentLayout
+        {
+            Inner = new HierarchicalLayout(),
+            Options = new() { ShelfWidth = 600f },
+        }.Compute(graph);
         Assert.Equal(new GraphPoint(0f, 0f), result.Positions["c"]);
         Assert.Equal(0f, result.Positions["r"].Y);
         Assert.True(result.Positions["r"].X > result.Positions["d"].X);
@@ -127,8 +155,13 @@ public class ComponentLayoutTests
         // a→b is listed first but x→y→z is the bigger island, so it leads the shelf.
         var graph = new LayoutGraph(
             [Node("a"), Node("b"), Node("x"), Node("y"), Node("z")],
-            [new("a", "b"), new("x", "y"), new("y", "z")]);
-        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 600f } }.Compute(graph);
+            [new("a", "b"), new("x", "y"), new("y", "z")]
+        );
+        var result = new ComponentLayout
+        {
+            Inner = new HierarchicalLayout(),
+            Options = new() { ShelfWidth = 600f },
+        }.Compute(graph);
         Assert.Equal(new GraphPoint(0f, 0f), result.Positions["x"]);
         Assert.Equal(new GraphPoint(232f, 0f), result.Positions["a"]);
     }
@@ -136,8 +169,21 @@ public class ComponentLayoutTests
     [Fact]
     public void MergeBandsPutsUnconstrainedComponentsFirst()
     {
-        var bands = ComponentLayout.MergeBands([[0, 5], [1, 2], [3, 4]], [0, 5, 1, 2]);
-        Assert.Equal([[3, 4], [0, 5, 1, 2]], bands);
+        var bands = ComponentLayout.MergeBands(
+            [
+                [0, 5],
+                [1, 2],
+                [3, 4],
+            ],
+            [0, 5, 1, 2]
+        );
+        Assert.Equal(
+            [
+                [3, 4],
+                [0, 5, 1, 2],
+            ],
+            bands
+        );
     }
 
     [Fact]
@@ -146,8 +192,13 @@ public class ComponentLayoutTests
         var graph = new LayoutGraph(
             [Node("a"), Node("b"), Node("c"), Node("d")],
             [new("a", "b"), new("c", "d")],
-            [new("b", "c")]);
-        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 400f } }.Compute(graph);
+            [new("b", "c")]
+        );
+        var result = new ComponentLayout
+        {
+            Inner = new HierarchicalLayout(),
+            Options = new() { ShelfWidth = 400f },
+        }.Compute(graph);
         Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
         Assert.Equal(0, result.Metrics.Repaired);
         Assert.Equal(new GraphPoint(152f, 0f), result.Positions["c"]);
@@ -160,7 +211,8 @@ public class ComponentLayoutTests
         var graph = new LayoutGraph(
             [Node("a"), Node("b"), Node("c"), Node("d")],
             [],
-            [new("a", "b"), new("b", "c"), new("c", "d")]);
+            [new("a", "b"), new("b", "c"), new("c", "d")]
+        );
         var result = new ComponentLayout { Inner = new HierarchicalLayout() }.Compute(graph);
         Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
         Assert.All(new[] { "a", "b", "c", "d" }, id => Assert.Equal(0f, result.Positions[id].Y));
@@ -175,8 +227,13 @@ public class ComponentLayoutTests
         var graph = new LayoutGraph(
             [Node("a"), Node("b"), Node("c"), Node("d")],
             [new("b", "c")],
-            [new("a", "b"), new("c", "d")]);
-        var result = new ComponentLayout { Inner = new HierarchicalLayout(), Options = new() { ShelfWidth = 600f } }.Compute(graph);
+            [new("a", "b"), new("c", "d")]
+        );
+        var result = new ComponentLayout
+        {
+            Inner = new HierarchicalLayout(),
+            Options = new() { ShelfWidth = 600f },
+        }.Compute(graph);
         Assert.True(HierarchicalLayoutTests.Holds(graph, result.Positions));
         Assert.Equal(new GraphPoint(0f, 0f), result.Positions["a"]);
         Assert.Equal(new GraphPoint(72f, 0f), result.Positions["b"]);

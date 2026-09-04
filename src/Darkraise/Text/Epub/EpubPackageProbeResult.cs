@@ -33,8 +33,7 @@ public sealed class EpubPackageMetadata
     public string? OpfPath { get; init; }
     public DateTimeOffset? ModifiedUtc { get; init; }
 
-    internal static IReadOnlyList<T> ReadOnly<T>(IEnumerable<T> values) =>
-        new ReadOnlyCollection<T>(values.ToList());
+    internal static IReadOnlyList<T> ReadOnly<T>(IEnumerable<T> values) => new ReadOnlyCollection<T>(values.ToList());
 
     private static IReadOnlyList<T> EmptyList<T>() => Array.Empty<T>();
 }
@@ -57,7 +56,6 @@ public sealed class EpubPackageProbeResult
     public IReadOnlyList<EpubProbeFinding> StrictFindings { get; init; } = Array.Empty<EpubProbeFinding>();
     public IReadOnlyList<EpubProbeFinding> Diagnostics { get; init; } = Array.Empty<EpubProbeFinding>();
 
-    public IReadOnlyList<EpubProbeFinding> Findings => EpubPackageMetadata.ReadOnly(
-        CompatibilityFindings.Concat(StrictFindings).Concat(Diagnostics)
-    );
+    public IReadOnlyList<EpubProbeFinding> Findings =>
+        EpubPackageMetadata.ReadOnly(CompatibilityFindings.Concat(StrictFindings).Concat(Diagnostics));
 }

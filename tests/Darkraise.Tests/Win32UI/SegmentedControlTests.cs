@@ -439,5 +439,4 @@ public class SegmentedControlTests
 
         Assert.Null(seg.TooltipForTest?.Target);
     }
-
 }

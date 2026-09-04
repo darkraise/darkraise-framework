@@ -49,7 +49,19 @@ public class OrganicSubstructuresTests
         var inCore = new bool[6];
         inCore[0] = true;
         var constrained = new bool[6];
-        var fans = OrganicSubstructures.Fans(6, hub, inCore, o, i, constrained, _ => (40f, 20f), _ => FanSpan.Full, 40f, 16f, 80f);
+        var fans = OrganicSubstructures.Fans(
+            6,
+            hub,
+            inCore,
+            o,
+            i,
+            constrained,
+            _ => (40f, 20f),
+            _ => FanSpan.Full,
+            40f,
+            16f,
+            80f
+        );
         Assert.NotNull(fans[0]);
         Assert.Null(fans[1]);
         Assert.True(fans[0]!.Value.Radius >= 80f);
@@ -59,7 +71,19 @@ public class OrganicSubstructuresTests
         var hub2 = OrganicSubstructures.Spokes(16, o2, i2);
         var inCore2 = new bool[16];
         inCore2[0] = true;
-        var wide = OrganicSubstructures.Fans(16, hub2, inCore2, o2, i2, new bool[16], _ => (40f, 20f), _ => FanSpan.Full, 40f, 16f, 80f);
+        var wide = OrganicSubstructures.Fans(
+            16,
+            hub2,
+            inCore2,
+            o2,
+            i2,
+            new bool[16],
+            _ => (40f, 20f),
+            _ => FanSpan.Full,
+            40f,
+            16f,
+            80f
+        );
         Assert.True(wide[0]!.Value.Radius > fans[0]!.Value.Radius);
     }
 

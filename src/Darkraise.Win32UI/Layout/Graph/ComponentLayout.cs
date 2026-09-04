@@ -27,7 +27,9 @@ public sealed class ComponentLayout : IGraphLayout
     {
         ArgumentNullException.ThrowIfNull(graph);
         if (!float.IsFinite(Options.AspectRatio) || Options.AspectRatio <= 0f)
-            throw new InvalidOperationException($"ComponentLayoutOptions.AspectRatio must be a positive finite number, not {Options.AspectRatio}.");
+            throw new InvalidOperationException(
+                $"ComponentLayoutOptions.AspectRatio must be a positive finite number, not {Options.AspectRatio}."
+            );
         var anchors = graph.Anchors;
         var positions = new Dictionary<string, GraphPoint>(anchors.Count);
         if (anchors.Count == 0)
@@ -108,7 +110,10 @@ public sealed class ComponentLayout : IGraphLayout
                 return result;
             Merge(result, rigidGroups, edgeRouting);
 
-            float minX = float.PositiveInfinity, minY = float.PositiveInfinity, maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+            float minX = float.PositiveInfinity,
+                minY = float.PositiveInfinity,
+                maxX = float.NegativeInfinity,
+                maxY = float.NegativeInfinity;
             foreach (string id in members.Select(i => anchors[i].Id))
             {
                 var footprint = graph.Footprint(id);
@@ -142,8 +147,8 @@ public sealed class ComponentLayout : IGraphLayout
             float flowHeight = Flow(graph, flow.Select(i => anchors[i].Id).ToList(), shelfWidth, positions);
             float shift = flowHeight + Options.BandGapY;
             foreach (var band in bands)
-                foreach (string id in band.Placed.Keys)
-                    positions[id] = new GraphPoint(positions[id].X, positions[id].Y + shift);
+            foreach (string id in band.Placed.Keys)
+                positions[id] = new GraphPoint(positions[id].X, positions[id].Y + shift);
         }
 
         var rank = anchors.Select(a => a.Id).ToList();
@@ -230,7 +235,11 @@ public sealed class ComponentLayout : IGraphLayout
     /// and the edges and constraints with both ends inside. An edge or constraint that spans two
     /// bands belongs to neither.
     /// </summary>
-    private static Dictionary<List<int>, LayoutGraph> Partition(LayoutGraph graph, IReadOnlyList<LayoutNode> anchors, List<(List<int> Members, bool Row)> runs)
+    private static Dictionary<List<int>, LayoutGraph> Partition(
+        LayoutGraph graph,
+        IReadOnlyList<LayoutNode> anchors,
+        List<(List<int> Members, bool Row)> runs
+    )
     {
         var bandOf = new Dictionary<string, int>(anchors.Count);
         var nodes = new List<List<LayoutNode>>(runs.Count);
@@ -251,10 +260,18 @@ public sealed class ComponentLayout : IGraphLayout
             if (bandOf.TryGetValue(graph.AnchorOf(node.Id), out int b))
                 nodes[b].Add(node);
         foreach (var edge in graph.Edges)
-            if (bandOf.TryGetValue(graph.AnchorOf(edge.SourceId), out int b) && bandOf.TryGetValue(graph.AnchorOf(edge.TargetId), out int other) && b == other)
+            if (
+                bandOf.TryGetValue(graph.AnchorOf(edge.SourceId), out int b)
+                && bandOf.TryGetValue(graph.AnchorOf(edge.TargetId), out int other)
+                && b == other
+            )
                 edges[b].Add(edge);
         foreach (var constraint in graph.OrderConstraints)
-            if (bandOf.TryGetValue(constraint.BeforeId, out int b) && bandOf.TryGetValue(constraint.AfterId, out int other) && b == other)
+            if (
+                bandOf.TryGetValue(constraint.BeforeId, out int b)
+                && bandOf.TryGetValue(constraint.AfterId, out int other)
+                && b == other
+            )
                 constraints[b].Add(constraint);
 
         var partition = new Dictionary<List<int>, LayoutGraph>(ReferenceEqualityComparer.Instance);
@@ -266,7 +283,11 @@ public sealed class ComponentLayout : IGraphLayout
 
     /// <summary>Carry an inner result's bodies and route classifications out whole. Body and
     /// island numbers are local to the inner run, so each band's are shifted past the last.</summary>
-    private static void Merge(LayoutResult result, List<LayoutRigidGroup> rigidGroups, Dictionary<string, LayoutEdgeRoutingMetadata> edgeRouting)
+    private static void Merge(
+        LayoutResult result,
+        List<LayoutRigidGroup> rigidGroups,
+        Dictionary<string, LayoutEdgeRoutingMetadata> edgeRouting
+    )
     {
         int bodyBase = rigidGroups.Count == 0 ? 0 : rigidGroups.Max(group => group.BodyId) + 1;
         int islandBase = rigidGroups.Count == 0 ? 0 : rigidGroups.Max(group => group.IslandId) + 1;
@@ -286,11 +307,14 @@ public sealed class ComponentLayout : IGraphLayout
             widest = MathF.Max(widest, band.Width);
         }
 
-        float shelfWidth = Options.ShelfWidth > 0f
-            ? MathF.Max(Options.ShelfWidth, widest)
-            : MathF.Max(widest, (float)Math.Sqrt(area * Options.AspectRatio));
+        float shelfWidth =
+            Options.ShelfWidth > 0f
+                ? MathF.Max(Options.ShelfWidth, widest)
+                : MathF.Max(widest, (float)Math.Sqrt(area * Options.AspectRatio));
 
-        float shelfX = 0f, shelfTop = 0f, shelfBottom = 0f;
+        float shelfX = 0f,
+            shelfTop = 0f,
+            shelfBottom = 0f;
         float? previousRootsBottom = null;
         foreach (var band in bands)
         {
@@ -325,7 +349,8 @@ public sealed class ComponentLayout : IGraphLayout
     {
         var placed = new Dictionary<string, GraphPoint>(ids.Count);
         float anchorY = ids.Count == 0 ? 0f : ids.Max(id => -graph.Footprint(id).Y);
-        float x = 0f, height = 0f;
+        float x = 0f,
+            height = 0f;
         foreach (string id in ids)
         {
             var footprint = graph.Footprint(id);
@@ -349,7 +374,9 @@ public sealed class ComponentLayout : IGraphLayout
         }
 
         float flowWidth = MathF.Max(widest, MathF.Max(shelfWidth, (float)Math.Sqrt(area * Options.AspectRatio)));
-        float x = 0f, y = 0f, rowHeight = 0f;
+        float x = 0f,
+            y = 0f,
+            rowHeight = 0f;
         foreach (string id in ids)
         {
             var footprint = graph.Footprint(id);

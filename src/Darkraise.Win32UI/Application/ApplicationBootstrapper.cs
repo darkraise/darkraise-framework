@@ -45,10 +45,9 @@ internal class ApplicationBootstrapper
     {
         _container = container;
         _config = config;
-        _rootViewModelFactory = config.RootViewModelFactory
-            ?? throw new InvalidOperationException(
-                "NativeAOT bootstrap requires ApplicationConfiguration.RootViewModelFactory."
-            );
+        _rootViewModelFactory =
+            config.RootViewModelFactory
+            ?? throw new InvalidOperationException("NativeAOT bootstrap requires ApplicationConfiguration.RootViewModelFactory.");
     }
 
     [RequiresUnreferencedCode("Scans assembly types via reflection.")]
@@ -89,17 +88,14 @@ internal class ApplicationBootstrapper
     /// <summary>Creates the explicitly configured root and its explicitly registered view without reflection.</summary>
     public Window ShowRootViewAot()
     {
-        var rootVm = _rootViewModelFactory?.Invoke(_container)
+        var rootVm =
+            _rootViewModelFactory?.Invoke(_container)
             ?? throw new InvalidOperationException("NativeAOT bootstrap did not produce a root ViewModel.");
         return ShowRootViewCore(rootVm, () => DataTemplateBinder.CreateRegisteredViewWithInstance(rootVm));
     }
 
-    private Window ShowRootViewCore(
-        DarkraiseScreen rootVm,
-        Func<(Control? Root, object? View)> createRootView
-    )
+    private Window ShowRootViewCore(DarkraiseScreen rootVm, Func<(Control? Root, object? View)> createRootView)
     {
-
         // The shell's DisplayName is the app title (used for the window caption + title bar). Default it
         // from the configured ApplicationName so apps set the name once, in ApplicationConfiguration.
         if (rootVm.DisplayName.Length == 0 && _config.ApplicationName.Length > 0)

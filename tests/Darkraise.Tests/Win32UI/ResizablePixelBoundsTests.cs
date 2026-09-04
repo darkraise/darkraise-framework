@@ -186,5 +186,4 @@ public class ResizablePixelBoundsTests
         Arrange(r, 2000, 120);
         Assert.Equal((300, 1700), Widths(r));
     }
-
 }

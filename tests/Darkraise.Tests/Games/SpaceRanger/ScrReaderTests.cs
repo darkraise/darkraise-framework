@@ -18,10 +18,18 @@ public class ScrReaderTests
             w.Write((byte)type);
             switch (type)
             {
-                case ScrVarType.Integer: w.Write((int)value!); break;
-                case ScrVarType.Dword: w.Write((uint)value!); break;
-                case ScrVarType.Float: w.Write((double)value!); break;
-                case ScrVarType.String: WriteWide(w, (string)value!); break;
+                case ScrVarType.Integer:
+                    w.Write((int)value!);
+                    break;
+                case ScrVarType.Dword:
+                    w.Write((uint)value!);
+                    break;
+                case ScrVarType.Float:
+                    w.Write((double)value!);
+                    break;
+                case ScrVarType.String:
+                    WriteWide(w, (string)value!);
+                    break;
                 case ScrVarType.Array:
                     int elementCount = (int)value!;
                     w.Write(elementCount);
@@ -38,10 +46,10 @@ public class ScrReaderTests
 
         var all = new MemoryStream();
         var hw = new BinaryWriter(all);
-        hw.Write(8u);                                 // version
-        hw.Write((uint)(8 + bodyBytes.Length));       // offset: past header + body
+        hw.Write(8u); // version
+        hw.Write((uint)(8 + bodyBytes.Length)); // offset: past header + body
         hw.Write(bodyBytes);
-        hw.Write(0);                                  // localVarCount = 0 (start of the tail)
+        hw.Write(0); // localVarCount = 0 (start of the tail)
         return all.ToArray();
     }
 
@@ -74,7 +82,11 @@ public class ScrReaderTests
         WriteWide(w, "arr");
         w.Write((byte)ScrVarType.Array);
         w.Write(2);
-        for (int i = 0; i < 2; i++) { WriteWide(w, ""); w.Write((byte)0); }
+        for (int i = 0; i < 2; i++)
+        {
+            WriteWide(w, "");
+            w.Write((byte)0);
+        }
         WriteWide(w, "x=1;");
         var bodyBytes = body.ToArray();
 
@@ -210,7 +222,8 @@ public class ScrReaderTests
             "x=1;",
             ("empty", ScrVarType.Array, 0),
             ("one", ScrVarType.Array, 1),
-            ("many", ScrVarType.Array, 3));
+            ("many", ScrVarType.Array, 3)
+        );
         var rewritten = ScrWriter.Write(ScrReader.Read(original));
         Assert.Equal(original, rewritten);
     }
@@ -219,7 +232,8 @@ public class ScrReaderTests
     public void Fixture_scripts_expose_their_top_level_code_blocks()
     {
         var files = ScrCorpus.FixtureFiles();
-        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+        if (files.Count == 0)
+            return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
         foreach (var path in files)
         {
@@ -236,7 +250,8 @@ public class ScrReaderTests
     public void Scanning_the_tail_does_not_change_the_bytes()
     {
         var files = ScrCorpus.FixtureFiles();
-        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+        if (files.Count == 0)
+            return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
         foreach (var path in files)
         {
@@ -249,7 +264,8 @@ public class ScrReaderTests
     public void Replacing_a_tail_code_block_round_trips()
     {
         var files = ScrCorpus.FixtureFiles();
-        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+        if (files.Count == 0)
+            return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
         var path = files.First();
         var script = ScrReader.Read(File.ReadAllBytes(path));
@@ -265,7 +281,8 @@ public class ScrReaderTests
     public void Replacing_a_code_block_leaves_later_blocks_intact()
     {
         var files = ScrCorpus.FixtureFiles();
-        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+        if (files.Count == 0)
+            return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
         var path = files.First();
         var script = ScrReader.Read(File.ReadAllBytes(path));
@@ -283,7 +300,8 @@ public class ScrReaderTests
     public void Reusing_a_span_after_a_write_throws()
     {
         var files = ScrCorpus.FixtureFiles();
-        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+        if (files.Count == 0)
+            return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
         var script = ScrReader.Read(File.ReadAllBytes(files.First()));
         var initSpan = script.CodeSpans.First(s => s.Kind == "InitCode");
@@ -302,7 +320,8 @@ public class ScrReaderTests
     public void Code_containing_nul_is_rejected()
     {
         var files = ScrCorpus.FixtureFiles();
-        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+        if (files.Count == 0)
+            return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
         var script = ScrReader.Read(File.ReadAllBytes(files.First()));
         var span = script.CodeSpans.First(s => s.Kind == "TurnCode");
@@ -316,7 +335,8 @@ public class ScrReaderTests
     public void Assigning_tail_directly_clears_pending_edits()
     {
         var files = ScrCorpus.FixtureFiles();
-        if (files.Count == 0) return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
+        if (files.Count == 0)
+            return; // xunit 2.9.3 has no dynamic Assert.Skip; degrade to a pass.
 
         var path = files.First();
         var original = File.ReadAllBytes(path);
@@ -349,61 +369,85 @@ public class ScrReaderTests
 
         w.Write(1); // starCount
         WriteWide(w, "S1");
-        w.Write(0);          // constellation
-        w.Write((byte)0);    // is_subspace (v6 only)
-        w.Write((byte)0);    // no_kling
-        w.Write((byte)0);    // no_come_kling
-        w.Write(1);          // starlinks count
-        w.Write(0);          // end_star
-        w.Write(0);          // angle (v6 only)
-        w.Write(0); w.Write(0);          // distance min/max
-        w.Write(0); w.Write(0);          // relation min/max (v6 only)
-        w.Write(0);          // deviation (v6 only)
-        w.Write((byte)0);    // is_hole
-        w.Write(1);          // planets count
+        w.Write(0); // constellation
+        w.Write((byte)0); // is_subspace (v6 only)
+        w.Write((byte)0); // no_kling
+        w.Write((byte)0); // no_come_kling
+        w.Write(1); // starlinks count
+        w.Write(0); // end_star
+        w.Write(0); // angle (v6 only)
+        w.Write(0);
+        w.Write(0); // distance min/max
+        w.Write(0);
+        w.Write(0); // relation min/max (v6 only)
+        w.Write(0); // deviation (v6 only)
+        w.Write((byte)0); // is_hole
+        w.Write(1); // planets count
         WriteWide(w, "P1");
-        w.Write(0); w.Write(0); w.Write(0); w.Write(0); // race, owner, economy, government
-        w.Write(0); w.Write(0);          // range min/max
-        WriteWide(w, "");    // dialog
-        w.Write(1);          // ships count
-        w.Write(0);          // count
-        w.Write(0); w.Write(0);          // owner, type
-        w.Write((byte)0);    // is_player
-        w.Write(0); w.Write(0);          // speed min/max
-        w.Write(0);          // weapon
-        w.Write(0); w.Write(0);          // cargohook, emptyspace
-        w.Write(0); w.Write(0);          // rating min/max (v6 only)
-        for (int i = 0; i < 6; i++) w.Write(0); // status: trader/warrior/pirate min/max
-        w.Write(0); w.Write(0);          // score min/max (v6 only)
-        w.Write(0f); w.Write(0f);        // strength min/max (single)
-        WriteWide(w, "");    // ruins
+        w.Write(0);
+        w.Write(0);
+        w.Write(0);
+        w.Write(0); // race, owner, economy, government
+        w.Write(0);
+        w.Write(0); // range min/max
+        WriteWide(w, ""); // dialog
+        w.Write(1); // ships count
+        w.Write(0); // count
+        w.Write(0);
+        w.Write(0); // owner, type
+        w.Write((byte)0); // is_player
+        w.Write(0);
+        w.Write(0); // speed min/max
+        w.Write(0); // weapon
+        w.Write(0);
+        w.Write(0); // cargohook, emptyspace
+        w.Write(0);
+        w.Write(0); // rating min/max (v6 only)
+        for (int i = 0; i < 6; i++)
+            w.Write(0); // status: trader/warrior/pirate min/max
+        w.Write(0);
+        w.Write(0); // score min/max (v6 only)
+        w.Write(0f);
+        w.Write(0f); // strength min/max (single)
+        WriteWide(w, ""); // ruins
 
         w.Write(0); // placeCount
         w.Write(0); // itemCount
 
         w.Write(1); // groupCount
         WriteWide(w, "G1");
-        WriteWide(w, "");    // planet
-        w.Write(0);          // state
-        w.Write(0); w.Write(0);          // owner, type
-        w.Write(0); w.Write(0);          // count min/max
-        w.Write(0); w.Write(0);          // speed min/max
-        w.Write(0);          // weapon
-        w.Write(0); w.Write(0);          // cargohook, emptyspace
-        w.Write(0);          // friendship (v6 only)
-        w.Write((byte)0);    // add_player
-        w.Write(0); w.Write(0);          // rating min/max (v6 only)
-        w.Write(0); w.Write(0);          // score min/max (v6 only)
-        for (int i = 0; i < 6; i++) w.Write(0); // status: trader/warrior/pirate min/max
-        w.Write(0);          // search_distance
-        WriteWide(w, "");    // dialog
-        w.Write(0f); w.Write(0f);        // strength min/max (single)
-        WriteWide(w, "");    // ruins
+        WriteWide(w, ""); // planet
+        w.Write(0); // state
+        w.Write(0);
+        w.Write(0); // owner, type
+        w.Write(0);
+        w.Write(0); // count min/max
+        w.Write(0);
+        w.Write(0); // speed min/max
+        w.Write(0); // weapon
+        w.Write(0);
+        w.Write(0); // cargohook, emptyspace
+        w.Write(0); // friendship (v6 only)
+        w.Write((byte)0); // add_player
+        w.Write(0);
+        w.Write(0); // rating min/max (v6 only)
+        w.Write(0);
+        w.Write(0); // score min/max (v6 only)
+        for (int i = 0; i < 6; i++)
+            w.Write(0); // status: trader/warrior/pirate min/max
+        w.Write(0); // search_distance
+        WriteWide(w, ""); // dialog
+        w.Write(0f);
+        w.Write(0f); // strength min/max (single)
+        WriteWide(w, ""); // ruins
 
         w.Write(1); // groupLinkCount
-        w.Write(0); w.Write(0);          // begin, end
-        w.Write(0); w.Write(0);          // relation[0], relation[1]
-        w.Write(0f); w.Write(0f);        // war_weight min/max (single)
+        w.Write(0);
+        w.Write(0); // begin, end
+        w.Write(0);
+        w.Write(0); // relation[0], relation[1]
+        w.Write(0f);
+        w.Write(0f); // war_weight min/max (single)
 
         WriteWide(w, "init();");
         WriteWide(w, "turn();");
@@ -452,7 +496,8 @@ public class ScrReaderTests
         int localVarCount,
         Action<BinaryWriter> writeLocalVars,
         int placeCount,
-        Action<BinaryWriter> writePlaces)
+        Action<BinaryWriter> writePlaces
+    )
     {
         var tail = new MemoryStream();
         var w = new BinaryWriter(tail);
@@ -476,14 +521,14 @@ public class ScrReaderTests
 
         var globals = new MemoryStream();
         var gw = new BinaryWriter(globals);
-        gw.Write(0);       // globalVarCount
+        gw.Write(0); // globalVarCount
         WriteWide(gw, ""); // globalCode
         var globalBytes = globals.ToArray();
 
         var all = new MemoryStream();
         var hw = new BinaryWriter(all);
-        hw.Write(8u);                              // version
-        hw.Write((uint)(8 + globalBytes.Length));  // offset: past header + global section
+        hw.Write(8u); // version
+        hw.Write((uint)(8 + globalBytes.Length)); // offset: past header + global section
         hw.Write(globalBytes);
         hw.Write(tailBytes);
         return all.ToArray();
@@ -509,20 +554,29 @@ public class ScrReaderTests
     [Fact]
     public void Array_elements_carrying_payloads_do_not_desynchronise_the_tail_scan()
     {
-        var bytes = BuildScriptWithLocalVars(2, w =>
-        {
-            WriteWide(w, "DD_weapon_exist");
-            w.Write((byte)ScrVarType.Array);
-            w.Write(3);
-            WriteWide(w, ""); w.Write((byte)ScrVarType.Integer); w.Write(0);
-            WriteWide(w, ""); w.Write((byte)ScrVarType.Integer); w.Write(1);
-            WriteWide(w, ""); w.Write((byte)ScrVarType.Unknown); // the ordinary 3-byte placeholder
+        var bytes = BuildScriptWithLocalVars(
+            2,
+            w =>
+            {
+                WriteWide(w, "DD_weapon_exist");
+                w.Write((byte)ScrVarType.Array);
+                w.Write(3);
+                WriteWide(w, "");
+                w.Write((byte)ScrVarType.Integer);
+                w.Write(0);
+                WriteWide(w, "");
+                w.Write((byte)ScrVarType.Integer);
+                w.Write(1);
+                WriteWide(w, "");
+                w.Write((byte)ScrVarType.Unknown); // the ordinary 3-byte placeholder
 
-            WriteWide(w, "arr");
-            w.Write((byte)ScrVarType.Array);
-            w.Write(1);
-            WriteWide(w, ""); w.Write((byte)ScrVarType.Unknown);
-        });
+                WriteWide(w, "arr");
+                w.Write((byte)ScrVarType.Array);
+                w.Write(1);
+                WriteWide(w, "");
+                w.Write((byte)ScrVarType.Unknown);
+            }
+        );
 
         AssertTopLevelCodeBlocksFound(bytes);
     }
@@ -532,18 +586,33 @@ public class ScrReaderTests
     [Fact]
     public void Array_elements_of_every_payload_type_are_sized_correctly()
     {
-        var bytes = BuildScriptWithLocalVars(1, w =>
-        {
-            WriteWide(w, "mixed");
-            w.Write((byte)ScrVarType.Array);
-            w.Write(5);
-            WriteWide(w, "i"); w.Write((byte)ScrVarType.Integer); w.Write(-1);
-            WriteWide(w, "d"); w.Write((byte)ScrVarType.Dword); w.Write(uint.MaxValue);
-            WriteWide(w, "f"); w.Write((byte)ScrVarType.Float); w.Write(1.5d);
-            WriteWide(w, "s"); w.Write((byte)ScrVarType.String); WriteWide(w, "text");
-            WriteWide(w, "nested"); w.Write((byte)ScrVarType.Array); w.Write(1);
-            WriteWide(w, ""); w.Write((byte)ScrVarType.Integer); w.Write(42);
-        });
+        var bytes = BuildScriptWithLocalVars(
+            1,
+            w =>
+            {
+                WriteWide(w, "mixed");
+                w.Write((byte)ScrVarType.Array);
+                w.Write(5);
+                WriteWide(w, "i");
+                w.Write((byte)ScrVarType.Integer);
+                w.Write(-1);
+                WriteWide(w, "d");
+                w.Write((byte)ScrVarType.Dword);
+                w.Write(uint.MaxValue);
+                WriteWide(w, "f");
+                w.Write((byte)ScrVarType.Float);
+                w.Write(1.5d);
+                WriteWide(w, "s");
+                w.Write((byte)ScrVarType.String);
+                WriteWide(w, "text");
+                WriteWide(w, "nested");
+                w.Write((byte)ScrVarType.Array);
+                w.Write(1);
+                WriteWide(w, "");
+                w.Write((byte)ScrVarType.Integer);
+                w.Write(42);
+            }
+        );
 
         AssertTopLevelCodeBlocksFound(bytes);
     }
@@ -554,11 +623,14 @@ public class ScrReaderTests
     [Fact]
     public void Unknown_local_var_type_tag_is_rejected()
     {
-        var bytes = BuildScriptWithLocalVars(1, w =>
-        {
-            WriteWide(w, "v");
-            w.Write((byte)7);
-        });
+        var bytes = BuildScriptWithLocalVars(
+            1,
+            w =>
+            {
+                WriteWide(w, "v");
+                w.Write((byte)7);
+            }
+        );
 
         var script = ScrReader.Read(bytes);
         Assert.Throws<ResFormatException>(() => _ = script.CodeSpans);
@@ -572,21 +644,24 @@ public class ScrReaderTests
     [Fact]
     public void Place_positioned_by_variables_is_sized_correctly()
     {
-        var bytes = BuildScriptWithPlaces(2, w =>
-        {
-            WriteWide(w, "QuestPlace");
-            WriteWide(w, "InitStar");  // star
-            w.Write(6u);               // type
-            WriteWide(w, "QuestPlaceX");
-            WriteWide(w, "QuestPlaceY");
-            w.Write(150);              // radius
+        var bytes = BuildScriptWithPlaces(
+            2,
+            w =>
+            {
+                WriteWide(w, "QuestPlace");
+                WriteWide(w, "InitStar"); // star
+                w.Write(6u); // type
+                WriteWide(w, "QuestPlaceX");
+                WriteWide(w, "QuestPlaceY");
+                w.Write(150); // radius
 
-            WriteWide(w, "NearHoloTablet");
-            WriteWide(w, "");          // star
-            w.Write(4u);               // type: NEAR_ITEM
-            WriteWide(w, "HoloTablet"); // object
-            w.Write(50);               // radius
-        });
+                WriteWide(w, "NearHoloTablet");
+                WriteWide(w, ""); // star
+                w.Write(4u); // type: NEAR_ITEM
+                WriteWide(w, "HoloTablet"); // object
+                w.Write(50); // radius
+            }
+        );
 
         AssertTopLevelCodeBlocksFound(bytes);
     }
@@ -597,12 +672,15 @@ public class ScrReaderTests
     [Fact]
     public void Unknown_place_type_is_rejected()
     {
-        var bytes = BuildScriptWithPlaces(1, w =>
-        {
-            WriteWide(w, "P1");
-            WriteWide(w, "");
-            w.Write(7u);
-        });
+        var bytes = BuildScriptWithPlaces(
+            1,
+            w =>
+            {
+                WriteWide(w, "P1");
+                WriteWide(w, "");
+                w.Write(7u);
+            }
+        );
 
         var script = ScrReader.Read(bytes);
 

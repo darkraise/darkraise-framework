@@ -107,10 +107,20 @@ public class LayoutOrderRepairTests
         // The repair put b one unit beside a on a's row (both 100 wide), with c further east on
         // the same row: b must clear a, and must not be pushed past c, which it was ordered before.
         var graph = new LayoutGraph(
-            [new LayoutNode("a", new GraphSize(100f, 20f)), new LayoutNode("b", new GraphSize(100f, 20f)), new LayoutNode("c", new GraphSize(100f, 20f))],
+            [
+                new LayoutNode("a", new GraphSize(100f, 20f)),
+                new LayoutNode("b", new GraphSize(100f, 20f)),
+                new LayoutNode("c", new GraphSize(100f, 20f)),
+            ],
             [],
-            [new("a", "b"), new("b", "c")]);
-        var positions = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(1f, 0f), ["c"] = new(150f, 0f) };
+            [new("a", "b"), new("b", "c")]
+        );
+        var positions = new Dictionary<string, GraphPoint>
+        {
+            ["a"] = new(0f, 0f),
+            ["b"] = new(1f, 0f),
+            ["c"] = new(150f, 0f),
+        };
 
         int moved = LayoutOrderRepair.SeparateAcross(graph, positions, 8f);
 
@@ -125,7 +135,8 @@ public class LayoutOrderRepairTests
     {
         var graph = new LayoutGraph(
             [new LayoutNode("a", new GraphSize(100f, 20f)), new LayoutNode("b", new GraphSize(100f, 20f))],
-            []);
+            []
+        );
         var positions = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(0f, 24f) };
 
         Assert.Equal(0, LayoutOrderRepair.SeparateAcross(graph, positions, 16f));
@@ -144,7 +155,8 @@ public class LayoutOrderRepairTests
                 new LayoutNode("c", new GraphSize(40f, 20f), "b", new GraphPoint(-60f, 0f)),
             ],
             [],
-            [new("a", "b")]);
+            [new("a", "b")]
+        );
         var positions = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(10f, 0f) };
 
         Assert.Equal(1, LayoutOrderRepair.SeparateAcross(graph, positions, 4f));
@@ -157,7 +169,8 @@ public class LayoutOrderRepairTests
     {
         var graph = new LayoutGraph(
             [new LayoutNode("a", new GraphSize(10.5f, 20f)), new LayoutNode("b", new GraphSize(10f, 20f))],
-            []);
+            []
+        );
         var positions = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(3f, 0f) };
 
         // The requested zero gap is floored to one unit, so the push lands at 10.5 + 1 rounded up.
@@ -173,12 +186,9 @@ public class LayoutOrderRepairTests
         // style inherits it.
         var graph = new LayoutGraph(
             [new LayoutNode("a", new GraphSize(40f, 20f)), new LayoutNode("b", new GraphSize(40f, 20f))],
-            []);
-        var positions = new Dictionary<string, GraphPoint>
-        {
-            ["a"] = new(0f, 0f),
-            ["b"] = new(0f, 0f),
-        };
+            []
+        );
+        var positions = new Dictionary<string, GraphPoint> { ["a"] = new(0f, 0f), ["b"] = new(0f, 0f) };
         int moved = LayoutOrderRepair.SeparateAcross(graph, positions, 0f);
         float pushed = positions["b"].X;
         Assert.Equal(1, moved);

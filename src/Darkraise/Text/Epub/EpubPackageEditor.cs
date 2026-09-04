@@ -64,7 +64,9 @@ public sealed class EpubPackageEditor
             using (var source = File.Open(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (var archive = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: false, EpubConstants.DefaultEncoding))
             using (var destination = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            using (var output = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: false, EpubConstants.DefaultEncoding))
+            using (
+                var output = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: false, EpubConstants.DefaultEncoding)
+            )
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var wrapper = InspectWrapper(archive);
@@ -82,7 +84,10 @@ public sealed class EpubPackageEditor
 
             cancellationToken.ThrowIfCancellationRequested();
             var probeResult = await new EpubPackageProbe(_options).ProbeAsync(temporaryPath, cancellationToken);
-            if (probeResult.Compatibility == EpubPackageCompatibility.Unreadable || string.IsNullOrWhiteSpace(probeResult.Metadata.OpfPath))
+            if (
+                probeResult.Compatibility == EpubPackageCompatibility.Unreadable
+                || string.IsNullOrWhiteSpace(probeResult.Metadata.OpfPath)
+            )
             {
                 throw new InvalidDataException("The transformed EPUB package could not be read.");
             }
@@ -144,9 +149,21 @@ public sealed class EpubPackageEditor
     )
     {
         using var wrappedBytes = CopyEntryToMemory(wrappedEntry, _options.MaximumWrapperUncompressedBytes, cancellationToken);
-        using var wrappedSource = new ZipArchive(wrappedBytes, ZipArchiveMode.Read, leaveOpen: true, EpubConstants.DefaultEncoding);
+        using var wrappedSource = new ZipArchive(
+            wrappedBytes,
+            ZipArchiveMode.Read,
+            leaveOpen: true,
+            EpubConstants.DefaultEncoding
+        );
         using var transformedBytes = new MemoryStream();
-        using (var wrappedDestination = new ZipArchive(transformedBytes, ZipArchiveMode.Create, leaveOpen: true, EpubConstants.DefaultEncoding))
+        using (
+            var wrappedDestination = new ZipArchive(
+                transformedBytes,
+                ZipArchiveMode.Create,
+                leaveOpen: true,
+                EpubConstants.DefaultEncoding
+            )
+        )
         {
             WritePackageArchive(wrappedSource, wrappedDestination, patch, cancellationToken);
         }
@@ -180,7 +197,8 @@ public sealed class EpubPackageEditor
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var containerEntry = source.TryGetEntryImproved(EpubConstants.OcfPath)
+        var containerEntry =
+            source.TryGetEntryImproved(EpubConstants.OcfPath)
             ?? throw new InvalidDataException("The EPUB container file META-INF/container.xml is missing.");
         var container = OcfReader.Read(ReadXml(containerEntry, cancellationToken));
         var opfPath = container.RootFilePath;
@@ -189,7 +207,8 @@ public sealed class EpubPackageEditor
             throw new InvalidDataException("The EPUB container does not declare an OPF root file.");
         }
 
-        var opfEntry = source.TryGetEntryImproved(opfPath)
+        var opfEntry =
+            source.TryGetEntryImproved(opfPath)
             ?? throw new InvalidDataException($"The OPF root file '{opfPath}' is missing from the archive.");
         var updatedOpf = UpdateMetadata(ReadXml(opfEntry, cancellationToken), patch);
 
@@ -200,7 +219,12 @@ public sealed class EpubPackageEditor
             if (entry.FullName == opfEntry.FullName)
             {
                 using var content = new MemoryStream();
-                using (var writer = XmlWriter.Create(content, new XmlWriterSettings { Encoding = EpubConstants.DefaultEncoding, Indent = false }))
+                using (
+                    var writer = XmlWriter.Create(
+                        content,
+                        new XmlWriterSettings { Encoding = EpubConstants.DefaultEncoding, Indent = false }
+                    )
+                )
                 {
                     updatedOpf.Save(writer);
                 }
@@ -235,7 +259,8 @@ public sealed class EpubPackageEditor
 
     private static XDocument UpdateMetadata(XDocument document, EpubPackageMetadataPatch patch)
     {
-        var metadata = document.Root?.Element(EpubConstants.OpfNamespace + "metadata")
+        var metadata =
+            document.Root?.Element(EpubConstants.OpfNamespace + "metadata")
             ?? throw new InvalidDataException("The OPF package does not contain metadata.");
 
         ReplaceSingle(metadata, EpubConstants.OpfMetadataNamespace + "title", patch.Title);
@@ -257,7 +282,9 @@ public sealed class EpubPackageEditor
                 new XElement(
                     EpubConstants.OpfNamespace + "meta",
                     new XAttribute("property", "dcterms:modified"),
-                    patch.ModifiedUtc.Value.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)
+                    patch
+                        .ModifiedUtc.Value.ToUniversalTime()
+                        .ToString("yyyy-MM-ddTHH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)
                 )
             );
         }
@@ -305,7 +332,8 @@ public sealed class EpubPackageEditor
         ZipArchive destination,
         ZipArchiveEntry entry,
         ArchiveOutputBudget budget,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         using var input = entry.Open();
         WriteEntry(destination, entry, input, budget, cancellationToken);
@@ -316,7 +344,8 @@ public sealed class EpubPackageEditor
         ZipArchiveEntry source,
         Stream content,
         ArchiveOutputBudget budget,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         budget.EnsureEntryLength(source.Length);
         var entry = destination.CreateEntry(source.FullName, CompressionLevelFor(source));
@@ -326,7 +355,9 @@ public sealed class EpubPackageEditor
     }
 
     private static CompressionLevel CompressionLevelFor(ZipArchiveEntry entry) =>
-        entry.FullName == "mimetype" && entry.Length == entry.CompressedLength ? CompressionLevel.NoCompression : CompressionLevel.Optimal;
+        entry.FullName == "mimetype" && entry.Length == entry.CompressedLength
+            ? CompressionLevel.NoCompression
+            : CompressionLevel.Optimal;
 
     private static MemoryStream CopyEntryToMemory(ZipArchiveEntry entry, long maximumBytes, CancellationToken cancellationToken)
     {
@@ -350,7 +381,12 @@ public sealed class EpubPackageEditor
         }
     }
 
-    private static long Copy(Stream source, Stream destination, CancellationToken cancellationToken, long maximumBytes = long.MaxValue)
+    private static long Copy(
+        Stream source,
+        Stream destination,
+        CancellationToken cancellationToken,
+        long maximumBytes = long.MaxValue
+    )
     {
         var buffer = new byte[81920];
         long copied = 0;

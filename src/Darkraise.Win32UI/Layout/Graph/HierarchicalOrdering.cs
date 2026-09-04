@@ -338,13 +338,13 @@ internal static class HierarchicalOrdering
     {
         int count = 0;
         foreach (int u in g.In[upper])
-            foreach (int v in g.In[lower])
-                if (g.Position[u] > g.Position[v])
-                    count++;
+        foreach (int v in g.In[lower])
+            if (g.Position[u] > g.Position[v])
+                count++;
         foreach (int u in g.Out[upper])
-            foreach (int v in g.Out[lower])
-                if (g.Position[u] > g.Position[v])
-                    count++;
+        foreach (int v in g.Out[lower])
+            if (g.Position[u] > g.Position[v])
+                count++;
         return count;
     }
 
@@ -360,8 +360,8 @@ internal static class HierarchicalOrdering
         {
             var segments = new List<(int U, int V)>();
             foreach (int u in g.Layers[l])
-                foreach (int v in g.Out[u])
-                    segments.Add((g.Position[u], g.Position[v]));
+            foreach (int v in g.Out[u])
+                segments.Add((g.Position[u], g.Position[v]));
             if (segments.Count < 2)
                 continue;
 

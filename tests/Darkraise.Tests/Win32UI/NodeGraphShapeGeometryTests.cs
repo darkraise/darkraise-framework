@@ -35,7 +35,8 @@ public class NodeGraphShapeGeometryTests
                 var p = g.PerimeterToward(120f, 60f, target);
                 Assert.InRange(p.X, -0.5f, 120.5f);
                 Assert.InRange(p.Y, -0.5f, 60.5f);
-                float dx = p.X - 60f, dy = p.Y - 30f;
+                float dx = p.X - 60f,
+                    dy = p.Y - 30f;
                 Assert.True(dx * dx + dy * dy > 100f, $"{shape} returned the centre");
             }
         }
@@ -66,7 +67,8 @@ public class NodeGraphShapeGeometryTests
         foreach (var target in EightDirections(120f, 60f))
         {
             var p = g.PerimeterToward(120f, 60f, target);
-            float nx = (p.X - 60f) / 60f, ny = (p.Y - 30f) / 30f;
+            float nx = (p.X - 60f) / 60f,
+                ny = (p.Y - 30f) / 30f;
             Assert.Equal(1f, nx * nx + ny * ny, 2);
         }
     }
@@ -123,7 +125,8 @@ public class NodeGraphShapeGeometryTests
                 var p = g.PerimeterToward(120f, 80f, target);
                 Assert.InRange(p.X, -0.5f, 120.5f);
                 Assert.InRange(p.Y, -0.5f, 80.5f);
-                float dx = p.X - 60f, dy = p.Y - 40f;
+                float dx = p.X - 60f,
+                    dy = p.Y - 40f;
                 Assert.True(dx * dx + dy * dy > 100f, $"{shape} returned the centre");
             }
         }
