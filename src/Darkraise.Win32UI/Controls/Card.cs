@@ -209,25 +209,35 @@ public class Card : Panel
         // The same colour the box model would have filled with, so suppressing its fill above changes
         // only WHERE the card is painted, never what it looks like.
         var fill = GetPaintedBackground();
-        float radius = Tokens.RadiusLg;
+        var style = CurrentBoxStyle;
+        float bw = style.EffectiveBorderThickness.Uniform;
+        var radius = style.Radius;
 
         // The box is the card MINUS the strip the caption straddles. Everything above `top` stays
         // unpainted so whatever sits behind the card shows through there — that gap is what makes the
         // caption read as sitting on the border rather than on a block of card colour.
-        float top = HeaderTextHeight / 2f;
+        //
+        // Integer division so the box edge lands on a whole pixel.
+        float top = HeaderTextHeight / 2;
         float boxHeight = Height - top;
-        ctx.FillRoundedRect(0f, top, Width, boxHeight, radius, fill);
 
-        // Inset by 0.5 so a 1px stroke lands on the pixel rather than across two.
-        ctx.DrawRoundedRect(0.5f, top + 0.5f, Width - 1f, boxHeight - 1f, radius, border);
+        // Two concentric fills, NOT a stroke — the same border-box paint the box model uses for an
+        // opaque bordered card (VisualTreeRenderer). A stroke is centred on its rectangle, so it needs
+        // the geometry offset by half its width to land on whole pixels, and getting that wrong renders
+        // one theme pixel of border as two antialiased ones. Filling the border colour and covering all
+        // but a `bw` frame of it has no centre to align, so it is exactly as wide as the theme says at
+        // any thickness, and matches every ordinary Card in the same dialog.
+        ctx.FillRoundedRect(0f, top, Width, boxHeight, radius, border);
+        ctx.FillRoundedRect(bw, top + bw, Width - (2 * bw), boxHeight - (2 * bw), radius.Inner(bw), fill);
 
         var (textWidth, _) = ctx.MeasureText(_header, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 1);
         float gapStart = LegendInset - LegendGap;
         float gapWidth = textWidth + (LegendGap * 2);
 
-        // Erase the length of border the caption crosses, downward only: painting a pixel ABOVE the
-        // line would put card colour back into the strip that has to stay clear.
-        ctx.FillRectangle(gapStart, top, gapWidth, 2f, fill);
+        // Erase the length of border the caption crosses — exactly the rows the frame occupies,
+        // downward only: painting above the line would put card colour back into the strip that has to
+        // stay clear, and painting further down would eat into the fill for no reason.
+        ctx.FillRectangle(gapStart, top, gapWidth, bw, fill);
 
         ctx.DrawText(
             _header,
