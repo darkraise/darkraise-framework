@@ -195,22 +195,22 @@ public static class ScriptValueTables
     /// </summary>
     public static IReadOnlyList<ScriptChoice> ArtifactType { get; } =
     [
-        new(0, "ArtefactHull", "ArtefactHull", null, "Items/2ArtHull"),
-        new(1, "ArtefactFuel", "ArtefactFuel", null, "Items/2ArtFuel"),
-        new(2, "ArtefactSpeed", "ArtefactSpeed", null, "Items/2ArtSpeed"),
-        new(3, "ArtefactPower", "ArtefactPower", null, "Items/2ArtPower"),
-        new(4, "ArtefactRadar", "ArtefactRadar", null, "Items/2ArtRadar"),
-        new(5, "ArtefactScaner", "ArtefactScaner", null, "Items/2ArtScaner"),
-        new(6, "ArtefactDroid", "ArtefactDroid", null, "Items/2ArtDroid"),
-        new(7, "ArtefactNano", "ArtefactNano", null, "Items/2ArtNano"),
-        new(8, "ArtefactHook", "ArtefactHook", null, "Items/2ArtHook"),
-        new(9, "ArtefactDef", "ArtefactDef", null, "Items/2ArtDef"),
-        new(10, "ArtefactAnalyzer", "ArtefactAnalyzer", null, "Items/2ArtAnalyzer"),
-        new(11, "ArtefactMiniExpl", "ArtefactMiniExpl", null, "Items/2ArtMiniExpl"),
-        new(12, "ArtefactAntigrav", "ArtefactAntigrav", null, "Items/2ArtAntigrav"),
-        new(13, "ArtefactTransmitter", "ArtefactTransmitter", null, "Items/2ArtTransmitter"),
-        new(14, "ArtefactBomb", "ArtefactBomb", null, "Items/2ArtBomb"),
-        new(15, "ArtefactTranclucator", "ArtefactTranclucator", null, "Items/2ArtTranclucator"),
+        new(0, "ArtefactHull", "Iron Zoopie", null, "Items/2ArtHull"),
+        new(1, "ArtefactFuel", "Black Goo", null, "Items/2ArtFuel"),
+        new(2, "ArtefactSpeed", "Matter Psi-Accelerator", null, "Items/2ArtSpeed"),
+        new(3, "ArtefactPower", "Frostix", null, "Items/2ArtPower"),
+        new(4, "ArtefactRadar", "Prolonger", null, "Items/2ArtRadar"),
+        new(5, "ArtefactScaner", "Scanner Cache", null, "Items/2ArtScaner"),
+        new(6, "ArtefactDroid", "Junior Droid", null, "Items/2ArtDroid"),
+        new(7, "ArtefactNano", "Nanitoids", null, "Items/2ArtNano"),
+        new(8, "ArtefactHook", "Erimeter", null, "Items/2ArtHook"),
+        new(9, "ArtefactDef", "Polarizer", null, "Items/2ArtDef"),
+        new(10, "ArtefactAnalyzer", "Probability Analyzer", null, "Items/2ArtAnalyzer"),
+        new(11, "ArtefactMiniExpl", "Blast Wave Localizer", null, "Items/2ArtMiniExpl"),
+        new(12, "ArtefactAntigrav", "Antigravitazer", null, "Items/2ArtAntigrav"),
+        new(13, "ArtefactTransmitter", "Transfactorial Beacon", null, "Items/2ArtTransmitter"),
+        new(14, "ArtefactBomb", "Quark bomb", null, "Items/2ArtBomb"),
+        new(15, "ArtefactTranclucator", "Tranclucator", null, "Items/2ArtTranclucator"),
         new(16, "Artefact16", "Artefact 16", null, null),
         new(17, "Artefact17", "Artefact 17", null, null),
         new(18, "Artefact18", "Artefact 18", null, null),
@@ -300,11 +300,11 @@ public static class ScriptValueTables
     /// <summary>TGroupLink.Rel1 and Rel2. Form_GroupLink.dfm:82-96.</summary>
     public static IReadOnlyList<ScriptChoice> Relation { get; } =
     [
-        new(0, "War", "War", null, null),
-        new(1, "Bad", "Bad", null, null),
+        new(0, "War", "Hostile", null, null),
+        new(1, "Bad", "Poor", null, null),
         new(2, "Normal", "Normal", null, null),
         new(3, "Good", "Good", null, null),
-        new(4, "Best", "Best", null, null),
+        new(4, "Best", "Excellent", null, null),
         new(5, "NoChange", "No change", null, null),
     ];
 }
