@@ -26,4 +26,56 @@ public class DialogVetoTests
         Assert.False(args.Cancel);
         Assert.IsAssignableFrom<WindowClosingEventArgs>(args);
     }
+
+    private sealed class ProbeWindow : Window
+    {
+        public int ArgsCreated;
+
+        protected override WindowClosingEventArgs CreateClosingArgs()
+        {
+            ArgsCreated++;
+            return base.CreateClosingArgs();
+        }
+
+        public bool ApproveForTest() => TryApproveClose();
+
+        public void DiscardForTest() => DiscardCloseApproval();
+    }
+
+    [Fact]
+    public void TryApproveClose_ConsultsClosingOnceThenShortCircuits()
+    {
+        var window = new ProbeWindow();
+        int raised = 0;
+        window.Closing += _ => raised++;
+
+        Assert.True(window.ApproveForTest());
+        Assert.True(window.ApproveForTest()); // already approved — must not ask again
+
+        Assert.Equal(1, raised);
+        Assert.Equal(1, window.ArgsCreated);
+    }
+
+    [Fact]
+    public void TryApproveClose_ReturnsFalseWhenVetoed()
+    {
+        var window = new ProbeWindow();
+        window.Closing += a => a.Cancel = true;
+
+        Assert.False(window.ApproveForTest());
+    }
+
+    [Fact]
+    public void DiscardCloseApproval_MakesTheNextAttemptAskAgain()
+    {
+        var window = new ProbeWindow();
+        int raised = 0;
+        window.Closing += _ => raised++;
+
+        Assert.True(window.ApproveForTest());
+        window.DiscardForTest();
+        Assert.True(window.ApproveForTest());
+
+        Assert.Equal(2, raised);
+    }
 }
