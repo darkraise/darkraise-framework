@@ -804,10 +804,53 @@ public class WindowDialog : Window, IFrameTickable
         NativeMethods.SetWindowPos(Handle, IntPtr.Zero, cx, cy, 0, 0, NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER);
     }
 
+    private DialogResult _pendingResult = DialogResult.None;
+
+    // True once THIS dialog's own code has committed to a close. It is what tells the WM_CLOSE arm an
+    // internally-driven close from an OS-delivered X — the job Result == None did badly, because
+    // Close(DialogResult.None) is a legitimate internal close and was indistinguishable from one.
+    private bool _closePending;
+
+    protected override WindowClosingEventArgs CreateClosingArgs() => new DialogClosingEventArgs(_pendingResult);
+
+    /// <summary>
+    /// Ask to close with <paramref name="result"/>: raises <see cref="Window.Closing"/> and closes only
+    /// if no handler vetoed. Returns whether the close went ahead. Refused while <see cref="IsBusy"/>,
+    /// and once a close is already in flight so a key repeat cannot commit twice.
+    /// <para>A handler that wants to confirm first vetoes, awaits its own <c>ShowAsync</c>, and calls
+    /// <see cref="Close(DialogResult)"/> on confirm — handlers run inside the window procedure, so the
+    /// decision itself has to be synchronous.</para>
+    /// </summary>
+    public bool RequestClose(DialogResult result)
+    {
+        if (_closed || _closePending || IsBusy)
+            return false;
+        _pendingResult = result;
+        // Set BEFORE the veto is raised, not after: handlers run synchronously inside this call, and
+        // one that asks again would otherwise recurse through Closing until the stack gives out.
+        _closePending = true;
+        if (!TryApproveClose())
+        {
+            _closePending = false; // a vetoed dialog must stay closable
+            _pendingResult = DialogResult.None;
+            return false;
+        }
+        Close(result); // already approved; TryApproveClose short-circuits in the WM_CLOSE arm
+        return true;
+    }
+
+    /// <summary>The inherited parameterless ask, which stays publicly callable on a dialog. It means
+    /// the same as a caption-X dismissal.</summary>
+    public override bool RequestClose() => RequestClose(CancelResult);
+
     public void Close(DialogResult result = DialogResult.None)
     {
         if (_closed)
             return;
+        // Recorded before the post so the WM_CLOSE arm can tell this close from an OS-delivered one.
+        // Close stays unconditional by contract: it neither raises Closing nor consults IsBusy.
+        _closePending = true;
+        _pendingResult = result;
         Result = result;
         if (Handle != IntPtr.Zero)
             base.Close(); // unsubscribes Window.ApplyWindowTheme, posts WM_CLOSE -> WM_DESTROY
