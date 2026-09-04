@@ -14,6 +14,15 @@ csharpier format .                                # Format code (printWidth: 130
 # tool (csharpier 1.2.6), same as the darkfoto repo.
 ```
 
+## Git Workflow
+
+**Merge finished work to master before starting a new branch.** Before cutting a branch
+for new work, check whether the current branch holds finished, unmerged commits. If it
+does, ask the owner to merge it to `master` first — never cut the new branch off a stale
+`master`. `darkraise-modder` consumes this repo through a source `ProjectReference`, so a
+fix stranded on an unmerged branch silently disappears from the app the moment any other
+branch is checked out, and the bug it fixed comes back.
+
 ## Key Design Principles
 
 1. **Zero Dependencies in Core** - `Darkraise` uses only .NET BCL. Third-party dependencies go in separate projects.
