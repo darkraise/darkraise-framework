@@ -148,4 +148,44 @@ public class ModalDialogResultTests
         Assert.Equal(1, raised);
         Assert.True(dialog.IsOpen);
     }
+
+    [Fact]
+    public void AlertConfirmReportsOk()
+    {
+        var alert = new AlertDialog { ConfirmText = "Delete", IsOpen = true };
+
+        alert.ConfirmForTest();
+
+        Assert.Equal(DialogResult.OK, alert.Result);
+        Assert.False(alert.IsOpen);
+    }
+
+    [Fact]
+    public void AlertCancelReportsCancel()
+    {
+        var alert = new AlertDialog { ConfirmText = "Delete", IsOpen = true };
+
+        alert.CancelForTest();
+
+        Assert.Equal(DialogResult.Cancel, alert.Result);
+    }
+
+    [Fact]
+    public void AlertRecordsItsConfirmBeforeHandlersRun()
+    {
+        var alert = new AlertDialog { ConfirmText = "Delete", IsOpen = true };
+        DialogResult seenInsideHandler = DialogResult.None;
+        alert.Confirmed += () =>
+        {
+            seenInsideHandler = alert.Result;
+            alert.IsBusy = true; // defers the close; the consumer closes later
+        };
+
+        alert.ConfirmForTest();
+
+        // Recorded BEFORE Confirmed fires, so the deferred close still reports the confirm that
+        // actually happened rather than None.
+        Assert.Equal(DialogResult.OK, seenInsideHandler);
+        Assert.Equal(DialogResult.OK, alert.Result);
+    }
 }
