@@ -156,9 +156,23 @@ public class Card : Panel
         var baseStyle = base.ComputeBoxStyle();
         var style = baseStyle with { Radius = new CornerRadius(Tokens.RadiusLg), Shadows = Tokens.Raise1 };
 
-        // A legend has to BREAK the border, and the box model can only draw it whole — so the card
-        // paints its own in OnPaintContent and the box model draws only the fill.
-        return DrawsLegend ? style with { BorderColor = null } : style;
+        if (!DrawsLegend)
+            return style;
+
+        // A legend card paints its OWN box, because the box model cannot draw the shape it needs.
+        //
+        // The card's bounds are taller than its border: the top strip is where the caption straddles,
+        // and it must show whatever is BEHIND the card. So the fill, the border and the shadow are all
+        // suppressed here and redrawn in OnPaintContent against the bordered rectangle alone — leaving
+        // the box model to fill the whole bounds would put a band of card colour above the border,
+        // which reads as the background overflowing the box.
+        return style with
+        {
+            BorderColor = null,
+            Background = null,
+            BackgroundGradient = null,
+            Shadows = default,
+        };
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -191,25 +205,29 @@ public class Card : Panel
             return;
         }
 
-        var style = CurrentBoxStyle;
         var border = _borderVariant.ResolveBorder(Tokens, _customBorderColor) ?? Tokens.Border;
+        // The same colour the box model would have filled with, so suppressing its fill above changes
+        // only WHERE the card is painted, never what it looks like.
+        var fill = GetPaintedBackground();
         float radius = Tokens.RadiusLg;
-        float half = HeaderTextHeight / 2f;
 
-        // The border is drawn from half the caption's height down, so the caption's own centre line IS
-        // the top border. Inset by 0.5 so a 1px stroke lands on the pixel rather than across two.
-        float top = half;
-        ctx.DrawRoundedRect(0.5f, top + 0.5f, Width - 1f, Height - top - 1f, radius, border);
+        // The box is the card MINUS the strip the caption straddles. Everything above `top` stays
+        // unpainted so whatever sits behind the card shows through there — that gap is what makes the
+        // caption read as sitting on the border rather than on a block of card colour.
+        float top = HeaderTextHeight / 2f;
+        float boxHeight = Height - top;
+        ctx.FillRoundedRect(0f, top, Width, boxHeight, radius, fill);
+
+        // Inset by 0.5 so a 1px stroke lands on the pixel rather than across two.
+        ctx.DrawRoundedRect(0.5f, top + 0.5f, Width - 1f, boxHeight - 1f, radius, border);
 
         var (textWidth, _) = ctx.MeasureText(_header, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 1);
         float gapStart = LegendInset - LegendGap;
         float gapWidth = textWidth + (LegendGap * 2);
 
-        // Erase the segment of border the caption sits on. The fill is the card's OWN background, so
-        // the seam is invisible and nothing outside the card's bounds is touched — a card cannot paint
-        // on its parent, which is why the caption straddles its own top edge rather than sitting above it.
-        if (style.Background is { } fill)
-            ctx.FillRectangle(gapStart, top - 1f, gapWidth, 3f, fill);
+        // Erase the length of border the caption crosses, downward only: painting a pixel ABOVE the
+        // line would put card colour back into the strip that has to stay clear.
+        ctx.FillRectangle(gapStart, top, gapWidth, 2f, fill);
 
         ctx.DrawText(
             _header,
