@@ -27,6 +27,10 @@ public enum CodeLanguage
     /// double-quoted strings, and hex/binary literals with H and B suffixes.</summary>
     SrScript,
 
+    /// <summary>Space Rangers message text: prose whose only markup is a substitution tag in angle
+    /// brackets and a quoted literal. Not code, and deliberately not coloured as if it were.</summary>
+    SrMessage,
+
     /// <summary>Java: line/block/Javadoc comments, annotations, string/char literals, numbers, keywords and types.</summary>
     Java,
 

@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls.CodeHighlighting;
+﻿namespace Darkraise.Win32UI.Controls.CodeHighlighting;
 
 using System;
 using System.Collections.Concurrent;
@@ -24,6 +24,7 @@ public static class SyntaxTokenizers
     private static readonly BashTokenizer _bash = new();
     private static readonly SrConfigTokenizer _srConfig = new();
     private static readonly SrScriptTokenizer _srScript = new();
+    private static readonly SrMessageTokenizer _srMessage = new();
 
     private static readonly JavaTokenizer _java = new();
     private static readonly CTokenizer _c = new();
@@ -80,6 +81,7 @@ public static class SyntaxTokenizers
             CodeLanguage.Bash => _bash,
             CodeLanguage.SrConfig => _srConfig,
             CodeLanguage.SrScript => _srScript,
+            CodeLanguage.SrMessage => _srMessage,
             CodeLanguage.Java => _java,
             CodeLanguage.C => _c,
             CodeLanguage.Cpp => _cpp,
