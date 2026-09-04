@@ -44,6 +44,26 @@ public class CardHeaderTests
     }
 
     [Fact]
+    public void Card_LegendHeader_PaintsItsOwnBoxSoTheFillStopsAtTheBorder()
+    {
+        var legend = WithRow("Ownership", CardHeaderStyle.Legend);
+        var inset = WithRow("Ownership", CardHeaderStyle.Inset);
+
+        // A legend card's bounds are TALLER than its border: the top strip is where the caption
+        // straddles, and it has to show what is behind the card. If the box model still filled the
+        // whole bounds, a band of card colour would sit above the border and read as the background
+        // overflowing the box — so fill, border and shadow are all suppressed and repainted against
+        // the bordered rectangle alone.
+        Assert.Null(legend.CurrentBoxStyle.Background);
+        Assert.Null(legend.CurrentBoxStyle.BackgroundGradient);
+        Assert.Equal(0, legend.CurrentBoxStyle.Shadows.Length);
+
+        // An inset card is an ordinary box and keeps all three.
+        Assert.NotNull(inset.CurrentBoxStyle.Background);
+        Assert.True(inset.CurrentBoxStyle.Shadows.Length > 0);
+    }
+
+    [Fact]
     public void Card_LegendHeader_IsShorterThanInset()
     {
         // The point of the style: a legend straddles a border the card was drawing anyway, so it
