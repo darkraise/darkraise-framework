@@ -78,4 +78,24 @@ public class DialogVetoTests
 
         Assert.Equal(2, raised);
     }
+
+    [Fact]
+    public void CaptionCloseButton_AsksBeforeClosing()
+    {
+        var window = new ProbeWindow();
+        int raised = 0;
+        window.Closing += a =>
+        {
+            raised++;
+            a.Cancel = true;
+        };
+
+        // The caption X is a press-then-release pair on the framework's own chrome: the up-handler
+        // acts only when the same button was pressed down first, and only when a title bar exists.
+        window.TitleBar = new WindowTitleBar();
+        window.HandleMessage(NativeConstants.WM_NCLBUTTONDOWN, (IntPtr)NativeConstants.HTCLOSE, IntPtr.Zero);
+        window.HandleMessage(NativeConstants.WM_NCLBUTTONUP, (IntPtr)NativeConstants.HTCLOSE, IntPtr.Zero);
+
+        Assert.Equal(1, raised);
+    }
 }
