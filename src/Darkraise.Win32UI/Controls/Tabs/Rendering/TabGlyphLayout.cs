@@ -14,6 +14,15 @@ public static class TabGlyphLayout
     public const int BadgeHeight = 16;
     public const int BadgeMinWidth = 20;
 
+    /// <summary>Horizontal inset of a badge's text inside its pill. Shared by the desired-width
+    /// measure and the layout so a badge cannot be laid out wider than the width reserved for it.</summary>
+    [ThemeExempt(
+        "not a spacing choice but the pill geometry Compute already used as a bare literal; naming the "
+            + "same 10 is what lets the desired-width measure agree with the layout, and promoting it to a "
+            + "scale token would change the badge's shape rather than only where it sits"
+    )]
+    public const int BadgeTextPadding = 10;
+
     [ThemeExempt(
         "spec is silent on the label-badge gap; 6 matches the spec's own trailing-accessory offset "
             + "(navigation.md: close button 'placed 6px after the label'), so promoting it to a scale token "
@@ -53,7 +62,18 @@ public static class TabGlyphLayout
 
         int iconWidth = item.Icon.HasValue ? IconSize : 0;
         int iconGap = item.Icon.HasValue ? IconGap : 0;
-        int badgeWidth = item.Badge is not null ? BadgeMinWidth + 4 : 0;
+
+        // Measured the same way Compute lays it out, not as a flat minimum. A word-shaped badge
+        // ("dialog") lays out far wider than BadgeMinWidth, and reserving less than that here took
+        // the difference out of the header text — so a tab with a badge clipped its own label, which
+        // is the one thing the badge is there to qualify.
+        int badgeWidth = 0;
+        if (item.Badge is not null)
+        {
+            var (badgeTextWidth, _) = mc.Renderer.MeasureText(ctx, item.Badge, mc.Tokens.FontSizeSm, mc.Tokens.FontWeightBold);
+            badgeWidth = Math.Max(BadgeMinWidth, (int)MathF.Ceiling(badgeTextWidth) + BadgeTextPadding);
+        }
+
         int badgeGap = item.Badge is not null ? BadgeGap : 0;
         int closeWidth = item.IsClosable ? CloseSize : 0;
         int closeGap = item.IsClosable ? CloseGap : 0;
@@ -106,7 +126,7 @@ public static class TabGlyphLayout
 
         if (hasBadge)
         {
-            int badgeWidth = Math.Max(BadgeMinWidth, measuredBadgeTextWidth + 10);
+            int badgeWidth = Math.Max(BadgeMinWidth, measuredBadgeTextWidth + BadgeTextPadding);
             badgeRect = new Rectangle(right - badgeWidth, centerY - BadgeHeight / 2, badgeWidth, BadgeHeight);
             right -= badgeWidth + BadgeGap;
         }
