@@ -62,8 +62,9 @@ public static class ScriptValueTables
     /// <summary>Planet economy bits. Form_Planet.pas:377-380.</summary>
     public static IReadOnlyList<ScriptChoice> Economy { get; } =
     [
-        new(1, "Agricultural", "Agricultural", null, null),
-        new(2, "Industrial", "Industrial", null, null),
+        new(1, "Agricultural", "Agricultural", null, "Galaxy/econ_agrar"),
+        new(2, "Industrial", "Industrial", null, "Galaxy/econ_industr"),
+        // Mixed is the union of the other two and the game draws no separate glyph for it.
         new(3, "Mixed", "Mixed", null, null),
     ];
 
@@ -131,13 +132,13 @@ public static class ScriptValueTables
     /// <summary>Item.Type for Class 0. Form_Item.dfm's Equipment page.</summary>
     public static IReadOnlyList<ScriptChoice> EquipmentType { get; } =
     [
-        new(0, "FuelTanks", "FuelTanks", null, null),
-        new(1, "Engine", "Engine", null, null),
-        new(2, "Radar", "Radar", null, null),
-        new(3, "Scaner", "Scaner", null, null),
-        new(4, "RepairRobot", "RepairRobot", null, null),
-        new(5, "CargoHook", "CargoHook", null, null),
-        new(6, "DefGenerator", "DefGenerator", null, null),
+        new(0, "FuelTanks", "FuelTanks", null, "Items/2FuelTanks1i"),
+        new(1, "Engine", "Engine", null, "Items/2Engine1i"),
+        new(2, "Radar", "Radar", null, "Items/2Radar1i"),
+        new(3, "Scaner", "Scaner", null, "Items/2Scaner1i"),
+        new(4, "RepairRobot", "RepairRobot", null, "Items/2RepairRobot1i"),
+        new(5, "CargoHook", "CargoHook", null, "Items/2CargoHook1i"),
+        new(6, "DefGenerator", "DefGenerator", null, "Items/2DefGenerator1i"),
     ];
 
     /// <summary>
@@ -147,38 +148,39 @@ public static class ScriptValueTables
     /// </summary>
     public static IReadOnlyList<ScriptChoice> WeaponType { get; } =
     [
-        new(0, "Weapon1", "Photon gun", null, null),
-        new(1, "Weapon2", "Industrial laser", null, null),
-        new(2, "Weapon3", "Zipgun", null, null),
-        new(3, "Weapon4", "Graviton beamer", null, null),
-        new(4, "Weapon5", "Retractor", null, null),
-        new(5, "Weapon6", "Keller's phaser", null, null),
-        new(6, "Weapon7", "Aeonic blaster", null, null),
-        new(7, "Weapon8", "X-defibrillator", null, null),
-        new(8, "Weapon9", "Submesonic cannon", null, null),
-        new(9, "Weapon10", "Field annihilator", null, null),
-        new(10, "Weapon11", "Tachyon blade", null, null),
-        new(11, "Weapon12", "Vortex projector", null, null),
-        new(12, "Weapon13", "Ultimate matrix", null, null),
-        new(13, "Weapon14", "Hellwave", null, null),
-        new(14, "Weapon15", "Eyes of Machpella", null, null),
-        new(15, "Weapon16", "Weapon 16", null, null),
-        new(16, "Weapon17", "Weapon 17", null, null),
-        new(17, "Weapon18", "Weapon 18", null, null),
+        new(0, "Weapon1", "Photon gun", null, "Items/2W01i"),
+        new(1, "Weapon2", "Industrial laser", null, "Items/2W02i"),
+        new(2, "Weapon3", "Zipgun", null, "Items/2W03i"),
+        new(3, "Weapon4", "Graviton beamer", null, "Items/2W04i"),
+        new(4, "Weapon5", "Retractor", null, "Items/2W05i"),
+        new(5, "Weapon6", "Keller's phaser", null, "Items/2W06i"),
+        new(6, "Weapon7", "Aeonic blaster", null, "Items/2W07i"),
+        new(7, "Weapon8", "X-defibrillator", null, "Items/2W08i"),
+        new(8, "Weapon9", "Submesonic cannon", null, "Items/2W09i"),
+        new(9, "Weapon10", "Field annihilator", null, "Items/2W10i"),
+        new(10, "Weapon11", "Tachyon blade", null, "Items/2W11i"),
+        new(11, "Weapon12", "Vortex projector", null, "Items/2W12i"),
+        new(12, "Weapon13", "Ultimate matrix", null, "Items/2W13i"),
+        new(13, "Weapon14", "Hellwave", null, "Items/2W14i"),
+        new(14, "Weapon15", "Eyes of Machpella", null, "Items/2W15i"),
+        new(15, "Weapon16", "Weapon 16", null, "Items/2W16i"),
+        new(16, "Weapon17", "Weapon 17", null, "Items/2W17i"),
+        new(17, "Weapon18", "Weapon 18", null, "Items/2W18i"),
     ];
 
     /// <summary>Item.Type for Class 2. Form_Item.dfm's Goods page.</summary>
     public static IReadOnlyList<ScriptChoice> GoodsType { get; } =
     [
-        new(0, "Food", "Food", null, null),
-        new(1, "Medicine", "Medicine", null, null),
-        new(2, "Technics", "Technics", null, null),
-        new(3, "Luxury", "Luxury", null, null),
-        new(4, "Minerals", "Minerals", null, null),
+        new(0, "Food", "Food", null, "Items/2Food"),
+        new(1, "Medicine", "Medicine", null, "Items/2Medicine"),
+        new(2, "Technics", "Technics", null, "Items/2Technics"),
+        new(3, "Luxury", "Luxury", null, "Items/2Luxury"),
+        new(4, "Minerals", "Minerals", null, "Items/2Minerals"),
+        // The natural mineral variant and protoplasm ship no icon of their own in the archive.
         new(5, "MineralsNatural", "Minerals (natural)", null, null),
-        new(6, "Alcohol", "Alcohol", null, null),
-        new(7, "Arms", "Arms", null, null),
-        new(8, "Narcotics", "Narcotics", null, null),
+        new(6, "Alcohol", "Alcohol", null, "Items/2Alcohol"),
+        new(7, "Arms", "Arms", null, "Items/2Arms"),
+        new(8, "Narcotics", "Narcotics", null, "Items/2Narcotics"),
         new(9, "Protoplasm", "Protoplasm", null, null),
     ];
 
@@ -188,22 +190,22 @@ public static class ScriptValueTables
     /// </summary>
     public static IReadOnlyList<ScriptChoice> ArtifactType { get; } =
     [
-        new(0, "ArtefactHull", "ArtefactHull", null, null),
-        new(1, "ArtefactFuel", "ArtefactFuel", null, null),
-        new(2, "ArtefactSpeed", "ArtefactSpeed", null, null),
-        new(3, "ArtefactPower", "ArtefactPower", null, null),
-        new(4, "ArtefactRadar", "ArtefactRadar", null, null),
-        new(5, "ArtefactScaner", "ArtefactScaner", null, null),
-        new(6, "ArtefactDroid", "ArtefactDroid", null, null),
-        new(7, "ArtefactNano", "ArtefactNano", null, null),
-        new(8, "ArtefactHook", "ArtefactHook", null, null),
-        new(9, "ArtefactDef", "ArtefactDef", null, null),
-        new(10, "ArtefactAnalyzer", "ArtefactAnalyzer", null, null),
-        new(11, "ArtefactMiniExpl", "ArtefactMiniExpl", null, null),
-        new(12, "ArtefactAntigrav", "ArtefactAntigrav", null, null),
-        new(13, "ArtefactTransmitter", "ArtefactTransmitter", null, null),
-        new(14, "ArtefactBomb", "ArtefactBomb", null, null),
-        new(15, "ArtefactTranclucator", "ArtefactTranclucator", null, null),
+        new(0, "ArtefactHull", "ArtefactHull", null, "Items/2ArtHull"),
+        new(1, "ArtefactFuel", "ArtefactFuel", null, "Items/2ArtFuel"),
+        new(2, "ArtefactSpeed", "ArtefactSpeed", null, "Items/2ArtSpeed"),
+        new(3, "ArtefactPower", "ArtefactPower", null, "Items/2ArtPower"),
+        new(4, "ArtefactRadar", "ArtefactRadar", null, "Items/2ArtRadar"),
+        new(5, "ArtefactScaner", "ArtefactScaner", null, "Items/2ArtScaner"),
+        new(6, "ArtefactDroid", "ArtefactDroid", null, "Items/2ArtDroid"),
+        new(7, "ArtefactNano", "ArtefactNano", null, "Items/2ArtNano"),
+        new(8, "ArtefactHook", "ArtefactHook", null, "Items/2ArtHook"),
+        new(9, "ArtefactDef", "ArtefactDef", null, "Items/2ArtDef"),
+        new(10, "ArtefactAnalyzer", "ArtefactAnalyzer", null, "Items/2ArtAnalyzer"),
+        new(11, "ArtefactMiniExpl", "ArtefactMiniExpl", null, "Items/2ArtMiniExpl"),
+        new(12, "ArtefactAntigrav", "ArtefactAntigrav", null, "Items/2ArtAntigrav"),
+        new(13, "ArtefactTransmitter", "ArtefactTransmitter", null, "Items/2ArtTransmitter"),
+        new(14, "ArtefactBomb", "ArtefactBomb", null, "Items/2ArtBomb"),
+        new(15, "ArtefactTranclucator", "ArtefactTranclucator", null, "Items/2ArtTranclucator"),
         new(16, "Artefact16", "Artefact 16", null, null),
         new(17, "Artefact17", "Artefact 17", null, null),
         new(18, "Artefact18", "Artefact 18", null, null),
