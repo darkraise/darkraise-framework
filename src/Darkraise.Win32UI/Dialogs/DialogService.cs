@@ -79,6 +79,10 @@ internal sealed class DialogService : IDialogService
         {
             Title = settings?.Title ?? (screen.DisplayName.Length > 0 ? screen.DisplayName : "Dialog"),
             Content = content,
+            // Explicit now that the default is null, to preserve this API's behaviour exactly.
+            // Whether a screen-hosted dialog should carry a preset footer at all is a separate
+            // question: this OK closes past the screen's own CloseAction below.
+            Buttons = DialogButtons.OK,
         };
         if (settings?.WindowSettings is { } overrides)
         {
