@@ -171,4 +171,62 @@ public class DialogVetoTests
         Assert.Equal(1, raised);
         Assert.Equal(DialogResult.OK, dialog.Result);
     }
+
+    [Fact]
+    public void VetoedCaptionClose_LeavesTheDialogUntouched()
+    {
+        var dialog = new WindowDialog { Buttons = null };
+        dialog.Closing += a => a.Cancel = true;
+
+        dialog.HandleMessage(NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+
+        // The old arm assigned Result and re-enabled the owner BEFORE the base gate ran, so a veto
+        // left the dialog open with its owner already restored.
+        Assert.Equal(DialogResult.None, dialog.Result);
+    }
+
+    [Fact]
+    public void SwallowedCloseDoesNotBankAnApprovalForTheNextOne()
+    {
+        var dialog = new WindowDialog { Buttons = null, IsBusy = true };
+        int raised = 0;
+        dialog.Closing += _ => raised++;
+
+        // The inherited unconditional close pre-approves WITHOUT marking the close as this dialog's
+        // own, so the busy guard swallows the WM_CLOSE it leads to. That approval must not survive:
+        // if it does, the next caption X skips the veto entirely.
+        ((Window)dialog).Close();
+        dialog.HandleMessage(NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); // swallowed
+
+        dialog.IsBusy = false;
+        dialog.HandleMessage(NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); // must still ask
+
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public void AnInternallyDrivenCloseIsExemptFromTheBusyGuard()
+    {
+        var dialog = new WindowDialog { Buttons = null };
+        int raised = 0;
+        dialog.Closing += _ => raised++;
+
+        // Close(result) is unconditional by contract — the CancellationToken registration in
+        // ShowAsync uses it — so the WM_CLOSE it leads to must not be swallowed by the busy guard.
+        dialog.Close(DialogResult.Cancel);
+        dialog.IsBusy = true;
+        dialog.HandleMessage(NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public void UnconditionalCloseIsNotSwallowedWhileBusy()
+    {
+        var dialog = new WindowDialog { Buttons = null, IsBusy = true };
+
+        dialog.Close(DialogResult.Cancel); // e.g. the CancellationToken registration
+
+        Assert.Equal(DialogResult.Cancel, dialog.Result);
+    }
 }

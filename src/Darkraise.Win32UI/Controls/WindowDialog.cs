@@ -896,10 +896,21 @@ public class WindowDialog : Window, IFrameTickable
         {
             // Block Alt+F4/X on a non-dismissible dialog, and every X-path while busy (the close
             // button is disabled at 45% but the NC click still posts WM_CLOSE — swallow it here).
-            if ((!Dismissible || IsBusy) && Result == DialogResult.None)
+            // Guard first, so Closing is never raised for a close that is about to be swallowed.
+            // _closePending exempts a close this dialog's own code asked for: Close(result) is
+            // unconditional by contract, including the CancellationToken registration in ShowAsync.
+            if ((!Dismissible || IsBusy) && !_closePending)
+            {
+                DiscardCloseApproval(); // or the next X inherits this approval and skips the veto
+                return IntPtr.Zero;
+            }
+            if (!_closePending)
+                _pendingResult = CancelResult; // X / Alt+F4 dismiss
+            // Ask BEFORE restoring the owner: a vetoed close must leave nothing behind.
+            if (!TryApproveClose())
                 return IntPtr.Zero;
             if (Result == DialogResult.None)
-                Result = CancelResult; // X / Alt+F4 dismiss
+                Result = _pendingResult;
             RestoreOwner(); // re-enable + reactivate the owner before this dialog is destroyed
             return base.HandleMessage(msg, wParam, lParam); // base tears down D2D/timer + DestroyHandle
         }
