@@ -215,6 +215,33 @@ public class WindowDialog : Window, IFrameTickable
         }
     }
 
+    private string? _confirmText;
+
+    /// <summary>The affirmative preset button's label. Null uses the preset's own word. Named to match
+    /// <see cref="AlertDialog.ConfirmText"/> rather than inventing a second vocabulary.</summary>
+    public string? ConfirmText
+    {
+        get => _confirmText;
+        set
+        {
+            _confirmText = value;
+            BuildContent();
+        }
+    }
+
+    private string? _cancelText;
+
+    /// <summary>The safe-exit preset button's label. Null uses the preset's own word.</summary>
+    public string? CancelText
+    {
+        get => _cancelText;
+        set
+        {
+            _cancelText = value;
+            BuildContent();
+        }
+    }
+
     public DialogSize Size { get; set; } = DialogSize.Medium;
 
     /// <summary>When true the window is user-resizable, with the minimum size pinned to its
@@ -424,20 +451,20 @@ public class WindowDialog : Window, IFrameTickable
         switch (preset)
         {
             case DialogButtons.OK:
-                row.Add(MakeButton("OK", DialogResult.OK, ButtonVariant.Primary));
+                row.Add(MakeButton(ConfirmText ?? "OK", DialogResult.OK, ButtonVariant.Primary));
                 break;
             case DialogButtons.OKCancel:
-                row.Add(MakeButton("Cancel", DialogResult.Cancel, ButtonVariant.Secondary));
-                row.Add(MakeButton("OK", DialogResult.OK, ButtonVariant.Primary));
+                row.Add(MakeButton(CancelText ?? "Cancel", DialogResult.Cancel, ButtonVariant.Secondary));
+                row.Add(MakeButton(ConfirmText ?? "OK", DialogResult.OK, ButtonVariant.Primary));
                 break;
             case DialogButtons.YesNo:
                 row.Add(MakeButton("No", DialogResult.No, ButtonVariant.Secondary));
-                row.Add(MakeButton("Yes", DialogResult.Yes, ButtonVariant.Primary));
+                row.Add(MakeButton(ConfirmText ?? "Yes", DialogResult.Yes, ButtonVariant.Primary));
                 break;
             case DialogButtons.YesNoCancel:
-                row.Add(MakeButton("Cancel", DialogResult.Cancel, ButtonVariant.Ghost));
+                row.Add(MakeButton(CancelText ?? "Cancel", DialogResult.Cancel, ButtonVariant.Ghost));
                 row.Add(MakeButton("No", DialogResult.No, ButtonVariant.Secondary));
-                row.Add(MakeButton("Yes", DialogResult.Yes, ButtonVariant.Primary));
+                row.Add(MakeButton(ConfirmText ?? "Yes", DialogResult.Yes, ButtonVariant.Primary));
                 break;
         }
         return row; // spacing/padding come from the footer band in BuildContent
@@ -449,7 +476,7 @@ public class WindowDialog : Window, IFrameTickable
         {
             Text = text,
             Variant = variant,
-            Width = ButtonWidth,
+            MinWidth = ButtonWidth, // a FLOOR, not a fixed size: modals.md forbids shrinking to text
             Height = ThemeManager.Current.ControlHeight,
             Command = new RelayCommand(() => RequestClose(result)),
         };
