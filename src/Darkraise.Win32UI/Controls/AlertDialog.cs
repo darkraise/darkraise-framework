@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Dialogs;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -294,13 +295,16 @@ public class AlertDialog : ModalDialog
     {
         if (IsBusy)
             return;
-        IsOpen = false;
+        Close(DialogResult.Cancel);
     }
 
     private void OnConfirmClicked()
     {
         if (IsBusy)
             return;
+        // Recorded BEFORE the handler runs: one that closes synchronously, or defers via IsBusy and
+        // closes later, must still report the confirm rather than None.
+        Result = DialogResult.OK;
         Confirmed?.Invoke();
         // A Confirmed handler that synchronously sets IsBusy = true (to run a real async operation
         // and show the spinner) suppresses the auto-close — the consumer then owns closing the
@@ -308,8 +312,14 @@ public class AlertDialog : ModalDialog
         // ledger note). The common synchronous handler leaves IsBusy false, so it closes immediately —
         // "fires then closes" still holds for that case.
         if (!IsBusy)
-            IsOpen = false;
+            Close(DialogResult.OK);
     }
+
+    /// <summary>Drives the verb button in headless tests, which have no HWND to press.</summary>
+    internal void ConfirmForTest() => OnConfirmClicked();
+
+    /// <summary>Drives the safe-exit button in headless tests.</summary>
+    internal void CancelForTest() => OnCancelClicked();
 
     internal void OnConfirmInputChanged() => UpdateConfirmEnabled();
 
