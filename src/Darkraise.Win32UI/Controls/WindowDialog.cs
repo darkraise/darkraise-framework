@@ -490,21 +490,21 @@ public class WindowDialog : Window, IFrameTickable
 
     /// <summary>Affirmative result selected by Enter for the current preset.</summary>
     private DialogResult DefaultResult =>
-        Buttons switch
-        {
-            DialogButtons.YesNo or DialogButtons.YesNoCancel => DialogResult.Yes,
-            DialogButtons.OK or DialogButtons.OKCancel => DialogResult.OK,
-            _ => DialogResult.None,
-        };
+        // A custom Footer owns its own buttons, so no preset result applies to a key. Footer already
+        // wins over Buttons visually; without this it would still lose for Enter.
+        Footer is not null
+            ? DialogResult.None
+            : Buttons switch
+            {
+                DialogButtons.YesNo or DialogButtons.YesNoCancel => DialogResult.Yes,
+                DialogButtons.OK or DialogButtons.OKCancel => DialogResult.OK,
+                _ => DialogResult.None,
+            };
 
     /// <summary>Result selected by Esc / the X button for the current preset.</summary>
-    private DialogResult CancelResult =>
-        Buttons switch
-        {
-            DialogButtons.OKCancel or DialogButtons.YesNoCancel => DialogResult.Cancel,
-            DialogButtons.OK or DialogButtons.YesNo => DialogResult.None,
-            _ => DialogResult.Cancel, // null / custom footer
-        };
+    /// <summary>Result an Esc / X dismissal completes with. modals.md maps Esc to Cancel on every
+    /// preset, including the ones that have no Cancel button of their own.</summary>
+    private DialogResult CancelResult => DialogResult.Cancel;
 
     private static IconKind? IconForVariant(SemanticVariant v) =>
         v switch
