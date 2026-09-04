@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// A themed card container — Panel with the Raised surface role, border, rounded corners, and a subtle drop shadow.
@@ -22,6 +23,87 @@ public class Card : Panel
 
     private SemanticVariant _borderVariant = SemanticVariant.Default;
     private Color _customBorderColor; // alpha 0 = unset → falls back to the active accent
+
+    /// <summary>Gap either side of a Legend caption, between the border it breaks and the text.</summary>
+    [ThemeExempt(
+        "legend geometry, not spacing: this is how much border the caption erases either side of "
+            + "itself, a property of the drawn shape rather than a gap between two things, and a scale "
+            + "token would leave the caption sitting on the line it is meant to break"
+    )]
+    private const int LegendGap = 6;
+
+    /// <summary>How far in from the left corner a Legend caption starts, so it clears the radius.</summary>
+    [ThemeExempt("see LegendGap — the caption must start past the corner arc, which is a shape fact")]
+    private const int LegendInset = 10;
+
+    private string _header = "";
+
+    /// <summary>
+    /// The card's title. Empty (the default) draws no header at all, which is what a card used purely
+    /// as a container wants.
+    /// </summary>
+    public string Header
+    {
+        get => _header;
+        set
+        {
+            if (_header == value)
+                return;
+            _header = value;
+            UpdateHeaderPadding();
+            Invalidate();
+        }
+    }
+
+    private CardHeaderStyle _headerStyle = CardHeaderStyle.Inset;
+
+    /// <summary>How <see cref="Header"/> is drawn. Ignored while the header is empty.</summary>
+    public CardHeaderStyle HeaderStyle
+    {
+        get => _headerStyle;
+        set
+        {
+            if (_headerStyle == value)
+                return;
+            _headerStyle = value;
+            UpdateHeaderPadding();
+            InvalidateBoxStyle();
+            Invalidate();
+        }
+    }
+
+    private bool HasHeader => _header.Length > 0;
+
+    private bool DrawsLegend => _headerStyle == CardHeaderStyle.Legend && HasHeader;
+
+    /// <summary>
+    /// Reserve the room the caption needs above the children.
+    /// <para>
+    /// A legend straddles the top border, so only HALF its height is inside the card and the content
+    /// starts below the caption rather than below the border. An inset caption is wholly inside, so it
+    /// costs its full height — which is the difference between the two styles.
+    /// </para>
+    /// </summary>
+    private void UpdateHeaderPadding()
+    {
+        int extra = !HasHeader ? 0
+            : DrawsLegend ? HeaderTextHeight / 2
+            : HeaderTextHeight;
+
+        var padding = new Padding(
+            Tokens.ContainerPadding,
+            Tokens.ContainerPadding + extra,
+            Tokens.ContainerPadding,
+            Tokens.ContainerPadding
+        );
+
+        if (Padding == padding)
+            return;
+        Padding = padding;
+        RequestHostLayout();
+    }
+
+    private int HeaderTextHeight => (int)MathF.Ceiling(Tokens.FontSizeSm) + 4;
 
     /// <summary>
     /// Border colour variant. <see cref="SemanticVariant.Default"/> is the neutral theme border;
@@ -68,7 +150,77 @@ public class Card : Panel
         // page — the §5 Raise1 level (a softer lift than the Raise2 popover/menu
         // ramp).
         var baseStyle = base.ComputeBoxStyle();
-        return baseStyle with { Radius = new CornerRadius(Tokens.RadiusLg), Shadows = Tokens.Raise1 };
+        var style = baseStyle with { Radius = new CornerRadius(Tokens.RadiusLg), Shadows = Tokens.Raise1 };
+
+        // A legend has to BREAK the border, and the box model can only draw it whole — so the card
+        // paints its own in OnPaintContent and the box model draws only the fill.
+        return DrawsLegend ? style with { BorderColor = null } : style;
+    }
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        base.OnPaintContent(ctx, contentArea);
+        if (!HasHeader)
+            return;
+
+        ArgumentNullException.ThrowIfNull(ctx);
+
+        if (!DrawsLegend)
+        {
+            // Inset: an ordinary muted caption at the top of the content box. Painted rather than
+            // added as a child so both styles look the same to a caller — Children holds what the
+            // caller put there, whichever header style is set.
+            ctx.DrawText(
+                _header,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                fontStyle: 1,
+                Tokens.ForegroundMuted,
+                Tokens.ContainerPadding,
+                Tokens.ContainerPadding,
+                Math.Max(0, Width - (Tokens.ContainerPadding * 2)),
+                HeaderTextHeight,
+                hAlign: 0,
+                vAlign: 1,
+                trim: true
+            );
+            return;
+        }
+
+        var style = CurrentBoxStyle;
+        var border = _borderVariant.ResolveBorder(Tokens, _customBorderColor) ?? Tokens.Border;
+        float radius = Tokens.RadiusLg;
+        float half = HeaderTextHeight / 2f;
+
+        // The border is drawn from half the caption's height down, so the caption's own centre line IS
+        // the top border. Inset by 0.5 so a 1px stroke lands on the pixel rather than across two.
+        float top = half;
+        ctx.DrawRoundedRect(0.5f, top + 0.5f, Width - 1f, Height - top - 1f, radius, border);
+
+        var (textWidth, _) = ctx.MeasureText(_header, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 1);
+        float gapStart = LegendInset - LegendGap;
+        float gapWidth = textWidth + (LegendGap * 2);
+
+        // Erase the segment of border the caption sits on. The fill is the card's OWN background, so
+        // the seam is invisible and nothing outside the card's bounds is touched — a card cannot paint
+        // on its parent, which is why the caption straddles its own top edge rather than sitting above it.
+        if (style.Background is { } fill)
+            ctx.FillRectangle(gapStart, top - 1f, gapWidth, 3f, fill);
+
+        ctx.DrawText(
+            _header,
+            Tokens.FontFamily,
+            Tokens.FontSizeSm,
+            fontStyle: 1,
+            Tokens.ForegroundMuted,
+            LegendInset,
+            0,
+            textWidth + 2,
+            HeaderTextHeight,
+            hAlign: 0,
+            vAlign: 1,
+            trim: false
+        );
     }
 
     protected internal override void OnThemeChanged()
@@ -79,6 +231,9 @@ public class Card : Panel
         // The constructor snapshots StackGap into the StackLayout at construction time, so a live
         // density switch must re-snapshot it too, or the child gap goes stale (Collapsible/AdornedInput idiom).
         Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
+        // A legend's top inset is derived from the font size, so a density or type-scale switch has to
+        // re-derive it for the same reason the gap above is re-snapshotted.
+        UpdateHeaderPadding();
         // base.OnThemeChanged() MUST run before RequestHostLayout(): it stamps Control's theme-generation
         // counter, which is what stops a re-entrant layout pass (e.g. a Transition re-touching OwnerWindow
         // in EnsureChildTree) from seeing this control as still theme-stale and calling back into
