@@ -137,54 +137,70 @@ public static class ScriptValueTables
     /// <summary>Item.Type for Class 0. Form_Item.dfm's Equipment page.</summary>
     public static IReadOnlyList<ScriptChoice> EquipmentType { get; } =
     [
-        new(0, "FuelTanks", "FuelTanks", null, "Items/2FuelTanks1i"),
+        new(0, "FuelTanks", "Fuel tank", null, "Items/2FuelTanks1i"),
         new(1, "Engine", "Engine", null, "Items/2Engine1i"),
         new(2, "Radar", "Radar", null, "Items/2Radar1i"),
-        new(3, "Scaner", "Scaner", null, "Items/2Scaner1i"),
-        new(4, "RepairRobot", "RepairRobot", null, "Items/2RepairRobot1i"),
-        new(5, "CargoHook", "CargoHook", null, "Items/2CargoHook1i"),
-        new(6, "DefGenerator", "DefGenerator", null, "Items/2DefGenerator1i"),
+        new(3, "Scaner", "Scanner", null, "Items/2Scaner1i"),
+        new(4, "RepairRobot", "Droid", null, "Items/2RepairRobot1i"),
+        new(5, "CargoHook", "Gripper", null, "Items/2CargoHook1i"),
+        new(6, "DefGenerator", "Shield generator", null, "Items/2DefGenerator1i"),
     ];
 
     /// <summary>
-    /// Item.Type for Class 1. The 2004 form lists fifteen weapons (Form_Item.pas:188); HD ships
-    /// eighteen (modding reference §8.1, Lang.dat Items.Weapon.Name.1..18), so the last three are
-    /// named by their 1-based weapon number the way the form numbers the rest.
+    /// Item.Type for Class 1, VALUE N being the game's weapon N+1 — the same offset the sprite key
+    /// uses (<c>Items/2W01i</c> for value 0). All eighteen names read out of vanilla Lang.dat,
+    /// <c>Items.Weapon.Name</c>.
+    /// <para>
+    /// These REPLACE the modding reference's list — "Photon gun", "Aeonic blaster", "Eyes of
+    /// Machpella" — none of which appears anywhere in this game's text. That list belongs to another
+    /// game or another edition; every one of its fifteen entries was wrong here, and the three the
+    /// form had no name for turn out to be Esodapher, Caphasitor and Lirecron.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<ScriptChoice> WeaponType { get; } =
     [
-        new(0, "Weapon1", "Photon gun", null, "Items/2W01i"),
-        new(1, "Weapon2", "Industrial laser", null, "Items/2W02i"),
-        new(2, "Weapon3", "Zipgun", null, "Items/2W03i"),
-        new(3, "Weapon4", "Graviton beamer", null, "Items/2W04i"),
-        new(4, "Weapon5", "Retractor", null, "Items/2W05i"),
-        new(5, "Weapon6", "Keller's phaser", null, "Items/2W06i"),
-        new(6, "Weapon7", "Aeonic blaster", null, "Items/2W07i"),
-        new(7, "Weapon8", "X-defibrillator", null, "Items/2W08i"),
-        new(8, "Weapon9", "Submesonic cannon", null, "Items/2W09i"),
-        new(9, "Weapon10", "Field annihilator", null, "Items/2W10i"),
-        new(10, "Weapon11", "Tachyon blade", null, "Items/2W11i"),
-        new(11, "Weapon12", "Vortex projector", null, "Items/2W12i"),
-        new(12, "Weapon13", "Ultimate matrix", null, "Items/2W13i"),
-        new(13, "Weapon14", "Hellwave", null, "Items/2W14i"),
-        new(14, "Weapon15", "Eyes of Machpella", null, "Items/2W15i"),
-        new(15, "Weapon16", "Weapon 16", null, "Items/2W16i"),
-        new(16, "Weapon17", "Weapon 17", null, "Items/2W17i"),
-        new(17, "Weapon18", "Weapon 18", null, "Items/2W18i"),
+        new(0, "Weapon1", "Industrial Laser", null, "Items/2W01i"),
+        new(1, "Weapon2", "Fragmentation Cannon", null, "Items/2W02i"),
+        new(2, "Weapon3", "Flux", null, "Items/2W03i"),
+        new(3, "Weapon4", "Missile Launcher", null, "Items/2W04i"),
+        new(4, "Weapon5", "Treton", null, "Items/2W05i"),
+        new(5, "Weapon6", "Wave Phaser", null, "Items/2W06i"),
+        new(6, "Weapon7", "Flow Blaster", null, "Items/2W07i"),
+        new(7, "Weapon8", "Electronic Cutter", null, "Items/2W08i"),
+        new(8, "Weapon9", "Multiresonator", null, "Items/2W09i"),
+        new(9, "Weapon10", "Atomic Vision", null, "Items/2W10i"),
+        new(10, "Weapon11", "Disintegrator", null, "Items/2W11i"),
+        new(11, "Weapon12", "Turbogravitron", null, "Items/2W12i"),
+        new(12, "Weapon13", "IMHO-9000", null, "Items/2W13i"),
+        new(13, "Weapon14", "Vertix", null, "Items/2W14i"),
+        new(14, "Weapon15", "Torpedo Tube", null, "Items/2W15i"),
+        new(15, "Weapon16", "Esodapher", null, "Items/2W16i"),
+        new(16, "Weapon17", "Caphasitor", null, "Items/2W17i"),
+        new(17, "Weapon18", "Lirecron", null, "Items/2W18i"),
     ];
 
-    /// <summary>Item.Type for Class 2. Form_Item.dfm's Goods page.</summary>
+    /// <summary>
+    /// Item.Type for Class 2. The ORDER is Form_Item.dfm's Goods page — ten entries, two of which
+    /// (Minerals (natural), Protoplasm) the game's trade table does not carry.
+    /// <para>
+    /// The eight that do carry are matched to Lang.dat's <c>Items.Goods.Name</c> BY MEANING, never by
+    /// index: the game numbers its tradeable goods 1-8 and this enum runs 0-9, so the two lists slide
+    /// past each other and mapping positionally would print "Weapons" over Alcohol. Each match is a
+    /// unique word, and the sprite keys corroborate it — <c>2Arms</c> is the game's own asset name for
+    /// the goods it calls Weapons.
+    /// </para>
+    /// </summary>
     public static IReadOnlyList<ScriptChoice> GoodsType { get; } =
     [
-        new(0, "Food", "Food", null, "Items/2Food"),
-        new(1, "Medicine", "Medicine", null, "Items/2Medicine"),
+        new(0, "Food", "Foodstuffs", null, "Items/2Food"),
+        new(1, "Medicine", "Medical Supplies", null, "Items/2Medicine"),
         new(2, "Technics", "Technics", null, "Items/2Technics"),
         new(3, "Luxury", "Luxury", null, "Items/2Luxury"),
         new(4, "Minerals", "Minerals", null, "Items/2Minerals"),
         // The natural mineral variant and protoplasm ship no icon of their own in the archive.
         new(5, "MineralsNatural", "Minerals (natural)", null, null),
         new(6, "Alcohol", "Alcohol", null, "Items/2Alcohol"),
-        new(7, "Arms", "Arms", null, "Items/2Arms"),
+        new(7, "Arms", "Weapons", null, "Items/2Arms"),
         new(8, "Narcotics", "Narcotics", null, "Items/2Narcotics"),
         new(9, "Protoplasm", "Protoplasm", null, null),
     ];
