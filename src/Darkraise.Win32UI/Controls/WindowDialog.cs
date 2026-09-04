@@ -278,6 +278,11 @@ public class WindowDialog : Window, IFrameTickable
         }
     }
 
+    /// <summary>The primary button of a caller-supplied <see cref="Footer"/>. It carries the busy
+    /// spinner that a preset's own default button gets for free. Its Enter semantics are added by the
+    /// dialog key-routing work; here it is the spinner target only.</summary>
+    public Button? DefaultButton { get; set; }
+
     private bool _isBusy;
     private Button? _defaultButton;
 
@@ -295,8 +300,11 @@ public class WindowDialog : Window, IFrameTickable
             if (_isBusy == value)
                 return;
             _isBusy = value;
+            // The preset's button when there is one, else whichever button a custom footer nominated.
             if (_defaultButton is not null)
                 _defaultButton.IsBusy = value;
+            else if (DefaultButton is not null)
+                DefaultButton.IsBusy = value;
             _bar.CloseButton.NcEnabled = !value;
         }
     }
