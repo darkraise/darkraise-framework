@@ -1773,7 +1773,10 @@ public class Window : ContainerControl
                 ToggleMaximize();
                 return IntPtr.Zero;
             case NativeConstants.HTCLOSE:
-                Close();
+                // Ask, like every other close the user asks for. Close() pre-approves, so the
+                // WM_CLOSE gate below would never raise Closing — which this type's own contract
+                // promises it does for the caption X.
+                RequestClose();
                 return IntPtr.Zero;
         }
         return IntPtr.Zero;
