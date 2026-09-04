@@ -111,11 +111,10 @@ public static class ScriptValueTables
         new(23, "TerronK4", "K4 Terron", null, null),
         new(24, "TerronK5", "K5 Terron", null, null),
         new(25, "Tranclucator", "Tranclucator", null, null),
-        new(26, "Bit26", "Bit 26", null, null),
-        new(27, "Bit27", "Bit 27", null, null),
-        new(28, "Bit28", "Bit 28", null, null),
-        new(29, "Bit29", "Bit 29", null, null),
-        new(30, "Bit30", "Bit 30", null, null),
+        // Bits 26-30 are deliberately ABSENT rather than listed as "Bit 26" placeholders. The table's
+        // rule is that an unnamed bit is preserved and shown as its number only when it is SET, and
+        // listing them made five empty checkboxes appear on every ship and group — a row of the
+        // tallest dialog spent on bits no corpus file uses.
     ];
 
     /// <summary>TItem.Class. Form_Item.dfm's class combo; modding reference §8.1.</summary>
