@@ -268,4 +268,25 @@ public class WindowDialogFooterTests
         // modals.md: "Esc triggers Cancel/No/close (maps to DialogResult.Cancel)".
         Assert.Equal(DialogResult.Cancel, dialog.Result);
     }
+
+    [Fact]
+    public void ANominatedFooterButtonCarriesTheBusySpinner()
+    {
+        var save = new Button { Text = "Save" };
+        var dialog = new WindowDialog
+        {
+            Buttons = null,
+            Footer = save,
+            DefaultButton = save,
+        };
+
+        dialog.IsBusy = true;
+
+        // A preset's own default button gets the spinner for free; a caller-supplied footer had no
+        // way to say which of its buttons is the primary one.
+        Assert.True(save.IsBusy);
+
+        dialog.IsBusy = false;
+        Assert.False(save.IsBusy);
+    }
 }
