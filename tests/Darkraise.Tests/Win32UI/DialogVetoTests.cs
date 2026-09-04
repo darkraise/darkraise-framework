@@ -98,4 +98,77 @@ public class DialogVetoTests
 
         Assert.Equal(1, raised);
     }
+
+    [Fact]
+    public void RequestClose_PassesTheAttemptedResultToHandlers()
+    {
+        var dialog = new WindowDialog { Buttons = null };
+        DialogResult seen = DialogResult.None;
+        dialog.Closing += a =>
+        {
+            if (a is DialogClosingEventArgs d)
+                seen = d.Result;
+            a.Cancel = true;
+        };
+
+        Assert.False(dialog.RequestClose(DialogResult.OK));
+        Assert.Equal(DialogResult.OK, seen);
+        Assert.Equal(DialogResult.None, dialog.Result); // vetoed: nothing committed
+    }
+
+    [Fact]
+    public void RequestClose_IsRefusedWhileBusy()
+    {
+        var dialog = new WindowDialog { Buttons = null, IsBusy = true };
+        int raised = 0;
+        dialog.Closing += _ => raised++;
+
+        Assert.False(dialog.RequestClose(DialogResult.Cancel));
+        Assert.Equal(0, raised);
+    }
+
+    [Fact]
+    public void RequestClose_IgnoresASecondRequestOnceOneWentAhead()
+    {
+        var dialog = new WindowDialog { Buttons = null };
+        int raised = 0;
+        dialog.Closing += _ => raised++;
+
+        Assert.True(dialog.RequestClose(DialogResult.OK));
+        Assert.False(dialog.RequestClose(DialogResult.Cancel)); // key-repeat must not commit twice
+
+        Assert.Equal(1, raised);
+        Assert.Equal(DialogResult.OK, dialog.Result);
+    }
+
+    [Fact]
+    public void Close_IsUnconditionalAndNeverAsks()
+    {
+        var dialog = new WindowDialog { Buttons = null };
+        int raised = 0;
+        dialog.Closing += _ => raised++;
+
+        dialog.Close(DialogResult.OK);
+
+        Assert.Equal(0, raised);
+        Assert.Equal(DialogResult.OK, dialog.Result);
+    }
+
+    [Fact]
+    public void RequestClose_DoesNotReenterFromInsideAClosingHandler()
+    {
+        var dialog = new WindowDialog { Buttons = null };
+        int raised = 0;
+        dialog.Closing += _ =>
+        {
+            raised++;
+            // A handler that asks again must be a no-op, not a second trip through the veto.
+            dialog.RequestClose(DialogResult.Cancel);
+        };
+
+        dialog.RequestClose(DialogResult.OK);
+
+        Assert.Equal(1, raised);
+        Assert.Equal(DialogResult.OK, dialog.Result);
+    }
 }
