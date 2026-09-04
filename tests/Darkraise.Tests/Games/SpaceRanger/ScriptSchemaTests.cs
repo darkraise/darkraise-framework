@@ -128,7 +128,7 @@ public class ScriptSchemaTests
         Assert.Equal(Enumerable.Range(1, 8), ScriptValueTables.Owner.Select(c => c.Value));
         Assert.Equal([1, 2, 3], ScriptValueTables.Economy.Select(c => c.Value));
         Assert.Equal(Enumerable.Range(1, 5), ScriptValueTables.Government.Select(c => c.Value));
-        Assert.Equal(Enumerable.Range(1, 30), ScriptValueTables.ShipType.Select(c => c.Value));
+        Assert.Equal(Enumerable.Range(1, 25), ScriptValueTables.ShipType.Select(c => c.Value));
     }
 
     [Fact]
@@ -150,14 +150,17 @@ public class ScriptSchemaTests
         Assert.Equal("Ranger", At(ScriptValueTables.ShipType, 1).LabelEn);
         Assert.Equal("Diplomat", At(ScriptValueTables.ShipType, 6).LabelEn);
         Assert.Equal("K0 Blazer", At(ScriptValueTables.ShipType, 7).LabelEn);
-        Assert.Equal("K5 Blazer", At(ScriptValueTables.ShipType, 12).LabelEn);
+        Assert.Equal("K5 Shtip", At(ScriptValueTables.ShipType, 12).LabelEn);
         Assert.Equal("K0 Keller", At(ScriptValueTables.ShipType, 13).LabelEn);
-        Assert.Equal("K5 Keller", At(ScriptValueTables.ShipType, 18).LabelEn);
+        Assert.Equal("K5 Shtip", At(ScriptValueTables.ShipType, 18).LabelEn);
         Assert.Equal("K0 Terron", At(ScriptValueTables.ShipType, 19).LabelEn);
-        Assert.Equal("K5 Terron", At(ScriptValueTables.ShipType, 24).LabelEn);
+        Assert.Equal("K5 Shtip", At(ScriptValueTables.ShipType, 24).LabelEn);
         Assert.Equal("Tranclucator", At(ScriptValueTables.ShipType, 25).LabelEn);
-        Assert.Equal("Bit 26", At(ScriptValueTables.ShipType, 26).LabelEn);
-        Assert.Equal("Bit 30", At(ScriptValueTables.ShipType, 30).LabelEn);
+
+        // Bits 26-30 are no longer listed. The table's rule is that an unnamed bit is shown as its
+        // number only when a payload SETS it, and listing them put five empty checkboxes on every
+        // ship and group.
+        Assert.DoesNotContain(ScriptValueTables.ShipType, c => c.Value > 25);
     }
 
     [Fact]
@@ -172,16 +175,16 @@ public class ScriptSchemaTests
         Assert.Equal(Enumerable.Range(0, 6), ScriptValueTables.ItemClass.Select(c => c.Value));
         Assert.Equal("Unknown", At(ScriptValueTables.ItemClass, 5).LabelEn);
         Assert.Equal(Enumerable.Range(0, 7), ScriptValueTables.EquipmentType.Select(c => c.Value));
-        Assert.Equal("DefGenerator", At(ScriptValueTables.EquipmentType, 6).LabelEn);
+        Assert.Equal("Shield generator", At(ScriptValueTables.EquipmentType, 6).LabelEn);
         Assert.Equal(Enumerable.Range(0, 18), ScriptValueTables.WeaponType.Select(c => c.Value));
-        Assert.Equal("Photon gun", At(ScriptValueTables.WeaponType, 0).LabelEn);
-        Assert.Equal("Eyes of Machpella", At(ScriptValueTables.WeaponType, 14).LabelEn);
-        Assert.Equal("Weapon 18", At(ScriptValueTables.WeaponType, 17).LabelEn);
+        Assert.Equal("Industrial Laser", At(ScriptValueTables.WeaponType, 0).LabelEn);
+        Assert.Equal("Torpedo Tube", At(ScriptValueTables.WeaponType, 14).LabelEn);
+        Assert.Equal("Lirecron", At(ScriptValueTables.WeaponType, 17).LabelEn);
         Assert.Equal(Enumerable.Range(0, 10), ScriptValueTables.GoodsType.Select(c => c.Value));
         Assert.Equal("Protoplasm", At(ScriptValueTables.GoodsType, 9).LabelEn);
         Assert.Equal(Enumerable.Range(0, 31), ScriptValueTables.ArtifactType.Select(c => c.Value));
-        Assert.Equal("ArtefactHull", At(ScriptValueTables.ArtifactType, 0).LabelEn);
-        Assert.Equal("ArtefactTranclucator", At(ScriptValueTables.ArtifactType, 15).LabelEn);
+        Assert.Equal("Iron Zoopie", At(ScriptValueTables.ArtifactType, 0).LabelEn);
+        Assert.Equal("Tranclucator", At(ScriptValueTables.ArtifactType, 15).LabelEn);
         Assert.Equal("Artefact 30", At(ScriptValueTables.ArtifactType, 30).LabelEn);
     }
 
@@ -204,7 +207,7 @@ public class ScriptSchemaTests
         Assert.Equal("Any", At(ScriptValueTables.CargoHook, 0).LabelEn);
         Assert.Equal("7", At(ScriptValueTables.CargoHook, 7).LabelEn);
 
-        Assert.Equal(["War", "Bad", "Normal", "Good", "Best", "No change"], ScriptValueTables.Relation.Select(c => c.LabelEn));
+        Assert.Equal(["Hostile", "Poor", "Normal", "Good", "Excellent", "No change"], ScriptValueTables.Relation.Select(c => c.LabelEn));
 
         Assert.Equal(Enumerable.Range(0, 8), ScriptValueTables.OwnerIndex.Select(c => c.Value));
         Assert.Equal("None", At(ScriptValueTables.OwnerIndex, 6).LabelEn);
