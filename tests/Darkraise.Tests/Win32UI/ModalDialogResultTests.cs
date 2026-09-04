@@ -125,4 +125,27 @@ public class ModalDialogResultTests
         Assert.Equal(1, raised);
         Assert.True(dialog.IsOpen);
     }
+
+    [Fact]
+    public void AScrimClickReportsCancelAndCanBeVetoed()
+    {
+        var dialog = new ModalDialog
+        {
+            IsOpen = true,
+            Dismissible = true,
+            Width = 800,
+            Height = 600,
+        };
+        int raised = 0;
+        dialog.Closing += a =>
+        {
+            raised++;
+            a.Cancel = true;
+        };
+
+        dialog.OnMouseDownForTest(2, 2); // top-left corner is scrim, never the centred card
+
+        Assert.Equal(1, raised);
+        Assert.True(dialog.IsOpen);
+    }
 }

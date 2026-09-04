@@ -719,6 +719,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         return false;
     }
 
+    /// <summary>Drives the scrim-click path in headless tests, which have no pointer.</summary>
+    internal void OnMouseDownForTest(int x, int y) => OnMouseDown(MouseButton.Left, x, y);
+
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
