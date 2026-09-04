@@ -137,6 +137,10 @@ public static class ScriptSchema
     private static readonly string[] CodeTypes = ["Global", "Init", "Turn", "DialogBegin"];
     private static readonly string[] VarTypes = ["Int", "Dword", "Str", "Float", "Array", "Unknown"];
 
+    /// <summary>Groups the message slots' two code payloads and their ordinal. Naming what carries
+    /// them is what tells a modder why the Message box beside them can be empty.</summary>
+    private const string ReadOnlySection = "Read-only · carried by the binary";
+
     /// <summary>Ship statuses: six integer fields that repeat verbatim on TGroup and TStarShip.</summary>
     private static IEnumerable<ScriptField> Statuses() =>
         [
@@ -192,24 +196,24 @@ public static class ScriptSchema
             "TDialogMsg",
             [
                 new("Msg", "Message", ScriptFieldKind.Prose),
-                new("Msg.Code", "Message code", ScriptFieldKind.Text) { ReadOnly = true },
-                new("Msg.Args", "Message arguments", ScriptFieldKind.Text) { ReadOnly = true },
-                new("DMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true },
+                new("Msg.Code", "Message code", ScriptFieldKind.Text) { ReadOnly = true, Section = ReadOnlySection },
+                new("Msg.Args", "Message arguments", ScriptFieldKind.Text) { ReadOnly = true, Section = ReadOnlySection },
+                new("DMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true, Section = ReadOnlySection },
             ]
         ),
         new(
             "TDialogAnswer",
             [
                 new("Msg", "Answer", ScriptFieldKind.Prose),
-                new("Msg.Code", "Answer code", ScriptFieldKind.Text) { ReadOnly = true },
-                new("Msg.Args", "Answer arguments", ScriptFieldKind.Text) { ReadOnly = true },
-                new("AMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true },
+                new("Msg.Code", "Answer code", ScriptFieldKind.Text) { ReadOnly = true, Section = ReadOnlySection },
+                new("Msg.Args", "Answer arguments", ScriptFieldKind.Text) { ReadOnly = true, Section = ReadOnlySection },
+                new("AMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true, Section = ReadOnlySection },
             ]
         ),
         new(
             "TState",
             [
-                new("Move", "Movement", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Move },
+                new("Move", "Movement", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Move, Section = "Movement" },
                 // NONE (0) and FREE (5) carry no target; every other movement kind names one, and each
                 // names a different KIND of one — Form_State.pas:304-401 fills the list from a
                 // different class per movement.
@@ -224,16 +228,18 @@ public static class ScriptSchema
                         [3] = "TStar",
                         [4] = "TPlanet",
                     },
+                    Section = "Movement",
                 },
-                new("Attack.Count", "Attack count", ScriptFieldKind.Int) { ReadOnly = true },
-                new("Attack.Items", "Attack targets", ScriptFieldKind.AttackTargets),
-                new("TakeItem", "Take item", ScriptFieldKind.ObjectRef) { RefType = "TItem" },
-                new("TakeAllItem", "Take all items", ScriptFieldKind.Bool),
-                new("OnTalk", "On talk", ScriptFieldKind.DialogNameOrCode),
-                new("OnActCode", "On action", ScriptFieldKind.DialogNameOrCode),
-                new("EType", "Ether type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType },
-                new("EUnique", "Ether unique", ScriptFieldKind.Text),
-                new("EMsg", "Ether message", ScriptFieldKind.Text),
+                // The list leads its own read-only count.
+                new("Attack.Items", "Attack targets", ScriptFieldKind.AttackTargets) { Section = "Combat" },
+                new("Attack.Count", "Attack count", ScriptFieldKind.Int) { ReadOnly = true, Section = "Combat" },
+                new("TakeItem", "Take item", ScriptFieldKind.ObjectRef) { RefType = "TItem", Section = "Combat" },
+                new("TakeAllItem", "Take all items", ScriptFieldKind.Bool) { Section = "Combat" },
+                new("OnTalk", "On talk", ScriptFieldKind.DialogNameOrCode) { Section = "Scripts" },
+                new("OnActCode", "On action", ScriptFieldKind.DialogNameOrCode) { Section = "Scripts" },
+                new("EMsg", "Ether message", ScriptFieldKind.Prose) { Section = "Scripts" },
+                new("EType", "Ether type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType, Section = "Ether" },
+                new("EUnique", "Ether unique", ScriptFieldKind.Text) { Section = "Ether" },
             ]
         ),
         new(
@@ -246,6 +252,7 @@ public static class ScriptSchema
                     Bits = ScriptValueTables.ShipType,
                     Section = "Ownership",
                 },
+                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership" },
                 new("CntShipMin", "Ships", ScriptFieldKind.Int) { Section = "Fleet", PairWith = "CntShipMax" },
                 new("CntShipMax", "Ships max", ScriptFieldKind.Int) { Section = "Fleet" },
                 new("SpeedMin", "Speed", ScriptFieldKind.Int) { Section = "Fleet", PairWith = "SpeedMax" },
@@ -257,25 +264,24 @@ public static class ScriptSchema
                     Section = "Fleet",
                 },
                 new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet" },
-                new("AddPlayer", "Add player", ScriptFieldKind.Bool) { Section = "Fleet" },
-                .. Statuses(),
                 new("DistSearch", "Search distance", ScriptFieldKind.Int) { Section = "Fleet" },
                 new("Dialog", "Dialog", ScriptFieldKind.ObjectRef) { RefType = "TDialog", Section = "Fleet" },
+                new("AddPlayer", "Add player", ScriptFieldKind.Bool) { Section = "Fleet" },
+                .. Statuses(),
                 new("StrengthMin", "Strength", ScriptFieldKind.Float) { Section = "Strength", PairWith = "StrengthMax" },
                 new("StrengthMax", "Strength max", ScriptFieldKind.Float) { Section = "Strength" },
-                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership" },
             ]
         ),
         new(
             "TEther",
             [
-                new("Ether.Type", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType },
-                new("Unique", "Unique", ScriptFieldKind.Text),
-                new("Msg", "Message", ScriptFieldKind.Prose),
+                new("Ether.Type", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType, Section = "Message" },
+                new("Unique", "Unique", ScriptFieldKind.Text) { Section = "Message" },
+                new("Msg", "Message", ScriptFieldKind.Prose) { Section = "Message" },
                 // Spliced into the emitted call as raw expressions, not resolved as names.
-                new("Ship1", "Ship 1 expression", ScriptFieldKind.Text),
-                new("Ship2", "Ship 2 expression", ScriptFieldKind.Text),
-                new("Ship3", "Ship 3 expression", ScriptFieldKind.Text),
+                new("Ship1", "Ship 1 expression", ScriptFieldKind.Text) { Section = "Ships" },
+                new("Ship2", "Ship 2 expression", ScriptFieldKind.Text) { Section = "Ships" },
+                new("Ship3", "Ship 3 expression", ScriptFieldKind.Text) { Section = "Ships" },
             ]
         ),
         new(
@@ -307,10 +313,10 @@ public static class ScriptSchema
         new(
             "TStarShip",
             [
-                new("Count", "Count", ScriptFieldKind.Int) { Section = "Fleet" },
                 new("Owner", "Owner", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Owner, Section = "Ownership" },
                 new("Ship.Type", "Ship type", ScriptFieldKind.Flags) { Bits = ScriptValueTables.ShipType, Section = "Ownership" },
-                new("Player", "Player", ScriptFieldKind.Bool) { Section = "Fleet" },
+                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership" },
+                new("Count", "Count", ScriptFieldKind.Int) { Section = "Fleet" },
                 new("SpeedMin", "Speed", ScriptFieldKind.Int) { Section = "Fleet", PairWith = "SpeedMax" },
                 new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet" },
                 new("Weapon", "Weapon", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Weapon, Section = "Fleet" },
@@ -320,10 +326,10 @@ public static class ScriptSchema
                     Section = "Fleet",
                 },
                 new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("Player", "Player", ScriptFieldKind.Bool) { Section = "Fleet" },
                 .. Statuses(),
                 new("StrengthMin", "Strength", ScriptFieldKind.Float) { Section = "Strength", PairWith = "StrengthMax" },
                 new("StrengthMax", "Strength max", ScriptFieldKind.Float) { Section = "Strength" },
-                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership" },
             ]
         ),
         new(
@@ -372,19 +378,32 @@ public static class ScriptSchema
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [1, 2, 3, 4, 5, 6],
                     RefTypeBy = PlaceObjectTypes,
+                    Section = "Reference",
                 },
                 new("Obj2", "Object 2", ScriptFieldKind.ObjectRef)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [6],
                     RefTypeBy = PlaceObjectTypes,
+                    Section = "Reference",
                 },
-                new("Angle", "Angle", ScriptFieldKind.Float) { PresentWhen = "Place.Type", PresentWhenValues = [0, 3, 5] },
-                new("Dist", "Distance", ScriptFieldKind.Float) { PresentWhen = "Place.Type", PresentWhenValues = [0, 3, 5] },
+                new("Angle", "Angle", ScriptFieldKind.Float)
+                {
+                    PresentWhen = "Place.Type",
+                    PresentWhenValues = [0, 3, 5],
+                    Section = "Geometry",
+                },
+                new("Dist", "Distance", ScriptFieldKind.Float)
+                {
+                    PresentWhen = "Place.Type",
+                    PresentWhenValues = [0, 3, 5],
+                    Section = "Geometry",
+                },
                 new("Radius", "Radius", ScriptFieldKind.Int)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [0, 1, 3, 4, 5, 6],
+                    Section = "Geometry",
                 },
             ]
         ),
