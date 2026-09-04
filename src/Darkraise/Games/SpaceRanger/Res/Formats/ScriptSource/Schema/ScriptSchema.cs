@@ -237,9 +237,13 @@ public static class ScriptSchema
                 new("TakeAllItem", "Take all items", ScriptFieldKind.Bool) { Section = "Combat" },
                 new("OnTalk", "On talk", ScriptFieldKind.DialogNameOrCode) { Section = "Scripts" },
                 new("OnActCode", "On action", ScriptFieldKind.DialogNameOrCode) { Section = "Scripts" },
+                // The three ether fields sit together in the Scripts group because RScript's
+                // EtherOnEnter page holds all three: the type and the unique key are settings OF the
+                // message, and splitting them into a card of their own separated a value from the
+                // thing it qualifies.
+                new("EType", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType, Section = "Scripts" },
+                new("EUnique", "Unique", ScriptFieldKind.Text) { Section = "Scripts" },
                 new("EMsg", "Ether message", ScriptFieldKind.Prose) { Section = "Scripts" },
-                new("EType", "Ether type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType, Section = "Ether" },
-                new("EUnique", "Ether unique", ScriptFieldKind.Text) { Section = "Ether" },
             ]
         ),
         new(
@@ -264,7 +268,7 @@ public static class ScriptSchema
                     Section = "Fleet",
                 },
                 new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet" },
-                new("DistSearch", "Search distance", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("DistSearch", "Search distance (px)", ScriptFieldKind.Int) { Section = "Fleet" },
                 new("Dialog", "Dialog", ScriptFieldKind.ObjectRef) { RefType = "TDialog", Section = "Fleet" },
                 new("AddPlayer", "Add player", ScriptFieldKind.Bool) { Section = "Fleet" },
                 .. Statuses(),
@@ -278,10 +282,12 @@ public static class ScriptSchema
                 new("Ether.Type", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType, Section = "Message" },
                 new("Unique", "Unique", ScriptFieldKind.Text) { Section = "Message" },
                 new("Msg", "Message", ScriptFieldKind.Prose) { Section = "Message" },
-                // Spliced into the emitted call as raw expressions, not resolved as names.
-                new("Ship1", "Ship 1 expression", ScriptFieldKind.Text) { Section = "Ships" },
-                new("Ship2", "Ship 2 expression", ScriptFieldKind.Text) { Section = "Ships" },
-                new("Ship3", "Ship 3 expression", ScriptFieldKind.Text) { Section = "Ships" },
+                // Spliced into the emitted call as raw EXPRESSIONS, not resolved as names — so the
+                // value stays free text and the object list only suggests, the way RScript offers a
+                // dropdown over a field that still accepts anything.
+                new("Ship1", "Ship 1", ScriptFieldKind.Catalog) { Category = "object", Section = "Ships" },
+                new("Ship2", "Ship 2", ScriptFieldKind.Catalog) { Category = "object", Section = "Ships" },
+                new("Ship3", "Ship 3", ScriptFieldKind.Catalog) { Category = "object", Section = "Ships" },
             ]
         ),
         new(
@@ -349,6 +355,8 @@ public static class ScriptSchema
                 },
                 new("Size", "Size", ScriptFieldKind.Int) { PresentWhen = "Class", PresentWhenValues = [0, 1, 2] },
                 new("Level", "Level", ScriptFieldKind.Int) { PresentWhen = "Class", PresentWhenValues = [0, 1] },
+                // No unit in the label: RScript's Item form states none, and a weapon's radius is not
+                // measured in the screen pixels TPlace's is.
                 new("Radius", "Radius", ScriptFieldKind.Int) { PresentWhen = "Class", PresentWhenValues = [1] },
                 new("Owner", "Owner", ScriptFieldKind.Choice)
                 {
@@ -387,19 +395,19 @@ public static class ScriptSchema
                     RefTypeBy = PlaceObjectTypes,
                     Section = "Reference",
                 },
-                new("Angle", "Angle", ScriptFieldKind.Float)
+                new("Angle", "Angle (0-360)", ScriptFieldKind.Float)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [0, 3, 5],
                     Section = "Geometry",
                 },
-                new("Dist", "Distance", ScriptFieldKind.Float)
+                new("Dist", "Distance (0-1)", ScriptFieldKind.Float)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [0, 3, 5],
                     Section = "Geometry",
                 },
-                new("Radius", "Radius", ScriptFieldKind.Int)
+                new("Radius", "Radius (px)", ScriptFieldKind.Int)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [0, 1, 3, 4, 5, 6],
