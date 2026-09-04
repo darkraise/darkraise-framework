@@ -86,4 +86,43 @@ public class ModalDialogResultTests
         Assert.False(dialog.RequestClose(DialogResult.Cancel));
         Assert.Equal(0, raised);
     }
+
+    [Fact]
+    public void EscapeCanBeVetoed()
+    {
+        var dialog = new ModalDialog { IsOpen = true, Dismissible = true };
+        dialog.Closing += a => a.Cancel = true;
+
+        dialog.OnKeyDownForTest(0x1B);
+
+        Assert.True(dialog.IsOpen);
+    }
+
+    [Fact]
+    public void EscapeCompletesWithCancel()
+    {
+        var dialog = new ModalDialog { IsOpen = true, Dismissible = true };
+
+        dialog.OnKeyDownForTest(0x1B);
+
+        Assert.False(dialog.IsOpen);
+        Assert.Equal(DialogResult.Cancel, dialog.Result);
+    }
+
+    [Fact]
+    public void TheCloseButtonReportsCancelAndCanBeVetoed()
+    {
+        var dialog = new ModalDialog { IsOpen = true, ShowCloseButton = true };
+        int raised = 0;
+        dialog.Closing += a =>
+        {
+            raised++;
+            a.Cancel = true;
+        };
+
+        dialog.CloseButtonForTest.InvokeForTest();
+
+        Assert.Equal(1, raised);
+        Assert.True(dialog.IsOpen);
+    }
 }

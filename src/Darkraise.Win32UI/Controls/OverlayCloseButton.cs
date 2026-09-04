@@ -15,6 +15,9 @@ internal sealed class OverlayCloseButton : Control
 {
     private readonly Action _dismiss;
 
+    /// <summary>Drives the dismiss action in headless tests, which have no HWND to press.</summary>
+    internal void InvokeForTest() => _dismiss();
+
     public OverlayCloseButton(Action dismiss)
     {
         _dismiss = dismiss;

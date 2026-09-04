@@ -1,7 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Dialogs;
-
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -67,14 +66,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         // MS-30: the × is a REAL control (tabbable, Enter/Space, §6 ring via the central pass) —
         // the close dismisses regardless of Dismissible (it's an explicit affordance) — but not
         // while busy, when ALL dismissal is suspended (modals.md Busy row).
-        _closeButton = new OverlayCloseButton(() =>
-        {
-            if (!IsBusy)
-                IsOpen = false;
-        })
-        {
-            GlyphSize = CloseGlyph,
-        };
+        _closeButton = new OverlayCloseButton(() => RequestClose(DialogResult.Cancel)) { GlyphSize = CloseGlyph };
         Add(_closeButton);
     }
 
@@ -713,12 +705,15 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
     private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 
+    /// <summary>Drives the key path in headless tests, which have no window to route through.</summary>
+    internal bool OnKeyDownForTest(int keyCode) => OnKeyDown(keyCode);
+
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
         if (keyCode == 0x1B && CanEscapeClose()) // VK_ESCAPE
         {
-            IsOpen = false;
+            RequestClose(DialogResult.Cancel);
             return true;
         }
         return false;
@@ -734,6 +729,6 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         // and OnClick handle dismissal; only the scrim click stays here. Suspended while busy.
         var card = CardRect(new Rectangle(0, 0, Width, Height));
         if (Dismissible && !IsBusy && !Contains(card, x, y))
-            IsOpen = false;
+            RequestClose(DialogResult.Cancel);
     }
 }
