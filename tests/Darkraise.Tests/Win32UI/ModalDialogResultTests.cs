@@ -188,4 +188,60 @@ public class ModalDialogResultTests
         Assert.Equal(DialogResult.OK, seenInsideHandler);
         Assert.Equal(DialogResult.OK, alert.Result);
     }
+
+    [Fact]
+    public void ModalPresetRequiresAVerbLabel()
+    {
+        var dialog = new ModalDialog { Buttons = DialogButtons.OKCancel };
+
+        // modals.md: buttons here name the result — never "OK" / "Yes".
+        Assert.Throws<System.InvalidOperationException>(() => dialog.IsOpen = true);
+    }
+
+    [Fact]
+    public void ModalPresetBuildsAVerbRowOnOpen()
+    {
+        var dialog = new ModalDialog { Buttons = DialogButtons.OKCancel, ConfirmText = "Save changes" };
+
+        dialog.IsOpen = true;
+
+        Assert.NotNull(dialog.DefaultButton);
+        Assert.Equal("Save changes", dialog.DefaultButton!.Text);
+        Assert.NotNull(dialog.Footer);
+    }
+
+    [Fact]
+    public void ModalRejectsYesNoPresets()
+    {
+        var dialog = new ModalDialog { Buttons = DialogButtons.YesNo, ConfirmText = "Keep" };
+
+        Assert.Throws<System.InvalidOperationException>(() => dialog.IsOpen = true);
+    }
+
+    [Fact]
+    public void ModalPresetConfirmClosesWithOk()
+    {
+        var dialog = new ModalDialog
+        {
+            Buttons = DialogButtons.OKCancel,
+            ConfirmText = "Save changes",
+            IsOpen = true,
+        };
+
+        dialog.DefaultButton!.OnClick();
+
+        Assert.Equal(DialogResult.OK, dialog.Result);
+    }
+
+    [Fact]
+    public void AlertDialogKeepsItsOwnFooter()
+    {
+        var alert = new AlertDialog { ConfirmText = "Delete" };
+
+        // AlertDialog builds its own footer; Buttons defaults to null so the lazy preset build is a
+        // no-op for it and it never grows a second row.
+        alert.IsOpen = true;
+
+        Assert.Null(alert.Buttons);
+    }
 }

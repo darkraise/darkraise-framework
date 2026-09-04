@@ -37,6 +37,10 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     private const int Pad = 20;
     private const int HeaderH = 56;
     private const int FooterH = 60;
+
+    /// <summary>modals.md: 80px is the button-width FLOOR so "Cancel" and "Retry" match — never a
+    /// fixed size, or a verb label like "Save changes" would clip.</summary>
+    private const int PresetButtonMinWidth = 80;
     private const int CloseHit = 28;
     private const int CloseGlyph = 13;
     private const int TitleIconSize = 18;
@@ -218,6 +222,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             if (value)
             {
                 Result = DialogResult.None; // a reopened dialog must not report the last showing's result
+                BuildPresetFooterIfNeeded(); // before PushFocusScope below — see the method's note
                 Visible = true;
                 // Re-attach to the end of parent's children so we paint on
                 // top and HitTestEngine (which walks reverse z-order) routes
@@ -413,6 +418,62 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// handler vetoes too, matching <see cref="Window.Closing"/>: a bug in consumer code must not
     /// become a silent discard of the user's work.</summary>
     public event System.Action<DialogClosingEventArgs>? Closing;
+
+    /// <summary>Footer preset, or null (default) when this dialog supplies its own
+    /// <see cref="Footer"/>. Null so <see cref="AlertDialog"/>, which builds its own, never grows a
+    /// second row. The row is built lazily when the dialog opens.</summary>
+    public DialogButtons? Buttons { get; set; }
+
+    /// <summary>The verb button's label. Required for a preset here: modals.md says these buttons
+    /// name the result and are "never 'OK' / 'Yes'".</summary>
+    public virtual string? ConfirmText { get; set; }
+
+    /// <summary>The safe-exit button's label. Defaults to "Cancel", which modals.md requires to be
+    /// literally that word.</summary>
+    public virtual string? CancelText { get; set; }
+
+    /// <summary>
+    /// Builds the preset footer row, once, on open. Deferred to open rather than done in a setter so
+    /// object-initializer order cannot decide whether the validation below throws, and it must run
+    /// BEFORE PushFocusScope: that call walks for the first focusable, and buttons added after it
+    /// would be invisible to initial focus with <see cref="DefaultButton"/> still null.
+    /// </summary>
+    private void BuildPresetFooterIfNeeded()
+    {
+        if (Buttons is not { } preset || Footer is not null)
+            return;
+        if (preset is DialogButtons.YesNo or DialogButtons.YesNoCancel)
+            throw new System.InvalidOperationException(
+                "ModalDialog presets name the result; Yes/No belong to WindowDialog (modals.md)."
+            );
+        if (string.IsNullOrEmpty(ConfirmText))
+            throw new System.InvalidOperationException("A ModalDialog preset requires ConfirmText — it names the result.");
+
+        var confirm = new Button
+        {
+            Text = ConfirmText!,
+            Variant = ButtonVariant.Primary,
+            MinWidth = PresetButtonMinWidth,
+        };
+        confirm.Click += () => RequestClose(DialogResult.OK);
+        DefaultButton = confirm;
+
+        if (preset == DialogButtons.OKCancel)
+        {
+            var cancel = new Button
+            {
+                Text = CancelText ?? "Cancel",
+                Variant = ButtonVariant.Secondary,
+                MinWidth = PresetButtonMinWidth,
+            };
+            cancel.Click += () => RequestClose(DialogResult.Cancel);
+            Footer = DialogFooter.Right(cancel, confirm);
+        }
+        else
+        {
+            Footer = DialogFooter.Right(confirm);
+        }
+    }
 
     /// <summary>The footer's primary button. Carries the busy spinner, and is the Enter target once
     /// the dialog key-routing work lands.</summary>
