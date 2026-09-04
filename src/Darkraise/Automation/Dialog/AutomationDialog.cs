@@ -446,6 +446,12 @@ public enum DialogResult
 }
 
 /// <summary>Specifies which buttons are shown in a message dialog.</summary>
+/// <summary>
+/// Button sets for the native MessageBox, converted to MB_* flags by <c>ToMbButtons</c>.
+/// <para>Not to be confused with <c>Darkraise.Dialogs.DialogButtons</c>, the themed-dialog preset.
+/// This one has members the themed dialogs cannot render, and its members do NOT share the native
+/// MB_* ordering — the conversion is an explicit switch for exactly that reason.</para>
+/// </summary>
 public enum DialogButtons
 {
     /// <summary>OK button only.</summary>

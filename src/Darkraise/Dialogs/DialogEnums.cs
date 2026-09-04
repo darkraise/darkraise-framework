@@ -25,7 +25,10 @@ public enum MessageIcon
 }
 
 /// <summary>
-/// Buttons to display on a dialog.
+/// Buttons to display on a themed dialog (<c>WindowDialog</c>, <c>ModalDialog</c>).
+/// <para>Not to be confused with <c>Darkraise.Automation.Dialog.DialogButtons</c>, which drives the
+/// native MessageBox: that one carries Retry/Abort/Ignore members these dialogs cannot render, and
+/// pairs with its own DialogResult. Keep the two separate rather than merging them.</para>
 /// </summary>
 public enum DialogButtons
 {
