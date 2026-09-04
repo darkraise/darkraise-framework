@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Dialogs;
+
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -223,6 +225,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             _isOpen = value;
             if (value)
             {
+                Result = DialogResult.None; // a reopened dialog must not report the last showing's result
                 Visible = true;
                 // Re-attach to the end of parent's children so we paint on
                 // top and HitTestEngine (which walks reverse z-order) routes
@@ -403,6 +406,66 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             if (value is not null)
                 Add(value);
         }
+    }
+
+    /// <summary>What the last close completed with. Reset to <see cref="DialogResult.None"/> every time
+    /// this dialog opens, so a reopened instance never reports the previous showing's result.
+    /// <para>Settable by subclasses: <see cref="AlertDialog"/> records its confirm before deferring to
+    /// a busy handler that closes later.</para></summary>
+    public DialogResult Result { get; protected set; } = DialogResult.None;
+
+    private bool _closePending;
+
+    /// <summary>Raised before a close this dialog was asked to perform. Set
+    /// <see cref="WindowClosingEventArgs.Cancel"/> to veto and leave the dialog open. A throwing
+    /// handler vetoes too, matching <see cref="Window.Closing"/>: a bug in consumer code must not
+    /// become a silent discard of the user's work.</summary>
+    public event System.Action<DialogClosingEventArgs>? Closing;
+
+    /// <summary>The footer's primary button. Carries the busy spinner, and is the Enter target once
+    /// the dialog key-routing work lands.</summary>
+    public Button? DefaultButton { get; set; }
+
+    /// <summary>Close unconditionally with <paramref name="result"/>, without raising
+    /// <see cref="Closing"/>. Use <see cref="RequestClose"/> for a close a handler may refuse.</summary>
+    public void Close(DialogResult result)
+    {
+        Result = result;
+        IsOpen = false;
+    }
+
+    /// <summary>Ask to close with <paramref name="result"/>: raises <see cref="Closing"/> and closes
+    /// only if no handler vetoed. Returns whether the close went ahead.</summary>
+    public bool RequestClose(DialogResult result)
+    {
+        if (!IsOpen || _closePending || IsBusy)
+            return false;
+        // Set before the veto is raised: handlers run synchronously here, and one that asks again
+        // would otherwise recurse through Closing until the stack gives out.
+        _closePending = true;
+        try
+        {
+            if (Closing is { } handler)
+            {
+                var args = new DialogClosingEventArgs(result);
+                try
+                {
+                    handler(args);
+                }
+                catch (System.Exception)
+                {
+                    return false;
+                }
+                if (args.Cancel)
+                    return false;
+            }
+        }
+        finally
+        {
+            _closePending = false;
+        }
+        Close(result);
+        return true;
     }
 
     public event System.Action? Opened;
