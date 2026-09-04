@@ -43,6 +43,11 @@ public enum ScriptFieldKind
     /// <summary>An open sysname set — text storage, free text allowed, with
     /// <see cref="ScriptField.Category"/> naming the catalog that suggests values.</summary>
     Catalog,
+
+    /// <summary>Authored text a modder writes at length — a dialog message, an ether message. Text
+    /// storage exactly as <see cref="Text"/>; the editor is a code buffer so completion can offer the
+    /// document's own objects, and line breaks are stored CRLF the way the 2004 TRichEdit wrote them.</summary>
+    Prose,
 }
 
 /// <summary>
@@ -179,7 +184,7 @@ public static class ScriptSchema
         new(
             "TDialogMsg",
             [
-                new("Msg", "Message", ScriptFieldKind.Text),
+                new("Msg", "Message", ScriptFieldKind.Prose),
                 new("Msg.Code", "Message code", ScriptFieldKind.Text) { ReadOnly = true },
                 new("Msg.Args", "Message arguments", ScriptFieldKind.Text) { ReadOnly = true },
                 new("DMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true },
@@ -188,7 +193,7 @@ public static class ScriptSchema
         new(
             "TDialogAnswer",
             [
-                new("Msg", "Answer", ScriptFieldKind.Text),
+                new("Msg", "Answer", ScriptFieldKind.Prose),
                 new("Msg.Code", "Answer code", ScriptFieldKind.Text) { ReadOnly = true },
                 new("Msg.Args", "Answer arguments", ScriptFieldKind.Text) { ReadOnly = true },
                 new("AMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true },
@@ -259,7 +264,7 @@ public static class ScriptSchema
             [
                 new("Ether.Type", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType },
                 new("Unique", "Unique", ScriptFieldKind.Text),
-                new("Msg", "Message", ScriptFieldKind.Text),
+                new("Msg", "Message", ScriptFieldKind.Prose),
                 // Spliced into the emitted call as raw expressions, not resolved as names.
                 new("Ship1", "Ship 1 expression", ScriptFieldKind.Text),
                 new("Ship2", "Ship 2 expression", ScriptFieldKind.Text),
