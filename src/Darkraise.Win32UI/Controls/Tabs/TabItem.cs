@@ -6,7 +6,11 @@ public sealed class TabItem
 {
     public string Header { get; set; } = "";
     public IconKind? Icon { get; init; }
-    public string? Badge { get; init; }
+
+    /// <summary>Settable, like <see cref="Header"/>: a badge usually counts or classifies something
+    /// that changes while the tab is open, and an init-only one could only ever show its opening
+    /// value.</summary>
+    public string? Badge { get; set; }
     public string? Tooltip { get; init; }
     public bool IsClosable { get; init; }
     public bool IsEnabled { get; init; } = true;
