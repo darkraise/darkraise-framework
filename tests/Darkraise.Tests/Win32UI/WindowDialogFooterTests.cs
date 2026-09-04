@@ -245,4 +245,27 @@ public class WindowDialogFooterTests
         Assert.Contains("OK", labels);
         Assert.Contains("Cancel", labels);
     }
+
+    [Fact]
+    public void ACustomFooterMakesButtonsInertForKeys()
+    {
+        var dialog = new WindowDialog { Buttons = DialogButtons.OKCancel, Footer = new Panel() };
+
+        dialog.HandleMessage(Darkraise.Win32UI.Core.NativeConstants.WM_KEYDOWN, (System.IntPtr)0x0D, System.IntPtr.Zero);
+
+        // Footer already wins visually; it must win for the keys too, or Enter closes past the
+        // custom row with a result none of its buttons chose.
+        Assert.Equal(DialogResult.None, dialog.Result);
+    }
+
+    [Fact]
+    public void EscapeMapsToCancelOnEveryPreset()
+    {
+        var dialog = new WindowDialog { Buttons = DialogButtons.OK };
+
+        dialog.HandleMessage(Darkraise.Win32UI.Core.NativeConstants.WM_KEYDOWN, (System.IntPtr)0x1B, System.IntPtr.Zero);
+
+        // modals.md: "Esc triggers Cancel/No/close (maps to DialogResult.Cancel)".
+        Assert.Equal(DialogResult.Cancel, dialog.Result);
+    }
 }
