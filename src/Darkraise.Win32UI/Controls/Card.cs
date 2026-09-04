@@ -51,6 +51,10 @@ public class Card : Panel
                 return;
             _header = value;
             UpdateHeaderPadding();
+
+            // Whether the box model draws the border depends on there BEING a legend to break it, so
+            // gaining or losing a header changes the box style, not only the painted caption.
+            InvalidateBoxStyle();
             Invalidate();
         }
     }

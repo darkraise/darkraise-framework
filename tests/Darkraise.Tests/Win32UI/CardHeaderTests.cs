@@ -1,0 +1,106 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class CardHeaderTests
+{
+    public CardHeaderTests() => ThemeManager.Initialize();
+
+    private static Card WithRow(string header, CardHeaderStyle style)
+    {
+        var card = new Card { Header = header, HeaderStyle = style };
+        card.Add(new Label { Text = "row" });
+        return card;
+    }
+
+    private static int Measure(Card card) => card.Measure(new Size(300, int.MaxValue)).Height;
+
+    [Fact]
+    public void Card_WithoutHeader_ReservesNothingAndKeepsItsBorder()
+    {
+        var card = new Card();
+        card.Add(new Label { Text = "row" });
+
+        Assert.Equal("", card.Header);
+        Assert.Equal(CardHeaderStyle.Inset, card.HeaderStyle);
+
+        // A card with no header is unchanged from before the feature existed: the box model still
+        // draws the border, because nothing has to break it.
+        Assert.NotNull(card.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void Card_LegendHeader_SuppressesTheBoxModelBorderSoItCanBeBroken()
+    {
+        var legend = WithRow("Ownership", CardHeaderStyle.Legend);
+        var inset = WithRow("Ownership", CardHeaderStyle.Inset);
+
+        // The box model can only draw a border whole, so a legend card paints its own with a gap.
+        Assert.Null(legend.CurrentBoxStyle.BorderColor);
+        Assert.NotNull(inset.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void Card_LegendHeader_IsShorterThanInset()
+    {
+        // The point of the style: a legend straddles a border the card was drawing anyway, so it
+        // claims half a caption's height, where an inset caption sits wholly inside and claims all
+        // of it. A legend card is therefore SHORTER than the same card captioned inside.
+        Assert.True(Measure(WithRow("Ownership", CardHeaderStyle.Legend)) < Measure(WithRow("Ownership", CardHeaderStyle.Inset)));
+    }
+
+    [Fact]
+    public void Card_AnyHeader_CostsMoreThanNone()
+    {
+        var bare = new Card();
+        bare.Add(new Label { Text = "row" });
+        int none = Measure(bare);
+
+        Assert.True(none < Measure(WithRow("Ownership", CardHeaderStyle.Legend)));
+        Assert.True(none < Measure(WithRow("Ownership", CardHeaderStyle.Inset)));
+    }
+
+    [Fact]
+    public void Card_Header_IsPaintedNotAChild()
+    {
+        // Both styles paint the caption, so Children holds exactly what the caller put there. A header
+        // that was a Label child would shift every index a caller reasons about.
+        foreach (var style in new[] { CardHeaderStyle.Inset, CardHeaderStyle.Legend })
+        {
+            var card = WithRow("Ownership", style);
+            Assert.Single(card.Children);
+            Assert.DoesNotContain(card.Children.OfType<Label>(), l => l.Text == "Ownership");
+        }
+    }
+
+    [Fact]
+    public void Card_ClearingTheHeader_GivesBackTheReservedRoom()
+    {
+        var card = WithRow("Ownership", CardHeaderStyle.Legend);
+        int captioned = Measure(card);
+
+        card.Header = "";
+        Assert.True(Measure(card) < captioned);
+
+        // And the border comes back, since there is no caption to break it any more.
+        Assert.NotNull(card.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void Card_SwitchingStyleWhileEmpty_ChangesNothing()
+    {
+        var card = new Card();
+        card.Add(new Label { Text = "row" });
+        int before = Measure(card);
+
+        card.HeaderStyle = CardHeaderStyle.Legend;
+
+        // HeaderStyle is meaningless without a header, and must not reserve room or drop the border
+        // for a caption that will never be drawn.
+        Assert.Equal(before, Measure(card));
+        Assert.NotNull(card.CurrentBoxStyle.BorderColor);
+    }
+}
