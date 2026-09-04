@@ -783,13 +783,34 @@ public class Window : ContainerControl
     /// the close went ahead. This is the programmatic twin of the caption X — route an application's own
     /// Exit/Quit through it so one gate answers for every close gesture instead of each growing its own.
     /// </summary>
-    public bool RequestClose()
+    public virtual bool RequestClose()
     {
         if (!RaiseClosing())
             return false;
         Close();
         return true;
     }
+
+    /// <summary>The args instance for one <see cref="Closing"/> raise. Override to carry more than
+    /// <see cref="WindowClosingEventArgs.Cancel"/>: a derived class cannot raise a base class's event,
+    /// so contributing richer args is how a subclass takes part in this one.</summary>
+    protected virtual WindowClosingEventArgs CreateClosingArgs() => new();
+
+    /// <summary>Approve a close once, asking <see cref="Closing"/> unless one is already approved.
+    /// False means a handler vetoed.</summary>
+    protected bool TryApproveClose()
+    {
+        if (_closeApproved)
+            return true;
+        if (!RaiseClosing())
+            return false;
+        _closeApproved = true;
+        return true;
+    }
+
+    /// <summary>Drop an approval that was taken but not carried out. A swallowed WM_CLOSE that kept
+    /// its approval would let the following gesture skip the veto entirely.</summary>
+    protected void DiscardCloseApproval() => _closeApproved = false;
 
     /// <summary>Returns whether the close may proceed. A throwing handler vetoes — see <see cref="Closing"/>.</summary>
     private bool RaiseClosing()
@@ -798,7 +819,7 @@ public class Window : ContainerControl
         if (handler is null)
             return true;
 
-        var args = new WindowClosingEventArgs();
+        var args = CreateClosingArgs();
         try
         {
             handler(args);
@@ -1319,9 +1340,9 @@ public class Window : ContainerControl
             // The only place the caption X, Alt+F4 and the taskbar's close reach, so it is where the
             // veto has to be offered — and it has to be offered BEFORE the unsubscribes below, or a
             // vetoed window stays open having permanently stopped restyling.
-            if (!_closeApproved && !RaiseClosing())
+            if (!TryApproveClose())
                 return IntPtr.Zero;
-            _closeApproved = false;
+            DiscardCloseApproval();
 
             // The native close path reaches only here, and without this the static event keeps the
             // whole window graph alive.
