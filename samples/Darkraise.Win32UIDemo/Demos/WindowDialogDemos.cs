@@ -397,6 +397,7 @@ internal static class WindowDialogDemos
                     Title = "Nested dialog",
                     Message = "Only I am active now — the main window and the parent dialog are both blocked.",
                     Variant = SemanticVariant.Info,
+                    Buttons = DialogButtons.OK, // explicit: a message dialog needs its acknowledge button
                 }.Show(parent);
             body.Add(nestBtn);
             parent.Content = body;

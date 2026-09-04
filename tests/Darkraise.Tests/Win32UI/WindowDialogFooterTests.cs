@@ -115,7 +115,7 @@ public class WindowDialogFooterTests
     [Fact]
     public void NoFooter_MeansNoBandAndNoHairline()
     {
-        // Buttons defaults to DialogButtons.OK — must be cleared explicitly to get a footer-less dialog.
+        // Buttons defaults to null; set explicitly here so the intent of this case is on the page.
         var dialog = new WindowDialog
         {
             Title = "Bare",
@@ -179,5 +179,16 @@ public class WindowDialogFooterTests
         Assert.NotSame(firstHost, content.Parent); // parented to a fresh host each rebuild, not the first one
         Assert.Contains(content, ((Panel)content.Parent!).Children);
         Assert.DoesNotContain(content, firstHost.Children); // the first, discarded host keeps no reference
+    }
+
+    [Fact]
+    public void NoFooterIsBuiltUntilOneIsAskedFor()
+    {
+        var dialog = new WindowDialog { Title = "Bare" };
+
+        // A dialog that supplies its own buttons inside Content used to inherit a second, live preset
+        // footer from this default — and a working Enter that bypassed its accept path.
+        Assert.Null(dialog.Buttons);
+        Assert.Null(dialog.FooterBandForTest);
     }
 }

@@ -202,7 +202,9 @@ public class WindowDialog : Window, IFrameTickable
         }
     }
 
-    private DialogButtons? _buttons = DialogButtons.OK;
+    // Deliberately null. A dialog that supplies its own buttons inside Content must not silently
+    // inherit a second, live preset footer — and with it an Enter that bypasses its accept path.
+    private DialogButtons? _buttons;
     public DialogButtons? Buttons
     {
         get => _buttons;
