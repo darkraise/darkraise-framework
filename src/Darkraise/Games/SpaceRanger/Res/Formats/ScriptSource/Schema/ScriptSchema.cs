@@ -117,6 +117,11 @@ public sealed record ScriptField(string Key, string Label, ScriptFieldKind Kind)
     /// <see cref="PresentWhen"/>; a section is only layout.</summary>
     public string? Section { get; init; }
 
+    /// <summary>The sibling key this field renders beside as one "A to B" row. Set on the Min field
+    /// only; the named Max field is consumed by that row and emits none of its own. Declared rather
+    /// than inferred from the spelling, so a later field ending in "Min" is never paired by accident.</summary>
+    public string? PairWith { get; init; }
+
     /// <summary>Shown but never typed. The dialog ordinals are maintained by insertion and deletion.</summary>
     public bool ReadOnly { get; init; }
 }
@@ -135,11 +140,13 @@ public static class ScriptSchema
     /// <summary>Ship statuses: six integer fields that repeat verbatim on TGroup and TStarShip.</summary>
     private static IEnumerable<ScriptField> Statuses() =>
         [
-            new("StatusTraderMin", "Trader status min", ScriptFieldKind.Int) { Section = "Status" },
+            // The Min field's label names the PAIR, because the row it renders holds both halves. The
+            // Max label is never painted but stays descriptive for anything reading the schema directly.
+            new("StatusTraderMin", "Trader", ScriptFieldKind.Int) { Section = "Status", PairWith = "StatusTraderMax" },
             new("StatusTraderMax", "Trader status max", ScriptFieldKind.Int) { Section = "Status" },
-            new("StatusWarriorMin", "Warrior status min", ScriptFieldKind.Int) { Section = "Status" },
+            new("StatusWarriorMin", "Warrior", ScriptFieldKind.Int) { Section = "Status", PairWith = "StatusWarriorMax" },
             new("StatusWarriorMax", "Warrior status max", ScriptFieldKind.Int) { Section = "Status" },
-            new("StatusPirateMin", "Pirate status min", ScriptFieldKind.Int) { Section = "Status" },
+            new("StatusPirateMin", "Pirate", ScriptFieldKind.Int) { Section = "Status", PairWith = "StatusPirateMax" },
             new("StatusPirateMax", "Pirate status max", ScriptFieldKind.Int) { Section = "Status" },
         ];
 
@@ -239,9 +246,9 @@ public static class ScriptSchema
                     Bits = ScriptValueTables.ShipType,
                     Section = "Ownership",
                 },
-                new("CntShipMin", "Ships min", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("CntShipMin", "Ships", ScriptFieldKind.Int) { Section = "Fleet", PairWith = "CntShipMax" },
                 new("CntShipMax", "Ships max", ScriptFieldKind.Int) { Section = "Fleet" },
-                new("SpeedMin", "Speed min", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("SpeedMin", "Speed", ScriptFieldKind.Int) { Section = "Fleet", PairWith = "SpeedMax" },
                 new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet" },
                 new("Weapon", "Weapon", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Weapon, Section = "Fleet" },
                 new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
@@ -254,7 +261,7 @@ public static class ScriptSchema
                 .. Statuses(),
                 new("DistSearch", "Search distance", ScriptFieldKind.Int) { Section = "Fleet" },
                 new("Dialog", "Dialog", ScriptFieldKind.ObjectRef) { RefType = "TDialog", Section = "Fleet" },
-                new("StrengthMin", "Strength min", ScriptFieldKind.Float) { Section = "Strength" },
+                new("StrengthMin", "Strength", ScriptFieldKind.Float) { Section = "Strength", PairWith = "StrengthMax" },
                 new("StrengthMax", "Strength max", ScriptFieldKind.Float) { Section = "Strength" },
                 new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership" },
             ]
@@ -283,7 +290,7 @@ public static class ScriptSchema
                     Bits = ScriptValueTables.Government,
                     Section = "Population",
                 },
-                new("RangeMin", "Range min", ScriptFieldKind.Int) { Section = "Population" },
+                new("RangeMin", "Range", ScriptFieldKind.Int) { Section = "Population", PairWith = "RangeMax" },
                 new("RangeMax", "Range max", ScriptFieldKind.Int) { Section = "Population" },
                 new("Dialog", "Dialog", ScriptFieldKind.ObjectRef) { RefType = "TDialog", Section = "Dialog" },
             ]
@@ -304,7 +311,7 @@ public static class ScriptSchema
                 new("Owner", "Owner", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Owner, Section = "Ownership" },
                 new("Ship.Type", "Ship type", ScriptFieldKind.Flags) { Bits = ScriptValueTables.ShipType, Section = "Ownership" },
                 new("Player", "Player", ScriptFieldKind.Bool) { Section = "Fleet" },
-                new("SpeedMin", "Speed min", ScriptFieldKind.Int) { Section = "Fleet" },
+                new("SpeedMin", "Speed", ScriptFieldKind.Int) { Section = "Fleet", PairWith = "SpeedMax" },
                 new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet" },
                 new("Weapon", "Weapon", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Weapon, Section = "Fleet" },
                 new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
@@ -314,7 +321,7 @@ public static class ScriptSchema
                 },
                 new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet" },
                 .. Statuses(),
-                new("StrengthMin", "Strength min", ScriptFieldKind.Float) { Section = "Strength" },
+                new("StrengthMin", "Strength", ScriptFieldKind.Float) { Section = "Strength", PairWith = "StrengthMax" },
                 new("StrengthMax", "Strength max", ScriptFieldKind.Float) { Section = "Strength" },
                 new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership" },
             ]
@@ -397,7 +404,7 @@ public static class ScriptSchema
         new(
             "TStarLink",
             [
-                new("DistMin", "Distance min", ScriptFieldKind.Int),
+                new("DistMin", "Distance", ScriptFieldKind.Int) { PairWith = "DistMax" },
                 new("DistMax", "Distance max", ScriptFieldKind.Int),
                 new("Hole", "Hole", ScriptFieldKind.Bool),
             ]
@@ -407,7 +414,7 @@ public static class ScriptSchema
             [
                 new("Rel1", "Relation 1", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Relation },
                 new("Rel2", "Relation 2", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Relation },
-                new("WarWeightMin", "War weight min", ScriptFieldKind.Float),
+                new("WarWeightMin", "War weight", ScriptFieldKind.Float) { PairWith = "WarWeightMax" },
                 new("WarWeightMax", "War weight max", ScriptFieldKind.Float),
             ]
         ),
