@@ -16,6 +16,21 @@ public class WindowDialogFooterTests
 {
     public WindowDialogFooterTests() => ThemeManager.Initialize();
 
+    private static System.Collections.Generic.List<Button> FooterButtons(WindowDialog d) =>
+        Descendants(d.ContentRoot).OfType<Button>().ToList();
+
+    private static System.Collections.Generic.IEnumerable<Control> Descendants(Control? c)
+    {
+        if (c is not ContainerControl container)
+            yield break;
+        foreach (var child in container.Children)
+        {
+            yield return child;
+            foreach (var g in Descendants(child))
+                yield return g;
+        }
+    }
+
     private static WindowDialog PresetDialog() =>
         new()
         {
@@ -190,5 +205,44 @@ public class WindowDialogFooterTests
         // footer from this default — and a working Enter that bypassed its accept path.
         Assert.Null(dialog.Buttons);
         Assert.Null(dialog.FooterBandForTest);
+    }
+
+    [Fact]
+    public void PresetLabelsAreSettable()
+    {
+        var dialog = new WindowDialog
+        {
+            Buttons = DialogButtons.OKCancel,
+            ConfirmText = "Create project",
+            CancelText = "Discard",
+        };
+
+        var labels = FooterButtons(dialog).Select(b => b.Text).ToList();
+
+        Assert.Contains("Create project", labels);
+        Assert.Contains("Discard", labels);
+    }
+
+    [Fact]
+    public void ALongLabelIsNotClippedToTheEightyPixelFloor()
+    {
+        var dialog = new WindowDialog { Buttons = DialogButtons.OK, ConfirmText = "Create project" };
+
+        var button = Assert.Single(FooterButtons(dialog));
+
+        // modals.md: 80px is a MINIMUM — "don't let preset buttons shrink to text".
+        Assert.Equal(80, button.MinWidth);
+        Assert.True(button.Measure(new Size(400, 100)).Width > 80);
+    }
+
+    [Fact]
+    public void PresetLabelsFallBackToThePresetWords()
+    {
+        var dialog = new WindowDialog { Buttons = DialogButtons.OKCancel };
+
+        var labels = FooterButtons(dialog).Select(b => b.Text).ToList();
+
+        Assert.Contains("OK", labels);
+        Assert.Contains("Cancel", labels);
     }
 }
