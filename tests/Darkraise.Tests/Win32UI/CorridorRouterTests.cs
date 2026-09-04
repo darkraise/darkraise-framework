@@ -22,7 +22,8 @@ public class CorridorRouterTests
                 new GraphPoint(137.33333f, 120f),
                 new GraphPoint(200f, 120f),
             ],
-            route.Points);
+            route.Points
+        );
     }
 
     private const float Margin = 6f;
@@ -34,8 +35,8 @@ public class CorridorRouterTests
     {
         var rects = new List<GraphRect>();
         for (int c = 0; c < 3; c++)
-            for (int r = 0; r < 3; r++)
-                rects.Add(Card(c * 200f, r * 100f));
+        for (int r = 0; r < 3; r++)
+            rects.Add(Card(c * 200f, r * 100f));
         return rects;
     }
 
@@ -54,8 +55,14 @@ public class CorridorRouterTests
         Assert.Equal(request.Target, points[^1]);
         for (int i = 1; i < points.Count; i++)
         {
-            Assert.True(MathF.Abs(points[i].X - points[i - 1].X) < 0.001f || MathF.Abs(points[i].Y - points[i - 1].Y) < 0.001f, "not axis-aligned");
-            Assert.False(map.SegmentHitsObstacle(points[i - 1], points[i], request.SourceObstacle, request.TargetObstacle), $"segment {i} of {route.EdgeId} runs under a card");
+            Assert.True(
+                MathF.Abs(points[i].X - points[i - 1].X) < 0.001f || MathF.Abs(points[i].Y - points[i - 1].Y) < 0.001f,
+                "not axis-aligned"
+            );
+            Assert.False(
+                map.SegmentHitsObstacle(points[i - 1], points[i], request.SourceObstacle, request.TargetObstacle),
+                $"segment {i} of {route.EdgeId} runs under a card"
+            );
         }
     }
 
@@ -127,7 +134,9 @@ public class CorridorRouterTests
         var route = Assert.Single(result.Routes);
         Assert.True(route.Occluded);
         Assert.Equal(1, result.Metrics.Occluded);
-        var plain = SmoothStepEdgeRouter.Polyline(new EdgeRouteContext(request.Source, HandleSide.Right, request.Target, HandleSide.Left));
+        var plain = SmoothStepEdgeRouter.Polyline(
+            new EdgeRouteContext(request.Source, HandleSide.Right, request.Target, HandleSide.Left)
+        );
         Assert.Equal(plain, route.Points);
     }
 
@@ -205,15 +214,19 @@ public class CorridorRouterTests
         var result = CorridorRouter.Compute(map, requests, bundleFanIn: false);
         foreach (var (route, request) in result.Routes.Zip(requests))
             AssertClear(map, route, request);
-        var verticals = result.Routes
-            .SelectMany(r => r.Points.Zip(r.Points.Skip(1)))
+        var verticals = result
+            .Routes.SelectMany(r => r.Points.Zip(r.Points.Skip(1)))
             .Where(s => MathF.Abs(s.First.X - s.Second.X) < 0.001f)
             .Select(s => (X: s.First.X, Y1: MathF.Min(s.First.Y, s.Second.Y), Y2: MathF.Max(s.First.Y, s.Second.Y)))
             .ToList();
         // No two vertical runs share an x while overlapping in y.
         for (int i = 0; i < verticals.Count; i++)
-            for (int j = i + 1; j < verticals.Count; j++)
-                Assert.False(MathF.Abs(verticals[i].X - verticals[j].X) < 0.001f && verticals[i].Y1 < verticals[j].Y2 && verticals[j].Y1 < verticals[i].Y2);
+        for (int j = i + 1; j < verticals.Count; j++)
+            Assert.False(
+                MathF.Abs(verticals[i].X - verticals[j].X) < 0.001f
+                    && verticals[i].Y1 < verticals[j].Y2
+                    && verticals[j].Y1 < verticals[i].Y2
+            );
     }
 
     [Fact]
@@ -223,7 +236,13 @@ public class CorridorRouterTests
         // A target between rows 0 and 1 of column 1, so no source is aligned with it.
         rects.Add(Card(200f, 50f));
         var map = CorridorMap.Build(rects, Margin);
-        var fan = new[] { LeftToRight("e1", rects, 0, 9), LeftToRight("e2", rects, 1, 9), LeftToRight("e3", rects, 2, 9), LeftToRight("e4", rects, 0, 4) };
+        var fan = new[]
+        {
+            LeftToRight("e1", rects, 0, 9),
+            LeftToRight("e2", rects, 1, 9),
+            LeftToRight("e3", rects, 2, 9),
+            LeftToRight("e4", rects, 0, 4),
+        };
         var apart = CorridorRouter.Compute(map, fan, bundleFanIn: false);
         var bundled = CorridorRouter.Compute(map, fan, bundleFanIn: true);
 
@@ -257,7 +276,15 @@ public class CorridorRouterTests
         var rects = Grid();
         var map = CorridorMap.Build(rects, Margin);
         // Card 0's bottom port to card 4's top port.
-        var request = new CorridorRouter.Request("e", new GraphPoint(50f, 40f), HandleSide.Bottom, 0, new GraphPoint(250f, 100f), HandleSide.Top, 4);
+        var request = new CorridorRouter.Request(
+            "e",
+            new GraphPoint(50f, 40f),
+            HandleSide.Bottom,
+            0,
+            new GraphPoint(250f, 100f),
+            HandleSide.Top,
+            4
+        );
         var route = Assert.Single(CorridorRouter.Compute(map, [request], bundleFanIn: false).Routes);
         AssertClear(map, route, request);
         Assert.True(route.Points[1].Y > 40f && MathF.Abs(route.Points[1].X - 50f) < 0.001f);

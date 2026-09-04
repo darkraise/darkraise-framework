@@ -34,18 +34,19 @@ public class NodeGraphApplyLayoutTests
             _calls++;
             return new LayoutResult(new Dictionary<string, GraphPoint>(), LayoutMetrics.Empty)
             {
-                EdgeRouting = _calls == 1
-                    ? new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal)
-                    {
-                        ["e"] = new("e", true, true, ["e", "peer"], true, 17)
+                EdgeRouting =
+                    _calls == 1
+                        ? new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal)
                         {
-                            SourceRotationIndex = 2,
-                            SourceRotationCount = 5,
-                            TargetRotationIndex = 3,
-                            TargetRotationCount = 5,
-                        },
-                    }
-                    : new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal),
+                            ["e"] = new("e", true, true, ["e", "peer"], true, 17)
+                            {
+                                SourceRotationIndex = 2,
+                                SourceRotationCount = 5,
+                                TargetRotationIndex = 3,
+                                TargetRotationCount = 5,
+                            },
+                        }
+                        : new Dictionary<string, LayoutEdgeRoutingMetadata>(StringComparer.Ordinal),
             };
         }
     }
@@ -53,10 +54,45 @@ public class NodeGraphApplyLayoutTests
     private static NodeGraph Graph()
     {
         var graph = new NodeGraph();
-        graph.Nodes.Add(new GraphNode { Id = "a", X = 300f, Y = 300f, Width = 40f, Height = 20f });
-        graph.Nodes.Add(new GraphNode { Id = "b", X = 10f, Y = 10f, Width = 40f, Height = 20f });
-        graph.Nodes.Add(new GraphNode { Id = "x", X = 348f, Y = 300f, Width = 40f, Height = 20f, ParentId = "a" });
-        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "a", TargetId = "b" });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 300f,
+                Y = 300f,
+                Width = 40f,
+                Height = 20f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 10f,
+                Y = 10f,
+                Width = 40f,
+                Height = 20f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "x",
+                X = 348f,
+                Y = 300f,
+                Width = 40f,
+                Height = 20f,
+                ParentId = "a",
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
         return graph;
     }
 
@@ -97,7 +133,15 @@ public class NodeGraphApplyLayoutTests
     public void DanglingParentIdIsAnAnchor()
     {
         var graph = new NodeGraph();
-        graph.Nodes.Add(new GraphNode { Id = "a", Width = 40f, Height = 20f, ParentId = "gone" });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                Width = 40f,
+                Height = 20f,
+                ParentId = "gone",
+            }
+        );
         var capturing = new Capturing();
         graph.ApplyLayout(capturing);
         Assert.Null(capturing.Seen!["a"].ParentId);
@@ -131,45 +175,85 @@ public class NodeGraphApplyLayoutTests
         var graph = new NodeGraph { Options = { Edges = { RouteAroundObstacles = true } } };
         for (int node = 0; node < 5; node++)
         {
-            graph.Nodes.Add(new GraphNode
-            {
-                Id = $"h{node}",
-                Width = 40f,
-                Height = 24f,
-                EdgeAttachment = EdgeAttachment.Perimeter,
-            });
-            graph.Nodes.Add(new GraphNode
-            {
-                Id = $"l{node}",
-                Width = 24f,
-                Height = 16f,
-                EdgeAttachment = EdgeAttachment.Perimeter,
-            });
-            graph.Edges.Add(new GraphEdge { Id = $"s{node}", SourceId = $"h{node}", TargetId = $"l{node}", Routing = GraphEdgeRouting.Step });
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = $"h{node}",
+                    Width = 40f,
+                    Height = 24f,
+                    EdgeAttachment = EdgeAttachment.Perimeter,
+                }
+            );
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = $"l{node}",
+                    Width = 24f,
+                    Height = 16f,
+                    EdgeAttachment = EdgeAttachment.Perimeter,
+                }
+            );
+            graph.Edges.Add(
+                new GraphEdge
+                {
+                    Id = $"s{node}",
+                    SourceId = $"h{node}",
+                    TargetId = $"l{node}",
+                    Routing = GraphEdgeRouting.Step,
+                }
+            );
         }
-        graph.Edges.Add(new GraphEdge { Id = "p01", SourceId = "h0", TargetId = "h1", Routing = GraphEdgeRouting.Step });
-        for (int source = 0; source < 5; source++)
-            for (int target = source + 1; target < 5; target++)
-                graph.Edges.Add(new GraphEdge { Id = $"e{source}{target}", SourceId = $"h{source}", TargetId = $"h{target}", Routing = GraphEdgeRouting.Step });
-        graph.Edges.Add(new GraphEdge { Id = "loop0", SourceId = "h0", TargetId = "h0", Routing = GraphEdgeRouting.Step });
-
-        var result = graph.ApplyLayout(new OrganicLayout
-        {
-            Options = new OrganicLayoutOptions
+        graph.Edges.Add(
+            new GraphEdge
             {
-                LayerSpacing = 160f,
-                NodeSpacing = 80f,
-                MinimumGap = 96f,
-                HintOf = id => id.StartsWith("h", StringComparison.Ordinal)
-                    ? OrganicLayoutHint.FanFull
-                    : OrganicLayoutHint.Residual,
-            },
-        });
+                Id = "p01",
+                SourceId = "h0",
+                TargetId = "h1",
+                Routing = GraphEdgeRouting.Step,
+            }
+        );
+        for (int source = 0; source < 5; source++)
+        for (int target = source + 1; target < 5; target++)
+            graph.Edges.Add(
+                new GraphEdge
+                {
+                    Id = $"e{source}{target}",
+                    SourceId = $"h{source}",
+                    TargetId = $"h{target}",
+                    Routing = GraphEdgeRouting.Step,
+                }
+            );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "loop0",
+                SourceId = "h0",
+                TargetId = "h0",
+                Routing = GraphEdgeRouting.Step,
+            }
+        );
+
+        var result = graph.ApplyLayout(
+            new OrganicLayout
+            {
+                Options = new OrganicLayoutOptions
+                {
+                    LayerSpacing = 160f,
+                    NodeSpacing = 80f,
+                    MinimumGap = 96f,
+                    HintOf = id =>
+                        id.StartsWith("h", StringComparison.Ordinal) ? OrganicLayoutHint.FanFull : OrganicLayoutHint.Residual,
+                },
+            }
+        );
 
         Assert.True(result.Applied, result.Refusal);
         Assert.Equal(5, result.RigidGroups.Count);
         Assert.Equal(17, result.EdgeRouting.Count);
-        Assert.Equal(["e34"], result.EdgeRouting.Values.Where(metadata => metadata.IsResidual).Select(metadata => metadata.EdgeId));
+        Assert.Equal(
+            ["e34"],
+            result.EdgeRouting.Values.Where(metadata => metadata.IsResidual).Select(metadata => metadata.EdgeId)
+        );
         Assert.Equal(15, result.EdgeRouting.Values.Count(metadata => metadata.IsPlanarAccepted));
         Assert.Equal(["e01", "p01"], result.EdgeRouting["e01"].ParallelEdgeIds);
         Assert.Equal(["e01", "p01"], result.EdgeRouting["p01"].ParallelEdgeIds);
@@ -192,16 +276,18 @@ public class NodeGraphApplyLayoutTests
         Assert.NotNull(graph.LastRoutingMetrics);
         Assert.True(
             !graph.LastRoutingMetrics.OccludedEdges.Contains("e01", StringComparer.Ordinal),
-            $"occluded={string.Join(',', graph.LastRoutingMetrics.OccludedEdges)}; walled={string.Join(',', graph.LastRoutingMetrics.WalledIn)}");
+            $"occluded={string.Join(',', graph.LastRoutingMetrics.OccludedEdges)}; walled={string.Join(',', graph.LastRoutingMetrics.WalledIn)}"
+        );
         Assert.DoesNotContain("p01", graph.LastRoutingMetrics.OccludedEdges);
         Assert.DoesNotContain("loop0", graph.LastRoutingMetrics.OccludedEdges);
         Assert.DoesNotContain(
-            GraphGeometry.PolylineIntersections(
-                graph.PolylineFor(graph.Edges["e01"]!),
-                graph.PolylineFor(graph.Edges["p01"]!)),
-            intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap);
-        Assert.True(graph.PolylineFor(graph.Edges["loop0"]!).Count >= 5,
-            $"loop points: {string.Join(", ", graph.PolylineFor(graph.Edges["loop0"]!))}");
+            GraphGeometry.PolylineIntersections(graph.PolylineFor(graph.Edges["e01"]!), graph.PolylineFor(graph.Edges["p01"]!)),
+            intersection => intersection.Kind == SegmentIntersectionKind.CollinearOverlap
+        );
+        Assert.True(
+            graph.PolylineFor(graph.Edges["loop0"]!).Count >= 5,
+            $"loop points: {string.Join(", ", graph.PolylineFor(graph.Edges["loop0"]!))}"
+        );
     }
 
     [Fact]

@@ -258,7 +258,6 @@ public class TreeViewCheckboxTests
         Assert.False(children[0].IsChecked);
     }
 
-
     // ── ContentIndent ──
     // A leading inset for the whole row column stack. Paint and hit-testing must move together: the
     // row's background still spans the full width (so a flush, edge-to-edge tree keeps full-bleed
@@ -314,5 +313,4 @@ public class TreeViewCheckboxTests
 
         Assert.Equal(12f, insetX - plainX);
     }
-
 }

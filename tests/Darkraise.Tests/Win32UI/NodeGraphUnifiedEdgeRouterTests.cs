@@ -10,17 +10,41 @@ public class NodeGraphUnifiedEdgeRouterTests
     {
         var obstacles = CorridorRouterTests.Grid();
         var blocker = new EdgeRouteRequest(
-            "blocker", "source-0", "target-4", obstacles[0], obstacles[4], GraphEdgeRouting.Step,
-            [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)], false, 20);
+            "blocker",
+            "source-0",
+            "target-4",
+            obstacles[0],
+            obstacles[4],
+            GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)],
+            false,
+            20
+        );
         var retried = new EdgeRouteRequest(
-            "retried", "source-0", "target-4", obstacles[0], obstacles[4], GraphEdgeRouting.Step,
+            "retried",
+            "source-0",
+            "target-4",
+            obstacles[0],
+            obstacles[4],
+            GraphEdgeRouting.Step,
             [
                 new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0),
                 new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 1),
-            ], false, 10);
+            ],
+            false,
+            10
+        );
         var survivor = new EdgeRouteRequest(
-            "survivor", "source-3", "target-1", obstacles[3], obstacles[1], GraphEdgeRouting.Step,
-            [new EdgePortCandidate(HandleSide.Left, HandleSide.Left, 0)], false, 0);
+            "survivor",
+            "source-3",
+            "target-1",
+            obstacles[3],
+            obstacles[1],
+            GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Left, HandleSide.Left, 0)],
+            false,
+            0
+        );
 
         var result = UnifiedEdgeRouter.Compute([survivor, retried, blocker], obstacles, 6f);
 
@@ -33,7 +57,8 @@ public class NodeGraphUnifiedEdgeRouterTests
                 new GraphPoint(137.33333f, 120f),
                 new GraphPoint(200f, 120f),
             ],
-            route.Points);
+            route.Points
+        );
     }
 
     [Fact]
@@ -42,14 +67,30 @@ public class NodeGraphUnifiedEdgeRouterTests
         var source = new GraphRect(0f, 0f, 40f, 40f);
         var target = new GraphRect(320f, 0f, 40f, 40f);
         var first = new EdgeRouteRequest(
-            "a", "source", "target", source, target, GraphEdgeRouting.Step,
-            [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)], false, 0);
+            "a",
+            "source",
+            "target",
+            source,
+            target,
+            GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)],
+            false,
+            0
+        );
         var second = new EdgeRouteRequest(
-            "b", "source", "target", source, target, GraphEdgeRouting.Step,
+            "b",
+            "source",
+            "target",
+            source,
+            target,
+            GraphEdgeRouting.Step,
             [
                 new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0),
                 new EdgePortCandidate(HandleSide.Top, HandleSide.Bottom, 0),
-            ], false, 0);
+            ],
+            false,
+            0
+        );
 
         var result = UnifiedEdgeRouter.Compute([first, second], [source, target], 6f);
 
@@ -65,14 +106,30 @@ public class NodeGraphUnifiedEdgeRouterTests
         var source = new GraphRect(0f, 0f, 40f, 40f);
         var target = new GraphRect(320f, 0f, 40f, 40f);
         var first = new EdgeRouteRequest(
-            "a", "source", "target", source, target, GraphEdgeRouting.Step,
-            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)], false, 0);
+            "a",
+            "source",
+            "target",
+            source,
+            target,
+            GraphEdgeRouting.Step,
+            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
+            false,
+            0
+        );
         var second = new EdgeRouteRequest(
-            "b", "source", "target", source, target, GraphEdgeRouting.Step,
+            "b",
+            "source",
+            "target",
+            source,
+            target,
+            GraphEdgeRouting.Step,
             [
                 new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0),
                 new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 1),
-            ], false, 0);
+            ],
+            false,
+            0
+        );
 
         var result = UnifiedEdgeRouter.Compute([first, second], [source, target], 6f);
 
@@ -85,21 +142,20 @@ public class NodeGraphUnifiedEdgeRouterTests
     public void SemanticPriorityControlsFinalPackedLaneOrder()
     {
         var obstacles = CorridorRouterTests.Grid();
-        EdgeRouteRequest Request(string id, int from, int to, int priority) => new(
-            id,
-            $"source-{from}",
-            $"target-{to}",
-            obstacles[from],
-            obstacles[to],
-            GraphEdgeRouting.Step,
-            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
-            IsResidual: false,
-            SemanticPriority: priority);
+        EdgeRouteRequest Request(string id, int from, int to, int priority) =>
+            new(
+                id,
+                $"source-{from}",
+                $"target-{to}",
+                obstacles[from],
+                obstacles[to],
+                GraphEdgeRouting.Step,
+                [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
+                IsResidual: false,
+                SemanticPriority: priority
+            );
 
-        var result = UnifiedEdgeRouter.Compute(
-            [Request("a", 0, 7, 0), Request("z", 0, 4, 10)],
-            obstacles,
-            6f);
+        var result = UnifiedEdgeRouter.Compute([Request("a", 0, 7, 0), Request("z", 0, 4, 10)], obstacles, 6f);
 
         Assert.Equal(
             [
@@ -108,28 +164,28 @@ public class NodeGraphUnifiedEdgeRouterTests
                 new GraphPoint(137.33333f, 120f),
                 new GraphPoint(200f, 120f),
             ],
-            result.Routes.Single(route => route.EdgeId == "z").Points);
+            result.Routes.Single(route => route.EdgeId == "z").Points
+        );
     }
 
     [Fact]
     public void ResidualRoutesPackAfterOrdinaryRoutes()
     {
         var obstacles = CorridorRouterTests.Grid();
-        EdgeRouteRequest Request(string id, int from, int to, bool residual) => new(
-            id,
-            $"source-{from}",
-            $"target-{to}",
-            obstacles[from],
-            obstacles[to],
-            GraphEdgeRouting.Step,
-            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
-            IsResidual: residual,
-            SemanticPriority: 0);
+        EdgeRouteRequest Request(string id, int from, int to, bool residual) =>
+            new(
+                id,
+                $"source-{from}",
+                $"target-{to}",
+                obstacles[from],
+                obstacles[to],
+                GraphEdgeRouting.Step,
+                [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
+                IsResidual: residual,
+                SemanticPriority: 0
+            );
 
-        var result = UnifiedEdgeRouter.Compute(
-            [Request("a", 0, 7, true), Request("z", 0, 4, false)],
-            obstacles,
-            6f);
+        var result = UnifiedEdgeRouter.Compute([Request("a", 0, 7, true), Request("z", 0, 4, false)], obstacles, 6f);
 
         Assert.Equal(
             [
@@ -138,7 +194,8 @@ public class NodeGraphUnifiedEdgeRouterTests
                 new GraphPoint(137.33333f, 120f),
                 new GraphPoint(200f, 120f),
             ],
-            result.Routes.Single(route => route.EdgeId == "z").Points);
+            result.Routes.Single(route => route.EdgeId == "z").Points
+        );
     }
 
     [Fact]
@@ -166,7 +223,8 @@ public class NodeGraphUnifiedEdgeRouterTests
                 new EdgePortCandidate(HandleSide.Left, HandleSide.Right, 1),
             ],
             IsResidual: false,
-            SemanticPriority: 0);
+            SemanticPriority: 0
+        );
 
         var route = UnifiedEdgeRouter.Compute([request], obstacles, 6f).Routes.Single();
 
@@ -189,7 +247,8 @@ public class NodeGraphUnifiedEdgeRouterTests
             GraphEdgeRouting.Auto,
             [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
             IsResidual: false,
-            SemanticPriority: 0);
+            SemanticPriority: 0
+        );
 
         var route = UnifiedEdgeRouter.Compute([request], [source, target, blocker], 6f).Routes.Single();
 
@@ -211,7 +270,8 @@ public class NodeGraphUnifiedEdgeRouterTests
             GraphEdgeRouting.Auto,
             [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
             IsResidual: false,
-            SemanticPriority: 0);
+            SemanticPriority: 0
+        );
 
         var route = UnifiedEdgeRouter.Compute([request], [source, target], 6f).Routes.Single();
 
@@ -236,7 +296,8 @@ public class NodeGraphUnifiedEdgeRouterTests
                 new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0),
             ],
             IsResidual: false,
-            SemanticPriority: 0);
+            SemanticPriority: 0
+        );
 
         var route = UnifiedEdgeRouter.Compute([request], [source, target], 6f).Routes.Single();
 
@@ -248,21 +309,20 @@ public class NodeGraphUnifiedEdgeRouterTests
     {
         var source = new GraphRect(0f, 0f, 40f, 40f);
         var target = new GraphRect(320f, 0f, 40f, 40f);
-        EdgeRouteRequest Request(string id) => new(
-            id,
-            "source",
-            "target",
-            source,
-            target,
-            GraphEdgeRouting.Step,
-            [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
-            IsResidual: false,
-            SemanticPriority: 0);
+        EdgeRouteRequest Request(string id) =>
+            new(
+                id,
+                "source",
+                "target",
+                source,
+                target,
+                GraphEdgeRouting.Step,
+                [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
+                IsResidual: false,
+                SemanticPriority: 0
+            );
 
-        var result = UnifiedEdgeRouter.Compute(
-            [Request("first"), Request("second")],
-            [source, target],
-            6f);
+        var result = UnifiedEdgeRouter.Compute([Request("first"), Request("second")], [source, target], 6f);
 
         Assert.Single(result.Routes);
         Assert.Contains("second", result.Failure, StringComparison.Ordinal);
@@ -284,7 +344,8 @@ public class NodeGraphUnifiedEdgeRouterTests
             GraphEdgeRouting.Auto,
             [new EdgePortCandidate(HandleSide.Right, HandleSide.Left, 0)],
             IsResidual: false,
-            SemanticPriority: 0)
+            SemanticPriority: 0
+        )
         {
             SourcePort = sourceCorner,
         };
@@ -297,19 +358,18 @@ public class NodeGraphUnifiedEdgeRouterTests
             GraphEdgeRouting.Auto,
             [new EdgePortCandidate(HandleSide.Bottom, HandleSide.Top, 0)],
             IsResidual: false,
-            SemanticPriority: 0)
+            SemanticPriority: 0
+        )
         {
             SourcePort = sourceCorner,
         };
 
-        var routes = UnifiedEdgeRouter.Compute(
-            [toRight, toBelow],
-            [source, right, below],
-            6f).Routes;
+        var routes = UnifiedEdgeRouter.Compute([toRight, toBelow], [source, right, below], 6f).Routes;
 
         Assert.Equal(2, routes.Count);
         Assert.All(
             GraphGeometry.PolylineIntersections(routes[0].Points, routes[1].Points),
-            intersection => Assert.Equal(SegmentIntersectionKind.SharedEndpoint, intersection.Kind));
+            intersection => Assert.Equal(SegmentIntersectionKind.SharedEndpoint, intersection.Kind)
+        );
     }
 }

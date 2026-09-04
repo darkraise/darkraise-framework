@@ -15,7 +15,13 @@ internal static class LayoutMetricsCounter
 {
     private const float ChannelInset = 2f;
 
-    internal static LayoutMetrics Count(LayoutGraph graph, IReadOnlyDictionary<string, GraphPoint> positions, int repaired, bool leftToRight = true, LayoutEdgeStyle style = LayoutEdgeStyle.Orthogonal)
+    internal static LayoutMetrics Count(
+        LayoutGraph graph,
+        IReadOnlyDictionary<string, GraphPoint> positions,
+        int repaired,
+        bool leftToRight = true,
+        LayoutEdgeStyle style = LayoutEdgeStyle.Orthogonal
+    )
     {
         var rects = new Dictionary<string, GraphRect>(graph.Nodes.Count);
         foreach (var node in graph.Nodes)
@@ -28,7 +34,11 @@ internal static class LayoutMetricsCounter
         var straights = new List<(GraphPoint A, GraphPoint B, GraphRect Bounds)>();
         foreach (var edge in graph.Edges)
         {
-            if (!rects.TryGetValue(edge.SourceId, out var s) || !rects.TryGetValue(edge.TargetId, out var t) || edge.SourceId == edge.TargetId)
+            if (
+                !rects.TryGetValue(edge.SourceId, out var s)
+                || !rects.TryGetValue(edge.TargetId, out var t)
+                || edge.SourceId == edge.TargetId
+            )
                 continue;
             var centreS = new GraphPoint(s.X + (s.Width / 2f), s.Y + (s.Height / 2f));
             var centreT = new GraphPoint(t.X + (t.Width / 2f), t.Y + (t.Height / 2f));
@@ -51,7 +61,10 @@ internal static class LayoutMetricsCounter
                     continue;
                 if (Overlaps(p.Bounds, q.Bounds) && PolylinesCross(p.Points, q.Points))
                     crossings++;
-                if (Overlaps(straights[i].Bounds, straights[j].Bounds) && SegmentsCross(straights[i].A, straights[i].B, straights[j].A, straights[j].B))
+                if (
+                    Overlaps(straights[i].Bounds, straights[j].Bounds)
+                    && SegmentsCross(straights[i].A, straights[i].B, straights[j].A, straights[j].B)
+                )
                     straightCrossings++;
             }
         }
@@ -79,7 +92,10 @@ internal static class LayoutMetricsCounter
                 occlusions++;
         }
 
-        float minX = float.PositiveInfinity, minY = float.PositiveInfinity, maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+        float minX = float.PositiveInfinity,
+            minY = float.PositiveInfinity,
+            maxX = float.NegativeInfinity,
+            maxY = float.NegativeInfinity;
         foreach (string id in placed)
         {
             var r = rects[id];
@@ -94,7 +110,12 @@ internal static class LayoutMetricsCounter
         return new LayoutMetrics(crossings, straightCrossings, occlusions, width, height, edgeLength, repaired);
     }
 
-    private static GraphRect RectOf(LayoutGraph graph, IReadOnlyDictionary<string, GraphPoint> positions, string id, Dictionary<string, GraphRect> memo)
+    private static GraphRect RectOf(
+        LayoutGraph graph,
+        IReadOnlyDictionary<string, GraphPoint> positions,
+        string id,
+        Dictionary<string, GraphRect> memo
+    )
     {
         if (memo.TryGetValue(id, out var known))
             return known;
@@ -133,7 +154,10 @@ internal static class LayoutMetricsCounter
 
     private static GraphRect Bounds(GraphPoint[] points)
     {
-        float minX = float.PositiveInfinity, minY = float.PositiveInfinity, maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+        float minX = float.PositiveInfinity,
+            minY = float.PositiveInfinity,
+            maxX = float.NegativeInfinity,
+            maxY = float.NegativeInfinity;
         foreach (var p in points)
         {
             minX = MathF.Min(minX, p.X);
@@ -151,28 +175,36 @@ internal static class LayoutMetricsCounter
     private static bool PolylinesCross(GraphPoint[] p, GraphPoint[] q)
     {
         for (int i = 1; i < p.Length; i++)
-            for (int j = 1; j < q.Length; j++)
-                if (SegmentsCross(p[i - 1], p[i], q[j - 1], q[j]))
-                    return true;
+        for (int j = 1; j < q.Length; j++)
+            if (SegmentsCross(p[i - 1], p[i], q[j - 1], q[j]))
+                return true;
         return false;
     }
 
-    private static float Distance(GraphPoint a, GraphPoint b) => MathF.Sqrt(((b.X - a.X) * (b.X - a.X)) + ((b.Y - a.Y) * (b.Y - a.Y)));
+    private static float Distance(GraphPoint a, GraphPoint b) =>
+        MathF.Sqrt(((b.X - a.X) * (b.X - a.X)) + ((b.Y - a.Y) * (b.Y - a.Y)));
 
     /// <summary>Proper crossing only: touching at an endpoint or overlapping collinearly is not a crossing.</summary>
     internal static bool SegmentsCross(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d)
     {
         static float Side(GraphPoint p, GraphPoint q, GraphPoint r) => ((q.X - p.X) * (r.Y - p.Y)) - ((q.Y - p.Y) * (r.X - p.X));
-        float d1 = Side(a, b, c), d2 = Side(a, b, d), d3 = Side(c, d, a), d4 = Side(c, d, b);
+        float d1 = Side(a, b, c),
+            d2 = Side(a, b, d),
+            d3 = Side(c, d, a),
+            d4 = Side(c, d, b);
         return ((d1 > 0f && d2 < 0f) || (d1 < 0f && d2 > 0f)) && ((d3 > 0f && d4 < 0f) || (d3 < 0f && d4 > 0f));
     }
 
     /// <summary>Liang–Barsky clip: true when a positive length of the segment lies strictly inside the rectangle.</summary>
     internal static bool SegmentHitsRect(GraphPoint a, GraphPoint b, GraphRect rect)
     {
-        float t0 = 0f, t1 = 1f;
-        float dx = b.X - a.X, dy = b.Y - a.Y;
-        foreach (var (p, q) in new[] { (-dx, a.X - rect.X), (dx, rect.Right - a.X), (-dy, a.Y - rect.Y), (dy, rect.Bottom - a.Y) })
+        float t0 = 0f,
+            t1 = 1f;
+        float dx = b.X - a.X,
+            dy = b.Y - a.Y;
+        foreach (
+            var (p, q) in new[] { (-dx, a.X - rect.X), (dx, rect.Right - a.X), (-dy, a.Y - rect.Y), (dy, rect.Bottom - a.Y) }
+        )
         {
             if (p == 0f)
             {

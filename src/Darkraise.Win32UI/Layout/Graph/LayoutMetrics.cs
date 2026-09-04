@@ -7,7 +7,15 @@ namespace Darkraise.Win32UI.Layout.Graph;
 /// follows centre-to-centre lines. <see cref="Repaired"/> is how many anchors the order repair
 /// had to move — zero for a layout that is order-safe by construction.
 /// </summary>
-public sealed record LayoutMetrics(int Crossings, int StraightCrossings, int Occlusions, float Width, float Height, float EdgeLength, int Repaired)
+public sealed record LayoutMetrics(
+    int Crossings,
+    int StraightCrossings,
+    int Occlusions,
+    float Width,
+    float Height,
+    float EdgeLength,
+    int Repaired
+)
 {
     public static LayoutMetrics Empty { get; } = new(0, 0, 0, 0f, 0f, 0f, 0);
 }

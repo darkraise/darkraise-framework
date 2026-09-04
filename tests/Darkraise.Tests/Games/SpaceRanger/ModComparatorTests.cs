@@ -49,6 +49,9 @@ public sealed class ModComparatorTests
         Assert.NotNull(items);
         Assert.Single(items!);
         Assert.Equal("Key3999", items![0].Key);
-        Assert.True(started.ElapsedMilliseconds < 2000, $"took {started.ElapsedMilliseconds}ms — the per-key lookup is still linear");
+        Assert.True(
+            started.ElapsedMilliseconds < 2000,
+            $"took {started.ElapsedMilliseconds}ms — the per-key lookup is still linear"
+        );
     }
 }

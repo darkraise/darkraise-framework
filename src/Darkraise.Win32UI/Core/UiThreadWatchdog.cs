@@ -184,7 +184,14 @@ public static class UiThreadWatchdog
             // UI thread pay for a timestamp on every message it completes.
             if (reportedStart != 0 && start != reportedStart)
             {
-                Raise(new UiThreadStall(TimeSpan.FromMilliseconds(lastObserved), _activity, (uint)Volatile.Read(ref _currentMessage), Recovered: true));
+                Raise(
+                    new UiThreadStall(
+                        TimeSpan.FromMilliseconds(lastObserved),
+                        _activity,
+                        (uint)Volatile.Read(ref _currentMessage),
+                        Recovered: true
+                    )
+                );
                 reportedStart = 0;
                 lastObserved = 0;
             }
@@ -201,7 +208,14 @@ public static class UiThreadWatchdog
                 continue; // already reported this one; the recovery report carries the final duration
 
             reportedStart = start;
-            Raise(new UiThreadStall(TimeSpan.FromMilliseconds(elapsed), _activity, (uint)Volatile.Read(ref _currentMessage), Recovered: false));
+            Raise(
+                new UiThreadStall(
+                    TimeSpan.FromMilliseconds(elapsed),
+                    _activity,
+                    (uint)Volatile.Read(ref _currentMessage),
+                    Recovered: false
+                )
+            );
         }
     }
 

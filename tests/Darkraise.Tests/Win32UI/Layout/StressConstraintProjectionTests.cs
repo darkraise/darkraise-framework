@@ -49,11 +49,14 @@ public class StressConstraintProjectionTests
         var graph = new LayoutGraph(
             [Node("r"), Node("v"), Node("c"), Node("w")],
             [new("v", "c"), new("v", "w")],
-            [new("r", "v"), new("r", "w")]);
+            [new("r", "v"), new("r", "w")]
+        );
         var s = StressStructure.Build(graph);
         var pairs = StressConstraintProjection.Pairs(s, graph);
         var carry = StressConstraintProjection.CarryLists(s, pairs);
-        int v = s.Index["v"], c = s.Index["c"], w = s.Index["w"];
+        int v = s.Index["v"],
+            c = s.Index["c"],
+            w = s.Index["w"];
 
         Assert.Equal(new[] { c }, carry[v]);
 

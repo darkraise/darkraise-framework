@@ -19,12 +19,13 @@ public class StressSeedTests
     [Fact]
     public void AnEastCascadeReadsEastWithChildrenStackedInRankOrder()
     {
-        var graph = new LayoutGraph(
-            [Node("r"), Node("a"), Node("b"), Node("c")],
-            [new("r", "a"), new("r", "b"), new("a", "c")]);
+        var graph = new LayoutGraph([Node("r"), Node("a"), Node("b"), Node("c")], [new("r", "a"), new("r", "b"), new("a", "c")]);
         var (x, y, s) = Seed(graph, _ => Wedge.East);
 
-        int r = s.Index["r"], a = s.Index["a"], b = s.Index["b"], c = s.Index["c"];
+        int r = s.Index["r"],
+            a = s.Index["a"],
+            b = s.Index["b"],
+            c = s.Index["c"];
         Assert.Equal(0f, x[r]);
         Assert.Equal(100f, x[a]);
         Assert.Equal(100f, x[b]);
@@ -39,25 +40,32 @@ public class StressSeedTests
     {
         var graph = new LayoutGraph(
             [Node("h"), Node("a"), Node("b"), Node("c"), Node("d")],
-            [new("h", "a"), new("h", "b"), new("h", "c"), new("h", "d")]);
+            [new("h", "a"), new("h", "b"), new("h", "c"), new("h", "d")]
+        );
         var (x, y, s) = Seed(graph, id => id == "h" ? Wedge.Full : Wedge.East);
 
         int h = s.Index["h"];
-        var radii = new[] { "a", "b", "c", "d" }.Select(id =>
-        {
-            int i = s.Index[id];
-            return MathF.Sqrt(((x[i] - x[h]) * (x[i] - x[h])) + ((y[i] - y[h]) * (y[i] - y[h])));
-        }).ToArray();
+        var radii = new[] { "a", "b", "c", "d" }
+            .Select(id =>
+            {
+                int i = s.Index[id];
+                return MathF.Sqrt(((x[i] - x[h]) * (x[i] - x[h])) + ((y[i] - y[h]) * (y[i] - y[h])));
+            })
+            .ToArray();
         Assert.All(radii, r => Assert.Equal(100f, r, 2));
-        Assert.Equal(4, new[] { "a", "b", "c", "d" }.Select(id => (MathF.Round(x[s.Index[id]]), MathF.Round(y[s.Index[id]]))).Distinct().Count());
+        Assert.Equal(
+            4,
+            new[] { "a", "b", "c", "d" }
+                .Select(id => (MathF.Round(x[s.Index[id]]), MathF.Round(y[s.Index[id]])))
+                .Distinct()
+                .Count()
+        );
     }
 
     [Fact]
     public void AutoIsEastUnderAParentAndFullAtARoot()
     {
-        var graph = new LayoutGraph(
-            [Node("h"), Node("a"), Node("b"), Node("c")],
-            [new("h", "a"), new("h", "b"), new("h", "c")]);
+        var graph = new LayoutGraph([Node("h"), Node("a"), Node("b"), Node("c")], [new("h", "a"), new("h", "b"), new("h", "c")]);
         var (x, y, s) = Seed(graph);
 
         int h = s.Index["h"];
@@ -70,7 +78,8 @@ public class StressSeedTests
     {
         var graph = new LayoutGraph(
             [Node("a"), Node("b"), Node("c"), Node("d")],
-            [new("a", "b"), new("b", "c"), new("c", "d"), new("d", "a")]);
+            [new("a", "b"), new("b", "c"), new("c", "d"), new("d", "a")]
+        );
         var (x, y, s) = Seed(graph, _ => Wedge.East);
 
         int[] ring = s.Rings[0];
@@ -80,7 +89,8 @@ public class StressSeedTests
         Assert.All(radii, r => Assert.Equal(radii[0], r, 2));
         for (int k = 0; k < ring.Length; k++)
         {
-            int i = ring[k], j = ring[(k + 1) % ring.Length];
+            int i = ring[k],
+                j = ring[(k + 1) % ring.Length];
             float chord = MathF.Sqrt(((x[i] - x[j]) * (x[i] - x[j])) + ((y[i] - y[j]) * (y[i] - y[j])));
             Assert.True(chord >= 100f - 1e-2f, $"chord {chord} shorter than L");
         }

@@ -18,7 +18,9 @@ internal static class LayoutTestGraphs
         for (int i = 0; i < attached; i++)
         {
             int parent = random.Next(anchors);
-            nodes.Add(new LayoutNode($"c{i}", new GraphSize(30f, 16f), $"n{parent}", new GraphPoint(nodes[parent].Size.Width + 8f, 0f)));
+            nodes.Add(
+                new LayoutNode($"c{i}", new GraphSize(30f, 16f), $"n{parent}", new GraphPoint(nodes[parent].Size.Width + 8f, 0f))
+            );
         }
 
         var edgeList = new List<LayoutEdge>(edges);

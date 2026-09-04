@@ -5,8 +5,14 @@ using Darkraise.Win32UI.Layout.Graph;
 
 public class LayeredGraphTests
 {
-    private static LayoutNode Node(string id, float w = 40f, float h = 20f, string? parent = null, float ox = 0f, float oy = 0f) =>
-        new(id, new GraphSize(w, h), parent, new GraphPoint(ox, oy));
+    private static LayoutNode Node(
+        string id,
+        float w = 40f,
+        float h = 20f,
+        string? parent = null,
+        float ox = 0f,
+        float oy = 0f
+    ) => new(id, new GraphSize(w, h), parent, new GraphPoint(ox, oy));
 
     private static LayeredGraph Build(LayoutNode[] nodes, params LayoutEdge[] edges) =>
         LayeredGraph.Build(new LayoutGraph(nodes, edges), 2f, swapAxes: false);
@@ -68,10 +74,16 @@ public class LayeredGraphTests
     {
         var g = Build(
             [Node("a"), Node("b"), Node("c"), Node("d")],
-            new("a", "b"), new("b", "c"), new("c", "d"), new("a", "c"), new("a", "d"));
+            new("a", "b"),
+            new("b", "c"),
+            new("c", "d"),
+            new("a", "c"),
+            new("a", "d")
+        );
         // a→c crosses layer 1; a→d crosses layers 1 and 2: one dummy per (source, layer) → 2 dummies.
         Assert.Equal(6, g.Count);
-        int d1 = 4, d2 = 5;
+        int d1 = 4,
+            d2 = 5;
         Assert.Equal(1, g.Layer[d1]);
         Assert.Equal(2, g.Layer[d2]);
         Assert.Equal([2, d2], g.Out[d1]);
@@ -83,7 +95,11 @@ public class LayeredGraphTests
     {
         var g = Build(
             [Node("a"), Node("x", parent: "a", ox: 48f), Node("b"), Node("y", parent: "b")],
-            new("x", "b"), new("a", "y"), new("x", "y"), new("a", "x"));
+            new("x", "b"),
+            new("a", "y"),
+            new("x", "y"),
+            new("a", "x")
+        );
         Assert.Equal(2, g.RealCount);
         Assert.Equal([1], g.Out[0]);
         Assert.Equal(88f, g.Width[0]);

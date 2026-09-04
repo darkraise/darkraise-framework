@@ -89,7 +89,11 @@ public class HierarchicalCoordinatesTests
         // Layer 1 is ordered [w, dummy-of-u] by hand; the constraint u before w wants Y(w) ≥ Y(u),
         // the column order wants u's dummy — and so u — below w. Dropping the alignment resolves it.
         // u→w keeps u in layer 0 (its nearest successor is w), so u→v spans two layers and gets a dummy.
-        var g = Build([Node("u"), Node("x"), Node("w"), Node("v")], [new("u", "v"), new("u", "w"), new("x", "w"), new("w", "v")], new LayoutOrderConstraint("u", "w"));
+        var g = Build(
+            [Node("u"), Node("x"), Node("w"), Node("v")],
+            [new("u", "v"), new("u", "w"), new("x", "w"), new("w", "v")],
+            new LayoutOrderConstraint("u", "w")
+        );
         Order(g, 1, 2, 4);
         var result = HierarchicalCoordinates.Assign(g, Options with { Compact = false });
         Assert.NotNull(result);
@@ -132,7 +136,8 @@ public class HierarchicalCoordinatesTests
         var g = Build(
             [Node("a"), Node("b"), Node("c"), Node("p"), Node("m"), Node("q")],
             [new("a", "b"), new("b", "c"), new("a", "c"), new("p", "m"), new("m", "q"), new("p", "q")],
-            new LayoutOrderConstraint("a", "b"));
+            new LayoutOrderConstraint("a", "b")
+        );
         Order(g, 1, 1, 6, 4, 7);
         var assigned = HierarchicalCoordinates.Assign(g, Options with { Compact = false });
         Assert.NotNull(assigned);

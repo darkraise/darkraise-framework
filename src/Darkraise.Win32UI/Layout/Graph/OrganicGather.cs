@@ -25,7 +25,8 @@ internal static class OrganicGather
         int[] rank,
         float columnGap,
         float rowGap,
-        IReadOnlyList<List<int>>? clusters)
+        IReadOnlyList<List<int>>? clusters
+    )
     {
         var ids = positions.Keys.OrderBy(id => rank[id]).ThenBy(id => id).ToList();
         int n = ids.Count;
@@ -50,7 +51,12 @@ internal static class OrganicGather
         var units = new List<int[]>();
         foreach (var cluster in clusters ?? [])
         {
-            var members = cluster.Where(index.ContainsKey).Select(id => index[id]).Where(i => unitOf[i] < 0).OrderBy(i => i).ToArray();
+            var members = cluster
+                .Where(index.ContainsKey)
+                .Select(id => index[id])
+                .Where(i => unitOf[i] < 0)
+                .OrderBy(i => i)
+                .ToArray();
             if (members.Length == 0)
                 continue;
             foreach (int i in members)
@@ -159,7 +165,8 @@ internal static class OrganicGather
         {
             float room = MathF.Abs(want);
             float sign = MathF.Sign(want);
-            float clearX = columnGap * Clearance, clearY = rowGap * Clearance;
+            float clearX = columnGap * Clearance,
+                clearY = rowGap * Clearance;
             if (alongX)
             {
                 // A flow link holds its column: the downstream end never comes within a gap of

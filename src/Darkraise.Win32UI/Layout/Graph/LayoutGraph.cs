@@ -16,7 +16,11 @@ public sealed class LayoutGraph
 
     private readonly Dictionary<string, string[]> _children = [];
 
-    public LayoutGraph(IReadOnlyList<LayoutNode> nodes, IReadOnlyList<LayoutEdge> edges, IReadOnlyList<LayoutOrderConstraint>? orderConstraints = null)
+    public LayoutGraph(
+        IReadOnlyList<LayoutNode> nodes,
+        IReadOnlyList<LayoutEdge> edges,
+        IReadOnlyList<LayoutOrderConstraint>? orderConstraints = null
+    )
     {
         ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(edges);
@@ -47,7 +51,10 @@ public sealed class LayoutGraph
             }
 
             if (!_index.ContainsKey(node.ParentId))
-                throw new ArgumentException($"Node '{node.Id}' is attached to '{node.ParentId}', which is not in the graph.", nameof(nodes));
+                throw new ArgumentException(
+                    $"Node '{node.Id}' is attached to '{node.ParentId}', which is not in the graph.",
+                    nameof(nodes)
+                );
             if (!children.TryGetValue(node.ParentId, out var list))
                 children[node.ParentId] = list = [];
             list.Add(node.Id);
@@ -80,7 +87,10 @@ public sealed class LayoutGraph
                     throw new ArgumentException($"Duplicate edge id '{edgeId}'.", nameof(edges));
             }
             if (!_index.ContainsKey(edges[i].SourceId))
-                throw new ArgumentException($"Edge {i} starts at '{edges[i].SourceId}', which is not in the graph.", nameof(edges));
+                throw new ArgumentException(
+                    $"Edge {i} starts at '{edges[i].SourceId}', which is not in the graph.",
+                    nameof(edges)
+                );
             if (!_index.ContainsKey(edges[i].TargetId))
                 throw new ArgumentException($"Edge {i} ends at '{edges[i].TargetId}', which is not in the graph.", nameof(edges));
         }
@@ -92,7 +102,10 @@ public sealed class LayoutGraph
             RequireAnchor(constraint.BeforeId, nameof(orderConstraints));
             RequireAnchor(constraint.AfterId, nameof(orderConstraints));
             if (constraint.BeforeId == constraint.AfterId)
-                throw new ArgumentException($"Order constraint on '{constraint.BeforeId}' names the same node twice.", nameof(orderConstraints));
+                throw new ArgumentException(
+                    $"Order constraint on '{constraint.BeforeId}' names the same node twice.",
+                    nameof(orderConstraints)
+                );
 
             if (!successors.TryGetValue(constraint.BeforeId, out var list))
                 successors[constraint.BeforeId] = list = [];
@@ -128,7 +141,10 @@ public sealed class LayoutGraph
         if (!_index.TryGetValue(id, out int i))
             throw new ArgumentException($"Order constraint names '{id}', which is not in the graph.", parameter);
         if (Nodes[i].ParentId is { } parentId)
-            throw new ArgumentException($"Order constraint names '{id}', which is attached to '{parentId}'; only anchors can be ordered.", parameter);
+            throw new ArgumentException(
+                $"Order constraint names '{id}', which is attached to '{parentId}'; only anchors can be ordered.",
+                parameter
+            );
     }
 
     public IReadOnlyList<LayoutNode> Nodes { get; }
@@ -169,9 +185,7 @@ public sealed class LayoutGraph
         }
 
         int rank = IndexOf(beforeId).CompareTo(IndexOf(afterId));
-        return rank != 0
-            ? rank < 0
-            : StringComparer.Ordinal.Compare(beforeId, afterId) < 0;
+        return rank != 0 ? rank < 0 : StringComparer.Ordinal.Compare(beforeId, afterId) < 0;
     }
 
     public LayoutNode this[string id] => Nodes[_index[id]];

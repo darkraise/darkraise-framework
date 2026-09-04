@@ -36,7 +36,8 @@ public class ForceDirectedLayoutTests
                 var rb = graph.Footprint(b);
                 var pa = at[a];
                 var pb = at[b];
-                bool apart = pa.X + ra.X + ra.Width <= pb.X + rb.X
+                bool apart =
+                    pa.X + ra.X + ra.Width <= pb.X + rb.X
                     || pb.X + rb.X + rb.Width <= pa.X + ra.X
                     || pa.Y + ra.Y + ra.Height <= pb.Y + rb.Y
                     || pb.Y + rb.Y + rb.Height <= pa.Y + ra.Y;
@@ -104,11 +105,14 @@ public class ForceDirectedLayoutTests
 
         var result = new ForceDirectedLayout().Compute(graph);
 
-        Assert.All(result.Positions.Values, point =>
-        {
-            Assert.True(float.IsFinite(point.X), $"X is {point.X}");
-            Assert.True(float.IsFinite(point.Y), $"Y is {point.Y}");
-        });
+        Assert.All(
+            result.Positions.Values,
+            point =>
+            {
+                Assert.True(float.IsFinite(point.X), $"X is {point.X}");
+                Assert.True(float.IsFinite(point.Y), $"Y is {point.Y}");
+            }
+        );
         AssertNoOverlap(graph, result.Positions);
     }
 
@@ -122,9 +126,7 @@ public class ForceDirectedLayoutTests
         var loose = new ForceDirectedLayout { Options = new() { Compactness = 0f } }.Compute(graph);
         var tight = new ForceDirectedLayout { Options = new() { Compactness = 0.6f } }.Compute(graph);
 
-        Assert.True(
-            Area(tight) < Area(loose),
-            $"gravity did not close the drawing: {Area(tight):0} vs {Area(loose):0}");
+        Assert.True(Area(tight) < Area(loose), $"gravity did not close the drawing: {Area(tight):0} vs {Area(loose):0}");
 
         static double Area(LayoutResult result)
         {

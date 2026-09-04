@@ -17,7 +17,8 @@ public sealed record LayoutNode(
     GraphPoint Offset = default,
     GraphRect? Clearance = null,
     int? OrderTieBreak = null,
-    int? PlacementRank = null)
+    int? PlacementRank = null
+)
 {
     /// <summary>The relative rectangle a layout must keep clear for this node's presentation.</summary>
     public GraphRect OwnClearance => Clearance ?? new GraphRect(0f, 0f, Size.Width, Size.Height);

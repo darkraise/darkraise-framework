@@ -47,24 +47,20 @@ internal readonly struct ExactRational : IEquatable<ExactRational>
 
     internal BigInteger Denominator { get; }
 
-    public bool Equals(ExactRational other) =>
-        Numerator == other.Numerator && Denominator == other.Denominator;
+    public bool Equals(ExactRational other) => Numerator == other.Numerator && Denominator == other.Denominator;
 
     public override bool Equals(object? obj) => obj is ExactRational other && Equals(other);
 
     public override int GetHashCode() => HashCode.Combine(Numerator, Denominator);
 
-    public static ExactRational operator +(ExactRational left, ExactRational right) => new(
-        (left.Numerator * right.Denominator) + (right.Numerator * left.Denominator),
-        left.Denominator * right.Denominator);
+    public static ExactRational operator +(ExactRational left, ExactRational right) =>
+        new((left.Numerator * right.Denominator) + (right.Numerator * left.Denominator), left.Denominator * right.Denominator);
 
-    public static ExactRational operator *(ExactRational left, ExactRational right) => new(
-        left.Numerator * right.Numerator,
-        left.Denominator * right.Denominator);
+    public static ExactRational operator *(ExactRational left, ExactRational right) =>
+        new(left.Numerator * right.Numerator, left.Denominator * right.Denominator);
 
-    public static ExactRational operator /(ExactRational left, ExactRational right) => new(
-        left.Numerator * right.Denominator,
-        left.Denominator * right.Numerator);
+    public static ExactRational operator /(ExactRational left, ExactRational right) =>
+        new(left.Numerator * right.Denominator, left.Denominator * right.Numerator);
 }
 
 /// <summary>Exact graph-space predicates used after broad-phase candidate filtering.</summary>
@@ -83,8 +79,7 @@ internal static class GraphGeometry
         float t0 = 0f;
         float t1 = 1f;
 
-        return Clip(a.X, b.X - a.X, minX, maxX, ref t0, ref t1)
-            && Clip(a.Y, b.Y - a.Y, minY, maxY, ref t0, ref t1);
+        return Clip(a.X, b.X - a.X, minX, maxX, ref t0, ref t1) && Clip(a.Y, b.Y - a.Y, minY, maxY, ref t0, ref t1);
     }
 
     /// <summary>Classifies the intersection of two closed line segments.</summary>
@@ -144,28 +139,23 @@ internal static class GraphGeometry
         GraphPoint b,
         GraphPoint c,
         GraphPoint d,
-        SegmentIntersectionKind kind) => CalculateContact(a, b, c, d, kind).At;
+        SegmentIntersectionKind kind
+    ) => CalculateContact(a, b, c, d, kind).At;
 
     /// <summary>
     /// Returns both the finite display representative and the normalized exact rational identity
     /// used for contact cardinality. Reversing either segment or swapping the segment pair preserves
     /// both values.
     /// </summary>
-    internal static GraphContact Contact(
-        GraphPoint a,
-        GraphPoint b,
-        GraphPoint c,
-        GraphPoint d,
-        SegmentIntersectionKind kind)
+    internal static GraphContact Contact(GraphPoint a, GraphPoint b, GraphPoint c, GraphPoint d, SegmentIntersectionKind kind)
     {
         ContactCalculation contact = CalculateContact(a, b, c, d, kind);
         if (!contact.HasSupportingLine)
         {
             return new GraphContact(
                 contact.At,
-                new ExactContactIdentity(
-                    ToRational(Dyadic.FromFloat(contact.At.X)),
-                    ToRational(Dyadic.FromFloat(contact.At.Y))));
+                new ExactContactIdentity(ToRational(Dyadic.FromFloat(contact.At.X)), ToRational(Dyadic.FromFloat(contact.At.Y)))
+            );
         }
 
         ExactRational parameter = ToRational(contact.TNumerator) / ToRational(contact.Denominator);
@@ -179,7 +169,8 @@ internal static class GraphGeometry
         GraphPoint b,
         GraphPoint c,
         GraphPoint d,
-        SegmentIntersectionKind kind)
+        SegmentIntersectionKind kind
+    )
     {
         if (kind is not (SegmentIntersectionKind.Proper or SegmentIntersectionKind.EndpointOnInterior))
             throw new ArgumentOutOfRangeException(nameof(kind));
@@ -226,13 +217,13 @@ internal static class GraphGeometry
         double exactY = (double)a.Y + (t * ((double)b.Y - a.Y));
         var contact = new GraphPoint((float)exactX, (float)exactY);
         RequireFinite(contact);
-        if (kind == SegmentIntersectionKind.Proper
-            && (!HasStrictlyInteriorProjection(contact, a, b)
-                || !HasStrictlyInteriorProjection(contact, c, d)))
+        if (
+            kind == SegmentIntersectionKind.Proper
+            && (!HasStrictlyInteriorProjection(contact, a, b) || !HasStrictlyInteriorProjection(contact, c, d))
+        )
         {
             Dyadic uNumerator = (qx * ry) - (qy * rx);
-            if (!IsStrictUnitRatio(tNumerator, denominator)
-                || !IsStrictUnitRatio(uNumerator, denominator))
+            if (!IsStrictUnitRatio(tNumerator, denominator) || !IsStrictUnitRatio(uNumerator, denominator))
             {
                 throw new InvalidOperationException("A Proper intersection must have exact interior parameters.");
             }
@@ -241,9 +232,10 @@ internal static class GraphGeometry
         return new ContactCalculation(contact, originX, originY, rx, ry, tNumerator, denominator, true);
     }
 
-    private static ExactRational ToRational(Dyadic value) => value.Exponent >= 0
-        ? new ExactRational(value.Significand << value.Exponent, BigInteger.One)
-        : new ExactRational(value.Significand, BigInteger.One << -value.Exponent);
+    private static ExactRational ToRational(Dyadic value) =>
+        value.Exponent >= 0
+            ? new ExactRational(value.Significand << value.Exponent, BigInteger.One)
+            : new ExactRational(value.Significand, BigInteger.One << -value.Exponent);
 
     private static GraphPoint ClosestRepresentableContact(
         GraphPoint rounded,
@@ -252,7 +244,8 @@ internal static class GraphGeometry
         GraphPoint a,
         GraphPoint b,
         GraphPoint c,
-        GraphPoint d)
+        GraphPoint d
+    )
     {
         IReadOnlyList<float> xs = RepresentableNeighbourhood(rounded.X);
         IReadOnlyList<float> ys = RepresentableNeighbourhood(rounded.Y);
@@ -265,12 +258,14 @@ internal static class GraphGeometry
             foreach (float y in ys)
             {
                 var candidate = new GraphPoint(x, y);
-                if (!float.IsFinite(x)
+                if (
+                    !float.IsFinite(x)
                     || !float.IsFinite(y)
                     || candidate == a
                     || candidate == b
                     || candidate == c
-                    || candidate == d)
+                    || candidate == d
+                )
                 {
                     continue;
                 }
@@ -279,8 +274,7 @@ internal static class GraphGeometry
                 double dy = (double)y - exactY;
                 double distance = (dx * dx) + (dy * dy);
                 SelectCloser(candidate, distance, ref closestDisplay, ref displayDistance);
-                if (HasStrictlyInteriorProjection(candidate, a, b)
-                    && HasStrictlyInteriorProjection(candidate, c, d))
+                if (HasStrictlyInteriorProjection(candidate, a, b) && HasStrictlyInteriorProjection(candidate, c, d))
                 {
                     SelectCloser(candidate, distance, ref closestInterior, ref interiorDistance);
                 }
@@ -313,15 +307,12 @@ internal static class GraphGeometry
         return values;
     }
 
-    private static void SelectCloser(
-        GraphPoint candidate,
-        double distance,
-        ref GraphPoint? closest,
-        ref double closestDistance)
+    private static void SelectCloser(GraphPoint candidate, double distance, ref GraphPoint? closest, ref double closestDistance)
     {
-        if (distance < closestDistance
-            || (distance == closestDistance
-                && (closest is null || ComparePoint(candidate, closest.Value) < 0)))
+        if (
+            distance < closestDistance
+            || (distance == closestDistance && (closest is null || ComparePoint(candidate, closest.Value) < 0))
+        )
         {
             closest = candidate;
             closestDistance = distance;
@@ -340,8 +331,7 @@ internal static class GraphGeometry
     {
         double dx = (double)b.X - a.X;
         double dy = (double)b.Y - a.Y;
-        double parameter = ((((double)point.X - a.X) * dx) + (((double)point.Y - a.Y) * dy))
-            / ((dx * dx) + (dy * dy));
+        double parameter = ((((double)point.X - a.X) * dx) + (((double)point.Y - a.Y) * dy)) / ((dx * dx) + (dy * dy));
         return parameter > 0d && parameter < 1d;
     }
 
@@ -364,7 +354,8 @@ internal static class GraphGeometry
     /// <summary>Lists every intersecting segment pair in deterministic source-segment then target-segment order.</summary>
     public static IReadOnlyList<(int A, int B, SegmentIntersectionKind Kind)> PolylineIntersections(
         IReadOnlyList<GraphPoint> a,
-        IReadOnlyList<GraphPoint> b)
+        IReadOnlyList<GraphPoint> b
+    )
     {
         var intersections = new List<(int A, int B, SegmentIntersectionKind Kind)>();
         for (int ai = 1; ai < a.Count; ai++)
@@ -433,13 +424,10 @@ internal static class GraphGeometry
         && point.Y <= MathF.Max(a.Y, b.Y) + Epsilon;
 
     private static SegmentIntersectionKind ClassifyPointSegment(GraphPoint point, GraphPoint a, GraphPoint b) =>
-        OnSegment(a, b, point)
-            ? SegmentIntersectionKind.EndpointOnInterior
-            : SegmentIntersectionKind.None;
+        OnSegment(a, b, point) ? SegmentIntersectionKind.EndpointOnInterior : SegmentIntersectionKind.None;
 
-    private static GraphPoint Midpoint(GraphPoint a, GraphPoint b) => new(
-        (float)(((double)a.X + b.X) / 2d),
-        (float)(((double)a.Y + b.Y) / 2d));
+    private static GraphPoint Midpoint(GraphPoint a, GraphPoint b) =>
+        new((float)(((double)a.X + b.X) / 2d), (float)(((double)a.Y + b.Y) / 2d));
 
     // Compare perpendicular distance to the shared graph-coordinate epsilon. Raw cross-product
     // tolerance is scale dependent: it made remote tiny parallel segments look collinear while
@@ -468,8 +456,7 @@ internal static class GraphGeometry
         // coordinate differences. The length path needs five basic operations and sqrt; 16u is
         // a conservative relative enclosure. Only values separated from both intervals are used.
         const double unitRoundoff = 1.1102230246251565e-16; // 2^-53
-        double crossError = ((3d + (16d * unitRoundoff)) * unitRoundoff)
-            * (Math.Abs(left) + Math.Abs(right));
+        double crossError = ((3d + (16d * unitRoundoff)) * unitRoundoff) * (Math.Abs(left) + Math.Abs(right));
         double toleranceError = 16d * unitRoundoff * tolerance;
         double guard = crossError + toleranceError;
         if (absoluteCross < tolerance - guard)
@@ -488,8 +475,7 @@ internal static class GraphGeometry
         Dyadic pointY = Dyadic.FromFloat(point.Y) - Dyadic.FromFloat(a.Y);
         Dyadic cross = (deltaX * pointY) - (deltaY * pointX);
         Dyadic epsilon = Dyadic.FromFloat(Epsilon);
-        Dyadic thresholdSquared = (epsilon * epsilon)
-            * ((deltaX * deltaX) + (deltaY * deltaY));
+        Dyadic thresholdSquared = (epsilon * epsilon) * ((deltaX * deltaX) + (deltaY * deltaY));
         return (cross * cross) <= thresholdSquared ? 0 : cross.Sign;
     }
 
@@ -530,11 +516,13 @@ internal static class GraphGeometry
 
             const int retainedBits = 60;
             int numeratorShift = Math.Max(0, checked((int)BigInteger.Abs(numerator.Significand).GetBitLength()) - retainedBits);
-            int denominatorShift = Math.Max(0, checked((int)BigInteger.Abs(denominator.Significand).GetBitLength()) - retainedBits);
+            int denominatorShift = Math.Max(
+                0,
+                checked((int)BigInteger.Abs(denominator.Significand).GetBitLength()) - retainedBits
+            );
             double numeratorMantissa = (double)(numerator.Significand >> numeratorShift);
             double denominatorMantissa = (double)(denominator.Significand >> denominatorShift);
-            int exponent = checked(
-                numerator.Exponent + numeratorShift - denominator.Exponent - denominatorShift);
+            int exponent = checked(numerator.Exponent + numeratorShift - denominator.Exponent - denominatorShift);
             return Math.ScaleB(numeratorMantissa / denominatorMantissa, exponent);
         }
 
@@ -547,9 +535,7 @@ internal static class GraphGeometry
             if (exponentBits == 0 && fraction == 0)
                 return new(BigInteger.Zero, 0);
 
-            BigInteger significand = exponentBits == 0
-                ? fraction
-                : (1 << 23) | fraction;
+            BigInteger significand = exponentBits == 0 ? fraction : (1 << 23) | fraction;
             if (negative)
                 significand = -significand;
             return new(significand, exponentBits == 0 ? -149 : exponentBits - 150);
@@ -567,16 +553,20 @@ internal static class GraphGeometry
         {
             int exponent = Math.Min(left.Exponent, right.Exponent);
             return new(
-                (left.Significand << (left.Exponent - exponent))
-                    + (right.Significand << (right.Exponent - exponent)),
-                exponent);
+                (left.Significand << (left.Exponent - exponent)) + (right.Significand << (right.Exponent - exponent)),
+                exponent
+            );
         }
 
         public static Dyadic operator -(Dyadic left, Dyadic right) => left + -right;
+
         public static Dyadic operator -(Dyadic value) => new(-value.Significand, value.Exponent);
+
         public static Dyadic operator *(Dyadic left, Dyadic right) =>
             new(left.Significand * right.Significand, left.Exponent + right.Exponent);
+
         public static bool operator <=(Dyadic left, Dyadic right) => left.CompareTo(right) <= 0;
+
         public static bool operator >=(Dyadic left, Dyadic right) => left.CompareTo(right) >= 0;
     }
 
@@ -588,5 +578,6 @@ internal static class GraphGeometry
         Dyadic DirectionY,
         Dyadic TNumerator,
         Dyadic Denominator,
-        bool HasSupportingLine);
+        bool HasSupportingLine
+    );
 }

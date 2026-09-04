@@ -21,10 +21,24 @@ public class NodeGraphStepChannelTests
         return graph;
     }
 
-    private static GraphNode Node(string id, float x, float y) => new() { Id = id, X = x, Y = y, Width = 100f, Height = 40f };
+    private static GraphNode Node(string id, float x, float y) =>
+        new()
+        {
+            Id = id,
+            X = x,
+            Y = y,
+            Width = 100f,
+            Height = 40f,
+        };
 
     private static GraphEdge Edge(string id, string from, string to) =>
-        new() { Id = id, SourceId = from, TargetId = to, Routing = GraphEdgeRouting.SmoothStep };
+        new()
+        {
+            Id = id,
+            SourceId = from,
+            TargetId = to,
+            Routing = GraphEdgeRouting.SmoothStep,
+        };
 
     /// <summary>The x of the vertical run: the one segment whose two ends share an x but not a y.</summary>
     private static float StepX(NodeGraph graph, string edgeId)
@@ -55,7 +69,14 @@ public class NodeGraphStepChannelTests
     [Fact]
     public void StepAt_PlacesTheVerticalRunAtTheGivenCoordinate()
     {
-        var context = new EdgeRouteContext(new GraphPoint(100f, 20f), HandleSide.Right, new GraphPoint(200f, 170f), HandleSide.Left, BorderRadius: 0f, StepAt: 130f);
+        var context = new EdgeRouteContext(
+            new GraphPoint(100f, 20f),
+            HandleSide.Right,
+            new GraphPoint(200f, 170f),
+            HandleSide.Left,
+            BorderRadius: 0f,
+            StepAt: 130f
+        );
 
         var path = SmoothStepEdgeRouter.Instance.Route(context);
 
@@ -79,7 +100,9 @@ public class NodeGraphStepChannelTests
     {
         var graph = FanIn(spread: true);
 
-        float x1 = StepX(graph, "e1"), x2 = StepX(graph, "e2"), x3 = StepX(graph, "e3");
+        float x1 = StepX(graph, "e1"),
+            x2 = StepX(graph, "e2"),
+            x3 = StepX(graph, "e3");
         Assert.True(x1 > 100f && x1 < 200f);
         Assert.True(x2 > 100f && x2 < 200f);
         Assert.True(x3 > 100f && x3 < 200f);

@@ -12,7 +12,16 @@ internal static class StressRelaxation
 {
     private const int Unreached = int.MaxValue;
 
-    public static bool Run(StressStructure s, float[] x, float[] y, float L, StressLayoutOptions options, (int Before, int After)[] pairs, int[][] carry, out int iterations)
+    public static bool Run(
+        StressStructure s,
+        float[] x,
+        float[] y,
+        float L,
+        StressLayoutOptions options,
+        (int Before, int After)[] pairs,
+        int[][] carry,
+        out int iterations
+    )
     {
         iterations = 0;
         int n = s.Count;
@@ -43,7 +52,9 @@ internal static class StressRelaxation
             float largest = 0f;
             foreach (int i in s.BfsOrder)
             {
-                float sumW = 0f, sumX = 0f, sumY = 0f;
+                float sumW = 0f,
+                    sumX = 0f,
+                    sumY = 0f;
 
                 for (int k = 0; k < targetId[i].Length; k++)
                 {
@@ -86,10 +97,12 @@ internal static class StressRelaxation
                         continue;
                     // Push off the segment along its normal; a point exactly on the line takes
                     // the segment's left normal so the direction is defined and deterministic.
-                    float nx = x[i] - px, ny = y[i] - py;
+                    float nx = x[i] - px,
+                        ny = y[i] - py;
                     if (dist < 1e-4f)
                     {
-                        float ex = x[b] - x[a], ey = y[b] - y[a];
+                        float ex = x[b] - x[a],
+                            ey = y[b] - y[a];
                         float len = MathF.Max(1e-4f, MathF.Sqrt((ex * ex) + (ey * ey)));
                         nx = ey / len;
                         ny = -ex / len;
@@ -120,7 +133,17 @@ internal static class StressRelaxation
         return true;
     }
 
-    private static void Accumulate(float[] x, float[] y, int i, int j, float ideal, float w, ref float sumW, ref float sumX, ref float sumY)
+    private static void Accumulate(
+        float[] x,
+        float[] y,
+        int i,
+        int j,
+        float ideal,
+        float w,
+        ref float sumW,
+        ref float sumX,
+        ref float sumY
+    )
     {
         float dx = x[i] - x[j];
         float dy = y[i] - y[j];
@@ -139,10 +162,12 @@ internal static class StressRelaxation
 
     private static (float X, float Y, float Distance) Nearest(float ax, float ay, float bx, float by, float px, float py)
     {
-        float ex = bx - ax, ey = by - ay;
+        float ex = bx - ax,
+            ey = by - ay;
         float len2 = (ex * ex) + (ey * ey);
         float t = len2 < 1e-8f ? 0f : Math.Clamp((((px - ax) * ex) + ((py - ay) * ey)) / len2, 0f, 1f);
-        float qx = ax + (t * ex), qy = ay + (t * ey);
+        float qx = ax + (t * ex),
+            qy = ay + (t * ey);
         return (qx, qy, MathF.Sqrt(((px - qx) * (px - qx)) + ((py - qy) * (py - qy))));
     }
 

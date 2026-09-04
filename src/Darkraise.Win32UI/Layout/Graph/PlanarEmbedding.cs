@@ -1,11 +1,6 @@
 namespace Darkraise.Win32UI.Layout.Graph;
 
-internal readonly record struct PlanarEdge(
-    int Id,
-    int A,
-    int B,
-    int ReferencePriority = 2,
-    int FlowRank = 0);
+internal readonly record struct PlanarEdge(int Id, int A, int B, int ReferencePriority = 2, int FlowRank = 0);
 
 internal sealed record PlanarEmbeddingResult(
     bool InputIsPlanar,
@@ -13,7 +8,8 @@ internal sealed record PlanarEmbeddingResult(
     IReadOnlyList<PlanarEdge> AcceptedEdges,
     IReadOnlyList<PlanarEdge> ResidualEdges,
     IReadOnlyDictionary<int, IReadOnlyList<int>> ParallelEdgeIds,
-    IReadOnlyList<int> SelfLoopEdgeIds);
+    IReadOnlyList<int> SelfLoopEdgeIds
+);
 
 /// <summary>
 /// Computes a deterministic cyclic embedding of a simple undirected quotient graph. The
@@ -28,8 +24,8 @@ internal static class PlanarEmbedding
     /// </summary>
     internal static IReadOnlyDictionary<int, IReadOnlyList<int>>? TryComputeExactSimple(
         int nodeCount,
-        IReadOnlyList<PlanarEdge> simpleEdges) =>
-        LeftRightPlanarity.TryEmbed(nodeCount, simpleEdges);
+        IReadOnlyList<PlanarEdge> simpleEdges
+    ) => LeftRightPlanarity.TryEmbed(nodeCount, simpleEdges);
 
     public static PlanarEmbeddingResult Compute(int nodeCount, IReadOnlyList<PlanarEdge> edges)
     {
@@ -50,20 +46,19 @@ internal static class PlanarEmbedding
         if (duplicateIds.Length > 0)
             throw new ArgumentException(
                 $"Edge ids must be unique. Duplicate ids: {string.Join(", ", duplicateIds)}.",
-                nameof(edges));
+                nameof(edges)
+            );
 
         foreach (var edge in orderedInput)
         {
             if ((uint)edge.A >= (uint)nodeCount || (uint)edge.B >= (uint)nodeCount)
                 throw new ArgumentOutOfRangeException(
                     nameof(edges),
-                    $"Edge {edge.Id} has endpoint ({edge.A}, {edge.B}) outside [0, {nodeCount}).");
+                    $"Edge {edge.Id} has endpoint ({edge.A}, {edge.B}) outside [0, {nodeCount})."
+                );
         }
 
-        var selfLoops = orderedInput
-            .Where(edge => edge.A == edge.B)
-            .Select(edge => edge.Id)
-            .ToArray();
+        var selfLoops = orderedInput.Where(edge => edge.A == edge.B).Select(edge => edge.Id).ToArray();
         var groups = orderedInput
             .Where(edge => edge.A != edge.B)
             .GroupBy(edge => (A: Math.Min(edge.A, edge.B), B: Math.Max(edge.A, edge.B)))
@@ -119,8 +114,8 @@ internal static class PlanarEmbedding
 
             accepted = new StableList<PlanarEdge>(acceptedBuilder);
             residual = new StableList<PlanarEdge>(residualBuilder);
-            rotation = acceptedRotation
-                ?? throw new InvalidOperationException("A non-planar graph produced no accepted planar edge.");
+            rotation =
+                acceptedRotation ?? throw new InvalidOperationException("A non-planar graph produced no accepted planar edge.");
         }
 
         return new PlanarEmbeddingResult(
@@ -129,7 +124,8 @@ internal static class PlanarEmbedding
             accepted,
             residual,
             new StableDictionary<int, IReadOnlyList<int>>(parallelIds),
-            new StableList<int>(selfLoops));
+            new StableList<int>(selfLoops)
+        );
     }
 
     private sealed class LeftRightPlanarity
@@ -186,16 +182,17 @@ internal static class PlanarEmbedding
                 _adjacency[edges[edge].B].Add(edge);
             }
             for (int node = 0; node < nodeCount; node++)
-                _adjacency[node].Sort((left, right) =>
-                {
-                    int byNeighbor = Other(left, node).CompareTo(Other(right, node));
-                    return byNeighbor != 0 ? byNeighbor : edges[left].Id.CompareTo(edges[right].Id);
-                });
+                _adjacency[node]
+                    .Sort(
+                        (left, right) =>
+                        {
+                            int byNeighbor = Other(left, node).CompareTo(Other(right, node));
+                            return byNeighbor != 0 ? byNeighbor : edges[left].Id.CompareTo(edges[right].Id);
+                        }
+                    );
         }
 
-        public static IReadOnlyDictionary<int, IReadOnlyList<int>>? TryEmbed(
-            int nodeCount,
-            IReadOnlyList<PlanarEdge> edges)
+        public static IReadOnlyDictionary<int, IReadOnlyList<int>>? TryEmbed(int nodeCount, IReadOnlyList<PlanarEdge> edges)
         {
             if (nodeCount > 2 && edges.Count > (3L * nodeCount) - 6)
                 return null;
@@ -239,7 +236,8 @@ internal static class PlanarEmbedding
             var result = new SortedDictionary<int, IReadOnlyList<int>>();
             for (int node = 0; node < _nodeCount; node++)
             {
-                var ids = _rotation[node].Values()
+                var ids = _rotation[node]
+                    .Values()
                     .Select(neighbor => edgeByPair[(Math.Min(node, neighbor), Math.Max(node, neighbor))])
                     .ToList();
                 RotateToSmallest(ids);
@@ -350,11 +348,9 @@ internal static class PlanarEmbedding
                 {
                     _reference[pair.Right.Low] = _lowPointEdge[parent];
                 }
-            }
-            while (_conflicts.Count > _stackBottom[edge]);
+            } while (_conflicts.Count > _stackBottom[edge]);
 
-            while (_conflicts.Count > 0
-                   && (Conflicts(_conflicts[^1].Left, edge) || Conflicts(_conflicts[^1].Right, edge)))
+            while (_conflicts.Count > 0 && (Conflicts(_conflicts[^1].Left, edge) || Conflicts(_conflicts[^1].Right, edge)))
             {
                 var pair = PopConflict();
                 if (Conflicts(pair.Right, edge))
@@ -417,10 +413,8 @@ internal static class PlanarEmbedding
                 var pair = _conflicts[^1];
                 int leftHigh = pair.Left.High;
                 int rightHigh = pair.Right.High;
-                _reference[edge] = leftHigh >= 0
-                    && (rightHigh < 0 || _lowPoint[leftHigh] > _lowPoint[rightHigh])
-                        ? leftHigh
-                        : rightHigh;
+                _reference[edge] =
+                    leftHigh >= 0 && (rightHigh < 0 || _lowPoint[leftHigh] > _lowPoint[rightHigh]) ? leftHigh : rightHigh;
             }
         }
 
@@ -467,8 +461,7 @@ internal static class PlanarEmbedding
             return byTarget != 0 ? byTarget : _edges[left].Id.CompareTo(_edges[right].Id);
         }
 
-        private bool Conflicts(Interval interval, int edge) =>
-            !interval.IsEmpty && _lowPoint[interval.High] > _lowPoint[edge];
+        private bool Conflicts(Interval interval, int edge) => !interval.IsEmpty && _lowPoint[interval.High] > _lowPoint[edge];
 
         private int Lowest(ConflictPair pair)
         {
@@ -500,8 +493,7 @@ internal static class PlanarEmbedding
             _rotation[node].InsertBefore(neighbor, reference);
         }
 
-        private static List<int>[] NewLists(int count) =>
-            Enumerable.Range(0, count).Select(_ => new List<int>()).ToArray();
+        private static List<int>[] NewLists(int count) => Enumerable.Range(0, count).Select(_ => new List<int>()).ToArray();
 
         private static void RotateToSmallest(List<int> values)
         {
@@ -523,6 +515,7 @@ internal static class PlanarEmbedding
             public int Low { get; set; } = low;
             public int High { get; set; } = high;
             public bool IsEmpty => Low < 0 && High < 0;
+
             public Interval Copy() => new(Low, High);
         }
 
@@ -587,8 +580,7 @@ internal static class PlanarEmbedding
                 {
                     yield return current.Neighbor;
                     current = current.Next!;
-                }
-                while (current != _first);
+                } while (current != _first);
             }
 
             private static void InsertBetween(RotationEntry entry, RotationEntry previous, RotationEntry next)
@@ -614,10 +606,15 @@ internal static class PlanarEmbedding
 
         public int Count => _values.Length;
         public T this[int index] => _values[index];
+
         public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)_values).GetEnumerator();
+
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _values.GetEnumerator();
+
         public bool Equals(StableList<T>? other) => other is not null && _values.SequenceEqual(other._values);
+
         public override bool Equals(object? obj) => obj is IReadOnlyList<T> values && _values.SequenceEqual(values);
+
         public override int GetHashCode()
         {
             var hash = new HashCode();
@@ -628,7 +625,8 @@ internal static class PlanarEmbedding
     }
 
     private sealed class StableDictionary<TKey, TValue>
-        : IReadOnlyDictionary<TKey, TValue>, IEquatable<StableDictionary<TKey, TValue>>
+        : IReadOnlyDictionary<TKey, TValue>,
+            IEquatable<StableDictionary<TKey, TValue>>
         where TKey : notnull
     {
         private readonly Dictionary<TKey, TValue> _values;
@@ -645,15 +643,20 @@ internal static class PlanarEmbedding
         public IEnumerable<TKey> Keys => _keys;
         public IEnumerable<TValue> Values => _keys.Select(key => _values[key]);
         public TValue this[TKey key] => _values[key];
+
         public bool ContainsKey(TKey key) => _values.ContainsKey(key);
+
         public bool TryGetValue(TKey key, out TValue value) => _values.TryGetValue(key, out value!);
+
         public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() =>
             _keys.Select(key => new KeyValuePair<TKey, TValue>(key, _values[key])).GetEnumerator();
+
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-        public bool Equals(StableDictionary<TKey, TValue>? other) =>
-            other is not null && this.SequenceEqual(other);
-        public override bool Equals(object? obj) =>
-            obj is IReadOnlyDictionary<TKey, TValue> other && this.SequenceEqual(other);
+
+        public bool Equals(StableDictionary<TKey, TValue>? other) => other is not null && this.SequenceEqual(other);
+
+        public override bool Equals(object? obj) => obj is IReadOnlyDictionary<TKey, TValue> other && this.SequenceEqual(other);
+
         public override int GetHashCode()
         {
             var hash = new HashCode();

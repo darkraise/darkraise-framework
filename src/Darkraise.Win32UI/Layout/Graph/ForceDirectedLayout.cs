@@ -78,9 +78,7 @@ public sealed class ForceDirectedLayout : IGraphLayout
         var order = new List<(int Before, int After)>();
         foreach (var constraint in graph.OrderConstraints)
         {
-            if (index.TryGetValue(constraint.BeforeId, out int u)
-                && index.TryGetValue(constraint.AfterId, out int v)
-                && u != v)
+            if (index.TryGetValue(constraint.BeforeId, out int u) && index.TryGetValue(constraint.AfterId, out int v) && u != v)
                 order.Add((u, v));
         }
 
@@ -93,7 +91,8 @@ public sealed class ForceDirectedLayout : IGraphLayout
         // and a separation free to move down the cross axis would spend the meaning to buy room.
         Separate(n, width, height, cx, cy, acrossOnly: order.Count > 0);
 
-        float minX = float.MaxValue, minY = float.MaxValue;
+        float minX = float.MaxValue,
+            minY = float.MaxValue;
         for (int i = 0; i < n; i++)
         {
             minX = MathF.Min(minX, cx[i] - (width[i] / 2f));
@@ -103,7 +102,8 @@ public sealed class ForceDirectedLayout : IGraphLayout
         for (int i = 0; i < n; i++)
             positions[anchors[i].Id] = new GraphPoint(
                 MathF.Round(cx[i] - (width[i] / 2f) - minX - boxX[i]),
-                MathF.Round(cy[i] - (height[i] / 2f) - minY - boxY[i]));
+                MathF.Round(cy[i] - (height[i] / 2f) - minY - boxY[i])
+            );
 
         if (Options.EdgeStyle != LayoutEdgeStyle.Orthogonal)
             StraightOcclusionPass.Run(
@@ -112,7 +112,8 @@ public sealed class ForceDirectedLayout : IGraphLayout
                 leftToRight: true,
                 Options.MinimumNodeDistance,
                 Options.EdgeStyle == LayoutEdgeStyle.Curved ? Options.MinimumNodeDistance : 0f,
-                StraightOcclusionPass.DefaultPasses);
+                StraightOcclusionPass.DefaultPasses
+            );
 
         var rank = anchors.Select(anchor => anchor.Id).ToList();
         if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
@@ -121,7 +122,8 @@ public sealed class ForceDirectedLayout : IGraphLayout
         repaired += LayoutOrderRepair.SeparateAcross(graph, positions, Options.MinimumNodeDistance);
         return new LayoutResult(
             positions,
-            LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight: true, Options.EdgeStyle));
+            LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight: true, Options.EdgeStyle)
+        );
     }
 
     /// <summary>Every node on one spiral, in rank order: a spread start with no randomness in it.</summary>
@@ -149,7 +151,8 @@ public sealed class ForceDirectedLayout : IGraphLayout
         List<(int Before, int After)> order,
         float[] height,
         float[] cx,
-        float[] cy)
+        float[] cy
+    )
     {
         if (n < 2)
             return;
@@ -235,7 +238,8 @@ public sealed class ForceDirectedLayout : IGraphLayout
             // graph keep drifting: nothing pulls on a leaf but its one edge.
             if (Options.Compactness > 0f)
             {
-                float gx = 0f, gy = 0f;
+                float gx = 0f,
+                    gy = 0f;
                 for (int i = 0; i < n; i++)
                 {
                     gx += cx[i] / n;
@@ -322,7 +326,8 @@ public sealed class ForceDirectedLayout : IGraphLayout
     /// <summary>The guaranteed fallback: grow the gaps, not the boxes, until nothing overlaps.</summary>
     private static void Inflate(int n, float[] width, float[] height, float[] cx, float[] cy, float gap)
     {
-        float centreX = 0f, centreY = 0f;
+        float centreX = 0f,
+            centreY = 0f;
         for (int i = 0; i < n; i++)
         {
             centreX += cx[i] / n;
@@ -333,14 +338,16 @@ public sealed class ForceDirectedLayout : IGraphLayout
         {
             bool clear = true;
             for (int i = 0; i < n && clear; i++)
-                for (int j = i + 1; j < n; j++)
-                {
-                    if (MathF.Abs(cx[i] - cx[j]) >= ((width[i] + width[j]) / 2f) + gap
-                        || MathF.Abs(cy[i] - cy[j]) >= ((height[i] + height[j]) / 2f) + gap)
-                        continue;
-                    clear = false;
-                    break;
-                }
+            for (int j = i + 1; j < n; j++)
+            {
+                if (
+                    MathF.Abs(cx[i] - cx[j]) >= ((width[i] + width[j]) / 2f) + gap
+                    || MathF.Abs(cy[i] - cy[j]) >= ((height[i] + height[j]) / 2f) + gap
+                )
+                    continue;
+                clear = false;
+                break;
+            }
 
             if (clear)
                 return;

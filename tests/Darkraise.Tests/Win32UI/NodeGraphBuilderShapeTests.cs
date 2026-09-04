@@ -24,7 +24,10 @@ public class NodeGraphBuilderShapeTests
     [Fact]
     public void ExtensionsReturnTheirReceiver()
     {
-        var node = new GraphNode { Id = "n", Type = "shape" }.Shape(GraphShape.Cloud).Style(s => s.Dash = GraphDash.Dashed).Perimeter();
+        var node = new GraphNode { Id = "n", Type = "shape" }
+            .Shape(GraphShape.Cloud)
+            .Style(s => s.Dash = GraphDash.Dashed)
+            .Perimeter();
         Assert.Equal(GraphShape.Cloud, node.Shape);
         Assert.Equal(GraphDash.Dashed, node.Style.Dash);
 

@@ -21,8 +21,11 @@ public static class ScrReader
         uint version = reader.ReadUInt32LE();
         if (version < ScrScript.MinVersion || version > ScrScript.MaxVersion)
         {
-            throw new ResFormatException(FormatName, 0,
-                $"Unsupported script version {version}; expected {ScrScript.MinVersion}-{ScrScript.MaxVersion}.");
+            throw new ResFormatException(
+                FormatName,
+                0,
+                $"Unsupported script version {version}; expected {ScrScript.MinVersion}-{ScrScript.MaxVersion}."
+            );
         }
 
         uint offset = reader.ReadUInt32LE();
@@ -39,8 +42,11 @@ public static class ScrReader
 
         if (reader.Position != offset)
         {
-            throw new ResFormatException(FormatName, reader.Position,
-                $"Local-vars offset mismatch: header declares {offset}, global section ended at {reader.Position}.");
+            throw new ResFormatException(
+                FormatName,
+                reader.Position,
+                $"Local-vars offset mismatch: header declares {offset}, global section ended at {reader.Position}."
+            );
         }
 
         byte[] tail = span[reader.Position..].ToArray();
@@ -77,8 +83,13 @@ public static class ScrReader
                 break;
             case ScrVarType.Array:
                 arrayCount = reader.ReadInt32LE();
-                ScrCursor.EnsureCountFits(arrayCount, MinElementSize, reader.Remaining, reader.Position,
-                    $"array variable '{name}' element count");
+                ScrCursor.EnsureCountFits(
+                    arrayCount,
+                    MinElementSize,
+                    reader.Remaining,
+                    reader.Position,
+                    $"array variable '{name}' element count"
+                );
                 for (int i = 0; i < arrayCount; i++)
                 {
                     string elementName = ScrCursor.ReadWideString(data, ref reader);
@@ -93,8 +104,11 @@ public static class ScrReader
                         // cursor and never has to reproduce them. Here the throw stays: ScrVar has
                         // nowhere to put an element payload, so refusing the file is what keeps the
                         // byte-identical-rewrite guarantee honest.
-                        throw new ResFormatException(FormatName, reader.Position,
-                            $"Array variable '{name}' element {i} carries unsupported data (name '{elementName}', type {elementType}); refusing to silently discard it.");
+                        throw new ResFormatException(
+                            FormatName,
+                            reader.Position,
+                            $"Array variable '{name}' element {i} carries unsupported data (name '{elementName}', type {elementType}); refusing to silently discard it."
+                        );
                     }
                 }
                 break;

@@ -45,10 +45,7 @@ public class HostMeasureInvalidationTests
 
         pane.Add(new Panel());
 
-        Assert.True(
-            host.LayoutCount > before,
-            $"expected the render host to re-measure, but PerformLayout stayed at {before}"
-        );
+        Assert.True(host.LayoutCount > before, $"expected the render host to re-measure, but PerformLayout stayed at {before}");
     }
 
     [Fact]
@@ -62,10 +59,7 @@ public class HostMeasureInvalidationTests
         tree.Nodes.Add(new TreeNode { Text = "one" });
         tree.RefreshNodes();
 
-        Assert.True(
-            host.LayoutCount > before,
-            $"expected the render host to re-measure, but PerformLayout stayed at {before}"
-        );
+        Assert.True(host.LayoutCount > before, $"expected the render host to re-measure, but PerformLayout stayed at {before}");
     }
 
     [Fact]
@@ -79,10 +73,7 @@ public class HostMeasureInvalidationTests
         list.Items.Add("one");
         list.RefreshItems();
 
-        Assert.True(
-            host.LayoutCount > before,
-            $"expected the render host to re-measure, but PerformLayout stayed at {before}"
-        );
+        Assert.True(host.LayoutCount > before, $"expected the render host to re-measure, but PerformLayout stayed at {before}");
     }
 
     [Fact]

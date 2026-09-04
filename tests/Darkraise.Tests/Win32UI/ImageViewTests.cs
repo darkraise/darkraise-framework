@@ -235,7 +235,12 @@ public class ImageViewTests
     [Fact]
     public void NativeSizeImageLargerThanBox_CanPan()
     {
-        var view = new ImageView { Width = 100, Height = 100, SizeMode = ImageSizeMode.None };
+        var view = new ImageView
+        {
+            Width = 100,
+            Height = 100,
+            SizeMode = ImageSizeMode.None,
+        };
         view.SetImage(new byte[400 * 400 * 4], 400, 400);
 
         Assert.True(view.CanPan);
@@ -244,7 +249,12 @@ public class ImageViewTests
     [Fact]
     public void NativeSizeImageSmallerThanBox_CannotPan()
     {
-        var view = new ImageView { Width = 400, Height = 400, SizeMode = ImageSizeMode.None };
+        var view = new ImageView
+        {
+            Width = 400,
+            Height = 400,
+            SizeMode = ImageSizeMode.None,
+        };
         view.SetImage(new byte[50 * 50 * 4], 50, 50);
 
         Assert.False(view.CanPan);
@@ -254,7 +264,12 @@ public class ImageViewTests
     public void ZoomedInPastFit_CanPan()
     {
         // Regression test: ensure that the existing behaviour (zoom > 1 allows panning) is preserved.
-        var view = new ImageView { Width = 100, Height = 100, SizeMode = ImageSizeMode.Fit };
+        var view = new ImageView
+        {
+            Width = 100,
+            Height = 100,
+            SizeMode = ImageSizeMode.Fit,
+        };
         view.SetImage(new byte[64 * 64 * 4], 64, 64);
         view.Zoom = 2f;
 
@@ -267,7 +282,12 @@ public class ImageViewTests
     public void Drag_PannableImage_UpdatesPanOffset()
     {
         // Native size larger than box (the case this task enables): drag must move the image.
-        var view = new ImageView { Width = 100, Height = 100, SizeMode = ImageSizeMode.None };
+        var view = new ImageView
+        {
+            Width = 100,
+            Height = 100,
+            SizeMode = ImageSizeMode.None,
+        };
         view.SetImage(new byte[400 * 400 * 4], 400, 400);
 
         var (panXBefore, panYBefore) = view.TestGetPanOffset();
@@ -287,7 +307,12 @@ public class ImageViewTests
     public void Drag_NonPannableImage_DoesNotUpdatePanOffset()
     {
         // Small image in a large box: drag must be ignored.
-        var view = new ImageView { Width = 400, Height = 400, SizeMode = ImageSizeMode.None };
+        var view = new ImageView
+        {
+            Width = 400,
+            Height = 400,
+            SizeMode = ImageSizeMode.None,
+        };
         view.SetImage(new byte[50 * 50 * 4], 50, 50);
 
         var (panXBefore, panYBefore) = view.TestGetPanOffset();

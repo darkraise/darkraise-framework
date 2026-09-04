@@ -53,7 +53,8 @@ public class TreeLayoutTests
         // r → a (leaf), r → b → {b1, b2}. b's subtree is two rows tall at depth 2, one at depth 1.
         var graph = new LayoutGraph(
             [Node("r"), Node("a"), Node("b"), Node("b1"), Node("b2")],
-            [new("r", "a"), new("r", "b"), new("b", "b1"), new("b", "b2")]);
+            [new("r", "a"), new("r", "b"), new("b", "b1"), new("b", "b2")]
+        );
         var result = new TreeLayout().Compute(graph);
         Assert.Equal(new GraphPoint(80f, 0f), result.Positions["a"]);
         Assert.Equal(new GraphPoint(80f, 36f), result.Positions["b"]);

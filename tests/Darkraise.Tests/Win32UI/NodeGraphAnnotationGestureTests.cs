@@ -276,7 +276,15 @@ public class NodeGraphAnnotationGestureTests
     [Theory]
     [InlineData(GraphAnnotationHandle.TopRight, 450, 120, 100f, 120f, 350f, 180f)]
     [InlineData(GraphAnnotationHandle.BottomLeft, 130, 340, 130f, 100f, 270f, 240f)]
-    public void TheOtherTwoCornersMoveTheirOwnEdges(GraphAnnotationHandle handle, int toX, int toY, float x, float y, float w, float h)
+    public void TheOtherTwoCornersMoveTheirOwnEdges(
+        GraphAnnotationHandle handle,
+        int toX,
+        int toY,
+        float x,
+        float y,
+        float w,
+        float h
+    )
     {
         var (graph, annotation) = Selected();
         PressHandle(graph, annotation, handle);

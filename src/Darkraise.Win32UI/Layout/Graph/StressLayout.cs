@@ -55,7 +55,8 @@ public sealed class StressLayout : IGraphLayout
         Inflate(x, y, halfW, halfH, Options.NodeSpacing, L);
 
         // Anchor top-left from centres, shifted so the footprints start at (0, 0), then rounded.
-        float minX = float.PositiveInfinity, minY = float.PositiveInfinity;
+        float minX = float.PositiveInfinity,
+            minY = float.PositiveInfinity;
         for (int i = 0; i < n; i++)
         {
             minX = MathF.Min(minX, x[i] - halfW[i]);
@@ -77,7 +78,10 @@ public sealed class StressLayout : IGraphLayout
             return LayoutResult.Refused("The order constraints could not be satisfied by the stress layout.");
         LayoutOrderRepair.SeparateAcross(graph, positions, Options.NodeSpacing);
 
-        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight: true, Options.EdgeStyle));
+        return new LayoutResult(
+            positions,
+            LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight: true, Options.EdgeStyle)
+        );
     }
 
     /// <summary>Scale X about the left edge until width / height is the aspect; Y is untouched.</summary>
@@ -85,8 +89,12 @@ public sealed class StressLayout : IGraphLayout
     {
         if (!float.IsFinite(aspect) || aspect <= 0f || x.Length < 2)
             return;
-        float minX = x.Min(), maxX = x.Max(), minY = y.Min(), maxY = y.Max();
-        float width = maxX - minX, height = maxY - minY;
+        float minX = x.Min(),
+            maxX = x.Max(),
+            minY = y.Min(),
+            maxY = y.Max();
+        float width = maxX - minX,
+            height = maxY - minY;
         if (width <= 0f || height <= 0f)
             return;
         float factor = (aspect * height) / width;
@@ -130,7 +138,8 @@ public sealed class StressLayout : IGraphLayout
 
         if (scale <= 1f)
             return;
-        float cx = x.Average(), cy = y.Average();
+        float cx = x.Average(),
+            cy = y.Average();
         for (int i = 0; i < n; i++)
         {
             x[i] = cx + ((x[i] - cx) * scale);

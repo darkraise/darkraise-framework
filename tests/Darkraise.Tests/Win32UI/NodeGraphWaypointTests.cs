@@ -18,7 +18,10 @@ public class NodeGraphWaypointTests
     {
         var path = StraightEdgeRouter.Instance.Route(LeftToRight(new GraphPoint(100f, 0f), new GraphPoint(100f, 200f)));
         var points = path.Segments.Select(s => s.To).ToArray();
-        Assert.Equal([new GraphPoint(0f, 0f), new GraphPoint(100f, 0f), new GraphPoint(100f, 200f), new GraphPoint(300f, 200f)], points);
+        Assert.Equal(
+            [new GraphPoint(0f, 0f), new GraphPoint(100f, 0f), new GraphPoint(100f, 200f), new GraphPoint(300f, 200f)],
+            points
+        );
     }
 
     [Fact]

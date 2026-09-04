@@ -138,7 +138,10 @@ public sealed class AsyncContent : Panel
 
     private static Control DefaultPlaceholder()
     {
-        var host = new Panel { Layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Center, Justify = StackJustify.Center } };
+        var host = new Panel
+        {
+            Layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Center, Justify = StackJustify.Center },
+        };
         host.Add(new Spinner { Variant = Spinner.SpinnerVariant.Muted });
         return host;
     }

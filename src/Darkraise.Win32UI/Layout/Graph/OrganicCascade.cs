@@ -29,7 +29,8 @@ internal static class OrganicCascade
         float edgeSpacing,
         HashSet<int> pinned,
         int foldColumns,
-        float minimumGap)
+        float minimumGap
+    )
     {
         int fold = Math.Max(2, foldColumns);
         float gapFloor = MathF.Max(columnGap, minimumGap);
@@ -145,12 +146,16 @@ internal static class OrganicCascade
                         .SelectMany(node => outgoing[node].Concat(incoming[node]))
                         .Where(n => members.Contains(n) && n != parent && !branch[child].Contains(n))
                         .ToList();
-                    key[child] = outside.Count == 0
-                        ? (Middle(child), placed[child].X)
-                        : (outside.Average(Middle), outside.Average(n => placed[n].X));
+                    key[child] =
+                        outside.Count == 0
+                            ? (Middle(child), placed[child].X)
+                            : (outside.Average(Middle), outside.Average(n => placed[n].X));
                 }
 
-                children[parent] = list.OrderBy(child => key[child].Y).ThenBy(child => key[child].X).ThenBy(child => rank[child]).ToList();
+                children[parent] = list.OrderBy(child => key[child].Y)
+                    .ThenBy(child => key[child].X)
+                    .ThenBy(child => rank[child])
+                    .ToList();
             }
         }
 
@@ -199,7 +204,8 @@ internal static class OrganicCascade
             // every ordered set keeps its order; an unconstrained one is free to go.
             foreach (int id in ids.Where(id => parentsOf[id].Count > 1).OrderBy(id => rank[id]))
             {
-                float lowest = float.NegativeInfinity, highest = float.PositiveInfinity;
+                float lowest = float.NegativeInfinity,
+                    highest = float.PositiveInfinity;
                 if (pinned.Contains(id))
                 {
                     var siblings = children[HangParent(id)];

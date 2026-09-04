@@ -68,12 +68,7 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
             new(2, "free", 2, new GraphRect(0f, 0f, 100f, 70f), new()),
         ];
 
-        var packed = OrganicIslandPacker.Pack(
-            islands,
-            [new OrganicIslandPackingPrecedence(0, 1)],
-            Gap,
-            Gap,
-            1.25f);
+        var packed = OrganicIslandPacker.Pack(islands, [new OrganicIslandPackingPrecedence(0, 1)], Gap, Gap, 1.25f);
         var boxes = islands.ToDictionary(item => item.Id, item => Translate(item.Bounds, packed[item.Id]));
 
         Assert.True(ComesBefore(boxes[0], boxes[1]));
@@ -89,12 +84,7 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
             new(1, "before", 1, new GraphRect(0f, 0f, 200f, 40f), new()),
             new(2, "after", 2, new GraphRect(0f, 0f, 10f, 10f), new()),
         ];
-        var packed = OrganicIslandPacker.Pack(
-            islands,
-            [new OrganicIslandPackingPrecedence(1, 2)],
-            Gap,
-            Gap,
-            1.25f);
+        var packed = OrganicIslandPacker.Pack(islands, [new OrganicIslandPackingPrecedence(1, 2)], Gap, Gap, 1.25f);
         var boxes = islands.ToDictionary(item => item.Id, item => Translate(item.Bounds, packed[item.Id]));
 
         Assert.True(IsRepositoryOrdered(boxes[1], boxes[2]));
@@ -103,16 +93,12 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         var graph = new LayoutGraph(
             [Node("free", 100f, 100f), Node("before", 200f, 40f), Node("after", 10f, 10f)],
             [],
-            [new LayoutOrderConstraint("before", "after")]);
-        var result = new OrganicLayout
-        {
-            Options = new() { PackingHintOf = _ => new OrganicIslandPackingHint() },
-        }.Compute(graph);
+            [new LayoutOrderConstraint("before", "after")]
+        );
+        var result = new OrganicLayout { Options = new() { PackingHintOf = _ => new OrganicIslandPackingHint() } }.Compute(graph);
 
         Assert.True(result.Applied, result.Refusal);
-        Assert.True(IsRepositoryOrdered(
-            At(graph, result, "before"),
-            At(graph, result, "after")));
+        Assert.True(IsRepositoryOrdered(At(graph, result, "before"), At(graph, result, "after")));
     }
 
     [Fact]
@@ -215,19 +201,24 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     [Fact]
     public void DeclarationRibbonWrapsAboveTheWorldAndKeepsTheGlobalAspect()
     {
-        var islands = Enumerable.Range(0, 10)
+        var islands = Enumerable
+            .Range(0, 10)
             .Select(index => new OrganicIslandPackingItem(
                 index,
                 $"decl-{index:D2}",
                 index,
                 new GraphRect(0f, 0f, 100f, 20f),
-                new OrganicIslandPackingHint(PreferTop: true)))
-            .Append(new OrganicIslandPackingItem(
-                10,
-                "world",
-                10,
-                new GraphRect(0f, 0f, 300f, 200f),
-                new OrganicIslandPackingHint(PreferUpperLeft: true)))
+                new OrganicIslandPackingHint(PreferTop: true)
+            ))
+            .Append(
+                new OrganicIslandPackingItem(
+                    10,
+                    "world",
+                    10,
+                    new GraphRect(0f, 0f, 300f, 200f),
+                    new OrganicIslandPackingHint(PreferUpperLeft: true)
+                )
+            )
             .ToArray();
 
         var packed = OrganicIslandPacker.Pack(islands, [], Gap, Gap, 1.25f);
@@ -249,7 +240,8 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         for (int seed = 0; seed < seeds; seed++)
         {
             var random = new Random(0x51A7 + seed);
-            var islands = Enumerable.Range(0, 36)
+            var islands = Enumerable
+                .Range(0, 36)
                 .Select(index => new OrganicIslandPackingItem(
                     index,
                     $"s{seed:D2}-{index:D2}",
@@ -258,10 +250,12 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
                         index % 5 == 0 ? -8f : 0f,
                         index % 7 == 0 ? -6f : 0f,
                         random.Next(28, 181),
-                        random.Next(24, 151)),
-                    index == 0
-                        ? new OrganicIslandPackingHint(PreferUpperLeft: true)
-                        : index % 11 == 0 ? new OrganicIslandPackingHint(PreferRightOrLower: true) : new()))
+                        random.Next(24, 151)
+                    ),
+                    index == 0 ? new OrganicIslandPackingHint(PreferUpperLeft: true)
+                        : index % 11 == 0 ? new OrganicIslandPackingHint(PreferRightOrLower: true)
+                        : new()
+                ))
                 .ToArray();
 
             var first = OrganicIslandPacker.Pack(islands, [], 18f, 16f, 1.25f);
@@ -282,9 +276,7 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     [Fact]
     public void LegacyNoHintPackingReproducesTheTaskEightCoordinates()
     {
-        var disconnected = new LayoutGraph(
-            [Node("a", 40f, 20f), Node("b", 40f, 20f), Node("c", 40f, 20f)],
-            []);
+        var disconnected = new LayoutGraph([Node("a", 40f, 20f), Node("b", 40f, 20f), Node("c", 40f, 20f)], []);
         var disconnectedResult = new OrganicLayout().Compute(disconnected);
 
         Assert.True(disconnectedResult.Applied, disconnectedResult.Refusal);
@@ -294,7 +286,8 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
 
         var multiIsland = new LayoutGraph(
             [Node("a", 40f, 20f), Node("b", 40f, 20f), Node("c", 40f, 20f), Node("d", 40f, 20f)],
-            [new LayoutEdge("a", "b"), new LayoutEdge("c", "d")]);
+            [new LayoutEdge("a", "b"), new LayoutEdge("c", "d")]
+        );
         var multiIslandResult = new OrganicLayout().Compute(multiIsland);
 
         Assert.True(multiIslandResult.Applied, multiIslandResult.Refusal);
@@ -311,16 +304,19 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         OrganicIslandPackingPrecedence[] cycle = [new(0, 1), new(1, 0)];
 
         var first = Assert.Throws<OrganicIslandPackingPrecedenceException>(() =>
-            OrganicIslandPacker.Pack(islands, cycle, Gap, Gap, 1.25f));
+            OrganicIslandPacker.Pack(islands, cycle, Gap, Gap, 1.25f)
+        );
         var second = Assert.Throws<OrganicIslandPackingPrecedenceException>(() =>
-            OrganicIslandPacker.Pack(islands, cycle, Gap, Gap, 1.25f));
+            OrganicIslandPacker.Pack(islands, cycle, Gap, Gap, 1.25f)
+        );
 
         Assert.Equal(first.Message, second.Message);
         Assert.Contains("0", first.Message, StringComparison.Ordinal);
         Assert.Contains("1", first.Message, StringComparison.Ordinal);
 
         var self = Assert.Throws<OrganicIslandPackingPrecedenceException>(() =>
-            OrganicIslandPacker.Pack([Item(7, 80f, 40f)], [new(7, 7)], Gap, Gap, 1.25f));
+            OrganicIslandPacker.Pack([Item(7, 80f, 40f)], [new(7, 7)], Gap, Gap, 1.25f)
+        );
         Assert.Contains("7", self.Message, StringComparison.Ordinal);
     }
 
@@ -329,14 +325,12 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     {
         var nodes = new List<LayoutNode>
         {
-            Node("g1", 50f, 24f), Node("g2", 50f, 24f),
+            Node("g1", 50f, 24f),
+            Node("g2", 50f, 24f),
             Node("planet", 84f, 42f),
             Node("world", 92f, 50f),
         };
-        var edges = new List<LayoutEdge>
-        {
-            new("g1", "planet"), new("g2", "planet"),
-        };
+        var edges = new List<LayoutEdge> { new("g1", "planet"), new("g2", "planet") };
         for (int index = 0; index < 9; index++)
         {
             nodes.Add(Node($"leaf-{index}", 60f, 30f));
@@ -365,31 +359,27 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     public void LargeHintedPackingHasLogarithmicBalancedRowWork()
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var small = OrganicIslandPacker.PackDetailed(
-            VariedItems(1_024), [], Gap, Gap, 1.25f);
-        var medium = OrganicIslandPacker.PackDetailed(
-            VariedItems(2_048), [], Gap, Gap, 1.25f);
-        var large = OrganicIslandPacker.PackDetailed(
-            VariedItems(4_096), [], Gap, Gap, 1.25f);
-        var repeated = OrganicIslandPacker.PackDetailed(
-            VariedItems(4_096).Reverse().ToArray(), [], Gap, Gap, 1.25f);
-        var partitionedSmall = OrganicIslandPacker.PackDetailed(
-            VariedItems(1_024), LayeredPrecedence(1_024), Gap, Gap, 1.25f);
-        var partitionedMedium = OrganicIslandPacker.PackDetailed(
-            VariedItems(2_048), LayeredPrecedence(2_048), Gap, Gap, 1.25f);
+        var small = OrganicIslandPacker.PackDetailed(VariedItems(1_024), [], Gap, Gap, 1.25f);
+        var medium = OrganicIslandPacker.PackDetailed(VariedItems(2_048), [], Gap, Gap, 1.25f);
+        var large = OrganicIslandPacker.PackDetailed(VariedItems(4_096), [], Gap, Gap, 1.25f);
+        var repeated = OrganicIslandPacker.PackDetailed(VariedItems(4_096).Reverse().ToArray(), [], Gap, Gap, 1.25f);
+        var partitionedSmall = OrganicIslandPacker.PackDetailed(VariedItems(1_024), LayeredPrecedence(1_024), Gap, Gap, 1.25f);
+        var partitionedMedium = OrganicIslandPacker.PackDetailed(VariedItems(2_048), LayeredPrecedence(2_048), Gap, Gap, 1.25f);
         watch.Stop();
         output.WriteLine(
             "balanced-row comparisons: 1024={0}, 2048={1}, 4096={2}; six hinted packs={3}",
             small.Diagnostics.RowComparisons,
             medium.Diagnostics.RowComparisons,
             large.Diagnostics.RowComparisons,
-            watch.Elapsed);
+            watch.Elapsed
+        );
         output.WriteLine(
             "bounded partition probes: 1024={0}, 2048={1}; candidates={2}/{3}",
             partitionedSmall.Diagnostics.PartitionProbes,
             partitionedMedium.Diagnostics.PartitionProbes,
             partitionedSmall.Diagnostics.CandidateEvaluations,
-            partitionedMedium.Diagnostics.CandidateEvaluations);
+            partitionedMedium.Diagnostics.CandidateEvaluations
+        );
 
         Assert.Equal(1_024, small.Translations.Count);
         Assert.Equal(2_048, medium.Translations.Count);
@@ -403,25 +393,17 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         Assert.Equal(280_380, partitionedSmall.Diagnostics.PartitionProbes);
         Assert.Equal(560_880, partitionedMedium.Diagnostics.PartitionProbes);
         Assert.InRange(
-            partitionedMedium.Diagnostics.PartitionProbes
-                / (double)partitionedSmall.Diagnostics.PartitionProbes,
+            partitionedMedium.Diagnostics.PartitionProbes / (double)partitionedSmall.Diagnostics.PartitionProbes,
             1.9d,
-            2.1d);
+            2.1d
+        );
         Assert.True(small.Diagnostics.RowComparisons > small.Diagnostics.ItemCount);
         AssertComparisonsAreNLogN(small.Diagnostics);
         AssertComparisonsAreNLogN(medium.Diagnostics);
         AssertComparisonsAreNLogN(large.Diagnostics);
-        Assert.InRange(
-            medium.Diagnostics.RowComparisons / (double)small.Diagnostics.RowComparisons,
-            1.5d,
-            2.7d);
-        Assert.InRange(
-            large.Diagnostics.RowComparisons / (double)medium.Diagnostics.RowComparisons,
-            1.5d,
-            2.7d);
-        Assert.Equal(
-            large.Translations.OrderBy(pair => pair.Key),
-            repeated.Translations.OrderBy(pair => pair.Key));
+        Assert.InRange(medium.Diagnostics.RowComparisons / (double)small.Diagnostics.RowComparisons, 1.5d, 2.7d);
+        Assert.InRange(large.Diagnostics.RowComparisons / (double)medium.Diagnostics.RowComparisons, 1.5d, 2.7d);
+        Assert.Equal(large.Translations.OrderBy(pair => pair.Key), repeated.Translations.OrderBy(pair => pair.Key));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"hinted packing took {watch.Elapsed}");
     }
 
@@ -429,17 +411,18 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     public void ReferenceBodiesRemainStructuralAcrossLinkStyleVariations()
     {
         var graph = ReferenceGraph();
-        OrganicIslandPackingHint PackingHint(string id) => id.StartsWith("decl-", StringComparison.Ordinal)
-            ? new(PreferTop: true)
+        OrganicIslandPackingHint PackingHint(string id) =>
+            id.StartsWith("decl-", StringComparison.Ordinal) ? new(PreferTop: true)
             : id == "world" ? new(PreferUpperLeft: true)
             : id.StartsWith("dialog-", StringComparison.Ordinal) ? new(PreferRightOrLower: true)
             : new();
-        OrganicLayoutHint Hint(string id) => id switch
-        {
-            "world" => OrganicLayoutHint.FanFull,
-            _ when id.StartsWith("dialog-", StringComparison.Ordinal) => OrganicLayoutHint.Cascade,
-            _ => OrganicLayoutHint.Auto,
-        };
+        OrganicLayoutHint Hint(string id) =>
+            id switch
+            {
+                "world" => OrganicLayoutHint.FanFull,
+                _ when id.StartsWith("dialog-", StringComparison.Ordinal) => OrganicLayoutHint.Cascade,
+                _ => OrganicLayoutHint.Auto,
+            };
 
         var reference = new OrganicLayout
         {
@@ -462,22 +445,25 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
 
         Assert.True(reference.Applied, reference.Refusal);
         Assert.True(varied.Applied, varied.Refusal);
-        Assert.Equal(
-            reference.Positions.OrderBy(pair => pair.Key),
-            varied.Positions.OrderBy(pair => pair.Key));
+        Assert.Equal(reference.Positions.OrderBy(pair => pair.Key), varied.Positions.OrderBy(pair => pair.Key));
 
-        float declarationBottom = new[] { "decl-a", "decl-b", "decl-c" }
-            .Max(id => reference.Positions[id].Y + graph.Footprint(id).Bottom);
+        float declarationBottom = new[] { "decl-a", "decl-b", "decl-c" }.Max(id =>
+            reference.Positions[id].Y + graph.Footprint(id).Bottom
+        );
         Assert.All(
             graph.Anchors.Where(node => !node.Id.StartsWith("decl-", StringComparison.Ordinal)),
-            node => Assert.True(
-                reference.Positions[node.Id].Y + graph.Footprint(node.Id).Y > declarationBottom,
-                $"{node.Id} was not below the declaration ribbon"));
+            node =>
+                Assert.True(
+                    reference.Positions[node.Id].Y + graph.Footprint(node.Id).Y > declarationBottom,
+                    $"{node.Id} was not below the declaration ribbon"
+                )
+        );
 
         string[] ringIds = ["state-a", "state-b", "state-c", "state-d", "state-e", "state-f"];
         var ringCentre = new GraphPoint(
             ringIds.Average(id => Centre(graph, reference, id).X),
-            ringIds.Average(id => Centre(graph, reference, id).Y));
+            ringIds.Average(id => Centre(graph, reference, id).Y)
+        );
         var ringRadii = ringIds.Select(id => Distance(ringCentre, Centre(graph, reference, id))).ToArray();
         float ringCv = StandardDeviation(ringRadii) / ringRadii.Average();
         Assert.InRange(ringCv, 0f, 0.15f);
@@ -490,8 +476,8 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
             new("dialog-b", "dialog-join"),
             new("dialog-join", "dialog-end"),
         ];
-        float monotoneFraction = cascadeEdges.Count(edge =>
-            Centre(graph, reference, edge.TargetId).X > Centre(graph, reference, edge.SourceId).X)
+        float monotoneFraction =
+            cascadeEdges.Count(edge => Centre(graph, reference, edge.TargetId).X > Centre(graph, reference, edge.SourceId).X)
             / (float)cascadeEdges.Length;
         Assert.InRange(monotoneFraction, 0.90f, 1f);
         Assert.InRange(reference.Metrics.Width / reference.Metrics.Height, 1.1f, 1.5f);
@@ -513,19 +499,27 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
             Node("dialog-b", 76f, 36f),
             Node("dialog-join", 76f, 36f),
             Node("dialog-end", 76f, 36f),
-            Node("small-a", 86f, 42f), Node("small-a-leaf", 60f, 30f),
-            Node("small-b", 74f, 38f), Node("small-b-leaf", 58f, 28f),
-            Node("small-c", 82f, 40f), Node("small-c-leaf", 62f, 30f),
-            Node("small-d", 70f, 34f), Node("small-d-leaf", 54f, 26f),
+            Node("small-a", 86f, 42f),
+            Node("small-a-leaf", 60f, 30f),
+            Node("small-b", 74f, 38f),
+            Node("small-b-leaf", 58f, 28f),
+            Node("small-c", 82f, 40f),
+            Node("small-c-leaf", 62f, 30f),
+            Node("small-d", 70f, 34f),
+            Node("small-d-leaf", 54f, 26f),
         };
         var edges = new List<LayoutEdge>
         {
             new("planet", "world"),
-            new("dialog-root", "dialog-a"), new("dialog-root", "dialog-b"),
-            new("dialog-a", "dialog-join"), new("dialog-b", "dialog-join"),
+            new("dialog-root", "dialog-a"),
+            new("dialog-root", "dialog-b"),
+            new("dialog-a", "dialog-join"),
+            new("dialog-b", "dialog-join"),
             new("dialog-join", "dialog-end"),
-            new("small-a", "small-a-leaf"), new("small-b", "small-b-leaf"),
-            new("small-c", "small-c-leaf"), new("small-d", "small-d-leaf"),
+            new("small-a", "small-a-leaf"),
+            new("small-b", "small-b-leaf"),
+            new("small-c", "small-c-leaf"),
+            new("small-d", "small-d-leaf"),
         };
         for (int index = 0; index < 7; index++)
         {
@@ -550,45 +544,40 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         new(id, $"item-{id:D3}", id, new GraphRect(0f, 0f, width, height), new());
 
     private static OrganicIslandPackingItem[] VariedItems(int count) =>
-        Enumerable.Range(0, count)
+        Enumerable
+            .Range(0, count)
             .Select(index => new OrganicIslandPackingItem(
                 index,
                 $"varied-{index:D5}",
                 index % 17,
                 new GraphRect(0f, 0f, 24f + ((index * 47) % 157), 20f + ((index * 31) % 139)),
-                new OrganicIslandPackingHint(
-                    PreferUpperLeft: index == 0,
-                    PreferRightOrLower: index % 19 == 0)))
+                new OrganicIslandPackingHint(PreferUpperLeft: index == 0, PreferRightOrLower: index % 19 == 0)
+            ))
             .ToArray();
 
     private static OrganicIslandPackingPrecedence[] LayeredPrecedence(int count) =>
-        Enumerable.Range(7, count - 7)
-            .Select(index => new OrganicIslandPackingPrecedence(index - 7, index))
-            .ToArray();
+        Enumerable.Range(7, count - 7).Select(index => new OrganicIslandPackingPrecedence(index - 7, index)).ToArray();
 
     private static void AssertComparisonsAreNLogN(OrganicIslandPackingDiagnostics diagnostics)
     {
-        double limit = 8d
+        double limit =
+            8d
             * diagnostics.WidthCandidateCount
             * diagnostics.OrderCandidateCount
             * diagnostics.ItemCount
             * Math.Ceiling(Math.Log2(diagnostics.ItemCount + 1d));
         Assert.True(
             diagnostics.RowComparisons <= limit,
-            $"{diagnostics.RowComparisons} balanced-row comparisons exceeded {limit} for {diagnostics.ItemCount} items");
+            $"{diagnostics.RowComparisons} balanced-row comparisons exceeded {limit} for {diagnostics.ItemCount} items"
+        );
     }
 
     private static GraphRect At(LayoutGraph graph, LayoutResult result, string id)
     {
         var footprint = graph.Footprint(id);
         var position = result.Positions[id];
-        return new GraphRect(
-            position.X + footprint.X,
-            position.Y + footprint.Y,
-            footprint.Width,
-            footprint.Height);
+        return new GraphRect(position.X + footprint.X, position.Y + footprint.Y, footprint.Width, footprint.Height);
     }
-
 
     /// <summary>
     /// No drawn link may cut a card on <paramref name="hub"/>'s fan. A hub's linked neighbour sits in
@@ -602,8 +591,8 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
     private static void AssertNoEdgeCutsAFanSpoke(LayoutGraph graph, LayoutResult result, string hub)
     {
         var fan = Assert.Single(result.RigidGroups, group => group.NodeIds.Contains(hub));
-        var spokes = fan.NodeIds
-            .Where(id => !string.Equals(id, hub, StringComparison.Ordinal) && graph[id].ParentId is null)
+        var spokes = fan
+            .NodeIds.Where(id => !string.Equals(id, hub, StringComparison.Ordinal) && graph[id].ParentId is null)
             .ToArray();
         Assert.NotEmpty(spokes);
 
@@ -612,16 +601,20 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
             var card = GrownCard(graph, result, spoke);
             foreach (var edge in graph.Edges)
             {
-                if (string.Equals(graph.AnchorOf(edge.SourceId), spoke, StringComparison.Ordinal)
-                    || string.Equals(graph.AnchorOf(edge.TargetId), spoke, StringComparison.Ordinal))
+                if (
+                    string.Equals(graph.AnchorOf(edge.SourceId), spoke, StringComparison.Ordinal)
+                    || string.Equals(graph.AnchorOf(edge.TargetId), spoke, StringComparison.Ordinal)
+                )
                     continue;
 
                 Assert.False(
                     GraphGeometry.SegmentIntersectsRect(
                         DrawnCentre(graph, result, edge.SourceId),
                         DrawnCentre(graph, result, edge.TargetId),
-                        card),
-                    $"link {edge.SourceId} -> {edge.TargetId} cuts fan spoke {spoke} at {card}");
+                        card
+                    ),
+                    $"link {edge.SourceId} -> {edge.TargetId} cuts fan spoke {spoke} at {card}"
+                );
             }
         }
     }
@@ -637,7 +630,8 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         var parent = result.Positions[node.ParentId];
         return new GraphPoint(
             parent.X + node.Offset.X + (node.Size.Width / 2f),
-            parent.Y + node.Offset.Y + (node.Size.Height / 2f));
+            parent.Y + node.Offset.Y + (node.Size.Height / 2f)
+        );
     }
 
     /// <summary>A node's presentation rectangle with the layout's own gap around it, so a link that
@@ -650,7 +644,8 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
             position.X + footprint.X - Gap,
             position.Y + footprint.Y - Gap,
             footprint.Width + (2f * Gap),
-            footprint.Height + (2f * Gap));
+            footprint.Height + (2f * Gap)
+        );
     }
 
     private static GraphPoint Centre(LayoutGraph graph, LayoutResult result, string id)
@@ -659,7 +654,8 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         var position = result.Positions[id];
         return new GraphPoint(
             position.X + footprint.X + (footprint.Width / 2f),
-            position.Y + footprint.Y + (footprint.Height / 2f));
+            position.Y + footprint.Y + (footprint.Height / 2f)
+        );
     }
 
     private static GraphRect Translate(GraphRect rect, GraphPoint translation) =>
@@ -683,10 +679,11 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
                 var b = list[second];
                 Assert.True(
                     a.Right + gapX <= b.X + GraphGeometry.Epsilon
-                    || b.Right + gapX <= a.X + GraphGeometry.Epsilon
-                    || a.Bottom + verticalGap <= b.Y + GraphGeometry.Epsilon
-                    || b.Bottom + verticalGap <= a.Y + GraphGeometry.Epsilon,
-                    $"{a} and {b} do not retain the component gap");
+                        || b.Right + gapX <= a.X + GraphGeometry.Epsilon
+                        || a.Bottom + verticalGap <= b.Y + GraphGeometry.Epsilon
+                        || b.Bottom + verticalGap <= a.Y + GraphGeometry.Epsilon,
+                    $"{a} and {b} do not retain the component gap"
+                );
             }
         }
     }
@@ -700,8 +697,7 @@ public class OrganicIslandPackerTests(ITestOutputHelper output)
         return MathF.Sqrt(values.Sum(value => (value - mean) * (value - mean)) / values.Count);
     }
 
-    private static float Angle(GraphPoint origin, GraphPoint point) =>
-        MathF.Atan2(point.Y - origin.Y, point.X - origin.X);
+    private static float Angle(GraphPoint origin, GraphPoint point) => MathF.Atan2(point.Y - origin.Y, point.X - origin.X);
 
     private static float AngularDistance(float left, float right)
     {

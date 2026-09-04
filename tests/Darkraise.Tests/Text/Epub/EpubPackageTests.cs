@@ -77,9 +77,7 @@ public class EpubPackageTests
     {
         using var stream = new MemoryStream(EpubPackageFixture.Create());
 
-        Assert.Throws<EpubParseException>(() =>
-            EpubPackage.Open(stream, leaveOpen: true, new EpubPackageOptions(MaxEntries: 3))
-        );
+        Assert.Throws<EpubParseException>(() => EpubPackage.Open(stream, leaveOpen: true, new EpubPackageOptions(MaxEntries: 3)));
     }
 
     [Fact]
@@ -118,9 +116,7 @@ public class EpubPackageTests
     public void OpenRejectsDuplicateNormalizedArchivePaths()
     {
         using var stream = new MemoryStream(
-            EpubPackageFixture.Create(archive =>
-                EpubPackageFixture.Write(archive, "OEBPS/./chapter.xhtml", "duplicate")
-            )
+            EpubPackageFixture.Create(archive => EpubPackageFixture.Write(archive, "OEBPS/./chapter.xhtml", "duplicate"))
         );
 
         Assert.Throws<EpubParseException>(() => EpubPackage.Open(stream, leaveOpen: true));
@@ -256,8 +252,8 @@ public class EpubPackageTests
     [Fact]
     public void OpenExposesRenditionAndReadingDirectionMetadata()
     {
-        var opf = EpubPackageFixture.DefaultOpfXml
-            .Replace(
+        var opf = EpubPackageFixture
+            .DefaultOpfXml.Replace(
                 "<dc:language>en</dc:language>",
                 "<dc:language>en</dc:language><meta property=\"rendition:layout\">pre-paginated</meta>"
             )
@@ -302,20 +298,25 @@ internal sealed class CountingStream(Stream inner) : Stream
     }
 
     public override void Flush() => inner.Flush();
+
     public override int Read(byte[] buffer, int offset, int count)
     {
         var read = inner.Read(buffer, offset, count);
         BytesRead += read;
         return read;
     }
+
     public override int Read(Span<byte> buffer)
     {
         var read = inner.Read(buffer);
         BytesRead += read;
         return read;
     }
+
     public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
     public override void SetLength(long value) => inner.SetLength(value);
+
     public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
 
     protected override void Dispose(bool disposing)

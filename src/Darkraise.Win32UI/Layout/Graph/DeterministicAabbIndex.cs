@@ -45,8 +45,13 @@ internal sealed class DeterministicAabbIndex<T>
         {
             foreach (Node node in frontier)
                 node.RecomputeBounds();
-            frontier = frontier.Select(node => node.Parent).Where(node => node is not null)
-                .Cast<Node>().Distinct().OrderBy(node => node.MinimumStableId).ToArray();
+            frontier = frontier
+                .Select(node => node.Parent)
+                .Where(node => node is not null)
+                .Cast<Node>()
+                .Distinct()
+                .OrderBy(node => node.MinimumStableId)
+                .ToArray();
         }
     }
 
@@ -61,8 +66,7 @@ internal sealed class DeterministicAabbIndex<T>
     {
         for (int index = 1; index < ordered.Length; index++)
             if (ordered[index - 1].StableId == ordered[index].StableId)
-                throw new ArgumentException(
-                    $"AABB update contains duplicate entry {ordered[index].StableId}.", parameterName);
+                throw new ArgumentException($"AABB update contains duplicate entry {ordered[index].StableId}.", parameterName);
 
         // Validate the entire batch before touching a leaf. Callers update several indexes as one
         // logical candidate commit, so a missing ID must never leave this index half-mutated.
@@ -81,20 +85,22 @@ internal sealed class DeterministicAabbIndex<T>
         if (length <= 4)
             return new Node(bounds, entries[start..(start + length)], null, null);
         bool splitX = bounds.SpanX >= bounds.SpanY;
-        Array.Sort(entries, start, length, Comparer<Entry>.Create((a, b) =>
-        {
-            int compare = (splitX ? a.Box.CentreX : a.Box.CentreY)
-                .CompareTo(splitX ? b.Box.CentreX : b.Box.CentreY);
-            return compare != 0 ? compare : a.StableId.CompareTo(b.StableId);
-        }));
+        Array.Sort(
+            entries,
+            start,
+            length,
+            Comparer<Entry>.Create(
+                (a, b) =>
+                {
+                    int compare = (splitX ? a.Box.CentreX : a.Box.CentreY).CompareTo(splitX ? b.Box.CentreX : b.Box.CentreY);
+                    return compare != 0 ? compare : a.StableId.CompareTo(b.StableId);
+                }
+            )
+        );
         int leftLength = length / 2;
         Node left = Build(entries, start, leftLength)!;
         Node right = Build(entries, start + leftLength, length - leftLength)!;
-        var node = new Node(
-            bounds,
-            null,
-            left,
-            right);
+        var node = new Node(bounds, null, left, right);
         left.Parent = node;
         right.Parent = node;
         return node;
@@ -141,17 +147,14 @@ internal sealed class DeterministicAabbIndex<T>
         internal bool Intersects(Bounds other) =>
             MinX <= other.MaxX && other.MinX <= MaxX && MinY <= other.MaxY && other.MinY <= MaxY;
 
-        internal static Bounds Enclose(Bounds a, Bounds b) => new(
-            Math.Min(a.MinX, b.MinX), Math.Min(a.MinY, b.MinY),
-            Math.Max(a.MaxX, b.MaxX), Math.Max(a.MaxY, b.MaxY));
+        internal static Bounds Enclose(Bounds a, Bounds b) =>
+            new(Math.Min(a.MinX, b.MinX), Math.Min(a.MinY, b.MinY), Math.Max(a.MaxX, b.MaxX), Math.Max(a.MaxY, b.MaxY));
 
-        internal static Bounds FromExactEndpoints(double minX, double minY, double maxX, double maxY) => new(
-            Math.BitDecrement(minX), Math.BitDecrement(minY),
-            Math.BitIncrement(maxX), Math.BitIncrement(maxY));
+        internal static Bounds FromExactEndpoints(double minX, double minY, double maxX, double maxY) =>
+            new(Math.BitDecrement(minX), Math.BitDecrement(minY), Math.BitIncrement(maxX), Math.BitIncrement(maxY));
 
-        internal static Bounds FromSegment(GraphPoint a, GraphPoint b) => new(
-            Math.Min((double)a.X, b.X), Math.Min((double)a.Y, b.Y),
-            Math.Max((double)a.X, b.X), Math.Max((double)a.Y, b.Y));
+        internal static Bounds FromSegment(GraphPoint a, GraphPoint b) =>
+            new(Math.Min((double)a.X, b.X), Math.Min((double)a.Y, b.Y), Math.Max((double)a.X, b.X), Math.Max((double)a.Y, b.Y));
     }
 
     private sealed class Node(Bounds box, Entry[]? items, Node? left, Node? right)
@@ -161,9 +164,8 @@ internal sealed class DeterministicAabbIndex<T>
         internal Node? Left { get; } = left;
         internal Node? Right { get; } = right;
         internal Node? Parent { get; set; }
-        internal int MinimumStableId => Items is not null
-            ? Items.Min(entry => entry.StableId)
-            : Math.Min(Left!.MinimumStableId, Right!.MinimumStableId);
+        internal int MinimumStableId =>
+            Items is not null ? Items.Min(entry => entry.StableId) : Math.Min(Left!.MinimumStableId, Right!.MinimumStableId);
 
         internal void RecomputeBounds()
         {

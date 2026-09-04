@@ -56,15 +56,18 @@ public sealed class EpubPackage : IDisposable
     public IReadOnlyList<string> Languages => Format.Opf.Metadata.Languages.ToArray();
     public string RenditionLayout =>
         Format.Opf.Metadata.Metas.FirstOrDefault(meta => meta.Property == "rendition:layout")?.Text
-        ?? (Format.Opf.Metadata.Metas.Any(meta => meta.Name == "fixed-layout" && meta.Text == "true")
-            ? "pre-paginated"
-            : "reflowable");
-    public string PageProgressionDirection => Format.Opf.Spine.PageProgressionDirection switch
-    {
-        "ltr" => "ltr",
-        "rtl" => "rtl",
-        _ => "default",
-    };
+        ?? (
+            Format.Opf.Metadata.Metas.Any(meta => meta.Name == "fixed-layout" && meta.Text == "true")
+                ? "pre-paginated"
+                : "reflowable"
+        );
+    public string PageProgressionDirection =>
+        Format.Opf.Spine.PageProgressionDirection switch
+        {
+            "ltr" => "ltr",
+            "rtl" => "rtl",
+            _ => "default",
+        };
     public IReadOnlyList<EpubPackageItem> Manifest { get; }
     public IReadOnlyList<EpubPackageItem> ReadingOrder { get; }
     public IReadOnlyList<EpubChapter> TableOfContents { get; }
@@ -99,12 +102,7 @@ public sealed class EpubPackage : IDisposable
         );
     }
 
-    internal static EpubPackage Open(
-        Stream stream,
-        bool leaveOpen,
-        Encoding entryNameEncoding,
-        EpubPackageOptions options
-    )
+    internal static EpubPackage Open(Stream stream, bool leaveOpen, Encoding entryNameEncoding, EpubPackageOptions options)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(entryNameEncoding);
@@ -251,10 +249,7 @@ public sealed class EpubPackage : IDisposable
         };
         var coverPath = Format.Opf.FindCoverPath();
         book.CoverImage = coverPath == null ? null : resources.Images.SingleOrDefault(file => file.Href == coverPath)?.Content;
-        book.TableOfContents = EpubNavigation.LoadChapters(
-            Format,
-            path => path.StartsWith('/') ? path : $"/{path}"
-        );
+        book.TableOfContents = EpubNavigation.LoadChapters(Format, path => path.StartsWith('/') ? path : $"/{path}");
         return book;
     }
 
@@ -276,8 +271,8 @@ public sealed class EpubPackage : IDisposable
             Ocf = OcfReader.Read(archive.LoadXml(global::Darkraise.Text.Epub.Format.Constants.OcfPath)),
         };
         format.Paths.OcfAbsolutePath = global::Darkraise.Text.Epub.Format.Constants.OcfPath;
-        format.Paths.OpfAbsolutePath = format.Ocf.RootFilePath
-            ?? throw new EpubParseException("Epub OCF doesn't specify a root file.");
+        format.Paths.OpfAbsolutePath =
+            format.Ocf.RootFilePath ?? throw new EpubParseException("Epub OCF doesn't specify a root file.");
         format.Opf = OpfReader.Read(archive.LoadXml(format.Paths.OpfAbsolutePath));
 
         var navPath = format.Opf.FindNavPath();
@@ -299,7 +294,8 @@ public sealed class EpubPackage : IDisposable
     private IReadOnlyList<EpubPackageItem> CreateManifest(EpubFormat format)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        return format.Opf.Manifest.Items.Select(item =>
+        return format
+            .Opf.Manifest.Items.Select(item =>
             {
                 if (string.IsNullOrWhiteSpace(item.Id) || !ids.Add(item.Id))
                 {
@@ -331,10 +327,7 @@ public sealed class EpubPackage : IDisposable
             .ToArray();
     }
 
-    private static IReadOnlyList<EpubPackageItem> CreateReadingOrder(
-        EpubFormat format,
-        IReadOnlyList<EpubPackageItem> manifest
-    )
+    private static IReadOnlyList<EpubPackageItem> CreateReadingOrder(EpubFormat format, IReadOnlyList<EpubPackageItem> manifest)
     {
         var byId = manifest.ToDictionary(item => item.Id, StringComparer.Ordinal);
         var readingOrder = new List<EpubPackageItem>();
@@ -552,12 +545,15 @@ public sealed class EpubPackage : IDisposable
             }
             limitReadCount(1);
             var value = inner.ReadByte();
-            if (value >= 0) Count(1);
+            if (value >= 0)
+                Count(1);
             return value;
         }
 
         public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
         public override void SetLength(long value) => throw new NotSupportedException();
+
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
         protected override void Dispose(bool disposing)

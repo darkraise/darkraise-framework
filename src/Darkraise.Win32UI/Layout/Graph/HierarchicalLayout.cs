@@ -41,12 +41,22 @@ public sealed class HierarchicalLayout : IGraphLayout
         }
 
         if (Options.EdgeStyle != LayoutEdgeStyle.Orthogonal)
-            StraightOcclusionPass.Run(graph, positions, leftToRight, Options.NodeSpacing, Options.EdgeStyle == LayoutEdgeStyle.Curved ? Options.NodeSpacing : 0f, StraightOcclusionPass.DefaultPasses);
+            StraightOcclusionPass.Run(
+                graph,
+                positions,
+                leftToRight,
+                Options.NodeSpacing,
+                Options.EdgeStyle == LayoutEdgeStyle.Curved ? Options.NodeSpacing : 0f,
+                StraightOcclusionPass.DefaultPasses
+            );
 
         var rank = graph.Anchors.Select(a => a.Id).ToList();
         if (!LayoutOrderRepair.Apply(positions, graph.OrderConstraints, rank, 1f, out int repaired))
             return LayoutResult.Refused("The order constraints could not be satisfied by the hierarchical layout.");
         repaired += LayoutOrderRepair.SeparateAcross(graph, positions, Options.NodeSpacing);
-        return new LayoutResult(positions, LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight, Options.EdgeStyle));
+        return new LayoutResult(
+            positions,
+            LayoutMetricsCounter.Count(graph, positions, repaired, leftToRight, Options.EdgeStyle)
+        );
     }
 }

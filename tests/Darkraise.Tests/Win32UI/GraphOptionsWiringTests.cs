@@ -12,7 +12,12 @@ public class GraphOptionsWiringTests
 
     private static NodeGraph Canvas(int w = 800, int h = 600)
     {
-        var graph = new NodeGraph { Width = w, Height = h, IsVisualNode = true };
+        var graph = new NodeGraph
+        {
+            Width = w,
+            Height = h,
+            IsVisualNode = true,
+        };
         graph.ArrangeOverride(new Rectangle(0, 0, w, h));
         return graph;
     }

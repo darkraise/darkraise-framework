@@ -80,7 +80,10 @@ public sealed class EpubPackageEditorTests : IDisposable
         Assert.Equal(["Author Two", "Author Three"], result.Metadata.Creators);
         Assert.Empty(result.Metadata.Languages);
         Assert.Equal(["New"], result.Metadata.Subjects);
-        Assert.Contains("property=\"dcterms:modified\">2025-02-02T21:05:06Z", Encoding.UTF8.GetString(await ReadEntryAsync(_output, "OPS/package.opf")));
+        Assert.Contains(
+            "property=\"dcterms:modified\">2025-02-02T21:05:06Z",
+            Encoding.UTF8.GetString(await ReadEntryAsync(_output, "OPS/package.opf"))
+        );
     }
 
     [Fact]
@@ -96,7 +99,9 @@ public sealed class EpubPackageEditorTests : IDisposable
             EpubPatchValue<DateTimeOffset>.Unspecified()
         );
 
-        await Assert.ThrowsAsync<ArgumentException>(() => _editor.WriteMetadataAsync(source, _output, patch, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _editor.WriteMetadataAsync(source, _output, patch, CancellationToken.None)
+        );
 
         Assert.False(File.Exists(_output));
         Assert.Equal(sourceHash, await HashAsync(source));
@@ -132,12 +137,19 @@ public sealed class EpubPackageEditorTests : IDisposable
     public async Task WriteMetadataAsync_rejects_a_compressed_entry_that_expands_past_the_editor_limit()
     {
         var source = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "compressed-bomb.epub", "Before", ["Old"]);
-        await EpubFixture.AddEntryAsync(source, "OPS/bomb.bin", Enumerable.Repeat((byte)'A', 8192).ToArray(), CompressionLevel.Optimal);
-        var editor = new EpubPackageEditor(new EpubPackageProbeOptions
-        {
-            MaximumArchiveEntryUncompressedBytes = 1024,
-            MaximumArchiveUncompressedBytes = 1024 * 1024,
-        });
+        await EpubFixture.AddEntryAsync(
+            source,
+            "OPS/bomb.bin",
+            Enumerable.Repeat((byte)'A', 8192).ToArray(),
+            CompressionLevel.Optimal
+        );
+        var editor = new EpubPackageEditor(
+            new EpubPackageProbeOptions
+            {
+                MaximumArchiveEntryUncompressedBytes = 1024,
+                MaximumArchiveUncompressedBytes = 1024 * 1024,
+            }
+        );
 
         await AssertFailureLeavesSourceAndNoOutputAsync(editor, source, CancellationToken.None);
     }
@@ -148,11 +160,9 @@ public sealed class EpubPackageEditorTests : IDisposable
         var source = await EpubFixture.WriteEpubAsync(_temporaryDirectory, "aggregate-limit.epub", "Before", ["Old"]);
         await EpubFixture.AddEntryAsync(source, "OPS/one.bin", new byte[1500]);
         await EpubFixture.AddEntryAsync(source, "OPS/two.bin", new byte[1500]);
-        var editor = new EpubPackageEditor(new EpubPackageProbeOptions
-        {
-            MaximumArchiveEntryUncompressedBytes = 4096,
-            MaximumArchiveUncompressedBytes = 3000,
-        });
+        var editor = new EpubPackageEditor(
+            new EpubPackageProbeOptions { MaximumArchiveEntryUncompressedBytes = 4096, MaximumArchiveUncompressedBytes = 3000 }
+        );
 
         await AssertFailureLeavesSourceAndNoOutputAsync(editor, source, CancellationToken.None);
     }
@@ -242,7 +252,9 @@ public sealed class EpubPackageEditorTests : IDisposable
     {
         var sourceHash = await HashAsync(source);
 
-        await Assert.ThrowsAnyAsync<Exception>(() => editor.WriteMetadataAsync(source, _output, Patch(title: "After"), cancellationToken));
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            editor.WriteMetadataAsync(source, _output, Patch(title: "After"), cancellationToken)
+        );
 
         Assert.False(File.Exists(_output));
         Assert.Equal(sourceHash, await HashAsync(source));
@@ -364,7 +376,8 @@ public sealed class EpubPackageEditorTests : IDisposable
             string path,
             string entryPath,
             byte[] content,
-            CompressionLevel compressionLevel = CompressionLevel.NoCompression)
+            CompressionLevel compressionLevel = CompressionLevel.NoCompression
+        )
         {
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: false);
@@ -373,10 +386,19 @@ public sealed class EpubPackageEditorTests : IDisposable
             await entryStream.WriteAsync(content);
         }
 
-        private static void WriteEntry(ZipArchive archive, string entryPath, string content, CompressionLevel compressionLevel = CompressionLevel.Optimal) =>
-            WriteEntry(archive, entryPath, Encoding.UTF8.GetBytes(content), compressionLevel);
+        private static void WriteEntry(
+            ZipArchive archive,
+            string entryPath,
+            string content,
+            CompressionLevel compressionLevel = CompressionLevel.Optimal
+        ) => WriteEntry(archive, entryPath, Encoding.UTF8.GetBytes(content), compressionLevel);
 
-        private static void WriteEntry(ZipArchive archive, string entryPath, byte[] content, CompressionLevel compressionLevel = CompressionLevel.Optimal)
+        private static void WriteEntry(
+            ZipArchive archive,
+            string entryPath,
+            byte[] content,
+            CompressionLevel compressionLevel = CompressionLevel.Optimal
+        )
         {
             var entry = archive.CreateEntry(entryPath, compressionLevel);
             using var stream = entry.Open();

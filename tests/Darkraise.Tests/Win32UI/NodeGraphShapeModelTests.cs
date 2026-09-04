@@ -120,11 +120,41 @@ public class NodeGraphShapeModelTests
     [Fact]
     public void AShapeChangeEvictsIncidentEdgeGeometry()
     {
-        var graph = new NodeGraph { Width = 800, Height = 600, IsVisualNode = true };
+        var graph = new NodeGraph
+        {
+            Width = 800,
+            Height = 600,
+            IsVisualNode = true,
+        };
         graph.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 800, 600));
-        graph.Nodes.Add(new GraphNode { Id = "a", X = 0f, Y = 0f, Width = 100f, Height = 50f });
-        graph.Nodes.Add(new GraphNode { Id = "b", X = 300f, Y = 200f, Width = 100f, Height = 50f });
-        graph.Edges.Add(new GraphEdge { Id = "e", SourceId = "a", TargetId = "b" });
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "a",
+                X = 0f,
+                Y = 0f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "b",
+                X = 300f,
+                Y = 200f,
+                Width = 100f,
+                Height = 50f,
+            }
+        );
+        graph.Edges.Add(
+            new GraphEdge
+            {
+                Id = "e",
+                SourceId = "a",
+                TargetId = "b",
+            }
+        );
         _ = graph.PathFor(graph.Edges["e"]!);
         int rebuilds = graph.EdgeGeometryRebuildCountForTests;
 

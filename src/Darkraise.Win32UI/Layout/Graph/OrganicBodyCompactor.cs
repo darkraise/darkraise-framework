@@ -9,7 +9,8 @@ internal sealed record OrganicBodyPlacementInput(
     IReadOnlyList<IReadOnlyList<int>> ProtectedFaces,
     IReadOnlyDictionary<int, IReadOnlyList<int>> Rotation,
     float NodeGap,
-    int Iterations)
+    int Iterations
+)
 {
     /// <summary>The horizontal gap eastward rest clearances use; the node gap when unset.</summary>
     public float? ColumnGap { get; init; }
@@ -50,7 +51,8 @@ internal sealed record OrganicBodyValidationDiagnostics(
     int BodyPairBoundsTests,
     int BodyEdgeBoundsTests,
     int EdgePairBoundsTests,
-    OrganicBodyFault Fault = default);
+    OrganicBodyFault Fault = default
+);
 
 internal sealed class OrganicBodyGeometryBoundaryException : Exception;
 
@@ -82,8 +84,7 @@ internal static class OrganicBodyCompactor
         if (count == 0)
             return new StableDictionary([]);
 
-        var seed = Enumerable.Range(0, count)
-            .ToDictionary(body => body, body => Quantize(input.Seed[body]));
+        var seed = Enumerable.Range(0, count).ToDictionary(body => body, body => Quantize(input.Seed[body]));
         var accepted = PrepareValidSeed(input, seed);
         int iterations = Math.Min(input.Iterations, Math.Min(160, 24 + (4 * count)));
 
@@ -103,8 +104,7 @@ internal static class OrganicBodyCompactor
         {
             incident[input.Edges[edge].SourceBody].Add(edge);
             incident[input.Edges[edge].TargetBody].Add(edge);
-            bidirectional[edge] = pairs.Contains(
-                (input.Edges[edge].TargetBody, input.Edges[edge].SourceBody));
+            bidirectional[edge] = pairs.Contains((input.Edges[edge].TargetBody, input.Edges[edge].SourceBody));
         }
 
         // A body that did not move and whose neighbours did not move rests exactly where the last
@@ -168,7 +168,8 @@ internal static class OrganicBodyCompactor
         Dictionary<int, GraphPoint> positions,
         IReadOnlyList<int> incident,
         IReadOnlyList<bool> bidirectional,
-        int body)
+        int body
+    )
     {
         var centre = Centre(input.Bodies[body], positions[body]);
         float sumX = 0f;
@@ -180,10 +181,8 @@ internal static class OrganicBodyCompactor
             var source = input.Bodies[edge.SourceBody];
             var target = input.Bodies[edge.TargetBody];
             var anchor = Centre(input.Bodies[other], positions[other]);
-            float acrossMin = (source.Width / 2f) + (target.Width / 2f)
-                + RestClearance(input.ColumnGap ?? input.NodeGap);
-            float downMin = (source.Height / 2f) + (target.Height / 2f)
-                + RestClearance(input.NodeGap);
+            float acrossMin = (source.Width / 2f) + (target.Width / 2f) + RestClearance(input.ColumnGap ?? input.NodeGap);
+            float downMin = (source.Height / 2f) + (target.Height / 2f) + RestClearance(input.NodeGap);
             RequireFinite(acrossMin, "rest across clearance");
             RequireFinite(downMin, "rest down clearance");
 
@@ -193,8 +192,8 @@ internal static class OrganicBodyCompactor
             RequireFinite(flowX, "rest delta X");
             RequireFinite(flowY, "rest delta Y");
             float distance = Length(flowX, flowY, "rest distance");
-            bool radial = input.RadialBodies is { } radialBodies
-                && (radialBodies[edge.SourceBody] || radialBodies[edge.TargetBody]);
+            bool radial =
+                input.RadialBodies is { } radialBodies && (radialBodies[edge.SourceBody] || radialBodies[edge.TargetBody]);
             // Opposite edges between one pair ask for opposite flows; snapping both would average
             // to a collapse onto each other. The pair keeps its direction and one of the two draws
             // as the port model likes; the other is the return line the router bridges.
@@ -203,9 +202,8 @@ internal static class OrganicBodyCompactor
             {
                 float ux = flowX / distance;
                 float uy = flowY / distance;
-                float restLength = DirectionalRadius(source, ux, uy)
-                    + DirectionalRadius(target, ux, uy)
-                    + RestClearance(input.NodeGap);
+                float restLength =
+                    DirectionalRadius(source, ux, uy) + DirectionalRadius(target, ux, uy) + RestClearance(input.NodeGap);
                 rest = (ux * restLength, uy * restLength);
             }
             else if (edge.PreferredFlow)
@@ -227,9 +225,8 @@ internal static class OrganicBodyCompactor
             {
                 float ux = flowX / distance;
                 float uy = flowY / distance;
-                float restLength = DirectionalRadius(source, ux, uy)
-                    + DirectionalRadius(target, ux, uy)
-                    + RestClearance(input.NodeGap);
+                float restLength =
+                    DirectionalRadius(source, ux, uy) + DirectionalRadius(target, ux, uy) + RestClearance(input.NodeGap);
                 rest = (ux * restLength, uy * restLength);
                 if (rest.X < acrossMin && rest.Y < downMin)
                 {
@@ -252,13 +249,11 @@ internal static class OrganicBodyCompactor
             sumY += anchor.Y + (sign * rest.Y);
         }
 
-        var restCentre = FinitePoint(
-            new GraphPoint(sumX / incident.Count, sumY / incident.Count), "rest centre");
+        var restCentre = FinitePoint(new GraphPoint(sumX / incident.Count, sumY / incident.Count), "rest centre");
         return FinitePoint(
-            new GraphPoint(
-                positions[body].X + (restCentre.X - centre.X),
-                positions[body].Y + (restCentre.Y - centre.Y)),
-            "rest translation");
+            new GraphPoint(positions[body].X + (restCentre.X - centre.X), positions[body].Y + (restCentre.Y - centre.Y)),
+            "rest translation"
+        );
     }
 
     /// <summary>
@@ -273,7 +268,8 @@ internal static class OrganicBodyCompactor
         float dx,
         float dy,
         GraphSpatialIndex<int> bodyIndex,
-        IReadOnlyList<int> movedThisIteration)
+        IReadOnlyList<int> movedThisIteration
+    )
     {
         RequireFinite(dx, "descent delta X");
         RequireFinite(dy, "descent delta Y");
@@ -290,9 +286,7 @@ internal static class OrganicBodyCompactor
             for (int retry = 0; retry < ProjectionRetries; retry++, scale *= 0.5f)
             {
                 var original = accepted[body];
-                var proposal = Quantize(new GraphPoint(
-                    original.X + (attempt.X * scale),
-                    original.Y + (attempt.Y * scale)));
+                var proposal = Quantize(new GraphPoint(original.X + (attempt.X * scale), original.Y + (attempt.Y * scale)));
                 if (proposal == original)
                     break;
                 accepted[body] = proposal;
@@ -320,13 +314,13 @@ internal static class OrganicBodyCompactor
         Dictionary<int, GraphPoint> positions,
         int moved,
         GraphSpatialIndex<int> bodyIndex,
-        IReadOnlyList<int> movedThisIteration)
+        IReadOnlyList<int> movedThisIteration
+    )
     {
         int count = input.Bodies.Count;
         var movedBounds = At(input.Bodies[moved], positions[moved]);
         bool PairHolds(int other) =>
-            other == moved
-            || SeparatedBy(movedBounds, At(input.Bodies[other], positions[other]), input.NodeGap);
+            other == moved || SeparatedBy(movedBounds, At(input.Bodies[other], positions[other]), input.NodeGap);
         foreach (int other in bodyIndex.Query(Inflate(movedBounds, input.NodeGap)))
         {
             if (!PairHolds(other))
@@ -352,7 +346,10 @@ internal static class OrganicBodyCompactor
                     body == edge.SourceBody
                     || body == edge.TargetBody
                     || !GraphGeometry.SegmentIntersectsRect(
-                        start, end, Inflate(At(input.Bodies[body], positions[body]), input.NodeGap));
+                        start,
+                        end,
+                        Inflate(At(input.Bodies[body], positions[body]), input.NodeGap)
+                    );
                 // Scanned, not queried. A grid query costs the AREA of its rectangle in cells, and
                 // an edge's bounding box grows with the edge, so on a large drawing one long edge
                 // sweeps far more cells than the graph has bodies -- the index is only a saving
@@ -368,12 +365,21 @@ internal static class OrganicBodyCompactor
                     if (other == edgeIndex)
                         continue;
                     var b = input.Edges[other];
-                    bool shares = edge.SourceBody == b.SourceBody || edge.SourceBody == b.TargetBody
-                        || edge.TargetBody == b.SourceBody || edge.TargetBody == b.TargetBody;
+                    bool shares =
+                        edge.SourceBody == b.SourceBody
+                        || edge.SourceBody == b.TargetBody
+                        || edge.TargetBody == b.SourceBody
+                        || edge.TargetBody == b.TargetBody;
                     SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(
-                        start, end, positions[b.SourceBody], positions[b.TargetBody]);
-                    if ((!shares && kind != SegmentIntersectionKind.None)
-                        || (shares && kind != SegmentIntersectionKind.SharedEndpoint))
+                        start,
+                        end,
+                        positions[b.SourceBody],
+                        positions[b.TargetBody]
+                    );
+                    if (
+                        (!shares && kind != SegmentIntersectionKind.None)
+                        || (shares && kind != SegmentIntersectionKind.SharedEndpoint)
+                    )
                         return false;
                 }
             }
@@ -389,9 +395,11 @@ internal static class OrganicBodyCompactor
                 continue;
             double before = SignedArea(input.Seed, face);
             double after = SignedArea(positions, face);
-            if (Math.Abs(before) <= GraphGeometry.Epsilon
+            if (
+                Math.Abs(before) <= GraphGeometry.Epsilon
                 || Math.Abs(after) <= GraphGeometry.Epsilon
-                || Math.Sign(before) != Math.Sign(after))
+                || Math.Sign(before) != Math.Sign(after)
+            )
                 return false;
         }
 
@@ -400,9 +408,12 @@ internal static class OrganicBodyCompactor
             IReadOnlyDictionary<int, OrganicBodyEdge>? byId = null;
             foreach (int body in Enumerable.Range(0, count))
             {
-                if (body != moved && input.Edges
-                    .Where(edge => edge.SourceBody == body || edge.TargetBody == body)
-                    .All(edge => edge.SourceBody != moved && edge.TargetBody != moved))
+                if (
+                    body != moved
+                    && input
+                        .Edges.Where(edge => edge.SourceBody == body || edge.TargetBody == body)
+                        .All(edge => edge.SourceBody != moved && edge.TargetBody != moved)
+                )
                     continue;
                 byId ??= input.Edges.ToDictionary(edge => edge.Id);
                 if (RotationFailsAt(input, positions, byId, body))
@@ -417,7 +428,8 @@ internal static class OrganicBodyCompactor
         OrganicBodyPlacementInput input,
         IReadOnlyDictionary<int, GraphPoint> positions,
         IReadOnlyDictionary<int, OrganicBodyEdge> byId,
-        int body)
+        int body
+    )
     {
         var expected = input.Rotation[body];
         if (expected.Count < 3)
@@ -442,13 +454,10 @@ internal static class OrganicBodyCompactor
         }
     }
 
-    private static Dictionary<int, GraphPoint> PrepareValidSeed(
-        OrganicBodyPlacementInput input,
-        Dictionary<int, GraphPoint> seed)
+    private static Dictionary<int, GraphPoint> PrepareValidSeed(OrganicBodyPlacementInput input, Dictionary<int, GraphPoint> seed)
     {
-        Dictionary<int, GraphPoint> Scaled(float scale) => seed.ToDictionary(
-            pair => pair.Key,
-            pair => Quantize(new GraphPoint(pair.Value.X * scale, pair.Value.Y * scale)));
+        Dictionary<int, GraphPoint> Scaled(float scale) =>
+            seed.ToDictionary(pair => pair.Key, pair => Quantize(new GraphPoint(pair.Value.X * scale, pair.Value.Y * scale)));
 
         string failure = "unknown geometry failure";
         float valid = float.NaN;
@@ -489,14 +498,18 @@ internal static class OrganicBodyCompactor
 
     internal static OrganicBodyValidationDiagnostics ValidateGeometry(
         OrganicBodyPlacementInput input,
-        IReadOnlyDictionary<int, GraphPoint> positions)
+        IReadOnlyDictionary<int, GraphPoint> positions
+    )
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(positions);
         ValidateInput(input);
-        if (positions.Count != input.Bodies.Count
-            || Enumerable.Range(0, input.Bodies.Count).Any(body => !positions.TryGetValue(body, out var point)
-                || !float.IsFinite(point.X) || !float.IsFinite(point.Y)))
+        if (
+            positions.Count != input.Bodies.Count
+            || Enumerable
+                .Range(0, input.Bodies.Count)
+                .Any(body => !positions.TryGetValue(body, out var point) || !float.IsFinite(point.X) || !float.IsFinite(point.Y))
+        )
             throw new ArgumentException("Positions must exactly name every body with finite coordinates.", nameof(positions));
 
         return input.Bodies.Count > IndexedValidationCutoff
@@ -506,7 +519,8 @@ internal static class OrganicBodyCompactor
 
     private static OrganicBodyValidationDiagnostics ValidateExhaustive(
         OrganicBodyPlacementInput input,
-        IReadOnlyDictionary<int, GraphPoint> positions)
+        IReadOnlyDictionary<int, GraphPoint> positions
+    )
     {
         int bodyPairs = 0;
         int bodyEdges = 0;
@@ -520,8 +534,12 @@ internal static class OrganicBodyCompactor
                 var b = At(input.Bodies[second], positions[second]);
                 if (!SeparatedBy(a, b, input.NodeGap))
                     return Invalid(
-                        $"bodies {first} and {second}", bodyPairs, bodyEdges, edgePairs,
-                        fault: new OrganicBodyFault(OrganicBodyFaultKind.BodyPair, first, second));
+                        $"bodies {first} and {second}",
+                        bodyPairs,
+                        bodyEdges,
+                        edgePairs,
+                        fault: new OrganicBodyFault(OrganicBodyFaultKind.BodyPair, first, second)
+                    );
             }
         }
 
@@ -535,14 +553,20 @@ internal static class OrganicBodyCompactor
                 if (body == edge.SourceBody || body == edge.TargetBody)
                     continue;
                 bodyEdges++;
-                if (GraphGeometry.SegmentIntersectsRect(
-                    start,
-                    end,
-                    Inflate(At(input.Bodies[body], positions[body]), input.NodeGap)))
+                if (
+                    GraphGeometry.SegmentIntersectsRect(
+                        start,
+                        end,
+                        Inflate(At(input.Bodies[body], positions[body]), input.NodeGap)
+                    )
+                )
                     return Invalid(
-                        $"edge {edge.Id} and body {body}", bodyPairs, bodyEdges, edgePairs,
-                        fault: new OrganicBodyFault(
-                            OrganicBodyFaultKind.BodyEdge, body, edgeIndex));
+                        $"edge {edge.Id} and body {body}",
+                        bodyPairs,
+                        bodyEdges,
+                        edgePairs,
+                        fault: new OrganicBodyFault(OrganicBodyFaultKind.BodyEdge, body, edgeIndex)
+                    );
             }
         }
 
@@ -553,15 +577,21 @@ internal static class OrganicBodyCompactor
             {
                 edgePairs++;
                 var b = input.Edges[second];
-                bool incident = a.SourceBody == b.SourceBody || a.SourceBody == b.TargetBody
-                    || a.TargetBody == b.SourceBody || a.TargetBody == b.TargetBody;
+                bool incident =
+                    a.SourceBody == b.SourceBody
+                    || a.SourceBody == b.TargetBody
+                    || a.TargetBody == b.SourceBody
+                    || a.TargetBody == b.TargetBody;
                 SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(
                     positions[a.SourceBody],
                     positions[a.TargetBody],
                     positions[b.SourceBody],
-                    positions[b.TargetBody]);
-                if ((!incident && kind != SegmentIntersectionKind.None)
-                    || (incident && kind != SegmentIntersectionKind.SharedEndpoint))
+                    positions[b.TargetBody]
+                );
+                if (
+                    (!incident && kind != SegmentIntersectionKind.None)
+                    || (incident && kind != SegmentIntersectionKind.SharedEndpoint)
+                )
                     return Invalid($"edges {a.Id} and {b.Id}: {kind}", bodyPairs, bodyEdges, edgePairs);
             }
         }
@@ -574,7 +604,8 @@ internal static class OrganicBodyCompactor
 
     private static OrganicBodyValidationDiagnostics ValidateIndexed(
         OrganicBodyPlacementInput input,
-        IReadOnlyDictionary<int, GraphPoint> positions)
+        IReadOnlyDictionary<int, GraphPoint> positions
+    )
     {
         var bodyBounds = new GraphRect[input.Bodies.Count];
         var bodyPairEntries = new BoundEntry[input.Bodies.Count];
@@ -582,13 +613,9 @@ internal static class OrganicBodyCompactor
         for (int body = 0; body < input.Bodies.Count; body++)
         {
             bodyBounds[body] = At(input.Bodies[body], positions[body]);
-            bodyPairEntries[body] = new(
-                body,
-                Inflate(bodyBounds[body], (input.NodeGap / 2f) + GraphGeometry.Epsilon));
+            bodyPairEntries[body] = new(body, Inflate(bodyBounds[body], (input.NodeGap / 2f) + GraphGeometry.Epsilon));
             var bodyEdgeMargins = BodyEdgeBoundsMargins(bodyBounds[body], input.NodeGap);
-            bodyEdgeEntries[body] = new(
-                body,
-                Inflate(bodyBounds[body], bodyEdgeMargins.X, bodyEdgeMargins.Y));
+            bodyEdgeEntries[body] = new(body, Inflate(bodyBounds[body], bodyEdgeMargins.X, bodyEdgeMargins.Y));
         }
 
         var bodyIndex = new BoundsIndex(bodyPairEntries);
@@ -609,9 +636,10 @@ internal static class OrganicBodyCompactor
             if (!SeparatedBy(bodyBounds[pair.First], bodyBounds[pair.Second], input.NodeGap))
             {
                 geometryFailure ??= $"bodies {pair.First} and {pair.Second}";
-                geometryFault = geometryFault.Kind == OrganicBodyFaultKind.None
-                    ? new OrganicBodyFault(OrganicBodyFaultKind.BodyPair, pair.First, pair.Second)
-                    : geometryFault;
+                geometryFault =
+                    geometryFault.Kind == OrganicBodyFaultKind.None
+                        ? new OrganicBodyFault(OrganicBodyFaultKind.BodyPair, pair.First, pair.Second)
+                        : geometryFault;
             }
         }
 
@@ -620,12 +648,8 @@ internal static class OrganicBodyCompactor
         for (int edge = 0; edge < input.Edges.Count; edge++)
         {
             var value = input.Edges[edge];
-            var margins = SegmentRectBoundsMargins(
-                positions[value.SourceBody], positions[value.TargetBody]);
-            var bounds = Inflate(
-                SegmentBounds(positions[value.SourceBody], positions[value.TargetBody]),
-                margins.X,
-                margins.Y);
+            var margins = SegmentRectBoundsMargins(positions[value.SourceBody], positions[value.TargetBody]);
+            var bounds = Inflate(SegmentBounds(positions[value.SourceBody], positions[value.TargetBody]), margins.X, margins.Y);
             foreach (int body in clearanceIndex.Query(bounds))
             {
                 if (body != value.SourceBody && body != value.TargetBody)
@@ -636,15 +660,19 @@ internal static class OrganicBodyCompactor
         foreach (var pair in bodyEdgeCandidates.OrderBy(pair => pair.Edge).ThenBy(pair => pair.Body))
         {
             var edge = input.Edges[pair.Edge];
-            if (GraphGeometry.SegmentIntersectsRect(
-                positions[edge.SourceBody],
-                positions[edge.TargetBody],
-                Inflate(bodyBounds[pair.Body], input.NodeGap)))
+            if (
+                GraphGeometry.SegmentIntersectsRect(
+                    positions[edge.SourceBody],
+                    positions[edge.TargetBody],
+                    Inflate(bodyBounds[pair.Body], input.NodeGap)
+                )
+            )
             {
                 geometryFailure ??= $"edge {edge.Id} and body {pair.Body}";
-                geometryFault = geometryFault.Kind == OrganicBodyFaultKind.None
-                    ? new OrganicBodyFault(OrganicBodyFaultKind.BodyEdge, pair.Body, pair.Edge)
-                    : geometryFault;
+                geometryFault =
+                    geometryFault.Kind == OrganicBodyFaultKind.None
+                        ? new OrganicBodyFault(OrganicBodyFaultKind.BodyEdge, pair.Body, pair.Edge)
+                        : geometryFault;
             }
         }
 
@@ -652,14 +680,11 @@ internal static class OrganicBodyCompactor
         for (int edge = 0; edge < input.Edges.Count; edge++)
         {
             var value = input.Edges[edge];
-            var margins = SegmentIntersectionBoundsMargins(
-                positions[value.SourceBody], positions[value.TargetBody]);
+            var margins = SegmentIntersectionBoundsMargins(positions[value.SourceBody], positions[value.TargetBody]);
             segmentEntries[edge] = new(
                 edge,
-                Inflate(
-                    SegmentBounds(positions[value.SourceBody], positions[value.TargetBody]),
-                    margins.X,
-                    margins.Y));
+                Inflate(SegmentBounds(positions[value.SourceBody], positions[value.TargetBody]), margins.X, margins.Y)
+            );
         }
         var segmentIndex = new BoundsIndex(segmentEntries);
         var edgePairCandidates = new HashSet<(int First, int Second)>();
@@ -676,42 +701,70 @@ internal static class OrganicBodyCompactor
         {
             var a = input.Edges[pair.First];
             var b = input.Edges[pair.Second];
-            bool incident = a.SourceBody == b.SourceBody || a.SourceBody == b.TargetBody
-                || a.TargetBody == b.SourceBody || a.TargetBody == b.TargetBody;
+            bool incident =
+                a.SourceBody == b.SourceBody
+                || a.SourceBody == b.TargetBody
+                || a.TargetBody == b.SourceBody
+                || a.TargetBody == b.TargetBody;
             SegmentIntersectionKind kind = GraphGeometry.IntersectSegments(
-                positions[a.SourceBody], positions[a.TargetBody], positions[b.SourceBody], positions[b.TargetBody]);
-            if ((!incident && kind != SegmentIntersectionKind.None)
-                || (incident && kind != SegmentIntersectionKind.SharedEndpoint))
+                positions[a.SourceBody],
+                positions[a.TargetBody],
+                positions[b.SourceBody],
+                positions[b.TargetBody]
+            );
+            if (
+                (!incident && kind != SegmentIntersectionKind.None)
+                || (incident && kind != SegmentIntersectionKind.SharedEndpoint)
+            )
                 geometryFailure ??= $"edges {a.Id} and {b.Id}: {kind}";
         }
 
         if (geometryFailure is not null)
             return Invalid(
-                geometryFailure, bodyPairs, bodyEdges, edgePairs,
-                bodyIndex.BoundsTests, clearanceIndex.BoundsTests, segmentIndex.BoundsTests,
-                geometryFault);
+                geometryFailure,
+                bodyPairs,
+                bodyEdges,
+                edgePairs,
+                bodyIndex.BoundsTests,
+                clearanceIndex.BoundsTests,
+                segmentIndex.BoundsTests,
+                geometryFault
+            );
 
         string invariantFailure = InvariantFailure(input, positions);
         return invariantFailure.Length == 0
             ? new(
-                true, string.Empty, bodyPairs, bodyEdges, edgePairs,
-                bodyIndex.BoundsTests, clearanceIndex.BoundsTests, segmentIndex.BoundsTests)
+                true,
+                string.Empty,
+                bodyPairs,
+                bodyEdges,
+                edgePairs,
+                bodyIndex.BoundsTests,
+                clearanceIndex.BoundsTests,
+                segmentIndex.BoundsTests
+            )
             : Invalid(
-                invariantFailure, bodyPairs, bodyEdges, edgePairs,
-                bodyIndex.BoundsTests, clearanceIndex.BoundsTests, segmentIndex.BoundsTests);
+                invariantFailure,
+                bodyPairs,
+                bodyEdges,
+                edgePairs,
+                bodyIndex.BoundsTests,
+                clearanceIndex.BoundsTests,
+                segmentIndex.BoundsTests
+            );
     }
 
-    private static string InvariantFailure(
-        OrganicBodyPlacementInput input,
-        IReadOnlyDictionary<int, GraphPoint> positions)
+    private static string InvariantFailure(OrganicBodyPlacementInput input, IReadOnlyDictionary<int, GraphPoint> positions)
     {
         foreach (var face in input.ProtectedFaces)
         {
             double before = SignedArea(input.Seed, face);
             double after = SignedArea(positions, face);
-            if (Math.Abs(before) <= GraphGeometry.Epsilon
+            if (
+                Math.Abs(before) <= GraphGeometry.Epsilon
                 || Math.Abs(after) <= GraphGeometry.Epsilon
-                || Math.Sign(before) != Math.Sign(after))
+                || Math.Sign(before) != Math.Sign(after)
+            )
                 return $"protected face {string.Join(',', face)}";
         }
 
@@ -756,9 +809,19 @@ internal static class OrganicBodyCompactor
         int bodyPairBoundsTests = 0,
         int bodyEdgeBoundsTests = 0,
         int edgePairBoundsTests = 0,
-        OrganicBodyFault fault = default) => new(
-            false, failure, bodyPairs, bodyEdges, edgePairs,
-            bodyPairBoundsTests, bodyEdgeBoundsTests, edgePairBoundsTests, fault);
+        OrganicBodyFault fault = default
+    ) =>
+        new(
+            false,
+            failure,
+            bodyPairs,
+            bodyEdges,
+            edgePairs,
+            bodyPairBoundsTests,
+            bodyEdgeBoundsTests,
+            edgePairBoundsTests,
+            fault
+        );
 
     private static void ValidateInput(OrganicBodyPlacementInput input)
     {
@@ -775,21 +838,27 @@ internal static class OrganicBodyCompactor
         for (int body = 0; body < input.Bodies.Count; body++)
         {
             var rect = input.Bodies[body];
-            if (!float.IsFinite(rect.X) || !float.IsFinite(rect.Y)
-                || !float.IsFinite(rect.Width) || !float.IsFinite(rect.Height)
-                || rect.Width < 0f || rect.Height < 0f)
+            if (
+                !float.IsFinite(rect.X)
+                || !float.IsFinite(rect.Y)
+                || !float.IsFinite(rect.Width)
+                || !float.IsFinite(rect.Height)
+                || rect.Width < 0f
+                || rect.Height < 0f
+            )
                 throw new ArgumentException($"Body {body} has invalid bounds.", nameof(input));
-            if (!input.Seed.TryGetValue(body, out var point)
-                || !float.IsFinite(point.X) || !float.IsFinite(point.Y))
+            if (!input.Seed.TryGetValue(body, out var point) || !float.IsFinite(point.X) || !float.IsFinite(point.Y))
                 throw new ArgumentException($"Body {body} has no finite seed position.", nameof(input));
         }
         if (input.Seed.Count != input.Bodies.Count)
             throw new ArgumentException("Seed keys must exactly match body indices.", nameof(input));
 
         foreach (var edge in input.Edges)
-            if ((uint)edge.SourceBody >= (uint)input.Bodies.Count
+            if (
+                (uint)edge.SourceBody >= (uint)input.Bodies.Count
                 || (uint)edge.TargetBody >= (uint)input.Bodies.Count
-                || edge.SourceBody == edge.TargetBody)
+                || edge.SourceBody == edge.TargetBody
+            )
                 throw new ArgumentException($"Edge {edge.Id} has invalid body endpoints.", nameof(input));
         foreach (var face in input.ProtectedFaces)
             if (face.Count < 3 || face.Any(body => (uint)body >= (uint)input.Bodies.Count))
@@ -804,17 +873,21 @@ internal static class OrganicBodyCompactor
             {
                 if (!input.Rotation.TryGetValue(body, out var around) || around is null)
                     throw new ArgumentException($"Rotation at body {body} is missing.", nameof(input));
-                var incident = input.Edges.Where(edge => edge.SourceBody == body || edge.TargetBody == body)
-                    .Select(edge => edge.Id).OrderBy(id => id).ToArray();
-                if (around.Distinct().OrderBy(id => id).SequenceEqual(incident) == false
-                    || around.Any(id => !edgeById.ContainsKey(id)))
+                var incident = input
+                    .Edges.Where(edge => edge.SourceBody == body || edge.TargetBody == body)
+                    .Select(edge => edge.Id)
+                    .OrderBy(id => id)
+                    .ToArray();
+                if (
+                    around.Distinct().OrderBy(id => id).SequenceEqual(incident) == false
+                    || around.Any(id => !edgeById.ContainsKey(id))
+                )
                     throw new ArgumentException($"Rotation at body {body} must contain every incident edge once.", nameof(input));
             }
         }
     }
 
-    private static int Other(OrganicBodyEdge edge, int body) =>
-        edge.SourceBody == body ? edge.TargetBody : edge.SourceBody;
+    private static int Other(OrganicBodyEdge edge, int body) => edge.SourceBody == body ? edge.TargetBody : edge.SourceBody;
 
     private static int HalfPlane(double x, double y) => y > 0d || (y == 0d && x >= 0d) ? 0 : 1;
 
@@ -842,41 +915,53 @@ internal static class OrganicBodyCompactor
         return new(x, y);
     }
 
-    private static GraphRect At(GraphRect body, GraphPoint position) => FiniteRect(new(
-        position.X + body.X, position.Y + body.Y, body.Width, body.Height), "placed body bounds");
+    private static GraphRect At(GraphRect body, GraphPoint position) =>
+        FiniteRect(new(position.X + body.X, position.Y + body.Y, body.Width, body.Height), "placed body bounds");
 
-    private static GraphPoint Centre(GraphRect body, GraphPoint position) => FinitePoint(new(
-        position.X + body.X + (body.Width / 2f),
-        position.Y + body.Y + (body.Height / 2f)), "body centre");
+    private static GraphPoint Centre(GraphRect body, GraphPoint position) =>
+        FinitePoint(new(position.X + body.X + (body.Width / 2f), position.Y + body.Y + (body.Height / 2f)), "body centre");
 
-    private static GraphRect Inflate(GraphRect rect, float amount) => FiniteRect(new(
-        rect.X - amount, rect.Y - amount,
-        rect.Width + (2f * amount), rect.Height + (2f * amount)), "inflated body bounds");
+    private static GraphRect Inflate(GraphRect rect, float amount) =>
+        FiniteRect(
+            new(rect.X - amount, rect.Y - amount, rect.Width + (2f * amount), rect.Height + (2f * amount)),
+            "inflated body bounds"
+        );
 
-    private static GraphRect Inflate(GraphRect rect, float xAmount, float yAmount) => FiniteRect(new(
-        rect.X - xAmount, rect.Y - yAmount,
-        rect.Width + (2f * xAmount), rect.Height + (2f * yAmount)), "inflated body bounds");
+    private static GraphRect Inflate(GraphRect rect, float xAmount, float yAmount) =>
+        FiniteRect(
+            new(rect.X - xAmount, rect.Y - yAmount, rect.Width + (2f * xAmount), rect.Height + (2f * yAmount)),
+            "inflated body bounds"
+        );
 
-    private static GraphRect SegmentBounds(GraphPoint first, GraphPoint second) => FiniteRect(new(
-        MathF.Min(first.X, second.X),
-        MathF.Min(first.Y, second.Y),
-        MathF.Abs(second.X - first.X),
-        MathF.Abs(second.Y - first.Y)), "segment bounds");
+    private static GraphRect SegmentBounds(GraphPoint first, GraphPoint second) =>
+        FiniteRect(
+            new(
+                MathF.Min(first.X, second.X),
+                MathF.Min(first.Y, second.Y),
+                MathF.Abs(second.X - first.X),
+                MathF.Abs(second.Y - first.Y)
+            ),
+            "segment bounds"
+        );
 
-    private static (float X, float Y) BodyEdgeBoundsMargins(GraphRect rect, float gap) => CheckedMargins(
-        (double)gap + GraphGeometry.Epsilon + AxisRoundoff(rect.X, rect.Right),
-        (double)gap + GraphGeometry.Epsilon + AxisRoundoff(rect.Y, rect.Bottom),
-        "body/edge bounds");
+    private static (float X, float Y) BodyEdgeBoundsMargins(GraphRect rect, float gap) =>
+        CheckedMargins(
+            (double)gap + GraphGeometry.Epsilon + AxisRoundoff(rect.X, rect.Right),
+            (double)gap + GraphGeometry.Epsilon + AxisRoundoff(rect.Y, rect.Bottom),
+            "body/edge bounds"
+        );
 
     // SegmentIntersectsRect compares slab parameters with epsilon. Apply that endpoint extension
     // independently on each axis, plus the coordinate tolerance and that axis's float roundoff.
     // A huge horizontal delta or X ULP must not widen the Y broad phase.
     private static (float X, float Y) SegmentRectBoundsMargins(GraphPoint first, GraphPoint second)
     {
-        double marginX = (GraphGeometry.Epsilon * Math.Abs((double)second.X - first.X))
+        double marginX =
+            (GraphGeometry.Epsilon * Math.Abs((double)second.X - first.X))
             + GraphGeometry.Epsilon
             + AxisRoundoff(first.X, second.X);
-        double marginY = (GraphGeometry.Epsilon * Math.Abs((double)second.Y - first.Y))
+        double marginY =
+            (GraphGeometry.Epsilon * Math.Abs((double)second.Y - first.Y))
             + GraphGeometry.Epsilon
             + AxisRoundoff(first.Y, second.Y);
         return CheckedMargins(marginX, marginY, "segment/rectangle bounds");
@@ -889,18 +974,17 @@ internal static class OrganicBodyCompactor
         CheckedMargins(
             GraphGeometry.Epsilon + AxisRoundoff(first.X, second.X),
             GraphGeometry.Epsilon + AxisRoundoff(first.Y, second.Y),
-            "segment bounds");
+            "segment bounds"
+        );
 
     private static (float X, float Y) CheckedMargins(double x, double y, string name)
     {
-        if (!double.IsFinite(x) || x > float.MaxValue
-            || !double.IsFinite(y) || y > float.MaxValue)
+        if (!double.IsFinite(x) || x > float.MaxValue || !double.IsFinite(y) || y > float.MaxValue)
             throw GeometryFailure($"Compaction derived a non-finite {name} margin.");
         return ((float)x, (float)y);
     }
 
-    private static double AxisRoundoff(float first, float second) =>
-        RoundoffAt(MathF.Max(MathF.Abs(first), MathF.Abs(second)));
+    private static double AxisRoundoff(float first, float second) => RoundoffAt(MathF.Max(MathF.Abs(first), MathF.Abs(second)));
 
     private static double RoundoffAt(float magnitude)
     {
@@ -912,10 +996,7 @@ internal static class OrganicBodyCompactor
     }
 
     private static bool BoundsOverlap(GraphRect left, GraphRect right) =>
-        left.X <= right.Right
-        && right.X <= left.Right
-        && left.Y <= right.Bottom
-        && right.Y <= left.Bottom;
+        left.X <= right.Right && right.X <= left.Right && left.Y <= right.Bottom && right.Y <= left.Bottom;
 
     private static bool SeparatedBy(GraphRect a, GraphRect b, float gap) =>
         a.Right + gap <= b.X + GraphGeometry.Epsilon
@@ -926,9 +1007,7 @@ internal static class OrganicBodyCompactor
     private static float DirectionalRadius(GraphRect rect, float ux, float uy) =>
         (MathF.Abs(ux) * rect.Width / 2f) + (MathF.Abs(uy) * rect.Height / 2f);
 
-    private static double SignedArea(
-        IReadOnlyDictionary<int, GraphPoint> positions,
-        IReadOnlyList<int> face)
+    private static double SignedArea(IReadOnlyDictionary<int, GraphPoint> positions, IReadOnlyList<int> face)
     {
         double area = 0d;
         for (int i = 0; i < face.Count; i++)
@@ -1041,11 +1120,7 @@ internal static class OrganicBodyCompactor
                 .ThenBy(entry => entry.Id)
                 .ToArray();
             int middle = sorted.Length / 2;
-            return new(
-                bounds,
-                null,
-                Build(sorted[..middle]),
-                Build(sorted[middle..]));
+            return new(bounds, null, Build(sorted[..middle]), Build(sorted[middle..]));
         }
 
         private static GraphRect Union(IEnumerable<GraphRect> values)
@@ -1070,13 +1145,10 @@ internal static class OrganicBodyCompactor
         }
 
         private static double CentreX(GraphRect rect) => (double)rect.X + (rect.Width / 2d);
+
         private static double CentreY(GraphRect rect) => (double)rect.Y + (rect.Height / 2d);
 
-        private sealed record Node(
-            GraphRect Bounds,
-            BoundEntry[]? Entries,
-            Node? Left,
-            Node? Right);
+        private sealed record Node(GraphRect Bounds, BoundEntry[]? Entries, Node? Left, Node? Right);
     }
 
     private sealed class StableDictionary(IEnumerable<KeyValuePair<int, GraphPoint>> values)
@@ -1089,14 +1161,21 @@ internal static class OrganicBodyCompactor
         public IEnumerable<int> Keys => _ordered.Select(pair => pair.Key);
         public IEnumerable<GraphPoint> Values => _ordered.Select(pair => pair.Value);
         public GraphPoint this[int key] => _values[key];
+
         public bool ContainsKey(int key) => _values.ContainsKey(key);
+
         public bool TryGetValue(int key, out GraphPoint value) => _values.TryGetValue(key, out value);
+
         public IEnumerator<KeyValuePair<int, GraphPoint>> GetEnumerator() =>
             ((IEnumerable<KeyValuePair<int, GraphPoint>>)_ordered).GetEnumerator();
+
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-        public override bool Equals(object? obj) => obj is IReadOnlyDictionary<int, GraphPoint> other
+
+        public override bool Equals(object? obj) =>
+            obj is IReadOnlyDictionary<int, GraphPoint> other
             && Count == other.Count
             && _ordered.All(pair => other.TryGetValue(pair.Key, out var value) && value == pair.Value);
+
         public override int GetHashCode()
         {
             var hash = new HashCode();
