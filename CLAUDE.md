@@ -5,14 +5,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build Commands
 
 ```bash
-dotnet build "Darkraise Framework.slnx"          # Build entire solution
-dotnet build src/Darkraise/Darkraise.csproj       # Build specific project
-dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj  # Run tests
-csharpier format .                                # Format code (printWidth: 130)
-# NOT `dotnet csharpier` — there is no tool manifest in this repo, so that fails with
-# "Could not execute because the specified command or file was not found." Use the global
-# tool (csharpier 1.2.6), same as the darkfoto repo.
+tools/build.sh [project|solution]        # dotnet build; diagnostics printed once (MSBuild double-emits), errors never filtered
+tools/test.sh [filter] [--no-build]      # dotnet test with a timeout; failures once; leftover testhosts killed; build server shut down
+tools/capture.sh <page label|index>...   # headless PNG of demo pages (--mode dark,light --preset glass); prints the file paths
+tools/app.sh demo|modder start|stop|log  # run the Win32UI demo or the modder with a recorded PID
+pwsh -NoProfile -File tools/orphans.ps1  # list stray darkraise processes (-Kill only when the owner asks)
+csharpier format <files>                 # standalone CLI (printWidth 130). NOT `dotnet csharpier`: no tool manifest, it fails and silently skips
 ```
+
+Raw equivalents: `dotnet build "Darkraise Framework.slnx"`, `dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj`.
+Prefer the scripts: they encode the gotchas listed under "Testing & Build Gotchas".
 
 ## Git Workflow
 
@@ -22,6 +24,41 @@ does, ask the owner to merge it to `master` first — never cut the new branch o
 `master`. `darkraise-modder` consumes this repo through a source `ProjectReference`, so a
 fix stranded on an unmerged branch silently disappears from the app the moment any other
 branch is checked out, and the bug it fixed comes back.
+
+## Standing Rules (owner decisions, not derivable from the code)
+
+- **Commits are local only. The owner pushes.** A hook denies `git push`; prefix `ALLOW_PUSH=1` only when the owner asked for a push in this conversation.
+- **End of a plan or phase:** commit locally, keep the branch, no merge and no push unless told. Do not ask.
+- **A visual change is looked at before it is reported done:** `tools/capture.sh --mode dark,light "<Page>"`, then open the PNGs. "Fixed" without a capture is not fixed.
+- **Every new control, variant, size or state ships with a demo entry** (`/demo-entry`): `samples/Darkraise.Win32UIDemo/Demos/*Demos.cs`, sections via `ComponentDemos.Section(heading, code, ...)` so each has the code popover.
+- **Sample app names:** Theme Demo = `Darkraise.ThemeDemo` (WPF); Win32UI Demo = `Darkraise.Win32UIDemo`; Showcase = `Darkraise.Win32UIShowcase`; Automation Helper = `Darkraise.AutomationHelper`. "Demo app" alone means the Win32UI Demo.
+- **The modder** (`../darkraise-modder`) references this repo by relative project path. Cross-repo work uses an in-place branch, never a worktree, or the modder silently builds against `master`.
+- **Waiting** on subagents or long commands: background task plus the Monitor tool. Never `sleep N && echo tick` loops.
+- **Process control from Git Bash:** `taskkill /F` is unusable (MSYS rewrites `/F` into a path). Use `pwsh -NoProfile -Command "Stop-Process -Id <pid> -Force"`. Kill only PIDs you started; `tools/app.sh` records them.
+- **Recovery:** `/resume` after a usage limit, crash or connection drop; `/pause` before a limit or a machine switch. State lives in `.superpowers/sdd/<plan>/progress.md`, and `docs/superpowers/` is git-ignored (tracked files were force-added; new ones need `git add -f`).
+- **Plans are executed subagent-driven** (`/next-phase`); specs and plans are reviewed to convergence (`/self-review`) before execution.
+
+## Testing & Build Gotchas
+
+- **Tests never create a real popup or window HWND.** Use the `*ForTest` seams (`MarkOpenForTest`, `HwndFreeOpenForTest`, `AttachSubmenuForTest`, drive handlers directly). A live HWND on an xUnit worker thread has no message pump: it leaks a ghost window per test and has crashed the machine.
+- Theme tests need `[Collection("ThemeManager")]`; `ThemeManager.Initialize` does not fire `TokensChanged`.
+- **Trust the test run, not the build summary.** The printed error list can omit CS1061-class errors, and MSBuild double-emits every diagnostic (raw counts are 2x). `tools/build.sh` deduplicates and never filters.
+- Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
+- After any `dotnet build`/`test`, run `dotnet build-server shutdown` (the scripts do).
+- Suite size is ~9,000 facts; run the whole suite in the background with a timeout, and a namespace filter while iterating.
+
+## Win32UI Contracts (the recurring bug classes)
+
+- A visual-state property setter must invalidate: `Invalidate()` if paint-only, `InvalidateBoxStyle()` if it feeds `ComputeBoxStyle`, plus `RequestHostLayout()` if it changes the measured size. "Only re-renders on hover" means a setter is missing this.
+- Hit-testing returns the deepest hit-visible control and does not bubble. Display-only children over an interactive parent get `IsHitTestVisible = false`.
+- Theme changes reach HWND-owning controls only. A host that manually attaches a persistent visual-node subtree overrides `OnThemeChanged`: `base` first, then `RefreshThemeTree(hostedRoot)`.
+- `Stack`/`Inline.Wrap` is a no-op; real wrapping is `WrapPanel` (`FlowLayout`).
+- Explicit `Width`/`Height` beats a stretching parent (`HasExplicitWidth`/`HasExplicitHeight`).
+- A control that changes its own desired size walks to the render host and calls `PerformLayout()`; `Invalidate()` only repaints.
+- Boolean `BoxStyle` toggles use `InvalidateBoxStyle(animate: false)`.
+- Overlay hover fill is one visible step above the actual host surface (`HostSurface` + `HoverStepFor`), never a hardcoded surface.
+- Glyphs meant to be seen use `Foreground`/`Muted`/`.Base`, never `Border`/`Surface*`.
+- Debug order: usage site (demo, consumer, bindings, explicit property overrides) → data → template/style → framework.
 
 ## Key Design Principles
 
