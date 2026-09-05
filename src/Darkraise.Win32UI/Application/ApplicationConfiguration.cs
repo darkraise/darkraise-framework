@@ -51,7 +51,9 @@ public class ApplicationConfiguration
 
     /// <summary>
     /// How the root window is put on screen at startup. The default activates it, as a launched app
-    /// should. Set <see cref="WindowShowMode.Inactive"/> for a run that must not steal focus but still
+    /// should. Set <see cref="WindowShowMode.Maximized"/> for an app that always wants the whole
+    /// screen — that is the only way to get there without the window first appearing at its normal
+    /// size — <see cref="WindowShowMode.Inactive"/> for a run that must not steal focus but still
     /// needs a window on screen, or <see cref="WindowShowMode.Hidden"/> for one that needs a live
     /// window to dispatch against but must not be seen at all.
     /// </summary>

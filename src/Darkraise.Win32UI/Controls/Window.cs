@@ -306,8 +306,8 @@ public class Window : ContainerControl
     public bool CanMaximize { get; set; } = true;
 
     /// <summary>
-    /// How <see cref="Show"/> puts this window on screen: activated (the default), visible but never
-    /// focused, or realized-but-hidden. <c>WS_EX_NOACTIVATE</c> alone does NOT stop
+    /// How <see cref="Show"/> puts this window on screen: activated (the default), maximized,
+    /// visible but never focused, or realized-but-hidden. <c>WS_EX_NOACTIVATE</c> alone does NOT stop
     /// <c>SW_SHOWNORMAL</c> from activating, so the show flag is the only thing that decides this.
     /// Must be set before <see cref="Show"/>; it is read once, there.
     /// </summary>
@@ -541,7 +541,7 @@ public class Window : ContainerControl
                     | NativeConstants.SWP_NOSIZE
                     | NativeConstants.SWP_NOZORDER
                     | NativeConstants.SWP_FRAMECHANGED
-                    | (ShowMode == WindowShowMode.Activated ? 0u : NativeConstants.SWP_NOACTIVATE)
+                    | (ShowMode is WindowShowMode.Activated or WindowShowMode.Maximized ? 0u : NativeConstants.SWP_NOACTIVATE)
             );
 
         // SW_SHOWNOACTIVATE suppresses activation but NOT visibility — a window shown that way still
@@ -552,6 +552,11 @@ public class Window : ContainerControl
             {
                 WindowShowMode.Hidden => NativeConstants.SW_HIDE,
                 WindowShowMode.Inactive => NativeConstants.SW_SHOWNOACTIVATE,
+                // Nothing is on screen until this call, so SW_MAXIMIZE puts the window up already
+                // maximized: no normal-size frame, and no restore-to-maximize animation. The WM_SIZE
+                // it raises carries SIZE_MAXIMIZED, so State and the title bar's glyph are correct
+                // from the first frame without any extra wiring.
+                WindowShowMode.Maximized => NativeConstants.SW_MAXIMIZE,
                 _ => NativeConstants.SW_SHOWNORMAL,
             }
         );
