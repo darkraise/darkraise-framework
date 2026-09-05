@@ -197,7 +197,7 @@ public class ScriptSchemaTests
 
         Assert.Equal(Enumerable.Range(0, 7), ScriptValueTables.PlaceType.Select(c => c.Value));
         Assert.Equal("From group", At(ScriptValueTables.PlaceType, 5).LabelEn);
-        Assert.Equal("Type 6", At(ScriptValueTables.PlaceType, 6).LabelEn);
+        Assert.Equal("From coordinates", At(ScriptValueTables.PlaceType, 6).LabelEn);
 
         Assert.Equal(Enumerable.Range(0, 6), ScriptValueTables.EtherType.Select(c => c.Value));
         Assert.Equal("QuestCancel", At(ScriptValueTables.EtherType, 5).LabelEn);
@@ -207,7 +207,10 @@ public class ScriptSchemaTests
         Assert.Equal("Any", At(ScriptValueTables.CargoHook, 0).LabelEn);
         Assert.Equal("7", At(ScriptValueTables.CargoHook, 7).LabelEn);
 
-        Assert.Equal(["Hostile", "Poor", "Normal", "Good", "Excellent", "No change"], ScriptValueTables.Relation.Select(c => c.LabelEn));
+        Assert.Equal(
+            ["Hostile", "Poor", "Normal", "Good", "Excellent", "No change"],
+            ScriptValueTables.Relation.Select(c => c.LabelEn)
+        );
 
         Assert.Equal(Enumerable.Range(0, 8), ScriptValueTables.OwnerIndex.Select(c => c.Value));
         Assert.Equal("None", At(ScriptValueTables.OwnerIndex, 6).LabelEn);
@@ -320,8 +323,13 @@ public class ScriptSchemaTests
             Assert.Equal("TStar", field.RefTypeBy[3]);
             Assert.Equal("TItem", field.RefTypeBy[4]);
             Assert.Equal("TGroup", field.RefTypeBy[5]);
-            Assert.False(field.RefTypeBy.ContainsKey(6));
+            Assert.Equal("TVar", field.RefTypeBy[6]);
         }
+
+        // Under type 6 the two variables are the coordinates, and the rows say which is which.
+        Assert.Equal("X", Field("TPlace", "Obj1").LabelBy![6]);
+        Assert.Equal("Y", Field("TPlace", "Obj2").LabelBy![6]);
+        Assert.Single(Field("TPlace", "Obj1").LabelBy!);
     }
 
     [Fact]

@@ -113,6 +113,13 @@ public sealed record ScriptField(string Key, string Label, ScriptFieldKind Kind)
     /// </summary>
     public IReadOnlyDictionary<int, string>? RefTypeBy { get; init; }
 
+    /// <summary>
+    /// A caption per value of the <see cref="PresentWhen"/> sibling, for a field whose meaning the
+    /// selector changes: a place's two references are "X" and "Y" only when it reads coordinates.
+    /// A value with no entry keeps <see cref="Label"/>.
+    /// </summary>
+    public IReadOnlyDictionary<int, string>? LabelBy { get; init; }
+
     /// <summary>A heading the editor groups this field under. Presence is still
     /// <see cref="PresentWhen"/>; a section is only layout.</summary>
     public string? Section { get; init; }
@@ -164,7 +171,8 @@ public static class ScriptSchema
             ]
         );
 
-    /// <summary>What a place's Obj1/Obj2 may point at, per place type. Form_Place.pas:261-310.</summary>
+    /// <summary>What a place's Obj1/Obj2 may point at, per place type. Form_Place.pas:261-310 for
+    /// 1-5; type 6 reads two script variables, the way ScriptDeriver resolves it.</summary>
     private static readonly Dictionary<int, string> PlaceObjectTypes = new()
     {
         [1] = "TPlanet",
@@ -172,6 +180,7 @@ public static class ScriptSchema
         [3] = "TStar",
         [4] = "TItem",
         [5] = "TGroup",
+        [6] = "TVar",
     };
 
     public static IReadOnlyList<ScriptTypeSchema> ObjectTypes { get; } =
@@ -380,12 +389,13 @@ public static class ScriptSchema
                 // Presence mirrors ScriptCompiler.WritePlaces branch for branch. Type 6 writes
                 // Obj1, Obj2 and Radius and stops; type 0 writes Angle; 0, 3 and 5 write Dist;
                 // every type but 2 writes Radius; every type but 0 writes Obj1. Type 6's two names
-                // are VARIABLES holding coordinates, not objects, so it names no reference type.
+                // are VARIABLES holding the X and Y coordinates, not objects.
                 new("Obj1", "Object 1", ScriptFieldKind.ObjectRef)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [1, 2, 3, 4, 5, 6],
                     RefTypeBy = PlaceObjectTypes,
+                    LabelBy = new Dictionary<int, string> { [6] = "X" },
                     Section = "Reference",
                 },
                 new("Obj2", "Object 2", ScriptFieldKind.ObjectRef)
@@ -393,6 +403,7 @@ public static class ScriptSchema
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [6],
                     RefTypeBy = PlaceObjectTypes,
+                    LabelBy = new Dictionary<int, string> { [6] = "Y" },
                     Section = "Reference",
                 },
                 new("Angle", "Angle (0-360)", ScriptFieldKind.Float)
