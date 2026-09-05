@@ -32,7 +32,10 @@ internal sealed partial class CaptureHarness
 
         _presets = ParsePresets(Environment.GetEnvironmentVariable("DRUI_CAPTURE_PRESETS"));
         _modes = ParseModes(Environment.GetEnvironmentVariable("DRUI_CAPTURE_MODES"));
-        _pageIndices = ParsePages(Environment.GetEnvironmentVariable("DRUI_CAPTURE_PAGES"), shell.Pages.Count);
+        _pageIndices = ParsePages(
+            Environment.GetEnvironmentVariable("DRUI_CAPTURE_PAGES"),
+            [.. shell.Pages.Select(p => p.Label)]
+        );
         _radius = Enum.TryParse<Radius>(Environment.GetEnvironmentVariable("DRUI_RADIUS"), true, out var r) ? r : null;
     }
 
@@ -298,15 +301,27 @@ internal sealed partial class CaptureHarness
         return [.. list];
     }
 
-    private static int[] ParsePages(string? csv, int count)
+    // Accepts zero-based indices or page labels (case-insensitive), mixed. A non-empty list that
+    // matches nothing yields an empty walk rather than every page, so a typo cannot turn a
+    // one-page capture into a seventy-page run.
+    private static int[] ParsePages(string? csv, IReadOnlyList<string> labels)
     {
         if (string.IsNullOrWhiteSpace(csv))
-            return [.. Enumerable.Range(0, count)];
+            return [.. Enumerable.Range(0, labels.Count)];
         var list = new List<int>();
         foreach (var part in csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            if (int.TryParse(part, out int i) && i >= 0 && i < count)
-                list.Add(i);
-        return list.Count > 0 ? [.. list] : [.. Enumerable.Range(0, count)];
+        {
+            if (int.TryParse(part, out int i))
+            {
+                if (i >= 0 && i < labels.Count)
+                    list.Add(i);
+                continue;
+            }
+            for (int j = 0; j < labels.Count; j++)
+                if (string.Equals(labels[j], part, StringComparison.OrdinalIgnoreCase))
+                    list.Add(j);
+        }
+        return [.. list];
     }
 
     private static string Sanitize(string name)
