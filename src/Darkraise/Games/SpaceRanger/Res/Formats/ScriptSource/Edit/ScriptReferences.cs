@@ -51,7 +51,9 @@ public static class ScriptReferences
 
             foreach (var field in schema.Fields)
             {
-                if (field.Kind == ScriptFieldKind.ObjectRef)
+                // Presence matters: a place's Obj1 is a reference under types 1-5 and the X coordinate
+                // under type 6, and "150" read as an id would name a node the place never pointed at.
+                if (field.Kind == ScriptFieldKind.ObjectRef && ScriptSchema.IsPresent(field, node.Payload))
                 {
                     int target = ScriptPayload.Int(node.Payload, field.Key, -1);
                     if (target >= 0)
@@ -112,7 +114,9 @@ public static class ScriptReferences
 
             foreach (var field in schema.Fields)
             {
-                if (field.Kind == ScriptFieldKind.ObjectRef)
+                // Presence matters: a place's Obj1 is a reference under types 1-5 and the X coordinate
+                // under type 6, and "150" read as an id would name a node the place never pointed at.
+                if (field.Kind == ScriptFieldKind.ObjectRef && ScriptSchema.IsPresent(field, node.Payload))
                 {
                     int target = ScriptPayload.Int(node.Payload, field.Key, -1);
                     if (target >= 0 && map.TryGetValue(target, out int moved))

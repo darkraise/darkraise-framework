@@ -302,8 +302,8 @@ public static class ScriptDeriver
                 ScriptPayload.SetSingle(node.Payload, "Dist", place.Distance); // the key is "Dist"
                 ScriptPayload.SetInt(node.Payload, "Radius", place.Radius);
 
-                // Obj1 and Obj2 are OBJECT IDS resolved to names at write time, not names. Type 6 names
-                // two script VARIABLES rather than an object, so its two ids point at TVars.
+                // Obj1 and Obj2 are OBJECT IDS resolved to names at write time, not names — except
+                // under type 6, where References() overwrites them with the coordinate text.
                 ScriptPayload.SetInt(node.Payload, "Obj1", -1);
                 ScriptPayload.SetInt(node.Payload, "Obj2", -1);
 
@@ -408,9 +408,11 @@ public static class ScriptDeriver
                 var place = structure.Places[i];
                 if (place.Type == 6)
                 {
-                    // Not an object pair: two script variables holding the coordinates.
-                    Refer(places[i], "Obj1", place.Object, variables);
-                    Refer(places[i], "Obj2", place.ObjectY, variables);
+                    // Not an object pair: the two coordinates, kept as the text the game reads — a
+                    // number, or the name of a variable holding one. Resolving a name to an id would
+                    // turn a literal into a dangling reference.
+                    ScriptPayload.SetText(places[i].Payload, "Obj1", place.Object);
+                    ScriptPayload.SetText(places[i].Payload, "Obj2", place.ObjectY);
                 }
                 else if (place.Type != 0)
                 {

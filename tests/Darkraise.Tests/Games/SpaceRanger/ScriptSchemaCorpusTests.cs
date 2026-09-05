@@ -277,7 +277,16 @@ public class ScriptSchemaCorpusTests
     [Fact]
     public void PlacePresenceMatchesTheCompilerBranches()
     {
-        var byKey = ScriptSchema.ForType("TPlace")!.Fields.ToDictionary(f => f.Key);
+        // Obj1 is two schema fields — the reference under types 1-5 and the X coordinate under 6 —
+        // so presence is asked of the key: whichever field owns it at that type.
+        var fields = ScriptSchema.ForType("TPlace")!.Fields;
+        bool Present(string key, IReadOnlyDictionary<string, JsonElement> payload) =>
+            fields.Where(f => f.Key == key).Count(f => ScriptSchema.IsPresent(f, payload)) switch
+            {
+                0 => false,
+                1 => true,
+                _ => throw new Xunit.Sdk.XunitException($"{key} is present as two fields at once"),
+            };
 
         for (int type = 0; type <= 6; type++)
         {
@@ -294,11 +303,11 @@ public class ScriptSchemaCorpusTests
             var payload = new Dictionary<string, JsonElement>();
             ScriptPayload.SetInt(payload, "Place.Type", type);
 
-            Assert.Equal(obj1, ScriptSchema.IsPresent(byKey["Obj1"], payload));
-            Assert.Equal(obj2, ScriptSchema.IsPresent(byKey["Obj2"], payload));
-            Assert.Equal(angle, ScriptSchema.IsPresent(byKey["Angle"], payload));
-            Assert.Equal(dist, ScriptSchema.IsPresent(byKey["Dist"], payload));
-            Assert.Equal(radius, ScriptSchema.IsPresent(byKey["Radius"], payload));
+            Assert.Equal(obj1, Present("Obj1", payload));
+            Assert.Equal(obj2, Present("Obj2", payload));
+            Assert.Equal(angle, Present("Angle", payload));
+            Assert.Equal(dist, Present("Dist", payload));
+            Assert.Equal(radius, Present("Radius", payload));
         }
     }
 

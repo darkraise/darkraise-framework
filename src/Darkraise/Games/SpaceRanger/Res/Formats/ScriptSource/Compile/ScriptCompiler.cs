@@ -411,9 +411,10 @@ public static class ScriptCompiler
 
                 if (type == 6)
                 {
-                    // Not an object pair: type 6 names the two variables holding the coordinates.
-                    tail.WriteWideString(RequiredName(place, "Obj1"));
-                    tail.WriteWideString(RequiredName(place, "Obj2"));
+                    // Not an object pair: type 6 carries the two coordinates as the game reads them —
+                    // a number, or the name of a variable holding one — spliced in verbatim.
+                    tail.WriteWideString(Coordinate(place, "Obj1"));
+                    tail.WriteWideString(Coordinate(place, "Obj2"));
                     tail.WriteInt32(IntOf(place.Payload, "Radius"));
                     continue;
                 }
@@ -1000,6 +1001,22 @@ public static class ScriptCompiler
             }
 
             return ReferencedName(owner, key);
+        }
+
+        /// <summary>
+        /// A coordinate of a type-6 place: text, written as typed. A payload derived before the field
+        /// was text holds the id of the variable it named, so a number that finds an object is still
+        /// resolved to that object's name rather than emitted as a literal.
+        /// </summary>
+        private string Coordinate(ScriptObject owner, string key)
+        {
+            if (owner.Payload.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.Number)
+                return RequiredName(owner, key);
+
+            string text = TextOf(owner.Payload, key).Trim();
+            if (text.Length == 0)
+                diagnostics.Add(Where(owner) + $": {key} is required here but is not set");
+            return text;
         }
 
         private float SingleOf(ScriptObject owner, string key) => SingleOf(owner.Payload, key, Where(owner));
