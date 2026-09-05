@@ -44,7 +44,7 @@ internal static class IconPainter
         // mapped to world via TransformPoint, computed after the position
         // translate. Rotating before positioning (or about the raw local centre)
         // flings the glyph off-slot at non-180° angles.
-        ctx.Translate(x, y);
+        ctx.TranslateLocal(x, y);
         if (rotationDeg != 0f)
         {
             var (cx, cy) = ctx.TransformPoint(size / 2f, size / 2f);
@@ -75,7 +75,7 @@ internal static class IconPainter
             return;
 
         var state = ctx.SaveState();
-        ctx.Translate(x, y);
+        ctx.TranslateLocal(x, y);
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
         ctx.FillPath(path, color);

@@ -114,7 +114,7 @@ public class Icon : Control
         }
 
         var state = ctx.SaveState();
-        ctx.Translate(x, y);
+        ctx.TranslateLocal(x, y);
 
         ctx.StrokePath(
             _cachedPath,
