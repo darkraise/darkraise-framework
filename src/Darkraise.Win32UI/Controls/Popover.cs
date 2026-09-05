@@ -200,11 +200,13 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     public string? Text { get; set; }
 
     /// <summary>
-    /// The hosted control. Assigning it while the popup window is alive — open, or still fading out
-    /// — swaps it in place: the old content leaves the tree, the new one is adopted, measured and
-    /// arranged, and the window resizes to it. Without that a host that re-describes a moving
-    /// subject (a hover card following the pointer from one node to the next) paints an empty panel,
-    /// because the popup only ever paints content it has adopted.
+    /// The hosted control. Assigning it while the popup is open swaps it in place: the old content
+    /// leaves the tree, the new one is adopted, measured and arranged, and the window resizes to
+    /// it. Without that a host that re-describes a moving subject (a hover card following the
+    /// pointer from one node to the next) paints an empty panel, because the popup only ever paints
+    /// content it has adopted. While the window is fading OUT the assignment is only recorded: the
+    /// fade keeps showing what the user was looking at, a host clearing its content on close does
+    /// not empty the panel mid-fade, and a reopen during the fade adopts the recorded value.
     /// </summary>
     public Control? Content
     {
@@ -213,19 +215,36 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         {
             if (ReferenceEquals(_content, value))
                 return;
-            bool live = HasLiveWindow;
-            if (live && _content is not null && ReferenceEquals(_content.Parent, this))
-                Detach(_content);
             _content = value;
-            if (live && value is not null)
-            {
-                AttachContent(value);
-                SyncContentSize();
-            }
+            if (HasLiveWindow && !_leaving)
+                SyncAdoptedContent();
         }
     }
 
     private Control? _content;
+
+    /// <summary>The control currently inside the popup's tree — what the window paints. It lags
+    /// <see cref="Content"/> only through a leave fade.</summary>
+    private Control? _adopted;
+
+    /// <summary>Bring the tree in line with <see cref="Content"/> on a live window.</summary>
+    private void SyncAdoptedContent()
+    {
+        if (ReferenceEquals(_adopted, _content))
+            return;
+        if (_adopted is not null)
+            Detach(_adopted);
+        _adopted = null;
+        if (_content is not null)
+        {
+            AttachContent(_content);
+            SyncContentSize();
+        }
+        else
+        {
+            NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+        }
+    }
 
     /// <summary>A popup HWND with its render target — the state between <see cref="Open"/> creating
     /// them and <see cref="Teardown"/> destroying them, which the leave fade keeps alive past the
@@ -337,11 +356,11 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             var paintArgs = new PaintEventArgs(_d2dContext, new Layout.Rectangle(0, 0, w, h));
             OnPaint(paintArgs);
 
-            if (Content is not null && Content.IsVisualNode && Content.Visible)
+            if (_adopted is { IsVisualNode: true, Visible: true } content)
             {
                 var cstate = _d2dContext.SaveState();
-                _d2dContext.Translate(Content.X, Content.Y);
-                VisualTreeRenderer.Render(Content, _d2dContext, Content.Width, Content.Height);
+                _d2dContext.Translate(content.X, content.Y);
+                VisualTreeRenderer.Render(content, _d2dContext, content.Width, content.Height);
                 _d2dContext.RestoreState(cstate);
             }
 
@@ -423,7 +442,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     /// </summary>
     internal void SyncContentSize()
     {
-        if (Handle == IntPtr.Zero || Content is null)
+        // Only the adopted control is measured and arranged: through a leave fade Content may
+        // already name something else, and sizing the window to that would jolt what is fading.
+        if (Handle == IntPtr.Zero || _adopted is null || !ReferenceEquals(_adopted, Content))
             return;
 
         var (pw, ph) = MeasurePopupContent();
@@ -466,7 +487,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             }
         }
         var pad = GetContentInsets();
-        Content.ArrangeOverride(new Layout.Rectangle(pad.Left, pad.Top, pw - pad.Left - pad.Right, ph - pad.Top - pad.Bottom));
+        _adopted?.ArrangeOverride(new Layout.Rectangle(pad.Left, pad.Top, pw - pad.Left - pad.Right, ph - pad.Top - pad.Bottom));
 
         NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
     }
@@ -484,6 +505,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         if (_target?.OwnerWindow is { } owner)
             OwnerWindow = owner;
         Add(content);
+        _adopted = content;
     }
 
     /// <summary>
@@ -594,6 +616,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             if (!_openPopovers.Contains(this))
                 _openPopovers.Add(this);
             LogicalOpen();
+            // Content assigned during the fade was only recorded; the reopened window shows it now.
+            SyncAdoptedContent();
             StartAnim();
             if (CapturesMouseOnOpen)
             {
@@ -879,8 +903,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         StopAnim();
         _leaving = false;
 
-        if (Content is not null)
-            Detach(Content);
+        if (_adopted is not null)
+            Detach(_adopted);
+        _adopted = null;
 
         _d2dContext?.Dispose();
         _d2dContext = null;
