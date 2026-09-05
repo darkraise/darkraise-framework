@@ -122,6 +122,21 @@ public sealed record ScriptField(string Key, string Label, ScriptFieldKind Kind)
     /// than inferred from the spelling, so a later field ending in "Min" is never paired by accident.</summary>
     public string? PairWith { get; init; }
 
+    /// <summary>
+    /// The sibling key whose row sits beside this one, the way RScript pairs Weapon with Speed and
+    /// lines the three statuses up. Set on the left field; the named field follows on the same row,
+    /// and may itself name a third. A field not named by anyone starts a row of its own.
+    /// </summary>
+    public string? RowWith { get; init; }
+
+    /// <summary>
+    /// What the value means and, where it is documented, what the game does with it. One or two
+    /// sentences a modder reads while the field is focused. Where the game's use is not documented in
+    /// anything this repository holds, the text says what the value is and where it is written and
+    /// stops there rather than guess.
+    /// </summary>
+    public string Help { get; init; } = "";
+
     /// <summary>Shown but never typed. The dialog ordinals are maintained by insertion and deletion.</summary>
     public bool ReadOnly { get; init; }
 }
@@ -150,21 +165,93 @@ public static class ScriptSchema
         [
             // The Min field's label names the PAIR, because the row it renders holds both halves. The
             // Max label is never painted but stays descriptive for anything reading the schema directly.
-            new("StatusTraderMin", "Trader", ScriptFieldKind.Int) { Section = "Status", PairWith = "StatusTraderMax" },
-            new("StatusTraderMax", "Trader status max", ScriptFieldKind.Int) { Section = "Status" },
-            new("StatusWarriorMin", "Warrior", ScriptFieldKind.Int) { Section = "Status", PairWith = "StatusWarriorMax" },
-            new("StatusWarriorMax", "Warrior status max", ScriptFieldKind.Int) { Section = "Status" },
-            new("StatusPirateMin", "Pirate", ScriptFieldKind.Int) { Section = "Status", PairWith = "StatusPirateMax" },
-            new("StatusPirateMax", "Pirate status max", ScriptFieldKind.Int) { Section = "Status" },
+            new("StatusTraderMin", "Trader", ScriptFieldKind.Int)
+            {
+                Section = "Status",
+                PairWith = "StatusTraderMax",
+                RowWith = "StatusWarriorMin",
+                Help = "Trader rating the spawned ships get, chosen between min and max.",
+            },
+            new("StatusTraderMax", "Trader status max", ScriptFieldKind.Int)
+            {
+                Section = "Status",
+                Help = "Upper end of the trader rating range.",
+            },
+            new("StatusWarriorMin", "Warrior", ScriptFieldKind.Int)
+            {
+                Section = "Status",
+                PairWith = "StatusWarriorMax",
+                RowWith = "StatusPirateMin",
+                Help = "Warrior rating the spawned ships get, chosen between min and max.",
+            },
+            new("StatusWarriorMax", "Warrior status max", ScriptFieldKind.Int)
+            {
+                Section = "Status",
+                Help = "Upper end of the warrior rating range.",
+            },
+            new("StatusPirateMin", "Pirate", ScriptFieldKind.Int)
+            {
+                Section = "Status",
+                PairWith = "StatusPirateMax",
+                Help = "Pirate rating the spawned ships get, chosen between min and max.",
+            },
+            new("StatusPirateMax", "Pirate status max", ScriptFieldKind.Int)
+            {
+                Section = "Status",
+                Help = "Upper end of the pirate rating range.",
+            },
         ];
+
+    // Help shared by TGroup and TStarShip, whose fleet fields repeat verbatim.
+    private const string OwnerHelp =
+        "Races the ships are drawn from. The switch turns the mask on; with it off the value is not applied and every race qualifies.";
+    private const string ShipTypeHelp =
+        "Roles and hull classes the ships are drawn from: Ranger, Warrior, Pirate, Transport, Liner, Diplomat, Tranclucator, and per-race hull levels.";
+    private const string RuinsHelp =
+        "Written as the entry's Ruins text; RScript places it beside the type mask. The game's reading is not documented here.";
+    private const string WeaponHelp = "Whether the spawned ships are armed: Any leaves it to the game, Yes armed, No unarmed.";
+    private const string SpeedHelp = "Speed the spawned ships get, chosen between min and max.";
+    private const string CargoHookHelp =
+        "Cargo hook the spawned ships carry: Any leaves it to the game, otherwise the hook type number.";
+    private const string EmptySpaceHelp =
+        "Written as the entry's EmptySpace value; RScript captions it 'Empty space'. The game's reading is not documented here.";
+    private const string StrengthHelp =
+        "Strength of the spawned ships relative to an average ranger, chosen between min and max; 1 is average.";
+
+    /// <summary>The value tables shared by a state's ether and the ether node, in one place.</summary>
+    private const string EtherTypeHelp =
+        "Kind of notification posted to the player's panel: Galaxy news, Ether talk between ships, Ship repairs, "
+        + "Quest in progress, QuestOk done, QuestCancel failed.";
+    private const string EtherShipHelp =
+        "Ship, station or planet the camera centres on when the player clicks the notification. An expression: a name, a variable or a call.";
+    private const string EtherUniqueHelp =
+        "Key that identifies the notification, so posting it again updates the existing entry instead of adding one. Empty for none.";
 
     private static ScriptTypeSchema Code(string type, ScriptFieldKind codeKind) =>
         new(
             type,
             [
-                new("Code.Type", "Section", ScriptFieldKind.Enum) { Options = CodeTypes },
-                new("Code", codeKind == ScriptFieldKind.Condition ? "Condition" : "Code", codeKind),
-                new("Total.Lines", "Lines", ScriptFieldKind.Int) { ReadOnly = true },
+                new("Code.Type", "Section", ScriptFieldKind.Enum)
+                {
+                    Options = CodeTypes,
+                    Help =
+                        "Where the compiled code lands: Global (the script header), Init (script start), Turn (every game turn, "
+                        + "and once more before each takeoff of the player), DialogBegin (when a dialog opens).",
+                },
+                new("Code", codeKind == ScriptFieldKind.Condition ? "Condition" : "Code", codeKind)
+                {
+                    Help =
+                        codeKind == ScriptFieldKind.Condition
+                            ? type == "Twhile"
+                                ? "Expression tested before each pass; the nodes linked below repeat while it is true."
+                                : "Expression tested once; the nodes linked below run only when it is true."
+                            : "Statements this node contributes, in the script language; emitted in the order the graph links them.",
+                },
+                new("Total.Lines", "Lines", ScriptFieldKind.Int)
+                {
+                    ReadOnly = true,
+                    Help = "Line count the file carries for this node; kept by the editor.",
+                },
             ]
         );
 
@@ -186,9 +273,23 @@ public static class ScriptSchema
         new(
             "TVar",
             [
-                new("Var.Type", "Type", ScriptFieldKind.Enum) { Options = VarTypes },
-                new("Init", "Initial value", ScriptFieldKind.Text) { TypedBy = "Var.Type" },
-                new("Global", "Global", ScriptFieldKind.Bool),
+                new("Var.Type", "Type", ScriptFieldKind.Enum)
+                {
+                    Options = VarTypes,
+                    Help =
+                        "Storage type of the variable: Int, Dword, Str, Float or Array. Unknown keeps a type code this editor does not name.",
+                },
+                new("Init", "Initial value", ScriptFieldKind.Text)
+                {
+                    TypedBy = "Var.Type",
+                    Help =
+                        "Value the variable starts with when the script begins. Must read as the declared type; an Array lists its elements.",
+                },
+                new("Global", "Global", ScriptFieldKind.Bool)
+                {
+                    Help =
+                        "Declared in the script header beside the global code rather than in this script's own variable table.",
+                },
             ]
         ),
         new("TDialog", []),
@@ -199,25 +300,73 @@ public static class ScriptSchema
         new(
             "TDialogMsg",
             [
-                new("Msg", "Message", ScriptFieldKind.Prose),
-                new("Msg.Code", "Message code", ScriptFieldKind.Text) { ReadOnly = true, Section = ReadOnlySection },
-                new("Msg.Args", "Message arguments", ScriptFieldKind.Text) { ReadOnly = true, Section = ReadOnlySection },
-                new("DMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true, Section = ReadOnlySection },
+                new("Msg", "Message", ScriptFieldKind.Prose)
+                {
+                    Help =
+                        "Text the dialog shows at this step. Line breaks are kept, and quoted strings are extracted for translation at compile time.",
+                },
+                new("Msg.Code", "Message code", ScriptFieldKind.Text)
+                {
+                    ReadOnly = true,
+                    Section = ReadOnlySection,
+                    Help =
+                        "Expression the file carries in place of the literal text. When set, it is what the game shows, and the message box stays empty.",
+                },
+                new("Msg.Args", "Message arguments", ScriptFieldKind.Text)
+                {
+                    ReadOnly = true,
+                    Section = ReadOnlySection,
+                    Help = "Arguments the file carries with the message code, verbatim.",
+                },
+                new("DMsg.Num", "Ordinal", ScriptFieldKind.Int)
+                {
+                    ReadOnly = true,
+                    Section = ReadOnlySection,
+                    Help = "Position of this message among the dialog's messages; kept by insertion and deletion.",
+                },
             ]
         ),
         new(
             "TDialogAnswer",
             [
-                new("Msg", "Answer", ScriptFieldKind.Prose),
-                new("Msg.Code", "Answer code", ScriptFieldKind.Text) { ReadOnly = true, Section = ReadOnlySection },
-                new("Msg.Args", "Answer arguments", ScriptFieldKind.Text) { ReadOnly = true, Section = ReadOnlySection },
-                new("AMsg.Num", "Ordinal", ScriptFieldKind.Int) { ReadOnly = true, Section = ReadOnlySection },
+                new("Msg", "Answer", ScriptFieldKind.Prose)
+                {
+                    Help =
+                        "Text of the answer the player can pick at this step. Quoted strings are extracted for translation at compile time.",
+                },
+                new("Msg.Code", "Answer code", ScriptFieldKind.Text)
+                {
+                    ReadOnly = true,
+                    Section = ReadOnlySection,
+                    Help =
+                        "Expression the file carries in place of the literal text. When set, it is what the game shows, and the answer box stays empty.",
+                },
+                new("Msg.Args", "Answer arguments", ScriptFieldKind.Text)
+                {
+                    ReadOnly = true,
+                    Section = ReadOnlySection,
+                    Help = "Arguments the file carries with the answer code, verbatim.",
+                },
+                new("AMsg.Num", "Ordinal", ScriptFieldKind.Int)
+                {
+                    ReadOnly = true,
+                    Section = ReadOnlySection,
+                    Help = "Position of this answer among the dialog's answers; kept by insertion and deletion.",
+                },
             ]
         ),
         new(
             "TState",
             [
-                new("Move", "Movement", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Move, Section = "Movement" },
+                new("Move", "Movement", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.Move,
+                    Section = "Movement",
+                    RowWith = "MoveObj",
+                    Help =
+                        "What ships of the group do in this state: None holds, Move goes to a place, Follow trails a group, "
+                        + "Jump flies to a star, Landing lands on a planet, Free roams.",
+                },
                 // NONE (0) and FREE (5) carry no target; every other movement kind names one, and each
                 // names a different KIND of one — Form_State.pas:304-401 fills the list from a
                 // different class per movement.
@@ -233,119 +382,330 @@ public static class ScriptSchema
                         [4] = "TPlanet",
                     },
                     Section = "Movement",
+                    Help = "Where the movement leads: the place, group, star or planet the movement kind calls for.",
                 },
                 // The list leads its own read-only count.
-                new("Attack.Items", "Attack targets", ScriptFieldKind.AttackTargets) { Section = "Combat" },
-                new("Attack.Count", "Attack count", ScriptFieldKind.Int) { ReadOnly = true, Section = "Combat" },
-                new("TakeItem", "Take item", ScriptFieldKind.ObjectRef) { RefType = "TItem", Section = "Combat" },
-                new("TakeAllItem", "Take all items", ScriptFieldKind.Bool) { Section = "Combat" },
-                new("OnTalk", "On talk", ScriptFieldKind.DialogNameOrCode) { Section = "Scripts" },
-                new("OnActCode", "On action", ScriptFieldKind.DialogNameOrCode) { Section = "Scripts" },
+                new("Attack.Items", "Attack targets", ScriptFieldKind.AttackTargets)
+                {
+                    Section = "Combat",
+                    Help = "Groups the ships attack on sight while in this state. Tick a group to add it.",
+                },
+                new("Attack.Count", "Attack count", ScriptFieldKind.Int)
+                {
+                    ReadOnly = true,
+                    Section = "Combat",
+                    Help = "How many attack targets the file records; follows the list above.",
+                },
+                new("TakeItem", "Take item", ScriptFieldKind.ObjectRef)
+                {
+                    RefType = "TItem",
+                    Section = "Combat",
+                    RowWith = "TakeAllItem",
+                    Help = "Item the ships pick up while in this state, or none.",
+                },
+                new("TakeAllItem", "Take all items", ScriptFieldKind.Bool)
+                {
+                    Section = "Combat",
+                    Help =
+                        "Written as TakeAllItem beside the item above; RScript captions it 'Take all item'. The game's reading is not documented here.",
+                },
+                new("OnTalk", "On talk", ScriptFieldKind.DialogNameOrCode)
+                {
+                    Section = "Scripts",
+                    Help =
+                        "Run when the player talks to a ship in this state: the name of a dialog in this script opens it, anything else is compiled as code.",
+                },
+                new("OnActCode", "On action", ScriptFieldKind.DialogNameOrCode)
+                {
+                    Section = "Scripts",
+                    Help =
+                        "Code attached to the state, run when a ship enters it; a dialog name here is read like On talk. "
+                        + "The corpus mostly holds engine hooks such as [t_OnStep|].",
+                },
                 // The three ether fields sit together in the Scripts group because RScript's
                 // EtherOnEnter page holds all three: the type and the unique key are settings OF the
                 // message, and splitting them into a card of their own separated a value from the
                 // thing it qualifies.
-                new("EType", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType, Section = "Scripts" },
-                new("EUnique", "Unique", ScriptFieldKind.Text) { Section = "Scripts" },
-                new("EMsg", "Ether message", ScriptFieldKind.Prose) { Section = "Scripts" },
+                new("EType", "Type", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.EtherType,
+                    Section = "Scripts",
+                    RowWith = "EUnique",
+                    Help = EtherTypeHelp,
+                },
+                new("EUnique", "Unique", ScriptFieldKind.Text) { Section = "Scripts", Help = EtherUniqueHelp },
+                new("EMsg", "Ether message", ScriptFieldKind.Prose)
+                {
+                    Section = "Scripts",
+                    Help = "Notification text posted to the player's panel when a ship enters this state. Empty posts nothing.",
+                },
             ]
         ),
         new(
             "TGroup",
             [
-                new("Owner", "Owner", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Owner, Section = "Ownership" },
+                // The order follows Form_Group.dfm top to bottom, and RowWith pairs what it pairs.
+                new("Owner", "Owner", ScriptFieldKind.Flags)
+                {
+                    Bits = ScriptValueTables.Owner,
+                    Section = "Ownership",
+                    Help = OwnerHelp,
+                },
                 // A bitmask in the corpus (126, 33554433, 1409286144), not an enumeration.
                 new("Group.Type", "Type mask", ScriptFieldKind.Flags)
                 {
                     Bits = ScriptValueTables.ShipType,
                     Section = "Ownership",
+                    Help = ShipTypeHelp,
                 },
-                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership" },
-                new("CntShipMin", "Ships", ScriptFieldKind.Int) { Section = "Fleet", PairWith = "CntShipMax" },
-                new("CntShipMax", "Ships max", ScriptFieldKind.Int) { Section = "Fleet" },
-                new("SpeedMin", "Speed", ScriptFieldKind.Int) { Section = "Fleet", PairWith = "SpeedMax" },
-                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet" },
-                new("Weapon", "Weapon", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Weapon, Section = "Fleet" },
+                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership", Help = RuinsHelp },
+                new("CntShipMin", "Ships", ScriptFieldKind.Int)
+                {
+                    Section = "Fleet",
+                    PairWith = "CntShipMax",
+                    Help = "How many ships the group spawns with, chosen between min and max.",
+                },
+                new("CntShipMax", "Ships max", ScriptFieldKind.Int)
+                {
+                    Section = "Fleet",
+                    Help = "Upper end of the ship count range.",
+                },
+                new("Weapon", "Weapon", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.Weapon,
+                    Section = "Fleet",
+                    RowWith = "SpeedMin",
+                    Help = WeaponHelp,
+                },
+                new("SpeedMin", "Speed", ScriptFieldKind.Int)
+                {
+                    Section = "Fleet",
+                    PairWith = "SpeedMax",
+                    Help = SpeedHelp,
+                },
+                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet", Help = "Upper end of the speed range." },
                 new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
                 {
                     Choices = ScriptValueTables.CargoHook,
                     Section = "Fleet",
+                    RowWith = "EmptySpace",
+                    Help = CargoHookHelp,
                 },
-                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet" },
-                new("DistSearch", "Search distance (px)", ScriptFieldKind.Int) { Section = "Fleet" },
-                new("Dialog", "Dialog", ScriptFieldKind.ObjectRef) { RefType = "TDialog", Section = "Fleet" },
-                new("AddPlayer", "Add player", ScriptFieldKind.Bool) { Section = "Fleet" },
+                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet", Help = EmptySpaceHelp },
                 .. Statuses(),
-                new("StrengthMin", "Strength", ScriptFieldKind.Float) { Section = "Strength", PairWith = "StrengthMax" },
-                new("StrengthMax", "Strength max", ScriptFieldKind.Float) { Section = "Strength" },
+                new("Dialog", "Dialog", ScriptFieldKind.ObjectRef)
+                {
+                    RefType = "TDialog",
+                    Section = "Behaviour",
+                    Help =
+                        "Dialog opened when the player talks to a ship of the group, unless the ship's current state names one of its own.",
+                },
+                new("StrengthMin", "Strength", ScriptFieldKind.Float)
+                {
+                    Section = "Behaviour",
+                    PairWith = "StrengthMax",
+                    RowWith = "DistSearch",
+                    Help = StrengthHelp,
+                },
+                new("StrengthMax", "Strength max", ScriptFieldKind.Float)
+                {
+                    Section = "Behaviour",
+                    Help = "Upper end of the strength range.",
+                },
+                new("DistSearch", "Search distance (px)", ScriptFieldKind.Int)
+                {
+                    Section = "Behaviour",
+                    Help =
+                        "How far, in pixels, the group's ships look for their targets. RScript captions it 'Max dist search' and defaults to 10000.",
+                },
+                new("AddPlayer", "Add player", ScriptFieldKind.Bool)
+                {
+                    Section = "Behaviour",
+                    Help =
+                        "Written as the group's AddPlayer flag; RScript captions it 'Add Player'. The game's reading is not documented here.",
+                },
             ]
         ),
         new(
             "TEther",
             [
-                new("Ether.Type", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.EtherType, Section = "Message" },
-                new("Unique", "Unique", ScriptFieldKind.Text) { Section = "Message" },
-                new("Msg", "Message", ScriptFieldKind.Prose) { Section = "Message" },
+                new("Ether.Type", "Type", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.EtherType,
+                    Section = "Message",
+                    RowWith = "Unique",
+                    Help = EtherTypeHelp,
+                },
+                new("Unique", "Unique", ScriptFieldKind.Text) { Section = "Message", Help = EtherUniqueHelp },
+                new("Msg", "Message", ScriptFieldKind.Prose)
+                {
+                    Section = "Message",
+                    Help =
+                        "Notification text posted to the player's panel when this node runs. Quoted strings are extracted for translation.",
+                },
                 // Spliced into the emitted call as raw EXPRESSIONS, not resolved as names — so the
                 // value stays free text and the object list only suggests, the way RScript offers a
                 // dropdown over a field that still accepts anything.
-                new("Ship1", "Ship 1", ScriptFieldKind.Catalog) { Category = "object", Section = "Ships" },
-                new("Ship2", "Ship 2", ScriptFieldKind.Catalog) { Category = "object", Section = "Ships" },
-                new("Ship3", "Ship 3", ScriptFieldKind.Catalog) { Category = "object", Section = "Ships" },
+                new("Ship1", "Ship 1", ScriptFieldKind.Catalog)
+                {
+                    Category = "object",
+                    Section = "Ships",
+                    Help = EtherShipHelp,
+                },
+                new("Ship2", "Ship 2", ScriptFieldKind.Catalog)
+                {
+                    Category = "object",
+                    Section = "Ships",
+                    Help = EtherShipHelp,
+                },
+                new("Ship3", "Ship 3", ScriptFieldKind.Catalog)
+                {
+                    Category = "object",
+                    Section = "Ships",
+                    Help = EtherShipHelp,
+                },
             ]
         ),
         new(
             "TPlanet",
             [
-                new("Race", "Race", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Race, Section = "Population" },
-                new("Owner", "Owner", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Owner, Section = "Population" },
-                new("Economy", "Economy", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Economy, Section = "Population" },
+                new("Race", "Race", ScriptFieldKind.Flags)
+                {
+                    Bits = ScriptValueTables.Race,
+                    Section = "Population",
+                    Help =
+                        "Race of the planet's population. The switch turns the mask on; with it off the value is not applied and any race qualifies.",
+                },
+                new("Owner", "Owner", ScriptFieldKind.Flags)
+                {
+                    Bits = ScriptValueTables.Owner,
+                    Section = "Population",
+                    Help =
+                        "Who owns the planet. The switch turns the mask on; with it off the value is not applied and any owner qualifies.",
+                },
+                new("Economy", "Economy", ScriptFieldKind.Flags)
+                {
+                    Bits = ScriptValueTables.Economy,
+                    Section = "Population",
+                    Help = "Economy of the planet: Agricultural, Industrial or Mixed. The switch turns the mask on.",
+                },
                 // The corpus spelling of "Government"; the correct one does not appear in any file.
                 new("Goverment", "Government", ScriptFieldKind.Flags)
                 {
                     Bits = ScriptValueTables.Government,
                     Section = "Population",
+                    Help =
+                        "Government of the planet: Anarchy, Dictatorship, Monarchy, Republic or Democracy. The switch turns the mask on.",
                 },
-                new("RangeMin", "Range", ScriptFieldKind.Int) { Section = "Population", PairWith = "RangeMax" },
-                new("RangeMax", "Range max", ScriptFieldKind.Int) { Section = "Population" },
-                new("Dialog", "Dialog", ScriptFieldKind.ObjectRef) { RefType = "TDialog", Section = "Dialog" },
+                new("RangeMin", "Range", ScriptFieldKind.Int)
+                {
+                    Section = "Population",
+                    PairWith = "RangeMax",
+                    Help =
+                        "Written as RangeMin and RangeMax; RScript captions it 'Range (min,max)' and defaults to 0,100. The game's reading is not documented here.",
+                },
+                new("RangeMax", "Range max", ScriptFieldKind.Int) { Section = "Population", Help = "Upper end of the range." },
+                new("Dialog", "Dialog", ScriptFieldKind.ObjectRef)
+                {
+                    RefType = "TDialog",
+                    Section = "Dialog",
+                    Help = "Dialog opened when the player lands on the planet and talks, or none.",
+                },
             ]
         ),
         new(
             "TStar",
             [
-                new("Constellation", "Constellation", ScriptFieldKind.Int),
-                new("Priority", "Priority", ScriptFieldKind.Int),
-                new("NoKling", "No Klings", ScriptFieldKind.Bool),
-                new("NoComeKling", "No incoming Klings", ScriptFieldKind.Bool),
+                new("Constellation", "Constellation", ScriptFieldKind.Int)
+                {
+                    RowWith = "Priority",
+                    Help = "Number of the constellation the star belongs to, counted from 1 here; the file stores it from 0.",
+                },
+                new("Priority", "Priority", ScriptFieldKind.Int)
+                {
+                    Help =
+                        "Written as the star's Priority value; RScript captions it 'Priority'. The game's reading is not documented here.",
+                },
+                new("NoKling", "No Klings", ScriptFieldKind.Bool)
+                {
+                    RowWith = "NoComeKling",
+                    Help = "Keeps Klings (Dominators) out of this star system.",
+                },
+                new("NoComeKling", "No incoming Klings", ScriptFieldKind.Bool)
+                {
+                    Help = "Stops Klings (Dominators) from flying into this star system; RScript captions it 'No come kling'.",
+                },
             ]
         ),
         new(
             "TStarShip",
             [
-                new("Owner", "Owner", ScriptFieldKind.Flags) { Bits = ScriptValueTables.Owner, Section = "Ownership" },
-                new("Ship.Type", "Ship type", ScriptFieldKind.Flags) { Bits = ScriptValueTables.ShipType, Section = "Ownership" },
-                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership" },
-                new("Count", "Count", ScriptFieldKind.Int) { Section = "Fleet" },
-                new("SpeedMin", "Speed", ScriptFieldKind.Int) { Section = "Fleet", PairWith = "SpeedMax" },
-                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet" },
-                new("Weapon", "Weapon", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Weapon, Section = "Fleet" },
+                // The order follows Form_StarShip.dfm top to bottom, and RowWith pairs what it pairs.
+                new("Owner", "Owner", ScriptFieldKind.Flags)
+                {
+                    Bits = ScriptValueTables.Owner,
+                    Section = "Ownership",
+                    Help = OwnerHelp,
+                },
+                new("Ship.Type", "Ship type", ScriptFieldKind.Flags)
+                {
+                    Bits = ScriptValueTables.ShipType,
+                    Section = "Ownership",
+                    Help = ShipTypeHelp,
+                },
+                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership", Help = RuinsHelp },
+                new("Count", "Count", ScriptFieldKind.Int) { Section = "Fleet", Help = "How many ships this entry spawns." },
+                new("Weapon", "Weapon", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.Weapon,
+                    Section = "Fleet",
+                    RowWith = "SpeedMin",
+                    Help = WeaponHelp,
+                },
+                new("SpeedMin", "Speed", ScriptFieldKind.Int)
+                {
+                    Section = "Fleet",
+                    PairWith = "SpeedMax",
+                    Help = SpeedHelp,
+                },
+                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet", Help = "Upper end of the speed range." },
                 new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
                 {
                     Choices = ScriptValueTables.CargoHook,
                     Section = "Fleet",
+                    RowWith = "EmptySpace",
+                    Help = CargoHookHelp,
                 },
-                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet" },
-                new("Player", "Player", ScriptFieldKind.Bool) { Section = "Fleet" },
+                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet", Help = EmptySpaceHelp },
                 .. Statuses(),
-                new("StrengthMin", "Strength", ScriptFieldKind.Float) { Section = "Strength", PairWith = "StrengthMax" },
-                new("StrengthMax", "Strength max", ScriptFieldKind.Float) { Section = "Strength" },
+                new("StrengthMin", "Strength", ScriptFieldKind.Float)
+                {
+                    Section = "Behaviour",
+                    PairWith = "StrengthMax",
+                    Help = StrengthHelp,
+                },
+                new("StrengthMax", "Strength max", ScriptFieldKind.Float)
+                {
+                    Section = "Behaviour",
+                    Help = "Upper end of the strength range.",
+                },
+                new("Player", "Player", ScriptFieldKind.Bool)
+                {
+                    Section = "Behaviour",
+                    Help =
+                        "Written as the ship's Player flag; RScript captions it 'Player'. The game's reading is not documented here.",
+                },
             ]
         ),
         new(
             "TItem",
             [
-                new("Class", "Class", ScriptFieldKind.Choice) { Choices = ScriptValueTables.ItemClass },
+                new("Class", "Class", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.ItemClass,
+                    Help =
+                        "Kind of item: Equipment, Weapon, Goods, Artefact, Useless or Unknown. Decides which of the fields below the game reads.",
+                },
                 // Presence here mirrors the pages of the 2004 Form_Item, not the compiler: WriteItems
                 // writes all seven fields for every class, so a field a class does not offer is still
                 // stored and still round-trips. Hiding it is what stops a Goods item from claiming a
@@ -356,17 +716,34 @@ public static class ScriptSchema
                     ChoicesBy = ScriptValueTables.ItemTypeByClass,
                     PresentWhen = "Class",
                     PresentWhenValues = [0, 1, 2, 3],
+                    Help = "Which item of the class: an engine or a radar, a weapon model, a kind of goods, an artefact.",
                 },
-                new("Size", "Size", ScriptFieldKind.Int) { PresentWhen = "Class", PresentWhenValues = [0, 1, 2] },
-                new("Level", "Level", ScriptFieldKind.Int) { PresentWhen = "Class", PresentWhenValues = [0, 1] },
+                new("Size", "Size", ScriptFieldKind.Int)
+                {
+                    PresentWhen = "Class",
+                    PresentWhenValues = [0, 1, 2],
+                    Help = "Size of the item in cargo units; for goods, the quantity.",
+                },
+                new("Level", "Level", ScriptFieldKind.Int)
+                {
+                    PresentWhen = "Class",
+                    PresentWhenValues = [0, 1],
+                    Help = "Technology level of the equipment or weapon.",
+                },
                 // No unit in the label: RScript's Item form states none, and a weapon's radius is not
                 // measured in the screen pixels TPlace's is.
-                new("Radius", "Radius", ScriptFieldKind.Int) { PresentWhen = "Class", PresentWhenValues = [1] },
+                new("Radius", "Radius", ScriptFieldKind.Int)
+                {
+                    PresentWhen = "Class",
+                    PresentWhenValues = [1],
+                    Help = "Range of the weapon.",
+                },
                 new("Owner", "Owner", ScriptFieldKind.Choice)
                 {
                     Choices = ScriptValueTables.OwnerIndex,
                     PresentWhen = "Class",
                     PresentWhenValues = [0, 1, 3],
+                    Help = "Race the item was made by, or None.",
                 },
                 // An item NAME, not a flag: the corpus holds 'dbomb', 'Capsule', 'OperatedProbe'.
                 new("Useless", "Useless item", ScriptFieldKind.Catalog)
@@ -374,13 +751,21 @@ public static class ScriptSchema
                     Category = "useless",
                     PresentWhen = "Class",
                     PresentWhenValues = [4],
+                    Help =
+                        "Name of the quest item from the game's data, such as Capsule or OperatedProbe; a name the game does not know is kept as typed.",
                 },
             ]
         ),
         new(
             "TPlace",
             [
-                new("Place.Type", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.PlaceType },
+                new("Place.Type", "Type", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.PlaceType,
+                    Help =
+                        "How the place is located: Free by angle and distance in the system, near or in a planet, "
+                        + "at a star, near an item, from a group's position, or from two coordinates.",
+                },
                 // Presence mirrors ScriptCompiler.WritePlaces branch for branch. Type 6 writes
                 // Obj1, Obj2 and Radius and stops; type 0 writes Angle; 0, 3 and 5 write Dist;
                 // every type but 2 writes Radius; every type but 0 writes Obj1.
@@ -390,6 +775,7 @@ public static class ScriptSchema
                     PresentWhenValues = [1, 2, 3, 4, 5],
                     RefTypeBy = PlaceObjectTypes,
                     Section = "Reference",
+                    Help = "The planet, star, item or group the place is located by.",
                 },
                 // Type 6 reuses the two keys for its coordinates, which are TEXT the game reads as
                 // typed: a number, or the name of a variable holding one (the corpus's one such place
@@ -401,6 +787,8 @@ public static class ScriptSchema
                     PresentWhenValues = [6],
                     Category = VariableCategory,
                     Section = "Coordinates",
+                    RowWith = "Obj2",
+                    Help = "X coordinate as the game reads it: a number, or the name of a variable holding one.",
                 },
                 new("Obj2", "Y", ScriptFieldKind.Catalog)
                 {
@@ -408,24 +796,29 @@ public static class ScriptSchema
                     PresentWhenValues = [6],
                     Category = VariableCategory,
                     Section = "Coordinates",
+                    Help = "Y coordinate as the game reads it: a number, or the name of a variable holding one.",
                 },
                 new("Angle", "Angle (0-360)", ScriptFieldKind.Float)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [0, 3, 5],
                     Section = "Geometry",
+                    Help =
+                        "Direction from the system centre in degrees, 0 to 360. For a star or group place, RScript captions it 'Angle add'.",
                 },
                 new("Dist", "Distance (0-1)", ScriptFieldKind.Float)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [0, 3, 5],
                     Section = "Geometry",
+                    Help = "Distance from the centre as a fraction of the system's radius, 0 to 1.",
                 },
                 new("Radius", "Radius (px)", ScriptFieldKind.Int)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [0, 1, 3, 4, 5, 6],
                     Section = "Geometry",
+                    Help = "Radius of the place in pixels; a ship inside it counts as being at the place.",
                 },
             ]
         ),
@@ -440,23 +833,58 @@ public static class ScriptSchema
     [
         new(
             "TStateLink",
-            [new("Expr", "Condition", ScriptFieldKind.Condition), new("Priority", "Priority", ScriptFieldKind.Int)]
+            [
+                new("Expr", "Condition", ScriptFieldKind.Condition)
+                {
+                    Help = "Expression tested for the ships in the source state; when it is true they move to the target state.",
+                },
+                new("Priority", "Priority", ScriptFieldKind.Int)
+                {
+                    Help =
+                        "Written as the transition's Priority value; RScript captions it 'Priority'. The game's reading is not documented here.",
+                },
+            ]
         ),
         new(
             "TStarLink",
             [
-                new("DistMin", "Distance", ScriptFieldKind.Int) { PairWith = "DistMax" },
-                new("DistMax", "Distance max", ScriptFieldKind.Int),
-                new("Hole", "Hole", ScriptFieldKind.Bool),
+                new("DistMin", "Distance", ScriptFieldKind.Int)
+                {
+                    PairWith = "DistMax",
+                    RowWith = "Hole",
+                    Help = "Distance between the two stars, chosen between min and max.",
+                },
+                new("DistMax", "Distance max", ScriptFieldKind.Int) { Help = "Upper end of the distance range." },
+                new("Hole", "Hole", ScriptFieldKind.Bool)
+                {
+                    Help =
+                        "Written as the link's Hole flag; RScript captions it 'Hole'. The game's reading is not documented here.",
+                },
             ]
         ),
         new(
             "TGroupLink",
             [
-                new("Rel1", "Relation 1", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Relation },
-                new("Rel2", "Relation 2", ScriptFieldKind.Choice) { Choices = ScriptValueTables.Relation },
-                new("WarWeightMin", "War weight", ScriptFieldKind.Float) { PairWith = "WarWeightMax" },
-                new("WarWeightMax", "War weight max", ScriptFieldKind.Float),
+                new("Rel1", "Relation 1", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.Relation,
+                    RowWith = "Rel2",
+                    Help =
+                        "How the first group regards the second: Hostile, Poor, Normal, Good, Excellent, or No change to leave it as it is.",
+                },
+                new("Rel2", "Relation 2", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.Relation,
+                    Help =
+                        "How the second group regards the first: Hostile, Poor, Normal, Good, Excellent, or No change to leave it as it is.",
+                },
+                new("WarWeightMin", "War weight", ScriptFieldKind.Float)
+                {
+                    PairWith = "WarWeightMax",
+                    Help =
+                        "Written as WarWeightMin and WarWeightMax with the relation; RScript captions it 'War weight'. The game's reading is not documented here.",
+                },
+                new("WarWeightMax", "War weight max", ScriptFieldKind.Float) { Help = "Upper end of the war weight range." },
             ]
         ),
     ];
