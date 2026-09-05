@@ -630,7 +630,12 @@ public class WindowDialog : Window, IFrameTickable
         else if (explicitContent)
             // Content is measured raw here (not through MeasureBodyChild/the body host), so the inset
             // added back is the body host's own — _root no longer carries a horizontal one (padH is 0).
-            width = Math.Min(Content!.Width, LargeContentMax) + _contentPadding.Horizontal;
+            // The frame's loss is added too: an authored content width is a promise about the column
+            // the content will be ARRANGED in, and a preset's fixed outer width has no such promise.
+            // Without it the content was measured at its own width for the height below, then
+            // arranged 16px narrower, and anything that wraps by width came out taller than the
+            // dialog had room for — a scrollbar on a body that was sized to fit.
+            width = Math.Min(Content!.Width, LargeContentMax) + _contentPadding.Horizontal + ncLoss.Width;
         else
         {
             int probe = 640 - padH;
