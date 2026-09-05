@@ -252,7 +252,9 @@ public class ScriptSchemaTests
             Assert.Same(ScriptValueTables.Weapon, Field(type, "Weapon").Choices);
             Assert.Same(ScriptValueTables.CargoHook, Field(type, "CargoHook").Choices);
             Assert.Equal("Status", Field(type, "StatusPirateMax").Section);
-            Assert.Equal("Strength", Field(type, "StrengthMin").Section);
+            // Strength closes the form beside the search distance and the player flag, the way
+            // Form_Group.dfm lays them out under the statuses.
+            Assert.Equal("Behaviour", Field(type, "StrengthMin").Section);
             Assert.Equal("Ownership", Field(type, "Ruins").Section);
             Assert.Equal("Fleet", Field(type, "EmptySpace").Section);
         }
@@ -365,6 +367,44 @@ public class ScriptSchemaTests
             if (field.RefTypeBy is not null)
                 Assert.Equal(ScriptFieldKind.ObjectRef, field.Kind);
         }
+    }
+
+    /// <summary>The dialog shows a field's help while it is focused, so a field without one shows a
+    /// blank strip and looks broken. Two sentences at most: the strip has two lines.</summary>
+    [Fact]
+    public void EveryFieldCarriesHelpAModderCanRead()
+    {
+        var all = ScriptSchema.ObjectTypes.Concat(ScriptSchema.LinkTypes).SelectMany(s => s.Fields.Select(f => (s.Type, f)));
+
+        foreach ((string type, var field) in all)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(field.Help), $"{type}.{field.Key} has no help");
+            Assert.True(field.Help.Length <= 200, $"{type}.{field.Key} help is {field.Help.Length} chars");
+            Assert.EndsWith(".", field.Help);
+        }
+    }
+
+    /// <summary>A row partner must be a real sibling in the same section, and never a Max half that
+    /// its Min already consumed — or the row it names could be empty. A partner may still be absent
+    /// under some selector value (a movement of None has no target); the leader then stands alone.</summary>
+    [Fact]
+    public void RowPartnersAreSiblingsInTheSameSection()
+    {
+        foreach (var schema in ScriptSchema.ObjectTypes.Concat(ScriptSchema.LinkTypes))
+        {
+            var consumed = schema.Fields.Where(f => f.PairWith is not null).Select(f => f.PairWith!).ToHashSet();
+            foreach (var field in schema.Fields.Where(f => f.RowWith is not null))
+            {
+                var partner = Assert.Single(schema.Fields, f => f.Key == field.RowWith);
+                Assert.Equal(field.Section, partner.Section);
+                Assert.DoesNotContain(partner.Key, consumed);
+                Assert.NotEqual(field.Key, partner.Key);
+            }
+        }
+
+        Assert.Equal("SpeedMin", Field("TGroup", "Weapon").RowWith);
+        Assert.Equal("StatusPirateMin", Field("TGroup", "StatusWarriorMin").RowWith);
+        Assert.Equal("Obj2", Assert.Single(ScriptSchema.ForType("TPlace")!.Fields, f => f.Label == "X").RowWith);
     }
 
     [Fact]
