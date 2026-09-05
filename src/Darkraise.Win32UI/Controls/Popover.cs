@@ -182,9 +182,55 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     /// single cell/region of a larger control (e.g. a DataGrid cell). Null anchors to
     /// the whole target.
     /// </summary>
-    public Layout.Rectangle? AnchorRect { get; set; }
+    public Layout.Rectangle? AnchorRect
+    {
+        get => _anchorRect;
+        set
+        {
+            if (Nullable.Equals(_anchorRect, value))
+                return;
+            _anchorRect = value;
+            if (HasLiveWindow)
+                Reposition();
+        }
+    }
+
+    private Layout.Rectangle? _anchorRect;
+
     public string? Text { get; set; }
-    public Control? Content { get; set; }
+
+    /// <summary>
+    /// The hosted control. Assigning it while the popup window is alive — open, or still fading out
+    /// — swaps it in place: the old content leaves the tree, the new one is adopted, measured and
+    /// arranged, and the window resizes to it. Without that a host that re-describes a moving
+    /// subject (a hover card following the pointer from one node to the next) paints an empty panel,
+    /// because the popup only ever paints content it has adopted.
+    /// </summary>
+    public Control? Content
+    {
+        get => _content;
+        set
+        {
+            if (ReferenceEquals(_content, value))
+                return;
+            bool live = HasLiveWindow;
+            if (live && _content is not null && ReferenceEquals(_content.Parent, this))
+                Detach(_content);
+            _content = value;
+            if (live && value is not null)
+            {
+                AttachContent(value);
+                SyncContentSize();
+            }
+        }
+    }
+
+    private Control? _content;
+
+    /// <summary>A popup HWND with its render target — the state between <see cref="Open"/> creating
+    /// them and <see cref="Teardown"/> destroying them, which the leave fade keeps alive past the
+    /// logical close.</summary>
+    private bool HasLiveWindow => Handle != IntPtr.Zero && _d2dManager is not null;
 
     public bool IsOpen
     {
@@ -426,6 +472,50 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     }
 
     /// <summary>
+    /// Adopt <paramref name="content"/> into the popup's own tree. The popover is never parented into
+    /// a window tree, so without borrowing the trigger's owner window the content subtree has no
+    /// FrameScheduler and every IFrameTickable in it (ToggleSwitch thumb, Animate, Collapsible
+    /// slide, ...) registers against null and never ticks — the Tooltip HoverTickShim bug, again.
+    /// Add() propagates this to the whole subtree.
+    /// </summary>
+    private void AttachContent(Control content)
+    {
+        content.IsVisualNode = true;
+        if (_target?.OwnerWindow is { } owner)
+            OwnerWindow = owner;
+        Add(content);
+    }
+
+    /// <summary>
+    /// Re-place the live window against the trigger as it is now, at the popup's current size. The
+    /// anchor moves when a host re-anchors an open popup to a new region of its target; the window
+    /// has to follow, or the card describing the new subject sits beside the old one.
+    /// </summary>
+    private void Reposition()
+    {
+        int physW = DpiUtil.ToPhysical(_popupWidth, _dpiScale);
+        int physH = DpiUtil.ToPhysical(_popupHeight, _dpiScale);
+        var pos = PopoverPositioner.Calculate(
+            GetTriggerScreenRect(),
+            physW,
+            physH,
+            Placement,
+            DpiUtil.ToPhysical(Offset, _dpiScale),
+            false
+        );
+        _resolvedPlacement = pos.ResolvedPlacement;
+        NativeMethods.SetWindowPos(
+            Handle,
+            IntPtr.Zero,
+            pos.X,
+            pos.Y,
+            physW,
+            physH,
+            NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOZORDER
+        );
+    }
+
+    /// <summary>
     /// True when <paramref name="placement"/> puts the popup ABOVE its trigger — the positioner's
     /// auto-flip can resolve a Bottom* request to one of these when there is no room below.
     /// </summary>
@@ -571,16 +661,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         if (Content is not null)
         {
             var pad = GetContentInsets();
-            Content.IsVisualNode = true;
-            // The popover is never parented into a window tree, so without
-            // borrowing the trigger's owner window the content subtree has no
-            // FrameScheduler and every IFrameTickable in it (ToggleSwitch
-            // thumb, Animate, Collapsible slide, ...) registers against null
-            // and never ticks — the Tooltip HoverTickShim bug, again. Add()
-            // propagates this to the whole subtree.
-            if (_target?.OwnerWindow is { } owner)
-                OwnerWindow = owner;
-            Add(Content);
+            AttachContent(Content);
             Content.ArrangeOverride(
                 new Layout.Rectangle(pad.Left, pad.Top, pw - pad.Left - pad.Right, ph - pad.Top - pad.Bottom)
             );
