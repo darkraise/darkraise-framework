@@ -343,6 +343,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
         }
         _subPopup?.CloseAll();
         _subPopup = null;
+        CancelSubmenuDwell();
 
         if (Handle != IntPtr.Zero && !_leaving)
         {
@@ -356,6 +357,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
     private void Teardown()
     {
         StopAnim();
+        CancelSubmenuDwell();
         _leaving = false;
         _d2dContext?.Dispose();
         _d2dContext = null;
@@ -549,6 +551,11 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
                     AdvanceAnim();
                     return IntPtr.Zero;
                 }
+                if ((int)wParam == SubmenuTimerId)
+                {
+                    FireSubmenuDwell();
+                    return IntPtr.Zero;
+                }
                 break;
 
             case NativeConstants.WM_MOUSEMOVE:
@@ -720,6 +727,8 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
         if (idx == _highlightedIndex)
             return;
 
+        CancelSubmenuDwell();
+
         // Moving to a different item closes the sub-menu the previous item may have opened.
         if (_subPopup is not null)
         {
@@ -731,8 +740,53 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
         Invalidate();
 
         if (openSubmenu && idx >= 0 && idx < _items.Count && _items[idx].HasChildren && _items[idx].IsEnabled)
+            ArmSubmenuDwell(idx);
+    }
+
+    // ── Submenu hover dwell ──
+
+    /// <summary>How long the pointer rests on a submenu parent before it unfolds — the same figure
+    /// Windows' own menus use (SPI_GETMENUSHOWDELAY, 400 ms by default). A pointer sweeping down a
+    /// menu past several parents must not open and close a submenu at each one; the keyboard path
+    /// (Right/Enter) opens at once, as an explicit request.</summary>
+    internal const int SubmenuDwellMs = 400;
+
+    private const int SubmenuTimerId = 0x4D53; // 'MS'
+    private int _pendingSubmenuIndex = -1;
+
+    private void ArmSubmenuDwell(int idx)
+    {
+        _pendingSubmenuIndex = idx;
+        if (Handle != IntPtr.Zero)
+            NativeMethods.SetTimer(Handle, (IntPtr)SubmenuTimerId, SubmenuDwellMs, IntPtr.Zero);
+    }
+
+    private void CancelSubmenuDwell()
+    {
+        if (_pendingSubmenuIndex < 0)
+            return;
+        _pendingSubmenuIndex = -1;
+        if (Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, (IntPtr)SubmenuTimerId);
+    }
+
+    /// <summary>The dwell elapsed: open only if the pointer is still on the row that armed it.</summary>
+    private void FireSubmenuDwell()
+    {
+        int idx = _pendingSubmenuIndex;
+        CancelSubmenuDwell();
+        if (idx >= 0 && idx == _highlightedIndex && _subPopup is null && !_leaving && !_dismissing)
             OpenSubPopup(idx);
     }
+
+    internal bool IsSubmenuDwellPendingForTest => _pendingSubmenuIndex >= 0;
+
+    /// <summary>Test seam: the mouse landing on row <paramref name="idx"/> (RouteMove hit), submenu
+    /// dwell and all — unlike <see cref="SetMouseHighlightForTest"/>, which only highlights.</summary>
+    internal void HoverForTest(int idx) => UpdateHighlight(idx);
+
+    /// <summary>Test seam: the dwell timer elapsing, without a window or a clock.</summary>
+    internal void ElapseSubmenuDwellForTest() => FireSubmenuDwell();
 
     /// <summary>On a RouteMove miss (the pointer left every popup in the chain) drop this popup's
     /// highlight only when the MOUSE set it, so it doesn't stay glued under a stationary cursor. A
@@ -958,6 +1012,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
 
     private void OpenSubPopup(int parentIndex)
     {
+        CancelSubmenuDwell();
         var item = _items[parentIndex];
         if (!item.HasChildren)
             return;
