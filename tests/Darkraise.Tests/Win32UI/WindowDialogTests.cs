@@ -234,9 +234,13 @@ public class WindowDialogTests
             Size = DialogSize.Auto,
         };
         var size = d.MeasureDialog();
-        Assert.Equal(752, size.Width); // 720 + ContentPad*2 (16*2)
+        // 720 + ContentPad*2 (16*2) + the frame the custom-frame WM_NCCALCSIZE takes off both sides,
+        // so the content is arranged at the 720 it authored rather than 720 minus the frame.
+        Assert.Equal(752 + FrameLoss(d), size.Width);
         Assert.True(size.Height >= 560, $"height={size.Height}");
     }
+
+    private static int FrameLoss(WindowDialog d) => Window.NonClientLoss(d.LayoutDpi).Width;
 
     [Fact]
     public void ContentPadding_DefaultsTo16_PreservingMeasuredWidth()
@@ -249,7 +253,7 @@ public class WindowDialogTests
             Size = DialogSize.Auto,
         };
         Assert.Equal(new Padding(16), d.ContentPadding);
-        Assert.Equal(752, d.MeasureDialog().Width); // 720 + 16*2
+        Assert.Equal(752 + FrameLoss(d), d.MeasureDialog().Width); // 720 + 16*2 + frame
     }
 
     [Fact]
@@ -263,7 +267,7 @@ public class WindowDialogTests
             Size = DialogSize.Auto,
             ContentPadding = new Padding(4),
         };
-        Assert.Equal(728, d.MeasureDialog().Width); // 720 + 4*2
+        Assert.Equal(728 + FrameLoss(d), d.MeasureDialog().Width); // 720 + 4*2 + frame
     }
 
     [Fact]
