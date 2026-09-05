@@ -404,7 +404,9 @@ public class ScriptSchemaTests
 
         Assert.Equal("SpeedMin", Field("TGroup", "Weapon").RowWith);
         Assert.Equal("StatusPirateMin", Field("TGroup", "StatusWarriorMin").RowWith);
-        Assert.Equal("Obj2", Assert.Single(ScriptSchema.ForType("TPlace")!.Fields, f => f.Label == "X").RowWith);
+        // X and Y each hold a text box AND a picker; two of those on one 520px row squeeze the first
+        // box to nothing, so they stack.
+        Assert.Null(Assert.Single(ScriptSchema.ForType("TPlace")!.Fields, f => f.Label == "X").RowWith);
     }
 
     [Fact]
