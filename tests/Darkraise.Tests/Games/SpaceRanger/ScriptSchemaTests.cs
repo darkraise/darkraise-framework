@@ -314,22 +314,29 @@ public class ScriptSchemaTests
     {
         Assert.Same(ScriptValueTables.PlaceType, Field("TPlace", "Place.Type").Choices);
 
-        foreach (string key in new[] { "Obj1", "Obj2" })
-        {
-            var field = Field("TPlace", key);
-            Assert.Equal("Place.Type", field.PresentWhen);
-            Assert.Equal("TPlanet", field.RefTypeBy![1]);
-            Assert.Equal("TPlanet", field.RefTypeBy[2]);
-            Assert.Equal("TStar", field.RefTypeBy[3]);
-            Assert.Equal("TItem", field.RefTypeBy[4]);
-            Assert.Equal("TGroup", field.RefTypeBy[5]);
-            Assert.Equal("TVar", field.RefTypeBy[6]);
-        }
+        var fields = ScriptSchema.ForType("TPlace")!.Fields;
+        var reference = Assert.Single(fields, f => f.Key == "Obj1" && f.Kind == ScriptFieldKind.ObjectRef);
+        Assert.Equal("Place.Type", reference.PresentWhen);
+        Assert.Equal([1, 2, 3, 4, 5], reference.PresentWhenValues);
+        Assert.Equal("TPlanet", reference.RefTypeBy![1]);
+        Assert.Equal("TPlanet", reference.RefTypeBy[2]);
+        Assert.Equal("TStar", reference.RefTypeBy[3]);
+        Assert.Equal("TItem", reference.RefTypeBy[4]);
+        Assert.Equal("TGroup", reference.RefTypeBy[5]);
+        Assert.False(reference.RefTypeBy.ContainsKey(6));
 
-        // Under type 6 the two variables are the coordinates, and the rows say which is which.
-        Assert.Equal("X", Field("TPlace", "Obj1").LabelBy![6]);
-        Assert.Equal("Y", Field("TPlace", "Obj2").LabelBy![6]);
-        Assert.Single(Field("TPlace", "Obj1").LabelBy!);
+        // Type 6 reuses both keys for its coordinates: text the game reads as a number or as the name
+        // of a variable holding one, so the field is a catalog over the document's variables.
+        var x = Assert.Single(fields, f => f.Key == "Obj1" && f.Kind == ScriptFieldKind.Catalog);
+        var y = Assert.Single(fields, f => f.Key == "Obj2");
+        foreach (var (field, label) in new[] { (x, "X"), (y, "Y") })
+        {
+            Assert.Equal(label, field.Label);
+            Assert.Equal(ScriptFieldKind.Catalog, field.Kind);
+            Assert.Equal(ScriptSchema.VariableCategory, field.Category);
+            Assert.Equal("Place.Type", field.PresentWhen);
+            Assert.Equal([6], field.PresentWhenValues);
+        }
     }
 
     [Fact]

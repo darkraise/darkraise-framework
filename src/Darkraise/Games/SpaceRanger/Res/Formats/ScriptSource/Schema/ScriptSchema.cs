@@ -113,13 +113,6 @@ public sealed record ScriptField(string Key, string Label, ScriptFieldKind Kind)
     /// </summary>
     public IReadOnlyDictionary<int, string>? RefTypeBy { get; init; }
 
-    /// <summary>
-    /// A caption per value of the <see cref="PresentWhen"/> sibling, for a field whose meaning the
-    /// selector changes: a place's two references are "X" and "Y" only when it reads coordinates.
-    /// A value with no entry keeps <see cref="Label"/>.
-    /// </summary>
-    public IReadOnlyDictionary<int, string>? LabelBy { get; init; }
-
     /// <summary>A heading the editor groups this field under. Presence is still
     /// <see cref="PresentWhen"/>; a section is only layout.</summary>
     public string? Section { get; init; }
@@ -148,6 +141,10 @@ public static class ScriptSchema
     /// them is what tells a modder why the Message box beside them can be empty.</summary>
     private const string ReadOnlySection = "Read-only · carried by the binary";
 
+    /// <summary>The catalog category that suggests the document's own variables by name, for a
+    /// text field the game reads as a number or as a variable holding one.</summary>
+    public const string VariableCategory = "variable";
+
     /// <summary>Ship statuses: six integer fields that repeat verbatim on TGroup and TStarShip.</summary>
     private static IEnumerable<ScriptField> Statuses() =>
         [
@@ -171,8 +168,7 @@ public static class ScriptSchema
             ]
         );
 
-    /// <summary>What a place's Obj1/Obj2 may point at, per place type. Form_Place.pas:261-310 for
-    /// 1-5; type 6 reads two script variables, the way ScriptDeriver resolves it.</summary>
+    /// <summary>What a place's Obj1 may point at, per place type. Form_Place.pas:261-310.</summary>
     private static readonly Dictionary<int, string> PlaceObjectTypes = new()
     {
         [1] = "TPlanet",
@@ -180,7 +176,6 @@ public static class ScriptSchema
         [3] = "TStar",
         [4] = "TItem",
         [5] = "TGroup",
-        [6] = "TVar",
     };
 
     public static IReadOnlyList<ScriptTypeSchema> ObjectTypes { get; } =
@@ -388,23 +383,31 @@ public static class ScriptSchema
                 new("Place.Type", "Type", ScriptFieldKind.Choice) { Choices = ScriptValueTables.PlaceType },
                 // Presence mirrors ScriptCompiler.WritePlaces branch for branch. Type 6 writes
                 // Obj1, Obj2 and Radius and stops; type 0 writes Angle; 0, 3 and 5 write Dist;
-                // every type but 2 writes Radius; every type but 0 writes Obj1. Type 6's two names
-                // are VARIABLES holding the X and Y coordinates, not objects.
-                new("Obj1", "Object 1", ScriptFieldKind.ObjectRef)
+                // every type but 2 writes Radius; every type but 0 writes Obj1.
+                new("Obj1", "Object", ScriptFieldKind.ObjectRef)
                 {
                     PresentWhen = "Place.Type",
-                    PresentWhenValues = [1, 2, 3, 4, 5, 6],
+                    PresentWhenValues = [1, 2, 3, 4, 5],
                     RefTypeBy = PlaceObjectTypes,
-                    LabelBy = new Dictionary<int, string> { [6] = "X" },
                     Section = "Reference",
                 },
-                new("Obj2", "Object 2", ScriptFieldKind.ObjectRef)
+                // Type 6 reuses the two keys for its coordinates, which are TEXT the game reads as
+                // typed: a number, or the name of a variable holding one (the corpus's one such place
+                // names QuestPlaceX and QuestPlaceY). Two schema fields per key is safe because their
+                // presence is disjoint; the picker suggests the document's variables.
+                new("Obj1", "X", ScriptFieldKind.Catalog)
                 {
                     PresentWhen = "Place.Type",
                     PresentWhenValues = [6],
-                    RefTypeBy = PlaceObjectTypes,
-                    LabelBy = new Dictionary<int, string> { [6] = "Y" },
-                    Section = "Reference",
+                    Category = VariableCategory,
+                    Section = "Coordinates",
+                },
+                new("Obj2", "Y", ScriptFieldKind.Catalog)
+                {
+                    PresentWhen = "Place.Type",
+                    PresentWhenValues = [6],
+                    Category = VariableCategory,
+                    Section = "Coordinates",
                 },
                 new("Angle", "Angle (0-360)", ScriptFieldKind.Float)
                 {
