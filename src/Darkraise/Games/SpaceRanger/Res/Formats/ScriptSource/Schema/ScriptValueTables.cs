@@ -269,9 +269,8 @@ public static class ScriptValueTables
     ];
 
     /// <summary>
-    /// TPlace.Place.Type. Form_Place.dfm's type combo covers 0-5; type 6 exists only as a branch in
-    /// ScriptCompiler.WritePlaces, which writes Obj1, Obj2 and Radius and stops, so it is listed by
-    /// its number rather than a name the sources never gave it.
+    /// TPlace.Place.Type. Form_Place.dfm's type combo covers 0-5; type 6 is absent from the 2004
+    /// sources and named after RScript 4.15f's own form, where it reads two variables as X and Y.
     /// </summary>
     public static IReadOnlyList<ScriptChoice> PlaceType { get; } =
     [
@@ -281,7 +280,7 @@ public static class ScriptValueTables
         new(3, "ToStar", "To star", null, null),
         new(4, "NearItem", "Near item", null, null),
         new(5, "FromGroup", "From group", null, null),
-        new(6, "Type6", "Type 6", null, null),
+        new(6, "FromCoordinates", "From coordinates", null, null),
     ];
 
     /// <summary>TEther.Ether.Type and TState.EType. Form_Ether.dfm:97-112.</summary>
