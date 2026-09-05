@@ -227,6 +227,19 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
     /// <summary>Fires when an item is activated (double-clicked, or Enter on the selected item).</summary>
     public event Action<int>? ItemActivated;
 
+    /// <summary>
+    /// The hovered row changed: the new index, or -1 when no row is hovered — the pointer left the
+    /// control, moved past the last row, or moved onto the scrollbar.
+    ///
+    /// <para>
+    /// Raised from the one place that already computes this, so a consumer's idea of the hovered row
+    /// can never disagree with the one being painted. Published because the value cannot be recomputed
+    /// from outside: the row arithmetic reads a private scroll offset and a private stride, so a
+    /// derived class in another assembly would be correct only while the list is unscrolled.
+    /// </para>
+    /// </summary>
+    public event Action<int>? HoveredIndexChanged;
+
     private bool _hasError;
 
     /// <summary>
@@ -650,11 +663,7 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             : newHovered != -1 ? CursorType.Hand
             : CursorType.Arrow;
 
-        if (newHovered != _hoveredIndex)
-        {
-            _hoveredIndex = newHovered;
-            Invalidate();
-        }
+        SetHovered(newHovered);
     }
 
     /// <summary>True when an editor is open and (x, y) falls inside it — the pointer is over the
@@ -673,11 +682,19 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
         Cursor = CursorType.Arrow;
         if (_scrollbar.ClearHover())
             Invalidate();
-        if (_hoveredIndex != -1)
-        {
-            _hoveredIndex = -1;
-            Invalidate();
-        }
+        SetHovered(-1);
+    }
+
+    /// <summary>The one place <see cref="_hoveredIndex"/> is assigned, so <see cref="HoveredIndexChanged"/>
+    /// can never fire without the field it describes actually changing to match.</summary>
+    private void SetHovered(int index)
+    {
+        if (index == _hoveredIndex)
+            return;
+
+        _hoveredIndex = index;
+        HoveredIndexChanged?.Invoke(index);
+        Invalidate();
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
