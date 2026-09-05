@@ -56,6 +56,10 @@ public abstract class DarkraiseApplication
 
         // Initialize message loop (includes DPI awareness)
         MessageLoop.Initialize();
+        // Everything from here to Run() below is the pre-pump window. Blocking cross-thread
+        // marshalers must wait it out rather than abort: work queued during startup (a debounced
+        // settings save, an async load's Send) drains as soon as Run() begins.
+        MessageLoop.NotifyPumpPending();
         WireExceptionHandling();
 
         // Create DI container
@@ -78,6 +82,7 @@ public abstract class DarkraiseApplication
             if (instanceGuard is null)
             {
                 UnwireExceptionHandling();
+                MessageLoop.NotifyPumpAbandoned(); // no pump will run — stop blocking marshalers waiting for one
                 return; // another instance is already running
             }
         }

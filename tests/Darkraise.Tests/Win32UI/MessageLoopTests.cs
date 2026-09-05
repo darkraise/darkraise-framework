@@ -234,6 +234,44 @@ public class MessageLoopTests
         MessageLoop.RethrowPendingDispatchException(); // cleared after rethrow — must not throw again
     }
 
+    // The startup window — Initialize() has run, Run() has not — reads as "not running" exactly like a
+    // stopped pump, but the work queued in it IS deliverable. Aborting there killed a real app's
+    // debounced settings save (a thread-pool callback marshaling in while the shell was still
+    // activating) whenever startup outlasted the poll.
+    [Fact]
+    public void Invoke_DuringStartupWindow_WaitsForThePump_ButStillFailsFastWithNonePromised()
+    {
+        MessageLoop.Initialize();
+
+        // No pump promised: a host that will never pump must keep failing fast, not hang.
+        Assert.IsType<InvalidOperationException>(InvokeFromBackgroundThread());
+
+        MessageLoop.NotifyPumpPending();
+        try
+        {
+            var ran = false;
+            Exception? captured = null;
+            var caller = new Thread(() => captured = Record.Exception(() => MessageLoop.Invoke(() => ran = true)));
+            caller.Start();
+
+            // Past the 250ms poll that used to abort here, with nothing draining the queue yet.
+            Thread.Sleep(400);
+            Assert.False(ran);
+            Assert.True(caller.IsAlive);
+
+            // Stands in for the WM_INVOKE dispatch the starting pump makes.
+            MessageLoop.ProcessInvokeQueue();
+
+            Assert.True(caller.Join(TimeSpan.FromSeconds(5)));
+            Assert.Null(captured);
+            Assert.True(ran);
+        }
+        finally
+        {
+            MessageLoop.NotifyPumpAbandoned();
+        }
+    }
+
     // A dedicated thread, not Task.Run: blocking on an unstarted task can inline it onto the
     // blocking (UI) thread, where Invoke legitimately runs the action instead of throwing.
     private static Exception? InvokeFromBackgroundThread()

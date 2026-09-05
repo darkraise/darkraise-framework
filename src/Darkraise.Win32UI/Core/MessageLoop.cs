@@ -14,6 +14,7 @@ public static class MessageLoop
     private static int _uiThreadId;
     private static volatile bool _stopped;
     private static volatile bool _pumping;
+    private static volatile bool _pumpPending;
     private static ExceptionDispatchInfo? _pendingDispatchException;
 
     internal const uint WM_INVOKE = NativeConstants.WM_APP + 1;
@@ -69,6 +70,9 @@ public static class MessageLoop
 
         _uiThreadId = Environment.CurrentManagedThreadId;
         _stopped = false;
+        // Nothing has promised a pump yet; DarkraiseApplication declares one right after this.
+        // Reset here so a re-initialize after a stopped pump does not inherit the old promise.
+        _pumpPending = false;
 
         SynchronizationContext.SetSynchronizationContext(new Win32UISynchronizationContext());
 
@@ -107,6 +111,7 @@ public static class MessageLoop
     public static int Run()
     {
         _pumping = true;
+        _pumpPending = false;
         int exitCode = 0;
         while (true)
         {
@@ -221,9 +226,15 @@ public static class MessageLoop
         // The pump can exit between the running-check above and this wait. Poll so that
         // a shutdown in that window fails fast instead of blocking forever; nested/modal
         // pumps still drain WM_INVOKE, so only an actual stop aborts here.
+        //
+        // PumpPending is what separates "has not started yet" from "already stopped" — IsRunning
+        // alone reads false for both. During application startup (Initialize -> ... -> Run) the
+        // work IS deliverable: its WM_INVOKE is posted and drains the moment the pump starts, so
+        // aborting there killed queued work that would have run. A host that never promises a pump
+        // (headless harnesses, unit tests) still fails fast on the first poll, as before.
         while (!done.Wait(250))
         {
-            if (!IsRunning)
+            if (!IsRunning && !_pumpPending)
             {
                 throw new InvalidOperationException(
                     "MessageLoop stopped before the queued work could run: cross-thread Invoke would hang."
@@ -246,6 +257,23 @@ public static class MessageLoop
     /// queued work would never drain.
     /// </summary>
     public static bool IsRunning => _pumping && !_stopped;
+
+    /// <summary>
+    /// Declares that this host will call <see cref="Run"/> once startup finishes, so blocking
+    /// marshalers can tell the pre-pump window apart from a pump that has already exited. Cleared
+    /// by <see cref="Initialize"/>, by <see cref="NotifyStopped"/>, and by
+    /// <see cref="NotifyPumpAbandoned"/> for a host that bails out before ever pumping.
+    /// </summary>
+    internal static void NotifyPumpPending() => _pumpPending = true;
+
+    /// <summary>
+    /// Withdraws the promise made by <see cref="NotifyPumpPending"/> — the host is returning
+    /// without ever running the pump, so queued cross-thread work must stop waiting for it.
+    /// </summary>
+    internal static void NotifyPumpAbandoned() => _pumpPending = false;
+
+    /// <summary>True between <see cref="NotifyPumpPending"/> and the pump actually starting.</summary>
+    internal static bool IsPumpPending => _pumpPending;
 
     /// <summary>
     /// Returns true if called from the UI thread.
@@ -374,6 +402,7 @@ public static class MessageLoop
     {
         _stopped = true;
         _pumping = false;
+        _pumpPending = false;
         // A yield latched while the pump was alive would strand the queue for good now that its
         // continuation timer has nobody to dispatch it; direct ProcessInvokeQueue callers (the
         // re-initialize path, headless harnesses) must find the drain unlatched.
