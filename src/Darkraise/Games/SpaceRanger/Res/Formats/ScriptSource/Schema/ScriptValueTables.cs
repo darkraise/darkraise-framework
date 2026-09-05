@@ -64,8 +64,9 @@ public static class ScriptValueTables
     [
         new(1, "Agricultural", "Agricultural", null, "Galaxy/econ_agrar"),
         new(2, "Industrial", "Industrial", null, "Galaxy/econ_industr"),
-        // Mixed is the union of the other two and the game draws no separate glyph for it.
-        new(3, "Mixed", "Mixed", null, null),
+        // The game ships no third glyph: Mixed is drawn as the hammer over the wheat, and the name
+        // here is the composite the icon atlas builds from the two sprites above.
+        new(3, "Mixed", "Mixed", null, "Galaxy/econ_mixed"),
     ];
 
     /// <summary>Planet government bits. Form_Planet.pas:382-387.</summary>
