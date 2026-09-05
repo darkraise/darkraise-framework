@@ -358,7 +358,7 @@ public static class ScriptSchema
         new(
             "TState",
             [
-                new("Move", "Movement", ScriptFieldKind.Choice)
+                new("Move", "Move", ScriptFieldKind.Choice)
                 {
                     Choices = ScriptValueTables.Move,
                     Section = "Movement",
@@ -787,7 +787,6 @@ public static class ScriptSchema
                     PresentWhenValues = [6],
                     Category = VariableCategory,
                     Section = "Coordinates",
-                    RowWith = "Obj2",
                     Help = "X coordinate as the game reads it: a number, or the name of a variable holding one.",
                 },
                 new("Obj2", "Y", ScriptFieldKind.Catalog)
