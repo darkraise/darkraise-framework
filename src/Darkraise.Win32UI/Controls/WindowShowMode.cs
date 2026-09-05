@@ -9,6 +9,14 @@ public enum WindowShowMode
     Activated,
 
     /// <summary>
+    /// Shown maximized and activated, in one step. Not the same as <see cref="Activated"/> followed by
+    /// <see cref="Window.Maximize"/>: that shows and paints the window at its normal size first, so the
+    /// user watches it appear small and then grow — and the whole of the root ViewModel's activation
+    /// runs in between. The window's created size stays its restore size.
+    /// </summary>
+    Maximized,
+
+    /// <summary>
     /// Shown but never activated, so the window appears without taking focus from whatever the user
     /// is doing. Note this still puts the window ON SCREEN — <c>SW_SHOWNOACTIVATE</c> suppresses
     /// activation, not visibility. Use <see cref="Hidden"/> for a run that must not be seen at all.
