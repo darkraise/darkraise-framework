@@ -63,6 +63,26 @@ public class ComboBox : Control, IFrameTickable
         }
     }
 
+    private int _dropdownMinWidth;
+
+    /// <summary>
+    /// A floor on the dropdown's width, independent of the trigger's. A picker deliberately narrowed
+    /// to sit beside its own text box still lists full labels, and without this its rows trim to the
+    /// trigger. Zero — the default — keeps the historical behaviour of matching the owner exactly.
+    /// Changing it while the dropdown is open re-measures the live popup, like <see cref="MaxVisibleItems"/>.
+    /// </summary>
+    public int DropdownMinWidth
+    {
+        get => _dropdownMinWidth;
+        set
+        {
+            if (_dropdownMinWidth == value)
+                return;
+            _dropdownMinWidth = value;
+            _popover?.SyncContentSize();
+        }
+    }
+
     public event Action<int>? SelectionChanged;
 
     /// <summary>
@@ -981,7 +1001,8 @@ public class ComboBox : Control, IFrameTickable
             // The window is capped at MaxVisibleItems; longer lists scroll. A busy dropdown must
             // fit its skeleton rows even when the items have not arrived yet.
             int height = _owner._isBusy ? Math.Max(VisibleHeight, SkeletonRowCount * ItemHeight) : VisibleHeight;
-            return new Size(_owner.Width > 0 ? _owner.Width : available.Width, height);
+            int width = _owner.Width > 0 ? _owner.Width : available.Width;
+            return new Size(Math.Max(width, _owner.DropdownMinWidth), height);
         }
     }
 }

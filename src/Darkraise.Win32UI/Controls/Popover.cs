@@ -440,8 +440,14 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     /// never creates a real <see cref="Handle"/>, so this is safe to call unconditionally from a
     /// content control's own per-frame tick.
     /// </summary>
+    /// <summary>How many times a content owner has asked for a re-measure. Test-only: with no live
+    /// window SyncContentSize is a no-op by design, so a counter incremented BEFORE that early
+    /// return is the only headless evidence that a property setter notified its open popup.</summary>
+    internal int SyncContentSizeCallsForTest { get; private set; }
+
     internal void SyncContentSize()
     {
+        SyncContentSizeCallsForTest++;
         // Only the adopted control is measured and arranged: through a leave fade Content may
         // already name something else, and sizing the window to that would jolt what is fading.
         if (Handle == IntPtr.Zero || _adopted is null || !ReferenceEquals(_adopted, Content))
