@@ -139,6 +139,13 @@ public sealed record ScriptField(string Key, string Label, ScriptFieldKind Kind)
 
     /// <summary>Shown but never typed. The dialog ordinals are maintained by insertion and deletion.</summary>
     public bool ReadOnly { get; init; }
+
+    /// <summary>
+    /// Not rendered at all. The field is still declared, still seeded, and still written — hiding is
+    /// PRESENTATION. Deleting a field instead would drop a payload key the binary carries, and the
+    /// writer emits every one of these unconditionally.
+    /// </summary>
+    public bool Hidden { get; init; }
 }
 
 public sealed record ScriptTypeSchema(string Type, IReadOnlyList<ScriptField> Fields);
@@ -250,6 +257,7 @@ public static class ScriptSchema
                 new("Total.Lines", "Lines", ScriptFieldKind.Int)
                 {
                     ReadOnly = true,
+                    Hidden = true,
                     Help = "Line count the file carries for this node; kept by the editor.",
                 },
             ]
@@ -294,9 +302,10 @@ public static class ScriptSchema
         ),
         new("TDialog", []),
         // Msg.Code and Msg.Args are the message slot's two code payloads, and both are read-only:
-        // they are expressions the binary carries verbatim, not text this editor owns. Msg.Code in
-        // particular is emitted INSTEAD of the quoted literal, so describing it is what tells the
-        // modder why the Message box beside it is empty.
+        // they are expressions the binary carries verbatim, not text this editor owns. They are also
+        // HIDDEN, on the owner's instruction (2026-09-06): the block read as clutter on a dialog
+        // whose one editable field is the message. The keys stay — the reader writes them for every
+        // message and the writer emits them — so what a modder loses is the explanation, not data.
         new(
             "TDialogMsg",
             [
@@ -308,6 +317,7 @@ public static class ScriptSchema
                 new("Msg.Code", "Message code", ScriptFieldKind.Text)
                 {
                     ReadOnly = true,
+                    Hidden = true,
                     Section = ReadOnlySection,
                     Help =
                         "Expression the file carries in place of the literal text. When set, it is what the game shows, and the message box stays empty.",
@@ -315,12 +325,14 @@ public static class ScriptSchema
                 new("Msg.Args", "Message arguments", ScriptFieldKind.Text)
                 {
                     ReadOnly = true,
+                    Hidden = true,
                     Section = ReadOnlySection,
                     Help = "Arguments the file carries with the message code, verbatim.",
                 },
                 new("DMsg.Num", "Ordinal", ScriptFieldKind.Int)
                 {
                     ReadOnly = true,
+                    Hidden = true,
                     Section = ReadOnlySection,
                     Help = "Position of this message among the dialog's messages; kept by insertion and deletion.",
                 },
@@ -337,6 +349,7 @@ public static class ScriptSchema
                 new("Msg.Code", "Answer code", ScriptFieldKind.Text)
                 {
                     ReadOnly = true,
+                    Hidden = true,
                     Section = ReadOnlySection,
                     Help =
                         "Expression the file carries in place of the literal text. When set, it is what the game shows, and the answer box stays empty.",
@@ -344,12 +357,14 @@ public static class ScriptSchema
                 new("Msg.Args", "Answer arguments", ScriptFieldKind.Text)
                 {
                     ReadOnly = true,
+                    Hidden = true,
                     Section = ReadOnlySection,
                     Help = "Arguments the file carries with the answer code, verbatim.",
                 },
                 new("AMsg.Num", "Ordinal", ScriptFieldKind.Int)
                 {
                     ReadOnly = true,
+                    Hidden = true,
                     Section = ReadOnlySection,
                     Help = "Position of this answer among the dialog's answers; kept by insertion and deletion.",
                 },
