@@ -248,4 +248,96 @@ public class NodeGraphViewportTests
         Assert.Throws<ArgumentException>(() => graph.SetViewport(new GraphViewport(x, y, zoom)));
         Assert.Equal(1f, graph.Viewport.Zoom, 3);
     }
+
+    // ── The unclamped fit zoom, and the event that says the camera moved ──
+
+    private static GraphNode Card(string id, float x, float y, float w = 80f, float h = 60f) =>
+        new()
+        {
+            Id = id,
+            X = x,
+            Y = y,
+            Width = w,
+            Height = h,
+        };
+
+    [Fact]
+    public void FitZoom_IsTheZoomAFitWouldUse_BeforeTheRangeClamp()
+    {
+        var graph = Canvas(800, 600);
+        graph.Nodes.Add(Card("a", 0f, 0f));
+        graph.Nodes.Add(Card("b", 40000f, 30000f));
+
+        // A fit of this board wants a zoom far below the 0.25 floor. FitView can only report the
+        // floor back, so a caller deriving a floor FROM the framing would only ever confirm the
+        // floor it already has.
+        float? unclamped = graph.FitZoom();
+        Assert.NotNull(unclamped);
+        Assert.True(unclamped!.Value < 0.25f, $"expected the raw fit zoom below the floor, got {unclamped.Value}");
+
+        graph.FitView();
+        Assert.Equal(graph.Options.Viewport.MinZoom, graph.Viewport.Zoom, 3);
+
+        // Paired positive: a board that fits comfortably reports a zoom the clamp does not touch,
+        // so the assertion above is about the clamp and not about FitZoom always being small.
+        var small = Canvas(800, 600);
+        small.Nodes.Add(Card("a", 0f, 0f));
+        small.Nodes.Add(Card("b", 100f, 100f));
+        Assert.True(small.FitZoom() > 1f);
+    }
+
+    [Fact]
+    public void FitZoom_IsNullWhenThereIsNothingToFit()
+    {
+        Assert.Null(Canvas(800, 600).FitZoom());
+
+        var unsized = new NodeGraph { IsVisualNode = true };
+        unsized.Nodes.Add(Card("a", 0f, 0f));
+        Assert.Null(unsized.FitZoom());
+
+        var hidden = Canvas(800, 600);
+        hidden.Nodes.Add(Card("a", 0f, 0f));
+        hidden.Nodes[0]!.Visible = false;
+        Assert.Null(hidden.FitZoom());
+
+        // Paired positive: the same canvas with the node shown answers a number, so "null" is
+        // reporting the stated conditions rather than a broken scan.
+        hidden.Nodes[0]!.Visible = true;
+        Assert.NotNull(hidden.FitZoom());
+    }
+
+    [Fact]
+    public void FitZoom_AgreesWithTheZoomFitViewApplies_WhenTheRangeAllowsIt()
+    {
+        var graph = Canvas(800, 600);
+        graph.Nodes.Add(Card("a", 0f, 0f));
+        graph.Nodes.Add(Card("b", 600f, 400f));
+
+        float expected = graph.FitZoom()!.Value;
+        graph.FitView();
+
+        Assert.Equal(expected, graph.Viewport.Zoom, 3);
+    }
+
+    [Fact]
+    public void ViewportChanged_FiresOnceForARealMoveAndNotForARejectedOne()
+    {
+        var graph = Canvas(800, 600);
+        int moves = 0;
+        graph.ViewportChanged += (_, _) => moves++;
+
+        graph.SetViewport(new GraphViewport(10f, 20f, 1f));
+        Assert.Equal(1, moves);
+
+        // The same viewport again is not a move: SetViewport returns before it writes the field.
+        graph.SetViewport(new GraphViewport(10f, 20f, 1f));
+        Assert.Equal(1, moves);
+
+        // A zoom already pinned at the ceiling is also not a move, because the clamp produces the
+        // viewport that is already stored.
+        graph.SetViewport(new GraphViewport(10f, 20f, graph.Options.Viewport.MaxZoom));
+        Assert.Equal(2, moves);
+        graph.SetViewport(new GraphViewport(10f, 20f, 99f));
+        Assert.Equal(2, moves);
+    }
 }

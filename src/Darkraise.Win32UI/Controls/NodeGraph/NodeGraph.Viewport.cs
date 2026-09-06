@@ -16,6 +16,16 @@ public partial class NodeGraph
     }
 
     /// <summary>
+    /// Raised after the camera actually moved. A change the clamp turns into the viewport already
+    /// stored — the same pan, or a zoom already pinned at a limit — raises nothing, so a handler
+    /// can treat every event as a real move without comparing against a copy it kept itself.
+    /// <para/>
+    /// This fires on every frame of a pan or an auto-pan. Handlers must be O(1) and allocate
+    /// nothing; the event itself carries <see cref="EventArgs.Empty"/> for that reason.
+    /// </summary>
+    public event EventHandler<EventArgs>? ViewportChanged;
+
+    /// <summary>
     /// Set both zoom bounds together, re-clamping the current viewport into the new range. The
     /// bounds are validated because every viewport change runs them through
     /// <see cref="Math.Clamp(float, float, float)"/>, which throws outright on an inverted range —
@@ -53,6 +63,7 @@ public partial class NodeGraph
         SyncNodeHostBounds();
         ReanchorToolbars();
         Invalidate();
+        ViewportChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Test seam: set the camera scale without going through a wheel event or a fit.</summary>
@@ -101,14 +112,30 @@ public partial class NodeGraph
     /// </summary>
     public bool FitView(FitViewOptions? options = null)
     {
-        if (Nodes.Count == 0 || Width <= 0 || Height <= 0)
+        if (FitZoom(options) is not { } raw)
+            return false;
+        if (!TryVisibleBounds(out float minX, out float minY, out float maxX, out float maxY))
             return false;
 
-        float padding = options?.Padding ?? new FitViewOptions().Padding;
-        float minX = float.MaxValue,
-            minY = float.MaxValue,
-            maxX = float.MinValue,
-            maxY = float.MinValue;
+        float zoom = Math.Clamp(raw, Options.Viewport.MinZoom, Options.Viewport.MaxZoom);
+        float centreX = (minX + maxX) / 2f;
+        float centreY = (minY + maxY) / 2f;
+        SetViewport(new GraphViewport(Width / 2f - centreX * zoom, Height / 2f - centreY * zoom, zoom));
+        return true;
+    }
+
+    /// <summary>
+    /// The union of every VISIBLE node's <see cref="VisualBounds"/>, or false when there is none.
+    /// Shared by <see cref="FitView"/> and <see cref="FitZoom"/> so the two can never disagree
+    /// about what "the content" is — a floor derived from one and applied to the other would drift
+    /// the moment an outside caption or a hidden node changed the answer.
+    /// </summary>
+    private bool TryVisibleBounds(out float minX, out float minY, out float maxX, out float maxY)
+    {
+        minX = float.MaxValue;
+        minY = float.MaxValue;
+        maxX = float.MinValue;
+        maxY = float.MinValue;
 
         foreach (var node in Nodes)
         {
@@ -121,23 +148,29 @@ public partial class NodeGraph
             maxY = Math.Max(maxY, bounds.Bottom);
         }
 
-        if (minX > maxX || minY > maxY)
-            return false;
+        return minX <= maxX && minY <= maxY;
+    }
 
+    /// <summary>
+    /// The zoom <see cref="FitView"/> would use, BEFORE the range clamp — or null when there is
+    /// nothing to fit (no nodes, a zero-sized canvas, or every node hidden), the same three
+    /// conditions on which <see cref="FitView"/> returns false.
+    /// <para/>
+    /// The unclamped value is the point. A host deriving a zoom FLOOR from how far out the content
+    /// has to be framed cannot read that back off the viewport after a fit: the fit already
+    /// clamped against the floor in force, so the floor would only ever confirm itself.
+    /// </summary>
+    public float? FitZoom(FitViewOptions? options = null)
+    {
+        if (Nodes.Count == 0 || Width <= 0 || Height <= 0)
+            return null;
+        if (!TryVisibleBounds(out float minX, out float minY, out float maxX, out float maxY))
+            return null;
+
+        float padding = options?.Padding ?? new FitViewOptions().Padding;
         float boundsW = Math.Max(maxX - minX, 1f);
         float boundsH = Math.Max(maxY - minY, 1f);
-        float availableW = Width * (1f - 2f * padding);
-        float availableH = Height * (1f - 2f * padding);
-        float zoom = Math.Clamp(
-            Math.Min(availableW / boundsW, availableH / boundsH),
-            Options.Viewport.MinZoom,
-            Options.Viewport.MaxZoom
-        );
-
-        float centreX = (minX + maxX) / 2f;
-        float centreY = (minY + maxY) / 2f;
-        SetViewport(new GraphViewport(Width / 2f - centreX * zoom, Height / 2f - centreY * zoom, zoom));
-        return true;
+        return Math.Min(Width * (1f - 2f * padding) / boundsW, Height * (1f - 2f * padding) / boundsH);
     }
 
     internal void OnNodeMoved(GraphNode node)
