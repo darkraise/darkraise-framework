@@ -118,6 +118,14 @@ public partial class CodeDisplay
     // ── Comment toggling ──
 
     /// <summary>Toggle line comments on the selected lines (or the caret's line) for languages that have a line-comment syntax.</summary>
+    /// <summary>
+    /// Whether <see cref="ToggleLineComment"/> can do anything for the current
+    /// <see cref="Language"/>. False where the language has no line-comment syntax, in which case
+    /// the command returns silently — so a toolbar that binds a button to it without asking renders
+    /// an enabled control that does nothing when clicked.
+    /// </summary>
+    public bool SupportsLineComment => LineCommentPrefix(_language) is not null;
+
     public void ToggleLineComment()
     {
         if (ReadOnly)
