@@ -22,6 +22,16 @@ internal sealed class PopupCaptureArbiter
     internal static PopupCaptureArbiter Shared { get; } = new();
 
     private readonly List<IntPtr> _live = [];
+    private readonly Dictionary<IntPtr, IDismissibleOverlay> _dismissable = [];
+
+    /// <summary>
+    /// False between the application losing the foreground and getting it back. This is the third
+    /// state the two-state policy could not express: capture going nowhere reads as a foreign thief
+    /// worth reclaiming from, and reclaiming during an alt-tab is what strands a topmost, unowned,
+    /// <c>WS_EX_NOACTIVATE</c> popup on screen over another application — the background
+    /// <c>SetCapture</c> never takes once another process owns the foreground.
+    /// </summary>
+    internal bool AppActive { get; private set; } = true;
 
     /// <summary>Live capture-taking popup windows in open order — the last entry is the one on top.</summary>
     internal IReadOnlyList<IntPtr> LivePopups => _live;
@@ -40,17 +50,57 @@ internal sealed class PopupCaptureArbiter
     /// popover resuming from its leave animation re-registers) and ignores a null handle, which is
     /// what the HWND-free test seams carry.
     /// </summary>
-    internal void Register(IntPtr handle)
+    /// <param name="popup">
+    /// The popup itself, when the caller has one, so app deactivation can dismiss it. Optional: the
+    /// HWND-free test seams register a handle alone.
+    /// </param>
+    internal void Register(IntPtr handle, IDismissibleOverlay? popup = null)
     {
-        if (handle != IntPtr.Zero && !_live.Contains(handle))
+        if (handle == IntPtr.Zero)
+            return;
+        if (!_live.Contains(handle))
             _live.Add(handle);
+        if (popup is not null)
+            _dismissable[handle] = popup;
     }
 
     /// <summary>Drop <paramref name="handle"/> from the registry. A no-op if it isn't in it.</summary>
-    internal void Unregister(IntPtr handle) => _live.Remove(handle);
+    internal void Unregister(IntPtr handle)
+    {
+        _live.Remove(handle);
+        _dismissable.Remove(handle);
+    }
+
+    /// <summary>
+    /// The application gained or lost the foreground. On loss every live popup is dismissed — newest
+    /// first, so a chain unwinds from its tip — and the reclaim policy is latched off until the
+    /// application comes back. Idempotent: a second deactivation dismisses nothing new, because
+    /// WM_ACTIVATEAPP(FALSE) reaches every top-level window of the process, not just one.
+    /// Dismissal unregisters, so the snapshot is taken before the loop.
+    /// </summary>
+    internal void NotifyAppActivationChanged(bool active)
+    {
+        if (AppActive == active)
+            return;
+        AppActive = active;
+        if (active)
+            return;
+
+        var snapshot = _live.ToArray();
+        for (int i = snapshot.Length - 1; i >= 0; i--)
+        {
+            if (_dismissable.TryGetValue(snapshot[i], out var popup))
+                popup.DismissForEscape();
+        }
+    }
 
     /// <summary>Ask the live registry whether <paramref name="myHandle"/> should take capture back.</summary>
-    internal bool ShouldReclaim(IntPtr lostTo, IntPtr myHandle) => ShouldReclaim(lostTo, _live, myHandle);
+    /// <remarks>
+    /// Gated on <see cref="AppActive"/>: while the process is in the background there is nothing to
+    /// reclaim capture for, and trying is what leaves the popup stranded. The static overload below
+    /// stays the pure two-state policy — app activation is state, not policy.
+    /// </remarks>
+    internal bool ShouldReclaim(IntPtr lostTo, IntPtr myHandle) => AppActive && ShouldReclaim(lostTo, _live, myHandle);
 
     /// <summary>
     /// Whether a popup that just lost capture to <paramref name="lostTo"/> should take it back. Pure, so

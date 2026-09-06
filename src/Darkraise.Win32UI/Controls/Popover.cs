@@ -621,7 +621,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             StartAnim();
             if (CapturesMouseOnOpen)
             {
-                PopupCaptureArbiter.Shared.Register(Handle);
+                PopupCaptureArbiter.Shared.Register(Handle, this);
                 NativeMethods.SetCapture(Handle);
             }
             Opened?.Invoke();
@@ -716,7 +716,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             // Capture mouse to detect clicks outside the popup. Registering first is what lets the
             // popup we may be stealing capture FROM recognise us as a framework popup rather than a
             // foreign thief — SetCapture delivers its WM_CAPTURECHANGED synchronously.
-            PopupCaptureArbiter.Shared.Register(Handle);
+            PopupCaptureArbiter.Shared.Register(Handle, this);
             NativeMethods.SetCapture(Handle);
         }
 

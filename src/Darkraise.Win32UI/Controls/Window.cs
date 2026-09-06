@@ -1110,6 +1110,9 @@ public class Window : ContainerControl
         if (msg == NativeConstants.WM_ACTIVATE)
             UpdateActiveState(unchecked((short)(long)wParam) != NativeConstants.WA_INACTIVE);
 
+        if (msg == NativeConstants.WM_ACTIVATEAPP)
+            NotifyAppActivationChanged(wParam != IntPtr.Zero);
+
         if (msg == NativeConstants.WM_NCACTIVATE)
             return HandleNcActivate(wParam, lParam);
 
@@ -1831,6 +1834,15 @@ public class Window : ContainerControl
         }
         return IntPtr.Zero;
     }
+
+    /// <summary>
+    /// The PROCESS gained or lost the foreground. One statement list shared by the real
+    /// <c>WM_ACTIVATEAPP</c> and its test seam, so a test cannot agree with a sequence production
+    /// does not run. Popups are process-wide, so this reaches the shared arbiter rather than this
+    /// window's own children — and the arbiter self-guards, so the message arriving at each
+    /// top-level window in turn dismisses nothing twice.
+    /// </summary>
+    internal void NotifyAppActivationChanged(bool active) => PopupCaptureArbiter.Shared.NotifyAppActivationChanged(active);
 
     private void UpdateActiveState(bool active)
     {
