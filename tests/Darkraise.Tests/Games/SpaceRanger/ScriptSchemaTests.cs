@@ -185,7 +185,7 @@ public class ScriptSchemaTests
         Assert.Equal(Enumerable.Range(0, 31), ScriptValueTables.ArtifactType.Select(c => c.Value));
         Assert.Equal("Iron Zoopie", At(ScriptValueTables.ArtifactType, 0).LabelEn);
         Assert.Equal("Tranclucator", At(ScriptValueTables.ArtifactType, 15).LabelEn);
-        Assert.Equal("Artefact 30", At(ScriptValueTables.ArtifactType, 30).LabelEn);
+        Assert.Equal("a'Egis", At(ScriptValueTables.ArtifactType, 30).LabelEn);
     }
 
     [Fact]
