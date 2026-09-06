@@ -56,7 +56,11 @@ public static class ScriptValueTables
         new(4, "Gaal", "Gaal", "Гаальцы", "Race/2EmGaal"),
         new(5, "Kling", "Kling", "Доминаторы", "Race/2EmKling"),
         new(6, "None", "None", "Неизвестно", "Race/2EmNone"),
-        new(7, "PirateClan", "Pirate clan", null, null),
+        // LabelRu from the generated vanilla Lang.dat catalog table, which rows 0-6 above already
+        // agree with verbatim. The English label is left alone precisely BECAUSE P3 escalates it:
+        // "PirateClan" is one of the seven sysname labels P3 hands the owner (Lang.dat says
+        // "Pirates"), and P3 relabels only Kling until that decision comes back.
+        new(7, "PirateClan", "Pirate clan", "Пираты", "Race/PirateClan"),
     ];
 
     /// <summary>Planet economy bits. Form_Planet.pas:377-380.</summary>
@@ -198,8 +202,10 @@ public static class ScriptValueTables
         new(2, "Technics", "Technics", null, "Items/2Technics"),
         new(3, "Luxury", "Luxury", null, "Items/2Luxury"),
         new(4, "Minerals", "Minerals", null, "Items/2Minerals"),
-        // The natural mineral variant and protoplasm ship no icon of their own in the archive.
-        new(5, "MineralsNatural", "Minerals (natural)", null, null),
+        // Minerals (natural) shares the Minerals sprite: the archive ships no 2MineralsNatural, and
+        // an item the trade table does not carry still has to look like something. Protoplasm keeps
+        // no icon — nothing in the archive stands in for it.
+        new(5, "MineralsNatural", "Minerals (natural)", null, "Items/2Minerals"),
         new(6, "Alcohol", "Alcohol", null, "Items/2Alcohol"),
         new(7, "Arms", "Weapons", null, "Items/2Arms"),
         new(8, "Narcotics", "Narcotics", null, "Items/2Narcotics"),
@@ -208,7 +214,16 @@ public static class ScriptValueTables
 
     /// <summary>
     /// Item.Type for Class 3. The sixteen 2004 artefacts (Form_Item.pas:190) are named by their own
-    /// sysname, which is how Lang.dat keys them; HD extends the space to 30 with no published names.
+    /// sysname, which is how Lang.dat keys them; HD extends the space to 30. The fifteen HD rows use
+    /// the bare <c>Art</c> prefix rather than the older <c>Artefact</c> one — that is the format
+    /// specification's own spelling (Appendix A.4), not a normalisation applied here — and their
+    /// English comes from the generated catalog, which SrItemCatalogPacker read out of a stock
+    /// game's Lang.dat.
+    /// <para>
+    /// The catalog carries a thirty-second artefact, <c>ArtFastRacks</c> ("Rals"). It is absent here
+    /// on purpose: Appendix A.4 enumerates thirty-one accepted names and does not include it, so
+    /// there is no <c>Item.Type</c> value that would select it.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<ScriptChoice> ArtifactType { get; } =
     [
@@ -228,21 +243,21 @@ public static class ScriptValueTables
         new(13, "ArtefactTransmitter", "Transfactorial Beacon", null, "Items/2ArtTransmitter"),
         new(14, "ArtefactBomb", "Quark bomb", null, "Items/2ArtBomb"),
         new(15, "ArtefactTranclucator", "Tranclucator", null, "Items/2ArtTranclucator"),
-        new(16, "Artefact16", "Artefact 16", null, null),
-        new(17, "Artefact17", "Artefact 17", null, null),
-        new(18, "Artefact18", "Artefact 18", null, null),
-        new(19, "Artefact19", "Artefact 19", null, null),
-        new(20, "Artefact20", "Artefact 20", null, null),
-        new(21, "Artefact21", "Artefact 21", null, null),
-        new(22, "Artefact22", "Artefact 22", null, null),
-        new(23, "Artefact23", "Artefact 23", null, null),
-        new(24, "Artefact24", "Artefact 24", null, null),
-        new(25, "Artefact25", "Artefact 25", null, null),
-        new(26, "Artefact26", "Artefact 26", null, null),
-        new(27, "Artefact27", "Artefact 27", null, null),
-        new(28, "Artefact28", "Artefact 28", null, null),
-        new(29, "Artefact29", "Artefact 29", null, null),
-        new(30, "Artefact30", "Artefact 30", null, null),
+        new(16, "ArtDefToEnergy", "Proportionar", null, "Items/2ArtDefToEnergy"),
+        new(17, "ArtEnergyPulse", "Fiver", null, "Items/2ArtEnergyPulse"),
+        new(18, "ArtEnergyDef", "Swallower", null, "Items/2ArtEnergyDef"),
+        new(19, "ArtSplinter", "Screw-on", null, "Items/2ArtSplinter"),
+        new(20, "ArtDecelerate", "Zing", null, "Items/2ArtDecelerate"),
+        new(21, "ArtMissileDef", "Rocketang", null, "Items/2ArtMissileDef"),
+        new(22, "ArtForsage", "Oblivion Connector", null, "Items/2ArtForsage"),
+        new(23, "ArtWeaponToSpeed", "Nozzlenator", null, "Items/2ArtWeaponToSpeed"),
+        new(24, "ArtGiperJump", "Hypergenerator", null, "Items/2ArtGiperJump"),
+        new(25, "ArtBlackHole", "Subportal", null, "Items/2ArtBlackHole"),
+        new(26, "ArtDefToArms1", "Proton", null, "Items/2ArtDefToArms1"),
+        new(27, "ArtDefToArms2", "ARMS", null, "Items/2ArtDefToArms2"),
+        new(28, "ArtArtefactor", "Artifactor", null, "Items/2ArtArtefactor"),
+        new(29, "ArtBio", "Bioworld", null, "Items/2ArtBio"),
+        new(30, "ArtPDTurret", "a'Egis", null, "Items/2ArtPDTurret"),
     ];
 
     /// <summary>Item.Type per Class. Classes 4 and 5 have no type space at all.</summary>
