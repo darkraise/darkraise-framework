@@ -141,7 +141,7 @@ public class ScriptSchemaTests
         Assert.Equal("Малоки", At(ScriptValueTables.Race, 1).LabelRu);
         Assert.Equal("Gaal", At(ScriptValueTables.Race, 5).LabelEn);
 
-        Assert.Equal("Kling", At(ScriptValueTables.Owner, 6).LabelEn);
+        Assert.Equal("Dominators", At(ScriptValueTables.Owner, 6).LabelEn);
         Assert.Equal("Race/2EmNone", At(ScriptValueTables.Owner, 7).Icon);
         Assert.Equal("ByPlayer", At(ScriptValueTables.Owner, 8).Key);
         Assert.Null(At(ScriptValueTables.Owner, 8).Icon);

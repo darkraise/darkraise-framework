@@ -30,7 +30,8 @@ public static class ScriptValueTables
     ];
 
     /// <summary>
-    /// Owner bits on TPlanet, TStarShip and TGroup — the race bits plus Kling, None and ByPlayer.
+    /// Owner bits on TPlanet, TStarShip and TGroup — the race bits plus the Dominators (sysname
+    /// Kling), None and ByPlayer.
     /// Form_Planet.pas:367-375. The ship and group forms leave bit 7 (None) off their page, but the
     /// mask is the same one, so the table is shared.
     /// </summary>
@@ -41,7 +42,10 @@ public static class ScriptValueTables
         new(3, "People", "People", "Люди", "Race/2EmPeople"),
         new(4, "Fei", "Fei", "Фэяне", "Race/2EmFei"),
         new(5, "Gaal", "Gaal", "Гаальцы", "Race/2EmGaal"),
-        new(6, "Kling", "Kling", "Доминаторы", "Race/2EmKling"),
+        // "Kling" is the sysname the 2004 forms and the compiler use; "Dominators" is what the game
+        // calls them in CFG/Eng/Lang.dat's Race block. The KEY never changes — the writer and the
+        // atlas both index on it.
+        new(6, "Kling", "Dominators", "Доминаторы", "Race/2EmKling"),
         new(7, "None", "None", "Неизвестно", "Race/2EmNone"),
         new(8, "ByPlayer", "As player", null, null),
     ];
@@ -54,7 +58,7 @@ public static class ScriptValueTables
         new(2, "People", "People", "Люди", "Race/2EmPeople"),
         new(3, "Fei", "Fei", "Фэяне", "Race/2EmFei"),
         new(4, "Gaal", "Gaal", "Гаальцы", "Race/2EmGaal"),
-        new(5, "Kling", "Kling", "Доминаторы", "Race/2EmKling"),
+        new(5, "Kling", "Dominators", "Доминаторы", "Race/2EmKling"),
         new(6, "None", "None", "Неизвестно", "Race/2EmNone"),
         // LabelRu from the generated vanilla Lang.dat catalog table, which rows 0-6 above already
         // agree with verbatim. The English label is left alone precisely BECAUSE P3 escalates it:
