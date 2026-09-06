@@ -23,6 +23,11 @@ internal static class NativeConstants
     internal const uint WM_PAINT = 0x000F;
     internal const uint WM_ERASEBKGND = 0x0014;
     internal const uint WM_SETTINGCHANGE = 0x001A;
+
+    // Sent to every top-level window of a process when that PROCESS gains or loses the foreground.
+    // Distinct from WM_ACTIVATE, which is per-window: only this one says "the whole app went away",
+    // which is what separates an alt-tab from one popup handing capture to another.
+    internal const uint WM_ACTIVATEAPP = 0x001C;
     internal const uint WM_SETCURSOR = 0x0020;
     internal const uint WM_NCCALCSIZE = 0x0083;
     internal const uint WM_NCHITTEST = 0x0084;

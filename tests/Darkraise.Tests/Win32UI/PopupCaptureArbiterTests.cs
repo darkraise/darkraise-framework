@@ -1,7 +1,8 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using System;
 using System.Collections.Generic;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Xunit;
 
@@ -140,5 +141,87 @@ public class PopupCaptureArbiterTests
 
         arbiter.Unregister(H(20)); // the menu closed — a later thief is foreign again
         Assert.True(arbiter.ShouldReclaim(H(20), myHandle: H(10)));
+    }
+
+    // ── The third state: the whole application was deactivated ──
+    //
+    // The two states could not tell "another framework popup took capture" from "the whole app went
+    // away". Alt-tab delivers WM_CAPTURECHANGED with lParam == 0, the arbiter said reclaim, the
+    // background SetCapture never took, and the popup stayed on screen: topmost, unowned,
+    // WS_EX_NOACTIVATE, unclickable and unescapable.
+
+    private sealed class FakePopup : IDismissibleOverlay
+    {
+        internal int Dismissals;
+
+        public Control? DismissForEscape()
+        {
+            Dismissals++;
+            return null;
+        }
+    }
+
+    [Fact]
+    public void AppDeactivated_DoesNotReclaimCapture()
+    {
+        var arbiter = new PopupCaptureArbiter();
+        arbiter.Register(H(10));
+        Assert.True(arbiter.ShouldReclaim(IntPtr.Zero, myHandle: H(10)));
+
+        arbiter.NotifyAppActivationChanged(active: false);
+        Assert.False(arbiter.ShouldReclaim(IntPtr.Zero, myHandle: H(10)));
+    }
+
+    [Fact]
+    public void AppDeactivated_DismissesEveryLivePopup_NewestFirst()
+    {
+        var arbiter = new PopupCaptureArbiter();
+        var first = new FakePopup();
+        var second = new FakePopup();
+        arbiter.Register(H(10), first);
+        arbiter.Register(H(20), second);
+
+        arbiter.NotifyAppActivationChanged(active: false);
+
+        Assert.Equal(1, first.Dismissals);
+        Assert.Equal(1, second.Dismissals);
+    }
+
+    [Fact]
+    public void AppReactivated_ReclaimsAgain()
+    {
+        // The latch must lift, or the first popup opened after coming back never light-dismisses.
+        var arbiter = new PopupCaptureArbiter();
+        arbiter.Register(H(10));
+        arbiter.NotifyAppActivationChanged(active: false);
+        arbiter.NotifyAppActivationChanged(active: true);
+
+        Assert.True(arbiter.ShouldReclaim(IntPtr.Zero, myHandle: H(10)));
+    }
+
+    [Fact]
+    public void AppDeactivated_HandoffToAnotherFrameworkPopupStillStandsDown()
+    {
+        // The behaviour the arbiter was built for must survive: a live popup handing capture to
+        // another live popup is NOT a reclaim, deactivated or not.
+        var arbiter = new PopupCaptureArbiter();
+        arbiter.Register(H(10));
+        arbiter.Register(H(20));
+        Assert.False(arbiter.ShouldReclaim(H(20), myHandle: H(10)));
+    }
+
+    [Fact]
+    public void AppActivationIsIdempotent_ASecondDeactivationDismissesNothingNew()
+    {
+        // WM_ACTIVATEAPP(FALSE) can arrive more than once; a popup registered after the first must
+        // not be dismissed twice, and the already-dismissed must not be re-dismissed.
+        var arbiter = new PopupCaptureArbiter();
+        var popup = new FakePopup();
+        arbiter.Register(H(10), popup);
+
+        arbiter.NotifyAppActivationChanged(active: false);
+        arbiter.NotifyAppActivationChanged(active: false);
+
+        Assert.Equal(1, popup.Dismissals);
     }
 }

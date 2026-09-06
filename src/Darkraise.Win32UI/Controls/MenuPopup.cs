@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -283,7 +283,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
     private void RegisterAsCaptureRoot()
     {
         OwnerWindow?.InputRouter?.PushOverlay(this);
-        PopupCaptureArbiter.Shared.Register(Handle);
+        PopupCaptureArbiter.Shared.Register(Handle, this);
     }
 
     /// <summary>
