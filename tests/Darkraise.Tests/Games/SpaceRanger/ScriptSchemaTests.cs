@@ -419,4 +419,36 @@ public class ScriptSchemaTests
         Assert.Equal(ScriptFieldKind.Float, Field("TPlace", "Angle").Kind);
         Assert.Equal(ScriptFieldKind.Int, LinkField("TStarLink", "DistMin").Kind);
     }
+
+    /// <summary>
+    /// P3 rows 37/47/49/56. The message slot's carried expressions, the dialog ordinals and a code
+    /// node's line count are all maintained by something other than the person editing — so they
+    /// leave the dialog. They do NOT leave the schema: the writer emits every one of them, and a
+    /// field deleted here is a payload key dropped on the next save.
+    /// </summary>
+    [Fact]
+    public void TheCarriedFieldsAreHiddenAndStillDeclared()
+    {
+        foreach (string type in new[] { "TDialogMsg", "TDialogAnswer" })
+        {
+            Assert.True(Field(type, "Msg.Code").Hidden);
+            Assert.True(Field(type, "Msg.Args").Hidden);
+            Assert.True(Field(type, type == "TDialogMsg" ? "DMsg.Num" : "AMsg.Num").Hidden);
+
+            // Still declared, and still read-only: hiding is presentation, not deletion.
+            Assert.True(Field(type, "Msg.Code").ReadOnly);
+        }
+
+        foreach (string type in new[] { "Top", "Tif", "Twhile" })
+        {
+            Assert.True(Field(type, "Total.Lines").Hidden);
+            Assert.Equal(ScriptFieldKind.Int, Field(type, "Total.Lines").Kind);
+        }
+
+        // Paired positive: the fields a modder DOES edit are not hidden, so the assertions above are
+        // not passing because Hidden defaults to true.
+        Assert.False(Field("TDialogMsg", "Msg").Hidden);
+        Assert.False(Field("Top", "Code").Hidden);
+        Assert.False(Field("TGroup", "Owner").Hidden);
+    }
 }
