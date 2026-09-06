@@ -598,4 +598,35 @@ public class FieldTests
 
         Assert.Equal(bare.Padding, withGlyph.Padding);
     }
+
+    [Fact]
+    public void Horizontal_EmptyLabelWithAnExplicitWidth_StillReservesTheColumn()
+    {
+        // A self-labelling control (a checkbox) carries no label text, but it still belongs in the
+        // input column of the form it sits in. Before this, an empty label reserved nothing whatever
+        // LabelWidth said, and the box sat flush with the labels of every row above it.
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                Label = "",
+                LabelWidth = 120,
+                Input = new CheckBox { Text = "Is Player" },
+            }
+        );
+
+        Assert.Equal(120, field.Padding.Left);
+
+        // Paired positive: an empty label with no explicit width still reserves nothing, so the
+        // change is opt-in and every existing unlabelled Field is untouched.
+        var bare = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                Label = "",
+                Input = new CheckBox(),
+            }
+        );
+        Assert.Equal(0, bare.Padding.Left);
+    }
 }

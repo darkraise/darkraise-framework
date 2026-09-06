@@ -301,7 +301,11 @@ public class Field : Panel
         Padding padding;
         if (Orientation == Orientation.Horizontal)
         {
-            int left = string.IsNullOrEmpty(Label) ? 0 : ResolveLabelColumnWidth();
+            // An EXPLICIT LabelWidth reserves the column even with no label text: a self-labelling
+            // control (a checkbox whose own caption is the label) still belongs in the form's input
+            // column, and there is no label to auto-measure it from. Without a width, an empty label
+            // reserves nothing, exactly as before.
+            int left = string.IsNullOrEmpty(Label) ? LabelWidth : ResolveLabelColumnWidth();
             padding = new Padding(left, 0, 0, bottom);
         }
         else
