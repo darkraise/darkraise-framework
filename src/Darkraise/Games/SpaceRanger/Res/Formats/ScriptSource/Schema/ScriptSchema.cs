@@ -473,21 +473,30 @@ public static class ScriptSchema
         new(
             "TGroup",
             [
-                // The order follows Form_Group.dfm top to bottom, and RowWith pairs what it pairs.
+                // First, unsectioned, directly under the name row: whether the player's own ship is
+                // one of this group's is the first thing a modder decides about a group, and it was
+                // last, under the statuses, where nobody looked.
+                new("AddPlayer", "Include Player", ScriptFieldKind.Bool)
+                {
+                    Help =
+                        "Written as the group's AddPlayer flag; RScript captions it 'Add Player'. The game's reading is not documented here.",
+                },
+                // The order below follows Form_Group.dfm top to bottom, and RowWith pairs what it pairs.
                 new("Owner", "Owner", ScriptFieldKind.Flags)
                 {
                     Bits = ScriptValueTables.Owner,
                     Section = "Ownership",
                     Help = OwnerHelp,
                 },
-                // A bitmask in the corpus (126, 33554433, 1409286144), not an enumeration.
-                new("Group.Type", "Type mask", ScriptFieldKind.Flags)
+                // A bitmask in the corpus (126, 33554433, 1409286144), not an enumeration. "Type",
+                // not "Type mask": the mask is how it is stored, not what it is.
+                new("Group.Type", "Type", ScriptFieldKind.Flags)
                 {
                     Bits = ScriptValueTables.ShipType,
-                    Section = "Ownership",
+                    Section = "Type",
                     Help = ShipTypeHelp,
                 },
-                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership", Help = RuinsHelp },
+                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Type", Help = RuinsHelp },
                 new("CntShipMin", "Ships", ScriptFieldKind.Int)
                 {
                     Section = "Fleet",
@@ -546,12 +555,6 @@ public static class ScriptSchema
                     Section = "Behaviour",
                     Help =
                         "How far, in pixels, the group's ships look for their targets. RScript captions it 'Max dist search' and defaults to 10000.",
-                },
-                new("AddPlayer", "Add player", ScriptFieldKind.Bool)
-                {
-                    Section = "Behaviour",
-                    Help =
-                        "Written as the group's AddPlayer flag; RScript captions it 'Add Player'. The game's reading is not documented here.",
                 },
             ]
         ),
@@ -669,20 +672,27 @@ public static class ScriptSchema
         new(
             "TStarShip",
             [
-                // The order follows Form_StarShip.dfm top to bottom, and RowWith pairs what it pairs.
+                // First, unsectioned. A ship entry that IS the player is a different thing from one
+                // that spawns a fleet, and the flag that says so belongs where it is read first.
+                new("Player", "Is Player", ScriptFieldKind.Bool)
+                {
+                    Help =
+                        "Written as the ship's Player flag; RScript captions it 'Player'. The game's reading is not documented here.",
+                },
+                // The order below follows Form_StarShip.dfm top to bottom, and RowWith pairs what it pairs.
                 new("Owner", "Owner", ScriptFieldKind.Flags)
                 {
                     Bits = ScriptValueTables.Owner,
                     Section = "Ownership",
                     Help = OwnerHelp,
                 },
-                new("Ship.Type", "Ship type", ScriptFieldKind.Flags)
+                new("Ship.Type", "Type", ScriptFieldKind.Flags)
                 {
                     Bits = ScriptValueTables.ShipType,
-                    Section = "Ownership",
+                    Section = "Type",
                     Help = ShipTypeHelp,
                 },
-                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Ownership", Help = RuinsHelp },
+                new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Type", Help = RuinsHelp },
                 new("Count", "Count", ScriptFieldKind.Int) { Section = "Fleet", Help = "How many ships this entry spawns." },
                 new("Weapon", "Weapon", ScriptFieldKind.Choice)
                 {
@@ -717,12 +727,6 @@ public static class ScriptSchema
                 {
                     Section = "Behaviour",
                     Help = "Upper end of the strength range.",
-                },
-                new("Player", "Player", ScriptFieldKind.Bool)
-                {
-                    Section = "Behaviour",
-                    Help =
-                        "Written as the ship's Player flag; RScript captions it 'Player'. The game's reading is not documented here.",
                 },
             ]
         ),

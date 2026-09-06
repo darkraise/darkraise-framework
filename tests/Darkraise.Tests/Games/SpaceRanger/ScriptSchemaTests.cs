@@ -245,7 +245,7 @@ public class ScriptSchemaTests
     }
 
     [Fact]
-    public void ShipsAndGroupsShareTheOwnerAndTypeMasksAndTheirFourSections()
+    public void ShipsAndGroupsShareTheOwnerAndTypeMasksAndTheirFiveSections()
     {
         foreach (string type in new[] { "TStarShip", "TGroup" })
         {
@@ -255,17 +255,42 @@ public class ScriptSchemaTests
             Assert.Same(ScriptValueTables.Weapon, Field(type, "Weapon").Choices);
             Assert.Same(ScriptValueTables.CargoHook, Field(type, "CargoHook").Choices);
             Assert.Equal("Status", Field(type, "StatusPirateMax").Section);
-            // Strength closes the form beside the search distance and the player flag, the way
-            // Form_Group.dfm lays them out under the statuses.
+            // Strength closes the form beside the search distance, the way Form_Group.dfm lays them
+            // out under the statuses.
             Assert.Equal("Behaviour", Field(type, "StrengthMin").Section);
-            Assert.Equal("Ownership", Field(type, "Ruins").Section);
             Assert.Equal("Fleet", Field(type, "EmptySpace").Section);
+
+            // The Owner mask keeps a section of its own; the TYPE mask and Ruins share one, which is
+            // where RScript puts the ruins text (see RuinsHelp). Ruins is a separate Text field, not
+            // a bit of the mask, so this is a layout move and nothing else.
+            Assert.Equal("Ownership", Field(type, "Owner").Section);
+            Assert.Equal("Type", Field(type, "Ruins").Section);
+            Assert.Equal(ScriptFieldKind.Text, Field(type, "Ruins").Kind);
         }
 
         Assert.Same(ScriptValueTables.ShipType, Field("TStarShip", "Ship.Type").Bits);
         Assert.Same(ScriptValueTables.ShipType, Field("TGroup", "Group.Type").Bits);
-        Assert.Equal("Ownership", Field("TStarShip", "Ship.Type").Section);
-        Assert.Equal("Ownership", Field("TGroup", "Group.Type").Section);
+        Assert.Equal("Type", Field("TStarShip", "Ship.Type").Section);
+        Assert.Equal("Type", Field("TGroup", "Group.Type").Section);
+
+        // Rows 65 and 67: the caption is the thing itself, not the storage.
+        Assert.Equal("Type", Field("TStarShip", "Ship.Type").Label);
+        Assert.Equal("Type", Field("TGroup", "Group.Type").Label);
+
+        // Rows 66 and 68: the player flag leads its class, and says what it means.
+        Assert.Equal("Include Player", Field("TGroup", "AddPlayer").Label);
+        Assert.Equal("Is Player", Field("TStarShip", "Player").Label);
+        Assert.Equal("AddPlayer", ScriptSchema.ForType("TGroup")!.Fields[0].Key);
+        Assert.Equal("Player", ScriptSchema.ForType("TStarShip")!.Fields[0].Key);
+        Assert.Null(Field("TGroup", "AddPlayer").Section);
+        Assert.Null(Field("TStarShip", "Player").Section);
+
+        // Paired positive: the KEYS did not move. A relabel that renamed a key would be a payload
+        // change, and every one of the assertions above would still read the same.
+        Assert.Equal(
+            ["AddPlayer", "Owner", "Group.Type", "Ruins", "CntShipMin"],
+            ScriptSchema.ForType("TGroup")!.Fields.Take(5).Select(f => f.Key)
+        );
     }
 
     [Fact]
