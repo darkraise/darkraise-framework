@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Core;
+﻿namespace Darkraise.Win32UI.Core;
 
 internal static class NativeConstants
 {
@@ -152,6 +152,9 @@ internal static class NativeConstants
     internal const uint TME_LEAVE = 0x00000002;
     internal const uint TME_HOVER = 0x00000001;
     internal const uint TME_NONCLIENT = 0x00000010;
+
+    // GetAncestor flags
+    internal const uint GA_ROOT = 2;
 
     // WM_ACTIVATE wParam values
     internal const int WA_INACTIVE = 0;

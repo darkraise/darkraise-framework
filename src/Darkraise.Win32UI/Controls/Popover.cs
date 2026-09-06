@@ -656,7 +656,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         _openPopovers.Add(this);
         LogicalOpen();
 
-        _dpiScale = DpiUtil.ScaleFor(TriggerHostHandle());
+        var hostHandle = TriggerHostHandle();
+        _dpiScale = DpiUtil.ScaleFor(hostHandle);
+        _ownerHandle = ResolveOwner(hostHandle);
         var (pw, ph) = MeasurePopupContent();
         _popupWidth = pw;
         _popupHeight = ph;
@@ -671,7 +673,11 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         );
         _resolvedPlacement = pos.ResolvedPlacement; // may differ from Placement after an auto-flip
 
-        CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
+        // hWndParent on a WS_POPUP window is the OWNER: it is what hides the popup when its window
+        // minimises and destroys it when that window closes. This passed IntPtr.Zero, so the popup
+        // was unowned — topmost, outliving the window it belonged to. Window.cs:494 has always
+        // passed a real OwnerHandle; this brings Popover in line.
+        CreateHandleCore(_ownerHandle, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
 
         // DWM Radius-axis corner shape + themed border (Windows 11+)
         PushCornerPreference();
@@ -1097,6 +1103,23 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     }
 
     /// <summary>The HWND whose monitor the popup opens on — the trigger's own HWND or its nearest HWND ancestor.</summary>
+    private IntPtr _ownerHandle;
+
+    /// <summary>
+    /// The window this popup is owned BY, resolved from the anchor's host at show time. An owner
+    /// must be top-level and <see cref="TriggerHostHandle"/> can hand back a child HWND (a
+    /// non-visual-node control hosts its own), so the chain is walked to its root. Zero when the
+    /// anchor has no HWND ancestor at all, which is the headless case and is unchanged behaviour.
+    /// </summary>
+    private static IntPtr ResolveOwner(IntPtr hostHandle) =>
+        hostHandle == IntPtr.Zero ? IntPtr.Zero : NativeMethods.GetAncestor(hostHandle, NativeConstants.GA_ROOT);
+
+    /// <summary>P0.3 seam: the HWND this popup was created under — its owner, not its parent.</summary>
+    internal IntPtr OwnerHandleForTest => _ownerHandle;
+
+    /// <summary>P0.3 seam: the owner-resolution rule, pinnable without a live window.</summary>
+    internal static IntPtr ResolveOwnerForTest(IntPtr hostHandle) => ResolveOwner(hostHandle);
+
     private IntPtr TriggerHostHandle()
     {
         if (_target is null)
