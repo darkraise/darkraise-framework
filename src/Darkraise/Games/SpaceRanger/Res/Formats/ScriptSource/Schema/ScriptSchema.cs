@@ -655,14 +655,14 @@ public static class ScriptSchema
                     Help =
                         "Written as the star's Priority value; RScript captions it 'Priority'. The game's reading is not documented here.",
                 },
-                new("NoKling", "No Klings", ScriptFieldKind.Bool)
+                new("NoKling", "No Dominators", ScriptFieldKind.Bool)
                 {
                     RowWith = "NoComeKling",
-                    Help = "Keeps Klings (Dominators) out of this star system.",
+                    Help = "Keeps the Dominators out of this star system; the file stores the flag as NoKling.",
                 },
-                new("NoComeKling", "No incoming Klings", ScriptFieldKind.Bool)
+                new("NoComeKling", "No incoming Dominators", ScriptFieldKind.Bool)
                 {
-                    Help = "Stops Klings (Dominators) from flying into this star system; RScript captions it 'No come kling'.",
+                    Help = "Stops the Dominators from flying into this star system; RScript captions it 'No come kling'.",
                 },
             ]
         ),
