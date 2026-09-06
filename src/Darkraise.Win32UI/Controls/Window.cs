@@ -1711,6 +1711,7 @@ public class Window : ContainerControl
             CursorType.SizeNWSE => NativeConstants.IDC_SIZENWSE,
             CursorType.SizeNESW => NativeConstants.IDC_SIZENESW,
             CursorType.No => NativeConstants.IDC_NO,
+            CursorType.Help => NativeConstants.IDC_HELP,
             _ => NativeConstants.IDC_ARROW,
         };
 
