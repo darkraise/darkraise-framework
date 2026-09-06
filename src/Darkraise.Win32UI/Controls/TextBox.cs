@@ -609,6 +609,26 @@ public class TextBox : Control, IFrameTickable
         return style;
     }
 
+    /// <summary>
+    /// Where the native EDIT is created, and whether it is shown. Extracted as a pure function so
+    /// the rule can be pinned without a live HWND — the <see cref="Core.PopupCaptureArbiter"/>
+    /// precedent, where the policy is a static and only the wiring needs a window. It has to be:
+    /// <see cref="EnsureEditInRetainedMode"/> creates nothing unless <c>OwnerWindow.Handle</c> is
+    /// real, and no test in this suite shows a window, so a test that asserted on the native EDIT
+    /// would pass whether or not the rule held.
+    /// </summary>
+    internal static EditPlacement PlaceEdit(int controlWidth, int controlHeight, int hPadding, int vPadding, int borderWidth)
+    {
+        var innerX = borderWidth + hPadding;
+        var innerY = borderWidth + vPadding;
+        var innerW = controlWidth > 0 ? controlWidth - 2 * innerX : 100;
+        var innerH = controlHeight > 0 ? controlHeight - 2 * innerY : 20;
+        return new EditPlacement(innerX, innerY, innerW, innerH, Visible: true);
+    }
+
+    /// <summary>Where a native EDIT goes, and whether it is shown there.</summary>
+    internal readonly record struct EditPlacement(int X, int Y, int Width, int Height, bool Visible);
+
     private void CreateEditControl() => CreateEditControlWithParent(Handle);
 
     private void CreateEditControlWithParent(IntPtr parentHandle)
@@ -616,26 +636,18 @@ public class TextBox : Control, IFrameTickable
         if (parentHandle == IntPtr.Zero)
             return;
 
-        var hPadding = Tokens.SpacingSm;
-        var vPadding = Tokens.SpacingXs;
-        var borderWidth = 1;
-
         var editStyle = BuildEditStyle();
-
-        var innerX = borderWidth + hPadding;
-        var innerY = borderWidth + vPadding;
-        var innerW = Width > 0 ? Width - 2 * innerX : 100;
-        var innerH = Height > 0 ? Height - 2 * innerY : 20;
+        var placement = PlaceEdit(Width, Height, Tokens.SpacingSm, Tokens.SpacingXs, borderWidth: 1);
 
         _editHandle = NativeMethods.CreateWindowExW(
             0,
             "EDIT",
             IsMultiline ? ToCrlf(_text) : _text,
             editStyle,
-            innerX,
-            innerY,
-            innerW,
-            innerH,
+            placement.X,
+            placement.Y,
+            placement.Width,
+            placement.Height,
             parentHandle,
             IntPtr.Zero,
             NativeMethods.GetModuleHandle(null),
