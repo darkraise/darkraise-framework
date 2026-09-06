@@ -32,6 +32,26 @@ public class CursorMappingTests
         Assert.Equal(expectedIdc, id);
     }
 
+    /// <summary>
+    /// P3 row 39. A help glyph beside a form row has to say what it is before it is clicked, and the
+    /// enum had no member for it — so the hover fell through to IDC_ARROW.
+    /// </summary>
+    [Fact]
+    public void ResolveSetCursorId_MapsTheHelpCursor()
+    {
+        Assert.Equal(
+            NativeConstants.IDC_HELP,
+            Window.ResolveSetCursorId(NativeConstants.HTCLIENT, hasTitleBar: false, CursorType.Help)
+        );
+
+        // Paired positive: the mapping still distinguishes cursors, so the assertion above is not
+        // passing because everything now answers IDC_HELP.
+        Assert.Equal(
+            NativeConstants.IDC_HAND,
+            Window.ResolveSetCursorId(NativeConstants.HTCLIENT, hasTitleBar: false, CursorType.Hand)
+        );
+    }
+
     [Fact]
     public void ResolveSetCursorId_NoneReturnsSuppressSentinel()
     {
@@ -55,6 +75,7 @@ public class CursorMappingTests
     [InlineData(CursorType.SizeNWSE, NativeConstants.IDC_SIZENWSE)]
     [InlineData(CursorType.SizeNESW, NativeConstants.IDC_SIZENESW)]
     [InlineData(CursorType.No, NativeConstants.IDC_NO)]
+    [InlineData(CursorType.Help, NativeConstants.IDC_HELP)]
     public void HwndControls_ResolveEveryStockCursor(CursorType cursor, int expectedIdc)
     {
         var control = new Probe { Cursor = cursor };
