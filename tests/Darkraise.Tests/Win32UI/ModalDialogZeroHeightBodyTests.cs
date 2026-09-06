@@ -12,8 +12,8 @@ using Xunit;
 /// once a Footer is present, and <see cref="TextBox"/> creates its native EDIT on ANY arrange —
 /// substituting a default 20px height when the arranged height is non-positive.
 ///
-/// <para><c>ShortHost_CardRectThrows…</c> is a CHARACTERISATION test — it pins a defect this task
-/// found and Task 6 fixes. The <c>PlaceEdit</c> facts below assert the POST-guard rule: an arrange
+/// <para><c>ShortHost_NoLongerThrows…</c> covers a defect this sub-project found and fixed
+/// in Task 6. The <c>PlaceEdit</c> facts below assert the POST-guard rule: an arrange
 /// that cannot place the EDIT parks it offscreen and hidden instead of showing it at the origin.</para>
 ///
 /// <para>The half of the design's hypothesis that blamed the <c>Content</c> setter does NOT hold:
@@ -45,33 +45,25 @@ public class ModalDialogZeroHeightBodyTests
     }
 
     [Fact]
-    public void ShortHost_CardRectThrows_InsteadOfClampingTheBodyToZero()
+    public void ShortHost_NoLongerThrows_TheFloorWins()
     {
-        // FOUND BY EXECUTING P0, and worse than the design predicted. The design expected a short
-        // host to clamp the body to zero via `Max(bodyBottom - bodyTop, 0)`. It does not get that
-        // far: `CardRect` computes `h` as
+        // WAS a characterisation of a defect this sub-project found: CardRect computed
         //
-        //     Math.Clamp(desiredH, headerH + footerReserve, maxH)      (ModalDialog.cs:755)
+        //     Math.Clamp(desiredH, headerH + footerReserve, maxH)
         //
-        // where `headerH + footerReserve` is HeaderH 56 + FooterH 60 = 116 whenever a Footer is
-        // present (`:701-702`, `:38-39`), and `maxH` shrinks with the host window (`:721`). Once the
-        // host is short enough that maxH < 116, min exceeds max and Math.Clamp THROWS
-        // ArgumentException — so every layout pass of an open dialog on a short window raises,
-        // rather than producing a small card.
-        // ArrangeOverride itself raises: Control.ArrangeOverride calls PerformLayout (Control.cs:1492),
-        // so the throw escapes the arrange, not a later explicit layout call.
+        // where the floor is a fixed 116 with a Footer (HeaderH 56 + FooterH 60) and maxH shrinks
+        // with the host. Once maxH fell below 116, min exceeded max and Math.Clamp raised
+        // ArgumentException — out of ArrangeOverride, so on EVERY layout pass of an open dialog on a
+        // short window. Task 6 makes the floor win instead.
         var dialog = ShortDialogWithFooter(out _);
 
-        var thrown = Assert.Throws<System.ArgumentException>(() => dialog.ArrangeOverride(new Rectangle(0, 0, 600, 120)));
-        Assert.Contains("116", thrown.Message, System.StringComparison.Ordinal);
+        dialog.ArrangeOverride(new Rectangle(0, 0, 600, 120)); // no throw
 
-        // Paired positive: the SAME dialog on a host with room lays out without throwing and gives
-        // its body real height, so the throw above is about the host size and not about this
-        // fixture being malformed.
+        // Paired positive: a host with room still lays out and gives the body real width, so this
+        // is not passing because layout stopped happening.
         var tall = ShortDialogWithFooter(out var tallBody);
         tall.ArrangeOverride(new Rectangle(0, 0, 600, 800));
-        tall.PerformLayout(); // no throw
-        Assert.True(tallBody.Width > 0); // the body was really arranged, not skipped
+        Assert.True(tallBody.Width > 0);
     }
 
     // SpacingSm is 8 and SpacingXs is 4, so a placeable EDIT lands at (1 + 8, 1 + 4) = (9, 5).
