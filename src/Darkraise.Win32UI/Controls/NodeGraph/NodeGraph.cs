@@ -41,6 +41,20 @@ public partial class NodeGraph : ContainerControl
     internal GraphNodeHost? HostFor(GraphNode node) => _hosts.GetValueOrDefault(node.Id);
 
     /// <summary>
+    /// A node's materialised custom content, or null before the node is hosted. A type with no
+    /// registration is NOT null: it falls back to the built-in "default" template, so what comes
+    /// back is the label card. Content is built exactly once per node and there is no re-templating path
+    /// (see <see cref="MaterialiseContent"/>), so a host whose card reads a paint-time preference
+    /// reaches the live instance through this rather than rebuilding the whole projection to get a
+    /// card constructed with a different argument.
+    /// </summary>
+    public Control? ContentFor(GraphNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return HostFor(node) is { Children.Count: > 0 } host ? host.Children[0] : null;
+    }
+
+    /// <summary>
     /// Register a template that builds the content control for nodes of the given type. Content is
     /// arranged to fill the node's box: a consumer template measures and lays itself out exactly as
     /// it does today, and the graph-wide node padding never reaches it, because an inset it never
