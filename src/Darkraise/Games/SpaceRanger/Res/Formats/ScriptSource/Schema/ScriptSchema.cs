@@ -81,6 +81,16 @@ public sealed record ScriptField(string Key, string Label, ScriptFieldKind Kind)
 
     public IReadOnlyList<int>? PresentWhenValues { get; init; }
 
+    /// <summary>
+    /// Allowed values of the <see cref="PresentWhen"/> sibling when that sibling stores TEXT rather
+    /// than an integer — an <see cref="ScriptFieldKind.Enum"/>. <c>TVar.Init</c> is the case:
+    /// <c>Var.Type</c> is one of six type NAMES, and reading it as an integer sees 0 for all six.
+    /// Checked before <see cref="PresentWhenValues"/>; a sibling that is absent reads as the empty
+    /// string and therefore matches nothing, which is safe here because both readers write the key
+    /// for every variable (<c>SvrReader</c> and <c>ScriptDeriver</c>).
+    /// </summary>
+    public IReadOnlyList<string>? PresentWhenText { get; init; }
+
     /// <summary>The sibling field whose value decides how this value is interpreted. Only
     /// <c>TVar.Init</c> uses it, and only for validation: the stored shape is a string whatever the
     /// declared type says, in all 5,435 corpus variables.</summary>
@@ -290,6 +300,10 @@ public static class ScriptSchema
                 new("Init", "Initial value", ScriptFieldKind.Text)
                 {
                     TypedBy = "Var.Type",
+                    PresentWhen = "Var.Type",
+                    // Every type but Unknown. ScriptCompiler.ToScrVar's default arm builds an Unknown
+                    // ScrVar without reading Init at all, so a value typed there is never compiled.
+                    PresentWhenText = ["Int", "Dword", "Str", "Float", "Array"],
                     Help =
                         "Value the variable starts with when the script begins. Must read as the declared type; an Array lists its elements.",
                 },
@@ -916,7 +930,17 @@ public static class ScriptSchema
         ArgumentNullException.ThrowIfNull(field);
         ArgumentNullException.ThrowIfNull(payload);
 
-        if (field.PresentWhen is not { } key || field.PresentWhenValues is not { } allowed)
+        if (field.PresentWhen is not { } key)
+        {
+            return true;
+        }
+
+        if (field.PresentWhenText is { } names)
+        {
+            return names.Contains(ScriptPayload.Text(payload, key), StringComparer.Ordinal);
+        }
+
+        if (field.PresentWhenValues is not { } allowed)
         {
             return true;
         }

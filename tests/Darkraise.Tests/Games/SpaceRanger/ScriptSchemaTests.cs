@@ -1,7 +1,10 @@
 ﻿namespace Darkraise.Tests.Games.SpaceRanger;
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
+using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Schema;
 using Xunit;
 
@@ -450,5 +453,48 @@ public class ScriptSchemaTests
         Assert.False(Field("TDialogMsg", "Msg").Hidden);
         Assert.False(Field("Top", "Code").Hidden);
         Assert.False(Field("TGroup", "Owner").Hidden);
+    }
+
+    /// <summary>
+    /// P3 row 43. An Unknown variable's Init is never compiled — ScriptCompiler.ToScrVar's default
+    /// arm builds a ScrVar with no value at all — so offering the row invites a modder to type
+    /// something the game will never read. The selector is a string Enum, which IsPresent's integer
+    /// path cannot express: it reads the sibling with ScriptPayload.Int and would see 0 for every
+    /// type name alike.
+    /// </summary>
+    [Fact]
+    public void AVariablesInitialValueIsAbsentForAnUnknownType()
+    {
+        var init = Field("TVar", "Init");
+        Assert.Equal("Var.Type", init.PresentWhen);
+        Assert.Equal(["Int", "Dword", "Str", "Float", "Array"], init.PresentWhenText);
+        Assert.Null(init.PresentWhenValues);
+
+        var payload = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (string type in new[] { "Int", "Dword", "Str", "Float", "Array" })
+        {
+            ScriptPayload.SetText(payload, "Var.Type", type);
+            Assert.True(ScriptSchema.IsPresent(init, payload), type);
+        }
+
+        ScriptPayload.SetText(payload, "Var.Type", "Unknown");
+        Assert.False(ScriptSchema.IsPresent(init, payload));
+    }
+
+    [Fact]
+    public void ATextPresenceRuleDoesNotDisturbTheIntegerOnes()
+    {
+        // The two rules are independent: a field with only PresentWhenValues keeps reading its
+        // sibling as an integer, and a field with neither is unconditionally present.
+        var byInt = Field("TItem", "Level");
+        Assert.Null(byInt.PresentWhenText);
+
+        var payload = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        ScriptPayload.SetInt(payload, "Class", 1);
+        Assert.True(ScriptSchema.IsPresent(byInt, payload));
+        ScriptPayload.SetInt(payload, "Class", 4);
+        Assert.False(ScriptSchema.IsPresent(byInt, payload));
+
+        Assert.True(ScriptSchema.IsPresent(Field("TVar", "Global"), payload));
     }
 }
