@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -12,8 +12,9 @@ using Xunit;
 /// once a Footer is present, and <see cref="TextBox"/> creates its native EDIT on ANY arrange —
 /// substituting a default 20px height when the arranged height is non-positive.
 ///
-/// <para>These are CHARACTERISATION tests: they pin what the code does today, before Task 5 changes
-/// it. Task 5 inverts <see cref="PlaceEdit_ZeroHeight_TodayPlacesAVisibleEditAtTheWindowOrigin"/>.</para>
+/// <para><c>ShortHost_CardRectThrows…</c> is a CHARACTERISATION test — it pins a defect this task
+/// found and Task 6 fixes. The <c>PlaceEdit</c> facts below assert the POST-guard rule: an arrange
+/// that cannot place the EDIT parks it offscreen and hidden instead of showing it at the origin.</para>
 ///
 /// <para>The half of the design's hypothesis that blamed the <c>Content</c> setter does NOT hold:
 /// <c>ModalDialog.PerformLayout</c> returns early on 0x0 bounds, so assigning Content to a
@@ -73,43 +74,49 @@ public class ModalDialogZeroHeightBodyTests
         Assert.True(tallBody.Width > 0); // the body was really arranged, not skipped
     }
 
-    // SpacingSm is 8 and SpacingXs is 4, so the EDIT lands at (1 + 8, 1 + 4) = (9, 5).
+    // SpacingSm is 8 and SpacingXs is 4, so a placeable EDIT lands at (1 + 8, 1 + 4) = (9, 5).
     private const int InnerX = 9;
     private const int InnerY = 5;
+
+    // Where an unplaceable EDIT is parked. RepositionEditInWindow already uses -9999 for the
+    // ordinary offscreen case; the guard reuses it rather than inventing a second convention.
+    private const int Parked = -9999;
 
     [Theory]
     [InlineData(70, 0)] // zero height, real width — the export-frames shape
     [InlineData(0, 24)] // zero width, real height
-    [InlineData(0, 0)] // both — the 100 x 20 artefact
-    public void PlaceEdit_ZeroHeight_TodayPlacesAVisibleEditAtTheWindowOrigin(int width, int height)
+    [InlineData(0, 0)] // both — what the design called "the 100 x 20 artefact"
+    [InlineData(-4, 30)] // negative, not merely zero
+    public void PlaceEdit_NonPositiveArrange_IsParkedAndHidden(int width, int height)
     {
         var placement = TextBox.PlaceEdit(width, height, hPadding: 8, vPadding: 4, borderWidth: 1);
 
-        // TODAY'S BEHAVIOUR, which is the defect: a visible EDIT at a positive on-screen position,
-        // normally proportioned because the non-positive dimension falls back to a default.
-        Assert.True(placement.Visible);
-        Assert.Equal(InnerX, placement.X);
-        Assert.Equal(InnerY, placement.Y);
-        Assert.True(placement.Width > 0);
-        Assert.True(placement.Height > 0);
-    }
-
-    [Fact]
-    public void PlaceEdit_TheDefaultsAreIndependent()
-    {
-        // The artefact is 100 x 20 only when BOTH dimensions are non-positive. A zero-width arrange
-        // with a real height gives 100 x (height - 10), which is why it reads as a real text field
-        // rather than as a glitch — the design said "100x20" flatly and that was wrong.
-        Assert.Equal(new TextBox.EditPlacement(InnerX, InnerY, 100, 20, true), TextBox.PlaceEdit(0, 0, 8, 4, 1));
-        Assert.Equal(new TextBox.EditPlacement(InnerX, InnerY, 100, 14, true), TextBox.PlaceEdit(0, 24, 8, 4, 1));
-        Assert.Equal(new TextBox.EditPlacement(InnerX, InnerY, 52, 20, true), TextBox.PlaceEdit(70, 0, 8, 4, 1));
+        // The defect was a WS_VISIBLE EDIT at a positive on-screen position, normally proportioned
+        // because the non-positive dimension fell back to a default. RepositionEditInWindow bails on
+        // the same condition, so nothing ever moved it away again.
+        Assert.False(placement.Visible);
+        Assert.Equal(Parked, placement.X);
+        Assert.Equal(Parked, placement.Y);
     }
 
     [Fact]
     public void PlaceEdit_ANormalArrangeIsUnaffected()
     {
-        // Paired positive for the whole file: a properly arranged field keeps the ordinary inset
-        // geometry, so Task 5's guard must change the non-positive cases and nothing else.
+        // Paired positive: the guard must change the non-positive cases and NOTHING else. A properly
+        // arranged field keeps the ordinary inset geometry and stays visible.
         Assert.Equal(new TextBox.EditPlacement(InnerX, InnerY, 102, 18, true), TextBox.PlaceEdit(120, 28, 8, 4, 1));
+    }
+
+    [Fact]
+    public void PlaceEdit_TheDefaultsStayIndependent()
+    {
+        // The size defaults are unchanged by the guard — only placement and visibility move. Keeping
+        // them independent matters because the artefact was 100 x 20 only when BOTH dimensions were
+        // non-positive; a zero-width arrange with real height gave 100 x (height - 10), which is why
+        // it read as a real text field rather than a glitch. The design stated "100x20" flatly.
+        Assert.Equal(100, TextBox.PlaceEdit(0, 0, 8, 4, 1).Width);
+        Assert.Equal(20, TextBox.PlaceEdit(0, 0, 8, 4, 1).Height);
+        Assert.Equal(14, TextBox.PlaceEdit(0, 24, 8, 4, 1).Height);
+        Assert.Equal(52, TextBox.PlaceEdit(70, 0, 8, 4, 1).Width);
     }
 }

@@ -623,8 +623,22 @@ public class TextBox : Control, IFrameTickable
         var innerY = borderWidth + vPadding;
         var innerW = controlWidth > 0 ? controlWidth - 2 * innerX : 100;
         var innerH = controlHeight > 0 ? controlHeight - 2 * innerY : 20;
+
+        // EITHER dimension non-positive means this arrange cannot place the EDIT. The size defaults
+        // above then apply — and creating it visible at (innerX, innerY) is what put a normally
+        // proportioned, WS_VISIBLE field at the window's top-left and LEFT it there, because
+        // RepositionEditInWindow bails on exactly the same condition and so never parks it.
+        // Park it offscreen and hidden instead; the first real arrange shows it.
+        if (controlWidth <= 0 || controlHeight <= 0)
+            return new EditPlacement(OffscreenX, OffscreenY, innerW, innerH, Visible: false);
+
         return new EditPlacement(innerX, innerY, innerW, innerH, Visible: true);
     }
+
+    // Where a functional-but-invisible EDIT lives. RepositionEditInWindow already parks the ordinary
+    // offscreen case here, so the guard reuses the convention rather than inventing a second one.
+    private const int OffscreenX = -9999;
+    private const int OffscreenY = -9999;
 
     /// <summary>Where a native EDIT goes, and whether it is shown there.</summary>
     internal readonly record struct EditPlacement(int X, int Y, int Width, int Height, bool Visible);
@@ -656,6 +670,14 @@ public class TextBox : Control, IFrameTickable
 
         if (_editHandle == IntPtr.Zero)
             return;
+
+        // Belt and braces alongside the offscreen park: the EDIT is created WS_VISIBLE
+        // (BuildEditStyle), so hide it outright when this arrange could not place it.
+        if (!placement.Visible)
+        {
+            NativeMethods.ShowWindow(_editHandle, NativeConstants.SW_HIDE);
+            _editParked = true;
+        }
 
         // Apply a caret/selection queued by Select() before this EDIT existed — creation-order
         // counterpart to the initial window text passed to CreateWindowExW above.
@@ -1036,10 +1058,21 @@ public class TextBox : Control, IFrameTickable
     /// Position the native EDIT offscreen. It handles input, selection, clipboard
     /// but is invisible — all rendering is done via D2D in OnPaintContent.
     /// </summary>
+    // True while the EDIT was created (or left) hidden because no arrange could place it.
+    private bool _editParked;
+
     protected virtual void RepositionEditInWindow()
     {
         if (_editHandle == IntPtr.Zero || Width <= 0 || Height <= 0)
             return;
+
+        // The guard is not a one-way latch: a control arranged at zero during a collapsed layout
+        // pass and properly a frame later still has to accept typing.
+        if (_editParked)
+        {
+            NativeMethods.ShowWindow(_editHandle, NativeConstants.SW_SHOWNOACTIVATE);
+            _editParked = false;
+        }
 
         // Inline-host mode: show the native EDIT in place at the control's absolute window
         // position so the user interacts with the real native field. Native children live in
