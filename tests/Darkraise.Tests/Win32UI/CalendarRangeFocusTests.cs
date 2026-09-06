@@ -45,6 +45,13 @@ public class CalendarRangeFocusTests
     private static Calendar Arrange(Action<Calendar>? configure = null)
     {
         var cal = new Calendar();
+
+        // Pinned, not inherited. Every offset in this fixture is computed from March 2026 starting
+        // its grid at column 0, which holds only when the week starts on Sunday — and
+        // Calendar.FirstDayOfWeek otherwise falls back to the machine's culture
+        // (Calendar.cs:125-127). On a Monday-first culture the whole grid shifts one column and
+        // three of these tests fail for the machine's locale rather than for anything in the code.
+        cal.FirstDayOfWeek = DayOfWeek.Sunday;
         configure?.Invoke(cal);
         cal.IsVisualNode = true;
         cal.ArrangeOverride(new Rectangle(0, 0, W, H));
