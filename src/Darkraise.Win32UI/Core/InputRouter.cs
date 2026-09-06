@@ -108,6 +108,20 @@ internal sealed class InputRouter
     /// <summary>True when <paramref name="control"/> currently owns the mouse capture.</summary>
     internal bool IsCapturedBy(Control control) => _capturedControl == control;
 
+    /// <summary>
+    /// P0.5 seam: whether <paramref name="scope"/> is currently on the focus-scope stack.
+    /// <c>_focusScopes</c> holds tuples, not bare controls, so this compares the Scope member.
+    /// </summary>
+    internal bool HasFocusScope(Control scope)
+    {
+        for (int i = 0; i < _focusScopes.Count; i++)
+        {
+            if (_focusScopes[i].Scope == scope)
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>The control holding the mouse capture, or null.</summary>
     internal Control? CapturedControl => _capturedControl;
 

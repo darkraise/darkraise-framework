@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Dialogs;
 using Darkraise.Win32UI.Graphics;
@@ -239,7 +239,11 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
                 // restore on close, and moves focus onto the modal (or its first focusable
                 // child) so Escape, arrow keys, Enter route to OnKeyDown on the modal subtree,
                 // not whatever control was previously focused.
-                OwnerWindow?.InputRouter?.PushFocusScope(this, GetInitialFocus());
+                // Held, not re-resolved later: ContainerControl.DisposeTree nulls OwnerWindow
+                // BEFORE Dispose runs (:287-290), so OnDisposing cannot reach the router the
+                // ordinary way and a dialog disposed while open would leak its scope forever.
+                _scopeRouter = OwnerWindow?.InputRouter;
+                _scopeRouter?.PushFocusScope(this, GetInitialFocus());
                 _animTarget = 1f;
                 if (OwnerWindow?.FrameScheduler is not null)
                 {
@@ -267,7 +271,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
                     _animProgress = 0f;
                     Opacity = 0f;
                     Visible = false;
-                    OwnerWindow?.InputRouter?.PopFocusScope(this);
+                    PopScope();
                     Closed?.Invoke();
                 }
             }
@@ -328,7 +332,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             if (_animTarget <= 0f)
             {
                 Visible = false;
-                OwnerWindow?.InputRouter?.PopFocusScope(this);
+                PopScope();
                 Closed?.Invoke();
             }
         }
@@ -363,9 +367,22 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         ctx.Translate(wx, wy);
     }
 
+    private Core.InputRouter? _scopeRouter;
+
+    /// <summary>Pop this dialog's focus scope if it still holds one. Idempotent.</summary>
+    private void PopScope()
+    {
+        _scopeRouter?.PopFocusScope(this);
+        _scopeRouter = null;
+    }
+
     protected override void OnDisposing()
     {
         StopAnim();
+        // A dialog disposed while open never runs the close path that pops its scope, and the
+        // router then routes every key into a control that no longer exists. Null after any
+        // ordinary close, so this fires only on the leak path.
+        PopScope();
         base.OnDisposing();
     }
 
@@ -752,9 +769,13 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
         int bodyH = Content is not null ? BodyPad * 2 + contentH : 0;
         int desiredH = headerH + bodyH + footerReserve;
-        int h = CardHeight is not null
-            ? System.Math.Max(maxH, headerH + footerReserve)
-            : System.Math.Clamp(desiredH, headerH + footerReserve, maxH);
+        // The floor can exceed the cap: headerH + footerReserve is a fixed 116 with a Footer, while
+        // maxH shrinks with the window. Math.Clamp THROWS when min > max, so a host shorter than the
+        // chrome raised ArgumentException out of every layout pass of an open dialog rather than
+        // producing a small card. The floor wins — a card smaller than its own header and footer is
+        // not a thing to draw — and the window then clips it, which is what a too-small host means.
+        int minH = headerH + footerReserve;
+        int h = CardHeight is not null ? System.Math.Max(maxH, minH) : System.Math.Max(System.Math.Min(desiredH, maxH), minH);
 
         int x = bounds.X + (bounds.Width - w) / 2;
         int y = bounds.Y + (bounds.Height - h) / 2;
