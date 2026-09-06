@@ -63,6 +63,23 @@ public static class ScriptValueTables
         new(7, "PirateClan", "Pirate clan", "Пираты", "Race/PirateClan"),
     ];
 
+    /// <summary>
+    /// Technology levels 1-8, the ladder TItem.Level indexes. No sysname to transcribe and no game
+    /// string to look up: the number IS the name, in both languages, which is why LabelRu is null
+    /// rather than a transliteration.
+    /// </summary>
+    public static IReadOnlyList<ScriptChoice> TechLevel { get; } =
+    [
+        new(1, "1", "1", null, null),
+        new(2, "2", "2", null, null),
+        new(3, "3", "3", null, null),
+        new(4, "4", "4", null, null),
+        new(5, "5", "5", null, null),
+        new(6, "6", "6", null, null),
+        new(7, "7", "7", null, null),
+        new(8, "8", "8", null, null),
+    ];
+
     /// <summary>Planet economy bits. Form_Planet.pas:377-380.</summary>
     public static IReadOnlyList<ScriptChoice> Economy { get; } =
     [
