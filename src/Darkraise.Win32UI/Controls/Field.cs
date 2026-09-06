@@ -188,6 +188,9 @@ public class Field : Panel
     private const int FooterStrip = 20;
 
     private Control? _input;
+    private Control? _trailing;
+    private Panel? _row;
+
     public Control? Input
     {
         get => _input;
@@ -198,12 +201,91 @@ public class Field : Panel
             // and footer strips via padding (top+bottom in Vertical, left+bottom
             // in Horizontal), then paint into those strips in OnPaintContent
             // (which sits OUTSIDE the padded content-box where the input lives).
+            //
+            // Disposing the outgoing input keeps the old Remove(_input) semantics: it may now live
+            // in the row host rather than directly under Field, where Remove would not find it.
             if (_input is not null)
-                Remove(_input);
+            {
+                DetachFromParent(_input);
+                _input.Dispose();
+            }
             _input = value;
-            if (value is not null)
-                Add(value);
+            RebuildRow();
             UpdateReservedStrips();
+        }
+    }
+
+    /// <summary>
+    /// A small control pinned to the right of the input on the same line — a help glyph, a unit
+    /// badge, a generate button. Null (the default) leaves the field exactly as it was: the input is
+    /// its only child and the vertical stack arranges it alone. The label column and the hint/error
+    /// strip are untouched either way, because both are painted into padding rather than laid out.
+    /// </summary>
+    public Control? Trailing
+    {
+        get => _trailing;
+        set
+        {
+            if (ReferenceEquals(_trailing, value))
+                return;
+            _trailing = value;
+            RebuildRow();
+        }
+    }
+
+    /// <summary>
+    /// Re-seat the input and the trailing control. Both move with <see cref="ContainerControl.Detach"/>
+    /// and never with Remove: Remove disposes the whole subtree, and both controls belong to the
+    /// caller. The trailing control is added FIRST because <see cref="DockLayout"/> walks its
+    /// children in order and a Fill child reached first takes the entire rect, leaving the Right band
+    /// nothing. DockLayout does not read Margin, so the gap between the input and the glyph rides in
+    /// the trailing control's own Width.
+    /// </summary>
+    /// <summary>
+    /// <see cref="ContainerControl.Detach"/>, unlike <see cref="ContainerControl.Remove"/>, does not
+    /// tell the layout to drop its per-child state — so a control moved out of the row would stay in
+    /// <see cref="DockLayout"/>'s position map, which is what pins it after it is disposed.
+    /// </summary>
+    private static void DetachFromParent(Control child)
+    {
+        if (child.Parent is not ContainerControl parent)
+            return;
+        parent.Detach(child);
+        parent.Layout?.OnChildRemoved(child);
+    }
+
+    private void RebuildRow()
+    {
+        if (_input is not null)
+            DetachFromParent(_input);
+        if (_trailing is not null)
+            DetachFromParent(_trailing);
+
+        if (_trailing is null)
+        {
+            if (_row is not null)
+            {
+                Remove(_row); // its children were detached above, so this disposes an empty panel
+                _row = null;
+            }
+            if (_input is not null)
+                Add(_input);
+            return;
+        }
+
+        if (_row is null)
+        {
+            _row = new Panel { Layout = new DockLayout() };
+            Add(_row);
+        }
+
+        var dock = (DockLayout)_row.Layout!;
+        dock.SetDockPosition(_trailing, DockPosition.Right);
+        _row.Add(_trailing);
+        if (_input is not null)
+        {
+            dock.SetDockPosition(_input, DockPosition.Fill);
+            _row.Add(_input);
         }
     }
 

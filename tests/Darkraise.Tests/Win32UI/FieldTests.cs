@@ -494,4 +494,108 @@ public class FieldTests
 
         Assert.Equal(before, field.Padding);
     }
+
+    // ── Trailing slot (P3 row 38: a per-row help glyph) ──
+
+    private static Icon HelpGlyph() =>
+        new()
+        {
+            Kind = IconKind.CircleHelp,
+            Width = 22,
+            Height = 16,
+        };
+
+    [Fact]
+    public void Trailing_Null_LeavesTheInputAsTheOnlyChild()
+    {
+        var input = new TextBox();
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                Label = "Speed",
+                Input = input,
+            }
+        );
+
+        Assert.Same(input, Assert.Single(field.Children));
+        Assert.Same(input, field.Input);
+    }
+
+    [Fact]
+    public void Trailing_Set_PutsTheGlyphRightOfTheInputOnOneRow()
+    {
+        var input = new TextBox();
+        var glyph = HelpGlyph();
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                Label = "Speed",
+                Input = input,
+                Trailing = glyph,
+            }
+        );
+
+        // One row host, holding both — and Input still hands back the input, not the host.
+        var row = Assert.Single(field.Children);
+        Assert.NotSame(input, row);
+        Assert.Same(input, field.Input);
+        Assert.Contains(input, ((ContainerControl)row).Children);
+        Assert.Contains(glyph, ((ContainerControl)row).Children);
+
+        // The glyph sits at the right edge and the input stops short of it.
+        Assert.True(glyph.X > input.X, $"glyph at {glyph.X}, input at {input.X}");
+        Assert.True(input.X + input.Width <= glyph.X, $"input ends at {input.X + input.Width}, glyph starts at {glyph.X}");
+    }
+
+    [Fact]
+    public void Trailing_ClearedAgain_RestoresTheBareInput()
+    {
+        // The slot must not be a one-way door: a row rebuilt without a glyph has to arrange exactly
+        // as it did before the property existed, and the input must NOT have been disposed with the
+        // host it was moved out of.
+        var input = new TextBox();
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                Label = "Speed",
+                Input = input,
+                Trailing = HelpGlyph(),
+            }
+        );
+
+        field.Trailing = null;
+
+        Assert.Same(input, Assert.Single(field.Children));
+        Assert.Same(input, field.Input);
+        Assert.False(input.IsDisposed);
+    }
+
+    [Fact]
+    public void Trailing_DoesNotChangeTheLabelColumnOrTheFooterStrip()
+    {
+        var bare = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                Label = "Speed",
+                Hint = "px",
+                Input = new TextBox(),
+            }
+        );
+        var withGlyph = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                Label = "Speed",
+                Hint = "px",
+                Input = new TextBox(),
+                Trailing = HelpGlyph(),
+            }
+        );
+
+        Assert.Equal(bare.Padding, withGlyph.Padding);
+    }
 }
