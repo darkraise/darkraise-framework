@@ -1113,6 +1113,9 @@ public class Window : ContainerControl
         if (msg == NativeConstants.WM_ACTIVATEAPP)
             NotifyAppActivationChanged(wParam != IntPtr.Zero);
 
+        if (msg == NativeConstants.WM_CAPTURECHANGED)
+            NotifyCaptureChanged(lParam);
+
         if (msg == NativeConstants.WM_NCACTIVATE)
             return HandleNcActivate(wParam, lParam);
 
@@ -1843,6 +1846,33 @@ public class Window : ContainerControl
     /// top-level window in turn dismisses nothing twice.
     /// </summary>
     internal void NotifyAppActivationChanged(bool active) => PopupCaptureArbiter.Shared.NotifyAppActivationChanged(active);
+
+    /// <summary>
+    /// <c>WM_CAPTURECHANGED</c>. <paramref name="lostTo"/> names the window that TOOK the capture.
+    /// Two of those are not a loss and must not unwind a drag: this window itself — the router
+    /// captures by calling <c>SetCapture</c> on this handle, which delivers the message straight
+    /// back — and any live framework popup, since a menu or popover opening during a drag is a
+    /// deliberate handoff. Everything else is a real loss, and the captured control has to hear it,
+    /// because a control disposed mid-drag can no longer reach the router itself.
+    ///
+    /// <para>A blanket clear would fire on every legitimate release and every handoff, leaving
+    /// NodeGraph drags half-committed — and those write node positions, which in this format is
+    /// program order.</para>
+    /// </summary>
+    internal void NotifyCaptureChanged(IntPtr lostTo)
+    {
+        if (lostTo == Handle)
+            return;
+
+        var live = PopupCaptureArbiter.Shared.LivePopups;
+        for (int i = 0; i < live.Count; i++)
+        {
+            if (live[i] == lostTo)
+                return;
+        }
+
+        InputRouter?.HandleCaptureLost();
+    }
 
     private void UpdateActiveState(bool active)
     {

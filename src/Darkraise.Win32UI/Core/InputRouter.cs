@@ -105,6 +105,19 @@ internal sealed class InputRouter
         NativeMethods.ReleaseCapture();
     }
 
+    /// <summary>
+    /// Capture was taken away from this window by something the framework does not own. Unlike
+    /// <see cref="ReleaseCapture"/> this does NOT call the native ReleaseCapture — the capture is
+    /// already gone — and it tells the captured control, which may be mid-drag and will otherwise
+    /// wait forever for a pointer-up that is not coming.
+    /// </summary>
+    internal void HandleCaptureLost()
+    {
+        var lost = _capturedControl;
+        _capturedControl = null;
+        lost?.OnMouseCaptureLost();
+    }
+
     /// <summary>True when <paramref name="control"/> currently owns the mouse capture.</summary>
     internal bool IsCapturedBy(Control control) => _capturedControl == control;
 

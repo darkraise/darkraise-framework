@@ -1236,6 +1236,13 @@ public abstract partial class Control : IDisposable
         MouseEntered?.Invoke();
     }
 
+    /// <summary>
+    /// The mouse capture this control held was taken away by something outside the framework — an
+    /// alt-tab, another application, a foreign window. A control that drags must unwind here: the
+    /// pointer-up that would normally finish the gesture is never coming.
+    /// </summary>
+    protected internal virtual void OnMouseCaptureLost() { }
+
     protected internal virtual void OnMouseLeave()
     {
         MouseExited?.Invoke();
