@@ -753,11 +753,12 @@ public static class ScriptSchema
                     PresentWhenValues = [0, 1, 2],
                     Help = "Size of the item in cargo units; for goods, the quantity.",
                 },
-                new("Level", "Level", ScriptFieldKind.Int)
+                new("Level", "Level", ScriptFieldKind.Choice)
                 {
+                    Choices = ScriptValueTables.TechLevel,
                     PresentWhen = "Class",
                     PresentWhenValues = [0, 1],
-                    Help = "Technology level of the equipment or weapon.",
+                    Help = "Technology level of the equipment or weapon, 1 to 8.",
                 },
                 // No unit in the label: RScript's Item form states none, and a weapon's radius is not
                 // measured in the screen pixels TPlace's is.

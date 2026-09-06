@@ -497,4 +497,31 @@ public class ScriptSchemaTests
 
         Assert.True(ScriptSchema.IsPresent(Field("TVar", "Global"), payload));
     }
+
+    /// <summary>
+    /// P3 row 71. Level is a technology level, 1 to 8 — a number box invited 0 and 99, neither of
+    /// which the game means anything by. The STORED value does not change: WriteScalar routes Int
+    /// and Choice through the same ScriptPayload.SetInt. TheItemPagesBecomePresenceRules already
+    /// pins PresentWhenValues and a Choice retype does not disturb it, so this is a new test rather
+    /// than an edit to that one.
+    /// </summary>
+    [Fact]
+    public void AnItemsLevelIsPickedFromTheTechnologyLadder()
+    {
+        var level = Field("TItem", "Level");
+        Assert.Equal(ScriptFieldKind.Choice, level.Kind);
+        Assert.Same(ScriptValueTables.TechLevel, level.Choices);
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], ScriptValueTables.TechLevel.Select(c => c.Value));
+        Assert.All(
+            ScriptValueTables.TechLevel,
+            c => Assert.Equal(c.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), c.LabelEn)
+        );
+
+        // Unchanged by the retype: which classes offer the row at all.
+        Assert.Equal("Class", level.PresentWhen);
+        Assert.Equal([0, 1], level.PresentWhenValues);
+
+        // Paired positive: Size beside it is still a plain integer, so the retype was targeted.
+        Assert.Equal(ScriptFieldKind.Int, Field("TItem", "Size").Kind);
+    }
 }
