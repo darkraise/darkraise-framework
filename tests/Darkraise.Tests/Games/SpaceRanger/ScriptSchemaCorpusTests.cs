@@ -3,12 +3,14 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource;
 using Darkraise.Games.SpaceRanger.Res.Formats.ScriptSource.Schema;
 using Xunit;
+using Xunit.Abstractions;
 
 /// <summary>
 /// The schema claims to name every integer the shipped scripts store. This sweep is what makes that
@@ -18,7 +20,7 @@ using Xunit;
 /// A value with no name is REPORTED, never absorbed by widening a table — it is either a mapping
 /// error or a bit the modding reference marks Unverified, and both need the owner.
 /// </summary>
-public class ScriptSchemaCorpusTests
+public class ScriptSchemaCorpusTests(ITestOutputHelper output)
 {
     private sealed record Payload(
         string File,
@@ -342,6 +344,162 @@ public class ScriptSchemaCorpusTests
                 .OrderBy(k => k, StringComparer.Ordinal);
 
             Assert.Equal(expected.OrderBy(k => k, StringComparer.Ordinal), present);
+        }
+    }
+
+    /// <summary>How many payloads a fixtures-only sweep reads. Measured 2026-09-07.</summary>
+    private const int FixturePayloadCeiling = 275;
+
+    /// <summary>Whether the sweep was pointed at the real corpus. The in-repo fixtures are a
+    /// deliberate partial checkout — they carry no Array variable and no TItem whose Level is
+    /// present — so the two measurements below can only insist on finding something when the corpus
+    /// roots were actually handed to them.</summary>
+    private static bool CorpusConfigured => Environment.GetEnvironmentVariable("DARKRAISE_SCRIPT_CORPUS") is { Length: > 0 };
+
+    /// <summary>
+    /// A corpus run that quietly fell back to the fixtures would record the fixtures' numbers as the
+    /// corpus's, and nothing in <see cref="Roots"/> says which happened. The fixture set is small and
+    /// fixed; the corpus is not.
+    /// </summary>
+    private void AssertTheRootsResolved(int payloadCount)
+    {
+        // An Assert.True message is printed only on FAILURE, and test-framework.ps1 prints failures
+        // and the summary only — so a passing run emits nothing. This is what survives a pass.
+        output.WriteLine($"PAYLOADS = {payloadCount}");
+
+        if (CorpusConfigured)
+        {
+            Assert.True(
+                payloadCount > FixturePayloadCeiling,
+                $"DARKRAISE_SCRIPT_CORPUS was set but only {payloadCount} payloads were read — the roots did not resolve"
+            );
+        }
+    }
+
+    /// <summary>
+    /// P3 row 71 turns TItem.Level into a Choice over the technology levels. A Choice field falls under
+    /// <see cref="EveryChoiceValueInTheCorpusHasAName"/>, and this file's rule is that an unnamed value
+    /// is REPORTED rather than absorbed by widening a table — so the table has to be sized against what
+    /// the corpus actually stores, before the retype, not after it.
+    /// </summary>
+    [Fact]
+    public void TheCorpusItemLevelsAreWithinTheTechLevelRange()
+    {
+        var outside = new SortedSet<string>(StringComparer.Ordinal);
+        var seen = new SortedSet<int>();
+        var level = FieldsFor("TItem").Single(f => f.Key == "Level");
+        var payloads = Payloads();
+        AssertTheRootsResolved(payloads.Count);
+
+        foreach (var payload in payloads)
+        {
+            if (payload.Type != "TItem" || !payload.Values.ContainsKey("Level"))
+            {
+                continue;
+            }
+
+            if (!ScriptSchema.IsPresent(level, payload.Values))
+            {
+                continue;
+            }
+
+            int value = ScriptPayload.Int(payload.Values, "Level");
+            seen.Add(value);
+            if (value is < 1 or > 8)
+            {
+                outside.Add($"Level = {value} [{Path.GetFileName(payload.File)}]");
+            }
+        }
+
+        Assert.Empty(outside);
+
+        output.WriteLine($"LEVEL_VALUES = {string.Join(", ", seen)} (n={seen.Count})");
+
+        // Did-we-sweep-anything guard. `seen.Count == 0 || seen.Max >= 1` was the first draft and it is
+        // a tautology twice over: it is satisfied by the empty case it claims to exclude, and when
+        // non-empty `Max >= 1` already follows from `outside` being empty.
+        if (CorpusConfigured)
+        {
+            Assert.True(seen.Count > 0, "no TItem.Level was read at all — the sweep resolved no payloads");
+        }
+    }
+
+    /// <summary>An <c>Init</c> of the form <c>[0,0,0]</c> — a bracketed list of integers, which the
+    /// corpus writes for a pre-filled array. <c>[]</c> is deliberately not one: no corpus array
+    /// declares it, so accepting it here would widen the shape past what was measured.</summary>
+    private static bool IsBracketedIntegerList(string init) =>
+        init.Length >= 2
+        && init[0] == '['
+        && init[^1] == ']'
+        && init[1..^1]
+            .Split(',')
+            .All(part => int.TryParse(part.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
+
+    /// <summary>
+    /// P3 row 45 requires an Array variable whose Init is "" to round-trip byte-identical. The claim
+    /// that "" is the ordinary shape rests on ScriptCompiler's comment ("92 corpus arrays declare
+    /// &quot;&quot;"), which was never re-measured. This pins the SHAPE the editor must preserve.
+    /// <para/>
+    /// Measured 2026-09-07: the shape is empty, a non-negative integer count, OR a bracketed list of
+    /// integers. That third form is real corpus data — 11 arrays across the mod collections declare
+    /// <c>[0]</c>, <c>[0,0,0,0,0,0,0,0,0]</c> or <c>[0,0,0,0,0,0,0,0,0,0]</c> — and it is why the
+    /// initial-value row stays a free TextBox: a numeric widget could not type it.
+    /// </summary>
+    [Fact]
+    public void TheCorpusArrayInitialValuesAreCountsListsOrEmpty()
+    {
+        var odd = new SortedSet<string>(StringComparer.Ordinal);
+        int empty = 0,
+            counted = 0,
+            listed = 0;
+        var payloads = Payloads();
+        AssertTheRootsResolved(payloads.Count);
+
+        foreach (var payload in payloads)
+        {
+            if (payload.Type != "TVar" || ScriptPayload.Text(payload.Values, "Var.Type") != "Array")
+            {
+                continue;
+            }
+
+            string init = ScriptPayload.Text(payload.Values, "Init").Trim();
+            if (init.Length == 0)
+            {
+                empty++;
+                continue;
+            }
+
+            if (int.TryParse(init, NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) && count >= 0)
+            {
+                counted++;
+                continue;
+            }
+
+            if (IsBracketedIntegerList(init))
+            {
+                listed++;
+                continue;
+            }
+
+            odd.Add($"Init = '{init}' [{Path.GetFileName(payload.File)}]");
+        }
+
+        output.WriteLine($"ARRAY_EMPTY_INITS = {empty}, ARRAY_COUNTED_INITS = {counted}, ARRAY_LISTED_INITS = {listed}");
+
+        // Assert.Empty truncates its collection to five entries; the whole point of this fact is that
+        // an unmeasured shape is REPORTED, so enumerate before asserting.
+        foreach (string o in odd)
+        {
+            output.WriteLine($"ODD {o}");
+        }
+
+        Assert.Empty(odd);
+
+        // Did-we-sweep-anything guard. `empty + counted >= 0` compares two non-negative counters with
+        // zero and can never fail; this one does.
+        if (CorpusConfigured)
+        {
+            Assert.True(empty + counted + listed > 0, "no Array TVar was read at all — the sweep resolved no payloads");
         }
     }
 }
