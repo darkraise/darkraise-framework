@@ -128,10 +128,10 @@ public class ScriptSchemaTests
         }
 
         Assert.Equal([1, 2, 3, 4, 5], ScriptValueTables.Race.Select(c => c.Value));
-        Assert.Equal(Enumerable.Range(1, 8), ScriptValueTables.Owner.Select(c => c.Value));
+        Assert.Equal(Enumerable.Range(1, 9), ScriptValueTables.Owner.Select(c => c.Value));
         Assert.Equal([1, 2, 3], ScriptValueTables.Economy.Select(c => c.Value));
         Assert.Equal(Enumerable.Range(1, 5), ScriptValueTables.Government.Select(c => c.Value));
-        Assert.Equal(Enumerable.Range(1, 25), ScriptValueTables.ShipType.Select(c => c.Value));
+        Assert.Equal(Enumerable.Range(1, 31), ScriptValueTables.ShipType.Select(c => c.Value));
     }
 
     [Fact]
@@ -143,8 +143,13 @@ public class ScriptSchemaTests
 
         Assert.Equal("Dominators", At(ScriptValueTables.Owner, 6).LabelEn);
         Assert.Equal("Race/2EmNone", At(ScriptValueTables.Owner, 7).Icon);
-        Assert.Equal("ByPlayer", At(ScriptValueTables.Owner, 8).Key);
-        Assert.Null(At(ScriptValueTables.Owner, 8).Icon);
+        // RScript 4.15f's layout, not the 2004 one: PirateClan on 8, ByPlayer on 9. The old table
+        // put ByPlayer on 8 and so read every PiratePlanet in the corpus as "As player".
+        Assert.Equal("PirateClan", At(ScriptValueTables.Owner, 8).Key);
+        Assert.Equal("Pirates", At(ScriptValueTables.Owner, 8).LabelEn);
+        Assert.Equal("Race/PirateClan", At(ScriptValueTables.Owner, 8).Icon);
+        Assert.Equal("ByPlayer", At(ScriptValueTables.Owner, 9).Key);
+        Assert.Null(At(ScriptValueTables.Owner, 9).Icon);
     }
 
     [Fact]
@@ -160,10 +165,18 @@ public class ScriptSchemaTests
         Assert.Equal("K5 Shtip", At(ScriptValueTables.ShipType, 24).LabelEn);
         Assert.Equal("Tranclucator", At(ScriptValueTables.ShipType, 25).LabelEn);
 
-        // Bits 26-30 are no longer listed. The table's rule is that an unnamed bit is shown as its
-        // number only when a payload SETS it, and listing them put five empty checkboxes on every
-        // ship and group.
-        Assert.DoesNotContain(ScriptValueTables.ShipType, c => c.Value > 25);
+        // Bits 26-31 are RScript 4.15f's K6/K7 pairs, in series order. They were unnamed for as long
+        // as nothing could say what they meant; the tool's own forms and Lang.dat's
+        // ShipType.Dominator tables both do.
+        Assert.Equal("K6 Bertor", At(ScriptValueTables.ShipType, 26).LabelEn);
+        Assert.Equal("K7 Klig", At(ScriptValueTables.ShipType, 27).LabelEn);
+        Assert.Equal("KellerK6", At(ScriptValueTables.ShipType, 28).Key);
+        Assert.Equal("TerronK6", At(ScriptValueTables.ShipType, 30).Key);
+        Assert.Equal("TerronK7", At(ScriptValueTables.ShipType, 31).Key);
+
+        // The mask's last usable bit: bit 0 is the Use flag, so 31 members is the ceiling and 4.15f
+        // spends every one of them.
+        Assert.DoesNotContain(ScriptValueTables.ShipType, c => c.Value > 31);
     }
 
     [Fact]
