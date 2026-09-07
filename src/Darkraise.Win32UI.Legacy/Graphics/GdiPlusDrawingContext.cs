@@ -32,28 +32,6 @@ internal sealed class GdiPlusDrawingContext : IDrawingContext
     public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) =>
         GdiPlusRenderer.FillRoundedRect(_graphics, x, y, w, h, radius, ApplyOpacity(color));
 
-    public void FillRoundedRectWithBorder(
-        float x,
-        float y,
-        float w,
-        float h,
-        float radius,
-        Color background,
-        Color border,
-        float borderWidth = 1f
-    ) =>
-        GdiPlusRenderer.FillRoundedRectWithBorder(
-            _graphics,
-            x,
-            y,
-            w,
-            h,
-            radius,
-            ApplyOpacity(background),
-            ApplyOpacity(border),
-            borderWidth
-        );
-
     public void FillEllipse(float x, float y, float w, float h, Color color) =>
         GdiPlusRenderer.FillEllipse(_graphics, x, y, w, h, ApplyOpacity(color));
 
