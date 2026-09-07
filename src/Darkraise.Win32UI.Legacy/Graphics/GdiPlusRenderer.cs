@@ -102,59 +102,8 @@ internal static class GdiPlusRenderer
     }
 
     /// <summary>
-    /// Draw a rounded rect border by filling outer shape with border color,
-    /// then filling inner shape with background. No pen stroke — perfectly
-    /// uniform borders with smooth AA curves. CSS-style rendering.
-    /// </summary>
-    public static void FillRoundedRectWithBorder(
-        IntPtr graphics,
-        float x,
-        float y,
-        float w,
-        float h,
-        float radius,
-        Color background,
-        Color border,
-        float borderWidth = 1f
-    )
-    {
-        if (!TryGetFillBounds(x, y, w, h, out var outerRect))
-            return;
-
-        borderWidth = Math.Max(borderWidth, 0);
-        var outerRadius = ClampCornerRadius(radius, outerRect.Width, outerRect.Height);
-        if (borderWidth <= 0)
-        {
-            FillRoundedRect(graphics, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height, outerRadius, background);
-            return;
-        }
-
-        SetVectorGeometry(graphics);
-
-        // Outer fill = border color
-        NativeMethods.GdipCreateSolidFill(border.ToArgb(), out var borderBrush);
-        NativeMethods.GdipCreatePath(0, out var outerPath);
-        AddRoundedRectToPath(outerPath, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height, outerRadius);
-        NativeMethods.GdipFillPath(graphics, borderBrush, outerPath);
-        NativeMethods.GdipDeletePath(outerPath);
-        NativeMethods.GdipDeleteBrush(borderBrush);
-
-        // Inner fill = background color (cuts out the interior, leaving the border ring)
-        if (!TryInsetFillBounds(outerRect, borderWidth, out var innerRect))
-            return;
-
-        float innerRadius = ClampCornerRadius(outerRadius - borderWidth, innerRect.Width, innerRect.Height);
-        NativeMethods.GdipCreateSolidFill(background.ToArgb(), out var bgBrush);
-        NativeMethods.GdipCreatePath(0, out var innerPath);
-        AddRoundedRectToPath(innerPath, innerRect.X, innerRect.Y, innerRect.Width, innerRect.Height, innerRadius);
-        NativeMethods.GdipFillPath(graphics, bgBrush, innerPath);
-        NativeMethods.GdipDeletePath(innerPath);
-        NativeMethods.GdipDeleteBrush(bgBrush);
-    }
-
-    /// <summary>
-    /// Stroke-based rounded rect border. Use FillRoundedRectWithBorder for CSS-quality
-    /// borders when background color is known.
+    /// Draw a rounded rect border as a filled ring inset from the given bounds, rather than a pen
+    /// stroke — uniform width with smooth antialiased curves, and never painted outside the bounds.
     /// </summary>
     public static void DrawRoundedRect(
         IntPtr graphics,

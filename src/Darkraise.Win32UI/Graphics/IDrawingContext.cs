@@ -45,9 +45,9 @@ public interface IDrawingContext : IDisposable
         // body over it. The old order is invisible for an opaque background and wrong for every other
         // one: a transparent or partially transparent body composites OVER the border colour instead of
         // replacing it, so "no fill" rendered as a solid block.
-        // No geometry is derived here: FillRoundedRect returns on a zero-alpha colour, and
-        // DrawRoundedRect returns on a non-positive thickness and already insets its path by half the
-        // stroke width with the radius clamped to match.
+        // No geometry is derived here, because the two primitives already carry the contract every
+        // implementation owes: a zero-alpha fill contributes nothing, and the stroke stays inside
+        // the bounds it was given.
         FillRoundedRect(x, y, w, h, radius, background);
         DrawRoundedRect(x, y, w, h, radius, border, borderWidth);
     }
