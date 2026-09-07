@@ -19,14 +19,23 @@ using System.Collections.Generic;
 /// </summary>
 public static class ScriptValueTables
 {
-    /// <summary>Planet race bits. Form_Planet.pas:360-365.</summary>
+    /// <summary>
+    /// Planet race bits. Form_Planet.pas:360-365.
+    /// <para/>
+    /// Every English label in this table, in <see cref="Owner"/> and in <see cref="OwnerIndex"/> is
+    /// the vanilla game's own string, transcribed from <c>CFG/Eng/Lang.dat</c>'s Race block by the
+    /// catalog packer and read back out of the generated table (<c>md:ScriptItemCatalog.g.cs</c>,
+    /// category <c>race</c>). The 2004 tool's SYSNAMES — Maloc, Peleng, People, Fei, Gaal, Kling,
+    /// None, PirateClan — survive as the <see cref="ScriptChoice.Key"/>, which is what the writer
+    /// and the icon atlas index on and what must never change; only what a modder READS changed.
+    /// </summary>
     public static IReadOnlyList<ScriptChoice> Race { get; } =
     [
-        new(1, "Maloc", "Maloc", "Малоки", "Race/2EmMaloc"),
-        new(2, "Peleng", "Peleng", "Пеленги", "Race/2EmPeleng"),
-        new(3, "People", "People", "Люди", "Race/2EmPeople"),
-        new(4, "Fei", "Fei", "Фэяне", "Race/2EmFei"),
-        new(5, "Gaal", "Gaal", "Гаальцы", "Race/2EmGaal"),
+        new(1, "Maloc", "Maloqs", "Малоки", "Race/2EmMaloc"),
+        new(2, "Peleng", "Pelengs", "Пеленги", "Race/2EmPeleng"),
+        new(3, "People", "Humans", "Люди", "Race/2EmPeople"),
+        new(4, "Fei", "Faeyans", "Фэяне", "Race/2EmFei"),
+        new(5, "Gaal", "Gaals", "Гаальцы", "Race/2EmGaal"),
     ];
 
     /// <summary>
@@ -37,34 +46,27 @@ public static class ScriptValueTables
     /// </summary>
     public static IReadOnlyList<ScriptChoice> Owner { get; } =
     [
-        new(1, "Maloc", "Maloc", "Малоки", "Race/2EmMaloc"),
-        new(2, "Peleng", "Peleng", "Пеленги", "Race/2EmPeleng"),
-        new(3, "People", "People", "Люди", "Race/2EmPeople"),
-        new(4, "Fei", "Fei", "Фэяне", "Race/2EmFei"),
-        new(5, "Gaal", "Gaal", "Гаальцы", "Race/2EmGaal"),
-        // "Kling" is the sysname the 2004 forms and the compiler use; "Dominators" is what the game
-        // calls them in CFG/Eng/Lang.dat's Race block. The KEY never changes — the writer and the
-        // atlas both index on it.
+        new(1, "Maloc", "Maloqs", "Малоки", "Race/2EmMaloc"),
+        new(2, "Peleng", "Pelengs", "Пеленги", "Race/2EmPeleng"),
+        new(3, "People", "Humans", "Люди", "Race/2EmPeople"),
+        new(4, "Fei", "Faeyans", "Фэяне", "Race/2EmFei"),
+        new(5, "Gaal", "Gaals", "Гаальцы", "Race/2EmGaal"),
         new(6, "Kling", "Dominators", "Доминаторы", "Race/2EmKling"),
-        new(7, "None", "None", "Неизвестно", "Race/2EmNone"),
+        new(7, "None", "Unknown", "Неизвестно", "Race/2EmNone"),
         new(8, "ByPlayer", "As player", null, null),
     ];
 
     /// <summary>TItem.Owner is an INDEX, not a mask. Modding reference §8.1.</summary>
     public static IReadOnlyList<ScriptChoice> OwnerIndex { get; } =
     [
-        new(0, "Maloc", "Maloc", "Малоки", "Race/2EmMaloc"),
-        new(1, "Peleng", "Peleng", "Пеленги", "Race/2EmPeleng"),
-        new(2, "People", "People", "Люди", "Race/2EmPeople"),
-        new(3, "Fei", "Fei", "Фэяне", "Race/2EmFei"),
-        new(4, "Gaal", "Gaal", "Гаальцы", "Race/2EmGaal"),
+        new(0, "Maloc", "Maloqs", "Малоки", "Race/2EmMaloc"),
+        new(1, "Peleng", "Pelengs", "Пеленги", "Race/2EmPeleng"),
+        new(2, "People", "Humans", "Люди", "Race/2EmPeople"),
+        new(3, "Fei", "Faeyans", "Фэяне", "Race/2EmFei"),
+        new(4, "Gaal", "Gaals", "Гаальцы", "Race/2EmGaal"),
         new(5, "Kling", "Dominators", "Доминаторы", "Race/2EmKling"),
-        new(6, "None", "None", "Неизвестно", "Race/2EmNone"),
-        // LabelRu from the generated vanilla Lang.dat catalog table, which rows 0-6 above already
-        // agree with verbatim. The English label is left alone precisely BECAUSE P3 escalates it:
-        // "PirateClan" is one of the seven sysname labels P3 hands the owner (Lang.dat says
-        // "Pirates"), and P3 relabels only Kling until that decision comes back.
-        new(7, "PirateClan", "Pirate clan", "Пираты", "Race/PirateClan"),
+        new(6, "None", "Unknown", "Неизвестно", "Race/2EmNone"),
+        new(7, "PirateClan", "Pirates", "Пираты", "Race/PirateClan"),
     ];
 
     /// <summary>

@@ -325,8 +325,12 @@ public static class ScriptSchema
             [
                 new("Msg", "Message", ScriptFieldKind.Prose)
                 {
+                    // The second sentence used to live on the hidden Msg.Code row, which was
+                    // surfaced precisely so a modder could see why this box can be empty. Hiding
+                    // that row would have taken the explanation with it, so it moves here.
                     Help =
-                        "Text the dialog shows at this step. Line breaks are kept, and quoted strings are extracted for translation at compile time.",
+                        "Text the dialog shows at this step; line breaks are kept and quoted strings are extracted for translation. "
+                        + "An empty box means the file carries an expression instead, which the game shows and this editor keeps verbatim.",
                 },
                 new("Msg.Code", "Message code", ScriptFieldKind.Text)
                 {
@@ -358,7 +362,8 @@ public static class ScriptSchema
                 new("Msg", "Answer", ScriptFieldKind.Prose)
                 {
                     Help =
-                        "Text of the answer the player can pick at this step. Quoted strings are extracted for translation at compile time.",
+                        "Text of the answer the player can pick at this step; quoted strings are extracted for translation. "
+                        + "An empty box means the file carries an expression instead, which the game shows and this editor keeps verbatim.",
                 },
                 new("Msg.Code", "Answer code", ScriptFieldKind.Text)
                 {
