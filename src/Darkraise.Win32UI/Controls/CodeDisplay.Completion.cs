@@ -135,6 +135,19 @@ public partial class CodeDisplay
     /// <summary>Remove all completion providers (including the built-in keyword and document-word providers).</summary>
     public void ClearCompletionProviders() => _completionProviders.Clear();
 
+    /// <summary>
+    /// How many completion providers were attached by a caller, over and above the two this control
+    /// seeds itself with. A seam, not a feature: a second display opened over the same buffer can
+    /// silently ship with none of the document's providers, and no existing member could report that
+    /// — the built-ins make a bare <c>Count</c> non-zero, so a "has any provider" test would pass
+    /// whether or not anything was attached.
+    /// </summary>
+    public int ExtraCompletionProviderCountForTest => Math.Max(0, _completionProviders.Count - BuiltInCompletionProviderCount);
+
+    /// <summary>The providers the field initialiser seeds: keyword and document-word. Declared here
+    /// beside the only reader; if that initialiser gains or loses one, this moves in the same commit.</summary>
+    private const int BuiltInCompletionProviderCount = 2;
+
     // Merge every provider's candidates for the prefix: de-duplicate by insert text (first provider wins),
     // sort by priority then label, and cap the list.
     private List<CompletionItem> GatherCompletions(string prefix)
