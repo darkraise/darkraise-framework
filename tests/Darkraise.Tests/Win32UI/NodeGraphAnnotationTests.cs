@@ -553,6 +553,26 @@ public class NodeGraphAnnotationTests
     }
 
     /// <summary>
+    /// An empty note draws no caption, so nothing sits mid-body to be grabbed. Centred, the band
+    /// would otherwise land clear of the border band and swallow a marquee started over what looks
+    /// like blank backdrop.
+    /// </summary>
+    [Fact]
+    public void AnEmptyCentredCaptionIsNotGrabbableMidBody()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        annotation.TextVAlign = 1;
+        annotation.Text = string.Empty;
+        graph.Annotations.Add(annotation);
+
+        Assert.Null(graph.AnnotationAt(200f, 150f));
+
+        annotation.Text = "group";
+        Assert.Same(annotation, graph.AnnotationAt(200f, 150f));
+    }
+
+    /// <summary>
     /// The paired negative: a top-aligned caption must leave the middle of the body ungrabbed, or
     /// the tests above would pass against a hit test that simply returns every annotation the point
     /// lands inside.
