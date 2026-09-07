@@ -139,7 +139,7 @@ public class ScriptSchemaTests
     {
         Assert.Equal("Race/2EmMaloc", At(ScriptValueTables.Race, 1).Icon);
         Assert.Equal("Малоки", At(ScriptValueTables.Race, 1).LabelRu);
-        Assert.Equal("Gaal", At(ScriptValueTables.Race, 5).LabelEn);
+        Assert.Equal("Gaals", At(ScriptValueTables.Race, 5).LabelEn);
 
         Assert.Equal("Dominators", At(ScriptValueTables.Owner, 6).LabelEn);
         Assert.Equal("Race/2EmNone", At(ScriptValueTables.Owner, 7).Icon);
@@ -216,7 +216,7 @@ public class ScriptSchemaTests
         );
 
         Assert.Equal(Enumerable.Range(0, 8), ScriptValueTables.OwnerIndex.Select(c => c.Value));
-        Assert.Equal("None", At(ScriptValueTables.OwnerIndex, 6).LabelEn);
+        Assert.Equal("Unknown", At(ScriptValueTables.OwnerIndex, 6).LabelEn);
         Assert.Equal("PirateClan", At(ScriptValueTables.OwnerIndex, 7).Key);
     }
 
@@ -397,8 +397,18 @@ public class ScriptSchemaTests
         }
     }
 
-    /// <summary>The dialog shows a field's help while it is focused, so a field without one shows a
-    /// blank strip and looks broken. Two sentences at most: the strip has two lines.</summary>
+    /// <summary>
+    /// A field without help leaves its row's glyph with an empty tooltip, which looks broken. Two
+    /// sentences at most.
+    /// <para>
+    /// The cap was 200 because the help lived in a two-LINE strip under the card, and 200 was what
+    /// fitted. P3 replaced that strip with a per-row tooltip, which wraps to its own width, so the
+    /// old number no longer measures anything. 240 is what two sentences take when the second one
+    /// has to explain a stored value the row cannot show — the Msg/Answer case, where hiding the
+    /// read-only block moved its explanation onto the editable row. It is still a cap, and still
+    /// two sentences: the point is that help is read at a glance, not that it fits 36 pixels.
+    /// </para>
+    /// </summary>
     [Fact]
     public void EveryFieldCarriesHelpAModderCanRead()
     {
@@ -407,7 +417,7 @@ public class ScriptSchemaTests
         foreach ((string type, var field) in all)
         {
             Assert.False(string.IsNullOrWhiteSpace(field.Help), $"{type}.{field.Key} has no help");
-            Assert.True(field.Help.Length <= 200, $"{type}.{field.Key} help is {field.Help.Length} chars");
+            Assert.True(field.Help.Length <= 240, $"{type}.{field.Key} help is {field.Help.Length} chars");
             Assert.EndsWith(".", field.Help);
         }
     }
