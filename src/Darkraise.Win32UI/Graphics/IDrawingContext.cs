@@ -27,9 +27,8 @@ public interface IDrawingContext : IDisposable
     }
 
     /// <summary>
-    /// Fill a rounded rectangle with a background color and a CSS-style border ring.
-    /// Renders outer shape in <paramref name="border"/> then inner shape in <paramref name="background"/>,
-    /// producing a pixel-perfect uniform border without pen-stroke artifacts.
+    /// Fill a rounded rectangle with a background color and a border ring: the body is filled in
+    /// <paramref name="background"/>, then the border is stroked over it.
     /// </summary>
     void FillRoundedRectWithBorder(
         float x,
@@ -40,7 +39,18 @@ public interface IDrawingContext : IDisposable
         Color background,
         Color border,
         float borderWidth = 1f
-    );
+    )
+    {
+        // Fill then stroke, rather than filling the outer shape in the border colour and painting the
+        // body over it. The old order is invisible for an opaque background and wrong for every other
+        // one: a transparent or partially transparent body composites OVER the border colour instead of
+        // replacing it, so "no fill" rendered as a solid block.
+        // No geometry is derived here: FillRoundedRect returns on a zero-alpha colour, and
+        // DrawRoundedRect returns on a non-positive thickness and already insets its path by half the
+        // stroke width with the radius clamped to match.
+        FillRoundedRect(x, y, w, h, radius, background);
+        DrawRoundedRect(x, y, w, h, radius, border, borderWidth);
+    }
 
     /// <summary>Fill an axis-aligned ellipse with a solid color.</summary>
     void FillEllipse(float x, float y, float w, float h, Color color);
