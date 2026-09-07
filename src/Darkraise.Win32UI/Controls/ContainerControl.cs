@@ -277,7 +277,12 @@ public partial class ContainerControl : Control
             DisposeTree(child);
     }
 
-    private static void DisposeTree(Control control)
+    /// <summary>
+    /// Dispose a control and everything under it. <see cref="Control.Dispose"/> is flat, so a
+    /// caller that owns a composite child and disposes it directly strands every descendant's
+    /// native handle and scheduler registration.
+    /// </summary>
+    internal static void DisposeTree(Control control)
     {
         if (control is ContainerControl cc)
         {
