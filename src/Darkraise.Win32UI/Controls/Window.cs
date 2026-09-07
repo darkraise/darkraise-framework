@@ -1698,7 +1698,12 @@ public class Window : ContainerControl
         return null;
     }
 
-    private static int MapCursorId(CursorType cursor) =>
+    /// <summary>
+    /// The Win32 cursor id for a <see cref="CursorType"/>. Every host that sets the system cursor
+    /// from a control's <see cref="CursorType"/> calls into this one switch, so a cursor added here
+    /// is available everywhere at once instead of needing a matching edit in each host.
+    /// </summary>
+    internal static int MapCursorId(CursorType cursor) =>
         cursor switch
         {
             CursorType.Hand => NativeConstants.IDC_HAND,
