@@ -53,7 +53,16 @@ public static class ScriptValueTables
         new(5, "Gaal", "Gaals", "Гаальцы", "Race/2EmGaal"),
         new(6, "Kling", "Dominators", "Доминаторы", "Race/2EmKling"),
         new(7, "None", "Unknown", "Неизвестно", "Race/2EmNone"),
-        new(8, "ByPlayer", "As player", null, null),
+        // Bits 8 and 9 are RScript 4.15f's layout, NOT the 2004 one, and the difference was a real
+        // mislabel: this table had ByPlayer on bit 8 and nothing on bit 9, so every PiratePlanet in
+        // the corpus (Owner = Use + bit 8) read as "As player". 4.15f is the tool that wrote every
+        // HD-era file, and both its directions agree — TFormGroup/TFormStarShip/TFormPlanet each
+        // read bit 8 into CheckBoxOwnerPirate and bit 9 into CheckBoxOwnerByPlayer in FormShow, and
+        // write them back the same way in BitBtn1Click; the DFM captions are 'PirateClan' and
+        // 'as Player', and the tool's own owner hover-label array runs
+        // Maloc,Peleng,People,Fei,Gaal,Kling,None,PirateClan over bits 1-8.
+        new(8, "PirateClan", "Pirates", "Пираты", "Race/PirateClan"),
+        new(9, "ByPlayer", "As player", null, null),
     ];
 
     /// <summary>TItem.Owner is an INDEX, not a mask. Modding reference §8.1.</summary>
@@ -108,9 +117,9 @@ public static class ScriptValueTables
 
     /// <summary>
     /// Ship.Type and Group.Type share one mask. Bits 1-25 from Form_StarShip.pas:390-415 and its
-    /// Info label array at :281; the six Dominator tiers run clan-major (all six Blazers, then
-    /// Keller, then Terron). Bits 26-30 appear in HD values with no known meaning, so they carry
-    /// their own number as a label rather than a guess.
+    /// Info label array at :281; the Dominator tiers run clan-major (all the Blazers, then Keller,
+    /// then Terron). Bits 26-31 are RScript 4.15f's addition — its changelog's "added checkboxes for
+    /// the new type of Dominator ships" — and carry the K6 and K7 classes of each series.
     /// </summary>
     public static IReadOnlyList<ScriptChoice> ShipType { get; } =
     [
@@ -123,9 +132,9 @@ public static class ScriptValueTables
         // The K number is the Dominator ship's CLASS within its series, and every class has a name the
         // game shows the player. Read out of the vanilla English Lang.dat, section
         // `ShipType.Dominator.<Series>.<n>`: 0 is the series boss itself, then 1=Equantor, 2=Urgant,
-        // 3=Smersh, 4=Menoc, 5=Shtip. The game also defines 6=Bertor and 7=Klig, which this mask has
-        // no room for — three series of eight classes plus the seven other kinds would need 31 bits
-        // and it has 30, which is why the 2004 form stops at K5.
+        // 3=Smersh, 4=Menoc, 5=Shtip, 6=Bertor, 7=Klig. The 2004 form stops at K5 and RScript 4.15f
+        // added K6 and K7 on bits 26-31; the mask has room for exactly that, since bits 1-31 are 31
+        // usable bits and three series of eight plus the seven other kinds is 31.
         new(7, "BlazerK0", "K0 Blazer", null, null),
         new(8, "BlazerK1", "K1 Equantor", null, null),
         new(9, "BlazerK2", "K2 Urgant", null, null),
@@ -145,10 +154,19 @@ public static class ScriptValueTables
         new(23, "TerronK4", "K4 Menoc", null, null),
         new(24, "TerronK5", "K5 Shtip", null, null),
         new(25, "Tranclucator", "Tranclucator", null, null),
-        // Bits 26-30 are deliberately ABSENT rather than listed as "Bit 26" placeholders. The table's
-        // rule is that an unnamed bit is preserved and shown as its number only when it is SET, and
-        // listing them made five empty checkboxes appear on every ship and group — a row of the
-        // tallest dialog spent on bits no corpus file uses.
+        // Bits 26-31, in RScript 4.15f's own order: the pairs run K6 then K7 within each series,
+        // Blazer, Keller, Terron. Read out of RScript.exe — each form's FormShow decodes bit 26 into
+        // CheckBoxTypeK6Blazer and so on, BitBtn1Click writes them back the same way, and the DFM
+        // captions the six boxes K6/K7 in the three hull rows. They were briefly listed as unnamed
+        // "Bit 26" placeholders and then dropped for putting empty checkboxes on every ship and
+        // group; named, they are members like any other and the corpus does use them — ExpAcryn's
+        // Bertor quest sets 26, 28 and 30 together.
+        new(26, "BlazerK6", "K6 Bertor", null, null),
+        new(27, "BlazerK7", "K7 Klig", null, null),
+        new(28, "KellerK6", "K6 Bertor", null, null),
+        new(29, "KellerK7", "K7 Klig", null, null),
+        new(30, "TerronK6", "K6 Bertor", null, null),
+        new(31, "TerronK7", "K7 Klig", null, null),
     ];
 
     /// <summary>TItem.Class. Form_Item.dfm's class combo; modding reference §8.1.</summary>
