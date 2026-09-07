@@ -629,4 +629,26 @@ public class FieldTests
         );
         Assert.Equal(0, bare.Padding.Left);
     }
+
+    // ── Ownership ──
+
+    private sealed class DisposeProbe : Panel
+    {
+        public bool Disposed { get; private set; }
+
+        protected override void OnDisposing() => Disposed = true;
+    }
+
+    [Fact]
+    public void ReplacingAComposite_Input_DisposesItsDescendants()
+    {
+        var grandchild = new DisposeProbe();
+        var composite = new Panel { Layout = new StackLayout(Orientation.Horizontal, 4) };
+        composite.Add(grandchild);
+
+        var field = Hosted(new Field { Label = "Bounds", Input = composite });
+        field.Input = new TextBox();
+
+        Assert.True(grandchild.Disposed);
+    }
 }

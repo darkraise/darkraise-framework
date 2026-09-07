@@ -202,12 +202,14 @@ public class Field : Panel
             // in Horizontal), then paint into those strips in OnPaintContent
             // (which sits OUTSIDE the padded content-box where the input lives).
             //
-            // Disposing the outgoing input keeps the old Remove(_input) semantics: it may now live
-            // in the row host rather than directly under Field, where Remove would not find it.
+            // Field OWNS its input: replacing one disposes the outgoing control and everything under
+            // it. Dispose() alone is flat, and a composite input's descendants keep native EDIT
+            // handles and scheduler registrations that only the recursive walk frees. A caller that
+            // wants to reuse a control must Detach it before assigning a replacement.
             if (_input is not null)
             {
                 DetachFromParent(_input);
-                _input.Dispose();
+                ContainerControl.DisposeTree(_input);
             }
             _input = value;
             RebuildRow();
@@ -234,14 +236,6 @@ public class Field : Panel
     }
 
     /// <summary>
-    /// Re-seat the input and the trailing control. Both move with <see cref="ContainerControl.Detach"/>
-    /// and never with Remove: Remove disposes the whole subtree, and both controls belong to the
-    /// caller. The trailing control is added FIRST because <see cref="DockLayout"/> walks its
-    /// children in order and a Fill child reached first takes the entire rect, leaving the Right band
-    /// nothing. DockLayout does not read Margin, so the gap between the input and the glyph rides in
-    /// the trailing control's own Width.
-    /// </summary>
-    /// <summary>
     /// <see cref="ContainerControl.Detach"/>, unlike <see cref="ContainerControl.Remove"/>, does not
     /// tell the layout to drop its per-child state — so a control moved out of the row would stay in
     /// <see cref="DockLayout"/>'s position map, which is what pins it after it is disposed.
@@ -254,6 +248,14 @@ public class Field : Panel
         parent.Layout?.OnChildRemoved(child);
     }
 
+    /// <summary>
+    /// Re-seat the input and the trailing control. Both move with <see cref="ContainerControl.Detach"/>
+    /// and never with Remove: Remove would dispose a subtree that is only being re-parented, and Field
+    /// disposes what it owns at replacement time instead. The trailing control is added FIRST because
+    /// <see cref="DockLayout"/> walks its children in order and a Fill child reached first takes the
+    /// entire rect, leaving the Right band nothing. DockLayout does not read Margin, so the gap between
+    /// the input and the glyph rides in the trailing control's own Width.
+    /// </summary>
     private void RebuildRow()
     {
         if (_input is not null)
