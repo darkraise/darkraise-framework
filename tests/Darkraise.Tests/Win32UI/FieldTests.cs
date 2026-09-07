@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -634,9 +634,11 @@ public class FieldTests
 
     private sealed class DisposeProbe : Panel
     {
-        public bool Disposed { get; private set; }
+        public int DisposeCount { get; private set; }
 
-        protected override void OnDisposing() => Disposed = true;
+        public bool Disposed => DisposeCount > 0;
+
+        protected override void OnDisposing() => DisposeCount++;
     }
 
     [Fact]
@@ -650,5 +652,61 @@ public class FieldTests
         field.Input = new TextBox();
 
         Assert.True(grandchild.Disposed);
+    }
+
+    [Fact]
+    public void ReplacingTrailing_DisposesTheOutgoingControl()
+    {
+        var first = new DisposeProbe();
+        var field = Hosted(
+            new Field
+            {
+                Label = "Name",
+                Input = new TextBox(),
+                Trailing = first,
+            }
+        );
+
+        field.Trailing = new Button { Text = "?" };
+
+        Assert.True(first.Disposed);
+    }
+
+    [Fact]
+    public void ReplacingTrailing_LeavesOnlyOneTrailingControlInTheRow()
+    {
+        var field = Hosted(
+            new Field
+            {
+                Label = "Name",
+                Input = new TextBox(),
+                Trailing = new Button { Text = "a" },
+            }
+        );
+
+        field.Trailing = new Button { Text = "b" };
+
+        var row = Assert.IsType<Panel>(Assert.Single(field.Children));
+        Assert.Equal(2, row.Children.Count);
+    }
+
+    [Fact]
+    public void ClearingTrailing_DisposesTheOutgoingControlExactlyOnce()
+    {
+        var probe = new DisposeProbe();
+        var field = Hosted(
+            new Field
+            {
+                Label = "Name",
+                Input = new TextBox(),
+                Trailing = probe,
+            }
+        );
+
+        field.Trailing = null;
+
+        Assert.Equal(1, probe.DisposeCount);
+        var input = Assert.Single(field.Children);
+        Assert.IsType<TextBox>(input);
     }
 }
