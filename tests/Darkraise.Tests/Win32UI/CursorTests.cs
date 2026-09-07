@@ -16,4 +16,13 @@ public class CursorTests
 
     [Fact]
     public void Popover_FallsBackToArrow() => Assert.Equal(NativeConstants.IDC_ARROW, Popover.CursorIdFor(null));
+
+    // The banner kept its own copy of the switch and never mapped Help; sharing the window's
+    // mapping is what makes the claim on Window.MapCursorId true.
+    [Fact]
+    public void Banner_MapsTheHelpCursor() =>
+        Assert.Equal(NativeConstants.IDC_HELP, NotificationBanner.CursorIdFor(CursorType.Help));
+
+    [Fact]
+    public void Banner_FallsBackToArrow() => Assert.Equal(NativeConstants.IDC_ARROW, NotificationBanner.CursorIdFor(null));
 }

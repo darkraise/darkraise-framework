@@ -654,6 +654,24 @@ public class FieldTests
         Assert.True(grandchild.Disposed);
     }
 
+    /// <summary>
+    /// Both setters express one ownership rule, so they have to agree that assigning what is already
+    /// there is a no-op: disposing the subtree and letting RebuildRow re-add it would put a disposed
+    /// control back in the visual tree.
+    /// </summary>
+    [Fact]
+    public void AssigningTheSameInputAgain_LeavesItAlive()
+    {
+        var probe = new DisposeProbe();
+        var field = Hosted(new Field { Label = "Name", Input = probe });
+
+        field.Input = probe;
+
+        Assert.Equal(0, probe.DisposeCount);
+        Assert.Same(probe, field.Input);
+        Assert.Same(probe, Assert.Single(field.Children));
+    }
+
     [Fact]
     public void ReplacingTrailing_DisposesTheOutgoingControl()
     {

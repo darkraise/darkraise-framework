@@ -338,16 +338,7 @@ public class NotificationBanner : ContainerControl
                         hit.OnMouseMove(lx, ly);
                     }
                 }
-                int cursorId = (_hoveredChild?.Cursor) switch
-                {
-                    CursorType.Hand => NativeConstants.IDC_HAND,
-                    CursorType.IBeam => NativeConstants.IDC_IBEAM,
-                    CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
-                    CursorType.SizeNS => NativeConstants.IDC_SIZENS,
-                    CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
-                    CursorType.Wait => NativeConstants.IDC_WAIT,
-                    _ => NativeConstants.IDC_ARROW,
-                };
+                int cursorId = CursorIdFor(_hoveredChild?.Cursor);
                 NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
                 NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
                 return IntPtr.Zero;
@@ -680,6 +671,12 @@ public class NotificationBanner : ContainerControl
             }
         }
     }
+
+    /// <summary>
+    /// Forwards to <see cref="Window.MapCursorId"/> so the banner reads the same cursor mapping as
+    /// every other host instead of keeping its own copy that can silently fall behind.
+    /// </summary>
+    internal static int CursorIdFor(CursorType? cursor) => Window.MapCursorId(cursor ?? CursorType.Arrow);
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
 

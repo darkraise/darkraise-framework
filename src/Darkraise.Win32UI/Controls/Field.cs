@@ -196,6 +196,9 @@ public class Field : Panel
         get => _input;
         set
         {
+            if (ReferenceEquals(_input, value))
+                return;
+
             // Label and Hint/Error render via OnPaintContent, not as child
             // controls — so the only child is the bound Input. Reserve the label
             // and footer strips via padding (top+bottom in Vertical, left+bottom
@@ -204,8 +207,7 @@ public class Field : Panel
             //
             // Field OWNS its input: replacing one disposes the outgoing control and everything under
             // it. Dispose() alone is flat, and a composite input's descendants keep native EDIT
-            // handles and scheduler registrations that only the recursive walk frees. A caller that
-            // wants to reuse a control must Detach it before assigning a replacement.
+            // handles and scheduler registrations that only the recursive walk frees.
             if (_input is not null)
             {
                 DetachFromParent(_input);
@@ -233,8 +235,7 @@ public class Field : Panel
 
             // Field OWNS its trailing control, exactly as it owns its input. RebuildRow only ever
             // detaches whatever _trailing points at, so without this the outgoing control would keep
-            // its docked band in the row and stay interactive behind its replacement. A caller that
-            // wants to reuse a control must Detach it before assigning a replacement.
+            // its docked band in the row and stay interactive behind its replacement.
             if (_trailing is not null)
             {
                 DetachFromParent(_trailing);

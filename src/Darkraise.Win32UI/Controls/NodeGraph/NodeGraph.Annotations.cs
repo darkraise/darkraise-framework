@@ -176,10 +176,19 @@ public partial class NodeGraph
 
             bool onBorder = p.X <= left + band || p.X >= right - band || p.Y <= top + band || p.Y >= bottom - band;
 
+            if (onBorder)
+                return annotation;
+
+            // The painter stops before the caption when there is no text, so claiming a band here
+            // would grab a strip of plain backdrop — and away from the top edge, where the border
+            // band no longer hides it, that is a marquee the user cannot start.
+            if (string.IsNullOrEmpty(annotation.Text))
+                continue;
+
             float captionBand = AnnotationCaptionBandFor(annotation, Tokens);
             float captionTop = AnnotationCaptionBandTopFor(annotation, Tokens);
 
-            if (onBorder || (p.Y >= captionTop && p.Y <= captionTop + captionBand))
+            if (p.Y >= captionTop && p.Y <= captionTop + captionBand)
                 return annotation;
         }
 
