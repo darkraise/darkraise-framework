@@ -1157,6 +1157,24 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             && clientY < DpiUtil.ToLogical(rc.Height, _dpiScale);
     }
 
+    /// <summary>
+    /// The Win32 cursor id for a control's <see cref="CursorType"/>. Shared by the window and the
+    /// popup paths: a popup keeping a second copy of this mapping is how Help came to show an arrow
+    /// inside a popover and a help cursor everywhere else.
+    /// </summary>
+    internal static int CursorIdFor(CursorType? cursor) =>
+        cursor switch
+        {
+            CursorType.Hand => NativeConstants.IDC_HAND,
+            CursorType.IBeam => NativeConstants.IDC_IBEAM,
+            CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
+            CursorType.SizeNS => NativeConstants.IDC_SIZENS,
+            CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
+            CursorType.Wait => NativeConstants.IDC_WAIT,
+            CursorType.Help => NativeConstants.IDC_HELP,
+            _ => NativeConstants.IDC_ARROW,
+        };
+
     // Popup-level enter/exit (distinct from the per-child _hoveredChild tracking in WM_MOUSEMOVE):
     // fires OnPopupPointerEnter/Exit for Tooltip's close-grace machine. Arms TrackMouseEvent so a
     // WM_MOUSELEAVE arrives when the pointer leaves the HWND outright (Tooltip doesn't capture the
@@ -1278,16 +1296,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
                     _hoveredChild.OnMouseLeave();
                     _hoveredChild = null;
                 }
-                int cursorId = (_hoveredChild?.Cursor) switch
-                {
-                    CursorType.Hand => NativeConstants.IDC_HAND,
-                    CursorType.IBeam => NativeConstants.IDC_IBEAM,
-                    CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
-                    CursorType.SizeNS => NativeConstants.IDC_SIZENS,
-                    CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
-                    CursorType.Wait => NativeConstants.IDC_WAIT,
-                    _ => NativeConstants.IDC_ARROW,
-                };
+                int cursorId = CursorIdFor(_hoveredChild?.Cursor);
                 NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
                 Invalidate();
                 return IntPtr.Zero;
