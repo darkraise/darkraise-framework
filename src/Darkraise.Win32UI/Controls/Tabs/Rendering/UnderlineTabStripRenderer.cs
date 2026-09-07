@@ -104,9 +104,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             // Active rows carry the nav-row recipe — SelectionFill fill + 1px Primary border, uniform
             // rounding like the Sidebar recipe — instead of the banned accent side rail (design-system.md
             // §2). The fill uses the inset-fill-plus-centred-stroke pattern VisualTreeRenderer.PaintBoxChrome
-            // uses for translucent bordered boxes (not FillRoundedRectWithBorder's concentric-fill trick,
-            // which paints the full rect in border colour first and would tint a translucent interior with
-            // border colour instead of letting the real backdrop show through).
+            // uses for translucent bordered boxes: the body is inset by the stroke width so a
+            // translucent SelectionFill never composites over the border it sits inside.
             if (isActive)
             {
                 const float borderWidth = 1f;
