@@ -78,34 +78,9 @@ public partial class NodeGraph
             if (!annotation.Visible)
                 continue;
 
-            ctx.FillRoundedRectWithBorder(
-                annotation.X,
-                annotation.Y,
-                annotation.Width,
-                annotation.Height,
-                Tokens.RadiusMd,
-                annotation.Fill ?? Tokens.SurfaceRaised,
-                // Tokens.Primary is a ColorSet, not a Color — .Base is the swatch, exactly as the
-                // edge painter and the minimap already do it.
-                annotation.Selected
-                    ? Tokens.Primary.Base
-                    : annotation.Stroke ?? Tokens.Border,
-                annotation.Selected ? AnnotationSelectedBorderWidth : AnnotationBorderWidth
-            );
-
-            if (!string.IsNullOrEmpty(annotation.Text))
-                ctx.DrawText(
-                    annotation.Text,
-                    Tokens.FontFamily,
-                    Tokens.FontSizeCaption,
-                    0,
-                    Tokens.ForegroundMuted,
-                    annotation.X + AnnotationTextInset,
-                    annotation.Y + AnnotationTextInset,
-                    MathF.Max(0f, annotation.Width - AnnotationTextInset * 2f),
-                    MathF.Max(0f, annotation.Height - AnnotationTextInset * 2f),
-                    wordWrap: true
-                );
+            // One painter for the canvas and for any preview outside it. Duplicating the body here
+            // is what would let a preview drift away from what the graph actually draws.
+            GraphAnnotationPainter.Paint(ctx, annotation, Tokens, annotation.Selected, AnnotationSelectedBorderWidth);
 
             // Graph space under the viewport transform, so the grips scale with zoom exactly as
             // a node's resize grips do.
@@ -131,7 +106,14 @@ public partial class NodeGraph
     /// actually drawn so the two cannot drift apart. Graph-space on purpose: it tracks drawn
     /// geometry, which scales with the canvas, unlike the border band.
     /// </summary>
-    private float AnnotationCaptionBand => AnnotationTextInset * 2f + Tokens.FontSizeCaption;
+    /// <remarks>
+    /// Per annotation, not per theme. A note can set its own <see cref="GraphAnnotation.FontSize"/>,
+    /// and a band computed from <c>Tokens.FontSizeCaption</c> alone would be too short to grab a
+    /// note whose caption is larger than the theme's — which is exactly the drift the summary above
+    /// promises cannot happen.
+    /// </remarks>
+    private static float AnnotationCaptionBandFor(GraphAnnotation annotation, ThemeTokens tokens) =>
+        GraphAnnotationPainter.TextInset * 2f + (annotation.FontSize ?? tokens.FontSizeCaption);
 
     /// <summary>
     /// The topmost annotation whose border band or caption band contains a screen point, or null.
@@ -172,7 +154,7 @@ public partial class NodeGraph
 
             bool onBorder = p.X <= left + band || p.X >= right - band || p.Y <= top + band || p.Y >= bottom - band;
 
-            if (onBorder || p.Y <= top + AnnotationCaptionBand)
+            if (onBorder || p.Y <= top + AnnotationCaptionBandFor(annotation, Tokens))
                 return annotation;
         }
 

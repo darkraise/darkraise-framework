@@ -119,6 +119,194 @@ public sealed class GraphAnnotation
         }
     }
 
+    private Color? _textColor;
+
+    /// <summary>Overrides the caption's colour when set. Null takes the theme's muted foreground.</summary>
+    public Color? TextColor
+    {
+        get => _textColor;
+        set
+        {
+            if (Nullable.Equals(_textColor, value))
+                return;
+            _textColor = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private string? _fontFamily;
+
+    /// <summary>Overrides the caption's family when set. Null takes the theme's.</summary>
+    public string? FontFamily
+    {
+        get => _fontFamily;
+        set
+        {
+            if (_fontFamily == value)
+                return;
+            _fontFamily = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private float? _fontSize;
+
+    /// <summary>Overrides the caption's size when set. Null takes the theme's caption size.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A non-positive size, which would paint nothing
+    /// and read as a disappeared caption rather than as a bad value.</exception>
+    public float? FontSize
+    {
+        get => _fontSize;
+        set
+        {
+            if (value is { } size && size <= 0f)
+                throw new ArgumentOutOfRangeException(nameof(value), size, "Font size must be positive.");
+            if (Nullable.Equals(_fontSize, value))
+                return;
+            _fontSize = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private bool _bold;
+
+    /// <summary>Draws the caption bold.</summary>
+    public bool Bold
+    {
+        get => _bold;
+        set
+        {
+            if (_bold == value)
+                return;
+            _bold = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private bool _italic;
+
+    /// <summary>Draws the caption italic.</summary>
+    public bool Italic
+    {
+        get => _italic;
+        set
+        {
+            if (_italic == value)
+                return;
+            _italic = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private float _borderWidth = 1f;
+
+    /// <summary>The border's weight in graph units. A selected annotation still draws its own.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A negative width.</exception>
+    public float BorderWidth
+    {
+        get => _borderWidth;
+        set
+        {
+            if (value < 0f)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Border width cannot be negative.");
+            if (_borderWidth.Equals(value))
+                return;
+            _borderWidth = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private float? _cornerRadius;
+
+    /// <summary>Overrides the corner radius when set. Null takes the theme's medium radius.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A negative radius.</exception>
+    public float? CornerRadius
+    {
+        get => _cornerRadius;
+        set
+        {
+            if (value is { } radius && radius < 0f)
+                throw new ArgumentOutOfRangeException(nameof(value), radius, "Corner radius cannot be negative.");
+            if (Nullable.Equals(_cornerRadius, value))
+                return;
+            _cornerRadius = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private int _textHAlign;
+
+    /// <summary>
+    /// The caption's horizontal placement in <see cref="IDrawingContext.DrawText"/>'s convention:
+    /// 0 near, 1 centre, 2 far. Clamped rather than validated, because this is a presentation knob
+    /// and an out-of-range value should place the text, not throw at a caller far from the cause.
+    /// <para>
+    /// NOT the same numbering as Delphi's <c>TAlignment</c>, which is (left, right, centre) and so
+    /// disagrees with this at 1 and 2. A caller mapping a stored file field onto this must convert
+    /// deliberately, and P5's corpus probe found the file's own alignment fields unpinnable.
+    /// </para>
+    /// </summary>
+    public int TextHAlign
+    {
+        get => _textHAlign;
+        set
+        {
+            int clamped = Math.Clamp(value, 0, 2);
+            if (_textHAlign == clamped)
+                return;
+            _textHAlign = clamped;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private int _textVAlign;
+
+    /// <summary>The caption's vertical placement: 0 near, 1 centre, 2 far. Clamped, as
+    /// <see cref="TextHAlign"/> is.</summary>
+    public int TextVAlign
+    {
+        get => _textVAlign;
+        set
+        {
+            int clamped = Math.Clamp(value, 0, 2);
+            if (_textVAlign == clamped)
+                return;
+            _textVAlign = clamped;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private bool _filled = true;
+
+    /// <summary>Whether the body is painted at all. False leaves the graph showing through.</summary>
+    public bool Filled
+    {
+        get => _filled;
+        set
+        {
+            if (_filled == value)
+                return;
+            _filled = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private bool _bordered = true;
+
+    /// <summary>Whether the border is painted. False still draws one while selected, because the
+    /// selection ring is how a borderless note stays grabbable.</summary>
+    public bool Bordered
+    {
+        get => _bordered;
+        set
+        {
+            if (_bordered == value)
+                return;
+            _bordered = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
     private bool _visible = true;
 
     public bool Visible

@@ -555,6 +555,28 @@ public partial class NodeGraph
             writer.WriteString("fill", ToHex(fill));
         if (annotation.Stroke is { } stroke)
             writer.WriteString("stroke", ToHex(stroke));
+        // Styling knobs. The nullable ones are written only when set, so a document that never
+        // touched them stays as short as it was and an unset property keeps meaning "take the
+        // theme's" rather than becoming a hard-coded copy of today's theme.
+        if (annotation.TextColor is { } textColor)
+            writer.WriteString("textColor", ToHex(textColor));
+        if (annotation.FontFamily is { } fontFamily)
+            writer.WriteString("fontFamily", fontFamily);
+        if (annotation.FontSize is { } fontSize)
+            writer.WriteNumber("fontSize", fontSize);
+        if (annotation.CornerRadius is { } cornerRadius)
+            writer.WriteNumber("cornerRadius", cornerRadius);
+        if (annotation.Bold)
+            writer.WriteBoolean("bold", true);
+        if (annotation.Italic)
+            writer.WriteBoolean("italic", true);
+        if (annotation.TextHAlign != 0)
+            writer.WriteNumber("textHAlign", annotation.TextHAlign);
+        if (annotation.TextVAlign != 0)
+            writer.WriteNumber("textVAlign", annotation.TextVAlign);
+        writer.WriteNumber("borderWidth", annotation.BorderWidth);
+        writer.WriteBoolean("filled", annotation.Filled);
+        writer.WriteBoolean("bordered", annotation.Bordered);
         writer.WriteBoolean("visible", annotation.Visible);
         writer.WriteBoolean("selectable", annotation.Selectable);
         writer.WriteBoolean("deletable", annotation.Deletable);
@@ -581,6 +603,17 @@ public partial class NodeGraph
                     Height = OptionalSingle(element, "height") ?? 120f,
                     Fill = ParseColor(OptionalString(element, "fill")),
                     Stroke = ParseColor(OptionalString(element, "stroke")),
+                    TextColor = ParseColor(OptionalString(element, "textColor")),
+                    FontFamily = OptionalString(element, "fontFamily"),
+                    FontSize = OptionalSingle(element, "fontSize"),
+                    CornerRadius = OptionalSingle(element, "cornerRadius"),
+                    Bold = OptionalBoolean(element, "bold") ?? false,
+                    Italic = OptionalBoolean(element, "italic") ?? false,
+                    TextHAlign = (int)(OptionalSingle(element, "textHAlign") ?? 0f),
+                    TextVAlign = (int)(OptionalSingle(element, "textVAlign") ?? 0f),
+                    BorderWidth = OptionalSingle(element, "borderWidth") ?? 1f,
+                    Filled = OptionalBoolean(element, "filled") ?? true,
+                    Bordered = OptionalBoolean(element, "bordered") ?? true,
                     Visible = OptionalBoolean(element, "visible") ?? true,
                     Selectable = OptionalBoolean(element, "selectable") ?? true,
                     Deletable = OptionalBoolean(element, "deletable") ?? true,
