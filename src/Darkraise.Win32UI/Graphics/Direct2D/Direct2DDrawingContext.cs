@@ -181,44 +181,6 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         _rt.FillRoundedRectangle(in rr, GetBrush(color));
     }
 
-    public void FillRoundedRectWithBorder(
-        float x,
-        float y,
-        float w,
-        float h,
-        float radius,
-        Color background,
-        Color border,
-        float borderWidth = 1f
-    )
-    {
-        // No border requested: collapse to a plain fill so we never paint the
-        // whole rectangle in the border color.
-        if (borderWidth <= 0f)
-        {
-            FillRoundedRect(x, y, w, h, radius, background);
-            return;
-        }
-
-        float outerR = ClampRadius(radius, w, h);
-        var outerRR = new D2D1_ROUNDED_RECT
-        {
-            Rect = new D2D1_RECT_F(x, y, x + w, y + h),
-            RadiusX = outerR,
-            RadiusY = outerR,
-        };
-        _rt.FillRoundedRectangle(in outerRR, GetBrush(border));
-
-        float innerRadius = MathF.Max(ClampRadius(radius, w, h) - borderWidth, 0);
-        var innerRR = new D2D1_ROUNDED_RECT
-        {
-            Rect = new D2D1_RECT_F(x + borderWidth, y + borderWidth, x + w - borderWidth, y + h - borderWidth),
-            RadiusX = innerRadius,
-            RadiusY = innerRadius,
-        };
-        _rt.FillRoundedRectangle(in innerRR, GetBrush(background));
-    }
-
     public void FillEllipse(float x, float y, float w, float h, Color color)
     {
         if (color.A == 0)

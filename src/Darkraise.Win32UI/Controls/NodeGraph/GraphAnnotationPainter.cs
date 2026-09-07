@@ -45,10 +45,8 @@ public static class GraphAnnotationPainter
         // it has no edge of its own.
         bool drawsBorder = annotation.Bordered || selected;
 
-        // FillRoundedRectWithBorder paints the ring by drawing the outer shape in the border colour
-        // and the inner in the background, so "no border" is width 0 rather than a second overload,
-        // and "no fill" is the body painted in the border's colour — which is what a zero-width ring
-        // over a transparent body would look like anyway.
+        // FillRoundedRectWithBorder fills the body and then strokes the ring over it, so "no border"
+        // is width 0 rather than a second overload, and "no fill" is a transparent body.
         var background = annotation.Filled ? annotation.Fill ?? tokens.SurfaceRaised : Color.Transparent;
 
         // Tokens.Primary is a ColorSet, not a Color — .Base is the swatch, exactly as the edge
