@@ -230,6 +230,17 @@ public class Field : Panel
         {
             if (ReferenceEquals(_trailing, value))
                 return;
+
+            // Field OWNS its trailing control, exactly as it owns its input. RebuildRow only ever
+            // detaches whatever _trailing points at, so without this the outgoing control would keep
+            // its docked band in the row and stay interactive behind its replacement. A caller that
+            // wants to reuse a control must Detach it before assigning a replacement.
+            if (_trailing is not null)
+            {
+                DetachFromParent(_trailing);
+                ContainerControl.DisposeTree(_trailing);
+            }
+
             _trailing = value;
             RebuildRow();
         }
