@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -519,5 +519,51 @@ public class NodeGraphAnnotationTests
         graph.HandleKeyForTests(VkDelete, shift: false);
 
         Assert.Single(graph.Annotations);
+    }
+
+    /// <summary>
+    /// The painter places the caption by <c>TextVAlign</c>, so a grab band pinned to the top edge
+    /// would stop covering the text the moment a note centres it, and the click would fall through
+    /// to the canvas and start a marquee over the annotation the user aimed at.
+    /// </summary>
+    [Fact]
+    public void ACentredCaptionIsGrabbableWhereItIsDrawn()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        annotation.TextVAlign = 1;
+        graph.Annotations.Add(annotation);
+
+        Assert.Same(annotation, graph.AnnotationAt(200f, 150f));
+    }
+
+    [Fact]
+    public void ABottomCaptionIsGrabbableWhereItIsDrawn()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        annotation.TextVAlign = 2;
+        var tokens = ThemeManager.Current;
+        // Half a caption above the far edge of the inset text rect: inside the drawn text, and
+        // clear of the border band that already grabs the bottom edge itself.
+        float y = 300f - GraphAnnotationPainter.TextInset - tokens.FontSizeCaption / 2f;
+        graph.Annotations.Add(annotation);
+
+        Assert.Same(annotation, graph.AnnotationAt(200f, y));
+    }
+
+    /// <summary>
+    /// The paired negative: a top-aligned caption must leave the middle of the body ungrabbed, or
+    /// the tests above would pass against a hit test that simply returns every annotation the point
+    /// lands inside.
+    /// </summary>
+    [Fact]
+    public void ATopCaptionDoesNotGrabTheBodyBelowIt()
+    {
+        var graph = EmptyGraph();
+        var annotation = Annotation("group", 0f, 0f, 400f, 300f);
+        graph.Annotations.Add(annotation);
+
+        Assert.Null(graph.AnnotationAt(200f, 150f));
     }
 }

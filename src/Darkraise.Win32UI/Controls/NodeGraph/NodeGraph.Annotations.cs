@@ -102,7 +102,7 @@ public partial class NodeGraph
     private const float AnnotationGrabScreenBand = 8f;
 
     /// <summary>
-    /// The height of the band along the top that a press hits, derived from where the caption is
+    /// The height of the caption band that a press hits, derived from where the caption is
     /// actually drawn so the two cannot drift apart. Graph-space on purpose: it tracks drawn
     /// geometry, which scales with the canvas, unlike the border band.
     /// </summary>
@@ -114,6 +114,28 @@ public partial class NodeGraph
     /// </remarks>
     private static float AnnotationCaptionBandFor(GraphAnnotation annotation, ThemeTokens tokens) =>
         GraphAnnotationPainter.TextInset * 2f + (annotation.FontSize ?? tokens.FontSizeCaption);
+
+    /// <summary>
+    /// Where that band starts, in graph units, derived from where the painter puts the caption.
+    /// </summary>
+    /// <remarks>
+    /// The painter lays the caption out inside a rect inset by <see cref="GraphAnnotationPainter.TextInset"/>
+    /// on every edge and lets DrawText align it there (0 near, 1 centre, 2 far). The band wraps the
+    /// text with one inset of slack on each side, and that slack cancels against the painter's, so
+    /// the band ends up placed against the FULL height. Pinned to the top edge instead, the band
+    /// would stop covering a centred or bottom caption and a press on the visible text would fall
+    /// through to the canvas and start a marquee over the annotation it was aimed at.
+    /// </remarks>
+    private static float AnnotationCaptionBandTopFor(GraphAnnotation annotation, ThemeTokens tokens)
+    {
+        float band = AnnotationCaptionBandFor(annotation, tokens);
+        return annotation.TextVAlign switch
+        {
+            1 => annotation.Y + (annotation.Height - band) / 2f,
+            2 => annotation.Y + annotation.Height - band,
+            _ => annotation.Y,
+        };
+    }
 
     /// <summary>
     /// The topmost annotation whose border band or caption band contains a screen point, or null.
@@ -154,7 +176,10 @@ public partial class NodeGraph
 
             bool onBorder = p.X <= left + band || p.X >= right - band || p.Y <= top + band || p.Y >= bottom - band;
 
-            if (onBorder || p.Y <= top + AnnotationCaptionBandFor(annotation, Tokens))
+            float captionBand = AnnotationCaptionBandFor(annotation, Tokens);
+            float captionTop = AnnotationCaptionBandTopFor(annotation, Tokens);
+
+            if (onBorder || (p.Y >= captionTop && p.Y <= captionTop + captionBand))
                 return annotation;
         }
 
