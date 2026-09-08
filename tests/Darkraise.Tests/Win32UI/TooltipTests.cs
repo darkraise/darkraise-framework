@@ -1,6 +1,8 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
 using Xunit;
 
 [Collection("ThemeManager")]
@@ -43,5 +45,41 @@ public class TooltipTests
         using var scope = new MotionSettingsScope(false);
         Assert.Equal(500, new Tooltip().OpenDelay.TotalMilliseconds);
         Assert.Equal(700, new HoverCard().OpenDelay.TotalMilliseconds);
+    }
+
+    /// <summary>
+    /// The shim must come out of the scheduler even when the teardown runs DETACHED.
+    /// <see cref="ContainerControl.DisposeTree"/> nulls a control's Parent before disposing it, and
+    /// <c>FindOwnerWindow</c> walks Parent only — so a teardown that re-resolves the window through
+    /// the target resolves nothing, silently skips the unregister, and strands the shim in the
+    /// frame scheduler for the window's whole life. The shim carries the window it registered with;
+    /// that stamp is what the unregister has to use.
+    /// </summary>
+    [Fact]
+    public void ADetachedTarget_StillUnregistersTheShim()
+    {
+        ThemeManager.Initialize();
+        Tooltip.ResetWarmChainForTest();
+
+        var window = new Window { Width = 200, Height = 200 };
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        var trigger = new Button();
+        window.Add(trigger);
+
+        var tip = new Tooltip { Target = trigger };
+        trigger.OnMouseEnter();
+        Assert.True(
+            window.FrameScheduler!.IsRegisteredContinuousForTest(tip.HoverTickShimForTest),
+            "the dwell has to register the shim, or the rest of this test proves nothing"
+        );
+
+        // Remove routes through DisposeTree, which is the real order: detach first, dispose second.
+        window.Remove(trigger);
+        tip.Target = null;
+
+        Assert.False(
+            window.FrameScheduler!.IsRegisteredContinuousForTest(tip.HoverTickShimForTest),
+            "a target detached before teardown must not strand the shim"
+        );
     }
 }
