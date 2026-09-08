@@ -214,6 +214,21 @@ public class GraphMinimapTests
         Assert.Equal(120, map.Height);
     }
 
+    [Fact]
+    public void ViewportContainingTheGraphStillHasAVisibleOutline()
+    {
+        using var graph = Canvas();
+        graph.SetViewport(new GraphViewport(200, 200, 0.25f));
+        var map = graph.MinimapForTests!;
+        var context = Paint(map);
+        var outline = Assert.Single(
+            context.Rects.Where(rect => rect.Op == "DrawRectangle" && rect.Color == ThemeManager.Current.Primary.Base)
+        );
+        Assert.InRange(outline.X, 1f, map.Width - 1f);
+        Assert.InRange(outline.Y, 1f, map.Height - 1f);
+        Assert.True(outline.X + outline.W <= map.Width - 1f && outline.Y + outline.H <= map.Height - 1f);
+    }
+
     private static RecordingDrawingContext Paint(GraphMinimap map)
     {
         var context = new RecordingDrawingContext();

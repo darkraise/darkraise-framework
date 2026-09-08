@@ -12,6 +12,8 @@ internal static class NodeGraphDemos
 {
     public static IEnumerable<Entry> Entries()
     {
+        foreach (string state in new[] { "Unlocked", "Locked", "Read only", "Narrow" })
+            yield return new Entry("Graph toolbar " + state, IconKind.Settings, () => ToolbarDemo(state));
         foreach (var (label, width, height) in new[] { ("Small", 140, 94), ("Medium", 180, 120), ("Large", 260, 174) })
             yield return new Entry("Minimap " + label, IconKind.Map, () => MinimapDemo(width, height));
         yield return new Entry(
@@ -40,6 +42,48 @@ internal static class NodeGraphDemos
     }
 
     private static readonly string[] AssigneeOptions = ["Ada", "Alan", "Grace", "Linus"];
+
+    private static Control ToolbarDemo(string state)
+    {
+        var graph = new NodeGraph { Width = state == "Narrow" ? 220 : 580, Height = state == "Narrow" ? 180 : 380 };
+        graph.Options.Chrome.ShowZoomControls = true;
+        graph.Options.Chrome.ShowMinimap = true;
+        graph.Options.Toolbar.ReadOnly = state == "Read only";
+        if (state == "Locked")
+            graph.Options.Interaction.Interactive = false;
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "example",
+                X = 160,
+                Y = 40,
+                Width = 160,
+                Height = 80,
+            }
+        );
+        graph.Options.Toolbar.Tidy = () => graph.Nodes["example"]!.SetPosition(160, 40);
+        var root = new Panel { Layout = new DockLayout() };
+        root.Add(
+            Page(
+                "Graph toolbar",
+                "Zoom, selection, layout and view controls. Locked graphs use an accent toggle; short canvases scroll the toolbar.",
+                graph
+            )
+        );
+        var minimap = new CheckBox { Text = "Show minimap", IsChecked = true };
+        minimap.CheckedChanged += enabled => graph.Options.Chrome.ShowMinimap = enabled;
+        var dialog = new ModalDialog { Title = "Graph settings", Content = minimap };
+        var close = new Button { Text = "Close" };
+        close.Click += () => dialog.IsOpen = false;
+        dialog.Footer = close;
+        root.Add(dialog);
+        graph.Options.Toolbar.OpenSettings = () =>
+        {
+            minimap.IsChecked = graph.Options.Chrome.ShowMinimap;
+            dialog.IsOpen = true;
+        };
+        return root;
+    }
 
     private static Control MinimapDemo(int width, int height)
     {

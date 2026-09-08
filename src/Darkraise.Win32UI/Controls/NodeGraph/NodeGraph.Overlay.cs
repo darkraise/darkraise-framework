@@ -88,6 +88,8 @@ public partial class NodeGraph
 
     private void SyncPanelBounds(GraphPanel panel)
     {
+        if (panel.Content is GraphZoomControls controls)
+            controls.SetAvailableSize(Width - 2 * panel.EffectiveInset, Height - 2 * panel.EffectiveInset);
         if (panel.Content is GraphMinimap minimap)
         {
             int space = panel.EffectiveInset;
@@ -95,6 +97,7 @@ public partial class NodeGraph
             int availableHeight = Height - 2 * space;
             if (_zoomControls?.Parent is GraphPanel zoomPanel && IsBottom(panel.Position) == IsBottom(zoomPanel.Position))
             {
+                _zoomControls.SetAvailableSize(Width - 2 * zoomPanel.EffectiveInset, Height - 2 * zoomPanel.EffectiveInset);
                 zoomPanel.PerformLayout();
                 if (panel.Position == zoomPanel.Position)
                     availableHeight -= zoomPanel.Height + space;

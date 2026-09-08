@@ -95,8 +95,15 @@ internal sealed partial class GraphMinimap : ContainerControl
         }
         var a = MapToMinimap(_graph.ScreenToGraph(0, 0));
         var b = MapToMinimap(_graph.ScreenToGraph(_graph.Width, _graph.Height));
-        ctx.DrawRectangle(a.X, a.Y, b.X - a.X, b.Y - a.Y, Tokens.Primary.Base, 1f);
-        ViewportRectCountForTests++;
+        float left = Math.Clamp(a.X, ContentInset, Math.Max(ContentInset, Width - ContentInset));
+        float top = Math.Clamp(a.Y, ContentInset, Math.Max(ContentInset, Height - ContentInset));
+        float right = Math.Clamp(b.X, ContentInset, Math.Max(ContentInset, Width - ContentInset));
+        float bottom = Math.Clamp(b.Y, ContentInset, Math.Max(ContentInset, Height - ContentInset));
+        if (right > left && bottom > top)
+        {
+            ctx.DrawRectangle(left, top, right - left, bottom - top, Tokens.Primary.Base, 1f);
+            ViewportRectCountForTests++;
+        }
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)

@@ -13,6 +13,7 @@ public partial class NodeGraph
     private static readonly string[] ReconciledOptions =
     [
         nameof(GraphInteractionOptions.Interactive),
+        nameof(GraphToolbarOptions.ReadOnly),
         nameof(GraphViewportOptions.DetailFloor),
         nameof(GraphViewportOptions.MinZoom),
         nameof(GraphViewportOptions.MaxZoom),
@@ -75,6 +76,11 @@ public partial class NodeGraph
         switch (name)
         {
             case nameof(GraphInteractionOptions.Interactive):
+                if (Options.Toolbar.ReadOnly && Options.Interaction.Interactive)
+                {
+                    Options.Interaction.Interactive = false;
+                    break;
+                }
                 if (!Options.Interaction.Interactive)
                 {
                     CancelActiveGesture();
@@ -88,7 +94,7 @@ public partial class NodeGraph
                 }
 
                 // A programmatic write must not leave the lock button painting the opposite state.
-                _zoomControls?.SyncLockIcon();
+                _zoomControls?.SyncState();
                 break;
 
             case nameof(GraphViewportOptions.DetailFloor):
@@ -205,9 +211,15 @@ public partial class NodeGraph
                 }
                 break;
 
+            case nameof(GraphToolbarOptions.ReadOnly):
+                if (Options.Toolbar.ReadOnly)
+                    Options.Interaction.Interactive = false;
+                break;
+
             default:
                 break;
         }
+        _zoomControls?.SyncState();
     }
 
     /// <summary>Called from the constructor before any option is read.</summary>

@@ -30,6 +30,8 @@ public sealed partial class GraphOptions
 
     public GraphChromeOptions Chrome { get; } = new();
 
+    public GraphToolbarOptions Toolbar { get; } = new();
+
     public GraphCursorOptions Cursors { get; } = new();
 
     /// <summary>
@@ -63,6 +65,7 @@ public sealed partial class GraphOptions
         Edges.Changed = changed;
         Nodes.Changed = changed;
         Chrome.Changed = changed;
+        Toolbar.Changed = changed;
         Cursors.Changed = changed;
     }
 }
