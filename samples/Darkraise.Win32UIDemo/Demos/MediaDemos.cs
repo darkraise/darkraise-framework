@@ -979,7 +979,7 @@ internal static class MediaDemos
             )
         );
 
-        var zoomable = new ImageView { Width = 320, Height = 220 };
+        var zoomable = new WheelImageView { Width = 320, Height = 220 };
         zoomable.SetImage(disks, 200, 150);
         // Opens past contain-fit so the content clip is visibly load-bearing: at this zoom the scaled
         // image is wider and taller than its box, and must stay inside it rather than reaching the card.
@@ -988,6 +988,7 @@ internal static class MediaDemos
         void SyncZoom() =>
             zoomState.Text = zoomable.Zoom <= 1f ? "Fit (drag pans only past fit)" : $"Zoom {zoomable.Zoom:0.##}x — drag to pan";
         SyncZoom();
+        zoomable.ZoomChanged = SyncZoom;
         var zoomIn = new Button { Icon = IconKind.ZoomIn, Variant = ButtonVariant.Outline };
         zoomIn.Click += () =>
         {
@@ -1021,7 +1022,7 @@ internal static class MediaDemos
             new Label
             {
                 Text =
-                    "Zoom in or drag to pan: the enlarged image stays inside the ImageView's box "
+                    "Scroll to zoom around the pointer or drag to pan: the enlarged image stays inside the ImageView's box "
                     + "and never paints over this card.",
                 TextColor = ThemeColor.Muted,
                 Wrap = true,
@@ -1037,6 +1038,8 @@ internal static class MediaDemos
                 view.ZoomBy(1.25f);  // multiply the contain-fit scale (Zoom clamps to [0.1, 16])
                 view.ZoomBy(0.8f);
                 view.ResetView();    // back to fit, pan cleared
+                // In a subclass's OnMouseWheel override (window-client coordinates):
+                view.ZoomByAtWindowPoint(MathF.Pow(1.25f, e.Delta / 120f), e.X, e.Y);
                 // Past fit (Zoom > 1) a left-drag on the image pans it.
                 // ImageView sets BoxStyle.ClipContent, so the renderer clips its painting to the
                 // content box — a zoomed or panned image can never spill over a sibling.
@@ -1107,6 +1110,20 @@ internal static class MediaDemos
         stack.Add(FullViewerSection());
 
         return stack;
+    }
+
+    private sealed class WheelImageView : ImageView
+    {
+        internal Action? ZoomChanged { get; set; }
+
+        protected override bool OnMouseWheel(in MouseWheelEventArgs e)
+        {
+            if (e.Horizontal || e.Delta == 0)
+                return false;
+            ZoomByAtWindowPoint(MathF.Pow(1.25f, e.Delta / 120f), e.X, e.Y);
+            ZoomChanged?.Invoke();
+            return true;
+        }
     }
 
     // ── Size modes (T-3.4) ──────────────────────────────────────────────────────────────────────
