@@ -17,6 +17,26 @@ public class RetainedBitmapDeviceLossTests
     public RetainedBitmapDeviceLossTests() => ThemeManager.Initialize();
 
     [Fact]
+    public void AllocationPrunesDisposedRegistrationsWithoutDeviceLoss()
+    {
+        using var manager = new D2DRenderTargetManager(IntPtr.Zero);
+        using var target = D2DOffscreenHarness.CreateStandaloneRenderTarget(32);
+        using var retained = manager.CreateRetainedBitmap(target.RenderTarget, 2, 2);
+        var disposed = new List<RetainedBitmap>();
+        for (int index = 0; index < 1000; index++)
+        {
+            var bitmap = manager.CreateRetainedBitmap(target.RenderTarget, 2, 2);
+            bitmap.Dispose();
+            disposed.Add(bitmap);
+        }
+        using var current = manager.CreateRetainedBitmap(target.RenderTarget, 2, 2);
+        Assert.Equal(2, manager.LiveRetainedBitmapCount);
+        Assert.NotEqual(IntPtr.Zero, retained.NativeBitmap);
+        Assert.NotEqual(IntPtr.Zero, current.NativeBitmap);
+        GC.KeepAlive(disposed);
+    }
+
+    [Fact]
     public void DeviceLoss_FiresContentLost_AndHandleSurvives()
     {
         using var manager = new D2DRenderTargetManager(IntPtr.Zero);
