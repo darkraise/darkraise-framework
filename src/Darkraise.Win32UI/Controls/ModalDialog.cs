@@ -60,7 +60,21 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     private const int MinCardW = 280;
     private const int MaxCardW = 560;
     private const int MaxCardH = 600;
-    private const int Margin = 40;
+    private int _outerMargin = 40;
+
+    public int OuterMargin
+    {
+        get => _outerMargin;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (_outerMargin == value)
+                return;
+            _outerMargin = value;
+            PerformLayout();
+            Invalidate();
+        }
+    }
 
     public ModalDialog()
     {
@@ -111,9 +125,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// <summary>
     /// Fixed card width in DIPs, overriding the default content-sized [<see cref="MinCardW"/>,
     /// <see cref="MaxCardW"/>] clamp. Null (default) preserves the existing auto-sizing behavior
-    /// exactly. Still capped to the owner bounds minus <see cref="Margin"/> — a card wider than its
+    /// exactly. Still capped to the owner bounds minus <see cref="OuterMargin"/> — a card wider than its
     /// own window is a bug, not a feature — so a large value degrades gracefully in most owners,
-    /// floored at <see cref="MinCardW"/> below a <see cref="Margin"/>*2 + <see cref="MinCardW"/>-wide
+    /// floored at <see cref="MinCardW"/> below a <see cref="OuterMargin"/>*2 + <see cref="MinCardW"/>-wide
     /// owner. <see cref="AlertDialog"/> sets 360 (modals.md's fixed Small size), comfortably under
     /// that cap in any realistic window.
     /// </summary>
@@ -122,7 +136,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// <summary>
     /// Fixed card height in DIPs, overriding the default content-sized clamp against
     /// <see cref="MaxCardH"/>. Null (default) preserves the existing auto-sizing behavior exactly.
-    /// Capped to the owner bounds minus <see cref="Margin"/>, mirroring <see cref="CardWidth"/>'s
+    /// Capped to the owner bounds minus <see cref="OuterMargin"/>, mirroring <see cref="CardWidth"/>'s
     /// window clamp above — floored at header height + <see cref="Pad"/>, or header height +
     /// <see cref="FooterH"/> when <see cref="Footer"/> is set (the card can never be shorter than
     /// its own header plus footer).
@@ -729,12 +743,12 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         // (client width below Margin*2 + MinCardW, or height below Margin*2 + headerH+Pad) can
         // still see the card extend past its edge — the guarantee is "degrades to the floor", not
         // "never overflows any owner".
-        int windowMaxW = System.Math.Max(bounds.Width - Margin * 2, MinCardW);
+        int windowMaxW = System.Math.Max(bounds.Width - OuterMargin * 2, MinCardW);
         int maxW = CardWidth is { } cardWidth
             ? System.Math.Min(cardWidth, windowMaxW)
-            : System.Math.Clamp(bounds.Width - Margin * 2, MinCardW, MaxCardW);
+            : System.Math.Clamp(bounds.Width - OuterMargin * 2, MinCardW, MaxCardW);
 
-        int windowMaxH = System.Math.Max(bounds.Height - Margin * 2, headerH + Pad);
+        int windowMaxH = System.Math.Max(bounds.Height - OuterMargin * 2, headerH + Pad);
         int maxH = CardHeight is { } cardHeight ? System.Math.Min(cardHeight, windowMaxH) : System.Math.Min(MaxCardH, windowMaxH);
         int innerMaxW = System.Math.Max(maxW - Pad - BodyPadR, 0);
         int maxBodyH = System.Math.Max(maxH - headerH - BodyPad * 2 - footerReserve, 0);
