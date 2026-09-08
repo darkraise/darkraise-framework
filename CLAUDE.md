@@ -117,7 +117,7 @@ branch is checked out, and the bug it fixed comes back.
 ### Project Configuration
 - **`Nullable enable`** in all `.csproj` files; **`ImplicitUsings enable`** and **`LangVersion latest`** in all except a few outliers (the source generator omits `ImplicitUsings`; `Darkraise.Tests` omits `LangVersion`)
 - **File-scoped namespaces** throughout (no block-scoped namespaces)
-- **`AllowUnsafeBlocks`** only in projects doing native/Direct2D/COM interop: `Darkraise`, `Darkraise.Win32UI`, `Darkraise.Win32UI.Legacy`, and the `Win32UIDemo` / `AutomationHelper` samples
+- **`AllowUnsafeBlocks`** only in projects doing native/Direct2D/COM interop: `Darkraise`, `Darkraise.Win32UI`, and the `Win32UIDemo` / `AutomationHelper` samples
 
 ## Project Architecture
 
@@ -188,7 +188,6 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Darkraise.Jobs.EFCore** - `EfCoreJobStorage` (`UseEfCoreStorage()` on `JobsBuilder`), `EfCoreJobStorageOptions` (TablePrefix, Schema, AutoCreateTables)
 - **Darkraise.Logging.Serilog** - Serilog sink adapter
 - **Darkraise.Logging.OpenTelemetry** - OpenTelemetry enricher
-- **Darkraise.Win32UI.Legacy** - Earlier Win32UI implementation (`Core/`, `Graphics/`) retained for reference/backward compatibility; superseded by `Darkraise.Win32UI`
 - **Darkraise.WpfEx** - WPF framework (zero third-party deps, custom MVVM):
   - `DarkraiseApplication`, `ApplicationBootstrapper`, `ApplicationConfiguration`, `ApplicationExitCodes`, `DarkraiseTheme` (static: `SetPrimaryColor`/`ResetPrimaryColor`, font customization), `RelayCommand`/`RelayCommand<T>`
   - **Mvvm/** - WPF-specific MVVM: `IWindowManager`, `WindowManager`, `ViewLocator` (convention: `FooViewModel` → `FooView`), `ViewModelPresenter`, `DataTemplateBinder` (the `IScreen`/`IConductor`/`OneActiveConductor` abstractions come from core `Darkraise.Mvvm`)

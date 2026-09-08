@@ -11,7 +11,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <!-- Packable projects opt in explicitly; everything else (samples, tests, legacy) must never pack. -->
+    <!-- Packable projects opt in explicitly; everything else (samples, tests) must never pack. -->
     <IsPackable>false</IsPackable>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
