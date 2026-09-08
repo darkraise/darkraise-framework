@@ -58,6 +58,26 @@ public class RetainedBitmapDeviceLossTests
     }
 
     [Fact]
+    public void DeviceLossCallbackCanReplaceOtherImagesWithoutRepeatingNotifications()
+    {
+        using var manager = new D2DRenderTargetManager(IntPtr.Zero);
+        using var original = D2DOffscreenHarness.CreateStandaloneRenderTarget(32);
+        using var replacement = D2DOffscreenHarness.CreateStandaloneRenderTarget(32);
+        using var first = manager.CreateRetainedBitmap(original.RenderTarget, 2, 2);
+        using var last = manager.CreateRetainedBitmap(original.RenderTarget, 2, 2);
+        int losses = 0;
+        last.ContentLost += () =>
+        {
+            losses++;
+            first.Dispose();
+            using var transient = manager.CreateRetainedBitmap(replacement.RenderTarget, 2, 2);
+        };
+        manager.SimulateDeviceLoss(replacement.RenderTarget);
+        Assert.Equal(1, losses);
+        Assert.NotEqual(IntPtr.Zero, last.NativeBitmap);
+    }
+
+    [Fact]
     public void FullRectCopyAfterLoss_ClearsContentLost()
     {
         using var manager = new D2DRenderTargetManager(IntPtr.Zero);
