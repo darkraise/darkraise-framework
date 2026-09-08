@@ -12,6 +12,8 @@ internal static class NodeGraphDemos
 {
     public static IEnumerable<Entry> Entries()
     {
+        foreach (var (label, width, height) in new[] { ("Small", 140, 94), ("Medium", 180, 120), ("Large", 260, 174) })
+            yield return new Entry("Minimap " + label, IconKind.Map, () => MinimapDemo(width, height));
         yield return new Entry(
             "NodeGraph",
             IconKind.Waypoints,
@@ -38,6 +40,74 @@ internal static class NodeGraphDemos
     }
 
     private static readonly string[] AssigneeOptions = ["Ada", "Alan", "Grace", "Linus"];
+
+    private static Control MinimapDemo(int width, int height)
+    {
+        var root = new Panel { Layout = new DockLayout() };
+        var graph = new NodeGraph();
+        graph.RegisterNodeType("default", _ => new Panel());
+        graph.Options.Chrome.ShowMinimap = true;
+        graph.Options.Chrome.ShowZoomControls = true;
+        graph.Options.Chrome.MinimapWidth = width;
+        graph.Options.Chrome.MinimapHeight = height;
+        graph.Options.Chrome.MinimapMarkerInset = 1;
+        graph.Options.Chrome.MinimapPosition = GraphPanelPosition.BottomRight;
+        graph.Options.Chrome.ZoomControlsPosition = GraphPanelPosition.BottomLeft;
+        for (int i = 0; i < 9; i++)
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = "sparse" + i,
+                    X = 80 + i % 3 * 130,
+                    Y = 50 + i / 3 * 70,
+                    Width = 80,
+                    Height = 40,
+                }
+            );
+        for (int i = 0; i < 18; i++)
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = "adjacent" + i,
+                    X = 600 + i % 6 * 40,
+                    Y = 50 + i / 6 * 40,
+                    Width = 40,
+                    Height = 40,
+                }
+            );
+        for (int i = 0; i < 80; i++)
+            graph.Nodes.Add(
+                new GraphNode
+                {
+                    Id = "dense" + i,
+                    X = 340 + i % 10 * 3,
+                    Y = 390 + i / 10 * 3,
+                    Width = 40,
+                    Height = 40,
+                }
+            );
+        graph.SelectNode(graph.Nodes["dense0"]!);
+        var hint = new Label
+        {
+            Text = "Sparse, adjacent and overlapping nodes. Drag the minimap's upper-left grip to resize; click to navigate.",
+            Wrap = true,
+        };
+        var section = Section(
+            "Minimap",
+            """
+            graph.Options.Chrome.ShowMinimap = true;
+            graph.Options.Chrome.MinimapWidth = 180;
+            graph.Options.Chrome.MinimapHeight = 120;
+            graph.Options.Chrome.MinimapMarkerInset = 1;
+            graph.MinimapResizeCompleted += (width, height) => SaveSize(width, height);
+            """,
+            hint
+        );
+        ((DockLayout)root.Layout).SetDockPosition(section, DockPosition.Top);
+        root.Add(section);
+        root.Add(graph);
+        return root;
+    }
 
     private static readonly string[] PriorityOptions = ["Low", "Medium", "High"];
 

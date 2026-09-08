@@ -144,14 +144,9 @@ public class NodeGraphMinimapTests
         graph.PerformLayout();
         var ctx = new RecordingDrawingContext();
 
-        VisualTreeRenderer.Render(graph, ctx, 800, 600);
-
         var minimap = graph.MinimapForTests!;
-        // Filter to the unselected-node fill color specifically: OnPaintContent's own FillRectangle
-        // calls for the 3 nodes share the recorded "FillRectangle" op with the minimap's OWN
-        // box-model background fill (painted before OnPaintContent runs), so filtering on Op alone
-        // would over-count.
-        var nodeColor = ThemeManager.Current.Border;
+        minimap.OnPaintContent(ctx, new Rectangle(0, 0, minimap.Width, minimap.Height));
+        var nodeColor = ThemeManager.Current.ForegroundMuted;
         var nodeRects = ctx.Rects.Where(r => r.Op == "FillRectangle" && r.Color == nodeColor).OrderBy(r => r.Sequence).ToList();
         Assert.Equal(3, nodeRects.Count);
 

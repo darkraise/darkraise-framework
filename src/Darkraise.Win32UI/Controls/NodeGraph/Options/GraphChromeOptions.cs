@@ -8,6 +8,27 @@ public sealed class GraphChromeOptions : GraphOptionsGroup
     private GraphPanelPosition _zoomControlsPosition = GraphPanelPosition.BottomLeft;
     private GraphPanelPosition _minimapPosition = GraphPanelPosition.BottomRight;
     private GraphBackground _background;
+    private int _minimapWidth = 180;
+    private int _minimapHeight = 120;
+    private float _minimapMarkerInset = 1f;
+
+    public int MinimapWidth
+    {
+        get => _minimapWidth;
+        set => Set(ref _minimapWidth, Math.Clamp(value, 120, 360));
+    }
+
+    public int MinimapHeight
+    {
+        get => _minimapHeight;
+        set => Set(ref _minimapHeight, Math.Clamp(value, 80, 240));
+    }
+
+    public float MinimapMarkerInset
+    {
+        get => _minimapMarkerInset;
+        set => Set(ref _minimapMarkerInset, float.IsFinite(value) ? Math.Clamp(value, 0f, 4f) : 1f);
+    }
 
     /// <summary>Show the graph overview minimap. Default false.</summary>
     public bool ShowMinimap

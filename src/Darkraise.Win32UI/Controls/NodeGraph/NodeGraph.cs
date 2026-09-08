@@ -189,6 +189,7 @@ public partial class NodeGraph : ContainerControl
 
     internal void OnNodeLabelChanged(GraphNode node)
     {
+        InvalidateMinimapGeometry();
         if (_builtInLabels.TryGetValue(node.Id, out var label))
         {
             label.Text = node.Label ?? node.Id;
@@ -269,6 +270,7 @@ public partial class NodeGraph : ContainerControl
 
     internal void OnNodeAdded(GraphNode node)
     {
+        InvalidateMinimapGeometry();
         InvalidateLastGeometryMetrics();
         var host = new GraphNodeHost(node);
         _hosts[node.Id] = host;
@@ -295,6 +297,7 @@ public partial class NodeGraph : ContainerControl
 
     internal void OnNodeRemoved(GraphNode node)
     {
+        InvalidateMinimapGeometry();
         InvalidateLastGeometryMetrics();
         UnindexAttachment(node);
 
@@ -445,6 +448,7 @@ public partial class NodeGraph : ContainerControl
     /// </summary>
     internal void OnNodeShapeChanged(GraphNode node)
     {
+        InvalidateMinimapGeometry();
         InvalidateEdgeGeometryAround(node);
         OnNodeRestyled(node);
     }
@@ -457,6 +461,7 @@ public partial class NodeGraph : ContainerControl
     /// </summary>
     internal void OnNodeReplaced(GraphNode oldNode, GraphNode newNode)
     {
+        InvalidateMinimapGeometry();
         InvalidateLastGeometryMetrics();
         BeginSelectionBatch();
         try

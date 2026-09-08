@@ -24,6 +24,7 @@ public partial class NodeGraph
         nameof(GraphChromeOptions.ShowMinimap),
         nameof(GraphChromeOptions.ZoomControlsPosition),
         nameof(GraphChromeOptions.MinimapPosition),
+        nameof(GraphChromeOptions.MinimapWidth),
         nameof(GraphCursorOptions.Minimap),
     ];
 
@@ -156,15 +157,25 @@ public partial class NodeGraph
                     _zoomControls = null;
                 }
 
+                RepositionPanelHosting(_minimap, Options.Chrome.MinimapPosition);
                 Invalidate();
                 break;
 
             case nameof(GraphChromeOptions.ZoomControlsPosition):
                 RepositionPanelHosting(_zoomControls, Options.Chrome.ZoomControlsPosition);
+                RepositionPanelHosting(_minimap, Options.Chrome.MinimapPosition);
                 break;
 
             case nameof(GraphChromeOptions.MinimapPosition):
                 RepositionPanelHosting(_minimap, Options.Chrome.MinimapPosition);
+                _minimap?.PerformLayout();
+                break;
+
+            case nameof(GraphChromeOptions.MinimapWidth):
+            case nameof(GraphChromeOptions.MinimapHeight):
+            case nameof(GraphChromeOptions.MinimapMarkerInset):
+                RepositionPanelHosting(_minimap, Options.Chrome.MinimapPosition);
+                _minimap?.Invalidate();
                 break;
 
             case nameof(GraphChromeOptions.ShowMinimap):

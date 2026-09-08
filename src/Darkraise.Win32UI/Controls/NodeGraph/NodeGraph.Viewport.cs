@@ -175,6 +175,7 @@ public partial class NodeGraph
 
     internal void OnNodeMoved(GraphNode node)
     {
+        InvalidateMinimapGeometry();
         InvalidateLastGeometryMetrics();
         NodeMovedCountForTests++;
         SyncNodeHostBounds(node);
@@ -195,6 +196,7 @@ public partial class NodeGraph
     /// </summary>
     internal void OnNodeVisibilityChanged(GraphNode node)
     {
+        InvalidateMinimapGeometry();
         InvalidateLastGeometryMetrics();
         SyncNodeHostBounds(node);
         if (Options.Edges.RouteAroundObstacles)
