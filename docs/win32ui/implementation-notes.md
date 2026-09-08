@@ -373,3 +373,34 @@ Seven primitives (`Box`, `Stack`, `Inline`, `Center`, `Container`, `Section`, `G
 - **Append-only at the top.** Each new phase or significant change gets a new dated section.
 - **Cross-link to commit hashes** when commits land. Decision text stays here; the diff stays in git.
 - **Open questions stay open** until you confirm or revise — I won't silently close them.
+
+## 2026-09-08 — Explicit shaped glyph advances
+
+`IShapedTextContext` and `ShapedText.Create` shape bounded single-line Unicode text
+with caller-supplied `TextCluster` boundaries and advances. DirectWrite analyzes the
+whole run; the capture retains font-face references, glyphs, offsets, and cluster maps.
+Overlapping engine/native clusters share one placement, preserving ligatures and
+fallback fragments without changing the caller's grid. Independent clusters remain
+in logical input order, including right-to-left scripts. Paragraph bidirectional
+reordering is deliberately outside this contract.
+
+Dispose each `ShapedText` after its final draw. Font/layout creation is independent
+of the render target, so device recreation does not invalidate the shaped data.
+Callers reserve `ShapedText.ReservationBytes(length)` before shaping and bound their
+cache; the allowance is conservative accounting for retained data and native working
+state, not an operating-system working-set guarantee. The maximum is 4,096 UTF-16
+units per run. Malformed UTF-16, split surrogates, incomplete coverage, controls,
+line breaks, and invalid advances are rejected before calling DirectWrite.
+
+Native AOT uses generated COM callbacks. DeviceContext7 color-glyph drawing is queried
+at runtime, with monochrome glyph drawing on older targets. The raw method slot 122
+matches Windows SDK 10.0.26100 `d2d1_3.h`, including bitmap snapping. Drawing restores
+the caller's transform, and disposing the context releases the color interface.
+`IDrawingContext.SetClip(float, float, float, float)` preserves fractional row edges in
+Direct2D; its default implementation encloses the rectangle for integer-only backends.
+
+Darkminal's separate Native AOT rendering probe captured and inspected Unicode, color
+emoji, decoration, selection, and cursor fixtures at simulated 100–200% scaling on
+2026-09-08. Its surface probe verified native text input, frame exchange, links,
+resize, hidden output, restoration, and budget release. Actual mixed-monitor changes
+and Asian IME candidate placement remain application qualification gates.
