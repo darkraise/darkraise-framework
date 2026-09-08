@@ -155,6 +155,15 @@ public class Window : ContainerControl
     /// <summary>Register a native child HWND for message routing to its owning control.</summary>
     internal void RegisterNativeChild(IntPtr childHwnd, Control owner) => _nativeChildOwners[childHwnd] = owner;
 
+    internal bool HasNativeChildForTest(IntPtr childHwnd) => _nativeChildOwners.ContainsKey(childHwnd);
+
+    /// <summary>Test seam: put a control in the blink set without a real window handle.
+    /// <see cref="RegisterCaretBlinker"/> refuses to when there is none, because it also starts the
+    /// timer — so a headless suite cannot observe the removal it is the point of.</summary>
+    internal void AddCaretBlinkerForTest(Control control) => _caretBlinkers.Add(control);
+
+    internal bool HasCaretBlinkerForTest(Control control) => _caretBlinkers.Contains(control);
+
     /// <summary>Unregister a native child HWND.</summary>
     internal void UnregisterNativeChild(IntPtr childHwnd) => _nativeChildOwners.Remove(childHwnd);
 

@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
@@ -688,8 +688,8 @@ public class TextBox : Control, IFrameTickable
         }
 
         // Register for message routing in retained mode
-        if (IsVisualNode)
-            OwnerWindow?.RegisterNativeChild(_editHandle, this);
+        if (IsVisualNode && OwnerWindow is { } router)
+            RegisterNativeChild(router, _editHandle);
 
         // Forward the EDIT's mouse-wheel to the window so an enclosing ScrollViewer scrolls, and
         // route Enter/Esc to Submitted/Cancelled.
@@ -1126,6 +1126,7 @@ public class TextBox : Control, IFrameTickable
         if (_editHandle != IntPtr.Zero)
             NativeMethods.SetFocus(_editHandle);
         OwnerWindow?.RegisterCaretBlinker(this);
+        _caretBlinkRegistrar = OwnerWindow;
         InvalidateBoxStyle(animate: false);
         FocusGained?.Invoke();
     }
@@ -1134,7 +1135,7 @@ public class TextBox : Control, IFrameTickable
     {
         base.OnLostFocus();
         _editHasFocus = false;
-        OwnerWindow?.UnregisterCaretBlinker(this);
+        ReleaseCaretBlinker();
         InvalidateBoxStyle(animate: false);
         FocusLost?.Invoke();
     }
@@ -1432,10 +1433,14 @@ public class TextBox : Control, IFrameTickable
             _backgroundBrush = IntPtr.Zero;
         }
 
+        // Outside the handle guard, and through the recorded registration rather than the live
+        // tree: this runs from OnDisposing, where DisposeTree has already nulled IsVisualNode,
+        // OwnerWindow and Parent. Resolving the window again finds nothing, so the entry outlived
+        // the handle it named — and the window kept routing to, and holding, a disposed control.
+        ReleaseNativeChild();
+
         if (_editHandle != IntPtr.Zero)
         {
-            if (IsVisualNode)
-                OwnerWindow?.UnregisterNativeChild(_editHandle);
             // Restore the original EDIT proc before destroying (undo the subclass).
             if (_editOrigProcs.TryGetValue(_editHandle, out var origProc))
             {
@@ -1450,12 +1455,49 @@ public class TextBox : Control, IFrameTickable
         _editHandle = IntPtr.Zero;
     }
 
+    /// <summary>
+    /// The window this control registered its native EDIT with, and the handle it registered under.
+    /// Recorded rather than re-resolved: the release runs from <c>OnDisposing</c>, and
+    /// <c>ContainerControl.DisposeTree</c> nulls <c>IsVisualNode</c>, <c>OwnerWindow</c> and
+    /// <c>Parent</c> before that. The handle rides along so the release names exactly what the
+    /// registration named, whatever <c>_editHandle</c> has since become.
+    /// </summary>
+    private (Window Window, IntPtr Handle)? _nativeChildRegistration;
+
+    /// <summary>The window this control's caret blink is subscribed to, recorded for the same
+    /// reason. A blinker left in the set is worse than a stale routing entry: the window walks that
+    /// set on every blink tick and invalidates a disposed control.</summary>
+    private Window? _caretBlinkRegistrar;
+
+    private void RegisterNativeChild(Window window, IntPtr handle)
+    {
+        window.RegisterNativeChild(handle, this);
+        _nativeChildRegistration = (window, handle);
+    }
+
+    private void ReleaseNativeChild()
+    {
+        if (_nativeChildRegistration is not { } registration)
+            return;
+
+        registration.Window.UnregisterNativeChild(registration.Handle);
+        _nativeChildRegistration = null;
+    }
+
+    private void ReleaseCaretBlinker()
+    {
+        _caretBlinkRegistrar?.UnregisterCaretBlinker(this);
+        _caretBlinkRegistrar = null;
+    }
+
+    /// <summary>Test seam: a headless suite has no real EDIT, so it cannot reach the registration
+    /// through the creation path. Registers exactly as that path does.</summary>
+    internal void RegisterNativeChildForTest(Window window, IntPtr handle) => RegisterNativeChild(window, handle);
+
     protected override void OnDisposing()
     {
         _busySpinner.Stop(this);
-        // Defensive: drop blink subscription if the control is torn down while focused.
-        if (_editHasFocus)
-            OwnerWindow?.UnregisterCaretBlinker(this);
+        ReleaseCaretBlinker();
         DestroyEditResources();
     }
 
