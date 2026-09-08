@@ -245,6 +245,9 @@ internal sealed class D2DRenderTargetManager : IDisposable
         System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
 
         var handle = new RetainedBitmap(native, width, height, _deviceGeneration, this);
+        _retainedBitmaps.RemoveAll(static reference =>
+            !reference.TryGetTarget(out var bitmap) || bitmap.NativeBitmap == IntPtr.Zero
+        );
         _retainedBitmaps.Add(new WeakReference<RetainedBitmap>(handle));
         return handle;
     }
