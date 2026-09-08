@@ -248,6 +248,16 @@ public interface IDrawingContext : IDisposable
         throw new NotSupportedException("This drawing backend does not support retained bitmaps.");
 
     /// <summary>
+    /// Rasterize an independent drawing into a retained bitmap of physical pixel dimensions.
+    /// The callback uses logical coordinates scaled by <paramref name="scale"/>. Returns null
+    /// when the backend cannot preserve its drawing capabilities in a retained image.
+    /// </summary>
+    RetainedBitmap? Rasterize(int width, int height, float scale, Action<IDrawingContext> draw) => null;
+
+    /// <summary>Whether this context can attempt retained rasterization at the requested physical size.</summary>
+    bool CanRasterize(int width, int height) => false;
+
+    /// <summary>
     /// Whether this context is allowed to draw <paramref name="bitmap"/>. A retained bitmap belongs to the
     /// device that allocated it; handing one to a context on a different device is not a degraded draw but
     /// a failed one, and Direct2D discards the whole batch — including the clear — when it happens. The

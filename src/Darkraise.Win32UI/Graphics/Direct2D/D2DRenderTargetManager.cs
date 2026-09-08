@@ -156,14 +156,13 @@ internal sealed class D2DRenderTargetManager : IDisposable
     private unsafe void RecreateBitmaps(ID2D1RenderTarget renderTarget)
     {
         _deviceGeneration++;
-
-        for (int i = _retainedBitmaps.Count - 1; i >= 0; i--)
+        PruneRetainedBitmaps();
+        // Content-loss callbacks may dispose and allocate other images, changing the registry.
+        var pending = _retainedBitmaps.ToArray();
+        for (int i = pending.Length - 1; i >= 0; i--)
         {
-            if (!_retainedBitmaps[i].TryGetTarget(out var handle) || handle.NativeBitmap == IntPtr.Zero)
-            {
-                _retainedBitmaps.RemoveAt(i); // prune dead weak refs and disposed handles (Fix 1)
+            if (!pending[i].TryGetTarget(out var handle) || handle.NativeBitmap == IntPtr.Zero)
                 continue;
-            }
 
             var size = new D2D1_SIZE_U((uint)handle.Width, (uint)handle.Height);
             var props = new D2D1_BITMAP_PROPERTIES
@@ -244,13 +243,29 @@ internal sealed class D2DRenderTargetManager : IDisposable
         int hr = renderTarget.CreateBitmap(size, IntPtr.Zero, 0, (IntPtr)(&props), out IntPtr native);
         System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
 
-        var handle = new RetainedBitmap(native, width, height, _deviceGeneration, this);
+        return AdoptRetainedBitmap(native, width, height);
+    }
+
+    internal RetainedBitmap AdoptRetainedBitmap(IntPtr native, int width, int height)
+    {
+        try
+        {
+            var handle = new RetainedBitmap(native, width, height, _deviceGeneration, this);
+            PruneRetainedBitmaps();
+            _retainedBitmaps.Add(new WeakReference<RetainedBitmap>(handle));
+            return handle;
+        }
+        catch
+        {
+            ComHelper.ReleaseRaw(native);
+            throw;
+        }
+    }
+
+    private void PruneRetainedBitmaps() =>
         _retainedBitmaps.RemoveAll(static reference =>
             !reference.TryGetTarget(out var bitmap) || bitmap.NativeBitmap == IntPtr.Zero
         );
-        _retainedBitmaps.Add(new WeakReference<RetainedBitmap>(handle));
-        return handle;
-    }
 
     public void Dispose()
     {
