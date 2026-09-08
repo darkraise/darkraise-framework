@@ -12,7 +12,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class TabControl : ContainerControl, IScrollable
+public partial class TabControl : ContainerControl, IScrollable
 {
     // Strip sits along the top or left edge; content fills the remainder.
     private const int LeftStripWidth = 160;
@@ -833,6 +833,12 @@ public class TabControl : ContainerControl, IScrollable
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
+
+        if (button == MouseButton.Right)
+        {
+            ShowTabContextMenu(x, y);
+            return;
+        }
 
         if (button == MouseButton.Left)
         {
