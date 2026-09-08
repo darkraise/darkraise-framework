@@ -16,6 +16,8 @@ public class App : DarkraiseApplication
         config.Surface = SurfacePalette.Neutral;
         config.PersistTheme = true;
         config.Assemblies = [typeof(App).Assembly];
+        if (Environment.GetEnvironmentVariable("DRUI_CAPTURE_DIR") is not null)
+            config.RootWindowShowMode = WindowShowMode.Hidden;
     }
 
     protected override void ConfigureServices(IServiceRegistry services) { }
