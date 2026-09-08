@@ -20,7 +20,7 @@ internal static class TrayIconDemos
             () =>
                 Page(
                     "Tray icon",
-                    "A system tray (notification area) icon. It owns a hidden message-only window; clicks and "
+                    "A system tray (notification area) icon. It owns a hidden top-level window; clicks and "
                         + "notifications are dispatched on the UI thread, so handlers can touch windows and view models.",
                     BuildPage()
                 )
@@ -45,6 +45,11 @@ internal static class TrayIconDemos
         {
             SetStatus("Left-clicked → window activated");
             host.Activate();
+        };
+        tray.RegistrationFailed += () =>
+        {
+            host.Activate();
+            SetStatus("Tray registration failed; the window remains available.");
         };
         tray.DoubleClick += () => SetStatus("Double-clicked");
         tray.RightClick += () => SetStatus("Right-clicked (context menu)");
@@ -79,7 +84,11 @@ internal static class TrayIconDemos
             {
                 Text = "Hide icon",
                 Icon = IconKind.EyeOff,
-                Command = new RelayCommand(tray.Hide),
+                Command = new RelayCommand(() =>
+                {
+                    host.Activate();
+                    tray.Hide();
+                }),
             }
         );
         tray.ContextMenu = menu;
@@ -114,11 +123,24 @@ internal static class TrayIconDemos
             Section(
                 "Visibility",
                 "var tray = new TrayIcon { Icon = AppIcon.FromKind(IconKind.Sparkles), Tooltip = \"My App\" };\n"
-                    + "tray.Show();   // adds it to the notification area\n"
+                    + "if (tray.TryShow()) window.Hide(); // hide only after registration succeeds\n"
                     + "tray.Hide();   // removes it",
                 Row(
-                    Action("Show in tray", ButtonVariant.Primary, t => t.Show()),
-                    Action("Hide", ButtonVariant.Secondary, t => t.Hide())
+                    Action(
+                        "Show in tray",
+                        ButtonVariant.Primary,
+                        t => SetStatus(t.TryShow() ? "Tray icon registered" : "Tray registration failed")
+                    ),
+                    Action("Hide icon", ButtonVariant.Secondary, t => t.Hide()),
+                    Action(
+                        "Hide window",
+                        ButtonVariant.Secondary,
+                        t =>
+                        {
+                            if (t.TryShow() && _status is { } status)
+                                HostOf(status)?.Hide();
+                        }
+                    )
                 )
             )
         );

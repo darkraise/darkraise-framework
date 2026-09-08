@@ -233,3 +233,11 @@ bidirectional layout. It does not install missing fonts. Applications own cache
 budgets, cell geometry, decorations, selection, and terminal protocol behavior.
 Native AOT captures cover simulated display scales; actual monitor transitions and
 Asian IME interaction still require application-level qualification.
+## Tray lifecycle qualification
+
+TrayIcon uses a hidden top-level window for TaskbarCreated recovery. Hosts should
+hide only after TryShow succeeds and restore on RegistrationFailed. Window.Hide
+preserves the control tree; use Activate to restore it. Repeated Window.Show still
+rebuilds rendering state and is unsuitable for repeated tray restoration.
+Explorer restart and logoff need isolated-machine qualification. Tray keyboard
+selection uses the existing legacy shell callback protocol.

@@ -381,6 +381,13 @@ public partial class Window : ContainerControl
 
     // ── Window commands ──
 
+    /// <summary>Hide the existing window without closing it or disposing its controls.</summary>
+    public void Hide()
+    {
+        if (Handle != IntPtr.Zero)
+            Visible = false;
+    }
+
     /// <summary>Minimize the window.</summary>
     public void Minimize()
     {
@@ -412,6 +419,7 @@ public partial class Window : ContainerControl
         if (Handle == IntPtr.Zero)
             return;
         NativeMethods.ShowWindow(Handle, NativeMethods.IsIconic(Handle) ? NativeConstants.SW_RESTORE : NativeConstants.SW_SHOW);
+        Visible = true;
         NativeMethods.SetForegroundWindow(Handle);
     }
 
