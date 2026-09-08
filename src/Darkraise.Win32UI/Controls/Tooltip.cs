@@ -320,7 +320,23 @@ public class Tooltip : Popover
         }
     }
 
-    private void UnregisterShim() => TargetOwnerWindow()?.FrameScheduler?.UnregisterContinuous(_hoverTickShim);
+    /// <summary>
+    /// Unregister through the window the shim was REGISTERED with, which <see cref="RegisterShim"/>
+    /// stamped on it. Re-resolving through the target instead fails silently the moment teardown has
+    /// detached it — <see cref="ContainerControl.DisposeTree"/> nulls Parent before calling Dispose,
+    /// and <c>FindOwnerWindow</c> walks Parent only — leaving the shim in the scheduler for the rest
+    /// of the window's life. The target walk stays as a fallback for a shim that was never stamped,
+    /// where there is nothing registered to remove anyway.
+    /// </summary>
+    private void UnregisterShim()
+    {
+        var win = _hoverTickShim.OwnerWindow ?? TargetOwnerWindow();
+        win?.FrameScheduler?.UnregisterContinuous(_hoverTickShim);
+
+        // Back to the unstamped state RegisterShim expects, and no reference held to a window that
+        // may now be disposed.
+        _hoverTickShim.OwnerWindow = null;
+    }
 
     /// <summary>Test seam: drives the REAL tick path (via the shim's <c>IFrameTickable</c> dispatch)
     /// with a synthetic delta — no wall clock, no live FrameScheduler registration required.</summary>
