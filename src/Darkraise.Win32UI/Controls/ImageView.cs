@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Displays a decoded raster image (premultiplied BGRA8 pixels) scaled per <see cref="SizeMode"/> and
@@ -36,7 +37,47 @@ public class ImageView : Control
     public bool PixelPerfect { get; set; }
 
     /// <summary>When false, the transparency checkerboard is not drawn (e.g. a title-bar brand logo).</summary>
-    public bool ShowCheckerboard { get; set; } = true;
+    public bool ShowCheckerboard
+    {
+        get => _showCheckerboard;
+        set
+        {
+            if (_showCheckerboard == value)
+                return;
+            _showCheckerboard = value;
+            Invalidate();
+        }
+    }
+
+    private bool _showCheckerboard = true;
+    private ImageBackdrop _backdrop;
+    private Color _backdropColor = Color.Black;
+
+    public ImageBackdrop Backdrop
+    {
+        get => _backdrop;
+        set
+        {
+            if (!Enum.IsDefined(value))
+                throw new ArgumentOutOfRangeException(nameof(value));
+            if (_backdrop == value)
+                return;
+            _backdrop = value;
+            Invalidate();
+        }
+    }
+
+    public Color BackdropColor
+    {
+        get => _backdropColor;
+        set
+        {
+            if (_backdropColor == value)
+                return;
+            _backdropColor = value;
+            Invalidate();
+        }
+    }
 
     private ImageSizeMode _sizeMode = ImageSizeMode.Fit;
 
@@ -256,7 +297,12 @@ public class ImageView : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {
         if (ShowCheckerboard)
-            DrawCheckerboard(ctx, area);
+        {
+            if (ResolveBackdrop() is { } solid)
+                ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, solid);
+            else
+                DrawCheckerboard(ctx, area);
+        }
 
         if (_pixels is null || _imgW <= 0 || _imgH <= 0)
             return;
@@ -307,6 +353,19 @@ public class ImageView : Control
     // Same recipe as ColorCheckerboard (T-5.17): 12px cells alternating Surface1/Surface3 with
     // identical partial-cell clamping — delegated so the two never drift.
     private void DrawCheckerboard(IDrawingContext ctx, Rectangle area) => ColorCheckerboard.Draw(ctx, area, Tokens);
+
+    [ThemeExempt("Image inspection backgrounds represent exact RGB channels independently of the application theme.")]
+    private Color? ResolveBackdrop() =>
+        Backdrop switch
+        {
+            ImageBackdrop.Black => Color.Black,
+            ImageBackdrop.White => Color.White,
+            ImageBackdrop.Red => new Color(255, 0, 0),
+            ImageBackdrop.Green => new Color(0, 255, 0),
+            ImageBackdrop.Blue => new Color(0, 0, 255),
+            ImageBackdrop.Custom => BackdropColor,
+            _ => null,
+        };
 
     public override Size MeasureOverride(Size available)
     {

@@ -15,6 +15,11 @@ internal static class MediaDemos
     public static IEnumerable<Entry> Entries()
     {
         yield return new Entry(
+            "Image backgrounds",
+            IconKind.Image,
+            () => Page("Image backgrounds", "Viewing backgrounds preserve source transparency.", BuildImageBackdrops())
+        );
+        yield return new Entry(
             "QrCode",
             IconKind.QrCode,
             () => Page("QrCode", "Scannable QR with style variants.", BuildQrCode())
@@ -1110,6 +1115,37 @@ internal static class MediaDemos
         stack.Add(FullViewerSection());
 
         return stack;
+    }
+
+    private static Control BuildImageBackdrops()
+    {
+        var grid = new Panel { Layout = new FlowLayout(16, 16) };
+        foreach (var backdrop in Enum.GetValues<ImageBackdrop>())
+        {
+            var view = new ImageView
+            {
+                Width = 140,
+                Height = 84,
+                Backdrop = backdrop,
+                BackdropColor = new Color(42, 110, 187),
+            };
+            view.SetImage(MakeDisksImage(200, 150), 200, 150);
+            var sample = new Panel { Width = 140, Layout = new StackLayout(Orientation.Vertical, 6) };
+            sample.Add(new Label { Text = backdrop.ToString() });
+            sample.Add(view);
+            grid.Add(sample);
+        }
+        return Section(
+            "Seven backgrounds",
+            """
+            var view = new ImageView
+            {
+                Backdrop = ImageBackdrop.Custom,
+                BackdropColor = new Color(42, 110, 187),
+            };
+            """,
+            grid
+        );
     }
 
     private sealed class WheelImageView : ImageView
