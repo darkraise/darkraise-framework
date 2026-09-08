@@ -31,5 +31,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Win32UI.Tests" />
+    <InternalsVisibleTo Include="Darkminal.App.Tests" />
   </ItemGroup>
 </Project>
