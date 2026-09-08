@@ -199,19 +199,23 @@ public class NodeGraphZoomControlsTests
     /// existing under that icon.
     /// </summary>
     private static Button ButtonWithIcon(GraphZoomControls controls, IconKind icon) =>
-        controls.Children.OfType<Button>().Single(b => b.Icon == icon);
+        controls.ItemsForTests.OfType<Button>().Single(b => b.Icon == icon);
 
     private static void Click(Button button) => button.Command!.Execute(button.CommandParameter);
 
+    private static void Click(Toggle toggle) => toggle.OnClick();
+
     [Fact]
-    public void TheClusterContainsExactlyTheFourExpectedButtons()
+    public void TheClusterContainsTheCoreNavigationButtons()
     {
         var graph = Canvas();
         graph.Options.Chrome.ShowZoomControls = true;
 
-        var icons = graph.ZoomControlsForTests!.Children.OfType<Button>().Select(b => b.Icon).ToList();
+        var icons = graph.ZoomControlsForTests!.ItemsForTests.OfType<Button>().Select(b => b.Icon).ToList();
 
-        Assert.Equal([IconKind.Plus, IconKind.Minus, IconKind.Maximize, IconKind.Lock], icons);
+        Assert.Contains(IconKind.Plus, icons);
+        Assert.Contains(IconKind.Minus, icons);
+        Assert.Contains(IconKind.Maximize, icons);
     }
 
     [Fact]
@@ -255,12 +259,12 @@ public class NodeGraphZoomControlsTests
     {
         var graph = Canvas();
         graph.Options.Chrome.ShowZoomControls = true;
-        var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Lock);
+        var lockButton = graph.ZoomControlsForTests!.LockForTests;
 
         Click(lockButton);
 
         Assert.False(graph.Options.Interaction.Interactive);
-        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
+        Assert.Equal(IconKind.Lock, lockButton.Icon);
     }
 
     /// <summary>The lock state can be set from code — a collaboration lock, a busy state, a timer —
@@ -271,15 +275,15 @@ public class NodeGraphZoomControlsTests
     {
         var graph = Canvas();
         graph.Options.Chrome.ShowZoomControls = true;
-        var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.Lock);
+        var lockButton = graph.ZoomControlsForTests!.LockForTests;
 
         graph.Options.Interaction.Interactive = false;
 
-        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
+        Assert.Equal(IconKind.Lock, lockButton.Icon);
 
         graph.Options.Interaction.Interactive = true;
 
-        Assert.Equal(IconKind.Lock, lockButton.Icon);
+        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
     }
 
     /// <summary>
@@ -295,7 +299,7 @@ public class NodeGraphZoomControlsTests
 
         graph.Options.Chrome.ShowZoomControls = true;
 
-        var lockButton = ButtonWithIcon(graph.ZoomControlsForTests!, IconKind.LockOpen);
-        Assert.Equal(IconKind.LockOpen, lockButton.Icon);
+        var lockButton = graph.ZoomControlsForTests!.LockForTests;
+        Assert.Equal(IconKind.Lock, lockButton.Icon);
     }
 }
