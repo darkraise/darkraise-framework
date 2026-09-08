@@ -39,6 +39,14 @@ public partial class NodeGraph
 
     private GraphMinimap? _minimap;
     internal GraphMinimap? MinimapForTests => _minimap;
+    internal long MinimapGeometryRevision { get; private set; }
+
+    public event Action<int, int>? MinimapResizeCompleted;
+
+    private void InvalidateMinimapGeometry() => MinimapGeometryRevision++;
+
+    internal void CompleteMinimapResize() =>
+        MinimapResizeCompleted?.Invoke(Options.Chrome.MinimapWidth, Options.Chrome.MinimapHeight);
 
     private void RepositionPanelHosting(Control? content, GraphPanelPosition position)
     {
@@ -80,6 +88,23 @@ public partial class NodeGraph
 
     private void SyncPanelBounds(GraphPanel panel)
     {
+        if (panel.Content is GraphMinimap minimap)
+        {
+            int space = panel.EffectiveInset;
+            int availableWidth = Width - 2 * space;
+            int availableHeight = Height - 2 * space;
+            if (_zoomControls?.Parent is GraphPanel zoomPanel && IsBottom(panel.Position) == IsBottom(zoomPanel.Position))
+            {
+                zoomPanel.PerformLayout();
+                if (panel.Position == zoomPanel.Position)
+                    availableHeight -= zoomPanel.Height + space;
+                else
+                    availableWidth -= zoomPanel.Width + space;
+            }
+            panel.Visible = minimap.Visible = availableWidth >= 48 && availableHeight >= 48;
+            minimap.Width = Math.Max(1, Math.Min(Options.Chrome.MinimapWidth, availableWidth));
+            minimap.Height = Math.Max(1, Math.Min(Options.Chrome.MinimapHeight, availableHeight));
+        }
         panel.PerformLayout();
         int inset = panel.EffectiveInset;
         panel.X = panel.Position switch
@@ -93,7 +118,12 @@ public partial class NodeGraph
             GraphPanelPosition.TopLeft or GraphPanelPosition.TopCenter or GraphPanelPosition.TopRight => inset,
             _ => Height - panel.Height - inset,
         };
+        if (panel.Content is GraphMinimap && _zoomControls?.Parent is GraphPanel occupied && panel.Position == occupied.Position)
+            panel.Y += (IsBottom(panel.Position) ? -1 : 1) * (occupied.Height + inset);
     }
+
+    private static bool IsBottom(GraphPanelPosition position) =>
+        position is GraphPanelPosition.BottomLeft or GraphPanelPosition.BottomCenter or GraphPanelPosition.BottomRight;
 
     /// <summary>
     /// The overlay spans the whole canvas so its children can be placed anywhere in canvas-local
