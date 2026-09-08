@@ -141,6 +141,9 @@ public static class MessageLoop
 
     private static void HandleMessageInline(in MSG msg)
     {
+        if (NativeWindow.TryDispatchNativeInput(in msg))
+            return;
+
         // Ctrl+A "Select All" for EDIT controls — the single-line EDIT doesn't
         // handle this natively. Intercept before dispatch and send EM_SETSEL.
         if (

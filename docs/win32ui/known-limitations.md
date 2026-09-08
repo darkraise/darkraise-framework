@@ -29,13 +29,15 @@ Support depends on how a control takes text input:
 - **`Textarea`** also hosts a real `EDIT`, but keeps it moved offscreen (at −9999,−9999) as a text/layout model while
   Direct2D paints the visible lines. Committed text arrives correctly, but the IME composition UI anchors to the offscreen
   `EDIT` caret, so the composition window does not appear at the visible caret position.
-- **`CodeDisplay`** (the code editor) and **`InputOTP`** are fully custom-drawn and receive text only as translated
-  `WM_CHAR` characters through `InputRouter.HandleChar`. The framework contains no `WM_IME_*` message handling and never
-  calls `ImmSetCompositionWindow`, so at best the IME shows its default floating composition window somewhere other than
-  the caret, and only the final committed characters reach the control. Any custom control that reads text via `OnChar`
-  shares this limitation.
-
-If your application needs first-class CJK input, restrict text entry to `TextBox` in 1.0.
+- **`CodeDisplay`**, **`InputOTP`**, and custom controls using only `OnChar` retain
+  their legacy character input and default IME placement.
+- **Opt-in native input controls** can implement `CapturesNativeInput`, `OnNativeKey`,
+  and `OnTextInput` to receive complete Unicode keys and separate composition previews.
+  `Window.SetTextInputCaret` positions native composition and candidate windows at a
+  supplied client-pixel caret. Input is bounded and malformed text is rejected.
+  The implementation has headless composition tests and a Native AOT keyboard probe;
+  actual Japanese/Chinese/Korean IME interactions and candidate placement still require
+  qualification before this path can claim the same coverage as a native `TextBox`.
 
 ## 3. Process architecture: x64 / ARM64 only
 
