@@ -8,6 +8,25 @@ Living log of decisions, deviations, tradeoffs, and open questions encountered w
 
 ---
 
+## 2026-09-08 — Recoverable tray registration and window hiding
+
+TrayIcon now owns a hidden top-level notification window. Message-only windows do
+not receive Explorer's TaskbarCreated broadcast. TryShow/TryHide report native
+registration/removal results; Show/Hide throw on rejection. RegistrationFailed
+reports failed recovery or visible updates so a hidden application can restore its
+window. Dispose is idempotent, and disposed icons reject resource-changing calls.
+Native tooltip/balloon truncation preserves UTF-16 surrogate pairs.
+
+Window.Hide preserves the native handle and control tree. Restore through Activate,
+which now synchronizes the managed Visible flag. Repeated Show is still a startup
+operation that rebuilds rendering state; use Activate for an existing window.
+The tray demo includes guarded window hiding and restoration on registration failure.
+
+Six HWND-free tray tests cover failures, recovery, disposal, and Unicode boundaries.
+Darkminal's separate Native AOT probe verifies actual broadcast delivery and native
+registration/removal without restarting Explorer. Explorer restart/logoff remain
+isolated-machine qualification checks.
+
 ## 2026-09-08 — Opt-in native keyboard and composition input
 
 Custom retained controls can override `CapturesNativeInput`, `OnNativeKey`,

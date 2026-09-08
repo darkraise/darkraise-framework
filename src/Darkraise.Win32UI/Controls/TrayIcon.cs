@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Graphics;
 
 /// <summary>
 /// A system tray (notification area) icon. Unlike the visual controls, a <see cref="TrayIcon"/> is not part
-/// of a window's control tree — it owns a hidden message-only window and registers a Shell notification icon.
+/// of a window's control tree — it owns a hidden top-level window and registers a Shell notification icon.
 /// Its callbacks are dispatched on the UI thread through the framework message loop, so handlers may freely
 /// touch windows and view models.
 /// </summary>
@@ -19,7 +19,8 @@ public sealed class TrayIcon : IDisposable
     private const uint WM_TRAYICON = NativeConstants.WM_APP + 0x100;
     private const uint IconId = 1;
 
-    private readonly MessageWindow _window;
+    private readonly MessageWindow? _window;
+    private readonly Func<uint, uint, bool>? _sendForTest;
     private readonly uint _taskbarCreated;
 
     private AppIcon? _icon;
@@ -31,13 +32,24 @@ public sealed class TrayIcon : IDisposable
 
     public TrayIcon()
     {
-        _window = new MessageWindow(this);
-        _window.CreateHandle("DarkraiseTrayIcon", null, 0, 0, 0, 0, 0, 0, NativeConstants.HWND_MESSAGE);
-
-        // Explorer broadcasts this registered message when it (re)starts; the icon must be re-added or it
-        // vanishes after an Explorer crash/restart.
         _taskbarCreated = NativeMethods.RegisterWindowMessage("TaskbarCreated");
+        if (_taskbarCreated == 0)
+            throw new InvalidOperationException("The tray recovery message could not be registered.");
+        _window = new MessageWindow(this);
+        // Message-only windows are excluded from Explorer's TaskbarCreated broadcast.
+        _window.CreateHandle("DarkraiseTrayIcon", null, 0, 0, 0, 0, 0, 0, IntPtr.Zero);
     }
+
+    internal TrayIcon(Func<uint, uint, bool> sendForTest)
+    {
+        _sendForTest = sendForTest;
+        _taskbarCreated = 0xc000;
+    }
+
+    internal void TaskbarCreatedForTest() => OnWndProc(_taskbarCreated, IntPtr.Zero, IntPtr.Zero);
+
+    /// <summary>Raised if an Explorer recovery or visible icon update fails.</summary>
+    public event Action? RegistrationFailed;
 
     /// <summary>Icon shown in the tray. Reuses the app-icon pipeline (a vector <see cref="IconKind"/> or an image file).</summary>
     public AppIcon? Icon
@@ -45,10 +57,10 @@ public sealed class TrayIcon : IDisposable
         get => _icon;
         set
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             _icon = value;
             BuildIcon();
-            if (_added)
-                Send(NativeMethods.NIM_MODIFY, NativeMethods.NIF_ICON);
+            UpdateRegistration(NativeMethods.NIF_ICON);
         }
     }
 
@@ -58,9 +70,9 @@ public sealed class TrayIcon : IDisposable
         get => _tooltip;
         set
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             _tooltip = value ?? "";
-            if (_added)
-                Send(NativeMethods.NIM_MODIFY, NativeMethods.NIF_TIP);
+            UpdateRegistration(NativeMethods.NIF_TIP);
         }
     }
 
@@ -92,32 +104,44 @@ public sealed class TrayIcon : IDisposable
     /// <summary>Adds the icon to the tray (idempotent — updates the existing icon if already shown).</summary>
     public void Show()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!TryShow())
+            throw new InvalidOperationException("The system tray icon could not be registered.");
+    }
 
-        Send(
+    /// <summary>Register or update the icon, returning false if the shell rejects it.</summary>
+    public bool TryShow()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        bool added = Send(
             _added ? NativeMethods.NIM_MODIFY : NativeMethods.NIM_ADD,
             NativeMethods.NIF_MESSAGE | NativeMethods.NIF_ICON | NativeMethods.NIF_TIP
         );
-        _added = true;
-        _visible = true;
+        _added = _visible = added;
+        return added;
     }
 
     /// <summary>Removes the icon from the tray. The instance can be shown again later.</summary>
     public void Hide()
     {
-        _visible = false;
-        if (!_added)
-            return;
-        Send(NativeMethods.NIM_DELETE, 0);
-        _added = false;
+        if (!TryHide())
+            throw new InvalidOperationException("The system tray icon could not be removed.");
+    }
+
+    /// <summary>Remove the icon, preserving visible state when removal fails.</summary>
+    public bool TryHide()
+    {
+        if (_added && !Send(NativeMethods.NIM_DELETE, 0))
+            return false;
+        _added = _visible = false;
+        return true;
     }
 
     /// <summary>Rebuilds the icon bitmap (e.g. after a theme change repaints a vector glyph) and pushes it to the tray.</summary>
     public void Refresh()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         BuildIcon();
-        if (_added)
-            Send(NativeMethods.NIM_MODIFY, NativeMethods.NIF_ICON);
+        UpdateRegistration(NativeMethods.NIF_ICON);
     }
 
     /// <summary>
@@ -150,9 +174,22 @@ public sealed class TrayIcon : IDisposable
         if (_disposed)
             return;
         _disposed = true;
-        Hide();
-        _window.Dispose();
-        DestroyIcon();
+        try
+        {
+            TryHide();
+        }
+        finally
+        {
+            _added = _visible = false;
+            try
+            {
+                _window?.Dispose();
+            }
+            finally
+            {
+                DestroyIcon();
+            }
+        }
     }
 
     // ── Internals ──
@@ -178,40 +215,52 @@ public sealed class TrayIcon : IDisposable
         _hIcon = IntPtr.Zero;
     }
 
-    private unsafe void Send(uint nimMessage, uint flags)
+    private void UpdateRegistration(uint flags)
     {
+        if (!_added || Send(NativeMethods.NIM_MODIFY, flags))
+            return;
+        _added = _visible = false;
+        RegistrationFailed?.Invoke();
+    }
+
+    private unsafe bool Send(uint nimMessage, uint flags)
+    {
+        if (_sendForTest is not null)
+            return _sendForTest(nimMessage, flags);
         var data = NewData(flags);
         if ((flags & NativeMethods.NIF_TIP) != 0)
-            CopyString(data.szTip, 128, _tooltip);
-        NativeMethods.Shell_NotifyIcon(nimMessage, ref data);
+            CopyString(new Span<char>(data.szTip, 128), _tooltip);
+        return NativeMethods.Shell_NotifyIcon(nimMessage, ref data);
     }
 
     private unsafe void SendInfo(string title, string message, uint infoFlags)
     {
         var data = NewData(NativeMethods.NIF_INFO);
-        CopyString(data.szInfoTitle, 64, title);
-        CopyString(data.szInfo, 256, message);
+        CopyString(new Span<char>(data.szInfoTitle, 64), title);
+        CopyString(new Span<char>(data.szInfo, 256), message);
         data.dwInfoFlags = infoFlags;
-        NativeMethods.Shell_NotifyIcon(NativeMethods.NIM_MODIFY, ref data);
+        if (!NativeMethods.Shell_NotifyIcon(NativeMethods.NIM_MODIFY, ref data))
+            throw new InvalidOperationException("The tray notification could not be shown.");
     }
 
     private unsafe NOTIFYICONDATAW NewData(uint flags) =>
         new()
         {
             cbSize = (uint)sizeof(NOTIFYICONDATAW),
-            hWnd = _window.Handle,
+            hWnd = (_window?.Handle ?? IntPtr.Zero),
             uID = IconId,
             uFlags = flags,
             uCallbackMessage = WM_TRAYICON,
             hIcon = _hIcon,
         };
 
-    private static unsafe void CopyString(char* dest, int capacity, string? value)
+    internal static void CopyString(Span<char> destination, string? value)
     {
-        int n = Math.Min(value?.Length ?? 0, capacity - 1);
-        for (int i = 0; i < n; i++)
-            dest[i] = value![i];
-        dest[n] = '\0';
+        int length = Math.Min(value?.Length ?? 0, destination.Length - 1);
+        if (length > 0 && length < value!.Length && char.IsHighSurrogate(value[length - 1]) && char.IsLowSurrogate(value[length]))
+            length--;
+        value.AsSpan(0, length).CopyTo(destination);
+        destination[length] = '\0';
     }
 
     private static uint InfoFlag(TrayNotificationIcon icon) =>
@@ -249,7 +298,7 @@ public sealed class TrayIcon : IDisposable
                 case NativeConstants.WM_RBUTTONUP:
                     RightClick?.Invoke();
                     if (ContextMenu is { Items.Count: > 0 })
-                        ContextMenu.Show(_window.Handle);
+                        ContextMenu.Show((_window?.Handle ?? IntPtr.Zero));
                     break;
             }
             return IntPtr.Zero;
@@ -258,11 +307,12 @@ public sealed class TrayIcon : IDisposable
         if (msg == _taskbarCreated && _visible)
         {
             _added = false;
-            Show();
+            if (!TryShow())
+                RegistrationFailed?.Invoke();
             return IntPtr.Zero;
         }
 
-        return NativeMethods.DefWindowProcW(_window.Handle, msg, wParam, lParam);
+        return NativeMethods.DefWindowProcW((_window?.Handle ?? IntPtr.Zero), msg, wParam, lParam);
     }
 
     private sealed class MessageWindow(TrayIcon owner) : NativeWindow

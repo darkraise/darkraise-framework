@@ -513,7 +513,7 @@ Left-click, double-click, and the menu's default item must agree — three entry
 The icon, tooltip, and balloon are shell-rendered — zero D2D cost; our only rasterization is the vector→HICON frames,
 regenerated on DPI change so the 16px frame is authored, not downscaled. The context menu is a framework overlay
 HWND: it needs its own Direct2D render target and must be included in theme-refresh traversal (overlay windows do
-not inherit repaints from the main tree). Callbacks arrive via the message-only window on the UI thread — menu
+not inherit repaints from the main tree). Callbacks arrive via the hidden top-level window on the UI thread — menu
 opening must not block it.
 
 ## StatusBar pattern
