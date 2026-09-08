@@ -5,6 +5,18 @@ using Darkraise.Win32UI.Graphics.Direct2D;
 
 public sealed class ShapedTextTests
 {
+    [Fact]
+    public void OutlineFontRunsAvoidColorTranslationAndEmojiRetainsIt()
+    {
+        using var outline = DirectWriteShaper.Shape("ABC", "Consolas", 15, 0, [new(0, 3, 27)]);
+        Assert.All(outline.Runs, run => Assert.False(run.HasColorGlyphs));
+        using var emoji = DirectWriteShaper.Shape("😀", "Segoe UI Emoji", 20, 0, [new(0, 2, 24)]);
+        Assert.Contains(emoji.Runs, run => run.HasColorGlyphs);
+        using var fallback = DirectWriteShaper.Shape("A😀", "Consolas", 20, 0, [new(0, 1, 12), new(1, 2, 24)]);
+        Assert.Contains(fallback.Runs, run => !run.HasColorGlyphs);
+        Assert.Contains(fallback.Runs, run => run.HasColorGlyphs);
+    }
+
     [Theory]
     [InlineData(0xd800)]
     [InlineData(0xdc00)]
@@ -117,15 +129,19 @@ public sealed class ShapedTextTests
                 "The color glyph path only produced grayscale pixels."
             );
     }
+
     [Fact]
     public void FractionalClippingPreservesTheEdgeCoverage()
     {
-        var surface = D2DOffscreenHarness.Render(16, context =>
-        {
-            context.SetClip(1.5f, 1.5f, 5f, 5f);
-            context.FillRectangle(0, 0, 16, 16, Color.White);
-            context.ResetClip();
-        });
+        var surface = D2DOffscreenHarness.Render(
+            16,
+            context =>
+            {
+                context.SetClip(1.5f, 1.5f, 5f, 5f);
+                context.FillRectangle(0, 0, 16, 16, Color.White);
+                context.ResetClip();
+            }
+        );
         Assert.True(surface.IsTransparent(0, 3));
         Assert.InRange(surface.At(1, 3).A, (byte)1, (byte)254);
         Assert.Equal(255, surface.At(3, 3).A);
