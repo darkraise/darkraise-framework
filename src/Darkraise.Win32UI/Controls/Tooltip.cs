@@ -124,9 +124,9 @@ public class Tooltip : Popover
         target.Click -= OnTargetClicked;
         // Without this, detaching mid-hover leaves the dwell shim ticking with
         // no MouseExited handler left to stop it — the tip would open later,
-        // anchored to a target it is no longer attached to. Runs before the
-        // Target property is reassigned, so CancelHover still sees the old
-        // target's window to unregister from.
+        // anchored to a target it is no longer attached to. The unregister no
+        // longer depends on reaching the window through this target, so it
+        // holds however detached the target already is.
         CancelHover();
     }
 
