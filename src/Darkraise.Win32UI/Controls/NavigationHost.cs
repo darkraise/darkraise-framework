@@ -131,11 +131,14 @@ public class NavigationHost : ContainerControl
             _conductor.PropertyChanged -= OnConductorPropertyChanged;
             _conductor.Items.CollectionChanged -= OnItemsChanged;
         }
-        // Detached cached roots are NOT in Children, so the base does not dispose them; release here.
+        // Detached cached roots are NOT in Children, so the base does not dispose them; release
+        // here. DisposeTree, not Dispose: Dispose is flat, so a cached page's own descendants would
+        // keep their native handles and scheduler registrations.
         foreach (var entry in _cache.Values)
         {
             entry.View?.OnCleanup();
-            entry.Root.Dispose();
+            if (!entry.Root.IsDisposed)
+                ContainerControl.DisposeTree(entry.Root);
         }
         _cache.Clear();
         base.OnDisposing();

@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls.Tabs;
+﻿namespace Darkraise.Win32UI.Controls.Tabs;
 
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -378,8 +378,18 @@ public class TabControl : ContainerControl, IScrollable
 
     private void OnItemRemoved(TabItem tab, int index)
     {
+        // The tab is going, so its factory page goes with it whether or not it is the one on
+        // screen. DisposeTree, not Dispose: Dispose is flat, so disposing a composite page directly
+        // strands every descendant's native handle and scheduler registration.
         if (_factoryContentCache.Remove(tab, out var cachedContent))
-            cachedContent.Dispose();
+        {
+            if (cachedContent.Parent is not null)
+                Detach(cachedContent);
+            if (ReferenceEquals(_activeContent, cachedContent))
+                _activeContent = null;
+            if (!cachedContent.IsDisposed)
+                DisposeTree(cachedContent);
+        }
         _hoverIndex = -1;
         _pressedCloseIndex = -1;
         _closeHoverIndex = -1;
@@ -1513,6 +1523,35 @@ public class TabControl : ContainerControl, IScrollable
         for (int i = 0; i < bounds.Length; i++)
             bounds[i] = new Rectangle(i * tabWidth, 0, tabWidth, tabHeight);
         SimulateLayoutForTests(new Rectangle(0, 0, bounds.Length * tabWidth, tabHeight), bounds);
+    }
+
+    /// <summary>
+    /// Release the pages this control detached rather than removed. A tab's content is cached for
+    /// re-activation, so every page but the active one sits with <c>Parent == null</c> — and a page
+    /// that was never activated has been there for its whole life. <c>DisposeTree</c> recurses
+    /// <c>Children</c>, so it never reaches any of them: their <c>OnDisposing</c> never runs, and a
+    /// page that once held a native child keeps that handle registered on the window for good.
+    /// <para/>
+    /// Only pages nothing else has taken over. A consumer that re-parents a page owns it from then
+    /// on, and the active page is a child, so the base pass has already disposed it.
+    /// </summary>
+    protected override void OnDisposing()
+    {
+        foreach (var tab in _tabs)
+            ReleaseDetached(tab.Content);
+        foreach (var cached in _factoryContentCache.Values)
+            ReleaseDetached(cached);
+
+        _factoryContentCache.Clear();
+        _activeContent = null;
+        _outgoingContent = null;
+        base.OnDisposing();
+    }
+
+    private static void ReleaseDetached(Control? page)
+    {
+        if (page is { Parent: null, IsDisposed: false })
+            DisposeTree(page);
     }
 
     internal IReadOnlyList<Rectangle> TabBoundsForTest => _lastLayout.TabBounds;
