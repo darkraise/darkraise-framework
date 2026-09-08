@@ -293,12 +293,12 @@ public class RenderPipelineAuditTests
         Assert.Equal(expectedItalic, isItalic);
     }
 
-    // ── 5. GDI+ opacity pre-multiplication ──────────────────────────────────
+    // ── 5. Opacity pre-multiplication ───────────────────────────────────────
 
-    // ApplyOpacity is private on GdiPlusDrawingContext. The formula is:
+    // The GDI+ backend that pre-multiplied opacity into every colour is gone; Direct2D uses real
+    // layers. What still has to hold is the byte arithmetic any such pre-multiply depends on:
     //   resultAlpha = (byte)(color.A * effectiveOpacity)
-    // We test the arithmetic directly via Color construction, which owns the same
-    // byte multiplication the renderer applies.
+    // Tested directly via Color construction, which owns that multiplication.
 
     [Fact]
     public void OpacityPreMultiply_HalfOpacity_HalvesAlpha()
