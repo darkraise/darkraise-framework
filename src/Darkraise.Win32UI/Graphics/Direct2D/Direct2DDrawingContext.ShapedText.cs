@@ -1,0 +1,118 @@
+namespace Darkraise.Win32UI.Graphics.Direct2D;
+
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+
+internal sealed partial class Direct2DDrawingContext : IShapedTextContext
+{
+    private IntPtr _colorGlyphContext;
+    private bool _colorGlyphContextChecked;
+
+    public ShapedText Shape(string text, string fontFamily, float emSize, int fontStyle, ReadOnlySpan<TextCluster> clusters) =>
+        DirectWriteShaper.Shape(text, fontFamily, emSize, fontStyle, clusters);
+
+    public unsafe void Draw(ShapedText text, float x, float baseline, Color foreground)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ObjectDisposedException.ThrowIf(text.IsDisposed, text);
+        if (!float.IsFinite(x) || !float.IsFinite(baseline))
+            throw new ArgumentOutOfRangeException(nameof(x));
+        EnsureColorGlyphContext();
+        var brush = GetBrush(foreground);
+        void* brushPointer = ComInterfaceMarshaller<ID2D1SolidColorBrush>.ConvertToUnmanaged(brush);
+        try
+        {
+            foreach (var placement in text.Placements)
+            {
+                if (placement.Advance == 0)
+                    continue;
+                var run = text.Runs[placement.RunIndex];
+                var local = new D2D1_MATRIX_3X2_F
+                {
+                    M11 = placement.ScaleX,
+                    M22 = 1,
+                    M31 = x + placement.DestinationX - placement.NaturalLeft * placement.ScaleX,
+                    M32 = baseline - text.Ascent,
+                };
+                var transform = D2D1_MATRIX_3X2_F.Multiply(local, _currentTransform);
+                _rt.SetTransform(in transform);
+                fixed (ushort* indices = run.Indices)
+                fixed (float* advances = run.Advances)
+                fixed (DWRITE_GLYPH_OFFSET* offsets = run.Offsets)
+                {
+                    var glyphs = new DWRITE_GLYPH_RUN
+                    {
+                        FontFace = run.FontFace,
+                        FontEmSize = run.EmSize,
+                        GlyphCount = (uint)placement.GlyphCount,
+                        GlyphIndices = indices + placement.GlyphStart,
+                        GlyphAdvances = advances + placement.GlyphStart,
+                        GlyphOffsets = offsets + placement.GlyphStart,
+                        BidiLevel = run.BidiLevel,
+                    };
+                    var origin = new D2D1_POINT_2F(placement.BaselineX, run.Y);
+                    if (_colorGlyphContext != IntPtr.Zero)
+                    {
+                        // Windows SDK 10.0.26100 d2d1_3.h: IUnknown + Resource + RenderTarget + DeviceContext through DeviceContext7.
+                        var table = *(void***)_colorGlyphContext;
+                        var draw = (delegate* unmanaged[Stdcall]<
+                            IntPtr,
+                            D2D1_POINT_2F,
+                            DWRITE_GLYPH_RUN*,
+                            IntPtr,
+                            void*,
+                            IntPtr,
+                            uint,
+                            int,
+                            int,
+                            void>)
+                            table[122];
+                        draw(_colorGlyphContext, origin, &glyphs, IntPtr.Zero, brushPointer, IntPtr.Zero, 0, 0, 0);
+                    }
+                    else
+                        _rt.DrawGlyphRun(origin, (IntPtr)(&glyphs), (IntPtr)brushPointer, 0);
+                }
+            }
+        }
+        finally
+        {
+            _rt.SetTransform(in _currentTransform);
+            ComInterfaceMarshaller<ID2D1SolidColorBrush>.Free(brushPointer);
+        }
+    }
+
+    private unsafe void EnsureColorGlyphContext()
+    {
+        if (_colorGlyphContextChecked)
+            return;
+        _colorGlyphContextChecked = true;
+        void* target = ComInterfaceMarshaller<ID2D1RenderTarget>.ConvertToUnmanaged(_rt);
+        try
+        {
+            var iid = new Guid("ec891cf7-9b69-4851-9def-4e0915771e62");
+            int hr = Marshal.QueryInterface((IntPtr)target, in iid, out _colorGlyphContext);
+            if (hr < 0)
+                _colorGlyphContext = IntPtr.Zero;
+        }
+        finally
+        {
+            ComInterfaceMarshaller<ID2D1RenderTarget>.Free(target);
+        }
+    }
+
+    internal bool SupportsColorGlyphs
+    {
+        get
+        {
+            EnsureColorGlyphContext();
+            return _colorGlyphContext != IntPtr.Zero;
+        }
+    }
+
+    private void ReleaseColorGlyphContext()
+    {
+        var context = Interlocked.Exchange(ref _colorGlyphContext, IntPtr.Zero);
+        if (context != IntPtr.Zero)
+            Marshal.Release(context);
+    }
+}

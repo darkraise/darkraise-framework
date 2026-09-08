@@ -222,3 +222,14 @@ This is a deliberate capability narrowing, not a bug: the keyboard shortcuts Ctr
 still fall back to whole-document copy / whole-line cut with nothing selected (they call `CopySelectionOrAll()` /
 `Cut()` directly and never pass through the menu's enablement gate), and **Select All** remains the menu's route to
 copy-everything.
+
+## 18. Explicit-grid shaping
+
+`IShapedTextContext` supports bounded Unicode glyph shaping, font fallback, and
+explicit cluster advances under Native AOT. Color glyphs require a render target
+that exposes `ID2D1DeviceContext7`; older targets draw monochrome glyphs. This hook
+keeps independent clusters in logical input order and does not offer paragraph
+bidirectional layout. It does not install missing fonts. Applications own cache
+budgets, cell geometry, decorations, selection, and terminal protocol behavior.
+Native AOT captures cover simulated display scales; actual monitor transitions and
+Asian IME interaction still require application-level qualification.
