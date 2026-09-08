@@ -108,6 +108,22 @@ public class ImageView : Control
     /// <summary>Multiply the current zoom (e.g. 1.25 to zoom in, 0.8 to zoom out).</summary>
     public void ZoomBy(float factor) => Zoom = _zoom * factor;
 
+    /// <summary>Zoom around a logical window-client point. Recenter once the image fits the viewport.</summary>
+    public void ZoomByAtWindowPoint(float factor, int windowX, int windowY)
+    {
+        var (x, y) = Core.CoordinateMapper.FromWindow(this, windowX, windowY);
+        float previous = _zoom;
+        float previousPanX = _panX;
+        float previousPanY = _panY;
+        ZoomBy(factor);
+        if (_zoom == previous || !CanPan)
+            return;
+        float ratio = _zoom / previous;
+        _panX = previousPanX * ratio + (x - Width / 2f) * (1f - ratio);
+        _panY = previousPanY * ratio + (y - Height / 2f) * (1f - ratio);
+        Invalidate();
+    }
+
     /// <summary>Reset zoom to fit and clear any pan offset.</summary>
     public void ResetView()
     {

@@ -2197,6 +2197,10 @@ public class Window : ContainerControl
         ctx.FillRoundedRectGradient(0, 0, w, h, default(CornerRadius), gradient);
     }
 
+    public event Action<Control?, MouseWheelEventArgs, bool>? WheelRouted;
+
+    public Control? HitTestForDiagnostics(int x, int y) => HitTestEngine.HitTest(this, x, y);
+
     private void HandleRetainedMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
     {
         int screenX = LowWord(lParam);
@@ -2210,16 +2214,17 @@ public class Window : ContainerControl
         bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
 
         var mods = KeyModifiers.None;
-        if ((NativeMethods.GetKeyState(0x11) & 0x8000) != 0)
-            mods |= KeyModifiers.Ctrl; // VK_CONTROL
-        if ((NativeMethods.GetKeyState(0x10) & 0x8000) != 0)
-            mods |= KeyModifiers.Shift; // VK_SHIFT
+        if ((LowWord(wParam) & NativeConstants.MK_CONTROL) != 0)
+            mods |= KeyModifiers.Ctrl;
+        if ((LowWord(wParam) & NativeConstants.MK_SHIFT) != 0)
+            mods |= KeyModifiers.Shift;
         if ((NativeMethods.GetKeyState(0x12) & 0x8000) != 0)
             mods |= KeyModifiers.Alt; // VK_MENU
 
         var wheelArgs = new MouseWheelEventArgs(delta, horizontal, mods, lx, ly);
         if (WheelRouter.Dispatch(target, in wheelArgs))
         {
+            WheelRouted?.Invoke(target, wheelArgs, true);
             _inputRouter?.RefreshHoverAtCursor();
             return;
         }
@@ -2229,6 +2234,7 @@ public class Window : ContainerControl
         {
             if (current is IScrollable scrollable && scrollable.HandleScroll(delta, horizontal))
             {
+                WheelRouted?.Invoke(target, wheelArgs, true);
                 // The content moved under a stationary cursor: re-evaluate hover so the row/control
                 // now under the pointer highlights instead of the pre-scroll one (§M #7/#29/#39).
                 // Only after a consumed scroll — a wheel over a non-scrolling area must not churn hover.
@@ -2237,6 +2243,7 @@ public class Window : ContainerControl
             }
             current = current.Parent;
         }
+        WheelRouted?.Invoke(target, wheelArgs, false);
     }
 
     private void PropagateRetainedMode()
