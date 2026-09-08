@@ -138,6 +138,29 @@ public class ModalDialogTests
     }
 
     [Fact]
+    public void ExplicitCard_UsesConfiguredOuterMargin_AcrossOwnerResizes()
+    {
+        using var dialog = new ModalDialog
+        {
+            CardWidth = 960,
+            CardHeight = 760,
+            OuterMargin = 24,
+        };
+        var small = RenderCard(dialog, 800, 600);
+        Assert.Equal(24, small.X);
+        Assert.Equal(24, small.Y);
+        Assert.Equal(752, small.W);
+        Assert.Equal(552, small.H);
+        var large = RenderCard(dialog, 1400, 1000);
+        Assert.Equal(960, large.W);
+        Assert.Equal(760, large.H);
+        dialog.OuterMargin = 12;
+        var changed = RenderCard(dialog, 800, 600);
+        Assert.Equal(12, changed.X);
+        Assert.Equal(776, changed.W);
+    }
+
+    [Fact]
     public void CardHeight_WithinOwnerBounds_SetsHeightVerbatim_NotTheContentAutoSizedDefault()
     {
         // Perturbation: with CardHeight unset, this same empty-content dialog auto-sizes to 56
