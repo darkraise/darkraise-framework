@@ -8,6 +8,25 @@ namespace Darkraise.Win32UI.Core;
 internal class NativeWindow : IDisposable
 {
     private GCHandle _gcHandle;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr, NativeWindow> _instances = new();
+
+    internal static bool TryDispatchNativeInput(in MSG message)
+    {
+        if (
+            !_instances.TryGetValue(message.hwnd, out var instance)
+            || instance is not Controls.ControlWindow { Owner: Controls.Window window }
+        )
+            return false;
+        try
+        {
+            return window.TryDispatchNativeKey(in message);
+        }
+        catch (Exception error)
+        {
+            MessageLoop.HandleDispatchException(error);
+            return true;
+        }
+    }
 
     public IntPtr Handle { get; private set; }
     public bool IsCreated => Handle != IntPtr.Zero;
@@ -64,6 +83,7 @@ internal class NativeWindow : IDisposable
             _gcHandle.Free();
             throw new InvalidOperationException("CreateWindowExW failed");
         }
+        _instances[Handle] = this;
     }
 
     public void DestroyHandle()
@@ -81,6 +101,8 @@ internal class NativeWindow : IDisposable
     /// </summary>
     internal IntPtr ProcessMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        if (msg == NativeConstants.WM_DESTROY)
+            _instances.TryRemove(Handle, out _);
         var result = WndProc(msg, wParam, lParam);
 
         if (msg == NativeConstants.WM_DESTROY)

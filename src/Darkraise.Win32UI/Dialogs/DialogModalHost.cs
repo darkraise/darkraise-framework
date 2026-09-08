@@ -79,6 +79,9 @@ internal static class DialogModalHost
                     break;
                 }
 
+                if (NativeWindow.TryDispatchNativeInput(in msg))
+                    continue;
+
                 if (msg.message == NativeConstants.WM_KEYDOWN)
                 {
                     switch (ClassifyKeyDown((int)msg.wParam, dialog.DefaultAction is not null, dialog.KeyClaim))

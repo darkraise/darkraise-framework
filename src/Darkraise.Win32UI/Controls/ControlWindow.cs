@@ -8,5 +8,7 @@ using Darkraise.Win32UI.Core;
 /// </summary>
 internal sealed class ControlWindow(Control owner) : NativeWindow
 {
+    internal Control Owner => owner;
+
     protected override IntPtr WndProc(uint msg, IntPtr wParam, IntPtr lParam) => owner.HandleMessage(msg, wParam, lParam);
 }
