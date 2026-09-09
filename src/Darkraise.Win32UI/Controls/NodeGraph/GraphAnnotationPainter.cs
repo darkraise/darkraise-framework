@@ -69,8 +69,21 @@ public static class GraphAnnotationPainter
             // A dashed edge has to be a stroked PATH: FillRoundedRectWithBorder takes no dash, so
             // fill and stroke separate here and only here.
             ctx.FillRoundedRect(annotation.X, annotation.Y, annotation.Width, annotation.Height, radius, background);
+
+            // Backends centre a stroke on its geometry. The uniform primitives get this inset applied
+            // for them inside the backend (Direct2DDrawingContext.DrawRoundedRect); a path arrives
+            // there already baked, so the same half-thickness inset of bounds AND radius has to
+            // happen here — otherwise the dashed edge hangs half a stroke outside the note and jumps
+            // inward the moment the solid selection ring replaces it.
+            float half = borderWidth / 2f;
             using var path = ctx.CreatePath();
-            path.AddRoundedRect(annotation.X, annotation.Y, annotation.Width, annotation.Height, radius);
+            path.AddRoundedRect(
+                annotation.X + half,
+                annotation.Y + half,
+                MathF.Max(annotation.Width - borderWidth, 0f),
+                MathF.Max(annotation.Height - borderWidth, 0f),
+                MathF.Max(radius - half, 0f)
+            );
             ctx.StrokePath(path, border, borderWidth, dash);
         }
 

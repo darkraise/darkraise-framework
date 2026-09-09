@@ -67,6 +67,45 @@ public class GraphAnnotationStyleTests
     }
 
     [Fact]
+    public void ADashedBorderStaysInsideItsBoundsLikeASolidOne()
+    {
+        var note = Note();
+        note.BorderWidth = 4f;
+        note.BorderDash = DashStyle.Dash(6f, 4f);
+
+        var stroke = Assert.Single(Paint(note).Rects, r => r.Op == "StrokePath");
+
+        // A backend centres a stroke on its geometry, so the path has to be the bounds inset by half
+        // the width — the same rectangle DrawRoundedRect insets to for the solid case. Traced on the
+        // raw bounds, half the stroke hangs outside the note.
+        Assert.Equal(note.X + 2f, stroke.X, 3);
+        Assert.Equal(note.Y + 2f, stroke.Y, 3);
+        Assert.Equal(note.Width - 4f, stroke.W, 3);
+        Assert.Equal(note.Height - 4f, stroke.H, 3);
+    }
+
+    [Fact]
+    public void SelectingADashedNoteDoesNotMoveItsBorder()
+    {
+        var note = Note();
+        note.BorderWidth = 3f;
+        note.BorderDash = DashStyle.Dash(6f, 4f);
+
+        var ctx = new RecordingDrawingContext();
+        GraphAnnotationPainter.Paint(ctx, note, Tokens, selected: true, selectedBorderWidth: note.BorderWidth);
+        var ring = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
+        var dashed = Assert.Single(Paint(note).Rects, r => r.Op == "StrokePath");
+
+        // The combined call is recorded with the bounds it was GIVEN and insets inside the backend;
+        // a path arrives already baked, so it must carry the same inset. Same weight, same edge:
+        // selecting says "this one is selected", not "this one moved".
+        Assert.Equal(ring.X + 1.5f, dashed.X, 3);
+        Assert.Equal(ring.Y + 1.5f, dashed.Y, 3);
+        Assert.Equal(ring.W - 3f, dashed.W, 3);
+        Assert.Equal(ring.H - 3f, dashed.H, 3);
+    }
+
+    [Fact]
     public void ADashDotPatternReachesTheStrokeIntact()
     {
         var note = Note();
