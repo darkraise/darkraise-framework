@@ -142,6 +142,12 @@ public partial class CodeDisplay
     }
 
     /// <summary>
+    /// Whether a key code is a modifier's own key-down rather than a stroke. VK_SHIFT, VK_CONTROL and
+    /// VK_MENU, plus the left/right twins Win32 reports when the extended flag is set.
+    /// </summary>
+    private static bool IsModifierKey(int keyCode) => keyCode is 0x10 or 0x11 or 0x12 or (>= 0xA0 and <= 0xA5);
+
+    /// <summary>
     /// Resolve one keystroke against the keymap: a pending sequence first, then the installed exact
     /// chords, then a new prefix, then the bindings this editor shipped with. True means the stroke
     /// was consumed here.
@@ -153,6 +159,14 @@ public partial class CodeDisplay
     /// </summary>
     private bool TryHandleKeymap(KeyChord chord)
     {
+        // A modifier's own key-down is not a stroke. Win32 sends WM_KEYDOWN for VK_SHIFT, VK_CONTROL
+        // and VK_MENU (and their left/right twins) before the character key, and the router bubbles
+        // them here unchanged — so without this, releasing and re-pressing Ctrl between the two
+        // strokes of a sequence cleared the armed prefix and the second stroke ran as a single.
+        // Ctrl+K, Ctrl+C — the Visual Studio preset's own comment binding — silently ran Copy.
+        if (IsModifierKey(chord.KeyCode))
+            return false;
+
         if (_pendingPrefix is { } pending)
         {
             // Lazy expiry: the stroke that finds a stale prefix is the stroke that clears it. No
