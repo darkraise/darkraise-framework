@@ -88,8 +88,8 @@ public partial class NodeGraph
 
     private void SyncPanelBounds(GraphPanel panel)
     {
-        if (panel.Content is GraphZoomControls controls)
-            controls.SetAvailableSize(Width - 2 * panel.EffectiveInset, Height - 2 * panel.EffectiveInset);
+        if (panel.Content is IGraphPanelContent adaptive)
+            adaptive.SetAvailableSize(Width - 2 * panel.EffectiveInset, Height - 2 * panel.EffectiveInset);
         if (panel.Content is GraphMinimap minimap)
         {
             int space = panel.EffectiveInset;
