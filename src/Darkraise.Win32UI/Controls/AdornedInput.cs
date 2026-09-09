@@ -99,6 +99,29 @@ public class AdornedInput : Panel
         set => SetAffix(ref _suffix, value, DockPosition.Right);
     }
 
+    private bool _suffixFillsEdge;
+
+    /// <summary>
+    /// Whether the suffix sits flush against the surface instead of being inset to where the text
+    /// sits. A text affix — a unit, a currency mark — belongs on the text's own inset; a full-height
+    /// column that draws its own divider and is clipped to the surface's radius, such as a
+    /// <see cref="NumberInputStepper"/>, owns the edge, and inset by five pixels it reads as a
+    /// floating strip with a gap of sunken surface behind it.
+    /// </summary>
+    public bool SuffixFillsEdge
+    {
+        get => _suffixFillsEdge;
+        set
+        {
+            if (_suffixFillsEdge == value)
+                return;
+            _suffixFillsEdge = value;
+            ApplyAffixInset();
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
     private void SetAffix(ref Control? slot, Control? value, DockPosition side)
     {
         if (ReferenceEquals(slot, value))
@@ -141,7 +164,7 @@ public class AdornedInput : Panel
     private void ApplyAffixInset()
     {
         int inset = _input.InnerTextPadding;
-        Padding = new Padding(_prefix is null ? 0 : inset, 0, _suffix is null ? 0 : inset, 0);
+        Padding = new Padding(_prefix is null ? 0 : inset, 0, _suffix is null || _suffixFillsEdge ? 0 : inset, 0);
     }
 
     private void OnFieldFocusChanged()

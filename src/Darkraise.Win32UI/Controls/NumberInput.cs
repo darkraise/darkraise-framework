@@ -359,8 +359,14 @@ public class NumberInput : Panel, IScrollable
 /// The right-edge stepper column of a <see cref="NumberInput"/>: stacked chevron-up (increment)
 /// and chevron-down (decrement) halves with a left divider against the field and a divider between
 /// them. Mirrors the web template's <c>.dr-number-input-trigger-group</c>.
+/// <para>
+/// Also usable on its own as an <see cref="AdornedInput.Suffix"/>, for a field whose value is a
+/// STRING the host steps itself rather than a <see cref="NumberInput"/>'s double. Such a host sets
+/// <see cref="AdornedInput.SuffixFillsEdge"/>, gives the column a width, and drives
+/// <see cref="CanIncrement"/>/<see cref="CanDecrement"/> from its own bounds.
+/// </para>
 /// </summary>
-internal sealed class NumberInputStepper : Control, IFrameTickable
+public sealed class NumberInputStepper : Control, IFrameTickable
 {
     // contract's pinned interaction tempo (text-input.md §NumberInput "Stepper pressed"): NOT
     // reduced-motion clamped — stepping is interaction, not §7 decoration, so it must keep working
