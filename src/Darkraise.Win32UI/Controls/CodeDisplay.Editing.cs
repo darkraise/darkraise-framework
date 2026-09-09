@@ -433,13 +433,29 @@ public partial class CodeDisplay
         ReindentBlock(indent: false);
     }
 
-    /// <summary>Duplicate the selected lines (or the caret's line) below. No-op when read-only.</summary>
+    /// <summary>
+    /// Duplicate the selection, or the caret's line when nothing is selected. No-op when read-only.
+    /// <para>
+    /// A selection is copied in place rather than by whole lines, which is what separates this from
+    /// <see cref="CodeEditorCommand.DuplicateLinesBelow"/> and what Visual Studio's Edit.Duplicate does. With no
+    /// selection the two agree, which is every use a toolbar button makes of it.
+    /// </para>
+    /// </summary>
     public void DuplicateLine()
     {
         if (ReadOnly)
             return;
         EnsureInputLayout();
-        DuplicateLines(below: true);
+        if (!_hasSelection)
+        {
+            DuplicateLines(below: true);
+            return;
+        }
+
+        var (_, _, eL, eC) = OrderedSelection();
+        string selected = ExtractSelection();
+        _coalesceBroken = true;
+        ApplyEdit(eL, eC, eL, eC, selected, EditKind.Other); // the copy lands directly after the original
     }
 
     /// <summary>Move the selected lines (or the caret's line) up by one. No-op when read-only.</summary>

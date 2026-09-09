@@ -225,7 +225,22 @@ public class CodeDisplayCommandDispatchTests
             },
             static p => p.Editor.SelectionLength < p.Mark
         ),
+        [CodeEditorCommand.CommentSelection] = (CSharp, static p => p.Editor.Code.StartsWith("//", StringComparison.Ordinal)),
+        [CodeEditorCommand.UncommentSelection] = (
+            static p =>
+            {
+                CSharp(p);
+                p.Editor.ToggleLineComment(); // something to uncomment
+            },
+            static p => !p.Editor.Code.StartsWith("//", StringComparison.Ordinal)
+        ),
+        [CodeEditorCommand.DuplicateLine] = (static _ => { }, static p => p.Editor.Code.StartsWith("alpha beta (one)\nalpha beta (one)", StringComparison.Ordinal)),
+        [CodeEditorCommand.CutLine] = (
+            static _ => { },
+            static p => p.Clipboard == "alpha beta (one)\n" && p.Editor.Code.StartsWith("gamma", StringComparison.Ordinal)
+        ),
         [CodeEditorCommand.ToggleFold] = (Foldable, static p => p.Editor.IsFolded(0)),
+        [CodeEditorCommand.ToggleAllFolds] = (Foldable, static p => p.Editor.IsFolded(0)),
         [CodeEditorCommand.FoldAll] = (Foldable, static p => p.Editor.IsFolded(0)),
         [CodeEditorCommand.UnfoldAll] = (
             static p =>
@@ -314,25 +329,16 @@ public class CodeDisplayCommandDispatchTests
         Assert.Empty(CodeDisplay.ImplementedCommands.Where(c => !Expectations.ContainsKey(c)));
     }
 
-    /// <summary>The commands whose primitives Task 21 adds. Stated so the list cannot drift into
-    /// "some commands quietly do nothing".</summary>
+    /// <summary>Every command the enum names now has a body. Stated so the list cannot drift into
+    /// "some commands quietly do nothing" — a member added without a registry entry fails here.</summary>
     [Fact]
-    public void OnlyTheCommandsAwaitingPrimitives_AreUnimplemented()
+    public void EveryCommandIsImplemented()
     {
         var missing = Enum.GetValues<CodeEditorCommand>()
             .Except(CodeDisplay.ImplementedCommands)
             .OrderBy(c => c.ToString(), StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(
-            [
-                CodeEditorCommand.CommentSelection,
-                CodeEditorCommand.CutLine,
-                CodeEditorCommand.DuplicateLine,
-                CodeEditorCommand.ToggleAllFolds,
-                CodeEditorCommand.UncommentSelection,
-            ],
-            missing
-        );
+        Assert.Empty(missing);
     }
 
     [Fact]
@@ -382,12 +388,19 @@ public class CodeDisplayCommandDispatchTests
             Assert.True(locked.CanExecuteCommand(reading));
     }
 
+    /// <summary>
+    /// Every member now has a body, so the registry-miss path has no member left to demonstrate it —
+    /// but the path still has to hold, because a stored keymap can name a command this build does not
+    /// have. It answers false from both questions rather than throwing.
+    /// </summary>
     [Fact]
-    public void AnUnimplementedCommand_CannotRunAndSaysSo()
+    public void ACommandTheRegistryDoesNotKnow_CannotRunAndSaysSo()
     {
         var editor = new Probe().Editor;
-        Assert.False(editor.CanExecuteCommand(CodeEditorCommand.CutLine));
-        Assert.False(editor.ExecuteCommand(CodeEditorCommand.CutLine));
+        var unknown = (CodeEditorCommand)9999;
+
+        Assert.False(editor.CanExecuteCommand(unknown));
+        Assert.False(editor.ExecuteCommand(unknown));
     }
 
     // ── The shipped bindings, unchanged ──
