@@ -576,6 +576,7 @@ public partial class CodeDisplay
     {
         base.OnLostFocus();
         _coalesceBroken = true;
+        CancelPendingPrefix(); // a half-typed sequence does not follow the caret into the next editor
         StopBlink();
         DismissCompletion();
         DismissHover();
@@ -869,11 +870,11 @@ public partial class CodeDisplay
         if (HasMultipleCarets && TryHandleMultiCaretNav(keyCode, ctrl, shift, alt))
             return true;
 
-        // Every chord that names a COMMAND is claimed here, by the ordered table the switch used
-        // to be, and run through the registry — so a binding and the body it runs are no longer the
-        // same line of code. What is left below is what a keymap does not bind: caret motion, text
-        // input and selection, which are the editor's behaviour rather than its commands.
-        if (TryHandleLegacyBinding(keyCode, ctrl, shift, alt))
+        // Every chord that names a COMMAND is claimed here: the installed keymap first — its exact
+        // chords and its two-stroke sequences — then the ordered table of bindings this editor
+        // shipped with. What is left below is what a keymap does not bind: caret motion, text input
+        // and selection, which are the editor's behaviour rather than its commands.
+        if (TryHandleKeymap(new KeyChord(keyCode, ctrl, shift, alt)))
             return true;
 
         switch (keyCode)

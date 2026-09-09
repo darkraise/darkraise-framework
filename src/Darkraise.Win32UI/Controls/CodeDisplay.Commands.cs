@@ -201,8 +201,17 @@ public partial class CodeDisplay
     /// </summary>
     private bool TryHandleLegacyBinding(int keyCode, bool ctrl, bool shift, bool alt)
     {
+        // Another preset is a different keymap, not this one with additions: its exact chords are the
+        // whole of it, and a command it leaves unbound stays unbound.
+        if (Preset != CodeEditorPreset.Current)
+            return false;
+
         foreach (var binding in LegacyBindings)
         {
+            // A command the user has reassigned must not still answer to the chord it used to have.
+            if (_overriddenCommands.Contains(binding.Command))
+                continue;
+
             if (!binding.Matches(this, keyCode, ctrl, shift, alt))
                 continue;
 
