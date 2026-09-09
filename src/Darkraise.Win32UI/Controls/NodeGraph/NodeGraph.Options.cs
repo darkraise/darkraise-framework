@@ -67,6 +67,13 @@ public partial class NodeGraph
     }
 
     /// <summary>
+    /// Raised after the graph becomes editable or stops being editable, however that happened — the
+    /// toolbar's lock, a host write, or the read-only guard refusing one. A host showing lock state
+    /// cannot see the option group's own notification, which is internal to the control.
+    /// </summary>
+    public event Action? InteractivityChanged;
+
+    /// <summary>
     /// Maps an option change to the side effect its old property setter had. The default arm is
     /// load-bearing: most of these properties were inert auto-properties, and inventing a repaint
     /// for them would trip the invalidation counters the suite pins.
@@ -95,6 +102,7 @@ public partial class NodeGraph
 
                 // A programmatic write must not leave the lock button painting the opposite state.
                 _zoomControls?.SyncState();
+                InteractivityChanged?.Invoke();
                 break;
 
             case nameof(GraphViewportOptions.DetailFloor):
