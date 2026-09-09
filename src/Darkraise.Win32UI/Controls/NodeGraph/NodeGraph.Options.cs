@@ -143,6 +143,7 @@ public partial class NodeGraph
                 break;
 
             case nameof(GraphChromeOptions.Background):
+            case nameof(GraphChromeOptions.GridSpacing):
             case nameof(GraphViewportOptions.SnapGrid):
                 // The backdrop is spaced by the snap grid, so a grid change moves the pattern.
                 InvalidateBackground();
