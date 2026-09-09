@@ -12,6 +12,7 @@ internal static class NodeGraphDemos
 {
     public static IEnumerable<Entry> Entries()
     {
+        yield return new Entry("Graph fractional grid", IconKind.Grid3x3, FractionalGridDemo);
         foreach (string state in new[] { "Unlocked", "Locked", "Read only", "Narrow" })
             yield return new Entry("Graph toolbar " + state, IconKind.Settings, () => ToolbarDemo(state));
         foreach (var (label, width, height) in new[] { ("Small", 140, 94), ("Medium", 180, 120), ("Large", 260, 174) })
@@ -42,6 +43,30 @@ internal static class NodeGraphDemos
     }
 
     private static readonly string[] AssigneeOptions = ["Ada", "Alan", "Grace", "Linus"];
+
+    private static Control FractionalGridDemo()
+    {
+        var graph = new NodeGraph { Width = 640, Height = 380 };
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Chrome.GridSpacing = new GraphPoint(37.5f, 37.5f);
+        graph.SetViewport(new GraphViewport(7, 13, 0.75f));
+        graph.Nodes.Add(
+            new GraphNode
+            {
+                Id = "grid",
+                Label = "37.5-unit grid at 75%",
+                X = 150,
+                Y = 75,
+                Width = 225,
+                Height = 150,
+            }
+        );
+        return Page(
+            "Fractional grid",
+            "The node corners stay on grid points at fractional zoom. Pan and zoom to inspect the repeated pattern.",
+            graph
+        );
+    }
 
     private static Control ToolbarDemo(string state)
     {

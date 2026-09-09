@@ -11,6 +11,19 @@ public sealed class GraphChromeOptions : GraphOptionsGroup
     private int _minimapWidth = 180;
     private int _minimapHeight = 120;
     private float _minimapMarkerInset = 1f;
+    private GraphPoint? _gridSpacing;
+
+    /// <summary>Display-coordinate grid spacing. Null follows the framework snap grid.</summary>
+    public GraphPoint? GridSpacing
+    {
+        get => _gridSpacing;
+        set
+        {
+            if (value is { } gap && (!float.IsFinite(gap.X) || !float.IsFinite(gap.Y) || gap.X <= 0 || gap.Y <= 0))
+                throw new ArgumentOutOfRangeException(nameof(value), "Grid spacing must be finite and positive.");
+            Set(ref _gridSpacing, value);
+        }
+    }
 
     public int MinimapWidth
     {

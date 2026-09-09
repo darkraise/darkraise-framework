@@ -33,6 +33,61 @@ public class NodeGraphBackgroundTests
         Assert.Equal(0, graph.BackgroundDrawCountForTests);
     }
 
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(1.5f)]
+    [InlineData(2f)]
+    public void DotTilePeriodMatchesTheFractionalGridAndDrawingTransform(float contextScale)
+    {
+        using var graph = Canvas();
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(15, 15);
+        graph.SetViewport(new GraphViewport(7, 13, 0.75f));
+        var ctx = new RecordingDrawingContext();
+        ctx.Scale(contextScale, contextScale);
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+        var tiles = ctx.Images.Where(item => item.Op == "DrawImageData").ToList();
+        Assert.NotEmpty(tiles);
+        float cell = 15 * 0.75f * contextScale;
+        float cellsPerTile = tiles[0].DestW / cell;
+        Assert.Equal(MathF.Round(cellsPerTile), cellsPerTile, 0.001f);
+        foreach (var tile in tiles)
+        {
+            float firstDot = tile.DestX + cell / 2;
+            // Graph pan is composed after the scale, in the drawing context's world coordinates.
+            float gridIndex = (firstDot - graph.Viewport.X) / cell;
+            Assert.Equal(MathF.Round(gridIndex), gridIndex, 0.001f);
+        }
+    }
+
+    [Fact]
+    public void BackgroundSpacingCanUseFractionalDisplayCoordinatesWithoutEnablingSnap()
+    {
+        using var graph = Canvas(100, 100);
+        graph.Options.Chrome.Background = GraphBackground.Lines;
+        graph.Options.Chrome.GridSpacing = new GraphPoint(12.5f, 17.5f);
+        int invalidations = graph.BackgroundInvalidateCountForTests;
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, 100, 100);
+        Assert.Equal(9 + 6, graph.BackgroundDrawCountForTests);
+        Assert.False(graph.Options.Viewport.SnapToGrid);
+        graph.Options.Chrome.GridSpacing = new GraphPoint(15.5f, 17.5f);
+        Assert.True(graph.BackgroundInvalidateCountForTests > invalidations);
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.Options.Chrome.GridSpacing = new GraphPoint(0, 20));
+    }
+
+    [Fact]
+    public void VeryLargeGridDoesNotAllocateABitmapForTheEmptySpaceBetweenDots()
+    {
+        using var graph = Canvas();
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Chrome.GridSpacing = new GraphPoint(100000, 100000);
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(graph, ctx, graph.Width, graph.Height);
+        Assert.Empty(ctx.Images);
+        Assert.Contains(ctx.Rects, rect => rect.Op == "FillEllipse");
+    }
+
     /// <summary>
     /// The pattern reaches the device as a handful of tile blits, not as one draw per dot. One
     /// ellipse per dot ran to tens of thousands of calls a frame just above the legibility cutoff,
