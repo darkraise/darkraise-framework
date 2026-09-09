@@ -51,6 +51,14 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     // Bounded to keep the cache from growing without limit when text content
     // varies widely (e.g. log views, table cells).
     private const int MaxMeasureCacheEntries = 256;
+
+    // Layouts are heavier than measurements and only underlined text needs one, so the bound is
+    // smaller. Each entry holds a native object, released on eviction and on dispose.
+    private const int MaxLayoutCacheEntries = 64;
+    private readonly Dictionary<
+        (string Text, string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap, bool Trim, float W, float H),
+        IDWriteTextLayout
+    > _textLayoutCache = [];
     private readonly Dictionary<
         (string Text, string Family, float Size, int Style, float MaxWidth, bool Wrap),
         (float W, float H)
@@ -629,9 +637,80 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         bool trim = false
     )
     {
+        // Underline is not a text-format property — DirectWrite puts it on a text LAYOUT, over a
+        // range — so an underlined draw takes the layout path and everything else keeps the cheaper
+        // format one.
+        if ((fontStyle & UnderlineStyleBit) != 0 && text.Length > 0)
+        {
+            var layout = GetUnderlinedLayout(text, fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim, w, h);
+            _rt.DrawTextLayout(new D2D1_POINT_2F(x, y), layout, GetBrush(color), 2); // CLIP, as below
+            return;
+        }
+
         var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color), 2, 0); // D2D1_DRAW_TEXT_OPTIONS_CLIP = 2 — prevent text overflow
+    }
+
+    /// <summary>Bit 2 of the fontStyle bitfield (bit 0 bold, bit 1 italic, bits 16+ an explicit
+    /// weight). The first of the documented free bits.</summary>
+    internal const int UnderlineStyleBit = 4;
+
+    /// <summary>
+    /// A layout for one underlined string in one box.
+    /// <para>
+    /// The key deliberately excludes the COLOUR: the brush is supplied at draw time, so recolouring
+    /// text — a hover, a theme change, a selection — reuses the layout instead of rebuilding it.
+    /// It includes the layout box, because that is what wrapping and alignment are resolved against,
+    /// and DPI needs no separate term: the box arrives already in DIPs.
+    /// </para>
+    /// </summary>
+    private IDWriteTextLayout GetUnderlinedLayout(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        int hAlign,
+        int vAlign,
+        bool wordWrap,
+        bool trim,
+        float w,
+        float h
+    )
+    {
+        var key = (text, fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim, w, h);
+        if (_textLayoutCache.TryGetValue(key, out var cached))
+            return cached;
+
+        var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
+        int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(text, (uint)text.Length, format, MathF.Max(0f, w), MathF.Max(0f, h), out var layout);
+        Marshal.ThrowExceptionForHR(hr);
+        layout.SetUnderline(1, DWRITE_TEXT_RANGE.All((uint)text.Length));
+
+        // Bounded like the measure cache, and dropping the oldest half — but these hold native
+        // objects, so eviction has to RELEASE them rather than only forgetting them.
+        if (_textLayoutCache.Count >= MaxLayoutCacheEntries)
+        {
+            int dropCount = MaxLayoutCacheEntries / 2;
+            int dropped = 0;
+            var toRemove = new List<(string, string, float, int, int, int, bool, bool, float, float)>(dropCount);
+            foreach (var k in _textLayoutCache.Keys)
+            {
+                toRemove.Add(k);
+                if (++dropped >= dropCount)
+                    break;
+            }
+
+            foreach (var k in toRemove)
+            {
+                var evicted = _textLayoutCache[k];
+                _textLayoutCache.Remove(k);
+                ComHelper.Release(ref evicted);
+            }
+        }
+
+        _textLayoutCache[key] = layout;
+        return layout;
     }
 
     public (float Width, float Height) MeasureText(
@@ -1863,6 +1942,14 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         ReleaseAll(_gradientBrushCachePrev);
         ReleaseAll(_gradientStopsCache);
         ReleaseAll(_gradientStopsCachePrev);
+
+        // Layouts hold their format, so they go out first.
+        foreach (var layout in _textLayoutCache.Values)
+        {
+            var l = layout;
+            ComHelper.Release(ref l);
+        }
+        _textLayoutCache.Clear();
 
         foreach (var format in _textFormatCache.Values)
         {
