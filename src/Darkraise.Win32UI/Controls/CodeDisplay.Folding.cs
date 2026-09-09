@@ -187,6 +187,26 @@ public partial class CodeDisplay
         }
     }
 
+    /// <summary>
+    /// Collapse every region if any is expanded, otherwise expand every one. Visual Studio's
+    /// Edit.ToggleAllOutlining, and one press either way — not <see cref="FoldAll"/> under another
+    /// name, which would leave a fully folded document with no toggle back.
+    /// </summary>
+    private void ToggleAllFolds()
+    {
+        int n = _document.LineCount;
+        for (int i = 0; i < n; i++)
+        {
+            if (IsFoldable(i) && !IsFolded(i))
+            {
+                FoldAll();
+                return;
+            }
+        }
+
+        UnfoldAll();
+    }
+
     /// <summary>Expand every collapsed region.</summary>
     public void UnfoldAll()
     {

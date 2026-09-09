@@ -100,6 +100,31 @@ public partial class CodeDisplay
             ApplyEdit(0, 0, lastLine, _document.GetLine(lastLine).Length, "", EditKind.Other);
     }
 
+    /// <summary>
+    /// Cut the selected lines — or the caret's line — whole, terminator included, as ONE undoable
+    /// edit. Distinct from <see cref="Cut"/>, which cuts a selection as it stands and only falls back
+    /// to the line when there is none.
+    /// </summary>
+    private void CutLine()
+    {
+        if (ReadOnly)
+            return;
+
+        var (sL, _, eL, _) = _hasSelection ? OrderedSelection() : (_caretLine, _caretCol, _caretLine, _caretCol);
+        int lastLine = BlockEndLine(sL, eL);
+
+        var sb = new StringBuilder();
+        for (int i = sL; i <= lastLine; i++)
+            sb.Append(_document.GetLine(i)).Append('\n');
+
+        // Only remove the text once it is safely on the clipboard — a failed write must not destroy
+        // the user's lines silently.
+        if (!ClipboardSet(sb.ToString()))
+            return;
+
+        DeleteLines(); // the same single edit, with the same terminator arithmetic at either end
+    }
+
     private void ReselectBlock(int sL, int eL, int caretCol)
     {
         sL = Math.Clamp(sL, 0, _document.LineCount - 1);
@@ -126,7 +151,23 @@ public partial class CodeDisplay
     /// </summary>
     public bool SupportsLineComment => LineCommentPrefix(_language) is not null;
 
-    public void ToggleLineComment()
+    public void ToggleLineComment() => ApplyLineComment(null);
+
+    /// <summary>
+    /// Comment the selected lines (or the caret's line), leaving lines that are already commented
+    /// alone. Idempotent, which is what separates it from <see cref="ToggleLineComment"/>: a keymap
+    /// that offers Comment and Uncomment as two shortcuts must not have either of them undo itself
+    /// on a second press.
+    /// </summary>
+    private void CommentSelection() => ApplyLineComment(true);
+
+    /// <summary>Uncomment the selected lines (or the caret's line), leaving lines that carry no
+    /// comment alone. The idempotent other half of <see cref="CommentSelection"/>.</summary>
+    private void UncommentSelection() => ApplyLineComment(false);
+
+    /// <param name="comment">True to comment only, false to uncomment only, null to toggle — where
+    /// a block that is entirely commented is uncommented and anything else is commented.</param>
+    private void ApplyLineComment(bool? comment)
     {
         if (ReadOnly)
             return;
@@ -137,14 +178,22 @@ public partial class CodeDisplay
         var (sL, _, eL, _) = _hasSelection ? OrderedSelection() : (_caretLine, _caretCol, _caretLine, _caretCol);
         int lastLine = BlockEndLine(sL, eL);
 
-        bool allCommented = true;
-        for (int i = sL; i <= lastLine; i++)
+        bool allCommented;
+        if (comment is { } direction)
         {
-            string trimmed = _document.GetLine(i).TrimStart();
-            if (trimmed.Length > 0 && !trimmed.StartsWith(prefix, StringComparison.Ordinal))
+            allCommented = !direction;
+        }
+        else
+        {
+            allCommented = true;
+            for (int i = sL; i <= lastLine; i++)
             {
-                allCommented = false;
-                break;
+                string trimmed = _document.GetLine(i).TrimStart();
+                if (trimmed.Length > 0 && !trimmed.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    allCommented = false;
+                    break;
+                }
             }
         }
 
@@ -169,12 +218,20 @@ public partial class CodeDisplay
                 sb.Append('\n');
         }
 
+        string replacement = sb.ToString();
+        int lastLen = _document.GetLine(lastLine).Length;
+
+        // A one-directional command that changes nothing writes nothing: pressing Uncomment twice
+        // must not leave an undo step that restores identical text.
+        if (comment is not null && string.Equals(replacement, _document.GetTextRange(sL, 0, lastLine, lastLen), StringComparison.Ordinal))
+            return;
+
         int caretCol = _caretCol;
         if (_caretLine == lastLine && caretCol >= lastWs)
             caretCol = Math.Max(lastWs, caretCol + lastDelta);
 
         _coalesceBroken = true;
-        ApplyEdit(sL, 0, lastLine, _document.GetLine(lastLine).Length, sb.ToString(), EditKind.Other);
+        ApplyEdit(sL, 0, lastLine, lastLen, replacement, EditKind.Other);
         ReselectBlock(sL, lastLine, caretCol);
     }
 

@@ -110,6 +110,11 @@ public partial class CodeDisplay
         [CodeEditorCommand.ToggleFold] = new(Always, static e => e.ToggleFold()),
         [CodeEditorCommand.FoldAll] = new(Always, static e => e.FoldAll()),
         [CodeEditorCommand.UnfoldAll] = new(Always, static e => e.UnfoldAll()),
+        [CodeEditorCommand.ToggleAllFolds] = new(Always, static e => e.ToggleAllFolds()),
+        [CodeEditorCommand.CommentSelection] = new(Editable, static e => e.CommentSelection()),
+        [CodeEditorCommand.UncommentSelection] = new(Editable, static e => e.UncommentSelection()),
+        [CodeEditorCommand.DuplicateLine] = new(Editable, static e => e.DuplicateLine()),
+        [CodeEditorCommand.CutLine] = new(Editable, static e => e.CutLine()),
         [CodeEditorCommand.MakeUppercase] = new(Editable, static e => e.TransformCase(LetterCase.Upper)),
         [CodeEditorCommand.MakeLowercase] = new(Editable, static e => e.TransformCase(LetterCase.Lower)),
         [CodeEditorCommand.TrimTrailingWhitespace] = new(Editable, static e => e.TrimTrailingWhitespace()),
@@ -232,11 +237,22 @@ public partial class CodeDisplay
     internal bool TryHandleLegacyBindingForTest(int keyCode, bool ctrl, bool shift, bool alt) => TryHandleLegacyBinding(keyCode, ctrl, shift, alt);
 
     /// <summary>
-    /// Copy's policy, which the preset owns: the editor's own behaviour copies the whole document
-    /// when nothing is selected, and a selection is copied unchanged either way. Task 21 gives the
-    /// Visual Studio preset the line-copy this hook exists for.
+    /// Copy's policy, which the preset owns rather than the binding. A selection is copied unchanged
+    /// in every preset; with nothing selected this editor's own behaviour copies the whole document
+    /// — the read-only code panels it ships in are usually a whole thing worth copying — while
+    /// Visual Studio copies the caret's line, terminator and all. Applying a preset changes this
+    /// together with its chords.
     /// </summary>
-    private void CopyForCommand() => CopySelectionOrAll();
+    private void CopyForCommand()
+    {
+        if (_hasSelection || Preset != CodeEditorPreset.VisualStudio2022)
+        {
+            CopySelectionOrAll();
+            return;
+        }
+
+        ClipboardSet(_document.GetLine(_caretLine) + "\n");
+    }
 
     /// <summary>Find's replace half, which is a request plus the built-in bar's replace row when the
     /// host has not opted out of that bar.</summary>

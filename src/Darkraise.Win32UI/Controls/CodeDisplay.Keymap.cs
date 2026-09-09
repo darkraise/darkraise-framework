@@ -180,11 +180,13 @@ public partial class CodeDisplay
             }
         }
 
+        // A chord whose command cannot run right now is NOT claimed, and that is the faithful reading
+        // of the shipped table rather than a softer one: its predicates carry their guards inside the
+        // match (`k == 0x09 && !e.ReadOnly`), so Tab in a read-only editor has always bubbled to the
+        // focus ring and F3 with nothing found has always reached the ancestor. Moving the guard into
+        // the registry must not quietly start swallowing those.
         if (_singleStrokes.TryGetValue(chord, out var command))
-        {
-            ExecuteCommand(command);
-            return true;
-        }
+            return ExecuteCommand(command);
 
         // A chord that is both a complete shortcut and a prefix stays a complete shortcut — which
         // Validate makes unreachable, and the order here keeps true anyway.
@@ -193,6 +195,14 @@ public partial class CodeDisplay
             SetPendingPrefix(chord);
             return true;
         }
+
+        // Fixed behaviour rather than a binding, so it survives every preset: Escape closes the
+        // innermost thing that is open, one layer per press. Visual Studio binds no editor command to
+        // it, and an editor whose Escape did nothing would leave signature help, a multi-caret
+        // selection and the find bar with no way out. A user who binds Escape to something else has
+        // already been answered above.
+        if (chord.KeyCode == EscapeKeyCode && ExecuteCommand(CodeEditorCommand.Dismiss))
+            return true;
 
         return TryHandleLegacyBinding(chord.KeyCode, chord.Ctrl, chord.Shift, chord.Alt);
     }

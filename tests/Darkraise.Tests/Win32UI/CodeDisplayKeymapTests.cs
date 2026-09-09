@@ -537,4 +537,380 @@ public class CodeDisplayKeymapTests
 
         Assert.Equal(CodeEditorPreset.VisualStudio2022, cd.Preset);
     }
+
+    /// <summary>A chord whose command cannot run right now is not claimed. The shipped predicates
+    /// carry their guards inside the match, so Tab in a read-only editor has always reached the focus
+    /// ring; moving the guard into the registry must not start swallowing it.</summary>
+    [Fact]
+    public void AChordWhoseCommandCannotRunIsNotClaimed()
+    {
+        var cd = new CodeDisplay
+        {
+            Code = "alpha",
+            Width = 600,
+            Height = 400,
+            ReadOnly = true,
+        };
+        cd.LayoutForTest();
+        cd.ApplyBindings(CodeEditorPreset.VisualStudio2022, CodeEditorKeymapPresets.VisualStudio2022, None);
+
+        Assert.False(cd.HandleKey(0x09, ctrl: false, shift: false)); // Tab — Indent is not available read-only
+    }
+
+    // ── The shipped presets ──
+
+    private static void Vs(CodeDisplay cd) => cd.ApplyBindings(CodeEditorPreset.VisualStudio2022, CodeEditorKeymapPresets.VisualStudio2022, None);
+
+    private static bool Press(CodeDisplay cd, KeySequence sequence)
+    {
+        bool claimed = cd.HandleKey(sequence.First.KeyCode, sequence.First.Ctrl, sequence.First.Shift, sequence.First.Alt);
+        if (sequence.Second is not { } second)
+            return claimed;
+        return cd.HandleKey(second.KeyCode, second.Ctrl, second.Shift, second.Alt);
+    }
+
+    private static bool Press(CodeDisplay cd, string chord) => Press(cd, Single(chord));
+
+    private static bool Press(CodeDisplay cd, string first, string second) => Press(cd, Two(first, second));
+
+    /// <summary>Select the first word of line 0 — "alpha" — by extending the selection five
+    /// characters, the way a keystroke would.</summary>
+    private static void SelectFirstWord(CodeDisplay cd)
+    {
+        for (int i = 0; i < 5; i++)
+            cd.HandleKey(0x27, ctrl: false, shift: true); // Shift+Right
+    }
+
+    [Fact]
+    public void BothShippedPresetsValidateClean()
+    {
+        Assert.Empty(CodeEditorKeymap.Validate(CodeEditorKeymapPresets.Current));
+        Assert.Empty(CodeEditorKeymap.Validate(CodeEditorKeymapPresets.VisualStudio2022));
+    }
+
+    [Fact]
+    public void EveryShippedBindingNamesACommandTheEditorImplements()
+    {
+        var unimplemented = CodeEditorKeymapPresets
+            .Current.Concat(CodeEditorKeymapPresets.VisualStudio2022)
+            .Select(static b => b.Command)
+            .Where(static c => !CodeDisplay.ImplementedCommands.Contains(c))
+            .Distinct()
+            .ToList();
+
+        Assert.Empty(unimplemented);
+    }
+
+    /// <summary>
+    /// Every row of both tables, pressed on a fresh editor: a binding whose command is applicable has
+    /// to be claimed. The two that are not applicable on an untouched editor — stepping through search
+    /// matches before anything has been searched for — are excused by asking the registry rather than
+    /// by being named here, so the exception cannot quietly grow.
+    /// </summary>
+    [Theory]
+    [InlineData(CodeEditorPreset.Current)]
+    [InlineData(CodeEditorPreset.VisualStudio2022)]
+    public void EveryShippedBindingIsClaimedWhenItsCommandCanRun(CodeEditorPreset preset)
+    {
+        foreach (var binding in CodeEditorKeymapPresets.For(preset))
+        {
+            var (cd, _) = Editor();
+            cd.ClipboardSet = static _ => true;
+            cd.ApplyBindings(preset, CodeEditorKeymapPresets.For(preset), None);
+            if (!cd.CanExecuteCommand(binding.Command))
+                continue;
+
+            Assert.True(Press(cd, binding.Sequence), $"{preset}: {binding.Sequence.Format()} did not claim {binding.Command}.");
+        }
+    }
+
+    [Fact]
+    public void ApplyingTheCurrentPresetChangesNothing()
+    {
+        var (cd, _) = Editor();
+        int copies = 0;
+        cd.ClipboardSet = _ =>
+        {
+            copies++;
+            return true;
+        };
+        cd.ApplyBindings(CodeEditorPreset.Current, CodeEditorKeymapPresets.Current, None);
+
+        Assert.True(Press(cd, "Ctrl+/"));
+        Assert.StartsWith("// alpha beta", cd.Code, StringComparison.Ordinal);
+
+        // And the breadth survives: Ctrl+Shift+C is not in the table, and it still copies.
+        Assert.True(Press(cd, "Ctrl+Shift+C"));
+        Assert.Equal(1, copies);
+    }
+
+    /// <summary>The three meanings the Visual Studio preset exists to change. Each is asserted on
+    /// what happened to the document, because each of the three has a plausible wrong answer that
+    /// would also claim the key.</summary>
+    [Fact]
+    public void CtrlDDuplicatesRatherThanAddingACaret()
+    {
+        var (cd, _) = Editor();
+        Vs(cd);
+
+        Assert.True(Press(cd, "Ctrl+D"));
+
+        Assert.StartsWith("alpha beta\nalpha beta\n", cd.Code, StringComparison.Ordinal);
+        Assert.Equal(1, cd.CaretCount);
+    }
+
+    [Fact]
+    public void CtrlLCutsTheLineRatherThanSelectingIt()
+    {
+        var (cd, _) = Editor();
+        string? clipboard = null;
+        cd.ClipboardSet = t =>
+        {
+            clipboard = t;
+            return true;
+        };
+        Vs(cd);
+
+        Assert.True(Press(cd, "Ctrl+L"));
+
+        Assert.Equal("alpha beta\n", clipboard);
+        Assert.StartsWith("    gamma delta", cd.Code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CtrlShiftLDeletesLinesRatherThanSelectingOccurrences()
+    {
+        var (cd, _) = Editor();
+        Vs(cd);
+
+        Assert.True(Press(cd, "Ctrl+Shift+L"));
+
+        Assert.StartsWith("    gamma delta", cd.Code, StringComparison.Ordinal);
+        Assert.Equal(0, cd.SelectionLength);
+    }
+
+    /// <summary>Current's multi-caret and duplicate chords must not survive into the preset that
+    /// gives their keys to something else.</summary>
+    [Fact]
+    public void TheShiftAltArrowsDoNotLeakIntoTheVisualStudioPreset()
+    {
+        var (cd, _) = Editor();
+        Vs(cd);
+        string before = cd.Code;
+
+        // These are CLAIMED, because an arrow key is caret motion whatever the keymap says — so the
+        // assertion has to be about what they did, not about whether they were consumed.
+        Press(cd, "Shift+Alt+Down");
+        Press(cd, "Shift+Alt+Up");
+        Press(cd, "Ctrl+Alt+Down");
+
+        Assert.Equal(before, cd.Code); // no line was duplicated or moved
+        Assert.Equal(1, cd.CaretCount); // and no caret was added
+    }
+
+    [Fact]
+    public void TheVisualStudioSequencesReachTheirCommands()
+    {
+        var (cd, _) = Editor();
+        Vs(cd);
+
+        Assert.True(Press(cd, "Ctrl+K", "Ctrl+K"));
+        Assert.Single(cd.Bookmarks);
+
+        Assert.True(Press(cd, "Ctrl+K", "Ctrl+L"));
+        Assert.Empty(cd.Bookmarks);
+
+        Assert.True(Press(cd, "Ctrl+E", "Ctrl+W"));
+        Assert.True(cd.WordWrap);
+
+        Assert.True(Press(cd, "Ctrl+R", "Ctrl+R"));
+        Assert.True(cd.DebugRenameActive);
+    }
+
+    [Fact]
+    public void CommentAndUncommentAreSeparateChordsAndBothIdempotent()
+    {
+        var (cd, _) = Editor();
+        Vs(cd);
+
+        Assert.True(Press(cd, "Ctrl+K", "Ctrl+C"));
+        string commented = cd.Code;
+        Assert.StartsWith("// alpha beta", commented, StringComparison.Ordinal);
+
+        Assert.True(Press(cd, "Ctrl+K", "Ctrl+C")); // again: a comment command, not a toggle
+        Assert.Equal(commented, cd.Code);
+
+        Assert.True(Press(cd, "Ctrl+K", "Ctrl+U"));
+        string uncommented = cd.Code;
+        Assert.StartsWith("alpha beta", uncommented, StringComparison.Ordinal);
+
+        Assert.True(Press(cd, "Ctrl+K", "Ctrl+U"));
+        Assert.Equal(uncommented, cd.Code);
+    }
+
+    /// <summary>An idempotent command that changed nothing wrote nothing, so the undo behind it is
+    /// still the edit the user actually made.</summary>
+    [Fact]
+    public void ARepeatedUncommentLeavesNoUndoStep()
+    {
+        var (cd, _) = Editor();
+        Vs(cd);
+        Press(cd, "Ctrl+K", "Ctrl+C");
+        string commented = cd.Code;
+
+        Press(cd, "Ctrl+K", "Ctrl+U");
+        Press(cd, "Ctrl+K", "Ctrl+U"); // no-op
+        cd.Undo();
+
+        Assert.Equal(commented, cd.Code);
+    }
+
+    [Fact]
+    public void CutLineIsOneUndoableEditIncludingItsTerminator()
+    {
+        var (cd, _) = Editor();
+        cd.ClipboardSet = static _ => true;
+        Vs(cd);
+        string before = cd.Code;
+
+        Press(cd, "Ctrl+L");
+        Assert.NotEqual(before, cd.Code);
+
+        cd.Undo();
+        Assert.Equal(before, cd.Code);
+    }
+
+    [Fact]
+    public void AFailedClipboardWriteLeavesTheLinesAlone()
+    {
+        var (cd, _) = Editor();
+        cd.ClipboardSet = static _ => false;
+        Vs(cd);
+        string before = cd.Code;
+
+        Press(cd, "Ctrl+L");
+
+        Assert.Equal(before, cd.Code);
+    }
+
+    [Fact]
+    public void ToggleAllFoldsCollapsesThenExpands()
+    {
+        var (cd, _) = Editor();
+        cd.Code = "void M() {\n    body();\n    more();\n}\ntail";
+        cd.LayoutForTest();
+        Vs(cd);
+
+        Assert.True(Press(cd, "Ctrl+M", "Ctrl+L"));
+        Assert.True(cd.IsFolded(0));
+
+        Assert.True(Press(cd, "Ctrl+M", "Ctrl+L"));
+        Assert.False(cd.IsFolded(0));
+    }
+
+    [Fact]
+    public void DuplicateLineCopiesASelectionInPlace()
+    {
+        var (cd, _) = Editor();
+        Vs(cd);
+        SelectFirstWord(cd);
+
+        Assert.True(Press(cd, "Ctrl+D"));
+
+        Assert.StartsWith("alphaalpha beta", cd.Code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheVisualStudioLineInsertChordsAreTheOtherWayRound()
+    {
+        var (above, _) = Editor();
+        Vs(above);
+        Assert.True(Press(above, "Ctrl+Enter"));
+        Assert.StartsWith("\nalpha beta", above.Code, StringComparison.Ordinal);
+
+        var (below, _) = Editor();
+        Vs(below);
+        Assert.True(Press(below, "Ctrl+Shift+Enter"));
+        Assert.Equal(1, below.CaretLine);
+    }
+
+    [Fact]
+    public void TheCompletionAliasReachesTheSameCommand()
+    {
+        foreach (string chord in new[] { "Ctrl+Space", "Ctrl+J" })
+        {
+            var (cd, _) = Editor();
+            cd.Code = "alphabet\nalp";
+            cd.LayoutForTest();
+            cd.HandleKey(0x28, ctrl: false, shift: false); // Down, to the "alp" line
+            cd.HandleKey(0x23, ctrl: false, shift: false); // End, so there is a prefix to complete
+            Vs(cd);
+
+            Assert.True(Press(cd, chord), $"{chord} did not trigger completion.");
+            Assert.True(cd.IsCompletionActive, $"{chord} claimed the key without opening the list.");
+        }
+    }
+
+    /// <summary>Escape is fixed behaviour, not a binding: the Visual Studio preset binds no editor
+    /// command to it, and an editor that could not dismiss its own popups would be a trap.</summary>
+    [Fact]
+    public void EscapeStillDismissesUnderTheVisualStudioPreset()
+    {
+        var (cd, _) = Editor();
+        Vs(cd);
+        Assert.True(Press(cd, "Ctrl+Alt+Down") || true); // not bound in VS; carets are added directly instead
+        cd.AddCaretBelow();
+        Assert.Equal(2, cd.CaretCount);
+
+        Assert.True(cd.HandleKey(Esc, ctrl: false, shift: false));
+        Assert.Equal(1, cd.CaretCount);
+    }
+
+    // ── Copy's policy, which the preset owns ──
+
+    [Fact]
+    public void WithNoSelectionCurrentCopiesTheDocumentAndVisualStudioCopiesTheLine()
+    {
+        var (current, _) = Editor();
+        string? currentClip = null;
+        current.ClipboardSet = t =>
+        {
+            currentClip = t;
+            return true;
+        };
+        current.ApplyBindings(CodeEditorPreset.Current, CodeEditorKeymapPresets.Current, None);
+        Assert.True(Press(current, "Ctrl+C"));
+        Assert.Equal(current.Code, currentClip);
+
+        var (vs, _) = Editor();
+        string? vsClip = null;
+        vs.ClipboardSet = t =>
+        {
+            vsClip = t;
+            return true;
+        };
+        Vs(vs);
+        Assert.True(Press(vs, "Ctrl+C"));
+        Assert.Equal("alpha beta\n", vsClip);
+    }
+
+    [Fact]
+    public void ASelectionIsCopiedUnchangedInBothPresets()
+    {
+        foreach (var preset in new[] { CodeEditorPreset.Current, CodeEditorPreset.VisualStudio2022 })
+        {
+            var (cd, _) = Editor();
+            string? clip = null;
+            cd.ClipboardSet = t =>
+            {
+                clip = t;
+                return true;
+            };
+            cd.ApplyBindings(preset, CodeEditorKeymapPresets.For(preset), None);
+            SelectFirstWord(cd);
+
+            Assert.True(Press(cd, "Ctrl+C"));
+            Assert.Equal("alpha", clip);
+        }
+    }
 }
