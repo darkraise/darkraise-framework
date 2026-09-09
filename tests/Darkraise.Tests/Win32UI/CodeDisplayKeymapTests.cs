@@ -185,6 +185,30 @@ public class CodeDisplayKeymapTests
         Assert.Equal(before, cd.Code);
     }
 
+    /// <summary>
+    /// Win32 sends a WM_KEYDOWN for the modifier itself before the character key, and the router
+    /// bubbles it to the editor unchanged. Releasing and re-pressing Ctrl between the two strokes is
+    /// therefore ordinary — it is how anyone types Ctrl+K, Ctrl+C — and it must not disarm the
+    /// prefix. Every other test here drives HandleKey with the modifier already folded into the
+    /// chord, so none of them can see this.
+    /// </summary>
+    [Theory]
+    [InlineData(0x11)] // VK_CONTROL
+    [InlineData(0xA2)] // VK_LCONTROL
+    [InlineData(0x10)] // VK_SHIFT
+    [InlineData(0x12)] // VK_MENU
+    public void AModifierKeyDownBetweenStrokesKeepsThePrefixArmed(int modifierKeyCode)
+    {
+        var (cd, _) = Editor();
+        ArmableSequence(cd);
+
+        Assert.True(cd.HandleKey(K, ctrl: true, shift: false));
+        Assert.Equal("Ctrl+K", cd.PendingPrefix);
+
+        Assert.False(cd.HandleKey(modifierKeyCode, ctrl: true, shift: false));
+        Assert.Equal("Ctrl+K", cd.PendingPrefix);
+    }
+
     [Fact]
     public void PendingPrefixChangedReportsTheTextAndThenNull()
     {
