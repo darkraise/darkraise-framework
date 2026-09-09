@@ -136,7 +136,16 @@ public class NodeGraphVisualBoundsTests
         var panel = graph.Panels.Single(p => ReferenceEquals(p.Content, minimap));
         bool Inside(RecordingDrawingContext.RecordedRect r) =>
             r.X >= panel.X && r.Y >= panel.Y && r.X + r.W <= panel.X + panel.Width && r.Y + r.H <= panel.Y + panel.Height;
-        var drawn = Assert.Single(ctx.Rects, r => Inside(r) && r.Op == "FillRectangle" && r.Color == ThemeManager.Current.Border);
+        // The resize grip's dots share the marker's muted colour, so the marker is the muted fill
+        // that is NOT one of them; excluding the grip's own rectangle keeps the search on geometry
+        // rather than on a colour the theme is free to reuse.
+        var grip = minimap.ResizeGripForTests;
+        bool InGrip(RecordingDrawingContext.RecordedRect r) =>
+            r.X >= panel.X + grip.X
+            && r.Y >= panel.Y + grip.Y
+            && r.X + r.W <= panel.X + grip.X + grip.Width
+            && r.Y + r.H <= panel.Y + grip.Y + grip.Height;
+        var drawn = Assert.Single(ctx.Rects, r => Inside(r) && !InGrip(r) && r.Op == "FillRectangle" && r.Color == ThemeManager.Current.ForegroundMuted);
 
         // Re-derives RecomputeScale's own formula from the graph's actual visual bounds rather than
         // calling back into the minimap: GraphToMinimap would recompute the scale through the very
@@ -150,7 +159,10 @@ public class NodeGraphVisualBoundsTests
         float availableH = (minimap.Height - 2f * contentInset) * (1f - 2f * fitPadding);
         float expectedScale = MathF.Min(availableW / bounds.Width, availableH / bounds.Height);
 
-        Assert.Equal(bounds.Height * expectedScale, drawn.H, 1);
+        // The marker keeps its centre but loses the separation inset on each side, so the drawn
+        // height is the fitted height minus both insets.
+        float inset = graph.Options.Chrome.MinimapMarkerInset;
+        Assert.Equal(bounds.Height * expectedScale - 2f * inset, drawn.H, 1);
     }
 
     [Fact]
