@@ -214,6 +214,31 @@ public class GraphOptionsWiringTests
         Assert.False(graph.IsConnectingForTests);
     }
 
+    /// <summary>A host showing lock state cannot see the option group's own notification, which is
+    /// internal to the control — and a read-only graph refusing to unlock is a change the host has
+    /// to hear too, because its own write was the one that got refused.</summary>
+    [Fact]
+    public void InteractivityChanged_ReportsEveryFlip()
+    {
+        var graph = Canvas();
+        int flips = 0;
+        graph.InteractivityChanged += () => flips++;
+
+        graph.Options.Interaction.Interactive = false;
+        Assert.Equal(1, flips);
+
+        graph.Options.Interaction.Interactive = false;
+        Assert.Equal(1, flips); // an unchanged write announces nothing
+
+        graph.Options.Interaction.Interactive = true;
+        Assert.Equal(2, flips);
+
+        graph.Options.Toolbar.ReadOnly = true;
+        graph.Options.Interaction.Interactive = true;
+        Assert.False(graph.Options.Interaction.Interactive);
+        Assert.True(flips >= 3);
+    }
+
     [Fact]
     public void AssigningTwiceDoesNotBuildADuplicatePanel()
     {
