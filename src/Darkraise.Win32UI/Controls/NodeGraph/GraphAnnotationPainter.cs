@@ -42,7 +42,8 @@ public static class GraphAnnotationPainter
         ArgumentNullException.ThrowIfNull(tokens);
 
         // A borderless note still draws one while selected: the ring is how it stays grabbable when
-        // it has no edge of its own.
+        // it has no edge of its own. The note's OWN style is not erased by that — a selected dashed
+        // note is ringed solid and goes back to dashed when it is deselected.
         bool drawsBorder = annotation.Bordered || selected;
 
         // FillRoundedRectWithBorder fills the body and then strokes the ring over it, so "no border"
@@ -52,23 +53,33 @@ public static class GraphAnnotationPainter
         // Tokens.Primary is a ColorSet, not a Color — .Base is the swatch, exactly as the edge
         // painter and the minimap already do it.
         var border = selected ? tokens.Primary.Base : annotation.Stroke ?? tokens.Border;
+        float radius = annotation.CornerRadius ?? tokens.RadiusMd;
+        float borderWidth = drawsBorder ? (selected ? selectedBorderWidth : annotation.BorderWidth) : 0f;
 
-        ctx.FillRoundedRectWithBorder(
-            annotation.X,
-            annotation.Y,
-            annotation.Width,
-            annotation.Height,
-            annotation.CornerRadius ?? tokens.RadiusMd,
-            background,
-            border,
-            drawsBorder ? (selected ? selectedBorderWidth : annotation.BorderWidth) : 0f
-        );
+        // The selection ring is always solid: it says "this one is selected", and a dashed ring would
+        // be read as the note's own style rather than as the selection.
+        var dash = selected ? DashStyle.Solid : annotation.BorderDash;
+
+        if (dash.Equals(DashStyle.Solid) || borderWidth <= 0f)
+        {
+            ctx.FillRoundedRectWithBorder(annotation.X, annotation.Y, annotation.Width, annotation.Height, radius, background, border, borderWidth);
+        }
+        else
+        {
+            // A dashed edge has to be a stroked PATH: FillRoundedRectWithBorder takes no dash, so
+            // fill and stroke separate here and only here.
+            ctx.FillRoundedRect(annotation.X, annotation.Y, annotation.Width, annotation.Height, radius, background);
+            using var path = ctx.CreatePath();
+            path.AddRoundedRect(annotation.X, annotation.Y, annotation.Width, annotation.Height, radius);
+            ctx.StrokePath(path, border, borderWidth, dash);
+        }
 
         if (string.IsNullOrEmpty(annotation.Text))
             return;
 
-        // fontStyle is a bitfield: bit 0 bold, bit 1 italic (Direct2DDrawingContext.DrawText).
-        int fontStyle = (annotation.Bold ? 1 : 0) | (annotation.Italic ? 2 : 0);
+        // fontStyle is a bitfield: bit 0 bold, bit 1 italic, bit 2 underline
+        // (Direct2DDrawingContext.DrawText).
+        int fontStyle = (annotation.Bold ? 1 : 0) | (annotation.Italic ? 2 : 0) | (annotation.Underline ? 4 : 0);
 
         ctx.DrawText(
             annotation.Text,

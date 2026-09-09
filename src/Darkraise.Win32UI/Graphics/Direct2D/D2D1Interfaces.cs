@@ -441,7 +441,9 @@ internal partial interface ID2D1RenderTarget : ID2D1Resource
 
     // 25. DrawTextLayout(origin, textLayout, defaultFillBrush, options)
     [PreserveSig]
-    void DrawTextLayout(D2D1_POINT_2F origin, IntPtr textLayout, IntPtr defaultFillBrush, int options);
+    // Typed like DrawText above rather than as two IntPtrs: both are interface pointers at the ABI,
+    // and the typed form is what lets a caller pass a layout it holds without hand-marshalling it.
+    void DrawTextLayout(D2D1_POINT_2F origin, IDWriteTextLayout textLayout, ID2D1Brush defaultFillBrush, int options);
 
     // 26. DrawGlyphRun(baselineOrigin, glyphRun, foregroundBrush, measuringMode)
     [PreserveSig]

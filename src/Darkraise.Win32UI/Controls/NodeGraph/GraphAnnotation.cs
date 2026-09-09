@@ -198,6 +198,44 @@ public sealed class GraphAnnotation
         }
     }
 
+    private bool _underline;
+
+    /// <summary>Draws the caption underlined.</summary>
+    public bool Underline
+    {
+        get => _underline;
+        set
+        {
+            if (_underline == value)
+                return;
+            _underline = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
+    private DashStyle _borderDash = DashStyle.Solid;
+
+    /// <summary>
+    /// The border's dash pattern. <see cref="DashStyle.Solid"/> — the default — draws an unbroken
+    /// edge, which is what every existing annotation gets.
+    /// <para>
+    /// A dashed border is stroked as a path rather than through
+    /// <c>FillRoundedRectWithBorder</c>, which has no dash to give it; the painter splits the fill
+    /// from the stroke for exactly that case.
+    /// </para>
+    /// </summary>
+    public DashStyle BorderDash
+    {
+        get => _borderDash;
+        set
+        {
+            if (_borderDash == value)
+                return;
+            _borderDash = value;
+            Owner?.OnAnnotationChanged(this);
+        }
+    }
+
     private float _borderWidth = 1f;
 
     /// <summary>The border's weight in graph units. A selected annotation still draws its own.</summary>
