@@ -4,7 +4,7 @@ using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Layout;
 
-internal sealed class GraphZoomControls : ContainerControl
+internal sealed class GraphZoomControls : ContainerControl, IGraphPanelContent
 {
     private readonly NodeGraph _graph;
     private readonly ScrollViewer _scroll;
@@ -153,7 +153,7 @@ internal sealed class GraphZoomControls : ContainerControl
         _graph.SetViewport(new GraphViewport(_graph.Width / 2f - center.X * zoom, _graph.Height / 2f - center.Y * zoom, zoom));
     }
 
-    internal void SetAvailableSize(int width, int height) => _available = new(Math.Max(1, width), Math.Max(1, height));
+    public void SetAvailableSize(int width, int height) => _available = new(Math.Max(1, width), Math.Max(1, height));
 
     public override Size MeasureOverride(Size available)
     {
