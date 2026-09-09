@@ -23,8 +23,7 @@ internal static partial class D2DFactoryManager
     {
         get
         {
-            if (_dwriteFactory is null)
-                Initialize();
+            Initialize();
             return _dwriteFactory!;
         }
     }
@@ -35,14 +34,20 @@ internal static partial class D2DFactoryManager
 
     public static void Initialize()
     {
-        if (_d2dFactory is not null)
-            return;
         lock (s_initLock)
         {
-            if (_d2dFactory is not null)
+            if (_d2dFactory is not null && _dwriteFactory is not null)
                 return;
 
-            InitializeCore();
+            try
+            {
+                InitializeCore();
+            }
+            catch
+            {
+                Shutdown();
+                throw;
+            }
         }
     }
 
@@ -82,13 +87,16 @@ internal static partial class D2DFactoryManager
 
     public static void Shutdown()
     {
-        // Release via managed wrappers — they own the COM ref from CreateObjectFlags.UniqueInstance.
-        // Do NOT also Marshal.Release the raw pointer; that would double-free.
-        ComHelper.Release(ref _dwriteFactory);
-        _dwriteFactoryPtr = IntPtr.Zero;
+        lock (s_initLock)
+        {
+            // Release via managed wrappers — they own the COM ref from CreateObjectFlags.UniqueInstance.
+            // Do NOT also Marshal.Release the raw pointer; that would double-free.
+            ComHelper.Release(ref _dwriteFactory);
+            _dwriteFactoryPtr = IntPtr.Zero;
 
-        ComHelper.Release(ref _d2dFactory);
-        _d2dFactoryPtr = IntPtr.Zero;
+            ComHelper.Release(ref _d2dFactory);
+            _d2dFactoryPtr = IntPtr.Zero;
+        }
     }
 
     // ── P/Invoke declarations ──
