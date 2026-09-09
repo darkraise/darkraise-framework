@@ -124,6 +124,30 @@ public partial class NodeGraph
         PruneHover();
     }
 
+    /// <summary>
+    /// Suspend per-object geometry invalidation while a caller populates or replaces many nodes and
+    /// edges, then run one full invalidation when the scope closes.
+    ///
+    /// <para>Adding edges one at a time costs, per edge, a step-channel invalidation and a gesture,
+    /// selection and hover prune — work that is proportional to what is already in the graph, so a
+    /// populate of N edges pays for it N times over. The end state is identical either way: the
+    /// close runs the same full invalidation the per-edge path was approximating.</para>
+    ///
+    /// <para>Nestable. Only the outermost scope invalidates, and only if something actually changed.</para>
+    /// </summary>
+    public IDisposable BeginBulkChange()
+    {
+        BeginBulkGeometryChange();
+        return new BulkChangeScope(this);
+    }
+
+    private sealed class BulkChangeScope(NodeGraph graph) : IDisposable
+    {
+        private NodeGraph? _graph = graph;
+
+        public void Dispose() => Interlocked.Exchange(ref _graph, null)?.EndBulkGeometryChange();
+    }
+
     private bool DeferGeometryChange()
     {
         if (!InBulkGeometryChange)
