@@ -84,7 +84,10 @@ internal sealed class PopupCaptureArbiter
             return;
         AppActive = active;
         if (active)
+        {
+            AppActivationChanged?.Invoke(true);
             return;
+        }
 
         var snapshot = _live.ToArray();
         for (int i = snapshot.Length - 1; i >= 0; i--)
@@ -92,7 +95,17 @@ internal sealed class PopupCaptureArbiter
             if (_dismissable.TryGetValue(snapshot[i], out var popup))
                 popup.DismissForEscape();
         }
+
+        AppActivationChanged?.Invoke(false);
     }
+
+    /// <summary>
+    /// The application gained (true) or lost (false) the foreground. Popups above are dismissed
+    /// directly because this registry holds them; anything else that has to unwind when the process
+    /// goes to the background — a code editor's armed two-stroke prefix — subscribes here, since
+    /// this is where <c>WM_ACTIVATEAPP</c> already arrives.
+    /// </summary>
+    internal event Action<bool>? AppActivationChanged;
 
     /// <summary>Ask the live registry whether <paramref name="myHandle"/> should take capture back.</summary>
     /// <remarks>
