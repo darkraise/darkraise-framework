@@ -23,6 +23,30 @@ public class ModalDialogTests
         };
 
     [Fact]
+    public void TitlePainter_ReservesTheSameSlotAsATitleIcon()
+    {
+        var bounds = new Rectangle(0, 0, 1200, 900);
+        var withIcon = new ModalDialog { Title = "Ship", TitleIcon = IconKind.Rocket };
+        var withPainter = new ModalDialog { Title = "Ship", TitlePainter = (_, _, _, _, _) => { } };
+
+        Assert.Equal(withIcon.CardRectForTests(bounds).Width, withPainter.CardRectForTests(bounds).Width);
+    }
+
+    [Fact]
+    public void Subtitle_WidensTheCard()
+    {
+        var bounds = new Rectangle(0, 0, 1200, 900);
+        // Long enough on both sides to clear the MinCardW floor, or the clamp hides the difference.
+        var bare = new ModalDialog { Title = "Ship configuration" };
+        var named = new ModalDialog { Title = "Ship configuration", Subtitle = "PlayerFleetAlphaEscortWing" };
+
+        Assert.True(
+            named.CardRectForTests(bounds).Width > bare.CardRectForTests(bounds).Width,
+            "a header carrying a subtitle must measure wider than one without"
+        );
+    }
+
+    [Fact]
     public void AutoHeight_GrowsPastSixHundred_WhenTheWindowAllows()
     {
         var card = TallContentDialog().CardRectForTests(new Rectangle(0, 0, 1200, 1100));

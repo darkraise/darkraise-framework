@@ -101,6 +101,15 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// <summary>Optional icon shown to the left of the title, tinted with the variant accent.</summary>
     public IconKind? TitleIcon { get; set; }
 
+    /// <summary>Painter used in place of <see cref="TitleIcon"/> when set, into the same slot and with
+    /// the same accent. A caller whose icon is a delegate rather than an <see cref="IconKind"/> — a
+    /// themed icon set, a sprite from a game's own art — has no other way into the header.</summary>
+    public CustomIconPainter? TitlePainter { get; set; }
+
+    /// <summary>A second, quieter run after the title: the subject's own name, so a header can say
+    /// what it is editing without the title having to spell out a verb.</summary>
+    public string? Subtitle { get; set; }
+
     public bool Dismissible { get; set; } = true;
 
     /// <summary>Show the close (×) button in the top-right of the header.</summary>
@@ -638,7 +647,12 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             var close = CloseRect(card);
             int titleRight = ShowCloseButton ? close.X - 8 : card.Right - Pad;
             int titleX = card.X + Pad;
-            if (TitleIcon is { } icon)
+            if (TitlePainter is { } titlePainter)
+            {
+                titlePainter(ctx, titleX, card.Y + (HeaderH - TitleIconSize) / 2f, TitleIconSize, AccentColor);
+                titleX += TitleIconSize + TitleIconGap;
+            }
+            else if (TitleIcon is { } icon)
             {
                 IconPainter.Stroke(ctx, icon, titleX, card.Y + (HeaderH - TitleIconSize) / 2f, TitleIconSize, AccentColor);
                 titleX += TitleIconSize + TitleIconGap;
@@ -657,6 +671,24 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
                     HeaderH,
                     hAlign: 0,
                     vAlign: 1
+                );
+                titleX += (int)System.MathF.Ceiling(Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width) + TitleIconGap;
+            }
+            if (!string.IsNullOrEmpty(Subtitle))
+            {
+                ctx.DrawText(
+                    Subtitle,
+                    Tokens.FontFamily,
+                    Tokens.FontSizeLg,
+                    fontStyle: 0,
+                    Tokens.ForegroundMuted,
+                    titleX,
+                    card.Y,
+                    System.Math.Max(titleRight - titleX, 0),
+                    HeaderH,
+                    hAlign: 0,
+                    vAlign: 1,
+                    trim: true
                 );
             }
 
@@ -779,9 +811,13 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             !ShowHeaderRow || string.IsNullOrEmpty(Title)
                 ? 0f
                 : Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width;
+        float subtitleTextW =
+            !ShowHeaderRow || string.IsNullOrEmpty(Subtitle)
+                ? 0f
+                : Renderer.MeasureText(Subtitle, Tokens.FontSizeLg).Width + TitleIconGap;
         int titleW =
-            (ShowHeaderRow && TitleIcon is not null ? TitleIconSize + TitleIconGap : 0)
-            + (int)System.MathF.Ceiling(titleTextW)
+            (ShowHeaderRow && (TitleIcon is not null || TitlePainter is not null) ? TitleIconSize + TitleIconGap : 0)
+            + (int)System.MathF.Ceiling(titleTextW + subtitleTextW)
             + (ShowHeaderRow && ShowCloseButton ? CloseHit + 8 : 0);
 
         int desiredW = System.Math.Max(System.Math.Max(contentW, footerW), titleW) + Pad * 2;
