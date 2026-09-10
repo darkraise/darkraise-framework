@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Dialogs;
@@ -10,6 +10,39 @@ using Darkraise.Win32UI.Theming;
 public class ModalDialogTests
 {
     public ModalDialogTests() => ThemeManager.Initialize();
+
+    // A modal whose content is taller than the old hard 600px cap. The cap meant the only route to a
+    // taller dialog was an authored CardHeight, and a caller reaching for one had to reproduce the
+    // dialog's own private chrome constants to work out what to author.
+    private static ModalDialog TallContentDialog(int? maxAuto = null) =>
+        new()
+        {
+            Title = "Tall",
+            Content = new Panel { Width = 400, Height = 900 },
+            MaxAutoHeight = maxAuto,
+        };
+
+    [Fact]
+    public void AutoHeight_GrowsPastSixHundred_WhenTheWindowAllows()
+    {
+        var card = TallContentDialog().CardRectForTests(new Rectangle(0, 0, 1200, 1100));
+        Assert.True(card.Height > 600, $"expected the card to exceed the old 600px cap, got {card.Height}");
+    }
+
+    [Fact]
+    public void AutoHeight_StillFitsInsideTheWindow()
+    {
+        var bounds = new Rectangle(0, 0, 1200, 700);
+        var card = TallContentDialog().CardRectForTests(bounds);
+        Assert.True(card.Height <= bounds.Height, $"card {card.Height} overflowed a {bounds.Height} window");
+    }
+
+    [Fact]
+    public void MaxAutoHeight_StillCapsWhenSet()
+    {
+        var card = TallContentDialog(maxAuto: 500).CardRectForTests(new Rectangle(0, 0, 1200, 1100));
+        Assert.Equal(500, card.Height);
+    }
 
     [Fact]
     public void CloseButton_Hover_PaintsSubtleHoverFillAtRadiusSm()
