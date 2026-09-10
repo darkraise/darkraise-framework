@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -17,6 +17,51 @@ public class CardHeaderTests
     }
 
     private static int Measure(Card card) => card.Measure(new Size(300, int.MaxValue)).Height;
+
+    [Fact]
+    public void HeaderContent_SitsInTheLegend_AndOutOfTheContentFlow()
+    {
+        var card = new Card { HeaderStyle = CardHeaderStyle.Legend, Header = "Owner" };
+        card.Add(new Panel { Width = 200, Height = 120 });
+        card.HeaderContent = new ToggleSwitch { Size = ControlSize.Sm };
+        card.IsVisualNode = true;
+
+        var bare = new Card { HeaderStyle = CardHeaderStyle.Legend, Header = "Owner" };
+        bare.Add(new Panel { Width = 200, Height = 120 });
+        bare.IsVisualNode = true;
+
+        // Out of the flow: a stacked seat would add its whole height plus the layout gap. Seated on
+        // the border it costs only the extra half-strip the taller legend straddles.
+        var withSeat = card.MeasureOverride(new Size(600, 600));
+        int bareHeight = bare.MeasureOverride(new Size(600, 600)).Height;
+        int seatHeight = card.HeaderContent!.Measure(new Size(int.MaxValue, int.MaxValue)).Height;
+
+        Assert.True(
+            withSeat.Height < bareHeight + seatHeight,
+            $"seat looks stacked: {withSeat.Height} >= {bareHeight} + {seatHeight}"
+        );
+
+        // Seated on the border: arranged in the strip the caption straddles, above the content box.
+        card.ArrangeOverride(new Rectangle(0, 0, withSeat.Width, withSeat.Height));
+        Assert.True(card.HeaderContent!.Width > 0, "the seat must be arranged, not collapsed");
+        Assert.True(card.HeaderContent.Y < card.Padding.Top, $"seat Y {card.HeaderContent.Y} should sit in the legend strip");
+    }
+
+    [Fact]
+    public void HeaderContent_WidensACardTooNarrowForItsOwnLegend()
+    {
+        var narrow = new Card { HeaderStyle = CardHeaderStyle.Legend, Header = "Owner" };
+        narrow.Add(new Panel { Width = 10, Height = 10 });
+        narrow.IsVisualNode = true;
+        int bare = narrow.MeasureOverride(new Size(600, 600)).Width;
+
+        narrow.HeaderContent = new ToggleSwitch { Size = ControlSize.Sm };
+
+        Assert.True(
+            narrow.MeasureOverride(new Size(600, 600)).Width > bare,
+            "a caption plus a seat must not be allowed to run past the corner it breaks"
+        );
+    }
 
     [Fact]
     public void Card_WithoutHeader_ReservesNothingAndKeepsItsBorder()
