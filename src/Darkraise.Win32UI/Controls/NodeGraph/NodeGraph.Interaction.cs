@@ -142,6 +142,18 @@ public partial class NodeGraph
 
                 return;
             }
+
+            // Last, matching the press order: an annotation is painted behind everything, so a node
+            // or an edge over it wins the point first. Same target a press takes — border or caption
+            // band, or the body of one already selected — so the thing a click selects is the thing
+            // a double-click opens.
+            var annotation = AnnotationAt(x, y) is { Selectable: true } bordered ? bordered : SelectedAnnotationBodyAt(x, y);
+            if (annotation is not null)
+            {
+                CancelActiveGesture();
+                AnnotationActivated?.Invoke(this, new GraphAnnotationEventArgs(annotation));
+                return;
+            }
         }
 
         base.OnMouseDoubleClick(button, x, y);

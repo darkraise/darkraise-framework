@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
@@ -20,6 +20,42 @@ public class NodeGraphAnnotationGestureTests
         graph.Annotations.Add(annotation);
         graph.SelectAnnotation(annotation);
         return (graph, annotation);
+    }
+
+    [Fact]
+    public void DoubleClickingAnAnnotationsBorderActivatesIt()
+    {
+        var (graph, annotation) = Selected();
+        GraphAnnotation? activated = null;
+        graph.AnnotationActivated += (_, e) => activated = e.Annotation;
+
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, 100, 100); // on the border band
+
+        Assert.Same(annotation, activated);
+    }
+
+    [Fact]
+    public void DoubleClickingTheBodyOfASelectedAnnotationActivatesIt()
+    {
+        var (graph, annotation) = Selected();
+        GraphAnnotation? activated = null;
+        graph.AnnotationActivated += (_, e) => activated = e.Annotation;
+
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, 250, 200); // interior, already selected
+
+        Assert.Same(annotation, activated);
+    }
+
+    [Fact]
+    public void DoubleClickingBlankCanvasActivatesNothing()
+    {
+        var (graph, _) = Selected();
+        bool raised = false;
+        graph.AnnotationActivated += (_, _) => raised = true;
+
+        graph.OnMouseDoubleClickForTests(MouseButton.Left, 900, 900);
+
+        Assert.False(raised);
     }
 
     [Fact]

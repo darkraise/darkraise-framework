@@ -26,6 +26,15 @@ public partial class NodeGraph
     /// <summary>Raised after an annotation leaves the graph.</summary>
     public event EventHandler<GraphAnnotationEventArgs>? AnnotationRemoved;
 
+    /// <summary>
+    /// An annotation was activated — a double-click on the same target a press selects: its border
+    /// or caption band, or the body of one already selected. The consumer opens whatever editor the
+    /// annotation stands for. The active gesture is already cancelled when this fires, for the same
+    /// reason the node path cancels one: the press Win32 delivered first armed a drag and took
+    /// capture, and a consumer that opens a modal here never sees the matching mouse-up.
+    /// </summary>
+    public event EventHandler<GraphAnnotationEventArgs>? AnnotationActivated;
+
     internal void OnAnnotationAdded(GraphAnnotation annotation)
     {
         Invalidate();
