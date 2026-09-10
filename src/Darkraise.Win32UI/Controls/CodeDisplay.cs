@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -52,6 +52,14 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private const int BorderW = 1;
     private const int TopPad = 6;
     private const int BottomPad = 6;
+
+    /// <summary>
+    /// Gutter kept clear on the trailing edge. Wrapped text derived its column count from the full
+    /// text width, so the last column was painted flush against the edge and a glyph wider than the
+    /// column average was clipped by it. Reserving a gutter costs one column and gives the text the
+    /// same air on the right that <see cref="TopPad"/> gives it above.
+    /// </summary>
+    private const int RightPad = 8;
     private const int GutterLeftPad = 10;
     private const int GutterRightPad = 18;
     private const int TextLeftPad = 10;
@@ -806,7 +814,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         // oscillate). A changed wrap column invalidates the row segmentation.
         if (_wordWrap && !_debugWrapOverride)
         {
-            int cols = Math.Max(1, (int)(Math.Max(0, viewW0 - ScrollbarSize) / Math.Max(1f, _charWidth)));
+            int cols = Math.Max(1, (int)(Math.Max(0, viewW0 - ScrollbarSize - RightPad) / Math.Max(1f, _charWidth)));
             if (cols != _wrapColumns)
             {
                 _wrapColumns = cols;

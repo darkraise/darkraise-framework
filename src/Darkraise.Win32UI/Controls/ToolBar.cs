@@ -66,6 +66,13 @@ public class ToolBar : ContainerControl
             if (_variant == value)
                 return;
             _variant = value;
+            // Side breathing room for the one variant that draws its own side edges: a bar with a
+            // visible border puts its first and last button against it, which the hairline variants
+            // never do because they have no side edge to crowd.
+            Padding =
+                value == ToolBarVariant.Card
+                    ? new Padding(Tokens.SpacingSm, Padding.Zero.Top, Tokens.SpacingSm, Padding.Zero.Bottom)
+                    : Padding.Zero;
             foreach (var child in Children)
                 if (child is SegmentedControl group)
                     group.SizeVariant = ToggleGroupSize(value);
