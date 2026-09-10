@@ -150,15 +150,27 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
         var jittered = Build(3f);
         long onJitter = BestOfThree(jittered, "1,250 cards / 1,200 edges, jittered ±3");
 
-        // Spec §4.4 budgets 100 ms in Debug including geometry. The gate tripped at three times that
-        // and was reliably red on a loaded machine: measured 222-238 ms aligned and 248-320 ms
-        // jittered, best-of-three over five runs, so it passed alone and failed inside a full sweep.
-        // Raised to 450 ms on the owner's decision (2026-09-09) rather than left flaky — a gate that
-        // fails for reasons the code did not cause teaches everyone to ignore it. This is a
-        // REGRESSION guard, not the performance target; §4.4's 100 ms is still the aim.
-        Assert.True(onGrid < 450, $"aligned took {onGrid} ms");
-        Assert.True(onJitter < 450, $"jittered took {onJitter} ms");
+        Assert.True(onGrid < RoutingGateMs, $"aligned took {onGrid} ms");
+        Assert.True(onJitter < RoutingGateMs, $"jittered took {onJitter} ms");
     }
+
+    /// <summary>
+    /// The ceiling every routing gate in this file trips at, in milliseconds.
+    /// <para>
+    /// Spec §4.4 budgets 100 ms in Debug including geometry. The gate stood at three times that and
+    /// was reliably red on a loaded machine: measured 222-238 ms aligned and 248-320 ms jittered,
+    /// best-of-three over five runs, so it passed alone and failed inside a full sweep. Raised to
+    /// 450 ms on the owner's decision (2026-09-09) rather than left flaky — a gate that fails for
+    /// reasons the code did not cause teaches everyone to ignore it. This is a REGRESSION guard, not
+    /// the performance target; §4.4's 100 ms is still the aim.
+    /// </para>
+    /// <para>
+    /// One constant, because these gates time the same routing pass over fixtures of the same size
+    /// on the same machine. Raising one and leaving its sibling behind only moves which of them goes
+    /// red first under load.
+    /// </para>
+    /// </summary>
+    private const int RoutingGateMs = 450;
 
     // Production mutation caught: replacing the segment spatial indexes with route-pair all-pairs
     // scans makes metadata-enabled accepted-conflict and residual-bridge work quadratic.
@@ -176,7 +188,7 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
         output.WriteLine($"conflict candidates={metrics.ConflictCandidates}, bridge candidates={metrics.BridgeCandidates}");
         Assert.Equal(0, metrics.ConflictCandidates);
         Assert.Equal(0, metrics.BridgeCandidates);
-        Assert.True(elapsed < 300, $"metadata-enabled routing took {elapsed} ms");
+        Assert.True(elapsed < RoutingGateMs, $"metadata-enabled routing took {elapsed} ms");
     }
 
     private sealed class MetadataLayout : IGraphLayout

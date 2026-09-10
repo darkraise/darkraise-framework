@@ -5,6 +5,14 @@ public partial class NodeGraph
     private GraphOptions _options = null!;
 
     /// <summary>
+    /// What the host last asked interactivity to be, ignoring what the read-only guard did about it.
+    /// Clearing <see cref="GraphToolbarOptions.ReadOnly"/> restores this rather than assuming true,
+    /// so a graph locked for some other reason stays locked. Starts at
+    /// <see cref="GraphInteractionOptions.Interactive"/>'s own default.
+    /// </summary>
+    private bool _interactiveWhenWritable = true;
+
+    /// <summary>
     /// One name per side effect in <see cref="OnOptionChanged"/> — where several properties share
     /// an arm, any one of them stands for the group. Ordered: a panel has to exist before its
     /// position can be forwarded. Properties that fall through to the default arm are left out,
@@ -85,9 +93,19 @@ public partial class NodeGraph
             case nameof(GraphInteractionOptions.Interactive):
                 if (Options.Toolbar.ReadOnly && Options.Interaction.Interactive)
                 {
+                    // Refused, but remembered: the host asked to be editable, and clearing ReadOnly
+                    // is what grants it. Without this the refusal is silently forgotten and the
+                    // graph stays locked after the lock's own reason is gone.
+                    _interactiveWhenWritable = true;
                     Options.Interaction.Interactive = false;
                     break;
                 }
+
+                // Only a write that was ALLOWED states what the host wants; one made while read-only
+                // is the guard's, not the host's, and must not be mistaken for it.
+                if (!Options.Toolbar.ReadOnly)
+                    _interactiveWhenWritable = Options.Interaction.Interactive;
+
                 if (!Options.Interaction.Interactive)
                 {
                     CancelActiveGesture();
@@ -222,7 +240,17 @@ public partial class NodeGraph
 
             case nameof(GraphToolbarOptions.ReadOnly):
                 if (Options.Toolbar.ReadOnly)
+                {
+                    _interactiveWhenWritable = Options.Interaction.Interactive;
                     Options.Interaction.Interactive = false;
+                }
+                else if (_interactiveWhenWritable)
+                {
+                    // The lock lifts back to what the host last asked for, not unconditionally to
+                    // true: a canvas the host locked for a reason of its own — a load still filling,
+                    // a busy state — must stay locked when an unrelated read-only flag clears.
+                    Options.Interaction.Interactive = true;
+                }
                 break;
 
             default:

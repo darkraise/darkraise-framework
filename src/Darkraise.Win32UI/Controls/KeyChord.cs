@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 /// <summary>
 /// A key press together with its modifier state, delivered by
@@ -198,32 +199,44 @@ public readonly record struct KeyChord(int KeyCode, bool Ctrl, bool Shift, bool 
                 return name;
         }
 
-        foreach (var pair in Punctuation)
+        foreach (var (character, vk) in PunctuationOrder)
         {
-            if (pair.Value == keyCode)
-                return pair.Key.ToString();
+            if (vk == keyCode)
+                return character.ToString();
         }
 
         return EscapePrefix + keyCode.ToString(CultureInfo.InvariantCulture);
     }
 
-    private static readonly Dictionary<char, int> Punctuation = new()
-    {
-        ['+'] = 0xBB, // VK_OEM_PLUS
-        ['-'] = 0xBD, // VK_OEM_MINUS
-        ['['] = 0xDB, // VK_OEM_4
-        [']'] = 0xDD, // VK_OEM_6
-        ['\\'] = 0xDC, // VK_OEM_5
-        [','] = 0xBC, // VK_OEM_COMMA
-        ['.'] = 0xBE, // VK_OEM_PERIOD
-        [';'] = 0xBA, // VK_OEM_1
-        ['\''] = 0xDE, // VK_OEM_7
+    /// <summary>
+    /// The punctuation keys, in the order <see cref="KeyName"/> searches for a code. Like
+    /// <see cref="NamedOrder"/>, the first spelling of a code is the one it is written back as, so
+    /// the aliases follow the canonical character — <c>'='</c> shares VK_OEM_PLUS with <c>'+'</c>,
+    /// and a chord holding that code must round-trip to <c>+</c> every run rather than to whichever
+    /// spelling a dictionary happened to enumerate first.
+    /// </summary>
+    private static readonly (char Character, int Key)[] PunctuationOrder =
+    [
+        ('+', 0xBB), // VK_OEM_PLUS
+        ('-', 0xBD), // VK_OEM_MINUS
+        ('[', 0xDB), // VK_OEM_4
+        (']', 0xDD), // VK_OEM_6
+        ('\\', 0xDC), // VK_OEM_5
+        (',', 0xBC), // VK_OEM_COMMA
+        ('.', 0xBE), // VK_OEM_PERIOD
+        (';', 0xBA), // VK_OEM_1
+        ('\'', 0xDE), // VK_OEM_7
         // The line-comment key. Its absence made Ctrl+/ — which the editor has bound since P8 — the
         // one shipped shortcut that could not be written down.
-        ['/'] = 0xBF, // VK_OEM_2
-        ['`'] = 0xC0, // VK_OEM_3
-        ['='] = 0xBB, // the same key as '+', spelled the way an unshifted keyboard prints it
-    };
+        ('/', 0xBF), // VK_OEM_2
+        ('`', 0xC0), // VK_OEM_3
+        ('=', 0xBB), // the same key as '+', spelled the way an unshifted keyboard prints it
+    ];
+
+    private static readonly Dictionary<char, int> Punctuation = PunctuationOrder.ToDictionary(
+        entry => entry.Character,
+        entry => entry.Key
+    );
 
     /// <summary>
     /// The named keys, in the order <see cref="KeyName"/> searches for a code. The first spelling of

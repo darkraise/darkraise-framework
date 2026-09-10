@@ -1,0 +1,70 @@
+namespace Darkraise.Win32UI.Graphics.Direct2D;
+
+using System;
+using System.Collections.Generic;
+
+/// <summary>
+/// Bounded least-recently-used cache of native handles. A hit moves its entry to the front, so the
+/// entry evicted when the cache is full is the one nothing has asked for in longest — not merely the
+/// one added first. Eviction invokes <c>release</c> so the caller can free the underlying native
+/// resource; a plain dictionary would leak them.
+/// <para>
+/// The distinction matters for anything painted every frame: under insertion-order eviction a hot
+/// entry created early is thrown away while a colder one created later survives, and the next frame
+/// pays to rebuild it.
+/// </para>
+/// </summary>
+internal class NativeLru<TKey, THandle>
+    where TKey : notnull
+{
+    private readonly int _capacity;
+    private readonly LinkedList<(TKey Key, THandle Handle)> _order = new();
+    private readonly Dictionary<TKey, LinkedListNode<(TKey Key, THandle Handle)>> _map = [];
+    private readonly Action<THandle>? _release;
+
+    public NativeLru(int capacity, Action<THandle>? release = null)
+    {
+        _capacity = capacity;
+        _release = release;
+    }
+
+    public int Count => _map.Count;
+
+    /// <summary>
+    /// The cached handle for <paramref name="key"/>, built through <paramref name="factory"/> when
+    /// the cache does not hold one. <paramref name="wasNew"/> reports which of the two happened.
+    /// </summary>
+    public THandle GetOrCreate(TKey key, Func<THandle> factory, out bool wasNew)
+    {
+        if (_map.TryGetValue(key, out var node))
+        {
+            _order.Remove(node);
+            _order.AddFirst(node);
+            wasNew = false;
+            return node.Value.Handle;
+        }
+
+        THandle handle = factory();
+        _map[key] = _order.AddFirst((key, handle));
+        wasNew = true;
+
+        while (_map.Count > _capacity)
+        {
+            var last = _order.Last!;
+            _order.RemoveLast();
+            _map.Remove(last.Value.Key);
+            _release?.Invoke(last.Value.Handle);
+        }
+
+        return handle;
+    }
+
+    /// <summary>Release every cached entry through <c>release</c> and empty the cache. Call on owner disposal.</summary>
+    public void Clear()
+    {
+        foreach (var node in _order)
+            _release?.Invoke(node.Handle);
+        _order.Clear();
+        _map.Clear();
+    }
+}

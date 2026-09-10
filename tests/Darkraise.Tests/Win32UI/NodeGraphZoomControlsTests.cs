@@ -205,17 +205,28 @@ public class NodeGraphZoomControlsTests
 
     private static void Click(Toggle toggle) => toggle.OnClick();
 
+    /// <summary>
+    /// The whole cluster, in order, buttons and toggles alike. Asserted as an exact sequence rather
+    /// than as a handful of Contains checks: the point of the test is that nothing has been added,
+    /// dropped or reordered behind the suite's back, and Contains cannot see any of those.
+    /// </summary>
     [Fact]
-    public void TheClusterContainsTheCoreNavigationButtons()
+    public void TheClusterContainsExactlyTheExpectedControls()
     {
         var graph = Canvas();
         graph.Options.Chrome.ShowZoomControls = true;
+        var items = graph.ZoomControlsForTests!.ItemsForTests;
 
-        var icons = graph.ZoomControlsForTests!.ItemsForTests.OfType<Button>().Select(b => b.Icon).ToList();
+        Assert.Equal(
+            [IconKind.Plus, IconKind.Minus, IconKind.Maximize, IconKind.Focus, IconKind.Ratio, IconKind.LayoutGrid, IconKind.Settings],
+            items.OfType<Button>().Select(b => b.Icon).ToList()
+        );
 
-        Assert.Contains(IconKind.Plus, icons);
-        Assert.Contains(IconKind.Minus, icons);
-        Assert.Contains(IconKind.Maximize, icons);
+        // Toggles carry the state they are IN, so the lock reads LockOpen on an editable graph.
+        Assert.Equal(
+            [IconKind.LockOpen, IconKind.Map, IconKind.Grid3x3, IconKind.Magnet],
+            items.OfType<Toggle>().Select(t => t.Icon).ToList()
+        );
     }
 
     [Fact]

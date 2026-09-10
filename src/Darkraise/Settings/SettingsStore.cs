@@ -65,7 +65,6 @@ public sealed class SettingsStore
         return _document!.ContainsKey(name);
     }
 
-    /// <summary>Serialize every materialized section and write the whole file (routed through the marshaler).</summary>
     /// <summary>
     /// The file this store reads and writes. Null until something has loaded or saved, since the
     /// path is resolved lazily.
@@ -85,6 +84,7 @@ public sealed class SettingsStore
         }
     }
 
+    /// <summary>Serialize every materialized section and write the whole file (routed through the marshaler).</summary>
     public void Save() => Dispatch(SaveCore);
 
     public Task SaveAsync(CancellationToken cancellationToken = default)
