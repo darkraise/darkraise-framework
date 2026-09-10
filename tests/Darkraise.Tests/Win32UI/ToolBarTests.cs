@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
@@ -23,6 +23,29 @@ public class ToolBarTests
     }
 
     // ── Back-compat ──
+
+    [Fact]
+    public void CardVariantBordersEveryEdgeAtTheThemeRadius()
+    {
+        var bar = new ToolBar { Variant = ToolBarVariant.Card };
+        var style = bar.CurrentBoxStyle;
+
+        Assert.True(style.BorderThickness is { } edges && edges.IsUniform && edges.Left == 1);
+        Assert.Equal(ThemeManager.Current.RadiusMd, style.Radius.TopLeft);
+
+        // Paired positive: the SHARP axis gives a different number, so the check above is not passing
+        // because both sides read one constant whatever the theme says.
+        var restore = ThemeManager.RadiusAxis;
+        try
+        {
+            ThemeManager.SetRadius(Radius.Sharp);
+            Assert.Equal(0f, new ToolBar { Variant = ToolBarVariant.Card }.CurrentBoxStyle.Radius.TopLeft);
+        }
+        finally
+        {
+            ThemeManager.SetRadius(restore);
+        }
+    }
 
     [Fact]
     public void Has_a_non_null_layout_by_default() => Assert.NotNull(new ToolBar().Layout);
