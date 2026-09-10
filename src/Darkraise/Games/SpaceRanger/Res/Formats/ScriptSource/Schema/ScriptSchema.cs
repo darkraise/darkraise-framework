@@ -182,11 +182,11 @@ public static class ScriptSchema
         [
             // The Min field's label names the PAIR, because the row it renders holds both halves. The
             // Max label is never painted but stays descriptive for anything reading the schema directly.
+            // One rating per row: chaining the three onto one row read as a single six-box property.
             new("StatusTraderMin", "Trader", ScriptFieldKind.Int)
             {
                 Section = "Status",
                 PairWith = "StatusTraderMax",
-                RowWith = "StatusWarriorMin",
                 Help = "Trader rating the spawned ships get, chosen between min and max.",
             },
             new("StatusTraderMax", "Trader status max", ScriptFieldKind.Int)
@@ -198,7 +198,6 @@ public static class ScriptSchema
             {
                 Section = "Status",
                 PairWith = "StatusWarriorMax",
-                RowWith = "StatusPirateMin",
                 Help = "Warrior rating the spawned ships get, chosen between min and max.",
             },
             new("StatusWarriorMax", "Warrior status max", ScriptFieldKind.Int)
@@ -490,11 +489,13 @@ public static class ScriptSchema
                     Help =
                         "Written as the group's AddPlayer flag. The game's reading is not documented here.",
                 },
-                // The order below follows Form_Group.dfm top to bottom, and RowWith pairs what it pairs.
+                // Sections below run Owner, Type, Configuration, Status, and every property takes a row
+                // of its own — no RowWith. PairWith stays: a min-max range is ONE property drawn as one
+                // "A to B" row, not two properties sharing one.
                 new("Owner", "Owner", ScriptFieldKind.Flags)
                 {
                     Bits = ScriptValueTables.Owner,
-                    Section = "Ownership",
+                    Section = "Owner",
                     Help = OwnerHelp,
                 },
                 // A bitmask in the corpus (126, 33554433, 1409286144), not an enumeration. "Type",
@@ -506,65 +507,62 @@ public static class ScriptSchema
                     Help = ShipTypeHelp,
                 },
                 new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Type", Help = RuinsHelp },
+                new("Weapon", "Weapon", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.Weapon,
+                    Section = "Configuration",
+                    Help = WeaponHelp,
+                },
+                new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
+                {
+                    Choices = ScriptValueTables.CargoHook,
+                    Section = "Configuration",
+                    Help = CargoHookHelp,
+                },
+                new("SpeedMin", "Speed", ScriptFieldKind.Int)
+                {
+                    Section = "Configuration",
+                    PairWith = "SpeedMax",
+                    Help = SpeedHelp,
+                },
+                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Configuration", Help = "Upper end of the speed range." },
+                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Configuration", Help = EmptySpaceHelp },
+                new("StrengthMin", "Strength", ScriptFieldKind.Float)
+                {
+                    Section = "Configuration",
+                    PairWith = "StrengthMax",
+                    Help = StrengthHelp,
+                },
+                new("StrengthMax", "Strength max", ScriptFieldKind.Float)
+                {
+                    Section = "Configuration",
+                    Help = "Upper end of the strength range.",
+                },
                 new("CntShipMin", "Ships", ScriptFieldKind.Int)
                 {
-                    Section = "Fleet",
+                    Section = "Configuration",
                     PairWith = "CntShipMax",
                     Help = "How many ships the group spawns with, chosen between min and max.",
                 },
                 new("CntShipMax", "Ships max", ScriptFieldKind.Int)
                 {
-                    Section = "Fleet",
+                    Section = "Configuration",
                     Help = "Upper end of the ship count range.",
                 },
-                new("Weapon", "Weapon", ScriptFieldKind.Choice)
-                {
-                    Choices = ScriptValueTables.Weapon,
-                    Section = "Fleet",
-                    RowWith = "SpeedMin",
-                    Help = WeaponHelp,
-                },
-                new("SpeedMin", "Speed", ScriptFieldKind.Int)
-                {
-                    Section = "Fleet",
-                    PairWith = "SpeedMax",
-                    Help = SpeedHelp,
-                },
-                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet", Help = "Upper end of the speed range." },
-                new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
-                {
-                    Choices = ScriptValueTables.CargoHook,
-                    Section = "Fleet",
-                    RowWith = "EmptySpace",
-                    Help = CargoHookHelp,
-                },
-                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet", Help = EmptySpaceHelp },
-                .. Statuses(),
                 new("Dialog", "Dialog", ScriptFieldKind.ObjectRef)
                 {
                     RefType = "TDialog",
-                    Section = "Behaviour",
+                    Section = "Configuration",
                     Help =
                         "Dialog opened when the player talks to a ship of the group, unless the ship's current state names one of its own.",
                 },
-                new("StrengthMin", "Strength", ScriptFieldKind.Float)
-                {
-                    Section = "Behaviour",
-                    PairWith = "StrengthMax",
-                    RowWith = "DistSearch",
-                    Help = StrengthHelp,
-                },
-                new("StrengthMax", "Strength max", ScriptFieldKind.Float)
-                {
-                    Section = "Behaviour",
-                    Help = "Upper end of the strength range.",
-                },
                 new("DistSearch", "Search distance (px)", ScriptFieldKind.Int)
                 {
-                    Section = "Behaviour",
+                    Section = "Configuration",
                     Help =
                         "How far, in pixels, the group's ships look for their targets. Defaults to 10000.",
                 },
+                .. Statuses(),
             ]
         ),
         new(
@@ -688,11 +686,16 @@ public static class ScriptSchema
                     Help =
                         "Written as the ship's Player flag. The game's reading is not documented here.",
                 },
-                // The order below follows Form_StarShip.dfm top to bottom, and RowWith pairs what it pairs.
+                // Second, still unsectioned: how many ships the entry spawns is a property of the entry,
+                // not of the fleet's configuration, and the owner reads it directly under the player flag.
+                new("Count", "Count", ScriptFieldKind.Int) { Help = "How many ships this entry spawns." },
+                // Sections below run Owner, Type, Configuration, Status, and every property takes a row
+                // of its own — no RowWith. PairWith stays: a min-max range is ONE property drawn as one
+                // "A to B" row, not two properties sharing one.
                 new("Owner", "Owner", ScriptFieldKind.Flags)
                 {
                     Bits = ScriptValueTables.Owner,
-                    Section = "Ownership",
+                    Section = "Owner",
                     Help = OwnerHelp,
                 },
                 new("Ship.Type", "Type", ScriptFieldKind.Flags)
@@ -702,41 +705,38 @@ public static class ScriptSchema
                     Help = ShipTypeHelp,
                 },
                 new("Ruins", "Ruins", ScriptFieldKind.Text) { Section = "Type", Help = RuinsHelp },
-                new("Count", "Count", ScriptFieldKind.Int) { Section = "Fleet", Help = "How many ships this entry spawns." },
                 new("Weapon", "Weapon", ScriptFieldKind.Choice)
                 {
                     Choices = ScriptValueTables.Weapon,
-                    Section = "Fleet",
-                    RowWith = "SpeedMin",
+                    Section = "Configuration",
                     Help = WeaponHelp,
                 },
-                new("SpeedMin", "Speed", ScriptFieldKind.Int)
-                {
-                    Section = "Fleet",
-                    PairWith = "SpeedMax",
-                    Help = SpeedHelp,
-                },
-                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Fleet", Help = "Upper end of the speed range." },
                 new("CargoHook", "Cargo hook", ScriptFieldKind.Choice)
                 {
                     Choices = ScriptValueTables.CargoHook,
-                    Section = "Fleet",
-                    RowWith = "EmptySpace",
+                    Section = "Configuration",
                     Help = CargoHookHelp,
                 },
-                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Fleet", Help = EmptySpaceHelp },
-                .. Statuses(),
+                new("SpeedMin", "Speed", ScriptFieldKind.Int)
+                {
+                    Section = "Configuration",
+                    PairWith = "SpeedMax",
+                    Help = SpeedHelp,
+                },
+                new("SpeedMax", "Speed max", ScriptFieldKind.Int) { Section = "Configuration", Help = "Upper end of the speed range." },
+                new("EmptySpace", "Empty space", ScriptFieldKind.Int) { Section = "Configuration", Help = EmptySpaceHelp },
                 new("StrengthMin", "Strength", ScriptFieldKind.Float)
                 {
-                    Section = "Behaviour",
+                    Section = "Configuration",
                     PairWith = "StrengthMax",
                     Help = StrengthHelp,
                 },
                 new("StrengthMax", "Strength max", ScriptFieldKind.Float)
                 {
-                    Section = "Behaviour",
+                    Section = "Configuration",
                     Help = "Upper end of the strength range.",
                 },
+                .. Statuses(),
             ]
         ),
         new(

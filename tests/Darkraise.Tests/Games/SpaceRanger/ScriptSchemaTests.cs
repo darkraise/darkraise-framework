@@ -16,6 +16,74 @@ using Xunit;
 public class ScriptSchemaTests
 {
     [Fact]
+    public void ShipAndGroupSectionsRunInTheOwnersOrder()
+    {
+        foreach (string type in new[] { "TStarShip", "TGroup" })
+        {
+            var sections = ScriptSchema
+                .ObjectTypes.Single(t => t.Type == type)
+                .Fields.Where(f => !f.Hidden)
+                .Select(f => f.Section ?? "")
+                .Distinct()
+                .ToArray();
+
+            Assert.Equal(new[] { "", "Owner", "Type", "Configuration", "Status" }, sections);
+        }
+    }
+
+    [Fact]
+    public void ShipLeadsWithIsPlayerThenCount()
+    {
+        // Neither belongs to a group: one says what KIND of entry this is, the other how many ships
+        // it spawns. They are the two rows a modder reads before any section.
+        var top = ScriptSchema
+            .ObjectTypes.Single(t => t.Type == "TStarShip")
+            .Fields.Where(f => string.IsNullOrEmpty(f.Section))
+            .Select(f => f.Key)
+            .ToArray();
+
+        Assert.Equal(new[] { "Player", "Count" }, top);
+    }
+
+    [Fact]
+    public void GroupLeadsWithIncludePlayerAlone()
+    {
+        // A group has no plain Count — its ship count is the CntShipMin/Max range, which the owner
+        // placed in Configuration, so exactly one row sits above the first section.
+        var top = ScriptSchema
+            .ObjectTypes.Single(t => t.Type == "TGroup")
+            .Fields.Where(f => string.IsNullOrEmpty(f.Section))
+            .Select(f => f.Key)
+            .ToArray();
+
+        Assert.Equal(new[] { "AddPlayer" }, top);
+    }
+
+    [Fact]
+    public void GroupPutsShipsDialogAndSearchDistanceInConfiguration()
+    {
+        foreach (string key in new[] { "CntShipMin", "CntShipMax", "Dialog", "DistSearch" })
+            Assert.Equal("Configuration", Field("TGroup", key).Section);
+    }
+
+    [Fact]
+    public void EveryShipAndGroupPropertyTakesItsOwnRow()
+    {
+        // RowWith chains two DIFFERENT properties onto one row; the owner wants one property per row.
+        // PairWith is untouched: it draws a single min-max range as one "A to B" row.
+        foreach (string type in new[] { "TStarShip", "TGroup" })
+        {
+            var chained = ScriptSchema
+                .ObjectTypes.Single(t => t.Type == type)
+                .Fields.Where(f => f.RowWith is not null)
+                .Select(f => f.Key)
+                .ToArray();
+
+            Assert.Empty(chained);
+        }
+    }
+
+    [Fact]
     public void NoHelpTextCitesRScript()
     {
         // The owner reads these strings in the app. RScript is the reference tool this schema was
@@ -301,15 +369,14 @@ public class ScriptSchemaTests
             Assert.Same(ScriptValueTables.Weapon, Field(type, "Weapon").Choices);
             Assert.Same(ScriptValueTables.CargoHook, Field(type, "CargoHook").Choices);
             Assert.Equal("Status", Field(type, "StatusPirateMax").Section);
-            // Strength closes the form beside the search distance, the way Form_Group.dfm lays them
-            // out under the statuses.
-            Assert.Equal("Behaviour", Field(type, "StrengthMin").Section);
-            Assert.Equal("Fleet", Field(type, "EmptySpace").Section);
+            // Everything that describes the ships the entry spawns sits in one Configuration section,
+            // so a modder reads the fleet's setup as one part rather than as Fleet plus Behaviour.
+            Assert.Equal("Configuration", Field(type, "StrengthMin").Section);
+            Assert.Equal("Configuration", Field(type, "EmptySpace").Section);
 
-            // The Owner mask keeps a section of its own; the TYPE mask and Ruins share one, which is
-            // where RScript puts the ruins text (see RuinsHelp). Ruins is a separate Text field, not
-            // a bit of the mask, so this is a layout move and nothing else.
-            Assert.Equal("Ownership", Field(type, "Owner").Section);
+            // The Owner mask keeps a section of its own; the TYPE mask and Ruins share one. Ruins is a
+            // separate Text field, not a bit of the mask, so this is a layout move and nothing else.
+            Assert.Equal("Owner", Field(type, "Owner").Section);
             Assert.Equal("Type", Field(type, "Ruins").Section);
             Assert.Equal(ScriptFieldKind.Text, Field(type, "Ruins").Kind);
         }
@@ -334,7 +401,7 @@ public class ScriptSchemaTests
         // Paired positive: the KEYS did not move. A relabel that renamed a key would be a payload
         // change, and every one of the assertions above would still read the same.
         Assert.Equal(
-            ["AddPlayer", "Owner", "Group.Type", "Ruins", "CntShipMin"],
+            ["AddPlayer", "Owner", "Group.Type", "Ruins", "Weapon"],
             ScriptSchema.ForType("TGroup")!.Fields.Take(5).Select(f => f.Key)
         );
     }
@@ -486,8 +553,10 @@ public class ScriptSchemaTests
             }
         }
 
-        Assert.Equal("SpeedMin", Field("TGroup", "Weapon").RowWith);
-        Assert.Equal("StatusPirateMin", Field("TGroup", "StatusWarriorMin").RowWith);
+        // Ship and group carry no RowWith at all now: the owner asked for one property per row, so
+        // the chains that put Weapon beside Speed and the three ratings on one line are gone.
+        Assert.Null(Field("TGroup", "Weapon").RowWith);
+        Assert.Null(Field("TGroup", "StatusWarriorMin").RowWith);
         // X and Y each hold a text box AND a picker; two of those on one 520px row squeeze the first
         // box to nothing, so they stack.
         Assert.Null(Assert.Single(ScriptSchema.ForType("TPlace")!.Fields, f => f.Label == "X").RowWith);
