@@ -647,14 +647,25 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             var close = CloseRect(card);
             int titleRight = ShowCloseButton ? close.X - 8 : card.Right - Pad;
             int titleX = card.X + Pad;
+
+            // Icon and text are centred on ONE line box, not on the header band each in their own
+            // right. Centred independently they only agree when the font's line box happens to be
+            // symmetric about its ink, which it is not: a UI font's ascent runs well past its descent,
+            // so the visible text sat a little above a geometrically centred glyph.
+            float titleLineH = Renderer.MeasureText(Title.Length > 0 ? Title : "X", Tokens.FontSizeLg, Tokens.FontWeightBold).Height;
+            float lineH = System.MathF.Max(titleLineH, TitleIconSize);
+            float lineTop = card.Y + ((HeaderH - lineH) / 2f);
+            float iconY = lineTop + ((lineH - TitleIconSize) / 2f);
+            int textY = (int)System.MathF.Round(lineTop);
+            int textH = (int)System.MathF.Ceiling(lineH);
             if (TitlePainter is { } titlePainter)
             {
-                titlePainter(ctx, titleX, card.Y + (HeaderH - TitleIconSize) / 2f, TitleIconSize, AccentColor);
+                titlePainter(ctx, titleX, iconY, TitleIconSize, AccentColor);
                 titleX += TitleIconSize + TitleIconGap;
             }
             else if (TitleIcon is { } icon)
             {
-                IconPainter.Stroke(ctx, icon, titleX, card.Y + (HeaderH - TitleIconSize) / 2f, TitleIconSize, AccentColor);
+                IconPainter.Stroke(ctx, icon, titleX, iconY, TitleIconSize, AccentColor);
                 titleX += TitleIconSize + TitleIconGap;
             }
             if (!string.IsNullOrEmpty(Title))
@@ -666,9 +677,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
                     fontStyle: 1,
                     TitleTextColor,
                     titleX,
-                    card.Y,
+                    textY,
                     System.Math.Max(titleRight - titleX, 0),
-                    HeaderH,
+                    textH,
                     hAlign: 0,
                     vAlign: 1
                 );
@@ -683,9 +694,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
                     fontStyle: 0,
                     Tokens.ForegroundMuted,
                     titleX,
-                    card.Y,
+                    textY,
                     System.Math.Max(titleRight - titleX, 0),
-                    HeaderH,
+                    textH,
                     hAlign: 0,
                     vAlign: 1,
                     trim: true
