@@ -188,7 +188,14 @@ public class GraphMinimapTests
         graph.ArrangeOverride(new Rectangle(0, 0, 210, 140));
         var mini = (GraphPanel)graph.MinimapForTests!.Parent!;
         var zoom = (GraphPanel)graph.ZoomControlsForTests!.Parent!;
-        Assert.True(!mini.Visible || mini.X >= zoom.X + zoom.Width);
+        // Asserted separately, and without an "or it is hidden" escape: written as one disjunction
+        // the whole test passed for free the moment the minimap stopped being shown, which is the
+        // regression it is here to catch rather than an acceptable outcome.
+        Assert.True(mini.Visible, "a narrow host must still show the minimap, not drop it");
+        Assert.True(
+            mini.X >= zoom.X + zoom.Width,
+            $"minimap at x={mini.X} overlaps the zoom cluster ending at x={zoom.X + zoom.Width}"
+        );
     }
 
     [Theory]

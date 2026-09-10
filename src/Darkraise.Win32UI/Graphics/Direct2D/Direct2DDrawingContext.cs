@@ -53,12 +53,21 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     private const int MaxMeasureCacheEntries = 256;
 
     // Layouts are heavier than measurements and only underlined text needs one, so the bound is
-    // smaller. Each entry holds a native object, released on eviction and on dispose.
+    // smaller. Each entry holds a native object, released on eviction and on dispose — and evicted
+    // least-recently-used, so a label redrawn every frame is not thrown out by a burst of one-off
+    // strings that happen to arrive after it.
     private const int MaxLayoutCacheEntries = 64;
-    private readonly Dictionary<
+    private readonly NativeLru<
         (string Text, string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap, bool Trim, float W, float H),
         IDWriteTextLayout
-    > _textLayoutCache = [];
+    > _textLayoutCache = new(
+        MaxLayoutCacheEntries,
+        layout =>
+        {
+            var l = layout;
+            ComHelper.Release(ref l);
+        }
+    );
     private readonly Dictionary<
         (string Text, string Family, float Size, int Style, float MaxWidth, bool Wrap),
         (float W, float H)
@@ -679,38 +688,25 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     )
     {
         var key = (text, fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim, w, h);
-        if (_textLayoutCache.TryGetValue(key, out var cached))
-            return cached;
-
-        var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
-        int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(text, (uint)text.Length, format, MathF.Max(0f, w), MathF.Max(0f, h), out var layout);
-        Marshal.ThrowExceptionForHR(hr);
-        layout.SetUnderline(1, DWRITE_TEXT_RANGE.All((uint)text.Length));
-
-        // Bounded like the measure cache, and dropping the oldest half — but these hold native
-        // objects, so eviction has to RELEASE them rather than only forgetting them.
-        if (_textLayoutCache.Count >= MaxLayoutCacheEntries)
-        {
-            int dropCount = MaxLayoutCacheEntries / 2;
-            int dropped = 0;
-            var toRemove = new List<(string, string, float, int, int, int, bool, bool, float, float)>(dropCount);
-            foreach (var k in _textLayoutCache.Keys)
+        return _textLayoutCache.GetOrCreate(
+            key,
+            () =>
             {
-                toRemove.Add(k);
-                if (++dropped >= dropCount)
-                    break;
-            }
-
-            foreach (var k in toRemove)
-            {
-                var evicted = _textLayoutCache[k];
-                _textLayoutCache.Remove(k);
-                ComHelper.Release(ref evicted);
-            }
-        }
-
-        _textLayoutCache[key] = layout;
-        return layout;
+                var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
+                int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
+                    text,
+                    (uint)text.Length,
+                    format,
+                    MathF.Max(0f, w),
+                    MathF.Max(0f, h),
+                    out var layout
+                );
+                Marshal.ThrowExceptionForHR(hr);
+                Marshal.ThrowExceptionForHR(layout.SetUnderline(1, DWRITE_TEXT_RANGE.All((uint)text.Length)));
+                return layout;
+            },
+            out _
+        );
     }
 
     public (float Width, float Height) MeasureText(
@@ -1944,11 +1940,6 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         ReleaseAll(_gradientStopsCachePrev);
 
         // Layouts hold their format, so they go out first.
-        foreach (var layout in _textLayoutCache.Values)
-        {
-            var l = layout;
-            ComHelper.Release(ref l);
-        }
         _textLayoutCache.Clear();
 
         foreach (var format in _textFormatCache.Values)

@@ -2197,9 +2197,13 @@ public class Window : ContainerControl
         ctx.FillRoundedRectGradient(0, 0, w, h, default(CornerRadius), gradient);
     }
 
+    /// <summary>
+    /// Diagnostic hook: every wheel message after routing has run, carrying the control the pointer
+    /// hit (null when it hit nothing) and whether anything consumed the wheel — the router itself or
+    /// a scrollable ancestor. Raised for observation only; a handler cannot change the routing that
+    /// already happened.
+    /// </summary>
     public event Action<Control?, MouseWheelEventArgs, bool>? WheelRouted;
-
-    public Control? HitTestForDiagnostics(int x, int y) => HitTestEngine.HitTest(this, x, y);
 
     private void HandleRetainedMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
     {
