@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -80,6 +80,49 @@ public class Card : Panel
 
     private bool DrawsLegend => _headerStyle == CardHeaderStyle.Legend && HasHeader;
 
+    private Control? _headerContent;
+
+    /// <summary>
+    /// A control seated in the legend, after the caption, and OUTSIDE the content flow — it is not
+    /// measured or arranged with <see cref="ContainerControl.Children"/>.
+    /// <para>
+    /// This is what makes a real group box: a section whose whole body can be switched off wears the
+    /// switch on its own border, where it reads as governing the group. Put inside the body it reads
+    /// as one more member of the set it governs, which is the thing a group box exists to avoid.
+    /// Only meaningful with <see cref="CardHeaderStyle.Legend"/> and a non-empty
+    /// <see cref="Header"/>; the caption is what the control is seated beside.
+    /// </para>
+    /// </summary>
+    public Control? HeaderContent
+    {
+        get => _headerContent;
+        set
+        {
+            if (ReferenceEquals(_headerContent, value))
+                return;
+
+            if (_headerContent is not null)
+                Remove(_headerContent);
+
+            _headerContent = value;
+            if (value is not null)
+                Add(value);
+
+            UpdateHeaderPadding();
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>The children that take part in the content flow — everything but the legend seat.</summary>
+    private IReadOnlyList<Control> FlowChildren =>
+        _headerContent is null ? Children : Children.Where(c => !ReferenceEquals(c, _headerContent)).ToList();
+
+    /// <summary>The legend's own height: the caption, or the seated control when that is taller.</summary>
+    private int LegendHeight =>
+        _headerContent is null
+            ? HeaderTextHeight
+            : Math.Max(HeaderTextHeight, _headerContent.Measure(new Size(int.MaxValue, int.MaxValue)).Height);
+
     /// <summary>
     /// Reserve the room the caption needs above the children.
     /// <para>
@@ -91,7 +134,7 @@ public class Card : Panel
     private void UpdateHeaderPadding()
     {
         int extra = !HasHeader ? 0
-            : DrawsLegend ? HeaderTextHeight / 2
+            : DrawsLegend ? LegendHeight / 2
             : HeaderTextHeight;
 
         var padding = new Padding(
@@ -147,6 +190,28 @@ public class Card : Panel
         BorderColor = _borderVariant.ResolveBorder(Tokens, _customBorderColor);
         InvalidateBoxStyle();
     }
+
+    /// <summary>
+    /// The legend seat is measured out of the flow, and the card is never narrower than its own
+    /// legend — a caption plus a switch that ran past the corner would be drawn over the border it is
+    /// supposed to break.
+    /// </summary>
+    public override Size MeasureOverride(Size available)
+    {
+        if (_headerContent is null)
+            return base.MeasureOverride(available);
+
+        var flow = Layout is not null ? Layout.Measure(FlowChildren, available, Padding) : base.MeasureOverride(available);
+        if (!DrawsLegend)
+            return flow;
+
+        int legend = LegendInset + LegendTextWidth() + LegendGap + _headerContent.Measure(new Size(int.MaxValue, int.MaxValue)).Width + LegendInset;
+        return new Size(Math.Max(flow.Width, legend), flow.Height);
+    }
+
+    /// <summary>The caption's own width, measured with the same font the legend paints it in.</summary>
+    private int LegendTextWidth() =>
+        HasHeader ? (int)MathF.Ceiling(Renderer.MeasureText(_header, Tokens.FontSizeSm, Tokens.FontWeightBold).Width) : 0;
 
     protected override BoxStyle ComputeBoxStyle()
     {
@@ -218,7 +283,7 @@ public class Card : Panel
         // caption read as sitting on the border rather than on a block of card colour.
         //
         // Integer division so the box edge lands on a whole pixel.
-        float top = HeaderTextHeight / 2;
+        float top = LegendHeight / 2;
         float boxHeight = Height - top;
 
         // Two concentric fills, NOT a stroke — the same border-box paint the box model uses for an
@@ -232,7 +297,8 @@ public class Card : Panel
 
         var (textWidth, _) = ctx.MeasureText(_header, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 1);
         float gapStart = LegendInset - LegendGap;
-        float gapWidth = textWidth + (LegendGap * 2);
+        float seatWidth = _headerContent is null ? 0f : _headerContent.Width + LegendGap;
+        float gapWidth = textWidth + seatWidth + (LegendGap * 2);
 
         // Erase the length of border the caption crosses — exactly the rows the frame occupies,
         // downward only: painting above the line would put card colour back into the strip that has to
@@ -248,7 +314,7 @@ public class Card : Panel
             LegendInset,
             0,
             textWidth + 2,
-            HeaderTextHeight,
+            LegendHeight,
             hAlign: 0,
             vAlign: 1,
             trim: false
@@ -309,19 +375,32 @@ public class Card : Panel
 
         var inner = new Rectangle(ep.Left, ep.Top, bounds.Width - ep.Horizontal, bounds.Height - ep.Vertical);
 
+        var flow = FlowChildren;
+
+        // Seated on the border, vertically centred in the strip the caption straddles, immediately
+        // after the caption. Arranged before the flow so a re-entrant measure of the flow sees the
+        // seat at its final size.
+        if (_headerContent is not null && DrawsLegend)
+        {
+            var seat = _headerContent.Measure(new Size(int.MaxValue, int.MaxValue));
+            int seatX = LegendInset + LegendTextWidth() + LegendGap;
+            int seatY = Math.Max(0, (LegendHeight - seat.Height) / 2);
+            _headerContent.ArrangeOverride(new Rectangle(seatX, seatY, seat.Width, seat.Height));
+        }
+
         // Single child + fixed height → fill child to inner bounds
         // This lets ScrollViewer fill the Card and scroll internally
-        if (HasExplicitHeight && Children.Count == 1)
+        if (HasExplicitHeight && flow.Count == 1)
         {
-            ArrangeFill(Children[0], inner);
+            ArrangeFill(flow[0], inner);
             return;
         }
 
         // Multiple children → use StackLayout for content-sized layout
         if (Layout is not null)
-            Layout.Arrange(Children, bounds, ep);
+            Layout.Arrange(flow, bounds, ep);
         else
-            foreach (var child in Children)
+            foreach (var child in flow)
                 ArrangeFill(child, inner);
     }
 }
