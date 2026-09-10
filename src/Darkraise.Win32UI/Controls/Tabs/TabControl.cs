@@ -714,7 +714,10 @@ public partial class TabControl : ContainerControl, IScrollable
 
     protected override string GetWindowClassName() => "DarkraiseTabControl";
 
-    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceBase };
+    // Rounded, not square. Every strip renderer already rounds its own top corners with the theme
+    // radius, but they paint onto THIS box — a square SurfaceBase rectangle showed through at the two
+    // top corners, so the strip read as square however the theme was set.
+    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceBase, Radius = new CornerRadius(Tokens.RadiusMd) };
 
     public override Color GetPaintedBackground() => Tokens.SurfaceBase;
 

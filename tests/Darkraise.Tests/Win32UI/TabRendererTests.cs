@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using System.Linq;
 using Darkraise.Win32UI.Controls;
@@ -15,6 +15,31 @@ public class TabRendererTests
     public TabRendererTests()
     {
         ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+    }
+
+    [Fact]
+    public void TabControlBoxFollowsTheThemeRadius()
+    {
+        // The strip renderers round their own top corners with Tokens.RadiusMd, but they paint onto
+        // the control's box. A square box behind them showed through at exactly those two corners.
+        var tabs = new TabControl();
+        float expected = ThemeManager.Current.RadiusMd;
+
+        Assert.Equal(expected, tabs.CurrentBoxStyle.Radius.TopLeft);
+        Assert.Equal(expected, tabs.CurrentBoxStyle.Radius.TopRight);
+
+        // Paired positive: the SHARP axis gives a different number, so the check above is not passing
+        // because both sides read one constant whatever the theme says.
+        var restore = ThemeManager.RadiusAxis;
+        try
+        {
+            ThemeManager.SetRadius(Radius.Sharp);
+            Assert.Equal(0f, new TabControl().CurrentBoxStyle.Radius.TopLeft);
+        }
+        finally
+        {
+            ThemeManager.SetRadius(restore);
+        }
     }
 
     [Fact]
