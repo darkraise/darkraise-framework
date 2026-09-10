@@ -16,6 +16,39 @@ using Xunit;
 public class ScriptSchemaTests
 {
     [Fact]
+    public void NoHelpTextCitesRScript()
+    {
+        // The owner reads these strings in the app. RScript is the reference tool this schema was
+        // reverse-engineered from, not something the reader has open — naming it explains nothing
+        // and dates the copy. Code comments may still cite it; help text may not.
+        var offenders = ScriptSchema
+            .ObjectTypes.SelectMany(t => t.Fields.Select(f => (t.Type, f.Key, f.Help)))
+            .Where(x => x.Help is not null && x.Help.Contains("RScript", StringComparison.Ordinal))
+            .Select(x => $"{x.Type}.{x.Key}")
+            .ToArray();
+
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
+    public void EmptySpaceHelpExplainsHullCapacity()
+    {
+        string help = Field("TStarShip", "EmptySpace").Help!;
+
+        Assert.Contains("hull", help, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("not documented", help, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AttackCountIsHiddenBecauseItIsDerived()
+    {
+        var field = Field("TState", "Attack.Count");
+
+        Assert.True(field.Hidden);
+        Assert.True(field.ReadOnly);
+    }
+
+    [Fact]
     public void AChoiceCarriesAValueAKeyAndBothLabels()
     {
         var choice = new ScriptChoice(3, "Fei", "Fei", "Фэяне", "Race/2EmFei");
