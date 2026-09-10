@@ -843,6 +843,15 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             _viewTextW = Math.Max(0, _viewTextW - ScrollbarSize);
         }
 
+        // Wrapped text is CLIPPED to its own wrap width, not to the whole text viewport. PaintLine
+        // draws the entire line shifted by the segment's start column and lets the clip show only
+        // this segment's slice — so a clip wider than the wrap width let the FOLLOWING segment's
+        // first characters bleed onto the end of every wrapped row, which reads as words being cut.
+        // Clipping to the wrap width ends each row exactly where its segment ends and leaves
+        // RightPad of clear gutter after it.
+        if (_wordWrap && _wrapColumns != int.MaxValue)
+            _viewTextW = Math.Min(_viewTextW, (int)Math.Ceiling(_wrapColumns * _charWidth));
+
         _maxScrollX = Math.Max(0, contentPixelW - _viewTextW);
         _maxScrollY = Math.Max(0, contentPixelH - _viewTextH);
         _hScroller.ClampTo(_maxScrollX);

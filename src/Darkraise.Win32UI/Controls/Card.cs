@@ -133,16 +133,21 @@ public class Card : Panel
     /// </summary>
     private void UpdateHeaderPadding()
     {
-        int extra = !HasHeader ? 0
+        // A legend straddles the border: half of it sits above, outside the box, and half hangs BELOW
+        // the border and into the box. The top inset therefore has to clear both — the strip above,
+        // plus whichever is larger of the ordinary container padding and the half that hangs in. With
+        // only the container padding under it, a legend taller than that padding (a caption is not,
+        // but a seated switch is) overlapped the first row of content.
+        int above = !HasHeader ? 0
             : DrawsLegend ? LegendHeight / 2
             : HeaderTextHeight;
+        // A CAPTION's hanging half is what the container padding was always sized to absorb, and a
+        // legend card stays shorter than an inset one because of it. A SEAT is taller than a caption,
+        // and the difference is not absorbed by anything — it hung into the first row. Only that
+        // difference is added, so a text-only legend measures exactly as it did.
+        int below = Tokens.ContainerPadding + (DrawsLegend && HasHeader ? Math.Max(0, (LegendHeight - HeaderTextHeight) / 2) : 0);
 
-        var padding = new Padding(
-            Tokens.ContainerPadding,
-            Tokens.ContainerPadding + extra,
-            Tokens.ContainerPadding,
-            Tokens.ContainerPadding
-        );
+        var padding = new Padding(Tokens.ContainerPadding, above + below, Tokens.ContainerPadding, Tokens.ContainerPadding);
 
         if (Padding == padding)
             return;
