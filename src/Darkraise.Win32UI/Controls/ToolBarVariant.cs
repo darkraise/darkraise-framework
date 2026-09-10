@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 /// <summary>
 /// Visual chrome recipe for <see cref="ToolBar"/> — background, hairline edges, radius, and shadow in
@@ -15,6 +15,13 @@ public enum ToolBarVariant
 
     /// <summary>No fill, no hairline, no shadow — blends into whatever surface hosts the bar.</summary>
     Flat,
+
+    /// <summary>
+    /// A full border on all four edges at the theme's own radius, like a <see cref="Card"/>. For a bar
+    /// that sits INSIDE a form rather than above a document: a single trailing hairline reads as a
+    /// divider between two regions, which is wrong when the bar belongs to the one control under it.
+    /// </summary>
+    Card,
 
     /// <summary>SurfaceHeader fill with rounded corners and a Raise1 shadow instead of a hairline — a floating strip.</summary>
     Elevated,

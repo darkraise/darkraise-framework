@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System;
 using Darkraise.Mvvm;
@@ -189,6 +189,13 @@ public class ToolBar : ContainerControl
         _variant switch
         {
             ToolBarVariant.Flat => BoxStyle.Default,
+            ToolBarVariant.Card => new()
+            {
+                Background = Tokens.SurfaceHeader,
+                BorderColor = Tokens.Border,
+                BorderThickness = new BorderThickness(1),
+                Radius = new CornerRadius(Tokens.RadiusMd),
+            },
             ToolBarVariant.Elevated => new()
             {
                 Background = Tokens.SurfaceHeader,
