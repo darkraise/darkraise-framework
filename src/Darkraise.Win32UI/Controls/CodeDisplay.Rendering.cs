@@ -114,7 +114,7 @@ public partial class CodeDisplay
                 }
                 if (_showIndentGuides && segStart == 0)
                     PaintIndentGuides(ctx, line, y, palette);
-                PaintLine(ctx, line, y, palette, segBase);
+                PaintLine(ctx, line, y, palette, segBase, SegmentColumns(line, row, segBase));
                 if (bracketColors)
                     PaintBracketColors(ctx, line, y, palette, segBase);
                 if (_inlayProviders.Count > 0)
@@ -305,13 +305,59 @@ public partial class CodeDisplay
         return _lineStartDepth;
     }
 
-    private void PaintLine(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette, int segBase = 0)
+    /// <summary>
+    /// Paint one visual row of <paramref name="lineIndex"/>.
+    /// <para>
+    /// A wrapped row is a SLICE of its line: the whole line is drawn shifted left by
+    /// <paramref name="segBase"/> columns and cut at the right. <paramref name="segCols"/> is how
+    /// many columns this row's own slice occupies — which is NOT the wrap width whenever the row
+    /// ended on a word boundary, because a word break leaves the row short. Cutting at the wrap
+    /// width instead let the first characters of the NEXT row's word paint in that leftover space,
+    /// which is what a reader sees as a word being chopped. Zero means "no slice": draw to the
+    /// viewport edge, which is what an unwrapped line and a fold header want.
+    /// </para>
+    /// </summary>
+    /// <summary>
+    /// How many visual columns the wrapped row <paramref name="row"/> actually holds, or 0 when the
+    /// row is a whole line and needs no cut. Measured from the segment's own end, so a row that broke
+    /// early on a space is cut where its last word ends rather than where the wrap width falls.
+    /// </summary>
+    /// <summary>Test hook: the column count a wrapped row is cut at, which must be the row's own
+    /// segment and not the wrap width whenever the row ended on a word boundary.</summary>
+    internal int DebugRowCutColumns(int row)
+    {
+        EnsureVisibleLines();
+        if ((uint)row >= (uint)_visibleLines.Count)
+            return 0;
+
+        int line = _visibleLines[row];
+        int segStart = _rowStart[row];
+        int segBase = segStart <= 0 ? 0 : VisualColumn(_document.GetLine(line), segStart);
+        return SegmentColumns(line, row, segBase);
+    }
+
+    private int SegmentColumns(int lineIndex, int row, int segBase)
+    {
+        if (!_wordWrap || (uint)row >= (uint)_rowEnd.Count)
+            return 0;
+
+        string line = _document.GetLine(lineIndex);
+        int end = _rowEnd[row];
+        if (end < 0 || end >= line.Length)
+            return 0; // the last segment of a line has nothing after it to keep out
+
+        return Math.Max(0, VisualColumn(line, end) - segBase);
+    }
+
+    private void PaintLine(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette, int segBase = 0, int segCols = 0)
     {
         string line = _document.GetLine(lineIndex);
         var tokens = _lineTokens[lineIndex];
         int rawPos = 0;
         int visCol = 0;
         float right = _textX + _viewTextW;
+        if (segCols > 0)
+            right = MathF.Min(right, _textX - _scrollX + (segCols * _charWidth));
 
         foreach (var t in tokens)
         {
