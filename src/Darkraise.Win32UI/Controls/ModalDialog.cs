@@ -59,8 +59,13 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     // body height and scrolls.
     private const int MinCardW = 280;
     private const int MaxCardW = 560;
-    private const int MaxCardH = 600;
     private int _outerMargin = 40;
+
+    /// <summary>Upper bound for the CONTENT-SIZED height, in px. Null (default) lets the card grow to
+    /// the window minus <see cref="OuterMargin"/>. A hard 600 used to live here, which meant the only
+    /// way to a taller dialog was an authored <see cref="CardHeight"/> — and a caller reaching for one
+    /// had to reproduce this class's private chrome constants to compute it.</summary>
+    public int? MaxAutoHeight { get; set; }
 
     public int OuterMargin
     {
@@ -135,7 +140,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
 
     /// <summary>
     /// Fixed card height in DIPs, overriding the default content-sized clamp against
-    /// <see cref="MaxCardH"/>. Null (default) preserves the existing auto-sizing behavior exactly.
+    /// <see cref="MaxAutoHeight"/>. Null (default) preserves the existing auto-sizing behavior exactly.
     /// Capped to the owner bounds minus <see cref="OuterMargin"/>, mirroring <see cref="CardWidth"/>'s
     /// window clamp above — floored at header height + <see cref="Pad"/>, or header height +
     /// <see cref="FooterH"/> when <see cref="Footer"/> is set (the card can never be shorter than
@@ -326,6 +331,8 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     internal Color TitleTextColorForTests => TitleTextColor;
 
     internal Color TitleIconColorForTests => AccentColor;
+
+    internal Rectangle CardRectForTests(Rectangle bounds) => CardRect(bounds);
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
@@ -726,7 +733,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     }
 
     // Size the card to its content (header + body + footer), centered, and clamped
-    // to [MinCardW, MaxCardW] x [.., MaxCardH] and to the window minus a margin.
+    // to [MinCardW, MaxCardW] x [.., MaxAutoHeight] and to the window minus a margin.
     private Rectangle CardRect(Rectangle bounds)
     {
         int headerH = HeaderHeight;
@@ -749,7 +756,8 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             : System.Math.Clamp(bounds.Width - OuterMargin * 2, MinCardW, MaxCardW);
 
         int windowMaxH = System.Math.Max(bounds.Height - OuterMargin * 2, headerH + Pad);
-        int maxH = CardHeight is { } cardHeight ? System.Math.Min(cardHeight, windowMaxH) : System.Math.Min(MaxCardH, windowMaxH);
+        int autoMaxH = MaxAutoHeight is { } autoCap ? System.Math.Min(autoCap, windowMaxH) : windowMaxH;
+        int maxH = CardHeight is { } cardHeight ? System.Math.Min(cardHeight, windowMaxH) : autoMaxH;
         int innerMaxW = System.Math.Max(maxW - Pad - BodyPadR, 0);
         int maxBodyH = System.Math.Max(maxH - headerH - BodyPad * 2 - footerReserve, 0);
 
