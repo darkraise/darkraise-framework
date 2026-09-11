@@ -557,6 +557,29 @@ public abstract partial class Control : IDisposable
         }
     }
 
+    private bool _isPointerWithin;
+
+    /// <summary>
+    /// Whether the pointer is over this control or any control inside it. <see cref="IsHovered"/> tracks
+    /// only the deepest control under the pointer, so a container is left whenever the pointer moves onto
+    /// one of its own children; chrome that belongs to a whole subtree, such as a toolbar shown while the
+    /// pointer is anywhere in a panel, follows this instead.
+    /// </summary>
+    public bool IsPointerWithin
+    {
+        get => _isPointerWithin;
+        internal set
+        {
+            if (_isPointerWithin == value)
+                return;
+            _isPointerWithin = value;
+            PointerWithinChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Raised when <see cref="IsPointerWithin"/> changes.</summary>
+    public event Action? PointerWithinChanged;
+
     public bool IsPressed
     {
         get => _isPressed;
