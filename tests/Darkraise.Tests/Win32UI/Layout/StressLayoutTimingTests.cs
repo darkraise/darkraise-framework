@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout.Graph;
 using Xunit.Abstractions;
 
+[Collection("LayoutTiming")]
 public class StressLayoutTimingTests(ITestOutputHelper output)
 {
     private static long BestOfThree(Func<LayoutResult> run)
