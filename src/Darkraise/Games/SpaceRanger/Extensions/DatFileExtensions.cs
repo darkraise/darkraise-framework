@@ -25,7 +25,13 @@ public static class DatFileExtensions
     /// <summary>
     /// Saves the file as an encrypted DAT file.
     /// </summary>
-    public static void SaveToDatFile(this DatFile datFile, string datFilePath, bool sign = false)
+    public static void SaveToDatFile(this DatFile datFile, string datFilePath, bool sign = false) =>
+        File.WriteAllBytes(datFilePath, datFile.ToDatBytes(sign));
+
+    /// <summary>
+    /// The bytes <see cref="SaveToDatFile"/> writes, for a caller that writes them itself.
+    /// </summary>
+    public static byte[] ToDatBytes(this DatFile datFile, bool sign = false)
     {
         var bytes = datFile.Root.ToBytes(datFile.Format);
         bytes = Zlib.PackZL01(bytes);
@@ -34,6 +40,6 @@ public static class DatFileExtensions
         if (sign)
             encryptedBytes = DatCryptor.SignData(encryptedBytes);
 
-        File.WriteAllBytes(datFilePath, encryptedBytes);
+        return encryptedBytes;
     }
 }
