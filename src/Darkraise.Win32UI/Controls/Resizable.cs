@@ -167,16 +167,15 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         if (panel.Collapsed == collapsed)
             return;
         CancelReset();
-        panel.Collapsed = collapsed;
-        if (panel.Content is { } content)
-            content.Visible = !collapsed;
-        SyncHandleVisibility();
-        Normalize();
-        PerformLayout();
-        RequestHostLayout();
-        Invalidate();
+        Restructure(() =>
+        {
+            panel.Collapsed = collapsed;
+            panel.Content?.SetVisibleWithoutLayout(!collapsed);
+        });
     }
 
+    /// <summary>Whether the pane at <paramref name="index"/> is collapsed by
+    /// <see cref="SetPanelCollapsed"/>.</summary>
     public bool IsPanelCollapsed(int index)
     {
         System.ArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -198,7 +197,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     private void SyncHandleVisibility()
     {
         for (int i = 0; i < _handles.Count && i + 1 < _panels.Count; i++)
-            _handles[i].Visible = HandleShown(i);
+            _handles[i].SetVisibleWithoutLayout(HandleShown(i));
     }
 
     // The one pane left showing when a collapse hides all the others. A group declared with a single
@@ -233,7 +232,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             if (value is not null)
             {
                 if (slot.Collapsed)
-                    value.Visible = false;
+                    value.SetVisibleWithoutLayout(false);
                 Add(value);
             }
         });
