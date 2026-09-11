@@ -1,11 +1,11 @@
-﻿namespace Darkraise.Win32UI.Core;
+namespace Darkraise.Win32UI.Core;
 
 using Darkraise.Win32UI.Controls;
 
 /// <summary>
 /// Routes mouse and keyboard input from a Window's HWND to visual tree nodes.
 /// </summary>
-internal sealed class InputRouter
+internal sealed partial class InputRouter
 {
     private readonly Window _window;
     internal Control? HoveredControl => _hoveredControl;
@@ -769,6 +769,7 @@ internal sealed class InputRouter
             FocusedControl.OnLostFocus();
         }
 
+        _window.ResetNativeInput();
         FocusedControl = control;
 
         // Pull OS keyboard focus to the main window so visual-node controls (which have no

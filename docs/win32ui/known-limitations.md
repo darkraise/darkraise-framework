@@ -29,13 +29,15 @@ Support depends on how a control takes text input:
 - **`Textarea`** also hosts a real `EDIT`, but keeps it moved offscreen (at −9999,−9999) as a text/layout model while
   Direct2D paints the visible lines. Committed text arrives correctly, but the IME composition UI anchors to the offscreen
   `EDIT` caret, so the composition window does not appear at the visible caret position.
-- **`CodeDisplay`** (the code editor) and **`InputOTP`** are fully custom-drawn and receive text only as translated
-  `WM_CHAR` characters through `InputRouter.HandleChar`. The framework contains no `WM_IME_*` message handling and never
-  calls `ImmSetCompositionWindow`, so at best the IME shows its default floating composition window somewhere other than
-  the caret, and only the final committed characters reach the control. Any custom control that reads text via `OnChar`
-  shares this limitation.
-
-If your application needs first-class CJK input, restrict text entry to `TextBox` in 1.0.
+- **`CodeDisplay`**, **`InputOTP`**, and custom controls using only `OnChar` retain
+  their legacy character input and default IME placement.
+- **Opt-in native input controls** can implement `CapturesNativeInput`, `OnNativeKey`,
+  and `OnTextInput` to receive complete Unicode keys and separate composition previews.
+  `Window.SetTextInputCaret` positions native composition and candidate windows at a
+  supplied client-pixel caret. Input is bounded and malformed text is rejected.
+  The implementation has headless composition tests and a Native AOT keyboard probe;
+  actual Japanese/Chinese/Korean IME interactions and candidate placement still require
+  qualification before this path can claim the same coverage as a native `TextBox`.
 
 ## 3. Process architecture: x64 / ARM64 only
 
@@ -220,3 +222,22 @@ This is a deliberate capability narrowing, not a bug: the keyboard shortcuts Ctr
 still fall back to whole-document copy / whole-line cut with nothing selected (they call `CopySelectionOrAll()` /
 `Cut()` directly and never pass through the menu's enablement gate), and **Select All** remains the menu's route to
 copy-everything.
+
+## 18. Explicit-grid shaping
+
+`IShapedTextContext` supports bounded Unicode glyph shaping, font fallback, and
+explicit cluster advances under Native AOT. Color glyphs require a render target
+that exposes `ID2D1DeviceContext7`; older targets draw monochrome glyphs. This hook
+keeps independent clusters in logical input order and does not offer paragraph
+bidirectional layout. It does not install missing fonts. Applications own cache
+budgets, cell geometry, decorations, selection, and terminal protocol behavior.
+Native AOT captures cover simulated display scales; actual monitor transitions and
+Asian IME interaction still require application-level qualification.
+## Tray lifecycle qualification
+
+TrayIcon uses a hidden top-level window for TaskbarCreated recovery. Hosts should
+hide only after TryShow succeeds and restore on RegistrationFailed. Window.Hide
+preserves the control tree; use Activate to restore it. Repeated Window.Show still
+rebuilds rendering state and is unsuitable for repeated tray restoration.
+Explorer restart and logoff need isolated-machine qualification. Tray keyboard
+selection uses the existing legacy shell callback protocol.

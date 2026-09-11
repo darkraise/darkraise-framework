@@ -8,6 +8,61 @@ Living log of decisions, deviations, tradeoffs, and open questions encountered w
 
 ---
 
+## 2026-09-08 — Recoverable tray registration and window hiding
+
+TrayIcon now owns a hidden top-level notification window. Message-only windows do
+not receive Explorer's TaskbarCreated broadcast. TryShow/TryHide report native
+registration/removal results; Show/Hide throw on rejection. RegistrationFailed
+reports failed recovery or visible updates so a hidden application can restore its
+window. Dispose is idempotent, and disposed icons reject resource-changing calls.
+Native tooltip/balloon truncation preserves UTF-16 surrogate pairs.
+
+Window.Hide preserves the native handle and control tree. Restore through Activate,
+which now synchronizes the managed Visible flag. Repeated Show is still a startup
+operation that rebuilds rendering state; use Activate for an existing window.
+The tray demo includes guarded window hiding and restoration on registration failure.
+
+Six HWND-free tray tests cover failures, recovery, disposal, and Unicode boundaries.
+Darkminal's separate Native AOT probe verifies actual broadcast delivery and native
+registration/removal without restarting Explorer. Explorer restart/logoff remain
+isolated-machine qualification checks.
+
+## 2026-09-08 — Opt-in native keyboard and composition input
+
+Custom retained controls can override `CapturesNativeInput`, `OnNativeKey`,
+`OnTextInput`, and `OnNativeInputRejected`. Capture applies to an enabled focused
+control while no overlay is open. Application shortcut preview runs first. Ordinary
+controls retain their existing key, character, menu, and focus routing.
+
+The main and modal message loops resolve only registered framework window handles.
+Captured physical keys use `ToUnicodeEx` directly for their committed text; they do
+not also call `TranslateMessage`. Alternate scalar lookups use the state-preserving
+flag. This avoids applying dead-key state twice and avoids removing unrelated
+character messages from the queue to infer correlation. Each dispatch completes
+immediately with at most 64 translated UTF-16 units and 64 repetitions. Invalid or
+oversized input invokes the rejection callback. Consumers should reserve 64 KiB
+for native input working state and bound their own downstream queues.
+
+`IsDeadKey` distinguishes an uncommitted accent; `IsAltGraph` identifies a printable
+right-Alt/control translation in the active layout. Eight named modifier bits are
+reported independently. Packet input and IME processing use native committed-text
+events without assigning a physical key identity. Alt-numpad release text is delivered
+separately from the release key. Focus and layout changes clear pending surrogate,
+IME, and tracked dead-key state.
+
+The composition host reads at most 4,096 UTF-16 units from IMM32. Result strings are
+forwarded once; composition previews remain separate. Handling a result does not
+call `DefWindowProc`, which would generate duplicate character messages. Controls
+place the native composition and candidate windows with
+`Window.SetTextInputCaret(control, x, y, width, height)` in client pixel coordinates.
+Actual Japanese/Chinese/Korean IME interaction and candidate placement still need
+qualification; synthetic composition tests do not establish that coverage.
+
+References: [ToUnicodeEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-tounicodeex),
+[IMM composition strings](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcompositionstringw),
+[Microsoft's result handling example](https://github.com/microsoft/Windows-classic-samples/blob/main/Samples/Win7Samples/winui/input/tsf/tsfapps/tsfpad-step1/TextInputCtrl.cpp).
+
+
 ## 2026-07-27 — `Button.FullWidth` now defaults to `false` (sanctioned behaviour break)
 
 Per the controls-backlog plan (`Button-1`, gated on decision D9 and explicitly approved), `Button.FullWidth` flipped
@@ -337,3 +392,34 @@ Seven primitives (`Box`, `Stack`, `Inline`, `Center`, `Container`, `Section`, `G
 - **Append-only at the top.** Each new phase or significant change gets a new dated section.
 - **Cross-link to commit hashes** when commits land. Decision text stays here; the diff stays in git.
 - **Open questions stay open** until you confirm or revise — I won't silently close them.
+
+## 2026-09-08 — Explicit shaped glyph advances
+
+`IShapedTextContext` and `ShapedText.Create` shape bounded single-line Unicode text
+with caller-supplied `TextCluster` boundaries and advances. DirectWrite analyzes the
+whole run; the capture retains font-face references, glyphs, offsets, and cluster maps.
+Overlapping engine/native clusters share one placement, preserving ligatures and
+fallback fragments without changing the caller's grid. Independent clusters remain
+in logical input order, including right-to-left scripts. Paragraph bidirectional
+reordering is deliberately outside this contract.
+
+Dispose each `ShapedText` after its final draw. Font/layout creation is independent
+of the render target, so device recreation does not invalidate the shaped data.
+Callers reserve `ShapedText.ReservationBytes(length)` before shaping and bound their
+cache; the allowance is conservative accounting for retained data and native working
+state, not an operating-system working-set guarantee. The maximum is 4,096 UTF-16
+units per run. Malformed UTF-16, split surrogates, incomplete coverage, controls,
+line breaks, and invalid advances are rejected before calling DirectWrite.
+
+Native AOT uses generated COM callbacks. DeviceContext7 color-glyph drawing is queried
+at runtime, with monochrome glyph drawing on older targets. The raw method slot 122
+matches Windows SDK 10.0.26100 `d2d1_3.h`, including bitmap snapping. Drawing restores
+the caller's transform, and disposing the context releases the color interface.
+`IDrawingContext.SetClip(float, float, float, float)` preserves fractional row edges in
+Direct2D; its default implementation encloses the rectangle for integer-only backends.
+
+Darkminal's separate Native AOT rendering probe captured and inspected Unicode, color
+emoji, decoration, selection, and cursor fixtures at simulated 100–200% scaling on
+2026-09-08. Its surface probe verified native text input, frame exchange, links,
+resize, hidden output, restoration, and budget release. Actual mixed-monitor changes
+and Asian IME candidate placement remain application qualification gates.

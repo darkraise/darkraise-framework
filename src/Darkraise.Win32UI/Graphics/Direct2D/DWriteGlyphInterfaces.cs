@@ -1,0 +1,76 @@
+namespace Darkraise.Win32UI.Graphics.Direct2D;
+
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct DWRITE_GLYPH_OFFSET
+{
+    public float AdvanceOffset,
+        AscenderOffset;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct DWRITE_GLYPH_RUN
+{
+    public IntPtr FontFace;
+    public float FontEmSize;
+    public uint GlyphCount;
+    public ushort* GlyphIndices;
+    public float* GlyphAdvances;
+    public DWRITE_GLYPH_OFFSET* GlyphOffsets;
+    public int IsSideways;
+    public uint BidiLevel;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct DWRITE_GLYPH_RUN_DESCRIPTION
+{
+    public char* LocaleName;
+    public char* Text;
+    public uint TextLength;
+    public ushort* ClusterMap;
+    public uint TextPosition;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct DWRITE_LINE_METRICS
+{
+    public uint Length,
+        TrailingWhitespaceLength,
+        NewlineLength;
+    public float Height,
+        Baseline;
+    public int IsTrimmed;
+}
+
+[GeneratedComInterface]
+[Guid("eaf3a2da-ecf4-4d24-b644-b34f6842024b")]
+internal partial interface IDWritePixelSnapping
+{
+    [PreserveSig]
+    int IsPixelSnappingDisabled(IntPtr context, out int disabled);
+
+    [PreserveSig]
+    int GetCurrentTransform(IntPtr context, out D2D1_MATRIX_3X2_F transform);
+
+    [PreserveSig]
+    int GetPixelsPerDip(IntPtr context, out float pixelsPerDip);
+}
+
+[GeneratedComInterface]
+[Guid("ef8a8135-5cc6-45fe-8825-c5a0724eb819")]
+internal partial interface IDWriteTextRenderer : IDWritePixelSnapping
+{
+    [PreserveSig]
+    int DrawGlyphRun(IntPtr context, float x, float y, int measuringMode, IntPtr run, IntPtr description, IntPtr effect);
+
+    [PreserveSig]
+    int DrawUnderline(IntPtr context, float x, float y, IntPtr underline, IntPtr effect);
+
+    [PreserveSig]
+    int DrawStrikethrough(IntPtr context, float x, float y, IntPtr strikethrough, IntPtr effect);
+
+    [PreserveSig]
+    int DrawInlineObject(IntPtr context, float x, float y, IntPtr inlineObject, int sideways, int rightToLeft, IntPtr effect);
+}
