@@ -171,6 +171,7 @@ internal sealed partial class InputRouter
             }
 
             _hoveredControl = target;
+            UpdatePointerWithin(target);
 
             // G3: disabled paints its REST colors, dimmed — never the hover variant. Track the
             // control as "current" above (so re-entering it below is a no-op) but withhold
@@ -350,6 +351,31 @@ internal sealed partial class InputRouter
             }
             _hoveredControl = null;
         }
+        UpdatePointerWithin(null);
+    }
+
+    // The controls marked IsPointerWithin: the hover target and its ancestors as they were when marked.
+    // Kept rather than recomputed from the previous target, whose parent chain may have changed since.
+    private HashSet<Control> _pointerWithin = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Move <see cref="Control.IsPointerWithin"/> onto <paramref name="target"/> and its ancestors. A
+    /// control that stays on the chain hears nothing, so moving between two children of a panel never
+    /// tells the panel the pointer left it.
+    /// </summary>
+    private void UpdatePointerWithin(Control? target)
+    {
+        var entering = new HashSet<Control>(ReferenceEqualityComparer.Instance);
+        for (var control = target; control is not null; control = control.Parent)
+            entering.Add(control);
+        foreach (var control in _pointerWithin)
+        {
+            if (!entering.Contains(control))
+                control.IsPointerWithin = false;
+        }
+        foreach (var control in entering)
+            control.IsPointerWithin = true;
+        _pointerWithin = entering;
     }
 
     /// <summary>Returns <c>true</c> if some control in the focus chain consumed the key.</summary>
