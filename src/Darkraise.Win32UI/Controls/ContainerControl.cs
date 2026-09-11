@@ -95,6 +95,7 @@ public partial class ContainerControl : Control
 
     public void Remove(Control child)
     {
+        ReleaseFocusWithin(child);
         _children.Remove(child);
 
         // Let the layout drop any per-child state (e.g. DockLayout's position map) so it
@@ -236,10 +237,29 @@ public partial class ContainerControl : Control
     /// </summary>
     public void Detach(Control child)
     {
+        ReleaseFocusWithin(child);
         _children.Remove(child);
         child.IsVisualNode = false;
         PropagateDetach(child);
         child.Parent = null;
+    }
+
+    /// <summary>
+    /// A subtree leaving the window must not keep its focus. The router would go on routing keys to a
+    /// control nobody can see, and Enter would still click a removed button — the common case being a
+    /// panel that rebuilds its buttons from inside one of their own click handlers.
+    /// </summary>
+    private void ReleaseFocusWithin(Control subtree)
+    {
+        var router = (this as Window ?? OwnerWindow ?? FindOwnerWindow())?.InputRouter;
+        for (var control = router?.FocusedControl; control is not null; control = control.Parent)
+        {
+            if (ReferenceEquals(control, subtree))
+            {
+                router!.SetFocus(null);
+                return;
+            }
+        }
     }
 
     /// <summary>
