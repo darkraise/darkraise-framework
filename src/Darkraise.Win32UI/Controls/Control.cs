@@ -350,17 +350,27 @@ public abstract partial class Control : IDisposable
         get => _visible;
         set
         {
-            if (_visible == value)
+            if (!SetVisibleWithoutLayout(value))
                 return;
-            _visible = value;
-            if (IsVisualNode)
-                InvalidateRenderHost();
-            else if (Handle != IntPtr.Zero)
-                NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
             // Layout managers skip invisible children, so a visibility flip changes the
             // arrangement — a repaint alone would leave a stale gap or overlap siblings.
             RequestHostLayout();
         }
+    }
+
+    /// <summary>Sets <see cref="Visible"/> without asking the host for a layout, for a container that
+    /// flips several children as one structural change and then lays itself out once. Returns whether
+    /// the value changed.</summary>
+    internal bool SetVisibleWithoutLayout(bool value)
+    {
+        if (_visible == value)
+            return false;
+        _visible = value;
+        if (IsVisualNode)
+            InvalidateRenderHost();
+        else if (Handle != IntPtr.Zero)
+            NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
+        return true;
     }
 
     public bool Enabled

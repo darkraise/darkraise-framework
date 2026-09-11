@@ -575,6 +575,34 @@ public class ResizableTests
         Assert.Equal(600, c.X + c.Width);
     }
 
+    private sealed class CountingHost : Panel
+    {
+        public int Layouts;
+
+        public override void PerformLayout()
+        {
+            Layouts++;
+            base.PerformLayout();
+        }
+    }
+
+    [Fact]
+    public void Collapse_AndRestore_EachAskTheHostForOneLayout()
+    {
+        var host = new CountingHost();
+        var r = TwoPane(0.3f);
+        host.Add(r);
+        Arrange(r, 520, 120);
+
+        host.Layouts = 0;
+        r.SetPanelCollapsed(1, true);
+        Assert.Equal(1, host.Layouts);
+
+        host.Layouts = 0;
+        r.SetPanelCollapsed(1, false);
+        Assert.Equal(1, host.Layouts);
+    }
+
     [Fact]
     public void Collapse_MeasureLeavesOutTheHiddenPaneAndHandle()
     {
