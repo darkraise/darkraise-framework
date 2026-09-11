@@ -603,6 +603,48 @@ public class ResizableTests
         Assert.Equal(1, host.Layouts);
     }
 
+    private sealed class SeedingSplit : Resizable
+    {
+        public float SeedTo = 0.25f;
+
+        public override void PerformLayout()
+        {
+            if (Width > 0)
+                SeedLeftFraction(SeedTo);
+            base.PerformLayout();
+        }
+    }
+
+    [Fact]
+    public void SeedLeftFraction_SetsTheSplitFromInsideLayout_WithoutAskingTheHost()
+    {
+        var host = new CountingHost();
+        var r = new SeedingSplit { Left = new Panel(), Right = new Panel() };
+        host.Add(r);
+        Arrange(r, 520, 120);
+        Assert.Equal(25f, r.SizeForTest(0), 1);
+
+        host.Layouts = 0;
+        r.SeedTo = 0.4f;
+        r.PerformLayout();
+
+        Assert.Equal(40f, r.SizeForTest(0), 1);
+        Assert.Equal(205, r.PanelRectForTest(0).Width); // 40% of 512 usable
+        Assert.Equal(0, host.Layouts);
+    }
+
+    [Fact]
+    public void SeedLeftFraction_RaisesNoCommit()
+    {
+        var r = new SeedingSplit { Left = new Panel(), Right = new Panel() };
+        bool raised = false;
+        r.LeftFractionCommitted += _ => raised = true;
+
+        Arrange(r, 520, 120);
+
+        Assert.False(raised);
+    }
+
     [Fact]
     public void Collapse_MeasureLeavesOutTheHiddenPaneAndHandle()
     {

@@ -115,6 +115,17 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// straight back into a save.</summary>
     public event System.Action<float>? LeftFractionCommitted;
 
+    /// <summary>Sets the two-pane split as <see cref="LeftFraction"/> does, but without asking the host
+    /// for a layout — for a subclass that re-seeds the split from inside its own
+    /// <see cref="PerformLayout"/>, where the host is already mid-pass and asking again would nest a
+    /// second one. Never raises <see cref="LeftFractionCommitted"/>.</summary>
+    protected void SeedLeftFraction(float fraction)
+    {
+        _leftFraction = System.Math.Clamp(fraction, 0f, 1f);
+        _leftFractionSet = true;
+        Normalize();
+    }
+
     /// <summary>Append a panel. <paramref name="size"/> is a percentage (0 = auto/even); min/max clamp it.
     /// <paramref name="minPixels"/> (0 = unset) is a floor in pixels for a panel whose content has a
     /// hard extent its percentage share cannot express — a minimum editor width, say. It holds at every
