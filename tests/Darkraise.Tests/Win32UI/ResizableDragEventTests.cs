@@ -157,6 +157,22 @@ public class ResizableDragEventTests
     }
 
     [Fact]
+    public void Collapse_and_restore_raise_nothing()
+    {
+        var split = TwoPane();
+        split.ResizeFromHandleForTest(0, 130f);
+        bool raised = false;
+        split.LeftFractionCommitted += _ => raised = true;
+
+        split.SetPanelCollapsed(1, true);
+        split.SetPanelCollapsed(1, false);
+        split.SetPanelCollapsed(0, true);
+        split.SetPanelCollapsed(0, false);
+
+        Assert.False(raised);
+    }
+
+    [Fact]
     public void Enter_reset_reports_the_post_reset_fraction()
     {
         var split = TwoPane(); // declared 50/50
