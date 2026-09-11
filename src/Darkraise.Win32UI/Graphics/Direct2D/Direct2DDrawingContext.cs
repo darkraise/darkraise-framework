@@ -8,7 +8,7 @@ using System.Runtime.InteropServices.Marshalling;
 /// Wraps an <see cref="ID2D1RenderTarget"/> and delegates all rendering through D2D COM calls.
 /// Brushes are cached by ARGB key; call <see cref="ClearBrushCache"/> on device loss.
 /// </summary>
-internal sealed class Direct2DDrawingContext : IDrawingContext
+internal sealed partial class Direct2DDrawingContext : IDrawingContext
 {
     private enum ClipKind
     {
@@ -910,7 +910,9 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         }
     }
 
-    public void SetClip(int x, int y, int w, int h)
+    public void SetClip(int x, int y, int w, int h) => SetClip((float)x, y, w, h);
+
+    public void SetClip(float x, float y, float w, float h)
     {
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         _rt.PushAxisAlignedClip(in rect, D2D1_ANTIALIAS_MODE.PerPrimitive);
@@ -1957,6 +1959,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void Dispose()
     {
+        ReleaseColorGlyphContext();
         ClearBrushCache();
         ReleaseImageCache();
 

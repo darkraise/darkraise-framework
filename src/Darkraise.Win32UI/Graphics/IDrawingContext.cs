@@ -330,6 +330,14 @@ public interface IDrawingContext : IDisposable
     /// <summary>Set the clip region to a pixel-aligned rectangle.</summary>
     void SetClip(int x, int y, int w, int h);
 
+    void SetClip(float x, float y, float w, float h) =>
+        SetClip(
+            (int)MathF.Floor(x),
+            (int)MathF.Floor(y),
+            (int)MathF.Ceiling(x + w) - (int)MathF.Floor(x),
+            (int)MathF.Ceiling(y + h) - (int)MathF.Floor(y)
+        );
+
     /// <summary>
     /// Clip to a rounded rectangle. Implementations that support layer-based
     /// masking honour <paramref name="radius"/> exactly; backends that don't fall

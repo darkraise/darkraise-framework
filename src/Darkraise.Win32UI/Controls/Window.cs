@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Win32UI.Controls;
+namespace Darkraise.Win32UI.Controls;
 
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class Window : ContainerControl
+public partial class Window : ContainerControl
 {
     private const int CW_USEDEFAULT = unchecked((int)0x80000000);
 
@@ -390,6 +390,13 @@ public class Window : ContainerControl
 
     // ── Window commands ──
 
+    /// <summary>Hide the existing window without closing it or disposing its controls.</summary>
+    public void Hide()
+    {
+        if (Handle != IntPtr.Zero)
+            Visible = false;
+    }
+
     /// <summary>Minimize the window.</summary>
     public void Minimize()
     {
@@ -421,6 +428,7 @@ public class Window : ContainerControl
         if (Handle == IntPtr.Zero)
             return;
         NativeMethods.ShowWindow(Handle, NativeMethods.IsIconic(Handle) ? NativeConstants.SW_RESTORE : NativeConstants.SW_SHOW);
+        Visible = true;
         NativeMethods.SetForegroundWindow(Handle);
     }
 
@@ -1087,6 +1095,9 @@ public class Window : ContainerControl
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        if (TryHandleNativeText(msg, wParam, lParam, out var nativeTextResult))
+            return nativeTextResult;
+
         // ── Non-client area routing (only when a custom TitleBar is installed) ──
         if (_titleBar is not null)
         {
