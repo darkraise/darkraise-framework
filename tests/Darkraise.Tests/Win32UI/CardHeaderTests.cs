@@ -168,4 +168,77 @@ public class CardHeaderTests
         Assert.Equal(before, Measure(card));
         Assert.NotNull(card.CurrentBoxStyle.BorderColor);
     }
+
+    [Fact]
+    public void HeaderContent_SitsInTheInsetHeaderRow_AndOutOfTheContentFlow()
+    {
+        var card = new Card { HeaderStyle = CardHeaderStyle.Inset, Header = "Actions" };
+        card.Add(new Panel { Width = 200, Height = 120 });
+        card.HeaderContent = new ToggleSwitch { Size = ControlSize.Sm };
+        card.IsVisualNode = true;
+
+        var measured = card.MeasureOverride(new Size(600, 600));
+        card.ArrangeOverride(new Rectangle(0, 0, measured.Width, measured.Height));
+
+        var seat = card.HeaderContent!;
+        Assert.True(seat.Width > 0, "the seat must be arranged, not collapsed");
+
+        // Inside the header strip the padding reserves, not down in the content flow.
+        Assert.True(seat.Y < card.Padding.Top, $"seat Y {seat.Y} should sit in the header strip");
+
+        // Trailing edge: a section header wears its actions at the end of the row, not after the
+        // caption the way a legend does.
+        Assert.True(seat.X > measured.Width / 2, $"seat X {seat.X} should sit at the trailing edge of {measured.Width}");
+    }
+
+    [Fact]
+    public void InsetHeader_ReservesTheSeatsHeightSoItCannotOverlapTheFirstRow()
+    {
+        var text = WithRow("Actions", CardHeaderStyle.Inset);
+        int textOnly = text.Padding.Top;
+
+        var seated = WithRow("Actions", CardHeaderStyle.Inset);
+        seated.HeaderContent = new Button { Icon = IconKind.PanelLeft, Size = ButtonSize.Sm };
+
+        // A strip sized to the caption alone would let a taller seat hang into the content below it.
+        Assert.True(seated.Padding.Top > textOnly, $"seated strip {seated.Padding.Top} should exceed the caption's {textOnly}");
+    }
+
+    [Fact]
+    public void HeaderContent_WidensACardTooNarrowForItsOwnInsetHeader()
+    {
+        var narrow = new Card { HeaderStyle = CardHeaderStyle.Inset, Header = "Actions" };
+        narrow.Add(new Panel { Width = 10, Height = 10 });
+        narrow.IsVisualNode = true;
+        int bare = narrow.MeasureOverride(new Size(600, 600)).Width;
+
+        narrow.HeaderContent = new Button { Icon = IconKind.PanelLeft, Size = ButtonSize.Sm };
+
+        Assert.True(
+            narrow.MeasureOverride(new Size(600, 600)).Width > bare,
+            "a caption plus a seat must widen the card that has to hold both"
+        );
+    }
+
+    [Fact]
+    public void InsetHeaderSeat_StaysInsideACardArrangedNarrowerThanItsHeader()
+    {
+        var card = new Card { HeaderStyle = CardHeaderStyle.Inset, Header = "Actions" };
+        card.Add(new Panel { Width = 200, Height = 120 });
+        card.HeaderContent = new Button { Icon = IconKind.PanelLeft, Size = ButtonSize.Sm };
+        card.IsVisualNode = true;
+
+        // Forty pixels is narrower than caption plus seat plus padding can ever be, but still wider
+        // than the seat: the trailing placement holds on its own here.
+        card.ArrangeOverride(new Rectangle(0, 0, 40, 200));
+        var seat = card.HeaderContent!;
+        Assert.True(seat.X >= 0, $"seat X {seat.X} must not be negative");
+        Assert.True(seat.X + seat.Width <= card.Width, $"seat right edge {seat.X + seat.Width} must stay inside {card.Width}");
+
+        // Narrower than the seat itself is where the arithmetic alone goes negative and puts the
+        // control off the leading edge — invisible, and past every hit test. It cannot fit at this
+        // width, but it must still START inside the card rather than outside it.
+        card.ArrangeOverride(new Rectangle(0, 0, 20, 200));
+        Assert.True(seat.X >= 0, $"seat X {seat.X} must not be negative at a width below the seat's own");
+    }
 }

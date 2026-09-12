@@ -89,8 +89,9 @@ public class Card : Panel
     /// This is what makes a real group box: a section whose whole body can be switched off wears the
     /// switch on its own border, where it reads as governing the group. Put inside the body it reads
     /// as one more member of the set it governs, which is the thing a group box exists to avoid.
-    /// Only meaningful with <see cref="CardHeaderStyle.Legend"/> and a non-empty
-    /// <see cref="Header"/>; the caption is what the control is seated beside.
+    /// Needs a non-empty <see cref="Header"/> in either style; the caption is what the control is
+    /// seated beside. A <see cref="CardHeaderStyle.Legend"/> seats it on the border after the
+    /// caption, a <see cref="CardHeaderStyle.Inset"/> at the trailing edge of the header row.
     /// </para>
     /// </summary>
     public Control? HeaderContent
@@ -113,7 +114,7 @@ public class Card : Panel
         }
     }
 
-    /// <summary>The children that take part in the content flow — everything but the legend seat.</summary>
+    /// <summary>The children that take part in the content flow — everything but the header seat.</summary>
     private IReadOnlyList<Control> FlowChildren =>
         _headerContent is null ? Children : Children.Where(c => !ReferenceEquals(c, _headerContent)).ToList();
 
@@ -122,6 +123,22 @@ public class Card : Panel
         _headerContent is null
             ? HeaderTextHeight
             : Math.Max(HeaderTextHeight, _headerContent.Measure(new Size(int.MaxValue, int.MaxValue)).Height);
+
+    /// <summary>
+    /// An inset caption with a control seated beside it — the ordinary card header a section wears
+    /// when its title is inside the box rather than straddling the border.
+    /// </summary>
+    private bool SeatsInsetHeader => _headerStyle == CardHeaderStyle.Inset && HasHeader && _headerContent is not null;
+
+    /// <summary>The inset header strip: the caption's own height, or the seat's when that is taller.
+    /// A strip sized to the text alone would let a seated button hang into the first row of content,
+    /// which is the same overlap the legend's padding already accounts for.</summary>
+    private int InsetHeaderHeight => SeatsInsetHeader ? Math.Max(HeaderTextHeight, SeatSize.Height) : HeaderTextHeight;
+
+    /// <summary>Gap between an inset caption and the control seated after it.</summary>
+    private int InsetHeaderGap => Tokens.SpacingSm;
+
+    private Size SeatSize => _headerContent!.Measure(new Size(int.MaxValue, int.MaxValue));
 
     /// <summary>
     /// Reserve the room the caption needs above the children.
@@ -138,9 +155,10 @@ public class Card : Panel
         // plus whichever is larger of the ordinary container padding and the half that hangs in. With
         // only the container padding under it, a legend taller than that padding (a caption is not,
         // but a seated switch is) overlapped the first row of content.
-        int above = !HasHeader ? 0
+        int above =
+            !HasHeader ? 0
             : DrawsLegend ? LegendHeight / 2
-            : HeaderTextHeight;
+            : InsetHeaderHeight;
         // A CAPTION's hanging half is what the container padding was always sized to absorb, and a
         // legend card stays shorter than an inset one because of it. A SEAT is taller than a caption,
         // and the difference is not absorbed by anything — it hung into the first row. Only that
@@ -207,10 +225,26 @@ public class Card : Panel
             return base.MeasureOverride(available);
 
         var flow = Layout is not null ? Layout.Measure(FlowChildren, available, Padding) : base.MeasureOverride(available);
+
+        // An inset header is a row inside the content box, so its floor is the container padding
+        // either side rather than the legend's corner inset. The caption is measured with the
+        // legend's bold metric and painted with a lighter one, so this can only over-reserve — which
+        // widens a minimum and never clips a caption.
+        if (SeatsInsetHeader)
+        {
+            int header = Tokens.ContainerPadding + LegendTextWidth() + InsetHeaderGap + SeatSize.Width + Tokens.ContainerPadding;
+            return new Size(Math.Max(flow.Width, header), flow.Height);
+        }
+
         if (!DrawsLegend)
             return flow;
 
-        int legend = LegendInset + LegendTextWidth() + LegendGap + _headerContent.Measure(new Size(int.MaxValue, int.MaxValue)).Width + LegendInset;
+        int legend =
+            LegendInset
+            + LegendTextWidth()
+            + LegendGap
+            + _headerContent.Measure(new Size(int.MaxValue, int.MaxValue)).Width
+            + LegendInset;
         return new Size(Math.Max(flow.Width, legend), flow.Height);
     }
 
@@ -258,6 +292,11 @@ public class Card : Panel
             // Inset: an ordinary muted caption at the top of the content box. Painted rather than
             // added as a child so both styles look the same to a caller — Children holds what the
             // caller put there, whichever header style is set.
+            // A seated control owns the trailing end of the strip, so the caption is given the room
+            // left over rather than the whole width — otherwise a long title runs under the seat and
+            // trims against the card's edge instead of against the control beside it. The strip is
+            // as tall as the taller of the two, and the caption stays centred in it.
+            int seatReserve = SeatsInsetHeader ? SeatSize.Width + InsetHeaderGap : 0;
             ctx.DrawText(
                 _header,
                 Tokens.FontFamily,
@@ -266,8 +305,8 @@ public class Card : Panel
                 Tokens.ForegroundMuted,
                 Tokens.ContainerPadding,
                 Tokens.ContainerPadding,
-                Math.Max(0, Width - (Tokens.ContainerPadding * 2)),
-                HeaderTextHeight,
+                Math.Max(0, Width - (Tokens.ContainerPadding * 2) - seatReserve),
+                InsetHeaderHeight,
                 hAlign: 0,
                 vAlign: 1,
                 trim: true
@@ -390,6 +429,17 @@ public class Card : Panel
             var seat = _headerContent.Measure(new Size(int.MaxValue, int.MaxValue));
             int seatX = LegendInset + LegendTextWidth() + LegendGap;
             int seatY = Math.Max(0, (LegendHeight - seat.Height) / 2);
+            _headerContent.ArrangeOverride(new Rectangle(seatX, seatY, seat.Width, seat.Height));
+        }
+        else if (SeatsInsetHeader)
+        {
+            // Trailing edge of the header strip, the way a section header wears its actions. Clamped
+            // to the leading padding rather than trusted to fit: a card narrower than its own header
+            // would otherwise arrange the seat past its right edge, where nothing paints it and no
+            // hit test reaches it — a control the user can see no way to press.
+            var seat = SeatSize;
+            int seatX = Math.Max(Tokens.ContainerPadding, Width - Tokens.ContainerPadding - seat.Width);
+            int seatY = Tokens.ContainerPadding + Math.Max(0, (InsetHeaderHeight - seat.Height) / 2);
             _headerContent.ArrangeOverride(new Rectangle(seatX, seatY, seat.Width, seat.Height));
         }
 
