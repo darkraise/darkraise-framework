@@ -44,6 +44,10 @@ public class TreeNode
     /// <summary>Per-node text tint (e.g. git status colours); falls back to the theme foreground.</summary>
     public Color? Foreground { get; set; }
 
+    /// <summary>Draws this row's label in italics — the convention for a provisional entry, such as an
+    /// editor's preview document in an open-documents list.</summary>
+    public bool Italic { get; set; }
+
     /// <summary>Right-aligned adornments shown when the row is not hovered.</summary>
     public List<TreeDecoration> TrailingDecorations { get; } = [];
 
