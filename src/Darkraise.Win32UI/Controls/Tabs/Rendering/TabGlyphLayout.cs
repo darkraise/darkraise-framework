@@ -57,8 +57,15 @@ public static class TabGlyphLayout
     )
     {
         // Measure with the bold weight so every tab reserves room for the selected (bold) label — the
-        // active tab never clips, and widths don't shift when the selection changes.
-        var (textWidth, textHeight) = mc.Renderer.MeasureText(ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightBold);
+        // active tab never clips, and widths don't shift when the selection changes. A preview tab
+        // reserves bold+italic for the same reason: the slant is wider than the upright it replaces.
+        var (textWidth, textHeight) = mc.Renderer.MeasureText(
+            ctx,
+            item.Header,
+            mc.Tokens.FontSizeMd,
+            mc.Tokens.FontWeightBold,
+            italic: item.IsPreview
+        );
 
         int iconWidth = item.Icon.HasValue ? IconSize : 0;
         int iconGap = item.Icon.HasValue ? IconGap : 0;
@@ -245,7 +252,8 @@ public static class TabGlyphLayout
             tokens.FontSizeMd,
             fontWeight,
             hAlign: textHAlign,
-            vAlign: 1
+            vAlign: 1,
+            italic: item.IsPreview
         );
 
         if (parts.HasBadge && item.Badge is not null)
