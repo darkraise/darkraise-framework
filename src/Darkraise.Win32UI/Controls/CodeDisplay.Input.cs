@@ -287,8 +287,8 @@ public partial class CodeDisplay
 
         _coalesceBroken = true;
         DismissPeek(); // a click in the text area dismisses the original-text peek
-        bool altDown = (NativeMethods.GetKeyState(0x12) & 0x8000) != 0;
-        bool shiftDown = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
+        bool altDown = InputState.IsKeyDown(0x12);
+        bool shiftDown = InputState.IsKeyDown(0x10);
         var (line, col) = PositionFromPoint(x, y);
 
         if (altDown && shiftDown)
@@ -731,9 +731,9 @@ public partial class CodeDisplay
     {
         DismissHover(); // any keystroke dismisses a hover tooltip
         DismissPeek();
-        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0;
-        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
-        bool alt = (NativeMethods.GetKeyState(0x12) & 0x8000) != 0;
+        bool ctrl = InputState.IsKeyDown(0x11);
+        bool shift = InputState.IsKeyDown(0x10);
+        bool alt = InputState.IsKeyDown(0x12);
         return HandleKey(keyCode, ctrl, shift, alt);
     }
 

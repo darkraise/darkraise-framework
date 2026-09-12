@@ -401,8 +401,8 @@ internal sealed partial class InputRouter
             // advances focus onward exactly once (overlays.md: "Tab closes and moves focus onward").
             navOverlay?.HandleNavigationKey(VirtualKeys.Tab);
 
-            bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-            bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+            bool ctrl = InputState.IsKeyDown(0x11); // VK_CONTROL
+            bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
             if (HandleTabKey(ctrl, shift))
                 return true;
             // Ctrl+Tab falls through to the normal bubble below (e.g. TabControl cycling).

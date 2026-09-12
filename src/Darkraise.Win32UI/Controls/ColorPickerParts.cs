@@ -193,7 +193,7 @@ public sealed class ColorSpectrum : Control
         base.OnKeyDown(keyCode);
         if (!Enabled)
             return false;
-        double step = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0 ? 10 : 1; // VK_SHIFT
+        double step = InputState.IsKeyDown(0x10) ? 10 : 1; // VK_SHIFT
         switch (keyCode)
         {
             case 0x25: // VK_LEFT
@@ -482,7 +482,7 @@ public sealed class HueSlider : Control
         base.OnKeyDown(keyCode);
         if (!Enabled)
             return false;
-        double step = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0 ? 10 : 1; // VK_SHIFT
+        double step = InputState.IsKeyDown(0x10) ? 10 : 1; // VK_SHIFT
         switch (keyCode)
         {
             case 0x25: // VK_LEFT
@@ -688,7 +688,7 @@ public sealed class AlphaSlider : Control
         base.OnKeyDown(keyCode);
         if (!Enabled)
             return false;
-        double step = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0 ? 10 : 1; // VK_SHIFT
+        double step = InputState.IsKeyDown(0x10) ? 10 : 1; // VK_SHIFT
         switch (keyCode)
         {
             case 0x25: // VK_LEFT

@@ -1044,7 +1044,7 @@ public class Chart : Control, IFrameTickable
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        return OnKeyDown(keyCode, (NativeMethods.GetKeyState(0x11) & 0x8000) != 0); // VK_CONTROL
+        return OnKeyDown(keyCode, InputState.IsKeyDown(0x11)); // VK_CONTROL
     }
 
     /// <summary>Test seam mirroring Slider's explicit-modifier overload: <c>GetKeyState</c> reads

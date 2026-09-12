@@ -1221,9 +1221,9 @@ public partial class Window : ContainerControl
                     {
                         var chord = new KeyChord(
                             (int)wParam,
-                            (NativeMethods.GetKeyState(0x11) & 0x8000) != 0,
-                            (NativeMethods.GetKeyState(0x10) & 0x8000) != 0,
-                            (NativeMethods.GetKeyState(0x12) & 0x8000) != 0
+                            InputState.IsKeyDown(0x11),
+                            InputState.IsKeyDown(0x10),
+                            InputState.IsKeyDown(0x12)
                         );
                         if (PreviewKeyDown(chord))
                         {
@@ -1245,7 +1245,7 @@ public partial class Window : ContainerControl
                         && !_inputRouter.TopmostOverlayIsMenu
                     )
                     {
-                        if ((int)wParam == 0x41 && (NativeMethods.GetKeyState(0x11) & 0x8000) != 0)
+                        if ((int)wParam == 0x41 && InputState.IsKeyDown(0x11))
                         {
                             NativeMethods.SendMessage(tb.NativeEditHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
                             tb.SyncAndInvalidate();
@@ -1261,7 +1261,7 @@ public partial class Window : ContainerControl
                 case NativeConstants.WM_SYSKEYDOWN:
                 {
                     int vk = (int)wParam;
-                    bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+                    bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
                     // Shift+F10 (F10 is a system key) opens the focused control's context menu.
                     if (vk == VirtualKeys.F10 && shift)
                     {
@@ -2233,7 +2233,7 @@ public partial class Window : ContainerControl
             mods |= KeyModifiers.Ctrl;
         if ((LowWord(wParam) & NativeConstants.MK_SHIFT) != 0)
             mods |= KeyModifiers.Shift;
-        if ((NativeMethods.GetKeyState(0x12) & 0x8000) != 0)
+        if (InputState.IsKeyDown(0x12))
             mods |= KeyModifiers.Alt; // VK_MENU
 
         var wheelArgs = new MouseWheelEventArgs(delta, horizontal, mods, lx, ly);
