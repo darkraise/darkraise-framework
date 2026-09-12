@@ -650,6 +650,10 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         return max;
     }
 
+    /// <summary>Panel contents and handles are placed by <see cref="PerformLayout"/> from the panel
+    /// model, so the base pass must leave them alone.</summary>
+    protected override bool ArrangesChildrenItself => true;
+
     public override void PerformLayout()
     {
         if (_suspendLayout)

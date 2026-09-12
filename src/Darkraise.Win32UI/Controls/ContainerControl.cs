@@ -376,6 +376,9 @@ public partial class ContainerControl : Control
         if (IsExplicitQueryContainer)
             ResolveResponsive(bounds.Width - Padding.Horizontal, widthIsImposed: true);
 
+        if (ArrangesChildrenItself)
+            return;
+
         if (Layout is not null)
         {
             Layout.Arrange(_children, bounds, Padding);
@@ -387,6 +390,15 @@ public partial class ContainerControl : Control
                 ArrangeFill(child, bounds);
         }
     }
+
+    /// <summary>
+    /// True for a container that places its own children after this pass — a splitter, whose panes come
+    /// from its own model rather than from a <see cref="Layout"/>. The base pass then resolves geometry
+    /// and responsive queries but arranges nothing, so a child is not first stretched to the whole
+    /// container and then moved to its real slot: that second arrange recurses the child's entire
+    /// subtree, and a child keying a cache off its width rebuilds it once per layout for nothing.
+    /// </summary>
+    protected virtual bool ArrangesChildrenItself => false;
 
     /// <summary>
     /// Arrange <paramref name="child"/> to fill <paramref name="slot"/>, but never stretch an
