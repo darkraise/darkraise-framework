@@ -29,6 +29,10 @@ public partial class CodeDisplay
     [ThemeExempt("pill-cap geometry: 1.5 = half the 3px bookmark bar's width (the §5 min(w,h)/2 clamp value itself)")]
     private const float BookmarkCapRadius = 1.5f;
 
+    // The rule bounding the current-line band, top and bottom. One device pixel, like every other
+    // hairline this control draws (the gutter separator, the indent guides).
+    private const int CurrentLineEdgeW = 1;
+
     // ── Painting ──
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -71,6 +75,11 @@ public partial class CodeDisplay
             {
                 int hy = LineYCol(_caretLine, _caretCol);
                 ctx.FillRectangle(_textX, hy, _viewTextW, _lineHeight, Tokens.Surface1);
+                // Edges, not just a fill: against a busy line the band alone is easy to lose, and a
+                // rule top and bottom is what makes the caret's row readable at a glance. Inside the
+                // band's own height so the rows above and below keep their full leading.
+                ctx.FillRectangle(_textX, hy, _viewTextW, CurrentLineEdgeW, Tokens.BorderHover);
+                ctx.FillRectangle(_textX, hy + _lineHeight - CurrentLineEdgeW, _viewTextW, CurrentLineEdgeW, Tokens.BorderHover);
             }
 
             if (IsFocused && !HasMultipleCarets && GetOccurrences().Count > 0)
@@ -192,11 +201,17 @@ public partial class CodeDisplay
                         2.0f
                     );
                 }
+                // Bold as well as full-contrast on the caret's line: colour alone separates the two
+                // states only as far as the theme's Foreground/ForegroundSubtle gap, which is narrow.
+                // The weight bits are carried here too — the gutter width is measured with them
+                // (EnsureMetrics), so a literal 0 made a non-default FontWeight paint narrower than
+                // the space reserved for it. Monospace keeps the bold advance identical, so the
+                // number stays on the same right edge.
                 ctx.DrawText(
                     (line + 1).ToString(),
                     FontFamily,
                     _fontSize,
-                    0,
+                    FontStyleBits(active ? 1 : 0),
                     active ? Tokens.Foreground : Tokens.ForegroundSubtle,
                     numLeft,
                     y,

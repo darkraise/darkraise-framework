@@ -58,7 +58,19 @@ public class CodeDisplayChromeRenderingTests
         Assert.Contains(ctx.Texts, t => t.Text == "2" && t.Color == tokens.ForegroundSubtle);
     }
 
-    // ── Current line: Surface1 ──
+    /// <summary>Colour alone separates the active number from the rest only as far as the theme's
+    /// Foreground/ForegroundSubtle gap, which is narrow — bit 0 of the font style carries the rest.</summary>
+    [Fact]
+    public void GutterNumbers_ActiveLine_IsBold()
+    {
+        var cd = Editor("a\nb\nc");
+        cd.IsFocused = true;
+        var ctx = Render(cd);
+        Assert.Contains(ctx.Texts, t => t.Text == "1" && (t.FontStyle & 1) == 1);
+        Assert.Contains(ctx.Texts, t => t.Text == "2" && (t.FontStyle & 1) == 0);
+    }
+
+    // ── Current line: Surface1, bounded top and bottom by BorderHover ──
 
     [Fact]
     public void CurrentLine_UsesSurface1()
@@ -68,6 +80,34 @@ public class CodeDisplayChromeRenderingTests
         var ctx = Render(cd);
         var tokens = ThemeManager.Current;
         Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.Surface1);
+    }
+
+    [Fact]
+    public void CurrentLine_DrawsAnEdgeAboveAndBelowTheBand()
+    {
+        var cd = Editor("abc");
+        cd.IsFocused = true;
+        var ctx = Render(cd);
+        var tokens = ThemeManager.Current;
+        var band = ctx.Rects.First(r => r.Op == "FillRectangle" && r.Color == tokens.Surface1);
+        var edges = ctx.Rects.Where(r => r.Op == "FillRectangle" && r.Color == tokens.BorderHover && r.H == 1).ToList();
+        Assert.Equal(2, edges.Count);
+        // Inside the band's own height, so the rows above and below keep their full leading.
+        Assert.Contains(edges, e => e.Y == band.Y);
+        Assert.Contains(edges, e => e.Y == band.Y + band.H - 1);
+        Assert.All(edges, e => Assert.Equal(band.X, e.X));
+        Assert.All(edges, e => Assert.Equal(band.W, e.W));
+    }
+
+    [Fact]
+    public void CurrentLine_DrawsNoEdges_WhenTheHighlightIsOff()
+    {
+        var cd = Editor("abc");
+        cd.IsFocused = true;
+        cd.HighlightCurrentLine = false;
+        var ctx = Render(cd);
+        var tokens = ThemeManager.Current;
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.BorderHover && r.H == 1);
     }
 
     // ── Selection: Primary @ 25% (α = 64), accent-reactive, translucent ──
