@@ -165,6 +165,9 @@ public sealed class ThemeRenderer
     /// Moves a hairline's constant axis onto the nearest pixel centre. Logical units only — at
     /// fractional display scaling the device grid no longer coincides with the logical one, so
     /// this is a 100%-scale guarantee, not a universal one.
+    /// <para>Public because not every hairline can go through <see cref="DrawDivider"/>: one that
+    /// picks its own colour still needs the same snap, and without it a 1px stroke on an integer
+    /// axis splits across two pixel rows and reads as a soft 2px rule.</para>
     /// </summary>
-    private static float SnapToPixelCentre(float v) => MathF.Floor(v) + 0.5f;
+    public static float SnapToPixelCentre(float v) => MathF.Floor(v) + 0.5f;
 }
