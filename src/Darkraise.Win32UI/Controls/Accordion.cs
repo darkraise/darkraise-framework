@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Layout;
 
@@ -34,13 +34,18 @@ public class Accordion : Panel
         return new Size(HasExplicitWidth ? AuthoredWidth : measured.Width, measured.Height);
     }
 
-    public Accordion AddPane(string title, Control content, bool startOpen = false)
+    /// <param name="fill">When true this pane takes a share of whatever height is left after the
+    /// content-sized panes and the collapsed headers, instead of being sized by its own content — the
+    /// shape a sidebar needs, where one section is a tree that should reach the bottom. Several
+    /// filling panes share the slack equally.</param>
+    public Accordion AddPane(string title, Control content, bool startOpen = false, bool fill = false)
     {
         var pane = new Collapsible
         {
+            FillsAvailableHeight = fill,
             // Set first: Padding (which reserves the header strip) is recomputed from HeaderHeight
-            // in LargeHeader's setter, so it must land before Content/IsOpen can trigger a layout.
-            LargeHeader = true,
+            // in HeaderSize's setter, so it must land before Content/IsOpen can trigger a layout.
+            HeaderSize = CollapsibleHeaderSize.Large,
             Title = title,
             Content = content,
             IsOpen = startOpen,
@@ -54,6 +59,51 @@ public class Accordion : Panel
         }
         Add(pane);
         return this;
+    }
+
+    /// <summary>Smallest a filling pane is squeezed to: its header, plus one row of whatever it holds.
+    /// Below that the pane is a header claiming to show something, so the overflow is better spent on
+    /// the scroll the host already has.</summary>
+    private int FillFloor(Collapsible pane) => pane.IsOpen ? Tokens.Cell * 2 : 0;
+
+    /// <summary>
+    /// Vertical stack, except that panes which asked to fill divide the leftover height between them.
+    /// <para>With no such pane this defers to the base layout entirely, so every accordion that
+    /// existed before filling did lays out exactly as it did.</para>
+    /// </summary>
+    public override void PerformLayout()
+    {
+        var fillers = Children.OfType<Collapsible>().Where(p => p.Visible && p.FillsAvailableHeight).ToList();
+        if (fillers.Count == 0 || !IsVisualNode || Width <= 0 || Height <= 0)
+        {
+            base.PerformLayout();
+            return;
+        }
+
+        var ep = GetEffectivePadding();
+        int innerW = System.Math.Max(0, Width - ep.Horizontal);
+        int innerH = System.Math.Max(0, Height - ep.Vertical);
+        int gap = Tokens.SpacingXs;
+
+        var panes = Children.Where(c => c.Visible).ToList();
+        var natural = panes.ToDictionary(c => c, c => c.Measure(new Size(innerW, int.MaxValue)).Height);
+
+        int gaps = panes.Count > 0 ? gap * (panes.Count - 1) : 0;
+        int fixedHeight = panes.Where(c => !fillers.Contains(c)).Sum(c => natural[c]);
+        int slack = innerH - gaps - fixedHeight;
+
+        // An equal share each, then clamped up to each pane's own floor below. When the floors do not
+        // fit, the stack overflows rather than crushing a pane to a bare header — the host has a
+        // scroll, and a section claiming to show something while showing nothing is the worse outcome.
+        int share = slack / fillers.Count;
+
+        int y = ep.Top;
+        foreach (var child in panes)
+        {
+            int h = fillers.Contains(child) && child is Collapsible f ? System.Math.Max(FillFloor(f), share) : natural[child];
+            child.ArrangeOverride(new Rectangle(ep.Left, y, innerW, h));
+            y += h + gap;
+        }
     }
 
     private void CoordinateSingleExpansion(Collapsible justInteracted)
