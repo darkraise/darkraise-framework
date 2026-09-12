@@ -104,7 +104,8 @@ public partial class NodeGraph
                 else
                     availableWidth -= zoomPanel.Width + space;
             }
-            panel.Visible = minimap.Visible = availableWidth >= 48 && availableHeight >= 48;
+            panel.Visible = minimap.Visible =
+                availableWidth >= GraphZoomControls.MinimapFloor && availableHeight >= GraphZoomControls.MinimapFloor;
             minimap.Width = Math.Max(1, Math.Min(Options.Chrome.MinimapWidth, availableWidth));
             minimap.Height = Math.Max(1, Math.Min(Options.Chrome.MinimapHeight, availableHeight));
         }
