@@ -27,6 +27,13 @@ public class CollapsibleTests
 
     public CollapsibleTests() => ThemeManager.Initialize();
 
+    private static RecordingDrawingContext Render(Control control)
+    {
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(control, ctx, control.Width, control.Height);
+        return ctx;
+    }
+
     [Fact]
     public void OpenPane_MeasuresHeaderPlusContent()
     {
@@ -488,6 +495,49 @@ public class CollapsibleTests
         actions.Visible = false;
         pane.PerformLayout();
         Assert.True(pane.TitleWidth(header, chevronReserve: ThemeManager.Current.SpacingSm + 16f, titleX) > withActions);
+    }
+
+    /// <summary>Dividers go BETWEEN panes — never above the first or below the last, where the line
+    /// would read as a border the accordion does not have — and they take no height, so turning them
+    /// on cannot move a pane.</summary>
+    [Fact]
+    public void ShowDividers_DrawsBetweenPanesOnly_WithoutChangingLayout()
+    {
+        static Accordion Build(bool dividers)
+        {
+            var acc = new Accordion
+            {
+                IsVisualNode = true,
+                SingleExpansion = false,
+                ShowDividers = dividers,
+                Width = 300,
+                Height = 400,
+            };
+            acc.AddPane("One", new TestControl(200, 60), startOpen: true);
+            acc.AddPane("Two", new TestControl(200, 40), startOpen: true);
+            acc.AddPane("Three", new TestControl(200, 30), startOpen: true);
+            acc.PerformLayout();
+            return acc;
+        }
+
+        var plain = Build(dividers: false);
+        var ruled = Build(dividers: true);
+
+        // Three panes, so two gaps, so two lines.
+        var lines = Render(ruled).Rects.Where(r => r.Op == "DrawLine").ToList();
+        Assert.Equal(2, lines.Count);
+        Assert.Empty(Render(plain).Rects.Where(r => r.Op == "DrawLine"));
+
+        // Each one sits in a gap, above the pane it separates and below the previous pane's bottom.
+        for (var i = 0; i < 2; i++)
+        {
+            var above = ruled.Children[i];
+            var below = ruled.Children[i + 1];
+            Assert.Contains(lines, l => l.Y > above.Y + above.Height - 1 && l.Y < below.Y);
+        }
+
+        // Identical geometry with and without: the line is painted in space the layout already left.
+        Assert.Equal(plain.Children.Select(c => (c.Y, c.Height)), ruled.Children.Select(c => (c.Y, c.Height)));
     }
 
     /// <summary>A press on a seated button must not also collapse the section it sits in.</summary>
