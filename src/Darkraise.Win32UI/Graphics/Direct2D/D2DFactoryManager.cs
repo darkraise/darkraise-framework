@@ -17,32 +17,47 @@ internal static partial class D2DFactoryManager
     private static IntPtr _dwriteFactoryPtr;
 
     public static ID2D1Factory D2DFactory =>
-        _d2dFactory ?? throw new InvalidOperationException("Direct2D not initialized. Call D2DFactoryManager.Initialize().");
+        _initialized
+            ? _d2dFactory!
+            : throw new InvalidOperationException("Direct2D not initialized. Call D2DFactoryManager.Initialize().");
 
     public static IDWriteFactory DWriteFactory
     {
         get
         {
-            if (_dwriteFactory is null)
+            if (!_initialized)
                 Initialize();
             return _dwriteFactory!;
         }
     }
 
-    public static bool IsInitialized => _d2dFactory is not null;
+    public static bool IsInitialized => _initialized;
 
     private static readonly object s_initLock = new();
 
+    /// <summary>
+    /// Set only once both factories exist, and read by every fast path above.
+    /// <para>It exists because the obvious double-check — on <c>_d2dFactory</c> — is wrong:
+    /// <see cref="InitializeCore"/> publishes that field FIRST and the DirectWrite factory second, so a
+    /// thread asking for <see cref="DWriteFactory"/> in between found <c>_d2dFactory</c> already set,
+    /// returned from <see cref="Initialize"/> without waiting, and dereferenced a null
+    /// <c>_dwriteFactory</c>. Volatile for the release/acquire pair: the writes inside
+    /// <see cref="InitializeCore"/> cannot be reordered past this one, so a thread that observes it
+    /// true observes both factories too.</para>
+    /// </summary>
+    private static volatile bool _initialized;
+
     public static void Initialize()
     {
-        if (_d2dFactory is not null)
+        if (_initialized)
             return;
         lock (s_initLock)
         {
-            if (_d2dFactory is not null)
+            if (_initialized)
                 return;
 
             InitializeCore();
+            _initialized = true;
         }
     }
 
@@ -82,6 +97,9 @@ internal static partial class D2DFactoryManager
 
     public static void Shutdown()
     {
+        // Cleared first, so nothing takes a fast path to a factory that is being torn down.
+        _initialized = false;
+
         // Release via managed wrappers — they own the COM ref from CreateObjectFlags.UniqueInstance.
         // Do NOT also Marshal.Release the raw pointer; that would double-free.
         ComHelper.Release(ref _dwriteFactory);
