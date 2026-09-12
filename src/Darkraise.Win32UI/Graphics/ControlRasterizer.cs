@@ -13,9 +13,18 @@ using Darkraise.Win32UI.Graphics.Direct2D;
 /// </summary>
 internal static class ControlRasterizer
 {
-    internal static (byte[] Bgra, int Width, int Height)? Render(Control control, int size)
+    internal static (byte[] Bgra, int Width, int Height)? Render(Control control, int size) =>
+        Render(size, size, (ctx, w, h) => VisualTreeRenderer.Render(control, ctx, w, h));
+
+    /// <summary>
+    /// The same offscreen surface at an arbitrary size, painted by <paramref name="paint"/>.
+    /// <para>The delegate exists for things the visual-tree renderer does not reach. A menu popup is
+    /// the case in hand: it is a top-level window that paints its own chrome and rows, so it has to
+    /// say how it draws rather than be walked.</para>
+    /// </summary>
+    internal static (byte[] Bgra, int Width, int Height)? Render(int width, int height, Action<IDrawingContext, int, int> paint)
     {
-        if (size <= 0)
+        if (width <= 0 || height <= 0)
             return null;
 
         IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
@@ -23,8 +32,8 @@ internal static class ControlRasterizer
         var bmi = new BITMAPINFOHEADER
         {
             biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
-            biWidth = size,
-            biHeight = -size, // top-down
+            biWidth = width,
+            biHeight = -height, // top-down
             biPlanes = 1,
             biBitCount = 32,
             biCompression = 0, // BI_RGB
@@ -58,8 +67,8 @@ internal static class ControlRasterizer
             {
                 Left = 0,
                 Top = 0,
-                Right = size,
-                Bottom = size,
+                Right = width,
+                Bottom = height,
             };
             dcRt.BindDC(memDc, in bindRect);
 
@@ -75,12 +84,12 @@ internal static class ControlRasterizer
                 dcRt.Clear((IntPtr)(&transparent));
             }
             ctx.BeginFrame();
-            VisualTreeRenderer.Render(control, ctx, size, size);
+            paint(ctx, width, height);
             int endHr = dcRt.EndDraw(out _, out _);
             if (D2DErrors.RenderFailed(endHr))
                 return null;
 
-            pixels = new byte[size * size * 4];
+            pixels = new byte[width * height * 4];
             Marshal.Copy(bits, pixels, 0, pixels.Length);
         }
         catch
@@ -98,6 +107,6 @@ internal static class ControlRasterizer
             NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
 
-        return (pixels, size, size);
+        return (pixels, width, height);
     }
 }
