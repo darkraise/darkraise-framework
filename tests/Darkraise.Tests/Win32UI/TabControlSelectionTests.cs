@@ -720,4 +720,58 @@ public class TabControlSelectionTests
 
         Assert.True(italic.TabBoundsForTest[0].Width >= upright.TabBoundsForTest[0].Width);
     }
+
+    // ── Double-click on a tab header ──
+
+    private static TabControl DoubleClickStrip(out List<int> raised)
+    {
+        var tc = new TabControl { Width = 400, Height = 200 };
+        tc.IsVisualNode = true;
+        tc.AddTab(new TabItem("A", new Label()));
+        tc.AddTab(new TabItem("B", new Label()));
+        tc.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200)); // populate TabBoundsForTest
+        var seen = new List<int>();
+        tc.TabDoubleClicked += seen.Add;
+        raised = seen;
+        return tc;
+    }
+
+    private static void ClickTab(TabControl tc, int index)
+    {
+        var b = tc.TabBoundsForTest[index];
+        // Left of the close button and clear of the chevron zones: the label itself.
+        int x = b.X + 8;
+        int y = b.Y + b.Height / 2;
+        tc.SimulateMouseDownForTests(MouseButton.Left, x, y);
+        tc.SimulateMouseUpForTests(MouseButton.Left, x, y);
+    }
+
+    [Fact]
+    public void TabDoubleClicked_FiresOnceForTwoClicksOnTheSameTab()
+    {
+        var tc = DoubleClickStrip(out var raised);
+        ClickTab(tc, 1);
+        ClickTab(tc, 1);
+        Assert.Equal([1], raised);
+    }
+
+    [Fact]
+    public void TabDoubleClicked_IgnoresTwoClicksOnDifferentTabs()
+    {
+        var tc = DoubleClickStrip(out var raised);
+        ClickTab(tc, 0);
+        ClickTab(tc, 1);
+        Assert.Empty(raised);
+    }
+
+    /// <summary>Three clicks are one pair and a fresh start, not two overlapping pairs.</summary>
+    [Fact]
+    public void TabDoubleClicked_DoesNotFireAgainOnAThirdClick()
+    {
+        var tc = DoubleClickStrip(out var raised);
+        ClickTab(tc, 0);
+        ClickTab(tc, 0);
+        ClickTab(tc, 0);
+        Assert.Equal([0], raised);
+    }
 }
