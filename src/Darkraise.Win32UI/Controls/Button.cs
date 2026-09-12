@@ -155,6 +155,28 @@ public class Button : Control, IFrameTickable
         }
     }
 
+    private Color? _iconColor;
+
+    /// <summary>
+    /// Paints the glyph in this colour instead of the button's foreground. Null (the default) keeps
+    /// the variant's own foreground, so nothing changes for a button that does not ask.
+    /// <para>Applies to <see cref="CustomIcon"/> and <see cref="Icon"/> alike — a caller colouring a
+    /// glyph means the glyph, whichever of the two is drawing it — and never to the label, which
+    /// stays on the variant's contrast ladder. The counterpart of <c>Icon.ColorOverride</c> for chrome
+    /// that carries its subject's own hue: a class, a status, a swatch.</para>
+    /// </summary>
+    public Color? IconColor
+    {
+        get => _iconColor;
+        set
+        {
+            if (_iconColor == value)
+                return;
+            _iconColor = value;
+            Invalidate();
+        }
+    }
+
     /// <summary>Paints the icon slot in place of <see cref="Icon"/>; wins over it when both are set.</summary>
     public CustomIconPainter? CustomIcon
     {
@@ -379,10 +401,13 @@ public class Button : Control, IFrameTickable
 
         if (hasIcon)
         {
+            // The label keeps the button's own foreground; only the glyph takes the override, so a
+            // coloured icon never drags the text off the variant's contrast ladder with it.
+            var iconFg = _iconColor ?? fg;
             if (_customIcon is { } custom)
-                custom(ctx, iconX, iconY, IconSize, fg);
+                custom(ctx, iconX, iconY, IconSize, iconFg);
             else if (Icon is { } icon)
-                IconPainter.Stroke(ctx, icon, iconX, iconY, IconSize, fg);
+                IconPainter.Stroke(ctx, icon, iconX, iconY, IconSize, iconFg);
         }
         if (hasText)
         {
