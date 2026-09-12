@@ -14,62 +14,98 @@ namespace Darkraise.Tests.Automation.Input;
 [Collection("RealClipboard")]
 public class ClipboardTests
 {
-    [Fact]
-    public void Text_RoundTripsThroughRealClipboard()
+    /// <summary>
+    /// Runs one real-clipboard round-trip, retrying the WHOLE write-then-read if it does not hold.
+    /// <para>The clipboard is machine-global and other processes legitimately reach into it: a
+    /// clipboard manager or history service (ShareX, Win+V, an RDP session) answers the change
+    /// notification a write raises by opening the clipboard to inspect it. Land in that window and the
+    /// read-back finds the format gone or the clipboard locked past
+    /// <c>Clipboard.TryOpenClipboard</c>'s ~50 ms budget — which is what made
+    /// <see cref="SetHtml_ReturnsTrue_AndRoundTripsThroughRealClipboard"/> fail perhaps one full-suite
+    /// run in three while passing every time it was run alone.</para>
+    /// <para>This tolerates that interference and nothing else: a genuinely broken write fails all
+    /// attempts and still fails the test. The alternative — retrying inside <c>Clipboard.GetHtml</c> —
+    /// would be wrong, because "no HTML on the clipboard" is a real answer that callers depend on and
+    /// must not be turned into a spin.</para>
+    /// </summary>
+    private static void RoundTrip(Action attempt)
     {
-        var value = "Clipboard round-trip " + Guid.NewGuid();
-
-        Clipboard.Text = value;
-
-        Assert.Equal(value, Clipboard.Text);
+        const int Attempts = 5;
+        for (var i = 1; ; i++)
+        {
+            try
+            {
+                attempt();
+                return;
+            }
+            catch (Exception) when (i < Attempts)
+            {
+                Thread.Sleep(50);
+            }
+        }
     }
 
     [Fact]
-    public void Clear_ReturnsTrue_AndEmptiesRealClipboard()
-    {
-        Clipboard.Text = "content before clear " + Guid.NewGuid();
-        Assert.True(Clipboard.ContainsText());
+    public void Text_RoundTripsThroughRealClipboard() =>
+        RoundTrip(() =>
+        {
+            var value = "Clipboard round-trip " + Guid.NewGuid();
 
-        Assert.True(Clipboard.Clear());
+            Clipboard.Text = value;
 
-        Assert.False(Clipboard.ContainsText());
-    }
-
-    [Fact]
-    public void SetHtml_ReturnsTrue_AndRoundTripsThroughRealClipboard()
-    {
-        var fragment = $"<p>{Guid.NewGuid()}</p>";
-
-        Assert.True(Clipboard.SetHtml(fragment));
-
-        var html = Clipboard.GetHtml();
-        Assert.NotNull(html);
-        Assert.Contains(fragment, html);
-    }
+            Assert.Equal(value, Clipboard.Text);
+        });
 
     [Fact]
-    public void SetImageBytes_ReturnsTrue_AndRoundTripsThroughRealClipboard()
-    {
-        // SetImageBytes/GetImageBytes copy raw bytes verbatim under CF_DIB without validating
-        // the bitmap structure, so any non-empty buffer round-trips.
-        byte[] dib = [1, 2, 3, 4, 5, 6, 7, 8];
+    public void Clear_ReturnsTrue_AndEmptiesRealClipboard() =>
+        RoundTrip(() =>
+        {
+            Clipboard.Text = "content before clear " + Guid.NewGuid();
+            Assert.True(Clipboard.ContainsText());
 
-        Assert.True(Clipboard.SetImageBytes(dib));
+            Assert.True(Clipboard.Clear());
 
-        var roundTripped = Clipboard.GetImageBytes();
-        Assert.Equal(dib, roundTripped);
-    }
+            Assert.False(Clipboard.ContainsText());
+        });
 
     [Fact]
-    public void SetFiles_ReturnsTrue_AndRoundTripsThroughRealClipboard()
-    {
-        string[] paths = [@"C:\temp\clipboard-test-a.txt", @"C:\temp\clipboard-test-b.txt"];
+    public void SetHtml_ReturnsTrue_AndRoundTripsThroughRealClipboard() =>
+        RoundTrip(() =>
+        {
+            var fragment = $"<p>{Guid.NewGuid()}</p>";
 
-        Assert.True(Clipboard.SetFiles(paths));
+            Assert.True(Clipboard.SetHtml(fragment));
 
-        var roundTripped = Clipboard.GetFiles();
-        Assert.Equal(paths, roundTripped);
-    }
+            var html = Clipboard.GetHtml();
+            Assert.NotNull(html);
+            Assert.Contains(fragment, html);
+        });
+
+    [Fact]
+    public void SetImageBytes_ReturnsTrue_AndRoundTripsThroughRealClipboard() =>
+        RoundTrip(() =>
+        {
+            // SetImageBytes/GetImageBytes copy raw bytes verbatim under CF_DIB without validating
+            // the bitmap structure, so any non-empty buffer round-trips.
+            byte[] dib = [1, 2, 3, 4, 5, 6, 7, 8];
+
+            Assert.True(Clipboard.SetImageBytes(dib));
+
+            var roundTripped = Clipboard.GetImageBytes();
+            Assert.Equal(dib, roundTripped);
+        });
+
+    [Fact]
+    public void SetFiles_ReturnsTrue_AndRoundTripsThroughRealClipboard() =>
+        RoundTrip(() =>
+        {
+            string[] paths = [@"C:\temp\clipboard-test-a.txt", @"C:\temp\clipboard-test-b.txt"];
+
+            Assert.True(Clipboard.SetFiles(paths));
+
+            var roundTripped = Clipboard.GetFiles();
+            Assert.Equal(paths, roundTripped);
+        });
 
     [Fact]
     public void SetFiles_WithNoPaths_ReturnsFalse()
