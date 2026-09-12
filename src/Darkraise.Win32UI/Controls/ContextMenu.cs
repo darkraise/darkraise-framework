@@ -9,6 +9,28 @@ public class ContextMenu
     public List<MenuItem> Items { get; } = [];
 
     /// <summary>
+    /// Render this menu to premultiplied BGRA (4 bytes/pixel, row-major from the top) at the size it
+    /// would open at, WITHOUT showing it. Null when the menu is empty or the host has no Direct2D.
+    /// <para>For documentation and verification captures. Showing a real popup to photograph it would
+    /// take mouse capture and put a window on screen, which a hidden capture run must not do.</para>
+    /// </summary>
+    public byte[]? RenderToBitmap(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        if (Items.Count == 0)
+            return null;
+
+        var popup = new MenuPopup(Items, onDismiss: null);
+        if (popup.RenderOffscreen() is not { } rendered)
+            return null;
+
+        width = rendered.Width;
+        height = rendered.Height;
+        return rendered.Bgra;
+    }
+
+    /// <summary>
     /// Show the context menu at the given screen coordinates. <paramref name="trigger"/> — the
     /// control that invoked the menu (a grid, a tree, a field) — is optional for back-compat but
     /// is what Esc-close returns focus to and what scopes the menu to an owner window's Esc stack;

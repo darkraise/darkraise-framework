@@ -615,6 +615,27 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
         ctx.RestoreState(clipState);
     }
 
+    /// <summary>
+    /// Paint this popup to an offscreen bitmap at its natural size, without a window.
+    /// <para>Everything needed is already windowless: <see cref="CalculateSize"/> is documented to run
+    /// before the HWND exists, and the paint below is the same pair <see cref="OnPaint"/> runs. A
+    /// documentation capture of a menu therefore never has to show one — which matters because a real
+    /// popup would take mouse capture and put itself on screen, and captures here run hidden.</para>
+    /// </summary>
+    internal (byte[] Bgra, int Width, int Height)? RenderOffscreen()
+    {
+        var (w, h) = CalculateSize(measureContext: null);
+        return Graphics.ControlRasterizer.Render(
+            w,
+            h,
+            (ctx, width, height) =>
+            {
+                VisualTreeRenderer.PaintBoxChrome(ctx, CurrentBoxStyle, width, height);
+                OnPaintContent(ctx, new Layout.Rectangle(0, 0, width, height));
+            }
+        );
+    }
+
     protected internal override void OnPaint(PaintEventArgs e)
     {
         // HWND mode: the visual-tree renderer doesn't run for popups, so consume the SAME central box-chrome
