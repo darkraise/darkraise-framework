@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Graphics;
@@ -47,6 +47,9 @@ public class Sidebar : Panel, IFrameTickable
     // rail width animates. 62 satisfies it with the 14px permanently reserved lane.
     private int _collapsedWidth = 62;
     private bool _showCollapseToggle = true;
+    private bool _reserveScrollbarLane = true;
+    private bool _showHeaderWhenCollapsed;
+    private bool _showEdgeDivider = true;
 
     // ── Collapse/expand width transition ──
     private float _animProgress = 1f; // 1 = settled at the target width
@@ -163,7 +166,7 @@ public class Sidebar : Panel, IFrameTickable
                 _headerSlot.Remove(_headerSlot.Children[0]);
             if (value is not null)
                 _headerSlot.Add(value);
-            _headerSlot.Visible = value is not null && !_isCollapsed;
+            UpdateHeaderVisibility();
             UpdateTopStripVisibility();
         }
     }
@@ -186,6 +189,70 @@ public class Sidebar : Panel, IFrameTickable
                 footerItem.IsCollapsed = _isCollapsed;
             UpdateFooterAlignment();
             _footerHost.Visible = value is not null;
+            PerformLayout();
+        }
+    }
+
+    /// <summary>
+    /// Whether the rail permanently reserves a <see cref="ScrollbarPainter.StripWidth"/> lane down its
+    /// right edge. True (the default) keeps the icon column from shifting when a long nav list starts
+    /// to overflow, at the cost of an off-centre look: the lane is dead space no item may use, so a
+    /// collapsed icon square sits nearer the left edge than the right.
+    /// <para>False centres every strip, item and footer in the rail's full width. Only for a rail whose
+    /// contents cannot overflow — a fixed handful of items — since a scrollbar appearing there would
+    /// then shift the icons it covers.</para>
+    /// </summary>
+    public bool ReserveScrollbarLane
+    {
+        get => _reserveScrollbarLane;
+        set
+        {
+            if (_reserveScrollbarLane == value)
+                return;
+            _reserveScrollbarLane = value;
+            int lane = value ? ScrollbarPainter.StripWidth : 0;
+            _scroll.AlwaysReserveScrollbarSpace = value;
+            _topStrip.Padding = _topStrip.Padding with { Right = Tokens.SpacingSm + lane };
+            _footerHost.Padding = _footerHost.Padding with { Right = Tokens.SpacingXs + lane };
+            PerformLayout();
+        }
+    }
+
+    /// <summary>
+    /// Whether the hairline down the rail's right edge is painted (the web layout's <c>border-r</c>).
+    /// True (the default) is for a rail flush against the content it sits beside, where the two surfaces
+    /// can be near-identical and need separating.
+    /// <para>False is for a rail that is already separated some other way — an inset island with its own
+    /// rounded corners, where the hairline would run straight past those corners and read as a seam the
+    /// shape does not have.</para>
+    /// </summary>
+    public bool ShowEdgeDivider
+    {
+        get => _showEdgeDivider;
+        set
+        {
+            if (_showEdgeDivider == value)
+                return;
+            _showEdgeDivider = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Whether the <see cref="Header"/> slot stays on screen while the rail is collapsed. False (the
+    /// default) hides it, because a header is usually a wordmark that cannot survive the narrow rail.
+    /// True is for a header that is already icon-shaped and meant to be seen in both modes.
+    /// </summary>
+    public bool ShowHeaderWhenCollapsed
+    {
+        get => _showHeaderWhenCollapsed;
+        set
+        {
+            if (_showHeaderWhenCollapsed == value)
+                return;
+            _showHeaderWhenCollapsed = value;
+            UpdateHeaderVisibility();
+            UpdateTopStripVisibility();
             PerformLayout();
         }
     }
@@ -272,7 +339,7 @@ public class Sidebar : Panel, IFrameTickable
                 // edge slides toward the static icon column; the square swap
                 // happens at completion, where the geometry coincides. Only the
                 // header hides up front — the toggle rides the moving edge.
-                _headerSlot.Visible = false;
+                UpdateHeaderVisibility();
             }
             else
             {
@@ -313,8 +380,8 @@ public class Sidebar : Panel, IFrameTickable
     private void ApplyCollapsedContent()
     {
         // Hide the user's header content when collapsed so only the toggle
-        // remains visible in the narrow rail.
-        _headerSlot.Visible = false;
+        // remains visible in the narrow rail, unless the caller opted it in.
+        UpdateHeaderVisibility();
         foreach (var child in _sectionsHost.Children)
             if (child is SidebarSection s)
                 s.IsCollapsed = true;
@@ -358,7 +425,7 @@ public class Sidebar : Panel, IFrameTickable
         }
         else
         {
-            _headerSlot.Visible = _headerSlot.Children.Count > 0;
+            UpdateHeaderVisibility();
         }
         // Settle the fade at the resting opacity: collapsed = text hidden (the title still holds its
         // space), expanded = fully in. Item labels are structurally hidden when collapsed, so a 0 here
@@ -432,7 +499,8 @@ public class Sidebar : Panel, IFrameTickable
         // sit close to the content background, so the hairline keeps the two
         // regions separable in every theme. The -0.5 centers the 1px stroke on
         // the last pixel column instead of antialiasing across two.
-        ctx.DrawLine(Width - 0.5f, 0, Width - 0.5f, Height, Tokens.Border, 1f);
+        if (_showEdgeDivider)
+            ctx.DrawLine(Width - 0.5f, 0, Width - 0.5f, Height, Tokens.Border, 1f);
 
         // Divider above the footer slot so it reads as its own region (the
         // header needs none — the scroll area's top edge separates it already).
@@ -488,6 +556,9 @@ public class Sidebar : Panel, IFrameTickable
         bool squareFooter = _footerHost.Children.Count > 0 && _footerHost.Children[0] is SidebarItem { IsCollapsed: true };
         _footerLayout.Align = squareFooter ? StackAlign.Center : StackAlign.Stretch;
     }
+
+    private void UpdateHeaderVisibility() =>
+        _headerSlot.Visible = _headerSlot.Children.Count > 0 && (_showHeaderWhenCollapsed || !_isCollapsed);
 
     private void UpdateTopStripVisibility()
     {
