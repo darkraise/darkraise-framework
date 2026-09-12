@@ -125,10 +125,13 @@ public class Card : Panel
             : Math.Max(HeaderTextHeight, _headerContent.Measure(new Size(int.MaxValue, int.MaxValue)).Height);
 
     /// <summary>
-    /// An inset caption with a control seated beside it — the ordinary card header a section wears
+    /// An inset header row with a control seated in it — the ordinary card header a section wears
     /// when its title is inside the box rather than straddling the border.
+    /// <para>The caption is optional here, unlike a legend's: a legend with no text is a border with
+    /// no break in it, which is just a card, but a header row carrying only its actions is an
+    /// ordinary thing to want. A seat is enough on its own to earn the row.</para>
     /// </summary>
-    private bool SeatsInsetHeader => _headerStyle == CardHeaderStyle.Inset && HasHeader && _headerContent is not null;
+    private bool SeatsInsetHeader => _headerStyle == CardHeaderStyle.Inset && _headerContent is not null;
 
     /// <summary>The inset header strip: the caption's own height, or the seat's when that is taller.
     /// A strip sized to the text alone would let a seated button hang into the first row of content,
@@ -156,9 +159,10 @@ public class Card : Panel
         // only the container padding under it, a legend taller than that padding (a caption is not,
         // but a seated switch is) overlapped the first row of content.
         int above =
-            !HasHeader ? 0
-            : DrawsLegend ? LegendHeight / 2
-            : InsetHeaderHeight;
+            DrawsLegend ? LegendHeight / 2
+            : SeatsInsetHeader ? InsetHeaderHeight
+            : HasHeader ? HeaderTextHeight
+            : 0;
         // A CAPTION's hanging half is what the container padding was always sized to absorb, and a
         // legend card stays shorter than an inset one because of it. A SEAT is taller than a caption,
         // and the difference is not absorbed by anything — it hung into the first row. Only that
@@ -232,7 +236,10 @@ public class Card : Panel
         // widens a minimum and never clips a caption.
         if (SeatsInsetHeader)
         {
-            int header = Tokens.ContainerPadding + LegendTextWidth() + InsetHeaderGap + SeatSize.Width + Tokens.ContainerPadding;
+            // No caption means no gap after one, so a header row that is only its seat reserves the
+            // seat and the padding either side and nothing more.
+            int caption = HasHeader ? LegendTextWidth() + InsetHeaderGap : 0;
+            int header = Tokens.ContainerPadding + caption + SeatSize.Width + Tokens.ContainerPadding;
             return new Size(Math.Max(flow.Width, header), flow.Height);
         }
 

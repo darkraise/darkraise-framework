@@ -157,16 +157,51 @@ internal sealed class GraphZoomControls : ContainerControl, IGraphPanelContent
 
     public override Size MeasureOverride(Size available)
     {
-        _grid.Columns = _available.Width >= 2 * Tokens.Cell + Tokens.SpacingXs ? 2 : 1;
+        // A row first: as many cells as the canvas will take, never more than there are items. The
+        // toolbar wraps into further rows only where a canvas is too narrow to hold one — it is a
+        // toolbar along an edge, not a cluster in a corner.
+        _grid.Columns = ColumnsFor(_available.Width - MinimapShare);
         var content = _grid.Measure(new Size(int.MaxValue, int.MaxValue));
+
+        // A wrapped toolbar tall enough to scroll loses a strip of its width to the scrollbar, so the
+        // columns are worked out again against what is left rather than collapsed to a single one —
+        // one lost strip should cost one cell, not the whole row.
         int reserve = content.Height > _available.Height ? ScrollbarPainter.StripWidth : 0;
-        if (content.Width + reserve > _available.Width && _grid.Columns > 1)
+        if (reserve > 0 && content.Width + reserve > _available.Width - MinimapShare)
         {
-            _grid.Columns = 1;
+            _grid.Columns = ColumnsFor(_available.Width - MinimapShare - reserve);
             content = _grid.Measure(new Size(int.MaxValue, int.MaxValue));
         }
         return new Size(Math.Min(content.Width + reserve, _available.Width), Math.Min(content.Height, _available.Height));
     }
+
+    /// <summary>The smallest minimap the graph will still show — below this on either axis it hides
+    /// the panel rather than drawing a map nobody could read.</summary>
+    internal const int MinimapFloor = 48;
+
+    /// <summary>
+    /// Width this toolbar leaves alone for a minimap sharing its edge. A row claims the whole width
+    /// it is offered, and on a narrow canvas that is the entire edge — which pushed the minimap under
+    /// its own floor and made the graph hide it. Reserving the floor keeps both: the toolbar still
+    /// gets a single row wherever the canvas can hold one, and wraps first where it cannot.
+    /// </summary>
+    private int MinimapShare
+    {
+        get
+        {
+            var chrome = _graph.Options.Chrome;
+            bool sharesEdge = chrome.ShowMinimap && IsBottom(chrome.MinimapPosition) == IsBottom(chrome.ZoomControlsPosition);
+            return sharesEdge ? MinimapFloor + Tokens.SpacingMd : 0;
+        }
+    }
+
+    private static bool IsBottom(GraphPanelPosition position) =>
+        position is GraphPanelPosition.BottomLeft or GraphPanelPosition.BottomCenter or GraphPanelPosition.BottomRight;
+
+    /// <summary>How many cells fit across <paramref name="width"/>, at least one and never more than
+    /// there are items to place.</summary>
+    private int ColumnsFor(int width) =>
+        Math.Clamp((width + Tokens.SpacingXs) / (Tokens.Cell + Tokens.SpacingXs), 1, Math.Max(1, _grid.Children.Count));
 
     public override void PerformLayout() => _scroll.ArrangeOverride(new Rectangle(0, 0, Width, Height));
 

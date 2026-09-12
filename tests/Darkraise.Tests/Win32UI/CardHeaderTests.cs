@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Tests.Win32UI;
+namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -240,5 +240,43 @@ public class CardHeaderTests
         // width, but it must still START inside the card rather than outside it.
         card.ArrangeOverride(new Rectangle(0, 0, 20, 200));
         Assert.True(seat.X >= 0, $"seat X {seat.X} must not be negative at a width below the seat's own");
+    }
+
+    [Fact]
+    public void InsetHeader_SeatsItsControlWithNoCaptionAtAll()
+    {
+        var card = new Card { HeaderStyle = CardHeaderStyle.Inset };
+        card.Add(new Panel { Width = 200, Height = 120 });
+        card.HeaderContent = new Button { Icon = IconKind.PanelLeft, Size = ButtonSize.Sm };
+        card.IsVisualNode = true;
+
+        var measured = card.MeasureOverride(new Size(600, 600));
+        card.ArrangeOverride(new Rectangle(0, 0, measured.Width, measured.Height));
+
+        // A header row carrying only its actions is an ordinary thing to want, and a caption is not
+        // what earns the row — the seat is. Without this the control vanished with the title.
+        var seat = card.HeaderContent!;
+        Assert.True(seat.Width > 0, "a captionless header must still arrange its seat");
+        Assert.True(seat.Y < card.Padding.Top, $"seat Y {seat.Y} should sit in the header strip");
+        Assert.True(card.Padding.Top > ThemeManager.Current.ContainerPadding, "a captionless header row still reserves its own strip");
+    }
+
+    [Fact]
+    public void CaptionlessHeader_ReservesNoRoomForACaptionThatIsNotThere()
+    {
+        var titled = new Card { HeaderStyle = CardHeaderStyle.Inset, Header = "Actions" };
+        titled.Add(new Panel { Width = 10, Height = 10 });
+        titled.HeaderContent = new Button { Icon = IconKind.PanelLeft, Size = ButtonSize.Sm };
+        titled.IsVisualNode = true;
+
+        var bare = new Card { HeaderStyle = CardHeaderStyle.Inset };
+        bare.Add(new Panel { Width = 10, Height = 10 });
+        bare.HeaderContent = new Button { Icon = IconKind.PanelLeft, Size = ButtonSize.Sm };
+        bare.IsVisualNode = true;
+
+        Assert.True(
+            bare.MeasureOverride(new Size(600, 600)).Width < titled.MeasureOverride(new Size(600, 600)).Width,
+            "a header with no caption must not reserve a caption's width or the gap after it"
+        );
     }
 }

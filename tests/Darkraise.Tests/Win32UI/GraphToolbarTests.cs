@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
@@ -168,5 +169,36 @@ public class GraphToolbarTests
         var last = CoordinateMapper.ToWindow(toolbar.SettingsForTests, 0, 0);
         var top = CoordinateMapper.ToWindow(toolbar, 0, 0);
         Assert.InRange(last.Y, top.Y, top.Y + toolbar.Height - toolbar.SettingsForTests.Height);
+    }
+
+    [Fact]
+    public void Toolbar_IsOneRowOnACanvasWideEnoughToHoldIt()
+    {
+        using var graph = Canvas(1400, 900);
+        var toolbar = graph.ZoomControlsForTests!;
+        int items = toolbar.ItemsForTests.Count;
+
+        // One row: every item shares a top edge, and the widest gap between neighbours is horizontal.
+        var tops = toolbar.ItemsForTests.Select(item => item.Y).Distinct().ToList();
+        Assert.True(tops.Count == 1, $"expected one row, got {tops.Count} distinct tops");
+        Assert.True(
+            toolbar.Width >= items * ThemeManager.Current.Cell,
+            $"a row of {items} cells needs at least {items * ThemeManager.Current.Cell}, measured {toolbar.Width}"
+        );
+        Assert.True(toolbar.Height <= ThemeManager.Current.Cell + ThemeManager.Current.SpacingXs, $"a single row should not be {toolbar.Height} tall");
+    }
+
+    [Fact]
+    public void Toolbar_WrapsRatherThanOverflowingANarrowCanvas()
+    {
+        using var graph = Canvas(320, 600);
+        var toolbar = graph.ZoomControlsForTests!;
+
+        Assert.True(toolbar.Width <= 320, $"toolbar {toolbar.Width} must not exceed the canvas it sits on");
+
+        // Wrapped, not collapsed to a single column: a narrow canvas still fits several cells across.
+        var tops = toolbar.ItemsForTests.Select(item => item.Y).Distinct().Count();
+        Assert.True(tops > 1, "a canvas too narrow for one row must wrap");
+        Assert.True(tops < toolbar.ItemsForTests.Count, $"{tops} rows means one cell per row — the fallback collapsed");
     }
 }
