@@ -434,7 +434,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             {
                 for (int d = 0; d < node.Level; d++)
                 {
-                    int gx = contentArea.X + IndentFor(d) + ArrowAreaSize / 2;
+                    // Snapped to a pixel centre for the same reason every other hairline is: a 1px
+                    // stroke on an integer axis straddles two pixel columns at half coverage each and
+                    // reads as a soft 2px rail. It cannot go through Renderer.DrawDivider, which owns
+                    // its colour, because the selected branch's guide is highlighted.
+                    float gx = ThemeRenderer.SnapToPixelCentre(contentArea.X + IndentFor(d) + ArrowAreaSize / 2);
                     bool active = selIndex >= 0 && d < selLevel && AncestorAtDepth(i, d) == AncestorAtDepth(selIndex, d);
                     ctx.DrawLine(gx, nodeY, gx, nodeY + itemHeight, active ? Tokens.BorderHover : Tokens.Border, 1f);
                 }
