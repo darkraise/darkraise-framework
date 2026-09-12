@@ -1,4 +1,4 @@
-﻿namespace Darkraise.Tests.Win32UI;
+namespace Darkraise.Tests.Win32UI;
 
 using System.Linq;
 using Darkraise.Win32UI.Controls;
@@ -125,5 +125,55 @@ public class ButtonCustomIconTests
         Assert.True(after > before, $"{after} !> {before}");
         button.CustomIcon = null;
         Assert.Equal(before, button.MeasureOverride(new Size(400, 400)).Width);
+    }
+
+    [Fact]
+    public void IconColor_OverridesTheForegroundHandedToACustomPainter()
+    {
+        Color seen = default;
+        var accent = Color.FromArgb(0x7D, 0x8B, 0xEE);
+        var button = new Button
+        {
+            Text = "If",
+            IconColor = accent,
+            CustomIcon = (ctx, x, y, size, foreground) =>
+            {
+                seen = foreground;
+                FillSlot(ctx, x, y, size, foreground);
+            },
+        };
+
+        Render(button);
+
+        Assert.Equal(accent, seen);
+    }
+
+    [Fact]
+    public void IconColor_AlsoColoursALucideGlyph()
+    {
+        var accent = Color.FromArgb(0x9D, 0xC5, 0x3F);
+        var button = new Button { Icon = IconKind.Plus, IconColor = accent };
+
+        var ctx = Render(button);
+
+        // The glyph is stroked, so the override has to reach the stroke colour and not only the
+        // custom-painter path — a caller colouring an icon means the icon, whichever draws it.
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath" && r.Color == accent);
+    }
+
+    [Fact]
+    public void IconColor_LeavesTheLabelOnTheVariantsOwnForeground()
+    {
+        var accent = Color.FromArgb(0xE0, 0x74, 0x8C);
+        var coloured = new Button { Text = "Var", Icon = IconKind.Plus, IconColor = accent };
+        var plain = new Button { Text = "Var", Icon = IconKind.Plus };
+
+        var colouredText = Render(coloured).Texts.Single();
+        var plainText = Render(plain).Texts.Single();
+
+        // Only the glyph takes the hue. A label dragged onto an arbitrary colour would leave the
+        // variant's contrast ladder, which is the thing the ladder exists to guarantee.
+        Assert.Equal(plainText.Color, colouredText.Color);
+        Assert.NotEqual(accent, colouredText.Color);
     }
 }
