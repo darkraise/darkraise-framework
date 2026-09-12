@@ -462,6 +462,34 @@ public class CollapsibleTests
         Assert.True(actions.ArrangedBounds.X + actions.ArrangedBounds.Width <= 300 - 16);
     }
 
+    /// <summary>The title stops where the actions start. Painting it under them reads as neither, and
+    /// a narrow sidebar header is exactly where both want the same pixels.</summary>
+    [Fact]
+    public void HeaderTitle_StopsWhereTheSeatedActionsBegin()
+    {
+        var actions = new TestControl(200, 16);
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Width = 300,
+            Height = HeaderHeight + 100,
+            Title = "A very long section name",
+            Content = new TestControl(200, 100),
+            HeaderActions = actions,
+        };
+        pane.PerformLayout();
+
+        var header = new Rectangle(0, HeaderHeight, 300, 100);
+        int titleX = ThemeManager.Current.SpacingSm;
+        float withActions = pane.TitleWidth(header, chevronReserve: ThemeManager.Current.SpacingSm + 16f, titleX);
+        Assert.True(withActions <= actions.ArrangedBounds.X - titleX);
+
+        // Scoped to actions that are actually showing: hidden ones take none of the row.
+        actions.Visible = false;
+        pane.PerformLayout();
+        Assert.True(pane.TitleWidth(header, chevronReserve: ThemeManager.Current.SpacingSm + 16f, titleX) > withActions);
+    }
+
     /// <summary>A press on a seated button must not also collapse the section it sits in.</summary>
     [Fact]
     public void PressOnTheHeaderActions_DoesNotToggleThePane()
