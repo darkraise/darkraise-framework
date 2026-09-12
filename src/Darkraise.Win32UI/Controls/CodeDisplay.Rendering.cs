@@ -156,8 +156,15 @@ public partial class CodeDisplay
                 int line = RowToLine(row);
                 int y = _textTop - _scrollY + row * _lineHeight;
                 bool active = IsFocused && line == _caretLine;
+                // A wrapped line owns ONE of everything the gutter says about it, on its first row —
+                // repeating the number down its continuation rows is the thing every editor gets right
+                // by leaving them blank. The change bar is the exception below: it is a bar spanning the
+                // line, so drawing it on every row is what makes it continuous.
+                bool ownsGutter = IsLineFirstRow(row, line);
                 if (_baseline is not null)
                     PaintChangeGutter(ctx, line, y, contentArea, palette); // change bar first; markers draw on top
+                if (!ownsGutter)
+                    continue;
                 if (_bookmarks.Count > 0 && _bookmarks.Contains(line))
                 {
                     int mh = Math.Min(_lineHeight - 4, 12);

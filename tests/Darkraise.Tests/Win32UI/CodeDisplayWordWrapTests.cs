@@ -146,4 +146,112 @@ public class CodeDisplayWordWrapTests
         Assert.Equal(1, cd.CaretLine);
         Assert.Equal(0, cd.CaretColumn);
     }
+
+    // ── Gutter: a wrapped line owns ONE line number, on its first row ──
+
+    private static List<RecordingDrawingContext.RecordedText> GutterNumbers(CodeDisplay cd, RecordingDrawingContext ctx)
+    {
+        // The gutter is the only thing that paints right-aligned digits left of the text origin.
+        return ctx.Texts.Where(t => t.HAlign == 2 && t.Text.Length > 0 && t.Text.All(char.IsDigit)).ToList();
+    }
+
+    [Fact]
+    public void Wrap_DrawsOneLineNumberPerDocumentLine_NotPerVisualRow()
+    {
+        var cd = Editor("aaa bbb ccc ddd eee\nshort");
+        cd.DebugForceWrap(7); // the first line becomes several rows
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(cd, ctx, cd.Width, cd.Height);
+
+        Assert.True(cd.DebugVisualRows().Count(r => r.Line == 0) > 1, "the fixture must actually wrap line 0");
+
+        var numbers = GutterNumbers(cd, ctx).Select(t => t.Text).ToList();
+        Assert.Equal(["1", "2"], numbers);
+    }
+
+    [Fact]
+    public void Wrap_PutsTheNumberOnTheLineFirstRow()
+    {
+        var cd = Editor("aaa bbb ccc ddd eee\nshort");
+        cd.DebugForceWrap(7);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(cd, ctx, cd.Width, cd.Height);
+
+        // "2" sits a full wrapped-line's worth of rows below "1", never one row below it.
+        var numbers = GutterNumbers(cd, ctx);
+        var first = numbers.Single(t => t.Text == "1");
+        var second = numbers.Single(t => t.Text == "2");
+        int rowsInLineZero = cd.DebugVisualRows().Count(r => r.Line == 0);
+        Assert.Equal(rowsInLineZero, (int)MathF.Round((second.Y - first.Y) / first.H));
+    }
+
+    [Fact]
+    public void NoWrap_StillDrawsEveryLineNumber()
+    {
+        var cd = Editor("one\ntwo\nthree");
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(cd, ctx, cd.Width, cd.Height);
+
+        Assert.Equal(["1", "2", "3"], GutterNumbers(cd, ctx).Select(t => t.Text));
+    }
+
+    // A foldable header long enough to wrap: its chevron and its click both belong to its first row.
+    private static CodeDisplay WrappedFoldableHeader()
+    {
+        var cd = Editor("if some very long condition here:\n    body one\n    body two\ndone");
+        cd.DebugForceWrap(10);
+        return cd;
+    }
+
+    [Fact]
+    public void Wrap_LeavesTheGutterBlankOnContinuationRows()
+    {
+        var cd = WrappedFoldableHeader();
+        Assert.True(cd.IsFoldable(0), "the fixture must have a fold chevron to duplicate");
+        var rows = cd.DebugVisualRows();
+        Assert.True(rows.Count(r => r.Line == 0) > 1, "the header must actually wrap");
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(cd, ctx, cd.Width, cd.Height);
+
+        int gutter = cd.DebugGutterWidth();
+        int h = cd.DebugRowHeight();
+        int continuation = Enumerable.Range(1, rows.Count - 1).First(r => rows[r].Line == 0);
+        float top = cd.DebugRowY(continuation);
+
+        // No line number beside a continuation row. (Wrapped TEXT records a negative X because the
+        // painter shifts the whole line left and clips it, so the gutter is identified by the
+        // right-aligned digits it draws, not by x alone.)
+        Assert.DoesNotContain(ctx.Texts, t => t.HAlign == 2 && t.Text.All(char.IsDigit) && t.Y >= top && t.Y < top + h);
+
+        // And exactly one fold chevron for the one foldable line, not one per wrapped row. The chevron
+        // is the only stroked path drawn INSIDE the gutter column.
+        Assert.Equal(1, ctx.Rects.Count(r => r.Op == "StrokePath" && r.X >= 0 && r.X < gutter));
+
+        // The header's own row still carries its number, so the rule blanks continuations, not the gutter.
+        float headerTop = cd.DebugRowY(0);
+        Assert.Contains(ctx.Texts, t => t.Text == "1" && t.HAlign == 2 && t.Y >= headerTop && t.Y < headerTop + h);
+    }
+
+    [Fact]
+    public void Wrap_GutterClickOnAContinuationRowDoesNotFold()
+    {
+        var cd = WrappedFoldableHeader();
+        // The gutter hit-test reads laid-out geometry (_contentRect, _gutterW, _textTop), so the
+        // control has to have been rendered once or the branch is never reached at all.
+        VisualTreeRenderer.Render(cd, new RecordingDrawingContext(), cd.Width, cd.Height);
+        var rows = cd.DebugVisualRows();
+        int continuation = Enumerable.Range(1, rows.Count - 1).First(r => rows[r].Line == 0);
+        int gutterX = cd.DebugGutterWidth() / 2;
+
+        cd.OnMouseDown(MouseButton.Left, gutterX, cd.DebugRowY(continuation) + 2);
+        Assert.False(cd.IsFolded(0));
+
+        // The same click on the header's own row does fold it, so the guard is not merely inert.
+        cd.OnMouseDown(MouseButton.Left, gutterX, cd.DebugRowY(0) + 2);
+        Assert.True(cd.IsFolded(0));
+    }
 }

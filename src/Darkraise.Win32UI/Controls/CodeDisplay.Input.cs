@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -240,7 +240,9 @@ public partial class CodeDisplay
                 TogglePeek(gutterLine);
                 return;
             }
-            if (IsFoldable(gutterLine))
+            // Only where the chevron is drawn. Down a wrapped line's continuation rows the gutter is
+            // blank, and a blank gutter that folds on click is a click with nothing to click on.
+            if (IsFoldable(gutterLine) && IsLineFirstRow(gutterRow, gutterLine))
             {
                 ToggleFold(gutterLine);
                 return;
