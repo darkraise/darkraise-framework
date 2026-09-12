@@ -50,6 +50,8 @@ public class Sidebar : Panel, IFrameTickable
     private bool _reserveScrollbarLane = true;
     private bool _showHeaderWhenCollapsed;
     private bool _showEdgeDivider = true;
+    private int _headerStripHeight = 48;
+    private Padding _headerPadding; // seeded from Tokens in the ctor: Tokens is an instance member
 
     // ── Collapse/expand width transition ──
     private float _animProgress = 1f; // 1 = settled at the target width
@@ -84,19 +86,9 @@ public class Sidebar : Panel, IFrameTickable
         _collapseToggle = new SidebarCollapseButton();
         _collapseToggle.Click += ToggleCollapsed;
 
-        _topStrip = new Panel
-        {
-            // Right side adds the scrollbar lane so the strip centers/docks within
-            // the same lane-reduced width as the scroll viewport below it.
-            Padding = new Padding(
-                Tokens.SpacingSm,
-                Tokens.SpacingSm,
-                Tokens.SpacingSm + ScrollbarPainter.StripWidth,
-                Tokens.SpacingSm
-            ),
-            Surface = SurfaceLevel.None,
-            Height = 48,
-        };
+        _headerPadding = new Padding(Tokens.SpacingSm);
+        _topStrip = new Panel { Surface = SurfaceLevel.None };
+        ApplyStripMetrics();
         _stripDock = new DockLayout();
         _stripDock.SetDockPosition(_collapseToggle, DockPosition.Right);
         _stripDock.SetDockPosition(_headerSlot, DockPosition.Fill);
@@ -212,8 +204,46 @@ public class Sidebar : Panel, IFrameTickable
             _reserveScrollbarLane = value;
             int lane = value ? ScrollbarPainter.StripWidth : 0;
             _scroll.AlwaysReserveScrollbarSpace = value;
-            _topStrip.Padding = _topStrip.Padding with { Right = Tokens.SpacingSm + lane };
+            ApplyStripMetrics();
             _footerHost.Padding = _footerHost.Padding with { Right = Tokens.SpacingXs + lane };
+            PerformLayout();
+        }
+    }
+
+    /// <summary>
+    /// Height of the top strip that carries the <see cref="Header"/> and the collapse toggle, in
+    /// pixels. Default 48 — enough for the toggle button and a line of brand text. Raise it for a rail
+    /// whose header is an image that should be given real room.
+    /// </summary>
+    public int HeaderStripHeight
+    {
+        get => _headerStripHeight;
+        set
+        {
+            if (_headerStripHeight == value)
+                return;
+            _headerStripHeight = value;
+            ApplyStripMetrics();
+            PerformLayout();
+        }
+    }
+
+    /// <summary>
+    /// Inset around the top strip's content. Default <see cref="ThemeTokens.SpacingSm"/> on every side;
+    /// the reserved scrollbar lane is added to the right of it, never folded into it, so
+    /// <see cref="ReserveScrollbarLane"/> stays independent of what is authored here.
+    /// <para>Shrink it to give a header image more of the rail's width — the gap it leaves to the rail's
+    /// edges is exactly this padding.</para>
+    /// </summary>
+    public Padding HeaderPadding
+    {
+        get => _headerPadding;
+        set
+        {
+            if (_headerPadding == value)
+                return;
+            _headerPadding = value;
+            ApplyStripMetrics();
             PerformLayout();
         }
     }
@@ -555,6 +585,15 @@ public class Sidebar : Panel, IFrameTickable
         // so the footer must stay stretched until the swap actually happens.
         bool squareFooter = _footerHost.Children.Count > 0 && _footerHost.Children[0] is SidebarItem { IsCollapsed: true };
         _footerLayout.Align = squareFooter ? StackAlign.Center : StackAlign.Stretch;
+    }
+
+    // The scrollbar lane is added to the authored right inset, never folded into it, so turning the
+    // lane off restores exactly the padding the caller asked for.
+    private void ApplyStripMetrics()
+    {
+        int lane = _reserveScrollbarLane ? ScrollbarPainter.StripWidth : 0;
+        _topStrip.Padding = _headerPadding with { Right = _headerPadding.Right + lane };
+        _topStrip.Height = _headerStripHeight;
     }
 
     private void UpdateHeaderVisibility() =>

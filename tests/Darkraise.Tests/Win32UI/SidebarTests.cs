@@ -922,6 +922,76 @@ public class SidebarTests
         Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0f && r.X == sidebar.Width - 0.5f);
     }
 
+    [Fact]
+    public void Sidebar_HeaderStrip_DefaultsToFortyEightWithSpacingSmInset()
+    {
+        var sidebar = new Sidebar();
+        Assert.Equal(48, sidebar.HeaderStripHeight);
+        Assert.Equal(new Padding(ThemeManager.Current.SpacingSm), sidebar.HeaderPadding);
+
+        var (strip, _) = FindCollapseToggle(sidebar);
+        Assert.Equal(48, strip.Height);
+        Assert.Equal(ThemeManager.Current.SpacingSm, strip.Padding.Left);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderPadding_IsWhatTheStripInsetsBy()
+    {
+        var sidebar = new Sidebar { ReserveScrollbarLane = false, HeaderPadding = new Padding(4) };
+        var (strip, _) = FindCollapseToggle(sidebar);
+
+        Assert.Equal(new Padding(4), strip.Padding);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderPadding_KeepsTheScrollbarLaneOutsideIt()
+    {
+        // The lane is added to the authored right inset, never folded into it, so the two stay
+        // independent: turning the lane off must restore exactly what was authored.
+        var sidebar = new Sidebar { HeaderPadding = new Padding(4) };
+        var (strip, _) = FindCollapseToggle(sidebar);
+        Assert.Equal(4 + ScrollbarPainter.StripWidth, strip.Padding.Right);
+
+        sidebar.ReserveScrollbarLane = false;
+        Assert.Equal(4, strip.Padding.Right);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderStripHeight_IsHonouredInEitherOrder()
+    {
+        // Set before and after the lane opt-out, because both write the same strip.
+        var before = new Sidebar { HeaderStripHeight = 62, ReserveScrollbarLane = false };
+        var after = new Sidebar { ReserveScrollbarLane = false, HeaderStripHeight = 62 };
+
+        Assert.Equal(62, FindCollapseToggle(before).Strip.Height);
+        Assert.Equal(62, FindCollapseToggle(after).Strip.Height);
+    }
+
+    [Fact]
+    public void Sidebar_HeaderStrip_LeavesTheRailLessItsPaddingForTheHeader()
+    {
+        var sidebar = new Sidebar
+        {
+            ShowCollapseToggle = false,
+            ReserveScrollbarLane = false,
+            HeaderStripHeight = 62,
+            HeaderPadding = new Padding(4),
+        };
+        sidebar.Header = new Panel();
+        sidebar.ShowHeaderWhenCollapsed = true;
+        sidebar.IsCollapsed = true;
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar);
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        // A 62px collapsed rail inset by 4 leaves a 54x54 square for a header that fills what it is
+        // offered — which is the shape the rail's logo slot depends on.
+        var (strip, _) = FindCollapseToggle(sidebar);
+        Assert.Equal(sidebar.Width, strip.Width);
+        Assert.Equal(54, strip.Width - strip.Padding.Horizontal);
+        Assert.Equal(54, strip.Height - strip.Padding.Vertical);
+    }
+
     private static Icon FindIcon(Control root) =>
         FindIconOrNull(root) ?? throw new Xunit.Sdk.XunitException("no Icon found");
 
