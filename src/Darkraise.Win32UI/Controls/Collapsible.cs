@@ -343,7 +343,7 @@ public class Collapsible : Panel, IFrameTickable
             Tokens.Foreground,
             titleX,
             headerY,
-            contentArea.Width - Tokens.SpacingSm - chevronReserve,
+            TitleWidth(contentArea, chevronReserve, titleX),
             headerHeight,
             hAlign: 0,
             vAlign: 1
@@ -372,6 +372,21 @@ public class Collapsible : Panel, IFrameTickable
                 headerHeight,
                 new BoxStyle { FocusRing = FocusRing.Default(Tokens), Radius = new CornerRadius(Tokens.RadiusSm) }
             );
+    }
+
+    /// <summary>
+    /// How much room the title has: up to the chevron, and no further than the seated actions begin.
+    /// <para>Without the second bound a header wide enough for its name but not for its name AND its
+    /// buttons paints one over the other, which reads as neither. Clipped rather than hidden: on a wide
+    /// header both fit and both show, and on a narrow one the actions win — which is the trade a
+    /// header that has actions has already made.</para>
+    /// </summary>
+    internal float TitleWidth(Rectangle contentArea, float chevronReserve, int titleX)
+    {
+        float width = contentArea.Width - Tokens.SpacingSm - chevronReserve;
+        if (_headerActions is { Visible: true } && _actionsSeat.Width > 0)
+            width = Math.Min(width, Math.Max(0, _actionsSeat.X - Tokens.SpacingSm - titleX));
+        return width;
     }
 
     private bool IsHeaderPressed => IsPressed && _pressInHeader;
