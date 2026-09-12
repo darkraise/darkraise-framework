@@ -254,4 +254,20 @@ public class CodeDisplayWordWrapTests
         cd.OnMouseDown(MouseButton.Left, gutterX, cd.DebugRowY(0) + 2);
         Assert.True(cd.IsFolded(0));
     }
+
+    /// <summary>The ToggleWordWrap chord flips the property from inside the control, so a host that
+    /// keeps wrap as a saved preference has no other way to hear about it.</summary>
+    [Fact]
+    public void WordWrapChanged_FiresOnceOnEachRealChange()
+    {
+        var cd = new CodeDisplay { Code = "abc", Width = 200, Height = 100 };
+        var seen = new List<bool>();
+        cd.WordWrapChanged += on => seen.Add(on);
+
+        cd.WordWrap = true;
+        cd.WordWrap = true; // already on - the property's own guard returns before the event
+        cd.WordWrap = false;
+
+        Assert.Equal([true, false], seen);
+    }
 }
