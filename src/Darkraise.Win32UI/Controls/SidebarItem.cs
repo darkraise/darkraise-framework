@@ -66,6 +66,20 @@ public class SidebarItem : Panel
         set => _icon.Kind = value;
     }
 
+    /// <summary>Size of the row's icon in pixels. The nav default is 16; a rail that shows icons and
+    /// nothing else can afford a larger glyph, which is the only reason this is settable.</summary>
+    public float IconSize
+    {
+        get => _icon.IconSize;
+        set
+        {
+            if (_icon.IconSize == value)
+                return;
+            _icon.IconSize = value;
+            RequestHostLayout();
+        }
+    }
+
     /// <summary>Label text displayed next to the icon (hidden when collapsed).</summary>
     public string Label
     {
