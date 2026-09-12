@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Graphics;
+﻿namespace Darkraise.Win32UI.Graphics;
 
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
@@ -33,6 +33,11 @@ public sealed class ThemeRenderer
 
     // ── Text ──
 
+    /// <summary>The <c>fontStyle</c> bitfield every text call below passes down: bit 0 bold, bit 1
+    /// italic. Weight is a threshold rather than a scale because the renderer offers one bold face,
+    /// not a variable axis.</summary>
+    private static int FontStyle(int fontWeight, bool italic) => (fontWeight >= 600 ? 1 : 0) | (italic ? 2 : 0);
+
     public void DrawText(
         IDrawingContext ctx,
         string text,
@@ -46,11 +51,12 @@ public sealed class ThemeRenderer
         int hAlign = 0,
         int vAlign = 0,
         bool wordWrap = false,
-        bool trim = false
+        bool trim = false,
+        bool italic = false
     )
     {
         var size = fontSize ?? Tokens.FontSizeMd;
-        var style = fontWeight >= 600 ? 1 : 0;
+        var style = FontStyle(fontWeight, italic);
         ctx.DrawText(text, Tokens.FontFamily, size, style, color, x, y, w, h, hAlign, vAlign, wordWrap, trim);
     }
 
@@ -61,11 +67,12 @@ public sealed class ThemeRenderer
         float? fontSize = null,
         int fontWeight = 0,
         float maxWidth = 10000f,
-        bool wordWrap = false
+        bool wordWrap = false,
+        bool italic = false
     )
     {
         var size = fontSize ?? Tokens.FontSizeMd;
-        var style = fontWeight >= 600 ? 1 : 0;
+        var style = FontStyle(fontWeight, italic);
         return ctx.MeasureText(text, Tokens.FontFamily, size, style, maxWidth, wordWrap);
     }
 
@@ -78,11 +85,12 @@ public sealed class ThemeRenderer
         float? fontSize = null,
         int fontWeight = 0,
         float maxWidth = 10000f,
-        bool wordWrap = false
+        bool wordWrap = false,
+        bool italic = false
     )
     {
         var size = fontSize ?? Tokens.FontSizeMd;
-        var style = fontWeight >= 600 ? 1 : 0;
+        var style = FontStyle(fontWeight, italic);
         return DWriteTextMeasurer.Instance.MeasureText(text, Tokens.FontFamily, size, style, maxWidth, wordWrap);
     }
 
@@ -98,10 +106,11 @@ public sealed class ThemeRenderer
         float fontSize,
         int fontWeight = 0,
         float maxWidth = 10000f,
-        bool wordWrap = false
+        bool wordWrap = false,
+        bool italic = false
     )
     {
-        var style = fontWeight >= 600 ? 1 : 0;
+        var style = FontStyle(fontWeight, italic);
         return DWriteTextMeasurer.Instance.MeasureText(text, fontFamily, fontSize, style, maxWidth, wordWrap);
     }
 

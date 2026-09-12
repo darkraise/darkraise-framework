@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using System.Collections.Generic;
 using System.Linq;
@@ -675,5 +675,49 @@ public class TabControlSelectionTests
         {
             ThemeManager.Initialize();
         }
+    }
+
+    // ── Preview tabs (italic header) ──
+
+    private static TabControl PreviewStrip(bool preview)
+    {
+        var tc = new TabControl
+        {
+            Variant = TabVariant.Elevated,
+            Width = 400,
+            Height = 200,
+        };
+        tc.IsVisualNode = true;
+        tc.AddTab(new TabItem("Overview", new Label()) { IsPreview = preview });
+        return tc;
+    }
+
+    [Fact]
+    public void PreviewTab_DrawsItsHeaderItalic()
+    {
+        var ctx = new RecordingDrawingContext();
+        PreviewStrip(preview: true).PaintContentForTest(ctx, new Rectangle(0, 0, 400, 200));
+        Assert.Contains(ctx.Texts, t => t.Text == "Overview" && (t.FontStyle & 2) == 2);
+    }
+
+    [Fact]
+    public void OrdinaryTab_DrawsItsHeaderUpright()
+    {
+        var ctx = new RecordingDrawingContext();
+        PreviewStrip(preview: false).PaintContentForTest(ctx, new Rectangle(0, 0, 400, 200));
+        Assert.Contains(ctx.Texts, t => t.Text == "Overview" && (t.FontStyle & 2) == 0);
+    }
+
+    /// <summary>The slant is wider than the upright it replaces, so a preview tab that measured as an
+    /// ordinary one would clip its own label on the trailing edge.</summary>
+    [Fact]
+    public void PreviewTab_ReservesAtLeastTheUprightWidth()
+    {
+        var italic = PreviewStrip(preview: true);
+        var upright = PreviewStrip(preview: false);
+        italic.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+        upright.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+
+        Assert.True(italic.TabBoundsForTest[0].Width >= upright.TabBoundsForTest[0].Width);
     }
 }
