@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Win32UI;
+﻿namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -382,5 +382,24 @@ public class TreeViewRenderTests
         var style = tree.CurrentBoxStyle;
         Assert.Equal(ThemeManager.Current.Border, style.BorderColor);
         Assert.NotNull(style.FocusRing);
+    }
+
+    [Fact]
+    public void ItalicNode_DrawsItsLabelSlanted_AndLeavesItsNeighboursUpright()
+    {
+        var tree = new TreeView
+        {
+            Width = W,
+            Height = H,
+            NodeHeight = NodeH,
+        };
+        tree.Nodes.Add(new TreeNode { Text = "Alpha", Italic = true });
+        tree.Nodes.Add(new TreeNode { Text = "Beta" });
+        tree.RefreshNodes();
+
+        var ctx = Render(tree);
+
+        Assert.Contains(ctx.Texts, t => t.Text == "Alpha" && (t.FontStyle & 2) == 2);
+        Assert.Contains(ctx.Texts, t => t.Text == "Beta" && (t.FontStyle & 2) == 0);
     }
 }

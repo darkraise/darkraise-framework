@@ -646,7 +646,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             Tokens.FontSizeMd,
             Tokens.FontWeightNormal,
             hAlign: 0,
-            vAlign: 1
+            vAlign: 1,
+            italic: node.Italic
         );
     }
 
