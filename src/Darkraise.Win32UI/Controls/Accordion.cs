@@ -1,5 +1,6 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
@@ -21,6 +22,31 @@ public class Accordion : Panel
     /// web template's <c>type="single"</c>.
     /// </summary>
     public bool SingleExpansion { get; set; } = true;
+
+    /// <summary>
+    /// Draw a hairline between consecutive panes, so sections read as separate regions rather than
+    /// as one list that happens to have bold rows in it.
+    /// <para>Painted in the gap the layout already leaves, not inserted as a child: a divider that
+    /// took height of its own would change every pane's arithmetic, including the share a filling
+    /// pane is given. Off by default, so accordions that existed before this look unchanged.</para>
+    /// </summary>
+    public bool ShowDividers { get; set; }
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        base.OnPaintContent(ctx, contentArea);
+        if (!ShowDividers)
+            return;
+
+        var panes = Children.Where(c => c.Visible).ToList();
+        // Between panes only — never above the first or below the last, where the line would read as
+        // a border this control does not have.
+        for (int i = 1; i < panes.Count; i++)
+        {
+            float y = panes[i].Y - Tokens.SpacingXs / 2f;
+            Renderer.DrawDivider(ctx, contentArea.X, y, contentArea.X + contentArea.Width, y);
+        }
+    }
 
     public override Size MeasureOverride(Size available)
     {
