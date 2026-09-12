@@ -567,8 +567,14 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             _hScroller.SnapTo(0);
             _visibleDirty = true;
             InvalidateAndRelayout();
+            WordWrapChanged?.Invoke(value);
         }
     }
+
+    /// <summary>Raised whenever <see cref="WordWrap"/> changes, however it changed. The
+    /// <see cref="CodeEditorCommand.ToggleWordWrap"/> chord flips the property from inside this
+    /// control, so a host that keeps wrap as a saved preference has no other way to hear about it.</summary>
+    public event Action<bool>? WordWrapChanged;
 
     private void InvalidateAndRelayout()
     {
