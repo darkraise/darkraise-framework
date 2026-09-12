@@ -178,7 +178,7 @@ public class NumberInput : Panel, IScrollable
 
     private bool HandleKeyIntercept(int vk)
     {
-        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+        bool ctrl = InputState.IsKeyDown(0x11); // VK_CONTROL
         return HandleKeyStep(vk, ctrl);
     }
 

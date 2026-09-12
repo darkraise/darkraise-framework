@@ -113,7 +113,7 @@ internal sealed class FindReplaceBar : Panel
         _caseToggle.Click += RunSearch;
         _wordToggle.Click += RunSearch;
         _regexToggle.Click += RunSearch;
-        _findInput.Submitted += () => SubmitFind((NativeMethods.GetKeyState(0x10) & 0x8000) != 0);
+        _findInput.Submitted += () => SubmitFind(InputState.IsKeyDown(0x10));
         _findInput.KeyInterceptor = InterceptFindKey;
         _replaceInput.KeyInterceptor = InterceptFindKey;
         _findInput.Cancelled += RaiseCloseRequested;
@@ -248,7 +248,7 @@ internal sealed class FindReplaceBar : Panel
     {
         if (vk != VirtualKeys.F3)
             return false;
-        SubmitFind((NativeMethods.GetKeyState(0x10) & 0x8000) != 0);
+        SubmitFind(InputState.IsKeyDown(0x10));
         return true;
     }
 

@@ -145,7 +145,7 @@ public class SignaturePad : Control
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        return OnKeyDown(keyCode, (NativeMethods.GetKeyState(VkControl) & 0x8000) != 0);
+        return OnKeyDown(keyCode, InputState.IsKeyDown(VkControl));
     }
 
     /// <summary>Test seam mirroring Slider's explicit-modifier overload: <c>GetKeyState</c> reads

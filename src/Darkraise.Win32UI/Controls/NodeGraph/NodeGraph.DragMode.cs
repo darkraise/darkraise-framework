@@ -89,5 +89,5 @@ public partial class NodeGraph
             ClearSelection();
     }
 
-    private static bool IsSpaceDown() => (NativeMethods.GetKeyState(VirtualKeys.Space) & 0x8000) != 0;
+    private static bool IsSpaceDown() => InputState.IsKeyDown(VirtualKeys.Space);
 }

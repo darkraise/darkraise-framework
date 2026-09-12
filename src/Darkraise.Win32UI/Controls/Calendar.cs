@@ -1331,8 +1331,8 @@ public class Calendar : Control, IFrameTickable
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+        bool ctrl = InputState.IsKeyDown(0x11); // VK_CONTROL
+        bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
         return HandleKey(keyCode, ctrl, shift);
     }
 

@@ -149,7 +149,7 @@ internal sealed class ResizableHandle : Control
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        return OnKeyDown(keyCode, (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0);
+        return OnKeyDown(keyCode, InputState.IsKeyDown(VkShift));
     }
 
     /// <summary>Test seam mirroring Slider's explicit-modifier overload: <c>GetKeyState</c> reads

@@ -130,8 +130,8 @@ public class TextBox : Control, IFrameTickable
             int vk = (int)wParam;
             if (vk == VkReturn)
             {
-                bool shift = (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0;
-                bool ctrl = (NativeMethods.GetKeyState(VkControl) & 0x8000) != 0;
+                bool shift = InputState.IsKeyDown(VkShift);
+                bool ctrl = InputState.IsKeyDown(VkControl);
                 if (EnterSubmits(owner.IsMultiline, owner.SubmitOnEnter, shift, ctrl) && owner.Submitted is { } submit)
                 {
                     owner.SyncAndInvalidate();
@@ -145,8 +145,8 @@ public class TextBox : Control, IFrameTickable
             }
             else if (vk == VkTab && owner.TabMovesFocus)
             {
-                bool shift = (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0;
-                bool ctrl = (NativeMethods.GetKeyState(VkControl) & 0x8000) != 0;
+                bool shift = InputState.IsKeyDown(VkShift);
+                bool ctrl = InputState.IsKeyDown(VkControl);
                 if (owner.HandleTabForward(ctrl, shift))
                     return IntPtr.Zero;
             }
@@ -174,8 +174,8 @@ public class TextBox : Control, IFrameTickable
             int ch = (int)wParam;
             if (ch == VkReturn)
             {
-                bool shift = (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0;
-                bool ctrl = (NativeMethods.GetKeyState(VkControl) & 0x8000) != 0;
+                bool shift = InputState.IsKeyDown(VkShift);
+                bool ctrl = InputState.IsKeyDown(VkControl);
                 if (EnterSubmits(charOwner.IsMultiline, charOwner.SubmitOnEnter, shift, ctrl) && charOwner.Submitted is not null)
                     return IntPtr.Zero;
             }

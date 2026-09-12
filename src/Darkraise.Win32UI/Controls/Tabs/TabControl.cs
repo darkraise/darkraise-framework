@@ -1194,8 +1194,8 @@ public partial class TabControl : ContainerControl, IScrollable
     {
         base.OnKeyDown(keyCode);
 
-        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+        bool ctrl = InputState.IsKeyDown(0x11); // VK_CONTROL
+        bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
 
         if (keyCode == 0x1B) // VK_ESCAPE — only cancelling an in-flight drag counts as consumed
         {

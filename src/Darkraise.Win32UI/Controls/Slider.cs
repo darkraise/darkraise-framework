@@ -777,8 +777,7 @@ public class Slider : Control
     /// PageUp/PageDown = 10×Step, Home/End = Min/Max; Esc during a drag restores the pre-drag
     /// value. Reads the live Shift state and forwards to the explicit-shift overload below.
     /// Orientation-independent — Up/Right is always +Step, in both axes.</summary>
-    protected internal override bool OnKeyDown(int keyCode) =>
-        OnKeyDown(keyCode, (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0);
+    protected internal override bool OnKeyDown(int keyCode) => OnKeyDown(keyCode, InputState.IsKeyDown(VkShift));
 
     /// <summary>
     /// Test seam mirroring <see cref="Core.InputRouter.HandleTabKey"/>: <c>GetKeyState</c> reads

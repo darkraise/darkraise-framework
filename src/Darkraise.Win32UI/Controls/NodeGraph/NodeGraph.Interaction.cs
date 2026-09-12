@@ -959,5 +959,5 @@ public partial class NodeGraph
     /// have a real keyboard state to synthesise, so they pass the modifiers explicitly through
     /// <c>OnMouseDownForTests</c> instead of going through this check.
     /// </summary>
-    private static bool IsShiftDown() => (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
+    private static bool IsShiftDown() => InputState.IsKeyDown(0x10);
 }

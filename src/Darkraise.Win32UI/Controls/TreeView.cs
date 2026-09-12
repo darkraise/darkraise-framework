@@ -1208,9 +1208,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// modifiers as arguments: this table is process-wide, so reading it anywhere a test can reach
     /// makes that test depend on what the rest of the desktop is holding down.
     /// </summary>
-    private static bool ControlIsDown() => (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+    private static bool ControlIsDown() => InputState.IsKeyDown(0x11); // VK_CONTROL
 
-    private static bool ShiftIsDown() => (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+    private static bool ShiftIsDown() => InputState.IsKeyDown(0x10); // VK_SHIFT
 
     private TreeNode? NodeAt(int y)
     {

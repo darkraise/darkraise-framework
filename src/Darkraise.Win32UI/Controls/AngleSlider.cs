@@ -285,7 +285,7 @@ public class AngleSlider : Control, IFrameTickable
         EnsureRegistered();
     }
 
-    private static bool AltHeld() => (NativeMethods.GetKeyState(VkMenu) & 0x8000) != 0;
+    private static bool AltHeld() => InputState.IsKeyDown(VkMenu);
 
     private void UpdateAngle(int x, int y, bool bypassSnap)
     {
@@ -306,8 +306,7 @@ public class AngleSlider : Control, IFrameTickable
     /// <summary>range-pickers.md:264 — Right/Up = +Step, Left/Down = −Step, Shift+arrow = 15°,
     /// Home = 0°; <see cref="ValueDegrees"/>'s setter already wraps across 0/360. Reads the live
     /// Shift state and forwards to the explicit-shift overload below.</summary>
-    protected internal override bool OnKeyDown(int keyCode) =>
-        OnKeyDown(keyCode, (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0);
+    protected internal override bool OnKeyDown(int keyCode) => OnKeyDown(keyCode, InputState.IsKeyDown(VkShift));
 
     /// <summary>
     /// Test seam mirroring <see cref="Core.InputRouter.HandleTabKey"/>: <c>GetKeyState</c> reads
