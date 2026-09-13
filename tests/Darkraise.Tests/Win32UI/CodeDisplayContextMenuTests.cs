@@ -293,4 +293,50 @@ public class CodeDisplayContextMenuTests
         var cd = Editor();
         Assert.True(cd.UseBuiltInContextMenu);
     }
+
+    // ── Icons ──
+
+    [Fact]
+    public void EveryCommand_CarriesAnIcon()
+    {
+        var cd = Editor();
+        cd.OnMouseDown(MouseButton.Right, 5, 5);
+
+        var menu = cd.DebugLastContextMenu!;
+        var bare = menu.Items.Where(i => !i.IsSeparator && i.Icon is null).Select(i => i.Text).ToArray();
+        Assert.Empty(bare);
+    }
+
+    [Fact]
+    public void SubmenuChildren_CarryIconsToo()
+    {
+        var cd = Editor();
+        cd.OnMouseDown(MouseButton.Right, 5, 5);
+
+        var transformCase = cd.DebugLastContextMenu!.Items.Single(i => i.Text == "Transform Case");
+        Assert.NotEmpty(transformCase.Children);
+        Assert.All(transformCase.Children, child => Assert.NotNull(child.Icon));
+    }
+
+    [Fact]
+    public void TheViewerMenu_IsIconedAsWell()
+    {
+        var cd = Viewer();
+        cd.OnMouseDown(MouseButton.Right, 5, 5);
+
+        var menu = cd.DebugLastContextMenu!;
+        Assert.All(menu.Items.Where(i => !i.IsSeparator), i => Assert.NotNull(i.Icon));
+    }
+
+    [Fact]
+    public void CutCopyPaste_UseTheirConventionalGlyphs()
+    {
+        var cd = Editor();
+        cd.OnMouseDown(MouseButton.Right, 5, 5);
+
+        var menu = cd.DebugLastContextMenu!;
+        Assert.Equal(IconKind.Scissors, menu.Items.Single(i => i.Text == "Cut").Icon);
+        Assert.Equal(IconKind.Copy, menu.Items.Single(i => i.Text == "Copy").Icon);
+        Assert.Equal(IconKind.ClipboardPaste, menu.Items.Single(i => i.Text == "Paste").Icon);
+    }
 }
