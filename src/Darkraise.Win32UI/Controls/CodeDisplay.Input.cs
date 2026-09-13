@@ -481,49 +481,56 @@ public partial class CodeDisplay
         if (editable)
         {
             bool hasClipboardText = !string.IsNullOrEmpty(ClipboardGet());
-            menu.Items.Add(ContextMenuCommand("Cut", HasSelection, Cut));
-            menu.Items.Add(ContextMenuCommand("Copy", HasSelection, Copy));
-            menu.Items.Add(ContextMenuCommand("Paste", hasClipboardText, Paste));
+            menu.Items.Add(ContextMenuCommand("Cut", IconKind.Scissors, HasSelection, Cut));
+            menu.Items.Add(ContextMenuCommand("Copy", IconKind.Copy, HasSelection, Copy));
+            menu.Items.Add(ContextMenuCommand("Paste", IconKind.ClipboardPaste, hasClipboardText, Paste));
         }
         else
         {
-            menu.Items.Add(ContextMenuCommand("Copy", HasSelection, Copy));
+            menu.Items.Add(ContextMenuCommand("Copy", IconKind.Copy, HasSelection, Copy));
         }
         menu.Items.Add(MenuItem.Separator());
-        menu.Items.Add(ContextMenuCommand("Select All", true, SelectAll));
+        menu.Items.Add(ContextMenuCommand("Select All", IconKind.TextSelect, true, SelectAll));
 
         if (editable)
         {
             menu.Items.Add(MenuItem.Separator());
-            menu.Items.Add(ContextMenuCommand("Undo", CanUndo, Undo));
-            menu.Items.Add(ContextMenuCommand("Redo", CanRedo, Redo));
+            menu.Items.Add(ContextMenuCommand("Undo", IconKind.Undo2, CanUndo, Undo));
+            menu.Items.Add(ContextMenuCommand("Redo", IconKind.Redo2, CanRedo, Redo));
             menu.Items.Add(MenuItem.Separator());
-            menu.Items.Add(ContextMenuCommand("Toggle Line Comment", true, ToggleLineComment));
+            menu.Items.Add(ContextMenuCommand("Toggle Line Comment", IconKind.MessageSquare, true, ToggleLineComment));
 
-            var transformCase = new MenuItem { Text = "Transform Case" };
-            transformCase.Children.Add(ContextMenuCommand("UPPERCASE", true, () => TransformCase(LetterCase.Upper)));
-            transformCase.Children.Add(ContextMenuCommand("lowercase", true, () => TransformCase(LetterCase.Lower)));
-            transformCase.Children.Add(ContextMenuCommand("Capitalize Each Word", true, () => TransformCase(LetterCase.Title)));
+            var transformCase = new MenuItem { Text = "Transform Case", Icon = IconKind.CaseSensitive };
+            transformCase.Children.Add(
+                ContextMenuCommand("UPPERCASE", IconKind.CaseUpper, true, () => TransformCase(LetterCase.Upper))
+            );
+            transformCase.Children.Add(
+                ContextMenuCommand("lowercase", IconKind.CaseLower, true, () => TransformCase(LetterCase.Lower))
+            );
+            transformCase.Children.Add(
+                ContextMenuCommand("Capitalize Each Word", IconKind.Type, true, () => TransformCase(LetterCase.Title))
+            );
             menu.Items.Add(transformCase);
 
             menu.Items.Add(MenuItem.Separator());
-            menu.Items.Add(ContextMenuCommand("Quick Fixes", true, ShowCodeActions));
-            menu.Items.Add(ContextMenuCommand("Rename", true, BeginRename));
+            menu.Items.Add(ContextMenuCommand("Quick Fixes", IconKind.Lightbulb, true, ShowCodeActions));
+            menu.Items.Add(ContextMenuCommand("Rename", IconKind.Pencil, true, BeginRename));
         }
 
         menu.Items.Add(MenuItem.Separator());
-        menu.Items.Add(ContextMenuCommand("Find", true, RequestFind));
-        menu.Items.Add(ContextMenuCommand("Go to Line", true, () => GoToLineRequested?.Invoke()));
+        menu.Items.Add(ContextMenuCommand("Find", IconKind.Search, true, RequestFind));
+        menu.Items.Add(ContextMenuCommand("Go to Line", IconKind.CornerDownRight, true, () => GoToLineRequested?.Invoke()));
         if (editable)
-            menu.Items.Add(ContextMenuCommand("Go to Symbol", true, ShowGoToSymbol));
+            menu.Items.Add(ContextMenuCommand("Go to Symbol", IconKind.Braces, true, ShowGoToSymbol));
 
         return menu;
     }
 
-    private static MenuItem ContextMenuCommand(string text, bool enabled, Action execute) =>
+    private static MenuItem ContextMenuCommand(string text, IconKind icon, bool enabled, Action execute) =>
         new()
         {
             Text = text,
+            Icon = icon,
             IsEnabled = enabled,
             Command = new Darkraise.Mvvm.RelayCommand(execute),
         };
