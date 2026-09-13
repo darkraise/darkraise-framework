@@ -35,11 +35,25 @@ public record struct ListBoxItemContext
         Owner?.RegisterAction(Index, actionId, x, y, w, h);
 
     /// <summary>Draw an icon at the given position using theme stroke style.</summary>
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, float strokeWidth = 2f) =>
-        DrawIcon(ctx, kind, x, y, size, Foreground, strokeWidth);
+    public void DrawIcon(
+        IDrawingContext ctx,
+        IconKind kind,
+        float x,
+        float y,
+        float size,
+        float strokeWidth = IconPainter.DefaultStrokeWidth
+    ) => DrawIcon(ctx, kind, x, y, size, Foreground, strokeWidth);
 
     /// <summary>Draw an icon at the given position with explicit color.</summary>
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color, float strokeWidth = 2f)
+    public void DrawIcon(
+        IDrawingContext ctx,
+        IconKind kind,
+        float x,
+        float y,
+        float size,
+        Color color,
+        float strokeWidth = IconPainter.DefaultStrokeWidth
+    )
     {
         var pathData = IconData.GetPathData(kind);
         if (pathData is null)
@@ -51,7 +65,13 @@ public record struct ListBoxItemContext
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, strokeWidth, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(
+            path,
+            color,
+            strokeWidth * scale,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound
+        );
 
         ctx.RestoreState(state);
     }

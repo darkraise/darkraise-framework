@@ -27,13 +27,28 @@ public record struct TreeViewItemContext
     /// <summary>Pointer position relative to <see cref="Bounds"/>, or null when not over this row.</summary>
     public (int X, int Y)? MousePosition { get; init; }
 
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, float strokeWidth = 2f)
+    public void DrawIcon(
+        IDrawingContext ctx,
+        IconKind kind,
+        float x,
+        float y,
+        float size,
+        float strokeWidth = IconPainter.DefaultStrokeWidth
+    )
     {
         var color = Node?.Foreground ?? Tokens.Foreground;
         DrawIcon(ctx, kind, x, y, size, color, strokeWidth);
     }
 
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color, float strokeWidth = 2f)
+    public void DrawIcon(
+        IDrawingContext ctx,
+        IconKind kind,
+        float x,
+        float y,
+        float size,
+        Color color,
+        float strokeWidth = IconPainter.DefaultStrokeWidth
+    )
     {
         var pathData = IconData.GetPathData(kind);
         if (pathData is null)
@@ -45,7 +60,13 @@ public record struct TreeViewItemContext
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, strokeWidth, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(
+            path,
+            color,
+            strokeWidth * scale,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound
+        );
 
         ctx.RestoreState(state);
     }
