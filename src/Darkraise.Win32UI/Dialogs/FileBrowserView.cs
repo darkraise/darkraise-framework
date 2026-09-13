@@ -1721,7 +1721,13 @@ internal sealed class FileBrowserView : ContainerControl
             {
                 var state = ctx.SaveState();
                 ctx.Translate(baseX + layer * Tokens.SpacingXs, baseY - layer * Tokens.SpacingXs);
-                ctx.StrokePath(_cachedPath, dim, 2f, NativeConstants.LineCapRound, NativeConstants.LineJoinRound);
+                ctx.StrokePath(
+                    _cachedPath,
+                    dim,
+                    IconPainter.DeviceStroke(IconPainter.DefaultStrokeWidth, GlyphSize / 24f),
+                    NativeConstants.LineCapRound,
+                    NativeConstants.LineJoinRound
+                );
                 ctx.RestoreState(state);
             }
         }

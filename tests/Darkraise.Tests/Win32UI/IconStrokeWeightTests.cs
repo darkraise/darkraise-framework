@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -41,10 +42,42 @@ public class IconStrokeWeightTests
         Assert.Equal(1.5f, ThicknessAt(12f, 3f), 3);
     }
 
+    // ── The other painters ──
+    //
+    // Several controls carry their own copy of the parse-and-stroke sequence rather than calling
+    // IconPainter, and the first pass at this fix reached only three of them: the rail, the menus and
+    // the tab strip went on stroking a flat 2px while the buttons beside them had lightened. Each
+    // copy therefore gets its own assertion here, because a shared helper is only shared as far as
+    // the copies that actually call it.
+
+    private static float ThicknessOfSingleStroke(RecordingDrawingContext ctx) =>
+        ctx.Rects.Single(r => r.Op == "StrokePath").Thickness;
+
     [Fact]
-    public void TheDefaultIsLighterThanTheOldFlatTwoPixels()
+    public void TheIconControlScalesItsStrokeToo()
     {
-        // Guards the regression this fixes: a 16px icon used to stroke at a flat 2px.
-        Assert.True(ThicknessAt(16f) < 2f);
+        // The rail, the title bar and every dialog draw through this control, not through IconPainter.
+        var icon = new Icon { Kind = IconKind.Settings, IconSize = 16f };
+        icon.IsVisualNode = true;
+        var size = icon.Measure(new Size(200, 200));
+        icon.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(icon, ctx, icon.Width, icon.Height);
+
+        Assert.Equal(1.0f, ThicknessOfSingleStroke(ctx), 3);
+    }
+
+    [Fact]
+    public void TheListBoxItemPainterScalesItsStroke()
+    {
+        var list = new ListBox { Width = 200, Height = 160 };
+        list.Items.Add("one");
+        list.ItemTemplate = (ctx, itemCtx) => itemCtx.DrawIcon(ctx, IconKind.Check, 0, 0, 16f);
+
+        var recorder = new RecordingDrawingContext();
+        list.PaintContentForTest(recorder, new Rectangle(0, 0, 200, 160));
+
+        Assert.Equal(1.0f, ThicknessOfSingleStroke(recorder), 3);
     }
 }

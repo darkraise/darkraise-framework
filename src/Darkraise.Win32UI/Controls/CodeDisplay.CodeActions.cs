@@ -236,7 +236,7 @@ public partial class CodeDisplay
         if (r.Width <= 0)
             return;
         var color = _lightbulbHover ? Tokens.Warning.Base : Tokens.ForegroundMuted;
-        IconPainter.Stroke(ctx, IconKind.Lightbulb, r.X, r.Y, LightbulbSize, color, 1.6f);
+        IconPainter.Stroke(ctx, IconKind.Lightbulb, r.X, r.Y, LightbulbSize, color, 1.2f);
     }
 
     private void PaintCodeActionMenu(IDrawingContext ctx)

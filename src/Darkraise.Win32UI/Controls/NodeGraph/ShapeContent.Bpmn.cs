@@ -80,7 +80,7 @@ internal sealed partial class ShapeContent
             _ => IconKind.AlertTriangle,
         };
         float size = MathF.Min(w, h) * 0.5f;
-        IconPainter.Stroke(ctx, icon, (w - size) / 2f, (h - size) / 2f, size, style.Stroke, 1.6f);
+        IconPainter.Stroke(ctx, icon, (w - size) / 2f, (h - size) / 2f, size, style.Stroke, 1.2f);
     }
 
     /// <summary>An X (exclusive) or a + (parallel) filling the middle 40% of the diamond.</summary>

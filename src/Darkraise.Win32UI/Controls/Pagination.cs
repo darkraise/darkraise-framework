@@ -341,7 +341,13 @@ public class Pagination : Control
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, 2f, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(
+            path,
+            color,
+            IconPainter.DeviceStroke(IconPainter.DefaultStrokeWidth, scale),
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound
+        );
 
         ctx.RestoreState(state);
     }

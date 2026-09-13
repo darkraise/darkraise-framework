@@ -77,7 +77,7 @@ internal sealed class NavItem : Control
         float rowH = hasBar ? 18f : area.Height;
         float rowY = hasBar ? area.Y + 4 : area.Y;
         float iconY = rowY + (rowH - iconSize) / 2f;
-        IconPainter.Stroke(ctx, _icon, x, iconY, iconSize, t.Primary.Base, 1.8f);
+        IconPainter.Stroke(ctx, _icon, x, iconY, iconSize, t.Primary.Base, 1.35f);
 
         float textX = x + iconSize + 8;
         var labelColor = IsSelected ? t.Primary.Base : t.Foreground;

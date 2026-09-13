@@ -27,6 +27,9 @@ public record struct TreeViewItemContext
     /// <summary>Pointer position relative to <see cref="Bounds"/>, or null when not over this row.</summary>
     public (int X, int Y)? MousePosition { get; init; }
 
+    /// <summary>Draw a row icon. <paramref name="strokeWidth"/> is in the glyph's own 24-unit grid,
+    /// not device pixels, and scales down with <paramref name="size"/> — see
+    /// <see cref="IconPainter.Stroke"/>.</summary>
     public void DrawIcon(
         IDrawingContext ctx,
         IconKind kind,

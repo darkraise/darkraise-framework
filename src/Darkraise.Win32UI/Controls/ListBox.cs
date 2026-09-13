@@ -34,7 +34,9 @@ public record struct ListBoxItemContext
     public void AddAction(string actionId, float x, float y, float w, float h) =>
         Owner?.RegisterAction(Index, actionId, x, y, w, h);
 
-    /// <summary>Draw an icon at the given position using theme stroke style.</summary>
+    /// <summary>Draw an icon at the given position using theme stroke style. <paramref name="strokeWidth"/>
+    /// is in the glyph's own 24-unit grid, not device pixels, and scales down with
+    /// <paramref name="size"/> — see <see cref="IconPainter.Stroke"/>.</summary>
     public void DrawIcon(
         IDrawingContext ctx,
         IconKind kind,

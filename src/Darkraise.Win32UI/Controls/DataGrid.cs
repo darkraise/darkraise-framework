@@ -505,7 +505,6 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                         iconY,
                         SortIconSize,
                         glyph.WithAlpha((byte)(glyph.A * _sortOpacity)),
-                        2f,
                         rotationDeg: _sortAngle.Current
                     );
                 }
@@ -513,7 +512,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 {
                     float iconX = x + cw - CellPaddingH - SortIconSize;
                     float iconY = originY + (HeaderHeight - SortIconSize) / 2f;
-                    IconPainter.Stroke(ctx, IconKind.ArrowUp, iconX, iconY, SortIconSize, Tokens.ForegroundSubtle, 2f);
+                    IconPainter.Stroke(ctx, IconKind.ArrowUp, iconX, iconY, SortIconSize, Tokens.ForegroundSubtle);
                 }
             }
 
