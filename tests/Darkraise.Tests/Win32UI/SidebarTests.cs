@@ -923,6 +923,39 @@ public class SidebarTests
     }
 
     [Fact]
+    public void Sidebar_FooterDivider_OnByDefault_AndOptOutIsHonoured()
+    {
+        var sidebar = new Sidebar();
+        Assert.True(sidebar.ShowFooterDivider);
+
+        sidebar.ShowFooterDivider = false;
+        Assert.False(sidebar.ShowFooterDivider);
+    }
+
+    [Fact]
+    public void Sidebar_FooterDividerOn_PaintsTheHairlineAboveTheFooter()
+    {
+        var sidebar = new Sidebar { Footer = new SidebarItem(IconKind.Settings, "Settings") };
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+        var ctx = new RecordingDrawingContext();
+        sidebar.OnPaintForeground(ctx, new Rectangle(0, 0, sidebar.Width, 600));
+
+        // A zero-height DrawLine spanning the full width is the footer hairline.
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.H == 0f && r.W == sidebar.Width);
+    }
+
+    [Fact]
+    public void Sidebar_FooterDividerOff_PaintsNoHairlineAboveTheFooter()
+    {
+        var sidebar = new Sidebar { Footer = new SidebarItem(IconKind.Settings, "Settings"), ShowFooterDivider = false };
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+        var ctx = new RecordingDrawingContext();
+        sidebar.OnPaintForeground(ctx, new Rectangle(0, 0, sidebar.Width, 600));
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.H == 0f && r.W == sidebar.Width);
+    }
+
+    [Fact]
     public void Sidebar_HeaderStrip_DefaultsToFortyEightWithSpacingSmInset()
     {
         var sidebar = new Sidebar();
@@ -992,8 +1025,7 @@ public class SidebarTests
         Assert.Equal(54, strip.Height - strip.Padding.Vertical);
     }
 
-    private static Icon FindIcon(Control root) =>
-        FindIconOrNull(root) ?? throw new Xunit.Sdk.XunitException("no Icon found");
+    private static Icon FindIcon(Control root) => FindIconOrNull(root) ?? throw new Xunit.Sdk.XunitException("no Icon found");
 
     private static Icon? FindIconOrNull(Control root)
     {
