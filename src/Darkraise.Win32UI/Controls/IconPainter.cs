@@ -17,6 +17,18 @@ internal static class IconPainter
     public const float DefaultStrokeWidth = 1.5f;
 
     /// <summary>
+    /// The device-pixel thickness for an authored <paramref name="strokeWidth"/> on a glyph drawn at
+    /// <paramref name="scale"/> (the requested size over the 24-unit grid).
+    /// <para>
+    /// Every painter of a Lucide path goes through here rather than multiplying for itself. Several
+    /// controls carry their own copy of the parse-and-stroke sequence, and when the rule lived inline
+    /// in each of them most of the copies simply never got it — the glyph shrank with its slot while
+    /// the outline stayed at a flat device width, so the smaller the icon the bolder it read.
+    /// </para>
+    /// </summary>
+    public static float DeviceStroke(float strokeWidth, float scale) => strokeWidth * scale;
+
+    /// <summary>
     /// Stroke <paramref name="kind"/> into <paramref name="ctx"/> at
     /// (<paramref name="x"/>, <paramref name="y"/>) sized to
     /// <paramref name="size"/>, optionally rotated <paramref name="rotationDeg"/>
@@ -68,7 +80,7 @@ internal static class IconPainter
         ctx.StrokePath(
             path,
             color,
-            strokeWidth * scale,
+            DeviceStroke(strokeWidth, scale),
             lineCap: NativeConstants.LineCapRound,
             lineJoin: NativeConstants.LineJoinRound
         );

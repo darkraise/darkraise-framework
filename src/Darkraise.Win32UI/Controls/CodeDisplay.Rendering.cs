@@ -197,8 +197,7 @@ public partial class CodeDisplay
                         fx,
                         fy,
                         chev,
-                        Tokens.ForegroundSubtle,
-                        2.0f
+                        Tokens.ForegroundSubtle
                     );
                 }
                 // Bold as well as full-contrast on the caret's line: colour alone separates the two
@@ -1106,6 +1105,6 @@ public partial class CodeDisplay
             : Tokens.ForegroundMuted;
         float ix = r.X + (r.Width - CopyIconSize) / 2f;
         float iy = r.Y + (r.Height - CopyIconSize) / 2f;
-        IconPainter.Stroke(ctx, kind, ix, iy, CopyIconSize, color, 2f);
+        IconPainter.Stroke(ctx, kind, ix, iy, CopyIconSize, color);
     }
 }

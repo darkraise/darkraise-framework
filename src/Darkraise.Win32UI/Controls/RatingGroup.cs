@@ -264,7 +264,7 @@ public class RatingGroup : Control, IFrameTickable
             float x = cx - size / 2f;
             float y = cy - size / 2f;
 
-            IconPainter.Stroke(ctx, Icon, x, y, size, empty, 1.8f);
+            IconPainter.Stroke(ctx, Icon, x, y, size, empty, 1.35f);
 
             float frac = i < _fill.Length ? _fill[i] : 0f;
             if (frac >= 0.999f)

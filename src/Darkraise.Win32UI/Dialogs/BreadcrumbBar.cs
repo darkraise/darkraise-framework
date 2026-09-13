@@ -175,7 +175,7 @@ internal sealed class BreadcrumbBar : Control
                     area.Y + (area.Height - IconSize) / 2f,
                     IconSize,
                     t.Foreground,
-                    1.8f
+                    1.35f
                 );
                 textX += IconSize + IconGap;
             }
