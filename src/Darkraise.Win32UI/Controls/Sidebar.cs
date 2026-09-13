@@ -50,6 +50,7 @@ public class Sidebar : Panel, IFrameTickable
     private bool _reserveScrollbarLane = true;
     private bool _showHeaderWhenCollapsed;
     private bool _showEdgeDivider = true;
+    private bool _showFooterDivider = true;
     private int _headerStripHeight = 48;
     private Padding _headerPadding; // seeded from Tokens in the ctor: Tokens is an instance member
 
@@ -264,6 +265,24 @@ public class Sidebar : Panel, IFrameTickable
             if (_showEdgeDivider == value)
                 return;
             _showEdgeDivider = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Whether the hairline above the <see cref="Footer"/> slot is painted. True (the default) fences
+    /// the footer off as its own region, which a rail of text rows needs.
+    /// <para>False is for a rail whose footer already reads as separate — an icon rail with real space
+    /// under the last item, where the line only adds a seam across an otherwise open column.</para>
+    /// </summary>
+    public bool ShowFooterDivider
+    {
+        get => _showFooterDivider;
+        set
+        {
+            if (_showFooterDivider == value)
+                return;
+            _showFooterDivider = value;
             Invalidate();
         }
     }
@@ -534,7 +553,7 @@ public class Sidebar : Panel, IFrameTickable
 
         // Divider above the footer slot so it reads as its own region (the
         // header needs none — the scroll area's top edge separates it already).
-        if (_footerHost.Visible)
+        if (_showFooterDivider && _footerHost.Visible)
         {
             float y = _footerHost.Y - 0.5f;
             ctx.DrawLine(0, y, Width, y, Tokens.Border, 1f);
