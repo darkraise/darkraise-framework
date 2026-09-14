@@ -33,6 +33,15 @@ public class Menu : Control
 
     public List<MenuItem> Items { get; } = [];
 
+    /// <summary>
+    /// Raised with the top-level item whose dropdown is about to open, before its popup is built from
+    /// <see cref="MenuItem.Children"/>. The place to refresh state that moves without the host being
+    /// told — whether Undo has anything to undo, whether the clipboard holds text — so a row is resolved
+    /// when it is seen rather than when the bar was last rebuilt. Not raised for a childless item, which
+    /// runs its command instead of opening.
+    /// </summary>
+    public event Action<MenuItem>? DropdownOpening;
+
     protected override string GetWindowClassName() => "DarkraiseMenu";
 
     // ── Box model ──
@@ -281,6 +290,8 @@ public class Menu : Control
                 cmd.Execute(item.CommandParameter);
             return;
         }
+
+        DropdownOpening?.Invoke(item);
 
         var host = HostClientPoint(0, 0).Host;
         _openIndex = index;
