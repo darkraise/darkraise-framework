@@ -219,6 +219,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     // returns whether the write reached the clipboard, so callers can surface a failure instead of
     // silently swallowing it; its default is wired in the constructor because it needs the owner HWND.
     internal Func<string?> ClipboardGet { get; set; } = () => CodeClipboard.GetText();
+
+    // Separate from ClipboardGet because availability is asked far more often than text is read, and a
+    // read opens the clipboard, which is a lock other processes contend for.
+    internal Func<bool> ClipboardHasText { get; set; } = CodeClipboard.HasText;
     internal Func<string, bool> ClipboardSet { get; set; }
 
     // Search state. Matches are line-local (the query never contains a newline) and kept sorted by

@@ -10,7 +10,16 @@ using System.Collections.Generic;
 /// </summary>
 public partial class CodeDisplay
 {
-    private readonly record struct CommandEntry(Func<CodeDisplay, bool> CanExecute, Action<CodeDisplay> Execute);
+    /// <summary>
+    /// <see cref="CanExecute"/> is the guard: it decides whether a key is claimed, so tightening it lets
+    /// the key bubble to ancestors. <see cref="HasEffect"/> narrows only what a menu is told — Undo with
+    /// an empty stack still claims Ctrl+Z, but a menu greys the row because running it changes nothing.
+    /// </summary>
+    private readonly record struct CommandEntry(
+        Func<CodeDisplay, bool> CanExecute,
+        Action<CodeDisplay> Execute,
+        Func<CodeDisplay, bool>? HasEffect = null
+    );
 
     /// <summary>Available whenever the editor is editable; the guard every edit shares.</summary>
     private static readonly Func<CodeDisplay, bool> Editable = static e => !e.ReadOnly;
@@ -34,8 +43,11 @@ public partial class CodeDisplay
     }
 
     /// <summary>Whether <see cref="ExecuteCommand"/> would do something. What a menu item, a toolbar
-    /// button or a settings page asks before offering the command.</summary>
-    public bool CanExecuteCommand(CodeEditorCommand command) => Commands.TryGetValue(command, out var entry) && entry.CanExecute(this);
+    /// button or a settings page asks before offering the command. Stricter than ExecuteCommand's own
+    /// guard for Undo, Redo and Paste: with nothing to undo, redo or paste they still run (and claim
+    /// their key) but answer false here.</summary>
+    public bool CanExecuteCommand(CodeEditorCommand command) =>
+        Commands.TryGetValue(command, out var entry) && entry.CanExecute(this) && (entry.HasEffect?.Invoke(this) ?? true);
 
     /// <summary>The commands this control implements. A member of the enum that is absent is
     /// bindable but not yet runnable; the keymap keeps it, and asking to run it answers false.</summary>
@@ -62,9 +74,10 @@ public partial class CodeDisplay
         [CodeEditorCommand.BeginRename] = new(Editable, static e => e.BeginRename()),
         [CodeEditorCommand.Copy] = new(Always, static e => e.CopyForCommand()),
         [CodeEditorCommand.Cut] = new(Editable, static e => e.Cut()),
-        [CodeEditorCommand.Paste] = new(Editable, static e => e.Paste()),
-        [CodeEditorCommand.Undo] = new(Editable, static e => e.Undo()),
-        [CodeEditorCommand.Redo] = new(Editable, static e => e.Redo()),
+        // Cut and Copy have no HasEffect: with nothing selected they act on the line or the document.
+        [CodeEditorCommand.Paste] = new(Editable, static e => e.Paste(), static e => e.ClipboardHasText()),
+        [CodeEditorCommand.Undo] = new(Editable, static e => e.Undo(), static e => e.CanUndo),
+        [CodeEditorCommand.Redo] = new(Editable, static e => e.Redo(), static e => e.CanRedo),
         [CodeEditorCommand.SelectAll] = new(Always, static e => e.SelectAll()),
         [CodeEditorCommand.ZoomIn] = new(Always, static e => e.ZoomIn()),
         [CodeEditorCommand.ZoomOut] = new(Always, static e => e.ZoomOut()),
@@ -234,7 +247,8 @@ public partial class CodeDisplay
 
     /// <summary>Run the legacy layer headlessly, for a characterization test that must drive the
     /// same ordered table the key handler drives.</summary>
-    internal bool TryHandleLegacyBindingForTest(int keyCode, bool ctrl, bool shift, bool alt) => TryHandleLegacyBinding(keyCode, ctrl, shift, alt);
+    internal bool TryHandleLegacyBindingForTest(int keyCode, bool ctrl, bool shift, bool alt) =>
+        TryHandleLegacyBinding(keyCode, ctrl, shift, alt);
 
     /// <summary>
     /// Copy's policy, which the preset owns rather than the binding. A selection is copied unchanged

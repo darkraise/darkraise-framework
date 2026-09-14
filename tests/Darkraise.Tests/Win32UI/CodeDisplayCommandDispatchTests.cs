@@ -42,6 +42,7 @@ public class CodeDisplayCommandDispatchTests
                 return true;
             };
             Editor.ClipboardGet = () => Clipboard;
+            Editor.ClipboardHasText = () => Clipboard.Length > 0;
             Editor.FindRequested += () => Events.Add("find");
             Editor.ReplaceRequested += () => Events.Add("replace");
             Editor.GoToLineRequested += () => Events.Add("goto");
@@ -90,177 +91,221 @@ public class CodeDisplayCommandDispatchTests
     /// How to make each command applicable, and what to look at afterwards. A command missing from
     /// here fails the coverage check below, so the registry cannot gain an entry nothing watches.
     /// </summary>
-    private static readonly Dictionary<CodeEditorCommand, (Action<Probe> Prepare, Func<Probe, bool> Observed)> Expectations = new()
-    {
-        [CodeEditorCommand.ShowSignatureHelp] = (
-            static p =>
-            {
-                p.Editor.Code = "M(";
-                p.Editor.AddSignatureHelpProvider(new AnySignature());
-                End(p);
-            },
-            static p => p.Editor.DebugSignatureActive
-        ),
-        [CodeEditorCommand.ShowGoToSymbol] = (Symbols, static p => p.Editor.DebugSymbolPickerActive),
-        [CodeEditorCommand.NextDiagnostic] = (Diagnose, static p => p.Editor.CaretLine == 2),
-        [CodeEditorCommand.PreviousDiagnostic] = (Diagnose, static p => p.Editor.CaretLine == 2),
-        [CodeEditorCommand.NextChange] = (Changed, static p => p.Editor.CaretLine == 1),
-        [CodeEditorCommand.PreviousChange] = (Changed, static p => p.Editor.CaretLine == 1),
-        [CodeEditorCommand.TriggerCompletion] = (
-            static p =>
-            {
-                p.Editor.Code = "alphabet\nalp";
-                Caret(p, 1);
-                End(p);
-            },
-            static p => p.Editor.IsCompletionActive
-        ),
-        [CodeEditorCommand.ShowCodeActions] = (
-            static p =>
-            {
-                p.Editor.AddCodeActionProvider(new OneAction());
-                p.Editor.SetDiagnostics([Problem(0)]);
-            },
-            static p => p.Editor.DebugCodeActionMenuActive
-        ),
-        [CodeEditorCommand.ToggleBookmark] = (static _ => { }, static p => p.Editor.Bookmarks.Count == 1),
-        [CodeEditorCommand.NextBookmark] = (Bookmarked, static p => p.Editor.CaretLine == 2),
-        [CodeEditorCommand.PreviousBookmark] = (Bookmarked, static p => p.Editor.CaretLine == 2),
-        [CodeEditorCommand.ClearBookmarks] = (Bookmarked, static p => p.Editor.Bookmarks.Count == 0),
-        [CodeEditorCommand.BeginRename] = (static _ => { }, static p => p.Editor.DebugRenameActive),
-        [CodeEditorCommand.Copy] = (static _ => { }, static p => p.Clipboard == Sample),
-        [CodeEditorCommand.Cut] = (static _ => { }, static p => p.Clipboard.StartsWith("alpha", StringComparison.Ordinal) && !p.Editor.Code.StartsWith("alpha", StringComparison.Ordinal)),
-        [CodeEditorCommand.Paste] = (
-            static p =>
-            {
-                p.Editor.SelectAll();
-                p.Editor.Cut(); // fills the probe's clipboard and empties the document
-            },
-            static p => p.Editor.Code.StartsWith("alpha", StringComparison.Ordinal)
-        ),
-        [CodeEditorCommand.Undo] = (Typed, static p => p.Editor.Code == Sample),
-        [CodeEditorCommand.Redo] = (
-            static p =>
-            {
-                Typed(p);
-                p.Editor.Undo();
-            },
-            static p => p.Editor.Code != Sample
-        ),
-        [CodeEditorCommand.SelectAll] = (static _ => { }, static p => p.Editor.SelectionLength == Sample.Length),
-        [CodeEditorCommand.ZoomIn] = (static _ => { }, static p => p.Editor.FontSize > 12f),
-        [CodeEditorCommand.ZoomOut] = (static p => p.Editor.FontSize = 20f, static p => p.Editor.FontSize < 20f),
-        [CodeEditorCommand.ResetZoom] = (static p => p.Editor.FontSize = 22f, static p => Math.Abs(p.Editor.FontSize - 22f) > 0.01f),
-        [CodeEditorCommand.ToggleWordWrap] = (static _ => { }, static p => p.Editor.WordWrap),
-        [CodeEditorCommand.ToggleLineComment] = (CSharp, static p => p.Editor.Code.StartsWith("//", StringComparison.Ordinal)),
-        [CodeEditorCommand.ToggleBlockComment] = (
-            static p =>
-            {
-                CSharp(p);
-                SelectWord(p);
-            },
-            static p => p.Editor.Code.Contains("/*", StringComparison.Ordinal)
-        ),
-        [CodeEditorCommand.Find] = (static _ => { }, static p => p.Events.Contains("find")),
-        [CodeEditorCommand.Replace] = (static _ => { }, static p => p.Events.Contains("replace")),
-        [CodeEditorCommand.GoToLine] = (static _ => { }, static p => p.Events.Contains("goto")),
-        [CodeEditorCommand.AddNextOccurrence] = (static _ => { }, static p => p.Editor.SelectionLength > 0),
-        [CodeEditorCommand.SelectAllOccurrences] = (
-            static p =>
-            {
-                p.Editor.Code = "one\none";
-                Select(p, 3); // exactly "one" — a selection that crossed the newline would match nothing
-            },
-            static p => p.Editor.CaretCount > 1
-        ),
-        [CodeEditorCommand.SelectCurrentLine] = (static _ => { }, static p => p.Editor.SelectionLength > 0),
-        [CodeEditorCommand.FindNext] = (Searched, static p => p.Editor.CaretLine == 2),
-        [CodeEditorCommand.FindPrevious] = (Searched, static p => p.Editor.CaretLine == 2),
-        [CodeEditorCommand.Dismiss] = (Searched, static p => p.Editor.SearchQuery.Length == 0),
-        [CodeEditorCommand.JumpToMatchingBracket] = (OnBracket, static p => p.Editor.CaretColumn != 15),
-        [CodeEditorCommand.SelectToMatchingBracket] = (OnBracket, static p => p.Editor.SelectionLength > 0),
-        [CodeEditorCommand.Indent] = (static _ => { }, static p => p.Editor.Code.StartsWith("    alpha", StringComparison.Ordinal)),
-        [CodeEditorCommand.Outdent] = (static p => p.Editor.Code = "    alpha", static p => p.Editor.Code.StartsWith("alpha", StringComparison.Ordinal)),
-        [CodeEditorCommand.DeleteWordBackward] = (
-            static p =>
-            {
-                Caret(p, 1);
-                End(p);
-            },
-            static p => !p.Editor.Code.Contains("delta", StringComparison.Ordinal)
-        ),
-        [CodeEditorCommand.DeleteWordForward] = (static _ => { }, static p => !p.Editor.Code.StartsWith("alpha", StringComparison.Ordinal)),
-        [CodeEditorCommand.InsertLineAbove] = (static _ => { }, static p => p.Editor.Code.StartsWith('\n')),
-        [CodeEditorCommand.InsertLineBelow] = (static _ => { }, static p => p.Editor.CaretLine == 1),
-        [CodeEditorCommand.TransposeChars] = (
-            static p =>
-            {
-                p.Editor.HandleKey(Right, ctrl: false, shift: false);
-                p.Editor.HandleKey(Right, ctrl: false, shift: false);
-            },
-            static p => p.Editor.Code.StartsWith("apl", StringComparison.Ordinal) || p.Editor.Code.StartsWith("laph", StringComparison.Ordinal)
-        ),
-        [CodeEditorCommand.AddCaretAbove] = (static p => Caret(p, 2), static p => p.Editor.CaretCount == 2),
-        [CodeEditorCommand.AddCaretBelow] = (static _ => { }, static p => p.Editor.CaretCount == 2),
-        [CodeEditorCommand.MoveLineUp] = (static p => Caret(p, 1), static p => p.Editor.Code.StartsWith("gamma", StringComparison.Ordinal)),
-        [CodeEditorCommand.MoveLineDown] = (static _ => { }, static p => p.Editor.Code.StartsWith("gamma", StringComparison.Ordinal)),
-        [CodeEditorCommand.DuplicateLinesAbove] = (
-            static _ => { },
-            static p => p.Editor.Code.StartsWith("alpha beta (one)\nalpha beta (one)", StringComparison.Ordinal)
-        ),
-        [CodeEditorCommand.DuplicateLinesBelow] = (
-            static _ => { },
-            static p => p.Editor.Code.StartsWith("alpha beta (one)\nalpha beta (one)", StringComparison.Ordinal)
-        ),
-        [CodeEditorCommand.DeleteLines] = (static _ => { }, static p => p.Editor.Code.StartsWith("gamma", StringComparison.Ordinal)),
-        [CodeEditorCommand.JoinLines] = (static _ => { }, static p => p.Editor.Code.StartsWith("alpha beta (one) gamma", StringComparison.Ordinal)),
-        [CodeEditorCommand.ExpandSelection] = (static _ => { }, static p => p.Editor.SelectionLength > 0),
-        // Shrink walks back down the stack Expand built, so the fixture has to have expanded first.
-        [CodeEditorCommand.ShrinkSelection] = (
-            static p =>
-            {
-                p.Editor.ExpandSelection();
-                p.Editor.ExpandSelection();
-                p.Mark = p.Editor.SelectionLength;
-            },
-            static p => p.Editor.SelectionLength < p.Mark
-        ),
-        [CodeEditorCommand.CommentSelection] = (CSharp, static p => p.Editor.Code.StartsWith("//", StringComparison.Ordinal)),
-        [CodeEditorCommand.UncommentSelection] = (
-            static p =>
-            {
-                CSharp(p);
-                p.Editor.ToggleLineComment(); // something to uncomment
-            },
-            static p => !p.Editor.Code.StartsWith("//", StringComparison.Ordinal)
-        ),
-        [CodeEditorCommand.DuplicateLine] = (static _ => { }, static p => p.Editor.Code.StartsWith("alpha beta (one)\nalpha beta (one)", StringComparison.Ordinal)),
-        [CodeEditorCommand.CutLine] = (
-            static _ => { },
-            static p => p.Clipboard == "alpha beta (one)\n" && p.Editor.Code.StartsWith("gamma", StringComparison.Ordinal)
-        ),
-        [CodeEditorCommand.ToggleFold] = (Foldable, static p => p.Editor.IsFolded(0)),
-        [CodeEditorCommand.ToggleAllFolds] = (Foldable, static p => p.Editor.IsFolded(0)),
-        [CodeEditorCommand.FoldAll] = (Foldable, static p => p.Editor.IsFolded(0)),
-        [CodeEditorCommand.UnfoldAll] = (
-            static p =>
-            {
-                Foldable(p);
-                p.Editor.FoldAll();
-            },
-            static p => !p.Editor.IsFolded(0)
-        ),
-        [CodeEditorCommand.MakeUppercase] = (SelectWord, static p => p.Editor.Code.StartsWith("ALPHA", StringComparison.Ordinal)),
-        [CodeEditorCommand.MakeLowercase] = (
-            static p =>
-            {
-                p.Editor.Code = "ALPHA beta";
-                SelectWord(p);
-            },
-            static p => p.Editor.Code.StartsWith("alpha", StringComparison.Ordinal)
-        ),
-        [CodeEditorCommand.TrimTrailingWhitespace] = (static _ => { }, static p => !p.Editor.Code.Contains("zeta   ", StringComparison.Ordinal)),
-    };
+    private static readonly Dictionary<CodeEditorCommand, (Action<Probe> Prepare, Func<Probe, bool> Observed)> Expectations =
+        new()
+        {
+            [CodeEditorCommand.ShowSignatureHelp] = (
+                static p =>
+                {
+                    p.Editor.Code = "M(";
+                    p.Editor.AddSignatureHelpProvider(new AnySignature());
+                    End(p);
+                },
+                static p => p.Editor.DebugSignatureActive
+            ),
+            [CodeEditorCommand.ShowGoToSymbol] = (Symbols, static p => p.Editor.DebugSymbolPickerActive),
+            [CodeEditorCommand.NextDiagnostic] = (Diagnose, static p => p.Editor.CaretLine == 2),
+            [CodeEditorCommand.PreviousDiagnostic] = (Diagnose, static p => p.Editor.CaretLine == 2),
+            [CodeEditorCommand.NextChange] = (Changed, static p => p.Editor.CaretLine == 1),
+            [CodeEditorCommand.PreviousChange] = (Changed, static p => p.Editor.CaretLine == 1),
+            [CodeEditorCommand.TriggerCompletion] = (
+                static p =>
+                {
+                    p.Editor.Code = "alphabet\nalp";
+                    Caret(p, 1);
+                    End(p);
+                },
+                static p => p.Editor.IsCompletionActive
+            ),
+            [CodeEditorCommand.ShowCodeActions] = (
+                static p =>
+                {
+                    p.Editor.AddCodeActionProvider(new OneAction());
+                    p.Editor.SetDiagnostics([Problem(0)]);
+                },
+                static p => p.Editor.DebugCodeActionMenuActive
+            ),
+            [CodeEditorCommand.ToggleBookmark] = (static _ => { }, static p => p.Editor.Bookmarks.Count == 1),
+            [CodeEditorCommand.NextBookmark] = (Bookmarked, static p => p.Editor.CaretLine == 2),
+            [CodeEditorCommand.PreviousBookmark] = (Bookmarked, static p => p.Editor.CaretLine == 2),
+            [CodeEditorCommand.ClearBookmarks] = (Bookmarked, static p => p.Editor.Bookmarks.Count == 0),
+            [CodeEditorCommand.BeginRename] = (static _ => { }, static p => p.Editor.DebugRenameActive),
+            [CodeEditorCommand.Copy] = (static _ => { }, static p => p.Clipboard == Sample),
+            [CodeEditorCommand.Cut] = (
+                static _ => { },
+                static p =>
+                    p.Clipboard.StartsWith("alpha", StringComparison.Ordinal)
+                    && !p.Editor.Code.StartsWith("alpha", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.Paste] = (
+                static p =>
+                {
+                    p.Editor.SelectAll();
+                    p.Editor.Cut(); // fills the probe's clipboard and empties the document
+                },
+                static p => p.Editor.Code.StartsWith("alpha", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.Undo] = (Typed, static p => p.Editor.Code == Sample),
+            [CodeEditorCommand.Redo] = (
+                static p =>
+                {
+                    Typed(p);
+                    p.Editor.Undo();
+                },
+                static p => p.Editor.Code != Sample
+            ),
+            [CodeEditorCommand.SelectAll] = (static _ => { }, static p => p.Editor.SelectionLength == Sample.Length),
+            [CodeEditorCommand.ZoomIn] = (static _ => { }, static p => p.Editor.FontSize > 12f),
+            [CodeEditorCommand.ZoomOut] = (static p => p.Editor.FontSize = 20f, static p => p.Editor.FontSize < 20f),
+            [CodeEditorCommand.ResetZoom] = (
+                static p => p.Editor.FontSize = 22f,
+                static p => Math.Abs(p.Editor.FontSize - 22f) > 0.01f
+            ),
+            [CodeEditorCommand.ToggleWordWrap] = (static _ => { }, static p => p.Editor.WordWrap),
+            [CodeEditorCommand.ToggleLineComment] = (
+                CSharp,
+                static p => p.Editor.Code.StartsWith("//", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.ToggleBlockComment] = (
+                static p =>
+                {
+                    CSharp(p);
+                    SelectWord(p);
+                },
+                static p => p.Editor.Code.Contains("/*", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.Find] = (static _ => { }, static p => p.Events.Contains("find")),
+            [CodeEditorCommand.Replace] = (static _ => { }, static p => p.Events.Contains("replace")),
+            [CodeEditorCommand.GoToLine] = (static _ => { }, static p => p.Events.Contains("goto")),
+            [CodeEditorCommand.AddNextOccurrence] = (static _ => { }, static p => p.Editor.SelectionLength > 0),
+            [CodeEditorCommand.SelectAllOccurrences] = (
+                static p =>
+                {
+                    p.Editor.Code = "one\none";
+                    Select(p, 3); // exactly "one" — a selection that crossed the newline would match nothing
+                },
+                static p => p.Editor.CaretCount > 1
+            ),
+            [CodeEditorCommand.SelectCurrentLine] = (static _ => { }, static p => p.Editor.SelectionLength > 0),
+            [CodeEditorCommand.FindNext] = (Searched, static p => p.Editor.CaretLine == 2),
+            [CodeEditorCommand.FindPrevious] = (Searched, static p => p.Editor.CaretLine == 2),
+            [CodeEditorCommand.Dismiss] = (Searched, static p => p.Editor.SearchQuery.Length == 0),
+            [CodeEditorCommand.JumpToMatchingBracket] = (OnBracket, static p => p.Editor.CaretColumn != 15),
+            [CodeEditorCommand.SelectToMatchingBracket] = (OnBracket, static p => p.Editor.SelectionLength > 0),
+            [CodeEditorCommand.Indent] = (
+                static _ => { },
+                static p => p.Editor.Code.StartsWith("    alpha", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.Outdent] = (
+                static p => p.Editor.Code = "    alpha",
+                static p => p.Editor.Code.StartsWith("alpha", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.DeleteWordBackward] = (
+                static p =>
+                {
+                    Caret(p, 1);
+                    End(p);
+                },
+                static p => !p.Editor.Code.Contains("delta", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.DeleteWordForward] = (
+                static _ => { },
+                static p => !p.Editor.Code.StartsWith("alpha", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.InsertLineAbove] = (static _ => { }, static p => p.Editor.Code.StartsWith('\n')),
+            [CodeEditorCommand.InsertLineBelow] = (static _ => { }, static p => p.Editor.CaretLine == 1),
+            [CodeEditorCommand.TransposeChars] = (
+                static p =>
+                {
+                    p.Editor.HandleKey(Right, ctrl: false, shift: false);
+                    p.Editor.HandleKey(Right, ctrl: false, shift: false);
+                },
+                static p =>
+                    p.Editor.Code.StartsWith("apl", StringComparison.Ordinal)
+                    || p.Editor.Code.StartsWith("laph", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.AddCaretAbove] = (static p => Caret(p, 2), static p => p.Editor.CaretCount == 2),
+            [CodeEditorCommand.AddCaretBelow] = (static _ => { }, static p => p.Editor.CaretCount == 2),
+            [CodeEditorCommand.MoveLineUp] = (
+                static p => Caret(p, 1),
+                static p => p.Editor.Code.StartsWith("gamma", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.MoveLineDown] = (
+                static _ => { },
+                static p => p.Editor.Code.StartsWith("gamma", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.DuplicateLinesAbove] = (
+                static _ => { },
+                static p => p.Editor.Code.StartsWith("alpha beta (one)\nalpha beta (one)", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.DuplicateLinesBelow] = (
+                static _ => { },
+                static p => p.Editor.Code.StartsWith("alpha beta (one)\nalpha beta (one)", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.DeleteLines] = (
+                static _ => { },
+                static p => p.Editor.Code.StartsWith("gamma", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.JoinLines] = (
+                static _ => { },
+                static p => p.Editor.Code.StartsWith("alpha beta (one) gamma", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.ExpandSelection] = (static _ => { }, static p => p.Editor.SelectionLength > 0),
+            // Shrink walks back down the stack Expand built, so the fixture has to have expanded first.
+            [CodeEditorCommand.ShrinkSelection] = (
+                static p =>
+                {
+                    p.Editor.ExpandSelection();
+                    p.Editor.ExpandSelection();
+                    p.Mark = p.Editor.SelectionLength;
+                },
+                static p => p.Editor.SelectionLength < p.Mark
+            ),
+            [CodeEditorCommand.CommentSelection] = (CSharp, static p => p.Editor.Code.StartsWith("//", StringComparison.Ordinal)),
+            [CodeEditorCommand.UncommentSelection] = (
+                static p =>
+                {
+                    CSharp(p);
+                    p.Editor.ToggleLineComment(); // something to uncomment
+                },
+                static p => !p.Editor.Code.StartsWith("//", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.DuplicateLine] = (
+                static _ => { },
+                static p => p.Editor.Code.StartsWith("alpha beta (one)\nalpha beta (one)", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.CutLine] = (
+                static _ => { },
+                static p => p.Clipboard == "alpha beta (one)\n" && p.Editor.Code.StartsWith("gamma", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.ToggleFold] = (Foldable, static p => p.Editor.IsFolded(0)),
+            [CodeEditorCommand.ToggleAllFolds] = (Foldable, static p => p.Editor.IsFolded(0)),
+            [CodeEditorCommand.FoldAll] = (Foldable, static p => p.Editor.IsFolded(0)),
+            [CodeEditorCommand.UnfoldAll] = (
+                static p =>
+                {
+                    Foldable(p);
+                    p.Editor.FoldAll();
+                },
+                static p => !p.Editor.IsFolded(0)
+            ),
+            [CodeEditorCommand.MakeUppercase] = (
+                SelectWord,
+                static p => p.Editor.Code.StartsWith("ALPHA", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.MakeLowercase] = (
+                static p =>
+                {
+                    p.Editor.Code = "ALPHA beta";
+                    SelectWord(p);
+                },
+                static p => p.Editor.Code.StartsWith("alpha", StringComparison.Ordinal)
+            ),
+            [CodeEditorCommand.TrimTrailingWhitespace] = (
+                static _ => { },
+                static p => !p.Editor.Code.Contains("zeta   ", StringComparison.Ordinal)
+            ),
+        };
 
     private const int Right = 0x27,
         End_ = 0x23,
@@ -280,7 +325,8 @@ public class CodeDisplayCommandDispatchTests
 
     private static void Diagnose(Probe p) => p.Editor.SetDiagnostics([Problem(2)]);
 
-    private static void Changed(Probe p) => p.Editor.SetBaseline("alpha beta (one)\nWAS SOMETHING ELSE\nepsilon zeta   \nlast line");
+    private static void Changed(Probe p) =>
+        p.Editor.SetBaseline("alpha beta (one)\nWAS SOMETHING ELSE\nepsilon zeta   \nlast line");
 
     private static void Bookmarked(Probe p)
     {
@@ -370,7 +416,16 @@ public class CodeDisplayCommandDispatchTests
     public void ReadOnly_RefusesTheEditsAndKeepsTheReading()
     {
         var locked = new Probe(readOnly: true).Editor;
-        foreach (var edit in new[] { CodeEditorCommand.Cut, CodeEditorCommand.Paste, CodeEditorCommand.Undo, CodeEditorCommand.Indent, CodeEditorCommand.DeleteLines })
+        foreach (
+            var edit in new[]
+            {
+                CodeEditorCommand.Cut,
+                CodeEditorCommand.Paste,
+                CodeEditorCommand.Undo,
+                CodeEditorCommand.Indent,
+                CodeEditorCommand.DeleteLines,
+            }
+        )
             Assert.False(locked.CanExecuteCommand(edit));
 
         // Reading, navigating and bookmarking are what a read-only file is for.
@@ -401,6 +456,38 @@ public class CodeDisplayCommandDispatchTests
 
         Assert.False(editor.CanExecuteCommand(unknown));
         Assert.False(editor.ExecuteCommand(unknown));
+    }
+
+    [Fact]
+    public void UndoRedoAndPaste_AreOfferedOnlyWhenTheyWouldChangeSomething()
+    {
+        var probe = new Probe();
+        var editor = probe.Editor;
+        Assert.False(editor.CanExecuteCommand(CodeEditorCommand.Undo));
+        Assert.False(editor.CanExecuteCommand(CodeEditorCommand.Redo));
+        Assert.False(editor.CanExecuteCommand(CodeEditorCommand.Paste));
+
+        Typed(probe);
+        Assert.True(editor.CanExecuteCommand(CodeEditorCommand.Undo));
+        Assert.False(editor.CanExecuteCommand(CodeEditorCommand.Redo));
+
+        editor.Undo();
+        Assert.True(editor.CanExecuteCommand(CodeEditorCommand.Redo));
+
+        editor.ExecuteCommand(CodeEditorCommand.Copy);
+        Assert.True(editor.CanExecuteCommand(CodeEditorCommand.Paste));
+    }
+
+    /// <summary>The narrowing is for menus only: the guard that decides whether a key is claimed is
+    /// unchanged, so running them with nothing to do still answers true.</summary>
+    [Fact]
+    public void UndoRedoAndPaste_WithNothingToDo_StillRun()
+    {
+        var editor = new Probe().Editor;
+        Assert.True(editor.ExecuteCommand(CodeEditorCommand.Undo));
+        Assert.True(editor.ExecuteCommand(CodeEditorCommand.Redo));
+        Assert.True(editor.ExecuteCommand(CodeEditorCommand.Paste));
+        Assert.Equal(Sample, editor.Code);
     }
 
     // ── The shipped bindings, unchanged ──

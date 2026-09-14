@@ -72,7 +72,10 @@ public class CodeDisplayKeymapTests
     [Fact]
     public void TheSameSequenceOnTwoCommandsIsAConflict()
     {
-        var conflicts = CodeEditorKeymap.Validate([Bind(CodeEditorCommand.Cut, Single("Ctrl+X")), Bind(CodeEditorCommand.Copy, Single("Ctrl+X"))]);
+        var conflicts = CodeEditorKeymap.Validate([
+            Bind(CodeEditorCommand.Cut, Single("Ctrl+X")),
+            Bind(CodeEditorCommand.Copy, Single("Ctrl+X")),
+        ]);
 
         var conflict = Assert.Single(conflicts);
         Assert.Equal(CodeEditorCommand.Cut, conflict.Existing);
@@ -83,7 +86,10 @@ public class CodeDisplayKeymapTests
     [Fact]
     public void TheSameBindingListedTwiceIsNotAConflict()
     {
-        var conflicts = CodeEditorKeymap.Validate([Bind(CodeEditorCommand.Cut, Single("Ctrl+X")), Bind(CodeEditorCommand.Cut, Single("Ctrl+X"))]);
+        var conflicts = CodeEditorKeymap.Validate([
+            Bind(CodeEditorCommand.Cut, Single("Ctrl+X")),
+            Bind(CodeEditorCommand.Cut, Single("Ctrl+X")),
+        ]);
 
         Assert.Empty(conflicts);
     }
@@ -91,9 +97,10 @@ public class CodeDisplayKeymapTests
     [Fact]
     public void AliasesForOneCommandAreNotConflicts()
     {
-        var conflicts = CodeEditorKeymap.Validate(
-            [Bind(CodeEditorCommand.Redo, Single("Ctrl+Y")), Bind(CodeEditorCommand.Redo, Single("Ctrl+Shift+Z"))]
-        );
+        var conflicts = CodeEditorKeymap.Validate([
+            Bind(CodeEditorCommand.Redo, Single("Ctrl+Y")),
+            Bind(CodeEditorCommand.Redo, Single("Ctrl+Shift+Z")),
+        ]);
 
         Assert.Empty(conflicts);
     }
@@ -101,9 +108,10 @@ public class CodeDisplayKeymapTests
     [Fact]
     public void ASingleStrokeThatIsAlsoAPrefixIsAConflict()
     {
-        var conflicts = CodeEditorKeymap.Validate(
-            [Bind(CodeEditorCommand.Cut, Single("Ctrl+K")), Bind(CodeEditorCommand.ToggleBookmark, Two("Ctrl+K", "Ctrl+K"))]
-        );
+        var conflicts = CodeEditorKeymap.Validate([
+            Bind(CodeEditorCommand.Cut, Single("Ctrl+K")),
+            Bind(CodeEditorCommand.ToggleBookmark, Two("Ctrl+K", "Ctrl+K")),
+        ]);
 
         var conflict = Assert.Single(conflicts);
         Assert.Equal(CodeEditorCommand.Cut, conflict.Existing);
@@ -116,9 +124,10 @@ public class CodeDisplayKeymapTests
     [Fact]
     public void APrefixShadowedByALaterSingleStrokeIsAlsoAConflict()
     {
-        var conflicts = CodeEditorKeymap.Validate(
-            [Bind(CodeEditorCommand.ToggleBookmark, Two("Ctrl+K", "Ctrl+K")), Bind(CodeEditorCommand.Cut, Single("Ctrl+K"))]
-        );
+        var conflicts = CodeEditorKeymap.Validate([
+            Bind(CodeEditorCommand.ToggleBookmark, Two("Ctrl+K", "Ctrl+K")),
+            Bind(CodeEditorCommand.Cut, Single("Ctrl+K")),
+        ]);
 
         var conflict = Assert.Single(conflicts);
         Assert.Equal(CodeEditorCommand.ToggleBookmark, conflict.Existing);
@@ -128,13 +137,11 @@ public class CodeDisplayKeymapTests
     [Fact]
     public void TwoSequencesSharingOnlyTheirFirstStrokeAreNotConflicts()
     {
-        var conflicts = CodeEditorKeymap.Validate(
-            [
-                Bind(CodeEditorCommand.CommentSelection, Two("Ctrl+K", "Ctrl+C")),
-                Bind(CodeEditorCommand.UncommentSelection, Two("Ctrl+K", "Ctrl+U")),
-                Bind(CodeEditorCommand.ClearBookmarks, Two("Ctrl+K", "Ctrl+L")),
-            ]
-        );
+        var conflicts = CodeEditorKeymap.Validate([
+            Bind(CodeEditorCommand.CommentSelection, Two("Ctrl+K", "Ctrl+C")),
+            Bind(CodeEditorCommand.UncommentSelection, Two("Ctrl+K", "Ctrl+U")),
+            Bind(CodeEditorCommand.ClearBookmarks, Two("Ctrl+K", "Ctrl+L")),
+        ]);
 
         Assert.Empty(conflicts);
     }
@@ -162,8 +169,12 @@ public class CodeDisplayKeymapTests
             new HashSet<CodeEditorCommand> { CodeEditorCommand.JoinLines }
         );
 
-        Assert.Throws<ArgumentException>(
-            () => cd.ApplyBindings(CodeEditorPreset.Current, [Bind(CodeEditorCommand.Cut, Single("Ctrl+X")), Bind(CodeEditorCommand.Copy, Single("Ctrl+X"))], None)
+        Assert.Throws<ArgumentException>(() =>
+            cd.ApplyBindings(
+                CodeEditorPreset.Current,
+                [Bind(CodeEditorCommand.Cut, Single("Ctrl+X")), Bind(CodeEditorCommand.Copy, Single("Ctrl+X"))],
+                None
+            )
         );
 
         string before = cd.Code;
@@ -583,7 +594,8 @@ public class CodeDisplayKeymapTests
 
     // ── The shipped presets ──
 
-    private static void Vs(CodeDisplay cd) => cd.ApplyBindings(CodeEditorPreset.VisualStudio2022, CodeEditorKeymapPresets.VisualStudio2022, None);
+    private static void Vs(CodeDisplay cd) =>
+        cd.ApplyBindings(CodeEditorPreset.VisualStudio2022, CodeEditorKeymapPresets.VisualStudio2022, None);
 
     private static bool Press(CodeDisplay cd, KeySequence sequence)
     {
@@ -646,6 +658,33 @@ public class CodeDisplayKeymapTests
 
             Assert.True(Press(cd, binding.Sequence), $"{preset}: {binding.Sequence.Format()} did not claim {binding.Command}.");
         }
+    }
+
+    /// <summary>
+    /// The shipped-binding theory above skips a command its registry says cannot run, and Undo, Redo
+    /// and Paste say exactly that on an untouched editor with an empty clipboard. Their keys must still
+    /// be claimed there: a Ctrl+Z that bubbled out of an editor with nothing to undo would reach
+    /// whatever ancestor has an undo of its own.
+    /// </summary>
+    [Theory]
+    [InlineData(CodeEditorPreset.Current)]
+    [InlineData(CodeEditorPreset.VisualStudio2022)]
+    public void UndoRedoAndPasteWithNothingToDoStillClaimTheirKeys(CodeEditorPreset preset)
+    {
+        var commands = new[] { CodeEditorCommand.Undo, CodeEditorCommand.Redo, CodeEditorCommand.Paste };
+        int checkedBindings = 0;
+        foreach (var binding in CodeEditorKeymapPresets.For(preset).Where(b => commands.Contains(b.Command)))
+        {
+            var (cd, _) = Editor();
+            cd.ClipboardGet = static () => null;
+            cd.ClipboardHasText = static () => false;
+            cd.ApplyBindings(preset, CodeEditorKeymapPresets.For(preset), None);
+            Assert.False(cd.CanExecuteCommand(binding.Command));
+
+            Assert.True(Press(cd, binding.Sequence), $"{preset}: {binding.Sequence.Format()} bubbled out of {binding.Command}.");
+            checkedBindings++;
+        }
+        Assert.True(checkedBindings >= commands.Length);
     }
 
     [Fact]
