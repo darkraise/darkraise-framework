@@ -47,8 +47,9 @@ public class TabControlLayoutTests
         Assert.True(arrange.Height < 300, $"content must sit below the tab strip, got height {arrange.Height}");
     }
 
-    [Fact]
-    public void ReorderDrag_BelowAndPastTheStrip_KeepsTheTabInTheStripAndLandsItLast()
+    private static readonly Rectangle ThreeTabArea = new(0, 0, 600, 300);
+
+    private static TabControl ThreeFixedTabs()
     {
         var tc = new TabControl
         {
@@ -60,7 +61,41 @@ public class TabControlLayoutTests
         tc.IsVisualNode = true;
         foreach (var header in new[] { "Alpha", "Beta", "Gamma" })
             tc.AddTab(new TabItem(header));
-        var contentArea = new Rectangle(0, 0, 600, 300);
+        return tc;
+    }
+
+    private static RecordingDrawingContext.RecordedText PaintedHeader(TabControl tc, string header)
+    {
+        var ctx = new RecordingDrawingContext();
+        tc.OnPaintContent(ctx, ThreeTabArea);
+        return ctx.Texts.Single(t => t.Text == header);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReorderDrag_EndedInItsOwnSlot_SnapsTheTabBack(bool cancelWithEscape)
+    {
+        var tc = ThreeFixedTabs();
+        var before = PaintedHeader(tc, "Alpha");
+
+        tc.OnMouseDown(MouseButton.Left, 60, 10);
+        tc.OnMouseMove(100, 10); // past the drag threshold, still short of Beta's centre
+        PaintedHeader(tc, "Alpha"); // the drag frame the user sees before releasing
+        if (cancelWithEscape)
+            tc.OnKeyDown(0x1B);
+        else
+            tc.OnMouseUp(MouseButton.Left, 100, 10);
+
+        Assert.Equal(["Alpha", "Beta", "Gamma"], tc.Tabs.Select(t => t.Header));
+        Assert.Equal(before, PaintedHeader(tc, "Alpha"));
+    }
+
+    [Fact]
+    public void ReorderDrag_BelowAndPastTheStrip_KeepsTheTabInTheStripAndLandsItLast()
+    {
+        var tc = ThreeFixedTabs();
+        var contentArea = ThreeTabArea;
 
         var atRest = new RecordingDrawingContext();
         tc.OnPaintContent(atRest, contentArea);

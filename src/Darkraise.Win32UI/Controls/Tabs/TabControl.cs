@@ -47,6 +47,7 @@ public partial class TabControl : ContainerControl, IScrollable
     private TabStripLayoutResult _lastLayout = new();
     private int _currentStripHeight = ThemeManager.Current.Cell;
     private bool _layoutDirty = true;
+    private bool _layoutHasDragShift;
 
     private readonly TabKeyboardController _keyboard;
     private readonly TabOverflowController _overflow = new();
@@ -817,7 +818,10 @@ public partial class TabControl : ContainerControl, IScrollable
     {
         base.OnMouseLeave();
         if (_drag.Phase != TabDragPhase.Idle)
+        {
             _drag.HandleMouseExit();
+            Invalidate();
+        }
         if (_hoverIndex != -1)
         {
             _hoverIndex = -1;
@@ -1226,7 +1230,9 @@ public partial class TabControl : ContainerControl, IScrollable
 
         var stripBounds = GetStripBounds(contentArea, Tokens.Cell);
         var renderer = GetActiveRenderer();
-        bool needsLayout = _layoutDirty || _drag.Phase == TabDragPhase.Dragging;
+        // A drag that ends in its own slot, or is cancelled, changes no tab, so nothing else dirties the
+        // layout: the cached bounds would keep the last drag frame and leave the tab where it was dropped.
+        bool needsLayout = _layoutDirty || _drag.Phase == TabDragPhase.Dragging || _layoutHasDragShift;
 
         if (needsLayout)
         {
@@ -1299,6 +1305,7 @@ public partial class TabControl : ContainerControl, IScrollable
                 overflow: OverflowMode
             );
             _layoutDirty = false;
+            _layoutHasDragShift = _drag.Phase == TabDragPhase.Dragging;
             _measureCtx = null;
         }
 
