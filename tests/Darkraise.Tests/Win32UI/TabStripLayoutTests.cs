@@ -432,36 +432,83 @@ public class TabStripLayoutTests
         Assert.Equal(36, result.TabBounds[2].Height);
     }
 
-    [Fact]
-    public void DragState_ShiftsNeighborsToMakeRoomAtDropTarget()
-    {
-        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") };
-        var drag = new TabDragState
-        {
-            DraggedIndex = 0,
-            DropTargetIndex = 2,
-            DragGhostOffsetX = 150,
-            DragGhostOffsetY = 0,
-        };
-
-        var result = TabStripLayout.ComputeBounds(
-            tabs: tabs,
+    private static TabStripLayoutResult ThreeTabsDragged(
+        int from,
+        int to,
+        int dx,
+        int dy,
+        TabPosition position = TabPosition.Top
+    ) =>
+        TabStripLayout.ComputeBounds(
+            tabs: new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") },
             sizing: TabSizing.Auto,
             overflow: TabOverflowMode.Scroll,
-            stripBounds: new Rectangle(0, 0, 400, 40),
+            stripBounds: position == TabPosition.Left ? new Rectangle(0, 0, 40, 400) : new Rectangle(0, 0, 400, 40),
             scrollOffset: 0,
-            position: TabPosition.Top,
+            position: position,
             measureWidth: _ => 100,
             variant: TabVariant.Elevated,
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: drag
+            dragState: new TabDragState
+            {
+                DraggedIndex = from,
+                DropTargetIndex = to,
+                DragGhostOffsetX = dx,
+                DragGhostOffsetY = dy,
+            }
         );
+
+    [Fact]
+    public void DragState_OneSlotRight_ShiftsOnlyTheTabItPasses()
+    {
+        // A dragged 150px lands in slot 1 -> [B, A, C]: B slides into A's old place, C stays put.
+        var result = ThreeTabsDragged(from: 0, to: 1, dx: 150, dy: 0);
+
+        Assert.Equal(0, result.TabBounds[1].X);
+        Assert.Equal(200, result.TabBounds[2].X);
+        Assert.Equal(150, result.TabBounds[0].X); // the ghost sits under the pointer, not a slot ahead of it
+    }
+
+    [Fact]
+    public void DragState_OneSlotLeft_ShiftsOnlyTheTabItPasses()
+    {
+        var result = ThreeTabsDragged(from: 2, to: 1, dx: -80, dy: 0);
+
+        Assert.Equal(0, result.TabBounds[0].X);
+        Assert.Equal(200, result.TabBounds[1].X);
+        Assert.Equal(120, result.TabBounds[2].X);
+    }
+
+    [Fact]
+    public void DragState_IntoLastSlot_DoesNotThrow()
+    {
+        var result = ThreeTabsDragged(from: 0, to: 2, dx: 250, dy: 0);
 
         Assert.Equal(0, result.TabBounds[1].X);
         Assert.Equal(100, result.TabBounds[2].X);
-        Assert.Equal(350, result.TabBounds[0].X);
+        Assert.Equal(250, result.TabBounds[0].X);
+    }
+
+    [Fact]
+    public void DragState_GhostStaysInsideTheStrip()
+    {
+        var pastEnd = ThreeTabsDragged(from: 0, to: 2, dx: 1000, dy: 300);
+        Assert.Equal(new Rectangle(300, 0, 100, 40), pastEnd.TabBounds[0]);
+
+        var pastStart = ThreeTabsDragged(from: 2, to: 0, dx: -900, dy: -300);
+        Assert.Equal(new Rectangle(0, 0, 100, 40), pastStart.TabBounds[2]);
+    }
+
+    [Fact]
+    public void DragState_LeftStrip_ShiftsAlongTheVerticalAxis()
+    {
+        var result = ThreeTabsDragged(from: 2, to: 0, dx: 50, dy: -180, TabPosition.Left);
+
+        Assert.Equal(new Rectangle(0, 100, 40, 100), result.TabBounds[0]);
+        Assert.Equal(new Rectangle(0, 200, 40, 100), result.TabBounds[1]);
+        Assert.Equal(new Rectangle(0, 20, 40, 100), result.TabBounds[2]);
     }
 
     [Fact]

@@ -46,4 +46,36 @@ public class TabControlLayoutTests
         var arrange = Assert.Single(content.Arranges);
         Assert.True(arrange.Height < 300, $"content must sit below the tab strip, got height {arrange.Height}");
     }
+
+    [Fact]
+    public void ReorderDrag_BelowAndPastTheStrip_KeepsTheTabInTheStripAndLandsItLast()
+    {
+        var tc = new TabControl
+        {
+            Width = 600,
+            Height = 300,
+            Sizing = TabSizing.Fixed,
+            FixedTabWidth = 120,
+        };
+        tc.IsVisualNode = true;
+        foreach (var header in new[] { "Alpha", "Beta", "Gamma" })
+            tc.AddTab(new TabItem(header));
+        var contentArea = new Rectangle(0, 0, 600, 300);
+
+        var atRest = new RecordingDrawingContext();
+        tc.OnPaintContent(atRest, contentArea);
+        var before = atRest.Texts.Single(t => t.Text == "Alpha");
+
+        tc.OnMouseDown(MouseButton.Left, 60, 10);
+        tc.OnMouseMove(900, 250);
+        var dragging = new RecordingDrawingContext();
+        tc.OnPaintContent(dragging, contentArea);
+        var during = dragging.Texts.Single(t => t.Text == "Alpha");
+
+        Assert.Equal(before.Y, during.Y);
+        Assert.Equal(before.X + 480, during.X); // pinned to the strip's right end: 600 - 120
+
+        tc.OnMouseUp(MouseButton.Left, 900, 250);
+        Assert.Equal(["Beta", "Gamma", "Alpha"], tc.Tabs.Select(t => t.Header));
+    }
 }

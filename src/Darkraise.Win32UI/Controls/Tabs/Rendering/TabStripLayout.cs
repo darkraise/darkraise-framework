@@ -84,56 +84,42 @@ public static class TabStripLayout
         };
 
         if (dragState.HasValue)
-            result = ApplyDragShift(result, dragState.Value);
+            result = ApplyDragShift(result, dragState.Value, stripBounds, isVertical);
 
         return result;
     }
 
-    private static TabStripLayoutResult ApplyDragShift(TabStripLayoutResult layout, TabDragState drag)
+    // DropTargetIndex is the dragged tab's index AFTER the move. The tabs it passes close the gap it
+    // left, and the dragged tab itself tracks the pointer along the strip only, kept inside the strip.
+    private static TabStripLayoutResult ApplyDragShift(
+        TabStripLayoutResult layout,
+        TabDragState drag,
+        Rectangle stripBounds,
+        bool isVertical
+    )
     {
         var bounds = layout.TabBounds.ToArray();
         int from = drag.DraggedIndex;
         int to = drag.DropTargetIndex;
-        if (from == to)
+        // The drag snapshot can outlive a tab removed mid-drag; drawing the plain layout beats throwing from paint.
+        if (from < 0 || from >= bounds.Length || to < 0 || to >= bounds.Length)
+            return layout;
+
+        var dragged = bounds[from];
+        int extent = isVertical ? dragged.Height : dragged.Width;
+
+        int shift = from < to ? -extent : extent;
+        for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++)
         {
-            bounds[from] = new Rectangle(
-                bounds[from].X + drag.DragGhostOffsetX,
-                bounds[from].Y + drag.DragGhostOffsetY,
-                bounds[from].Width,
-                bounds[from].Height
-            );
-            return layout with { TabBounds = bounds };
+            if (i != from)
+                bounds[i] = isVertical ? bounds[i] with { Y = bounds[i].Y + shift } : bounds[i] with { X = bounds[i].X + shift };
         }
 
-        int draggedWidth = bounds[from].Width;
-        int rangeStart = Math.Min(from, to);
-        int rangeEnd = Math.Max(from, to);
-
-        for (int i = rangeStart; i <= rangeEnd; i++)
-        {
-            if (i == from)
-                continue;
-            int shift = from < to ? -draggedWidth : draggedWidth;
-            bounds[i] = new Rectangle(bounds[i].X + shift, bounds[i].Y, bounds[i].Width, bounds[i].Height);
-        }
-
-        int targetX = bounds[from].X;
-        if (from < to)
-        {
-            for (int i = from + 1; i <= to; i++)
-                targetX += bounds[i].Width;
-        }
-        else
-        {
-            for (int i = from - 1; i >= to; i--)
-                targetX -= bounds[i].Width;
-        }
-        bounds[from] = new Rectangle(
-            targetX + drag.DragGhostOffsetX,
-            bounds[from].Y + drag.DragGhostOffsetY,
-            bounds[from].Width,
-            bounds[from].Height
-        );
+        int stripStart = isVertical ? stripBounds.Y : stripBounds.X;
+        int stripEnd = stripStart + (isVertical ? stripBounds.Height : stripBounds.Width);
+        int along = isVertical ? dragged.Y + drag.DragGhostOffsetY : dragged.X + drag.DragGhostOffsetX;
+        along = Math.Max(stripStart, Math.Min(along, stripEnd - extent));
+        bounds[from] = isVertical ? dragged with { Y = along } : dragged with { X = along };
 
         return layout with
         {

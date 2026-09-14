@@ -95,6 +95,20 @@ public class TabDragControllerTests
         Assert.Equal(2, result.Value.ToIndex); // Move(0,2) -> [B, C, A]
     }
 
+    [Theory]
+    [InlineData(60, 0)] // still over A's own right half: no move, so the preview must not shift B
+    [InlineData(160, 1)]
+    [InlineData(280, 2)]
+    [InlineData(900, 2)] // past the strip end: the last slot, never one past it
+    public void DragState_DropTarget_IsTheSlotTheReleaseWouldUse(int mouseX, int expectedSlot)
+    {
+        var d = new TabDragController(enabled: true);
+        d.HandleMouseDown(0, 50, 20, ThreeEqualTabs());
+        d.HandleMouseMove(mouseX, 20, ThreeEqualTabs());
+
+        Assert.Equal(expectedSlot, d.BuildDragState(ThreeEqualTabs())!.Value.DropTargetIndex);
+    }
+
     [Fact]
     public void DragLastTabFullyLeft_LandsFirst()
     {

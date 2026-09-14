@@ -40,13 +40,10 @@ internal sealed class TabDragController
     {
         if (Phase != TabDragPhase.Dragging)
             return null;
-        var baseBounds = _originalBounds ?? bounds;
-        int mouseAlong = _isVertical ? _currentY : _currentX;
-        int drop = FindDropTarget(baseBounds, mouseAlong, _isVertical);
         return new TabDragState
         {
             DraggedIndex = _pressedIndex,
-            DropTargetIndex = drop,
+            DropTargetIndex = FinalSlot(bounds),
             DragGhostOffsetX = _currentX - _pressedX,
             DragGhostOffsetY = _currentY - _pressedY,
         };
@@ -89,15 +86,7 @@ internal sealed class TabDragController
             _originalBounds = null;
             return null;
         }
-        var baseBounds = _originalBounds ?? bounds;
-        int mouseAlong = _isVertical ? _currentY : _currentX;
-        int drop = FindDropTarget(baseBounds, mouseAlong, _isVertical);
-        // FindDropTarget indexes the pre-removal bounds (the dragged tab is still present). Collection
-        // Move is remove-then-insert at an absolute index, so a rightward drag (from < to) must shift
-        // the insert index left by one to land in the intended slot.
-        if (drop > _pressedIndex)
-            drop--;
-        var result = new TabDragResult { FromIndex = _pressedIndex, ToIndex = drop };
+        var result = new TabDragResult { FromIndex = _pressedIndex, ToIndex = FinalSlot(bounds) };
         Phase = TabDragPhase.Idle;
         _pressedIndex = -1;
         _originalBounds = null;
@@ -116,6 +105,21 @@ internal sealed class TabDragController
         Phase = TabDragPhase.Idle;
         _pressedIndex = -1;
         _originalBounds = null;
+    }
+
+    // The index the dragged tab ends up at once the collection Move runs. The preview and the release
+    // both read this, so what is drawn during the drag is where the tab lands.
+    private int FinalSlot(IReadOnlyList<Rectangle> bounds)
+    {
+        var baseBounds = _originalBounds ?? bounds;
+        int mouseAlong = _isVertical ? _currentY : _currentX;
+        int drop = FindDropTarget(baseBounds, mouseAlong, _isVertical);
+        // FindDropTarget indexes the pre-removal bounds (the dragged tab is still present). Collection
+        // Move is remove-then-insert at an absolute index, so a rightward drag (from < to) must shift
+        // the insert index left by one to land in the intended slot.
+        if (drop > _pressedIndex)
+            drop--;
+        return drop;
     }
 
     private static int FindDropTarget(IReadOnlyList<Rectangle> bounds, int mouseAlong, bool isVertical)
