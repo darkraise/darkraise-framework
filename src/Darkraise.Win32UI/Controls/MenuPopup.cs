@@ -210,7 +210,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
         // A popup HWND needs its OWN D2D render target. Without it WM_PAINT falls through to
         // DefWindowProc and the menu never draws — the "right-click shows nothing" bug. Created
         // before ShowWindow so the first paint has a target.
-        _d2dManager = new D2DRenderTargetManager(Handle);
+        _d2dManager = new D2DRenderTargetManager(Handle, () => _dpiScale);
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
 
