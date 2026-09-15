@@ -23,9 +23,26 @@ internal sealed class D2DRenderTargetManager : IDisposable
     // the software target renders deterministically and is GDI-capturable.
     private static readonly bool s_softwareRender = Environment.GetEnvironmentVariable("DRUI_SOFTWARE_RENDER") is "1" or "true";
 
-    public D2DRenderTargetManager(IntPtr hwnd)
+    private readonly Func<float>? _scaleSource;
+
+    /// <param name="scaleSource">The owner's UI scale. Null keeps the HWND's own monitor DPI.</param>
+    public D2DRenderTargetManager(IntPtr hwnd, Func<float>? scaleSource = null)
     {
         _hwnd = hwnd;
+        _scaleSource = scaleSource;
+    }
+
+    /// <summary>
+    /// The DPI drawing maps through: 96 times the owner's UI scale, or the HWND's own DPI without a scale
+    /// source. <see cref="Create"/>, <see cref="Recreate"/> and <see cref="ApplyScale"/> all read it, so a
+    /// device-loss recreation cannot drop the zoom.
+    /// </summary>
+    internal float RenderDpi()
+    {
+        if (_scaleSource is not null)
+            return 96f * _scaleSource();
+        uint dpi = Core.NativeMethods.GetDpiForWindow(_hwnd);
+        return dpi == 0 ? 96f : dpi;
     }
 
     public ID2D1HwndRenderTarget RenderTarget =>
@@ -46,12 +63,9 @@ internal sealed class D2DRenderTargetManager : IDisposable
         if (_renderTarget is not null)
             return;
 
-        // The window's own per-monitor DPI (not 0 = system DPI): layout, hit-testing and
-        // drawing all run in logical units, and this DPI makes D2D map them to physical
-        // pixels. At 96 DPI this degrades to the old 1-DIP == 1-px behavior.
-        uint dpi = Core.NativeMethods.GetDpiForWindow(_hwnd);
-        if (dpi == 0)
-            dpi = 96;
+        // Layout, hit-testing and drawing all run in logical units, and this DPI makes D2D map them to
+        // physical pixels. At 96 DPI and zoom 1.0 this degrades to the old 1-DIP == 1-px behavior.
+        float dpi = RenderDpi();
 
         var rtProps = new D2D1_RENDER_TARGET_PROPERTIES
         {
@@ -121,9 +135,11 @@ internal sealed class D2DRenderTargetManager : IDisposable
         context = new Direct2DDrawingContext(RenderTarget, DeviceContext, this);
     }
 
-    /// <summary>Adopt a new DPI (call on WM_DPICHANGED) so logical drawing units keep mapping to physical pixels.</summary>
-    public void SetDpi(uint dpi)
+    /// <summary>Re-read <see cref="RenderDpi"/> after the owner's scale changed (a monitor move or a zoom
+    /// change) so logical drawing units keep mapping to physical pixels.</summary>
+    public void ApplyScale()
     {
+        float dpi = RenderDpi();
         _renderTarget?.SetDpi(dpi, dpi);
     }
 

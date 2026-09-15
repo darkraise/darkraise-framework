@@ -576,7 +576,7 @@ public partial class Window : ContainerControl
         _inputRouter = new InputRouter(this);
 
         D2DFactoryManager.Initialize();
-        _d2dManager = new D2DRenderTargetManager(Handle);
+        _d2dManager = new D2DRenderTargetManager(Handle, () => _dpiScale);
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext, _d2dManager);
 
@@ -1471,7 +1471,7 @@ public partial class Window : ContainerControl
             // LOWORD(wParam) carries the new DPI; adopt it before resizing so the WM_SIZE
             // triggered by SetWindowPos lays out and renders at the new scale.
             AdoptMonitorDpi((uint)LowWord(wParam));
-            _d2dManager?.SetDpi((uint)LowWord(wParam));
+            _d2dManager?.ApplyScale();
             unsafe
             {
                 var suggestedRect = (RECT*)lParam;
