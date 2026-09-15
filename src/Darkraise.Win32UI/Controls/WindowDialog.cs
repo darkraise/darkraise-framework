@@ -54,6 +54,8 @@ public class WindowDialog : Window, IFrameTickable
 {
     internal override bool ParticipatesInShutdown => false;
 
+    internal override bool SizeIsContentDerived => true;
+
     private int ContentPad => Tokens.SpacingLg;
     private const int ButtonWidth = 80;
     private int ButtonSpacing => Tokens.SpacingSm;
@@ -618,7 +620,7 @@ public class WindowDialog : Window, IFrameTickable
         //     it will really wrap into.
         // Height alone would be half a fix: a body measured against a column wider than the one it gets
         // picks up whole extra lines at runtime, which no amount of vertical compensation can absorb.
-        var ncLoss = NonClientLoss(LayoutDpi);
+        var ncLoss = NonClientLoss(LayoutDpi, LayoutUiScale);
 
         // Auto with explicitly-sized Content takes the content size directly (bypassing the [360,640]
         // preset clamp); otherwise measure the widest child. The body's measured size is its NATURAL
@@ -667,7 +669,11 @@ public class WindowDialog : Window, IFrameTickable
         // the MINIMUM ShowCore pins under Resizable, and a minimum taller than the screen is one the
         // user can never resize back down to. The monitor asked is the one LayoutDpi resolves against
         // — the owner's — because an owned window opens there rather than on the primary.
-        height = ClampToWorkArea(height, ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle).Height, LayoutDpi);
+        height = ClampToWorkArea(
+            height,
+            ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle).Height,
+            LayoutUiScale
+        );
         return new Size(width, height);
     }
 
@@ -677,11 +683,11 @@ public class WindowDialog : Window, IFrameTickable
     /// 150% display measure half again as tall as the screen. Pure so it is testable without a real
     /// monitor; <see cref="Dialogs.MessageDialog"/> derives its own cap from the work area the same way.
     /// </summary>
-    internal static int ClampToWorkArea(int height, int workAreaHeightPhysical, uint dpi)
+    internal static int ClampToWorkArea(int height, int workAreaHeightPhysical, float uiScale)
     {
-        if (workAreaHeightPhysical <= 0 || dpi == 0)
+        if (workAreaHeightPhysical <= 0 || !(uiScale > 0f))
             return height;
-        int logical = (int)(workAreaHeightPhysical * 96.0 / dpi);
+        int logical = (int)(workAreaHeightPhysical / (double)uiScale);
         return Math.Max(MinDialogHeight, Math.Min(height, logical));
     }
 

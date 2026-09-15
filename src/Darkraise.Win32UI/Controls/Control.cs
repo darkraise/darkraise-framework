@@ -1664,6 +1664,11 @@ public abstract partial class Control : IDisposable
 
     // ── Win32 helpers ──
 
+    /// <summary>The scale that turns this control's logical bounds into the physical rect
+    /// <see cref="UpdateBounds"/> moves its HWND to. A child HWND is content (UI scale); <see cref="Window"/>
+    /// overrides it for top-level desktop sizing.</summary>
+    internal virtual float BoundsScale => DpiUtil.ScaleFor(Handle);
+
     private void UpdateBounds()
     {
         if (IsResolvingResponsive)
@@ -1673,7 +1678,7 @@ public abstract partial class Control : IDisposable
             InvalidateRenderHost();
         else if (Handle != IntPtr.Zero)
         {
-            var (x, y, w, h) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, DpiUtil.ScaleFor(Handle));
+            var (x, y, w, h) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, BoundsScale);
             NativeMethods.MoveWindow(Handle, x, y, w, h, true);
         }
     }

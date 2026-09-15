@@ -163,6 +163,26 @@ public partial class Window : ContainerControl
     /// <summary>A monitor change: the monitor scale moves, the applied zoom stays.</summary>
     internal void AdoptMonitorDpi(uint dpi) => AdoptScales(dpi == 0 ? 1f : dpi / 96f, _appliedZoom);
 
+    /// <summary>True for a window whose size is measured from its content (a dialog), so its outer size and
+    /// minimum grow with zoom. A plain window's authored size is a desktop size and ignores zoom.</summary>
+    internal virtual bool SizeIsContentDerived => false;
+
+    /// <summary>The scale that turns <see cref="Control.Width"/>/<see cref="Control.MinWidth"/> into physical
+    /// window pixels.</summary>
+    internal float SizeScale => SizeIsContentDerived ? _dpiScale : _monitorScale;
+
+    /// <summary>UI scale layout must anticipate before the HWND exists: the <see cref="LayoutDpi"/> monitor
+    /// times the current zoom; the window's own UI scale once it exists.</summary>
+    internal float LayoutUiScale => Handle != IntPtr.Zero ? _dpiScale : LayoutDpi / 96f * UiZoom.Factor;
+
+    /// <summary>The resize border belongs to the Windows frame, so it is sized at the monitor scale.</summary>
+    internal static int ResizeBorderPhysical(int thicknessLogical, float monitorScale) =>
+        Math.Max(1, DpiUtil.ToPhysical(thicknessLogical, monitorScale));
+
+    /// <summary>Setting Width/Height/X/Y on a shown window is a desktop resize, so it follows the same rule
+    /// as <see cref="Show"/>.</summary>
+    internal override float BoundsScale => SizeScale;
+
     internal int ToLogical(int physical) => DpiUtil.ToLogical(physical, _dpiScale);
 
     internal int ToPhysical(int logical) => DpiUtil.ToPhysical(logical, _dpiScale);
@@ -533,16 +553,17 @@ public partial class Window : ContainerControl
             CreateHandleCore(OwnerHandle, x, y, w, h);
 
             // The monitor's DPI is only known once the window exists; grow an explicitly
-            // sized window so its logical size renders at the intended physical size.
+            // sized window so its size renders at the intended physical size.
             UpdateDpiScale();
-            if (_dpiScale != 1f && Width != 0 && Height != 0)
+            float sizeScale = SizeScale;
+            if (sizeScale != 1f && Width != 0 && Height != 0)
                 NativeMethods.SetWindowPos(
                     Handle,
                     IntPtr.Zero,
                     0,
                     0,
-                    ToPhysical(Width),
-                    ToPhysical(Height),
+                    DpiUtil.ToPhysical(Width, sizeScale),
+                    DpiUtil.ToPhysical(Height, sizeScale),
                     NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
                 );
         }
@@ -1514,24 +1535,26 @@ public partial class Window : ContainerControl
 
     /// <summary>
     /// Client area, in LOGICAL px, that <see cref="HandleNcCalcSize"/> takes back from a custom-frame
-    /// window (one with a <see cref="TitleBar"/> — a native-caption window sizes differently) at
-    /// <paramref name="dpi"/>: <c>Width</c> off the two sides together, <c>Height</c> off the bottom
+    /// window (one with a <see cref="TitleBar"/> — a native-caption window sizes differently) for a frame at
+    /// <paramref name="monitorDpi"/>, in units of <paramref name="uiScale"/>: <c>Width</c> off the two sides together, <c>Height</c> off the bottom
     /// alone, the top being left to the caption. <see cref="Show"/> passes a size straight through as the
     /// OUTER window rect and the shave lands afterwards, so anything sizing itself to fit its own content
     /// has to account for this. Reads the same metrics the handler does, so the two cannot drift, and
     /// rounds UP out of physical units (Show scales back through <c>ToPhysical</c>): under-compensating
     /// clips content, over-compensating costs a spare pixel.
     /// </summary>
-    internal static Size NonClientLoss(uint dpi)
+    internal static Size NonClientLoss(uint monitorDpi, float uiScale)
     {
-        if (dpi == 0)
-            dpi = 96;
-        int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, dpi);
-        int frameY = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CYFRAME, dpi);
-        int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, dpi);
-        return new Size(ToLogicalCeil(2 * (frameX + padding), dpi), ToLogicalCeil(frameY + padding, dpi));
+        if (monitorDpi == 0)
+            monitorDpi = 96;
+        if (!(uiScale > 0f))
+            uiScale = monitorDpi / 96f;
+        int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, monitorDpi);
+        int frameY = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CYFRAME, monitorDpi);
+        int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, monitorDpi);
+        return new Size(ToLogicalCeil(2 * (frameX + padding), uiScale), ToLogicalCeil(frameY + padding, uiScale));
 
-        static int ToLogicalCeil(int physical, uint dpi) => (int)Math.Ceiling(physical * 96.0 / dpi);
+        static int ToLogicalCeil(int physical, float scale) => (int)Math.Ceiling(physical / (double)scale);
     }
 
     /// <summary>
@@ -1555,22 +1578,21 @@ public partial class Window : ContainerControl
         int sy = unchecked((short)((long)lParam >> 16));
         var pt = new POINT { X = sx, Y = sy };
         NativeMethods.ScreenToClient(Handle, ref pt);
-        // Convert once to logical units: everything below (chrome thicknesses, title-bar
-        // bounds, hit-testing) lives in the logical coordinate space.
+        // The resize border is a frame metric tested in physical pixels; title-bar bounds and
+        // hit-testing below live in logical units.
         int cx = ToLogical(pt.X),
             cy = ToLogical(pt.Y);
 
         NativeMethods.GetClientRect(Handle, out var physRect);
-        var rect = new Rectangle(0, 0, ToLogical(physRect.Width), ToLogical(physRect.Height));
 
         // Resize borders: only meaningful when the window is restorable AND resizable.
         if (CanResize && !NativeMethods.IsZoomed(Handle))
         {
-            int border = Math.Max(1, _chrome.ResizeBorderThickness);
-            bool atTop = cy < border;
-            bool atBottom = cy >= rect.Height - border;
-            bool atLeft = cx < border;
-            bool atRight = cx >= rect.Width - border;
+            int border = ResizeBorderPhysical(_chrome.ResizeBorderThickness, _monitorScale);
+            bool atTop = pt.Y < border;
+            bool atBottom = pt.Y >= physRect.Height - border;
+            bool atLeft = pt.X < border;
+            bool atRight = pt.X >= physRect.Width - border;
             if (atTop && atLeft)
                 return (IntPtr)NativeConstants.HTTOPLEFT;
             if (atTop && atRight)
@@ -1879,9 +1901,9 @@ public partial class Window : ContainerControl
             mmi->ptMaxTrackSize.X = info.rcWork.Width;
             mmi->ptMaxTrackSize.Y = info.rcWork.Height;
             if (MinWidth > 0)
-                mmi->ptMinTrackSize.X = ToPhysical(MinWidth);
+                mmi->ptMinTrackSize.X = DpiUtil.ToPhysical(MinWidth, SizeScale);
             if (MinHeight > 0)
-                mmi->ptMinTrackSize.Y = ToPhysical(MinHeight);
+                mmi->ptMinTrackSize.Y = DpiUtil.ToPhysical(MinHeight, SizeScale);
         }
         return IntPtr.Zero;
     }

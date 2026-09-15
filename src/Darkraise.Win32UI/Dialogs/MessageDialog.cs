@@ -205,6 +205,8 @@ internal sealed class ModalHostWindow : Window
 {
     internal override bool ParticipatesInShutdown => false;
 
+    internal override bool SizeIsContentDerived => true;
+
     /// <summary>Invoked when Enter is pressed while the dialog is modal (e.g. confirm / OK).</summary>
     public Action? DefaultAction { get; set; }
 
