@@ -131,15 +131,37 @@ public partial class Window : ContainerControl
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
     private CharSwallowLatch _charSwallow;
 
-    // Per-monitor-V2 DPI: the visual tree, layout, and input all run in logical units
-    // (1 unit == 1 px at 96 DPI). The render target maps logical to physical via its DPI,
+    // Per-monitor-V2 DPI times app zoom: the visual tree, layout, and input all run in logical units
+    // (1 unit == 1 px at 96 DPI and zoom 1.0). The render target maps logical to physical via its DPI,
     // and these helpers convert at the window boundary (client rect, mouse, native children).
+    private float _monitorScale = 1f;
+    private float _appliedZoom = 1f;
     private float _dpiScale = 1f;
 
-    /// <summary>Current DPI scale of this window (1.0 at 96 DPI, 1.5 at 144, ...).</summary>
+    /// <summary>UI scale of this window: <see cref="MonitorScale"/> times the zoom it applied
+    /// (1.0 at 96 DPI and zoom 1.0, 1.5 at 144 DPI, 1.8 at 144 DPI and zoom 1.2, ...).</summary>
     public float DpiScale => _dpiScale;
 
-    private void UpdateDpiScale() => _dpiScale = DpiUtil.ScaleFor(Handle);
+    /// <summary>DPI scale of the monitor alone (1.0 at 96 DPI). Frame metrics, the resize border and a plain
+    /// window's outer size use this; content never does.</summary>
+    public float MonitorScale => _monitorScale;
+
+    /// <summary>The <see cref="UiZoom.Factor"/> this window laid out with.</summary>
+    internal float AppliedZoom => _appliedZoom;
+
+    private void UpdateDpiScale() => AdoptScales(DpiUtil.MonitorScaleFor(Handle), UiZoom.Factor);
+
+    private void AdoptScales(float monitorScale, float zoom)
+    {
+        _monitorScale = monitorScale;
+        _appliedZoom = zoom;
+        _dpiScale = monitorScale * zoom;
+    }
+
+    internal void SetScalesForTest(float monitorScale, float zoom) => AdoptScales(monitorScale, zoom);
+
+    /// <summary>A monitor change: the monitor scale moves, the applied zoom stays.</summary>
+    internal void AdoptMonitorDpi(uint dpi) => AdoptScales(dpi == 0 ? 1f : dpi / 96f, _appliedZoom);
 
     internal int ToLogical(int physical) => DpiUtil.ToLogical(physical, _dpiScale);
 
@@ -1427,7 +1449,7 @@ public partial class Window : ContainerControl
         {
             // LOWORD(wParam) carries the new DPI; adopt it before resizing so the WM_SIZE
             // triggered by SetWindowPos lays out and renders at the new scale.
-            _dpiScale = LowWord(wParam) / 96f;
+            AdoptMonitorDpi((uint)LowWord(wParam));
             _d2dManager?.SetDpi((uint)LowWord(wParam));
             unsafe
             {
