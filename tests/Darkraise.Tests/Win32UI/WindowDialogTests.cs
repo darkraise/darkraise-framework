@@ -240,7 +240,7 @@ public class WindowDialogTests
         Assert.True(size.Height >= 560, $"height={size.Height}");
     }
 
-    private static int FrameLoss(WindowDialog d) => Window.NonClientLoss(d.LayoutDpi).Width;
+    private static int FrameLoss(WindowDialog d) => Window.NonClientLoss(d.LayoutDpi, d.LayoutUiScale).Width;
 
     [Fact]
     public void ContentPadding_DefaultsTo16_PreservingMeasuredWidth()
@@ -412,13 +412,13 @@ public class WindowDialogTests
     [Fact]
     public void WorkAreaClamp_LeavesADialogThatAlreadyFits()
     {
-        Assert.Equal(400, WindowDialog.ClampToWorkArea(400, workAreaHeightPhysical: 1040, dpi: 96));
+        Assert.Equal(400, WindowDialog.ClampToWorkArea(400, workAreaHeightPhysical: 1040, uiScale: 1f));
     }
 
     [Fact]
     public void WorkAreaClamp_CapsADialogTallerThanTheMonitor()
     {
-        Assert.Equal(1040, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1040, dpi: 96));
+        Assert.Equal(1040, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1040, uiScale: 1f));
     }
 
     [Fact]
@@ -426,19 +426,26 @@ public class WindowDialogTests
     {
         // 1440 physical at 150% is 960 logical — clamping in physical units would let the dialog
         // measure half again as tall as the screen can show.
-        Assert.Equal(960, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1440, dpi: 144));
+        Assert.Equal(960, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1440, uiScale: 1.5f));
+    }
+
+    [Fact]
+    public void WorkAreaClamp_DividesByTheUiScale()
+    {
+        // 1440 physical at 150% monitor and 1.2 zoom is 800 logical.
+        Assert.Equal(800, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 1440, uiScale: 1.8f));
     }
 
     [Fact]
     public void WorkAreaClamp_NeverGoesBelowTheDialogMinimum()
     {
-        Assert.Equal(140, WindowDialog.ClampToWorkArea(400, workAreaHeightPhysical: 60, dpi: 96));
+        Assert.Equal(140, WindowDialog.ClampToWorkArea(400, workAreaHeightPhysical: 60, uiScale: 1f));
     }
 
     [Fact]
     public void WorkAreaClamp_IgnoresAnUnusableWorkArea()
     {
-        Assert.Equal(4200, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 0, dpi: 96));
+        Assert.Equal(4200, WindowDialog.ClampToWorkArea(4200, workAreaHeightPhysical: 0, uiScale: 1f));
     }
 
     // ── Custom content that hugs its own height ──
@@ -652,7 +659,7 @@ public class WindowDialogTests
         int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, dpi);
         double scale = dpi / 96.0;
 
-        var loss = Window.NonClientLoss(dpi);
+        var loss = Window.NonClientLoss(dpi, dpi / 96f);
 
         // Covers the shave, and overshoots it by strictly less than one logical pixel.
         Assert.InRange(loss.Width * scale, 2 * (frameX + padding), 2 * (frameX + padding) + scale - 0.001);
