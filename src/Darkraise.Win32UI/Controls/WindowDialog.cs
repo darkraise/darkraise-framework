@@ -665,16 +665,12 @@ public class WindowDialog : Window, IFrameTickable
                 contentH += MeasureBodyChild(c, new Size(innerW, MeasureMaxH)).Height;
 
         int height = Math.Max(titleH + padV + contentH + ncLoss.Height, MinDialogHeight);
-        // Not redundant with the OS clamp in Window.HandleGetMinMaxInfo: this measured height is also
-        // the MINIMUM ShowCore pins under Resizable, and a minimum taller than the screen is one the
+        // Not redundant with the OS clamp in Window.HandleGetMinMaxInfo: this measured size is also
+        // the MINIMUM ShowCore pins under Resizable, and a minimum larger than the screen is one the
         // user can never resize back down to. The monitor asked is the one LayoutDpi resolves against
         // — the owner's — because an owned window opens there rather than on the primary.
-        height = ClampToWorkArea(
-            height,
-            ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle).Height,
-            LayoutUiScale
-        );
-        return new Size(width, height);
+        var work = ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle);
+        return ClampToWorkArea(new Size(width, height), new Size(work.Width, work.Height), LayoutUiScale);
     }
 
     /// <summary>
@@ -689,6 +685,32 @@ public class WindowDialog : Window, IFrameTickable
             return height;
         int logical = (int)(workAreaHeightPhysical / (double)uiScale);
         return Math.Max(MinDialogHeight, Math.Min(height, logical));
+    }
+
+    /// <summary>
+    /// Both axes of <paramref name="logical"/> capped at what the monitor can show. The height keeps
+    /// the <see cref="MinDialogHeight"/> floor; the width has none, because a preset width is a
+    /// deliberate choice and only the screen may override it.
+    /// </summary>
+    internal static Size ClampToWorkArea(Size logical, Size workAreaPhysical, float uiScale)
+    {
+        int height = ClampToWorkArea(logical.Height, workAreaPhysical.Height, uiScale);
+        int width = logical.Width;
+        if (workAreaPhysical.Width > 0 && uiScale > 0f)
+            width = Math.Min(width, (int)(workAreaPhysical.Width / (double)uiScale));
+        return new Size(width, height);
+    }
+
+    /// <summary>
+    /// The window rect <paramref name="current"/> resized to <paramref name="newPhysical"/> about its
+    /// own centre — a dialog that grows with the zoom must not crawl towards a corner. All physical
+    /// screen pixels.
+    /// </summary>
+    internal static (int X, int Y, int Width, int Height) CentredResize(RECT current, Size newPhysical)
+    {
+        int centreX = current.Left + current.Width / 2;
+        int centreY = current.Top + current.Height / 2;
+        return (centreX - newPhysical.Width / 2, centreY - newPhysical.Height / 2, newPhysical.Width, newPhysical.Height);
     }
 
     // ── Show / lifecycle ──
@@ -815,6 +837,45 @@ public class WindowDialog : Window, IFrameTickable
             return;
         ApplyVariant();
         RefreshChrome();
+    }
+
+    /// <summary>
+    /// A dialog is sized from its content, so a UI-scale change resizes its window. The measured size
+    /// is logical and barely moves with the zoom — what moves is the physical size it converts to —
+    /// but the re-measure still matters: the work-area clamp bites at high zoom, and wrapped text can
+    /// change the height.
+    /// </summary>
+    private protected override void ResizeForZoom()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+
+        var size = MeasureDialog();
+
+        if (Resizable)
+        {
+            // Keep the bounds the user chose; only the floor moves. These two setters request a
+            // layout and never touch the window, so the dialog stays where it was put.
+            MinWidth = size.Width;
+            MinHeight = size.Height;
+            return;
+        }
+
+        if (!NativeMethods.GetWindowRect(Handle, out var current))
+            return;
+        var physical = new Size(DpiUtil.ToPhysical(size.Width, DpiScale), DpiUtil.ToPhysical(size.Height, DpiScale));
+        var (x, y, w, h) = CentredResize(current, physical);
+        // SetWindowPos, never the X/Y/Width/Height setters: those are logical and BoundsScale would
+        // scale them a second time on the way out.
+        NativeMethods.SetWindowPos(
+            Handle,
+            IntPtr.Zero,
+            x,
+            y,
+            w,
+            h,
+            NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+        );
     }
 
     private void PositionOnOwner()
