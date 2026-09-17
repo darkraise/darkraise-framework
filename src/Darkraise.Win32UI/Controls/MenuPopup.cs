@@ -10,7 +10,7 @@ using Darkraise.Win32UI.Theming;
 /// Shared popup window used by both Menu (dropdown) and ContextMenu.
 /// Renders menu items vertically with icon area, text, shortcut, and sub-popup support.
 /// </summary>
-internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
+internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, IScaleVolatilePopup
 {
     /// <summary>
     /// A self-painting leaf overlay: it clears its popup window to <c>SurfaceOverlay</c> and paints
@@ -202,6 +202,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
             ph = DpiUtil.ToPhysical(h, _dpiScale);
         var pos = PopoverPositioner.Calculate(anchorScreenRect, pw, ph, placement, offset: 0, showArrow: false);
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, pw, ph);
+        PopupSurfaces.Register(this);
 
         // DWM Radius-axis corner shape + themed border (Windows 11+), like Popover.
         PushCornerPreference();
@@ -368,6 +369,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
         // Windows recycles HWND values, so a registration outliving its window would eventually make
         // an unrelated popup stand down for a stranger. Idempotent — CloseAll normally got here first.
         PopupCaptureArbiter.Shared.Unregister(Handle);
+        PopupSurfaces.Unregister(this);
         DestroyHandle();
     }
 
@@ -961,6 +963,17 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost
             root._onDismiss.Invoke();
         else
             root.CloseAll();
+    }
+
+    /// <summary>
+    /// A UI-scale change: dismiss through the host's own callback so a Menu or ContextMenu clears its
+    /// open state, then take the window down without waiting for the leave animation — a menu drawn at
+    /// the old scale must not sit on top of a window drawn at the new one.
+    /// </summary>
+    void IScaleVolatilePopup.DismissForScaleChange()
+    {
+        Dismiss();
+        Teardown();
     }
 
     /// <summary>

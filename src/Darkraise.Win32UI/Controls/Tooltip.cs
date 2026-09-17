@@ -105,6 +105,9 @@ public class Tooltip : Popover
 
     internal bool IsCloseGracePendingForTest => _closeGracePending;
 
+    /// <summary>Test seam — arms the close grace without a real pointer leaving the trigger.</summary>
+    internal void StartCloseGraceForTest() => StartCloseGrace();
+
     protected override void AttachTrigger(Control target)
     {
         // Override the click-toggle behaviour from Popover with hover wiring.
