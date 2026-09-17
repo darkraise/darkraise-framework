@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// What applying a zoom change does to a window: the tree hears it, the hover is re-evaluated, and
@@ -11,6 +12,10 @@ using Darkraise.Win32UI.Core;
 [Collection("UiZoom")] // the live-window registry is a plain static List: one class at a time
 public class WindowZoomApplyTests
 {
+    // A WindowDialog reads theme tokens in its constructor, so this suite cannot rely on whichever
+    // other suite happened to run first having initialized them.
+    public WindowZoomApplyTests() => ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+
     private sealed class ScaleProbe : Panel
     {
         internal int Notifications { get; private set; }

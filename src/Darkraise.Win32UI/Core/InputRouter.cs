@@ -117,7 +117,19 @@ internal sealed partial class InputRouter
     {
         var lost = _capturedControl;
         _capturedControl = null;
+        _pressCaptureHeld = false;
         lost?.OnMouseCaptureLost();
+        SyncGestureState();
+    }
+
+    /// <summary>
+    /// The capture went to a popup this window raised, so the press that took it will never see its
+    /// mouse-up here. The arming itself stands — the next press un-presses it — but it no longer
+    /// holds the window against a re-layout.
+    /// </summary>
+    internal void NotifyCaptureHandedOff()
+    {
+        _pressCaptureHeld = false;
         SyncGestureState();
     }
 
@@ -146,13 +158,27 @@ internal sealed partial class InputRouter
     /// implicit press capture every mouse-down takes. Both count: a drag that never calls Capture (the
     /// node graph is one) owns the window just as completely, and a caller that re-lays the tree out
     /// under it breaks the drag.
+    ///
+    /// <para>The press counts only while this window still holds the capture it took for it. An armed
+    /// control is routinely left behind when a popup takes the capture (its mouse-up is delivered
+    /// there instead, which is why a new press un-presses the stale one), and a gesture keyed on the
+    /// arming alone would then never end.</para>
     /// </summary>
-    internal bool GestureInProgress => _capturedControl is not null || _pressedControl is not null;
+    internal bool GestureInProgress => _capturedControl is not null || (_pressedControl is not null && _pressCaptureHeld);
 
     private bool _gestureNotified;
 
+    private bool _pressCaptureHeld;
+
+    // Set for the length of HandleMouseUp: releasing the press capture there sends a synchronous
+    // WM_CAPTURECHANGED, and letting that sync the gesture state would end the gesture — and apply a
+    // deferred zoom — before the gesture's own OnMouseUp/OnClick handlers have run.
+    private bool _syncDeferred;
+
     private void SyncGestureState()
     {
+        if (_syncDeferred)
+            return;
         bool inProgress = GestureInProgress;
         if (inProgress == _gestureNotified)
             return;
@@ -289,6 +315,7 @@ internal sealed partial class InputRouter
             // Capture so the matching mouse-up reaches this window even when released outside it;
             // otherwise the armed control's pressed state would be stuck.
             NativeMethods.SetCapture(_window.Handle);
+            _pressCaptureHeld = true;
             SyncGestureState();
         }
 
@@ -321,6 +348,7 @@ internal sealed partial class InputRouter
         var hit = HitTestEngine.HitTest(_window, windowX, windowY);
         var armed = _pressedControl;
         var target = _capturedControl ?? armed;
+        _syncDeferred = true;
 
         // Release the implicit press capture before routing the up, so a handler that opens a
         // capture-holding popup (menu, popover) isn't immediately un-captured by us.
@@ -331,6 +359,7 @@ internal sealed partial class InputRouter
         {
             armed.IsPressed = false;
             _pressedControl = null;
+            _pressCaptureHeld = false;
         }
 
         try
@@ -348,6 +377,7 @@ internal sealed partial class InputRouter
         {
             // After the gesture's own handlers, never before: a deferred zoom change applies here,
             // and it must not re-lay the tree out while the drag is still finishing.
+            _syncDeferred = false;
             SyncGestureState();
         }
     }

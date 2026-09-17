@@ -1436,10 +1436,10 @@ public abstract partial class Control : IDisposable
     protected internal virtual void OnChar(char c) { }
 
     /// <summary>
-    /// The UI scale of the window this control lives in has changed — the monitor moved, or the app
-    /// zoom did. Layout is re-run by the window right after this, so an override is for state that
-    /// layout will not rebuild: cached pixel-sized rasters, and anything anchored to a position that
-    /// the new scale invalidates.
+    /// The app zoom applied to the window this control lives in has changed. Only zoom raises this —
+    /// the <c>WM_DPICHANGED</c> arm adopts a monitor's scale without walking the tree. Layout is re-run
+    /// by the window right after this, so an override is for state that layout will not rebuild:
+    /// cached pixel-sized rasters, and anything anchored to a position that the new scale invalidates.
     /// </summary>
     protected internal virtual void OnUiScaleChanged() { }
 

@@ -2027,7 +2027,10 @@ public partial class Window : ContainerControl
         for (int i = 0; i < live.Count; i++)
         {
             if (live[i] == lostTo)
+            {
+                InputRouter?.NotifyCaptureHandedOff();
                 return;
+            }
         }
 
         InputRouter?.HandleCaptureLost();
