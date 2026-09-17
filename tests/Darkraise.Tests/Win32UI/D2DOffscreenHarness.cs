@@ -34,7 +34,9 @@ internal static class D2DOffscreenHarness
     internal static Surface Render(
         int size,
         Action<Direct2DDrawingContext> draw,
-        D2DRenderTargetManager? renderTargetManager = null
+        D2DRenderTargetManager? renderTargetManager = null,
+        float dpi = 96f,
+        bool createDeviceContext = false
     )
     {
         D2DFactoryManager.Initialize();
@@ -55,6 +57,7 @@ internal static class D2DOffscreenHarness
 
         ID2D1DCRenderTarget? dcRt = null;
         Direct2DDrawingContext? ctx = null;
+        D2DDeviceContextHelper? deviceContext = null;
         try
         {
             var props = new D2D1_RENDER_TARGET_PROPERTIES
@@ -65,8 +68,8 @@ internal static class D2DOffscreenHarness
                     Format = DxgiFormat.B8G8R8A8_UNORM,
                     AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
                 },
-                DpiX = 96,
-                DpiY = 96,
+                DpiX = dpi,
+                DpiY = dpi,
                 Usage = D2D1_RENDER_TARGET_USAGE.None,
                 MinLevel = D2D1_FEATURE_LEVEL.Default,
             };
@@ -82,7 +85,10 @@ internal static class D2DOffscreenHarness
             };
             Assert.Equal(0, dcRt!.BindDC(memDc, in bindRect));
 
-            ctx = new Direct2DDrawingContext(dcRt, deviceContext: null, renderTargetManager: renderTargetManager);
+            // The effect path (Gaussian blur) needs an ID2D1DeviceContext; without one the context takes
+            // the fallback path, which is what every existing caller of this harness exercises.
+            deviceContext = createDeviceContext ? D2DDeviceContextHelper.TryCreate(dcRt) : null;
+            ctx = new Direct2DDrawingContext(dcRt, deviceContext, renderTargetManager: renderTargetManager);
             dcRt.BeginDraw();
             dcRt.Clear(IntPtr.Zero); // transparent black
             ctx.BeginFrame();
@@ -97,6 +103,7 @@ internal static class D2DOffscreenHarness
         finally
         {
             ctx?.Dispose();
+            deviceContext?.Dispose();
             ComHelper.Release(ref dcRt);
             NativeMethods.SelectObject(memDc, oldObj);
             NativeMethods.DeleteObject(dib);

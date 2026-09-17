@@ -1282,8 +1282,11 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     {
         rt = null;
         bmp = IntPtr.Zero;
+        // Equal DIP and pixel sizes pin the level at 96 DPI. Given only a pixel size the target would inherit
+        // the parent's DPI, and the pixel-valued rectangles below would no longer match the bitmap.
         var size = new D2D1_SIZE_U(dstW, dstH);
-        if (_rt.CreateCompatibleRenderTarget(IntPtr.Zero, (IntPtr)(&size), IntPtr.Zero, 0, out var crt) < 0 || crt is null)
+        var dipSize = new D2D1_SIZE_F { Width = dstW, Height = dstH };
+        if (_rt.CreateCompatibleRenderTarget((IntPtr)(&dipSize), (IntPtr)(&size), IntPtr.Zero, 0, out var crt) < 0 || crt is null)
             return false;
         var s = new D2D1_RECT_F(0, 0, srcW, srcH);
         var d = new D2D1_RECT_F(0, 0, dstW, dstH);
@@ -1326,6 +1329,9 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         );
         return rt.EndDraw(out _, out _) >= 0;
     }
+
+    /// <summary>Test hook: "gaussian" or "fallback" for the last backdrop blur this context drew.</summary>
+    internal string? LastBackdropBlurPathForTests { get; private set; }
 
     // Real backdrop blur. Snapshot the already-rendered region into an offscreen
     // bitmap (ID2D1Bitmap::CopyFromRenderTarget), then composite a few slightly
@@ -1429,6 +1435,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             // dual-filter pyramid below on older systems / software rasterizers.
             if (_deviceContext is { IsAvailable: true } && TryGaussianBlur(bmpPtr, x, y, w, h, radius, blurRadius))
             {
+                LastBackdropBlurPathForTests = "gaussian";
                 FillRoundedRect(x, y, w, h, radius.TopLeft, tint);
                 return;
             }
@@ -1439,6 +1446,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             // the region. Progressive up/down sampling approximates a Gaussian far
             // better than a single big upscale (which leaves visible linear facets),
             // giving the smooth frosted-glass look of CSS backdrop-filter: blur().
+            LastBackdropBlurPathForTests = "fallback";
             int levels = (int)Math.Clamp(MathF.Log2(MathF.Max(blurRadius, 2f)) + 1f, 2f, 6f);
             IntPtr srcBmp = bmpPtr;
             uint cw = pw,
