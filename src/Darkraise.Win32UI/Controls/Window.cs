@@ -611,6 +611,7 @@ public partial class Window : ContainerControl
 
     public void Show()
     {
+        UiZoomCoordinator.EnsureInstalled();
         if (Handle == IntPtr.Zero)
         {
             int x = X != 0 ? X : CW_USEDEFAULT;
