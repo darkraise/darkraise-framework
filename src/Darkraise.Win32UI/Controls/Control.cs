@@ -1718,6 +1718,18 @@ public abstract partial class Control : IDisposable
         }
     }
 
+    /// <summary>
+    /// Record a new logical size without touching the HWND. For a top-level control that owns its own
+    /// placement in screen coordinates: the <see cref="Width"/>/<see cref="Height"/> setters move the
+    /// window to <c>_x</c>/<c>_y</c>, which such a control never writes, so a resize through them
+    /// would teleport it to the screen origin.
+    /// </summary>
+    private protected void SetLogicalSizeWithoutBoundsUpdate(int width, int height)
+    {
+        _width = width;
+        _height = height;
+    }
+
     private void InvalidateRenderHost()
     {
         Control? current = this;
