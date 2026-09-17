@@ -316,4 +316,23 @@ public class NodeGraphBackgroundTests
         Assert.True(tiles.Min(t => t.DestX) > originX - tileWidth, "tiles are blitted left of the canvas");
         Assert.True(tiles.Min(t => t.DestY) > originY - tileHeight, "tiles are blitted above the canvas");
     }
+
+    /// <summary>At a render scale above 1 the tile carries that many pixels per DIP, so dots stay crisp
+    /// instead of a 96-DPI raster being stretched.</summary>
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(1.5f)]
+    [InlineData(2.16f)]
+    public void DotTileCarriesPixelScalePixelsPerDip(float pixelScale)
+    {
+        var graph = Canvas();
+        graph.Options.Chrome.Background = GraphBackground.Dots;
+        graph.Options.Viewport.SnapGrid = new Size(20, 20);
+        var ctx = new RecordingDrawingContext { PixelScale = pixelScale };
+
+        VisualTreeRenderer.Render(graph, ctx, 800, 600);
+
+        var tile = ctx.Images.First(i => i.Op == "DrawImageData");
+        Assert.InRange(tile.PixelWidth / tile.DestW, pixelScale * 0.95f, pixelScale * 1.05f);
+    }
 }
