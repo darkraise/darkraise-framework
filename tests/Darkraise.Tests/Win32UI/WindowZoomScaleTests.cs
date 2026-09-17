@@ -124,4 +124,16 @@ public class WindowZoomScaleTests
     {
         Assert.Equal((expectedW, expectedH), Window.CapturePixelSize(w, h, zoom));
     }
+
+    [Fact]
+    public void HwndModeResize_StoresLogicalSize()
+    {
+        using var scope = new UiZoomScope(2f);
+        var panel = new Panel();
+
+        panel.HandleMessage(NativeConstants.WM_SIZE, IntPtr.Zero, (IntPtr)((300 << 16) | 400));
+
+        Assert.Equal(200, panel.Width);
+        Assert.Equal(150, panel.Height);
+    }
 }

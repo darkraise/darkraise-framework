@@ -1070,18 +1070,21 @@ public abstract partial class Control : IDisposable
 
     // ── Message handlers ──
 
+    // WM_SIZE and mouse messages carry physical pixels; the control itself lives in logical units.
+    private int ToLogicalHere(int physical) => DpiUtil.ToLogical(physical, DpiUtil.ScaleFor(Handle));
+
     private IntPtr HandleResize(IntPtr lParam)
     {
-        _width = LowWord(lParam);
-        _height = HighWord(lParam);
+        _width = ToLogicalHere(LowWord(lParam));
+        _height = ToLogicalHere(HighWord(lParam));
         OnResize();
         return IntPtr.Zero;
     }
 
     private IntPtr HandleMouseMove(IntPtr lParam)
     {
-        int x = LowWord(lParam);
-        int y = HighWord(lParam);
+        int x = ToLogicalHere(LowWord(lParam));
+        int y = ToLogicalHere(HighWord(lParam));
 
         if (!_trackingMouse)
         {
@@ -1121,8 +1124,8 @@ public abstract partial class Control : IDisposable
 
     private IntPtr HandleMouseDown(MouseButton button, IntPtr lParam)
     {
-        int x = LowWord(lParam);
-        int y = HighWord(lParam);
+        int x = ToLogicalHere(LowWord(lParam));
+        int y = ToLogicalHere(HighWord(lParam));
         IsPressed = true;
         OnMouseDown(button, x, y);
         return IntPtr.Zero;
@@ -1130,8 +1133,8 @@ public abstract partial class Control : IDisposable
 
     private IntPtr HandleMouseUp(MouseButton button, IntPtr lParam)
     {
-        int x = LowWord(lParam);
-        int y = HighWord(lParam);
+        int x = ToLogicalHere(LowWord(lParam));
+        int y = ToLogicalHere(HighWord(lParam));
         bool wasPressed = IsPressed;
         IsPressed = false;
         OnMouseUp(button, x, y);
