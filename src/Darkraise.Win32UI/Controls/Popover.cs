@@ -10,7 +10,7 @@ using Darkraise.Win32UI.Theming;
 /// Floating content popup anchored to a trigger control.
 /// Supports 12-position placement with auto-flip and BoxStyle theming.
 /// </summary>
-public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
+public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost, IScaleVolatilePopup
 {
     /// <summary>
     /// The popup paints <c>SurfaceOverlay</c>; content attached via <c>Add(Content)</c> resolves
@@ -684,6 +684,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         // was unowned — topmost, outliving the window it belonged to. Window.cs:494 has always
         // passed a real OwnerHandle; this brings Popover in line.
         CreateHandleCore(_ownerHandle, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
+        PopupSurfaces.Register(this);
 
         // DWM Radius-axis corner shape + themed border (Windows 11+)
         PushCornerPreference();
@@ -929,7 +930,21 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         // an unrelated popup stand down for a stranger. Teardown is the last chance to drop it —
         // paths that destroy the window without a LogicalClose (Dispose) never reach that one.
         PopupCaptureArbiter.Shared.Unregister(Handle);
+        PopupSurfaces.Unregister(this);
         DestroyHandle();
+    }
+
+    /// <summary>
+    /// A UI-scale change: close through the virtual <see cref="Close"/> so a subclass still runs its
+    /// own bookkeeping (a Tooltip's dwell and close-grace clocks) and focus is restored, then force the
+    /// window down. The forced teardown is the point: <see cref="Close"/> alone hands a still-open
+    /// popup to the leave animation, and a second Close on a leaving popup does nothing.
+    /// </summary>
+    void IScaleVolatilePopup.DismissForScaleChange()
+    {
+        if (_isOpen)
+            Close();
+        Teardown();
     }
 
     // ── Animation driver (per-popup WM_TIMER) ──
