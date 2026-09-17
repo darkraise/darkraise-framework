@@ -18,6 +18,14 @@ public partial class Window : ContainerControl
     // ── Application lifetime (UI-thread state, like all window bookkeeping) ──
     private static readonly List<Window> _openWindows = [];
 
+    // Every shown window, dialogs included. _openWindows is the APPLICATION-LIFETIME registry and
+    // deliberately drops anything with ParticipatesInShutdown false, so it cannot answer "which
+    // windows are on screen" — which is the question a process-wide scale change asks.
+    private static readonly List<Window> _liveWindows = [];
+
+    /// <summary>Every window currently shown, in the order they were shown.</summary>
+    internal static IReadOnlyList<Window> LiveWindows => _liveWindows;
+
     /// <summary>When the application exits in response to windows closing.</summary>
     public static ShutdownMode ShutdownMode { get; set; } = ShutdownMode.OnLastWindowClose;
 
@@ -43,6 +51,15 @@ public partial class Window : ContainerControl
         _openWindows.Add(this);
         MainWindow ??= this;
     }
+
+    internal void RegisterLive()
+    {
+        // Guarded like RegisterShown: Show() can re-enter on a window that already has a handle.
+        if (!_liveWindows.Contains(this))
+            _liveWindows.Add(this);
+    }
+
+    internal void UnregisterLive() => _liveWindows.Remove(this);
 
     /// <summary>
     /// Removes a destroyed window from the registry and reports whether the application
@@ -191,8 +208,24 @@ public partial class Window : ContainerControl
     {
         if (factor == _appliedZoom)
             return;
+
+        // The same order WM_DPICHANGED uses: adopt the scale, re-DPI the render target, then lay out
+        // and repaint. The tree hears the new scale before anything re-lays out under it — including
+        // ResizeForZoom, whose SetWindowPos sends a synchronous WM_SIZE that runs FillChildren — so a
+        // control anchoring itself across the reflow still sees its old layout when it records.
         AdoptScales(_monitorScale, factor);
+        _d2dManager?.ApplyScale();
+        ContainerControl.RefreshScaleTree(this);
+        ResizeForZoom();
+        FillChildren();
+        InvalidateVisual();
+        // The pointer has not moved but what is under it has.
+        _inputRouter?.RefreshHoverAtCursor();
     }
+
+    /// <summary>A window whose outer size is derived from its content resizes here. A plain window
+    /// keeps its physical bounds and lets the layout reflow into the new logical client area.</summary>
+    private protected virtual void ResizeForZoom() { }
 
     /// <summary>A monitor change: the monitor scale moves, the applied zoom stays.</summary>
     internal void AdoptMonitorDpi(uint dpi) => AdoptScales(dpi == 0 ? 1f : dpi / 96f, _appliedZoom);
@@ -662,6 +695,7 @@ public partial class Window : ContainerControl
 
         FillChildren();
         RegisterShown();
+        RegisterLive();
     }
 
     /// <summary>Repaints so a frozen reduced-motion indicator gets a paint pass to re-arm on.</summary>
@@ -1472,6 +1506,9 @@ public partial class Window : ContainerControl
             UnsubscribeFromAmbientChanges();
             TeardownWindowResources();
             DisposeContentTree();
+            // Before NotifyWindowDestroyed: that returns early for a window the shutdown registry
+            // never held, which is every dialog.
+            UnregisterLive();
             if (NotifyWindowDestroyed(this))
                 MessageLoop.Exit();
             return IntPtr.Zero;
