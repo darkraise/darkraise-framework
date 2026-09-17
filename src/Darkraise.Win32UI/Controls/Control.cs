@@ -1071,7 +1071,7 @@ public abstract partial class Control : IDisposable
     // ── Message handlers ──
 
     // WM_SIZE and mouse messages carry physical pixels; the control itself lives in logical units.
-    private int ToLogicalHere(int physical) => DpiUtil.ToLogical(physical, DpiUtil.ScaleFor(Handle));
+    private protected int ToLogicalHere(int physical) => DpiUtil.ToLogical(physical, DpiUtil.ScaleFor(Handle));
 
     private IntPtr HandleResize(IntPtr lParam)
     {
@@ -1538,7 +1538,7 @@ public abstract partial class Control : IDisposable
         {
             // HWND mode: MoveWindow sends WM_SIZE which triggers OnResize → PerformLayout.
             // The arranged bounds are logical; MoveWindow takes physical pixels.
-            var (px, py, pw, ph) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, DpiUtil.ScaleFor(Handle));
+            var (px, py, pw, ph) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, BoundsScale);
             NativeMethods.MoveWindow(Handle, px, py, pw, ph, true);
         }
     }

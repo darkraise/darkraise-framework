@@ -1198,7 +1198,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     private IntPtr HandleDoubleClick(IntPtr lParam)
     {
-        int y = HighWord(lParam);
+        int y = ToLogicalHere(HighWord(lParam));
 
         var node = NodeAt(y);
         if (node is not null && node.ShowsExpander)
