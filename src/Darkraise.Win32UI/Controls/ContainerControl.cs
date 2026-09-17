@@ -349,6 +349,24 @@ public partial class ContainerControl : Control
         }
     }
 
+    /// <summary>
+    /// Walk <paramref name="root"/> and its descendants, invoking
+    /// <see cref="Control.OnUiScaleChanged"/> on each. The window drives this after adopting a new UI
+    /// scale and before re-laying out, so a control sees the new scale while its old layout still
+    /// stands — which is what lets one anchor itself across the reflow.
+    /// </summary>
+    internal static void RefreshScaleTree(Control root)
+    {
+        root.OnUiScaleChanged();
+        if (root is ContainerControl cc)
+        {
+            // Snapshot: a handler may re-layout and mutate the children list.
+            var children = cc._children.ToArray();
+            foreach (var child in children)
+                RefreshScaleTree(child);
+        }
+    }
+
     public virtual void PerformLayout()
     {
         Rectangle bounds;
