@@ -30,6 +30,8 @@ internal static class NativeConstants
     internal const uint WM_ACTIVATEAPP = 0x001C;
     internal const uint WM_SETCURSOR = 0x0020;
     internal const uint WM_NCCALCSIZE = 0x0083;
+    internal const uint WM_ENTERSIZEMOVE = 0x0231;
+    internal const uint WM_EXITSIZEMOVE = 0x0232;
     internal const uint WM_NCHITTEST = 0x0084;
     internal const uint WM_NCPAINT = 0x0085;
     internal const uint WM_NCACTIVATE = 0x0086;

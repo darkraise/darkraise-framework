@@ -97,12 +97,14 @@ internal sealed partial class InputRouter
     {
         _capturedControl = control;
         NativeMethods.SetCapture(_window.Handle);
+        SyncGestureState();
     }
 
     public void ReleaseCapture()
     {
         _capturedControl = null;
         NativeMethods.ReleaseCapture();
+        SyncGestureState();
     }
 
     /// <summary>
@@ -116,6 +118,7 @@ internal sealed partial class InputRouter
         var lost = _capturedControl;
         _capturedControl = null;
         lost?.OnMouseCaptureLost();
+        SyncGestureState();
     }
 
     /// <summary>True when <paramref name="control"/> currently owns the mouse capture.</summary>
@@ -137,6 +140,25 @@ internal sealed partial class InputRouter
 
     /// <summary>The control holding the mouse capture, or null.</summary>
     internal Control? CapturedControl => _capturedControl;
+
+    /// <summary>
+    /// Whether a mouse gesture currently owns this window — an explicit <see cref="Capture"/>, or the
+    /// implicit press capture every mouse-down takes. Both count: a drag that never calls Capture (the
+    /// node graph is one) owns the window just as completely, and a caller that re-lays the tree out
+    /// under it breaks the drag.
+    /// </summary>
+    internal bool GestureInProgress => _capturedControl is not null || _pressedControl is not null;
+
+    private bool _gestureNotified;
+
+    private void SyncGestureState()
+    {
+        bool inProgress = GestureInProgress;
+        if (inProgress == _gestureNotified)
+            return;
+        _gestureNotified = inProgress;
+        _window.NotifyGestureStateChanged(inProgress);
+    }
 
     /// <summary>
     /// The control hover is moving TO, readable only from inside an <see cref="Control.OnMouseLeave"/>
@@ -267,6 +289,7 @@ internal sealed partial class InputRouter
             // Capture so the matching mouse-up reaches this window even when released outside it;
             // otherwise the armed control's pressed state would be stuck.
             NativeMethods.SetCapture(_window.Handle);
+            SyncGestureState();
         }
 
         var focusBefore = FocusedControl;
@@ -310,14 +333,23 @@ internal sealed partial class InputRouter
             _pressedControl = null;
         }
 
-        if (target is null)
-            return;
+        try
+        {
+            if (target is null)
+                return;
 
-        var (localX, localY) = ToLocal(target, windowX, windowY);
-        target.OnMouseUp(button, localX, localY);
+            var (localX, localY) = ToLocal(target, windowX, windowY);
+            target.OnMouseUp(button, localX, localY);
 
-        if (button == MouseButton.Left && armed is not null && hit == armed)
-            armed.OnClick();
+            if (button == MouseButton.Left && armed is not null && hit == armed)
+                armed.OnClick();
+        }
+        finally
+        {
+            // After the gesture's own handlers, never before: a deferred zoom change applies here,
+            // and it must not re-lay the tree out while the drag is still finishing.
+            SyncGestureState();
+        }
     }
 
     /// <summary>
