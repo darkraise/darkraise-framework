@@ -196,6 +196,11 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private readonly List<int> _rowEnd = []; // segment end raw-col for each visual row (line length unless wrapped)
     private bool _visibleDirty = true;
 
+    // Where the view was anchored when the UI scale changed: the top visible document line and which
+    // of its wrap segments sat on top. A scale change reflows the text, so the pixel offset alone
+    // would land on a different line.
+    private (int Line, int Segment)? _scaleAnchor;
+
     // Undo / redo. Each entry is one logically-undoable edit; consecutive typing or deletes coalesce.
     private readonly List<EditRecord> _undo = [];
     private readonly List<EditRecord> _redo = [];
@@ -867,6 +872,12 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _hScroller.ClampTo(_maxScrollX);
         _vScroller.ClampTo(_maxScrollY);
 
+        if (_scaleAnchor is { } anchor)
+        {
+            _scaleAnchor = null;
+            _vScroller.SnapTo(Math.Clamp(LineSegmentToRow(anchor.Line, anchor.Segment) * _lineHeight, 0, _maxScrollY));
+        }
+
         // Never affects any of the metrics above — the bar is measured/arranged after they're final,
         // and touches only its own fields (decision 1: the bar never influences the editor's own
         // measure/scroll metrics).
@@ -1035,6 +1046,34 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     internal int ScrollYForTest => _vScroller.Offset;
     internal int MaxScrollYForTest => _maxScrollY;
+
+    /// <summary>The document line at the top of the view, and which of its wrap segments.</summary>
+    internal (int Line, int Segment) TopVisibleAnchorForTest => CurrentTopAnchor();
+
+    private (int Line, int Segment) CurrentTopAnchor()
+    {
+        if (_lineHeight <= 0)
+            return (0, 0);
+        int row = _vScroller.Offset / _lineHeight;
+        int line = RowToLine(row);
+        return (line, Math.Max(0, row - LineToRow(line)));
+    }
+
+    protected internal override void OnUiScaleChanged()
+    {
+        base.OnUiScaleChanged();
+        // Read the anchor while the OLD row table still stands: UpdateLayout rebuilds it on the next
+        // paint, and by then this offset means a different line. No metrics yet means nothing to
+        // anchor and a division by zero if we tried.
+        if (_lineHeight > 0)
+            _scaleAnchor = CurrentTopAnchor();
+        // Drawn at the old scale, with no reopen path of their own.
+        DismissCompletion();
+        DismissCodeActions();
+        DismissSignature();
+        DismissHover();
+    }
+
     internal bool IsScrollAnimatingForTest => _vScroller.IsAnimating || _hScroller.IsAnimating;
 
     /// <summary>The copy-button "copied" confirmation state — set only when the clipboard write succeeded.</summary>

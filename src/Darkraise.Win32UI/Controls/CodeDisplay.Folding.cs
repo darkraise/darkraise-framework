@@ -353,6 +353,23 @@ public partial class CodeDisplay
         return Math.Max(0, lo - 1); // line hidden → its fold header row
     }
 
+    // How many visual rows a document line occupies — one unless it wrapped.
+    private int LineSegmentCount(int line)
+    {
+        EnsureVisibleLines();
+        int first = LineToRow(line);
+        int count = 0;
+        for (int row = first; row < _visibleLines.Count && _visibleLines[row] == line; row++)
+            count++;
+        return Math.Max(1, count);
+    }
+
+    // Document line + wrap segment -> visual row, clamped into the line's real segments. The segment
+    // is an ORDINAL — the offset from the line's first row — never RowSegBase, which is a visual
+    // column. A line that has since been folded away resolves to its fold header's row.
+    private int LineSegmentToRow(int line, int segment) =>
+        LineToRow(line) + Math.Min(Math.Max(0, segment), LineSegmentCount(line) - 1);
+
     /// <summary>Whether <paramref name="row"/> is where <paramref name="line"/> begins, rather than one of
     /// its wrapped continuation rows. What the gutter keys off: a line's number, fold chevron, bookmark
     /// and diagnostic marker belong to it once, not once per visual row.</summary>
