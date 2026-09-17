@@ -92,9 +92,12 @@ public partial class NodeGraph
         var (deviceLeft, deviceTop) = ctx.TransformPoint(canvasTopLeft.X, canvasTopLeft.Y);
         var (deviceRight, deviceBottom) = ctx.TransformPoint(canvasBottomRight.X, canvasBottomRight.Y);
 
-        int gapDeviceX = Math.Max(1, (int)MathF.Round(periodX));
-        int gapDeviceY = Math.Max(1, (int)MathF.Round(periodY));
-        int radius = Math.Max(1, (int)MathF.Round(DotRadius * periodX / gapX));
+        // The tile is drawn at DIP coordinates, so raster it at the target's pixels per DIP; a DIP-sized
+        // raster would be stretched and blurred by any DPI or zoom above 1.
+        float pixelScale = ctx.PixelScale;
+        int gapDeviceX = Math.Max(1, (int)MathF.Round(periodX * pixelScale));
+        int gapDeviceY = Math.Max(1, (int)MathF.Round(periodY * pixelScale));
+        int radius = Math.Max(1, (int)MathF.Round(DotRadius * periodX / gapX * pixelScale));
         int cells = Math.Max(1, DotTileTarget / Math.Max(gapDeviceX, gapDeviceY));
         int tileWidth = gapDeviceX * cells;
         int tileHeight = gapDeviceY * cells;

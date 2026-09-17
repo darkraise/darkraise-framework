@@ -366,6 +366,10 @@ public interface IDrawingContext : IDisposable
     /// <summary>Reset the world transform to identity.</summary>
     void ResetTransform();
 
+    /// <summary>Physical pixels per DIP of the target (render-target DPI / 96). Rasters generated for UI
+    /// drawing are sized by this so they stay crisp at any DPI or zoom.</summary>
+    float PixelScale => 1f;
+
     /// <summary>
     /// Map a point through the current world transform, returning its absolute
     /// position. Needed to pivot rotations/scales about a node's own centre:

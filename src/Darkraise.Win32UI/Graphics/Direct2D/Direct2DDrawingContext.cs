@@ -1803,6 +1803,15 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         _rt.SetTransform(in _currentTransform);
     }
 
+    public float PixelScale
+    {
+        get
+        {
+            _rt.GetDpi(out float dpiX, out _);
+            return dpiX / 96f;
+        }
+    }
+
     public (float X, float Y) TransformPoint(float x, float y)
     {
         var m = _currentTransform;
