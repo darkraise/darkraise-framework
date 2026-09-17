@@ -115,4 +115,13 @@ public class WindowZoomScaleTests
 
         Assert.Equal(dialog.LayoutDpi / 96f * 1.2f, dialog.LayoutUiScale, 3);
     }
+
+    [Theory]
+    [InlineData(800, 600, 1f, 800, 600)]
+    [InlineData(1667, 1042, 1.44f, 2400, 1500)]
+    [InlineData(2000, 1250, 0.6944f, 1389, 868)]
+    public void CapturePixelSize_ScalesLogicalSizeByZoomOnly(int w, int h, float zoom, int expectedW, int expectedH)
+    {
+        Assert.Equal((expectedW, expectedH), Window.CapturePixelSize(w, h, zoom));
+    }
 }
