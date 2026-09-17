@@ -2127,6 +2127,11 @@ public partial class Window : ContainerControl
         NativeMethods.EndPaint(Handle, in ps);
     }
 
+    /// <summary>Output pixels for a capture: the logical client size times the applied zoom. The monitor scale
+    /// stays out, so a capture depends on zoom only.</summary>
+    internal static (int Width, int Height) CapturePixelSize(int logicalWidth, int logicalHeight, float zoom) =>
+        ((int)MathF.Round(logicalWidth * zoom), (int)MathF.Round(logicalHeight * zoom));
+
     /// <summary>
     /// Render the current visual tree to an offscreen 32-bpp top-down DIB and
     /// return its BGRA pixels (4 bytes/pixel, row-major from the top). Renders
@@ -2143,19 +2148,21 @@ public partial class Window : ContainerControl
             return null;
 
         NativeMethods.GetClientRect(Handle, out var rc);
-        // Capture in logical units at 96 DPI so harness output is scale-invariant.
+        // Lay out in logical units and rasterize at 96 DPI times the applied zoom, so output is invariant to
+        // the monitor scale and byte-identical to a zoom-free capture at zoom 1.0.
         int w = ToLogical(rc.Width),
             h = ToLogical(rc.Height);
         if (w <= 0 || h <= 0)
             return null;
+        var (pw, ph) = CapturePixelSize(w, h, _appliedZoom);
 
         IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
         IntPtr memDc = NativeMethods.CreateCompatibleDC(screenDc);
         var bmi = new BITMAPINFOHEADER
         {
             biSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<BITMAPINFOHEADER>(),
-            biWidth = w,
-            biHeight = -h, // top-down
+            biWidth = pw,
+            biHeight = -ph, // top-down
             biPlanes = 1,
             biBitCount = 32,
             biCompression = 0, // BI_RGB
@@ -2177,8 +2184,8 @@ public partial class Window : ContainerControl
                     Format = DxgiFormat.B8G8R8A8_UNORM,
                     AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
                 },
-                DpiX = 96,
-                DpiY = 96,
+                DpiX = 96f * _appliedZoom,
+                DpiY = 96f * _appliedZoom,
                 Usage = D2D1_RENDER_TARGET_USAGE.None,
                 MinLevel = D2D1_FEATURE_LEVEL.Default,
             };
@@ -2189,8 +2196,8 @@ public partial class Window : ContainerControl
             {
                 Left = 0,
                 Top = 0,
-                Right = w,
-                Bottom = h,
+                Right = pw,
+                Bottom = ph,
             };
             dcRt.BindDC(memDc, in bindRect);
 
@@ -2213,7 +2220,7 @@ public partial class Window : ContainerControl
             if (D2DErrors.RenderFailed(endHr))
                 return null;
 
-            pixels = new byte[w * h * 4];
+            pixels = new byte[pw * ph * 4];
             System.Runtime.InteropServices.Marshal.Copy(bits, pixels, 0, pixels.Length);
         }
         finally
@@ -2227,8 +2234,8 @@ public partial class Window : ContainerControl
             NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
 
-        width = w;
-        height = h;
+        width = pw;
+        height = ph;
         return pixels;
     }
 
