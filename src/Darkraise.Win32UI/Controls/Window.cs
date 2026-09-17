@@ -575,6 +575,10 @@ public partial class Window : ContainerControl
 
         _inputRouter = new InputRouter(this);
 
+        // Refreshed unconditionally, not only in the handle-zero branch above: a Show() entered with an
+        // already-created handle would otherwise hand the render target a stale/default _dpiScale.
+        UpdateDpiScale();
+
         D2DFactoryManager.Initialize();
         _d2dManager = new D2DRenderTargetManager(Handle, () => _dpiScale);
         _d2dManager.Create();
@@ -2155,6 +2159,8 @@ public partial class Window : ContainerControl
         if (w <= 0 || h <= 0)
             return null;
         var (pw, ph) = CapturePixelSize(w, h, _appliedZoom);
+        if (pw <= 0 || ph <= 0)
+            return null;
 
         IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
         IntPtr memDc = NativeMethods.CreateCompatibleDC(screenDc);
