@@ -160,6 +160,40 @@ public partial class Window : ContainerControl
 
     internal void SetScalesForTest(float monitorScale, float zoom) => AdoptScales(monitorScale, zoom);
 
+    private readonly ZoomChangeGate _zoomGate = new();
+
+    internal ZoomChangeGate ZoomGateForTest => _zoomGate;
+
+    /// <summary>The app zoom changed. Apply it now, or hold it until this window is free.</summary>
+    internal void RequestZoom(float factor)
+    {
+        _zoomGate.Request(factor);
+        ApplyPendingZoom();
+    }
+
+    /// <summary>Apply a held zoom change if nothing blocks it any more.</summary>
+    internal void ApplyPendingZoom()
+    {
+        if (_zoomGate.TryTake(out float factor))
+            ApplyZoom(factor);
+    }
+
+    /// <summary>The router tells the window when a mouse gesture starts and ends, so a zoom change
+    /// arriving mid-drag waits for the drag rather than re-laying the tree out under it.</summary>
+    internal void NotifyGestureStateChanged(bool inProgress)
+    {
+        _zoomGate.IsGesturing = inProgress;
+        if (!inProgress)
+            ApplyPendingZoom();
+    }
+
+    private void ApplyZoom(float factor)
+    {
+        if (factor == _appliedZoom)
+            return;
+        AdoptScales(_monitorScale, factor);
+    }
+
     /// <summary>A monitor change: the monitor scale moves, the applied zoom stays.</summary>
     internal void AdoptMonitorDpi(uint dpi) => AdoptScales(dpi == 0 ? 1f : dpi / 96f, _appliedZoom);
 
@@ -1443,6 +1477,19 @@ public partial class Window : ContainerControl
             return IntPtr.Zero;
         }
 
+        if (msg == NativeConstants.WM_ENTERSIZEMOVE)
+        {
+            _zoomGate.IsInSizeMove = true;
+            return base.HandleMessage(msg, wParam, lParam);
+        }
+
+        if (msg == NativeConstants.WM_EXITSIZEMOVE)
+        {
+            _zoomGate.IsInSizeMove = false;
+            ApplyPendingZoom();
+            return base.HandleMessage(msg, wParam, lParam);
+        }
+
         if (msg == NativeConstants.WM_PAINT)
         {
             HandleRetainedPaint();
@@ -2055,6 +2102,10 @@ public partial class Window : ContainerControl
     internal void SetMinimizedForTest(bool minimized) => _minimizedOverrideForTest = minimized;
 
     internal IntPtr HandleGetMinMaxInfoForTest(IntPtr lParam) => HandleGetMinMaxInfo(lParam);
+
+    /// <summary>Test seam — drives one window message on a Window with no HWND, for the arms that
+    /// only touch managed state (the move/size loop bracket).</summary>
+    internal IntPtr HandleMessageForTest(uint msg, IntPtr wParam, IntPtr lParam) => HandleMessage(msg, wParam, lParam);
 
     /// <summary>Test seam — wires an <see cref="InputRouter"/> without a real HWND's
     /// <c>OnHandleCreated</c>, so keyboard-bubbling tests can drive a Window's routing directly.</summary>
