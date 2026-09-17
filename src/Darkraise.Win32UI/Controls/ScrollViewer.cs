@@ -235,6 +235,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         return true;
     }
 
+    // GetClientRect reports physical pixels; layout and hit-testing run in logical units.
     private (int Width, int Height) LogicalClientSize()
     {
         NativeMethods.GetClientRect(Handle, out var rect);
@@ -619,11 +620,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         {
             if (Handle == IntPtr.Zero || Children.Count == 0)
                 return;
-            NativeMethods.GetClientRect(Handle, out var clientRect);
-            // GetClientRect reports physical pixels; the layout below runs in logical units.
-            float scale = DpiUtil.ScaleFor(Handle);
-            viewW = DpiUtil.ToLogical(clientRect.Width, scale);
-            viewH = DpiUtil.ToLogical(clientRect.Height, scale);
+            (viewW, viewH) = LogicalClientSize();
         }
 
         // Resolve ONCE, against viewport width, before BOTH measure passes below. The two passes
