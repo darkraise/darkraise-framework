@@ -49,6 +49,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     private ListBox _list = null!;
     private TextBox? _nameBox;
+    private TextBox _searchBox = null!; // assigned in Build, which the constructor always runs
     private BreadcrumbBar _breadcrumb = null!;
     private Panel _breadcrumbSlot = null!;
     private TextBox? _pathBox;
@@ -181,6 +182,13 @@ internal sealed class FileBrowserView : ContainerControl
         return true;
     }
 
+    /// <summary>Runs a keyboard-driven end of an inline edit, then hands focus back to the list.</summary>
+    private void AfterKeyEdit(Action end)
+    {
+        end();
+        ReturnFocusAfterEdit();
+    }
+
     /// <summary>
     /// Hands keyboard focus back to the list after a keyboard-driven edit ends, so the row it selected
     /// is immediately reachable — the native EDIT that held OS focus has just been disposed, leaving
@@ -305,8 +313,8 @@ internal sealed class FileBrowserView : ContainerControl
         // HostSurfaceOverride: detached-host stamp (host-surface seam) — the box floats over a row on
         // the list's resolved host plate, attached by OwnerWindow only.
         _newFolderBox = new TextBox { Text = seed, HostSurfaceOverride = _list.HostSurface };
-        _newFolderBox.Submitted += CommitNewFolder; // Enter, where the key reaches the EDIT at all
-        _newFolderBox.Cancelled += CancelNewFolder; // Esc, likewise
+        _newFolderBox.Submitted += () => AfterKeyEdit(CommitNewFolder); // Enter
+        _newFolderBox.Cancelled += () => AfterKeyEdit(CancelNewFolder); // Esc
         _newFolderBox.FocusLost += OnNewFolderBlur; // click-away commits, like Explorer
         _newFolderHost.Open(_newFolderBox, _list.RowContentRect(row));
     }
@@ -364,8 +372,6 @@ internal sealed class FileBrowserView : ContainerControl
         _newFolderHost.Close();
         if (_newFolderBox is not null)
         {
-            _newFolderBox.Submitted -= CommitNewFolder;
-            _newFolderBox.Cancelled -= CancelNewFolder;
             _newFolderBox.FocusLost -= OnNewFolderBlur;
             _newFolderBox.Dispose();
             _newFolderBox = null;
@@ -539,8 +545,8 @@ internal sealed class FileBrowserView : ContainerControl
 
         _renameRow = row;
         _renameBox = new TextBox { Text = entry.Name, HostSurfaceOverride = _list.HostSurface };
-        _renameBox.Submitted += CommitRename;
-        _renameBox.Cancelled += CancelRename;
+        _renameBox.Submitted += () => AfterKeyEdit(CommitRename);
+        _renameBox.Cancelled += () => AfterKeyEdit(CancelRename);
         _renameBox.FocusLost += OnRenameBlur;
         _newFolderHost.Open(_renameBox, _list.RowContentRect(row));
     }
@@ -611,8 +617,6 @@ internal sealed class FileBrowserView : ContainerControl
         _newFolderHost.Close();
         if (_renameBox is not null)
         {
-            _renameBox.Submitted -= CommitRename;
-            _renameBox.Cancelled -= CancelRename;
             _renameBox.FocusLost -= OnRenameBlur;
             _renameBox.Dispose();
             _renameBox = null;
@@ -649,12 +653,12 @@ internal sealed class FileBrowserView : ContainerControl
             Placeholder = "This PC",
             SubmitOnEnter = true,
         };
-        box.Submitted += CommitPathEdit;
+        box.Submitted += () => AfterKeyEdit(CommitPathEdit);
         // Esc: TextBox.HandleEscapeKey lets a local Cancelled handler win before it forwards to
         // InputRouter.HandleEscape, so in the async WindowDialog/ModalDialog hosts the key cancels this
         // edit instead of closing the dialog around it. The synchronous host never gets here — its pump
         // swallows Esc before TranslateMessage — which is what TryClaimInlineEditorKey is for.
-        box.Cancelled += CancelPathEdit;
+        box.Cancelled += () => AfterKeyEdit(CancelPathEdit);
         box.FocusLost += OnPathEditBlur;
 
         _pathBox = box;
@@ -679,8 +683,6 @@ internal sealed class FileBrowserView : ContainerControl
         _pathBox = null;
         if (box is not null)
         {
-            box.Submitted -= CommitPathEdit;
-            box.Cancelled -= CancelPathEdit;
             box.FocusLost -= OnPathEditBlur;
             _breadcrumbSlot.Remove(box); // the box is this view's alone, so Remove's DisposeTree is right
         }
@@ -818,6 +820,9 @@ internal sealed class FileBrowserView : ContainerControl
                 QueueSearch();
         };
         searchBox.Submitted += FlushSearch; // Enter searches now rather than waiting out the delay
+        // Esc in the search field cancels the picker, as Esc anywhere did under the old blocking pump.
+        searchBox.Cancelled += () => Cancelled?.Invoke();
+        _searchBox = searchBox;
         topDock.SetDockPosition(searchBox, DockPosition.Right);
         topBar.Add(searchBox);
 
@@ -1040,6 +1045,10 @@ internal sealed class FileBrowserView : ContainerControl
     private Panel BuildNameRow(string? defaultName)
     {
         _nameBox = new TextBox { Placeholder = "File name", Text = defaultName ?? "" };
+        // The name box holds OS focus in its native EDIT, so a WindowDialog host never sees Enter or Esc
+        // typed here; the box's own events carry them.
+        _nameBox.Submitted += Confirm;
+        _nameBox.Cancelled += () => Cancelled?.Invoke();
 
         var filterCombo = new ComboBox { Width = 150 };
         foreach (var f in _filters)
@@ -1660,6 +1669,10 @@ internal sealed class FileBrowserView : ContainerControl
     internal void BeginRenameForTest(int row) => BeginRename(row);
 
     internal TextBox? RenameEditorForTest => _renameBox;
+
+    internal TextBox? NameBoxForTest => _nameBox;
+
+    internal TextBox SearchBoxForTest => _searchBox;
 
     internal int RenameRowForTest => _renameRow;
 
