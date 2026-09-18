@@ -142,6 +142,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         // Grayscale AA works correctly inside opacity layers (PushLayer);
         // ClearType requires opaque background knowledge and breaks in composited layers.
         _rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE.Grayscale);
+        ImageBytesDrawnThisFrame = 0;
     }
 
     // ── Brush management ──
@@ -1533,6 +1534,11 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     internal int ImageUploadsForTest { get; private set; }
 
+    /// <summary>Pixel bytes handed to <see cref="DrawImageData"/> since the last <see cref="BeginFrame"/>.</summary>
+    internal long ImageBytesDrawnThisFrame { get; private set; }
+
+    internal long ImageCacheBytesForTest => _imageCacheBitmap == IntPtr.Zero ? 0 : (long)_imageCacheWidth * _imageCacheHeight * 4;
+
     /// <summary>
     /// Blit premultiplied BGRA8 pixels into the destination rect (the current transform applies).
     /// The bitmap is cached against <paramref name="bgraPremultiplied"/>'s REFERENCE, so callers must
@@ -1553,6 +1559,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             return;
         if (bgraPremultiplied.Length < (long)width * height * 4)
             return;
+
+        ImageBytesDrawnThisFrame += (long)width * height * 4;
 
         try
         {
