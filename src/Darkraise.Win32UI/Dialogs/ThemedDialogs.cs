@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Dialogs;
 
 using Darkraise.Dialogs;
+using Darkraise.Win32UI.Controls;
 
 /// <summary>
 /// Public entry point for the framework's built-in themed dialogs (rendered with Win32UI
@@ -12,6 +13,15 @@ using Darkraise.Dialogs;
 /// </summary>
 public static class ThemedDialogs
 {
+    /// <summary>
+    /// Raised on the UI thread right after a blocking themed dialog is shown, before the user can answer.
+    /// The argument is the dialog's window. Meant for automation and screenshots; a handler must not
+    /// block.
+    /// </summary>
+    public static event Action<Window>? Shown;
+
+    internal static void RaiseShown(Window dialog) => Shown?.Invoke(dialog);
+
     public static void Info(string message, string? title = null) =>
         ShowMessage(message, title ?? "Information", DialogButtons.OK, MessageIcon.Information);
 

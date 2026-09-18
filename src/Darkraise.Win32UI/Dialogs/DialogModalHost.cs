@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Dialogs;
 
+using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 
@@ -83,6 +84,68 @@ internal static class DialogModalHost
             if (live[i].Usable)
                 return live[i].Window;
         return null;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="dialog"/> and pumps a nested message loop until it closes, then returns its
+    /// result. The dialog owns modality — it disables <paramref name="owner"/> on show and restores it on
+    /// close — and its own key handling; the pump intercepts nothing. <paramref name="onShown"/> runs once
+    /// the window exists (for initial focus).
+    /// <para>A <c>WM_QUIT</c> pulled while the dialog is open ends the loop; the dialog is then closed
+    /// synchronously as cancelled so the owner is re-enabled before this returns, and the quit is
+    /// re-posted for the outer loop.</para>
+    /// </summary>
+    internal static DialogResult Run(WindowDialog dialog, Window? owner, Action? onShown = null)
+    {
+        bool closed = false;
+        dialog.Closed += _ => closed = true;
+
+        try
+        {
+            if (owner is not null)
+                dialog.Show(owner);
+            else
+                dialog.Show(IntPtr.Zero);
+            onShown?.Invoke();
+            ThemedDialogs.RaiseShown(dialog);
+        }
+        catch
+        {
+            CloseNow(dialog);
+            throw;
+        }
+
+        int getMessageResult = 1; // >0 normal; 0 = WM_QUIT pulled; -1 = error
+        int quitCode = 0;
+        while (!closed)
+        {
+            getMessageResult = NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0);
+            if (getMessageResult <= 0)
+            {
+                if (getMessageResult == 0)
+                    quitCode = (int)msg.wParam;
+                break;
+            }
+            if (NativeWindow.TryDispatchNativeInput(in msg))
+                continue;
+            NativeMethods.TranslateMessage(in msg);
+            NativeMethods.DispatchMessageW(in msg);
+        }
+
+        if (!closed)
+            CloseNow(dialog);
+        if (getMessageResult == 0)
+            NativeMethods.PostQuitMessage(quitCode); // the outer loop still has to see the quit
+        return dialog.Result;
+    }
+
+    /// <summary>Close <paramref name="dialog"/> as cancelled before returning: <see cref="WindowDialog.Close"/>
+    /// only posts WM_CLOSE, which nothing would dispatch once the pump has stopped.</summary>
+    private static void CloseNow(WindowDialog dialog)
+    {
+        dialog.Close(DialogResult.Cancel);
+        if (dialog.Handle != IntPtr.Zero && NativeMethods.IsWindow(dialog.Handle))
+            NativeMethods.SendMessage(dialog.Handle, NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
     }
 
     public static void Run(ModalHostWindow dialog, IntPtr ownerHandle)
