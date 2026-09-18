@@ -930,13 +930,13 @@ public class FileBrowserViewTests
             view.BeginNewFolderForTest();
             Assert.False(view.EmptyOverlayForTest.Visible);
 
-            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Escape));
+            Assert.True(view.NewFolderEditorForTest!.HandleEscapeKey());
             Assert.True(view.EmptyOverlayForTest.Visible);
         });
     }
 
     [Fact]
-    public void NewFolder_EnterClaimsTheKey_CreatesTheDirectoryAndSelectsIt()
+    public void NewFolder_Enter_CreatesTheDirectoryAndSelectsIt()
     {
         WithTempDir(dir =>
         {
@@ -944,7 +944,7 @@ public class FileBrowserViewTests
             view.BeginNewFolderForTest();
             view.NewFolderEditorForTest!.Text = "Reports";
 
-            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+            view.NewFolderEditorForTest!.RaiseSubmittedForTest();
 
             Assert.True(Directory.Exists(Path.Combine(dir, "Reports")));
             Assert.Equal(-1, view.NewFolderRowForTest);
@@ -974,7 +974,7 @@ public class FileBrowserViewTests
 
             view.BeginNewFolderForTest();
             view.NewFolderEditorForTest!.Text = "Reports";
-            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+            view.NewFolderEditorForTest!.RaiseSubmittedForTest();
 
             int selected = view.ListForTest.SelectedIndex;
             Assert.True(selected >= 0, "the freshly created folder should be focused");
@@ -991,14 +991,14 @@ public class FileBrowserViewTests
             view.BeginNewFolderForTest();
             view.NewFolderEditorForTest!.Text = "";
 
-            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+            view.NewFolderEditorForTest!.RaiseSubmittedForTest();
 
             Assert.True(Directory.Exists(Path.Combine(dir, "New folder")));
         });
     }
 
     [Fact]
-    public void NewFolder_InvalidName_StillClaimsEnter_AndKeepsTheEditorOpen()
+    public void NewFolder_InvalidName_KeepsTheEditorOpen()
     {
         WithTempDir(dir =>
         {
@@ -1006,9 +1006,8 @@ public class FileBrowserViewTests
             view.BeginNewFolderForTest();
             view.NewFolderEditorForTest!.Text = "bad/name";
 
-            // Claimed even though the commit is refused: the dialog must never confirm behind an
-            // open editor just because the typed name is unusable.
-            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+            // The commit is refused, so the editor stays open.
+            view.NewFolderEditorForTest!.RaiseSubmittedForTest();
             Assert.True(view.NewFolderHostForTest.IsOpen);
             Assert.True(view.NewFolderRowForTest >= 0);
             Assert.Empty(Directory.GetDirectories(dir));
@@ -1016,7 +1015,7 @@ public class FileBrowserViewTests
     }
 
     [Fact]
-    public void NewFolder_EscapeCancelsTheEdit_AndTheModalPumpDoesNotCloseTheDialog()
+    public void NewFolder_EscapeCancelsTheEdit()
     {
         WithTempDir(dir =>
         {
@@ -1025,12 +1024,8 @@ public class FileBrowserViewTests
             view.BeginNewFolderForTest();
             Assert.True(view.NewFolderHostForTest.IsOpen); // precondition
 
-            // The pump's decision function, given the claim FileBrowserDialog wires: Esc is Claimed,
-            // so DialogModalHost.Run never reaches dialog.Close() and the file dialog stays open.
-            Assert.Equal(
-                ModalKeyDisposition.Claimed,
-                DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, hasDefaultAction: true, view.TryClaimInlineEditorKey)
-            );
+            // The editor's own Cancelled handler wins, so the key never reaches the dialog around it.
+            Assert.True(view.NewFolderEditorForTest!.HandleEscapeKey());
 
             Assert.Equal(-1, view.NewFolderRowForTest);
             Assert.False(view.NewFolderHostForTest.IsOpen);
@@ -1038,51 +1033,6 @@ public class FileBrowserViewTests
             Assert.DoesNotContain(view.EntriesForTest, e => e.IsPlaceholder);
             Assert.Empty(Directory.GetDirectories(dir));
         });
-    }
-
-    [Fact]
-    public void NoNewFolderEditor_ModalPumpStillClosesOnEscape_AndRunsTheDefaultActionOnEnter()
-    {
-        WithTempDir(dir =>
-        {
-            var view = ArrangedView(dir);
-            Assert.False(view.TryClaimInlineEditorKey(VirtualKeys.Escape));
-            Assert.False(view.TryClaimInlineEditorKey(VirtualKeys.Return));
-
-            Assert.Equal(
-                ModalKeyDisposition.Close,
-                DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, hasDefaultAction: true, view.TryClaimInlineEditorKey)
-            );
-            Assert.Equal(
-                ModalKeyDisposition.DefaultAction,
-                DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, hasDefaultAction: true, view.TryClaimInlineEditorKey)
-            );
-        });
-    }
-
-    [Fact]
-    public void ClassifyKeyDown_WithoutAClaim_KeepsTheOriginalPumpPolicy()
-    {
-        Assert.Equal(ModalKeyDisposition.Close, DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, true, null));
-        Assert.Equal(ModalKeyDisposition.Close, DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, false, null));
-        Assert.Equal(ModalKeyDisposition.DefaultAction, DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, true, null));
-        Assert.Equal(ModalKeyDisposition.Dispatch, DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, false, null));
-        Assert.Equal(ModalKeyDisposition.Dispatch, DialogModalHost.ClassifyKeyDown(VirtualKeys.Tab, true, null));
-
-        // A claim is consulted for Enter/Esc only, so a claiming dialog cannot change how the pump
-        // treats the rest of the keyboard.
-        var seen = new List<int>();
-        bool Claim(int vk)
-        {
-            seen.Add(vk);
-            return true;
-        }
-
-        Assert.Equal(ModalKeyDisposition.Dispatch, DialogModalHost.ClassifyKeyDown(VirtualKeys.Tab, true, Claim));
-        Assert.Equal(ModalKeyDisposition.Dispatch, DialogModalHost.ClassifyKeyDown(0x41, true, Claim)); // 'A'
-        Assert.Empty(seen);
-        Assert.Equal(ModalKeyDisposition.Claimed, DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, true, Claim));
-        Assert.Equal([VirtualKeys.Return], seen);
     }
 
     [Fact]
@@ -1099,7 +1049,7 @@ public class FileBrowserViewTests
             Assert.Equal(list.RowContentRect(row), chromeCell); // precondition: opened on the row
             int widthBefore = list.Width;
 
-            // Both hosts are user-resizable (WindowDialog.Resizable, ModalHostWindow.CanResize), and the
+            // The window host is user-resizable (WindowDialog.Resizable), and the
             // editor rect — plus, live, the native EDIT arranged once — is captured at Open.
             view.ArrangeOverride(new Rectangle(0, 0, ViewW + 300, ViewH));
 
@@ -1456,7 +1406,7 @@ public class FileBrowserViewTests
     }
 
     [Fact]
-    public void PathEdit_ClaimsEnterAndEscapeForTheSynchronousPump()
+    public void PathEdit_EnterCommitsAndEscapeCancels()
     {
         WithTempDir(dir =>
         {
@@ -1466,35 +1416,22 @@ public class FileBrowserViewTests
             ClickBreadcrumbTail(view);
             Assert.True(view.IsEditingPathForTest); // precondition
 
-            // The pump swallows Esc before TranslateMessage, so without a claim it would close the
-            // whole file dialog instead of cancelling the edit.
-            Assert.Equal(
-                ModalKeyDisposition.Claimed,
-                DialogModalHost.ClassifyKeyDown(VirtualKeys.Escape, hasDefaultAction: true, view.TryClaimInlineEditorKey)
-            );
+            Assert.True(view.PathEditorForTest!.HandleEscapeKey());
             Assert.False(view.IsEditingPathForTest);
             Assert.True(view.BreadcrumbForTest.Visible);
             Assert.Equal(dir, view.CurrentDirForTest);
 
-            // Enter, likewise, would otherwise run DefaultAction and confirm the dialog.
             ClickBreadcrumbTail(view);
-            view.PathEditorForTest!.Text = sub;
-            Assert.Equal(
-                ModalKeyDisposition.Claimed,
-                DialogModalHost.ClassifyKeyDown(VirtualKeys.Return, hasDefaultAction: true, view.TryClaimInlineEditorKey)
-            );
+            var editor = view.PathEditorForTest!;
+            editor.Text = sub;
+            editor.RaiseSubmittedForTest();
             Assert.Equal(sub, view.CurrentDirForTest);
             Assert.False(view.IsEditingPathForTest);
-
-            // Everything else stays with the editor.
-            ClickBreadcrumbTail(view);
-            Assert.False(view.TryClaimInlineEditorKey(VirtualKeys.Tab));
-            Assert.False(view.TryClaimInlineEditorKey(0x41)); // 'A'
         });
     }
 
     [Fact]
-    public void PathEdit_AnUnresolvableEnterStaysClaimed_SoTheDialogNeverConfirmsBehindIt()
+    public void PathEdit_AnUnresolvableEnterKeepsTheEditorOpen_AndDoesNotConfirm()
     {
         WithTempDir(dir =>
         {
@@ -1504,7 +1441,7 @@ public class FileBrowserViewTests
             ClickBreadcrumbTail(view);
             view.PathEditorForTest!.Text = Path.Combine(dir, "no-such-folder");
 
-            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Return));
+            view.PathEditorForTest!.RaiseSubmittedForTest();
 
             Assert.True(view.IsEditingPathForTest);
             Assert.False(confirmed);
@@ -1783,7 +1720,7 @@ public class FileBrowserViewTests
             view.BeginNewFolderForTest();
             Assert.NotEmpty(view.ListForTest.SelectedIndices); // precondition: the placeholder row is selected
 
-            Assert.True(view.TryClaimInlineEditorKey(VirtualKeys.Escape));
+            Assert.True(view.NewFolderEditorForTest!.HandleEscapeKey());
 
             Assert.Empty(view.ListForTest.SelectedIndices);
         });
