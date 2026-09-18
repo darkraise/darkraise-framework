@@ -36,6 +36,13 @@ public class ImageView : Control
     /// <summary>Use nearest-neighbour-ish crisp scaling intent (currently informational).</summary>
     public bool PixelPerfect { get; set; }
 
+    /// <summary>
+    /// The scale <see cref="ImageSizeMode.None"/> draws with: the owning window's UI scale (monitor scale ×
+    /// applied app zoom), or 1 with no window. One image pixel then covers one physical screen pixel, so
+    /// the image occupies its pixel size divided by this in logical units.
+    /// </summary>
+    public float UiScale => (OwnerWindow ?? FindOwnerWindow()) is { DpiScale: > 0f } window ? window.DpiScale : 1f;
+
     /// <summary>When false, the transparency checkerboard is not drawn (e.g. a title-bar brand logo).</summary>
     public bool ShowCheckerboard
     {
@@ -139,7 +146,8 @@ public class ImageView : Control
             if (!HasImage || Width <= 0 || Height <= 0)
                 return false;
             var (dest, _) = ImageFit.Compute(SizeMode, _imgW, _imgH, Width, Height);
-            return dest.Width * _zoom > Width + 0.5f || dest.Height * _zoom > Height + 0.5f;
+            float native = SizeMode == ImageSizeMode.None ? UiScale : 1f;
+            return dest.Width * _zoom / native > Width + 0.5f || dest.Height * _zoom / native > Height + 0.5f;
         }
     }
 
@@ -307,34 +315,24 @@ public class ImageView : Control
         if (_pixels is null || _imgW <= 0 || _imgH <= 0)
             return;
 
-        var (dest, src) = ImageFit.Compute(_sizeMode, _imgW, _imgH, area.Width, area.Height);
-        if (dest.Width <= 0f || dest.Height <= 0f)
+        var (originX, originY) = ctx.TransformPoint(0f, 0f);
+        var rect = ComputeDrawRect(
+            _sizeMode,
+            _imgW,
+            _imgH,
+            area.X,
+            area.Y,
+            area.Width,
+            area.Height,
+            _zoom,
+            _panX,
+            _panY,
+            UiScale,
+            originX,
+            originY
+        );
+        if (rect.Width <= 0f || rect.Height <= 0f)
             return;
-
-        // Option (c) (T-1.5 finding, applied in T-3.4): DrawImageData has no source rectangle, so a
-        // source-cropped mode (Fill) cannot be expressed by narrowing Src like Image/DrawRetainedBitmap
-        // does. Instead, convert to an overflowing DESTINATION over the FULL image — bounded by
-        // ClipContent (always on for this control) — using the per-axis scale that maps Src back onto
-        // Dest. For every other mode Src is already the full image (X=Y=0, W=imgW, H=imgH), so
-        // scaleX/scaleY collapse to dest.Width/imgW and dest.Height/imgH exactly, and (baseX, baseY,
-        // baseW, baseH) reduces to (dest.X, dest.Y, dest.Width, dest.Height) with no scale applied twice
-        // — a no-op, including for Stretch's independent X/Y scale factors.
-        float scaleX = dest.Width / src.Width;
-        float scaleY = dest.Height / src.Height;
-        float baseW = _imgW * scaleX;
-        float baseH = _imgH * scaleY;
-        float baseX = dest.X - src.X * scaleX;
-        float baseY = dest.Y - src.Y * scaleY;
-
-        // Zoom/pan compose AFTER the conversion above, around the base rect's own centre. ImageFit always
-        // centers its result on the box, and the conversion preserves that centre, so this matches the
-        // original "recompute centered-in-box at the new zoomed size" behaviour bit-for-bit at Zoom=1.
-        float dw = baseW * _zoom;
-        float dh = baseH * _zoom;
-        float centerX = baseX + baseW / 2f;
-        float centerY = baseY + baseH / 2f;
-        float dx = area.X + centerX - dw / 2f + _panX;
-        float dy = area.Y + centerY - dh / 2f + _panY;
 
         byte[] buffer;
         if (_alphaOnly)
@@ -347,8 +345,76 @@ public class ImageView : Control
         {
             buffer = _pixels;
         }
-        ctx.DrawImageData(buffer, _imgW, _imgH, dx, dy, dw, dh);
+        ctx.DrawImageData(buffer, _imgW, _imgH, rect.X, rect.Y, rect.Width, rect.Height);
     }
+
+    internal readonly record struct DrawRect(float X, float Y, float Width, float Height);
+
+    /// <summary>
+    /// Where the image lands inside the box, in the control's local units. <paramref name="originX"/> /
+    /// <paramref name="originY"/> are the window-logical position of the local origin, used only to snap
+    /// <see cref="ImageSizeMode.None"/> to whole physical pixels.
+    /// </summary>
+    internal static DrawRect ComputeDrawRect(
+        ImageSizeMode mode,
+        int imageWidth,
+        int imageHeight,
+        float boxX,
+        float boxY,
+        float boxWidth,
+        float boxHeight,
+        float zoom,
+        float panX,
+        float panY,
+        float uiScale,
+        float originX,
+        float originY
+    )
+    {
+        var (dest, src) = ImageFit.Compute(mode, imageWidth, imageHeight, boxWidth, boxHeight);
+        if (dest.Width <= 0f || dest.Height <= 0f)
+            return default;
+
+        // Option (c) (T-1.5 finding, applied in T-3.4): DrawImageData has no source rectangle, so a
+        // source-cropped mode (Fill) cannot be expressed by narrowing Src like Image/DrawRetainedBitmap
+        // does. Instead, convert to an overflowing DESTINATION over the FULL image — bounded by
+        // ClipContent (always on for this control) — using the per-axis scale that maps Src back onto
+        // Dest. For every other mode Src is already the full image (X=Y=0, W=imgW, H=imgH), so
+        // scaleX/scaleY collapse to dest.Width/imgW and dest.Height/imgH exactly, and (baseX, baseY,
+        // baseW, baseH) reduces to (dest.X, dest.Y, dest.Width, dest.Height) with no scale applied twice
+        // — a no-op, including for Stretch's independent X/Y scale factors.
+        float scaleX = dest.Width / src.Width;
+        float scaleY = dest.Height / src.Height;
+        float baseW = imageWidth * scaleX;
+        float baseH = imageHeight * scaleY;
+        float centerX = dest.X - src.X * scaleX + baseW / 2f;
+        float centerY = dest.Y - src.Y * scaleY + baseH / 2f;
+
+        // Actual size means one image pixel per PHYSICAL pixel, and one logical unit costs uiScale of those.
+        // At exactly 1 nothing changes, which keeps monitor 100% / zoom 0 byte-identical to before (no snap).
+        bool native = mode == ImageSizeMode.None && uiScale > 0f && uiScale != 1f;
+        if (native)
+        {
+            baseW /= uiScale;
+            baseH /= uiScale;
+        }
+
+        // Zoom/pan compose AFTER the conversion above, around the base rect's own centre. ImageFit always
+        // centers its result on the box, and the conversion preserves that centre, so this matches the
+        // original "recompute centered-in-box at the new zoomed size" behaviour bit-for-bit at Zoom=1.
+        float width = baseW * zoom;
+        float height = baseH * zoom;
+        float x = boxX + centerX - width / 2f + panX;
+        float y = boxY + centerY - height / 2f + panY;
+        if (native)
+        {
+            x = SnapToDevice(originX + x, uiScale) - originX;
+            y = SnapToDevice(originY + y, uiScale) - originY;
+        }
+        return new DrawRect(x, y, width, height);
+    }
+
+    private static float SnapToDevice(float logical, float scale) => MathF.Round(logical * scale) / scale;
 
     // Same recipe as ColorCheckerboard (T-5.17): 12px cells alternating Surface1/Surface3 with
     // identical partial-cell clamping — delegated so the two never drift.
