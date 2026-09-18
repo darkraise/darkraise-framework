@@ -22,28 +22,37 @@ public static class ThemedDialogs
 
     internal static void RaiseShown(Window dialog) => Shown?.Invoke(dialog);
 
-    public static void Info(string message, string? title = null) =>
-        ShowMessage(message, title ?? "Information", DialogButtons.OK, MessageIcon.Information);
+    /// <summary>The four message entry points, so each one's defaults are testable without showing it.</summary>
+    internal enum ThemedMessage
+    {
+        Info,
+        Warning,
+        Error,
+        Confirm,
+    }
 
-    public static void Warning(string message, string? title = null) =>
-        ShowMessage(message, title ?? "Warning", DialogButtons.OK, MessageIcon.Warning);
+    internal static WindowDialog BuildMessage(ThemedMessage kind, string message, string? title) =>
+        kind switch
+        {
+            ThemedMessage.Info => MessageDialog.Build(message, title ?? "Information", DialogButtons.OK, MessageIcon.Information),
+            ThemedMessage.Warning => MessageDialog.Build(message, title ?? "Warning", DialogButtons.OK, MessageIcon.Warning),
+            ThemedMessage.Error => MessageDialog.Build(message, title ?? "Error", DialogButtons.OK, MessageIcon.Error),
+            _ => MessageDialog.Build(message, title ?? "Confirm", DialogButtons.YesNo, MessageIcon.Question),
+        };
 
-    public static void Error(string message, string? title = null) =>
-        ShowMessage(message, title ?? "Error", DialogButtons.OK, MessageIcon.Error);
+    public static void Info(string message, string? title = null) => ShowMessage(ThemedMessage.Info, message, title);
+
+    public static void Warning(string message, string? title = null) => ShowMessage(ThemedMessage.Warning, message, title);
+
+    public static void Error(string message, string? title = null) => ShowMessage(ThemedMessage.Error, message, title);
 
     /// <summary>Yes/No confirmation. Returns true when the user chooses Yes.</summary>
     public static bool Confirm(string message, string? title = null) =>
-        new MessageDialog().Show(
-            DialogModalHost.ActiveOwner(),
-            message,
-            title ?? "Confirm",
-            DialogButtons.YesNo,
-            MessageIcon.Question
-        ) == DialogResult.Yes;
+        MessageDialog.IsYes(ShowMessage(ThemedMessage.Confirm, message, title));
 
     /// <summary>Prompt for a single line of text. Returns null if cancelled.</summary>
     public static string? Prompt(string message, string? title = null, string? defaultValue = null) =>
-        new InputDialog().Show(DialogModalHost.ActiveOwner(), message, title ?? "Input", defaultValue);
+        InputDialog.Show(message, title ?? "Input", defaultValue);
 
     /// <summary>Pick an existing file to open. Returns null if cancelled.</summary>
     public static string? OpenFile(string? title = null, string? filter = null, string? initialDir = null) =>
@@ -87,6 +96,6 @@ public static class ThemedDialogs
             null
         );
 
-    private static void ShowMessage(string message, string title, DialogButtons buttons, MessageIcon icon) =>
-        new MessageDialog().Show(DialogModalHost.ActiveOwner(), message, title, buttons, icon);
+    private static DialogResult ShowMessage(ThemedMessage kind, string message, string? title) =>
+        DialogModalHost.Run(BuildMessage(kind, message, title), DialogModalHost.ActiveOwnerWindow());
 }

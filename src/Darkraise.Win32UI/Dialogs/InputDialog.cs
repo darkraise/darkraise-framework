@@ -1,81 +1,44 @@
 namespace Darkraise.Win32UI.Dialogs;
 
+using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
-using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Themed single-line text-input dialog built with Win32UI controls. Returns the entered
-/// text on OK / Enter, or null on Cancel / Esc / close.
+/// The blocking single-line text prompt behind <see cref="ThemedDialogs.Prompt"/>: a
+/// <see cref="WindowDialog"/> with the OK/Cancel preset around a label and a text box.
 /// </summary>
-internal sealed class InputDialog
+internal static class InputDialog
 {
-    private const int DialogWidth = 440;
-    private const int DialogHeight = 210;
-    private const int Pad = 24;
+    internal sealed record Parts(WindowDialog Dialog, TextBox Input);
 
-    public string? Result { get; private set; }
-
-    public string? Show(IntPtr owner, string message, string title, string? defaultValue)
+    internal static Parts Build(string message, string title, string? defaultValue)
     {
-        var dialog = new ModalHostWindow
+        var input = new TextBox { Text = defaultValue ?? "" };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, 12) };
+        body.Add(new Label { Text = message, Wrap = true });
+        body.Add(input);
+
+        var dialog = new WindowDialog
         {
             Title = title,
-            Width = DialogWidth,
-            Height = DialogHeight,
+            Content = body,
+            Buttons = DialogButtons.OKCancel,
         };
 
-        var input = new TextBox { Text = defaultValue ?? "", Width = DialogWidth - Pad * 2 };
-        input.Margin = new Margin(Pad, 12, Pad, 0);
+        // The text box holds OS focus in its native EDIT, so Enter and Esc typed there never reach the
+        // dialog's own key handling. RequestClose keeps Closing, Dismissible and IsBusy in force.
+        input.Submitted += () => dialog.RequestClose(DialogResult.OK);
+        input.Cancelled += () => dialog.RequestClose(DialogResult.Cancel);
+        return new Parts(dialog, input);
+    }
 
-        var label = new Label { Text = message, Wrap = true };
-        label.Margin = new Margin(Pad, Pad, Pad, 0);
+    internal static string? ResultFor(DialogResult result, TextBox input) => result == DialogResult.OK ? input.Text : null;
 
-        void Accept()
-        {
-            Result = input.Text;
-            dialog.Close();
-        }
-
-        var ok = new Button
-        {
-            Text = "OK",
-            Variant = ButtonVariant.Primary,
-            Width = 84,
-            Height = ThemeManager.Current.ControlHeight,
-        };
-        ok.Click += Accept;
-
-        var cancel = new Button
-        {
-            Text = "Cancel",
-            Variant = ButtonVariant.Secondary,
-            Width = 84,
-            Height = ThemeManager.Current.ControlHeight,
-        };
-        cancel.Click += () =>
-        {
-            Result = null;
-            dialog.Close();
-        };
-
-        var buttonRow = new Panel { Layout = new StackLayout(Orientation.Horizontal, 8) { Justify = StackJustify.End } };
-        buttonRow.Add(cancel);
-        buttonRow.Add(ok);
-        buttonRow.Margin = new Margin(Pad, 0, Pad, Pad);
-
-        var root = new Panel { Layout = new StackLayout(Orientation.Vertical, 0) };
-        root.Add(label);
-        root.Add(input);
-        root.Add(new SpacerControl(20));
-        root.Add(buttonRow);
-
-        dialog.Layout = new StackLayout(Orientation.Vertical);
-        dialog.Add(root);
-        dialog.DefaultAction = Accept;
-        dialog.OnShown = () => input.Focus();
-
-        DialogModalHost.Run(dialog, owner);
-        return Result;
+    internal static string? Show(string message, string title, string? defaultValue)
+    {
+        var parts = Build(message, title, defaultValue);
+        var result = DialogModalHost.Run(parts.Dialog, DialogModalHost.ActiveOwnerWindow(), parts.Input.Focus);
+        return ResultFor(result, parts.Input);
     }
 }
