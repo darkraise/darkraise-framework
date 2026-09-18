@@ -677,7 +677,7 @@ public class WindowDialog : Window, IFrameTickable
     /// Cap a measured dialog height at what the monitor can actually show, in LOGICAL pixels — the
     /// work area arrives in physical ones, and clamping before the conversion would let a dialog on a
     /// 150% display measure half again as tall as the screen. Pure so it is testable without a real
-    /// monitor; <see cref="Dialogs.MessageDialog"/> derives its own cap from the work area the same way.
+    /// monitor.
     /// </summary>
     internal static int ClampToWorkArea(int height, int workAreaHeightPhysical, float uiScale)
     {

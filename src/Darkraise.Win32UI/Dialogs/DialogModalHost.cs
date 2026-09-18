@@ -4,22 +4,6 @@ using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 
-/// <summary>What the modal pump does with a WM_KEYDOWN it inspected.</summary>
-internal enum ModalKeyDisposition
-{
-    /// <summary>Not a key the pump owns: translate and dispatch it as usual.</summary>
-    Dispatch,
-
-    /// <summary>The dialog's content claimed the key (e.g. an open inline editor): swallow it.</summary>
-    Claimed,
-
-    /// <summary>Esc, unclaimed: close the dialog.</summary>
-    Close,
-
-    /// <summary>Enter, unclaimed, with a default action: run it.</summary>
-    DefaultAction,
-}
-
 /// <summary>
 /// Runs a <see cref="WindowDialog"/> as a blocking modal: <see cref="Run"/> shows it and pumps a nested
 /// message loop until it closes. The dialog owns modality and its own Enter/Esc handling; content that
@@ -28,28 +12,6 @@ internal enum ModalKeyDisposition
 /// </summary>
 internal static class DialogModalHost
 {
-    private const int VK_RETURN = 0x0D;
-    private const int VK_ESCAPE = 0x1B;
-
-    /// <summary>
-    /// The pump's Enter/Esc policy, split out of <see cref="Run"/> so it is verifiable without a live
-    /// message loop. Because both keys are inspected BEFORE <c>TranslateMessage</c>/
-    /// <c>DispatchMessageW</c>, neither ever reaches the focused control: a dialog hosting an inline
-    /// editor gets first refusal here or Esc would close the whole dialog instead of cancelling the
-    /// edit. <paramref name="keyClaim"/> is consulted for those two keys only, and is the sole way the
-    /// outcome can change — with no claim the dispositions are exactly what the loop did before.
-    /// </summary>
-    internal static ModalKeyDisposition ClassifyKeyDown(int virtualKey, bool hasDefaultAction, Func<int, bool>? keyClaim)
-    {
-        if (virtualKey is not (VK_ESCAPE or VK_RETURN))
-            return ModalKeyDisposition.Dispatch;
-        if (keyClaim?.Invoke(virtualKey) == true)
-            return ModalKeyDisposition.Claimed;
-        if (virtualKey == VK_ESCAPE)
-            return ModalKeyDisposition.Close;
-        return hasDefaultAction ? ModalKeyDisposition.DefaultAction : ModalKeyDisposition.Dispatch;
-    }
-
     /// <summary>
     /// The window a blocking dialog should be owned by: the foreground window when it is one of this
     /// app's own, otherwise the app's last visible, enabled window, otherwise none. A foreign process's

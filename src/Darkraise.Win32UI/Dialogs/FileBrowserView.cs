@@ -138,50 +138,6 @@ internal sealed class FileBrowserView : ContainerControl
     /// edit to its own commit, so this stays correct even if the key was not claimed.</summary>
     public void TriggerConfirm() => Confirm();
 
-    /// <summary>
-    /// First refusal on Enter/Esc for the modal pump (<see cref="ModalHostWindow.KeyClaim"/>): while an
-    /// inline editor is open — the new-folder row, a rename, or the address-bar path box — those keys
-    /// belong to it, so Enter commits and Esc cancels. The pump inspects both keys before
-    /// <c>TranslateMessage</c> and swallows them, so they never reach the focused native EDIT; without
-    /// this claim Esc would close the whole file dialog and Enter would confirm it. The three editors
-    /// are mutually exclusive, so the order below only decides ties that cannot occur. With no editor
-    /// open every key is declined and the pump behaves exactly as it did before.
-    /// </summary>
-    internal bool TryClaimInlineEditorKey(int virtualKey)
-    {
-        if (virtualKey is not (VirtualKeys.Return or VirtualKeys.Escape))
-            return false;
-
-        if (_editingPath)
-        {
-            if (virtualKey == VirtualKeys.Return)
-                CommitPathEdit();
-            else
-                CancelPathEdit();
-            ReturnFocusAfterEdit();
-            return true;
-        }
-
-        if (IsRenaming)
-        {
-            if (virtualKey == VirtualKeys.Return)
-                CommitRename();
-            else
-                CancelRename();
-            ReturnFocusAfterEdit();
-            return true;
-        }
-
-        if (!IsCreatingFolder)
-            return false;
-        if (virtualKey == VirtualKeys.Return)
-            CommitNewFolder();
-        else
-            CancelNewFolder();
-        ReturnFocusAfterEdit();
-        return true;
-    }
-
     /// <summary>Runs a keyboard-driven end of an inline edit, then hands focus back to the list.</summary>
     private void AfterKeyEdit(Action end)
     {
@@ -655,9 +611,7 @@ internal sealed class FileBrowserView : ContainerControl
         };
         box.Submitted += () => AfterKeyEdit(CommitPathEdit);
         // Esc: TextBox.HandleEscapeKey lets a local Cancelled handler win before it forwards to
-        // InputRouter.HandleEscape, so in the async WindowDialog/ModalDialog hosts the key cancels this
-        // edit instead of closing the dialog around it. The synchronous host never gets here — its pump
-        // swallows Esc before TranslateMessage — which is what TryClaimInlineEditorKey is for.
+        // InputRouter.HandleEscape, so the key cancels this edit instead of closing the dialog around it.
         box.Cancelled += () => AfterKeyEdit(CancelPathEdit);
         box.FocusLost += OnPathEditBlur;
 
@@ -1471,8 +1425,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     private void Confirm()
     {
-        // An open inline editor owns the confirm gesture — the primary button (and any Enter the modal
-        // pump did not claim) commits the editor rather than the dialog.
+        // An open inline editor owns the confirm gesture — the primary button commits the editor rather than the dialog.
         if (_editingPath)
         {
             CommitPathEdit();

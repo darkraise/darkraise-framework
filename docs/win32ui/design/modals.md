@@ -419,13 +419,14 @@ presets**: both raise a themed, button-preset message box; `ThemedDialogs` is th
 `WindowDialog.ShowMessageAsync` the awaitable one — pick by whether the call site can `await`.
 
 ### Anatomy
-No surface of its own — each call constructs and shows the matching themed dialog and returns its result, centered on
-and modal to `DialogModalHost.ActiveOwner()` (the active foreground window):
+No surface of its own — each call builds a `WindowDialog` (custom title bar) and runs it in a nested message loop,
+centered on and modal to `DialogModalHost.ActiveOwnerWindow()`: the foreground window when it is one of the app's own,
+otherwise the app's last visible, enabled window, otherwise none:
 - **Message** (`Info`, `Warning`, `Error`, `Confirm`) → a themed message box: title, a leading semantic glyph
-  (`Information` / `Warning` / `Error` / `Question`), the message body, and a button preset (`OK`, or `YesNo` for
+  (`Information` → Info, `Warning` → Warning, `Error` → Destructive; `Question` and `None` carry none), the message body, and a button preset (`OK`, or `YesNo` for
   `Confirm`) — the same message-preset recipe `WindowDialog` uses.
 - **Prompt** → an input dialog: the message as a field label above a single `TextBox` seeded with an optional default,
-  `OK` / `Cancel`.
+  `OK` / `Cancel`. Enter in the text box accepts and Esc cancels, through the box's own events.
 - **OpenFile / SaveFile / SelectFolder** → the two-pane file browser (File dialogs, below) in the matching mode, with
   an optional filter, initial directory, and default name.
 
@@ -434,11 +435,12 @@ The variant is the method, not an enum:
 | Call | Dialog | Returns |
 |---|---|---|
 | `Info` / `Warning` / `Error` | Message box, `OK` preset | void |
-| `Confirm` | Message box, `Yes` / `No`, `Question` glyph | `bool` (true = Yes) |
+| `Confirm` | Message box, `Yes` / `No`, no glyph | `bool` (true = Yes) |
 | `Prompt` | Single-line input | `string?` (null = cancelled) |
 | `OpenFile` / `SaveFile` / `SelectFolder` | File browser (Open / Save / Folder) | `string?` path (null = cancelled) |
 
-Sizes are the underlying dialogs': message boxes follow `DialogSize`; the file browser opens at its Large default.
+Sizes are the underlying dialogs': message boxes and the prompt follow `DialogSize` (Medium); the file browser is
+the same window host `FileDialogs` uses (1040×660, 680×540 for folders), resizable, never smaller than that.
 
 ### States
 n/a at the API level — every state (button hover/press/focus, invalid input, busy) belongs to the hosted message /
@@ -454,7 +456,8 @@ When the caller passes no title, each method defaults to the semantic word ("Inf
 an `AlertDialog` with a named verb button. `Prompt`'s message is the field's question, sentence case, no trailing colon.
 
 ### Keyboard & accessibility
-Inherited from the hosted dialog: Enter activates the default button, Esc cancels, Tab traps within the modal, focus
+Inherited from the hosted dialog: Enter activates the default button (in the file pickers, Enter confirms from
+the list and the file-name box, not from anywhere in the window), Esc cancels, Tab traps within the modal, focus
 returns to the owner on close (§10). Because the API is synchronous it must be called on the UI thread; it presents the
 modal on the active window and returns the result inline.
 
