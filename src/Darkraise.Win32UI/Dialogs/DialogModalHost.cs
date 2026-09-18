@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Dialogs;
 
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 
 /// <summary>What the modal pump does with a WM_KEYDOWN it inspected.</summary>
@@ -52,6 +53,37 @@ internal static class DialogModalHost
 
     /// <summary>The window the dialog should be modal to — the current foreground window.</summary>
     public static IntPtr ActiveOwner() => NativeMethods.GetForegroundWindow();
+
+    /// <summary>
+    /// The window a blocking dialog should be owned by: the foreground window when it is one of this
+    /// app's own, otherwise the app's last visible, enabled window, otherwise none. A foreign process's
+    /// window or a popup is never returned — a dialog owned by one would follow it, or die with it.
+    /// </summary>
+    internal static Window? ActiveOwnerWindow()
+    {
+        var live = new List<(Window Window, IntPtr Handle, bool Usable)>();
+        foreach (var window in Window.LiveWindows)
+        {
+            IntPtr handle = window.Handle;
+            bool usable = handle != IntPtr.Zero && NativeMethods.IsWindowVisible(handle) && NativeMethods.IsWindowEnabled(handle);
+            live.Add((window, handle, usable));
+        }
+        return ResolveOwner(NativeMethods.GetForegroundWindow(), live);
+    }
+
+    /// <summary>The decision behind <see cref="ActiveOwnerWindow"/>, pure so it is testable without windows.
+    /// <paramref name="live"/> is in the order the windows were shown.</summary>
+    internal static Window? ResolveOwner(IntPtr foreground, IReadOnlyList<(Window Window, IntPtr Handle, bool Usable)> live)
+    {
+        if (foreground != IntPtr.Zero)
+            foreach (var entry in live)
+                if (entry.Handle == foreground)
+                    return entry.Window;
+        for (int i = live.Count - 1; i >= 0; i--)
+            if (live[i].Usable)
+                return live[i].Window;
+        return null;
+    }
 
     public static void Run(ModalHostWindow dialog, IntPtr ownerHandle)
     {
