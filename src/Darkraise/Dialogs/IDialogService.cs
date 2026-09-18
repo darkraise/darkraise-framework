@@ -31,7 +31,8 @@ public interface IDialogService
     Task<bool> ShowConfirmationAsync(string message, string? title = null);
 
     /// <summary>
-    /// Shows a dialog with configurable buttons and returns the result.
+    /// Shows a dialog with configurable buttons and returns the result. Esc and the title-bar close return
+    /// <see cref="DialogResult.Cancel"/>, whichever buttons are shown.
     /// </summary>
     Task<DialogResult> ShowDialogAsync(string message, string title, DialogButtons buttons, MessageIcon icon = MessageIcon.None);
 

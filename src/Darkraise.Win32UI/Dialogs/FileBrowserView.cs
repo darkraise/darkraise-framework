@@ -135,7 +135,7 @@ internal sealed class FileBrowserView : ContainerControl
     public void FocusList() => _list.Focus();
 
     /// <summary>The dialog's default action (Enter). <see cref="Confirm"/> routes a pending inline
-    /// edit to its own commit, so this stays correct even if the key was not claimed.</summary>
+    /// edit to its own commit, so this stays correct while an inline editor is open.</summary>
     public void TriggerConfirm() => Confirm();
 
     /// <summary>Runs a keyboard-driven end of an inline edit, then hands focus back to the list.</summary>

@@ -34,8 +34,9 @@ internal sealed class DialogService : IDialogService
     /// Shows a modal message dialog.
     /// <para>
     /// The returned task is already completed: the dialog runs a nested message pump and this
-    /// call blocks until the user answers. Esc and the title-bar close return <see cref="DialogResult.Cancel"/>. Awaiting it therefore does not yield, which matters
-    /// if the caller expected to keep processing while the dialog is open.
+    /// call blocks until the user answers. Esc and the title-bar close return <see cref="DialogResult.Cancel"/>.
+    /// Awaiting it therefore does not yield, which matters if the caller expected to keep processing while
+    /// the dialog is open.
     /// </para>
     /// </summary>
     public Task<DialogResult> ShowDialogAsync(
