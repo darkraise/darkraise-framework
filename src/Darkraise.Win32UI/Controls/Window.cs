@@ -374,6 +374,25 @@ public partial class Window : ContainerControl
     public event Func<KeyChord, bool>? PreviewKeyDown;
 
     /// <summary>
+    /// The application's own key preview, consulted by EVERY window — including the internal hosts
+    /// behind the themed dialogs, which an app never constructs itself — before that window's own
+    /// <see cref="PreviewKeyDown"/>. Returning true swallows the key exactly as the instance event
+    /// does.
+    /// <para>
+    /// A single-owner property rather than an event, deliberately: <see cref="PreviewKeyDown"/> is
+    /// multicast and only the LAST subscriber's return value gates the swallow, so a second
+    /// subscriber silently disarms the ones before it. An app-wide chord must not depend on
+    /// subscription order.
+    /// </para>
+    /// </summary>
+    public static Func<KeyChord, bool>? AppPreviewKeyDown { get; set; }
+
+    /// <summary>The app hook first, then this window's own. True means the key was claimed and the
+    /// caller must swallow it.</summary>
+    internal bool DispatchPreviewChord(KeyChord chord) =>
+        AppPreviewKeyDown?.Invoke(chord) == true || PreviewKeyDown?.Invoke(chord) == true;
+
+    /// <summary>
     /// Optional custom title bar. When non-null the OS caption is suppressed
     /// and the window paints its own title strip, drag area, and system
     /// buttons. Setting back to null returns to the native OS caption.
@@ -1333,7 +1352,9 @@ public partial class Window : ContainerControl
                     // App-level shortcut preview (e.g. Ctrl+Shift+P) — fires before the
                     // key is routed to the focused control, so it works even while a
                     // TextBox has focus. A handler returning true swallows the key.
-                    if (PreviewKeyDown is not null)
+                    // The null guard covers BOTH hooks so a window with neither still skips the three
+                    // InputState reads on every keystroke.
+                    if (AppPreviewKeyDown is not null || PreviewKeyDown is not null)
                     {
                         var chord = new KeyChord(
                             (int)wParam,
@@ -1341,7 +1362,7 @@ public partial class Window : ContainerControl
                             InputState.IsKeyDown(0x10),
                             InputState.IsKeyDown(0x12)
                         );
-                        if (PreviewKeyDown(chord))
+                        if (DispatchPreviewChord(chord))
                         {
                             // TranslateMessage already queued this keystroke's WM_CHAR before the
                             // keydown reached us — swallowing the key must swallow that char too,
