@@ -232,12 +232,20 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMen
             var item = _items[idx];
             if (item.IsEnabled && !item.HasChildren)
             {
-                if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
-                    cmd.Execute(item.CommandParameter);
-                Dismiss?.Invoke();
+                ActivateLeaf(item);
             }
         }
         _pressed = -1;
+    }
+
+    // Dismiss first, then execute — see MenuPopup.ActivateLeaf.
+    private void ActivateLeaf(MenuItem item)
+    {
+        var command = item.Command;
+        var parameter = item.CommandParameter;
+        Dismiss?.Invoke();
+        if (command is not null && command.CanExecute(parameter))
+            command.Execute(parameter);
     }
 
     // ── Keyboard navigation (forwarded from the owning Popover via IMenuKeyboardTarget; Task 4.5c) ──
@@ -304,9 +312,7 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMen
         var item = _items[_highlighted];
         if (item.IsEnabled && !item.HasChildren)
         {
-            if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
-                cmd.Execute(item.CommandParameter);
-            Dismiss?.Invoke();
+            ActivateLeaf(item);
         }
     }
 
