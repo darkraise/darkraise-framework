@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Graphics.Direct2D;
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
@@ -143,6 +144,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         // ClearType requires opaque background knowledge and breaks in composited layers.
         _rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE.Grayscale);
         ImageBytesDrawnThisFrame = 0;
+        SweepDeadImages();
     }
 
     // ── Brush management ──
@@ -1522,27 +1524,49 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     // ── Images ──
 
-    // The most recently uploaded pixel buffer and its D2D bitmap. Panning or zooming repaints the
-    // same buffer every frame, so a one-entry cache serves that at a 100% hit rate while capping the
-    // GPU-side bitmaps this context can hold at one. The bitmap belongs to _rt, so it is released on
-    // Dispose alongside the brush and stroke caches — device loss disposes the context and builds a
-    // new one, which is what keeps the two from outliving their render target.
-    private byte[]? _imageCacheKey;
-    private int _imageCacheWidth;
-    private int _imageCacheHeight;
-    private IntPtr _imageCacheBitmap;
+    // Uploaded pixel buffers and their D2D bitmaps, least recently drawn first, keyed by the array's
+    // REFERENCE. The index is a ConditionalWeakTable and entries hold the array weakly, so the cache
+    // never keeps pixels alive after their owner drops them; BeginFrame sweeps those entries. Bounded
+    // by bytes, not count: a screen of thumbnails is many small buffers, a decoded image one large one.
+    // The bitmaps belong to _rt, so Dispose releases them with the brush and stroke caches, and device
+    // loss disposes this context.
+    private sealed class ImageCacheEntry(WeakReference<byte[]> pixels, int width, int height, IntPtr bitmap)
+    {
+        public readonly WeakReference<byte[]> Pixels = pixels;
+        public readonly int Width = width;
+        public readonly int Height = height;
+        public readonly IntPtr Bitmap = bitmap;
+
+        public long Bytes => (long)Width * Height * 4;
+    }
+
+    internal const long DefaultImageCacheBudgetBytes = 64L * 1024 * 1024;
+
+    private readonly LinkedList<ImageCacheEntry> _imageLru = new();
+    private readonly ConditionalWeakTable<byte[], LinkedListNode<ImageCacheEntry>> _imageIndex = new();
+    private long _imageCacheBytes;
+    private long _imageCacheBudget = DefaultImageCacheBudgetBytes;
+
+    internal long ImageCacheBytesForTest => _imageCacheBytes;
+
+    internal int ImageCacheCountForTest => _imageLru.Count;
+
+    internal long ImageCacheBudgetForTest
+    {
+        get => _imageCacheBudget;
+        set => _imageCacheBudget = value;
+    }
 
     internal int ImageUploadsForTest { get; private set; }
 
     /// <summary>Pixel bytes handed to <see cref="DrawImageData"/> since the last <see cref="BeginFrame"/>.</summary>
     internal long ImageBytesDrawnThisFrame { get; private set; }
 
-    internal long ImageCacheBytesForTest => _imageCacheBitmap == IntPtr.Zero ? 0 : (long)_imageCacheWidth * _imageCacheHeight * 4;
-
     /// <summary>
     /// Blit premultiplied BGRA8 pixels into the destination rect (the current transform applies).
-    /// The bitmap is cached against <paramref name="bgraPremultiplied"/>'s REFERENCE, so callers must
-    /// hand over a new array to show new pixels — mutating one already drawn keeps the old image.
+    /// Bitmaps are cached against <paramref name="bgraPremultiplied"/>'s REFERENCE (least recently drawn
+    /// evicted past a byte budget), so callers must hand over a new array to show new pixels — mutating
+    /// one already drawn keeps the old image.
     /// </summary>
     public unsafe void DrawImageData(
         byte[] bgraPremultiplied,
@@ -1590,8 +1614,16 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     /// </summary>
     private unsafe IntPtr GetOrUploadBitmap(byte[] pixels, int width, int height)
     {
-        if (ReferenceEquals(_imageCacheKey, pixels) && _imageCacheWidth == width && _imageCacheHeight == height)
-            return _imageCacheBitmap;
+        if (_imageIndex.TryGetValue(pixels, out var node))
+        {
+            if (node.Value.Width == width && node.Value.Height == height)
+            {
+                _imageLru.Remove(node);
+                _imageLru.AddLast(node);
+                return node.Value.Bitmap;
+            }
+            RemoveImageEntry(node, pixels);
+        }
 
         var props = new D2D1_BITMAP_PROPERTIES
         {
@@ -1618,21 +1650,54 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
                 return IntPtr.Zero;
         }
 
-        ReleaseImageCache();
-        _imageCacheKey = pixels;
-        _imageCacheWidth = width;
-        _imageCacheHeight = height;
-        _imageCacheBitmap = bmpPtr;
+        var added = _imageLru.AddLast(new ImageCacheEntry(new WeakReference<byte[]>(pixels), width, height, bmpPtr));
+        _imageIndex.AddOrUpdate(pixels, added);
+        _imageCacheBytes += added.Value.Bytes;
         ImageUploadsForTest++;
+        EvictImagesOverBudget(added);
         return bmpPtr;
+    }
+
+    // Mid-frame release is safe: the single-entry cache this replaced released a drawn bitmap on
+    // every miss. The entry just added is never evicted, so one image larger than the budget still
+    // draws (and is the only thing cached).
+    private void EvictImagesOverBudget(LinkedListNode<ImageCacheEntry> keep)
+    {
+        while (_imageCacheBytes > _imageCacheBudget && _imageLru.First is { } oldest && oldest != keep)
+        {
+            oldest.Value.Pixels.TryGetTarget(out var key);
+            RemoveImageEntry(oldest, key);
+        }
+    }
+
+    private void RemoveImageEntry(LinkedListNode<ImageCacheEntry> node, byte[]? key)
+    {
+        _imageLru.Remove(node);
+        _imageCacheBytes -= node.Value.Bytes;
+        Marshal.Release(node.Value.Bitmap);
+        if (key is not null)
+            _imageIndex.Remove(key);
+    }
+
+    private void SweepDeadImages()
+    {
+        var node = _imageLru.First;
+        while (node is not null)
+        {
+            var next = node.Next;
+            if (!node.Value.Pixels.TryGetTarget(out _))
+                RemoveImageEntry(node, null);
+            node = next;
+        }
     }
 
     private void ReleaseImageCache()
     {
-        if (_imageCacheBitmap != IntPtr.Zero)
-            Marshal.Release(_imageCacheBitmap);
-        _imageCacheBitmap = IntPtr.Zero;
-        _imageCacheKey = null;
+        while (_imageLru.First is { } node)
+        {
+            node.Value.Pixels.TryGetTarget(out var key);
+            RemoveImageEntry(node, key);
+        }
     }
 
     // ── Retained bitmaps (FX-01) ──

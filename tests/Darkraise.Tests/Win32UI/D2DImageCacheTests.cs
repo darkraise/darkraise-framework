@@ -1,5 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Runtime.CompilerServices;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -98,5 +100,114 @@ public class D2DImageCacheTests
 
         Assert.False(surface.IsTransparent(4, 4), "the cached bitmap must still blit real pixels");
         Assert.True(surface.IsTransparent(20, 20), "outside the 8x8 destination must stay clear");
+    }
+
+    private static void Frame(
+        D2DOffscreenHarness.RenderTargetScope scope,
+        Direct2DDrawingContext ctx,
+        Action<Direct2DDrawingContext> draw
+    )
+    {
+        scope.RenderTarget.BeginDraw();
+        ctx.BeginFrame();
+        draw(ctx);
+        Assert.Equal(0, scope.RenderTarget.EndDraw(out _, out _));
+    }
+
+    [Fact]
+    public void DistinctBuffers_DrawnInTwoFrames_UploadOncePerBuffer()
+    {
+        using var scope = D2DOffscreenHarness.CreateStandaloneRenderTarget(Size);
+        using var ctx = new Direct2DDrawingContext(scope.RenderTarget, null, null);
+        var images = Enumerable.Range(0, 6).Select(i => Pixels(8, 8, (byte)(i * 30))).ToArray();
+
+        for (int frame = 0; frame < 2; frame++)
+            Frame(
+                scope,
+                ctx,
+                c =>
+                {
+                    foreach (var image in images)
+                        c.DrawImageData(image, 8, 8, 0, 0, 8, 8);
+                }
+            );
+
+        Assert.Equal(6, ctx.ImageUploadsForTest);
+        Assert.Equal(6, ctx.ImageCacheCountForTest);
+        Assert.Equal(6 * 8 * 8 * 4, ctx.ImageCacheBytesForTest);
+    }
+
+    [Fact]
+    public void OverBudget_EvictsTheLeastRecentlyDrawn_AndItReuploads()
+    {
+        using var scope = D2DOffscreenHarness.CreateStandaloneRenderTarget(Size);
+        using var ctx = new Direct2DDrawingContext(scope.RenderTarget, null, null) { ImageCacheBudgetForTest = 2 * 8 * 8 * 4 };
+        var a = Pixels(8, 8, 10);
+        var b = Pixels(8, 8, 20);
+        var c = Pixels(8, 8, 30);
+
+        Frame(
+            scope,
+            ctx,
+            x =>
+            {
+                x.DrawImageData(a, 8, 8, 0, 0, 8, 8);
+                x.DrawImageData(b, 8, 8, 0, 0, 8, 8);
+                x.DrawImageData(a, 8, 8, 0, 0, 8, 8); // a is now more recent than b
+                x.DrawImageData(c, 8, 8, 0, 0, 8, 8); // over budget: b goes
+            }
+        );
+        Assert.Equal(3, ctx.ImageUploadsForTest);
+        Assert.Equal(2, ctx.ImageCacheCountForTest);
+
+        Frame(scope, ctx, x => x.DrawImageData(a, 8, 8, 0, 0, 8, 8));
+        Assert.Equal(3, ctx.ImageUploadsForTest); // a survived
+
+        Frame(scope, ctx, x => x.DrawImageData(b, 8, 8, 0, 0, 8, 8));
+        Assert.Equal(4, ctx.ImageUploadsForTest); // b was evicted, so it uploads again
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void DrawThrowaway(Direct2DDrawingContext ctx) => ctx.DrawImageData(Pixels(8, 8, 99), 8, 8, 0, 0, 8, 8);
+
+    [Fact]
+    public void ABufferItsOwnerDropped_IsSweptAtTheNextFrame()
+    {
+        using var scope = D2DOffscreenHarness.CreateStandaloneRenderTarget(Size);
+        using var ctx = new Direct2DDrawingContext(scope.RenderTarget, null, null);
+
+        Frame(scope, ctx, DrawThrowaway);
+        Assert.Equal(1, ctx.ImageCacheCountForTest);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Frame(scope, ctx, _ => { });
+
+        Assert.Equal(0, ctx.ImageCacheCountForTest);
+        Assert.Equal(0, ctx.ImageCacheBytesForTest);
+    }
+
+    [Fact]
+    public void Dispose_ReleasesEveryEntry()
+    {
+        using var scope = D2DOffscreenHarness.CreateStandaloneRenderTarget(Size);
+        var ctx = new Direct2DDrawingContext(scope.RenderTarget, null, null);
+        var a = Pixels(8, 8, 1);
+        var b = Pixels(8, 8, 2);
+        Frame(
+            scope,
+            ctx,
+            x =>
+            {
+                x.DrawImageData(a, 8, 8, 0, 0, 8, 8);
+                x.DrawImageData(b, 8, 8, 0, 0, 8, 8);
+            }
+        );
+
+        ctx.Dispose();
+
+        Assert.Equal(0, ctx.ImageCacheCountForTest);
+        Assert.Equal(0, ctx.ImageCacheBytesForTest);
     }
 }
