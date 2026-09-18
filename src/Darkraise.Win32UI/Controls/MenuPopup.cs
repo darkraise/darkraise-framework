@@ -735,9 +735,23 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         if (item.IsSeparator || !item.IsEnabled || item.HasChildren)
             return;
 
-        if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
-            cmd.Execute(item.CommandParameter);
+        ActivateLeaf(h.Popup, index);
+    }
+
+    /// <summary>
+    /// Dismiss first, then execute: a command that opens a blocking dialog runs its own message loop,
+    /// and a menu dismissed after Execute stayed up — capture held, bar item painted open — until the
+    /// dialog closed. The popup HWND may be torn down inside that loop while the caller is still on the
+    /// stack; nothing after Execute touches instance state.
+    /// </summary>
+    private void ActivateLeaf(MenuPopup popup, int index)
+    {
+        var item = popup._items[index];
+        var command = item.Command;
+        var parameter = item.CommandParameter;
         Dismiss();
+        if (command is not null && command.CanExecute(parameter))
+            command.Execute(parameter);
     }
 
     /// <summary>Move this popup's highlight to <paramref name="idx"/>, opening/closing its sub-menu.
@@ -936,9 +950,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             return true;
         if (item.HasChildren)
             return EnterSubmenu();
-        if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
-            cmd.Execute(item.CommandParameter);
-        Dismiss();
+        ActivateLeaf(this, _highlightedIndex);
         return true;
     }
 
@@ -1020,6 +1032,9 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
 
     /// <summary>Drive the dismissal an outside click / item activation triggers, without a cursor.</summary>
     internal void DismissForTest() => Dismiss();
+
+    /// <summary>Activate a leaf the way a click on it does, without the cursor hit-test that needs an HWND.</summary>
+    internal void ActivateIndexForTest(int index) => ActivateLeaf(this, index);
 
     /// <summary>
     /// Run <see cref="RunOpenSequence"/> — the SAME method <c>Show</c> runs, not a copy of it — with

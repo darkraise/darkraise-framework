@@ -285,7 +285,8 @@ public class Menu : Control
 
         if (item.Children.Count == 0)
         {
-            // No children, just execute the command
+            _highlightedIndex = -1;
+            Invalidate();
             if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
                 cmd.Execute(item.CommandParameter);
             return;
