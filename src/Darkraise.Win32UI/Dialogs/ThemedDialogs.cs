@@ -56,18 +56,11 @@ public static class ThemedDialogs
 
     /// <summary>Pick an existing file to open. Returns null if cancelled.</summary>
     public static string? OpenFile(string? title = null, string? filter = null, string? initialDir = null) =>
-        new FileBrowserDialog().Show(
-            DialogModalHost.ActiveOwner(),
-            FileBrowserMode.Open,
-            title ?? "Open file",
-            filter,
-            initialDir,
-            null
-        );
+        RunPicker(FileBrowserMode.Open, title ?? "Open file", filter, initialDir, null, multiSelect: false).Path;
 
     /// <summary>Pick one or more existing files to open. Returns null if cancelled.</summary>
     public static IReadOnlyList<string>? OpenFiles(string? title = null, string? filter = null, string? initialDir = null) =>
-        new FileBrowserDialog().ShowMany(DialogModalHost.ActiveOwner(), title ?? "Open files", filter, initialDir);
+        RunPicker(FileBrowserMode.Open, title ?? "Open files", filter, initialDir, null, multiSelect: true).Paths;
 
     /// <summary>Pick a destination path to save to. Returns null if cancelled.</summary>
     public static string? SaveFile(
@@ -75,26 +68,25 @@ public static class ThemedDialogs
         string? filter = null,
         string? initialDir = null,
         string? defaultName = null
-    ) =>
-        new FileBrowserDialog().Show(
-            DialogModalHost.ActiveOwner(),
-            FileBrowserMode.Save,
-            title ?? "Save file",
-            filter,
-            initialDir,
-            defaultName
-        );
+    ) => RunPicker(FileBrowserMode.Save, title ?? "Save file", filter, initialDir, defaultName, multiSelect: false).Path;
 
     /// <summary>Pick a folder. Returns null if cancelled.</summary>
     public static string? SelectFolder(string? title = null, string? initialDir = null) =>
-        new FileBrowserDialog().Show(
-            DialogModalHost.ActiveOwner(),
-            FileBrowserMode.Folder,
-            title ?? "Select folder",
-            null,
-            initialDir,
-            null
-        );
+        RunPicker(FileBrowserMode.Folder, title ?? "Select folder", null, initialDir, null, multiSelect: false).Path;
+
+    private static FilePicker RunPicker(
+        FileBrowserMode mode,
+        string title,
+        string? filter,
+        string? initialDir,
+        string? defaultName,
+        bool multiSelect
+    )
+    {
+        var picker = FilePickerFactory.Create(mode, title, filter, initialDir, defaultName, multiSelect);
+        DialogModalHost.Run(picker.Dialog, DialogModalHost.ActiveOwnerWindow(), picker.View.FocusList);
+        return picker;
+    }
 
     private static DialogResult ShowMessage(ThemedMessage kind, string message, string? title) =>
         DialogModalHost.Run(BuildMessage(kind, message, title), DialogModalHost.ActiveOwnerWindow());
