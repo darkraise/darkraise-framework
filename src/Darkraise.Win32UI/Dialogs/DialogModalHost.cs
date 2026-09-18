@@ -74,19 +74,25 @@ internal static class DialogModalHost
 
         int getMessageResult = 1; // >0 normal; 0 = WM_QUIT pulled; -1 = error
         int quitCode = 0;
-        while (!closed)
+        // A dialog waiting on the user is a legitimate block of the outer pump, not a stall.
+        UiThreadWatchdog.Pause();
+        try
         {
-            getMessageResult = NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0);
-            if (getMessageResult <= 0)
+            while (!closed)
             {
-                if (getMessageResult == 0)
-                    quitCode = (int)msg.wParam;
-                break;
+                getMessageResult = NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0);
+                if (getMessageResult <= 0)
+                {
+                    if (getMessageResult == 0)
+                        quitCode = (int)msg.wParam;
+                    break;
+                }
+                MessageLoop.HandleMessageInline(in msg);
             }
-            if (NativeWindow.TryDispatchNativeInput(in msg))
-                continue;
-            NativeMethods.TranslateMessage(in msg);
-            NativeMethods.DispatchMessageW(in msg);
+        }
+        finally
+        {
+            UiThreadWatchdog.Resume();
         }
 
         if (!closed)

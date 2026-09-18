@@ -139,7 +139,7 @@ public static class MessageLoop
         return exitCode;
     }
 
-    private static void HandleMessageInline(in MSG msg)
+    internal static void HandleMessageInline(in MSG msg)
     {
         if (NativeWindow.TryDispatchNativeInput(in msg))
             return;
