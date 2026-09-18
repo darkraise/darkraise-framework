@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Small editor commands: zoom (Ctrl++/-/0 → font size) and select-current-line (Ctrl+L).
+/// Small editor commands: zoom (font size) and select-current-line (Ctrl+L).
 /// </summary>
 [Collection("ThemeManager")]
 public class CodeDisplayQuickCommandTests
@@ -67,30 +67,16 @@ public class CodeDisplayQuickCommandTests
     }
 
     [Fact]
-    public void CtrlPlus_ZoomsIn()
+    public void ZoomChords_NoLongerChangeTheEditorFont()
     {
+        // The application claims Ctrl+=/Ctrl+-/Ctrl+0 for app-wide zoom; the editor's font zoom is
+        // now a command a user binds by hand.
         var cd = Editor();
         float before = cd.FontSize;
         cd.HandleKey(Plus, ctrl: true, shift: false);
-        Assert.Equal(before + 1f, cd.FontSize);
-    }
-
-    [Fact]
-    public void CtrlMinus_ZoomsOut()
-    {
-        var cd = Editor();
-        float before = cd.FontSize;
         cd.HandleKey(Minus, ctrl: true, shift: false);
-        Assert.Equal(before - 1f, cd.FontSize);
-    }
-
-    [Fact]
-    public void CtrlZero_Resets()
-    {
-        var cd = Editor();
-        cd.ZoomIn();
         cd.HandleKey(Zero, ctrl: true, shift: false);
-        Assert.Equal(13f, cd.FontSize);
+        Assert.Equal(before, cd.FontSize);
     }
 
     [Fact]
