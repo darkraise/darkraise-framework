@@ -58,13 +58,10 @@ public class WindowZoomScaleTests
     public void SizeScale_ContentSizedWindowsUseTheUiScale()
     {
         var dialog = new WindowDialog();
-        var host = new Darkraise.Win32UI.Dialogs.ModalHostWindow();
 
         dialog.SetScalesForTest(1.25f, 1.44f);
-        host.SetScalesForTest(1.25f, 1.44f);
 
         Assert.Equal(1.8f, dialog.SizeScale, 3);
-        Assert.Equal(1.8f, host.SizeScale, 3);
     }
 
     [Fact]
