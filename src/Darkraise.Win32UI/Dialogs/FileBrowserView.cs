@@ -802,6 +802,9 @@ internal sealed class FileBrowserView : ContainerControl
             Padding = new Padding(8, 4),
             Surface = SurfaceLevel.Sidebar,
             BorderThickness = new BorderThickness(0, 0, 1, 0), // right hairline
+            // A short, work-area-clamped window (high app zoom) would otherwise let the drive rows
+            // paint over the status strip below the pane.
+            Overflow = Overflow.Hidden,
         };
         var stack = new StackLayout(Orientation.Vertical, 2);
         pane.Layout = stack;
