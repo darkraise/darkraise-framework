@@ -227,6 +227,14 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool IsWindow(IntPtr hWnd);
 
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsWindowVisible(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsWindowEnabled(IntPtr hWnd);
+
     // Walks to a window's root ancestor. hWndParent on a WS_POPUP window is its OWNER, and an owner
     // must be top-level; the trigger host can be a child HWND, so it is resolved through this.
     [LibraryImport("user32.dll")]
