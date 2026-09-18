@@ -74,49 +74,15 @@ public static class FileDialogs
     )
     {
         ArgumentNullException.ThrowIfNull(owner);
-        var view = new FileBrowserView(mode, filter, initialDir, defaultName);
         return presentation == DialogPresentation.Overlay
-            ? ShowOverlay(owner, title, view, ct)
-            : ShowWindow(owner, title, mode, view, ct);
+            ? ShowOverlay(owner, title, new FileBrowserView(mode, filter, initialDir, defaultName), ct)
+            : ShowWindow(owner, FilePickerFactory.Create(mode, title, filter, initialDir, defaultName, multiSelect: false), ct);
     }
 
-    private static async Task<string?> ShowWindow(
-        Window owner,
-        string title,
-        FileBrowserMode mode,
-        FileBrowserView view,
-        CancellationToken ct
-    )
+    private static async Task<string?> ShowWindow(Window owner, FilePicker picker, CancellationToken ct)
     {
-        bool wide = mode != FileBrowserMode.Folder;
-        view.Width = wide ? 1040 : 680; // wide enough (>= 640) for the three-pane preview layout
-        view.Height = wide ? 660 : 540;
-
-        var dialog = new WindowDialog
-        {
-            Title = title,
-            Content = view,
-            Buttons = null,
-            Size = DialogSize.Auto,
-            Resizable = true, // user-resizable; the minimum is pinned to this default size
-            ContentPadding = new Padding(0), // edge-to-edge; the regions supply their own internal padding
-            ShowFooterDivider = false, // FileBrowserView paints its own hairlines; a second one would double up
-        };
-
-        string? captured = null;
-        view.Confirmed += p =>
-        {
-            captured = p;
-            dialog.Close(DialogResult.OK);
-        };
-        view.Cancelled += () =>
-        {
-            captured = null;
-            dialog.Close(DialogResult.Cancel);
-        };
-
-        await dialog.ShowAsync(owner, ct);
-        return captured;
+        await picker.Dialog.ShowAsync(owner, ct);
+        return picker.Path;
     }
 
     private static Task<string?> ShowOverlay(Window owner, string title, FileBrowserView view, CancellationToken ct)
@@ -192,56 +158,24 @@ public static class FileDialogs
     )
     {
         ArgumentNullException.ThrowIfNull(owner);
-        var view = new FileBrowserView(FileBrowserMode.Open, filter, initialDir, null, multiSelect: true);
         return presentation == DialogPresentation.Overlay
-            ? ShowOverlayMany(owner, title, view, ct)
-            : ShowWindowMany(owner, title, view, ct);
+            ? ShowOverlayMany(
+                owner,
+                title,
+                new FileBrowserView(FileBrowserMode.Open, filter, initialDir, null, multiSelect: true),
+                ct
+            )
+            : ShowWindowMany(
+                owner,
+                FilePickerFactory.Create(FileBrowserMode.Open, title, filter, initialDir, null, multiSelect: true),
+                ct
+            );
     }
 
-    // Mirrors ShowWindow, but a multiSelect view fires ONLY ConfirmedMany on confirm (never Confirmed —
-    // see FileBrowserView.Confirm), so both are wired: whichever fires, this host completes the same
-    // way. Confirmed is otherwise dead for this call path today, kept only so this host cannot strand
-    // an awaiting caller if that firing contract is ever loosened.
-    private static async Task<IReadOnlyList<string>?> ShowWindowMany(
-        Window owner,
-        string title,
-        FileBrowserView view,
-        CancellationToken ct
-    )
+    private static async Task<IReadOnlyList<string>?> ShowWindowMany(Window owner, FilePicker picker, CancellationToken ct)
     {
-        view.Width = 1040; // Open mode is always the wide (>= 640) three-pane layout
-        view.Height = 660;
-
-        var dialog = new WindowDialog
-        {
-            Title = title,
-            Content = view,
-            Buttons = null,
-            Size = DialogSize.Auto,
-            Resizable = true,
-            ContentPadding = new Padding(0),
-            ShowFooterDivider = false,
-        };
-
-        IReadOnlyList<string>? captured = null;
-        view.Confirmed += p =>
-        {
-            captured = p is null ? null : [p];
-            dialog.Close(DialogResult.OK);
-        };
-        view.ConfirmedMany += paths =>
-        {
-            captured = paths;
-            dialog.Close(DialogResult.OK);
-        };
-        view.Cancelled += () =>
-        {
-            captured = null;
-            dialog.Close(DialogResult.Cancel);
-        };
-
-        await dialog.ShowAsync(owner, ct);
-        return captured;
+        await picker.Dialog.ShowAsync(owner, ct);
+        return picker.Paths;
     }
 
     // Mirrors ShowOverlay — see ShowWindowMany for the Confirmed/ConfirmedMany firing contract.
