@@ -905,10 +905,9 @@ public class WindowDialog : Window, IFrameTickable
         }
         else
         {
-            int sw = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
-            int sh = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
-            cx = (sw - w) / 2;
-            cy = (sh - h) / 2;
+            var work = ScreenArea.GetWorkArea(Handle);
+            cx = work.Left + (work.Width - w) / 2;
+            cy = work.Top + (work.Height - h) / 2;
         }
         NativeMethods.SetWindowPos(Handle, IntPtr.Zero, cx, cy, 0, 0, NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER);
     }
