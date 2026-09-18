@@ -178,7 +178,7 @@ public static class FileDialogs
         return picker.Paths;
     }
 
-    // Mirrors ShowOverlay — see ShowWindowMany for the Confirmed/ConfirmedMany firing contract.
+    // Mirrors ShowOverlay — see FilePickerFactory.Create for the Confirmed/ConfirmedMany firing contract.
     private static Task<IReadOnlyList<string>?> ShowOverlayMany(
         Window owner,
         string title,
