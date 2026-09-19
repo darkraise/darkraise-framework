@@ -18,8 +18,9 @@ public abstract class DarkraiseApplication
 
     private SettingsStore? _settingsStore;
     private IApplicationSettings<ThemeState>? _themeSection;
-    private DebounceDispatcher? _themeSaveDebounce;
-    private CancellationTokenSource? _themeSaveCts;
+    private DebounceDispatcher? _settingsSaveDebounce;
+    private CancellationTokenSource? _settingsSaveCts;
+    private Action? _detachZoomPersistence;
     private EventHandler<DispatchExceptionEventArgs>? _dispatchExceptionHandler;
 
     [RequiresUnreferencedCode("Application bootstrapping uses reflection for ViewModel/View scanning.")]
@@ -90,37 +91,26 @@ public abstract class DarkraiseApplication
         // Initialize Direct2D factories
         D2DFactoryManager.Initialize();
 
+        // One store and one save debouncer serve everything the framework persists: every save writes the
+        // whole file, so a theme change and a zoom change landing together coalesce into one write.
+        bool persistZoom = config.EnableZoom && config.PersistZoom;
+        if (config.PersistTheme || persistZoom)
+        {
+            var resolvers = new List<IJsonTypeInfoResolver>(2);
+            if (config.PersistTheme)
+                resolvers.Add(ThemeStateJsonContext.Default);
+            if (persistZoom)
+                resolvers.Add(ZoomStateJsonContext.Default);
+            _settingsStore = SettingsBootstrap.EnsureStore(Container, config, [.. resolvers]);
+            _settingsSaveDebounce = new DebounceDispatcher(300);
+            _settingsSaveCts = new CancellationTokenSource();
+        }
+
         // Initialize theming — persisted if the app opted in, else seeded from configuration.
         if (config.PersistTheme)
         {
-            if (!Container.IsRegistered(typeof(SettingsStore)))
-            {
-                Container.AddSettings(o =>
-                {
-                    if (config.SettingsFilePath is not null)
-                        o.FilePath = config.SettingsFilePath;
-                    o.Marshal = MessageLoop.Invoke;
-                    o.TypeInfoResolver = ThemeStateJsonContext.Default; // NativeAOT-safe metadata for the theme section
-                });
-            }
-            else
-            {
-                var opts = Container.GetRequiredService<SettingsOptions>();
-                if (config.SettingsFilePath is not null)
-                    opts.FilePath = config.SettingsFilePath;
-                opts.Marshal ??= MessageLoop.Invoke;
-                // Always make the theme section resolvable AOT-safely, combining with any consumer-supplied context.
-                opts.TypeInfoResolver = opts.TypeInfoResolver is null
-                    ? ThemeStateJsonContext.Default
-                    : JsonTypeInfoResolver.Combine(ThemeStateJsonContext.Default, opts.TypeInfoResolver);
-            }
-
-            _settingsStore = Container.GetRequiredService<SettingsStore>();
-            _themeSection = _settingsStore.Section<ThemeState>("theme");
+            _themeSection = _settingsStore!.Section<ThemeState>("theme");
             ThemeBootstrap.ApplyStartupTheme(_settingsStore, _themeSection, config);
-
-            _themeSaveDebounce = new DebounceDispatcher(300);
-            _themeSaveCts = new CancellationTokenSource();
             ThemeManager.TokensChanged += OnThemeChanged;
         }
         else
@@ -136,6 +126,13 @@ public abstract class DarkraiseApplication
                 density: config.Density
             );
         }
+
+        // Before the root view exists, so every window is created at the start level.
+        _detachZoomPersistence = ZoomBootstrap.ApplyStartup(
+            config,
+            persistZoom ? _settingsStore!.Section<ZoomState>("zoom") : null,
+            persistZoom ? RequestSettingsSave : null
+        );
 
         // Set dark/light mode for common controls based on the EFFECTIVE theme (not config.Theme,
         // which can differ from a persisted or System-resolved theme).
@@ -171,7 +168,8 @@ public abstract class DarkraiseApplication
             if (_settingsStore is not null)
             {
                 ThemeManager.TokensChanged -= OnThemeChanged;
-                _themeSaveCts?.Cancel();
+                _detachZoomPersistence?.Invoke();
+                _settingsSaveCts?.Cancel();
                 _settingsStore.Save();
             }
 
@@ -187,14 +185,21 @@ public abstract class DarkraiseApplication
 
     private void OnThemeChanged()
     {
-        if (_themeSection is null || _themeSaveDebounce is null || _settingsStore is null)
+        if (_themeSection is null)
             return;
 
         // (1) Keep the cached section current, synchronously on the UI thread.
         ThemeBootstrap.CaptureInto(_themeSection);
 
         // (2) Debounced save. The store self-marshals serialize+write onto the UI thread.
-        _themeSaveDebounce.Debounce(() => _settingsStore.Save(), _themeSaveCts!.Token);
+        RequestSettingsSave();
+    }
+
+    private void RequestSettingsSave()
+    {
+        if (_settingsStore is not { } store || _settingsSaveDebounce is null || _settingsSaveCts is null)
+            return;
+        _settingsSaveDebounce.Debounce(() => store.Save(), _settingsSaveCts.Token);
     }
 
     internal void WireExceptionHandling()
