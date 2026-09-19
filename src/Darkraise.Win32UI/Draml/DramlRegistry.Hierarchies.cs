@@ -49,11 +49,12 @@ public static partial class DramlRegistry
                 ["ItemCornerRadius"] = DramlSetter.Int((c, v) => ((Menu)c).ItemCornerRadius = v),
                 ["ItemHoverFill"] = DramlSetter.Color((c, v) => ((Menu)c).ItemHoverFill = v),
                 ["ItemOpenFill"] = DramlSetter.Color((c, v) => ((Menu)c).ItemOpenFill = v),
+                ["ItemStyle"] = DramlSetter.Enum<MenuItemStyle>((c, v) => ((Menu)c).ItemStyle = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
                 ["Item"] = new(
-                    ["Text", "Icon", "ShortcutText", "IsSeparator", "IsEnabled", "Variant", "Command"],
+                    ["Text", "Icon", "ShortcutText", "IsSeparator", "IsEnabled", "IsChecked", "Variant", "Command"],
                     allowsContent: false,
                     (c, ctx) => ((Menu)c).Items.Add(BuildMenuItem(ctx)),
                     allowsNestedItems: true
@@ -109,6 +110,8 @@ public static partial class DramlRegistry
             item.ShortcutText = shortcut;
         if (ctx.BoolAttribute("IsEnabled") is { } enabled)
             item.IsEnabled = enabled;
+        if (ctx.BoolAttribute("IsChecked") is { } isChecked)
+            item.IsChecked = isChecked;
         if (ctx.EnumAttribute<SemanticVariant>("Variant") is { } variant)
             item.Variant = variant;
         item.Children.AddRange(children);
