@@ -190,7 +190,7 @@ restored on the next launch; the `Configure` values then only seed the very firs
 
 ```csharp
 config.EnableZoom = true;        // Ctrl+= / Ctrl+- / Ctrl+0 zoom every window
-config.PersistZoom = true;       // the level survives restarts ("zoom" section of the settings file)
+config.PersistZoom = true;       // with EnableZoom: the level survives restarts ("zoom" section of the settings file)
 config.StartupZoomLevel = null;  // a level for this run only, never saved (tests, captures)
 ```
 
