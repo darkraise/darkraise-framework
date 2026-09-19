@@ -16,6 +16,13 @@ public class MenuItem
     public bool IsSeparator { get; set; }
     public bool IsEnabled { get; set; } = true;
 
+    /// <summary>
+    /// Paints a check mark in the icon column in place of <see cref="Icon"/> / <see cref="CustomIcon"/>. The
+    /// menu never flips it: the item's command runs and the host sets the new state, typically in
+    /// <see cref="Menu.DropdownOpening"/>.
+    /// </summary>
+    public bool IsChecked { get; set; }
+
     /// <summary>Semantic color intent for the row (e.g. <see cref="SemanticVariant.Destructive"/> for Delete). Default is neutral.</summary>
     public SemanticVariant Variant { get; set; } = SemanticVariant.Default;
 
