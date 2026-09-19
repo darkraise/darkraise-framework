@@ -27,6 +27,7 @@ public partial class TreeView
     /// <summary>Open an inline editor over <paramref name="node"/>'s label.</summary>
     public void BeginRename(TreeNode node)
     {
+        SettleReveal();
         if (_renaming)
             CommitRename();
 

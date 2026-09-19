@@ -39,7 +39,12 @@ public class SmoothScrollHostTests
     public void TreeView_Wheel_EasesScroll_AndKeepsChevronAnimationAlive()
     {
         using var clock = new SmoothScrollerClock();
-        var tree = new TreeView { Width = 200, Height = 80 };
+        // The chevron now turns with the folder's reveal, which needs a frame scheduler and a laid-out tree.
+        var tree = new TreeView { IsVisualNode = true };
+        var window = new Window { Width = 800, Height = 600 };
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        tree.OwnerWindow = window;
+        tree.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 200, 80));
         var parent = new TreeNode { Text = "parent" };
         parent.Children.Add(new TreeNode { Text = "child" });
         tree.Nodes.Add(parent);
