@@ -82,8 +82,8 @@ public partial class TreeView
         // The scrollbar reserve is the same one the label paint and ContentRectForIndex subtract:
         // the editor renders in the FOREGROUND pass, above the strip the content pass already drew,
         // so a rect that ignored it would paint an opaque field over the scrollbar.
-        int reserve = _contentHeight > ViewHeight ? Scrolling.ScrollbarPainter.StripWidth : 0;
-        int y = border + index * itemHeight - _scroller.Offset;
+        int reserve = VisualContentHeight > ViewHeight ? Scrolling.ScrollbarPainter.StripWidth : 0;
+        int y = border + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
 
         // Floors at 0, exactly like ContentRectForIndex — the other consumer of this column. A
         // minimum width cannot be honoured here: on a deep node in a narrow tree it widens the rect

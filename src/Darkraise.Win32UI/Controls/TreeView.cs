@@ -636,7 +636,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         {
             int index = IndexOfFlat(_selectedNode);
             var itemHeight = ItemHeight;
-            int nodeY = contentArea.Y + index * itemHeight - _scroller.Offset;
+            int nodeY = contentArea.Y + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
             bool visible = nodeY + itemHeight > contentArea.Y && nodeY < contentArea.Y + contentArea.Height;
             if (index >= 0 && visible)
             {
@@ -1074,9 +1074,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int newHovered = -1;
         if (!_scrollbar.IsHovered)
         {
-            var itemHeight = ItemHeight;
-            int index = (y + _scroller.Offset) / itemHeight;
-            newHovered = index >= 0 && index < _flatNodes.Count ? index : -1;
+            newHovered = _reveal.FlatIndexAt(y + _scroller.Offset, ItemHeight, _flatNodes.Count);
         }
 
         if (newHovered != _hoveredIndex)
@@ -1328,9 +1326,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     private TreeNode? NodeAt(int y)
     {
-        var itemHeight = ItemHeight;
-        int index = (y + _scroller.Offset) / itemHeight;
-        return index >= 0 && index < _flatNodes.Count ? _flatNodes[index] : null;
+        int index = _reveal.FlatIndexAt(y + _scroller.Offset, ItemHeight, _flatNodes.Count);
+        return index >= 0 ? _flatNodes[index] : null;
     }
 
     private bool InScrollbarStrip(int x, int y) =>

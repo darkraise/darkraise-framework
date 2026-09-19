@@ -54,9 +54,9 @@ public partial class TreeView
         var node = _flatNodes[index];
         int border = ShowBorder ? 1 : 0;
         var itemHeight = ItemHeight;
-        int reserve = _contentHeight > ViewHeight ? ScrollbarPainter.StripWidth : 0;
+        int reserve = VisualContentHeight > ViewHeight ? ScrollbarPainter.StripWidth : 0;
         int contentX = border + NodeContentX(node);
-        int y = border + index * itemHeight - _scroller.Offset;
+        int y = border + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
         int contentW = Width - border - contentX - 4 - reserve;
         return new Rectangle(contentX, y, Math.Max(0, contentW), itemHeight);
     }
@@ -65,9 +65,7 @@ public partial class TreeView
 
     private int IndexAt(int y)
     {
-        var itemHeight = ItemHeight;
-        int index = (y + _scroller.Offset) / itemHeight;
-        return index >= 0 && index < _flatNodes.Count ? index : -1;
+        return _reveal.FlatIndexAt(y + _scroller.Offset, ItemHeight, _flatNodes.Count);
     }
 
     /// <summary>Routes a left press into a hosted control. Returns true when the press was consumed.</summary>
