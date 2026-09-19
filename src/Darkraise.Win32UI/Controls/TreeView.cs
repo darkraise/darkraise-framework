@@ -1375,8 +1375,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             NodeCollapsed?.Invoke(node);
     }
 
-    private bool CanReveal() =>
-        IsVisualNode && Width > 0 && Height > 0 && (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler is not null;
+    private bool CanReveal() => IsVisualNode && Width > 0 && Height > 0 && OwnerWindow?.FrameScheduler is not null;
 
     /// <summary>Jump a live reveal to its end, so whatever runs next sees settled rows.</summary>
     private void SettleReveal()
