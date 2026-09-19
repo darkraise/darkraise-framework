@@ -666,7 +666,9 @@ public class Menu : Control
 
     internal int OpenIndexForTest => _openIndex;
 
-    internal bool IsDropdownOpenForTest => _openPopup is not null;
+    internal bool IsDropdownOpen => _openPopup is not null;
+
+    internal bool IsDropdownOpenForTest => IsDropdownOpen;
 
     internal MenuPopup? OpenPopupForTest => _openPopup;
 

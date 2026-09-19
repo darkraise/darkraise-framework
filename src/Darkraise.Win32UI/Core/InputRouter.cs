@@ -286,6 +286,7 @@ internal sealed partial class InputRouter
 
     public void HandleMouseDown(MouseButton button, int windowX, int windowY)
     {
+        DisarmAlt();
         _lastInputWasKeyboard = false;
         var target = _capturedControl ?? HitTestEngine.HitTest(_window, windowX, windowY);
         if (target is null)
@@ -761,6 +762,69 @@ internal sealed partial class InputRouter
         var menu = FindMenu(_window);
         if (menu is null)
             return false;
+        EnterMenuBar(menu);
+        return true;
+    }
+
+    private bool _altArmed;
+
+    internal bool IsAltArmedForTest => _altArmed;
+
+    /// <summary>
+    /// A system key-down from the window, or from a focused TextBox's EDIT. Alt only arms and waits for its
+    /// release, so an Alt+key chord, a held Alt and AltGr (Ctrl+Alt) never enter menubar focus; F10 toggles
+    /// at once. Returns true when consumed, so DefWindowProc does not open the system menu.
+    /// </summary>
+    internal bool HandleSystemKeyDown(int keyCode, bool isRepeat, bool ctrlHeld)
+    {
+        if (keyCode != VirtualKeys.Alt)
+            DisarmAlt();
+
+        if (keyCode == VirtualKeys.F10)
+            return isRepeat ? FindMenu(_window) is not null : ToggleMenuBar();
+
+        if (keyCode != VirtualKeys.Alt || FindMenu(_window) is null)
+            return false;
+
+        if (!isRepeat && !ctrlHeld)
+            _altArmed = true;
+        return true;
+    }
+
+    /// <summary>An Alt release toggles menubar focus only when its own press armed and nothing came between.</summary>
+    internal bool HandleSystemKeyUp(int keyCode)
+    {
+        if (keyCode != VirtualKeys.Alt || !_altArmed)
+            return false;
+        _altArmed = false;
+        return ToggleMenuBar();
+    }
+
+    internal void DisarmAlt() => _altArmed = false;
+
+    private bool ToggleMenuBar()
+    {
+        var menu = _menuBarActive ?? FindMenu(_window);
+        if (menu is null)
+            return false;
+
+        _lastInputWasKeyboard = true;
+
+        // Windows' own convention: the menu key closes an open dropdown instead of toggling past it.
+        if (menu.IsDropdownOpen)
+        {
+            menu.CloseDropdown();
+            if (_menuBarActive is not null)
+                ExitMenuBar();
+            return true;
+        }
+
+        if (_menuBarActive is not null)
+        {
+            ExitMenuBar();
+            return true;
+        }
+
         EnterMenuBar(menu);
         return true;
     }
