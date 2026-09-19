@@ -172,7 +172,7 @@ public partial class TreeView
             }
             else if (Environment.TickCount64 - _hoverExpandStart >= AutoExpandMs)
             {
-                ToggleExpand(target);
+                ToggleExpand(target, animate: false);
                 _hoverExpandNode = null;
             }
         }
