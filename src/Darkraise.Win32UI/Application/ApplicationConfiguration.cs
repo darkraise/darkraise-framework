@@ -31,6 +31,19 @@ public class ApplicationConfiguration
     /// <summary>When true, the configured theme persists to (and loads from) a settings file across restarts.</summary>
     public bool PersistTheme { get; set; }
 
+    /// <summary>When true, Ctrl+= / Ctrl+- / Ctrl+0 (and their Shift and numpad twins) step
+    /// <see cref="Core.AppZoom"/> in every window, and the start level is applied before the root window
+    /// exists.</summary>
+    public bool EnableZoom { get; set; }
+
+    /// <summary>When true together with <see cref="EnableZoom"/>, the zoom level persists to the
+    /// <c>"zoom"</c> section of the settings file.</summary>
+    public bool PersistZoom { get; set; }
+
+    /// <summary>A zoom level for this run only, applied at startup and never written by the load — how an
+    /// app pins a test run to 100% or asks for a zoomed capture. Null starts at the saved level, or 0.</summary>
+    public int? StartupZoomLevel { get; set; }
+
     /// <summary>Optional settings file path. Null = next to the executable (AppContext.BaseDirectory/settings.json).</summary>
     public string? SettingsFilePath { get; set; }
 
