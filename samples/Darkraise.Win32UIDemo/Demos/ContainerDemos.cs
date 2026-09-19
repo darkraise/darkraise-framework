@@ -249,7 +249,33 @@ internal static class ContainerDemos
                 return card;
             })
         );
+        stack.Add(
+            Section(
+                "Settings card — CardHead and SettingRow",
+                """
+                var card = new Card { Width = 520 };
+                card.Add(new CardHead { Icon = IconKind.Bell, Title = "Notifications" });
+                card.Add(new SettingRow { Title = "Desktop notifications", Description = "Show banners in the corner.", Content = new ToggleSwitch() });
+                """,
+                BuildSettingsCard()
+            )
+        );
         return stack;
+    }
+
+    private static Control BuildSettingsCard()
+    {
+        var card = new Card { Width = 520 };
+        card.Add(new CardHead { Icon = IconKind.Bell, Title = "Notifications" });
+        card.Add(
+            new SettingRow
+            {
+                Title = "Desktop notifications",
+                Description = "Show banners in the corner.",
+                Content = new ToggleSwitch(),
+            }
+        );
+        return card;
     }
 
     private static Card VariantCard(SemanticVariant variant, string label)
@@ -485,6 +511,36 @@ internal static class ContainerDemos
                 RichCollapsible()
             )
         );
+        stack.Add(
+            Section(
+                "Leading chevron — the sidebar-section look",
+                """
+                new Collapsible
+                {
+                    Title = "EXPLORER",
+                    ChevronPlacement = ChevronPlacement.Leading,
+                    HeaderSize = CollapsibleHeaderSize.Compact,
+                    Content = new Label { Text = "The chevron leads the row.", Wrap = true, Width = 480 },
+                    Width = 520,
+                    IsOpen = true,
+                }
+                """,
+                new Collapsible
+                {
+                    Title = "EXPLORER",
+                    ChevronPlacement = ChevronPlacement.Leading,
+                    HeaderSize = CollapsibleHeaderSize.Compact,
+                    Content = new Label
+                    {
+                        Text = "The chevron leads the row.",
+                        Wrap = true,
+                        Width = 480,
+                    },
+                    Width = 520,
+                    IsOpen = true,
+                }
+            )
+        );
         return stack;
     }
 
@@ -605,7 +661,31 @@ internal static class ContainerDemos
                 BuildCardAccordion()
             )
         );
+        stack.Add(
+            Section(
+                "Filling pane — collapse it and it slides down to its header",
+                """
+                var a = new Accordion { SingleExpansion = false, Width = 540, Height = 260 };
+                a.AddPane("Open editors", new Label { Text = "Two files." }, startOpen: true);
+                a.AddPane("Folder", new Label { Text = "Takes the rest of the height." }, startOpen: true, fill: true);
+                """,
+                BuildFillingAccordion()
+            )
+        );
         return stack;
+    }
+
+    private static Control BuildFillingAccordion()
+    {
+        var a = new Accordion
+        {
+            SingleExpansion = false,
+            Width = 540,
+            Height = 260,
+        };
+        a.AddPane("Open editors", new Label { Text = "Two files." }, startOpen: true);
+        a.AddPane("Folder", new Label { Text = "Takes the rest of the height." }, startOpen: true, fill: true);
+        return a;
     }
 
     private static Accordion BuildAccordion()
@@ -1002,6 +1082,34 @@ internal static class ContainerDemos
                 r.AddPanel(SplitPane("Content", SurfaceLevel.Surface1), size: 50);
                 """,
                 BuildMinSizePane()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Gap handle — panes as islands, the band tints on hover and drag",
+                """
+                new Resizable
+                {
+                    HandleStyle = ResizeHandleStyle.Gap,
+                    HandleSize = 6,
+                    Left = SplitPane("Left", SurfaceLevel.Surface1),
+                    Right = SplitPane("Right", SurfaceLevel.Surface1),
+                    Width = 520,
+                    Height = 120,
+                    LeftFraction = 0.4f,
+                }
+                """,
+                new Resizable
+                {
+                    HandleStyle = ResizeHandleStyle.Gap,
+                    HandleSize = 6,
+                    Left = SplitPane("Left", SurfaceLevel.Surface1),
+                    Right = SplitPane("Right", SurfaceLevel.Surface1),
+                    Width = 520,
+                    Height = 120,
+                    LeftFraction = 0.4f,
+                }
             )
         );
 
