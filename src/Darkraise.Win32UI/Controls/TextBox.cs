@@ -117,6 +117,26 @@ public class TextBox : Control, IFrameTickable
     /// </summary>
     internal bool TabMovesFocus => !WantsTabKey;
 
+    /// <summary>
+    /// The EDIT holds OS keyboard focus while its field is focused, so Alt reaches it rather than the window,
+    /// and its default proc would turn the release into SC_KEYMENU. Alt goes to the window's router instead;
+    /// any other system key keeps its native handling (Shift+F10 included) and only disarms a pending Alt.
+    /// </summary>
+    internal static bool RouteSystemKey(Window? window, uint msg, int vk, IntPtr lParam)
+    {
+        if (window?.InputRouter is not { } router)
+            return false;
+        if (vk != VirtualKeys.Alt)
+        {
+            if (msg == NativeConstants.WM_SYSKEYDOWN)
+                router.DisarmAlt();
+            return false;
+        }
+        return msg == NativeConstants.WM_SYSKEYDOWN
+            ? router.HandleSystemKeyDown(vk, Window.IsKeyRepeat(lParam), InputState.IsKeyDown(VkControl))
+            : router.HandleSystemKeyUp(vk);
+    }
+
     private static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
         if (msg is NativeConstants.WM_MOUSEWHEEL or NativeConstants.WM_MOUSEHWHEEL)
@@ -125,8 +145,17 @@ public class TextBox : Control, IFrameTickable
             if (parent != IntPtr.Zero)
                 return NativeMethods.SendMessage(parent, msg, wParam, lParam);
         }
+        else if (
+            (msg is NativeConstants.WM_SYSKEYDOWN or NativeConstants.WM_SYSKEYUP or NativeConstants.WM_KEYUP)
+            && _editInstances.TryGetValue(hWnd, out var altOwner)
+            && RouteSystemKey(altOwner.OwnerWindow ?? altOwner.FindOwnerWindow(), msg, (int)wParam, lParam)
+        )
+        {
+            return IntPtr.Zero;
+        }
         else if (msg == NativeConstants.WM_KEYDOWN && _editInstances.TryGetValue(hWnd, out var owner))
         {
+            (owner.OwnerWindow ?? owner.FindOwnerWindow())?.InputRouter?.DisarmAlt();
             int vk = (int)wParam;
             if (vk == VkReturn)
             {
