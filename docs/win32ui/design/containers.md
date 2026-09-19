@@ -108,8 +108,8 @@ page (use **Popover**/**Drawer**).
 ### Variants & sizes
 - **Default** (32px header): settings panes, tool options.
 - **Compact** (`CellSm` 24 header, Body 13/600 label): dense inspector sidebars.
-- **Leading-chevron variant**: none. The chevron is always trailing — one disclosure grammar across the system
-  (Accordion, tree rows keep their own specs).
+- **Leading chevron**: `ChevronPlacement` puts the chevron at the leading inset (`SpacingSm`) with the title
+  `SpacingXs` after it; header actions stay trailing. Default `Trailing`.
 
 ### States
 Applies to the header row only; content region has no states.
@@ -175,6 +175,9 @@ section (use **Collapsible**).
 - **Exclusive** (`SingleExpansion`, default): opening a pane closes the open sibling in the same gesture.
 - **Multi**: independent panes; use when users compare sections.
 - **Compact**: `Cell` (32) headers, Body 13/600 labels — inspector rails.
+- **Filling pane**: a filling pane's height follows its open fraction. The leftover pool is shared as
+  `pool × w_i / max(Σw, 1)` on top of each filler's header, so a closed filler is its header alone and a closing one
+  slides; its content keeps its fully-open height under the clip for the whole slide.
 
 ### States
 Per pane header; identical to Collapsible's matrix with these group rules:
@@ -239,6 +242,8 @@ floating tool windows (use **Drawer**).
 - **Horizontal split** (columns, `SizeWE` cursor) and **vertical split** (rows, `SizeNS` cursor).
 - **Two-pane** (the common case, `LeftFraction` convenience) and **n-pane** (a band between each pair).
 - Band width is fixed at `SpacingSm` (8); do not widen it for touch — the hit band already exceeds the 1px visual.
+- **Gap style**: `HandleStyle = Gap` paints nothing at rest, a rounded `SelectionFill` band on hover and `Primary.Base`
+  at 45% while dragging, radius `min(RadiusSm, thickness / 2)`; `ShowGrip` is ignored.
 
 ### States
 Applies to each handle; panels have no states of their own.
