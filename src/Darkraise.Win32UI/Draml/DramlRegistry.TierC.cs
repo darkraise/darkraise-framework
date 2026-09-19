@@ -24,6 +24,7 @@ public static partial class DramlRegistry
                     (c, v) => ((Collapsible)c).IsOpen = v,
                     (c, push) => ((Collapsible)c).OpenChanged += b => push(b)
                 ),
+                ["ChevronPlacement"] = DramlSetter.Enum<ChevronPlacement>((c, v) => ((Collapsible)c).ChevronPlacement = v),
             },
             children: new Dictionary<string, DramlChildHandler>
             {
