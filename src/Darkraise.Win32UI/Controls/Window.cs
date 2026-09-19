@@ -387,10 +387,11 @@ public partial class Window : ContainerControl
     /// </summary>
     public static Func<KeyChord, bool>? AppPreviewKeyDown { get; set; }
 
-    /// <summary>The app hook first, then this window's own. True means the key was claimed and the
-    /// caller must swallow it.</summary>
+    /// <summary>App zoom first, then the app hook, then this window's own. True means the key was claimed
+    /// and the caller must swallow it. Zoom sits ahead of <see cref="AppPreviewKeyDown"/> rather than in
+    /// it, because that hook is single-owner and an app that turns zoom on keeps it.</summary>
     internal bool DispatchPreviewChord(KeyChord chord) =>
-        AppPreviewKeyDown?.Invoke(chord) == true || PreviewKeyDown?.Invoke(chord) == true;
+        AppZoom.HandleChord(chord) || AppPreviewKeyDown?.Invoke(chord) == true || PreviewKeyDown?.Invoke(chord) == true;
 
     /// <summary>
     /// Optional custom title bar. When non-null the OS caption is suppressed
@@ -1353,9 +1354,9 @@ public partial class Window : ContainerControl
                     // App-level shortcut preview (e.g. Ctrl+Shift+P) — fires before the
                     // key is routed to the focused control, so it works even while a
                     // TextBox has focus. A handler returning true swallows the key.
-                    // The null guard covers BOTH hooks so a window with neither still skips the three
-                    // InputState reads on every keystroke.
-                    if (AppPreviewKeyDown is not null || PreviewKeyDown is not null)
+                    // The guard lets a window with no zoom and neither hook skip the three InputState
+                    // reads on every keystroke.
+                    if (AppZoom.Enabled || AppPreviewKeyDown is not null || PreviewKeyDown is not null)
                     {
                         var chord = new KeyChord(
                             (int)wParam,
