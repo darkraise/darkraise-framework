@@ -22,7 +22,7 @@ public sealed class ZoomBootstrapTests : IDisposable
         {
             Directory.Delete(_dir, recursive: true);
         }
-        catch (IOException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     private IApplicationSettings<ZoomState> Section(string? json)

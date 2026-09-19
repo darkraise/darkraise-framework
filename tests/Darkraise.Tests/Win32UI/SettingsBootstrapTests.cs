@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Application;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Theming;
 
-public sealed class ProbeSection
+internal sealed class ProbeSection
 {
     public int Value { get; set; }
 }
