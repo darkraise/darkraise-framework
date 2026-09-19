@@ -64,6 +64,25 @@ public class Collapsible : Panel, IFrameTickable
         }
     }
 
+    private ChevronPlacement _chevronPlacement = ChevronPlacement.Trailing;
+
+    /// <summary>Which end of the header the chevron sits at. <see cref="ChevronPlacement.Leading"/> is the
+    /// sidebar-section look, where the chevron reads as the row's disclosure control.</summary>
+    public ChevronPlacement ChevronPlacement
+    {
+        get => _chevronPlacement;
+        set
+        {
+            if (_chevronPlacement == value)
+                return;
+            _chevronPlacement = value;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    private float TrailingInset => _chevronPlacement == ChevronPlacement.Trailing ? ChevronReserve : Tokens.SpacingSm;
+
     private int HeaderHeight =>
         _headerSize switch
         {
@@ -281,11 +300,12 @@ public class Collapsible : Panel, IFrameTickable
 
         if (_headerActions is { Visible: true } actions)
         {
-            int room = Math.Max(0, Width - (int)MathF.Ceiling(ChevronReserve) - Tokens.SpacingSm * 2);
+            int chevronReserve = _chevronPlacement == ChevronPlacement.Trailing ? (int)MathF.Ceiling(ChevronReserve) : 0;
+            int room = Math.Max(0, Width - chevronReserve - Tokens.SpacingSm * 2);
             var seat = actions.Measure(new Size(room, header));
             int w = Math.Min(seat.Width, room);
             int h = Math.Min(seat.Height, header);
-            int x = Math.Max(0, Width - (int)MathF.Ceiling(ChevronReserve) - Tokens.SpacingSm - w);
+            int x = Math.Max(0, Width - chevronReserve - Tokens.SpacingSm - w);
             _actionsSeat = new Rectangle(x, Math.Max(0, (header - h) / 2), w, h);
             actions.ArrangeOverride(_actionsSeat);
         }
@@ -342,12 +362,15 @@ public class Collapsible : Panel, IFrameTickable
         // point down (90°) as the pane opens, in lock-step with the height slide. Declared ahead of
         // DrawText below so the title's width bound can stop exactly where the chevron begins.
         float chevronSize = ChevronSize;
-        float chevronReserve = ChevronReserve;
+        bool leading = _chevronPlacement == ChevronPlacement.Leading;
 
         // Label and chevron each inset SpacingSm from the header row's true edges (containers.md:
         // "leading padding SpacingSm", "trailing-aligned with SpacingSm right padding") — only the
         // hover/press fill above stays full-bleed.
-        int titleX = contentArea.X + Tokens.SpacingSm;
+        float chevronX = leading
+            ? contentArea.X + Tokens.SpacingSm
+            : contentArea.X + contentArea.Width - Tokens.SpacingSm - chevronSize;
+        int titleX = leading ? (int)MathF.Ceiling(chevronX + chevronSize + Tokens.SpacingXs) : contentArea.X + Tokens.SpacingSm;
         ctx.DrawText(
             Title,
             Tokens.FontFamily,
@@ -356,12 +379,11 @@ public class Collapsible : Panel, IFrameTickable
             Tokens.Foreground,
             titleX,
             headerY,
-            TitleWidth(contentArea, chevronReserve, titleX),
+            TitleWidth(contentArea, titleX),
             headerHeight,
             hAlign: 0,
             vAlign: 1
         );
-        float chevronX = contentArea.X + contentArea.Width - Tokens.SpacingSm - chevronSize;
         float chevronY = headerY + (headerHeight - chevronSize) / 2f;
         IconPainter.Stroke(
             ctx,
@@ -394,12 +416,12 @@ public class Collapsible : Panel, IFrameTickable
     /// header both fit and both show, and on a narrow one the actions win — which is the trade a
     /// header that has actions has already made.</para>
     /// </summary>
-    internal float TitleWidth(Rectangle contentArea, float chevronReserve, int titleX)
+    internal float TitleWidth(Rectangle contentArea, int titleX)
     {
-        float width = contentArea.Width - Tokens.SpacingSm - chevronReserve;
+        float width = contentArea.X + contentArea.Width - TrailingInset - titleX;
         if (_headerActions is { Visible: true } && _actionsSeat.Width > 0)
             width = Math.Min(width, Math.Max(0, _actionsSeat.X - Tokens.SpacingSm - titleX));
-        return width;
+        return Math.Max(0, width);
     }
 
     private bool IsHeaderPressed => IsPressed && _pressInHeader;

@@ -488,13 +488,13 @@ public class CollapsibleTests
 
         var header = new Rectangle(0, HeaderHeight, 300, 100);
         int titleX = ThemeManager.Current.SpacingSm;
-        float withActions = pane.TitleWidth(header, chevronReserve: ThemeManager.Current.SpacingSm + 16f, titleX);
+        float withActions = pane.TitleWidth(header, titleX);
         Assert.True(withActions <= actions.ArrangedBounds.X - titleX);
 
         // Scoped to actions that are actually showing: hidden ones take none of the row.
         actions.Visible = false;
         pane.PerformLayout();
-        Assert.True(pane.TitleWidth(header, chevronReserve: ThemeManager.Current.SpacingSm + 16f, titleX) > withActions);
+        Assert.True(pane.TitleWidth(header, titleX) > withActions);
     }
 
     /// <summary>Dividers go BETWEEN panes — never above the first or below the last, where the line
