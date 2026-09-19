@@ -87,7 +87,7 @@ public partial class TreeView
             return null;
 
         var itemHeight = ItemHeight;
-        int rowTop = (ShowBorder ? 1 : 0) + index * itemHeight - _scroller.Offset;
+        int rowTop = (ShowBorder ? 1 : 0) + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
         int offset = y - rowTop;
         int third = Math.Max(1, itemHeight / 3);
 
@@ -197,8 +197,8 @@ public partial class TreeView
             return;
 
         var itemHeight = ItemHeight;
-        int top = contentArea.Y + index * itemHeight - _scroller.Offset;
-        int reserve = _contentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
+        int top = contentArea.Y + _reveal.RowTop(index, itemHeight) - _scroller.Offset;
+        int reserve = VisualContentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
         int w = contentArea.Width - reserve;
         var color = Tokens.Primary.Base;
 
