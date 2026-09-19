@@ -1007,6 +1007,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
             return null;
         }
 
+        (Trigger as Menu)?.ReturnToBarOnDismiss();
         Dismiss();
         return Trigger;
     }
