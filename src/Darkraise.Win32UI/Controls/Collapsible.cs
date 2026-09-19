@@ -109,6 +109,16 @@ public class Collapsible : Panel, IFrameTickable
     /// being sized by its content. See <see cref="Accordion.AddPane"/>.</summary>
     public bool FillsAvailableHeight { get; set; }
 
+    /// <summary>The live 0..1 reveal, for an <see cref="Accordion"/> sharing height by it.</summary>
+    internal float OpenFraction => _openFraction;
+
+    internal int HeaderHeightForLayout => HeaderHeight;
+
+    /// <summary>The whole pane's height when fully open, written by the hosting <see cref="Accordion"/>
+    /// for a filling pane. A filling pane's arranged height tracks its tween, so its content is laid out
+    /// at this height for the whole slide and the clip reveals it, instead of being resized every frame.</summary>
+    internal int FillOpenHeight { get; set; }
+
     // Header-row hover/press state, gated the same way as ToggleSwitch's _overSwitch/_pressInSwitch:
     // the whole control's IsHovered/IsPressed can in principle be set from anywhere in its bounds,
     // but §6 states apply to the header row only.
@@ -288,7 +298,10 @@ public class Collapsible : Panel, IFrameTickable
         {
             int natural = _animating ? _contentNaturalHeight : content.Measure(new Size(Math.Max(Width, 0), int.MaxValue)).Height;
             int remaining = Math.Max(0, Height - header);
-            content.ArrangeOverride(new Rectangle(0, header, Math.Max(0, Width), Math.Max(natural, remaining)));
+            int arranged = Math.Max(natural, remaining);
+            if (_animating && FillsAvailableHeight)
+                arranged = Math.Max(arranged, FillOpenHeight - header);
+            content.ArrangeOverride(new Rectangle(0, header, Math.Max(0, Width), arranged));
         }
     }
 
@@ -486,8 +499,9 @@ public class Collapsible : Panel, IFrameTickable
 
         // Reflow the host only when the rounded pane height changes; the ease-out
         // tail produces several frames at the same integer height.
+        // A filling pane's arranged height comes from its fraction, not its content, so every tick moves it.
         int reported = ReportedHeight();
-        if (reported != _lastReportedHeight)
+        if (reported != _lastReportedHeight || FillsAvailableHeight)
         {
             _lastReportedHeight = reported;
             RequestHostLayout();

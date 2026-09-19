@@ -87,13 +87,15 @@ public class Accordion : Panel
         return this;
     }
 
-    /// <summary>Smallest a filling pane is squeezed to: its header, plus one row of whatever it holds.
-    /// Below that the pane is a header claiming to show something, so the overflow is better spent on
+    /// <summary>Smallest a fully open filling pane is squeezed to: its header, plus one row of whatever it
+    /// holds. Below that the pane is a header claiming to show something, so the overflow is better spent on
     /// the scroll the host already has.</summary>
-    private int FillFloor(Collapsible pane) => pane.IsOpen ? Tokens.Cell * 2 : 0;
+    private int FillFloorOpen => Tokens.Cell * 2;
 
     /// <summary>
-    /// Vertical stack, except that panes which asked to fill divide the leftover height between them.
+    /// Vertical stack, except that panes which asked to fill divide the leftover height between them in
+    /// proportion to how open each is, so a closing filler slides down to its header and an open sibling
+    /// takes what it gives back.
     /// <para>With no such pane this defers to the base layout entirely, so every accordion that
     /// existed before filling did lays out exactly as it did.</para>
     /// </summary>
@@ -112,21 +114,43 @@ public class Accordion : Panel
         int gap = Tokens.SpacingXs;
 
         var panes = Children.Where(c => c.Visible).ToList();
-        var natural = panes.ToDictionary(c => c, c => c.Measure(new Size(innerW, int.MaxValue)).Height);
+        var natural = panes
+            .Where(c => !fillers.Contains(c))
+            .ToDictionary(c => c, c => c.Measure(new Size(innerW, int.MaxValue)).Height);
 
         int gaps = panes.Count > 0 ? gap * (panes.Count - 1) : 0;
-        int fixedHeight = panes.Where(c => !fillers.Contains(c)).Sum(c => natural[c]);
-        int slack = innerH - gaps - fixedHeight;
+        int pool = System.Math.Max(0, innerH - gaps - natural.Values.Sum() - fillers.Sum(f => f.HeaderHeightForLayout));
+        float totalWeight = fillers.Sum(f => f.OpenFraction);
+        float denominator = System.MathF.Max(totalWeight, 1f);
 
-        // An equal share each, then clamped up to each pane's own floor below. When the floors do not
-        // fit, the stack overflows rather than crushing a pane to a bare header — the host has a
-        // scroll, and a section claiming to show something while showing nothing is the worse outcome.
-        int share = slack / fillers.Count;
+        // Extras are rounded cumulatively so the fillers' shares add up to the pool exactly.
+        var extras = new Dictionary<Collapsible, int>();
+        float running = 0f;
+        int allocated = 0;
+        foreach (var f in fillers)
+        {
+            running += pool * f.OpenFraction / denominator;
+            int upTo = (int)System.MathF.Round(running);
+            extras[f] = upTo - allocated;
+            allocated = upTo;
+        }
 
         int y = ep.Top;
         foreach (var child in panes)
         {
-            int h = fillers.Contains(child) && child is Collapsible f ? System.Math.Max(FillFloor(f), share) : natural[child];
+            int h;
+            if (child is Collapsible f && extras.TryGetValue(f, out int extra))
+            {
+                int header = f.HeaderHeightForLayout;
+                h = header + System.Math.Max(extra, (int)System.MathF.Round((FillFloorOpen - header) * f.OpenFraction));
+                float openDenominator = System.MathF.Max(totalWeight - f.OpenFraction + 1f, 1f);
+                f.FillOpenHeight =
+                    header + System.Math.Max((int)System.MathF.Round(pool / openDenominator), FillFloorOpen - header);
+            }
+            else
+            {
+                h = natural[child];
+            }
             child.ArrangeOverride(new Rectangle(ep.Left, y, innerW, h));
             y += h + gap;
         }
