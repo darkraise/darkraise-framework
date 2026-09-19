@@ -12,7 +12,9 @@ using Xunit;
 /// behind the themed dialogs — and because a multicast event lets subscription order disarm a
 /// handler.
 /// </summary>
-[Collection("ThemeManager")]
+// UiZoom, not ThemeManager: this class and WindowZoomChordTests set a static hook that swallows keys,
+// so they run in the one collection that never runs beside another.
+[Collection("UiZoom")]
 public class AppPreviewKeyDownTests : IDisposable
 {
     public AppPreviewKeyDownTests() => ThemeManager.Initialize();
