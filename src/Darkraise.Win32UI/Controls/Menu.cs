@@ -13,7 +13,8 @@ public class Menu : Control
         UsesBoxModel = true;
     }
 
-    private int _highlightedIndex = -1;
+    private int _hoverIndex = -1;
+    private int _keyboardIndex = -1;
     private MenuPopup? _openPopup;
     private int _openIndex = -1;
 
@@ -210,9 +211,13 @@ public class Menu : Control
             int itemWidth = ItemWidthFor(textW);
 
             bool isOpen = i == _openIndex;
-            bool isHighlighted = isOpen || i == _highlightedIndex;
+            bool isKeyboard = i == _keyboardIndex;
+            bool isHighlighted = isOpen || isKeyboard || i == _hoverIndex;
             if (isHighlighted)
                 PaintHighlight(ctx, x, itemWidth, h, isOpen);
+            // While a dropdown is open the popup's roving highlight shows the keyboard position instead.
+            if (isKeyboard && IsFocusVisible && _openIndex < 0)
+                PaintFocusRing(ctx, x, itemWidth, h);
 
             // An open item keeps a Foreground label on its translucent SelectionFill (design-system.md §2),
             // never an on-accent colour. Ghost dims labels at rest because it has no fill to carry state.
@@ -272,6 +277,21 @@ public class Menu : Control
             ctx.FillRectangle(fx, fy, fw, fh, fill);
     }
 
+    /// <summary>
+    /// The §6 focus treatment (navigation.md) on one item rather than the control's box. Both strokes sit on
+    /// the highlight's own rect: the backend rasterises a stroke inside its geometry, so neither spills over
+    /// the caption or the neighbouring item.
+    /// </summary>
+    private void PaintFocusRing(IDrawingContext ctx, int x, int itemWidth, float h)
+    {
+        var (fx, fy, fw, fh) = HighlightRect(x, itemWidth, h);
+        float radius = ItemStyle == MenuItemStyle.Strip ? Math.Min(ItemCornerRadius ?? 0, fh / 2f) : HighlightRadius(fh);
+        var ring = FocusRing.Default(Tokens);
+        ctx.DrawRoundedRect(fx, fy, fw, fh, radius, ring.Color, ring.Width);
+        if (ring.InnerColor is { } inner)
+            ctx.DrawRoundedRect(fx, fy, fw, fh, radius, inner, ring.InnerWidth);
+    }
+
     // ── Mouse interaction ──
 
     protected internal override void OnMouseMove(int x, int y)
@@ -280,10 +300,10 @@ public class Menu : Control
 
         int newHighlight = IndexFromX(x);
         Cursor = newHighlight >= 0 ? CursorType.Hand : CursorType.Arrow;
-        if (newHighlight == _highlightedIndex)
+        if (newHighlight == _hoverIndex)
             return;
 
-        _highlightedIndex = newHighlight;
+        _hoverIndex = newHighlight;
         Invalidate();
 
         // If a popup is already open, switch to the new item's popup
@@ -297,7 +317,7 @@ public class Menu : Control
 
         if (_openPopup is null)
         {
-            _highlightedIndex = -1;
+            _hoverIndex = -1;
             Invalidate();
         }
     }
@@ -311,6 +331,8 @@ public class Menu : Control
         int index = IndexFromX(x);
         if (index < 0 || index >= Items.Count)
             return;
+
+        _keyboardIndex = -1;
 
         if (_openPopup is not null && _openIndex == index)
             CloseDropdown();
@@ -332,7 +354,8 @@ public class Menu : Control
 
         if (item.Children.Count == 0)
         {
-            _highlightedIndex = -1;
+            _hoverIndex = -1;
+            _keyboardIndex = -1;
             Invalidate();
             if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
                 cmd.Execute(item.CommandParameter);
@@ -523,7 +546,7 @@ public class Menu : Control
     private void MoveTopLevel(int delta)
     {
         bool wasOpen = _openPopup is not null;
-        int from = wasOpen ? _openIndex : _highlightedIndex;
+        int from = wasOpen ? _openIndex : _keyboardIndex;
         int next =
             from < 0
                 ? (delta > 0 ? RovingIndex.First(Items.Count, IsNavigable) : RovingIndex.Last(Items.Count, IsNavigable))
@@ -531,6 +554,9 @@ public class Menu : Control
         if (next < 0)
             return;
 
+        _keyboardIndex = next;
+        // A bar focused by a click has no ring until the keyboard moves it (TabControl does the same).
+        IsFocusVisible = true;
         if (wasOpen)
         {
             // Neighbor-hop: close the current dropdown and open the neighbor's, highlighting its first
@@ -539,32 +565,54 @@ public class Menu : Control
         }
         else
         {
-            _highlightedIndex = next;
             Invalidate();
         }
     }
 
     private void OpenFocusedDropdown()
     {
-        if (_highlightedIndex < 0)
-            _highlightedIndex = RovingIndex.First(Items.Count, IsNavigable);
-        if (_highlightedIndex >= 0)
-            OpenDropdown(_highlightedIndex, highlightFirst: true);
+        if (_keyboardIndex < 0)
+            _keyboardIndex = RovingIndex.First(Items.Count, IsNavigable);
+        if (_keyboardIndex < 0)
+            return;
+        IsFocusVisible = true;
+        OpenDropdown(_keyboardIndex, highlightFirst: true);
     }
 
-    /// <summary>Enter Alt/F10 menubar keyboard focus — highlight the first enabled top-level item.</summary>
+    /// <summary>Enter Alt/F10 menubar keyboard focus — the first enabled top-level item takes the keyboard.</summary>
     internal void BeginKeyboardFocus()
     {
-        _highlightedIndex = RovingIndex.First(Items.Count, IsNavigable);
+        _keyboardIndex = RovingIndex.First(Items.Count, IsNavigable);
         Invalidate();
     }
 
-    /// <summary>Leave menubar keyboard focus — clear the highlight when no dropdown is open.</summary>
+    /// <summary>Leave menubar keyboard focus — drop the keyboard item when no dropdown is open.</summary>
     internal void EndKeyboardFocus()
     {
         if (_openPopup is null)
         {
-            _highlightedIndex = -1;
+            _keyboardIndex = -1;
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        // Tab-in: SetFocus has already set IsFocusVisible; Alt/F10 entry has already set the index.
+        if (IsFocusVisible && _keyboardIndex < 0)
+        {
+            _keyboardIndex = RovingIndex.First(Items.Count, IsNavigable);
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        if (_keyboardIndex >= 0)
+        {
+            _keyboardIndex = -1;
             Invalidate();
         }
     }
@@ -612,7 +660,9 @@ public class Menu : Control
     /// so tests can exercise the open-item paint state without creating a native window.</summary>
     internal void SetOpenIndexForTest(int index) => _openIndex = index;
 
-    internal int HighlightedIndexForTest => _highlightedIndex;
+    internal int HighlightedIndexForTest => _hoverIndex;
+
+    internal int KeyboardIndexForTest => _keyboardIndex;
 
     internal int OpenIndexForTest => _openIndex;
 
@@ -655,7 +705,9 @@ public class Menu : Control
         _openPopup.CloseAll();
         _openPopup = null;
         _openIndex = -1;
-        _highlightedIndex = -1;
+        _hoverIndex = -1;
+        if (!IsFocused)
+            _keyboardIndex = -1;
         Invalidate();
     }
 

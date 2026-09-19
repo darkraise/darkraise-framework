@@ -330,13 +330,13 @@ public class MenuKeyboardTests
         menu.Items.Add(Leaf("View"));
 
         menu.OnKeyDown(VirtualKeys.Right); // -1 → File(0)
-        Assert.Equal(0, menu.HighlightedIndexForTest);
+        Assert.Equal(0, menu.KeyboardIndexForTest);
         menu.OnKeyDown(VirtualKeys.Right); // skip disabled Edit → View(2)
-        Assert.Equal(2, menu.HighlightedIndexForTest);
+        Assert.Equal(2, menu.KeyboardIndexForTest);
         menu.OnKeyDown(VirtualKeys.Right); // wrap → File(0)
-        Assert.Equal(0, menu.HighlightedIndexForTest);
+        Assert.Equal(0, menu.KeyboardIndexForTest);
         menu.OnKeyDown(VirtualKeys.Left); // wrap back → View(2)
-        Assert.Equal(2, menu.HighlightedIndexForTest);
+        Assert.Equal(2, menu.KeyboardIndexForTest);
     }
 
     [Fact]
@@ -398,7 +398,7 @@ public class MenuKeyboardTests
         Assert.True(router.HandleSystemKey(VirtualKeys.Alt));
         Assert.True(router.IsMenuBarActive);
         Assert.Same(menu, router.FocusedControl);
-        Assert.Equal(0, menu.HighlightedIndexForTest);
+        Assert.Equal(0, menu.KeyboardIndexForTest);
 
         Assert.True(router.HandleSystemKey(VirtualKeys.Alt)); // second Alt exits
         Assert.False(router.IsMenuBarActive);
