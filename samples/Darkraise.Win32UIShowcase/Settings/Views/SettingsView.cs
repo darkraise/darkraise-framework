@@ -248,11 +248,31 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
             .Build();
 
         return Card(
-            CardHead.Build(IconKind.SlidersHorizontal, "General"),
-            SettingRow.Build("Launch at startup", "Start Halcyon automatically when you sign in to Windows.", launch),
-            SettingRow.Build("Reopen last workspace", "Restore the windows and tabs from your previous session.", reopen),
-            SettingRow.Build("Language", "The display language for menus, dialogs, and notifications.", language),
-            SettingRow.Build("Default project folder", "New projects are created inside this folder.", path, choose)
+            new CardHead { Icon = IconKind.SlidersHorizontal, Title = "General" },
+            new SettingRow
+            {
+                Title = "Launch at startup",
+                Description = "Start Halcyon automatically when you sign in to Windows.",
+                Content = launch,
+            },
+            new SettingRow
+            {
+                Title = "Reopen last workspace",
+                Description = "Restore the windows and tabs from your previous session.",
+                Content = reopen,
+            },
+            new SettingRow
+            {
+                Title = "Language",
+                Description = "The display language for menus, dialogs, and notifications.",
+                Content = language,
+            },
+            new SettingRow
+            {
+                Title = "Default project folder",
+                Description = "New projects are created inside this folder.",
+                Content = View.HStack(path, choose).Gap(StackGap.Sm).Align(StackAlign.Center).Build(),
+            }
         );
     }
 
@@ -289,10 +309,26 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
         scaleValue.BindText(vm, x => x.InterfaceScaleText);
 
         return Card(
-            CardHead.Build(IconKind.Palette, "Appearance"),
-            SettingRow.Stacked("Theme", "Choose how Halcyon resolves its appearance — or follow the system.", tileGrid),
-            SettingRow.Build("Accent color", "Used for selection, focus, and primary actions.", swatches),
-            SettingRow.Build("Interface scale", "Scale the interface between 100% and 200%.", slider, scaleValue)
+            new CardHead { Icon = IconKind.Palette, Title = "Appearance" },
+            new SettingRow
+            {
+                Title = "Theme",
+                Description = "Choose how Halcyon resolves its appearance — or follow the system.",
+                Stacked = true,
+                Content = tileGrid,
+            },
+            new SettingRow
+            {
+                Title = "Accent color",
+                Description = "Used for selection, focus, and primary actions.",
+                Content = swatches,
+            },
+            new SettingRow
+            {
+                Title = "Interface scale",
+                Description = "Scale the interface between 100% and 200%.",
+                Content = View.HStack(slider, scaleValue).Gap(StackGap.Sm).Align(StackAlign.Center).Build(),
+            }
         );
     }
 
@@ -335,10 +371,21 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
         var quietInfo = View.VStack(quietTitleRow, quietDesc).Gap(StackGap.None).Build();
 
         return Card(
-            CardHead.Build(IconKind.Bell, "Notifications"),
-            SettingRow.Build("Desktop notifications", "Show notification banners in the corner of the screen.", desktop),
-            SettingRow.Stacked("Notify me about", "Pick the events that raise a desktop notification.", checks),
-            SettingRow.Build(quietInfo, quietHours)
+            new CardHead { Icon = IconKind.Bell, Title = "Notifications" },
+            new SettingRow
+            {
+                Title = "Desktop notifications",
+                Description = "Show notification banners in the corner of the screen.",
+                Content = desktop,
+            },
+            new SettingRow
+            {
+                Title = "Notify me about",
+                Description = "Pick the events that raise a desktop notification.",
+                Stacked = true,
+                Content = checks,
+            },
+            new SettingRow { Info = quietInfo, Content = quietHours }
         );
     }
 
@@ -372,7 +419,14 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
         }
 
         var card = new Card();
-        card.Add(CardHead.Build(IconKind.Keyboard, "Keyboard shortcuts", restore));
+        card.Add(
+            new CardHead
+            {
+                Icon = IconKind.Keyboard,
+                Title = "Keyboard shortcuts",
+                Trailing = restore,
+            }
+        );
         card.Add(View.VStack([.. rows]).Gap(StackGap.None).Build());
         return card;
     }
@@ -395,12 +449,18 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
 
         var card = (Card)Card(
             head,
-            SettingRow.Build(
-                "Clear cache",
-                $"Remove cached previews and build artifacts — currently {SettingsModel.CacheSizeText}.",
-                clear
-            ),
-            SettingRow.Build("Reset all settings", "Restore every setting to its default, including theme and accent.", reset)
+            new SettingRow
+            {
+                Title = "Clear cache",
+                Description = $"Remove cached previews and build artifacts — currently {SettingsModel.CacheSizeText}.",
+                Content = clear,
+            },
+            new SettingRow
+            {
+                Title = "Reset all settings",
+                Description = "Restore every setting to its default, including theme and accent.",
+                Content = reset,
+            }
         );
         card.BorderVariant = SemanticVariant.Destructive;
         return card;

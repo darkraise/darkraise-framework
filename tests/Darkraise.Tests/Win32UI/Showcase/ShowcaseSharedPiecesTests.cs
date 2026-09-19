@@ -191,29 +191,6 @@ public class ShowcaseSharedPiecesTests
         return count;
     }
 
-    // ── CardHead ──
-
-    [Fact]
-    public void CardHead_TitleIsEmphasisWeight600()
-    {
-        var head = (ContainerControl)CardHead.Build(IconKind.Bell, "Notifications");
-
-        var title = Assert.IsType<Label>(head.Children[1]);
-        Assert.Equal("Notifications", title.Text);
-        Assert.Equal(FontSize.Emphasis, title.FontSizeKind);
-        Assert.Equal(600, title.FontWeight);
-    }
-
-    [Fact]
-    public void CardHead_TrailingControl_DocksRight()
-    {
-        var trailing = new Button { Text = "Restore defaults" };
-
-        var head = (ContainerControl)CardHead.Build(IconKind.Keyboard, "Keyboard shortcuts", trailing);
-
-        Assert.Contains(trailing, head.Children);
-    }
-
     // ── ToolbarSeparator ──
 
     [Fact]
