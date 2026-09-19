@@ -395,12 +395,14 @@ public class MenuKeyboardTests
         var prior = new NavProbe { OwnerWindow = window };
         router.SetFocus(prior);
 
-        Assert.True(router.HandleSystemKey(VirtualKeys.Alt));
+        Assert.True(router.HandleSystemKeyDown(VirtualKeys.Alt, isRepeat: false, ctrlHeld: false));
+        Assert.True(router.HandleSystemKeyUp(VirtualKeys.Alt));
         Assert.True(router.IsMenuBarActive);
         Assert.Same(menu, router.FocusedControl);
         Assert.Equal(0, menu.KeyboardIndexForTest);
 
-        Assert.True(router.HandleSystemKey(VirtualKeys.Alt)); // second Alt exits
+        router.HandleSystemKeyDown(VirtualKeys.Alt, isRepeat: false, ctrlHeld: false);
+        Assert.True(router.HandleSystemKeyUp(VirtualKeys.Alt)); // second Alt exits
         Assert.False(router.IsMenuBarActive);
         Assert.Same(prior, router.FocusedControl);
     }
@@ -416,7 +418,7 @@ public class MenuKeyboardTests
 
         var prior = new NavProbe { OwnerWindow = window };
         router.SetFocus(prior);
-        router.HandleSystemKey(VirtualKeys.F10); // enter via F10
+        router.HandleSystemKeyDown(VirtualKeys.F10, isRepeat: false, ctrlHeld: false); // enter via F10
 
         Assert.True(menu.OnKeyDown(VirtualKeys.Escape)); // Esc with no dropdown open exits
         Assert.False(router.IsMenuBarActive);
@@ -428,7 +430,7 @@ public class MenuKeyboardTests
     {
         var window = NewWindow();
         var router = Wire(window);
-        Assert.False(router.HandleSystemKey(VirtualKeys.Alt));
+        Assert.False(router.HandleSystemKeyDown(VirtualKeys.Alt, isRepeat: false, ctrlHeld: false));
         Assert.False(router.IsMenuBarActive);
     }
 

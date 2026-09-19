@@ -738,34 +738,6 @@ internal sealed partial class InputRouter
 
     // ── Menu-family entry seams (Task 4.5c, ON-7) ──
 
-    /// <summary>
-    /// Alt / F10 toggle menubar keyboard focus. Called from the window's WM_SYSKEYDOWN. On entry it
-    /// captures the prior focus, moves focus to the window's first <see cref="Menu"/> (first enabled
-    /// top-level item, focus-visible), and consumes the key (return <c>true</c>) so DefWindowProc does
-    /// not open the system menu. A second Alt / F10 (or Esc, handled by <see cref="Menu.OnKeyDown"/>)
-    /// exits and restores the prior focus. Returns <c>false</c> when the window has no menu, so the
-    /// caller lets DefWindowProc run.
-    /// </summary>
-    internal bool HandleSystemKey(int keyCode)
-    {
-        if (keyCode is not (VirtualKeys.Alt or VirtualKeys.F10))
-            return false;
-
-        _lastInputWasKeyboard = true;
-
-        if (_menuBarActive is not null)
-        {
-            ExitMenuBar();
-            return true;
-        }
-
-        var menu = FindMenu(_window);
-        if (menu is null)
-            return false;
-        EnterMenuBar(menu);
-        return true;
-    }
-
     private bool _altArmed;
 
     internal bool IsAltArmedForTest => _altArmed;
@@ -840,8 +812,9 @@ internal sealed partial class InputRouter
         SetFocus(menu, focusVisible: true);
     }
 
-    /// <summary>Leave menubar keyboard focus and restore the control focused before entry. Invoked by
-    /// the Alt/F10 toggle and by <see cref="Menu.OnKeyDown"/> on Esc while no dropdown is open.</summary>
+    /// <summary>Leave menubar keyboard focus and restore the control focused before entry. Invoked by the
+    /// Alt/F10 toggle (<see cref="ToggleMenuBar"/>) and by <see cref="Menu.OnKeyDown"/> on Esc while no
+    /// dropdown is open.</summary>
     internal void ExitMenuBar()
     {
         var menu = _menuBarActive;

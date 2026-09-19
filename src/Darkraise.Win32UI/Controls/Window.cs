@@ -1348,6 +1348,7 @@ public partial class Window : ContainerControl
                     // A new keystroke supersedes any pending char suppression from a
                     // previously swallowed key that produced no WM_CHAR (e.g. an arrow key).
                     _charSwallow.OnKeyDown();
+                    _inputRouter.DisarmAlt();
 
                     // App-level shortcut preview (e.g. Ctrl+Shift+P) — fires before the
                     // key is routed to the focused control, so it works even while a
@@ -1402,13 +1403,15 @@ public partial class Window : ContainerControl
                     // Shift+F10 (F10 is a system key) opens the focused control's context menu.
                     if (vk == VirtualKeys.F10 && shift)
                     {
+                        _inputRouter.DisarmAlt();
                         if (_inputRouter.HandleShiftF10())
                             return IntPtr.Zero;
                         break; // no context menu — let DefWindowProc run
                     }
-                    // Alt or F10 alone enters/exits menubar keyboard focus; consume so DefWindowProc
-                    // does not open the system menu. Unhandled (no Menu in the tree) falls through.
-                    if (_inputRouter.HandleSystemKey(vk))
+                    // Alt arms here and enters menubar focus on release (WM_KEYUP / WM_SYSKEYUP); F10
+                    // toggles now. Consumed so DefWindowProc does not open the system menu. Unhandled (no
+                    // Menu in the tree) falls through.
+                    if (_inputRouter.HandleSystemKeyDown(vk, IsKeyRepeat(lParam), InputState.IsKeyDown(0x11)))
                         return IntPtr.Zero;
                     // Alt+Down opens a date/time picker's dropdown/popover (bare Down instead steps
                     // the active segment — date-time.md's TimePicker/DatePicker keyboard tables).
@@ -1418,8 +1421,14 @@ public partial class Window : ContainerControl
                         return IntPtr.Zero;
                     break;
                 }
+                case NativeConstants.WM_SYSKEYUP:
+                    if (_inputRouter.HandleSystemKeyUp((int)wParam))
+                        return IntPtr.Zero;
+                    break;
                 case NativeConstants.WM_KEYUP:
                 {
+                    if (_inputRouter.HandleSystemKeyUp((int)wParam))
+                        return IntPtr.Zero;
                     if (_inputRouter.FocusedControl is TextBox tb2 && tb2.NativeEditHandle != IntPtr.Zero)
                     {
                         NativeMethods.SendMessage(tb2.NativeEditHandle, msg, wParam, lParam);
@@ -1931,6 +1940,7 @@ public partial class Window : ContainerControl
 
     private IntPtr HandleNcLButtonDown(IntPtr wParam, IntPtr lParam)
     {
+        InputRouter?.DisarmAlt();
         if (_titleBar is null)
             return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCLBUTTONDOWN, wParam, lParam);
         int hit = (int)wParam;
@@ -2041,6 +2051,7 @@ public partial class Window : ContainerControl
     /// </summary>
     internal void NotifyCaptureChanged(IntPtr lostTo)
     {
+        InputRouter?.DisarmAlt();
         if (lostTo == Handle)
             return;
 
@@ -2062,6 +2073,8 @@ public partial class Window : ContainerControl
         if (_isActive == active)
             return;
         _isActive = active;
+        if (!active)
+            InputRouter?.DisarmAlt();
         if (_titleBar is not null)
             _titleBar.WindowActive = active;
         else
@@ -2172,6 +2185,9 @@ public partial class Window : ContainerControl
     /// <summary>Test seam — wires an <see cref="InputRouter"/> without a real HWND's
     /// <c>OnHandleCreated</c>, so keyboard-bubbling tests can drive a Window's routing directly.</summary>
     internal void SetInputRouterForTest(InputRouter router) => _inputRouter = router;
+
+    /// <summary>lParam bit 30 of a key message: the key was already down, i.e. an auto-repeat (or any release).</summary>
+    internal static bool IsKeyRepeat(IntPtr lParam) => ((long)lParam & (1L << 30)) != 0;
 
     /// <summary>Test seam — receives the HCURSOR a cursor apply would hand to <c>SetCursor</c>, on a Window with no HWND.</summary>
     internal Action<IntPtr>? SetCursorForTest { get; set; }
@@ -2388,6 +2404,7 @@ public partial class Window : ContainerControl
 
     private void HandleRetainedMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        InputRouter?.DisarmAlt();
         int screenX = LowWord(lParam);
         int screenY = HighWord(lParam);
         var pt = new POINT { X = screenX, Y = screenY };
