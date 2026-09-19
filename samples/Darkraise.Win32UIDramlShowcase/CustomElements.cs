@@ -2,7 +2,6 @@ namespace Darkraise.Win32UIDramlShowcase;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Draml;
-using Darkraise.Win32UIDramlShowcase.Elements;
 using Darkraise.Win32UIShowcase.DataManager.Controls;
 using Darkraise.Win32UIShowcase.Settings.Controls;
 using Darkraise.Win32UIShowcase.Shared;
@@ -33,51 +32,6 @@ public static class CustomElements
         if (_registered)
             return;
         _registered = true;
-
-        DramlRegistry.RegisterElement(
-            "SettingRow",
-            () => new SettingRowElement(),
-            new Dictionary<string, DramlSetter>
-            {
-                ["Title"] = DramlSetter.String((c, v) => ((SettingRowElement)c).RowTitle = v),
-                ["Description"] = DramlSetter.String((c, v) => ((SettingRowElement)c).RowDescription = v),
-                ["Stacked"] = DramlSetter.Bool((c, v) => ((SettingRowElement)c).Stacked = v),
-            },
-            children: new Dictionary<string, DramlChildHandler>
-            {
-                ["Content"] = new(
-                    [],
-                    allowsContent: true,
-                    (c, ctx) =>
-                    {
-                        if (ctx.BuildContent() is { } content)
-                            ((SettingRowElement)c).SetContent(content);
-                    }
-                ),
-            }
-        );
-
-        DramlRegistry.RegisterElement(
-            "CardHead",
-            () => new CardHeadElement(),
-            new Dictionary<string, DramlSetter>
-            {
-                ["Icon"] = DramlSetter.Enum<IconKind>((c, v) => ((CardHeadElement)c).HeadIcon = v),
-                ["Title"] = DramlSetter.String((c, v) => ((CardHeadElement)c).HeadTitle = v),
-            },
-            children: new Dictionary<string, DramlChildHandler>
-            {
-                ["Content"] = new(
-                    [],
-                    allowsContent: true,
-                    (c, ctx) =>
-                    {
-                        if (ctx.BuildContent() is { } trailing)
-                            ((CardHeadElement)c).SetTrailing(trailing);
-                    }
-                ),
-            }
-        );
 
         // Real .Core controls with parameterless constructors — placed by the markup with a Name;
         // the shim wires their events and two-way selection sync.

@@ -40,6 +40,52 @@ public static partial class DramlRegistry
             }
         );
 
+        // SettingRow / CardHead — the settings-card pieces; their one hosted control is a <Content> slot
+        // (the row's control, or the head's trailing control), matching the showcase markup they replace.
+        RegisterElement(
+            "SettingRow",
+            () => new SettingRow(),
+            new Dictionary<string, DramlSetter>
+            {
+                ["Title"] = DramlSetter.String((c, v) => ((SettingRow)c).Title = v),
+                ["Description"] = DramlSetter.String((c, v) => ((SettingRow)c).Description = v),
+                ["Stacked"] = DramlSetter.Bool((c, v) => ((SettingRow)c).Stacked = v),
+            },
+            children: new Dictionary<string, DramlChildHandler>
+            {
+                ["Content"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } content)
+                            ((SettingRow)c).Content = content;
+                    }
+                ),
+            }
+        );
+        RegisterElement(
+            "CardHead",
+            () => new CardHead(),
+            new Dictionary<string, DramlSetter>
+            {
+                ["Icon"] = DramlSetter.Enum<IconKind>((c, v) => ((CardHead)c).Icon = v),
+                ["Title"] = DramlSetter.String((c, v) => ((CardHead)c).Title = v),
+            },
+            children: new Dictionary<string, DramlChildHandler>
+            {
+                ["Content"] = new(
+                    [],
+                    allowsContent: true,
+                    (c, ctx) =>
+                    {
+                        if (ctx.BuildContent() is { } trailing)
+                            ((CardHead)c).Trailing = trailing;
+                    }
+                ),
+            }
+        );
+
         // Border — single-child bordered container. BorderColor / CornerRadius are the universal
         // Control knobs handled by the loader, so only Background needs a setter; the single hosted
         // control is the Child property, registered as a named <Child> slot.
