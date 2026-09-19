@@ -39,8 +39,9 @@ public static partial class DramlRegistry
         RegisterElement(
             "Menu",
             () => new Menu(),
-            // The Item* knobs target int?/Color? overrides: an absent attribute leaves the null "use the
-            // theme" default, and a present one always names a concrete value, so no null literal is needed.
+            // The Item* knobs other than ItemStyle target int?/Color? overrides: an absent attribute leaves
+            // the null "use the theme" default, and a present one always names a concrete value, so no null
+            // literal is needed.
             new Dictionary<string, DramlSetter>
             {
                 ["ShowChrome"] = DramlSetter.Bool((c, v) => ((Menu)c).ShowChrome = v),
