@@ -154,11 +154,12 @@ NOT for navigation between app sections (that is TabControl or Sidebar), NOT for
 | --- | --- |
 | Rest | `Foreground` label on `SurfaceHeader`. |
 | Hover | `Surface3` fill in the item style's shape (none for Ghost; its label brightens). |
-| Pressed | `Surface3` fill, instant in / 90ms out (visible for the click that opens the dropdown). |
-| Focus-visible | After Alt (on release, so a held Alt does nothing until it is let go; Alt+key chords and AltGr never enter), F10, Tab-in or an arrow key, the keyboard item shows the §6 ring (1px `BorderFocus` + 3px 25% halo) drawn inward on its highlight shape, inside the bar bounds. A mouse hover never moves it. Once a dropdown opens, the roving pill inside the dropdown takes over. Alt or F10 with a dropdown open closes it. |
+| Focus-visible | After Alt (on release, so a held Alt does nothing until it is let go; Alt+key chords and AltGr never enter), F10, Tab-in or an arrow key, the keyboard item shows the §6 ring (1px `BorderFocus` + 3px 25% halo) drawn inward on its highlight shape, inside the bar bounds. A mouse hover never moves it. Once a dropdown opens, the roving pill inside the dropdown takes over. Alt or F10 with a dropdown open closes it. Esc from a dropdown returns the ring to the item that was open, whether a key or the mouse opened it; any other dismissal (outside click, Alt/F10, running a command) drops the bar selection and ends menu mode. |
 | Open (selected) | `Primary` 14% fill + `Foreground` text for the whole open duration (Ghost: `Foreground` text + the 2px accent underline, no fill). |
-| Disabled item | 45% opacity, skipped by arrow navigation. |
+| Disabled item | `ForegroundSubtle` label, no hover or open fill, default cursor; clicks and hover-switch are inert, arrow navigation skips it, and it never opens. |
 | Invalid / busy | Not applicable to the bar. |
+
+There is no Pressed state: mouse-down opens the dropdown, so an item goes straight from Hover to Open.
 
 Hover-follow: while any dropdown is open, merely hovering another top-level item closes the current dropdown and opens
 that one (no click needed) — the open highlight (`SelectionFill`) and its dropdown re-anchor to that item instantly, a
