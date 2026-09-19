@@ -112,10 +112,10 @@ public class Menu : Control
     private int? _itemCornerRadiusOverride;
 
     /// <summary>
-    /// Corner radius for the per-item highlight fill (hover/open). Null paints the today-default sharp
-    /// <c>FillRectangle</c>; a value switches to <c>FillRoundedRect</c>. Unrelated to <see cref="BoxStyle.
-    /// Radius"/>/<see cref="BoxStyle.EffectiveRadius"/> — the bar's own outer chrome radius is a separate
-    /// concept from this per-item paint detail.
+    /// Corner radius for the per-item highlight. In <see cref="MenuItemStyle.Pill"/> it replaces
+    /// <see cref="ThemeTokens.RadiusSm"/>; in <see cref="MenuItemStyle.Strip"/> a value switches the full-slot
+    /// fill from <c>FillRectangle</c> to <c>FillRoundedRect</c> at exactly this radius; in Pill it is clamped to half
+    /// the fill height. Unrelated to the bar's own <see cref="BoxStyle.Radius"/>.
     /// </summary>
     public int? ItemCornerRadius
     {
@@ -161,6 +161,29 @@ public class Menu : Control
         }
     }
 
+    private MenuItemStyle _itemStyle = MenuItemStyle.Pill;
+
+    /// <summary>
+    /// How a hovered, keyboard-focused or open top-level item is marked. <see cref="ItemHoverFill"/> and
+    /// <see cref="ItemOpenFill"/> apply to <see cref="MenuItemStyle.Pill"/> and <see cref="MenuItemStyle.Strip"/>
+    /// only.
+    /// </summary>
+    public MenuItemStyle ItemStyle
+    {
+        get => _itemStyle;
+        set
+        {
+            if (_itemStyle == value)
+                return;
+            _itemStyle = value;
+            Invalidate();
+        }
+    }
+
+    private const int PillInsetX = 2;
+    private const int PillInsetYMax = 4;
+    private const float GhostUnderlineHeight = 2f;
+
     protected override BoxStyle ComputeBoxStyle() =>
         _showChrome
             ? new()
@@ -179,7 +202,6 @@ public class Menu : Control
     {
         var h = (float)contentArea.Height;
 
-        // Items
         int x = 0;
         for (int i = 0; i < Items.Count; i++)
         {
@@ -187,30 +209,18 @@ public class Menu : Control
             var (textW, _) = Renderer.MeasureText(ctx, item.Text);
             int itemWidth = ItemWidthFor(textW);
 
-            bool isHighlighted = i == _highlightedIndex || i == _openIndex;
-
+            bool isOpen = i == _openIndex;
+            bool isHighlighted = isOpen || i == _highlightedIndex;
             if (isHighlighted)
-            {
-                // Fill the full content height (already inset by the 1px bottom border) so the highlight
-                // sits flush against the separator with no gap. This flush-fill invariant is guaranteed
-                // only for the sharp default (FillRectangle) — an opted-in ItemCornerRadius rounds all
-                // four corners of the same full-height rect, which can visually carve a gap at the top
-                // edge and the separator depending on the radius; there is no vertical inset knob to turn
-                // it into a pill, unlike e.g. SegmentedControl's inset selection. The open item uses the
-                // same translucent SelectionFill recipe as every other "current" marker (design-system.md
-                // §2) — never a solid accent block — so its label stays Foreground below rather than
-                // switching on-color.
-                var fillColor = i == _openIndex ? ItemOpenFill ?? Tokens.SelectionFill : ItemHoverFill ?? Tokens.Surface3;
-                if (ItemCornerRadius is { } radius)
-                    ctx.FillRoundedRect(x, 0, itemWidth, h, radius, fillColor);
-                else
-                    ctx.FillRectangle(x, 0, itemWidth, h, fillColor);
-            }
+                PaintHighlight(ctx, x, itemWidth, h, isOpen);
 
+            // An open item keeps a Foreground label on its translucent SelectionFill (design-system.md §2),
+            // never an on-accent colour. Ghost dims labels at rest because it has no fill to carry state.
+            var labelColor = ItemStyle == MenuItemStyle.Ghost && !isHighlighted ? Tokens.ForegroundMuted : Tokens.Foreground;
             Renderer.DrawText(
                 ctx,
                 item.Text,
-                Tokens.Foreground,
+                labelColor,
                 x + ItemPaddingH,
                 0,
                 itemWidth - ItemPaddingH * 2,
@@ -223,6 +233,43 @@ public class Menu : Control
 
             x += itemWidth;
         }
+    }
+
+    /// <summary>Paint only: hit-testing and dropdown anchoring keep the full slot, so the inset can never
+    /// move where an item opens.</summary>
+    private (float X, float Y, float W, float H) HighlightRect(int x, int itemWidth, float h)
+    {
+        if (ItemStyle == MenuItemStyle.Strip)
+            return (x, 0f, itemWidth, h);
+        int insetY = Math.Min(PillInsetYMax, (int)h / 4);
+        return (x + PillInsetX, insetY, itemWidth - PillInsetX * 2, h - insetY * 2);
+    }
+
+    private float HighlightRadius(float fillHeight) => Math.Min(ItemCornerRadius ?? Tokens.RadiusSm, fillHeight / 2f);
+
+    private void PaintHighlight(IDrawingContext ctx, int x, int itemWidth, float h, bool isOpen)
+    {
+        var (fx, fy, fw, fh) = HighlightRect(x, itemWidth, h);
+        if (ItemStyle == MenuItemStyle.Ghost)
+        {
+            if (isOpen)
+                ctx.FillRectangle(
+                    x + ItemPaddingH,
+                    fy + fh - GhostUnderlineHeight,
+                    itemWidth - ItemPaddingH * 2,
+                    GhostUnderlineHeight,
+                    Tokens.Primary.Base
+                );
+            return;
+        }
+
+        var fill = isOpen ? ItemOpenFill ?? Tokens.SelectionFill : ItemHoverFill ?? Tokens.Surface3;
+        if (ItemStyle != MenuItemStyle.Strip)
+            ctx.FillRoundedRect(fx, fy, fw, fh, HighlightRadius(fh), fill);
+        else if (ItemCornerRadius is { } stripRadius)
+            ctx.FillRoundedRect(fx, fy, fw, fh, stripRadius, fill);
+        else
+            ctx.FillRectangle(fx, fy, fw, fh, fill);
     }
 
     // ── Mouse interaction ──

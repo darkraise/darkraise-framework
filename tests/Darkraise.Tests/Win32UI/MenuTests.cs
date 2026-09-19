@@ -83,6 +83,7 @@ public class MenuTests
             Width = 320,
             Height = 32,
             ItemPadding = 40,
+            ItemStyle = MenuItemStyle.Strip,
         };
         var item = new MenuItem { Text = "File" };
         menu.Items.Add(item);

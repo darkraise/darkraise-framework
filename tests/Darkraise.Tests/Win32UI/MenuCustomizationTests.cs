@@ -192,7 +192,12 @@ public class MenuCustomizationTests
     [Fact]
     public void ItemCornerRadius_Override_SwitchesHighlightFillToRoundedRect()
     {
-        var menu = new Menu { Width = 320, Height = 32 };
+        var menu = new Menu
+        {
+            Width = 320,
+            Height = 32,
+            ItemStyle = MenuItemStyle.Strip,
+        };
         menu.Items.Add(new MenuItem { Text = "File" });
         menu.SetOpenIndexForTest(0);
 
