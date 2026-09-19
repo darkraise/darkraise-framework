@@ -161,7 +161,7 @@ Both remain single-node cues — the constant selection fill still paints every 
 `Outlined` (default) keeps the outline above as-is.
 
 ### Motion
-Expand/collapse uses Unfold: children's height eases over 150ms with content clipped, chevron rotates 0→90° in sync.
+Expand/collapse uses Unfold: children's height eases over `MotionOpenMs` (180ms) on expand and 0.6× that on collapse, with content clipped, chevron rotates 0→90° in sync.
 Hover 90/140ms. The insertion line snaps between candidate positions instantly (drag feedback must not lag); the drag
 ghost follows the pointer per-frame. Spinner rotation is continuous while loading and stops the frame loading ends.
 Reduced motion: unfold and chevron become instant; spinner keeps spinning (progress exemption).
