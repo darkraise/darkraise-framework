@@ -27,7 +27,7 @@ internal static class ZoomDemos
 
     private static Control BuildZoom()
     {
-        var card = new Card { Width = 520 };
+        var card = new Card();
 
         var buttons = new LPC.Inline { Gap = LPC.StackGap.Sm };
         var zoomOut = new Button { Text = "Zoom out" };
