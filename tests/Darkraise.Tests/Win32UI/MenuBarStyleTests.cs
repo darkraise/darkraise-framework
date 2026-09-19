@@ -108,7 +108,7 @@ public class MenuBarStyleTests
 
         Assert.Equal(3f, fill.Y);
         Assert.Equal(6f, fill.H);
-        Assert.True(fill.Radius <= 3f);
+        Assert.Equal(MathF.Min(ThemeManager.Current.RadiusSm, 3f), fill.Radius);
     }
 
     [Fact]
