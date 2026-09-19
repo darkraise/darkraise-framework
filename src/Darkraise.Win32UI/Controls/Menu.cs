@@ -333,6 +333,7 @@ public class Menu : Control
             return;
 
         _keyboardIndex = -1;
+        Invalidate();
 
         if (_openPopup is not null && _openIndex == index)
             CloseDropdown();

@@ -744,8 +744,8 @@ internal sealed partial class InputRouter
 
     /// <summary>
     /// A system key-down from the window, or from a focused TextBox's EDIT. Alt only arms and waits for its
-    /// release, so an Alt+key chord, a held Alt and AltGr (Ctrl+Alt) never enter menubar focus; F10 toggles
-    /// at once. Returns true when consumed, so DefWindowProc does not open the system menu.
+    /// release, so an Alt+key chord and AltGr (Ctrl+Alt) never enter menubar focus and a held Alt does nothing
+    /// until it is released; F10 toggles at once. Returns true when consumed, so DefWindowProc does not open the system menu.
     /// </summary>
     internal bool HandleSystemKeyDown(int keyCode, bool isRepeat, bool ctrlHeld)
     {
