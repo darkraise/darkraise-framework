@@ -21,7 +21,7 @@ public class TreeViewRevealOverlayTests
     {
         var (tree, folder) = Build();
         tree.ToggleNodeForTest(folder);
-        Tick(tree, OpenMs / 2f);
+        Tick(tree, OpenMs / 8f);
         int band = (int)MathF.Round(tree.RevealProgressForTest * 4 * RowH);
 
         tree.OnMouseMove(50, 2 * RowH + band + 2); // on after0 as drawn
