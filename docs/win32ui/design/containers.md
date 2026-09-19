@@ -99,7 +99,8 @@ page (use **Popover**/**Drawer**).
 ### Anatomy
 - **Header row**: height `Cell` (32), full available width, transparent at rest (it belongs to the host surface).
   Label in Emphasis (14/600) `Foreground`, left-aligned, vertically centered, leading padding `SpacingSm` (8).
-- **Chevron**: 16px `ChevronRight` glyph, `ForegroundMuted`, trailing-aligned with `SpacingSm` right padding. Points
+- **Chevron**: 16px `ChevronRight` glyph, `ForegroundMuted`, trailing-aligned with `SpacingSm` right padding by
+  default (`ChevronPlacement` can lead instead; see Variants). Points
   right when closed, rotates to point down (90°) when open.
 - **Content region**: starts flush under the header, no extra top gap (the content brings its own padding). Indent
   content by `SpacingSm` only when the collapsible sits inside a form; otherwise flush left with the label.
