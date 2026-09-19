@@ -58,6 +58,11 @@ internal sealed class ResizableHandle : Control
     public int Index { get; set; }
     public bool ShowGrip { get; set; } = true;
 
+    public ResizeHandleStyle HandleStyle { get; set; } = ResizeHandleStyle.Line;
+
+    [ThemeExempt("pressed strength of the gap-handle tint; hover uses SelectionFill, and the press has to read stronger")]
+    private const float GapPressedAlpha = 0.45f;
+
     public void UpdateCursor(Orientation orientation) =>
         Cursor = orientation == Orientation.Horizontal ? CursorType.SizeWE : CursorType.SizeNS;
 
@@ -193,6 +198,12 @@ internal sealed class ResizableHandle : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {
+        if (HandleStyle == ResizeHandleStyle.Gap)
+        {
+            PaintGap(ctx, area);
+            return;
+        }
+
         bool horizontal = _owner.Orientation == Orientation.Horizontal;
 
         // CL-33 (containers.md states, D6 recipe): NO band fill ("a filled 8px bar reads as a
@@ -230,6 +241,15 @@ internal sealed class ResizableHandle : Control
             float dy = horizontal ? cy + i * spacing : cy;
             ctx.FillEllipse(dx - radius, dy - radius, 2 * radius, 2 * radius, dotColor);
         }
+    }
+
+    private void PaintGap(IDrawingContext ctx, Rectangle area)
+    {
+        if (!IsPressed && !_hover)
+            return;
+        var fill = IsPressed ? Tokens.Primary.Base.WithAlpha((byte)(255 * GapPressedAlpha)) : Tokens.SelectionFill;
+        float radius = Math.Min(Tokens.RadiusSm, Math.Min(area.Width, area.Height) / 2f);
+        ctx.FillRoundedRect(area.X, area.Y, area.Width, area.Height, radius, fill);
     }
 
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle area) => OnPaintContent(ctx, area);

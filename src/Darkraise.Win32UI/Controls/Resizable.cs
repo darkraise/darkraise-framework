@@ -80,6 +80,20 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     }
     private bool _showGrip = true;
 
+    /// <summary>How each divider band is drawn. <see cref="ResizeHandleStyle.Gap"/> ignores <see cref="ShowGrip"/>.</summary>
+    public ResizeHandleStyle HandleStyle
+    {
+        get => _handleStyle;
+        set
+        {
+            _handleStyle = value;
+            foreach (var h in _handles)
+                h.HandleStyle = value;
+            Invalidate();
+        }
+    }
+    private ResizeHandleStyle _handleStyle = ResizeHandleStyle.Line;
+
     public Control? Left
     {
         get => _panels.Count > 0 ? _panels[0].Content : null;
@@ -269,7 +283,12 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         int needed = System.Math.Max(0, _panels.Count - 1);
         while (_handles.Count < needed)
         {
-            var h = new ResizableHandle(this) { Index = _handles.Count, ShowGrip = _showGrip };
+            var h = new ResizableHandle(this)
+            {
+                Index = _handles.Count,
+                ShowGrip = _showGrip,
+                HandleStyle = _handleStyle,
+            };
             // A pane collapsed mid-gesture leaves the split at 1 or 0; committing that would persist it.
             h.DragCompleted += () =>
             {

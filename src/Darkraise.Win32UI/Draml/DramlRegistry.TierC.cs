@@ -483,6 +483,7 @@ public static partial class DramlRegistry
                 ["Orientation"] = DramlSetter.Enum<Orientation>((c, v) => ((Resizable)c).Orientation = v),
                 ["HandleSize"] = DramlSetter.Int((c, v) => ((Resizable)c).HandleSize = v),
                 ["ShowGrip"] = DramlSetter.Bool((c, v) => ((Resizable)c).ShowGrip = v),
+                ["HandleStyle"] = DramlSetter.Enum<ResizeHandleStyle>((c, v) => ((Resizable)c).HandleStyle = v),
                 ["LeftFraction"] = DramlSetter.Double((c, v) => ((Resizable)c).LeftFraction = (float)v),
             },
             children: new Dictionary<string, DramlChildHandler>
