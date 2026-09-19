@@ -1168,6 +1168,22 @@ internal static class OverlayDemos
                 BuildCustomMenuBar()
             )
         );
+        stack.Add(
+            Section(
+                "Menubar — item styles and checked rows",
+                """
+                var m = new Menu { Width = 320, ItemStyle = MenuItemStyle.Ghost };
+                var wrap = new MenuItem { Text = "Word Wrap", IsChecked = true };
+                wrap.Command = new RelayCommand(() => wrap.IsChecked = !wrap.IsChecked);
+                """,
+                new Label { Text = "ItemStyle = Pill (default)" },
+                BuildStyledMenuBar(MenuItemStyle.Pill),
+                new Label { Text = "ItemStyle = Strip" },
+                BuildStyledMenuBar(MenuItemStyle.Strip),
+                new Label { Text = "ItemStyle = Ghost" },
+                BuildStyledMenuBar(MenuItemStyle.Ghost)
+            )
+        );
         return stack;
     }
 
@@ -1236,6 +1252,46 @@ internal static class OverlayDemos
 
         m.Items.Add(file);
         m.Items.Add(edit);
+        return m;
+    }
+
+    private static Menu BuildStyledMenuBar(MenuItemStyle style)
+    {
+        var m = new Menu { Width = 320, ItemStyle = style };
+
+        var file = new MenuItem { Text = "File" };
+        file.Children.Add(
+            new MenuItem
+            {
+                Text = "New",
+                Icon = IconKind.Plus,
+                ShortcutText = "Ctrl+N",
+                Command = new RelayCommand(() => { }),
+            }
+        );
+
+        var view = new MenuItem { Text = "View" };
+        var wrap = new MenuItem { Text = "Word Wrap", IsChecked = true };
+        wrap.Command = new RelayCommand(() => wrap.IsChecked = !wrap.IsChecked);
+        var byName = new MenuItem { Text = "Sort by Name", IsChecked = true };
+        var byDate = new MenuItem { Text = "Sort by Date" };
+        byName.Command = new RelayCommand(() =>
+        {
+            byName.IsChecked = true;
+            byDate.IsChecked = false;
+        });
+        byDate.Command = new RelayCommand(() =>
+        {
+            byDate.IsChecked = true;
+            byName.IsChecked = false;
+        });
+        view.Children.Add(wrap);
+        view.Children.Add(MenuItem.Separator());
+        view.Children.Add(byName);
+        view.Children.Add(byDate);
+
+        m.Items.Add(file);
+        m.Items.Add(view);
         return m;
     }
 

@@ -136,14 +136,15 @@ NOT for navigation between app sections (that is TabControl or Sidebar), NOT for
   left-aligned starting at `SpacingSm` from the window edge.
 - Top-level item: Body (13px) `Foreground` label, `SpacingMd` horizontal padding, fills bar height; no icons and no
   chevrons at the top level.
-- Hover fill on the bar: `Surface2` (one visible step above `SurfaceHeader`), square to the bar's edges.
+- Item highlight, per `Menu.ItemStyle`: **Pill** (default) — a fill inset 2px horizontally and up to 4px vertically (a quarter of the bar height at most), radius `RadiusSm` so it follows the Radius axis, hover `Surface3`; **Strip** — the same fills across the full item slot, square; **Ghost** — no fill, the label `ForegroundMuted` at rest and `Foreground` when hovered, focused or open, and the open item underlined 2px in `Primary.Base`.
 - Open item: `SelectionFill` (`Primary.Base` at 14% alpha, source-over `SurfaceHeader`) + `Foreground` text; the item
   reads as "current" while its dropdown is open. Never a solid accent block: a menubar is chrome, not a CTA.
 - Dropdowns: exactly the DropdownMenu panel and rows, placed `BottomStart` of the open item, gap 0 so the panel sits
   flush under the bar's hairline.
+- Checked rows (`MenuItem.IsChecked`) paint a `Check` glyph in the icon column in place of the row's icon; the host, not the menu, flips the state.
 
 ### Variants & sizes
-- **Standard menubar** (default), the only variant. Depth ≤ 2 submenu levels below a top-level dropdown.
+- **Standard menubar**, in three item styles (Pill default, Strip, Ghost; see Anatomy). Depth ≤ 2 submenu levels below a top-level dropdown.
 - Right-aligned auxiliary items (e.g. "Help") are permitted as a trailing group but stay in the same tab sequence.
 - One height (`Cell`). Overflow: a menubar never wraps; if the window is too narrow, trailing items collapse into a
   final "…" item whose dropdown lists them.
@@ -152,9 +153,9 @@ NOT for navigation between app sections (that is TabControl or Sidebar), NOT for
 | State | Recipe |
 | --- | --- |
 | Rest | `Foreground` label on `SurfaceHeader`. |
-| Hover | `Surface2` fill, 90ms in / 140ms out. |
+| Hover | `Surface3` fill in the item style's shape (none for Ghost; its label brightens). |
 | Pressed | `Surface3` fill, instant in / 90ms out (visible for the click that opens the dropdown). |
-| Focus-visible | After Alt/F10 entry, the focused top-level item shows the §6 ring (1px `BorderFocus` + 3px 25% halo) *inside* the bar bounds; once a dropdown opens, the roving pill inside the dropdown takes over. |
+| Focus-visible | After Alt (on release; Alt+key chords, held Alt and AltGr never enter), F10, Tab-in or an arrow key, the keyboard item shows the §6 ring (1px `BorderFocus` + 3px 25% halo) drawn inward on its highlight shape, inside the bar bounds. A mouse hover never moves it. Once a dropdown opens, the roving pill inside the dropdown takes over. Alt or F10 with a dropdown open closes it. |
 | Open (selected) | `Primary` 14% fill + `Foreground` text for the whole open duration. |
 | Disabled item | 45% opacity, skipped by arrow navigation. |
 | Invalid / busy | Not applicable to the bar. |
