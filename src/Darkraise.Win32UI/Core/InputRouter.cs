@@ -813,8 +813,8 @@ internal sealed partial class InputRouter
     }
 
     /// <summary>Leave menubar keyboard focus and restore the control focused before entry. Invoked by the
-    /// Alt/F10 toggle (<see cref="ToggleMenuBar"/>) and by <see cref="Menu.OnKeyDown"/> on Esc while no
-    /// dropdown is open.</summary>
+    /// Alt/F10 toggle (<see cref="ToggleMenuBar"/>), by <see cref="Menu.OnKeyDown"/> on Esc while no
+    /// dropdown is open, and by the menu when a dropdown is dismissed any way other than Esc.</summary>
     internal void ExitMenuBar()
     {
         var menu = _menuBarActive;

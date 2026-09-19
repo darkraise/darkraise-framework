@@ -221,7 +221,10 @@ public class Menu : Control
 
             // An open item keeps a Foreground label on its translucent SelectionFill (design-system.md §2),
             // never an on-accent colour. Ghost dims labels at rest because it has no fill to carry state.
-            var labelColor = ItemStyle == MenuItemStyle.Ghost && !isHighlighted ? Tokens.ForegroundMuted : Tokens.Foreground;
+            var labelColor =
+                !item.IsEnabled ? Tokens.ForegroundSubtle
+                : ItemStyle == MenuItemStyle.Ghost && !isHighlighted ? Tokens.ForegroundMuted
+                : Tokens.Foreground;
             Renderer.DrawText(
                 ctx,
                 item.Text,
@@ -298,7 +301,8 @@ public class Menu : Control
     {
         base.OnMouseMove(x, y);
 
-        int newHighlight = IndexFromX(x);
+        int hit = IndexFromX(x);
+        int newHighlight = hit >= 0 && IsNavigable(hit) ? hit : -1;
         Cursor = newHighlight >= 0 ? CursorType.Hand : CursorType.Arrow;
         if (newHighlight == _hoverIndex)
             return;
@@ -329,7 +333,7 @@ public class Menu : Control
             return;
 
         int index = IndexFromX(x);
-        if (index < 0 || index >= Items.Count)
+        if (index < 0 || index >= Items.Count || !IsNavigable(index))
             return;
 
         _keyboardIndex = -1;
@@ -343,7 +347,7 @@ public class Menu : Control
 
     private void OpenDropdown(int index, bool highlightFirst = false)
     {
-        if (index < 0 || index >= Items.Count)
+        if (index < 0 || index >= Items.Count || !IsNavigable(index))
             return;
 
         var item = Items[index];
@@ -367,7 +371,9 @@ public class Menu : Control
 
         var host = HostClientPoint(0, 0).Host;
         _openIndex = index;
-        _openPopup = new MenuPopup(item.Children, CloseDropdown)
+        _keyboardIndex = index;
+        _returnToBarOnDismiss = false;
+        _openPopup = new MenuPopup(item.Children, OnDropdownDismissed)
         {
             TriggerScreenRect = ItemScreenRect(index),
             OwnerHandle = host,
@@ -702,16 +708,46 @@ public class Menu : Control
 
     internal void CloseDropdown()
     {
-        if (_openPopup is null)
+        if (_openPopup is not { } popup)
             return;
 
-        _openPopup.CloseAll();
+        // Cleared before CloseAll: its ReleaseCapture sends the popup a synchronous WM_CAPTURECHANGED that
+        // dismisses back into OnDropdownDismissed, which must find the dropdown already closed.
         _openPopup = null;
         _openIndex = -1;
         _hoverIndex = -1;
-        if (!IsFocused)
-            _keyboardIndex = -1;
+        _keyboardIndex = -1;
+        popup.CloseAll();
         Invalidate();
+    }
+
+    private bool _returnToBarOnDismiss;
+
+    /// <summary>Called by the open dropdown just before an Esc dismissal, so the close hands the selection
+    /// back to the item that was open and stays in menu mode, as a native menu bar does.</summary>
+    internal void ReturnToBarOnDismiss() => _returnToBarOnDismiss = true;
+
+    private void OnDropdownDismissed()
+    {
+        int wasOpen = _openIndex;
+        bool returnToBar = _returnToBarOnDismiss;
+        _returnToBarOnDismiss = false;
+        if (_openPopup is null)
+            return;
+
+        CloseDropdown();
+        if (returnToBar)
+        {
+            _keyboardIndex = wasOpen;
+            IsFocusVisible = true;
+            Invalidate();
+        }
+        // Any other dismissal (a command ran, an outside click) ends Alt/F10 menu mode here, before the
+        // command executes, so focus is back where it was and a command that moves focus keeps its move.
+        else if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is { IsMenuBarActive: true } router)
+        {
+            router.ExitMenuBar();
+        }
     }
 
     /// <summary>
