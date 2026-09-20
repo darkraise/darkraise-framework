@@ -1,0 +1,79 @@
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Tests.Win32UI;
+
+[Collection("ThemeManager")]
+public sealed class ThemeFontAxisTests : IDisposable
+{
+    public ThemeFontAxisTests() => ThemeManager.Initialize();
+
+    public void Dispose() => ThemeManager.Initialize();
+
+    [Fact]
+    public void Default_IsNull_AndTokensUsePresetFamily()
+    {
+        Assert.Null(ThemeManager.FontFamilyOverride);
+        Assert.Equal("Segoe UI", ThemeManager.Current.FontFamily);
+    }
+
+    [Fact]
+    public void SetFontFamily_OverridesTheTokenFamily()
+    {
+        ThemeManager.SetFontFamily("Consolas");
+
+        Assert.Equal("Consolas", ThemeManager.FontFamilyOverride);
+        Assert.Equal("Consolas", ThemeManager.Current.FontFamily);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void SetFontFamily_BlankClearsTheOverride(string? blank)
+    {
+        ThemeManager.SetFontFamily("Consolas");
+
+        ThemeManager.SetFontFamily(blank);
+
+        Assert.Null(ThemeManager.FontFamilyOverride);
+        Assert.Equal("Segoe UI", ThemeManager.Current.FontFamily);
+    }
+
+    [Fact]
+    public void SetFontFamily_TrimsTheFamily()
+    {
+        ThemeManager.SetFontFamily("  Consolas  ");
+
+        Assert.Equal("Consolas", ThemeManager.FontFamilyOverride);
+    }
+
+    [Fact]
+    public void SetFontFamily_RaisesTokensChangedAndBumpsGeneration()
+    {
+        int raised = 0;
+        int before = ThemeManager.Generation;
+        void Handler() => raised++;
+        ThemeManager.TokensChanged += Handler;
+        try
+        {
+            ThemeManager.SetFontFamily("Consolas");
+        }
+        finally
+        {
+            ThemeManager.TokensChanged -= Handler;
+        }
+
+        Assert.Equal(1, raised);
+        Assert.True(ThemeManager.Generation > before);
+    }
+
+    [Fact]
+    public void Initialize_ClearsTheOverride()
+    {
+        ThemeManager.SetFontFamily("Consolas");
+
+        ThemeManager.Initialize();
+
+        Assert.Null(ThemeManager.FontFamilyOverride);
+    }
+}
