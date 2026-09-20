@@ -129,4 +129,23 @@ public sealed class ThemeFontAxisTests : IDisposable
 
         Assert.Equal("Consolas", target.FontFamily);
     }
+
+    [Fact]
+    public void SetFontFamily_FallsBackWhenTheFamilyIsNotInstalled()
+    {
+        ThemeManager.SetFontFamily("No Such Family 9F3C");
+
+        // The override is not kept: a family DirectWrite cannot resolve would render in an arbitrary
+        // substitute, so it is treated like a blank.
+        Assert.Null(ThemeManager.FontFamilyOverride);
+        Assert.Equal("Segoe UI", ThemeManager.Current.FontFamily);
+    }
+
+    [Fact]
+    public void SetFontFamily_KeepsAnInstalledFamily()
+    {
+        ThemeManager.SetFontFamily("Segoe UI");
+
+        Assert.Equal("Segoe UI", ThemeManager.FontFamilyOverride);
+    }
 }

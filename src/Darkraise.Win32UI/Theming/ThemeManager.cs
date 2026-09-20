@@ -272,7 +272,12 @@ public static class ThemeManager
     /// assign, rebuild, notify.</summary>
     public static void SetFontFamily(string? family)
     {
-        FontFamilyOverride = string.IsNullOrWhiteSpace(family) ? null : family.Trim();
+        string? trimmed = string.IsNullOrWhiteSpace(family) ? null : family.Trim();
+        // An uninstalled family renders in whatever DirectWrite substitutes, which is worse than the
+        // preset default: treat it as unset rather than showing the user a font they did not pick.
+        if (trimmed is not null && !Graphics.Direct2D.FontRegistry.IsFamilyInstalled(trimmed))
+            trimmed = null;
+        FontFamilyOverride = trimmed;
         RebuildTokens();
         TokensChanged?.Invoke();
     }

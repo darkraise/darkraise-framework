@@ -104,11 +104,14 @@ public static class FontRegistry
     {
         if (family != "Cascadia Mono")
             return family;
-        s_cascadiaMonoInstalled ??= IsSystemFamilyInstalled(family);
+        s_cascadiaMonoInstalled ??= IsFamilyInstalled(family);
         return s_cascadiaMonoInstalled.Value ? family : "Consolas";
     }
 
-    private static bool IsSystemFamilyInstalled(string family)
+    /// <summary>Whether DirectWrite's system font collection resolves <paramref name="family"/>. Best
+    /// effort: any interop failure reads as not installed, which routes callers to their fallback rather
+    /// than throwing.</summary>
+    public static bool IsFamilyInstalled(string family)
     {
         IDWriteFontCollection? collection = null;
         try
