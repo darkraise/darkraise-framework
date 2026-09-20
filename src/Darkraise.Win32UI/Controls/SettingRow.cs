@@ -137,4 +137,23 @@ public class SettingRow : Panel
         base.OnThemeChanged();
         Padding = RowPadding;
     }
+
+    /// <summary>Release a <see cref="Content"/> or <see cref="Info"/> this row never parented. They join
+    /// <see cref="ContainerControl.Children"/> only in the first measure, so a row on a tab page nothing
+    /// ever activated is never built — and DisposeTree recurses Children, so the caller's control would
+    /// outlive the row along with every static-event handler it holds.</summary>
+    protected override void OnDisposing()
+    {
+        DisposeDetached(_content);
+        DisposeDetached(_info);
+        base.OnDisposing();
+    }
+
+    // A built row's content was already disposed through Children (DisposeTree nulls Parent and sets
+    // IsDisposed before this runs), and content something else re-parented belongs to that owner.
+    private static void DisposeDetached(Control? control)
+    {
+        if (control is { Parent: null, IsDisposed: false })
+            DisposeTree(control);
+    }
 }
