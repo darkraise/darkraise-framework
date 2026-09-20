@@ -76,4 +76,57 @@ public sealed class ThemeFontAxisTests : IDisposable
 
         Assert.Null(ThemeManager.FontFamilyOverride);
     }
+
+    [Fact]
+    public void CaptureState_CarriesTheFont()
+    {
+        ThemeManager.SetFontFamily("Consolas");
+
+        var state = ThemeManager.CaptureState();
+
+        Assert.Equal("Consolas", state.FontFamily);
+    }
+
+    [Fact]
+    public void CaptureState_CarriesNullWhenUnset()
+    {
+        Assert.Null(ThemeManager.CaptureState().FontFamily);
+    }
+
+    [Fact]
+    public void Apply_RestoresTheFont()
+    {
+        ThemeManager.SetFontFamily("Consolas");
+        var saved = ThemeManager.CaptureState();
+        ThemeManager.Initialize();
+        Assert.Null(ThemeManager.FontFamilyOverride);
+
+        ThemeManager.Apply(saved, notify: false);
+
+        Assert.Equal("Consolas", ThemeManager.FontFamilyOverride);
+        Assert.Equal("Consolas", ThemeManager.Current.FontFamily);
+    }
+
+    [Fact]
+    public void Apply_ClearsTheFontWhenStateHasNone()
+    {
+        ThemeManager.SetFontFamily("Consolas");
+        var stateWithoutFont = new ThemeState();
+
+        ThemeManager.Apply(stateWithoutFont, notify: false);
+
+        Assert.Null(ThemeManager.FontFamilyOverride);
+        Assert.Equal("Segoe UI", ThemeManager.Current.FontFamily);
+    }
+
+    [Fact]
+    public void CopyFrom_CarriesTheFont()
+    {
+        var source = new ThemeState { FontFamily = "Consolas" };
+        var target = new ThemeState();
+
+        target.CopyFrom(source);
+
+        Assert.Equal("Consolas", target.FontFamily);
+    }
 }

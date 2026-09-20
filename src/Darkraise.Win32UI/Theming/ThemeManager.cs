@@ -94,8 +94,9 @@ public static class ThemeManager
         RebuildTokens();
     }
 
-    /// <summary>Read the eight persistable axes into a fresh <see cref="ThemeState"/>. Clamps a Custom
-    /// surface to Neutral (custom surface tokens are not persistable).</summary>
+    /// <summary>Read the eight persistable axes and the font family override into a fresh
+    /// <see cref="ThemeState"/>. Clamps a Custom surface to Neutral (custom surface tokens are not
+    /// persistable).</summary>
     public static ThemeState CaptureState() =>
         new()
         {
@@ -108,9 +109,11 @@ public static class ThemeManager
             WindowBorderIntensity = WindowBorderIntensity,
             AccentTitleBar = AccentTitleBar,
             Density = Density,
+            FontFamily = FontFamilyOverride,
         };
 
-    /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes in one shot. Mirrors
+    /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes and the font family override
+    /// in one shot. Mirrors
     /// <see cref="Initialize"/> (sets Style from the preset, clears custom overrides, clamps intensity),
     /// resolves <see cref="ThemeMode.System"/> to the OS theme, and rebuilds tokens. Raises
     /// <see cref="TokensChanged"/> unless <paramref name="notify"/> is explicitly false — a runtime
@@ -136,6 +139,9 @@ public static class ThemeManager
         WindowBorderIntensity = Math.Clamp(state.WindowBorderIntensity, 1, 4);
         AccentTitleBar = state.AccentTitleBar;
         Density = state.Density;
+        // Persisted, unlike the custom accent and surface nulled below: clearing it here would drop the
+        // user's font on every restart.
+        FontFamilyOverride = string.IsNullOrWhiteSpace(state.FontFamily) ? null : state.FontFamily.Trim();
         _customAccentBase = null;
         _customAccentForeground = null;
         _customSurface = null;
