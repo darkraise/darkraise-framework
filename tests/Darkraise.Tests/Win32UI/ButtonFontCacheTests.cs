@@ -38,13 +38,14 @@ public sealed class ButtonFontCacheTests : IDisposable
     {
         var button = new Button { Text = "Save" };
         // Seed the cache with a key that matches the current family, as a paint would.
-        SeedCache(button, "Save", 14f, ThemeManager.Current.FontFamily);
+        string seeded = ThemeManager.Current.FontFamily;
+        SeedCache(button, "Save", 14f, seeded);
 
         ThemeManager.SetFontFamily("Consolas");
         button.OnThemeChanged();
 
         object? key = MeasuredFor.GetValue(button);
-        Assert.True(key is null || !KeyMatches(key, "Save", 14f, "Segoe UI"));
+        Assert.True(key is null || !KeyMatches(key, "Save", 14f, seeded));
     }
 
     private static void SeedCache(Button button, string text, float size, string family)
