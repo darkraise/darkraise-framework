@@ -21,7 +21,7 @@ public class Button : Control, IFrameTickable
 
     private string _text = "";
     private (float W, float H) _textSize;
-    private (string Text, float FontSize)? _measuredFor;
+    private (string Text, float FontSize, string Family)? _measuredFor;
 
     public string Text
     {
@@ -361,11 +361,13 @@ public class Button : Control, IFrameTickable
             // Cache text measurement to avoid per-frame COM allocations. Keyed on (Text, fontSize)
             // so every vector that changes the resolved font — Size, live density/theme token
             // rewrites — invalidates structurally; a Text-only key painted stale metrics after
-            // ThemeManager.SetDensity because nothing else clears this cache.
-            if (_measuredFor != (Text, fontSize))
+            // ThemeManager.SetDensity because nothing else clears this cache. The family is in the
+            // key for the same reason: ThemeManager.SetFontFamily changes neither Text nor fontSize.
+            string family = Tokens.FontFamily;
+            if (_measuredFor != (Text, fontSize, family))
             {
-                _textSize = ctx.MeasureText(Text, Tokens.FontFamily, fontSize, fontStyle, contentArea.Width);
-                _measuredFor = (Text, fontSize);
+                _textSize = ctx.MeasureText(Text, family, fontSize, fontStyle, contentArea.Width);
+                _measuredFor = (Text, fontSize, family);
             }
             (tw, th) = _textSize;
         }
@@ -590,6 +592,14 @@ public class Button : Control, IFrameTickable
         base.OnLostFocus();
         InvalidateBoxStyle();
         UpdateGroupZOrder();
+    }
+
+    protected internal override void OnThemeChanged()
+    {
+        // Tokens.FontFamily and the resolved font size both move with the theme; the cached paint
+        // metrics were taken under the old ones.
+        _measuredFor = null;
+        base.OnThemeChanged();
     }
 
     /// <summary>
