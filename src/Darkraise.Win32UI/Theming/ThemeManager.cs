@@ -42,6 +42,10 @@ public static class ThemeManager
     public static int WindowBorderIntensity { get; private set; } = 2;
     public static bool AccentTitleBar { get; private set; }
 
+    /// <summary>UI font family override. Null means the active preset's family, which itself falls back
+    /// to Segoe UI. Set from Settings and persisted through <see cref="ThemeState.FontFamily"/>.</summary>
+    public static string? FontFamilyOverride { get; private set; }
+
     private static Color? _customAccentBase;
     private static Color? _customAccentForeground;
     private static SurfaceTokens? _customSurface;
@@ -83,6 +87,7 @@ public static class ThemeManager
         Style = Presets.For(preset).Surface;
         WindowBorderIntensity = Math.Clamp(windowBorderIntensity, 1, 4);
         AccentTitleBar = accentTitleBar;
+        FontFamilyOverride = null;
         _customAccentBase = null;
         _customAccentForeground = null;
         _customSurface = null;
@@ -257,6 +262,15 @@ public static class ThemeManager
         TokensChanged?.Invoke();
     }
 
+    /// <summary>Set the UI font family, or clear it with null or blank. Mirrors <see cref="SetRadius"/>:
+    /// assign, rebuild, notify.</summary>
+    public static void SetFontFamily(string? family)
+    {
+        FontFamilyOverride = string.IsNullOrWhiteSpace(family) ? null : family.Trim();
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
     public static void SetBackgroundStyle(BackgroundStyle backgroundStyle)
     {
         BackgroundStyle = backgroundStyle;
@@ -395,7 +409,7 @@ public static class ThemeManager
             Raise2 = ramps.Raise2,
             Raise3 = ramps.Raise3,
 
-            FontFamily = def.FontFamily ?? "Segoe UI",
+            FontFamily = FontFamilyOverride ?? def.FontFamily ?? "Segoe UI",
             FontSizeCaption = metrics.FontSizeCaption,
             FontSizeSmall = metrics.FontSizeSmall,
             FontSizeBody = metrics.FontSizeBody,
