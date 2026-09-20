@@ -131,6 +131,49 @@ public class SettingRowTests
     }
 
     [Fact]
+    public void Disposing_AnUnbuiltRow_DisposesTheCallersContent()
+    {
+        var button = new Button { Text = "Go" };
+        var content = new Panel();
+        content.Add(button);
+        var info = new Label { Text = "Quiet hours" };
+        var row = new SettingRow
+        {
+            Title = "T",
+            Content = content,
+            Info = info,
+        };
+
+        ContainerControl.DisposeTree(row);
+
+        Assert.True(content.IsDisposed);
+        Assert.True(button.IsDisposed);
+        Assert.True(info.IsDisposed);
+    }
+
+    [Fact]
+    public void Disposing_ABuiltRow_StillDisposesTheContentOnce()
+    {
+        var button = new Button { Text = "Go" };
+        var content = new Panel();
+        content.Add(button);
+        var info = new Label { Text = "Quiet hours" };
+        var row = new SettingRow
+        {
+            Title = "T",
+            Content = content,
+            Info = info,
+        };
+        Lay(row);
+
+        ContainerControl.DisposeTree(row);
+
+        Assert.True(content.IsDisposed);
+        Assert.True(button.IsDisposed);
+        Assert.True(info.IsDisposed);
+    }
+
+    [Fact]
     public void CardHead_TitleIsEmphasisWeight600()
     {
         var head = new CardHead { Icon = IconKind.Bell, Title = "Notifications" };
