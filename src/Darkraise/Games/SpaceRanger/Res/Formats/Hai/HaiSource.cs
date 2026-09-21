@@ -283,14 +283,12 @@ public sealed class HaiSource : IDisposable
                 || Length != fresh.Length
             )
                 return HaiOpenOutcome.Changed;
+
+            // Adopt the handle whose header was validated: a second open could land on a file another
+            // process replaced in between, and its header would never be checked.
+            _handle = fresh.DetachHandle();
         }
 
-        // Re-open rather than steal the probe's handle: the probe is disposed above, and opening twice is
-        // cheaper to reason about than transferring ownership out of a using block.
-        var second = TryOpen(_path, _limits, out var reopened);
-        if (second != HaiOpenOutcome.Ok || reopened is null)
-            return second == HaiOpenOutcome.Ok ? HaiOpenOutcome.Io : second;
-        _handle = reopened.DetachHandle();
         return HaiOpenOutcome.Ok;
     }
 
