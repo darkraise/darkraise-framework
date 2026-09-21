@@ -11,6 +11,17 @@ namespace Darkraise.Games.SpaceRanger.Res.Formats.Hai;
 /// </summary>
 public static class HaiStreamWriter
 {
+    /// <summary>
+    /// The whole file: header, frame block, then the bytes past the counted frames copied verbatim. Some HAI
+    /// files carry that tail and its meaning is unknown, so it is preserved rather than interpreted — dropping
+    /// it corrupts the asset.
+    /// </summary>
+    public static void Write(HaiSource source, HaiEdit edit, Stream destination)
+    {
+        WriteFrames(source, edit, destination);
+        source.CopyTrailingTo(destination);
+    }
+
     public static void WriteFrames(HaiSource source, HaiEdit edit, Stream destination)
     {
         ArgumentNullException.ThrowIfNull(source);
