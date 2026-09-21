@@ -239,4 +239,126 @@ public sealed class HaiSourceTests : IDisposable
             Assert.Equal(0, destination.Length);
         }
     }
+
+    [Fact]
+    public void Close_KeepsMetadataReadableAndRefusesReads()
+    {
+        var path = WriteFixture("close.hai", BuildHai(8, 8, 3, trailing: 12));
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(path, Limits, out var source));
+        using (source)
+        {
+            source!.Close();
+
+            Assert.False(source.IsOpen);
+            Assert.Equal(3, source.FrameCount);
+            Assert.Equal(12, source.TrailingLength);
+            Assert.False(source.TryReadFrame(0, out _));
+            Assert.Throws<InvalidOperationException>(() => source.CopyFrameTo(0, new MemoryStream()));
+        }
+    }
+
+    [Fact]
+    public void Close_ReleasesTheHandle()
+    {
+        var path = WriteFixture("replace.hai", BuildHai(8, 8, 2));
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(path, Limits, out var source));
+        using (source)
+        {
+            // Exclusive open, NOT File.Replace: the source opens with FileShare.Delete precisely so a
+            // rename can proceed while it is held, which makes File.Replace succeed either way and prove
+            // nothing about whether the handle was released.
+            Assert.Throws<IOException>(() => File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None).Dispose());
+
+            source!.Close();
+
+            using var exclusive = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            Assert.True(exclusive.CanRead);
+        }
+    }
+
+    [Fact]
+    public void Reopen_AfterAnUnchangedFile_IsOk()
+    {
+        var path = WriteFixture("reopen.hai", BuildHai(8, 8, 2));
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(path, Limits, out var source));
+        using (source)
+        {
+            source!.Close();
+
+            Assert.Equal(HaiOpenOutcome.Ok, source.Reopen());
+            Assert.True(source.IsOpen);
+            Assert.True(source.TryReadFrame(1, out _));
+        }
+    }
+
+    [Fact]
+    public void Reopen_WhenOnlyThePaletteSizeChanged_IsChangedAndStaysClosed()
+    {
+        // Slack in the frame slot lets palSize grow while frameSize and file length stay identical, so a
+        // comparison that omits palette size would hand out stale metadata.
+        var path = WriteFixture("palette.hai", BuildHai(8, 8, 2, palSize: 1024, slack: 256));
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(path, Limits, out var source));
+        using (source)
+        {
+            source!.Close();
+            var changed = BuildHai(8, 8, 2, palSize: 1280, slack: 0);
+            File.WriteAllBytes(path, changed);
+
+            Assert.Equal(HaiOpenOutcome.Changed, source.Reopen());
+            Assert.False(source.IsOpen);
+            Assert.Equal(1024, source.Header.PalSize);
+        }
+    }
+
+    [Fact]
+    public void Reopen_WhenTheFrameCountChanged_IsChanged()
+    {
+        var path = WriteFixture("count.hai", BuildHai(8, 8, 2));
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(path, Limits, out var source));
+        using (source)
+        {
+            source!.Close();
+            File.WriteAllBytes(path, BuildHai(8, 8, 3));
+
+            Assert.Equal(HaiOpenOutcome.Changed, source.Reopen());
+            Assert.Equal(2, source.FrameCount);
+        }
+    }
+
+    [Fact]
+    public void Reopen_WhenTheFileVanished_IsIoAndStaysClosed()
+    {
+        var path = WriteFixture("gone.hai", BuildHai(8, 8, 1));
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(path, Limits, out var source));
+        using (source)
+        {
+            source!.Close();
+            File.Delete(path);
+
+            Assert.Equal(HaiOpenOutcome.Io, source.Reopen());
+            Assert.False(source.IsOpen);
+            Assert.Equal(1, source.FrameCount);
+        }
+    }
+
+    [Fact]
+    public void Reopen_OnAnArrayBackedSource_IsOk()
+    {
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(BuildHai(4, 4, 1), Limits, out var source));
+        using (source)
+        {
+            source!.Close();
+            Assert.Equal(HaiOpenOutcome.Ok, source.Reopen());
+            Assert.True(source.IsOpen);
+        }
+    }
+
+    [Fact]
+    public void Reopen_AfterDispose_Throws()
+    {
+        HaiSource.TryOpen(BuildHai(4, 4, 1), Limits, out var source);
+        source!.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => source.Reopen());
+    }
 }
