@@ -1,0 +1,164 @@
+using System;
+using System.IO;
+using Darkraise.Games.SpaceRanger.Res.Formats.Hai;
+using Xunit;
+
+namespace Darkraise.Tests.Games.SpaceRanger;
+
+public sealed class HaiSourceTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("hai-source").FullName;
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+        catch { }
+    }
+
+    internal static HaiLimits Limits => new(MaxPixelsPerFrame: 16_777_216, MaxPaletteBytes: 1 << 20, MaxFrames: 65_535);
+
+    /// <summary>A structurally valid HAI: 52-byte header, then frameSize bytes per frame, then trailing.</summary>
+    internal static byte[] BuildHai(int width, int height, int count, int palSize = 1024, int slack = 0, int trailing = 0)
+    {
+        int frameSize = width * height + palSize + slack;
+        var bytes = new byte[52 + count * frameSize + trailing];
+        void U32(int offset, uint value) => BitConverter.GetBytes(value).CopyTo(bytes, offset);
+        U32(0, 0x04210420u);
+        U32(4, (uint)width);
+        U32(8, (uint)height);
+        U32(12, (uint)width);
+        U32(16, (uint)count);
+        U32(20, (uint)frameSize);
+        U32(24, 1);
+        U32(28, 8);
+        U32(48, (uint)palSize);
+        for (int f = 0; f < count; f++)
+        {
+            int at = 52 + f * frameSize;
+            for (int i = 0; i < width * height; i++)
+                bytes[at + i] = (byte)((f + i) & 0xFF);
+            for (int i = 0; i < palSize; i++)
+                bytes[at + width * height + i] = (byte)((f * 3 + i) & 0xFF);
+        }
+        for (int i = 0; i < trailing; i++)
+            bytes[52 + count * frameSize + i] = (byte)(i & 0xFF);
+        return bytes;
+    }
+
+    internal string WriteFixture(string name, byte[] bytes)
+    {
+        var path = Path.Combine(_dir, name);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    [Fact]
+    public void TryOpen_FileBacked_ReadsHeaderAndTrailingArithmetic()
+    {
+        var path = WriteFixture("ok.hai", BuildHai(16, 16, 4, trailing: 300));
+
+        var outcome = HaiSource.TryOpen(path, Limits, out var source);
+
+        Assert.Equal(HaiOpenOutcome.Ok, outcome);
+        Assert.NotNull(source);
+        using (source)
+        {
+            Assert.Equal(16, source!.Header.Width);
+            Assert.Equal(16, source.Header.Height);
+            Assert.Equal(1024, source.Header.PalSize);
+            Assert.Equal(4, source.FrameCount);
+            Assert.Equal(52 + 4 * (16 * 16 + 1024), source.TrailingOffset);
+            Assert.Equal(300, source.TrailingLength);
+            Assert.True(source.IsOpen);
+        }
+    }
+
+    [Fact]
+    public void TryOpen_ArrayBacked_MatchesFileBacked()
+    {
+        var bytes = BuildHai(8, 8, 2);
+
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(bytes, Limits, out var source));
+        using (source)
+        {
+            Assert.Equal(2, source!.FrameCount);
+            Assert.Equal(0, source.TrailingLength);
+        }
+    }
+
+    [Fact]
+    public void TryOpen_ArrayBacked_DoesNotMutateTheCallersArray()
+    {
+        var bytes = BuildHai(8, 8, 1);
+        var before = (byte[])bytes.Clone();
+
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(bytes, Limits, out var source));
+        using (source)
+            Assert.Equal(before, bytes);
+    }
+
+    [Fact]
+    public void TryOpen_WrongMagic_IsNotHai()
+    {
+        var bytes = BuildHai(8, 8, 1);
+        BitConverter.GetBytes(0x04210421u).CopyTo(bytes, 0);
+
+        Assert.Equal(HaiOpenOutcome.NotHai, HaiSource.TryOpen(bytes, Limits, out var source));
+        Assert.Null(source);
+    }
+
+    [Fact]
+    public void TryOpen_ZeroFrameCount_IsMalformed()
+    {
+        var bytes = BuildHai(8, 8, 1);
+        BitConverter.GetBytes(0u).CopyTo(bytes, 16);
+
+        Assert.Equal(HaiOpenOutcome.MalformedHeader, HaiSource.TryOpen(bytes, Limits, out _));
+    }
+
+    [Fact]
+    public void TryOpen_TruncatedFrameBlock_IsMalformed()
+    {
+        var bytes = BuildHai(8, 8, 3);
+        Array.Resize(ref bytes, bytes.Length - 10);
+
+        Assert.Equal(HaiOpenOutcome.MalformedHeader, HaiSource.TryOpen(bytes, Limits, out _));
+    }
+
+    [Fact]
+    public void TryOpen_PaletteBeyondTheLimit_IsPaletteTooLarge()
+    {
+        var bytes = BuildHai(4, 4, 1, palSize: 4096);
+        var tight = Limits with { MaxPaletteBytes = 2048 };
+
+        Assert.Equal(HaiOpenOutcome.PaletteTooLarge, HaiSource.TryOpen(bytes, tight, out _));
+    }
+
+    [Fact]
+    public void TryOpen_FrameBeyondThePixelLimit_IsFrameTooLarge()
+    {
+        var bytes = BuildHai(64, 64, 1);
+        var tight = Limits with { MaxPixelsPerFrame = 1024 };
+
+        Assert.Equal(HaiOpenOutcome.FrameTooLarge, HaiSource.TryOpen(bytes, tight, out _));
+    }
+
+    [Fact]
+    public void TryOpen_TooManyFrames_IsTooManyFrames()
+    {
+        var bytes = BuildHai(2, 2, 40);
+        var tight = Limits with { MaxFrames = 8 };
+
+        Assert.Equal(HaiOpenOutcome.TooManyFrames, HaiSource.TryOpen(bytes, tight, out _));
+    }
+
+    [Fact]
+    public void TryOpen_MissingFile_IsIo()
+    {
+        Assert.Equal(HaiOpenOutcome.Io, HaiSource.TryOpen(Path.Combine(_dir, "absent.hai"), Limits, out var source));
+        Assert.Null(source);
+    }
+}
