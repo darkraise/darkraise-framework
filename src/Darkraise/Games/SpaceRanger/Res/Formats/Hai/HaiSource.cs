@@ -159,6 +159,80 @@ public sealed class HaiSource : IDisposable
         }
     }
 
+    private long FrameOffset(int index) => HeaderSize + (long)index * Header.FrameSize;
+
+    /// <summary>Reads one frame's indices and palette. False for an out-of-range index or a closed source;
+    /// throws only when the underlying file is truncated or unreadable.</summary>
+    public bool TryReadFrame(int index, out HaiFrame? frame)
+    {
+        frame = null;
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (index < 0 || index >= Header.Count || !IsOpen)
+            return false;
+
+        int pixels = PixelBytes;
+        var indices = new byte[pixels];
+        var palette = new byte[Header.PalSize];
+        long at = FrameOffset(index);
+        ReadInto(indices, at);
+        ReadInto(palette, at + pixels);
+        frame = new HaiFrame(indices, palette);
+        return true;
+    }
+
+    /// <summary>Copies one frame's payload — indices then palette, without the slot's trailing slack —
+    /// straight to <paramref name="destination"/>, in chunks, so no whole-frame buffer is needed.</summary>
+    public void CopyFrameTo(int index, Stream destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Header.Count);
+        if (!IsOpen)
+            throw new InvalidOperationException("The HAI source is closed.");
+
+        CopyRange(FrameOffset(index), PixelBytes + (long)Header.PalSize, destination);
+    }
+
+    /// <summary>Copies the bytes past the counted frames verbatim. Some HAI files carry them and their
+    /// meaning is unknown, so they are preserved rather than interpreted.</summary>
+    public void CopyTrailingTo(Stream destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (TrailingLength <= 0)
+            return;
+        if (!IsOpen)
+            throw new InvalidOperationException("The HAI source is closed.");
+
+        CopyRange(TrailingOffset, TrailingLength, destination);
+    }
+
+    private void CopyRange(long offset, long length, Stream destination)
+    {
+        var buffer = new byte[Math.Min(length, 81_920)];
+        long copied = 0;
+        while (copied < length)
+        {
+            int take = (int)Math.Min(buffer.Length, length - copied);
+            ReadInto(buffer.AsSpan(0, take), offset + copied);
+            destination.Write(buffer, 0, take);
+            copied += take;
+        }
+    }
+
+    private void ReadInto(Span<byte> destination, long offset)
+    {
+        if (_array is not null)
+        {
+            if (offset + destination.Length > _array.LongLength)
+                throw new EndOfStreamException("HAI source ended early.");
+            _array.AsSpan((int)offset, destination.Length).CopyTo(destination);
+            return;
+        }
+        ReadExactlyAt(_handle ?? throw new InvalidOperationException("The HAI source is closed."), destination, offset);
+    }
+
     public void Dispose()
     {
         _disposed = true;

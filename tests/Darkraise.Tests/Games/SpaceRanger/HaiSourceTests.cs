@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Darkraise.Games.SpaceRanger.Res.Formats.Hai;
 using Xunit;
 
@@ -160,5 +161,82 @@ public sealed class HaiSourceTests : IDisposable
     {
         Assert.Equal(HaiOpenOutcome.Io, HaiSource.TryOpen(Path.Combine(_dir, "absent.hai"), Limits, out var source));
         Assert.Null(source);
+    }
+
+    [Fact]
+    public void TryReadFrame_MatchesTheEagerReaderByteForByte()
+    {
+        var bytes = BuildHai(16, 16, 5, trailing: 64);
+        var eager = HaiReader.Read(bytes);
+        var path = WriteFixture("parity.hai", bytes);
+
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(path, Limits, out var source));
+        using (source)
+        {
+            for (int i = 0; i < eager.Frames.Count; i++)
+            {
+                Assert.True(source!.TryReadFrame(i, out var frame));
+                Assert.Equal(eager.Frames[i].Indices, frame!.Indices);
+                Assert.Equal(eager.Frames[i].Palette, frame.Palette);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(5)]
+    public void TryReadFrame_OutOfRange_IsFalse(int index)
+    {
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(BuildHai(4, 4, 5), Limits, out var source));
+        using (source)
+        {
+            Assert.False(source!.TryReadFrame(index, out var frame));
+            Assert.Null(frame);
+        }
+    }
+
+    [Fact]
+    public void CopyFrameTo_WritesTheWholeSlotPayload()
+    {
+        var bytes = BuildHai(8, 8, 3, slack: 16);
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(bytes, Limits, out var source));
+        using (source)
+        {
+            using var destination = new MemoryStream();
+            source!.CopyFrameTo(1, destination);
+
+            // Payload only: indices + palette, not the slack that pads the slot.
+            Assert.Equal(8 * 8 + 1024, destination.Length);
+            Assert.True(source.TryReadFrame(1, out var frame));
+            Assert.Equal(frame!.Indices.Concat(frame.Palette).ToArray(), destination.ToArray());
+        }
+    }
+
+    [Fact]
+    public void CopyTrailingTo_CopiesTheRegionVerbatim()
+    {
+        var bytes = BuildHai(4, 4, 2, trailing: 777);
+        var expected = bytes[^777..];
+        var path = WriteFixture("trailing.hai", bytes);
+
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(path, Limits, out var source));
+        using (source)
+        {
+            using var destination = new MemoryStream();
+            source!.CopyTrailingTo(destination);
+            Assert.Equal(expected, destination.ToArray());
+        }
+    }
+
+    [Fact]
+    public void CopyTrailingTo_NoTrailingRegion_WritesNothing()
+    {
+        Assert.Equal(HaiOpenOutcome.Ok, HaiSource.TryOpen(BuildHai(4, 4, 2), Limits, out var source));
+        using (source)
+        {
+            using var destination = new MemoryStream();
+            source!.CopyTrailingTo(destination);
+            Assert.Equal(0, destination.Length);
+        }
     }
 }
