@@ -23,6 +23,7 @@ public sealed class HaiSource : IDisposable
     private readonly HaiLimits _limits;
     private SafeFileHandle? _handle;
     private bool _disposed;
+    private bool _closedArray;
 
     private HaiSource(string? path, byte[]? array, SafeFileHandle? handle, HaiHeader header, long length, HaiLimits limits)
     {
@@ -46,7 +47,7 @@ public sealed class HaiSource : IDisposable
     public long TrailingLength => Math.Max(0, Length - TrailingOffset);
 
     /// <summary>False once <see cref="Close"/> or <see cref="Dispose"/> has run. Metadata stays readable.</summary>
-    public bool IsOpen => !_disposed && (_array is not null || _handle is not null);
+    public bool IsOpen => !_disposed && !_closedArray && (_array is not null || _handle is not null);
 
     private int PixelBytes => checked(Header.Width * Header.Height);
 
@@ -231,6 +232,75 @@ public sealed class HaiSource : IDisposable
             return;
         }
         ReadExactlyAt(_handle ?? throw new InvalidOperationException("The HAI source is closed."), destination, offset);
+    }
+
+    /// <summary>Releases the file handle while keeping this instance usable as a metadata carrier. The save
+    /// transaction closes before replacing the file it is reading, then reopens.</summary>
+    public void Close()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _handle?.Dispose();
+        _handle = null;
+        _closedArray = _array is not null;
+    }
+
+    /// <summary>
+    /// Re-acquires the handle and re-validates the header. Returns <see cref="HaiOpenOutcome.Changed"/> when
+    /// the file on disk no longer matches the metadata captured at open — width, height, palette size, frame
+    /// size, frame count or length — leaving this source CLOSED with the original metadata intact so the
+    /// caller can report exactly what it expected. A failed reopen never mutates metadata.
+    ///
+    /// <para>A file replaced by another process between reopens is not detected: the handle keeps serving the
+    /// old contents until the next call. Validating on every frame read would cost a stat per paint.</para>
+    /// </summary>
+    public HaiOpenOutcome Reopen()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_array is not null)
+        {
+            _closedArray = false;
+            return HaiOpenOutcome.Ok;
+        }
+        if (_handle is not null)
+            return HaiOpenOutcome.Ok;
+        if (_path is null)
+            return HaiOpenOutcome.Io;
+
+        var outcome = TryOpen(_path, _limits, out var fresh);
+        if (outcome != HaiOpenOutcome.Ok || fresh is null)
+            return outcome;
+
+        using (fresh)
+        {
+            var a = Header;
+            var b = fresh.Header;
+            if (
+                a.Width != b.Width
+                || a.Height != b.Height
+                || a.PalSize != b.PalSize
+                || a.FrameSize != b.FrameSize
+                || a.Count != b.Count
+                || Length != fresh.Length
+            )
+                return HaiOpenOutcome.Changed;
+        }
+
+        // Re-open rather than steal the probe's handle: the probe is disposed above, and opening twice is
+        // cheaper to reason about than transferring ownership out of a using block.
+        var second = TryOpen(_path, _limits, out var reopened);
+        if (second != HaiOpenOutcome.Ok || reopened is null)
+            return second == HaiOpenOutcome.Ok ? HaiOpenOutcome.Io : second;
+        _handle = reopened.DetachHandle();
+        return HaiOpenOutcome.Ok;
+    }
+
+    /// <summary>Hands this instance's handle to another and leaves this one closed. Only <see cref="Reopen"/>
+    /// uses it, on a probe instance it created and owns.</summary>
+    private SafeFileHandle? DetachHandle()
+    {
+        var handle = _handle;
+        _handle = null;
+        return handle;
     }
 
     public void Dispose()
