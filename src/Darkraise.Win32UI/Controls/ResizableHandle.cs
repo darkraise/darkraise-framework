@@ -60,7 +60,13 @@ internal sealed class ResizableHandle : Control
 
     public ResizeHandleStyle HandleStyle { get; set; } = ResizeHandleStyle.Line;
 
-    [ThemeExempt("pressed strength of the gap-handle tint; hover uses SelectionFill, and the press has to read stronger")]
+    [ThemeExempt(
+        "hover strength of the gap-handle tint. SelectionFill (the same accent at 14%) was reported as "
+            + "hard to see on a 6px band, which is a narrower target than the list rows that token is sized for"
+    )]
+    private const float GapHoverAlpha = 0.22f;
+
+    [ThemeExempt("pressed strength of the gap-handle tint; it has to read stronger than GapHoverAlpha")]
     private const float GapPressedAlpha = 0.45f;
 
     public void UpdateCursor(Orientation orientation) =>
@@ -247,7 +253,7 @@ internal sealed class ResizableHandle : Control
     {
         if (!IsPressed && !_hover)
             return;
-        var fill = IsPressed ? Tokens.Primary.Base.WithAlpha((byte)(255 * GapPressedAlpha)) : Tokens.SelectionFill;
+        var fill = Tokens.Primary.Base.WithAlpha((byte)(255 * (IsPressed ? GapPressedAlpha : GapHoverAlpha)));
         float radius = Math.Min(Tokens.RadiusSm, Math.Min(area.Width, area.Height) / 2f);
         ctx.FillRoundedRect(area.X, area.Y, area.Width, area.Height, radius, fill);
     }

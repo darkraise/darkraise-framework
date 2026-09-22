@@ -7,9 +7,12 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
-public class ResizableGapStyleTests
+public class ResizableGapStyleTests : IDisposable
 {
     public ResizableGapStyleTests() => ThemeManager.Initialize();
+
+    // Several tests below switch theme, and ThemeManager is process-wide static state.
+    public void Dispose() => ThemeManager.Initialize();
 
     private static Resizable TwoPane(ResizeHandleStyle style) =>
         new()
@@ -49,8 +52,61 @@ public class ResizableGapStyleTests
         var fill = Assert.Single(Paint(handle).Rects);
 
         Assert.Equal("FillRoundedRect", fill.Op);
-        Assert.Equal(ThemeManager.Current.SelectionFill, fill.Color);
+        Assert.Equal(ThemeManager.Current.Primary.Base.WithAlpha(56), fill.Color); // 22%
         Assert.Equal((0f, 0f, 6f, 120f), (fill.X, fill.Y, fill.W, fill.H));
+    }
+
+    /// <summary>
+    /// The band is 6px of accent wash over whichever pane surface it divides, and the owner reported
+    /// the previous 14% tint as hard to see. Comparing against that tint rather than against a fixed
+    /// number keeps the check independent of theme and of the per-game accent: a revert to
+    /// SelectionFill scores 1.0 and fails. The 1.4 floor sits clear of the 22/14 = 1.571 the two
+    /// alphas would give if luminance were linear in the byte values, which it is not.
+    /// </summary>
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void Gap_HoverReadsMoreStronglyThanTheTintItReplaced(AppTheme theme)
+    {
+        ThemeManager.Initialize(theme);
+        var handle = TwoPane(ResizeHandleStyle.Gap).HandleForTest(0);
+        handle.OnMouseEnter();
+        var hover = Assert.Single(Paint(handle).Rects).Color;
+        var tokens = ThemeManager.Current;
+
+        foreach (var (name, surface) in new[] { ("SurfaceBase", tokens.SurfaceBase), ("SurfaceSidebar", tokens.SurfaceSidebar) })
+        {
+            double now = LuminanceShift(hover, surface);
+            double before = LuminanceShift(tokens.SelectionFill, surface);
+
+            Assert.True(
+                now >= before * 1.4,
+                $"{theme} over {name}: hover shifts luminance by {now:F5}, the old tint by {before:F5}"
+            );
+        }
+    }
+
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void Gap_PressStaysTheStrongerStep(AppTheme theme)
+    {
+        ThemeManager.Initialize(theme);
+        var handle = TwoPane(ResizeHandleStyle.Gap).HandleForTest(0);
+        handle.OnMouseEnter();
+        var hover = Assert.Single(Paint(handle).Rects).Color;
+        handle.IsPressed = true;
+        var pressed = Assert.Single(Paint(handle).Rects).Color;
+        var surface = ThemeManager.Current.SurfaceBase;
+
+        Assert.True(LuminanceShift(pressed, surface) > LuminanceShift(hover, surface));
+    }
+
+    /// <summary>How far a translucent wash moves the surface it is composited over.</summary>
+    private static double LuminanceShift(Color tint, Color surface)
+    {
+        var composite = Color.Lerp(surface, tint, tint.A / 255f);
+        return Math.Abs(ColorHelper.GetLuminance(composite) - ColorHelper.GetLuminance(surface));
     }
 
     [Fact]
