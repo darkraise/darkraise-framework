@@ -34,7 +34,11 @@ public static class HaiStreamWriter
         var header = source.Header;
         int payload = header.Width * header.Height + header.PalSize;
         int slack = header.FrameSize - payload;
-        var padding = slack > 0 ? new byte[slack] : [];
+        // Bounded and reused rather than one allocation the size of the slack: an admitted HAI can still
+        // declare a frame slot far larger than its payload (admission bounds pixels, palette and count, not
+        // FrameSize itself), and a gigabyte of slack would otherwise be a gigabyte outside every decode
+        // budget. Same chunk size as HaiSource.CopyRange, for the same reason.
+        var padding = slack > 0 ? new byte[Math.Min(slack, 81_920)] : [];
 
         for (int output = 0; output < edit.Order.Length; output++)
         {
@@ -52,8 +56,13 @@ public static class HaiStreamWriter
 
             // HaiWriter gets this free from array initialization; a sequential writer does not, and an
             // unpadded slot shifts every later frame past where the header says it is.
-            if (padding.Length > 0)
-                destination.Write(padding, 0, padding.Length);
+            int remaining = slack;
+            while (remaining > 0)
+            {
+                int chunk = Math.Min(remaining, padding.Length);
+                destination.Write(padding, 0, chunk);
+                remaining -= chunk;
+            }
         }
     }
 
