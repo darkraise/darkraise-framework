@@ -243,8 +243,9 @@ floating tool windows (use **Drawer**).
 - **Horizontal split** (columns, `SizeWE` cursor) and **vertical split** (rows, `SizeNS` cursor).
 - **Two-pane** (the common case, `LeftFraction` convenience) and **n-pane** (a band between each pair).
 - Band width is fixed at `SpacingSm` (8); do not widen it for touch — the hit band already exceeds the 1px visual.
-- **Gap style**: `HandleStyle = Gap` paints nothing at rest, a rounded `SelectionFill` band on hover and `Primary.Base`
-  at 45% while dragging, radius `min(RadiusSm, thickness / 2)`; `ShowGrip` is ignored.
+- **Gap style**: `HandleStyle = Gap` paints nothing at rest, a rounded `Primary.Base` band at 22% on hover and the same
+  accent at 45% while dragging, radius `min(RadiusSm, thickness / 2)`; `ShowGrip` is ignored. Hover was `SelectionFill`
+  (the same accent at 14%), which reads too faintly on a band this narrow.
 
 ### States
 Applies to each handle; panels have no states of their own.
