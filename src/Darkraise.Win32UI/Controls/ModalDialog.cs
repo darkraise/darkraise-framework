@@ -43,7 +43,6 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     private const int PresetButtonMinWidth = 80;
     private const int CloseHit = 28;
     private const int CloseGlyph = 13;
-    private const int TitleIconSize = 18;
     private int TitleIconGap => Tokens.SpacingSm;
 
     // Vertical breathing room around the body content — applied equally above and
@@ -105,6 +104,25 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// the same accent. A caller whose icon is a delegate rather than an <see cref="IconKind"/> — a
     /// themed icon set, a sprite from a game's own art — has no other way into the header.</summary>
     public CustomIconPainter? TitlePainter { get; set; }
+
+    private int _titleIconSize = 18;
+
+    /// <summary>Side of the square slot <see cref="TitleIcon"/> or <see cref="TitlePainter"/> draws into.
+    /// Clamped to 8..40 so the slot stays inside the 56px header band with room above and below. The slot
+    /// counts toward the card's measured width, so a change relays the dialog out, not just repaints it.</summary>
+    public int TitleIconSize
+    {
+        get => _titleIconSize;
+        set
+        {
+            int clamped = System.Math.Clamp(value, 8, HeaderH - 16);
+            if (clamped == _titleIconSize)
+                return;
+            _titleIconSize = clamped;
+            PerformLayout();
+            Invalidate();
+        }
+    }
 
     /// <summary>A second, quieter run after the title: the subject's own name, so a header can say
     /// what it is editing without the title having to spell out a verb.</summary>
@@ -652,7 +670,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             // right. Centred independently they only agree when the font's line box happens to be
             // symmetric about its ink, which it is not: a UI font's ascent runs well past its descent,
             // so the visible text sat a little above a geometrically centred glyph.
-            float titleLineH = Renderer.MeasureText(Title.Length > 0 ? Title : "X", Tokens.FontSizeLg, Tokens.FontWeightBold).Height;
+            float titleLineH = Renderer
+                .MeasureText(Title.Length > 0 ? Title : "X", Tokens.FontSizeLg, Tokens.FontWeightBold)
+                .Height;
             float lineH = System.MathF.Max(titleLineH, TitleIconSize);
             float lineTop = card.Y + ((HeaderH - lineH) / 2f);
             float iconY = lineTop + ((lineH - TitleIconSize) / 2f);
@@ -683,7 +703,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
                     hAlign: 0,
                     vAlign: 1
                 );
-                titleX += (int)System.MathF.Ceiling(Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width) + TitleIconGap;
+                titleX +=
+                    (int)System.MathF.Ceiling(Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width)
+                    + TitleIconGap;
             }
             if (!string.IsNullOrEmpty(Subtitle))
             {
