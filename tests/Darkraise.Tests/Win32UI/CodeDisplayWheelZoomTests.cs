@@ -87,6 +87,17 @@ public class CodeDisplayWheelZoomTests
     }
 
     [Fact]
+    public void AWheelThatIsNotAZoom_EndsTheGesture()
+    {
+        var (editor, requests) = Editor();
+
+        Assert.True(Wheel(editor, 80, KeyModifiers.Ctrl));
+        Assert.False(Wheel(editor, 120, KeyModifiers.None));
+        Assert.True(Wheel(editor, 80, KeyModifiers.Ctrl));
+        Assert.Empty(requests);
+    }
+
+    [Fact]
     public void CtrlAlt_IsNotAZoom()
     {
         var (editor, requests) = Editor();

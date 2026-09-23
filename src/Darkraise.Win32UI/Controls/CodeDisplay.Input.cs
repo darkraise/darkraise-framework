@@ -981,7 +981,11 @@ public partial class CodeDisplay
             || !e.Modifiers.HasFlag(KeyModifiers.Ctrl)
             || e.Modifiers.HasFlag(KeyModifiers.Alt)
         )
+        {
+            // Any other wheel ends the zoom gesture, so a fraction left from it cannot finish a later one.
+            _wheelZoomDelta = 0;
             return base.OnMouseWheel(in e);
+        }
 
         // A precision touchpad reports fractions of a notch, and stepping on each one would jump several
         // sizes per gesture. A reversal drops what had built up the other way, so turning back zooms back
