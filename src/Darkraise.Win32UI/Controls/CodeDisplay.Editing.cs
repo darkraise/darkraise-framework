@@ -491,14 +491,37 @@ public partial class CodeDisplay
     // code.md: the Ctrl+0 zoom-reset target is the Body 13px editor size.
     private float DefaultFontSize => Tokens.FontSizeBody;
 
-    /// <summary>Increase the font size by one DIP (Ctrl++); clamped to the valid range.</summary>
-    public void ZoomIn() => FontSize += 1f;
+    /// <summary>
+    /// Raised instead of a font-size change while anything subscribes. A host that keeps one size for
+    /// every editor owns the step: one editor resizing itself would drift from the others and from the
+    /// saved setting. With no subscriber the editor zooms itself.
+    /// </summary>
+    public event Action<CodeZoomRequest>? ZoomRequested;
 
-    /// <summary>Decrease the font size by one DIP (Ctrl+-); clamped to the valid range.</summary>
-    public void ZoomOut() => FontSize -= 1f;
+    /// <summary>One DIP larger, clamped to the valid range, or <see cref="ZoomRequested"/> when handled.</summary>
+    public void ZoomIn() => Zoom(CodeZoomRequest.In);
 
-    /// <summary>Reset the font size to the default (Ctrl+0).</summary>
-    public void ResetZoom() => FontSize = DefaultFontSize;
+    /// <summary>One DIP smaller, clamped to the valid range, or <see cref="ZoomRequested"/> when handled.</summary>
+    public void ZoomOut() => Zoom(CodeZoomRequest.Out);
+
+    /// <summary>Back to the Body size, or <see cref="ZoomRequested"/> when handled.</summary>
+    public void ResetZoom() => Zoom(CodeZoomRequest.Reset);
+
+    private void Zoom(CodeZoomRequest request)
+    {
+        if (ZoomRequested is { } handler)
+        {
+            handler(request);
+            return;
+        }
+
+        FontSize = request switch
+        {
+            CodeZoomRequest.In => FontSize + 1f,
+            CodeZoomRequest.Out => FontSize - 1f,
+            _ => DefaultFontSize,
+        };
+    }
 
     /// <summary>Select the caret's whole line (VS Code Ctrl+L). Collapses any multi-cursor state.</summary>
     public void SelectCurrentLine()
