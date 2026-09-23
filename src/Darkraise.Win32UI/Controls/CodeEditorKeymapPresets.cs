@@ -145,6 +145,8 @@ public static class CodeEditorKeymapPresets
         Bind(CodeEditorCommand.DeleteWordForward, "Ctrl+Delete"),
         Bind(CodeEditorCommand.ExpandSelection, "Shift+Alt+="),
         Bind(CodeEditorCommand.ShrinkSelection, "Shift+Alt+-"),
+        Bind(CodeEditorCommand.ZoomIn, "Ctrl+Shift+."),
+        Bind(CodeEditorCommand.ZoomOut, "Ctrl+Shift+,"),
     ];
 
     /// <summary>The bindings of one preset.</summary>

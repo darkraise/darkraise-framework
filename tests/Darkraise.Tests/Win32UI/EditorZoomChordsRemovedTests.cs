@@ -6,9 +6,9 @@ using Darkraise.Win32UI.Theming;
 using Xunit;
 
 /// <summary>
-/// The editor's font-zoom commands keep their identity but lose their DEFAULT chords: the
-/// application claims Ctrl+=/Ctrl+-/Ctrl+0 for app-wide zoom, so a default binding here would
-/// promise a shortcut the editor can never be handed.
+/// The editor's font-zoom commands never take a chord the application claims: Ctrl+=/Ctrl+-/Ctrl+0
+/// are app-wide zoom, so a default binding there would promise a shortcut the editor can never be
+/// handed. Only the Visual Studio preset binds them, to Visual Studio's own free chords.
 /// </summary>
 [Collection("ThemeManager")]
 public class EditorZoomChordsRemovedTests
@@ -43,17 +43,53 @@ public class EditorZoomChordsRemovedTests
     }
 
     [Fact]
-    public void NoPreset_BindsTheZoomCommands()
+    public void OnlyTheVisualStudioPreset_BindsZoom_ToVisualStudiosOwnChords()
     {
-        // Unbound, not removed: the commands and their handlers stay (CodeDisplayCommandDispatchTests
-        // still dispatches all three), so a user can bind them to a chord of their own.
-        foreach (var preset in System.Enum.GetValues<CodeEditorPreset>())
+        // Current follows VS Code, which has no default editor font zoom: its Ctrl+= zooms the window,
+        // and the application owns that chord. Visual Studio's own zoom chords are free.
+        static bool IsZoom(CodeEditorBinding b) =>
+            b.Command is CodeEditorCommand.ZoomIn or CodeEditorCommand.ZoomOut or CodeEditorCommand.ResetZoom;
+
+        Assert.DoesNotContain(CodeEditorKeymapPresets.Current, IsZoom);
+
+        var vs = CodeEditorKeymapPresets.VisualStudio2022.Where(IsZoom).ToList();
+        Assert.Equal(2, vs.Count);
+        Assert.Contains(
+            vs,
+            b =>
+                b.Command == CodeEditorCommand.ZoomIn
+                && b.Sequence.First == KeyChord.Parse("Ctrl+Shift+.")
+                && b.Sequence.Second is null
+        );
+        Assert.Contains(
+            vs,
+            b =>
+                b.Command == CodeEditorCommand.ZoomOut
+                && b.Sequence.First == KeyChord.Parse("Ctrl+Shift+,")
+                && b.Sequence.Second is null
+        );
+    }
+
+    [Fact]
+    public void TheVisualStudioZoomChords_ReachTheZoomRequest()
+    {
+        var editor = new CodeDisplay
         {
-            var bindings = CodeEditorKeymapPresets.For(preset);
-            Assert.DoesNotContain(
-                bindings,
-                b => b.Command is CodeEditorCommand.ZoomIn or CodeEditorCommand.ZoomOut or CodeEditorCommand.ResetZoom
-            );
-        }
+            Code = "alpha",
+            Width = 600,
+            Height = 400,
+        };
+        editor.ApplyBindings(
+            CodeEditorPreset.VisualStudio2022,
+            CodeEditorKeymapPresets.VisualStudio2022,
+            new System.Collections.Generic.HashSet<CodeEditorCommand>()
+        );
+        var requests = new System.Collections.Generic.List<CodeZoomRequest>();
+        editor.ZoomRequested += requests.Add;
+
+        Assert.True(editor.HandleKey(0xBE, ctrl: true, shift: true)); // Ctrl+Shift+.
+        Assert.True(editor.HandleKey(0xBC, ctrl: true, shift: true)); // Ctrl+Shift+,
+
+        Assert.Equal(new[] { CodeZoomRequest.In, CodeZoomRequest.Out }, requests);
     }
 }
