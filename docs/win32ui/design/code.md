@@ -168,7 +168,8 @@ never color-only (dot + squiggle + message text); fold state is never color-alon
 `WheelZoom` on, Ctrl+wheel (never with Alt, never horizontal) steps once per full notch; sub-notch deltas
 accumulate and a reversal discards them. A host that keeps one size for every editor subscribes to
 `ZoomRequested`, and the editor then raises the request instead of changing its own size. Ctrl+= / Ctrl+- /
-Ctrl+0 belong to app zoom (`AppZoom`), never to the editor.
+Ctrl+0 belong to app zoom (`AppZoom`), never to the editor. The `VisualStudio2022` preset binds ZoomIn /
+ZoomOut to Ctrl+Shift+. / Ctrl+Shift+, (Visual Studio's own chords); `Current` binds no zoom command.
 
 ### Do / Don't
 - **Do** show the language chip on every multi-line snippet. **Don't** make the reader guess the language.

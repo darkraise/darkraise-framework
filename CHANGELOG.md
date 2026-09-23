@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `CodeDisplay.ZoomRequested` and `CodeZoomRequest`: with a subscriber, the editor's ZoomIn / ZoomOut /
   ResetZoom raise a request instead of resizing the editor, so a host can keep one font size for every
   editor. `CodeDisplay.WheelZoom` (default off) makes Ctrl+wheel call them once per full notch.
+- The `VisualStudio2022` keymap preset binds ZoomIn to Ctrl+Shift+. and ZoomOut to Ctrl+Shift+,.
 - `IJobClient.CancelAsync(string jobId)` cancels a job. A job that has not started becomes
   `Cancelled` immediately; a running job is signalled and reaches `Cancelled` when it stops.
 - `JobState.Cancelled`, `JobRecord.CancellationRequestedAt`, and `JobStatistics.Cancelled`.
