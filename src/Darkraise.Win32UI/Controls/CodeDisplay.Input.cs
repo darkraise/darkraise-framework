@@ -961,6 +961,49 @@ public partial class CodeDisplay
         return false;
     }
 
+    // ── Wheel zoom ──
+
+    private int _wheelZoomDelta;
+
+    /// <summary>
+    /// Ctrl+wheel calls <see cref="ZoomIn"/> or <see cref="ZoomOut"/> once per full notch. Off by default:
+    /// a host turns it on where the editor's font size is something the user sets.
+    /// </summary>
+    public bool WheelZoom { get; set; }
+
+    protected internal override bool OnMouseWheel(in MouseWheelEventArgs e)
+    {
+        // Alt is refused because many layouts deliver AltGr as Ctrl+Alt; the same rule AppZoom's chords use.
+        if (
+            !WheelZoom
+            || e.Horizontal
+            || e.Delta == 0
+            || !e.Modifiers.HasFlag(KeyModifiers.Ctrl)
+            || e.Modifiers.HasFlag(KeyModifiers.Alt)
+        )
+            return base.OnMouseWheel(in e);
+
+        // A precision touchpad reports fractions of a notch, and stepping on each one would jump several
+        // sizes per gesture. A reversal drops what had built up the other way, so turning back zooms back
+        // at once instead of first cancelling the leftover.
+        if (Math.Sign(e.Delta) != Math.Sign(_wheelZoomDelta))
+            _wheelZoomDelta = 0;
+        _wheelZoomDelta += e.Delta;
+
+        while (_wheelZoomDelta >= NativeConstants.WHEEL_DELTA)
+        {
+            _wheelZoomDelta -= NativeConstants.WHEEL_DELTA;
+            ZoomIn();
+        }
+        while (_wheelZoomDelta <= -NativeConstants.WHEEL_DELTA)
+        {
+            _wheelZoomDelta += NativeConstants.WHEEL_DELTA;
+            ZoomOut();
+        }
+
+        return true;
+    }
+
     // ── Scrolling ──
 
     bool IScrollable.HandleScroll(int delta, bool horizontal)

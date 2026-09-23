@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `StartupZoomLevel` (a level for one run, never saved).
 - `ZoomBootstrap` and `SettingsBootstrap.EnsureStore`: the zoom startup rule and the shared settings store
   setup, callable without a message loop.
+- `CodeDisplay.ZoomRequested` and `CodeZoomRequest`: with a subscriber, the editor's ZoomIn / ZoomOut /
+  ResetZoom raise a request instead of resizing the editor, so a host can keep one font size for every
+  editor. `CodeDisplay.WheelZoom` (default off) makes Ctrl+wheel call them once per full notch.
 - `IJobClient.CancelAsync(string jobId)` cancels a job. A job that has not started becomes
   `Cancelled` immediately; a running job is signalled and reaches `Cancelled` when it stops.
 - `JobState.Cancelled`, `JobRecord.CancellationRequestedAt`, and `JobStatistics.Cancelled`.
