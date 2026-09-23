@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Darkraise.Extensions;
 using Darkraise.Games.SpaceRanger.Helpers;
 using Darkraise.Games.SpaceRanger.Models;
@@ -10,6 +11,13 @@ namespace Darkraise.Games.SpaceRanger.Loaders;
 /// </summary>
 public static class ModuleInfoLoader
 {
+    // Russian is the unsuffixed slot, so a stray "SectionRus" is left in AdditionalData rather than
+    // becoming a second Russian; "Eng" has its own named keys above.
+    private static readonly Regex ExtraLanguageKey = new(
+        @"^(Section|SmallDescription|FullDescription)([A-Z][a-z]{2})$",
+        RegexOptions.CultureInvariant
+    );
+
     public static ModuleInfo FromFile(string moduleInfoFile, bool guessEncoding = true)
     {
         if (!File.Exists(moduleInfoFile))
@@ -68,11 +76,41 @@ public static class ModuleInfoLoader
                     moduleInfo.NoNormalResources = int.TryParse(value, out var nnr) ? nnr : null;
                     break;
                 default:
-                    moduleInfo.AdditionalData[name] = value;
+                    if (!TryAddExtraLanguage(moduleInfo, name, value))
+                        moduleInfo.AdditionalData[name] = value;
                     break;
             }
         }
 
         return moduleInfo;
+    }
+
+    private static bool TryAddExtraLanguage(ModuleInfo info, string key, string value)
+    {
+        var match = ExtraLanguageKey.Match(key);
+        if (!match.Success)
+            return false;
+        var code = match.Groups[2].Value;
+        if (code is "Eng" or "Rus")
+            return false;
+
+        if (!info.ExtraLanguages.TryGetValue(code, out var language))
+        {
+            language = new ModuleInfoLanguage();
+            info.ExtraLanguages.Add(code, language);
+        }
+        switch (match.Groups[1].Value)
+        {
+            case ModuleInfo.KeySection:
+                language.Section = value;
+                break;
+            case ModuleInfo.KeySmallDescription:
+                language.SmallDescription = value;
+                break;
+            default:
+                language.FullDescription.Add(value);
+                break;
+        }
+        return true;
     }
 }

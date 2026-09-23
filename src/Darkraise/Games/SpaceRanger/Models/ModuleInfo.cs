@@ -37,6 +37,10 @@ public class ModuleInfo(string filePath)
     public int? NoNormalResources { get; set; }
     public Dictionary<string, string> AdditionalData { get; set; } = [];
 
+    /// <summary>Languages other than Russian and English, keyed by their three-letter code. Ordered so
+    /// they are written back in the order they were read or added.</summary>
+    public OrderedDictionary<string, ModuleInfoLanguage> ExtraLanguages { get; set; } = new(StringComparer.Ordinal);
+
     public override string ToString()
     {
         var sb = new StringBuilder();
@@ -71,6 +75,21 @@ public class ModuleInfo(string filePath)
 
         foreach (var desc in FullDescriptionEng)
             sb.AppendLine($"{KeyFullDescriptionEng}={desc}");
+
+        foreach (var (code, language) in ExtraLanguages)
+        {
+            if (language.IsEmpty)
+                continue;
+
+            // IsNullOrEmpty, matching IsEmpty: a value of one space is kept, as the loader read it.
+            sb.AppendLine();
+            if (!string.IsNullOrEmpty(language.Section))
+                sb.AppendLine($"{KeySection}{code}={language.Section}");
+            if (!string.IsNullOrEmpty(language.SmallDescription))
+                sb.AppendLine($"{KeySmallDescription}{code}={language.SmallDescription}");
+            foreach (var desc in language.FullDescription)
+                sb.AppendLine($"{KeyFullDescription}{code}={desc}");
+        }
 
         return sb.ToString();
     }
