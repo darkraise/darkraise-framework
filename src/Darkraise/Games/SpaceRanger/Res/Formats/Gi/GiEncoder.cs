@@ -50,7 +50,13 @@ public static class GiEncoder
             _ => throw new NotSupportedException($"GiEncoder Type 0 expects Bgra32 or Rgb565 masks; got {options.Masks}."),
         };
 
-        var layer = new GiLayer(StartX: 0, StartY: 0, FinishX: width, FinishY: height, Data: layerData)
+        var layer = new GiLayer(
+            StartX: options.StartX,
+            StartY: options.StartY,
+            FinishX: options.StartX + width,
+            FinishY: options.StartY + height,
+            Data: layerData
+        )
         {
             SeekOffset = 0,
             Reserved1 = 0,
@@ -99,7 +105,13 @@ public static class GiEncoder
 
         byte[] layerBytes = GiEncodedStreamEncoder.EncodeRgb565Layer(raw.Pixels, width, height);
 
-        var layer = new GiLayer(StartX: 0, StartY: 0, FinishX: width, FinishY: height, Data: layerBytes)
+        var layer = new GiLayer(
+            StartX: options.StartX,
+            StartY: options.StartY,
+            FinishX: options.StartX + width,
+            FinishY: options.StartY + height,
+            Data: layerBytes
+        )
         {
             SeekOffset = 0,
             Reserved1 = 0,
@@ -133,7 +145,13 @@ public static class GiEncoder
         byte[] layer2 = GiEncodedStreamEncoder.EncodeAlphaShadowLayer(raw.Pixels, width, height);
 
         GiLayer Make(byte[] data) =>
-            new(StartX: 0, StartY: 0, FinishX: width, FinishY: height, Data: data)
+            new(
+                StartX: options.StartX,
+                StartY: options.StartY,
+                FinishX: options.StartX + width,
+                FinishY: options.StartY + height,
+                Data: data
+            )
             {
                 SeekOffset = 0,
                 Reserved1 = 0,
