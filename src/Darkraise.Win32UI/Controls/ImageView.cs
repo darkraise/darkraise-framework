@@ -25,6 +25,9 @@ public class ImageView : Control
     private int _dragY;
     private ImageSampling _sampling;
     private (int X0, int Y0, int X1, int Y1)? _pendingRegion;
+    private DrawRect _paintedRect;
+    private int _paintedImageWidth;
+    private int _paintedImageHeight;
 
     public ImageView()
     {
@@ -184,6 +187,56 @@ public class ImageView : Control
         Invalidate();
     }
 
+    /// <summary>Whether a left-button drag pans. An editor turns it off while a painting tool owns the left button.</summary>
+    public bool LeftDragPans { get; set; } = true;
+
+    public void PanBy(float dx, float dy)
+    {
+        if (!CanPan)
+            return;
+        _panX += dx;
+        _panY += dy;
+        Invalidate();
+    }
+
+    /// <summary>Control-local point to image pixel coordinates, through the rectangle the last paint drew.
+    /// False before the first paint and when the point is outside the image; the out values are then still
+    /// the (out-of-range) coordinates, or zero before any paint.</summary>
+    public bool TryViewToImage(float x, float y, out float px, out float py)
+    {
+        px = 0f;
+        py = 0f;
+        if (_paintedImageWidth <= 0 || _paintedRect.Width <= 0f || _paintedRect.Height <= 0f)
+            return false;
+        (px, py) = ViewToImage(_paintedRect, _paintedImageWidth, _paintedImageHeight, x, y);
+        return px >= 0f && py >= 0f && px < _paintedImageWidth && py < _paintedImageHeight;
+    }
+
+    /// <summary>Where a rectangle of image pixels was drawn by the last paint, in control-local coordinates;
+    /// empty before the first paint.</summary>
+    public RectangleF ImageToView(RectangleF pixels)
+    {
+        if (_paintedImageWidth <= 0 || _paintedRect.Width <= 0f || _paintedRect.Height <= 0f)
+            return default;
+        float sx = _paintedRect.Width / _paintedImageWidth;
+        float sy = _paintedRect.Height / _paintedImageHeight;
+        return new RectangleF(
+            _paintedRect.X + pixels.X * sx,
+            _paintedRect.Y + pixels.Y * sy,
+            pixels.Width * sx,
+            pixels.Height * sy
+        );
+    }
+
+    internal static (float X, float Y) ViewToImage(DrawRect rect, int imageWidth, int imageHeight, float x, float y) =>
+        ((x - rect.X) * imageWidth / rect.Width, (y - rect.Y) * imageHeight / rect.Height);
+
+    protected internal override void OnMouseCaptureLost()
+    {
+        base.OnMouseCaptureLost();
+        _dragging = false;
+    }
+
     /// <summary>Render the alpha channel as opaque grayscale (to inspect transparency).</summary>
     public bool AlphaOnly
     {
@@ -308,6 +361,7 @@ public class ImageView : Control
         _imgH = height;
         _alphaPixels = null;
         _pendingRegion = null;
+        _paintedImageWidth = 0;
         if (_alphaOnly)
             BuildAlpha();
         Invalidate();
@@ -338,7 +392,7 @@ public class ImageView : Control
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (button == MouseButton.Left && CanPan)
+        if (button == MouseButton.Left && LeftDragPans && CanPan)
         {
             _dragging = true;
             _dragX = x;
@@ -346,7 +400,7 @@ public class ImageView : Control
             // Capture so a mouse-up released outside the control still ends the drag
             // (otherwise the pan would get stuck on).
             if (IsVisualNode)
-                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+                CaptureMouse();
         }
     }
 
@@ -367,7 +421,7 @@ public class ImageView : Control
     {
         base.OnMouseUp(button, x, y);
         if (_dragging && IsVisualNode)
-            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            ReleaseMouseCapture();
         _dragging = false;
     }
 
@@ -402,6 +456,9 @@ public class ImageView : Control
         );
         if (rect.Width <= 0f || rect.Height <= 0f)
             return;
+        _paintedRect = rect;
+        _paintedImageWidth = _imgW;
+        _paintedImageHeight = _imgH;
 
         byte[] buffer;
         if (_alphaOnly)
