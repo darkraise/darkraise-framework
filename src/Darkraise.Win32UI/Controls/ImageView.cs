@@ -23,6 +23,8 @@ public class ImageView : Control
     private bool _dragging;
     private int _dragX;
     private int _dragY;
+    private ImageSampling _sampling;
+    private (int X0, int Y0, int X1, int Y1)? _pendingRegion;
 
     public ImageView()
     {
@@ -197,6 +199,72 @@ public class ImageView : Control
         }
     }
 
+    public ImageSampling Sampling
+    {
+        get => _sampling;
+        set
+        {
+            if (_sampling == value)
+                return;
+            _sampling = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// The caller changed this region of the array it last passed to <see cref="SetImage"/>. The next paint
+    /// copies just that region into the drawing context's cached bitmap instead of uploading the whole image.
+    /// </summary>
+    public void UpdatePixels(int x, int y, int width, int height)
+    {
+        if (_pixels is null)
+            return;
+        int x0 = Math.Max(0, x);
+        int y0 = Math.Max(0, y);
+        int x1 = Math.Min(_imgW, x + width);
+        int y1 = Math.Min(_imgH, y + height);
+        if (x1 <= x0 || y1 <= y0)
+            return;
+        if (_pendingRegion is { } p)
+            (x0, y0, x1, y1) = (Math.Min(x0, p.X0), Math.Min(y0, p.Y0), Math.Max(x1, p.X1), Math.Max(y1, p.Y1));
+        _pendingRegion = (x0, y0, x1, y1);
+        if (_alphaOnly && _alphaPixels is not null)
+            RebuildAlpha(x0, y0, x1, y1);
+        else
+            _alphaPixels = null; // stale now; rebuilt whole the next time the alpha view is shown
+        Invalidate();
+    }
+
+    private void RebuildAlpha(int x0, int y0, int x1, int y1)
+    {
+        for (int y = y0; y < y1; y++)
+        {
+            for (int x = x0; x < x1; x++)
+            {
+                int i = (y * _imgW + x) * 4;
+                byte al = _pixels![i + 3];
+                _alphaPixels![i] = al;
+                _alphaPixels[i + 1] = al;
+                _alphaPixels[i + 2] = al;
+                _alphaPixels[i + 3] = 255;
+            }
+        }
+    }
+
+    /// <summary>Null means "use the linear eight-parameter draw", which keeps a Smooth view byte-identical to before.</summary>
+    internal static BitmapInterpolation? ResolveInterpolation(
+        ImageSampling sampling,
+        float drawWidth,
+        int imageWidth,
+        float uiScale
+    ) =>
+        sampling switch
+        {
+            ImageSampling.Smooth => null,
+            ImageSampling.Nearest => BitmapInterpolation.NearestNeighbor,
+            _ => drawWidth * uiScale > imageWidth + 0.01f ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear,
+        };
+
     private void BuildAlpha()
     {
         if (_pixels is null)
@@ -239,6 +307,7 @@ public class ImageView : Control
         _imgW = width;
         _imgH = height;
         _alphaPixels = null;
+        _pendingRegion = null;
         if (_alphaOnly)
             BuildAlpha();
         Invalidate();
@@ -345,7 +414,20 @@ public class ImageView : Control
         {
             buffer = _pixels;
         }
-        ctx.DrawImageData(buffer, _imgW, _imgH, rect.X, rect.Y, rect.Width, rect.Height);
+        if (_pendingRegion is { } pending)
+        {
+            _pendingRegion = null;
+            int rw = pending.X1 - pending.X0;
+            int rh = pending.Y1 - pending.Y0;
+            ctx.RefreshImageData(_pixels, _imgW, _imgH, pending.X0, pending.Y0, rw, rh);
+            if (_alphaPixels is not null)
+                ctx.RefreshImageData(_alphaPixels, _imgW, _imgH, pending.X0, pending.Y0, rw, rh);
+        }
+
+        if (ResolveInterpolation(_sampling, rect.Width, _imgW, UiScale) is { } mode)
+            ctx.DrawImageData(buffer, _imgW, _imgH, rect.X, rect.Y, rect.Width, rect.Height, mode);
+        else
+            ctx.DrawImageData(buffer, _imgW, _imgH, rect.X, rect.Y, rect.Width, rect.Height);
     }
 
     internal readonly record struct DrawRect(float X, float Y, float Width, float Height);
