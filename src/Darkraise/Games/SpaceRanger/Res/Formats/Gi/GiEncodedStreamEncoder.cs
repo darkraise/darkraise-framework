@@ -83,7 +83,9 @@ internal static class GiEncodedStreamEncoder
             {
                 bool writes = PixelQualifiesAt(bgra32Pixels, rowStart + x, qualifies);
                 int run = 0;
-                while (x + run < end && run < MaxRunLength && PixelQualifiesAt(bgra32Pixels, rowStart + x + run, qualifies) == writes)
+                while (
+                    x + run < end && run < MaxRunLength && PixelQualifiesAt(bgra32Pixels, rowStart + x + run, qualifies) == writes
+                )
                     run++;
                 if (writes)
                 {
