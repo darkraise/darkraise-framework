@@ -73,11 +73,13 @@ public static class GiReader
             uint layerReserved1 = reader.ReadUInt32LE();
             uint layerReserved2 = reader.ReadUInt32LE();
 
-            if ((uint)lStartX > 0xFFFFFFu)
+            // Negative starts are real: vanilla frames can begin left of the origin. Only a magnitude no image
+            // could have is treated as an uninitialised field.
+            if (lStartX is > 0xFFFFFF or < -0xFFFFFF)
             {
                 lStartX = 0;
             }
-            if ((uint)lStartY > 0xFFFFFFu)
+            if (lStartY is > 0xFFFFFF or < -0xFFFFFF)
             {
                 lStartY = 0;
             }
