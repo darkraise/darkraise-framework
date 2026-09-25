@@ -147,6 +147,7 @@ public partial class Window : ContainerControl
     private bool _trackingMouse;
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
     private CharSwallowLatch _charSwallow;
+    private CharSwallowLatch _sysCharSwallow;
 
     // Per-monitor-V2 DPI times app zoom: the visual tree, layout, and input all run in logical units
     // (1 unit == 1 px at 96 DPI and zoom 1.0). The render target maps logical to physical via its DPI,
@@ -392,6 +393,28 @@ public partial class Window : ContainerControl
     /// it, because that hook is single-owner and an app that turns zoom on keeps it.</summary>
     internal bool DispatchPreviewChord(KeyChord chord) =>
         AppZoom.HandleChord(chord) || AppPreviewKeyDown?.Invoke(chord) == true || PreviewKeyDown?.Invoke(chord) == true;
+
+    /// <summary>
+    /// Offers an Alt chord that arrived as WM_SYSKEYDOWN to the same preview hooks a WM_KEYDOWN chord reaches.
+    /// Alt itself and F10 keep their menubar meaning and are never offered. A claimed chord arms the swallow of
+    /// this keystroke's WM_SYSCHAR, which DefWindowProc would turn into SC_KEYMENU and a beep.
+    /// </summary>
+    internal bool DispatchSystemChord(int keyCode, bool ctrl, bool shift, bool alt)
+    {
+        _sysCharSwallow.OnKeyDown();
+        if (!alt || keyCode == VirtualKeys.Alt || keyCode == VirtualKeys.F10)
+            return false;
+        if (!DispatchPreviewChord(new KeyChord(keyCode, ctrl, shift, Alt: true)))
+            return false;
+        _sysCharSwallow.OnKeyDownSwallowed();
+        return true;
+    }
+
+    /// <summary>True when this WM_SYSCHAR belongs to a chord <see cref="DispatchSystemChord"/> claimed.</summary>
+    internal bool SwallowSysChar() => _sysCharSwallow.OnChar();
+
+    /// <summary>WM_SYSKEYDOWN's context code: set when Alt was held as the key went down.</summary>
+    internal static bool AltContext(IntPtr lParam) => (lParam.ToInt64() & (1L << 29)) != 0;
 
     /// <summary>
     /// Optional custom title bar. When non-null the OS caption is suppressed
@@ -1420,10 +1443,16 @@ public partial class Window : ContainerControl
                     // code to the focused control's OnKeyDown chain rather than the raw VK_DOWN.
                     if (vk == VirtualKeys.Down && _inputRouter.BubbleKeyDown(_inputRouter.FocusedControl, VirtualKeys.AltDown))
                         return IntPtr.Zero;
+                    if (DispatchSystemChord(vk, InputState.IsKeyDown(0x11), shift, AltContext(lParam)))
+                        return IntPtr.Zero;
                     break;
                 }
                 case NativeConstants.WM_SYSKEYUP:
                     if (_inputRouter.HandleSystemKeyUp((int)wParam))
+                        return IntPtr.Zero;
+                    break;
+                case NativeConstants.WM_SYSCHAR:
+                    if (SwallowSysChar())
                         return IntPtr.Zero;
                     break;
                 case NativeConstants.WM_KEYUP:

@@ -119,18 +119,27 @@ public class TextBox : Control, IFrameTickable
 
     /// <summary>
     /// The EDIT holds OS keyboard focus while its field is focused, so Alt reaches it rather than the window,
-    /// and its default proc would turn the release into SC_KEYMENU. Alt goes to the window's router instead;
-    /// any other system key keeps its native handling (Shift+F10 included) and only disarms a pending Alt.
+    /// and its default proc would turn the release into SC_KEYMENU. Alt goes to the window's router instead.
+    /// Any other Alt+key is offered to the window's preview chords, and a claimed chord's WM_SYSCHAR swallowed;
+    /// anything unclaimed keeps its native handling (Shift+F10 included) and only disarms a pending Alt.
     /// </summary>
     internal static bool RouteSystemKey(Window? window, uint msg, int vk, IntPtr lParam)
     {
         if (window?.InputRouter is not { } router)
             return false;
+        if (msg == NativeConstants.WM_SYSCHAR)
+            return window.SwallowSysChar();
         if (vk != VirtualKeys.Alt)
         {
-            if (msg == NativeConstants.WM_SYSKEYDOWN)
-                router.DisarmAlt();
-            return false;
+            if (msg != NativeConstants.WM_SYSKEYDOWN)
+                return false;
+            router.DisarmAlt();
+            return window.DispatchSystemChord(
+                vk,
+                InputState.IsKeyDown(VkControl),
+                InputState.IsKeyDown(0x10),
+                Window.AltContext(lParam)
+            );
         }
         return msg == NativeConstants.WM_SYSKEYDOWN
             ? router.HandleSystemKeyDown(vk, Window.IsKeyRepeat(lParam), InputState.IsKeyDown(VkControl))
@@ -146,7 +155,13 @@ public class TextBox : Control, IFrameTickable
                 return NativeMethods.SendMessage(parent, msg, wParam, lParam);
         }
         else if (
-            (msg is NativeConstants.WM_SYSKEYDOWN or NativeConstants.WM_SYSKEYUP or NativeConstants.WM_KEYUP)
+            (
+                msg
+                is NativeConstants.WM_SYSKEYDOWN
+                    or NativeConstants.WM_SYSKEYUP
+                    or NativeConstants.WM_KEYUP
+                    or NativeConstants.WM_SYSCHAR
+            )
             && _editInstances.TryGetValue(hWnd, out var altOwner)
             && RouteSystemKey(altOwner.OwnerWindow ?? altOwner.FindOwnerWindow(), msg, (int)wParam, lParam)
         )
