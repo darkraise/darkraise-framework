@@ -119,22 +119,41 @@ public static class KtexDecoder
 }
 
 /// <summary>
-/// Writer for Klei KTEX textures: encodes straight RGBA8 (top-down) into a single-mip
-/// KTEX (DXT5 by default; DXT1 for opaque). Reverses the decoder's vertical flip so a
+/// Writer for Klei KTEX textures: encodes straight RGBA8 (top-down) into a single-mip KTEX
+/// as DXT1, DXT5 or raw RGBA. Reverses the decoder's vertical flip so a
 /// decode→encode→decode round-trip preserves orientation. Pure BCL.
 /// </summary>
 public static class KtexEncoder
 {
     private const uint Magic = 0x5845544B; // 'KTEX'
 
+    /// <summary>The widest single-mip texture of this format whose row pitch fits the header's u16 field.</summary>
+    public static int MaxWidth(KtexPixelFormat format) =>
+        format switch
+        {
+            KtexPixelFormat.Dxt1 => 16384,
+            KtexPixelFormat.Dxt5 => ushort.MaxValue / 16 * 4,
+            KtexPixelFormat.Rgba => ushort.MaxValue / 4,
+            _ => throw new NotSupportedException($"KtexEncoder writes Dxt1, Dxt5 or Rgba; got {format}."),
+        };
+
     public static byte[] Encode(byte[] rgba, int width, int height, KtexPixelFormat format = KtexPixelFormat.Dxt5)
     {
+        int maxWidth = MaxWidth(format);
+        if (width <= 0 || width > maxWidth || height is <= 0 or > 16384)
+            throw new ArgumentOutOfRangeException(
+                nameof(width),
+                $"A {format} KTEX must be 1-{maxWidth} px wide and 1-16384 px tall; got {width} x {height}."
+            );
+
         // Klei stores rows bottom-up; the decoder flips on read, so flip on write.
         var flipped = FlipVertical(rgba, width, height);
-        byte[] data =
-            format == KtexPixelFormat.Dxt1
-                ? BlockCompression.EncodeBc1(flipped, width, height)
-                : BlockCompression.EncodeBc3(flipped, width, height);
+        byte[] data = format switch
+        {
+            KtexPixelFormat.Dxt1 => BlockCompression.EncodeBc1(flipped, width, height),
+            KtexPixelFormat.Rgba => RgbaToBgra(flipped),
+            _ => BlockCompression.EncodeBc3(flipped, width, height),
+        };
 
         uint header = 0;
         header |= ((uint)format & 0x1F) << 4; // pixel format
@@ -142,9 +161,9 @@ public static class KtexEncoder
         header |= (1u & 0x1F) << 13; // mipmap count = 1
         header |= 0xFFFu << 20; // fill bits (Klei convention)
 
-        int blocksPerRow = (width + 3) / 4;
-        int blockBytes = format == KtexPixelFormat.Dxt1 ? 8 : 16;
-        ushort pitch = (ushort)(blocksPerRow * blockBytes);
+        ushort pitch = checked(
+            (ushort)(format == KtexPixelFormat.Rgba ? width * 4 : (width + 3) / 4 * (format == KtexPixelFormat.Dxt1 ? 8 : 16))
+        );
 
         using var ms = new MemoryStream();
         WriteU32(ms, Magic);
@@ -164,6 +183,19 @@ public static class KtexEncoder
         for (int y = 0; y < height; y++)
             Array.Copy(rgba, y * stride, outp, (height - 1 - y) * stride, stride);
         return outp;
+    }
+
+    private static byte[] RgbaToBgra(byte[] rgba)
+    {
+        var bgra = new byte[rgba.Length];
+        for (int i = 0; i + 3 < rgba.Length; i += 4)
+        {
+            bgra[i] = rgba[i + 2];
+            bgra[i + 1] = rgba[i + 1];
+            bgra[i + 2] = rgba[i];
+            bgra[i + 3] = rgba[i + 3];
+        }
+        return bgra;
     }
 
     private static void WriteU16(Stream s, ushort v)
