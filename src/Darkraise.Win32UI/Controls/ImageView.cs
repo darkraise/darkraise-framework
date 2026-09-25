@@ -373,6 +373,7 @@ public class ImageView : Control
         _alphaPixels = null;
         _imgW = 0;
         _imgH = 0;
+        _paintedImageWidth = 0;
         Invalidate();
     }
 

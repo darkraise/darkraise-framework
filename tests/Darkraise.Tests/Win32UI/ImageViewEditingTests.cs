@@ -113,6 +113,16 @@ public class ImageViewEditingTests
     }
 
     [Fact]
+    public void AfterClearImage_NothingMaps()
+    {
+        using var view = Mapped(2f);
+        Paint(view);
+        view.ClearImage();
+        Assert.False(view.TryViewToImage(100f, 100f, out _, out _));
+        Assert.Equal(RectangleF.Empty, view.ImageToView(new RectangleF(0f, 0f, 1f, 1f)));
+    }
+
+    [Fact]
     public void TryViewToImage_AtZoomTwo_MapsTheCentre()
     {
         using var view = Mapped(2f);
