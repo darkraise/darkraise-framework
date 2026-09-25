@@ -1563,12 +1563,12 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     internal long ImageBytesDrawnThisFrame { get; private set; }
 
     /// <summary>
-    /// Blit premultiplied BGRA8 pixels into the destination rect (the current transform applies).
-    /// Bitmaps are cached against <paramref name="bgraPremultiplied"/>'s REFERENCE (least recently drawn
-    /// evicted past a byte budget), so callers must hand over a new array to show new pixels — mutating
-    /// one already drawn keeps the old image.
+    /// Blit premultiplied BGRA8 pixels into the destination rect (the current transform applies), linearly
+    /// filtered. Bitmaps are cached against <paramref name="bgraPremultiplied"/>'s REFERENCE (least recently
+    /// drawn evicted past a byte budget), so callers must hand over a new array, or call
+    /// <see cref="RefreshImageData"/>, to show new pixels.
     /// </summary>
-    public unsafe void DrawImageData(
+    public void DrawImageData(
         byte[] bgraPremultiplied,
         int width,
         int height,
@@ -1577,6 +1577,72 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         float dw,
         float dh,
         float opacity = 1f
+    ) => DrawImageDataCore(bgraPremultiplied, width, height, dx, dy, dw, dh, 1, opacity);
+
+    public void DrawImageData(
+        byte[] bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        BitmapInterpolation interpolation,
+        float opacity = 1f
+    ) =>
+        DrawImageDataCore(
+            bgraPremultiplied,
+            width,
+            height,
+            dx,
+            dy,
+            dw,
+            dh,
+            interpolation == BitmapInterpolation.NearestNeighbor ? 0 : 1,
+            opacity
+        );
+
+    /// <summary>Region copies <see cref="RefreshImageData"/> made into a cached bitmap.</summary>
+    internal int ImageRegionRefreshesForTest { get; private set; }
+
+    public void RefreshImageData(byte[] bgraPremultiplied, int width, int height, int x, int y, int regionWidth, int regionHeight)
+    {
+        if (regionWidth <= 0 || regionHeight <= 0 || x < 0 || y < 0 || x + regionWidth > width || y + regionHeight > height)
+            return;
+        if (bgraPremultiplied.Length < (long)width * height * 4)
+            return;
+        // A miss needs nothing: the next DrawImageData uploads the whole array, new pixels included.
+        if (!_imageIndex.TryGetValue(bgraPremultiplied, out var node) || node.Value.Width != width || node.Value.Height != height)
+            return;
+        try
+        {
+            int stride = width * 4;
+            var rect = new D2D1_RECT_U((uint)x, (uint)y, (uint)(x + regionWidth), (uint)(y + regionHeight));
+            int hr = D2D1Interfaces.Bitmap_CopyFromMemory(
+                node.Value.Bitmap,
+                rect,
+                bgraPremultiplied.AsSpan(y * stride + x * 4),
+                (uint)stride
+            );
+            if (hr >= 0)
+                ImageRegionRefreshesForTest++;
+        }
+        catch
+        {
+            // Same contract as a draw: paint must never throw.
+        }
+    }
+
+    private unsafe void DrawImageDataCore(
+        byte[] bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        int mode,
+        float opacity
     )
     {
         if (width <= 0 || height <= 0)
@@ -1593,14 +1659,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
                 return;
 
             var dst = new D2D1_RECT_F(dx, dy, dx + dw, dy + dh);
-            _rt.DrawBitmap(
-                bmpPtr,
-                (IntPtr)(&dst),
-                Math.Clamp(opacity, 0f, 1f),
-                1 /* linear */
-                ,
-                IntPtr.Zero
-            );
+            _rt.DrawBitmap(bmpPtr, (IntPtr)(&dst), Math.Clamp(opacity, 0f, 1f), mode, IntPtr.Zero);
         }
         catch
         {

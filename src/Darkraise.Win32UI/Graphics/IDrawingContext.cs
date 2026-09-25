@@ -237,6 +237,31 @@ public interface IDrawingContext : IDisposable
         // No-op default.
     }
 
+    /// <summary>
+    /// <see cref="DrawImageData(byte[], int, int, float, float, float, float, float)"/> with an explicit
+    /// sampling mode. The default forwards to that member, so a backend that implements only it still draws.
+    /// </summary>
+    void DrawImageData(
+        byte[] bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        BitmapInterpolation interpolation,
+        float opacity = 1f
+    ) => DrawImageData(bgraPremultiplied, width, height, dx, dy, dw, dh, opacity);
+
+    /// <summary>
+    /// The caller changed this region of an array it already drew. A backend that caches uploads by array
+    /// reference copies the region into the cached bitmap; one that does not cache has nothing to do.
+    /// </summary>
+    void RefreshImageData(byte[] bgraPremultiplied, int width, int height, int x, int y, int regionWidth, int regionHeight)
+    {
+        // No-op default.
+    }
+
     // ── Retained bitmaps (FX-01) ──
 
     /// <summary>
