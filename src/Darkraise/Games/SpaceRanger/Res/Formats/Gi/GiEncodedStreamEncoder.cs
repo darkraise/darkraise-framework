@@ -7,7 +7,7 @@ namespace Darkraise.Games.SpaceRanger.Res.Formats.Gi;
 /// <summary>
 /// Encodes a Bgra32 source row buffer into the RLE byte stream used by GIType 1, 2, and 3
 /// layer payloads. Inverse of GiEncodedStreamDecoder.WalkStream — same control-byte vocabulary
-/// (0x00 no-op, 0x01..0x7F skip-run, 0x80 row-skip, 0x81..0xFF write-run).
+/// (0x00/0x80 end of row, 0x01..0x7F skip-run, 0x81..0xFF write-run).
 /// </summary>
 internal static class GiEncodedStreamEncoder
 {
@@ -71,51 +71,38 @@ internal static class GiEncodedStreamEncoder
         WritePixelData writePixel
     )
     {
-        int totalPixels = width * height;
-        int idx = 0;
-
-        while (idx < totalPixels)
+        for (int y = 0; y < height; y++)
         {
-            int rowStart = (idx / width) * width;
-            bool atRowStart = idx == rowStart;
+            int rowStart = y * width;
+            int end = width;
+            while (end > 0 && !PixelQualifiesAt(bgra32Pixels, rowStart + end - 1, qualifies))
+                end--;
 
-            // Row-skip optimization: emit 0x80 when starting a row that has no qualifying pixels.
-            if (atRowStart && RowHasNoQualifyingPixels(bgra32Pixels, rowStart, width, qualifies))
+            int x = 0;
+            while (x < end)
             {
-                body.WriteByte(0x80);
-                idx += width;
-                continue;
+                bool writes = PixelQualifiesAt(bgra32Pixels, rowStart + x, qualifies);
+                int run = 0;
+                while (x + run < end && run < MaxRunLength && PixelQualifiesAt(bgra32Pixels, rowStart + x + run, qualifies) == writes)
+                    run++;
+                if (writes)
+                {
+                    body.WriteByte((byte)(0x80 | run));
+                    for (int n = 0; n < run; n++)
+                    {
+                        int off = (rowStart + x + n) * 4;
+                        writePixel(bgra32Pixels[off], bgra32Pixels[off + 1], bgra32Pixels[off + 2], bgra32Pixels[off + 3], body);
+                    }
+                }
+                else
+                {
+                    body.WriteByte((byte)run);
+                }
+                x += run;
             }
 
-            if (!PixelQualifiesAt(bgra32Pixels, idx, qualifies))
-            {
-                // Skip-run of non-qualifying pixels, bounded by row end and 127.
-                int rowEnd = rowStart + width;
-                int run = 0;
-                while (idx + run < rowEnd && run < MaxRunLength && !PixelQualifiesAt(bgra32Pixels, idx + run, qualifies))
-                {
-                    run++;
-                }
-                body.WriteByte((byte)run);
-                idx += run;
-            }
-            else
-            {
-                // Write-run of qualifying pixels, bounded by row end and 127.
-                int rowEnd = rowStart + width;
-                int run = 0;
-                while (idx + run < rowEnd && run < MaxRunLength && PixelQualifiesAt(bgra32Pixels, idx + run, qualifies))
-                {
-                    run++;
-                }
-                body.WriteByte((byte)(0x80 | run));
-                for (int n = 0; n < run; n++)
-                {
-                    int off = (idx + n) * 4;
-                    writePixel(bgra32Pixels[off + 0], bgra32Pixels[off + 1], bgra32Pixels[off + 2], bgra32Pixels[off + 3], body);
-                }
-                idx += run;
-            }
+            // The decoder moves to the next row only on 0x00/0x80, so every row ends with one, empty or not.
+            body.WriteByte(0x80);
         }
     }
 
@@ -123,18 +110,6 @@ internal static class GiEncodedStreamEncoder
     {
         int off = pixelIndex * 4;
         return qualifies(pixels[off + 0], pixels[off + 1], pixels[off + 2], pixels[off + 3]);
-    }
-
-    private static bool RowHasNoQualifyingPixels(byte[] pixels, int rowStartPixel, int width, PixelQualifies qualifies)
-    {
-        for (int x = 0; x < width; x++)
-        {
-            if (PixelQualifiesAt(pixels, rowStartPixel + x, qualifies))
-            {
-                return false;
-            }
-        }
-        return true;
     }
 
     // ---- predicates ----
