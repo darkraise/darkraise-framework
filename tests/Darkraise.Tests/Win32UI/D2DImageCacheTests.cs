@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using System.Runtime.CompilerServices;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
 
@@ -209,5 +210,68 @@ public class D2DImageCacheTests
 
         Assert.Equal(0, ctx.ImageCacheCountForTest);
         Assert.Equal(0, ctx.ImageCacheBytesForTest);
+    }
+
+    [Fact]
+    public void RefreshImageData_CopiesTheRegionIntoTheCachedBitmap_WithoutReupload()
+    {
+        int uploads = -1;
+        int refreshes = -1;
+        var image = Pixels(8, 8, 255);
+
+        var surface = D2DOffscreenHarness.Render(
+            Size,
+            ctx =>
+            {
+                ctx.DrawImageData(image, 8, 8, 0, 0, 8, 8);
+                int i = (3 * 8 + 2) * 4;
+                image[i] = 0;
+                image[i + 1] = 0;
+                image[i + 2] = 0;
+                ctx.RefreshImageData(image, 8, 8, 2, 3, 1, 1);
+                ctx.DrawImageData(image, 8, 8, 0, 0, 8, 8);
+                uploads = ctx.ImageUploadsForTest;
+                refreshes = ctx.ImageRegionRefreshesForTest;
+            }
+        );
+
+        Assert.Equal(1, uploads);
+        Assert.Equal(1, refreshes);
+        Assert.Equal(((byte)0, (byte)0, (byte)0, (byte)255), surface.At(2, 3));
+        Assert.Equal(((byte)255, (byte)255, (byte)255, (byte)255), surface.At(4, 4));
+    }
+
+    [Fact]
+    public void RefreshImageData_OnAnUncachedArray_DoesNothing()
+    {
+        int refreshes = -1;
+        D2DOffscreenHarness.Render(
+            Size,
+            ctx =>
+            {
+                ctx.RefreshImageData(Pixels(8, 8, 1), 8, 8, 0, 0, 2, 2);
+                refreshes = ctx.ImageRegionRefreshesForTest;
+            }
+        );
+        Assert.Equal(0, refreshes);
+    }
+
+    [Fact]
+    public void NearestNeighbour_KeepsHardPixelEdges_WhereLinearBlends()
+    {
+        static byte[] RedThenBlue() => [0, 0, 255, 255, 255, 0, 0, 255];
+
+        var nearest = D2DOffscreenHarness.Render(
+            Size,
+            ctx => ctx.DrawImageData(RedThenBlue(), 2, 1, 0, 0, 32, 32, BitmapInterpolation.NearestNeighbor)
+        );
+        var linear = D2DOffscreenHarness.Render(
+            Size,
+            ctx => ctx.DrawImageData(RedThenBlue(), 2, 1, 0, 0, 32, 32, BitmapInterpolation.Linear)
+        );
+
+        Assert.Equal(((byte)0, (byte)0, (byte)255, (byte)255), nearest.At(15, 16));
+        Assert.Equal(((byte)255, (byte)0, (byte)0, (byte)255), nearest.At(16, 16));
+        Assert.NotEqual(((byte)0, (byte)0, (byte)255, (byte)255), linear.At(15, 16));
     }
 }
