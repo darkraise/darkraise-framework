@@ -12,7 +12,7 @@ namespace Darkraise.Games.SpaceRanger.Loaders;
 public static class ModuleInfoLoader
 {
     // Russian is the unsuffixed slot, so a stray "SectionRus" is left in AdditionalData rather than
-    // becoming a second Russian; "Eng" has its own named keys above.
+    // becoming a second Russian; "Eng" has its own named keys in the switch below.
     private static readonly Regex ExtraLanguageKey = new(
         @"^(Section|SmallDescription|FullDescription)([A-Z][a-z]{2})$",
         RegexOptions.CultureInvariant
