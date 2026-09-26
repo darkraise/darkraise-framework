@@ -132,32 +132,62 @@ internal static class GiEncodedStreamEncoder
         sink.WriteByte((byte)((packed >> 8) & 0xFF));
     }
 
+    /// <summary>
+    /// The stored color is premultiplied, and the decoder divides it back out with its own rounding, so a
+    /// naive premultiply-and-quantize does not invert it: a pixel read from a file came back up to 11 levels
+    /// off when saved. Each channel instead takes the stored value the decoder turns into the nearest color,
+    /// which for a pixel that was itself decoded is the one it came from.
+    /// </summary>
     private static void WritePremultipliedRgb565(byte b, byte g, byte r, byte a, Stream sink)
     {
-        // Pre-multiply BGR by alpha/255 before quantizing to 565.
-        int bm = (b * a + 127) / 255;
-        int gm = (g * a + 127) / 255;
-        int rm = (r * a + 127) / 255;
-        int r5 = (rm * 31 + 127) / 255;
-        int g6 = (gm * 63 + 127) / 255;
-        int b5 = (bm * 31 + 127) / 255;
+        int level = 63 - Shadow(a);
+        int r5 = NearestStored.Five[level][r];
+        int g6 = NearestStored.Six[level][g];
+        int b5 = NearestStored.Five[level][b];
         ushort packed = (ushort)((r5 << 11) | (g6 << 5) | b5);
         sink.WriteByte((byte)(packed & 0xFF));
         sink.WriteByte((byte)((packed >> 8) & 0xFF));
     }
 
-    private static void WriteAlphaShadow(byte b, byte g, byte r, byte a, Stream sink)
+    private static void WriteAlphaShadow(byte b, byte g, byte r, byte a, Stream sink) => sink.WriteByte((byte)Shadow(a));
+
+    // alpha = (63 - input) * 4 in the decoder, so input = 63 - (alpha / 4) clamped to 0..63.
+    private static int Shadow(byte a) => Math.Clamp(63 - (a / 4), 0, 63);
+
+    /// <summary>For each stored alpha level (alpha = level * 4) and each 8-bit target, the 5- or 6-bit value the
+    /// decoder turns into the color closest to that target. Built once, from the decoder's own arithmetic.</summary>
+    private static class NearestStored
     {
-        // alpha = (63 - input) * 4 in the decoder, so input = 63 - (alpha / 4) clamped to 0..63.
-        int shadow = 63 - (a / 4);
-        if (shadow < 0)
+        public static readonly byte[][] Five = Build(31);
+        public static readonly byte[][] Six = Build(63);
+
+        private static byte[][] Build(int max)
         {
-            shadow = 0;
+            var table = new byte[64][];
+            var decoded = new int[max + 1];
+            for (int level = 0; level < 64; level++)
+            {
+                int alpha = level << 2;
+                for (int value = 0; value <= max; value++)
+                {
+                    byte expanded = GiEncodedStreamDecoder.Expand(value, max);
+                    // A clear pixel keeps its color as stored; the decoder divides only a partial alpha out.
+                    decoded[value] = alpha == 0 ? expanded : GiEncodedStreamDecoder.UnPremultiplyChannel(expanded, alpha);
+                }
+                var row = new byte[256];
+                for (int target = 0; target < 256; target++)
+                {
+                    int best = 0;
+                    for (int value = 1; value <= max; value++)
+                    {
+                        if (Math.Abs(decoded[value] - target) < Math.Abs(decoded[best] - target))
+                            best = value;
+                    }
+                    row[target] = (byte)best;
+                }
+                table[level] = row;
+            }
+            return table;
         }
-        if (shadow > 63)
-        {
-            shadow = 63;
-        }
-        sink.WriteByte((byte)shadow);
     }
 }
