@@ -23,6 +23,7 @@ public class StressLayoutTimingTests(ITestOutputHelper output)
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void CorpusSizedComponentLaysOutWithinBudget()
     {
         var graph = LayoutTestGraphs.Clustered(7, 1, 1250, 1500, 300);
