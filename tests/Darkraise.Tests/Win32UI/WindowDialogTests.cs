@@ -453,6 +453,10 @@ public class WindowDialogTests
     // by the generic child.Measure path, where a plain ScrollViewer reports the whole 4096 measure
     // budget and grows the dialog to the work-area clamp. ScrollViewer.HugContent is the opt-in that
     // makes such a body content-driven.
+    // A screen tall enough that MeasureDialog's work-area clamp never engages. Without it these tests
+    // read the real monitor, and a 1024x768 CI runner clamps the tall case below the 620 body cap.
+    private static readonly Size UnclampedWorkArea = new(8000, 8000);
+
     private static (WindowDialog Dialog, ScrollViewer Scroll) HuggingBodyDialog(int childHeight, int footerHeight = 40)
     {
         var scroll = new ScrollViewer { HugContent = true, MaxHeight = 620 };
@@ -473,6 +477,7 @@ public class WindowDialogTests
                 Title = "Editor",
                 Content = body,
                 Buttons = null,
+                WorkAreaForTest = UnclampedWorkArea,
             },
             scroll
         );
@@ -518,6 +523,21 @@ public class WindowDialogTests
 
         Assert.Equal(620, scroll.Height); // MaxHeight, via Control.Measure's clamp
         Assert.True(scroll.MaxScrollY > 0, $"capped body must scroll; MaxScrollY={scroll.MaxScrollY}");
+    }
+
+    [Fact]
+    public void HuggingCustomBody_TallContent_OnAShortScreen_ShrinksBelowMaxHeightAndScrolls()
+    {
+        var (d, scroll) = HuggingBodyDialog(childHeight: 3000);
+        d.WorkAreaForTest = new Size(1024, 600);
+        var size = d.MeasureDialog();
+
+        Assert.Equal(WindowDialog.ClampToWorkArea(int.MaxValue, 600, d.LayoutUiScale), size.Height);
+
+        ArrangeAsShown(d, size);
+
+        Assert.True(scroll.Height < 620, $"the screen, not MaxHeight, should bound the body; height={scroll.Height}");
+        Assert.True(scroll.MaxScrollY > 0, $"clamped body must scroll; MaxScrollY={scroll.MaxScrollY}");
     }
 
     [Fact]

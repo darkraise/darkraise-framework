@@ -324,6 +324,13 @@ public class WindowDialog : Window, IFrameTickable
     /// <summary>The window chrome configured from the variant. Exposed for headless chrome tests.</summary>
     internal WindowChrome ChromeForTest => Chrome;
 
+    /// <summary>
+    /// Physical work-area size <see cref="MeasureDialog"/> clamps against instead of the real monitor.
+    /// Per instance, not a static override on <see cref="ScreenArea"/>, because test classes run in
+    /// parallel and a shared override would leak into them.
+    /// </summary>
+    internal Size? WorkAreaForTest { get; set; }
+
     // ── Composition (eager, HWND-free) ──
     private void BuildContent()
     {
@@ -669,8 +676,13 @@ public class WindowDialog : Window, IFrameTickable
         // the MINIMUM ShowCore pins under Resizable, and a minimum larger than the screen is one the
         // user can never resize back down to. The monitor asked is the one LayoutDpi resolves against
         // — the owner's — because an owned window opens there rather than on the primary.
-        var work = ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle);
-        return ClampToWorkArea(new Size(width, height), new Size(work.Width, work.Height), LayoutUiScale);
+        var workArea = WorkAreaForTest;
+        if (workArea is null)
+        {
+            var work = ScreenArea.GetWorkArea(Handle != IntPtr.Zero ? Handle : OwnerHandle);
+            workArea = new Size(work.Width, work.Height);
+        }
+        return ClampToWorkArea(new Size(width, height), workArea.Value, LayoutUiScale);
     }
 
     /// <summary>
