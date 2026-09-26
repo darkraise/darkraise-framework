@@ -142,6 +142,7 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void LargeGraphRoutesWithinBudget()
     {
         var grid = Build(0f);
@@ -181,13 +182,23 @@ public class NodeGraphRoutingTimingTests(ITestOutputHelper output)
         LayoutResult applied = graph.ApplyLayout(new MetadataLayout());
         Assert.True(applied.Applied);
         graph.EnsureEdgesRouted();
-
-        long elapsed = BestOfThree(graph, "1,200 metadata-classified edges");
         EdgeRoutingMetrics metrics = graph.LastRoutingMetrics!;
 
         output.WriteLine($"conflict candidates={metrics.ConflictCandidates}, bridge candidates={metrics.BridgeCandidates}");
+        Assert.Equal(EdgeCount, metrics.Routed);
         Assert.Equal(0, metrics.ConflictCandidates);
         Assert.Equal(0, metrics.BridgeCandidates);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void LargeGraphWithAppliedRoutingMetadataRoutesWithinBudget()
+    {
+        var graph = BuildMetadataGrid();
+        Assert.True(graph.ApplyLayout(new MetadataLayout()).Applied);
+        graph.EnsureEdgesRouted(); // warm-up: JIT
+
+        long elapsed = BestOfThree(graph, "1,200 metadata-classified edges");
         Assert.True(elapsed < RoutingGateMs, $"metadata-enabled routing took {elapsed} ms");
     }
 

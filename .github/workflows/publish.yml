@@ -71,8 +71,10 @@ jobs:
       - name: Build
         run: dotnet build "Darkraise Framework.slnx" --no-restore -c Release -p:Version=${{ steps.version.outputs.version }}
 
+      # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
+      # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
       - name: Test
-        run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release -p:Version=${{ steps.version.outputs.version }} --logger "trx"
+        run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release -p:Version=${{ steps.version.outputs.version }} --filter "Category!=Timing" --logger "trx"
 
       - name: Upload test results
         if: failure()
