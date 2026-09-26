@@ -284,7 +284,7 @@ public static class GiEncodedStreamDecoder
     /// <c>round(source * 63 / alpha) &lt;&lt; 2</c>. Half-to-even matches the rounding the
     /// ranger-tools reference decoder uses, so output stays comparable against it byte for byte.
     /// </summary>
-    private static byte UnPremultiplyChannel(byte source, int alpha)
+    internal static byte UnPremultiplyChannel(byte source, int alpha)
     {
         int scaled = (int)System.Math.Round(source * 63.0 / alpha, System.MidpointRounding.ToEven) << 2;
         if (scaled > 255)
@@ -304,9 +304,12 @@ public static class GiEncodedStreamDecoder
         int r5 = (packed >> 11) & 0x1F;
         int g6 = (packed >> 5) & 0x3F;
         int b5 = packed & 0x1F;
-        destination[0] = (byte)((b5 * 255 + 1) / 31);
-        destination[1] = (byte)((g6 * 255 + 1) / 63);
-        destination[2] = (byte)((r5 * 255 + 1) / 31);
+        destination[0] = Expand(b5, 31);
+        destination[1] = Expand(g6, 63);
+        destination[2] = Expand(r5, 31);
         destination[3] = 0xFF;
     }
+
+    /// <summary>A 5- or 6-bit channel widened to 8 bits; <paramref name="max"/> is 31 or 63.</summary>
+    internal static byte Expand(int value, int max) => (byte)((value * 255 + 1) / max);
 }

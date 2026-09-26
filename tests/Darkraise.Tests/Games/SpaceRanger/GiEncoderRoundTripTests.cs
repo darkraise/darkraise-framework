@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Darkraise.Games.SpaceRanger.Res.Bitmaps;
 using Darkraise.Games.SpaceRanger.Res.Formats.Gi;
 using Xunit;
@@ -47,6 +48,57 @@ public class GiEncoderRoundTripTests
         Assert.Equal(Width, decoded.Width);
         Assert.Equal(Height, decoded.Height);
         Assert.Equal(source, decoded.Pixels);
+    }
+
+    /// <summary>
+    /// What a Type 2 file decodes to must encode back to the same pixels, or saving an image rewrites pixels
+    /// nobody touched. Every channel value at every alpha the format stores (multiples of 4 below 256), plus
+    /// opaque and clear rows: decoded once, then saved and decoded again.
+    /// </summary>
+    [Fact]
+    public void ShadowType_ADecodedImage_SavesBackToTheSamePixels()
+    {
+        const int width = 256;
+        const int height = 65;
+        var bgra = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        {
+            byte alpha =
+                y == 0 ? (byte)255
+                : y == 64 ? (byte)0
+                : (byte)(y * 4);
+            for (int x = 0; x < width; x++)
+            {
+                int i = (y * width + x) * 4;
+                bgra[i] = (byte)x;
+                bgra[i + 1] = (byte)(255 - x);
+                bgra[i + 2] = (byte)(x * 7);
+                bgra[i + 3] = alpha;
+            }
+        }
+
+        RawBitmap Cycle(byte[] pixels)
+        {
+            var raw = new RawBitmap(width, height, PixelFormat.Bgra32, pixels);
+            var bytes = GiWriter.Write(
+                GiEncoder.Encode(raw, new GiEncodingOptions(GiType.Encoded565WithShadow, BitMasks.Rgb565))
+            );
+            Assert.True(GiReader.TryRead(bytes, out var gi));
+            return GiBitmapConverter.ToRawBitmap(gi!);
+        }
+
+        var opened = Cycle(bgra).Pixels;
+        var saved = Cycle(opened).Pixels;
+        int first = Enumerable
+            .Range(0, width * height)
+            .FirstOrDefault(p => !opened.AsSpan(p * 4, 4).SequenceEqual(saved.AsSpan(p * 4, 4)), -1);
+        Assert.True(
+            first < 0,
+            first < 0
+                ? ""
+                : $"pixel ({first % width}, {first / width}) opened as {string.Join(",", opened.AsSpan(first * 4, 4).ToArray())} "
+                    + $"and saved as {string.Join(",", saved.AsSpan(first * 4, 4).ToArray())}"
+        );
     }
 
     [Fact]
