@@ -241,6 +241,25 @@ public class D2DImageCacheTests
         Assert.Equal(((byte)255, (byte)255, (byte)255, (byte)255), surface.At(4, 4));
     }
 
+    [Theory]
+    [InlineData(1, int.MaxValue, 0, 1)]
+    [InlineData(0, 1, 1, int.MaxValue)]
+    public void RefreshImageData_ARegionWhoseEndOverflows_IsRefused(int x, int regionWidth, int y, int regionHeight)
+    {
+        int refreshes = -1;
+        var image = Pixels(8, 8, 255);
+        D2DOffscreenHarness.Render(
+            Size,
+            ctx =>
+            {
+                ctx.DrawImageData(image, 8, 8, 0, 0, 8, 8);
+                ctx.RefreshImageData(image, 8, 8, x, y, regionWidth, regionHeight);
+                refreshes = ctx.ImageRegionRefreshesForTest;
+            }
+        );
+        Assert.Equal(0, refreshes);
+    }
+
     [Fact]
     public void RefreshImageData_OnAnUncachedArray_DoesNothing()
     {

@@ -1607,7 +1607,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     public void RefreshImageData(byte[] bgraPremultiplied, int width, int height, int x, int y, int regionWidth, int regionHeight)
     {
-        if (regionWidth <= 0 || regionHeight <= 0 || x < 0 || y < 0 || x + regionWidth > width || y + regionHeight > height)
+        // Subtracted rather than added: x + regionWidth can overflow to a negative that passes the bound.
+        if (regionWidth <= 0 || regionHeight <= 0 || x < 0 || y < 0 || regionWidth > width - x || regionHeight > height - y)
             return;
         if (bgraPremultiplied.Length < (long)width * height * 4)
             return;
