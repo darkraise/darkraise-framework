@@ -87,6 +87,9 @@ public sealed class ModuleInfoExtraLanguagesTests : IDisposable
 
         var text = info.ToString();
 
+        // Both present first: IndexOf's -1 for a missing Ger line would otherwise pass the order check.
+        Assert.Contains("SmallDescriptionGer=g", text);
+        Assert.Contains("SmallDescriptionFra=f", text);
         Assert.True(
             text.IndexOf("SmallDescriptionGer=g", StringComparison.Ordinal)
                 < text.IndexOf("SmallDescriptionFra=f", StringComparison.Ordinal)
