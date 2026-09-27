@@ -33,7 +33,9 @@ real OS window — movable outside the app, stackable, taskbar-aware (use `Windo
   target, 16px stroke glyph, vertically centered on the title line.
 - **Body** — `SpacingLg` horizontal inset, `SpacingMd` gap below the header. Body type (13px, `ForegroundMuted` for
   descriptive text, `Foreground` for content the user acts on). When content exceeds the max height, the body alone
-  scrolls; header and footer stay pinned.
+  scrolls; header and footer stay pinned. `BodyInset` (default null) replaces this inset per side, measured from inside
+  the card border and between the header and footer hairlines; `Padding.Zero` is for a body that brings its own
+  padding, such as a tab control.
 - **Footer** — `SpacingLg` inset, buttons right-aligned at `Cell` height with `SpacingSm` gaps; the primary action is
   rightmost. A 1px `BorderSubtle` hairline separates footer from body only while the body is scrollable (it doubles as
   the "more content" cue).
