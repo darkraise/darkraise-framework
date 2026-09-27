@@ -27,7 +27,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     private static readonly System.Collections.Generic.List<Popover> _openPopovers = [];
 
     /// <summary>Every popover open right now, innermost last.</summary>
-    public static IReadOnlyList<Popover> OpenPopovers => _openPopovers;
+    public static IReadOnlyList<Popover> OpenPopovers => [.. _openPopovers];
     private Control? _target;
     private bool _isOpen;
     private bool _isOpening;
