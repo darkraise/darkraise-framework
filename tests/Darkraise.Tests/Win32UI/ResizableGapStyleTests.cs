@@ -29,6 +29,12 @@ public class ResizableGapStyleTests : IDisposable
         return ctx;
     }
 
+    private static RecordingDrawingContext.RecordedRect Band(RecordingDrawingContext ctx) =>
+        Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
+
+    private static List<RecordingDrawingContext.RecordedRect> Dots(RecordingDrawingContext ctx) =>
+        ctx.Rects.Where(r => r.Op == "FillEllipse").ToList();
+
     [Fact]
     public void Default_IsLine()
     {
@@ -36,11 +42,45 @@ public class ResizableGapStyleTests : IDisposable
     }
 
     [Fact]
-    public void Gap_PaintsNothingAtRest()
+    public void Gap_PaintsOnlyTheGripAtRest()
     {
         var ctx = Paint(TwoPane(ResizeHandleStyle.Gap).HandleForTest(0));
 
-        Assert.Empty(ctx.Rects);
+        Assert.Equal(3, Dots(ctx).Count);
+        Assert.All(ctx.Rects, r => Assert.Equal("FillEllipse", r.Op));
+        Assert.All(Dots(ctx), d => Assert.Equal(ThemeManager.Current.ForegroundMuted, d.Color));
+    }
+
+    [Fact]
+    public void Gap_WithoutGrip_PaintsNothingAtRest()
+    {
+        var handle = TwoPane(ResizeHandleStyle.Gap).HandleForTest(0);
+        handle.ShowGrip = false;
+
+        Assert.Empty(Paint(handle).Rects);
+    }
+
+    [Fact]
+    public void Gap_PaintsTheGripOverTheHoverBand()
+    {
+        var handle = TwoPane(ResizeHandleStyle.Gap).HandleForTest(0);
+        handle.OnMouseEnter();
+
+        var ops = Paint(handle).Rects.Select(r => r.Op).ToList();
+
+        Assert.Equal(new[] { "FillRoundedRect", "FillEllipse", "FillEllipse", "FillEllipse" }, ops);
+    }
+
+    [Fact]
+    public void Gap_GripTurnsFullAccentWhilePressed()
+    {
+        var handle = TwoPane(ResizeHandleStyle.Gap).HandleForTest(0);
+        handle.OnMouseEnter();
+        handle.IsPressed = true;
+        var dots = Dots(Paint(handle));
+
+        Assert.Equal(3, dots.Count);
+        Assert.All(dots, d => Assert.Equal(ThemeManager.Current.Primary.Base, d.Color));
     }
 
     [Fact]
@@ -49,7 +89,7 @@ public class ResizableGapStyleTests : IDisposable
         var handle = TwoPane(ResizeHandleStyle.Gap).HandleForTest(0);
         handle.OnMouseEnter();
 
-        var fill = Assert.Single(Paint(handle).Rects);
+        var fill = Band(Paint(handle));
 
         Assert.Equal("FillRoundedRect", fill.Op);
         Assert.Equal(ThemeManager.Current.Primary.Base.WithAlpha(56), fill.Color); // 22%
@@ -71,7 +111,7 @@ public class ResizableGapStyleTests : IDisposable
         ThemeManager.Initialize(theme);
         var handle = TwoPane(ResizeHandleStyle.Gap).HandleForTest(0);
         handle.OnMouseEnter();
-        var hover = Assert.Single(Paint(handle).Rects).Color;
+        var hover = Band(Paint(handle)).Color;
         var tokens = ThemeManager.Current;
 
         foreach (var (name, surface) in new[] { ("SurfaceBase", tokens.SurfaceBase), ("SurfaceSidebar", tokens.SurfaceSidebar) })
@@ -94,9 +134,9 @@ public class ResizableGapStyleTests : IDisposable
         ThemeManager.Initialize(theme);
         var handle = TwoPane(ResizeHandleStyle.Gap).HandleForTest(0);
         handle.OnMouseEnter();
-        var hover = Assert.Single(Paint(handle).Rects).Color;
+        var hover = Band(Paint(handle)).Color;
         handle.IsPressed = true;
-        var pressed = Assert.Single(Paint(handle).Rects).Color;
+        var pressed = Band(Paint(handle)).Color;
         var surface = ThemeManager.Current.SurfaceBase;
 
         Assert.True(LuminanceShift(pressed, surface) > LuminanceShift(hover, surface));
@@ -116,7 +156,7 @@ public class ResizableGapStyleTests : IDisposable
         handle.OnMouseEnter();
         handle.IsPressed = true;
 
-        var fill = Assert.Single(Paint(handle).Rects);
+        var fill = Band(Paint(handle));
 
         Assert.Equal(ThemeManager.Current.Primary.Base.WithAlpha((byte)(255 * 0.45f)), fill.Color);
     }
@@ -127,7 +167,7 @@ public class ResizableGapStyleTests : IDisposable
         var handle = TwoPane(ResizeHandleStyle.Gap).HandleForTest(0);
         handle.OnMouseEnter();
 
-        var fill = Assert.Single(Paint(handle, thickness: 4).Rects);
+        var fill = Band(Paint(handle, thickness: 4));
 
         Assert.True(fill.Radius <= 2f);
         Assert.True(fill.Radius <= ThemeManager.Current.RadiusSm);

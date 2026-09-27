@@ -80,7 +80,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     }
     private bool _showGrip = true;
 
-    /// <summary>How each divider band is drawn. <see cref="ResizeHandleStyle.Gap"/> ignores <see cref="ShowGrip"/>.</summary>
+    /// <summary>How each divider band is drawn. Both styles paint the grip dots while <see cref="ShowGrip"/> is true.</summary>
     public ResizeHandleStyle HandleStyle
     {
         get => _handleStyle;

@@ -207,6 +207,8 @@ internal sealed class ResizableHandle : Control
         if (HandleStyle == ResizeHandleStyle.Gap)
         {
             PaintGap(ctx, area);
+            if (ShowGrip)
+                PaintGrip(ctx, area);
             return;
         }
 
@@ -229,10 +231,17 @@ internal sealed class ResizableHandle : Control
         if (!ShowGrip)
             return;
 
-        // Three dots along the band's long axis: a vertical split shows a horizontal row, a
-        // horizontal split shows a vertical column. ForegroundMuted so the affordance stays visible
-        // against either adjacent surface (a Border/Surface tint would vanish). Hover dims toward
-        // the same accent as the hairline (D6 recipe); pressed/dragging is the full, stronger color.
+        PaintGrip(ctx, area);
+    }
+
+    // Three dots along the band's long axis: a vertical split shows a horizontal row, a
+    // horizontal split shows a vertical column. ForegroundMuted so the affordance stays visible
+    // against either adjacent surface (a Border/Surface tint would vanish). Hover dims toward
+    // the same accent as the hairline (D6 recipe); pressed/dragging is the full, stronger color.
+    // Both styles paint through here so their dots cannot drift apart.
+    private void PaintGrip(IDrawingContext ctx, Rectangle area)
+    {
+        bool horizontal = _owner.Orientation == Orientation.Horizontal;
         float cx = area.X + area.Width / 2f;
         float cy = area.Y + area.Height / 2f;
         var dotColor =
