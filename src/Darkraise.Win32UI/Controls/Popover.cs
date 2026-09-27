@@ -25,6 +25,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     // parent; unrelated (a click on a sibling trigger) closes any prior ones
     // before opening so we don't accumulate orphan popups.
     private static readonly System.Collections.Generic.List<Popover> _openPopovers = [];
+
+    /// <summary>Every popover open right now, innermost last.</summary>
+    public static IReadOnlyList<Popover> OpenPopovers => _openPopovers;
     private Control? _target;
     private bool _isOpen;
     private bool _isOpening;
@@ -383,6 +386,41 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         // dispatching to OnPaint. Re-filling the entire client area here would
         // be a wasted full-window paint over what Clear just did.
         OnPaintContent(e.Context, new Layout.Rectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height));
+    }
+
+    /// <summary>
+    /// Render this open popover to premultiplied BGRA at its logical size, replaying the paint its window
+    /// runs. Null when closed. For documentation captures: the popover is its own top-level window, so a
+    /// capture of the window it belongs to never includes it. DWM draws the rounded corners and the
+    /// border, so neither is in the bitmap.
+    /// </summary>
+    public byte[]? RenderToBitmap(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        if (!IsOpen || _popupWidth <= 0 || _popupHeight <= 0)
+            return null;
+        var rendered = Graphics.ControlRasterizer.Render(
+            _popupWidth,
+            _popupHeight,
+            (ctx, w, h) =>
+            {
+                ctx.FillRectangle(0, 0, w, h, Tokens.SurfaceOverlay);
+                OnPaintContent(ctx, new Layout.Rectangle(0, 0, w, h));
+                if (_adopted is { IsVisualNode: true, Visible: true } content)
+                {
+                    var state = ctx.SaveState();
+                    ctx.Translate(content.X, content.Y);
+                    VisualTreeRenderer.Render(content, ctx, content.Width, content.Height);
+                    ctx.RestoreState(state);
+                }
+            }
+        );
+        if (rendered is not { } r)
+            return null;
+        width = r.Width;
+        height = r.Height;
+        return r.Bgra;
     }
 
     // ── Theme change ──
