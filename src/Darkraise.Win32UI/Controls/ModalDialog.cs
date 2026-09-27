@@ -176,6 +176,44 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     public int? CardHeight { get; set; }
 
     /// <summary>
+    /// The space between the card and its body, per side. Null (the default) keeps the standard inset:
+    /// <see cref="Pad"/> on the left, 6px on the right so a scrollbar sits near the edge, and 16px above
+    /// and below. A value is measured from inside the card's border and between the header and footer
+    /// hairlines, so <see cref="Padding.Zero"/> seats a body that brings its own padding flush against all
+    /// four without covering any of them. With no footer, a flush body reaches into the card's rounded
+    /// bottom corners.
+    /// </summary>
+    public Padding? BodyInset { get; set; }
+
+    // What the card spends on the body beyond the content's own size, per axis. An explicit inset adds
+    // the 1px border on each side, the header hairline (or the top border without a header row) and,
+    // with no footer, the bottom border; the footer's hairline is the footer's own first row.
+    private int BodyChromeWidth => BodyInset is { } inset ? inset.Horizontal + 2 : Pad + BodyPadR;
+
+    private int BodyChromeHeight => BodyInset is { } inset ? inset.Vertical + (Footer is null ? 2 : 1) : BodyPad * 2;
+
+    private Rectangle BodyRect(Rectangle card)
+    {
+        if (BodyInset is not { } inset)
+        {
+            // Equal BodyPad above (below the header divider) and below (above the
+            // footer divider / card bottom) so the content is vertically balanced.
+            int bodyTop = card.Y + HeaderHeight + BodyPad;
+            int bodyBottom = card.Bottom - (Footer is not null ? FooterH : 0) - BodyPad;
+            return new Rectangle(card.X + Pad, bodyTop, card.Width - Pad - BodyPadR, System.Math.Max(bodyBottom - bodyTop, 0));
+        }
+
+        int top = card.Y + HeaderHeight + 1 + inset.Top;
+        int bottom = card.Bottom - (Footer is not null ? FooterH : 1) - inset.Bottom;
+        return new Rectangle(
+            card.X + 1 + inset.Left,
+            top,
+            System.Math.Max(card.Width - BodyChromeWidth, 0),
+            System.Math.Max(bottom - top, 0)
+        );
+    }
+
+    /// <summary>
     /// Whether the Header row (title/icon/close-button + its divider hairline) is reserved and
     /// painted at all. True for every ordinary <see cref="ModalDialog"/>. <see cref="AlertDialog"/>
     /// overrides this to <c>false</c> — modals.md's AlertDialog anatomy has no Header bullet; its
@@ -759,13 +797,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         if (Content is not null)
         {
             Content.IsVisualNode = true;
-            // Equal BodyPad above (below the header divider) and below (above the
-            // footer divider / card bottom) so the content is vertically balanced.
-            int bodyTop = card.Y + HeaderHeight + BodyPad;
-            int bodyBottom = card.Bottom - (Footer is not null ? FooterH : 0) - BodyPad;
-            Content.ArrangeOverride(
-                new Rectangle(card.X + Pad, bodyTop, card.Width - Pad - BodyPadR, System.Math.Max(bodyBottom - bodyTop, 0))
-            );
+            Content.ArrangeOverride(BodyRect(card));
         }
         if (Footer is not null)
         {
@@ -823,8 +855,8 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
         int windowMaxH = System.Math.Max(bounds.Height - OuterMargin * 2, headerH + Pad);
         int autoMaxH = MaxAutoHeight is { } autoCap ? System.Math.Min(autoCap, windowMaxH) : windowMaxH;
         int maxH = CardHeight is { } cardHeight ? System.Math.Min(cardHeight, windowMaxH) : autoMaxH;
-        int innerMaxW = System.Math.Max(maxW - Pad - BodyPadR, 0);
-        int maxBodyH = System.Math.Max(maxH - headerH - BodyPad * 2 - footerReserve, 0);
+        int innerMaxW = System.Math.Max(maxW - BodyChromeWidth, 0);
+        int maxBodyH = System.Math.Max(maxH - headerH - BodyChromeHeight - footerReserve, 0);
 
         // Measure the body. A ScrollViewer fills the finite height we offer (and
         // scrolls); natural content (Stack/Label/etc.) returns its own height, so
@@ -853,12 +885,14 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
             + (int)System.MathF.Ceiling(titleTextW + subtitleTextW)
             + (ShowHeaderRow && ShowCloseButton ? CloseHit + 8 : 0);
 
-        int desiredW = System.Math.Max(System.Math.Max(contentW, footerW), titleW) + Pad * 2;
+        int desiredW = BodyInset is null
+            ? System.Math.Max(System.Math.Max(contentW, footerW), titleW) + Pad * 2
+            : System.Math.Max(contentW + BodyChromeWidth, System.Math.Max(footerW, titleW) + Pad * 2);
         // maxW is already the window-clamped value when CardWidth is set (see above), so using it
         // verbatim here is what actually applies the retro-clamp instead of CardWidth bypassing it.
         int w = CardWidth is not null ? maxW : System.Math.Clamp(desiredW, MinCardW, maxW);
 
-        int bodyH = Content is not null ? BodyPad * 2 + contentH : 0;
+        int bodyH = Content is not null ? BodyChromeHeight + contentH : 0;
         int desiredH = headerH + bodyH + footerReserve;
         // The floor can exceed the cap: headerH + footerReserve is a fixed 116 with a Footer, while
         // maxH shrinks with the window. Math.Clamp THROWS when min > max, so a host shorter than the
