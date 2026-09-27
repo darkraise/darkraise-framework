@@ -521,7 +521,7 @@ public partial class CodeDisplay
         menu.Items.Add(ContextMenuCommand("Find", IconKind.Search, true, RequestFind));
         menu.Items.Add(ContextMenuCommand("Go to Line", IconKind.CornerDownRight, true, () => GoToLineRequested?.Invoke()));
         if (editable)
-            menu.Items.Add(ContextMenuCommand("Go to Symbol", IconKind.Braces, true, ShowGoToSymbol));
+            menu.Items.Add(ContextMenuCommand("Go to Symbol", IconKind.Braces, true, RequestGoToSymbol));
 
         return menu;
     }

@@ -145,6 +145,14 @@ public partial class CodeDisplay
         RaiseStateChanged();
     }
 
+    private void RequestGoToSymbol()
+    {
+        if (GoToSymbolRequested is { } handler)
+            handler();
+        else
+            ShowGoToSymbol();
+    }
+
     private void RefreshSymbolPicker()
     {
         EnsureSymbols(); // use fresh symbols even if the document changed since the picker opened
