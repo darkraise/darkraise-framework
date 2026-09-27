@@ -181,7 +181,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect, IOve
     /// and below. A value is measured from inside the card's border and between the header and footer
     /// hairlines, so <see cref="Padding.Zero"/> seats a body that brings its own padding flush against all
     /// four without covering any of them. With no footer, a flush body reaches into the card's rounded
-    /// bottom corners.
+    /// bottom corners; with <see cref="ShowHeaderRow"/> false too, it reaches the top corners as well.
     /// </summary>
     public Padding? BodyInset { get; set; }
 
