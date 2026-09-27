@@ -739,6 +739,11 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     /// <summary>Raised when the user presses Ctrl+G — a host can use it to prompt for a line number.</summary>
     public event Action? GoToLineRequested;
 
+    /// <summary>Raised by Ctrl+Shift+O and the context menu's "Go to Symbol" INSTEAD of opening the built-in
+    /// picker, once a host handles it: a host with its own symbol navigation takes both over. With no handler
+    /// both open the built-in picker, which <see cref="ShowGoToSymbol"/> still opens directly.</summary>
+    public event Action? GoToSymbolRequested;
+
     // A named scheme (SyntaxThemeName) is resolved HERE, on every access, never stored as a built
     // instance -- storing the resolved SyntaxTheme in _customTheme (as an earlier version of this
     // property did) would snapshot it at assignment time, so it would go stale after a live
