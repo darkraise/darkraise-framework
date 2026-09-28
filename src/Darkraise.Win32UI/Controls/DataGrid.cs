@@ -197,6 +197,20 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     public event Action<int>? RowRightClicked;
 
     /// <summary>
+    /// A single left press on a body row, with the row's source index, after the selection moved. Not
+    /// raised for the header, the scrollbar, a checkbox glyph, a combo cell, a hosted cell control that
+    /// takes the press, or a press inside an open editor.
+    /// </summary>
+    public event Action<int>? RowClicked;
+
+    /// <summary>
+    /// The second press of a left double click on the same body cell, with the row's source index. Same
+    /// exclusions as <see cref="RowClicked"/>. Raised last, after any edit the double click begins, so a
+    /// handler may tear the grid down.
+    /// </summary>
+    public event Action<int>? RowDoubleClicked;
+
+    /// <summary>
     /// Raised before a cell edit is written. Set <see cref="DataGridCellEditEventArgs.Cancel"/>
     /// to veto the commit and keep the editor open.
     /// </summary>

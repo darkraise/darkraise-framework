@@ -370,7 +370,11 @@ public partial class DataGrid
         }
     }
 
-    /// <summary>Managed double-click detection (WM_LBUTTONDBLCLK is not routed to this control).</summary>
+    /// <summary>
+    /// Press-based double-click detection. The router also delivers WM_LBUTTONDBLCLK to
+    /// <see cref="Control.OnMouseDoubleClick"/>, but this path already sits behind every exclusion the
+    /// body press applies (header, hosted controls, editors, checkbox glyphs, combo cells).
+    /// </summary>
     private void HandleCellMouseDown(int displayRow, int col, bool ctrl = false, bool shift = false)
     {
         long now = Environment.TickCount64;
@@ -383,6 +387,7 @@ public partial class DataGrid
         if (isDouble)
         {
             BeginEdit(displayRow, col);
+            RowDoubleClicked?.Invoke(SourceIndex(displayRow));
             return;
         }
 
@@ -390,6 +395,7 @@ public partial class DataGrid
             return; // current edit vetoed → keep editor open, do not move focus or selection
         ApplySelection(displayRow, col, ctrl, shift);
         SetFocusedCell(displayRow, col);
+        RowClicked?.Invoke(SourceIndex(displayRow));
     }
 
     /// <summary>
