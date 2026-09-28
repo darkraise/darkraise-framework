@@ -348,4 +348,46 @@ public class StatusBarTests
             ThemeManager.Initialize();
         }
     }
+
+    [Fact]
+    public void ToneChange_RestylesItemsAlreadyInTheBar()
+    {
+        var bar = new StatusBar();
+        var item = new StatusBarItem { Text = "Game", Prominent = true };
+        bar.AddCell(item);
+        Assert.Equal(ThemeManager.Current.Surface2, item.CurrentBoxStyle.Background);
+
+        bar.Tone = StatusBarTone.Accent;
+
+        Assert.Equal(ThemeManager.Current.Primary.Pressed, item.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void RefreshItemStyles_CatchesAnItemThatWasAwayDuringAToneChange()
+    {
+        var bar = new StatusBar();
+        var host = new Panel();
+        var item = new StatusBarItem { Text = "Game", Prominent = true };
+        host.Add(item);
+        bar.AddCell(host);
+        host.Detach(item);
+        bar.Tone = StatusBarTone.Accent;
+        host.Add(item);
+
+        bar.RefreshItemStyles();
+
+        Assert.Equal(ThemeManager.Current.Primary.Pressed, item.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void Leading_RestylesTheItemsItBrings()
+    {
+        var bar = new StatusBar { Tone = StatusBarTone.Accent };
+        var item = new StatusBarItem { Text = "Game", Prominent = true };
+        _ = item.CurrentBoxStyle; // resolved while detached: neutral
+
+        bar.Leading = item;
+
+        Assert.Equal(ThemeManager.Current.Primary.Pressed, item.CurrentBoxStyle.Background);
+    }
 }
