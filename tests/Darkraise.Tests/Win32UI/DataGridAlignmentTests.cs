@@ -176,6 +176,20 @@ public class DataGridAlignmentTests
     }
 
     [Fact]
+    public void CellText_TrimsToEllipsis()
+    {
+        var col = new DataGridColumn { Header = "Name", ValueGetter = o => ((string)o).ToUpperInvariant() };
+        Assert.Contains(Paint(TextGrid(col)).Texts, t => t.Text == "R0" && t.Trim);
+    }
+
+    [Fact]
+    public void HeaderText_TrimsToEllipsis()
+    {
+        var col = new DataGridColumn { Header = "Name", ValueGetter = o => (string)o };
+        Assert.True(Assert.Single(Paint(TextGrid(col)).Texts, t => t.Text == "Name").Trim);
+    }
+
+    [Fact]
     public void Aligned_SetsBoth_AndReturnsSelf()
     {
         var col = new DataGridColumn();

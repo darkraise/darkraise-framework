@@ -504,7 +504,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     Tokens.FontSizeSm,
                     Tokens.FontWeightBold,
                     hAlign: HAlign(col.EffectiveHeaderAlignment),
-                    vAlign: 1
+                    vAlign: 1,
+                    trim: true
                 );
 
                 if (ownsIcon)
@@ -747,7 +748,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                         Tokens.FontSizeMd,
                         Tokens.FontWeightNormal,
                         hAlign: HAlign(col.Alignment),
-                        vAlign: 1
+                        vAlign: 1,
+                        trim: true
                     );
                 }
 
