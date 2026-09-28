@@ -64,6 +64,7 @@ public class StatusBar : Panel
                 _messageZone.Detach(occupant);
             _leading = value;
             _messageZone.Add(value ?? _message);
+            RefreshItemsIn(value ?? _message);
             RequestHostLayout();
             Invalidate();
         }
@@ -81,6 +82,7 @@ public class StatusBar : Panel
             // The accent band is its own edge; a hairline across its top would read as a seam.
             BorderThickness = value == StatusBarTone.Accent ? new BorderThickness(0, 0, 0, 0) : new BorderThickness(0, 1, 0, 0);
             InvalidateBoxStyle(animate: false);
+            RefreshItemStyles();
             Invalidate();
         }
     }
@@ -93,8 +95,25 @@ public class StatusBar : Panel
     {
         ArgumentNullException.ThrowIfNull(cell);
         _cells.Add(cell);
+        RefreshItemsIn(cell);
         RequestHostLayout();
         Invalidate();
+    }
+
+    /// <summary>
+    /// Re-resolve every <see cref="StatusBarItem"/> in the bar. Items build their colours from the bar's
+    /// <see cref="Tone"/>, so one that was detached while the tone changed keeps the old colours; a caller
+    /// that swaps content inside its own container calls this after the swap.
+    /// </summary>
+    public void RefreshItemStyles() => RefreshItemsIn(this);
+
+    private static void RefreshItemsIn(Control control)
+    {
+        if (control is StatusBarItem item)
+            item.OnBarToneChanged();
+        if (control is ContainerControl container)
+            foreach (var child in container.Children)
+                RefreshItemsIn(child);
     }
 
     /// <summary>Plain text cell — Small/12 in <c>ForegroundMuted</c>.</summary>
