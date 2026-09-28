@@ -21,6 +21,7 @@ public class StatusBar : Panel
     private readonly Inline _messageZone = new();
     private readonly Label _message = MutedLabel(RestingMessage);
     private Control? _leading;
+    private StatusBarTone _tone;
 
     public StatusBar()
     {
@@ -68,6 +69,22 @@ public class StatusBar : Panel
         }
     }
 
+    /// <summary>The bar's fill; <see cref="StatusBarTone.Neutral"/> is the header recipe every bar had before.</summary>
+    public StatusBarTone Tone
+    {
+        get => _tone;
+        set
+        {
+            if (_tone == value)
+                return;
+            _tone = value;
+            // The accent band is its own edge; a hairline across its top would read as a seam.
+            BorderThickness = value == StatusBarTone.Accent ? new BorderThickness(0, 0, 0, 0) : new BorderThickness(0, 1, 0, 0);
+            InvalidateBoxStyle(animate: false);
+            Invalidate();
+        }
+    }
+
     /// <summary>The trailing cells, in the order they were added. Live view of the trailing zone.</summary>
     public IReadOnlyList<Control> Cells => _cells.Children;
 
@@ -102,7 +119,11 @@ public class StatusBar : Panel
     // Setting Control.BorderColor would store a concrete Color and re-apply it verbatim forever, leaving
     // a live theme flip with the previous theme's hairline; leaving it unset resolves to Tokens.Border,
     // one step stronger than the bar's spec. Reading the token here keeps both correct.
-    protected override BoxStyle ComputeBoxStyle() => base.ComputeBoxStyle() with { BorderColor = Tokens.BorderSubtle };
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        var style = base.ComputeBoxStyle() with { BorderColor = Tokens.BorderSubtle };
+        return _tone == StatusBarTone.Accent ? style with { Background = Tokens.Primary.Base } : style;
+    }
 
     protected internal override void OnThemeChanged()
     {

@@ -297,4 +297,55 @@ public class StatusBarTests
         Assert.Equal(pad, messageZone.X);
         Assert.Equal(400 - 2 * pad - cellRow.Width, messageZone.Width);
     }
+
+    // ── Tone ──
+
+    [Fact]
+    public void Tone_DefaultsToNeutral_WithTheHairline()
+    {
+        var bar = new StatusBar();
+
+        Assert.Equal(StatusBarTone.Neutral, bar.Tone);
+        Assert.Equal(new BorderThickness(0, 1, 0, 0), bar.BorderThickness);
+    }
+
+    [Fact]
+    public void AccentTone_FillsWithThePrimaryBase_AndDropsTheHairline()
+    {
+        var bar = new StatusBar { Tone = StatusBarTone.Accent };
+
+        Assert.Equal(ThemeManager.Current.Primary.Base, bar.CurrentBoxStyle.Background);
+        Assert.Equal(new BorderThickness(0, 0, 0, 0), bar.BorderThickness);
+    }
+
+    [Fact]
+    public void BackToNeutral_RestoresTheHeaderRecipe()
+    {
+        var bar = new StatusBar { Tone = StatusBarTone.Accent };
+        bar.Tone = StatusBarTone.Neutral;
+
+        Assert.Equal(new BorderThickness(0, 1, 0, 0), bar.BorderThickness);
+        Assert.NotEqual(ThemeManager.Current.Primary.Base, bar.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void AccentTone_FollowsALiveAccentChange()
+    {
+        try
+        {
+            ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+            var bar = new StatusBar { Tone = StatusBarTone.Accent };
+            var blue = bar.CurrentBoxStyle.Background;
+
+            ThemeManager.SetAccent(AccentPreset.Orange);
+            bar.OnThemeChanged();
+
+            Assert.NotEqual(blue, bar.CurrentBoxStyle.Background);
+            Assert.Equal(ThemeManager.Current.Primary.Base, bar.CurrentBoxStyle.Background);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
 }
