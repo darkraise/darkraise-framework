@@ -375,3 +375,6 @@ credentials.json
 *.pem
 .superpowers/
 docs/superpowers/
+
+# Git worktrees for isolated task execution
+.worktrees/
