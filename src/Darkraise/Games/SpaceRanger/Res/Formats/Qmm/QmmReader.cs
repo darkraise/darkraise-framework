@@ -19,15 +19,26 @@ public static class QmmReader
     internal const uint HeaderV7OldTge = 0x069F6BD7u;
 
     private const int LocationDetailsBeforeChanges = 4 + 1;
-    private const int JumpDetailsAfterId = 4 + 4 + 1 + 4 + 4;
+    private const int JumpDetailsAfterLocations = 1 + 4 + 4;
     private const int ParameterFlags = 4 + 4 + 1 + 3 + 1 + 1 + 1;
 
-    public static QmmQuest Read(ReadOnlySpan<byte> data)
+    public static QmmQuest Read(ReadOnlySpan<byte> data) => Parse(data, null);
+
+    /// <summary>Every text <see cref="Read"/> keeps, with its address and the bytes of its encoded string, in file
+    /// order.</summary>
+    public static IReadOnlyList<QmmTextSpan> ReadTexts(ReadOnlySpan<byte> data)
+    {
+        var spans = new List<QmmTextSpan>();
+        Parse(data, spans);
+        return spans;
+    }
+
+    private static QmmQuest Parse(ReadOnlySpan<byte> data, List<QmmTextSpan>? spans)
     {
         var r = new SpanReader(data);
         try
         {
-            return ReadQuest(ref r);
+            return ReadQuest(ref r, spans);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -35,7 +46,7 @@ public static class QmmReader
         }
     }
 
-    private static QmmQuest ReadQuest(ref SpanReader r)
+    private static QmmQuest ReadQuest(ref SpanReader r, List<QmmTextSpan>? spans)
     {
         uint header = r.ReadUInt32LE();
         int version = header switch
@@ -55,22 +66,22 @@ public static class QmmReader
         int parameterCount = ReadCount(ref r);
         var parameters = new List<QmmParameter>(parameterCount);
         for (int i = 0; i < parameterCount; i++)
-            parameters.Add(ReadParameter(ref r));
+            parameters.Add(ReadParameter(ref r, spans, i));
 
         for (int i = 0; i < 7; i++)
             ReadString(ref r);
         int locationCount = ReadCount(ref r);
         int jumpCount = ReadCount(ref r);
-        string successText = ReadString(ref r);
-        string taskText = ReadString(ref r);
+        string successText = ReadText(ref r, spans, new QmmTextAddress(QmmTextKind.Success, 0, 0));
+        string taskText = ReadText(ref r, spans, new QmmTextAddress(QmmTextKind.Task, 0, 0));
 
         var locations = new List<QmmLocation>(locationCount);
         for (int i = 0; i < locationCount; i++)
-            locations.Add(ReadLocation(ref r));
+            locations.Add(ReadLocation(ref r, spans, i));
 
         var jumps = new List<QmmJump>(jumpCount);
         for (int i = 0; i < jumpCount; i++)
-            jumps.Add(ReadJump(ref r));
+            jumps.Add(ReadJump(ref r, spans, i));
 
         if (r.Remaining != 0)
             throw new ResFormatException("qmm", r.Position, $"{r.Remaining} bytes after the last jump.");
@@ -78,20 +89,22 @@ public static class QmmReader
         return new QmmQuest(version, taskText, successText, parameters, locations, jumps);
     }
 
-    private static QmmParameter ReadParameter(ref SpanReader r)
+    private static QmmParameter ReadParameter(ref SpanReader r, List<QmmTextSpan>? spans, int ordinal)
     {
         r.Skip(ParameterFlags);
         int rangeCount = ReadCount(ref r);
         r.Skip(1);
-        string name = ReadString(ref r);
+        string name = ReadText(ref r, spans, new QmmTextAddress(QmmTextKind.ParameterName, ordinal, 0));
         var ranges = new List<QmmRange>(rangeCount);
         for (int i = 0; i < rangeCount; i++)
         {
             int from = r.ReadInt32LE();
             int to = r.ReadInt32LE();
-            ranges.Add(new QmmRange(from, to, ReadString(ref r)));
+            ranges.Add(
+                new QmmRange(from, to, ReadText(ref r, spans, new QmmTextAddress(QmmTextKind.ParameterRange, ordinal, i)))
+            );
         }
-        string critText = ReadString(ref r);
+        string critText = ReadText(ref r, spans, new QmmTextAddress(QmmTextKind.ParameterCrit, ordinal, 0));
         ReadString(ref r);
         ReadString(ref r);
         ReadString(ref r);
@@ -99,17 +112,17 @@ public static class QmmReader
         return new QmmParameter(name, ranges, critText);
     }
 
-    private static QmmLocation ReadLocation(ref SpanReader r)
+    private static QmmLocation ReadLocation(ref SpanReader r, List<QmmTextSpan>? spans, int ordinal)
     {
         r.Skip(4 + 4 + 4);
         int id = r.ReadInt32LE();
         r.Skip(LocationDetailsBeforeChanges);
-        var changes = ReadChanges(ref r);
+        var changes = ReadChanges(ref r, spans, QmmTextKind.LocationChangeCrit, ordinal);
         int textCount = ReadCount(ref r);
         var texts = new List<string>(textCount);
         for (int i = 0; i < textCount; i++)
         {
-            texts.Add(ReadString(ref r));
+            texts.Add(ReadText(ref r, spans, new QmmTextAddress(QmmTextKind.LocationText, ordinal, i)));
             ReadString(ref r);
             ReadString(ref r);
             ReadString(ref r);
@@ -119,11 +132,13 @@ public static class QmmReader
         return new QmmLocation(id, texts, changes);
     }
 
-    private static QmmJump ReadJump(ref SpanReader r)
+    private static QmmJump ReadJump(ref SpanReader r, List<QmmTextSpan>? spans, int ordinal)
     {
         r.Skip(8 + 4);
         int id = r.ReadInt32LE();
-        r.Skip(JumpDetailsAfterId);
+        int fromLocationId = r.ReadInt32LE();
+        int toLocationId = r.ReadInt32LE();
+        r.Skip(JumpDetailsAfterLocations);
         int conditionCount = ReadCount(ref r);
         for (int i = 0; i < conditionCount; i++)
         {
@@ -135,17 +150,17 @@ public static class QmmReader
             r.Skip(1);
             r.Skip(checked(4 * modCount));
         }
-        var changes = ReadChanges(ref r);
+        var changes = ReadChanges(ref r, spans, QmmTextKind.JumpChangeCrit, ordinal);
         ReadString(ref r);
-        string text = ReadString(ref r);
-        string description = ReadString(ref r);
+        string text = ReadText(ref r, spans, new QmmTextAddress(QmmTextKind.JumpText, ordinal, 0));
+        string description = ReadText(ref r, spans, new QmmTextAddress(QmmTextKind.JumpDescription, ordinal, 0));
         ReadString(ref r);
         ReadString(ref r);
         ReadString(ref r);
-        return new QmmJump(id, text, description, changes);
+        return new QmmJump(id, text, description, changes) { FromLocationId = fromLocationId, ToLocationId = toLocationId };
     }
 
-    private static List<QmmParamChange> ReadChanges(ref SpanReader r)
+    private static List<QmmParamChange> ReadChanges(ref SpanReader r, List<QmmTextSpan>? spans, QmmTextKind kind, int ordinal)
     {
         int count = ReadCount(ref r);
         var changes = new List<QmmParamChange>(count);
@@ -154,13 +169,21 @@ public static class QmmReader
             int parameterNumber = r.ReadInt32LE();
             r.Skip(4 + 1 + 1);
             ReadString(ref r);
-            string critText = ReadString(ref r);
+            string critText = ReadText(ref r, spans, new QmmTextAddress(kind, ordinal, i));
             ReadString(ref r);
             ReadString(ref r);
             ReadString(ref r);
             changes.Add(new QmmParamChange(parameterNumber, critText));
         }
         return changes;
+    }
+
+    private static string ReadText(ref SpanReader r, List<QmmTextSpan>? spans, QmmTextAddress address)
+    {
+        int start = r.Position;
+        string text = ReadString(ref r);
+        spans?.Add(new QmmTextSpan(address, start, r.Position - start, text));
+        return text;
     }
 
     private static int ReadCount(ref SpanReader r)
