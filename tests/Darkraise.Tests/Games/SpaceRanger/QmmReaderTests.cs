@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Darkraise.Games.SpaceRanger.Res;
 using Darkraise.Games.SpaceRanger.Res.Formats.Qmm;
@@ -63,7 +64,7 @@ public sealed class QmmReaderTests
     /// <summary>One parameter with one range, two locations (the first with two texts and a
     /// parameter change), one jump with one condition and one change — every text slot the reader
     /// keeps, laid out as TGE writes version 6 and 7.</summary>
-    internal static byte[] BuildQuest(uint header)
+    internal static byte[] BuildQuest(uint header, string? success = "Победа!")
     {
         var w = new Writer().U32(header);
         if (header != 0x423A35D6u)
@@ -78,7 +79,7 @@ public sealed class QmmReaderTests
         for (int i = 0; i < 7; i++)
             w.Str("x");
         w.I32(2).I32(1);
-        w.Str("Победа!").Str("Доставьте груз");
+        w.Str(success).Str("Доставьте груз");
         w.I32(0).I32(10).I32(20).I32(1).I32(0).U8(1);
         w.I32(1).I32(1).I32(5).U8(0).U8(1).Str("").Str("Кончились деньги").Str(null).Str(null).Str(null);
         w.I32(2).Str("Первый текст").Str(null).Str(null).Str(null).Str("Второй текст").Str(null).Str(null).Str(null);
@@ -120,6 +121,7 @@ public sealed class QmmReaderTests
         Assert.Empty(quest.Locations[1].Changes);
         var jump = Assert.Single(quest.Jumps);
         Assert.Equal((7, "Лететь", "Вы летите"), (jump.Id, jump.Text, jump.Description));
+        Assert.Equal((1, 2), (jump.FromLocationId, jump.ToLocationId));
         Assert.Equal("Штраф", Assert.Single(jump.Changes).CritText);
     }
 
@@ -149,5 +151,57 @@ public sealed class QmmReaderTests
         var bytes = BuildQuest(0x423A35D7u);
 
         Assert.Throws<ResFormatException>(() => QmmReader.Read(bytes.AsSpan(0, bytes.Length - 3)));
+    }
+
+    [Theory]
+    [InlineData(0x423A35D6u)]
+    [InlineData(0x423A35D7u)]
+    public void ReadTexts_lists_every_kept_text_with_its_address_and_bytes(uint header)
+    {
+        var bytes = BuildQuest(header);
+
+        var spans = QmmReader.ReadTexts(bytes);
+
+        var expected = new (QmmTextKind, int, int, string)[]
+        {
+            (QmmTextKind.ParameterName, 0, 0, "Деньги"),
+            (QmmTextKind.ParameterRange, 0, 0, "Деньги: <>"),
+            (QmmTextKind.ParameterCrit, 0, 0, "Вы разорены"),
+            (QmmTextKind.Success, 0, 0, "Победа!"),
+            (QmmTextKind.Task, 0, 0, "Доставьте груз"),
+            (QmmTextKind.LocationChangeCrit, 0, 0, "Кончились деньги"),
+            (QmmTextKind.LocationText, 0, 0, "Первый текст"),
+            (QmmTextKind.LocationText, 0, 1, "Второй текст"),
+            (QmmTextKind.LocationText, 1, 0, "Финал"),
+            (QmmTextKind.JumpChangeCrit, 0, 0, "Штраф"),
+            (QmmTextKind.JumpText, 0, 0, "Лететь"),
+            (QmmTextKind.JumpDescription, 0, 0, "Вы летите"),
+        };
+        Assert.Equal(expected, spans.Select(s => (s.Address.Kind, s.Address.Owner, s.Address.Index, s.Text)).ToArray());
+        foreach (var span in spans)
+        {
+            Assert.Equal(1, BitConverter.ToInt32(bytes, span.Offset));
+            Assert.Equal(span.Text.Length, BitConverter.ToInt32(bytes, span.Offset + 4));
+            Assert.Equal(8 + 2 * span.Text.Length, span.Length);
+        }
+    }
+
+    [Fact]
+    public void ReadTexts_reports_an_absent_string_as_its_flag_alone()
+    {
+        var bytes = BuildQuest(0x423A35D6u, success: null);
+
+        var success = QmmReader.ReadTexts(bytes).Single(s => s.Address.Kind == QmmTextKind.Success);
+
+        Assert.Equal(("", 4), (success.Text, success.Length));
+        Assert.Equal(0, BitConverter.ToInt32(bytes, success.Offset));
+    }
+
+    [Fact]
+    public void ReadTexts_rejects_truncated_data()
+    {
+        var bytes = BuildQuest(0x423A35D7u);
+
+        Assert.Throws<ResFormatException>(() => QmmReader.ReadTexts(bytes.AsSpan(0, bytes.Length - 3)));
     }
 }
