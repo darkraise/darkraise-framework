@@ -388,6 +388,10 @@ public class Field : Panel
                 float bandHeight = vAlign == 0 || Input is not { Height: > 0 } ? contentArea.Height : Input.Height;
                 _labelVAlignForTest = vAlign;
                 _labelBandHeightForTest = bandHeight;
+                // Right-aligned text across the whole column would end flush against the input; it stops
+                // one FormLabelGap short, the same breathing room a start-aligned label gets after it.
+                float columnWidth =
+                    LabelTextAlign == LabelTextAlign.Right ? Math.Max(0, contentArea.X - Tokens.FormLabelGap) : contentArea.X;
                 ctx.DrawText(
                     labelText,
                     Tokens.FontFamily,
@@ -396,7 +400,7 @@ public class Field : Panel
                     Tokens.Foreground,
                     0,
                     contentArea.Y,
-                    contentArea.X,
+                    columnWidth,
                     bandHeight,
                     hAlign: hAlign,
                     vAlign: vAlign
