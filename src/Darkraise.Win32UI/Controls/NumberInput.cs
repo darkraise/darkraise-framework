@@ -137,6 +137,54 @@ public class NumberInput : Panel, IScrollable
         set => _input.CharacterFilter = value;
     }
 
+    private Func<double, string>? _format;
+
+    /// <summary>
+    /// The text shown for a committed value. Null shows the invariant-culture number, as before. A host
+    /// with units or a sign ("48 px", "+0.35") sets this and a matching <see cref="Parse"/>. Setting it
+    /// reformats the field in place; the value does not change, so <see cref="ValueChanged"/> is not raised.
+    /// </summary>
+    public Func<double, string>? Format
+    {
+        get => _format;
+        set
+        {
+            _format = value;
+            _input.Text = FormatValue(_value);
+        }
+    }
+
+    /// <summary>
+    /// Reads typed text back into a number. Null parses invariant-culture floats, as before. Returning
+    /// null leaves the value where it was and sets <see cref="HasError"/>, exactly like unparseable text.
+    /// </summary>
+    public Func<string, double?>? Parse { get; set; }
+
+    /// <summary>The field's current text, committed or mid-edit.</summary>
+    public string Text => _input.Text;
+
+    /// <summary>Test hooks for hosts in other assemblies (darkfoto); each runs the keyboard's own path.</summary>
+    public void SetTextForHostTest(string text) => _input.Text = text;
+
+    /// <inheritdoc cref="SetTextForHostTest"/>
+    public void BlurForHostTest() => _input.RaiseFocusLostForTest();
+
+    /// <inheritdoc cref="SetTextForHostTest"/>
+    public void SubmitForHostTest() => _input.RaiseSubmittedForTest();
+
+    /// <inheritdoc cref="SetTextForHostTest"/>
+    public void CancelForHostTest() => _input.HandleEscapeKey();
+
+    private string FormatValue(double value) =>
+        _format is { } format ? format(value) : value.ToString(CultureInfo.InvariantCulture);
+
+    private double? ParseText(string text)
+    {
+        if (Parse is { } parse)
+            return parse(text);
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
     /// <summary>Raised when the user presses Enter in the field (forwarded from the inner text box).</summary>
     public event Action? Submitted
     {
@@ -248,7 +296,7 @@ public class NumberInput : Panel, IScrollable
     /// </summary>
     private void Commit()
     {
-        if (double.TryParse(_input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+        if (ParseText(_input.Text) is { } parsed)
             ApplyValue(parsed);
         else
             HasError = true;
@@ -274,7 +322,7 @@ public class NumberInput : Panel, IScrollable
         var clamped = Clamp(raw);
         bool changed = !_value.Equals(clamped);
         _value = clamped;
-        _input.Text = clamped.ToString(CultureInfo.InvariantCulture);
+        _input.Text = FormatValue(clamped);
         HasError = false;
         RefreshStepperBounds();
         if (changed)
@@ -294,9 +342,7 @@ public class NumberInput : Panel, IScrollable
     {
         // The transient (possibly mid-typed) text feeds the at-bound refresh when it parses; an
         // unparseable transient falls back to the last committed value (decision 1).
-        double v = double.TryParse(_input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var transient)
-            ? transient
-            : _value;
+        double v = ParseText(_input.Text) ?? _value;
         _stepper.CanIncrement = !_max.HasValue || v < _max.Value;
         _stepper.CanDecrement = !_min.HasValue || v > _min.Value;
     }

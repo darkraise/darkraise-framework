@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using System.Globalization;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -1068,6 +1069,33 @@ internal static class TextInputDemos
                         }
                     )
                 )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Units and sign (Format / Parse)",
+                """
+                new NumberInput
+                {
+                    Min = 1, Max = 5000, Value = 48,
+                    Format = v => v.ToString("0", CultureInfo.InvariantCulture) + " px",
+                    Parse = t => double.TryParse(t.Replace("px", "").Trim(), NumberStyles.Float,
+                        CultureInfo.InvariantCulture, out var v) ? v : null,
+                }
+                """,
+                new NumberInput
+                {
+                    Min = 1,
+                    Max = 5000,
+                    Value = 48,
+                    Width = 140,
+                    Format = v => v.ToString("0", CultureInfo.InvariantCulture) + " px",
+                    Parse = t =>
+                        double.TryParse(t.Replace("px", "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+                            ? v
+                            : null,
+                }
             )
         );
 
