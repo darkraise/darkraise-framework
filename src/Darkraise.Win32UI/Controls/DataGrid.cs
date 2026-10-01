@@ -270,6 +270,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        if (_pendingScroll >= 0 && Height > 0 && DataAreaHeight > 0)
+        {
+            int pending = _pendingScroll;
+            _pendingScroll = -1;
+            EnsureVisible(pending);
+        }
         EnsureSortStateInitialized();
         EnsureSelectionColumn();
         _scroller.ClampTo(MaxScroll);
@@ -1810,6 +1816,22 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             default:
                 return false;
         }
+    }
+
+    // A row asked for before the grid had a data area, scrolled to on the first paint that has one.
+    private int _pendingScroll = -1;
+
+    /// <summary>Scroll so row <paramref name="index"/> is fully in view; a row already visible leaves the scroll
+    /// alone. Asked before the grid has a height, it waits for the first paint that has one.</summary>
+    public void ScrollIntoView(int index)
+    {
+        if (DataAreaHeight <= 0 || Height <= 0)
+        {
+            _pendingScroll = index;
+            return;
+        }
+        _pendingScroll = -1;
+        EnsureVisible(index);
     }
 
     private void EnsureVisible(int index)
