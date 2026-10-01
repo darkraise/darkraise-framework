@@ -2,7 +2,7 @@ namespace Darkraise.Win32UI.Controls.InlayHints;
 
 using System;
 
-/// <summary>The category of an <see cref="InlayHint"/> — drives its tint.</summary>
+/// <summary>The category of an <see cref="InlayHint"/>.</summary>
 public enum InlayHintKind
 {
     /// <summary>An inferred type annotation (e.g. ": int" after a var declaration).</summary>
@@ -26,7 +26,8 @@ public enum InlayHintTone
 
 /// <summary>
 /// A small annotation drawn inline between tokens (not part of the document text): an inferred type, a
-/// parameter name, etc. Supplied by an <see cref="IInlayHintProvider"/> and painted as a muted chip at
+/// parameter name, etc. Supplied by an <see cref="IInlayHintProvider"/> and painted as a chip, muted unless its
+/// <see cref="Tone"/> says otherwise, at
 /// (<see cref="Line"/>, <see cref="Column"/>) — the column is the raw character index it is inserted before.
 /// </summary>
 public sealed class InlayHint
