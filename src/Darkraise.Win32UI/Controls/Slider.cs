@@ -77,6 +77,30 @@ public class Slider : Control
     public double Step { get; set; } = 1;
     public SliderThumbShape ThumbShape { get; set; } = SliderThumbShape.Circle;
 
+    private double? _fillOrigin;
+
+    /// <summary>
+    /// Where the accent fill starts. Null (the default) fills from <see cref="Min"/> to the thumb, as a
+    /// one-sided slider should. A two-sided value — an exposure offset, a balance — sets this to its
+    /// neutral value so the fill grows from there towards the thumb on either side, and an untouched
+    /// slider shows no fill at all. Clamped into [Min, Max] when painted.
+    /// </summary>
+    public double? FillOrigin
+    {
+        get => _fillOrigin;
+        set
+        {
+            if (_fillOrigin == value)
+                return;
+            _fillOrigin = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>The fill's start as a 0..1 fraction of the track.</summary>
+    private float OriginFraction(double range) =>
+        _fillOrigin is { } origin && range > 0 ? (float)((Math.Clamp(origin, Min, Max) - Min) / range) : 0f;
+
     /// <summary>range-pickers.md:44 — vertical is "identical anatomy rotated 90°, fill grows upward";
     /// the axis-parameterized painter and hit-mapper below share the single implementation. Keyboard
     /// stepping is orientation-independent (Up/Right always +Step — the pinned 4.5b table).</summary>
@@ -470,26 +494,30 @@ public class Slider : Control
         var range = Max - Min;
         var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
 
-        // Fill grows from the minimum end (left) toward the thumb — round the min-end only, the
-        // thumb covers the seam at the other end.
+        // Fill spans origin..thumb (origin = Min unless FillOrigin is set). Round only an end that sits
+        // on the track's own end; the thumb covers the other seam, and a mid-track origin is square.
         if (trackWidth > 0)
         {
-            var fillW = trackWidth * fraction;
+            var originFraction = OriginFraction(range);
+            var from = MathF.Min(originFraction, fraction);
+            var to = MathF.Max(originFraction, fraction);
+            var fillX = trackLeft + trackWidth * from;
+            var fillW = trackWidth * (to - from);
             if (fillW > 0)
                 ctx.FillRoundedRectSides(
-                    trackLeft,
+                    fillX,
                     trackY,
                     fillW,
                     TrackHeight,
                     trackRadius,
                     Tokens.Primary.Base,
-                    roundLeft: true,
-                    roundRight: false
+                    roundLeft: from <= 0f,
+                    roundRight: to >= 1f && _fillOrigin is not null
                 );
         }
 
         if (ShowStepDots)
-            PaintStepDotsHorizontal(ctx, trackLeft, trackY, trackWidth, fraction);
+            PaintStepDotsHorizontal(ctx, trackLeft, trackY, trackWidth, fraction, OriginFraction(range));
 
         if (ShowTicks || ShowTickLabels)
             PaintRulerHorizontal(ctx, trackLeft, trackWidth, trackY);
@@ -515,25 +543,28 @@ public class Slider : Control
         var range = Max - Min;
         var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
 
-        // Fill grows UP from the bottom (bottom = Min) — round the min-end (bottom) only.
+        // Fill spans origin..thumb, measured up from the bottom (bottom = Min).
         if (trackLength > 0)
         {
-            var fillH = trackLength * fraction;
+            var originFraction = OriginFraction(range);
+            var from = MathF.Min(originFraction, fraction);
+            var to = MathF.Max(originFraction, fraction);
+            var fillH = trackLength * (to - from);
             if (fillH > 0)
                 ctx.FillRoundedRectTopBottom(
                     trackX,
-                    trackBottom - fillH,
+                    trackBottom - trackLength * to,
                     TrackHeight,
                     fillH,
                     trackRadius,
                     Tokens.Primary.Base,
-                    roundTop: false,
-                    roundBottom: true
+                    roundTop: to >= 1f && _fillOrigin is not null,
+                    roundBottom: from <= 0f
                 );
         }
 
         if (ShowStepDots)
-            PaintStepDotsVertical(ctx, trackX, trackBottom, trackLength, fraction);
+            PaintStepDotsVertical(ctx, trackX, trackBottom, trackLength, fraction, OriginFraction(range));
 
         if (ShowTicks || ShowTickLabels)
             PaintRulerVertical(ctx, trackX, trackBottom, trackLength);
@@ -862,17 +893,20 @@ public class Slider : Control
     internal IEnumerable<float> TickFractionsForTest() => TickFractions();
 
     /// <summary>Colour for a step dot at <paramref name="tickFraction"/>: <c>Primary.Foreground</c>
-    /// (legible against the accent-filled rail) while still inside the filled segment,
+    /// (legible against the accent-filled rail) while inside the filled origin..thumb segment,
     /// <c>ForegroundMuted</c> (legible against <c>SurfaceSunken</c>) past it.</summary>
-    private Color StepDotColor(float tickFraction, float valueFraction) =>
-        tickFraction <= valueFraction ? Tokens.Primary.Foreground : Tokens.ForegroundMuted;
+    private Color StepDotColor(float tickFraction, float valueFraction, float originFraction) =>
+        tickFraction >= MathF.Min(originFraction, valueFraction) && tickFraction <= MathF.Max(originFraction, valueFraction)
+            ? Tokens.Primary.Foreground
+            : Tokens.ForegroundMuted;
 
     private void PaintStepDotsHorizontal(
         IDrawingContext ctx,
         float trackLeft,
         float trackY,
         float trackWidth,
-        float valueFraction
+        float valueFraction,
+        float originFraction
     )
     {
         if (trackWidth <= 0)
@@ -892,7 +926,7 @@ public class Slider : Control
                 trackY,
                 StepDotDiameter,
                 StepDotDiameter,
-                StepDotColor(tickFraction, valueFraction)
+                StepDotColor(tickFraction, valueFraction, originFraction)
             );
         }
     }
@@ -902,7 +936,8 @@ public class Slider : Control
         float trackX,
         float trackBottom,
         float trackLength,
-        float valueFraction
+        float valueFraction,
+        float originFraction
     )
     {
         if (trackLength <= 0)
@@ -921,7 +956,7 @@ public class Slider : Control
                 cy - StepDotDiameter / 2f,
                 StepDotDiameter,
                 StepDotDiameter,
-                StepDotColor(tickFraction, valueFraction)
+                StepDotColor(tickFraction, valueFraction, originFraction)
             );
         }
     }
