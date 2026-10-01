@@ -110,7 +110,7 @@ public partial class CodeDisplay
 
         // Hover tooltips: arm a dwell timer over the word under the pointer (only in the text area).
         if (
-            (_hoverProviders.Count > 0 || _diagnostics.Count > 0)
+            (_hoverProviders.Count > 0 || _diagnostics.Count > 0 || _inlayProviders.Count > 0)
             && !_completionActive
             && x >= _textX
             && x < _textX + _viewTextW
@@ -159,6 +159,9 @@ public partial class CodeDisplay
             if (IsLensRow(row))
                 return CursorType.Hand;
         }
+
+        if (InlayHintAt(x, y) is { Click: not null })
+            return CursorType.Hand;
 
         if (x >= _textX && x < _textX + _viewTextW && y >= _textTop && y < _textTop + _viewTextH)
             return CursorType.IBeam;
@@ -283,6 +286,13 @@ public partial class CodeDisplay
                 InvokeCodeLensAt(RowToLine(lensRow), x);
                 return;
             }
+        }
+
+        // A click on a chip that carries an action runs it instead of moving the caret.
+        if (InlayHintAt(x, y) is { Click: { } click })
+        {
+            click();
+            return;
         }
 
         _coalesceBroken = true;

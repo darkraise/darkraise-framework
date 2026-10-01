@@ -309,6 +309,23 @@ public partial class CodeDisplay
 
     private void UpdateHoverTarget(int x, int y)
     {
+        if (InlayHintAt(x, y) is { Tooltip: not null } hint)
+        {
+            // By position, not reference: a status refresh rebuilds the hint objects under a resting pointer.
+            if (_hoverHint is { } current && current.Line == hint.Line && current.Column == hint.Column)
+            {
+                _hoverHint = hint;
+                _hoverPointerX = x;
+                _hoverPointerY = y;
+                return;
+            }
+            DismissHover();
+            _hoverHint = hint;
+            ScheduleHover(x, y);
+            return;
+        }
+        if (_hoverHint is not null)
+            DismissHover();
         var (line, col) = PositionFromPoint(x, y);
         var (start, end) = WordRangeAt(line, col);
         if (end <= start)
@@ -363,6 +380,12 @@ public partial class CodeDisplay
     private void HoverTick()
     {
         _hoverTickPending = false;
+        if (_hoverHint is { } pendingHint)
+        {
+            if (!_completionActive)
+                ShowHintHover(pendingHint);
+            return;
+        }
         if (
             (_hoverProviders.Count == 0 && _diagnostics.Count == 0)
             || _completionActive
@@ -445,6 +468,7 @@ public partial class CodeDisplay
         bool was = _hoverActive;
         _hoverActive = false;
         _hoverWordLine = _hoverWordStart = _hoverWordEnd = -1; // pending-word dedup resets now, unconditionally
+        _hoverHint = null;
         if (was)
         {
             ClosePopupMotion(_hoverMotion); // _hoverInfo / anchor linger for PaintHover through the leave fade
@@ -535,6 +559,12 @@ public partial class CodeDisplay
         EnsureInputLayout();
         ShowHoverAt(line, col);
     }
+
+    /// <summary>Run the dwell timer's tick now (test hook): the timer only arms under a running message loop.</summary>
+    internal void DebugHoverTick() => HoverTick();
+
+    /// <summary>The shown hover's info, or null when none is shown (test hook).</summary>
+    internal HoverInfo? DebugHoverInfo => _hoverActive ? _hoverInfo : null;
 
     // ── Signature help ──
 
