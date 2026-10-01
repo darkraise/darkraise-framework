@@ -223,4 +223,127 @@ public class CodeDisplayInlayHintTests
         cd.InvalidateInlayHints();
         Assert.Equal("changed", cd.DebugInlayHints(0)[0].Text);
     }
+
+    private sealed class ClickHintProvider : IInlayHintProvider
+    {
+        public int Clicks;
+        public string? Tooltip = "Translated\nHello";
+        public bool Clickable = true;
+
+        public IEnumerable<InlayHint> GetInlayHints(InlayHintContext context)
+        {
+            yield return new InlayHint
+            {
+                Line = 0,
+                Column = 4,
+                Text = "tr",
+                Tooltip = Tooltip,
+                Click = Clickable ? () => Clicks++ : null,
+            };
+        }
+    }
+
+    private static (int X, int Y) HintCenter(CodeDisplay cd)
+    {
+        var (left, width, row) = cd.DebugInlayHintBounds(0)[0];
+        return ((int)(left + width / 2), cd.DebugRowY(row) + 2);
+    }
+
+    [Fact]
+    public void Click_OnHint_RunsItsAction_AndKeepsTheCaret()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        var provider = new ClickHintProvider();
+        cd.AddInlayHintProvider(provider);
+        Render(cd);
+        var (x, y) = HintCenter(cd);
+        cd.OnMouseDown(MouseButton.Left, x, y);
+        Assert.Equal(1, provider.Clicks);
+        Assert.Equal((0, 0), (cd.CaretLine, cd.CaretColumn));
+    }
+
+    [Fact]
+    public void Click_BesideTheHint_PlacesTheCaret()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        var provider = new ClickHintProvider();
+        cd.AddInlayHintProvider(provider);
+        Render(cd);
+        var (left, width, row) = cd.DebugInlayHintBounds(0)[0];
+        cd.OnMouseDown(MouseButton.Left, (int)(left + width + 40), cd.DebugRowY(row) + 2);
+        cd.OnMouseUp(MouseButton.Left, (int)(left + width + 40), cd.DebugRowY(row) + 2);
+        Assert.Equal(0, provider.Clicks);
+        Assert.True(cd.CaretColumn > 4);
+    }
+
+    [Fact]
+    public void Cursor_OverAClickableHint_IsAHand()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        var provider = new ClickHintProvider();
+        cd.AddInlayHintProvider(provider);
+        Render(cd);
+        var (x, y) = HintCenter(cd);
+        cd.OnMouseMove(x, y);
+        Assert.Equal(CursorType.Hand, cd.Cursor);
+        provider.Clickable = false;
+        cd.InvalidateInlayHints();
+        cd.OnMouseMove(x, y);
+        Assert.Equal(CursorType.IBeam, cd.Cursor);
+    }
+
+    [Fact]
+    public void Hover_OverAHint_ShowsItsTooltip()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        cd.AddInlayHintProvider(new ClickHintProvider());
+        Render(cd);
+        var (x, y) = HintCenter(cd);
+        cd.OnMouseMove(x, y);
+        cd.DebugHoverTick();
+        Assert.True(cd.DebugHoverActive);
+        Assert.Equal("Translated\nHello", cd.DebugHoverInfo!.Content);
+    }
+
+    [Fact]
+    public void Hover_OverAHintWithoutTooltip_ShowsNothing()
+    {
+        var cd = Editor("Msg(\"hello\");");
+        cd.AddInlayHintProvider(new ClickHintProvider { Tooltip = null });
+        Render(cd);
+        var (x, y) = HintCenter(cd);
+        cd.OnMouseMove(x, y);
+        cd.DebugHoverTick();
+        Assert.False(cd.DebugHoverActive);
+    }
+
+    [Fact]
+    public void HintBounds_FollowEarlierHintsOnTheLine()
+    {
+        var cd = Editor("Msg(\"a\"); Msg(\"b\");");
+        cd.AddInlayHintProvider(new TwoHintProvider());
+        Render(cd);
+        var bounds = cd.DebugInlayHintBounds(0);
+        Assert.Equal(2, bounds.Count);
+        Assert.True(bounds[1].Left >= bounds[0].Left + bounds[0].Width);
+    }
+
+    private sealed class TwoHintProvider : IInlayHintProvider
+    {
+        public IEnumerable<InlayHint> GetInlayHints(InlayHintContext context)
+        {
+            yield return new InlayHint
+            {
+                Line = 0,
+                Column = 4,
+                Text = "tr",
+            };
+            yield return new InlayHint
+            {
+                Line = 0,
+                Column = 14,
+                Text = "tr",
+            };
+        }
+    }
 }
