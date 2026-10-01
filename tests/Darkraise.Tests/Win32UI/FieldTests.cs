@@ -360,6 +360,25 @@ public class FieldTests
     }
 
     [Fact]
+    public void Horizontal_Label_TextAlignRight_StopsOneGapShortOfTheInput()
+    {
+        // Right-aligned text painted across the whole column would end flush against the input.
+        var field = Hosted(
+            new Field
+            {
+                Orientation = Orientation.Horizontal,
+                LabelWidth = 120,
+                LabelTextAlign = LabelTextAlign.Right,
+                Label = "Label",
+                Hint = "Hint text",
+            }
+        );
+        var label = Assert.Single(Paint(field), x => x.Text == "Label");
+
+        Assert.Equal(120f - ThemeManager.Current.FormLabelGap, label.W);
+    }
+
+    [Fact]
     public void Horizontal_Footer_StaysUnderInputColumn()
     {
         var field = Hosted(
